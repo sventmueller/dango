@@ -11,8 +11,8 @@ use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_cl
 use objc2_app_kit::{
     NSAccessibility, NSBackingStoreType, NSColor, NSControl, NSControlTextEditingDelegate, NSFont,
     NSFontWeightSemibold, NSForegroundColorAttributeName, NSPanel, NSScrollView, NSSearchField, NSSearchFieldDelegate,
-    NSTableColumn, NSTableView, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextField,
-    NSTextFieldDelegate, NSTextView, NSView, NSWindowDelegate, NSWindowStyleMask,
+    NSTableColumn, NSTableView, NSTableViewStyle, NSTextField, NSTextFieldDelegate, NSTextView, NSView,
+    NSWindowDelegate, NSWindowStyleMask,
 };
 use objc2_foundation::{NSMutableAttributedString, NSNotification, NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize};
 use splat_i18n::{t, tf};
@@ -20,8 +20,8 @@ use splat_i18n::{t, tf};
 use super::WindowController;
 use crate::util::{
     activate, auto_layout, constant, fixed_size, guarded, main_soon, ns, pin_sides, set_action, set_double_action,
-    set_table_source,
 };
+use ide_ui_common::source::{TableRows, TableSource};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
@@ -106,31 +106,6 @@ define_class!(
     unsafe impl NSTextFieldDelegate for QuickOpenPanel {}
 
     unsafe impl NSSearchFieldDelegate for QuickOpenPanel {}
-
-    unsafe impl NSTableViewDataSource for QuickOpenPanel {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn rows(&self, _table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.ivars().hits.borrow().len()).unwrap_or(0))
-        }
-    }
-
-    unsafe impl NSTableViewDelegate for QuickOpenPanel {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(&self, _table: &NSTableView, _column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let row = usize::try_from(row).ok()?;
-                match &*self.ivars().hits.borrow() {
-                    Rows::Files(hits) => Some(hit_view(self.mtm(), hits.get(row)?)),
-                    Rows::Symbols(symbols) => Some(symbol_view(self.mtm(), symbols.get(row)?, &self.ivars().root)),
-                }
-            })
-        }
-
-        #[unsafe(method(tableViewSelectionDidChange:))]
-        fn selection_changed(&self, _notification: &NSNotification) {
-            guarded((), || self.prewarm_selected());
-        }
-    }
 
     unsafe impl NSWindowDelegate for QuickOpenPanel {
         #[unsafe(method(windowDidResignKey:))]
@@ -232,7 +207,7 @@ impl QuickOpenPanel {
         table.setStyle(NSTableViewStyle::Inset);
         table.setRowHeight(34.0);
         table.setAccessibilityLabel(Some(&ns(t("Gefundene Dateien"))));
-        set_table_source(&table, self);
+        TableSource::attach(&table, self, hit_rows());
         set_action(&table, self, sel!(ideOpenHit:));
         set_double_action(&table, self, sel!(ideOpenHit:));
         let scroll = NSScrollView::new(mtm);
@@ -512,6 +487,18 @@ fn active_file(controller: &WindowController) -> Option<PathBuf> {
 }
 
 /// A symbol: the kind's symbol, the name with what contains it, and below them its file and line.
+/// The rows of the panel's list: the files or symbols found, best first.
+fn hit_rows() -> TableRows<QuickOpenPanel> {
+    TableRows::new(
+        |panel: &QuickOpenPanel, _| panel.ivars().hits.borrow().len(),
+        |panel, _, _, row| match &*panel.ivars().hits.borrow() {
+            Rows::Files(hits) => Some(hit_view(panel.mtm(), hits.get(row)?)),
+            Rows::Symbols(symbols) => Some(symbol_view(panel.mtm(), symbols.get(row)?, &panel.ivars().root)),
+        },
+    )
+    .on_selection(QuickOpenPanel::prewarm_selected)
+}
+
 fn symbol_view(mtm: MainThreadMarker, found: &ide_ui_lsp::FoundSymbol, root: &std::path::Path) -> Retained<NSView> {
     let symbol = &found.symbol;
     let mut title = symbol.name.clone();

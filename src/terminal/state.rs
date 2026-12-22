@@ -48,7 +48,7 @@ pub(crate) struct Terminals {
     /// What failed commands mark in the editor (E349).
     problems: Problems,
     #[cfg(feature = "selftest")]
-    heard: RefCell<Vec<Heard>>,
+    heard: RefCell<Vec<selftest_probe::Heard>>,
 }
 
 /// The history, read on a thread of its own once the first terminal opens.
@@ -398,9 +398,7 @@ impl Terminals {
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 #[cfg(test)]
 mod tests;

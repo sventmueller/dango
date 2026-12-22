@@ -91,7 +91,9 @@ fn settle(gathered: &Mutex<Gathered>, finish: &Finish, actions: Vec<(Server, Cod
         return;
     };
     main_soon(move || {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = ide_core::main_thread::marker() else {
+            return;
+        };
         let state = inner.state.get(mtm).clone();
         reply(Ok(keep(&state, inner.owner, &found, all)));
     });

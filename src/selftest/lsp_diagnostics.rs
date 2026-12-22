@@ -82,7 +82,7 @@ fn wait_for_server(controller: Retained<WindowController>, index: usize, case: &
     let file = case.file;
     wait_within(
         ANSWER,
-        move || view(file).is_some_and(|v| ide_ui_lsp::server_running(&*v).is_ok_and(|r| r) || missing(file)),
+        move || view(file).is_some_and(|v| ide_ui_lsp::probe::server_running(&*v).is_ok_and(|r| r) || missing(file)),
         move |_| {
             if missing(file)
                 && let Some(view) = view(file)
@@ -91,10 +91,10 @@ fn wait_for_server(controller: Retained<WindowController>, index: usize, case: &
             }
             wait_within(
                 INSTALL,
-                move || view(file).is_some_and(|v| ide_ui_lsp::server_running(&*v) == Ok(true)),
+                move || view(file).is_some_and(|v| ide_ui_lsp::probe::server_running(&*v) == Ok(true)),
                 move |running| {
                     if !running {
-                        let state = view(file).map(|v| ide_ui_lsp::server_running(&*v));
+                        let state = view(file).map(|v| ide_ui_lsp::probe::server_running(&*v));
                         check(CASES[index].name, false, format!("the server does not run: {state:?}"));
                         return give_up(SCENARIO, "the file's language server runs");
                     }
@@ -106,7 +106,7 @@ fn wait_for_server(controller: Retained<WindowController>, index: usize, case: &
 }
 
 fn missing(file: &str) -> bool {
-    view(file).is_some_and(|v| ide_ui_lsp::server_running(&*v).is_err_and(|e| e == "missing"))
+    view(file).is_some_and(|v| ide_ui_lsp::probe::server_running(&*v).is_err_and(|e| e == "missing"))
 }
 
 /// Waits for the error of case `index` among the diagnostics, then goes on with the next case.
@@ -115,9 +115,15 @@ fn diagnosed(controller: Retained<WindowController>, index: usize) {
     let (file, message) = (case.file, case.message);
     wait_within(
         ANSWER,
-        move || view(file).is_some_and(|v| ide_ui_lsp::marks_of(&*v).iter().any(|(_, m)| m.contains(message))),
+        move || {
+            view(file).is_some_and(|v| {
+                ide_ui_lsp::probe::marks_of(&*v)
+                    .iter()
+                    .any(|(_, m)| m.contains(message))
+            })
+        },
         move |found| {
-            let marks = view(file).map(|v| ide_ui_lsp::marks_of(&*v)).unwrap_or_default();
+            let marks = view(file).map(|v| ide_ui_lsp::probe::marks_of(&*v)).unwrap_or_default();
             check(CASES[index].name, found, format!("{marks:?}"));
             if let Some((formats, name)) = CASES[index].formats {
                 let offered = view(file).and_then(|v| ide_ui_lsp::validate(&*v, Some(objc2::sel!(ideFormat:))));

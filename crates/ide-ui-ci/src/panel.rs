@@ -11,15 +11,13 @@ use ide_ui_common::workspace_host::{Trust, Workspace, WorkspaceId};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{
-    NSControlTextEditingDelegate, NSMenu, NSMenuDelegate, NSOutlineView, NSOutlineViewDataSource,
-    NSOutlineViewDelegate, NSTableColumn, NSView,
-};
-use objc2_foundation::{NSNotification, NSObjectProtocol, NSPoint};
+use objc2_app_kit::{NSMenu, NSMenuDelegate, NSView};
+use objc2_foundation::{NSObjectProtocol, NSPoint};
 
 use super::model::{Key, PanelState as State, Tab};
 use super::ui::Ui;
 use ide_ui_common::registry::WorkspacePart;
+use ide_ui_common::source::OutlineRows;
 use ide_ui_common::util::guarded;
 
 pub(crate) struct PanelIvars {
@@ -59,59 +57,6 @@ define_class!(
     pub(crate) struct CiPanel;
 
     unsafe impl NSObjectProtocol for CiPanel {}
-
-    unsafe impl NSOutlineViewDataSource for CiPanel {
-        #[unsafe(method(outlineView:numberOfChildrenOfItem:))]
-        fn children_count(&self, _view: &NSOutlineView, item: Option<&AnyObject>) -> isize {
-            guarded(0, || isize::try_from(self.child_count(item)).unwrap_or(0))
-        }
-
-        #[unsafe(method_id(outlineView:child:ofItem:))]
-        fn child(&self, _view: &NSOutlineView, index: isize, item: Option<&AnyObject>) -> Retained<AnyObject> {
-            let found = guarded(None, || {
-                let index = usize::try_from(index).ok()?;
-                let key = self.with_children(item, |children| children.get(index).copied())?;
-                Some(self.item_for(&key))
-            });
-            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
-        }
-
-        #[unsafe(method(outlineView:isItemExpandable:))]
-        fn expandable(&self, _view: &NSOutlineView, item: &AnyObject) -> bool {
-            guarded(false, || self.child_count(Some(item)) > 0)
-        }
-    }
-
-    unsafe impl NSControlTextEditingDelegate for CiPanel {}
-
-    unsafe impl NSOutlineViewDelegate for CiPanel {
-        #[unsafe(method_id(outlineView:viewForTableColumn:item:))]
-        fn view_for(
-            &self,
-            _view: &NSOutlineView,
-            _column: Option<&NSTableColumn>,
-            item: &AnyObject,
-        ) -> Option<Retained<NSView>> {
-            guarded(None, || self.kept_row_view(&super::rows::key_of(item)?))
-        }
-
-        #[unsafe(method(outlineView:heightOfRowByItem:))]
-        fn row_height(&self, _view: &NSOutlineView, item: &AnyObject) -> f64 {
-            guarded(super::rows::JOB_HEIGHT, || {
-                super::rows::height(super::rows::key_of(item).as_ref())
-            })
-        }
-
-        #[unsafe(method(outlineViewItemDidCollapse:))]
-        fn did_collapse(&self, notification: &NSNotification) {
-            guarded((), || self.note_expansion(notification, false));
-        }
-
-        #[unsafe(method(outlineViewItemDidExpand:))]
-        fn did_expand(&self, notification: &NSNotification) {
-            guarded((), || self.note_expansion(notification, true));
-        }
-    }
 
     unsafe impl NSMenuDelegate for CiPanel {
         #[unsafe(method(menuNeedsUpdate:))]
@@ -367,4 +312,19 @@ impl CiPanel {
     pub(crate) fn item_for(&self, key: &Key) -> Retained<RowItem> {
         self.ivars().items.item(self.mtm(), key)
     }
+}
+
+/// The rows of the panel's outline: runs or items with their jobs, each as tall as its kind.
+pub(crate) fn ci_rows() -> OutlineRows<CiPanel> {
+    OutlineRows::new(
+        |panel: &CiPanel, _, item| panel.child_count(item),
+        |panel, _, item, index| {
+            let key = panel.with_children(item, |children| children.get(index).copied())?;
+            Some(panel.item_for(&key).into())
+        },
+        |panel, _, item| panel.child_count(Some(item)) > 0,
+        |panel, _, item| panel.kept_row_view(&super::rows::key_of(item)?),
+    )
+    .heights(|_, _, item| super::rows::height(super::rows::key_of(item).as_ref()))
+    .on_expansion(CiPanel::note_expansion)
 }

@@ -10,10 +10,13 @@ mod usage;
 
 use std::path::PathBuf;
 
+use ide_agent_core::json::read;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::CodexError;
 use crate::capabilities::Account;
+use crate::protocol::{AccountRead, LoginStart, McpServerList, SkillWritten};
 use crate::session::SessionError;
 
 pub use choices::{App, CollaborationMode, ExperimentalFeature, MemoryStatus, PermissionProfile};
@@ -165,28 +168,20 @@ pub struct McpServer {
 }
 
 pub(crate) fn mcp_servers(result: Value) -> Result<Vec<McpServer>, SessionError> {
-    let list = result
-        .get("data")
-        .and_then(Value::as_array)
-        .ok_or_else(|| SessionError::Malformed("mcpServerStatus/list has no data".into()))?;
+    let list = read::<McpServerList>(&result)
+        .data
+        .ok_or_else(|| SessionError::Own(CodexError::Malformed("mcpServerStatus/list has no data".into())))?;
     Ok(list
-        .iter()
+        .0
+        .into_iter()
         .filter_map(|server| {
-            let mut tools: Vec<String> = server
-                .get("tools")
-                .and_then(Value::as_object)
-                .map(|t| t.keys().cloned().collect())
-                .unwrap_or_default();
+            let mut tools: Vec<String> = server.tools.keys().map(str::to_string).collect();
             tools.sort();
             Some(McpServer {
-                name: server.get("name")?.as_str()?.to_string(),
-                auth: server
-                    .get("authStatus")
-                    .and_then(Value::as_str)
-                    .unwrap_or("unknown")
-                    .to_string(),
+                name: server.name?,
+                auth: server.auth_status.unwrap_or_else(|| "unknown".to_string()),
                 tools,
-                error: server.get("toolsError").and_then(Value::as_str).map(str::to_string),
+                error: server.tools_error,
             })
         })
         .collect())
@@ -232,10 +227,11 @@ pub(crate) fn skills(result: Value) -> Result<Vec<Skills>, SessionError> {
 }
 
 pub(crate) fn skill_enabled(result: Value) -> Result<bool, SessionError> {
-    result
-        .get("effectiveEnabled")
-        .and_then(Value::as_bool)
-        .ok_or_else(|| SessionError::Malformed("skills/config/write has no effectiveEnabled".into()))
+    read::<SkillWritten>(&result).effective_enabled.ok_or_else(|| {
+        SessionError::Own(CodexError::Malformed(
+            "skills/config/write has no effectiveEnabled".into(),
+        ))
+    })
 }
 
 /// The account and whether one is needed.
@@ -248,12 +244,10 @@ pub struct AccountState {
 }
 
 pub(crate) fn account(result: Value) -> Result<AccountState, SessionError> {
+    let answer: AccountRead = read(&result);
     Ok(AccountState {
-        account: result.get("account").and_then(Account::from_json),
-        requires_openai_auth: result
-            .get("requiresOpenaiAuth")
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
+        account: answer.account.as_ref().and_then(Account::from_info),
+        requires_openai_auth: answer.requires_openai_auth,
     })
 }
 
@@ -307,27 +301,26 @@ pub enum LoginStarted {
 }
 
 pub(crate) fn login_started(result: Value) -> Result<LoginStarted, SessionError> {
-    let field = |name: &str| {
-        result
-            .get(name)
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .ok_or_else(|| SessionError::Malformed(format!("account/login/start has no {name}")))
+    let answer: LoginStart = read(&result);
+    let field = |value: &Option<String>, name: &str| {
+        value
+            .clone()
+            .ok_or_else(|| SessionError::Own(CodexError::Malformed(format!("account/login/start has no {name}"))))
     };
-    match result.get("type").and_then(Value::as_str) {
+    match answer.kind.as_deref() {
         Some("apiKey") => Ok(LoginStarted::ApiKey),
         Some("chatgpt") => Ok(LoginStarted::Browser {
-            url: field("authUrl")?,
-            login_id: field("loginId")?,
+            url: field(&answer.auth_url, "authUrl")?,
+            login_id: field(&answer.login_id, "loginId")?,
         }),
         Some("chatgptDeviceCode") => Ok(LoginStarted::DeviceCode {
-            login_id: field("loginId")?,
-            user_code: field("userCode")?,
-            verification_url: field("verificationUrl")?,
+            login_id: field(&answer.login_id, "loginId")?,
+            user_code: field(&answer.user_code, "userCode")?,
+            verification_url: field(&answer.verification_url, "verificationUrl")?,
         }),
-        other => Err(SessionError::Malformed(format!(
+        other => Err(SessionError::Own(CodexError::Malformed(format!(
             "account/login/start answered {other:?}"
-        ))),
+        )))),
     }
 }
 

@@ -160,7 +160,9 @@ fn in_closed(closed: Vec<PathBuf>, how: &How, gather: &Rc<Gather>) {
     if closed.is_empty() {
         return;
     }
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let (options, with, only, store) = (
         how.options.clone(),
         how.with.clone(),

@@ -88,7 +88,7 @@ fn detected(root: &Path, path: Option<&str>) -> Vec<GateCommand> {
             let run = if below.is_empty() {
                 command(tool).to_string()
             } else {
-                format!("cd '{}' && {}", below.replace('\'', r"'\''"), command(tool))
+                format!("cd {} && {}", ide_core::shell_quote::quote(&below), command(tool))
             };
             GateCommand {
                 name: tool.name().to_string(),

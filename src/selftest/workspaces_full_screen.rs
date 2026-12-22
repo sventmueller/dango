@@ -6,16 +6,17 @@
 
 use std::path::{Path, PathBuf};
 
-use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{
     NSSplitViewController, NSTrackingSeparatorToolbarItem, NSViewController, NSWindow, NSWindowOcclusionState,
     NSWindowStyleMask,
 };
 
+use super::helpers::on_screen as shown;
+use super::helpers::open_folder as open;
 use super::helpers::{self, stays, wait_until, window_of};
 use super::{check, finish, give_up, skip};
-use crate::window::{WindowController, workspaces};
+use crate::window::workspaces;
 
 const SCENARIO: &str = "workspaces-full-screen";
 
@@ -24,16 +25,6 @@ fn folder(name: &str) -> PathBuf {
     let root = helpers::make_project(name, &files).unwrap_or_else(|_| helpers::root(name));
     crate::project::trust(&root);
     root.canonicalize().unwrap_or(root)
-}
-
-fn open(folder: &Path) {
-    if let Some(mtm) = MainThreadMarker::new() {
-        crate::app::open_project(&crate::context::app(), mtm, folder.to_path_buf());
-    }
-}
-
-fn shown(controller: &WindowController) -> bool {
-    !controller.workspace().is_away() && crate::window::windows_on_screen(controller) > 0
 }
 
 fn window(folder: &Path) -> Option<Retained<NSWindow>> {

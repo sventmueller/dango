@@ -24,7 +24,9 @@ pub(crate) fn to_end(tab: &AgentTab, act: impl FnOnce(&AgentTab) + 'static) {
     let bound = MainThreadBound::new((tab.me.borrow().clone(), act), tab.mtm);
     let answered = move |working: Option<bool>| {
         main_on_run_loop(move || {
-            let Some(mtm) = MainThreadMarker::new() else { return };
+            let Some(mtm) = ide_core::main_thread::marker() else {
+                return;
+            };
             let (tab, act) = bound.into_inner(mtm);
             if let Some(tab) = tab.upgrade()
                 && (working == Some(false) || agreed(mtm))

@@ -184,7 +184,18 @@ pub(crate) fn read_all(events: &[Value]) {
             break;
         }
     }
-    let _ = answer.message(true, true);
+    let _ = answer.message(Kept::All);
+}
+
+/// How much of what the stream said a message keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kept {
+    /// Only its text, as the answer was cut short.
+    Text,
+    /// All but its tool calls, as a refusal can cut a call's input off.
+    NoTools,
+    /// All of it.
+    All,
 }
 
 /// What the stream has said so far.
@@ -298,16 +309,15 @@ impl Answer {
         }
     }
 
-    /// The message: only its text when it was cut short, no tool calls when the model was stopped by a refusal,
-    /// which can cut a call's input off.
-    fn message(self, complete: bool, tools: bool) -> Message {
+    /// The message, as much of it as `kept` says.
+    fn message(self, kept: Kept) -> Message {
         let content = self
             .slots
             .into_values()
             .filter_map(|slot| match slot {
                 Slot::Text(text) if !text.is_empty() => Some(Block::text(&text)),
-                _ if !complete => None,
-                Slot::Tool { .. } if !tools => None,
+                _ if kept == Kept::Text => None,
+                Slot::Tool { .. } if kept == Kept::NoTools => None,
                 Slot::Thinking {
                     text,
                     signature: Some(signature),
@@ -391,7 +401,7 @@ pub(crate) fn stream(
     if cancel.is_cancelled() {
         let (usage, model) = (answer.usage, answer.model.clone());
         return Ok(Reply {
-            message: answer.message(false, false),
+            message: answer.message(Kept::Text),
             usage,
             stop: Stop::Cancelled,
             model,
@@ -402,7 +412,11 @@ pub(crate) fn stream(
     };
     let (usage, model) = (answer.usage, answer.model.clone());
     Ok(Reply {
-        message: answer.message(true, !matches!(stop, Stop::Refusal(_))),
+        message: answer.message(if matches!(stop, Stop::Refusal(_)) {
+            Kept::NoTools
+        } else {
+            Kept::All
+        }),
         usage,
         stop,
         model,

@@ -106,7 +106,7 @@ fn at_line_ends() {
     let Some(view) = view() else {
         return give_up(SCENARIO, "the file opens in an editor");
     };
-    ide_ui_lsp::show_diagnostics(&*view, &diagnostics());
+    ide_ui_lsp::probe::show_diagnostics(&*view, &diagnostics());
     let off = insets::of(&view, Layer::Diagnostics).len();
     toggle(&view);
     let shown = shown_text(&view);
@@ -123,7 +123,7 @@ fn at_line_ends() {
         .iter()
         .map(|i| i.severity)
         .collect();
-    let rotor = insets::rotor_items(&view);
+    let rotor = ide_ui_editor::probe::insets::rotor_items(&view);
     check(
         "each carries its severity, which VoiceOver's rotor says first",
         severities.iter().all(Option::is_some)
@@ -184,10 +184,10 @@ fn appearances() {
         ),
     ] {
         super::agent::appearance(&controller, name);
-        insets::force_increased_contrast(label.ends_with("contrast"));
+        ide_ui_editor::probe::insets::force_increased_contrast(label.ends_with("contrast"));
         picture(&format!("line-diagnostics-{label}"));
     }
-    insets::force_increased_contrast(false);
+    ide_ui_editor::probe::insets::force_increased_contrast(false);
     if let Some(window) = controller.window() {
         objc2_app_kit::NSAppearanceCustomization::setAppearance(&*window, None);
     }
@@ -197,9 +197,9 @@ fn appearances() {
 fn resting(editor_view: &EditorTextView) {
     let end = editor_view.line_start(1).unwrap_or(1) - 1;
     editor_view.setSelectedRange(NSRange::new(end, 0));
-    editor::type_text(editor_view, " ");
+    ide_ui_editor::probe::type_text(editor_view, " ");
     let while_typing = shown_text(editor_view).iter().any(|(at, _)| *at < end);
-    let busy = editor::busy_lines(editor_view);
+    let busy = ide_ui_editor::probe::busy_lines(editor_view);
     wait_within(
         Duration::from_secs(5),
         || view().is_some_and(|v| shown_text(&v).iter().any(|(at, _)| *at < 10)),
@@ -243,12 +243,12 @@ fn budget() {
             let at = view.line_start(5_001).unwrap_or(0) + 10;
             view.scrollRangeToVisible(NSRange::new(at, 0));
             view.setSelectedRange(NSRange::new(at, 0));
-            ide_ui_lsp::show_diagnostics(&*view, &many);
+            ide_ui_lsp::probe::show_diagnostics(&*view, &many);
             let count = insets::of(&view, Layer::Diagnostics).len();
             let ((median, slowest), (plain, plain_slowest)) = super::insets::compare(
                 &view,
-                || ide_ui_lsp::show_diagnostics(&*view, &many),
-                || ide_ui_lsp::show_diagnostics(&*view, &[]),
+                || ide_ui_lsp::probe::show_diagnostics(&*view, &many),
+                || ide_ui_lsp::probe::show_diagnostics(&*view, &[]),
             );
             check(
                 "E25 with diagnostics at line ends: 500 of them in 10 000 lines keep a keystroke under 5 ms and add \
@@ -258,7 +258,7 @@ fn budget() {
                     && median.saturating_sub(plain) < super::insets::added(),
                 format!("{count} shown, median {median:?}, slowest {slowest:?}; without {plain:?}, {plain_slowest:?}"),
             );
-            let _ = editor::save_all();
+            let _ = ide_ui_editor::probe::save_all();
             finish(SCENARIO);
         },
     );

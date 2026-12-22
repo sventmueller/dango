@@ -113,7 +113,7 @@ impl Connection {
         answer: Answer,
     ) -> Result<RequestId, Error> {
         if let Some(there) = &self.there {
-            crate::there::paths::outgoing(there.as_ref(), &mut arguments);
+            crate::remote::paths::outgoing(there.as_ref(), &mut arguments);
         }
         let transport = &self.transport;
         let seq = transport.next_id();
@@ -167,7 +167,7 @@ impl ide_rpc::Receiver<Waiting> for Dispatch {
                 Message::Event { body, .. } | Message::Response { body, .. } => body,
                 Message::Request { arguments, .. } => arguments,
             };
-            crate::there::paths::incoming(there.as_ref(), content);
+            crate::remote::paths::incoming(there.as_ref(), content);
         }
         match message {
             Message::Event { event, body, .. } => contained(|| self.handler.event(&event, body)),

@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use ide_git::{CommitOptions, Policy};
-use ide_ui_git::selftest as panel;
+use ide_ui_git::probe as panel;
 use objc2::rc::Retained;
 use objc2_foundation::NSRange;
 use splat_i18n::{t, tf};
@@ -119,11 +119,11 @@ fn view_of(root: &Path) -> Option<Retained<EditorTextView>> {
 }
 
 fn places(view: &EditorTextView) -> Vec<(bool, usize)> {
-    crate::editor::git_conflict_places(view).unwrap_or_default()
+    ide_ui_editor::probe::git_conflict_places(view).unwrap_or_default()
 }
 
 fn open_places(view: &EditorTextView) -> Option<usize> {
-    crate::editor::git_conflict_places(view).map(|places| places.iter().filter(|(open, _)| *open).count())
+    ide_ui_editor::probe::git_conflict_places(view).map(|places| places.iter().filter(|(open, _)| *open).count())
 }
 
 fn bar_shown(root: PathBuf, ok: bool) {
@@ -133,7 +133,7 @@ fn bar_shown(root: PathBuf, ok: bool) {
             "„Konflikte lösen“ opens the file with the bar and its two places",
         );
     };
-    let bar = crate::editor::conflict_bar(&view);
+    let bar = ide_ui_editor::probe::conflict_bar(&view);
     let name = crate::editor::display_name(&root.join(FILE));
     let expected = [
         t("Basis zeigen"),
@@ -159,7 +159,7 @@ fn choose(view: &EditorTextView, index: usize, title: &str) -> bool {
         return false;
     };
     view.setSelectedRange(NSRange::new(start + 1, 0));
-    crate::editor::press_conflict_button(view, title)
+    ide_ui_editor::probe::press_conflict_button(view, title)
 }
 
 /// Runs `then` once AppKit closed the undo group of the last choice, which it does once an event passed.
@@ -223,7 +223,7 @@ fn choose_both_again(root: PathBuf) {
         return give_up(SCENARIO, "the file stays open");
     };
     let pressed = choose(&view, 1, t("Beide")) && helpers::text_of(&view) == RESOLVED;
-    if !pressed || !crate::editor::press_conflict_button(&view, t("Als gelöst markieren")) {
+    if !pressed || !ide_ui_editor::probe::press_conflict_button(&view, t("Als gelöst markieren")) {
         return give_up_saying(
             SCENARIO,
             "the place can be decided again and marked resolved",
@@ -242,7 +242,7 @@ fn choose_both_again(root: PathBuf) {
 
 fn staged(root: PathBuf, ok: bool) {
     let on_disk = std::fs::read_to_string(root.join(FILE)).unwrap_or_default();
-    let bar = view_of(&root).and_then(|view| crate::editor::conflict_bar(&view));
+    let bar = view_of(&root).and_then(|view| ide_ui_editor::probe::conflict_bar(&view));
     check(
         "„Als gelöst markieren“ saves the file, hides the bar and the Git panel stages it",
         ok && on_disk == RESOLVED && bar.is_none(),

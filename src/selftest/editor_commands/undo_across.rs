@@ -81,7 +81,7 @@ pub(super) fn run() {
         document_changes: Some(DocumentChanges::Edits(documents)),
         change_annotations: None,
     };
-    ide_ui_lsp::apply_workspace_edit(&root(), &edit, |applied| {
+    ide_ui_lsp::probe::apply_workspace_edit(&root(), &edit, |applied| {
         check(
             "a workspace edit changes two open files and one no editor shows",
             applied.is_ok() && all_say("new"),

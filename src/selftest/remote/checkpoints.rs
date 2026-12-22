@@ -151,7 +151,7 @@ fn opened(
             type_at(&view, NSRange::new(0, 0), UNSAVED);
             let slot: Slot<Option<Checkpoint>> = Arc::default();
             let put = slot.clone();
-            ide_ui_agent::checkpoint_folder(&names.base, &names.thread, move |taken| {
+            ide_ui_agent::probe::checkpoint_folder(&names.base, &names.thread, move |taken| {
                 *put.lock_ignoring_poison() = Some(taken);
             });
             when_filled(slot, move |taken| {
@@ -204,7 +204,7 @@ fn turn(
                 );
                 let slot: Slot<Checkpoint> = Arc::default();
                 let put = slot.clone();
-                ide_ui_agent::finish_folder_checkpoint(&names.base, checkpoint, move |finished| {
+                ide_ui_agent::probe::finish_folder_checkpoint(&names.base, checkpoint, move |finished| {
                     *put.lock_ignoring_poison() = Some(finished);
                 });
                 when_filled(slot, move |finished| match finished {
@@ -234,7 +234,7 @@ fn rewound(
     let slot: Slot<Result<Restore, String>> = Arc::default();
     let put = slot.clone();
     let workspace = controller.handle().id();
-    ide_ui_agent::rewind_folder(&names.base, workspace, finished, move |outcome| {
+    ide_ui_agent::probe::rewind_folder(&names.base, workspace, finished, move |outcome| {
         *put.lock_ignoring_poison() = Some(outcome);
     });
     when_filled(slot, move |outcome| {
@@ -304,7 +304,7 @@ fn cleaned(
 ) {
     let view = editor_of(&controller, &names.a).filter(|view| view.document().is_dirty());
     if let Some(view) = &view {
-        crate::editor::save_view(view);
+        ide_ui_editor::probe::save_view(view);
     }
     let probe = view.clone();
     wait_within(
@@ -312,13 +312,13 @@ fn cleaned(
         move || {
             probe
                 .as_ref()
-                .is_none_or(|view| !view.document().is_dirty() && !crate::editor::writing(view))
+                .is_none_or(|view| !view.document().is_dirty() && !ide_ui_editor::probe::writing(view))
         },
         move |_| {
             let mirror = remote.mirror();
             // The editors of the files the scenario deletes let them go, as the user would answer at the quit.
             for path in [&names.a, &names.b, &names.c] {
-                crate::editor::give_up_on(path);
+                ide_ui_editor::probe::give_up_on(path);
             }
             let doomed = [&names.a, &names.b, &names.c].map(|path| remote.base.join(Names::name(path)));
             let queued = remote.store().lane().ask(
@@ -336,7 +336,7 @@ fn cleaned(
             }
             let slot: Slot<Result<usize, String>> = Arc::default();
             let put = slot.clone();
-            ide_ui_agent::forget_folder_checkpoints(&names.base, &names.thread, move |deleted| {
+            ide_ui_agent::probe::forget_folder_checkpoints(&names.base, &names.thread, move |deleted| {
                 *put.lock_ignoring_poison() = Some(deleted);
             });
             when_filled(slot, move |deleted| {

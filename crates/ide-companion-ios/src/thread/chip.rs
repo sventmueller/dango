@@ -15,9 +15,9 @@ use objc2_ui_kit::{
 };
 use splat_i18n::t;
 
+use crate::appearance::{guarded, ns};
 use crate::feed::{Chip, Feed};
-use crate::kit::Text;
-use crate::look::{guarded, ns};
+use crate::view_kit::Text;
 
 /// What the user chose: a model's id, an effort's id or a permission mode's id.
 #[derive(Clone)]

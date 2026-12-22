@@ -1,8 +1,8 @@
 //! The text of an earlier session written into a new one's screen before its program starts (F71): faint, so it
 //! reads as the past, and stripped of anything a terminal would take as a command (F182).
 
-use crate::fair::FairMutex;
-use crate::own::Own;
+use crate::screen::Own;
+use crate::screen_lock::FairMutex;
 
 /// Writes `rows` into `screen`, each on its own line, the cursor left at the start of the next.
 pub(super) fn replay(screen: &FairMutex<Own>, rows: &[String]) {

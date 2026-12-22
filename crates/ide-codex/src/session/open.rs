@@ -4,12 +4,14 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use ide_agent_core::json::read;
 use ide_thread::{Status, Update};
 use serde_json::{Value, json};
 
 use super::{After, Event, SessionError, Shared, reply};
+use crate::CodexError;
 use crate::mapping::{self, Mapper};
-use crate::protocol::{method, text};
+use crate::protocol::{ThreadAnswer, ThreadRef, method};
 
 /// Runs the handshake; what goes wrong is reported, and an unsupported release also ends the process.
 pub(super) fn open(shared: &Arc<Shared>) {
@@ -19,7 +21,7 @@ pub(super) fn open(shared: &Arc<Shared>) {
                 super::tasks::watch(shared);
             }
         }
-        Err(error @ SessionError::Unsupported { .. }) => {
+        Err(error @ SessionError::Own(CodexError::Unsupported { .. })) => {
             shared.core.fail(error);
             shared.core.stop(ide_agent_core::END_GRACE);
             // The end of the server's output can come late: a process started meanwhile may hold its pipe open.
@@ -64,7 +66,7 @@ fn handshake(shared: &Arc<Shared>) -> Result<(), SessionError> {
     let subscription = mapping::usage_subscription(&shared.core.state().caps);
     shared.core.apply(vec![subscription]);
     if !signed_in {
-        shared.core.fail(SessionError::SignIn);
+        shared.core.fail(SessionError::SignIn(None));
     }
     open_thread(shared, version)?;
     let after: After = Box::new(|result, shared| {
@@ -96,7 +98,7 @@ fn open_thread(shared: &Arc<Shared>, version: crate::Version) -> Result<(), Sess
     };
     let params = launch.open_params(version);
     let result = match shared.call(request, params.clone(), None, reply::raw).wait() {
-        Err(SessionError::Server(error)) if error.message.contains("experimentalRawEvents") => {
+        Err(SessionError::Own(CodexError::Server(error))) if error.message.contains("experimentalRawEvents") => {
             let mut params = params;
             if let Some(fields) = params.as_object_mut() {
                 fields.remove("experimentalRawEvents");
@@ -105,10 +107,11 @@ fn open_thread(shared: &Arc<Shared>, version: crate::Version) -> Result<(), Sess
         }
         other => other?,
     };
-    let thread = result.get("thread").unwrap_or(&Value::Null);
-    let id = text(thread, "id")
-        .ok_or_else(|| SessionError::Malformed(format!("{request} named no thread")))?
-        .to_string();
+    let thread = read::<ThreadAnswer>(&result).thread;
+    let opened: ThreadRef = read(&thread);
+    let id = opened
+        .id
+        .ok_or_else(|| SessionError::Own(CodexError::Malformed(format!("{request} named no thread"))))?;
     let updates = {
         let mut state = shared.core.state();
         let state = &mut *state;
@@ -116,8 +119,8 @@ fn open_thread(shared: &Arc<Shared>, version: crate::Version) -> Result<(), Sess
         state.mapper.set_thread(&id);
         let mut updates = Vec::new();
         if resuming {
-            updates.extend(state.mapper.history(thread, SystemTime::now()));
-            state.asides.learn_history(thread);
+            updates.extend(state.mapper.history(&thread, SystemTime::now()));
+            state.asides.learn_history(&opened.turns);
         }
         updates.extend(header(&mut state.mapper, &state.caps, &id));
         state.thread_id = Some(id);

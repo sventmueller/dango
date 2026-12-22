@@ -844,3 +844,6 @@ fn command(action: Sel) -> Option<Command> {
     .into_iter()
     .find(|&command| self::action(command) == action)
 }
+
+#[cfg(feature = "selftest")]
+mod selftest_probe;

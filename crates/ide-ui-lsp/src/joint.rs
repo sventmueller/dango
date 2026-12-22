@@ -252,7 +252,9 @@ impl Joint {
             move || delta::write_back(&files, undoing, &dirty),
             move |written| {
                 main_soon(move || {
-                    let Some(mtm) = MainThreadMarker::new() else { return };
+                    let Some(mtm) = ide_core::main_thread::marker() else {
+                        return;
+                    };
                     let joint = joint.get(mtm);
                     joint.writing.set(false);
                     if written == Some(true) {
@@ -301,7 +303,9 @@ impl Joint {
             move || delta::write_back(&files, true, &dirty),
             move |written| {
                 main_soon(move || {
-                    let Some(mtm) = MainThreadMarker::new() else { return };
+                    let Some(mtm) = ide_core::main_thread::marker() else {
+                        return;
+                    };
                     let (joint, waiting) = after.into_inner(mtm);
                     joint.writing.set(false);
                     let written = written == Some(true);
@@ -366,7 +370,9 @@ impl Joint {
         if self.open.borrow().len() < 2 {
             return;
         }
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = ide_core::main_thread::marker() else {
+            return;
+        };
         let joint = MainThreadBound::new(self.clone(), mtm);
         main_soon(move || {
             if let Some(mtm) = MainThreadMarker::new() {

@@ -15,11 +15,11 @@ use crate::api::Command;
 use crate::model::draft::{Draft, KeptFile};
 
 mod answers;
-mod kept;
+mod cached;
 mod served;
 
 pub use answers::{Ordered, ReviewFiles, StartedSession, Working};
-pub use kept::Kept;
+pub use cached::Kept;
 pub use served::Served;
 
 named_field!(of_folder, folder);

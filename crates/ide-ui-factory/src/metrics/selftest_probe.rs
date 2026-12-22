@@ -2,7 +2,7 @@
 
 use super::*;
 
-use crate::selftest::MetricsSeen;
+use crate::probe::MetricsSeen;
 
 impl MetricsSection {
     /// Opens the section, as a click on its disclosure does.

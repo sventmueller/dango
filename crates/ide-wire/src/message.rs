@@ -96,9 +96,9 @@ fn response(id: Option<i64>, reply: &Reply) -> serde_json::Result<Vec<u8>> {
 }
 
 impl Message {
-    /// The frame's body.
-    pub fn to_body(&self) -> Vec<u8> {
-        let body = match self {
+    /// The frame's body, or why it cannot be written, such as a value that is no JSON or a variant that never travels.
+    pub fn to_body(&self) -> serde_json::Result<Vec<u8>> {
+        match self {
             Message::Call {
                 id,
                 call: Call::Addon { addon, call },
@@ -121,14 +121,12 @@ impl Message {
             Message::Event(event) => request(None, event),
             Message::Reply { id, reply } => response(Some(*id), reply),
             Message::Refused(why) => response(None, &Reply::Refused(why.clone())),
-        };
-        body.inspect_err(|error| ide_core::diag::report("wire: a message cannot be written", error))
-            .unwrap_or_default()
+        }
     }
 
-    /// The whole frame, header included.
-    pub fn to_frame(&self) -> Vec<u8> {
-        ide_process::framing::frame(&self.to_body())
+    /// The whole frame, header included, or why its body cannot be written.
+    pub fn to_frame(&self) -> serde_json::Result<Vec<u8>> {
+        self.to_body().map(|body| ide_process::framing::frame(&body))
     }
 }
 

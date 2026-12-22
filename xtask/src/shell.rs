@@ -4,7 +4,7 @@
 use std::process::{Command, ExitStatus, Output, Stdio};
 use std::time::Duration;
 
-use crate::limit::Stop;
+use crate::time_limit::Stop;
 
 /// What starts the programs of a task.
 pub(crate) trait Shell {
@@ -56,7 +56,7 @@ impl Shell for System {
     }
 
     fn run_limited(&mut self, cmd: &mut Command, limit: Duration) -> Result<(), Stop> {
-        crate::limit::run(cmd, limit)
+        crate::time_limit::run(cmd, limit)
     }
 }
 

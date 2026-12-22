@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":7,"method":"tab/open","params":{"once":"1797684033108-81c2","workspace":"w7","opening":{"agent":{"agent":"claude","launch":{"path":{"claude":{"program":"/usr/local/bin/claude"}},"folder":"/home/ada/garden","env":[{"name":"PATH","value":"/usr/bin:/bin"}],"trusted":true}}},"title":"Beds","at":2}}

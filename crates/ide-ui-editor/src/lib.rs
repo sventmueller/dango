@@ -76,6 +76,8 @@ pub mod predict;
 #[cfg(not(feature = "prediction"))]
 #[path = "off/predict.rs"]
 mod predict;
+#[cfg(feature = "selftest")]
+pub mod probe;
 mod reading;
 mod recovery;
 mod resync;
@@ -133,21 +135,17 @@ pub use output::show_text;
 pub use overlay::follow as follow_overlay;
 pub use place::{byte_y, byte_y_near, laid_out_line_rect, top_byte};
 pub use recovery::QuitCopies;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;
 pub use settings_change::{FONT_MAX, FONT_MIN, apply as settings_changed, apply_all as all_settings_changed};
 pub use settings_change::{holds as holds_keyboard, zoom};
 pub use style::{code_font, palette_color};
 pub use view::EditorTextView;
 
-#[cfg(not(feature = "selftest"))]
 pub(crate) use file::update_dirty;
 use host::state;
 #[cfg(feature = "lsp")]
 pub(crate) use line_diagnostics::refresh as diagnostics_changed;
 #[cfg(feature = "lsp")]
 pub(crate) use minimap::redraw as redraw_minimap;
-#[cfg(not(feature = "selftest"))]
 pub(crate) use opening::toggle_wrap;
 pub(crate) use saving::{save_soon, save_then};
 pub(crate) use util::undo_step;

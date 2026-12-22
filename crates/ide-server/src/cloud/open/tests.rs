@@ -13,11 +13,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use ide_companion::{Device, Report, ReportedWorkspace};
-use ide_core::actor::{self, Actor};
+use ide_thread::actor::{self, Actor};
 
 use crate::cloud::snapshot::tests::{agent as session, claude_stand_in, identity, open_terminal};
 use crate::origin::local;
-use crate::tabs::owned::{Remembered, Trust as _};
+use crate::tabs::workspace_list::{Remembered, Trust as _};
 
 fn mac() -> Identity {
     identity(Device::Mac)

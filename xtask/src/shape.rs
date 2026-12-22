@@ -1,9 +1,14 @@
 //! The shape of types, taken over from Tapa's xtask (F19 in docs/phase-15.md): the line cap of files can be met by
 //! spreading one type's `impl` over many files, so the methods of a type are counted over its whole crate, and the
 //! fields of a struct are counted too. Methods inside `define_class!` stay out of the count, as AppKit needs them on
-//! the class itself. The types over the bounds when the rule came over are a ratchet in `KNOWN`.
+//! the class itself. Both are read from the syntax tree (`crate::source`), so strings and comments do not count. The
+//! types over the bounds when the rule came over are a ratchet in `KNOWN`.
 
 use std::collections::BTreeMap;
+
+use syn::{Fields, ImplItem, Item, Type, TypeParamBound};
+
+use crate::source::{Cx, Hooks, Source, line, name, walk};
 
 /// The most inherent methods a type may have within its crate.
 pub(crate) const MOST_METHODS: usize = 100;
@@ -24,6 +29,8 @@ pub(crate) enum Kind {
 const KNOWN: &[(&str, &str, Kind, usize)] = &[
     ("ide-git", "Repository", Kind::Methods, 101),
     ("ide-ui-debug", "DebugPanel", Kind::Methods, 107),
+    ("ide-leitstand", "Leitstand", Kind::Methods, 112),
+    ("ide-ui-terminal", "TerminalView", Kind::Methods, 102),
 ];
 
 /// A type over one of the bounds.
@@ -47,170 +54,74 @@ pub(crate) fn crate_of(relative: &str) -> String {
     }
 }
 
-/// The lines of `text` that `define_class!` does not enclose, as `(line, text)`.
-fn outside_define_class(text: &str) -> Vec<(usize, &str)> {
-    let mut kept = Vec::new();
-    let mut depth = 0i64;
-    for (number, line) in text.lines().enumerate() {
-        if depth == 0 && line.contains("define_class!(") {
-            depth = brackets(line);
-            continue;
-        }
-        if depth > 0 {
-            depth += brackets(line);
-            continue;
-        }
-        kept.push((number, line));
-    }
-    kept
+/// The inherent methods per type and the structs over `MOST_FIELDS` of one file.
+#[derive(Default)]
+struct Shape {
+    methods: BTreeMap<String, usize>,
+    /// Each struct over `MOST_FIELDS` with its field count and the line of its name.
+    wide: Vec<(String, usize, usize)>,
 }
 
-/// How many more brackets `line` opens than it closes, outside strings and comments.
-fn brackets(line: &str) -> i64 {
-    let code = line.split("//").next().unwrap_or(line);
-    let mut balance = 0;
-    let mut in_string = false;
-    let mut escaped = false;
-    for c in code.chars() {
-        match c {
-            _ if escaped => escaped = false,
-            '\\' if in_string => escaped = true,
-            '"' => in_string = !in_string,
-            '(' | '{' | '[' if !in_string => balance += 1,
-            ')' | '}' | ']' if !in_string => balance -= 1,
+impl Hooks for Shape {
+    fn item(&mut self, cx: &Cx, item: &Item) {
+        if cx.in_macro("define_class") {
+            return;
+        }
+        match item {
+            Item::Impl(block) if block.trait_.is_none() => {
+                let fns = block
+                    .items
+                    .iter()
+                    .filter(|item| matches!(item, ImplItem::Fn(_)))
+                    .count();
+                if let (Some(name), 1..) = (type_name(&block.self_ty), fns) {
+                    *self.methods.entry(name).or_default() += fns;
+                }
+            }
+            Item::Struct(declared) => {
+                if let Fields::Named(fields) = &declared.fields
+                    && fields.named.len() > MOST_FIELDS
+                {
+                    self.wide
+                        .push((name(&declared.ident), fields.named.len(), line(declared.ident.span())));
+                }
+            }
             _ => {}
         }
     }
-    balance
 }
 
-/// `rest` without a leading visibility such as `pub` or `pub(crate)`.
-fn without_visibility(rest: &str) -> &str {
-    match rest.strip_prefix("pub") {
-        Some(after) => match after.strip_prefix('(') {
-            Some(scope) => scope.split_once(')').map_or("", |(_, after)| after),
-            None => after,
-        }
-        .trim_start(),
-        None => rest,
+/// The name of the type an `impl` is for, without its path and generics; a trait object goes by its trait.
+fn type_name(ty: &Type) -> Option<String> {
+    match ty {
+        Type::Path(path) => path.path.segments.last().map(|segment| name(&segment.ident)),
+        Type::TraitObject(object) => object.bounds.iter().find_map(|bound| match bound {
+            TypeParamBound::Trait(bound) => bound.path.segments.last().map(|segment| name(&segment.ident)),
+            _ => None,
+        }),
+        Type::Group(group) => type_name(&group.elem),
+        Type::Paren(paren) => type_name(&paren.elem),
+        _ => None,
     }
 }
 
-/// The type an inherent `impl` header names, `None` for a trait's `impl` or another line.
-fn inherent_impl(line: &str) -> Option<&str> {
-    let rest = line.trim_start().strip_prefix("impl")?;
-    if !line.trim_end().ends_with('{') || line.contains(" for ") {
-        return None;
-    }
-    let rest = if let Some(generics) = rest.strip_prefix('<') {
-        let mut depth = 1;
-        let end = generics.char_indices().find_map(|(at, c)| {
-            match c {
-                '<' => depth += 1,
-                '>' => depth -= 1,
-                _ => {}
-            }
-            (depth == 0).then_some(at)
-        })?;
-        &generics[end + 1..]
-    } else if rest.starts_with(' ') {
-        rest
-    } else {
-        return None;
-    };
-    let name = rest.trim_start();
-    let end = name
-        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
-        .unwrap_or(name.len());
-    (end > 0).then(|| &name[..end])
-}
-
-/// Whether `line` declares a method at `indent`.
-fn method(line: &str, indent: usize) -> bool {
-    let Some(rest) = line.strip_prefix(&" ".repeat(indent)) else {
-        return false;
-    };
-    if rest.starts_with(' ') {
-        return false;
-    }
-    let mut rest = without_visibility(rest);
-    for qualifier in ["const ", "async ", "unsafe ", "extern \"C\" "] {
-        rest = rest.strip_prefix(qualifier).unwrap_or(rest);
-    }
-    rest.starts_with("fn ")
-}
-
-/// The type a struct with named fields declares on `line`, with its indentation.
-fn named_struct(line: &str) -> Option<(&str, usize)> {
-    let indent = line.len() - line.trim_start().len();
-    let rest = without_visibility(line.trim_start()).strip_prefix("struct ")?;
-    if !line.trim_end().ends_with('{') {
-        return None;
-    }
-    let end = rest
-        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
-        .unwrap_or(rest.len());
-    (end > 0).then(|| (&rest[..end], indent))
-}
-
-/// Whether `line` is a named field at `indent`.
-fn field(line: &str, indent: usize) -> bool {
-    let Some(rest) = line.strip_prefix(&" ".repeat(indent)) else {
-        return false;
-    };
-    let rest = without_visibility(rest);
-    let end = rest
-        .find(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
-        .unwrap_or(0);
-    end > 0 && rest[end..].trim_start().starts_with(':') && !rest[end..].trim_start().starts_with("::")
-}
-
-/// Counts in `text` the methods of each inherent `impl` into `methods` and returns the structs over `MOST_FIELDS`
-/// with their field count and line.
-fn count(text: &str, methods: &mut BTreeMap<String, usize>) -> Vec<(String, usize, usize)> {
-    let lines = outside_define_class(text);
-    let mut wide = Vec::new();
-    let mut at = 0;
-    while at < lines.len() {
-        let (number, line) = lines[at];
-        let indent = line.len() - line.trim_start().len();
-        let closing = format!("{}}}", " ".repeat(indent));
-        if let Some(name) = inherent_impl(line) {
-            at += 1;
-            while at < lines.len() && !lines[at].1.starts_with(&closing) {
-                if method(lines[at].1, indent + 4) {
-                    *methods.entry(name.to_string()).or_default() += 1;
-                }
-                at += 1;
-            }
-        } else if let Some((name, indent)) = named_struct(line) {
-            let closing = format!("{}}}", " ".repeat(indent));
-            let mut fields = 0;
-            at += 1;
-            while at < lines.len() && !lines[at].1.starts_with(&closing) {
-                if field(lines[at].1, indent + 4) {
-                    fields += 1;
-                }
-                at += 1;
-            }
-            if fields > MOST_FIELDS {
-                wide.push((name.to_string(), fields, number + 1));
-            }
-        }
-        at += 1;
-    }
-    wide
+/// The inherent methods per type and the wide structs of `source`, leaving out what `define_class!` encloses.
+fn count(source: &Source) -> Shape {
+    let mut shape = Shape::default();
+    walk(source, None, &mut shape);
+    shape
 }
 
 /// Every type in `files` (path from the workspace root and content) with more than `MOST_METHODS` inherent methods
 /// in its crate or more than `MOST_FIELDS` fields.
-pub(crate) fn breaches(files: &[(&str, &str)]) -> Vec<Breach> {
+pub(crate) fn breaches(files: &[&Source]) -> Vec<Breach> {
     let mut methods: BTreeMap<(String, String), usize> = BTreeMap::new();
     let mut breaches = Vec::new();
-    for (relative, text) in files {
+    for source in files {
+        let relative = &source.relative;
         let krate = crate_of(relative);
-        let mut counted = BTreeMap::new();
-        for (name, fields, line) in count(text, &mut counted) {
+        let Shape { methods: counted, wide } = count(source);
+        for (name, fields, line) in wide {
             breaches.push(Breach {
                 krate: krate.clone(),
                 name,
@@ -277,7 +188,7 @@ pub(crate) fn review(breaches: &[Breach], known: &[(&str, &str, Kind, usize)]) -
 }
 
 /// The problems of the types in `files` against the ratchet, and how many are known breaches.
-pub(crate) fn check(files: &[(&str, &str)]) -> (usize, Vec<String>) {
+pub(crate) fn check(files: &[&Source]) -> (usize, Vec<String>) {
     let breaches = breaches(files);
     (breaches.len(), review(&breaches, KNOWN))
 }
@@ -285,6 +196,12 @@ pub(crate) fn check(files: &[(&str, &str)]) -> (usize, Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::source::snippets;
+
+    fn shape_of(text: &str) -> Shape {
+        let ws = snippets(&[("src/a.rs", text)]);
+        count(&ws.files[0])
+    }
 
     #[test]
     fn methods_are_counted_over_every_impl_of_a_type_and_not_inside_define_class() {
@@ -312,11 +229,74 @@ impl Display for View {
     fn fmt(&self) {}
 }
 ";
-        let mut methods = BTreeMap::new();
-        count(text, &mut methods);
+        let methods = shape_of(text).methods;
         assert_eq!(methods.get("View"), Some(&2));
         assert_eq!(methods.get("Other"), Some(&2));
         assert_eq!(methods.len(), 2);
+    }
+
+    #[test]
+    fn a_multi_line_header_a_path_and_a_closure_bound_name_their_type() {
+        let text = "\
+impl<T: ?Sized + Eq + Hash> Pool<T>
+where
+    T: Clone,
+{
+    fn a(&self) {}
+    fn b(&self) {}
+}
+
+impl super::Pool<u8> {
+    fn c(&self) {}
+}
+
+impl<F: FnMut(&str) -> Answer> Fake<F> {
+    fn d(&self) {}
+}
+
+impl<F> Shell for Fake<F>
+where
+    F: for<'a> Fn(&'a str),
+{
+    fn e(&self) {}
+}
+
+impl dyn Session {
+    fn f(&self) {}
+}
+";
+        let methods = shape_of(text).methods;
+        assert_eq!(methods.get("Pool"), Some(&3));
+        assert_eq!(methods.get("Fake"), Some(&1));
+        assert_eq!(methods.get("Session"), Some(&1));
+        assert_eq!(methods.len(), 3);
+    }
+
+    #[test]
+    fn brackets_in_char_literals_and_raw_strings_do_not_end_define_class() {
+        let text = r####"
+define_class!(
+    struct View;
+    impl View {
+        fn open(&self) -> char { '{' }
+        fn text(&self) -> &str { r#"}"# }
+        fn close(&self) -> char { '}' }
+    }
+);
+
+impl View {
+    fn a(&self) {}
+}
+
+const CODE: &str = r#"
+impl Fake {
+    fn b(&self) {}
+}
+"#;
+"####;
+        let methods = shape_of(text).methods;
+        assert_eq!(methods.get("View"), Some(&1));
+        assert_eq!(methods.len(), 1);
     }
 
     #[test]
@@ -326,8 +306,16 @@ impl Display for View {
             text.push_str(&format!("    /// Doc: with a colon.\n    pub(crate) f{index}: u8,\n"));
         }
         text.push_str("}\nstruct Narrow {\n    a: u8,\n}\nstruct Tuple(u8);\n");
-        let wide = count(&text, &mut BTreeMap::new());
-        assert_eq!(wide, [("Wide".to_string(), MOST_FIELDS + 1, 1)]);
+        assert_eq!(shape_of(&text).wide, [("Wide".to_string(), MOST_FIELDS + 1, 1)]);
+    }
+
+    #[test]
+    fn a_struct_inside_a_method_is_found() {
+        let text = format!(
+            "impl Panel {{\n    fn a(&self) {{\n        {}    }}\n}}\n",
+            wide(MOST_FIELDS + 1)
+        );
+        assert_eq!(shape_of(&text).wide, [("Wide".to_string(), MOST_FIELDS + 1, 3)]);
     }
 
     #[test]
@@ -360,17 +348,20 @@ impl Display for View {
     fn methods_add_up_over_the_files_of_a_crate() {
         let files = methods_split_over_files(MOST_METHODS + 1);
         let files: Vec<(&str, &str)> = files.iter().map(|(p, t)| (p.as_str(), t.as_str())).collect();
-        let found = breaches(&files);
+        let ws = snippets(&files);
+        let sources: Vec<&Source> = ws.files.iter().collect();
+        let found = breaches(&sources);
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].krate.as_str(), found[0].name.as_str()), ("ide-x", "Big"));
         assert_eq!((found[0].kind, found[0].count), (Kind::Methods, MOST_METHODS + 1));
-        assert!(breaches(&files[1..]).is_empty());
+        assert!(breaches(&sources[1..]).is_empty());
     }
 
     #[test]
     fn the_ratchet_holds_known_breaches_exactly_and_fails_both_ways() {
         let text = wide(MOST_FIELDS + 2);
-        let found = breaches(&[("src/a.rs", text.as_str())]);
+        let ws = snippets(&[("src/a.rs", text.as_str())]);
+        let found = breaches(&[&ws.files[0]]);
         let new = review(&found, &[]);
         assert!(
             new[0].starts_with("src/a.rs:1: Wide has 32 fields, at most 30"),

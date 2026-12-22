@@ -12,21 +12,24 @@ pub(super) fn mentions(root: PathBuf, key: AgentKey, first: AgentKey) {
     let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
-    let labels = tab.probe().suggestion_labels();
+    let labels = ide_ui_agent::probe::tab(&tab).suggestion_labels();
     check(
         "typing @ offers the project's files",
         labels.iter().any(|l| l == "README.md"),
         labels.join(", "),
     );
     tab.submit();
-    tab.probe()
-        .type_in_composer(&format!("{}@ter", tab.probe().composer_text()));
-    let labels = tab.probe().suggestion_labels();
+    ide_ui_agent::probe::tab(&tab).type_in_composer(&format!("{}@ter", ide_ui_agent::probe::tab(&tab).composer_text()));
+    let labels = ide_ui_agent::probe::tab(&tab).suggestion_labels();
     tab.submit();
     check(
         "a chosen completion becomes a mention",
-        tab.probe().composer_text() == "schau dir @README.md @terminal ",
-        format!("{:?} after {}", tab.probe().composer_text(), labels.join(", ")),
+        ide_ui_agent::probe::tab(&tab).composer_text() == "schau dir @README.md @terminal ",
+        format!(
+            "{:?} after {}",
+            ide_ui_agent::probe::tab(&tab).composer_text(),
+            labels.join(", ")
+        ),
     );
     let readme = root.join("README.md");
     controller.open_file(&readme);
@@ -37,12 +40,12 @@ pub(super) fn mentions(root: PathBuf, key: AgentKey, first: AgentKey) {
     tab.focus_composer();
     check(
         "the editor's selection is offered as context",
-        tab.probe().has_offer(),
+        ide_ui_agent::probe::tab(&tab).has_offer(),
         "",
     );
     tab.use_selection();
     // Whether the selection lies outside the project is looked up on the disk lane.
-    let attached = move || tab_of(key).is_some_and(|tab| tab.probe().attachments_arriving() == 0);
+    let attached = move || tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).attachments_arriving() == 0);
     helpers::wait_until(attached, move |_| selection(root, key, first));
 }
 
@@ -51,7 +54,7 @@ fn selection(root: PathBuf, key: AgentKey, first: AgentKey) {
     let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
-    let names = tab.probe().attachment_names();
+    let names = ide_ui_agent::probe::tab(&tab).attachment_names();
     check(
         "the offered selection becomes an attachment",
         names.iter().any(|n| n.ends_with("README.md")),
@@ -64,7 +67,7 @@ fn selection(root: PathBuf, key: AgentKey, first: AgentKey) {
             picture(&controller, "agent-context");
         }
         let shell = root.clone();
-        let output = move || controller_of(&shell).is_some_and(|c| ide_ui_agent::terminal_context(&c));
+        let output = move || controller_of(&shell).is_some_and(|c| ide_ui_agent::probe::terminal_context(&c));
         helpers::wait_until(output, move |_| terminal(root, first));
     });
 }

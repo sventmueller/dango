@@ -7,11 +7,11 @@ use std::path::PathBuf;
 use crate::changed::{ChangedFile, name_status};
 use crate::diff::{Change, FileDiff, diff_args, literal_args, parse};
 use crate::error::{Error, Result};
+use crate::git_output::{Said, overwritten_paths};
 use crate::id::CommitId;
 use crate::path::{all_relative, from_bytes, nul_fields};
 use crate::remote::word;
 use crate::repo::Repository;
-use crate::said::{Said, overwritten_paths};
 
 impl Repository {
     /// How many commits `right` has that `left` lacks, and how many `left` has that `right` lacks.

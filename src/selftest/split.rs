@@ -27,7 +27,7 @@ fn share_when_narrower(controller: &WindowController, id: TabId, narrower: f64) 
     };
     window.setFrame_display(smaller, true);
     lay_out();
-    let share = crate::window::share_of(controller, id);
+    let share = crate::probe::share_of(controller, id);
     window.setFrame_display(frame, true);
     lay_out();
     share
@@ -49,40 +49,40 @@ pub(super) fn run(root: &Path) {
     if let Some(content) = controller.window().and_then(|w| w.contentView()) {
         content.layoutSubtreeIfNeeded();
     }
-    let start = crate::window::share_of(&controller, id);
+    let start = crate::probe::share_of(&controller, id);
     let narrow = share_when_narrower(&controller, id, 200.0);
     check(
         "a document and its preview share their tab half and half, also in a narrower window",
         near(start, 0.5) && near(narrow, 0.5),
         format!("{start:?}, narrower {narrow:?}"),
     );
-    crate::window::drag_share_of(&controller, id, 0.35);
-    let dragged = crate::window::share_of(&controller, id);
+    crate::probe::drag_share_of(&controller, id, 0.35);
+    let dragged = crate::probe::share_of(&controller, id);
     let kept = share_when_narrower(&controller, id, 200.0);
     check(
         "the share the user drags to stays as the window narrows",
         near(dragged, 0.35) && near(kept, 0.35),
         format!("{dragged:?}, narrower {kept:?}"),
     );
-    crate::window::set_share_of(&controller, id, 0.5);
+    crate::probe::set_share_of(&controller, id, 0.5);
     if let Some(window) = controller.window() {
         snapshot(&window, "split");
     }
-    let badges = crate::window::badges_of(&controller, id);
-    let title = crate::window::format_bar_title(&controller, id);
+    let badges = crate::probe::badges_of(&controller, id);
+    let title = crate::probe::format_bar_title(&controller, id);
     check(
         "the format bar spans document and preview, named after the document, and the preview has no badge",
         badges == [None, None] && title.as_deref() == Some("lang.md"),
         format!("{badges:?}, bar {title:?}"),
     );
     let preview_id = tab(&controller, &tf("Vorschau: {}", &["lang.md"]));
-    let from_preview = preview_id.and_then(|preview| crate::window::format_bar_title(&controller, preview));
+    let from_preview = preview_id.and_then(|preview| crate::probe::format_bar_title(&controller, preview));
     check(
         "the format bar stays while the preview is in front",
         from_preview.as_deref() == Some("lang.md"),
         format!("{from_preview:?}"),
     );
-    let export = crate::window::format_bar_export(&controller, id);
+    let export = crate::probe::format_bar_export(&controller, id);
     let wanted = [t("PDF …"), t("HTML …"), t("Word …")].map(str::to_string).to_vec();
     check(
         "the format bar offers the export as PDF, HTML and Word",
@@ -91,17 +91,14 @@ pub(super) fn run(root: &Path) {
             .is_some_and(|(entries, enabled)| *entries == wanted && *enabled),
         format!("{export:?}"),
     );
-    if let Some(button) = crate::window::format_bar_button(&controller, id, Command::Preview) {
-        // SAFETY: A click with no sender, which the bar's action takes.
-        unsafe { button.performClick(None) };
-    }
-    let left = crate::window::window_tabs(&controller);
+    crate::probe::press_format_bar_button(&controller, id, Command::Preview);
+    let left = crate::probe::window_tabs(&controller);
     check(
         "the bar's preview switch closes the preview only, its document stays in the tab",
         left.iter().any(|docs| docs == &["lang.md".to_string()]),
         format!("{left:?}"),
     );
-    let still = crate::window::format_bar_title(&controller, id);
+    let still = crate::probe::format_bar_title(&controller, id);
     check(
         "the format bar stays over the document alone",
         still.as_deref() == Some("lang.md"),

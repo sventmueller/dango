@@ -237,7 +237,7 @@ impl Leitstand {
                 (agent, status)
             })
             .collect();
-            agents.insert(Agent::Own, super::own::status(&*services));
+            agents.insert(Agent::Own, super::own_agent::status(&*services));
             back.deliver(Delivery::Input(root, Box::new(InputKind::Agents(agents))));
         });
         if let Err(why) = started {

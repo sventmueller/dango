@@ -11,19 +11,7 @@ use splat_i18n::tf;
 
 use super::tab::AgentTab;
 
-/// What the thread was before a rewind, to go back to when the agent refuses it.
-pub(crate) struct Fork {
-    /// The session the rewind branches off.
-    pub(crate) session: String,
-    /// Where it branches, when the prompt was not the first; a first prompt starts a new session instead.
-    pub(crate) rewind: Option<ide_thread::Rewind>,
-    /// The whole thread before the rewind.
-    pub(crate) before: Thread,
-    /// Whether a prompt went out on the rewound session; once a second one does, the agent has accepted the rewind.
-    pub(crate) prompted: bool,
-    /// The history entry that keeps the session as it was before the rewind.
-    pub(crate) kept_entry: Option<ide_thread::ThreadId>,
-}
+pub(crate) use ide_ui_agent_model::fork::Fork;
 
 /// `thread` up to, not including, the main-lane entry `prompt`, with the agent's ids of each kept entry, so that a
 /// later rewind to an earlier prompt still finds them. Subagents keep their own timelines; those that still ran
@@ -165,7 +153,7 @@ pub(crate) fn cut_conversation(tab: &AgentTab, thread: &Thread, entry: &Entry, i
         );
         replaying
     };
-    tab.timeline().apply(Arc::new(kept), &[Change::Cleared]);
+    tab.conversation().apply(Arc::new(kept), &[Change::Cleared]);
     tab.composer.set_text(&message.text);
     tab.composer.field.replace_attachments(message.attachments.clone());
     tab.refresh_chips();
@@ -199,7 +187,7 @@ pub(crate) fn rewind_refused(tab: &AgentTab, why: &str) {
         old.end();
         state.rewind_undone(before.clone(), message);
     }
-    tab.timeline().apply(Arc::new(before), &[Change::Cleared]);
+    tab.conversation().apply(Arc::new(before), &[Change::Cleared]);
     tab.refresh_queue();
     tab.refresh();
     tab.launcher.start(tab);

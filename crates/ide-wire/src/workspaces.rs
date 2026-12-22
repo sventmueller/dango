@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use ide_core::actor::Actor;
+use ide_thread::actor::Actor;
 use serde::{Deserialize, Serialize};
 
 /// One workspace as its server keeps it.
@@ -26,7 +26,7 @@ pub struct WorkspaceEntry {
 impl WorkspaceEntry {
     /// Whether the trust was given on a phone, which the Mac shows (docs/phase-25.md, R141).
     pub fn trusted_on_phone(&self) -> bool {
-        self.trusted && (self.trusted_by.as_ref()).is_some_and(|actor| actor.kind == ide_core::actor::PHONE)
+        self.trusted && (self.trusted_by.as_ref()).is_some_and(|actor| actor.kind == ide_thread::actor::PHONE)
     }
 }
 

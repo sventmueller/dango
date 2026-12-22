@@ -382,7 +382,8 @@ fn a_message_into_a_turn_is_unclear_after_a_timeout_and_absent_where_codex_refus
         message: "no active turn to steer".into(),
         data: None,
     };
-    h.shared.answered(id, Err(SessionError::Server(refusal)));
+    h.shared
+        .answered(id, Err(SessionError::Own(CodexError::Server(refusal))));
     assert_eq!(
         h.session().acceptance(&refused),
         Acceptance::Open,

@@ -22,10 +22,10 @@ use objc2_ui_kit::{
 use splat_i18n::t;
 
 use crate::app::with_cloud;
-use crate::kit::{Text, activate};
+use crate::appearance::{guarded, ns};
 use crate::link;
-use crate::look::{guarded, ns};
 use crate::screen;
+use crate::view_kit::{Text, activate};
 
 /// How often a text's lines are fetched again while it runs a command and the screen shows, and a terminal's, whose
 /// live record the Mac has not written yet, as an older Mac does not.
@@ -304,7 +304,7 @@ impl CodeController {
             return self.show_markdown(self.mtm(), scroll, markdown, note);
         }
         let job = text::Job::new(body, note, tail);
-        let done = crate::kit::later(self, move |this: &Self, built: text::Built| {
+        let done = crate::view_kit::later(self, move |this: &Self, built: text::Built| {
             this.apply(build, &built, tail)
         });
         DispatchQueue::global_queue(GlobalQueueIdentifier::QualityOfService(DispatchQoS::UserInitiated))
@@ -353,7 +353,7 @@ impl CodeController {
     fn show_markdown(&self, mtm: MainThreadMarker, scroll: &UIScrollView, markdown: &str, note: Option<&str>) {
         let column = crate::thread::text::message(mtm, markdown, Text::Body, &UIColor::labelColor());
         if let Some(note) = note {
-            column.addArrangedSubview(&crate::kit::label(
+            column.addArrangedSubview(&crate::view_kit::label(
                 mtm,
                 note,
                 &Text::Footnote.font(),

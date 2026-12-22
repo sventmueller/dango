@@ -15,9 +15,7 @@ use super::tabs::{self, TabWindow};
 use super::{Panel, WindowController};
 use crate::util::{activate, auto_layout};
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 /// How far the activity bar and the panel reach above the sidebar's safe area, which puts their first symbol and title
 /// level with the top edge of the tabs, which start where the safe area does.

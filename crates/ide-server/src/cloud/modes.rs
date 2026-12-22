@@ -3,13 +3,13 @@
 //! catalogue, switches them itself and starts its next sessions of that agent in the last one switched.
 
 use ide_companion::ModeChoice;
-use ide_core::actor::Actor;
 use ide_session::modes::{self, Mode, PLAN_PLUS};
 use ide_session::{Command, HandleCall, HandleReply, Reply as SessionReply};
+use ide_thread::actor::Actor;
 use ide_thread::{Capabilities, Thread};
 use splat_i18n::t;
 
-use super::carry::{Handled, refused};
+use super::commands::{Handled, refused};
 use super::state;
 use crate::hub::Hub;
 
@@ -69,14 +69,14 @@ pub(crate) fn set(hub: &Hub, id: u64, mode: &str, by: &Actor) -> Handled {
     }
     let taken = if offered.acp {
         let command = Command::SetMode(mode.to_owned());
-        super::carry::took_by(state::ask_command(hub, id, &command, by), |reply| {
+        super::commands::took_by(state::ask_command(hub, id, &command, by), |reply| {
             matches!(reply, SessionReply::Applied(Ok(())))
         })
     } else {
         // Claude answers once it switched, so only then is the mode the session's (C9, F18).
         match state::ask_handle(hub, id, &HandleCall::SetPermissionMode(mode.to_owned())) {
             state::HandleAsked::Reply(HandleReply::Done) => Handled::Done,
-            state::HandleAsked::Unknown => super::carry::unknown(),
+            state::HandleAsked::Unknown => super::commands::unknown(),
             state::HandleAsked::Reply(_) | state::HandleAsked::NotRun => {
                 refused(t("Der Agent hat den Befehl nicht angenommen."))
             }

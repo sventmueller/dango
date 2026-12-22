@@ -18,8 +18,8 @@ use objc2_foundation::{NSData, NSRange};
 use super::helpers::{self, editor, text_of, utf16_len, window_of};
 use super::{check, finish, give_up};
 use crate::editor::EditorTextView;
-use crate::markdown::selftest::{Command, paste_from, saved_for_splat};
 use crate::util::{constant, ns};
+use ide_ui_editor::probe::markdown::{Command, paste_from, saved_for_splat};
 
 const NAME: &str = "markdown-commands";
 /// A picture of one pixel.
@@ -262,7 +262,7 @@ fn splat(root: PathBuf) {
                 // SAFETY: The item's own action and target, with the item as the sender, as a click sends them.
                 unsafe { app.sendAction_to_from(action, target.as_deref(), Some(&item)) };
             }
-            opened_here = crate::editor::run_until(move || again.get(), std::time::Duration::from_secs(10));
+            opened_here = ide_ui_editor::probe::run_until(move || again.get(), std::time::Duration::from_secs(10));
         }
     }
     locked(0o755);
@@ -274,6 +274,6 @@ fn splat(root: PathBuf) {
     // After the refused saves the editor may ask before it overwrites; without an alert an answer does nothing.
     helpers::answer_alert_when_shown(None, NSAlertFirstButtonReturn);
     helpers::answer_alert_when_shown(None, NSAlertFirstButtonReturn);
-    crate::editor::save(&view, false);
+    ide_ui_editor::probe::save(&view, false);
     finish(NAME);
 }

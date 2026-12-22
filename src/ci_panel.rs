@@ -121,6 +121,3 @@ pub(crate) fn open_agent(controller: &WindowController) -> Option<Rc<ide_ui_agen
 pub(crate) fn open_url(controller: Option<&WindowController>, url: &str) {
     ide_ui_ci::open_url(controller.map(WindowController::handle), url);
 }
-
-#[cfg(feature = "selftest")]
-pub(crate) use ide_ui_ci::selftest;

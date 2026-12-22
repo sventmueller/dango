@@ -25,9 +25,9 @@ use objc2_ui_kit::{
 };
 use splat_i18n::{t, tf};
 
-use crate::look::{guarded, ns};
+use crate::appearance::{guarded, ns};
 use crate::order_model::{Part, adopt, can_accept, others, parts, primary};
-use crate::{remote, tap, writing};
+use crate::{remote, ui_helpers, write_sheet};
 
 pub(crate) struct Ivars {
     session: String,
@@ -274,7 +274,7 @@ impl OrderController {
                 let button = objc2_ui_kit::UIButtonConfiguration::grayButtonConfiguration(mtm);
                 button.setTitle(Some(&ns(t("Erneut versuchen"))));
                 empty.setButton(&button);
-                let retry = tap::action(self, |this: &Self| {
+                let retry = ui_helpers::action(self, |this: &Self| {
                     *this.ivars().error.borrow_mut() = None;
                     this.redraw();
                     this.load();
@@ -432,7 +432,7 @@ impl OrderController {
                         fingerprint: fingerprint.clone(),
                     });
                 }
-                _ => tap::alert(
+                _ => ui_helpers::alert(
                     me,
                     t("Noch nicht abnehmbar"),
                     t("Öffne vor der Abnahme den Diff einer geänderten Datei."),
@@ -444,7 +444,7 @@ impl OrderController {
 
     fn write(&self, title: &str, hint: &str, act: fn(String) -> OrderAct) {
         let weak = Weak::from(self);
-        writing::present(self.as_super().as_super(), title, hint, t("Senden"), move |text| {
+        write_sheet::present(self.as_super().as_super(), title, hint, t("Senden"), move |text| {
             if let Some(this) = weak.load() {
                 this.send(act(text));
             }
@@ -537,7 +537,7 @@ impl OrderController {
                 let done = match done {
                     Ok(()) => true,
                     Err(why) => {
-                        tap::alert(&this.presenter(), t("Nicht ausgeführt"), &why);
+                        ui_helpers::alert(&this.presenter(), t("Nicht ausgeführt"), &why);
                         false
                     }
                 };
@@ -588,7 +588,7 @@ impl OrderController {
                 let Some(this) = weak.load() else { return };
                 if let Err(why) = done {
                     this.ivars().diff_opened.set(false);
-                    tap::alert(&this.presenter(), t("Nicht ausgeführt"), &why);
+                    ui_helpers::alert(&this.presenter(), t("Nicht ausgeführt"), &why);
                 }
                 this.redraw();
             },

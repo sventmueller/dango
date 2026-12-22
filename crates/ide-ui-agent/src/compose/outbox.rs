@@ -51,10 +51,7 @@ impl OutboxFile {
     }
 
     fn draft(tab: &AgentTab) -> Draft {
-        Draft {
-            text: tab.composer.text(),
-            attachments: tab.composer.field.attachments(),
-        }
+        Draft::new(tab.composer.text(), tab.composer.field.attachments())
     }
 
     /// Writes the outbox when its prompts changed since the last write; the draft goes along.
@@ -75,10 +72,8 @@ impl OutboxFile {
     }
 
     fn now(tab: &AgentTab) -> Saved {
-        Saved {
-            folder: Some(tab.cwd.clone()),
-            ..tab.state.borrow().outbox(OutboxFile::draft(tab))
-        }
+        let saved = tab.state.borrow().outbox(OutboxFile::draft(tab));
+        saved.in_folder(tab.cwd.clone())
     }
 
     /// Writes the outbox where [`Keeping::due`] asks for it.
@@ -190,15 +185,15 @@ impl OutboxFile {
             .unwrap_or_default();
         let session =
             (state.resume().map(|resume| resume.session.clone())).or_else(|| thread.session().map(str::to_string));
-        outbox::Wanted {
-            thread: tab.thread_id.as_str().to_string(),
-            fresh: session.is_none() && thread.entries(&ide_thread::Lane::Main).is_empty(),
+        let fresh = session.is_none() && thread.entries(&ide_thread::Lane::Main).is_empty();
+        outbox::Wanted::new(
+            tab.thread_id.as_str().to_string(),
             session,
-            cwd: tab.cwd.clone(),
-            agent: tab.agent.id().to_string(),
+            fresh,
+            (tab.cwd.clone(), tab.agent.id().to_string()),
             open,
-            last: tab.composer.outbox.unread.get() >= READS,
-        }
+            tab.composer.outbox.unread.get() >= READS,
+        )
     }
 
     /// Takes in what the outbox kept: its queue goes first, a prompt whose fate cannot be asked back goes to the
@@ -222,8 +217,8 @@ impl OutboxFile {
         };
         let (give_back, draft) = tab.state.borrow_mut().restore_outbox(saved);
         if tab.composer.text().trim().is_empty() && !tab.composer.field.has_attachments() && !draft.is_empty() {
-            tab.composer.set_text(&draft.text);
-            tab.composer.field.set_attachments(draft.attachments);
+            tab.composer.set_text(draft.text());
+            tab.composer.field.set_attachments(draft.attachments().to_vec());
         }
         for message in &give_back {
             tab.give_back(message);
@@ -256,7 +251,7 @@ impl OutboxFile {
         if self.keeping.borrow().is_reading() {
             let (wanted, saved) = (OutboxFile::wanted(tab), OutboxFile::now(tab));
             if !saved.is_empty() {
-                let wanted = outbox::Wanted { last: true, ..wanted };
+                let wanted = wanted.at_last();
                 self.writes.run(move || {
                     if let Err(error) = outbox::add(&outbox::dir(), &wanted, saved) {
                         ide_core::diag::report("keeping the prompts that have not gone out", error);
@@ -330,13 +325,13 @@ fn ended(writes: &Receiver<Infallible>, until: Instant) -> bool {
 
 /// Gives every prompt and the draft of `saved`, an outbox of another conversation, back to the composer.
 fn give_back_orphan(tab: &AgentTab, saved: &Saved) {
-    for pending in &saved.pending {
-        tab.give_back(&pending.message);
+    for pending in saved.pending() {
+        tab.give_back(pending.message());
     }
-    if !saved.draft.is_empty() {
+    if !saved.draft().is_empty() {
         tab.give_back(&UserMessage {
-            text: saved.draft.text.clone(),
-            attachments: saved.draft.attachments.clone(),
+            text: saved.draft().text().to_string(),
+            attachments: saved.draft().attachments().to_vec(),
             message_id: None,
             actor: None,
         });

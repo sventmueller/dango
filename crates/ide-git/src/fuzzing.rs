@@ -10,9 +10,9 @@ use std::ffi::OsString;
 use ide_core::git_files::config;
 
 use crate::diff::{Change, Hunk, LineKind};
-use crate::neutral::UserConfig;
 use crate::panel::{GraphRow, Model, Section};
 use crate::path::nul_fields;
+use crate::untrusted::UserConfig;
 
 /// Reads `bytes` past the first as the output of the git command the first byte picks, split as its caller splits
 /// it: the status, the history, the branches, the working trees, a diff with the patches of its hunks, the files and
@@ -39,7 +39,7 @@ pub fn output(bytes: &[u8]) {
             let text = text();
             let _ = crate::remote::parse_remotes(&text);
             let _ = crate::remote::parse_push(&text);
-            let _ = crate::said::overwritten_paths(&text);
+            let _ = crate::git_output::overwritten_paths(&text);
             text.split(['\r', '\n'])
                 .for_each(|segment| drop(crate::remote::parse_progress(segment)));
         }
@@ -59,7 +59,7 @@ pub fn config(bytes: &[u8]) {
     let Ok(entries) = config::entries(repository) else {
         return;
     };
-    let env = crate::neutral::configured(&entries, &[], || UserConfig::parse(&[user]));
+    let env = crate::untrusted::configured(&entries, &[], || UserConfig::parse(&[user]));
     let keys: Vec<&OsString> = env
         .iter()
         .filter(|(name, _)| name.to_str().is_some_and(|name| name.starts_with("GIT_CONFIG_KEY_")))
@@ -74,7 +74,7 @@ pub fn config(bytes: &[u8]) {
         Some(OsString::from(keys.len().to_string())),
         "the count of the settings"
     );
-    for entry in entries.iter().filter(|entry| crate::neutral::reset(entry).is_some()) {
+    for entry in entries.iter().filter(|entry| crate::untrusted::reset(entry).is_some()) {
         let name = entry.name();
         let set = keys.iter().any(|key| key.as_encoded_bytes() == name.as_slice());
         assert!(

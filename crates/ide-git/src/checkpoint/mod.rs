@@ -31,10 +31,10 @@ use serde::{Deserialize, Serialize};
 use crate::diff::FileDiff;
 use crate::error::{Error, Result};
 use crate::id::CommitId;
-use crate::neutral::Policy;
 use crate::repo::Repository;
 use crate::run::{Call, Git};
 use crate::staging::apply_hunks;
+use crate::untrusted::Policy;
 
 use space::{Parts, Space};
 
@@ -206,7 +206,7 @@ impl Checkpoints {
     }
 
     /// The checkpoints of a folder of a remote workspace's copy that is in no repository there, kept in a store there.
-    fn for_folder_there(git: &Git, server: &dyn crate::there::Server, folder: &Path) -> Result<Checkpoints> {
+    fn for_folder_there(git: &Git, server: &dyn crate::on_server::Server, folder: &Path) -> Result<Checkpoints> {
         let there = server.there(folder).ok_or_else(|| Error::OutsideFolder {
             path: folder.to_path_buf(),
         })?;

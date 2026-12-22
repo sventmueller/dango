@@ -9,6 +9,7 @@ use std::time::SystemTime;
 use ide_thread::Update;
 use serde_json::Value;
 
+use super::payload::SessionHead;
 use super::{Reply, Session, SessionError, Shared, open, unit};
 use crate::http::encode;
 use crate::requests::{self, Offer};
@@ -25,7 +26,7 @@ impl Session {
             .spawn(move || drop(tx.send(resync(&shared).map(|()| Value::Null))));
         match spawned {
             Ok(_) => reply,
-            Err(error) => Reply::failed(SessionError::Start(error.to_string()), unit),
+            Err(error) => Reply::failed(SessionError::NotStarted(ide_agent_core::Cause::new(error)), unit),
         }
     }
 }
@@ -40,11 +41,10 @@ fn resync(shared: &Arc<Shared>) -> Result<(), SessionError> {
     let (updates, stale) = {
         let mut state = shared.core.state();
         let state = &mut *state;
-        let title = info
-            .get("title")
-            .and_then(Value::as_str)
+        let title = ide_agent_core::json::read::<SessionHead>(&info)
+            .title
             .filter(|t| !t.is_empty())
-            .map_or_else(|| state.thread.title().to_string(), str::to_string);
+            .unwrap_or_else(|| state.thread.title().to_string());
         let stale = unsent(&mut state.asks);
         let mut updates = state.mapper.history(&messages, SystemTime::now());
         if !title.is_empty() {

@@ -10,8 +10,8 @@ use splat_i18n::t;
 use super::super::git::{answer_sheet, pictures, wait_for, window_of};
 use super::super::{check, give_up};
 use super::{SCENARIO, describe, posted_to, stubs};
-use crate::ci_panel::selftest::{self as panel, Key, Tab};
 use crate::window::WindowController;
+use ide_ui_ci::probe::{self as panel, Key, Tab};
 
 fn idle(controller: &WindowController) -> bool {
     panel::seen(controller).is_some_and(|s| !s.busy)
@@ -82,7 +82,7 @@ fn run_rerun(root: PathBuf, ok: bool) {
         format!("{workflows:?}"),
     );
     panel::start_run(&controller);
-    wait_for(root, crate::window::has_sheet, workflow_sheet);
+    wait_for(root, crate::probe::has_sheet, workflow_sheet);
 }
 
 fn workflow_sheet(root: PathBuf, ok: bool) {
@@ -228,7 +228,7 @@ fn played(root: PathBuf, ok: bool) {
     };
     check("a manual GitLab job starts", ok, "");
     panel::start_run(&controller);
-    wait_for(root, crate::window::has_sheet, pipeline_sheet);
+    wait_for(root, crate::probe::has_sheet, pipeline_sheet);
 }
 
 fn pipeline_sheet(root: PathBuf, ok: bool) {

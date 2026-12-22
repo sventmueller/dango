@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use ide_core::clock::now_ms;
 use ide_server::grant::Enroll;
 use ide_wire::{Call, Endpoint, Listen, NetworkSettings, NetworkState, Reply};
 
@@ -149,11 +150,6 @@ fn state_text(state: &NetworkState) -> String {
 
 fn ask(client: &ide_server::Client, call: Call) -> Result<Reply, CliError> {
     Ok(client.call(call, ASK)?)
-}
-
-fn now_ms() -> u64 {
-    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    u64::try_from(since.unwrap_or_default().as_millis()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]

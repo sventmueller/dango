@@ -93,7 +93,7 @@ mod tests {
         assert_eq!(items[4]["text"], "b.rs:4-4\n```\nlet x = 1;\n```");
         assert_eq!(input(&message, false, &launch).len(), 4);
         let remote = Launch {
-            there: Some(ide_core::path_map::PathMap::new(dir.to_path_buf(), "/srv/app")),
+            there: Some(ide_remote::path_map::PathMap::new(dir.to_path_buf(), "/srv/app")),
             ..launch
         };
         let items = input(&message, true, &remote);

@@ -5,10 +5,12 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use ide_agent_core::json::read;
 use serde_json::{Value, json};
 
+use crate::CodexError;
 use crate::manage::{App, CollaborationMode, ExperimentalFeature, Hooks, MemoryStatus, PermissionProfile, Usage};
-use crate::protocol::{method, text};
+use crate::protocol::{Cursor, Data, EnablementSet, Page, method};
 use crate::session::{REQUEST_TIMEOUT, Reply, Session, SessionError, Shared, reply};
 
 /// How long one page of apps may take: Codex fetches the connectors remotely, which took over 30 s in measurements.
@@ -19,7 +21,7 @@ const MAX_PAGES: usize = 50;
 
 /// The list under `data` as the type `T`.
 fn data<T: serde::de::DeserializeOwned>(result: Value) -> Result<T, SessionError> {
-    reply::typed(result.get("data").cloned().unwrap_or(Value::Null))
+    reply::typed(read::<Data>(&result).data)
 }
 
 /// Reads every page of `method`, each within `timeout`, following `nextCursor`.
@@ -36,12 +38,12 @@ fn collect(shared: &Arc<Shared>, method: &str, params: &Value, timeout: Duration
             .call(method, page_params, None, reply::raw)
             .patient(timeout)
             .wait()?;
+        let page: Page = read(&page);
         let items = page
-            .get("data")
-            .and_then(Value::as_array)
-            .ok_or_else(|| SessionError::Malformed(format!("{method} has no data")))?;
-        all.extend_from_slice(items);
-        match text(&page, "nextCursor") {
+            .data
+            .ok_or_else(|| SessionError::Own(CodexError::Malformed(format!("{method} has no data"))))?;
+        all.extend(items);
+        match page.next_cursor.as_ref().and_then(Cursor::next) {
             Some(next) if seen.insert(next.to_string()) => cursor = Some(next.to_string()),
             _ => break,
         }
@@ -65,7 +67,7 @@ impl Shared {
             .spawn(move || drop(tx.send(collect(&shared, method, &params, timeout))));
         if let Err(error) = spawned {
             let (tx, failed) = self.detached(timeout, read);
-            drop(tx.send(Err(SessionError::Start(error.to_string()))));
+            drop(tx.send(Err(SessionError::NotStarted(ide_agent_core::Cause::new(error)))));
             return failed;
         }
         reply
@@ -112,7 +114,7 @@ impl Session {
     /// the answer is what is set now, by name.
     pub fn set_experimental_feature(&self, name: &str, enabled: bool) -> Reply<BTreeMap<String, bool>> {
         fn enablement(result: Value) -> Result<BTreeMap<String, bool>, SessionError> {
-            reply::typed(result.get("enablement").cloned().unwrap_or(Value::Null))
+            reply::typed(read::<EnablementSet>(&result).enablement)
         }
         let params = json!({"enablement": {name: enabled}});
         self.shared

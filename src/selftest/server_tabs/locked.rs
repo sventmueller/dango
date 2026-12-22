@@ -96,7 +96,7 @@ pub(super) fn phone_opens() {
             let cx = crate::context::app();
             (taken(&probe).flatten())
                 .and_then(|entry| shown(&at, &entry.id))
-                .is_some_and(|(_, view)| crate::server_tabs::is_locked(&cx, view.id()))
+                .is_some_and(|(_, view)| crate::probe::is_locked(&cx, view.id()))
         },
         move |ok| {
             let entry = taken(&opened).flatten();
@@ -106,7 +106,7 @@ pub(super) fn phone_opens() {
                 format!("{entry:?}"),
             );
             check("its window never came in front of the others", !raised.get(), "");
-            let titles = helpers::window_of(&root).map(|window| crate::window::tab_titles(&window));
+            let titles = helpers::window_of(&root).map(|window| crate::probe::tab_titles(&window));
             check(
                 "its window has the tabs of its layout and the server's",
                 titles.as_ref().is_some_and(|titles| titles.len() == 3),
@@ -137,7 +137,7 @@ fn phone_opens_another(root: PathBuf, first: TabEntry) {
                 if in_front(&window) {
                     seen.set(true);
                 }
-                crate::window::tab_titles(&window).len() == 4
+                crate::probe::tab_titles(&window).len() == 4
             })
         },
         move |ok| {
@@ -166,7 +166,7 @@ fn trusts(root: PathBuf, entry: TabEntry) {
     wait_until(
         move || {
             let cx = crate::context::app();
-            !crate::server_tabs::is_locked(&cx, view.id()) && view.joined().server.is_some()
+            !crate::probe::is_locked(&cx, view.id()) && view.joined().server.is_some()
         },
         move |ok| {
             check("once the folder is trusted it runs as the server's tab", ok, "");

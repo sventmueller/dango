@@ -124,17 +124,18 @@ fn a_call_past_its_limit_is_stopped() {
 
 #[test]
 fn a_cancelled_call_ends_soon() {
-    let dir = std::env::temp_dir();
+    let dir = ide_core::testing::scratch("git-cancel");
     let cancel = Cancel::new();
     let later = cancel.clone();
+    let marker = dir.join("started");
     let canceller = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(200));
+        ide_core::testing::eventually(Duration::from_secs(10), "the call started", || marker.exists());
         later.cancel();
     });
     let started = Instant::now();
     let result = shell().run_program(
         Path::new("/bin/sh"),
-        Call::new(&dir, ["-c", "sleep 30"], Policy::Trusted)
+        Call::new(&dir, ["-c", "touch started; sleep 30"], Policy::Trusted)
             .unlimited()
             .cancel(&cancel),
     );
@@ -179,10 +180,9 @@ fn a_stopped_call_gives_up_pipes_a_grandchild_in_another_process_group_holds() {
     let later = cancel.clone();
     let written = pidfile.clone();
     let canceller = std::thread::spawn(move || {
-        let until = Instant::now() + Duration::from_secs(10);
-        while !std::fs::read_to_string(&written).is_ok_and(|pid| !pid.is_empty()) && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        ide_core::testing::eventually(Duration::from_secs(10), "the grandchild's pid", || {
+            std::fs::read_to_string(&written).is_ok_and(|pid| !pid.is_empty())
+        });
         later.cancel();
     });
     let started = Instant::now();

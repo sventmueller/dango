@@ -69,7 +69,7 @@ pub(super) fn saved_bytes(fields: &[(String, Value)]) -> u64 {
 
 pub(super) fn set(record: &CKRecord, key: &str, value: &Value, allowed: bool) {
     if let Value::Private { text, sealed } = value {
-        seal::set_private(record, key, text, *sealed, allowed);
+        seal::set_private(record, key, text, seal::Twin::of(*sealed, allowed));
         return;
     }
     let key = NSString::from_str(key);

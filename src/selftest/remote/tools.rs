@@ -17,12 +17,13 @@ use ide_core::LockIgnoringPoison;
 use ide_core::settings::{Settings, keys};
 use ide_test::{Scope, State, Tool};
 use ide_ui_remote::{Remote, Start};
+use ide_ui_tests::probe as tests;
 use objc2::rc::Retained;
 
 use super::{CONNECT, SCENARIO};
 use crate::selftest::helpers::wait_within;
 use crate::selftest::{check, give_up, give_up_saying};
-use crate::window::{self, Panel, WindowController};
+use crate::window::{Panel, WindowController};
 
 /// How long a test run there may take.
 const RUN: Duration = Duration::from_secs(120);
@@ -136,7 +137,7 @@ pub(super) fn run(remote: Rc<Remote>, then: impl FnOnce() + 'static) {
     let Some(controller) = super::remote_window() else {
         return give_up(SCENARIO, "the remote workspace's window is open for its tools");
     };
-    let symbols = window::enabled_symbols(&controller);
+    let symbols = crate::probe::enabled_symbols(&controller);
     check(
         "Tests, Containers and CI are offered in a remote workspace",
         [Panel::Tests, Panel::Containers, Panel::Ci]
@@ -246,25 +247,25 @@ fn tested(part: Part) {
         );
         return contained(part);
     }
-    let Some(panel) = crate::tests_panel::panel_of(&part.controller) else {
+    if !tests::exists(&*part.controller) {
         return give_up(SCENARIO, "the remote workspace has a Tests panel");
-    };
+    }
     part.controller.sidebar().activate_panel(Panel::Tests);
-    panel.list(false);
-    let found = panel.clone();
+    tests::list(&*part.controller, false);
+    let found = part.controller.clone();
     wait_within(
         CONNECT,
-        move || found.tools_found().contains(&Tool::Pytest),
+        move || tests::tools_found(&*found).contains(&Tool::Pytest),
         move |found| {
             check("the Tests panel finds pytest in the copy", found, "");
-            panel.run(Tool::Pytest, Scope::All);
-            let probe = panel.clone();
+            tests::run(&*part.controller, Tool::Pytest, Scope::All);
+            let probe = part.controller.clone();
             let deadline = Instant::now() + Duration::from_secs(2);
             wait_within(
                 RUN,
-                move || Instant::now() > deadline && !probe.running(),
+                move || Instant::now() > deadline && !tests::running(&*probe),
                 move |ended| {
-                    let rows = panel.shown();
+                    let rows = tests::rows(&*part.controller);
                     let state = |name: &str| rows.iter().find(|(_, label, _)| label.ends_with(name)).map(|r| r.2);
                     check(
                         "pytest ran on the server: one test passed, one failed",
@@ -273,7 +274,7 @@ fn tested(part: Part) {
                             && state("test_fails") == Some(State::Failed),
                         format!("{rows:?}"),
                     );
-                    let marked = panel.failures_in(&part.here("tests/test_sample.py"));
+                    let marked = tests::failures_in(&*part.controller, &part.here("tests/test_sample.py"));
                     check(
                         "the failure marks the copy's file at its line",
                         marked.iter().any(|(line, _)| *line == 6),
@@ -288,32 +289,33 @@ fn tested(part: Part) {
 
 /// The Containers panel reads the stand-in `docker` there, whose `docker events` ends there with the panel's watch.
 fn contained(part: Part) {
-    let Some(panel) = crate::containers_panel::panel_of(&part.controller) else {
+    use crate::containers_panel as panel;
+    if !panel::attached(&part.controller) {
         return give_up(SCENARIO, "the remote workspace has a Containers panel");
-    };
+    }
     part.controller.sidebar().activate_panel(Panel::Containers);
-    panel.set_path(std::path::Path::new(&format!("{}/bin", part.there)));
-    let probe = panel.clone();
+    panel::set_path(&part.controller, std::path::Path::new(&format!("{}/bin", part.there)));
+    let probe = part.controller.clone();
     wait_within(
         CONNECT,
-        move || probe.reach() == crate::containers_panel::Reach::Ready && probe.watching(),
+        move || panel::reach(&probe) == Some(panel::Reach::Ready) && panel::watching(&probe),
         move |ready| {
-            let (rows, note) = panel.shown();
+            let (rows, note) = panel::listed(&part.controller);
             check(
                 "the Containers panel reads Docker on the server and watches its events there",
                 ready && rows.iter().any(|row| row.1 == "tools-web"),
                 format!("{rows:?} {note}"),
             );
-            let selected = panel.select("tools-web");
+            let selected = panel::select(&part.controller, "tools-web");
             let title = splat_i18n::t("Port im Browser öffnen");
-            let opened = selected && crate::containers_panel::perform_titled(&part.controller, title);
-            served(part, panel, opened);
+            let opened = selected && panel::perform_titled(&part.controller, title);
+            served(part, opened);
         },
     );
 }
 
 /// The page there opens through a port forwarded to this Mac's loopback, which no other address of this Mac reaches.
-fn served(part: Part, panel: Retained<crate::containers_panel::ContainersPanel>, opened: bool) {
+fn served(part: Part, opened: bool) {
     let port = part.names.port;
     let remote = part.remote.clone();
     wait_within(
@@ -323,7 +325,7 @@ fn served(part: Part, panel: Retained<crate::containers_panel::ContainersPanel>,
             check("the container's port opens through a forward", opened && forwarded, "");
             if !part.python {
                 check("the page is skipped: the server has no python3 to serve it", true, "");
-                return stopped(part, panel, None);
+                return stopped(part, None);
             }
             let Ok(server) =
                 part.remote
@@ -351,7 +353,7 @@ fn served(part: Part, panel: Retained<crate::containers_panel::ContainersPanel>,
                         outside != Some(true),
                         format!("{outside:?}"),
                     );
-                    stopped(part, panel, Some(server));
+                    stopped(part, Some(server));
                 },
             );
         },
@@ -408,12 +410,8 @@ fn outside_reaches(local: u16) -> Option<bool> {
 }
 
 /// The page's server and `docker events` end there with their sessions; the CI panel reads, the folder goes.
-fn stopped(
-    part: Part,
-    panel: Retained<crate::containers_panel::ContainersPanel>,
-    server: Option<ide_ui_remote::Started>,
-) {
-    panel.stop_watching();
+fn stopped(part: Part, server: Option<ide_ui_remote::Started>) {
+    crate::containers_panel::stop_watching(&part.controller);
     drop(server.map(|server| server.stdin));
     let script = format!(
         "sleep 3;p=$(cat '{f}/bin/events.pid' 2>/dev/null);if [ -n \"$p\" ]&&kill -0 \"$p\" 2>/dev/null;then echo events;fi;\
@@ -456,7 +454,7 @@ fn integrated(part: Part) {
 }
 
 fn ci_phase(controller: &WindowController) -> String {
-    crate::ci_panel::selftest::seen(controller)
+    ide_ui_ci::probe::seen(controller)
         .map(|seen| seen.phase)
         .unwrap_or_default()
 }

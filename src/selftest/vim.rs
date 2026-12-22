@@ -15,6 +15,7 @@ use objc2::runtime::Sel;
 use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType, NSTextInputClient};
 use objc2_foundation::{NSPoint, NSRange};
 
+use super::helpers::text_of as text;
 use super::helpers::{self, wait_until};
 use super::{check, finish, give_up, snapshot};
 use crate::editor::{self, EditorTextView, EditorWindow};
@@ -38,10 +39,6 @@ fn editor_of(file: &str) -> Option<Retained<EditorTextView>> {
     editor::editor_for(&*window::for_project(&root())?, &root().join(file))
 }
 
-fn text(view: &EditorTextView) -> String {
-    view.document().text().to_string()
-}
-
 /// Types `keys` as the input context hands them over: printable characters as text, `<Esc>`, `<Enter>` and `<BS>` as
 /// their commands, and `<C-v>` as a key with ⌃.
 fn keys(view: &EditorTextView, keys: &str) {
@@ -54,7 +51,7 @@ fn keys(view: &EditorTextView, keys: &str) {
             rest = &rest[end + 1..];
             continue;
         }
-        editor::type_text(view, &c.to_string());
+        ide_ui_editor::probe::type_text(view, &c.to_string());
         rest = &rest[c.len_utf8()..];
     }
 }
@@ -132,8 +129,8 @@ fn normal_mode() {
         window.makeFirstResponder(Some(&view));
     }
     view.setSelectedRange(NSRange::new(0, 0));
-    editor::toggle_vim();
-    let (label, block) = editor::vim_shown(&view);
+    ide_ui_editor::probe::toggle_vim();
+    let (label, block) = ide_ui_editor::probe::vim_shown(&view);
     check(
         "Editor ▸ Vim-Modus starts in Normal mode with a block caret and the mode in the status bar",
         label == "NORMAL" && block,
@@ -182,12 +179,12 @@ fn input_method(view: &EditorTextView) {
             NSRange::new(objc2_foundation::NSNotFound.cast_unsigned(), 0),
         );
     }
-    editor::type_text(view, "日本");
+    ide_ui_editor::probe::type_text(view, "日本");
     keys(view, "<Esc>");
     let line = text(view).lines().next().unwrap_or_default().to_string();
     check(
         "an input method composes and types in Insert mode",
-        line.ends_with("日本") && editor::vim_mode(view) == Some(ide_vim::Mode::Normal),
+        line.ends_with("日本") && ide_ui_editor::probe::vim_mode(view) == Some(ide_vim::Mode::Normal),
         line,
     );
     keys(view, "$^");
@@ -207,10 +204,10 @@ fn cyrillic_key(view: &EditorTextView) {
     let line_end = text(view)[..line_end].encode_utf16().count();
     keys(view, "о");
     let caret = view.selectedRange().location;
-    let latin = editor::vim_types_ascii();
+    let latin = ide_ui_editor::probe::vim_types_ascii();
     check(
         "a Cyrillic letter in Normal mode is the US key at its place only on a keyboard that does not type ASCII",
-        (caret > line_end) != latin && editor::vim_mode(view) == Some(ide_vim::Mode::Normal),
+        (caret > line_end) != latin && ide_ui_editor::probe::vim_mode(view) == Some(ide_vim::Mode::Normal),
         format!("caret at {caret}, first line ends at {line_end}, ASCII keyboard {latin}"),
     );
     keys(view, "<Esc>");
@@ -293,11 +290,11 @@ fn set_text(view: &EditorTextView, new: &str) {
 }
 
 fn label(view: &EditorTextView) -> String {
-    editor::vim_shown(view).0
+    ide_ui_editor::probe::vim_shown(view).0
 }
 
 fn note(view: &EditorTextView) -> String {
-    ide_ui_lsp::status_note(view).unwrap_or_default()
+    ide_ui_lsp::probe::status_note(view).unwrap_or_default()
 }
 
 /// What `keys` make of `before`, and that one `u` takes it back.
@@ -359,13 +356,13 @@ fn search(view: &EditorTextView) {
     );
     set_text(view, "alpha\nbeta\ngamma beta\n");
     keys(view, "/beta<Enter>");
-    let first = (view.selectedRange().location, editor::vim_marked(view));
+    let first = (view.selectedRange().location, ide_ui_editor::probe::vim_marked(view));
     keys(view, "n");
-    let next = (view.selectedRange().location, editor::vim_marked(view));
+    let next = (view.selectedRange().location, ide_ui_editor::probe::vim_marked(view));
     keys(view, ":noh<Enter>");
-    let gone = editor::vim_marked(view);
+    let gone = ide_ui_editor::probe::vim_marked(view);
     keys(view, "N:nohlsearch<Enter>");
-    let gone_again = editor::vim_marked(view);
+    let gone_again = ide_ui_editor::probe::vim_marked(view);
     check(
         "the match under the cursor is marked after / and n, and :noh and :nohlsearch take the mark away",
         first == (6, Some(6..10)) && next == (17, Some(17..21)) && gone.is_none() && gone_again.is_none(),
@@ -397,8 +394,12 @@ fn search(view: &EditorTextView) {
 fn block(view: &EditorTextView) {
     set_text(view, "abc\ndef\nghi\n");
     keys(view, "<C-v>jIX<Esc>");
-    let inserted = (text(view), view.selectedRange().location, editor::vim_carets(view));
-    let mode = editor::vim_mode(view);
+    let inserted = (
+        text(view),
+        view.selectedRange().location,
+        ide_ui_editor::probe::vim_carets(view),
+    );
+    let mode = ide_ui_editor::probe::vim_mode(view);
     picture("vim-block-insert");
     keys(view, "u");
     let undone = text(view);
@@ -563,7 +564,7 @@ fn close_unchanged(view: Retained<EditorTextView>) {
 /// `:q!` closes a changed file without asking, leaves the file as it was saved and keeps no copy of the change.
 fn discard(view: Retained<EditorTextView>) {
     keys(&view, "x");
-    let copy = editor::recovery_of(&view);
+    let copy = ide_ui_editor::probe::recovery_of(&view);
     if let Some(controller) = view.controller() {
         editor::store_copies(&controller);
     }
@@ -592,28 +593,28 @@ fn discard(view: Retained<EditorTextView>) {
 }
 
 fn turn_off(view: Retained<EditorTextView>) {
-    editor::toggle_vim();
-    let off = editor::vim_mode(&view);
+    ide_ui_editor::probe::toggle_vim();
+    let off = ide_ui_editor::probe::vim_mode(&view);
     check(
         "Editor ▸ Vim-Modus turns it off again",
         off.is_none(),
         format!("{off:?}"),
     );
     carets_then_vim(&view);
-    let _ = editor::save_all();
+    let _ = ide_ui_editor::probe::save_all();
     finish(SCENARIO);
 }
 
 /// What was typed at two carets before Vim came on is one step, which `u` takes back as the Edit menu would.
 fn carets_then_vim(view: &EditorTextView) {
     let before = text(view);
-    editor::selftest::set_carets(view, vec![0..0, 1..1]);
+    ide_ui_editor::probe::folds::set_carets(view, vec![0..0, 1..1]);
     keys(view, "XY");
     let typed = text(view);
-    editor::toggle_vim();
+    ide_ui_editor::probe::toggle_vim();
     keys(view, "u");
     let undone = text(view);
-    editor::toggle_vim();
+    ide_ui_editor::probe::toggle_vim();
     check(
         "u in Vim takes back at once what was typed at two carets before Vim came on",
         typed != before && undone == before,

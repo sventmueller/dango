@@ -187,11 +187,15 @@ fn edit_then_rename(
     rename: Rename,
     done: Done,
 ) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let edited = changed_files(merged, root);
     let after = MainThreadBound::new((state.clone(), root.to_path_buf(), renamed, rename, done), mtm);
     crate::edits::apply_kept(state, root, merged, true, move |applied, joint| {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = ide_core::main_thread::marker() else {
+            return;
+        };
         let (state, root, renamed, rename, done) = after.into_inner(mtm);
         match applied {
             Ok(()) => rename_now(
@@ -232,7 +236,9 @@ fn take_back(joint: Option<Rc<crate::joint::Joint>>, error: io::Error, edited: S
 /// tells `done` why not.
 fn when_movable(renamed: &[Renamed], done: Done, then: impl FnOnce(Done) + 'static) {
     type Waiting = Rc<RefCell<Option<(Done, Box<dyn FnOnce(Done)>)>>>;
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let waiting: Waiting = Rc::new(RefCell::new(Some((done, Box::new(then)))));
     let bound = MainThreadBound::new(waiting.clone(), mtm);
     let renamed = renamed.to_vec();
@@ -240,7 +246,9 @@ fn when_movable(renamed: &[Renamed], done: Done, then: impl FnOnce(Done) + 'stat
         move || movable(&renamed),
         move |result| {
             main_soon(move || {
-                let Some(mtm) = MainThreadMarker::new() else { return };
+                let Some(mtm) = ide_core::main_thread::marker() else {
+                    return;
+                };
                 let Some((done, then)) = bound.get(mtm).borrow_mut().take() else {
                     return;
                 };

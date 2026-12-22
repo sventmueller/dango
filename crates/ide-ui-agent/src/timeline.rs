@@ -14,13 +14,13 @@ use std::time::SystemTime;
 
 use ide_thread::{Entry, EntryId, EntryKind, Lane, Thread};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::runtime::{AnyObject, Bool, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
     NSAccessibility, NSEvent, NSScrollView, NSTableColumn, NSTableView, NSTableViewSelectionHighlightStyle,
     NSTableViewStyle, NSView,
 };
-use objc2_foundation::{NSIndexSet, NSNotificationCenter, NSObjectProtocol, NSSize};
+use objc2_foundation::{NSIndexSet, NSNotificationCenter, NSObjectProtocol, NSSize, NSString};
 use splat_i18n::t;
 
 use super::cards::{self, Inputs, Live, Part};
@@ -33,8 +33,10 @@ const LEADING: f64 = 30.0;
 /// The leading room of a user message, which stands apart from the line.
 const USER_LEADING: f64 = 8.0;
 const TRAILING: f64 = 12.0;
-pub(super) const TOP: f64 = 3.0;
+pub(super) use crate::row::TOP;
 pub(super) const BOTTOM: f64 = 10.0;
+
+pub(crate) use crate::cards::hooks::{is_hidden_hook, is_quiet_hook, is_running_hook};
 
 pub(crate) struct TableIvars {
     key: AgentKey,
@@ -61,7 +63,7 @@ define_class!(
                 guarded((), || {
                     main_soon(move || {
                         if let Some(tab) = super::get(key) {
-                            tab.timeline().width_changed();
+                            tab.conversation().width_changed();
                         }
                     });
                 });
@@ -74,7 +76,7 @@ define_class!(
             let _: () = unsafe { msg_send![super(self), viewDidEndLiveResize] };
             guarded((), || {
                 if let Some(tab) = self.tab() {
-                    tab.timeline().width_changed();
+                    tab.conversation().width_changed();
                 }
             });
         }
@@ -96,11 +98,23 @@ define_class!(
         fn next_valid_key_view(&self) -> Option<Retained<NSView>> {
             let plan = guarded(None, || {
                 let tab = self.tab()?;
-                let text = tab.timeline().plan_text_of_row(self.selectedRow())?;
+                let text = tab.conversation().plan_text_of_row(self.selectedRow())?;
                 let view: Retained<NSView> = Retained::into_super(Retained::into_super(text));
                 (view.window().is_some() && !view.isHiddenOrHasHiddenAncestor()).then_some(view)
             });
             plan.or_else(|| self.following_key_view())
+        }
+
+        /// The view Tab goes to after the timeline and the plan in it, for the text of a card in it.
+        #[unsafe(method_id(ideAgentFollowingKeyView))]
+        fn following_key_view_of_card(&self) -> Option<Retained<NSView>> {
+            guarded(None, || self.following_key_view())
+        }
+
+        /// Opens the file or folder a clicked link in the text of a card names; `NO` for an address AppKit opens.
+        #[unsafe(method(ideAgentOpenLink:))]
+        fn open_link_of_card(&self, address: &NSString) -> Bool {
+            guarded(Bool::NO, || Bool::new(self.open_link(&address.to_string())))
         }
 
         #[unsafe(method(keyDown:))]
@@ -112,7 +126,7 @@ define_class!(
                 }
                 let row = self.selectedRow();
                 let tab = self.tab();
-                tab.is_some_and(|tab| tab.timeline().toggle_row(row))
+                tab.is_some_and(|tab| tab.conversation().toggle_row(row))
             });
             if !handled {
                 // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
@@ -190,7 +204,7 @@ struct UsedFigures {
     by_entry: RefCell<HashMap<EntryId, Vec<splat_render::js::Key>>>,
 }
 
-pub struct Timeline {
+pub(crate) struct Timeline {
     mtm: MainThreadMarker,
     key: AgentKey,
     pub(super) scroll: Retained<NSScrollView>,
@@ -270,7 +284,7 @@ impl Timeline {
             objc2_app_kit::NSTableViewColumnAutoresizingStyle::FirstColumnOnlyAutoresizingStyle,
         );
         table.setAccessibilityLabel(Some(&ns(t("Verlauf der Sitzung"))));
-        ide_ui_common::util::set_table_source(&table, target);
+        ide_ui_common::source::TableSource::attach(&table, target, AgentTarget::timeline_rows());
         let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
         scroll.setHasVerticalScroller(true);
         scroll.setAutohidesScrollers(true);
@@ -321,15 +335,15 @@ impl Timeline {
         }
     }
 
-    pub fn view(&self) -> &NSScrollView {
+    pub(crate) fn view(&self) -> &NSScrollView {
         &self.scroll
     }
 
-    pub fn inputs(&self) -> &RefCell<Inputs> {
+    pub(crate) fn inputs(&self) -> &RefCell<Inputs> {
         &self.inputs
     }
 
-    pub fn count(&self) -> usize {
+    pub(crate) fn count(&self) -> usize {
         self.rows.borrow().len()
     }
 
@@ -361,7 +375,7 @@ impl Timeline {
     }
 
     /// The text of the plan in `row`, which the keyboard selects passages of.
-    pub fn plan_text_of_row(&self, row: isize) -> Option<Retained<objc2_app_kit::NSTextView>> {
+    pub(crate) fn plan_text_of_row(&self, row: isize) -> Option<Retained<objc2_app_kit::NSTextView>> {
         let entry = usize::try_from(row).ok().and_then(|r| self.entry(r))?;
         self.inputs.borrow().plan_text.get(&entry.id.get()).cloned()
     }
@@ -395,13 +409,8 @@ impl Timeline {
         self.scroll_to_end();
     }
 
-    /// Whether the view shows the end of the timeline.
-    pub fn is_at_bottom(&self) -> bool {
-        at_bottom(&self.scroll)
-    }
-
     /// Scrolls to entry `key` and selects its row.
-    pub fn reveal(&self, key: &str) {
+    pub(crate) fn reveal(&self, key: &str) {
         let thread = self.thread.borrow().clone();
         let Some(row) = owner_row(&thread, &self.positions.borrow(), key) else {
             return;
@@ -425,34 +434,6 @@ impl Timeline {
         }
         !live.is_empty()
     }
-}
-
-/// Whether `entry` is a hook that ran fine, which the timeline does not show (E200).
-pub(crate) fn is_quiet_hook(entry: &Entry) -> bool {
-    matches!(
-        &entry.kind,
-        EntryKind::Notice(ide_thread::Notice::Hook {
-            outcome: ide_thread::HookOutcome::Success,
-            ..
-        })
-    )
-}
-
-/// Whether `entry` is a hook still running; it gets a row only once it failed, so hooks firing around every tool call
-/// do not add and drop a row at the end of the timeline.
-fn is_running_hook(entry: &Entry) -> bool {
-    matches!(
-        &entry.kind,
-        EntryKind::Notice(ide_thread::Notice::Hook {
-            outcome: ide_thread::HookOutcome::Running,
-            ..
-        })
-    )
-}
-
-/// Whether the timeline leaves `entry` out as a hook that ran fine or still runs; a failed one shows (E200).
-pub(crate) fn is_hidden_hook(entry: &Entry) -> bool {
-    is_quiet_hook(entry) || is_running_hook(entry)
 }
 
 /// Whether the focus view leaves `entry` out: tools, thinking, to-dos, settled requests and status lines but errors.
@@ -502,12 +483,6 @@ fn ui_summary(view: &NSView, entry: &Entry, thread: &Thread) {
     super::ui::group(view, &cards::summary(thread, entry));
 }
 
-fn at_bottom(scroll: &NSScrollView) -> bool {
-    let clip = scroll.contentView().bounds();
-    let height = scroll.documentView().map_or(0.0, |table| table.frame().size.height);
-    clip.origin.y + clip.size.height >= height - 40.0
-}
-
 #[cfg(test)]
 #[path = "timeline_tests.rs"]
 mod tests;
@@ -521,6 +496,4 @@ mod kept;
 mod pace;
 mod park;
 mod rows;
-#[cfg(feature = "selftest")]
-mod selftest_probe;
 mod text_size;

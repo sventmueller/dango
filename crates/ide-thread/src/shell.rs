@@ -300,7 +300,7 @@ pub fn destructive_input(input: &Value) -> Option<Destructive> {
         let quoted: Vec<String> = parts
             .iter()
             .filter_map(Value::as_str)
-            .map(|word| format!("'{}'", word.replace('\'', r"'\''")))
+            .map(ide_core::shell_quote::quote)
             .collect();
         destructive_git(&quoted.join(" "))
     })

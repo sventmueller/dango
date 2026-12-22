@@ -6,9 +6,8 @@ use objc2::sel;
 use splat_i18n::t;
 
 use super::super::{check, snapshot};
-use super::{
-    Run, after_prompt, command, empty_line, find_view, has_line, inspect, pane_of, press_on, screen, stop, wait,
-};
+use super::{Run, after_prompt, command, empty_line, find_view, has_line, pane_of, press_on, screen, stop, wait};
+use ide_ui_terminal::probe::TerminalProbe;
 
 /// The command the history keeps, and what of it the suggestions leave to type.
 const RECORDED: &str = "echo tapa-history-word";
@@ -19,7 +18,7 @@ const COLOURED: &str = "git status --short | tapa-no-such-command";
 
 /// Runs a command, which the history keeps for the suggestions after it.
 pub(super) fn record(run: Run) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     ide_suggest::warm_spec("git");
@@ -29,7 +28,7 @@ pub(super) fn record(run: Run) {
         8,
         |view| view.menu_entries().is_some(),
         move |opened| {
-            let Some(view) = inspect::view(run.id) else {
+            let Some(view) = ide_ui_terminal::probe::view(run.id) else {
                 return stop(&run, "the terminal is open");
             };
             check(
@@ -47,7 +46,7 @@ pub(super) fn record(run: Run) {
 
 /// What the view suggests without the field, as its hook prints it: the suggestion first, `None` for none.
 fn raw(run: &Run) -> String {
-    inspect::view(run.id)
+    ide_ui_terminal::probe::view(run.id)
         .map(|view| view.raw_suggestion())
         .unwrap_or_default()
 }
@@ -58,7 +57,7 @@ fn suggests(run: &Run) -> bool {
 
 /// Without the field, the line typed at the prompt gets the history's suggestion after the cursor.
 fn raw_suggestion(run: Run) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     view.type_text(TYPED);
@@ -102,7 +101,7 @@ fn suggestions_off(run: Run) {
                         found && again && gone && back,
                         format!("off: {without}; on: {}", raw(&run)),
                     );
-                    if let Some(view) = inspect::view(run.id) {
+                    if let Some(view) = ide_ui_terminal::probe::view(run.id) {
                         empty_line(&view);
                     }
                     let typed = |view: &crate::terminal::TerminalView| {
@@ -125,16 +124,16 @@ fn show_field(run: Run) {
         5,
         |view| view.field_shown(),
         move |shown| {
-            let focused = inspect::view(run.id).is_some_and(|view| field_has_keys(&view));
+            let focused = ide_ui_terminal::probe::view(run.id).is_some_and(|view| field_has_keys(&view));
             let stored = ide_core::settings::Settings::load_user().get(&ide_core::settings::keys::TERMINAL_INPUT_FIELD);
             check(
                 "the View menu's command shows the input field at the prompt with the keyboard in it",
                 chosen && shown && focused,
                 format!("chosen {chosen}, shown {shown}, focused {focused}; new terminals with the field {stored}"),
             );
-            let switch = inspect::view(run.id)
+            let switch = ide_ui_terminal::probe::view(run.id)
                 .and_then(|view| view.window())
-                .map(|window| crate::window::toolbar::field_switch(&window))
+                .map(|window| crate::probe::field_switch(&window))
                 .unwrap_or_default();
             check(
                 "with the terminal in front the toolbar's input field switch is enabled and shows the field on",
@@ -168,7 +167,7 @@ pub(super) fn field_text(view: &crate::terminal::TerminalView) -> Option<objc2::
 
 /// Text typed into the field gets the history's suggestion after it.
 fn field_suggestion(run: Run) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     view.type_into_field(TYPED);
@@ -177,7 +176,7 @@ fn field_suggestion(run: Run) {
         5,
         |view| view.field_contents() == (TYPED.to_string(), SUGGESTED.to_string()),
         move |suggested| {
-            let contents = inspect::view(run.id).map(|view| view.field_contents());
+            let contents = ide_ui_terminal::probe::view(run.id).map(|view| view.field_contents());
             check(
                 "text typed into the input field shows the history's suggestion after it",
                 suggested,
@@ -190,7 +189,7 @@ fn field_suggestion(run: Run) {
 
 /// Tab opens the completion menu, ↓ moves through it and Escape closes it.
 fn completion_menu(run: Run) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     ide_suggest::warm_spec("git");
@@ -199,7 +198,7 @@ fn completion_menu(run: Run) {
         ide_suggest::complete("git che", &folder, &home, false).candidates.len() >= 2
     };
     wait(&run.clone(), 10, parsed, move |parsed| {
-        let Some(view) = inspect::view(run.id) else {
+        let Some(view) = ide_ui_terminal::probe::view(run.id) else {
             return stop(&run, "the terminal is open");
         };
         view.type_into_field("git che");
@@ -229,7 +228,7 @@ fn completion_menu(run: Run) {
 
 /// The field tells the parts of its command apart and marks a command the shell does not know.
 fn colours(run: Run) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     view.type_into_field(COLOURED);
@@ -248,7 +247,9 @@ fn colours(run: Run) {
             expected.iter().all(|part| parts.iter().any(|shown| shown == part))
         },
         move |coloured| {
-            let parts = inspect::view(run.id).map(|view| view.field_parts()).unwrap_or_default();
+            let parts = ide_ui_terminal::probe::view(run.id)
+                .map(|view| view.field_parts())
+                .unwrap_or_default();
             check(
                 "the input field colours the command by its parts and marks a command the shell does not know",
                 coloured,
@@ -261,7 +262,7 @@ fn colours(run: Run) {
 
 /// Return in the field runs its command in the shell and empties the field.
 fn submit(run: Run) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     let before = view.prompts();
@@ -271,7 +272,7 @@ fn submit(run: Run) {
         has_line(view, "tapa-from-field") && view.prompts() > before && view.field_shown()
     };
     wait(&run.clone(), 10, done, move |ran| {
-        let contents = inspect::view(run.id).map(|view| view.field_contents());
+        let contents = ide_ui_terminal::probe::view(run.id).map(|view| view.field_contents());
         check(
             "Return in the input field runs its command in the shell and empties the field",
             pressed && ran && contents.as_ref().is_some_and(|(text, _)| text.is_empty()),
@@ -289,7 +290,7 @@ fn hide_field(run: Run) {
         5,
         |view| !view.field_shown(),
         move |hidden| {
-            let back = inspect::view(run.id).is_some_and(|view| {
+            let back = ide_ui_terminal::probe::view(run.id).is_some_and(|view| {
                 view.window()
                     .and_then(|window| window.firstResponder())
                     .is_some_and(|responder| {

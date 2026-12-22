@@ -69,9 +69,10 @@ impl View {
         let mut writer = script.endpoint.connect().map_err(io)?;
         let (columns, rows) = (80, 24);
         let call = Call::Attach { id, columns, rows };
-        writer
-            .write_all(&Message::Call { id: 7, call }.to_frame())
-            .map_err(io)?;
+        let frame = Message::Call { id: 7, call }
+            .to_frame()
+            .map_err(|error| io(error.into()))?;
+        writer.write_all(&frame).map_err(io)?;
         let mut reader = BufReader::new(writer.try_clone().map_err(io)?);
         writer.set_read_timeout(Some(WAIT)).map_err(io)?;
         let body = ide_process::framing::read(&mut reader)

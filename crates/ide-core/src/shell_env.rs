@@ -132,7 +132,7 @@ pub fn capture(shell: &Path, dir: &Path, timeout: Duration) -> Result<Vec<(Strin
 
 /// `path` as one word for a POSIX shell.
 fn quoted(path: &Path) -> String {
-    format!("'{}'", path.to_string_lossy().replace('\'', r"'\''"))
+    crate::shell_quote::quote(&path.to_string_lossy())
 }
 
 /// The variables between the marks in what [`command`] printed, without those of the shell session itself.

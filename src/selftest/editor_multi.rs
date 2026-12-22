@@ -9,9 +9,12 @@ use objc2::sel;
 use objc2_app_kit::NSStandardKeyBindingResponding;
 use objc2_foundation::{NSPoint, NSRange};
 
+use super::helpers::text_of as text;
+use super::helpers::type_chars as type_str;
 use super::{check, finish, give_up, helpers, snapshot};
-use crate::editor::{self, EditorTextView, selftest as edit};
+use crate::editor::{self, EditorTextView};
 use crate::window::{self, WindowController};
+use ide_ui_editor::probe::folds as edit;
 
 const SCENARIO: &str = "editor-multi";
 const PROJECT: &str = "multi-project";
@@ -37,10 +40,6 @@ fn open(file: &str) -> Option<Retained<EditorTextView>> {
     editor::editor_for(&controller, &path)
 }
 
-fn text(view: &EditorTextView) -> String {
-    view.document().text().to_string()
-}
-
 fn command(view: &EditorTextView, command: objc2::runtime::Sel) {
     // SAFETY: A command of the standard key bindings, which the text view answers.
     unsafe { view.doCommandBySelector(command) };
@@ -55,12 +54,6 @@ fn undo_redo(view: &EditorTextView) -> String {
     // SAFETY: As above.
     let () = unsafe { objc2::msg_send![view, redo: sender] };
     undone
-}
-
-fn type_str(view: &EditorTextView, s: &str) {
-    for c in s.chars() {
-        editor::type_text(view, &c.to_string());
-    }
 }
 
 fn picture(name: &str) {
@@ -263,7 +256,7 @@ fn edit_after_typing() {
         return give_up(SCENARIO, "note.txt opens");
     };
     view.setSelectedRange(NSRange::new(3, 0));
-    editor::type_text(&view, "!");
+    ide_ui_editor::probe::type_text(&view, "!");
     let open = view.undoManager().map(|undo| undo.groupingLevel());
     ide_ui_lsp::apply_text_edits(&*view, vec![(0..0, "// ".into())]);
     let edited = text(&view);
@@ -278,6 +271,6 @@ fn edit_after_typing() {
         open == Some(1) && edited == "// one!\n" && first == Some(("one!\n".into(), NOTE.into())),
         format!("group level after typing {open:?}; {edited:?} → {first:?}"),
     );
-    editor::save_all();
+    ide_ui_editor::probe::save_all();
     finish(SCENARIO);
 }

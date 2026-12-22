@@ -12,7 +12,7 @@ fn shown() -> Option<Retained<crate::commit_message::CommitMessageSettings>> {
 }
 
 /// The line about consent and whether its button can take permissions back.
-pub fn allowed() -> Option<(String, bool)> {
+pub(crate) fn allowed() -> Option<(String, bool)> {
     let shown = shown()?;
     let views = shown.ivars().views.get()?;
     Some((views.allowed.stringValue().to_string(), views.revoke.isEnabled()))
@@ -20,7 +20,7 @@ pub fn allowed() -> Option<(String, bool)> {
 
 /// How far right the part's controls reach past the left edge of the provider's menu, and the column's width;
 /// scrolls the part into view first.
-pub fn reach() -> Option<(f64, f64)> {
+pub(crate) fn reach() -> Option<(f64, f64)> {
     let shown = shown()?;
     let views = shown.ivars().views.get()?;
     views.revoke.scrollRectToVisible(views.revoke.bounds());
@@ -42,7 +42,7 @@ pub fn reach() -> Option<(f64, f64)> {
 }
 
 /// Takes every permission back, as the button does.
-pub fn revoke() {
+pub(crate) fn revoke() {
     if let Some(shown) = shown() {
         ide_ui_git::message::source::revoke_all();
         shown.fill();

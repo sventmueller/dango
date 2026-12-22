@@ -11,17 +11,17 @@ use objc2_ui_kit::UIDevice;
 
 use super::WorkspacesController;
 use crate::app::with_cloud;
+use crate::appearance::guarded;
 use crate::direct::Heard;
 use crate::link;
-use crate::look::guarded;
 
 impl WorkspacesController {
     /// Shows the servers' snapshots kept from before, until the first direct read says which still answer.
     pub(super) fn show_kept(&self) {
-        let Some(path) = crate::kept::path() else {
+        let Some(path) = crate::server_cache::path() else {
             return;
         };
-        let kept = crate::kept::Kept::read(&path);
+        let kept = crate::server_cache::Kept::read(&path);
         let now = link::now() / 1000.0;
         let shown = kept.provisional(now);
         *self.ivars().kept.borrow_mut() = kept;
@@ -33,7 +33,7 @@ impl WorkspacesController {
             let mut provisional = self.ivars().provisional.borrow_mut();
             for shown in shown {
                 provisional.push((shown.publication.record.clone(), shown.answered));
-                self.ivars().unheard.borrow_mut().push(crate::kept::Unheard {
+                self.ivars().unheard.borrow_mut().push(crate::server_cache::Unheard {
                     record: shown.publication.record.clone(),
                     shown: [shown.publication.modified, shown.answered],
                 });
@@ -51,7 +51,7 @@ impl WorkspacesController {
         if self.ivars().demo {
             return;
         }
-        let unheard = crate::kept::unheard(&self.ivars().publications.borrow(), &self.ivars().unheard.borrow());
+        let unheard = crate::server_cache::unheard(&self.ivars().publications.borrow(), &self.ivars().unheard.borrow());
         let workspaces = found.workspaces();
         let answering: HashSet<String> = (workspaces.iter())
             .map(|workspace| ide_companion::mac_prefix(&workspace.id).to_owned())
@@ -71,7 +71,7 @@ impl WorkspacesController {
     pub(super) fn active_of(&self, records: &mut [Publication], now: f64) -> Snapshots {
         let mut kept = self.ivars().kept.borrow_mut();
         if kept.settle_served(records)
-            && let Some(path) = crate::kept::path()
+            && let Some(path) = crate::server_cache::path()
         {
             kept.write(&path);
         }
@@ -180,7 +180,7 @@ impl WorkspacesController {
 
     fn write_kept(&self) {
         if self.ivars().unwritten.replace(false)
-            && let Some(path) = crate::kept::path()
+            && let Some(path) = crate::server_cache::path()
         {
             self.ivars().kept.borrow().write(&path);
         }

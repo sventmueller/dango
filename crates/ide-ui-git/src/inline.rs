@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
-use ide_core::inline_diff::{self, Kind};
 use ide_git::{FileDiff, LineKind};
+use ide_inline_diff::{self as inline_diff, Kind};
 use splat_i18n::{t, tf};
 
 /// How long marking one diff may take off the main thread.

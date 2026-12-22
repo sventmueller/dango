@@ -5,6 +5,7 @@
 use std::path::Path;
 use std::rc::Rc;
 
+use ide_core::shell_quote::quote as quoted;
 use ide_session::accounts::{Account, Harness, Kind};
 use ide_ui_agent::Agent;
 use ide_ui_common::alert::{Alert, Role, first};
@@ -387,7 +388,9 @@ fn summary(agents: &ide_ui_agent::State, active: &[Account]) -> String {
 /// usage report.
 pub(crate) fn refresh_items(cx: &AppContext) {
     ide_ui_companion::changed();
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     for window in NSApplication::sharedApplication(mtm).windows().iter() {
         let Some(toolbar) = window.toolbar() else { continue };
         for item in toolbar.items().iter() {
@@ -400,7 +403,9 @@ pub(crate) fn refresh_items(cx: &AppContext) {
 
 /// Puts the account item into every window's toolbar after the activity, or takes it out, as the setting now says.
 pub(crate) fn sync_toolbars(cx: &AppContext) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let on = agent_accounts::enabled();
     for window in NSApplication::sharedApplication(mtm).windows().iter() {
         let Some(toolbar) = window.toolbar() else { continue };
@@ -460,7 +465,9 @@ fn entered(confirmed: bool, text: &str) -> Option<String> {
 /// Adds a subscription of `harness`: asks for a name, then has the agent sign in in a terminal tab of the window in
 /// front, with the new account's configuration folder; the app never sees the login (E21).
 fn add_login(cx: &Rc<AppContext>, harness: Harness) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let Some(name) = ask_text(mtm, login_name_title(harness), "") else {
         return;
     };
@@ -530,7 +537,9 @@ fn login_line(harness: Harness, folder: &Path) -> String {
 
 /// Adds an API key account of `harness`: asks for a name and the key, which goes to the keychain.
 fn add_key(cx: &Rc<AppContext>, harness: Harness) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let name = NSTextField::textFieldWithString(&ns(""), mtm);
     name.setPlaceholderString(Some(&ns(t("Name"))));
     let key = NSSecureTextField::new(mtm);
@@ -590,15 +599,8 @@ fn failed(mtm: MainThreadMarker, why: &str) {
         .run_modal();
 }
 
-/// `text` in single quotes for the shell.
-fn quoted(text: &str) -> String {
-    format!("'{}'", text.replace('\'', r"'\''"))
-}
-
 #[cfg(test)]
 mod tests;
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;

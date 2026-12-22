@@ -4,12 +4,14 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Sender, channel};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+use ide_core::LockRepairing;
+use ide_core::lane::Lane;
+
 use crate::complete::{self, Candidate, Completion};
-use crate::next::{self, Next};
+use crate::next_command::{self, Next};
 use crate::rank::Context;
 use crate::sources::Source;
 
@@ -19,56 +21,26 @@ pub const TIME_LIMIT: Duration = Duration::from_millis(500);
 /// How long what a source found stays good: long enough for the keys of one word, short enough for a new branch.
 const CACHE_TIME: Duration = Duration::from_secs(5);
 
-/// The threads of the pool: a slow program on one leaves the other for files and specs.
-const THREADS: usize = 2;
-
-pub(crate) type Job = Box<dyn FnOnce() + Send>;
+/// The pool's threads, of which a slow program holds one and leaves the other for files and specs; a request beyond
+/// the waiting ones is dropped, as a newer one makes it stale long before its turn.
+static POOL: Lane = Lane::new("suggest", 2, 256);
 
 /// What each source found per folder, and when.
 type Found = HashMap<(Source, PathBuf), (Instant, Vec<Candidate>)>;
 
-struct Pool {
-    jobs: Mutex<Sender<Job>>,
-    generations: Mutex<HashMap<u64, u64>>,
-    cache: Mutex<Found>,
-}
+/// What a report of `GENERATIONS` calls them; a reset makes every request out stale.
+const REQUESTS: &str = "the suggestions' requests";
 
-fn pool() -> &'static Pool {
-    static POOL: OnceLock<Pool> = OnceLock::new();
-    POOL.get_or_init(|| {
-        let (jobs, inbox) = channel::<Job>();
-        let inbox = Arc::new(Mutex::new(inbox));
-        for index in 0..THREADS {
-            let inbox = inbox.clone();
-            let spawned = std::thread::Builder::new()
-                .name(format!("suggest-{index}"))
-                .spawn(move || {
-                    loop {
-                        let job = inbox.lock().ok().and_then(|inbox| inbox.recv().ok());
-                        match job {
-                            Some(job) => job(),
-                            None => return,
-                        }
-                    }
-                });
-            if let Err(error) = spawned {
-                ide_core::diag::report("starting a thread of the suggestions", error);
-            }
-        }
-        Pool {
-            jobs: Mutex::new(jobs),
-            generations: Mutex::new(HashMap::new()),
-            cache: Mutex::new(HashMap::new()),
-        }
-    })
-}
+/// The newest request of each asker.
+static GENERATIONS: LazyLock<Mutex<HashMap<u64, u64>>> = LazyLock::new(Mutex::default);
+
+static FOUND: LazyLock<Mutex<Found>> = LazyLock::new(Mutex::default);
+
+pub(crate) type Job = Box<dyn FnOnce() + Send>;
 
 /// A new generation for `asker`, which makes its earlier requests stale.
 fn begin(asker: u64) -> u64 {
-    let mut generations = pool()
-        .generations
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut generations = GENERATIONS.lock_or_reset(REQUESTS);
     let generation = generations.entry(asker).or_insert(0);
     *generation += 1;
     *generation
@@ -76,10 +48,7 @@ fn begin(asker: u64) -> u64 {
 
 /// Whether `generation` is still `asker`'s newest request.
 fn current(asker: u64, generation: u64) -> bool {
-    pool()
-        .generations
-        .lock()
-        .is_ok_and(|g| g.get(&asker) == Some(&generation))
+    GENERATIONS.lock_or_reset(REQUESTS).get(&asker) == Some(&generation)
 }
 
 /// Makes every request of `asker` stale, as when its text changed to something the delayed stage has nothing for.
@@ -87,10 +56,9 @@ pub fn cancel(asker: u64) {
     begin(asker);
 }
 
-pub(crate) fn submit(job: Job) {
-    if let Ok(jobs) = pool().jobs.lock() {
-        let _ = jobs.send(job);
-    }
+/// Runs `job` on the pool; false when as many jobs wait already as the pool takes.
+pub(crate) fn submit(job: Job) -> bool {
+    POOL.try_run(job).is_ok()
 }
 
 /// Completes the last word of `line` in the pool: with the spec parsed if it was not, and with what the dynamic
@@ -133,18 +101,16 @@ pub fn complete_with_sources(line: &str, folder: &Path, home: &Path, deadline: I
 
 fn cached_find(source: &Source, folder: &Path, home: &Path, deadline: Instant) -> Vec<Candidate> {
     let key = (source.clone(), folder.to_path_buf());
-    if let Ok(cache) = pool().cache.lock()
-        && let Some((at, found)) = cache.get(&key)
+    if let Some((at, found)) = FOUND.lock_or_reset("what the suggestions' sources found").get(&key)
         && at.elapsed() < CACHE_TIME
     {
         return found.clone();
     }
     let found = source.find(folder, home, deadline);
-    if let Ok(mut cache) = pool().cache.lock() {
-        cache.retain(|_, (at, _)| at.elapsed() < CACHE_TIME);
-        if !found.is_empty() || source.reads_files() {
-            cache.insert(key, (Instant::now(), found.clone()));
-        }
+    let mut cache = FOUND.lock_or_reset("what the suggestions' sources found");
+    cache.retain(|_, (at, _)| at.elapsed() < CACHE_TIME);
+    if !found.is_empty() || source.reads_files() {
+        cache.insert(key, (Instant::now(), found.clone()));
     }
     found
 }
@@ -158,7 +124,7 @@ pub fn next_later(asker: u64, context: Context, done: impl FnOnce(Option<Next>) 
         if !current(asker, generation) {
             return;
         }
-        let next = next::next_without_input(&context);
+        let next = next_command::next_without_input(&context);
         if current(asker, generation) && asked.elapsed() <= TIME_LIMIT {
             done(next);
         }

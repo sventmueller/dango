@@ -6,10 +6,10 @@ use std::path::Path;
 
 use crate::diff::literal_args;
 use crate::error::{Error, Result};
-use crate::neutral::Policy;
 use crate::path::{nul_fields, relative};
 use crate::repo::Repository;
 use crate::status::Conflict;
+use crate::untrusted::Policy;
 
 /// The versions git holds of one file with a conflict; a side without the file has none.
 #[derive(Debug, Clone, PartialEq, Eq)]

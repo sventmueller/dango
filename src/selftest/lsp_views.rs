@@ -2,7 +2,6 @@
 //! (E369), the other places of the symbol at the resting caret are marked as read or written (E370), and rust-analyzer's
 //! code lens counting the implementations stands above `struct Unit` (E372).
 
-use crate::editor;
 use crate::window::Panel;
 
 use super::check;
@@ -17,7 +16,7 @@ fn picture(name: &str) {
 /// Whether the Problems panel lists the type error under main.rs.
 fn lists_type_error() -> bool {
     project_window()
-        .and_then(|c| crate::problems::problems_shown(&c))
+        .and_then(|c| crate::probe::problems_shown(&c))
         .is_some_and(|shown| {
             shown.files.iter().any(|(file, messages)| {
                 file.ends_with("main.rs") && messages.iter().any(|m| m.contains("mismatched") || m.contains("E0308"))
@@ -36,7 +35,7 @@ pub(super) fn run(then: fn()) {
 }
 
 fn problems(waited: Waited, before: Option<Panel>, then: fn()) {
-    let shown = project_window().and_then(|c| crate::problems::problems_shown(&c));
+    let shown = project_window().and_then(|c| crate::probe::problems_shown(&c));
     check(
         "the Problems panel lists the type error under its file, with the errors counted",
         waited.ok
@@ -48,7 +47,7 @@ fn problems(waited: Waited, before: Option<Panel>, then: fn()) {
     picture("lsp-problems");
     if let Some(controller) = project_window() {
         controller.sidebar().activate_panel(before.unwrap_or(Panel::Files));
-        let symbols = crate::window::shown_symbols(&controller);
+        let symbols = crate::probe::shown_symbols(&controller);
         check(
             "the Problems symbol stays above the settings while there are errors, with its panel closed",
             symbols.contains(&Panel::Problems),
@@ -62,14 +61,14 @@ fn problems(waited: Waited, before: Option<Panel>, then: fn()) {
     put_cursor(&view, at);
     poll(
         ANSWER,
-        || main_view().is_some_and(|v| ide_ui_lsp::occurrences_shown(&*v).len() >= 2),
+        || main_view().is_some_and(|v| ide_ui_lsp::probe::occurrences_shown(&*v).len() >= 2),
         move |waited| highlighted(waited, then),
     );
 }
 
 fn highlighted(waited: Waited, then: fn()) {
     let Some(view) = main_view() else { return then() };
-    let places = ide_ui_lsp::occurrences_shown(&*view);
+    let places = ide_ui_lsp::probe::occurrences_shown(&*view);
     let text = view.document().text().to_string();
     let units: Vec<u16> = text.encode_utf16().collect();
     let words: Vec<(String, bool)> = places
@@ -99,13 +98,21 @@ fn highlighted(waited: Waited, then: fn()) {
         .unwrap_or(0);
     poll(
         ANSWER,
-        move || main_view().is_some_and(|v| editor::lens_rows(&v).iter().any(|(line, _)| *line == struct_line)),
+        move || {
+            main_view().is_some_and(|v| {
+                ide_ui_editor::probe::lens_rows(&v)
+                    .iter()
+                    .any(|(line, _)| *line == struct_line)
+            })
+        },
         move |waited| lensed(waited, struct_line, then),
     );
 }
 
 fn lensed(waited: Waited, struct_line: usize, then: fn()) {
-    let rows = main_view().map(|v| editor::lens_rows(&v)).unwrap_or_default();
+    let rows = main_view()
+        .map(|v| ide_ui_editor::probe::lens_rows(&v))
+        .unwrap_or_default();
     check(
         "rust-analyzer's code lens counting the implementations stands above the struct",
         waited.ok

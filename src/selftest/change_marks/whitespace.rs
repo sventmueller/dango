@@ -10,7 +10,7 @@ use objc2_foundation::NSRange;
 use splat_i18n::{t, tf};
 
 use super::{LIB, SCENARIO, picture, project_window, root, save_and_commit, view};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 use crate::selftest::helpers;
 use crate::selftest::{check, give_up};
 
@@ -39,7 +39,7 @@ pub(super) fn whitespace(view: &EditorTextView) {
             .is_some_and(|(title, key)| title == t("Leerzeichen anzeigen") && key.is_empty()),
         format!("{shortcut:?}"),
     );
-    let was = editor::whitespace_visible(view);
+    let was = ide_ui_editor::probe::whitespace_visible(view);
     // SAFETY: The action the menu item sends, which takes the sender, here none.
     let _: () = unsafe { msg_send![view, ideToggleWhitespace: Option::<&AnyObject>::None] };
     let checked = item.as_ref().is_some_and(|item| {
@@ -49,10 +49,10 @@ pub(super) fn whitespace(view: &EditorTextView) {
     });
     check(
         "the menu item shows whitespace in the editor and gets its check mark",
-        !was && editor::whitespace_visible(view) && checked,
+        !was && ide_ui_editor::probe::whitespace_visible(view) && checked,
         format!(
             "before {was}, after {}, checked {checked}",
-            editor::whitespace_visible(view)
+            ide_ui_editor::probe::whitespace_visible(view)
         ),
     );
     when_drawn(|| {
@@ -62,7 +62,9 @@ pub(super) fn whitespace(view: &EditorTextView) {
 }
 
 fn shown(file: &str) -> (String, Option<String>) {
-    view(file).map(|v| editor::indent_shown(&v)).unwrap_or_default()
+    view(file)
+        .map(|v| ide_ui_editor::probe::indent_shown(&v))
+        .unwrap_or_default()
 }
 
 /// Indentation guessed from the lines or taken from `.editorconfig`, and changed through the status bar's menu.
@@ -106,7 +108,7 @@ pub(super) fn indentation() {
     let after = shown("script.py");
     check(
         "the status bar's menu switches the file to tabs eight columns wide",
-        after.0 == tf("Tabs: {}", &["8"]) && crate::editor::indent_unit(&view) == "\t" && wide > narrow * 2.4,
+        after.0 == tf("Tabs: {}", &["8"]) && ide_ui_editor::probe::indent_unit(&view) == "\t" && wide > narrow * 2.4,
         format!("{after:?}, tab {narrow:.1} → {wide:.1}"),
     );
     when_drawn(|| {
@@ -131,7 +133,7 @@ fn tidy() {
     let Some(notes) = view("notes.txt") else {
         return give_up(SCENARIO, "notes.txt opens in an editor");
     };
-    let warning = editor::indent_shown(&notes).1;
+    let warning = ide_ui_editor::probe::indent_shown(&notes).1;
     check(
         "a charset other than .editorconfig asks for is pointed out",
         warning.as_deref() == Some(tf("Zeichensatz laut .editorconfig: {}", &["utf-8-bom"]).as_str()),
@@ -139,10 +141,10 @@ fn tidy() {
     );
     let end = notes.document().text().len_utf16();
     notes.setSelectedRange(NSRange::new(end, 0));
-    editor::type_text(&notes, "second line   ");
+    ide_ui_editor::probe::type_text(&notes, "second line   ");
     picture("extras-charset");
     // Saved in the same turn of the run loop as the typing, as a busy main thread runs ⌘S.
-    editor::save_view(&notes);
+    ide_ui_editor::probe::save_view(&notes);
     let disk = std::fs::read_to_string(root().join("notes.txt")).unwrap_or_default();
     check(
         "saving trims whitespace at line ends and adds the last line break",
@@ -166,9 +168,9 @@ fn tidy() {
     let Some(fresh) = view("fresh.txt") else {
         return give_up(SCENARIO, "fresh.txt opens in an editor");
     };
-    editor::type_text(&fresh, "a");
-    editor::type_newline(&fresh);
-    editor::type_text(&fresh, "b");
+    ide_ui_editor::probe::type_text(&fresh, "a");
+    ide_ui_editor::probe::type_newline(&fresh);
+    ide_ui_editor::probe::type_text(&fresh, "b");
     let text = fresh.document().text().to_string();
     check(
         "a new line in a file without breaks gets the configured break",
@@ -183,11 +185,11 @@ fn done() {
         // SAFETY: The action the menu item sends, which takes the sender, here none.
         let _: () = unsafe { msg_send![&*view, ideToggleWhitespace: Option::<&AnyObject>::None] };
     }
-    let saved = editor::save_all();
+    let saved = ide_ui_editor::probe::save_all();
     check(
         "every editor is saved before quitting",
         saved,
-        format!("{} unsaved", editor::dirty_count()),
+        format!("{} unsaved", ide_ui_editor::probe::dirty_count()),
     );
     super::staged::start();
 }

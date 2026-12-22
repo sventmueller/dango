@@ -18,6 +18,7 @@ use ide_session::{End, Script, ScriptTurn, Step};
 
 use super::super::helpers::wait_within;
 use super::super::{check, finish, give_up, give_up_saying};
+use super::setup::state;
 use crate::leitstand::Command;
 
 const SCENARIO: &str = "leitstand-hunks";
@@ -33,11 +34,11 @@ const SHORT: Duration = Duration::from_secs(20);
 
 pub(crate) fn run() {
     let cx = crate::context::app();
-    cx.leitstand().use_script(Some(script()));
-    cx.leitstand().use_agents(Some(BTreeMap::from([(
-        Agent::Claude,
-        AgentStatus::ready(&Agent::Claude),
-    )])));
+    ide_leitstand::probe::use_script(cx.leitstand(), Some(script()));
+    ide_leitstand::probe::use_agents(
+        cx.leitstand(),
+        Some(BTreeMap::from([(Agent::Claude, AgentStatus::ready(&Agent::Claude))])),
+    );
     let files = [(FILE, BEFORE), (".dango/factory.toml", WORKFLOW)];
     super::folder::ready(SCENARIO, PROJECT, &files, start);
 }
@@ -57,15 +58,6 @@ fn script() -> Script {
         ],
         End::Succeed,
     )])
-}
-
-fn state(root: &Path, id: &OrderId) -> String {
-    crate::context::app()
-        .leitstand()
-        .with_order(root, id, |o| {
-            format!("{:?} {:?} {:?}", o.station(), o.condition(), o.phase())
-        })
-        .unwrap_or_else(|| "no such order".into())
 }
 
 /// The hunks the order tab lists for `id` now.
@@ -193,8 +185,8 @@ fn reject_stale(root: PathBuf, id: OrderId, hunk: ide_factory::HunkId) {
             );
             let cx = crate::context::app();
             cx.leitstand().command(&*cx, &root, Command::Abort(id));
-            cx.leitstand().use_script(None);
-            cx.leitstand().use_agents(None);
+            ide_leitstand::probe::use_script(cx.leitstand(), None);
+            ide_leitstand::probe::use_agents(cx.leitstand(), None);
             finish(SCENARIO);
         },
     );

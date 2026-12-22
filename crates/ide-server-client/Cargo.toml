@@ -1,0 +1,28 @@
+[package]
+name = "ide-server-client"
+version.workspace = true
+description = "The client of Dango's server, as the app, the command line, the ssh bridge and other servers use it"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-core.workspace = true
+ide-process.workspace = true
+ide-rpc = { path = "../ide-rpc" }
+ide-server-common.workspace = true
+ide-session.workspace = true
+ide-wire.workspace = true
+ide-wire-net = { path = "../ide-wire-net" }
+serde.workspace = true
+serde_json.workspace = true
+splat-i18n.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }
+ide-wire = { workspace = true, features = ["testing"] }

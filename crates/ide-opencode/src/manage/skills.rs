@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use super::{items, text};
+use super::{items, payload};
 use crate::session::SessionError;
 
 /// A skill as `GET /api/skill` lists it; its instructions stay on the server.
@@ -20,18 +20,18 @@ pub struct Skill {
 }
 
 impl Skill {
-    fn from_json(value: &Value) -> Option<Skill> {
+    fn from_info(info: payload::Skill) -> Option<Skill> {
         Some(Skill {
-            id: text(value, "id")?,
-            name: text(value, "name")?,
-            description: text(value, "description").filter(|d| !d.is_empty()),
-            path: PathBuf::from(text(value, "path").unwrap_or_default()),
+            id: info.id?,
+            name: info.name?,
+            description: info.description.filter(|d| !d.is_empty()),
+            path: PathBuf::from(info.path.unwrap_or_default()),
         })
     }
 }
 
 pub(crate) fn skills(result: Value) -> Result<Vec<Skill>, SessionError> {
-    items(&result, "skill.list", Skill::from_json)
+    items(result, "skill.list", Skill::from_info)
 }
 
 #[cfg(test)]

@@ -3,6 +3,6 @@
 use crate::context::AppContext;
 
 /// The pages the self-test asked for, in order.
-pub(crate) fn opened(cx: &AppContext) -> Vec<String> {
+pub(crate) fn feedback_pages(cx: &AppContext) -> Vec<String> {
     cx.feedback().0.borrow().clone()
 }

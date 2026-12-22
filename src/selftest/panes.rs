@@ -14,6 +14,8 @@ use objc2::rc::Retained;
 use objc2_foundation::NSRect;
 use splat_i18n::{t, tf};
 
+use super::helpers::tab_of_file as tab_of;
+use super::helpers::window_drawn as drawn;
 use super::{check, finish, give_up_saying, helpers, snapshot};
 use crate::window::panes::Side;
 use crate::window::{TabId, WindowController};
@@ -34,21 +36,9 @@ fn window_of(root: &Path) -> Option<Retained<WindowController>> {
     controller
 }
 
-fn tab_of(controller: &WindowController, root: &Path, name: &str) -> Option<TabId> {
-    controller.tab_with_key(&root.join(name).to_string_lossy())
-}
-
 fn select(controller: &WindowController, id: Option<TabId>) {
     if let Some(id) = id {
         controller.select_tab_by_id(id);
-    }
-}
-
-/// Runs `then` once the window of `root` is drawn as it stands, or at once when it is gone.
-fn drawn(root: &Path, then: impl FnOnce() + 'static) {
-    match helpers::window_of(root).and_then(|controller| controller.window()) {
-        Some(window) => helpers::wait_drawn(&window, then),
-        None => then(),
     }
 }
 
@@ -80,24 +70,24 @@ fn opened(root: PathBuf) {
     controller.open_file(&root.join("b.rs"));
     check(
         "a file opens in a native tab of its own while the window is not split",
-        crate::window::window_tabs(&controller) == [vec!["a.rs".to_string()], vec!["b.rs".to_string()]]
-            && crate::window::tab_bar_visible(&controller),
-        format!("{:?}", crate::window::window_tabs(&controller)),
+        crate::probe::window_tabs(&controller) == [vec!["a.rs".to_string()], vec!["b.rs".to_string()]]
+            && crate::probe::tab_bar_visible(&controller),
+        format!("{:?}", crate::probe::window_tabs(&controller)),
     );
     select(&controller, tab_of(&controller, &root, "a.rs"));
-    crate::window::split_pane(&controller, Side::Right);
+    crate::probe::split_pane(&controller, Side::Right);
     lay_out(&controller);
-    let empty = crate::window::pane_shape(&controller);
+    let empty = crate::probe::pane_shape(&controller);
     check(
         "splitting takes the window's tabs into the first pane, hides the window's tab bar and shows every pane's bar",
         empty == "H([a.rs*, b.rs] []!)"
             && controller.tab_windows().len() == 1
-            && !crate::window::tab_bar_visible(&controller)
-            && crate::window::pane_bars(&controller).iter().all(|(bar, _)| *bar),
+            && !crate::probe::tab_bar_visible(&controller)
+            && crate::probe::pane_bars(&controller).iter().all(|(bar, _)| *bar),
         format!(
             "{empty} {:?}, bar {}",
-            crate::window::pane_bars(&controller),
-            crate::window::tab_bar_visible(&controller)
+            crate::probe::pane_bars(&controller),
+            crate::probe::tab_bar_visible(&controller)
         ),
     );
     controller.open_file(&root.join("c.rs"));
@@ -105,9 +95,9 @@ fn opened(root: PathBuf) {
     lay_out(&controller);
     check(
         "a file opened in a split window lands in the active pane, also the empty one",
-        crate::window::pane_shape(&controller) == "H([a.rs*, b.rs] [c.rs, d.rs*]!)"
+        crate::probe::pane_shape(&controller) == "H([a.rs*, b.rs] [c.rs, d.rs*]!)"
             && controller.tab_windows().len() == 1,
-        crate::window::pane_shape(&controller),
+        crate::probe::pane_shape(&controller),
     );
     drawn(&root.clone(), move || format_bar(root));
 }
@@ -122,13 +112,11 @@ fn level(a: f64, b: f64) -> bool {
 /// the document goes again with its preview.
 fn format_bar(root: PathBuf) {
     let Some(controller) = window_of(&root) else { return };
-    let (before, _) = crate::window::pane_frames(&controller);
+    let (before, _) = crate::probe::pane_frames(&controller);
     controller.open_file(&root.join(NOTES));
     let probe = root.clone();
     helpers::wait_until(
-        move || {
-            helpers::window_of(&probe).is_some_and(|controller| crate::window::pane_frames(&controller).1.is_some())
-        },
+        move || helpers::window_of(&probe).is_some_and(|controller| crate::probe::pane_frames(&controller).1.is_some()),
         move |_| format_bar_placed(root, &before),
     );
 }
@@ -139,8 +127,8 @@ fn format_bar_placed(root: PathBuf, before: &[(usize, NSRect, NSRect)]) {
     let Some(controller) = window_of(&root) else { return };
     lay_out(&controller);
     let notes = tab_of(&controller, &root, NOTES);
-    let pane = notes.and_then(|id| crate::window::pane_of(&controller, id));
-    let (panes, bar) = crate::window::pane_frames(&controller);
+    let pane = notes.and_then(|id| crate::probe::pane_of(&controller, id));
+    let (panes, bar) = crate::probe::pane_frames(&controller);
     let own = panes.iter().find(|(number, _, _)| Some(*number) == pane);
     let placed = own.zip(bar).is_some_and(|((_, frame, tabs), bar)| {
         level(bar.origin.x, frame.origin.x)
@@ -165,7 +153,7 @@ fn format_bar_placed(root: PathBuf, before: &[(usize, NSRect, NSRect)]) {
     }
     select(&controller, tab_of(&controller, &root, "a.rs"));
     lay_out(&controller);
-    let (_, still) = crate::window::pane_frames(&controller);
+    let (_, still) = crate::probe::pane_frames(&controller);
     let kept_bar = bar.zip(still).is_some_and(|(was, now)| {
         level(now.origin.x, was.origin.x)
             && level(now.origin.y, was.origin.y)
@@ -173,7 +161,7 @@ fn format_bar_placed(root: PathBuf, before: &[(usize, NSRect, NSRect)]) {
     });
     check(
         "the format bar stays over its document as another pane takes the focus, so the document does not move",
-        kept_bar && tab_of(&controller, &root, "a.rs").and_then(|id| crate::window::pane_of(&controller, id)) != pane,
+        kept_bar && tab_of(&controller, &root, "a.rs").and_then(|id| crate::probe::pane_of(&controller, id)) != pane,
         format!("{bar:?} then {still:?}"),
     );
     if let Some(notes) = notes {
@@ -183,8 +171,8 @@ fn format_bar_placed(root: PathBuf, before: &[(usize, NSRect, NSRect)]) {
     lay_out(&controller);
     check(
         "the Markdown document closes with its preview and leaves the panes as they were",
-        crate::window::pane_shape(&controller) == "H([a.rs*, b.rs] [c.rs, d.rs*]!)",
-        crate::window::pane_shape(&controller),
+        crate::probe::pane_shape(&controller) == "H([a.rs*, b.rs] [c.rs, d.rs*]!)",
+        crate::probe::pane_shape(&controller),
     );
     drawn(&root.clone(), move || below(root));
 }
@@ -196,12 +184,12 @@ fn below(root: PathBuf) {
     if let Some(window) = controller.window() {
         snapshot(&window, "panes-bars");
     }
-    crate::window::split_pane(&controller, Side::Below);
+    crate::probe::split_pane(&controller, Side::Below);
     lay_out(&controller);
     check(
         "splitting below moves the document in front into a new pane under it, nested in the split",
-        crate::window::pane_shape(&controller) == "H([a.rs*, b.rs] V([c.rs] [d.rs]!))",
-        crate::window::pane_shape(&controller),
+        crate::probe::pane_shape(&controller) == "H([a.rs*, b.rs] V([c.rs] [d.rs]!))",
+        crate::probe::pane_shape(&controller),
     );
     let b = tab_of(&controller, &root, "b.rs");
     controller.open_file(&root.join("b.rs"));
@@ -209,15 +197,15 @@ fn below(root: PathBuf) {
         "a file already open comes to the front of its pane",
         b.is_some()
             && controller.selected_tab() == b
-            && crate::window::pane_shape(&controller) == "H([a.rs, b.rs*]! V([c.rs] [d.rs]))",
+            && crate::probe::pane_shape(&controller) == "H([a.rs, b.rs*]! V([c.rs] [d.rs]))",
         format!(
             "{:?} in {}",
             controller.selected_tab(),
-            crate::window::pane_shape(&controller)
+            crate::probe::pane_shape(&controller)
         ),
     );
     select(&controller, tab_of(&controller, &root, "d.rs"));
-    let menu = crate::window::file_pane_menu(&controller);
+    let menu = crate::probe::file_pane_menu(&controller);
     let first = tf("Im Bereich {}: {}", &["1", "b.rs"]);
     check(
         "Option-Shift on a file offers each pane by its document, beside and below",
@@ -240,36 +228,36 @@ fn dragging(root: PathBuf) {
         tab_of(&controller, &root, "d.rs"),
     );
     let (Some(a), Some(c), Some(d)) = (a, c, d) else {
-        return check("the documents are open", false, crate::window::pane_shape(&controller));
+        return check("the documents are open", false, crate::probe::pane_shape(&controller));
     };
-    if let Some(into) = crate::window::pane_of(&controller, a) {
-        crate::window::drop_tab_on_pane(&controller, c, into, 0.5, 0.5);
+    if let Some(into) = crate::probe::pane_of(&controller, a) {
+        crate::probe::drop_tab_on_pane(&controller, c, into, 0.5, 0.5);
     }
     lay_out(&controller);
-    let moved = crate::window::pane_shape(&controller);
-    if let Some(edge) = crate::window::pane_of(&controller, d) {
-        crate::window::drop_tab_on_pane(&controller, c, edge, 0.92, 0.5);
+    let moved = crate::probe::pane_shape(&controller);
+    if let Some(edge) = crate::probe::pane_of(&controller, d) {
+        crate::probe::drop_tab_on_pane(&controller, c, edge, 0.92, 0.5);
     }
     lay_out(&controller);
     check(
         "a tab dropped into another pane moves there, the pane it leaves goes; at a pane's right edge it gets its own",
         moved == "H([a.rs, b.rs, c.rs*]! [d.rs])"
-            && crate::window::pane_shape(&controller) == "H([a.rs, b.rs*] [d.rs] [c.rs]!)",
-        format!("{moved} then {}", crate::window::pane_shape(&controller)),
+            && crate::probe::pane_shape(&controller) == "H([a.rs, b.rs*] [d.rs] [c.rs]!)",
+        format!("{moved} then {}", crate::probe::pane_shape(&controller)),
     );
-    crate::window::zoom_pane(&controller);
+    crate::probe::zoom_pane(&controller);
     lay_out(&controller);
-    let zoomed = crate::window::pane_bars(&controller);
-    crate::window::zoom_pane(&controller);
+    let zoomed = crate::probe::pane_bars(&controller);
+    crate::probe::zoom_pane(&controller);
     lay_out(&controller);
     check(
         "a pane fills the tab alone and gives the others their place back",
         zoomed.iter().map(|(_, shown)| *shown).collect::<Vec<_>>() == [false, false, true]
-            && crate::window::pane_bars(&controller).iter().all(|(_, shown)| *shown),
-        format!("{zoomed:?} then {:?}", crate::window::pane_bars(&controller)),
+            && crate::probe::pane_bars(&controller).iter().all(|(_, shown)| *shown),
+        format!("{zoomed:?} then {:?}", crate::probe::pane_bars(&controller)),
     );
-    crate::window::close_pane(&controller);
-    let closed = crate::window::pane_shape(&controller);
+    crate::probe::close_pane(&controller);
+    let closed = crate::probe::pane_shape(&controller);
     if let Some(c) = tab_of(&controller, &root, "c.rs") {
         controller.close_tab(c);
     }
@@ -286,63 +274,63 @@ fn dragging(root: PathBuf) {
 fn commands(root: PathBuf, a: TabId) {
     let Some(controller) = window_of(&root) else { return };
     let (Some(b), Some(d)) = (tab_of(&controller, &root, "b.rs"), tab_of(&controller, &root, "d.rs")) else {
-        return check("the documents are open", false, crate::window::pane_shape(&controller));
+        return check("the documents are open", false, crate::probe::pane_shape(&controller));
     };
-    let state = crate::window::pane_menu_state(&controller);
+    let state = crate::probe::pane_menu_state(&controller);
     let holds = (
-        crate::window::pane_has_more(&controller, a),
-        crate::window::pane_has_more(&controller, d),
+        crate::probe::pane_has_more(&controller, a),
+        crate::probe::pane_has_more(&controller, d),
     );
     check(
         "the menu sees two panes, the active one with one document and not filling the tab; only the first holds more",
         state == Some((2, 1, false)) && holds == (true, false),
         format!("{state:?}, {holds:?}"),
     );
-    crate::window::click_pane_tab(&controller, a, 2);
-    let clicked = crate::window::pane_shape(&controller);
-    crate::window::step_pane_tab(&controller, 1);
+    crate::probe::click_pane_tab(&controller, a, 2);
+    let clicked = crate::probe::pane_shape(&controller);
+    crate::probe::step_pane_tab(&controller, 1);
     check(
         "a click on a pane's tab brings its document and pane to the front, and the menu steps to the next document",
         clicked == "H([a.rs*, b.rs]! [d.rs])"
-            && crate::window::pane_shape(&controller) == "H([a.rs, b.rs*]! [d.rs])"
+            && crate::probe::pane_shape(&controller) == "H([a.rs, b.rs*]! [d.rs])"
             && controller.selected_tab() == Some(b),
-        format!("{clicked} then {}", crate::window::pane_shape(&controller)),
+        format!("{clicked} then {}", crate::probe::pane_shape(&controller)),
     );
-    crate::window::split_off_pane(&controller, b, Side::Below);
+    crate::probe::split_off_pane(&controller, b, Side::Below);
     lay_out(&controller);
     let split = (
-        crate::window::pane_menu_state(&controller),
-        crate::window::pane_of(&controller, a),
-        crate::window::pane_of(&controller, b),
+        crate::probe::pane_menu_state(&controller),
+        crate::probe::pane_of(&controller, a),
+        crate::probe::pane_of(&controller, b),
     );
-    if let Some(into) = crate::window::pane_of(&controller, a) {
-        crate::window::drop_tab_on_pane(&controller, b, into, 0.5, 0.5);
+    if let Some(into) = crate::probe::pane_of(&controller, a) {
+        crate::probe::drop_tab_on_pane(&controller, b, into, 0.5, 0.5);
     }
     lay_out(&controller);
     check(
         "a document split off gets a pane of its own below and goes back by a drop",
         split.0.map(|(panes, _, _)| panes) == Some(3)
             && split.1.zip(split.2).is_some_and(|(a, b)| a != b)
-            && crate::window::pane_shape(&controller) == "H([a.rs, b.rs*]! [d.rs])",
-        format!("{split:?}, then {}", crate::window::pane_shape(&controller)),
+            && crate::probe::pane_shape(&controller) == "H([a.rs, b.rs*]! [d.rs])",
+        format!("{split:?}, then {}", crate::probe::pane_shape(&controller)),
     );
     controller.select_tab_by_id(d);
-    crate::window::split_pane(&controller, Side::Right);
+    crate::probe::split_pane(&controller, Side::Right);
     let empty = controller
         .panes()
         .choices()
         .into_iter()
         .find(|(_, front)| front.is_none());
-    let with_empty = crate::window::pane_shape(&controller);
+    let with_empty = crate::probe::pane_shape(&controller);
     if let Some((number, _)) = empty {
-        crate::window::close_pane_numbered(&controller, number);
+        crate::probe::close_pane_numbered(&controller, number);
     }
     lay_out(&controller);
     check(
         "an empty pane closes by its number and gives its room back",
         with_empty == "H([a.rs, b.rs*] [d.rs] []!)"
-            && crate::window::pane_shape(&controller).replace('!', "") == "H([a.rs, b.rs*] [d.rs])",
-        format!("{with_empty} then {}", crate::window::pane_shape(&controller)),
+            && crate::probe::pane_shape(&controller).replace('!', "") == "H([a.rs, b.rs*] [d.rs])",
+        format!("{with_empty} then {}", crate::probe::pane_shape(&controller)),
     );
     from_tree(root, a, d);
 }
@@ -351,38 +339,38 @@ fn commands(root: PathBuf, a: TabId) {
 /// closing the other documents of a pane leaves the one asked for.
 fn from_tree(root: PathBuf, a: TabId, d: TabId) {
     let Some(controller) = window_of(&root) else { return };
-    let beside = crate::window::option_click_file(&controller, &root.join("c.rs"));
-    let missing = crate::window::option_click_file(&controller, &root.join("missing.rs"));
+    let beside = crate::probe::option_click_file(&controller, &root.join("c.rs"));
+    let missing = crate::probe::option_click_file(&controller, &root.join("missing.rs"));
     lay_out(&controller);
     let c = tab_of(&controller, &root, "c.rs");
-    let own = c.and_then(|c| crate::window::pane_of(&controller, c));
+    let own = c.and_then(|c| crate::probe::pane_of(&controller, c));
     check(
         "an Option click on a file in the tree opens it in a pane of its own beside, on no row it does nothing",
         beside
             && !missing
             && own.is_some()
-            && own != crate::window::pane_of(&controller, a)
-            && own != crate::window::pane_of(&controller, d)
-            && crate::window::pane_menu_state(&controller).map(|(panes, _, _)| panes) == Some(3),
-        format!("{beside} {missing} {}", crate::window::pane_shape(&controller)),
+            && own != crate::probe::pane_of(&controller, a)
+            && own != crate::probe::pane_of(&controller, d)
+            && crate::probe::pane_menu_state(&controller).map(|(panes, _, _)| panes) == Some(3),
+        format!("{beside} {missing} {}", crate::probe::pane_shape(&controller)),
     );
-    if let Some(number) = crate::window::pane_of(&controller, d) {
-        crate::window::choose_pane_for_file(&controller, &root.join("e.rs"), number);
+    if let Some(number) = crate::probe::pane_of(&controller, d) {
+        crate::probe::choose_pane_for_file(&controller, &root.join("e.rs"), number);
     }
     let e = tab_of(&controller, &root, "e.rs");
-    let picked = e.and_then(|e| crate::window::pane_of(&controller, e));
-    crate::window::close_others_in_pane(&controller, d);
+    let picked = e.and_then(|e| crate::probe::pane_of(&controller, e));
+    crate::probe::close_others_in_pane(&controller, d);
     check(
         "a file picked from the tree's pane menu opens in that pane, and closing the others of the pane closes it again",
         picked.is_some()
-            && picked == crate::window::pane_of(&controller, d)
+            && picked == crate::probe::pane_of(&controller, d)
             && tab_of(&controller, &root, "e.rs").is_none(),
-        format!("{picked:?} {}", crate::window::pane_shape(&controller)),
+        format!("{picked:?} {}", crate::probe::pane_shape(&controller)),
     );
     select(&controller, c);
-    crate::window::close_pane(&controller);
+    crate::probe::close_pane(&controller);
     lay_out(&controller);
-    let heir = c.and_then(|c| crate::window::pane_of(&controller, c));
+    let heir = c.and_then(|c| crate::probe::pane_of(&controller, c));
     if let Some(c) = c {
         controller.close_tab(c);
     }
@@ -390,10 +378,10 @@ fn from_tree(root: PathBuf, a: TabId, d: TabId) {
     check(
         "closing the opened pane hands its document to a pane beside, and a split without Option goes right",
         heir.is_some()
-            && (heir == crate::window::pane_of(&controller, a) || heir == crate::window::pane_of(&controller, d))
-            && crate::window::pane_shape(&controller).replace('!', "") == "H([a.rs, b.rs*] [d.rs])"
-            && crate::window::split_side() == Side::Right,
-        format!("{heir:?} {}", crate::window::pane_shape(&controller)),
+            && (heir == crate::probe::pane_of(&controller, a) || heir == crate::probe::pane_of(&controller, d))
+            && crate::probe::pane_shape(&controller).replace('!', "") == "H([a.rs, b.rs*] [d.rs])"
+            && crate::probe::split_side() == Side::Right,
+        format!("{heir:?} {}", crate::probe::pane_shape(&controller)),
     );
     behind(root, a);
 }
@@ -404,14 +392,14 @@ fn behind(root: PathBuf, a: TabId) {
     controller.select_tab_by_id(a);
     crate::terminal::open_tab(&controller, None);
     let terminal = controller.selected_tab();
-    let shell = crate::terminal::inspect::latest().map(|(id, _)| id);
+    let shell = ide_ui_terminal::probe::latest().map(|(id, _)| id);
     let replayed = super::panels::replay_agent(&controller, SESSION);
     let agent = controller.selected_tab();
     controller.select_tab_by_id(a);
-    let shape = crate::window::pane_shape(&controller);
+    let shape = crate::probe::pane_shape(&controller);
     let alive = move || {
         shell
-            .and_then(crate::terminal::inspect::view)
+            .and_then(ide_ui_terminal::probe::view)
             .is_some_and(|view| !view.has_exited())
     };
     let probe = root.clone();
@@ -462,12 +450,12 @@ fn saving(root: PathBuf) {
     select(&controller, tab_of(&controller, &root, "d.rs"));
     controller.open_file_beside(&root.join("e.rs"), Side::Below);
     if let Some(a) = tab_of(&controller, &root, "a.rs") {
-        crate::window::set_share_of(&controller, a, 0.4);
+        crate::probe::set_share_of(&controller, a, 0.4);
     }
     lay_out(&controller);
-    let shape = crate::window::pane_shape(&controller).replace('!', "");
-    let share = crate::window::tab_shares(&controller).into_iter().flatten().next();
-    crate::window::close_all_tabs(&controller);
+    let shape = crate::probe::pane_shape(&controller).replace('!', "");
+    let share = crate::probe::tab_shares(&controller).into_iter().flatten().next();
+    crate::probe::close_all_tabs(&controller);
     let probe = root.clone();
     helpers::wait_until(
         move || {
@@ -492,8 +480,8 @@ fn restored(root: PathBuf, shape: String, share: Option<f64>) {
     let Some(controller) = window_of(&root) else { return };
     select(&controller, tab_of(&controller, &root, "a.rs"));
     lay_out(&controller);
-    let now = crate::window::pane_shape(&controller).replace('!', "");
-    let share_now = crate::window::tab_shares(&controller).into_iter().flatten().next();
+    let now = crate::probe::pane_shape(&controller).replace('!', "");
+    let share_now = crate::probe::tab_shares(&controller).into_iter().flatten().next();
     check(
         "the panes come back nested as they were, with their shares, when the folder opens again",
         shape.starts_with("H([a.rs*, b.rs] V([d.rs] [e.rs]")
@@ -513,15 +501,15 @@ fn restored(root: PathBuf, shape: String, share: Option<f64>) {
     }
     check(
         "closing the last pane but one gives every document a native tab of its own again, with the window's bar",
-        crate::window::window_tabs(&controller) == [vec!["a.rs".to_string()], vec!["b.rs".to_string()]]
-            && crate::window::tab_bar_visible(&controller),
+        crate::probe::window_tabs(&controller) == [vec!["a.rs".to_string()], vec!["b.rs".to_string()]]
+            && crate::probe::tab_bar_visible(&controller),
         format!(
             "{:?}, bar {}",
-            crate::window::window_tabs(&controller),
-            crate::window::tab_bar_visible(&controller)
+            crate::probe::window_tabs(&controller),
+            crate::probe::tab_bar_visible(&controller)
         ),
     );
-    let menu = crate::window::file_pane_menu(&controller);
+    let menu = crate::probe::file_pane_menu(&controller);
     check(
         "without panes, Option-Shift on a file offers beside, below and a window tab of its own",
         menu == [t("Daneben öffnen"), t("Darunter öffnen"), t("In neuem Tab öffnen")],

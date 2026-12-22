@@ -1,11 +1,11 @@
 //! A list of the settings in a group's box: rows without stripes, the column titles inside the rounded corners.
 
+use ide_ui_common::source::{TableRows, TableSource};
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly, Message};
+use objc2::{ClassType, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSAccessibility, NSColor, NSLineBreakMode, NSScrollView, NSTableCellView, NSTableColumn, NSTableView,
-    NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle,
-    NSUserInterfaceItemIdentification, NSView,
+    NSTableViewColumnAutoresizingStyle, NSTableViewStyle, NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
@@ -15,17 +15,15 @@ use super::{RADIUS, WIDTH};
 pub(crate) const LIST: &str = "settings.list";
 use ide_ui_common::util::{activate, fixed_size, label, ns};
 
-/// A list `height` tall with the columns `columns`, titles and widths, the last one taking the room left; `owner`
-/// gives its rows. The second view is the list's box, which goes into the page.
-pub(crate) fn table<T>(
+/// A list `height` tall with the columns `columns`, titles and widths, the last one taking the room left, showing
+/// `rows` of `owner`. The second view is the list's box, which goes into the page.
+pub(crate) fn table<T: ClassType + 'static>(
     mtm: MainThreadMarker,
     owner: &T,
+    rows: TableRows<T>,
     columns: &[(&str, f64)],
     height: f64,
-) -> (Retained<NSTableView>, Retained<NSView>)
-where
-    T: NSTableViewDataSource + NSTableViewDelegate + Message,
-{
+) -> (Retained<NSTableView>, Retained<NSView>) {
     let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(WIDTH, height));
     let table = NSTableView::initWithFrame(NSTableView::alloc(mtm), frame);
     table.setStyle(NSTableViewStyle::FullWidth);
@@ -39,7 +37,7 @@ where
     table.setBackgroundColor(&NSColor::clearColor());
     table.setAllowsEmptySelection(true);
     table.setAccessibilityLabel(columns.first().map(|(title, _)| ns(title)).as_deref());
-    ide_ui_common::util::set_table_source(&table, owner);
+    TableSource::attach(&table, owner, rows);
     let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
     scroll.setHasVerticalScroller(true);
     scroll.setAutohidesScrollers(true);
@@ -56,6 +54,18 @@ where
     let list = super::boxed(mtm, &scroll);
     list.setIdentifier(Some(&ns(LIST)));
     (table, list.into_super())
+}
+
+/// Rows of `owner`, `count` of them, whose cells show the `text` of a row and a column, the column's identifier its
+/// index.
+pub(crate) fn text_rows<T: 'static>(
+    count: impl Fn(&T, &NSTableView) -> usize + 'static,
+    text: impl Fn(&T, &NSTableView, usize, usize) -> Option<String> + 'static,
+) -> TableRows<T> {
+    TableRows::new(count, move |owner, table, column, row| {
+        let index: usize = column?.identifier().to_string().parse().ok()?;
+        Some(cell(table.mtm(), &text(owner, table, row, index)?))
+    })
 }
 
 /// A list's cell showing `text` in the middle of its row's height, cut in the middle when it does not fit, at the

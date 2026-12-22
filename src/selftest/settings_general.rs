@@ -77,14 +77,8 @@ fn general_view() -> Option<Retained<NSView>> {
 }
 
 fn tab_view(index: isize) -> Option<Retained<NSView>> {
-    let window = ide_ui_settings::selftest::window()?;
-    let tabs = ide_ui_settings::selftest::tabs()?;
-    let mtm = window.mtm();
-    tabs.tabViewItems()
-        .iter()
-        .nth(usize::try_from(index).ok()?)?
-        .viewController(mtm)
-        .map(|page| page.view())
+    ide_ui_settings::probe::window()?;
+    ide_ui_settings::probe::page_view(index)
 }
 
 fn controls(view: &NSView, found: &mut Vec<Retained<NSControl>>) {
@@ -183,9 +177,9 @@ fn general() {
         wrong.join("; "),
     );
     workspaces_switch(&view);
-    let wrong = tab_view(ide_ui_settings::selftest::TERMINAL_TAB).map_or_else(
+    let wrong = tab_view(ide_ui_settings::probe::TERMINAL_TAB).map_or_else(
         || vec!["no Terminal tab".to_string()],
-        |terminal| stored_as_shown(&terminal, ide_ui_settings::selftest::terminal_switches()),
+        |terminal| stored_as_shown(&terminal, ide_ui_settings::probe::terminal_switches()),
     );
     check(
         "each switch of the Terminal tab, ⌥ as Meta among them, stores what it shows, on and off",
@@ -195,7 +189,7 @@ fn general() {
     font_and_engine(&view);
     larger_text(|| {
         wait_until(
-            || ide_ui_settings::selftest::window().is_some_and(|w| w.isVisible()),
+            || ide_ui_settings::probe::window().is_some_and(|w| w.isVisible()),
             |_| agents(),
         )
     });
@@ -216,7 +210,7 @@ fn measured() -> Option<(f64, f64, f64)> {
         .filter_map(|control| control.font())
         .map(|font| font.pointSize())
         .fold(0.0, f64::max);
-    let row = ide_ui_settings::selftest::sidebar()?.rowHeight();
+    let row = ide_ui_settings::probe::sidebar_row_height()?;
     let page = view
         .downcast::<objc2_app_kit::NSScrollView>()
         .ok()?
@@ -244,7 +238,7 @@ fn larger_text(then: impl FnOnce() + 'static) {
                 }) && fits,
                 format!("{seen:?}, {detail}"),
             );
-            match ide_ui_settings::selftest::window() {
+            match ide_ui_settings::probe::window() {
                 Some(window) => super::helpers::wait_drawn(&window.clone(), move || {
                     super::snapshot(&window, "settings-large-text");
                     then();
@@ -326,15 +320,12 @@ fn collect_labels(view: &NSView, out: &mut Vec<String>) {
 /// Whether the page in front scrolls through all of its content: its scroll view's document is as tall as the page
 /// asks and no wider than the scroll view.
 fn fits() -> (bool, String) {
-    let Some(window) = ide_ui_settings::selftest::window() else {
+    if ide_ui_settings::probe::window().is_none() {
         return (false, "no window".into());
-    };
-    let scroll = ide_ui_settings::selftest::tabs()
-        .and_then(|tabs| {
-            let index = usize::try_from(tabs.selectedTabViewItemIndex()).ok()?;
-            tabs.tabViewItems().iter().nth(index)?.viewController(window.mtm())
-        })
-        .and_then(|page| page.view().downcast::<objc2_app_kit::NSScrollView>().ok());
+    }
+    let scroll = ide_ui_settings::probe::selected_page()
+        .and_then(ide_ui_settings::probe::page_view)
+        .and_then(|page| page.downcast::<objc2_app_kit::NSScrollView>().ok());
     let Some(scroll) = scroll else {
         return (false, "no page".into());
     };
@@ -349,14 +340,14 @@ fn fits() -> (bool, String) {
 
 fn agents() {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    ide_ui_settings::selftest::show_agents(mtm);
+    ide_ui_settings::probe::show_agents(mtm);
     ide_ui_settings::agents_changed(crate::context::app().settings());
-    let listed = || fits().0 && !ide_ui_settings::selftest::agents_lines().is_empty();
+    let listed = || fits().0 && !ide_ui_settings::probe::agents_lines().is_empty();
     wait_until(listed, |_| {
         let (same, detail) = fits();
         check(
             "the agents changing while their tab is open list them again, on a page as tall as the list",
-            same && !ide_ui_settings::selftest::agents_lines().is_empty(),
+            same && !ide_ui_settings::probe::agents_lines().is_empty(),
             detail,
         );
         let entry = "git.settings-general.example=gitlab";
@@ -365,9 +356,7 @@ fn agents() {
         hosts.push(entry.to_string());
         let stored = settings.set(&crate::ci_panel::CI_HOSTS, &hosts).is_ok();
         ide_ui_settings::ci_changed(crate::context::app().settings());
-        let rows = ide_ui_settings::selftest::ci_tab()
-            .map(|owner| ide_ui_settings::selftest::ci_selftest::rows(&owner, ide_ui_settings::selftest::CiList::Hosts))
-            .unwrap_or_default();
+        let rows = ide_ui_settings::probe::ci_rows(ide_ui_settings::probe::CiList::Hosts).unwrap_or_default();
         check(
             "a change of the CI settings from elsewhere shows in the open window's CI tab",
             stored

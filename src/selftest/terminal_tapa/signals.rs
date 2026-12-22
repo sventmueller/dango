@@ -5,9 +5,11 @@
 use ide_terminal::event::{Progress, ProgressState};
 
 use super::super::{check, helpers};
-use super::{Run, bring_back, controller_of, inspect, stop, wait};
-use crate::terminal::{Signals, Tone};
+use super::{Run, bring_back, controller_of, stop, wait};
+use crate::probe::Signals;
+use crate::terminal::Tone;
 use crate::window::TabId;
+use ide_ui_terminal::probe::TerminalProbe;
 
 /// A notification by OSC 9, one with a title by OSC 777, one by OSC 99 that wants to hear of its closing, the query
 /// of OSC 99 for the notifications still shown and progress at 40 % by OSC 9;4, then a program that waits for a line,
@@ -16,12 +18,12 @@ const SIGNALS: &str = "printf '\\033]9;tapa-osc9\\007\\033]777;notify;tapa-title
                        \\033]99;i=q1:p=alive;\\033\\\\\\033]9;4;1;40\\007'; head -n 1 >/dev/null\r";
 
 fn signals(run: &Run) -> Option<Signals> {
-    crate::terminal::signals_of_view(run.id)
+    crate::probe::signals_of_view(run.id)
 }
 
 /// The notifications the terminal of `run` asked for after the first `before` of all of them.
-fn heard_since(run: &Run, before: usize) -> Vec<crate::terminal::Heard> {
-    crate::terminal::heard_notifications()
+fn heard_since(run: &Run, before: usize) -> Vec<crate::probe::Heard> {
+    crate::probe::heard_notifications()
         .into_iter()
         .skip(before)
         .filter(|heard| heard.view == run.id)
@@ -30,14 +32,14 @@ fn heard_since(run: &Run, before: usize) -> Vec<crate::terminal::Heard> {
 
 /// Puts the AI tab `other` in front of the terminal and has its program send the notifications and the progress.
 pub(super) fn behind(run: Run, other: TabId) {
-    let (Some(controller), Some(view)) = (controller_of(&run), inspect::view(run.id)) else {
+    let (Some(controller), Some(view)) = (controller_of(&run), ide_ui_terminal::probe::view(run.id)) else {
         return stop(&run, "the terminal and the folder's window are open");
     };
     controller.select_tab_by_id(other);
     let hidden = controller.selected_tab() == Some(other);
     let before = (
-        crate::terminal::heard_notifications().len(),
-        crate::terminal::notifications_posted(),
+        crate::probe::heard_notifications().len(),
+        crate::probe::notifications_posted(),
     );
     let prompts = view.prompts();
     // Behind the other tab the terminal's window is off screen, so the line goes to the shell directly, not as keys.
@@ -52,7 +54,7 @@ pub(super) fn behind(run: Run, other: TabId) {
         notified(&run, hidden, before);
         answered(&run);
         progressed(&run);
-        if let Some(view) = inspect::view(run.id) {
+        if let Some(view) = ide_ui_terminal::probe::view(run.id) {
             view.with_session(|session| session.write(b"\r".to_vec()));
         }
         ended(run, prompts);
@@ -63,7 +65,7 @@ pub(super) fn behind(run: Run, other: TabId) {
 /// terminal's tab.
 fn notified(run: &Run, hidden: bool, before: (usize, usize)) {
     let heard = heard_since(run, before.0);
-    let posted = crate::terminal::notifications_posted() - before.1;
+    let posted = crate::probe::notifications_posted() - before.1;
     let shown = signals(run);
     let workspace = controller_of(run).map(|c| crate::window::workspaces::title_of(&c));
     let said = |body: &str| {
@@ -88,7 +90,7 @@ fn notified(run: &Run, hidden: bool, before: (usize, usize)) {
 
 /// What the app answered the terminal of `run` about its notifications of OSC 99.
 fn answers(run: &Run) -> Vec<String> {
-    crate::terminal::notification_answers(&crate::context::app(), run.id)
+    crate::probe::notification_answers(&crate::context::app(), run.id)
 }
 
 /// The notification of OSC 99, which macOS does not show in the self-test, closes at once and says so to the program
@@ -107,7 +109,7 @@ fn answered(run: &Run) {
 /// notification stands there, which comes first.
 fn progressed(run: &Run) {
     let shown = signals(run);
-    let dock = crate::terminal::dock_progress();
+    let dock = crate::probe::dock_progress();
     let forty = Progress {
         state: ProgressState::Normal,
         percent: Some(40),
@@ -130,13 +132,13 @@ fn progressed(run: &Run) {
 fn ended(run: Run, prompts: usize) {
     let over = move |view: &crate::terminal::TerminalView| {
         view.prompts() > prompts
-            && crate::terminal::signals_of_view(view.id())
+            && crate::probe::signals_of_view(view.id())
                 .is_some_and(|shown| shown.progress.is_none() && shown.ring.is_none())
-            && crate::terminal::dock_progress().is_none()
+            && crate::probe::dock_progress().is_none()
     };
     wait(&run.clone(), 10, over, move |over| {
         let after = signals(&run);
-        let dock = crate::terminal::dock_progress();
+        let dock = crate::probe::dock_progress();
         bring_back(&run);
         let seen = run.clone();
         helpers::wait_within(

@@ -110,6 +110,14 @@ impl Fixture {
     }
 
     /// The cell of row `row`, made if the table has none yet.
+    /// The data source and delegate that shows the sidebar's rows in its table.
+    pub(crate) fn source(&self) -> Retained<AnyObject> {
+        // SAFETY: Reading the table's data source on the main thread, where the table lives.
+        unsafe { self.table.dataSource() }
+            .expect("the sidebar gives its table a source")
+            .into()
+    }
+
     pub(crate) fn cell(&self, row: usize) -> Retained<NSView> {
         let row = isize::try_from(row).expect("a small row");
         self.table

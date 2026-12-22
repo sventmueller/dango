@@ -10,6 +10,7 @@ use ide_ui_terminal_render::tint::Tint;
 use objc2::DefinedClass;
 use objc2_app_kit::{NSEvent, NSEventModifierFlags};
 
+use super::menu::{Caret, Opening};
 use super::model::Phase;
 use crate::TerminalView;
 
@@ -111,7 +112,7 @@ impl RawPrompt {
         if self.menu_closed.borrow().as_deref() == text.get(..word_start) {
             return;
         }
-        menu.open(view, true, &text, true);
+        menu.open(view, true, &text, Opening::WhileTyping);
     }
 
     /// A key while the menu that opened by itself shows: Return runs the line until the selection moved and takes the
@@ -148,7 +149,7 @@ impl RawPrompt {
                 menu.take_selected(view);
                 true
             }
-            code => menu.key(view, code, shift, true).unwrap_or(false),
+            code => menu.key(view, code, shift, Caret::AtEnd).unwrap_or(false),
         }
     }
 
@@ -202,7 +203,7 @@ impl RawPrompt {
             return self.menu_key(view, event, moved);
         }
         if menu.raw_is_open() {
-            return !control && menu.key(view, event.keyCode(), shift, true).unwrap_or(false);
+            return !control && menu.key(view, event.keyCode(), shift, Caret::AtEnd).unwrap_or(false);
         }
         if self.accept(view, event) {
             return true;

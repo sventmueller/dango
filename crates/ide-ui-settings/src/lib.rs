@@ -18,6 +18,8 @@ mod list_bar;
 pub mod model;
 mod orders;
 mod predict;
+#[cfg(feature = "selftest")]
+pub mod probe;
 mod server;
 mod server_network;
 mod servers;
@@ -196,5 +198,3 @@ fn show_tab(state: &Rc<State>, mtm: MainThreadMarker, tab: isize) {
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;

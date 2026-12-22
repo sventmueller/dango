@@ -22,9 +22,9 @@ use objc2_user_notifications::{
     UNUserNotificationCenterDelegate,
 };
 
+use crate::appearance::{guarded, install_texts};
 use crate::link::PushWait;
-use crate::look::{guarded, install_texts};
-use crate::watching::{Presence, Watching};
+use crate::watched_threads::{Presence, Watching};
 use crate::workspaces::WorkspacesController;
 use crate::{link, notify};
 
@@ -34,7 +34,7 @@ pub(crate) struct Delegate {
     opening: RefCell<Option<Notice>>,
     /// Counts the times the app came to the front or left it, so that only the latest round writes the presence.
     rounds: Cell<u64>,
-    reach: crate::reach::Reach,
+    reach: crate::mac_reach::Reach,
     /// The background push being handled, whose reads [`push_hold`] joins while its notifications are posted.
     push: RefCell<Option<Arc<PushWait>>>,
     abilities: RefCell<ide_companion::Abilities>,
@@ -67,7 +67,7 @@ define_class!(
                 cloud: OnceCell::new(),
                 opening: RefCell::new(None),
                 rounds: Cell::new(0),
-                reach: crate::reach::Reach::default(),
+                reach: crate::mac_reach::Reach::default(),
                 push: RefCell::new(None),
                 abilities: RefCell::default(),
                 watching: RefCell::default(),
@@ -230,7 +230,7 @@ define_class!(
                         Some(())
                     });
                     present(self.mtm(), round);
-                    crate::reach::start(self.mtm(), round, is_current);
+                    crate::mac_reach::start(self.mtm(), round, is_current);
                     crate::outbox::deliver::foreground(self.mtm());
                     crate::sent_images::sweep_soon();
                 }
@@ -362,7 +362,7 @@ pub(crate) fn with_cloud(mtm: MainThreadMarker, f: impl FnOnce(&Cloud)) {
 }
 
 /// What is known about the Macs' reachability.
-pub(crate) fn with_reach<T>(mtm: MainThreadMarker, f: impl FnOnce(&crate::reach::Reach) -> T) -> Option<T> {
+pub(crate) fn with_reach<T>(mtm: MainThreadMarker, f: impl FnOnce(&crate::mac_reach::Reach) -> T) -> Option<T> {
     with_delegate(mtm, |d| Some(f(&d.ivars().reach)))
 }
 

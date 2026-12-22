@@ -349,7 +349,7 @@ pub(super) fn open(remote: Remote, place: &super::Place) -> Box<dyn Manage> {
 
 /// The management of the session behind `handle`, in the process that runs it, whose conversation is `thread`, whose
 /// agent was started with `env` and, for an ACP agent, offers `caps`. An ACP agent's MCP servers are the app's, so
-/// the client manages them itself (`acp_there`); this answers what needs the session.
+/// the client manages them itself (`acp_proxy`); this answers what needs the session.
 pub(crate) fn serve(
     handle: &Handle,
     place: PlaceSpec,

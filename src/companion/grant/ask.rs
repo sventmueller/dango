@@ -16,7 +16,7 @@ pub(super) fn ask(cx: &AppContext, asked: Asked) {
     if std::env::var_os(ide_server::HOME_VAR).is_some() || cx.iphones().asking.get() {
         return;
     }
-    let Some(mtm) = MainThreadMarker::new() else {
+    let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
     let front = crate::window::frontmost_in(cx, mtm).and_then(|front| front.window());

@@ -44,19 +44,17 @@ mod reads;
 mod rejoins;
 mod remote;
 mod routed;
+#[cfg(feature = "selftest")]
+pub(crate) mod selftest_probe;
 mod served;
 mod tabbed;
 mod way;
 
 pub(crate) use apart::{Joined, terminal as terminal_apart};
-#[cfg(feature = "selftest")]
-pub(crate) use asleep::rest_on_the_only_session;
 pub(crate) use health::{Backoff, follow as follow_health, watch as watch_health};
 #[cfg(test)]
 pub(crate) use remote::connected_in_test;
 pub(crate) use remote::{connect as connect_host, connect_pinned as connect_host_pinned, host_client, with_host};
-#[cfg(feature = "selftest")]
-pub(crate) use routed::kept;
 pub(crate) use served::Served;
 pub(crate) use tabbed::{Answered, TerminalAsk, terminal as terminal_tab};
 pub(crate) use way::Way;

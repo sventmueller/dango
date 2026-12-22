@@ -9,10 +9,11 @@ use std::time::Duration;
 
 use ide_process::Supervisor;
 use objc2::MainThreadMarker;
-use objc2::rc::Retained;
 
-use super::{check, finish, give_up_saying, helpers, snapshot};
-use crate::window::{self, TabId, WindowController};
+use super::helpers::tab_of_file as tab_of;
+use super::helpers::{window_drawn as drawn, window_or_give_up};
+use super::{check, finish, helpers, snapshot};
+use crate::window::{TabId, WindowController};
 
 const SCENARIO: &str = "panels";
 const FILES: [&str; 4] = ["a.rs", "b.rs", "c.rs", "d.rs"];
@@ -29,7 +30,7 @@ const SESSION: &str = "51e1f7e5-0000-4000-8000-0000000000bb";
 
 /// Opens an AI tab that plays the start of the session `session`.
 pub(super) fn replay_agent(controller: &WindowController, session: &str) -> bool {
-    let Some(tab) = ide_ui_agent::open_replay(controller) else {
+    let Some(tab) = ide_ui_agent::probe::open_replay(controller) else {
         return false;
     };
     let cwd = controller.folder().project_root().unwrap_or_default();
@@ -37,7 +38,7 @@ pub(super) fn replay_agent(controller: &WindowController, session: &str) -> bool
         "tools": [], "mcp_servers": [], "model": "claude-opus-5-5", "permissionMode": "default",
         "slash_commands": [], "apiKeySource": "none", "claude_code_version": "2.1.319", "output_style": "default",
         "agents": [], "skills": [], "plugins": [], "capabilities": [], "uuid": "51e1f7e5-0000-4000-8000-0000000000b1"});
-    tab.probe().feed(&format!("{init}\n"));
+    ide_ui_agent::probe::tab(&tab).feed(&format!("{init}\n"));
     true
 }
 
@@ -53,26 +54,12 @@ static TERMINAL: AtomicU64 = AtomicU64::new(0);
 static TERMINAL_TAB: AtomicIsize = AtomicIsize::new(-1);
 static SHELL: AtomicU32 = AtomicU32::new(0);
 
-fn window_of(root: &Path) -> Option<Retained<WindowController>> {
-    let controller = window::open_windows()
-        .into_iter()
-        .find(|w| w.folder().project().as_deref() == Some(root));
-    if controller.is_none() {
-        give_up_saying(SCENARIO, "the folder gets its window", root.display().to_string());
-    }
-    controller
-}
-
 fn shown(controller: &WindowController) -> String {
-    crate::window::window_tabs(controller)
+    crate::probe::window_tabs(controller)
         .iter()
         .map(|titles| format!("[{}]", titles.join(", ")))
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-fn tab_of(controller: &WindowController, root: &Path, name: &str) -> Option<TabId> {
-    controller.tab_with_key(&root.join(name).to_string_lossy())
 }
 
 fn select(controller: &WindowController, tab: Option<TabId>) {
@@ -83,7 +70,7 @@ fn select(controller: &WindowController, tab: Option<TabId>) {
 
 /// Whether the sidebar is in the window of the tab in front.
 fn sidebar_in_front(controller: &WindowController) -> bool {
-    match (crate::window::sidebar_window(controller), controller.window()) {
+    match (crate::probe::sidebar_window(controller), controller.window()) {
         (Some(sidebar), Some(front)) => std::ptr::eq(&*sidebar, &*front),
         _ => false,
     }
@@ -99,7 +86,9 @@ pub(super) fn run() {
 }
 
 fn opened(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_or_give_up(SCENARIO, &root) else {
+        return;
+    };
     let welcome = controller.selected_tab();
     for name in &FILES[..3] {
         controller.open_file(&root.join(name));
@@ -109,10 +98,10 @@ fn opened(root: PathBuf) {
     }
     crate::terminal::open_tab(&controller, None);
     TERMINAL_TAB.store(controller.selected_tab().map_or(-1, TabId::tag), Ordering::SeqCst);
-    if let Some((id, _)) = crate::terminal::inspect::latest() {
+    if let Some((id, _)) = ide_ui_terminal::probe::latest() {
         TERMINAL.store(id, Ordering::SeqCst);
     }
-    let tabs = crate::window::window_tabs(&controller);
+    let tabs = crate::probe::window_tabs(&controller);
     let grouped = controller
         .tab_windows()
         .first()
@@ -123,7 +112,7 @@ fn opened(root: PathBuf) {
         tabs.len() == 4
             && tabs.iter().all(|docs| docs.len() == 1)
             && grouped == 4
-            && crate::window::tab_bar_visible(&controller),
+            && crate::probe::tab_bar_visible(&controller),
         format!("{}, {grouped} in the group", shown(&controller)),
     );
     check("the tab in front has the sidebar", sidebar_in_front(&controller), "");
@@ -131,7 +120,7 @@ fn opened(root: PathBuf) {
 }
 
 fn shell_now() -> Option<u32> {
-    crate::terminal::inspect::view(TERMINAL.load(Ordering::SeqCst)).and_then(|view| view.shell())
+    ide_ui_terminal::probe::view(TERMINAL.load(Ordering::SeqCst)).and_then(|view| view.shell())
 }
 
 fn wait_for_shell(root: PathBuf) {
@@ -140,37 +129,39 @@ fn wait_for_shell(root: PathBuf) {
 
 /// Bringing another tab to the front moves the sidebar along as it was.
 fn switching(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_or_give_up(SCENARIO, &root) else {
+        return;
+    };
     let shell = shell_now();
     check("the terminal's shell starts", shell.is_some(), format!("{shell:?}"));
     SHELL.store(shell.unwrap_or(0), Ordering::SeqCst);
-    let before = crate::window::inspect(&controller);
-    let rows = crate::window::tree_rows(&controller);
+    let before = crate::probe::inspect(&controller);
+    let rows = crate::probe::tree_rows(&controller);
     select(&controller, tab_of(&controller, &root, "a.rs"));
-    let after = crate::window::inspect(&controller);
+    let after = crate::probe::inspect(&controller);
     check(
         "another tab in front gets the sidebar as it was: same panel, width and rows",
         sidebar_in_front(&controller)
             && before.panel == after.panel
             && (before.sidebar_width - after.sidebar_width).abs() < 1.0
-            && rows == crate::window::tree_rows(&controller),
+            && rows == crate::probe::tree_rows(&controller),
         format!(
             "{:?} {:.0} {rows} then {:?} {:.0} {}",
             before.panel,
             before.sidebar_width,
             after.panel,
             after.sidebar_width,
-            crate::window::tree_rows(&controller)
+            crate::probe::tree_rows(&controller)
         ),
     );
-    let ids = crate::window::window_tab_ids(&controller);
+    let ids = crate::probe::window_tab_ids(&controller);
     let a = tab_of(&controller, &root, "a.rs");
     let next = ids
         .iter()
         .position(|docs| a.is_some_and(|a| docs.contains(&a)))
         .and_then(|index| ids.get((index + 1) % ids.len()))
         .and_then(|docs| docs.first().copied());
-    crate::window::select_next_tab(&controller);
+    crate::probe::select_next_tab(&controller);
     check(
         "⇧⌘] brings the next tab to the front, with the sidebar",
         next.is_some() && controller.selected_tab() == next && sidebar_in_front(&controller),
@@ -188,14 +179,6 @@ fn switching(root: PathBuf) {
     });
 }
 
-/// Runs `then` once the window of `root` is drawn as it stands, or at once when it is gone.
-fn drawn(root: &Path, then: impl FnOnce() + 'static) {
-    match helpers::window_of(root).and_then(|controller| controller.window()) {
-        Some(window) => helpers::wait_drawn(&window, then),
-        None => then(),
-    }
-}
-
 /// A tab moved to a window of its own keeps the sidebar's picture while the other window has the sidebar, gets the
 /// sidebar back in front, and joins again with "Alle Fenster zusammenführen".
 fn dragged_out(controller: &WindowController, root: &Path) {
@@ -206,9 +189,9 @@ fn dragged_out(controller: &WindowController, root: &Path) {
     let alone = window.tabbedWindows().is_none_or(|tabbed| tabbed.count() == 1);
     let a = tab_of(controller, root, "a.rs");
     select(controller, a);
-    let pictures = crate::window::sidebar_pictures(controller);
+    let pictures = crate::probe::sidebar_pictures(controller);
     // Only a window on screen beside the one in front needs the picture; the tabs behind the one in front show none.
-    let order = crate::window::window_tab_ids(controller);
+    let order = crate::probe::window_tab_ids(controller);
     let picture_of = |id: Option<TabId>| {
         order
             .iter()
@@ -222,7 +205,7 @@ fn dragged_out(controller: &WindowController, root: &Path) {
         apart_ok && sidebar_in_front(controller) && controller.tab_windows().len() == 4,
         format!("alone {alone}, pictures {pictures:?}, {}", shown(controller)),
     );
-    crate::window::merge_all_windows(controller);
+    crate::probe::merge_all_windows(controller);
     let grouped = window.tabbedWindows().map_or(0, |tabbed| tabbed.count());
     check(
         "\"Alle Fenster zusammenführen\" brings it back into the tab bar",
@@ -233,7 +216,9 @@ fn dragged_out(controller: &WindowController, root: &Path) {
 
 /// A file opens beside the one in front, and the focus moves between the two.
 fn beside(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_or_give_up(SCENARIO, &root) else {
+        return;
+    };
     if let Some(window) = controller.window() {
         snapshot(&window, "panels-tabs");
     }
@@ -245,24 +230,24 @@ fn beside(root: PathBuf) {
         "a file opens beside the one in front, which takes the window's tabs into the panes and hides its tab bar (E145)",
         windows > 1
             && controller.tab_windows().len() == 1
-            && crate::window::pane_bars(&controller).len() == 2
-            && !crate::window::tab_bar_visible(&controller)
-            && crate::window::window_tabs(&controller)
+            && crate::probe::pane_bars(&controller).len() == 2
+            && !crate::probe::tab_bar_visible(&controller)
+            && crate::probe::window_tabs(&controller)
                 .first()
                 .is_some_and(|docs| docs.last().is_some_and(|last| last == "d.rs")),
-        format!("{} {}", shown(&controller), crate::window::pane_shape(&controller)),
+        format!("{} {}", shown(&controller), crate::probe::pane_shape(&controller)),
     );
     select(&controller, a);
-    crate::window::focus_next_panel(&controller);
+    crate::probe::focus_next_panel(&controller);
     check(
         "the focus moves on to the other document of the tab",
         d.is_some() && controller.selected_tab() == d,
         format!("{:?}", controller.selected_tab()),
     );
     if let Some(a) = a {
-        crate::window::set_share_of(&controller, a, SHARE);
+        crate::probe::set_share_of(&controller, a, SHARE);
     }
-    let alive = crate::terminal::inspect::view(TERMINAL.load(Ordering::SeqCst)).is_some_and(|view| !view.has_exited());
+    let alive = ide_ui_terminal::probe::view(TERMINAL.load(Ordering::SeqCst)).is_some_and(|view| !view.has_exited());
     check(
         "the terminal keeps its shell while other tabs come to the front",
         alive && shell_now() == Some(SHELL.load(Ordering::SeqCst)),
@@ -274,7 +259,9 @@ fn beside(root: PathBuf) {
 
 /// Closing one of two documents leaves the other alone in its tab; closing a tab's only one closes the tab.
 fn closing_side(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_or_give_up(SCENARIO, &root) else {
+        return;
+    };
     if let Some(window) = controller.window() {
         snapshot(&window, "panels-beside");
     }
@@ -285,36 +272,36 @@ fn closing_side(root: PathBuf) {
         "closing a document of a pane leaves the pane and the split",
         controller.tab_windows().len() == 1
             && tab_of(&controller, &root, "b.rs").is_none()
-            && crate::window::pane_bars(&controller).len() == 2,
-        format!("{} {}", shown(&controller), crate::window::pane_shape(&controller)),
+            && crate::probe::pane_bars(&controller).len() == 2,
+        format!("{} {}", shown(&controller), crate::probe::pane_shape(&controller)),
     );
     if let Some(d) = tab_of(&controller, &root, "d.rs") {
         controller.close_tab(d);
     }
     check(
         "closing the other pane's only document gives every document a native tab of its own again",
-        crate::window::window_tabs(&controller)
+        crate::probe::window_tabs(&controller)
             .iter()
             .all(|docs| docs.len() == 1)
             && controller.tab_windows().len() == 3
-            && crate::window::tab_bar_visible(&controller),
+            && crate::probe::tab_bar_visible(&controller),
         shown(&controller),
     );
     let a = tab_of(&controller, &root, "a.rs");
     select(&controller, a);
     controller.open_file_beside(&root.join("d.rs"), crate::window::panes::Side::Right);
     if let Some(a) = a {
-        crate::window::set_share_of(&controller, a, SHARE);
+        crate::probe::set_share_of(&controller, a, SHARE);
     }
     let replayed = replay_agent(&controller, SESSION) && has_session(&controller, SESSION);
     check(
         "an AI thread opened in a split window joins the active pane, a.rs's (E145)",
         replayed
-            && crate::window::window_tabs(&controller).len() == 1
-            && tab_of(&controller, &root, "a.rs").and_then(|a| crate::window::pane_of(&controller, a))
+            && crate::probe::window_tabs(&controller).len() == 1
+            && tab_of(&controller, &root, "a.rs").and_then(|a| crate::probe::pane_of(&controller, a))
                 == controller
                     .selected_tab()
-                    .and_then(|agent| crate::window::pane_of(&controller, agent)),
+                    .and_then(|agent| crate::probe::pane_of(&controller, agent)),
         shown(&controller),
     );
     let probe = root.clone();
@@ -322,10 +309,12 @@ fn closing_side(root: PathBuf) {
 }
 
 fn closing(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
-    let expected = crate::window::window_tabs(&controller);
-    let share = crate::window::tab_shares(&controller).into_iter().flatten().next();
-    let clicked = crate::window::click_close_button(&controller);
+    let Some(controller) = window_or_give_up(SCENARIO, &root) else {
+        return;
+    };
+    let expected = crate::probe::window_tabs(&controller);
+    let share = crate::probe::tab_shares(&controller).into_iter().flatten().next();
+    let clicked = crate::probe::click_close_button(&controller);
     check("the window has a close button", clicked, "");
     let (probe, count) = (root.clone(), expected.len());
     let shell = SHELL.load(Ordering::SeqCst);
@@ -373,7 +362,7 @@ fn reopen(root: PathBuf, expected: Vec<Vec<String>>, share: Option<f64>) {
     helpers::wait_until(
         move || {
             helpers::window_of(&probe)
-                .is_some_and(|c| crate::window::window_tabs(&c) == wanted && has_session(&c, SESSION))
+                .is_some_and(|c| crate::probe::window_tabs(&c) == wanted && has_session(&c, SESSION))
         },
         move |_| {
             let probe = root.clone();
@@ -383,8 +372,10 @@ fn reopen(root: PathBuf, expected: Vec<Vec<String>>, share: Option<f64>) {
 }
 
 fn restored(root: PathBuf, expected: Vec<Vec<String>>, share: Option<f64>) {
-    let Some(controller) = window_of(&root) else { return };
-    let tabs = crate::window::window_tabs(&controller);
+    let Some(controller) = window_or_give_up(SCENARIO, &root) else {
+        return;
+    };
+    let tabs = crate::probe::window_tabs(&controller);
     check(
         "the panes come back with their documents in their order when the folder opens again, d.rs beside the others",
         tabs == expected && tabs.len() == 1 && tabs[0].last().is_some_and(|last| last == "d.rs"),
@@ -395,7 +386,7 @@ fn restored(root: PathBuf, expected: Vec<Vec<String>>, share: Option<f64>) {
         has_session(&controller, SESSION),
         shown(&controller),
     );
-    let now = crate::window::tab_shares(&controller).into_iter().flatten().next();
+    let now = crate::probe::tab_shares(&controller).into_iter().flatten().next();
     check(
         "the two documents get back their widths",
         share.zip(now).is_some_and(|(before, now)| (before - now).abs() < 0.05),
@@ -404,7 +395,7 @@ fn restored(root: PathBuf, expected: Vec<Vec<String>>, share: Option<f64>) {
     if let Some(window) = controller.window() {
         snapshot(&window, "panels-restored");
     }
-    crate::window::close_all_tabs(&controller);
+    crate::probe::close_all_tabs(&controller);
     wind_down();
 }
 

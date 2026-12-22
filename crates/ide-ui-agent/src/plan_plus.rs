@@ -10,21 +10,9 @@ use ide_thread::{EntryKind, PermissionRequest, Status, Thread};
 
 use super::tab::AgentTab;
 
-pub(crate) use ide_session::modes::PLAN_PLUS;
-/// The CLI's plan mode.
-const PLAN: &str = "plan";
+pub(crate) use ide_ui_agent_model::plan_plus::{PLAN, PLAN_PLUS, active, wire};
 /// The mode the session goes on in after the user approved a plan made in Plan+.
 const AFTER_PLAN: &str = "bypassPermissions";
-
-/// The mode the CLI runs in for the mode `picked` in the composer.
-pub(crate) fn wire(picked: &str) -> &str {
-    if picked == PLAN_PLUS { PLAN } else { picked }
-}
-
-/// Whether the tab runs Plan+ now: picked, and the CLI still plans.
-pub(crate) fn active(picked: &str, thread: &Thread) -> bool {
-    picked == PLAN_PLUS && thread.mode().is_none_or(|mode| mode == PLAN)
-}
 
 /// Whether Plan+ allows `request` without asking.
 fn allows(request: &PermissionRequest) -> bool {

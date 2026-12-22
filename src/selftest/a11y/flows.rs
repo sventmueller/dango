@@ -13,11 +13,12 @@ use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSSavePanel, NSTextField, NSView, NSWindow};
 
 use super::super::git::sheet_ready;
+use super::super::helpers::gitleaks_installed;
 use super::super::helpers::{wait_until, wait_within, when_alert_shows};
 use super::{end, keys, walk, window_of};
 use crate::selftest::check;
 use crate::window::{Panel, WindowController};
-use ide_ui_git::selftest as git;
+use ide_ui_git::probe as git;
 
 pub(crate) const CREDENTIALS: &str = "credentials.txt";
 /// An access key in the shape gitleaks' `aws-access-token` rule looks for; it opens nothing.
@@ -110,14 +111,14 @@ pub(crate) fn commit(root: PathBuf, then: fn(PathBuf)) {
     let field = keys::focused(&window).and_then(|view| view.downcast::<NSTextField>().ok());
     check(
         "⌘2 shows the search panel with the focus in its field",
-        crate::window::inspect(&controller).panel == Some(Panel::Search)
+        crate::probe::inspect(&controller).panel == Some(Panel::Search)
             && field.is_some_and(|field| field.isEditable()),
         format!("to {went}, focus on {}", class_of_focus(&window)),
     );
     let went = keys::press(&window, "4", 21, COMMAND);
     check(
         "⌘4 shows the Git panel with the focus in it",
-        crate::window::inspect(&controller).panel == Some(Panel::Git) && class_of_focus(&window).starts_with("IDEGit"),
+        crate::probe::inspect(&controller).panel == Some(Panel::Git) && class_of_focus(&window).starts_with("IDEGit"),
         format!("to {went}, focus on {}", class_of_focus(&window)),
     );
     let (reached, path) = tab_to(&window, "IDEGitOutlineView", 40);
@@ -276,22 +277,12 @@ fn secrets_sheet(root: PathBuf, ok: bool, then: fn(PathBuf)) {
     }
     let probe = root.clone();
     wait_until(
-        move || window_of(&probe).is_some_and(|c| !crate::window::has_sheet(&c)),
+        move || window_of(&probe).is_some_and(|c| !crate::probe::has_sheet(&c)),
         move |ok| {
             check("Esc cancels the secrets sheet", ok, "");
             then(root);
         },
     );
-}
-
-fn gitleaks_installed() -> bool {
-    crate::environment::get()
-        .and_then(|env| {
-            env.iter()
-                .find(|(name, _)| name == "PATH")
-                .map(|(_, path)| path.clone())
-        })
-        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join("gitleaks").is_file()))
 }
 
 /// The flows after the states: Open Quickly, a new tab, the next panel, a prompt, a plan, opening a folder.
@@ -308,7 +299,7 @@ pub(crate) fn start(root: PathBuf) {
     wait_until(
         move || {
             window_of(&probe).is_some_and(|c| {
-                crate::window::quick_open_hits(&c)
+                crate::probe::quick_open_hits(&c)
                     .first()
                     .is_some_and(|h| h == "README.md")
             })
@@ -319,7 +310,7 @@ pub(crate) fn start(root: PathBuf) {
             if let Some(panel) = child_panel(&controller) {
                 let _ = keys::press(&panel, RETURN.0, RETURN.1, NONE);
             }
-            let titles = crate::window::tab_titles(&controller);
+            let titles = crate::probe::tab_titles(&controller);
             let selected = controller.selected_tab();
             let opened = controller.tab_with_key(&root.join("README.md").to_string_lossy());
             let focus = controller.window().map(|w| class_of_focus(&w)).unwrap_or_default();
@@ -342,16 +333,16 @@ pub(crate) fn start(root: PathBuf) {
 fn new_tab(root: PathBuf) {
     let Some(controller) = window_of(&root) else { return };
     let Some(window) = controller.window() else { return };
-    crate::window::record_new_tab_menu(&controller);
-    let before = crate::window::tab_count(&controller);
+    crate::probe::record_new_tab_menu(&controller);
+    let before = crate::probe::tab_count(&controller);
     let went = keys::press(&window, "t", 17, COMMAND);
-    let shown = crate::window::new_tab_menu_recorded(&controller);
+    let shown = crate::probe::new_tab_menu_recorded(&controller);
     check(
         "⌘T opens the menu of new tabs below the +, without a tab",
-        shown == Some(true) && crate::window::tab_count(&controller) == before,
+        shown == Some(true) && crate::probe::tab_count(&controller) == before,
         format!(
             "to {went}, menu {shown:?}, {before} then {} documents",
-            crate::window::tab_count(&controller)
+            crate::probe::tab_count(&controller)
         ),
     );
     next_panel(root);
@@ -398,9 +389,9 @@ fn test_launch(root: &std::path::Path) -> Option<ide_acp::Launch> {
 fn prompt(root: PathBuf) {
     let Some(controller) = window_of(&root) else { return };
     if let Ok(register) = ide_acp::Register::parse(REGISTRY) {
-        ide_ui_agent::set_test_register(register);
+        ide_ui_agent::probe::set_test_register(register);
     }
-    ide_ui_agent::set_test_launch(test_launch(&root));
+    ide_ui_agent::probe::set_test_launch(test_launch(&root));
     let Some(tab) = ide_ui_agent::open_preset(&controller, GEMINI) else {
         check("an AI tab with the test agent opens", false, "");
         return open_folder(root);
@@ -409,7 +400,7 @@ fn prompt(root: PathBuf) {
     let live = move || {
         ide_ui_agent::all()
             .into_iter()
-            .any(|t| t.key == key && t.probe().is_live())
+            .any(|t| t.key == key && ide_ui_agent::probe::tab(&t).is_live())
     };
     wait_until(live, move |ok| {
         check("the test agent's session opens", ok, "");
@@ -507,11 +498,11 @@ fn open_folder(root: PathBuf) {
     );
     let recent = ide_core::paths::home().join(RECENT);
     let _ = ide_core::settings::State::load_user().note_recent(&recent);
-    let before = crate::window::open_windows();
+    let before = crate::probe::open_windows();
     let Some(any) = before.first() else { return };
     let Some(any_window) = any.window() else { return };
     let went = keys::press(&any_window, "n", 45, NSEventModifierFlags::Shift | COMMAND);
-    let opened = crate::window::open_windows()
+    let opened = crate::probe::open_windows()
         .into_iter()
         .find(|w| !before.iter().any(|b| std::ptr::eq(&**b, &**w)));
     let Some(window) = opened.and_then(|c| c.window()) else {
@@ -581,7 +572,7 @@ fn close_all(root: PathBuf) {
     }
     let closed = move || super::super::helpers::window_of(&root).is_none_or(|c| c.tab_ids().is_empty());
     wait_until(closed, |_| {
-        for controller in crate::window::open_windows() {
+        for controller in crate::probe::open_windows() {
             if let Some(window) = controller.window() {
                 window.performClose(None);
             }

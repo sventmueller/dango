@@ -148,7 +148,7 @@ impl Stopping {
         for (option, value) in differing(&wanted, &caps) {
             refused.push(match value {
                 OptionValue::Select { current, .. } => backend.set_option(&option, &current),
-                OptionValue::Bool(on) => set_flag(backend, &option, on),
+                OptionValue::Bool(on) => backend.set_flag(&option, on),
                 OptionValue::Unknown(_) => continue,
             });
         }
@@ -354,7 +354,7 @@ impl Driver {
     #[cfg(feature = "own-agent")]
     fn renew_own(&mut self, key: &str) {
         let agent = self.inbox.renewed();
-        let Some(renewed) = crate::own::renew(&self.backend, &agent) else {
+        let Some(renewed) = crate::own_agent::renew(&self.backend, &agent) else {
             return;
         };
         let updates = self.settle_gone();
@@ -523,13 +523,6 @@ fn is_own(kind: PathKind) -> bool {
     {
         let _ = kind;
         false
-    }
-}
-
-fn set_flag(backend: &Backend, option: &str, on: bool) -> Result<(), AgentError> {
-    match backend.get::<ide_acp::Session>() {
-        Some(session) => (session.set_flag(option, on)).map_err(|error| AgentError::explained(&error)),
-        None => backend.set_option(option, if on { "true" } else { "false" }),
     }
 }
 

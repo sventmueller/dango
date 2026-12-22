@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
 
+use ide_agent_core::json::read;
 use ide_thread::{
     BackgroundItem, BackgroundKind, BackgroundPatch, OutputTail, TaskStatus, ToolPatch, ToolView, Update,
 };
@@ -12,18 +13,22 @@ use serde_json::Value;
 use super::{Process, Tasks, agent_key, prefix};
 use crate::Mapper;
 use crate::mapping::item_key;
-use crate::protocol::{Item, text};
+use crate::protocol::{BackgroundTerminal, Item, ItemDelta, ItemNotification};
 
 impl Tasks {
     pub(in crate::mapping) fn observe(&mut self, method: &str, params: &Value, _at: SystemTime) -> Vec<Update> {
-        let Some(thread) = text(params, "threadId") else {
+        let ids: ItemDelta = read(params);
+        let Some(thread) = ids.thread_id.as_deref() else {
             return Vec::new();
         };
         if method == "item/started"
-            && let Some(Item::CommandExecution { id, .. }) = params.get("item").and_then(Item::read)
-            && let Some(turn) = text(params, "turnId")
+            && let ItemNotification {
+                item: Some(Item::CommandExecution { id, .. }),
+                turn_id: Some(turn),
+                ..
+            } = read(params)
         {
-            let key = item_key(turn, &id);
+            let key = item_key(&turn, &id);
             let key = if self.agents.contains_key(thread) {
                 prefix(thread, &key)
             } else {
@@ -34,7 +39,7 @@ impl Tasks {
         if method != "item/commandExecution/outputDelta" {
             return Vec::new();
         }
-        let (Some(id), Some(delta)) = (text(params, "itemId"), text(params, "delta")) else {
+        let (Some(id), Some(delta)) = (ids.item_id.as_deref(), ids.delta.as_deref()) else {
             return Vec::new();
         };
         let call = if self.agents.contains_key(thread) {
@@ -113,7 +118,7 @@ impl Tasks {
     fn terminals(
         &mut self,
         thread: &str,
-        terminals: &[Value],
+        terminals: &[BackgroundTerminal],
         outputs: &BTreeMap<String, ide_thread::Text>,
         at: SystemTime,
     ) -> Vec<Update> {
@@ -121,9 +126,9 @@ impl Tasks {
         let mut out = Vec::new();
         for terminal in terminals {
             let (Some(process), Some(id), Some(command)) = (
-                text(terminal, "processId"),
-                text(terminal, "itemId"),
-                text(terminal, "command"),
+                terminal.process_id.as_deref(),
+                terminal.item_id.as_deref(),
+                terminal.command.as_deref(),
             ) else {
                 continue;
             };
@@ -190,11 +195,12 @@ impl Mapper {
         if self.thread.as_deref() != Some(thread) && !self.tasks.agents.contains_key(thread) {
             return Vec::new();
         }
+        let terminals: Vec<BackgroundTerminal> = terminals.iter().map(read).collect();
         let child = self.tasks.agents.get(thread);
         let outputs = terminals
             .iter()
             .filter_map(|terminal| {
-                let id = text(terminal, "itemId")?;
+                let id = terminal.item_id.as_deref()?;
                 let key = self.tasks.commands.get(&(thread.to_string(), id.to_string()))?;
                 let open = if let Some(child) = child {
                     child.mapper.open.get(key.strip_prefix(&format!("child:{thread}:"))?)
@@ -207,7 +213,7 @@ impl Mapper {
                 }
             })
             .collect();
-        self.tasks.terminals(thread, terminals, &outputs, at)
+        self.tasks.terminals(thread, &terminals, &outputs, at)
     }
 
     pub(crate) fn process_stopped(&mut self, task: &str, at: SystemTime) -> Vec<Update> {

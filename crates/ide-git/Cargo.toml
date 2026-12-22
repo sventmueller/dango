@@ -35,6 +35,7 @@ ide-workspace-hack.workspace = true
 
 [dev-dependencies]
 ide-core = { path = "../ide-core", features = ["testing"] }
+ide-remote = { path = "../ide-remote" }
 proptest = "1.12.0"
 
 [[test]]
@@ -42,7 +43,7 @@ name = "checkpoints"
 required-features = ["checkpoints"]
 
 [[test]]
-name = "checkpoints_there"
+name = "checkpoints_remote"
 required-features = ["checkpoints"]
 
 [[test]]

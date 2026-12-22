@@ -239,5 +239,5 @@ fn answered(response: &Value, call: &Call, wanted: bool) -> Result<(Value, Shape
 }
 
 fn body(message: &Message) -> Result<Value, String> {
-    serde_json::from_slice(&message.to_body()).map_err(words)
+    serde_json::from_slice(&message.to_body().map_err(words)?).map_err(words)
 }

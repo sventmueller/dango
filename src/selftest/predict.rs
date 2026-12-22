@@ -19,11 +19,13 @@ use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{NSStandardKeyBindingResponding, NSTextView, NSWindow};
 use objc2_foundation::NSRange;
 
+use super::helpers::text_of as text;
 use super::{check, give_up, helpers, snapshot};
 use crate::editor::insets::{self, Layer};
 use crate::editor::predict::{self, model::Kind};
 use crate::editor::{self, EditorTextView};
 use crate::window;
+use ide_ui_editor::probe::predict as predict_probe;
 
 const SCENARIO: &str = "edit-prediction";
 const MAIN: &str = "fn main() {\n    let total = sc\n    let other = 1;\n}\n";
@@ -47,10 +49,6 @@ fn open(file: &str) -> Option<Retained<EditorTextView>> {
 
 fn main_view() -> Option<Retained<EditorTextView>> {
     open("src/main.rs")
-}
-
-fn text(view: &EditorTextView) -> String {
-    view.document().text().to_string()
 }
 
 fn picture(view: &EditorTextView, name: &str) {
@@ -88,7 +86,7 @@ fn answer(range: std::ops::Range<usize>, new: &str, delay: Duration) {
     if let Ok(mut current) = STUB.lock() {
         *current = Some(stub.clone());
     }
-    predict::provider::force(Some(stub));
+    predict_probe::force(Some(stub));
 }
 
 /// Byte offset of the end of the first `needle` in the view's text.
@@ -111,7 +109,7 @@ fn press(view: &EditorTextView, command: Sel) {
 }
 
 fn kind(view: &EditorTextView) -> Option<Kind> {
-    predict::shown_proposal(view).map(|(_, _, kind)| kind)
+    predict_probe::shown_proposal(view).map(|(_, _, kind)| kind)
 }
 
 /// Asks at once, as the end of a pause in typing does, in place of a pause an earlier step's edit left waiting.
@@ -155,7 +153,7 @@ fn ghost() {
     let caret = after_text(&view, "total = sc");
     caret_at_byte(&view, caret);
     answer(caret + 1..caret + 1, "le(21, 2);", Duration::from_millis(10));
-    editor::type_text(&view, "a");
+    ide_ui_editor::probe::type_text(&view, "a");
     when(
         |view| proposed(view) && counts().0 >= 1 && drawn(view, Layer::Prediction),
         ghost_shown,
@@ -213,8 +211,8 @@ fn ghost_shown() {
     );
     check(
         "the status bar names the provider",
-        predict::status_shown(&view).is_some_and(|(title, on)| title == "Stub" && on),
-        format!("{:?}", predict::status_shown(&view)),
+        predict_probe::status_shown(&view).is_some_and(|(title, on)| title == "Stub" && on),
+        format!("{:?}", predict_probe::status_shown(&view)),
     );
     check(
         "the menu offers to take the proposal",
@@ -226,8 +224,8 @@ fn ghost_shown() {
     check(
         "⌥→ takes one word and leaves the rest on view",
         text(&view).contains("total = scale\n")
-            && predict::shown_proposal(&view).is_some_and(|(_, rest, _)| rest == "(21, 2);"),
-        format!("{:?} {:?}", text(&view), predict::shown_proposal(&view)),
+            && predict_probe::shown_proposal(&view).is_some_and(|(_, rest, _)| rest == "(21, 2);"),
+        format!("{:?} {:?}", text(&view), predict_probe::shown_proposal(&view)),
     );
     press(&view, sel!(insertTab:));
     check(
@@ -314,7 +312,7 @@ fn escape() {
     caret_at_byte(&view, caret);
     answer(caret..caret, "le", Duration::from_millis(300));
     ask(&view);
-    editor::type_text(&view, "l");
+    ide_ui_editor::probe::type_text(&view, "l");
     helpers::stays(
         LATE_ANSWER,
         || main_view().is_none_or(|view| kind(&view).is_none()),
@@ -329,7 +327,7 @@ fn late(never_shown: bool) {
     check(
         "an answer that arrives after a further edit never shows",
         never_shown && kind(&view).is_none() && counts().0 >= 1,
-        format!("{:?}", predict::shown_proposal(&view)),
+        format!("{:?}", predict_probe::shown_proposal(&view)),
     );
     if let Some(undo) = view.undoManager() {
         undo.undo();
@@ -346,8 +344,8 @@ fn list_first() {
         return give_up(SCENARIO, "main.rs opens in an editor");
     };
     let had = kind(&view).is_some();
-    ide_ui_lsp::completion::show(&*view, &["scale_factor"]);
-    let listed = ide_ui_lsp::completion::shown(&*view);
+    ide_ui_lsp::probe::completion::show(&*view, &["scale_factor"]);
+    let listed = ide_ui_lsp::probe::completion::shown(&*view);
     press(&view, sel!(insertTab:));
     check(
         "an open completion list takes Tab before the proposal",
@@ -372,7 +370,7 @@ fn snippet_first() {
     };
     let had = kind(&view).is_some();
     let before = text(&view);
-    ide_ui_lsp::completion::snippet(&*view, std::iter::once(4..6).collect());
+    ide_ui_lsp::probe::completion::snippet(&*view, std::iter::once(4..6).collect());
     press(&view, sel!(insertTab:));
     let selected = view.selectedRange();
     check(
@@ -393,18 +391,18 @@ fn replace() {
     let Some(view) = main_view() else {
         return give_up(SCENARIO, "main.rs opens in an editor");
     };
-    let boxed = predict::boxed_text(&view).unwrap_or_default();
+    let boxed = predict_probe::boxed_text(&view).unwrap_or_default();
     check(
         "a replacement shows before and after in the box, its range marked",
         kind(&view) == Some(Kind::Change)
             && boxed.contains("− other")
             && boxed.contains("+ rest")
-            && predict::marked(&view).is_some_and(|r| r.len() == 5),
-        format!("{boxed:?}, {:?}", predict::marked(&view)),
+            && predict_probe::marked(&view).is_some_and(|r| r.len() == 5),
+        format!("{boxed:?}, {:?}", predict_probe::marked(&view)),
     );
     picture(&view, "predict-change");
     press(&view, sel!(insertTab:));
-    let taken = text(&view).contains("let rest = 1;") && predict::marked(&view).is_none();
+    let taken = text(&view).contains("let rest = 1;") && predict_probe::marked(&view).is_none();
     if let Some(undo) = view.undoManager() {
         undo.undo();
     }
@@ -425,7 +423,7 @@ fn delete() {
     let Some(view) = main_view() else {
         return give_up(SCENARIO, "main.rs opens in an editor");
     };
-    let boxed = predict::boxed_text(&view).unwrap_or_default();
+    let boxed = predict_probe::boxed_text(&view).unwrap_or_default();
     let shown = kind(&view) == Some(Kind::Change) && boxed.contains("− ") && !boxed.contains('+');
     press(&view, sel!(insertTab:));
     let taken = text(&view).contains("let other;");
@@ -488,8 +486,8 @@ fn lines() {
         "the first line of an insertion goes into the text, the rest into the box below",
         ghost.first().is_some_and(|g| g.text == " // one" && g.ghost)
             && ghost.get(1).is_some_and(|h| h.text == "Tab übernimmt")
-            && predict::boxed_text(&view).as_deref() == Some("    let more = 2;"),
-        format!("{ghost:?}, {:?}", predict::boxed_text(&view)),
+            && predict_probe::boxed_text(&view).as_deref() == Some("    let more = 2;"),
+        format!("{ghost:?}, {:?}", predict_probe::boxed_text(&view)),
     );
     picture(&view, "predict-lines");
     press(&view, sel!(cancelOperation:));
@@ -510,15 +508,15 @@ fn line_start() {
         hint.len() == 1
             && !hint[0].ghost
             && hint[0].text == "Tab übernimmt"
-            && predict::boxed_text(&view).as_deref() == Some("// note"),
-        format!("{hint:?}, {:?}", predict::boxed_text(&view)),
+            && predict_probe::boxed_text(&view).as_deref() == Some("// note"),
+        format!("{hint:?}, {:?}", predict_probe::boxed_text(&view)),
     );
     press(&view, sel!(cancelOperation:));
-    predict::toggle_language("rust");
-    let off = predict::status_shown(&view);
+    predict_probe::toggle_language("rust");
+    let off = predict_probe::status_shown(&view);
     let asked = counts().0;
     ask(&view);
-    predict::toggle_language("rust");
+    predict_probe::toggle_language("rust");
     check(
         "a language switched off in the status bar asks nothing",
         counts().0 == asked && off.as_ref().is_some_and(|(title, _)| title.contains("Rust")),
@@ -530,8 +528,8 @@ fn line_start() {
     ask(&env);
     check(
         "a file on the exclusion list asks nothing and says why",
-        counts().0 == asked && predict::status_shown(&env).is_some_and(|(_, on)| !on),
-        format!("{:?}", predict::status_shown(&env)),
+        counts().0 == asked && predict_probe::status_shown(&env).is_some_and(|(_, on)| !on),
+        format!("{:?}", predict_probe::status_shown(&env)),
     );
     consent();
     helpers::wait_until(|| open("big.rs").is_some(), |_| secrets());
@@ -583,7 +581,7 @@ fn secrets_timed(times: &[Duration], verdicts: &[predict::guard::Verdict]) {
     if let Ok(mut current) = STUB.lock() {
         *current = Some(stub.clone());
     }
-    predict::provider::force_outside(stub);
+    predict_probe::force_outside(stub);
     ask(&view);
     if missing {
         when(status_says_gitleaks, secrets_held);
@@ -597,7 +595,7 @@ fn secrets_held() {
     let Some(view) = open("src/secret.rs") else {
         return give_up(SCENARIO, "src/secret.rs opens in an editor");
     };
-    let status = predict::status_shown(&view);
+    let status = predict_probe::status_shown(&view);
     check(
         "skipped: gitleaks missing; nothing goes out and the status bar says why",
         counts().0 == 0
@@ -618,23 +616,23 @@ fn secrets_unchecked() {
     };
     check(
         "skipped: gitleaks missing; sent unchecked once the user chose so, and the status bar says so",
-        counts().0 == 1 && predict::status_shown(&view).is_some_and(|(title, _)| title.contains("gitleaks")),
-        format!("{:?}", predict::status_shown(&view)),
+        counts().0 == 1 && predict_probe::status_shown(&view).is_some_and(|(title, _)| title.contains("gitleaks")),
+        format!("{:?}", predict_probe::status_shown(&view)),
     );
     predict::provider::set_unchecked(false);
-    predict::provider::force(None);
+    predict_probe::force(None);
     budget();
 }
 
 fn status_says_gitleaks(view: &EditorTextView) -> bool {
-    predict::status_shown(view).is_some_and(|(title, _)| title.contains("gitleaks"))
+    predict_probe::status_shown(view).is_some_and(|(title, _)| title.contains("gitleaks"))
 }
 
 fn secret_found() {
     let Some(view) = open("src/secret.rs") else {
         return give_up(SCENARIO, "src/secret.rs opens in an editor");
     };
-    let status = predict::status_shown(&view);
+    let status = predict_probe::status_shown(&view);
     check(
         "a request for a provider outside the Mac with a secret in it sends nothing and pauses the file",
         counts().0 == 0
@@ -648,7 +646,7 @@ fn secret_found() {
     let start = text(&view).find(&token).unwrap_or(0);
     let from = view.document().text().byte_to_utf16(start).unwrap_or(0);
     view.setSelectedRange(NSRange::new(from, token.len()));
-    editor::type_text(&view, "none");
+    ide_ui_editor::probe::type_text(&view, "none");
     let end = after_text(&view, "\"\n");
     caret_at_byte(&view, end);
     ask(&view);
@@ -663,18 +661,18 @@ fn secret_gone() {
     let Some(view) = open("src/secret.rs") else {
         return give_up(SCENARIO, "src/secret.rs opens in an editor");
     };
-    let status = predict::status_shown(&view);
+    let status = predict_probe::status_shown(&view);
     check(
         "once a later revision checks clean, the request goes out and the pause ends",
         counts().0 == 1 && status.as_ref().is_some_and(|(title, _)| !title.contains("Secret")),
         format!("{status:?}"),
     );
-    predict::provider::force(None);
+    predict_probe::force(None);
     budget();
 }
 
 fn status_says_secret(view: &EditorTextView, says: bool) -> bool {
-    predict::status_shown(view).is_some_and(|(title, _)| title.contains("Secret") == says)
+    predict_probe::status_shown(view).is_some_and(|(title, _)| title.contains("Secret") == says)
 }
 
 /// A local server outside the Mac waits for consent, which the settings take back.
@@ -685,19 +683,19 @@ fn consent() {
     let stored = settings
         .set(&predict::model::PROVIDER, &predict::model::Choice::Ollama)
         .and_then(|()| settings.set(&predict::model::OLLAMA, &remote));
-    predict::provider::force(None);
-    predict::settings_changed();
-    let waiting = predict::status_shown(&view);
+    predict_probe::force(None);
+    predict_probe::settings_changed();
+    let waiting = predict_probe::status_shown(&view);
     predict::provider::consent();
-    let allowed = predict::chosen().consented();
+    let allowed = predict_probe::chosen().consented();
     if let Some(mtm) = MainThreadMarker::new() {
-        ide_ui_settings::selftest::show_prediction(mtm);
+        ide_ui_settings::probe::show_prediction(mtm);
     }
-    let tab = ide_ui_settings::selftest::prediction_shown();
+    let tab = ide_ui_settings::probe::prediction_shown();
     predict::provider::revoke_all();
-    let revoked = !predict::chosen().consented();
+    let revoked = !predict_probe::chosen().consented();
     let restored = settings.set(&predict::model::PROVIDER, &predict::model::Choice::Off);
-    predict::settings_changed();
+    predict_probe::settings_changed();
     check(
         "a provider outside the Mac waits for consent, which the settings show and take back",
         stored.is_ok()
@@ -710,7 +708,7 @@ fn consent() {
                 .is_some_and(|(provider, _, line, can)| provider == "Ollama" && line.contains("ollama") && *can),
         format!("{waiting:?}, {tab:?}"),
     );
-    if let Some(window) = ide_ui_settings::selftest::window() {
+    if let Some(window) = ide_ui_settings::probe::window() {
         picture_window(&window, "predict-settings");
         window.close();
     }
@@ -729,7 +727,7 @@ fn budget() {
         return give_up(SCENARIO, "the big file opens");
     };
     let middle = big.line_start(5000).unwrap_or(0) + 30;
-    editor::scroll_to_byte(&big, big.document().text().utf16_to_byte(middle).unwrap_or(0));
+    ide_ui_editor::probe::scroll_to_byte(&big, big.document().text().utf16_to_byte(middle).unwrap_or(0));
     let stub: Arc<dyn Provider> = Arc::new(Stub::new(Vec::new(), Duration::from_secs(5)));
     let mut detail = Vec::new();
     let mut ok = true;
@@ -764,7 +762,7 @@ fn keystrokes(view: &EditorTextView, stub: &Arc<dyn Provider>) -> ((Duration, Du
     let (mut with, mut without) = (Vec::new(), Vec::new());
     for n in 0..60 {
         let proposal = n % 2 == 0;
-        predict::provider::force(proposal.then(|| stub.clone()));
+        predict_probe::force(proposal.then(|| stub.clone()));
         if proposal {
             let caret = view.selectedRange().location;
             let byte = view.document().text().utf16_to_byte(caret).unwrap_or(0);
@@ -773,14 +771,14 @@ fn keystrokes(view: &EditorTextView, stub: &Arc<dyn Provider>) -> ((Duration, Du
                 text: format!("ghost_{n}(1, 2)"),
                 feedback: None,
             };
-            predict::show_now(view, stub.clone(), prediction);
+            predict_probe::show_now(view, stub.clone(), prediction);
         }
         if let Some(window) = view.window() {
             window.displayIfNeeded();
         }
         let start = ide_core::testing::thread_time();
-        editor::type_text(view, "x");
-        predict::settle_now(view);
+        ide_ui_editor::probe::type_text(view, "x");
+        predict_probe::settle_now(view);
         insets::settle(view);
         if let Some(window) = view.window() {
             window.displayIfNeeded();

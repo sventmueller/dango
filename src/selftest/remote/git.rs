@@ -12,14 +12,14 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ide_core::LockIgnoringPoison;
-use ide_ui_git::selftest::{self as panel, Control};
+use ide_ui_git::probe::{self as panel, Control};
 use ide_ui_remote::Remote;
 use objc2::rc::Retained;
 
 use super::{CONNECT, SCENARIO};
 use crate::selftest::helpers::wait_within;
 use crate::selftest::{check, give_up};
-use crate::window::{self, Panel, WindowController};
+use crate::window::{Panel, WindowController};
 
 const MESSAGE: &str = "Dango self-test commit";
 /// How often the scenario asks the panel to read git again while it waits for a change.
@@ -70,7 +70,7 @@ impl Before {
 
     /// The script that sets the repository there back to this.
     fn restore(&self) -> String {
-        let quote = |text: &str| format!("'{}'", text.replace('\'', r"'\''"));
+        let quote = ide_core::shell_quote::quote;
         let (head, branch) = (quote(&self.head), quote(&self.branch));
         let mut script = format!("git reset -q --hard {head}\n");
         if self.origin.is_empty() {
@@ -99,7 +99,7 @@ impl Before {
 
 /// The Git steps in `remote`'s workspace, which `controller` shows, then `then`.
 pub(super) fn run(controller: Retained<WindowController>, remote: Rc<Remote>, then: impl FnOnce() + 'static) {
-    let symbols = window::enabled_symbols(&controller);
+    let symbols = crate::probe::enabled_symbols(&controller);
     check(
         "the Git panel is offered in a remote workspace",
         symbols.contains(&Panel::Git),

@@ -1,0 +1,32 @@
+[package]
+name = "ide-server-tabs"
+version.workspace = true
+description = "The workspaces and tabs Dango's server keeps for when the app is gone: its own list with ids, order and trust, the tabs clients report, and server-state.json"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Trust kept in memory and other hooks for the tests of the hub's workspaces and tabs.
+testing = []
+
+[dependencies]
+ide-companion.workspace = true
+ide-core.workspace = true
+ide-project.workspace = true
+ide-server-common.workspace = true
+getrandom = "0.4.4"
+ide-session.workspace = true
+ide-thread.workspace = true
+ide-wire.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+splat-i18n.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }

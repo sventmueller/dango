@@ -58,12 +58,19 @@ mod tests {
     #[test]
     fn a_program_in_a_group_of_its_own_goes_with_its_group() {
         let mut leader = Command::new("/bin/sh")
-            .args(["-c", "sleep 30 & wait"])
+            .args(["-c", "sleep 30 & echo started; wait"])
             .process_group(0)
+            .stdout(std::process::Stdio::piped())
             .spawn()
             .unwrap();
         let pid = leader.id();
-        std::thread::sleep(Duration::from_millis(100));
+        let mut started = String::new();
+        std::io::BufRead::read_line(
+            &mut std::io::BufReader::new(leader.stdout.take().unwrap()),
+            &mut started,
+        )
+        .unwrap();
+        assert_eq!(started, "started\n");
         end_program(pid, Duration::from_millis(300));
         ide_core::testing::eventually(Duration::from_secs(5), "the group's leader outlived the end", || {
             leader.try_wait().unwrap().is_some()

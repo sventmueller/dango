@@ -3,38 +3,38 @@
 //! Codex counts as the Responses API does: cached input is part of the input, and reasoning is part of the output.
 //! The thread model keeps cache reads apart from input, so they are taken out of it.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
+use ide_agent_core::json::{read, since_epoch};
 use ide_thread::{EntryKind, LimitStatus, Notice, RateLimit, TokenReport, Tokens, TurnUsage, Update, UsagePatch};
 use serde_json::Value;
 
 use super::put;
 use crate::capabilities::Capabilities;
-use crate::protocol::number;
+use crate::protocol::{RateLimitSnapshot, TokenUsageBreakdown, TokenUsageNotification};
 
 /// From how much of a window used on a limit counts as close.
 const WARNING_SHARE: f64 = 0.8;
 
 /// The session's totals as the thread model counts them.
-fn totals(breakdown: &Value) -> Tokens {
-    let field = |name| number(breakdown, name).unwrap_or_default();
-    let cached = field("cachedInputTokens");
+fn totals(breakdown: &TokenUsageBreakdown) -> Tokens {
+    let cached = breakdown.cached_input_tokens.unwrap_or_default();
     Tokens {
-        input: field("inputTokens").saturating_sub(cached),
-        output: field("outputTokens"),
+        input: breakdown.input_tokens.unwrap_or_default().saturating_sub(cached),
+        output: breakdown.output_tokens.unwrap_or_default(),
         cache_read: cached,
-        cache_write: field("cacheWriteInputTokens"),
+        cache_write: breakdown.cache_write_input_tokens.unwrap_or_default(),
     }
 }
 
-fn report(breakdown: &Value) -> TokenReport {
+fn report(breakdown: &TokenUsageBreakdown) -> TokenReport {
     TokenReport {
-        total: number(breakdown, "totalTokens").unwrap_or_default(),
-        input: number(breakdown, "inputTokens").unwrap_or_default(),
-        output: number(breakdown, "outputTokens").unwrap_or_default(),
-        cache_read: number(breakdown, "cachedInputTokens"),
-        cache_write: number(breakdown, "cacheWriteInputTokens"),
-        thought: number(breakdown, "reasoningOutputTokens"),
+        total: breakdown.total_tokens.unwrap_or_default(),
+        input: breakdown.input_tokens.unwrap_or_default(),
+        output: breakdown.output_tokens.unwrap_or_default(),
+        cache_read: breakdown.cached_input_tokens,
+        cache_write: breakdown.cache_write_input_tokens,
+        thought: breakdown.reasoning_output_tokens,
     }
 }
 
@@ -58,16 +58,13 @@ impl Tally {
     /// `thread/tokenUsage/updated`: `total` holds the thread's totals, `last` the latest request, whose size is what
     /// the context window holds.
     pub(super) fn token_usage(&mut self, params: &Value) -> Vec<Update> {
-        let Some(usage) = params.get("tokenUsage") else {
+        let Some(usage) = read::<TokenUsageNotification>(params).token_usage else {
             return Vec::new();
         };
-        let total = usage.get("total").unwrap_or(&Value::Null);
+        let total = &usage.total;
         let tokens = totals(total);
         self.latest = Some(tokens);
-        self.context_used = usage
-            .get("last")
-            .and_then(|last| number(last, "totalTokens"))
-            .or(self.context_used);
+        self.context_used = usage.last.total_tokens.or(self.context_used);
         vec![Update::Usage(UsagePatch {
             input_tokens: Some(tokens.input),
             output_tokens: Some(tokens.output),
@@ -75,7 +72,7 @@ impl Tally {
             cache_write_tokens: Some(tokens.cache_write),
             reported_tokens: Some(report(total)),
             context_used: self.context_used,
-            context_size: number(usage, "modelContextWindow"),
+            context_size: usage.model_context_window,
             ..UsagePatch::default()
         })]
     }
@@ -122,15 +119,15 @@ fn window_name(minutes: Option<u64>, fallback: &str) -> String {
     }
 }
 
-/// The windows of a `RateLimitSnapshot`; a notice when one is close to or at its limit.
-pub(crate) fn rate_limits(snapshot: &Value, at: SystemTime) -> Vec<Update> {
-    let reached = snapshot.get("rateLimitReachedType").is_some_and(|r| !r.is_null());
+/// The windows of `snapshot`; a notice when one is close to or at its limit.
+pub(crate) fn snapshot(snapshot: &RateLimitSnapshot, at: SystemTime) -> Vec<Update> {
+    let reached = snapshot.rate_limit_reached_type.is_some();
     let mut out = Vec::new();
-    for slot in ["primary", "secondary"] {
-        let Some(window) = snapshot.get(slot).filter(|w| w.is_object()) else {
+    for (slot, window) in [("primary", &snapshot.primary), ("secondary", &snapshot.secondary)] {
+        let Some(window) = window else {
             continue;
         };
-        let used = number(window, "usedPercent").map(|p| p as f64 / 100.0);
+        let used = window.used_percent.map(|p| p as f64 / 100.0);
         let status = match used {
             Some(share) if share >= 1.0 => LimitStatus::Rejected,
             _ if reached && slot == "primary" => LimitStatus::Rejected,
@@ -138,10 +135,10 @@ pub(crate) fn rate_limits(snapshot: &Value, at: SystemTime) -> Vec<Update> {
             _ => LimitStatus::Allowed,
         };
         let limit = RateLimit {
-            window: window_name(number(window, "windowDurationMins"), slot),
+            window: window_name(window.window_duration_mins, slot),
             status,
             utilization: used,
-            resets_at: number(window, "resetsAt").and_then(|s| UNIX_EPOCH.checked_add(Duration::from_secs(s))),
+            resets_at: window.resets_at.and_then(|s| since_epoch(Duration::from_secs(s))),
         };
         out.push(Update::RateLimit(limit.clone()));
         if limit.status != LimitStatus::Allowed {
@@ -154,9 +151,15 @@ pub(crate) fn rate_limits(snapshot: &Value, at: SystemTime) -> Vec<Update> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::UNIX_EPOCH;
+
     use serde_json::json;
 
     use super::*;
+
+    fn rate_limits(snapshot: &Value, at: SystemTime) -> Vec<Update> {
+        self::snapshot(&read(snapshot), at)
+    }
 
     #[test]
     fn cached_input_is_taken_out_of_the_input_and_a_turn_counts_what_it_added() {

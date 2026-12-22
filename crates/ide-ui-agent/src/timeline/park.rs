@@ -18,10 +18,10 @@ impl Timeline {
     pub(crate) fn watch(tab: &Rc<AgentTab>) {
         let (came, away) = (Rc::downgrade(tab), Rc::downgrade(tab));
         crate::in_view::watch_view(
-            tab.timeline().view(),
+            tab.conversation().view(),
             move || {
                 if let Some(tab) = came.upgrade() {
-                    tab.timeline().unpark();
+                    tab.conversation().unpark();
                     tab.parking.wake_deferred(&tab);
                     tab.attention.start_ticking(&tab);
                 }
@@ -30,7 +30,7 @@ impl Timeline {
                 PARK_AFTER,
                 Box::new(move || {
                     if let Some(tab) = away.upgrade() {
-                        tab.timeline().park();
+                        tab.conversation().park();
                     }
                 }),
             )),

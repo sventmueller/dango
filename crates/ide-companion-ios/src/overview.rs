@@ -10,8 +10,8 @@ use objc2_ui_kit::{
 };
 use splat_i18n::{t, tf};
 
-use crate::kit::{Text, activate, label};
-use crate::look::{Drawn, ns, session_image, status_colour, status_word, symbol};
+use crate::appearance::{Drawn, ns, session_image, status_colour, status_word, symbol};
+use crate::view_kit::{Text, activate, label};
 
 pub(crate) fn title_of(item: &Attention) -> String {
     match &item.session {

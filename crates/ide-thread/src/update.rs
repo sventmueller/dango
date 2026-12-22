@@ -2,7 +2,7 @@
 
 use std::time::{Duration, SystemTime};
 
-use ide_core::actor::Actor;
+use crate::actor::Actor;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

@@ -54,7 +54,7 @@ fn edit(this: &CodeController, file: &FileText) {
     let demo = this.ivars().demo;
     let weak = objc2::rc::Weak::from(this);
     let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
-    crate::writing::present_code(
+    crate::write_sheet::present_code(
         this,
         (&name, t("Sichern ersetzt die Datei im Projekt."), t("Sichern")),
         &file.text,

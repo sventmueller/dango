@@ -12,7 +12,7 @@ use ide_session::{Command, PortableLaunch, PortablePath, Prompt, UserChoices};
 use ide_wire::{Content, Opening, Reply, refusal};
 use splat_i18n::t;
 
-use super::carry::{By, Handled, refused, tail};
+use super::commands::{By, Handled, refused, tail};
 use super::snapshot::workspace_of;
 use super::state::{self, Agent, Ids};
 use crate::bridge::Identity;
@@ -130,7 +130,7 @@ pub(crate) fn agent_with(hub: &Hub, identity: &Identity, agents: &[Agent], new: 
     let title = (new.prompt.map(ide_thread::title_from)).filter(|title| !title.is_empty());
     let opened = match crate::tabs::serve::open_in(hub, &place, opening, (title, None), (key, &new.by.actor)) {
         Ok(opened) => opened,
-        Err(NotOpened::Unclear(_)) => return super::carry::unknown(),
+        Err(NotOpened::Unclear(_)) => return super::commands::unknown(),
         Err(why) => return Handled::Refused(why.reason().to_owned()),
     };
     let Some(session) = opened.session else {
@@ -152,7 +152,7 @@ pub(crate) fn agent_with(hub: &Hub, identity: &Identity, agents: &[Agent], new: 
             );
             let note = Box::new(move |thread: &ide_thread::Thread| {
                 weak.upgrade().is_some_and(|hub| {
-                    super::prompted::note_first(&hub, &key, Some(thread), (&text, &images)).is_some()
+                    super::prompt_lines::note_first(&hub, &key, Some(thread), (&text, &images)).is_some()
                 })
             });
             state::ask_first(hub, session, prompt, (command, note, &new.by.actor))
@@ -161,7 +161,7 @@ pub(crate) fn agent_with(hub: &Hub, identity: &Identity, agents: &[Agent], new: 
     };
     match asked {
         state::Asked::Reply(reply) if matches!(*reply, ide_session::Reply::Sent(Ok(_))) => Handled::Done,
-        state::Asked::Unknown => super::carry::unknown(),
+        state::Asked::Unknown => super::commands::unknown(),
         // The tab stays: the command finds it by its id when it comes again.
         state::Asked::NotRun(why) if why.passing => Handled::NotRun(why.reason),
         _ => {
@@ -394,7 +394,7 @@ pub(crate) fn terminal(
     let key = by.key.map(str::to_owned);
     let opened = match crate::tabs::serve::open_in(hub, &place, opening, (None, None), (key, &by.actor)) {
         Ok(opened) => opened,
-        Err(NotOpened::Unclear(_)) => return super::carry::unknown(),
+        Err(NotOpened::Unclear(_)) => return super::commands::unknown(),
         Err(why) => return Handled::Refused(why.reason().to_owned()),
     };
     let Some(id) = opened.terminal else {

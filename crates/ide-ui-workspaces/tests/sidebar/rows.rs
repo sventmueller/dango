@@ -133,12 +133,12 @@ fn selection(fixture: &Fixture, rows: &[Workspace]) {
     assert!(fixture.take().is_empty(), "the app's selection is not told back to it");
     let selectable = |row: isize| -> bool {
         // SAFETY: The table delegate's method, with the sidebar's own table and a row number.
-        unsafe { msg_send![&*fixture.sidebar, tableView: &*fixture.table, shouldSelectRow: row] }
+        unsafe { msg_send![&*fixture.source(), tableView: &*fixture.table, shouldSelectRow: row] }
     };
     assert!(selectable(0) && selectable(2), "every row can be selected");
     assert!(!selectable(3) && !selectable(-1), "nothing past the rows can");
     // SAFETY: The table delegate's method, with the sidebar's own table and a row number.
-    let height: f64 = unsafe { msg_send![&*fixture.sidebar, tableView: &*fixture.table, heightOfRow: 0isize] };
+    let height: f64 = unsafe { msg_send![&*fixture.source(), tableView: &*fixture.table, heightOfRow: 0isize] };
     assert!(height > 20.0, "a row has room for two lines: {height}");
 }
 

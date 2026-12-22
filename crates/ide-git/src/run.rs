@@ -16,10 +16,10 @@ use ide_process::tool;
 use ide_process::{Ending, Kind, ProcessId, Spawned, Supervisor};
 
 use crate::error::{Error, Result};
-use crate::neutral::{self, Policy, UserConfig};
+use crate::git_output::Said;
+use crate::on_server::{Server, Where};
 use crate::repo::Anchor;
-use crate::said::Said;
-use crate::there::{Server, Where};
+use crate::untrusted::{self, Policy, UserConfig};
 
 /// How much of standard error is kept.
 pub(crate) const STDERR_LIMIT: usize = 64 * 1024;
@@ -212,7 +212,7 @@ impl Git {
     }
 
     /// The same git whose fetch, pull and push ask the user for a password or passphrase through the askpass helper
-    /// `environment` names, such as `ide_core::askpass::git_environment` gives, for one operation the user started
+    /// `environment` names, such as `ide_remote::askpass::git_environment` gives, for one operation the user started
     /// (E362). A git there never gets them, as this Mac's credentials stay on it.
     pub fn asking(&self, environment: Vec<(String, String)>) -> Git {
         let mut inner = Inner::clone(&self.inner);
@@ -330,7 +330,7 @@ impl Git {
     pub(crate) fn run(&self, mut call: Call<'_>) -> Result<Output> {
         if let Some(server) = &self.inner.server {
             if call.policy == Policy::Untrusted {
-                let neutral = crate::neutral::there::environment(server, call.dir)?;
+                let neutral = crate::untrusted::on_server::environment(server, call.dir)?;
                 call.env.extend(neutral);
             }
             return self.run_there(server, call);
@@ -347,7 +347,7 @@ impl Git {
             call.args = args;
         }
         if call.policy == Policy::Untrusted {
-            let neutral = neutral::environment(call.dir, &self.inner.environment, |at| self.users(at), &|found| {
+            let neutral = untrusted::environment(call.dir, &self.inner.environment, |at| self.users(at), &|found| {
                 self.gitlinks(found)
             })?;
             call.env.extend(neutral);
@@ -359,7 +359,7 @@ impl Git {
     fn users(&self, dir: &Path) -> UserConfig {
         let read = |scope: &str| {
             let call = Call::new(dir, ["config", "--includes", "-z", "--list", scope], Policy::Trusted)
-                .envs(&neutral::fixed_environment());
+                .envs(&untrusted::fixed_environment());
             self.run(call)
                 .ok()
                 .filter(|output| output.code == 0)
@@ -380,8 +380,8 @@ impl Git {
         {
             return Ok(links.clone());
         }
-        let call =
-            Call::new(&found.root, ["ls-files", "--stage", "-z"], Policy::Trusted).envs(&neutral::fixed_environment());
+        let call = Call::new(&found.root, ["ls-files", "--stage", "-z"], Policy::Trusted)
+            .envs(&untrusted::fixed_environment());
         let output = self.run(call)?;
         if output.code != 0 {
             return Err(Error::UncheckedConfig {
@@ -389,7 +389,7 @@ impl Git {
                 why: "an index git cannot list, so its submodules cannot be checked",
             });
         }
-        let links = neutral::gitlinks(&output.stdout);
+        let links = untrusted::gitlinks(&output.stdout);
         let mut known = self.inner.gitlinks.lock_ignoring_poison();
         if known.len() >= GITLINKS_KEPT {
             known.clear();
@@ -754,7 +754,8 @@ pub(crate) fn prepared(environment: Vec<(String, String)>) -> Vec<(OsString, OsS
         ("GIT_EDITOR", "true"),
         ("GIT_MERGE_AUTOEDIT", "no"),
         ("GIT_PAGER", "cat"),
-        // A few errors are told apart by git's English words (`said.rs`); UTF-8 keeps hooks reading files as before.
+        // A few errors are told apart by git's English words (`git_output.rs`); UTF-8 keeps hooks reading files as
+        // before.
         ("LC_ALL", "en_US.UTF-8"),
         ("LANG", "en_US.UTF-8"),
     ] {

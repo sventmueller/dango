@@ -269,7 +269,7 @@ impl AgentTab {
             thread.clone(),
             cwd.clone(),
             abilities,
-            agents.figures.clone(),
+            agents.kit.figures(),
         );
         let field = super::field::ComposeField::build(
             mtm,
@@ -348,7 +348,12 @@ impl AgentTab {
         tab.timeline.table.set_tab(Rc::downgrade(&tab));
         #[cfg(feature = "checkpoints")]
         tab.turn_bar.attach(Rc::downgrade(&tab));
-        *tab.text_size.borrow_mut() = Some(crate::text_size::follow(&tab));
+        let resized = Rc::downgrade(&tab);
+        *tab.text_size.borrow_mut() = Some(crate::text_size::follow(move || {
+            if let Some(tab) = resized.upgrade() {
+                tab.text_size_changed();
+            }
+        }));
         crate::timeline::Timeline::watch(&tab);
         super::compose::OutboxFile::restore(&tab);
         tab
@@ -456,7 +461,7 @@ impl AgentTab {
     }
 
     /// The conversation's entries as the tab shows them.
-    pub fn timeline(&self) -> &Timeline {
+    pub(crate) fn conversation(&self) -> &Timeline {
         &self.timeline
     }
 
@@ -778,7 +783,7 @@ impl AgentTab {
         self.composer.outbox.close(self);
         let source = self.state.borrow_mut().end();
         source.end();
-        self.timeline().closed();
+        self.conversation().closed();
     }
 
     /// Stops the current turn, as `by` asked; background work goes on. The window's foot says what stopped it.

@@ -10,7 +10,7 @@ use ide_core::explain::Explained;
 use ide_git::{Policy, Repository};
 use splat_i18n::t;
 
-use super::carry::{Handled, refused};
+use super::commands::{Handled, refused};
 use super::open::{Place, not_trusted, place};
 use super::state::{Agent, shown};
 use crate::bridge::Identity;

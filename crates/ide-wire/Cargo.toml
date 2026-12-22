@@ -17,6 +17,7 @@ testing = []
 [dependencies]
 ide-core.workspace = true
 ide-process.workspace = true
+ide-thread.workspace = true
 libc.workspace = true
 rustix = { version = "1.1.6", features = ["net", "process"] }
 serde.workspace = true

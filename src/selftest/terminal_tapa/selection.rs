@@ -13,11 +13,10 @@ use objc2_foundation::NSData;
 use splat_i18n::t;
 
 use super::super::check;
-use super::{
-    Run, after_prompt, command, empty_line, inspect, menu_item, pasteboard_text, pasted_text, screen, stop, wait,
-};
+use super::{Run, after_prompt, command, empty_line, menu_item, pasteboard_text, pasted_text, screen, stop, wait};
 use crate::terminal::TerminalView;
 use crate::util::constant;
+use ide_ui_terminal::probe::TerminalProbe;
 
 /// A command that prints a URL, a path with its line and column, and a bold red word, and the line it prints.
 const PRINT: &str = "printf 'https://example.com/tapa-docs src/tapa/main.rs:12:5 \\033[1;31mtapa-bold\\033[0m\\n'\r";
@@ -28,7 +27,7 @@ const ACCEPTED: &str = "tapa-accepted-one\ntapa-accepted-two\n";
 
 /// A double click selects a whole URL, a path with its line and column, or a word.
 pub(super) fn smart(run: Run) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     view.type_text(PRINT);
@@ -37,7 +36,7 @@ pub(super) fn smart(run: Run) {
         10,
         |view| view.drawn_lines().iter().any(|line| line == PRINTED),
         move |drawn| {
-            let Some(view) = inspect::view(run.id) else {
+            let Some(view) = ide_ui_terminal::probe::view(run.id) else {
                 return stop(&run, "the terminal is open");
             };
             let line = view.drawn_lines().iter().position(|line| line == PRINTED);
@@ -96,7 +95,7 @@ fn typed(view: &TerminalView) -> Option<String> {
 /// A picture dropped from elsewhere, PNG data and no file, goes the way of a pasted one: with the shell in front its
 /// copy is saved and the copy's quoted path lands on the command line.
 fn dropped_picture(run: Run) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     let pasteboard = NSPasteboard::pasteboardWithUniqueName();
@@ -113,7 +112,9 @@ fn dropped_picture(run: Run) {
         typed(view).is_some_and(|line| std::path::Path::new(line.trim().trim_matches('\'')).starts_with(&folder))
     };
     wait(&run.clone(), 5, saved, move |arrived| {
-        let line = inspect::view(run.id).and_then(|view| typed(&view)).unwrap_or_default();
+        let line = ide_ui_terminal::probe::view(run.id)
+            .and_then(|view| typed(&view))
+            .unwrap_or_default();
         let path = line.trim().trim_matches('\'').to_string();
         let png = std::fs::read(&path).ok();
         check(
@@ -125,7 +126,7 @@ fn dropped_picture(run: Run) {
                 && path.ends_with(".png"),
             format!("{dropped:?}, {line:?}"),
         );
-        if let Some(view) = inspect::view(run.id) {
+        if let Some(view) = ide_ui_terminal::probe::view(run.id) {
             empty_line(&view);
         }
         program_reads(run);
@@ -134,7 +135,7 @@ fn dropped_picture(run: Run) {
 
 /// Starts `cat`, which reads the pastes without bracketed paste, so they would run as typed.
 fn program_reads(run: Run) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     let prompts = view.prompts();
@@ -159,12 +160,12 @@ fn has_sheet(view: &TerminalView) -> bool {
 
 /// The first multi-line paste asks in a sheet, which Cancel ends.
 fn paste_cancelled(run: Run, prompts: usize) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     let asked = view.paste_text_for_selftest(CANCELLED);
     wait(&run.clone(), 5, has_sheet, move |shown| {
-        let cancelled = inspect::view(run.id).is_some_and(|view| view.answer_sheet(false));
+        let cancelled = ide_ui_terminal::probe::view(run.id).is_some_and(|view| view.answer_sheet(false));
         wait(
             &run.clone(),
             5,
@@ -176,12 +177,12 @@ fn paste_cancelled(run: Run, prompts: usize) {
 
 /// The second asks too, and Paste sends every line of it; nothing of the cancelled one arrived before it.
 fn paste_accepted(run: Run, prompts: usize, cancelled: bool) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     let asked = view.paste_text_for_selftest(ACCEPTED);
     wait(&run.clone(), 5, has_sheet, move |shown| {
-        let accepted = inspect::view(run.id).is_some_and(|view| view.answer_sheet(true));
+        let accepted = ide_ui_terminal::probe::view(run.id).is_some_and(|view| view.answer_sheet(true));
         let arrived = |view: &TerminalView| {
             let lines = view.visible_lines();
             ["tapa-accepted-one", "tapa-accepted-two"]
@@ -189,7 +190,7 @@ fn paste_accepted(run: Run, prompts: usize, cancelled: bool) {
                 .all(|line| lines.iter().any(|shown| shown == line))
         };
         wait(&run.clone(), 5, arrived, move |arrived| {
-            let leaked = inspect::view(run.id)
+            let leaked = ide_ui_terminal::probe::view(run.id)
                 .is_some_and(|view| view.visible_lines().iter().any(|line| line.contains("tapa-cancelled")));
             check(
                 "a multi-line paste into a program shows the sheet first; Cancel sends nothing, Paste sends every line",
@@ -199,7 +200,7 @@ fn paste_accepted(run: Run, prompts: usize, cancelled: bool) {
                     screen(run.id)
                 ),
             );
-            if let Some(view) = inspect::view(run.id) {
+            if let Some(view) = ide_ui_terminal::probe::view(run.id) {
                 view.press(0x08, "\u{3}", "c", NSEventModifierFlags::Control);
             }
             after_prompt(run, prompts, secure_entry);

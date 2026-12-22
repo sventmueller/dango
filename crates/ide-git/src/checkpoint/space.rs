@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use crate::diff::{FileDiff, diff_args, parse};
 use crate::error::{Error, Result};
 use crate::id::CommitId;
-use crate::neutral::Policy;
 use crate::path::{bytes, from_bytes, nul_fields, relative};
 use crate::run::{Call, Git, Output};
+use crate::untrusted::Policy;
 
 use super::disk::{Disk, Entry, TemporaryIndex};
 

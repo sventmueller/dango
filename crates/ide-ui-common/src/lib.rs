@@ -1,5 +1,6 @@
 //! What every AppKit part of Dango and Tapa shares: building controls, menu items, alerts (`alert`) and Auto Layout
-//! constraints, the panels' outline views and their row items (`panel`, `file_outline`), notifications (`notify`, I9),
+//! constraints, the panels' outline views and their row items (`panel`, `file_outline`), the data sources of tables and
+//! outlines (`source`), notifications (`notify`, I9),
 //! hops to the main thread, callbacks that contain a panic, the system log, one undoable step in a text view, sizes,
 //! fonts and colours with the contrast rules of agent accents (`style`, `colour`, `ui_size`, E66), ids for open objects
 //! (`registry`), and the workspace as the UI crates reach it (`workspace_host`); `workbench` is what only Dango's
@@ -22,6 +23,7 @@ pub mod notify;
 pub mod panel;
 pub mod registry;
 pub mod scale;
+pub mod source;
 pub mod style;
 pub mod text_view;
 pub mod ui_size;

@@ -89,7 +89,7 @@ fn refused(root: PathBuf) {
         let probe = root.clone();
         let noticed = move || {
             front(&probe)
-                .and_then(|controller| crate::window::notice(&controller))
+                .and_then(|controller| crate::probe::notice(&controller))
                 .is_some_and(|notice| notice.starts_with(&words))
         };
         wait_until(noticed, move |noticed| {
@@ -98,7 +98,7 @@ fn refused(root: PathBuf) {
                 asked && noticed && watched(&root).as_deref() == Some("42"),
                 format!(
                     "{:?}, {:?}",
-                    front(&root).and_then(|controller| crate::window::notice(&controller)),
+                    front(&root).and_then(|controller| crate::probe::notice(&controller)),
                     watched(&root)
                 ),
             );

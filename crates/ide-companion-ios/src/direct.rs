@@ -19,13 +19,13 @@ mod ids;
 #[cfg(target_os = "ios")]
 mod keychain;
 mod known;
-mod lone;
 pub(crate) mod pool;
 mod rounds;
 #[cfg(target_os = "ios")]
 pub(crate) mod screen;
 #[cfg(any(target_os = "ios", test))]
 mod stored;
+mod without_icloud;
 
 use std::collections::BTreeMap;
 use std::io::{self, Write as _};
@@ -48,12 +48,12 @@ use self::fit::{LISTED, Protocols};
 #[cfg(target_os = "ios")]
 pub(crate) use self::fit::{only_listed, unfit, why_silent};
 use self::ids::Ids;
-#[cfg(target_os = "ios")]
-pub(crate) use self::lone::{
-    direct_only, for_icloud, icloud_leads_to, is_refusal, lost_one, server_of, were_direct_only,
-};
 pub(crate) use self::rounds::Heard;
 use self::rounds::Routes;
+#[cfg(target_os = "ios")]
+pub(crate) use self::without_icloud::{
+    direct_only, for_icloud, icloud_leads_to, is_refusal, lost_one, server_of, were_direct_only,
+};
 
 /// The `ide-wire` protocol this app speaks; it follows `ide_wire::PROTOCOL`, which a test on the Mac compares.
 pub(crate) const PROTOCOL: u32 = 6;

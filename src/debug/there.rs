@@ -49,7 +49,7 @@ impl ide_dap::There for Server {
     fn tools(&self) -> Option<String> {
         #[cfg(feature = "selftest")]
         if let Some(tools) = std::env::var_os("IDE_REMOTE_TOOLS") {
-            return Some(format!("'{}'", tools.to_string_lossy().replace('\'', r"'\''")));
+            return Some(ide_core::shell_quote::quote(&tools.to_string_lossy()));
         }
         None
     }

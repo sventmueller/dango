@@ -12,9 +12,9 @@ pub use crate::local_history::{
 pub use crate::output::output_field;
 pub use crate::overlay::LAID_OUT;
 
-mod probe;
+mod hooks;
 
-pub use probe::*;
+pub use hooks::*;
 
 /// Scrolls `view` so that the line holding byte `byte` is the first on screen.
 pub fn scroll_to_byte(view: &EditorTextView, byte: usize) {

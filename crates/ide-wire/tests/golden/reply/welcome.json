@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":9,"result":{"instance":"5f1c","version":"1.0.51","protocol":6,"capabilities":["events","org.example.weather","session","workspace"],"limits":{"message_bytes":16777216,"piece_bytes":1048576,"silence_ms":30000,"once_ms":86400000,"org.example.burst_bytes":{"depth":2}},"org.example.hint":{"depth":2}}}

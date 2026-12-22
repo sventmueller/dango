@@ -3,12 +3,12 @@
 //! whose ids join the setting and its value as the app's do. The permission modes come along (`modes`).
 
 use ide_companion::{ModeChoice, Setting, ThreadView};
-use ide_core::actor::Actor;
 use ide_session::{Command, Offer, Reply as SessionReply};
+use ide_thread::actor::Actor;
 use ide_thread::{Capabilities, ConfigOption, OptionValue, Thread};
 use splat_i18n::t;
 
-use super::carry::{Handled, refused};
+use super::commands::{Handled, refused};
 use super::state;
 use crate::hub::Hub;
 
@@ -169,13 +169,13 @@ pub(crate) fn configure(hub: &Hub, id: u64, (model, effort): (Option<&str>, Opti
                 option: option.to_owned(),
                 value: value.to_owned(),
             };
-            super::carry::took_by(state::ask_command(hub, id, &command, by), applied)
+            super::commands::took_by(state::ask_command(hub, id, &command, by), applied)
         } else {
             let command = match is_effort {
                 true => Command::SetEffort(Some(wanted.to_owned())),
                 false => Command::SetModel(wanted.to_owned().into()),
             };
-            super::carry::took_by(state::ask_command(hub, id, &command, by), applied)
+            super::commands::took_by(state::ask_command(hub, id, &command, by), applied)
         };
         // A switch whose answer did not come is unclear rather than refused, as it may have taken effect (F18).
         if took != Handled::Done {

@@ -30,7 +30,8 @@ impl Shared {
     ) {
         if let Err(error) = ws::read_upgrade(reader) {
             if !self.core.is_stopping() {
-                self.core.fail(SessionError::Start(error.to_string()));
+                self.core
+                    .fail(SessionError::NotStarted(ide_agent_core::Cause::new(error)));
             }
             return;
         }

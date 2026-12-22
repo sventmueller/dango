@@ -7,11 +7,11 @@ use ide_process::private_dir::PrivateDir;
 
 use crate::diff::{FileDiff, diff_args, parse};
 use crate::error::{Error, Result};
-use crate::neutral::Policy;
 use crate::path::{bytes, from_bytes, nul_fields};
 use crate::remote::word;
 use crate::repo::Repository;
 use crate::run::{Call, failure};
+use crate::untrusted::Policy;
 
 const SUBMODULE: &str = "160000";
 const NO_FILE: &str = "000000";

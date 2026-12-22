@@ -110,8 +110,3 @@ pub(crate) fn with_menu_items(
 ) -> Retained<NSMenuItem> {
     ide_ui_tests::with_menu_items(mtm, debug_menu, key)
 }
-
-#[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;

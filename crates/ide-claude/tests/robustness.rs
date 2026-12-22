@@ -8,7 +8,9 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use ide_agent_core::testing::{self, wait_for};
-use ide_claude::{AgentSession, ControlError, Event, Launch, Session, SessionError};
+use ide_claude::{
+    AgentSession, ClaudeError, ControlError, Event, Launch, ModelSwitch, Session, SessionError, TaskStops,
+};
 use ide_core::testing::{eventually, eventually_ok, scratch};
 use ide_process::Supervisor;
 use ide_thread::{EntryKind, Lane, Thread, ThreadId, UserMessage};
@@ -91,7 +93,10 @@ fn an_initialize_that_is_never_answered_is_reported_and_withdrawn() {
     let supervisor = Supervisor::new();
     let (session, rx) = start(&launch, &supervisor);
     let failed = wait_for(&rx, |e| matches!(e, Event::Failed(_)));
-    assert!(matches!(failed, Event::Failed(SessionError::Start(_))), "{failed:?}");
+    assert!(
+        matches!(failed, Event::Failed(SessionError::NotStarted(_))),
+        "{failed:?}"
+    );
     wait_written(&dir, |f| {
         f["type"] == "control_cancel_request" && f["request_id"] == "req-1"
     });
@@ -129,21 +134,21 @@ fn the_calls_nobody_waits_for_tell_their_failure_and_an_ended_session_refuses_th
     let supervisor = Supervisor::new();
     let (session, rx) = start(&launch, &supervisor);
     wait_for(&rx, |e| matches!(e, Event::Capabilities));
-    assert_eq!(AgentSession::set_model(&session, "haiku"), Ok(()));
-    assert!(AgentSession::stop_task(&session, "bash1"));
+    assert_eq!(ModelSwitch::set_model(&session, "haiku"), Ok(()));
+    assert!(TaskStops::stop_task(&session, "bash1"));
     AgentSession::cancel(&session);
     for call in ["set_model", "stop_task"] {
         let failed = wait_for(&rx, |e| matches!(e, Event::Failed(_)));
-        let timed_out = Event::Failed(SessionError::Control(ControlError::Timeout));
+        let timed_out = Event::Failed(SessionError::Own(ClaudeError::Control(ControlError::Timeout)));
         assert_eq!(failed, timed_out, "{call}");
     }
     session.stop(Duration::from_millis(100));
     wait_for(&rx, |e| matches!(e, Event::Ended { .. }));
-    let refused = AgentSession::set_model(&session, "haiku").unwrap_err();
+    let refused = ModelSwitch::set_model(&session, "haiku").unwrap_err();
     assert_eq!(refused.kind, ide_agent_core::ErrorKind::Closed);
     assert_eq!(refused.text, SessionError::Closed.explain());
     assert!(
-        !AgentSession::stop_task(&session, "bash1"),
+        !TaskStops::stop_task(&session, "bash1"),
         "nothing to stop in an ended session"
     );
 }
@@ -167,7 +172,7 @@ fn a_cli_that_stops_reading_congests_and_its_requests_fail_at_once() {
         }
         assert!(sent < 10_000, "the queue never filled");
     };
-    assert_eq!(refused, SessionError::Congested);
+    assert_eq!(refused, SessionError::Own(ClaudeError::Congested));
     let asked = Instant::now();
     assert_eq!(session.interrupt().wait(), Err(ControlError::Congested));
     assert!(asked.elapsed() < SHORT, "waited {:?}", asked.elapsed());

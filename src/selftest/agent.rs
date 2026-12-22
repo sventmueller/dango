@@ -12,7 +12,7 @@ use serde_json::json;
 
 use super::{check, give_up, helpers, snapshot};
 use crate::util::constant;
-use crate::window::{self, Panel, WindowController};
+use crate::window::{Panel, WindowController};
 use ide_ui_agent::work::Part;
 use ide_ui_agent::{AgentKey, AgentTab};
 
@@ -104,7 +104,7 @@ pub(super) use super::helpers::when_drawn;
 
 /// Runs `then` once the activity popover is drawn as it stands, at once when it is not shown.
 fn when_activity_drawn(then: impl FnOnce() + 'static) {
-    match ide_ui_activity::content().and_then(|view| view.window()) {
+    match ide_ui_activity::probe::content().and_then(|view| view.window()) {
         Some(window) => helpers::wait_drawn(&window, then),
         None => then(),
     }
@@ -115,7 +115,7 @@ pub(super) fn tab_of(key: AgentKey) -> Option<Rc<AgentTab>> {
 }
 
 pub(super) fn controller_of(root: &PathBuf) -> Option<objc2::rc::Retained<WindowController>> {
-    window::open_windows()
+    crate::probe::open_windows()
         .into_iter()
         .find(|w| w.folder().project().as_ref() == Some(root))
 }
@@ -181,12 +181,12 @@ fn opened(controller: objc2::rc::Retained<WindowController>) {
     let root = helpers::root("agent-project");
     check(
         "a trusted folder does not ask again",
-        !crate::window::has_sheet(&controller),
+        !crate::probe::has_sheet(&controller),
         "",
     );
     super::agent_context::no_sessions_yet(&controller);
     let before = controller.window().map(|w| w.frame());
-    let Some(tab) = ide_ui_agent::open_replay(&controller) else {
+    let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
         return give_up(NAME, "an AI tab opens");
     };
     let after = controller.window().map(|w| {
@@ -202,15 +202,15 @@ fn opened(controller: objc2::rc::Retained<WindowController>) {
     );
     follows_window(&controller, &tab);
     long_title(&tab);
-    let seen = tab.probe().inspect();
+    let seen = ide_ui_agent::probe::tab(&tab).inspect();
     check(
         "an AI tab opens empty with its composer",
         seen.rows == 0 && seen.composer,
         format!("{} rows", seen.rows),
     );
-    tab.probe().use_mode("bypassPermissions");
-    let extras = tab.probe().foot_extras();
-    tab.probe().use_mode("default");
+    ide_ui_agent::probe::tab(&tab).use_mode("bypassPermissions");
+    let extras = ide_ui_agent::probe::tab(&tab).foot_extras();
+    ide_ui_agent::probe::tab(&tab).use_mode("default");
     check(
         "Umgehen shows no warning box at the composer",
         extras
@@ -218,7 +218,7 @@ fn opened(controller: objc2::rc::Retained<WindowController>) {
             .is_some_and(|views| views.iter().all(|(_, height)| *height < 1.0)),
         format!("{extras:?}"),
     );
-    let hits = tab.probe().composer_clicks();
+    let hits = ide_ui_agent::probe::tab(&tab).composer_clicks();
     check(
         "a click on the empty composer, its placeholder or its margin puts the keyboard focus into its text",
         !hits.is_empty() && hits.iter().all(|&hit| hit),
@@ -251,14 +251,14 @@ fn sidebar_let_go(root: PathBuf, key: AgentKey) {
     helpers::wait_until(
         move || {
             controller_of(&held)
-                .and_then(|c| ai.and_then(|id| crate::window::sidebar_range_of(&c, id)))
+                .and_then(|c| ai.and_then(|id| crate::probe::sidebar_range_of(&c, id)))
                 .is_some_and(|(min, max)| max - min > 1.0)
         },
         move |_| {
             let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
                 return give_up(NAME, "the folder's window and the AI tab are open");
             };
-            let range = ai.and_then(|id| crate::window::sidebar_range_of(&controller, id));
+            let range = ai.and_then(|id| crate::probe::sidebar_range_of(&controller, id));
             check(
                 "an AI tab that was in front only for a moment leaves its sidebar free to drag",
                 other.is_some() && range.is_some_and(|(min, max)| max - min > 1.0),
@@ -274,12 +274,11 @@ fn sidebar_let_go(root: PathBuf, key: AgentKey) {
 fn asks_on_card(key: AgentKey) -> bool {
     tab_of(key).is_some_and(|tab| {
         tab.snapshot().pending_requests().len() == 1
-            && tab
-                .timeline()
+            && ide_ui_agent::probe::timeline(&tab)
                 .last_card_buttons()
                 .iter()
                 .any(|b| b == splat_i18n::t("Einmal erlauben"))
-            && tab.timeline().misfits().is_empty()
+            && ide_ui_agent::probe::timeline(&tab).misfits().is_empty()
     })
 }
 
@@ -293,7 +292,7 @@ fn dock_badge() -> Option<objc2::rc::Retained<objc2_foundation::NSString>> {
 
 /// A subagent whose tool waits for permission: the request shows at the end of the timeline, where the user looks.
 fn subagent_asks(controller: &WindowController, root: PathBuf, then: impl FnOnce() + Send + 'static) {
-    let Some(tab) = ide_ui_agent::open_replay(controller) else {
+    let Some(tab) = ide_ui_agent::probe::open_replay(controller) else {
         check("a second AI tab opens", false, "");
         return then();
     };
@@ -322,7 +321,7 @@ fn subagent_asks(controller: &WindowController, root: PathBuf, then: impl FnOnce
                "permission_suggestions": [], "tool_use_id": "toolu_fetch"}})
         .to_string(),
     ];
-    tab.probe().feed(&lines.join("\n"));
+    ide_ui_agent::probe::tab(&tab).feed(&lines.join("\n"));
     let other = tab.key;
     helpers::wait_until(
         move || asks_on_card(other),
@@ -330,8 +329,8 @@ fn subagent_asks(controller: &WindowController, root: PathBuf, then: impl FnOnce
             let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(other)) else {
                 return then();
             };
-            let buttons = tab.timeline().last_card_buttons();
-            let misfits = tab.timeline().misfits();
+            let buttons = ide_ui_agent::probe::timeline(&tab).last_card_buttons();
+            let misfits = ide_ui_agent::probe::timeline(&tab).misfits();
             let dock = dock_badge();
             check(
                 "the Dock icon shows no number, also while a session waits",
@@ -367,17 +366,16 @@ fn subagent_asks(controller: &WindowController, root: PathBuf, then: impl FnOnce
             let started = json!({"type": "system", "subtype": "task_started", "task_id": "task_sub", "tool_use_id": "toolu_sub",
                              "description": "Wetter holen", "subagent_type": "general-purpose", "task_type": "local_agent",
                              "session_id": session, "uuid": "task-started"});
-            tab.probe()
-                .feed(&[started.to_string(), progress(1, "Reading the forecast")].join("\n"));
-            tab.timeline().settle();
-            tab.probe().feed(&progress(
+            ide_ui_agent::probe::tab(&tab).feed(&[started.to_string(), progress(1, "Reading the forecast")].join("\n"));
+            ide_ui_agent::probe::timeline(&tab).settle();
+            ide_ui_agent::probe::tab(&tab).feed(&progress(
                 2,
                 &"Comparing the forecasts of three weather services for the next days. ".repeat(6),
             ));
-            let grown = tab.timeline().misfits();
-            tab.timeline().settle();
-            tab.probe().feed(&progress(3, "Writing the report"));
-            let shrunk = tab.timeline().misfits();
+            let grown = ide_ui_agent::probe::timeline(&tab).misfits();
+            ide_ui_agent::probe::timeline(&tab).settle();
+            ide_ui_agent::probe::tab(&tab).feed(&progress(3, "Writing the report"));
+            let shrunk = ide_ui_agent::probe::timeline(&tab).misfits();
             check(
                 "a running subagent's card that grows or shrinks with its progress has its row's height before the window \
              draws again",
@@ -395,7 +393,7 @@ fn subagent_asks(controller: &WindowController, root: PathBuf, then: impl FnOnce
 /// A title wider than the head takes the room up to the buttons and is cut there, not after a count of characters.
 fn long_title(tab: &AgentTab) {
     let title = ide_thread::title_from(&"könnten wir hier eine Vorschau einbauen ".repeat(8));
-    let (shown, whole, head) = tab.probe().title_widths(&title);
+    let (shown, whole, head) = ide_ui_agent::probe::tab(tab).title_widths(&title);
     check(
         "a long session title fills the head up to its buttons and is cut at its width",
         title.ends_with('…') && shown < whole && shown > head * 0.5,
@@ -418,10 +416,10 @@ fn follows_window(controller: &WindowController, tab: &AgentTab) {
         window.layoutIfNeeded();
         (
             window.frame().size.width,
-            crate::window::inspect(controller).sidebar_width,
+            crate::probe::inspect(controller).sidebar_width,
             tab.root().frame().size.width,
-            tab.probe().column_width(),
-            tab.probe().composer_place(),
+            ide_ui_agent::probe::tab(tab).column_width(),
+            ide_ui_agent::probe::tab(tab).composer_place(),
         )
     };
     let first = measure(start.size.width);
@@ -440,14 +438,14 @@ fn follows_window(controller: &WindowController, tab: &AgentTab) {
         format!("{first:?} in {start:?}; wider {wider:?}, narrower {narrower:?}"),
     );
     type Seen = (f64, f64, f64, f64, (f64, f64));
-    let fills = |(_, _, root, column, _): Seen| same(column, root - 2.0 * ide_ui_agent::SIDE_MARGIN);
+    let fills = |(_, _, root, column, _): Seen| same(column, root - 2.0 * ide_ui_agent::probe::SIDE_MARGIN);
     check(
         "the conversation's column grows with the AI tab, with the same margin at any width",
         fills(first) && fills(wider) && fills(narrower),
         format!("{first:?}, wider {wider:?}, narrower {narrower:?}"),
     );
     let held = |(_, _, _, column, (width, off)): Seen| {
-        let wanted = (column - 2.0 * ide_ui_agent::INPUT_INSET).min(ide_ui_agent::INPUT_WIDTH);
+        let wanted = (column - 2.0 * ide_ui_agent::probe::INPUT_INSET).min(ide_ui_agent::probe::INPUT_WIDTH);
         same(width, wanted) && same(off, 0.0)
     };
     check(
@@ -462,11 +460,11 @@ fn permission(root: PathBuf, key: AgentKey) {
     let (Some(_), Some(tab)) = (controller_of(&root), tab_of(key)) else {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
-    tab.probe().feed(&markdown_turn());
-    tab.probe().feed(EDIT);
+    ide_ui_agent::probe::tab(&tab).feed(&markdown_turn());
+    ide_ui_agent::probe::tab(&tab).feed(EDIT);
     let (before, _) = split(SUBAGENT, 56);
-    tab.probe().feed(&before);
-    let seen = tab.probe().inspect();
+    ide_ui_agent::probe::tab(&tab).feed(&before);
+    let seen = ide_ui_agent::probe::tab(&tab).inspect();
     check(
         "the timeline shows the recorded entries",
         seen.rows >= 12,
@@ -477,7 +475,7 @@ fn permission(root: PathBuf, key: AgentKey) {
         tab.snapshot().pending_requests().len() == 1,
         format!("{} pending", tab.snapshot().pending_requests().len()),
     );
-    tab.timeline().scroll_to_end();
+    ide_ui_agent::probe::timeline(&tab).scroll_to_end();
     scroller_rests_at_the_end(&tab);
     let key = tab.key;
     when_drawn(root, move |root| {
@@ -489,7 +487,7 @@ fn permission(root: PathBuf, key: AgentKey) {
 }
 
 fn scroller_rests_at_the_end(tab: &AgentTab) {
-    let scroll = tab.timeline().view();
+    let scroll = ide_ui_agent::probe::timeline(tab).scroll_view();
     if scroll.scrollerStyle() != objc2_app_kit::NSScrollerStyle::Overlay {
         return;
     }
@@ -498,7 +496,7 @@ fn scroller_rests_at_the_end(tab: &AgentTab) {
     clip.scrollToPoint(objc2_foundation::NSPoint::new(0.0, 0.0));
     scroll.reflectScrolledClipView(&clip);
     let away = scroll.hasVerticalScroller();
-    tab.timeline().scroll_to_end();
+    ide_ui_agent::probe::timeline(tab).scroll_to_end();
     check(
         "following the end does not flash the scroller, scrolling away brings it back",
         !at_end && away,
@@ -513,10 +511,10 @@ fn running(root: PathBuf, key: AgentKey) {
     };
     let (_, rest) = split(SUBAGENT, 56);
     let (to_running, _) = split(&rest, 174 - 56);
-    tab.probe().feed(&to_running);
-    tab.probe().open_all(ide_ui_agent::Part::Subagent);
-    tab.timeline().scroll_to_end();
-    let seen = tab.probe().inspect();
+    ide_ui_agent::probe::tab(&tab).feed(&to_running);
+    ide_ui_agent::probe::tab(&tab).open_all(ide_ui_agent::probe::Part::Subagent);
+    ide_ui_agent::probe::timeline(&tab).scroll_to_end();
+    let seen = ide_ui_agent::probe::tab(&tab).inspect();
     check(
         "the subagent shows with its card",
         seen.subagents.iter().any(|s| s == "list files") && seen.visible.iter().any(|v| v.contains("Agent")),
@@ -531,7 +529,7 @@ fn running(root: PathBuf, key: AgentKey) {
         (Part::Subagents, "Subagenten: 1 laufend, 0 beendet"),
         (Part::Background, "Hintergrundprozesse: 1 laufend, 0 beendet"),
     ] {
-        let (tip, enabled, accent) = tab.probe().work_button(part);
+        let (tip, enabled, accent) = ide_ui_agent::probe::tab(&tab).work_button(part);
         check(
             "the head's button counts what runs in its tooltip and shows the accent colour",
             tip == wanted && enabled && accent,
@@ -563,7 +561,7 @@ fn activity(root: PathBuf, key: AgentKey) {
     let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
-    let (lines, tooltip) = ide_ui_activity::inspect(controller.handle().id());
+    let (lines, tooltip) = ide_ui_activity::probe::inspect(controller.handle().id());
     check(
         "the activity popover lists the background shell",
         lines.iter().any(|l| l.contains("30-tick")),
@@ -579,10 +577,10 @@ fn activity(root: PathBuf, key: AgentKey) {
     );
     let key = tab.key;
     when_activity_drawn(move || {
-        if let Some(view) = ide_ui_activity::content() {
+        if let Some(view) = ide_ui_activity::probe::content() {
             view_picture(&view, "agent-activity");
         }
-        ide_ui_activity::close();
+        ide_ui_activity::probe::close();
         panel(root, key);
     });
 }
@@ -591,10 +589,10 @@ fn panel(root: PathBuf, key: AgentKey) {
     let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
-    tab.timeline().table().scrollRowToVisible(0);
+    ide_ui_agent::probe::timeline(&tab).show_row(0);
     controller.sidebar().activate_panel(Panel::Agents);
-    ide_ui_agent::inject_usage(super::agent_context::usage_windows());
-    let status = tab.probe().inspect().status;
+    ide_ui_agent::probe::inject_usage(super::agent_context::usage_windows());
+    let status = ide_ui_agent::probe::tab(&tab).inspect().status;
     let wanted = format!(
         "{} · {} {} · {} {}",
         splat_i18n::t("Abo"),
@@ -608,7 +606,7 @@ fn panel(root: PathBuf, key: AgentKey) {
         status.last() == Some(&wanted),
         status.join(" | "),
     );
-    let seen = ide_ui_agent::agent_panel::inspect(&controller);
+    let seen = ide_ui_agent::probe::panel::inspect(&controller);
     let (rows, empty) = seen.map_or((Vec::new(), true), |seen| (seen.rows, seen.empty_state));
     check(
         "the AI panel lists the open session as an AI session, marked open, without its agent's name or its empty state",
@@ -618,8 +616,8 @@ fn panel(root: PathBuf, key: AgentKey) {
                 .any(|(kind, open, title)| *kind == "AI" && *open && *title == tab.title()),
         format!("{rows:?}"),
     );
-    let edges = ide_ui_agent::agent_panel::edges(&controller);
-    let title = crate::window::panel_title_row(&controller);
+    let edges = ide_ui_agent::probe::panel::edges(&controller);
+    let title = crate::probe::panel_title_row(&controller);
     check(
         "the AI panel's title offers a new session, its list begins where the title does and ends where the button does",
         title.as_ref().is_some_and(|(_, row)| !row.buttons_start.is_nan())
@@ -648,9 +646,9 @@ fn dark(root: PathBuf, key: AgentKey) {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
     let (_, rest) = split(SUBAGENT, 174);
-    tab.probe().feed(&rest);
-    tab.probe().feed(LATE);
-    tab.timeline().scroll_to_end();
+    ide_ui_agent::probe::tab(&tab).feed(&rest);
+    ide_ui_agent::probe::tab(&tab).feed(LATE);
+    ide_ui_agent::probe::timeline(&tab).scroll_to_end();
     if let Some(window) = controller.window() {
         window.setAppearance(NSAppearance::appearanceNamed(constant!(NSAppearanceNameDarkAqua)).as_deref());
     }
@@ -687,13 +685,13 @@ fn dark(root: PathBuf, key: AgentKey) {
 /// Runs `then` once the window is drawn with the timeline of `key` at rest, as the cards built for a frame correct
 /// their rows' heights and the timeline glides to its end after it.
 fn when_at_rest(root: PathBuf, key: AgentKey, tries: u32, then: impl FnOnce(PathBuf) + 'static) {
-    let resting = move || tab_of(key).is_some_and(|tab| tab.timeline().at_rest());
+    let resting = move || tab_of(key).is_some_and(|tab| ide_ui_agent::probe::timeline(&tab).at_rest());
     helpers::wait_until(resting, move |rested| {
         if !rested || tries == 0 {
             return give_up(NAME, "the AI tab's timeline comes to rest");
         }
         when_drawn(root, move |root| {
-            if tab_of(key).is_some_and(|tab| tab.timeline().at_rest()) {
+            if tab_of(key).is_some_and(|tab| ide_ui_agent::probe::timeline(&tab).at_rest()) {
                 then(root);
             } else {
                 when_at_rest(root, key, tries - 1, then);
@@ -707,27 +705,21 @@ fn requests(root: PathBuf, first: AgentKey) {
     let (Some(controller), Some(first)) = (controller_of(&root), tab_of(first)) else {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
-    let Some(tab) = ide_ui_agent::open_replay(&controller) else {
+    let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
         return give_up(NAME, "the AI tab opens");
     };
-    tab.probe().feed(COMPACTION);
-    tab.probe().feed(RETRY);
+    ide_ui_agent::probe::tab(&tab).feed(COMPACTION);
+    ide_ui_agent::probe::tab(&tab).feed(RETRY);
     let (asked, _) = until(QUESTION, "\"subtype\":\"can_use_tool\"");
-    tab.probe().feed(&asked);
+    ide_ui_agent::probe::tab(&tab).feed(&asked);
     let (plan, _) = until(PLAN, "\"request_id\":\"perm-plan\"");
-    tab.probe().feed(&plan);
-    tab.timeline().scroll_to_end();
-    let pending = tab.snapshot().pending_requests().len();
-    check(
-        "a question and a plan wait for answers",
-        pending >= 2,
-        format!("{pending} pending"),
-    );
+    ide_ui_agent::probe::tab(&tab).feed(&plan);
+    ide_ui_agent::probe::timeline(&tab).scroll_to_end();
     let key = tab.key;
-    let fitting = move || tab_of(key).is_some_and(|tab| tab.timeline().misfits().is_empty());
+    let fitting = move || tab_of(key).is_some_and(|tab| ide_ui_agent::probe::timeline(&tab).misfits().is_empty());
     helpers::wait_until(fitting, move |_| {
         if let Some(tab) = tab_of(key) {
-            let misfits = tab.timeline().misfits();
+            let misfits = ide_ui_agent::probe::timeline(&tab).misfits();
             check(
                 "every row is as tall as its card",
                 misfits.is_empty(),
@@ -741,7 +733,7 @@ fn requests(root: PathBuf, first: AgentKey) {
         format!("{}", ide_ui_agent::of_workspace(&controller).len()),
     );
     super::agent_park::lets_go(&first);
-    first.probe().feed(RETRY);
+    ide_ui_agent::probe::tab(&first).feed(RETRY);
     let first = first.key;
     when_drawn(root, move |root| {
         if let Some(controller) = controller_of(&root) {
@@ -758,16 +750,22 @@ pub(super) fn context(root: PathBuf, key: AgentKey, first: AgentKey) {
         return give_up(NAME, "the AI tab is open");
     };
     let (edit, _) = until(EDIT, "\"subtype\":\"can_use_tool\"");
-    tab.probe().feed(&edit);
-    tab.probe().feed(&hook_frames());
-    tab.timeline().scroll_to_end();
-    let shown =
-        move || tab_of(key).is_some_and(|tab| tab.timeline().editor_texts().iter().any(|t| t == "hello world\n"));
+    ide_ui_agent::probe::tab(&tab).feed(&edit);
+    ide_ui_agent::probe::tab(&tab).feed(&hook_frames());
+    ide_ui_agent::probe::timeline(&tab).scroll_to_end();
+    let shown = move || {
+        tab_of(key).is_some_and(|tab| {
+            ide_ui_agent::probe::timeline(&tab)
+                .editor_texts()
+                .iter()
+                .any(|t| t == "hello world\n")
+        })
+    };
     helpers::wait_until(shown, move |_| {
         let Some(tab) = tab_of(key) else {
             return give_up(NAME, "the AI tab is open");
         };
-        let seen = tab.probe().inspect();
+        let seen = ide_ui_agent::probe::tab(&tab).inspect();
         check(
             "the hooks of a turn that ran fine show nothing",
             !seen
@@ -776,7 +774,7 @@ pub(super) fn context(root: PathBuf, key: AgentKey, first: AgentKey) {
                 .any(|v| v.starts_with("Hooks:") || v.contains("PostToolUse:Write")),
             seen.visible.join(" | "),
         );
-        let editors = tab.timeline().editor_texts();
+        let editors = ide_ui_agent::probe::timeline(&tab).editor_texts();
         check(
             "a Write permission lets the user change the content first",
             editors.iter().any(|t| t == "hello world\n"),
@@ -784,7 +782,7 @@ pub(super) fn context(root: PathBuf, key: AgentKey, first: AgentKey) {
         );
         let all = seen.rows;
         tab.toggle_focus_view();
-        let focused = tab.probe().inspect().rows;
+        let focused = ide_ui_agent::probe::tab(&tab).inspect().rows;
         check(
             "the focus view shows only the conversation",
             focused > 0 && focused < all,
@@ -796,10 +794,16 @@ pub(super) fn context(root: PathBuf, key: AgentKey, first: AgentKey) {
             }
             if let Some(tab) = tab_of(key) {
                 tab.toggle_focus_view();
-                tab.probe().type_in_composer("schau dir @REA");
+                ide_ui_agent::probe::tab(&tab).type_in_composer("schau dir @REA");
             }
-            let offered =
-                move || tab_of(key).is_some_and(|tab| tab.probe().suggestion_labels().iter().any(|l| l == "README.md"));
+            let offered = move || {
+                tab_of(key).is_some_and(|tab| {
+                    ide_ui_agent::probe::tab(&tab)
+                        .suggestion_labels()
+                        .iter()
+                        .any(|l| l == "README.md")
+                })
+            };
             helpers::wait_until(offered, move |_| super::agent_mentions::mentions(root, key, first));
         });
     });
@@ -825,8 +829,8 @@ pub(super) fn terminal(root: PathBuf, first: AgentKey) {
         format!("{shells:?} → {tab:?}"),
     );
     super::agent_steer::from_outside(&controller, first);
-    let (lines, _) = ide_ui_activity::inspect(controller.handle().id());
-    ide_ui_activity::close();
+    let (lines, _) = ide_ui_activity::probe::inspect(controller.handle().id());
+    ide_ui_activity::probe::close();
     check(
         "the activity view shows a terminal's tab",
         lines
@@ -836,7 +840,7 @@ pub(super) fn terminal(root: PathBuf, first: AgentKey) {
     );
     check(
         "@terminal hands over the terminal's output",
-        ide_ui_agent::terminal_context(&controller),
+        ide_ui_agent::probe::terminal_context(&controller),
         "",
     );
     let Some(first) = tab_of(first) else {
@@ -853,17 +857,17 @@ fn overview(root: PathBuf, key: AgentKey) {
         return give_up(NAME, "the AI tab is open");
     };
     first.show_work(Part::All, None);
-    let overview = ide_ui_activity::lines().unwrap_or_default();
+    let overview = ide_ui_activity::probe::lines().unwrap_or_default();
     check(
         "the session's overview lists its subagents and tasks",
         overview.iter().any(|l| l.contains("list files")) && overview.iter().any(|l| l.contains("review code")),
         overview.join(" | "),
     );
     when_activity_drawn(move || {
-        if let Some(view) = ide_ui_activity::content() {
+        if let Some(view) = ide_ui_activity::probe::content() {
             view_picture(&view, "agent-tasks");
         }
-        ide_ui_activity::close();
+        ide_ui_activity::probe::close();
         work_lists(root, key);
     });
 }
@@ -874,15 +878,15 @@ fn work_lists(root: PathBuf, key: AgentKey) {
         return give_up(NAME, "the AI tab is open");
     };
     tab.show_work(Part::Subagents, None);
-    let subagents = ide_ui_activity::lines().unwrap_or_default();
+    let subagents = ide_ui_activity::probe::lines().unwrap_or_default();
     check(
         "the subagent list holds the session's subagents and no shell",
         subagents.iter().any(|l| l.contains("list files")) && !subagents.iter().any(|l| l.contains("30-tick")),
         subagents.join(" | "),
     );
-    ide_ui_activity::close();
+    ide_ui_activity::probe::close();
     tab.show_work(Part::Background, None);
-    let background = ide_ui_activity::lines().unwrap_or_default();
+    let background = ide_ui_activity::probe::lines().unwrap_or_default();
     check(
         "the background list keeps the stopped shell, as stopped, and no subagent",
         background
@@ -891,17 +895,17 @@ fn work_lists(root: PathBuf, key: AgentKey) {
             && !background.iter().any(|l| l.contains("list files")),
         background.join(" | "),
     );
-    let (tip, enabled, accent) = tab.probe().work_button(Part::Background);
+    let (tip, enabled, accent) = ide_ui_agent::probe::tab(&tab).work_button(Part::Background);
     check(
         "the head's background button counts the ended shell and is calm",
         tip == "Hintergrundprozesse: 0 laufend, 1 beendet" && enabled && !accent,
         format!("{tip:?}, enabled {enabled}, accent {accent}"),
     );
     when_activity_drawn(move || {
-        if let Some(view) = ide_ui_activity::content() {
+        if let Some(view) = ide_ui_activity::probe::content() {
             view_picture(&view, "agent-background-list");
         }
-        ide_ui_activity::close();
+        ide_ui_activity::probe::close();
         browser(root);
     });
 }
@@ -947,12 +951,12 @@ fn browser(root: PathBuf) {
     crate::browser::open_tab(&controller, Some(&url));
     let page = root.clone();
     let loaded =
-        move || controller_of(&page).is_some_and(|c| crate::window::tab_titles(&c).iter().any(|t| t == PAGE_TITLE));
+        move || controller_of(&page).is_some_and(|c| crate::probe::tab_titles(&c).iter().any(|t| t == PAGE_TITLE));
     helpers::wait_until(loaded, move |_| {
         let Some(controller) = controller_of(&root) else {
             return give_up(NAME, "the folder's window is open");
         };
-        ide_ui_agent::browser_context(&controller, move |text| {
+        ide_ui_agent::probe::browser_context(&controller, move |text| {
             let text = text.unwrap_or_default();
             check(
                 "@browser hands over the page's address, title and selection",

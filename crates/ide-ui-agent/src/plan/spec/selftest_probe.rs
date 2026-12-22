@@ -68,7 +68,7 @@ pub fn spec_seen(view: &NSView) -> Option<SpecSeen> {
     Some(SpecSeen {
         notes: doc.notes.borrow().iter().map(|n| n.id).collect(),
         boxes,
-        marked: super::super::count_marks(&storage),
+        marked: crate::plan::selftest_probe::count_marks(&storage),
         enabled: doc.buttons.each_ref().map(|b| b.isEnabled()),
         state: doc.frame.state.stringValue().to_string(),
         asking: doc.asking.borrow().as_ref().map(Popover::field_text),

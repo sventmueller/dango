@@ -272,14 +272,7 @@ fn config(name: &str) -> LaunchConfig {
 }
 
 fn next<T>(rx: &Receiver<(u64, Event)>, mut pick: impl FnMut(u64, Event) -> Option<T>) -> T {
-    let deadline = std::time::Instant::now() + WAIT;
-    loop {
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
-        let (id, event) = rx.recv_timeout(left).expect("the event did not come");
-        if let Some(found) = pick(id, event) {
-            return found;
-        }
-    }
+    ide_core::testing::receive_until(rx, WAIT, "the event", |(id, event)| pick(id, event))
 }
 
 /// What the adapter's connections logged, in order.

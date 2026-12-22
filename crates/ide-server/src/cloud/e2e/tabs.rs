@@ -99,7 +99,7 @@ fn a_new_thread_cut_off_while_it_starts_opens_one_tab_and_sends_its_prompt_once(
     once.begin(
         &early.id,
         (early.sent, super::super::bridge::now_ms()),
-        crate::cloud::once::Sort::Lasting,
+        crate::cloud::run_once::Sort::Lasting,
     );
     world.crash();
     assert_eq!(world.server().direct(&early).outcome, Outcome::Done);
@@ -119,7 +119,7 @@ fn a_new_thread_cut_off_while_it_starts_opens_one_tab_and_sends_its_prompt_once(
     once.begin(
         &started.id,
         (started.sent, super::super::bridge::now_ms()),
-        crate::cloud::once::Sort::Lasting,
+        crate::cloud::run_once::Sort::Lasting,
     );
     world.open_tab(&workspace, &started.id);
     world.crash();
@@ -278,7 +278,7 @@ fn a_mode_switch_the_restart_cut_off_stays_unclear_and_starts_nothing_in_it() {
     once.begin(
         &switch.id,
         (switch.sent, super::super::bridge::now_ms()),
-        crate::cloud::once::Sort::Lasting,
+        crate::cloud::run_once::Sort::Lasting,
     );
     let call = ide_wire::Content::of(&HandleCall::SetPermissionMode("plan".into())).expect("serializes");
     world.server().hub.agents().handle(session, &call, Box::new(|_| {}));

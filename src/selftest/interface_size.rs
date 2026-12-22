@@ -8,7 +8,7 @@ use ide_core::settings::{Settings, keys};
 use ide_ui_common::ui_size;
 
 use super::{check, helpers};
-use crate::window::{self, WindowController};
+use crate::window::WindowController;
 
 /// The interface size the step sets.
 const LARGE: f64 = 18.0;
@@ -26,15 +26,15 @@ struct Seen {
 
 fn seen(controller: &WindowController, file: &Path) -> Seen {
     Seen {
-        row: crate::window::file_tree_outline(controller).map_or(0.0, |outline| outline.rowHeight()),
-        sidebar: crate::window::inspect(controller).sidebar_width,
-        title: crate::window::tab_title_points(controller),
+        row: crate::probe::file_tree_outline(controller).map_or(0.0, |outline| outline.rowHeight()),
+        sidebar: crate::probe::inspect(controller).sidebar_width,
+        title: crate::probe::tab_title_points(controller),
         editor: crate::editor::editor_for(controller, file).map_or(0.0, |view| view.font_size()),
     }
 }
 
 fn window_of(root: &Path) -> Option<objc2::rc::Retained<WindowController>> {
-    window::open_windows()
+    crate::probe::open_windows()
         .into_iter()
         .find(|w| w.folder().project().as_deref() == Some(root))
 }
@@ -83,7 +83,7 @@ fn larger(root: PathBuf, file: PathBuf, before: Seen, editor_before: f64, then: 
         super::snapshot(&front, "panels-large-text");
     }
     let factor = LARGE / ui_size::DEFAULT;
-    let wider = crate::window::ACTIVITY_WIDTH * (factor - 1.0);
+    let wider = crate::probe::ACTIVITY_WIDTH * (factor - 1.0);
     check(
         "a larger interface size reaches the open window's folder tree, activity bar and tab title at once",
         (large.row - before.row * factor).abs() < 0.5

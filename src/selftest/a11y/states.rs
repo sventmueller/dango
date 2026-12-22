@@ -13,10 +13,11 @@ use objc2_app_kit::{NSAlertFirstButtonReturn, NSButton, NSEventModifierFlags, NS
 use super::super::git::{answer_sheet, sheet_ready};
 use super::super::helpers::{next_turn, wait_until, wait_windows_drawn};
 use super::{flows, keys, name, picture, walk, window_of};
+use crate::probe::search as search_selftest;
 use crate::selftest::{check, give_up};
-use crate::window::{Panel, search_selftest};
+use crate::window::Panel;
 use ide_ui_agent::AgentKey;
-use ide_ui_git::selftest as git;
+use ide_ui_git::probe as git;
 
 /// The file of the editor state, in a language whose server is not installed, so its status bar offers it.
 pub(crate) const SCRIPT: &str = "src/app.ts";
@@ -67,7 +68,7 @@ fn trust_sheet(root: PathBuf, ok: bool) {
             }
             when(
                 root,
-                |c| crate::window::tree_rows(c) > 0 && !crate::window::has_sheet(c),
+                |c| crate::probe::tree_rows(c) > 0 && !crate::probe::has_sheet(c),
                 files,
             );
         },
@@ -79,7 +80,7 @@ fn files(root: PathBuf, ok: bool) {
     walk("the files panel misses nothing");
     picture(&root, "files");
     let Some(controller) = window_of(&root) else { return };
-    let closed = crate::window::file_tree_outline(&controller)
+    let closed = crate::probe::file_tree_outline(&controller)
         .and_then(|outline| crate::selftest::search::closed_folder_image(&outline));
     check(
         "a closed folder's chevron points the way the interface reads",
@@ -87,12 +88,12 @@ fn files(root: PathBuf, ok: bool) {
         "",
     );
     controller.folder().show_search();
-    if let Some(panel) = crate::window::search_panel(&controller) {
+    if let Some(panel) = crate::probe::search_panel(&controller) {
         search_selftest::type_query(&panel, "greet");
     }
     when(
         root,
-        |c| crate::window::search_panel(c).is_some_and(|p| search_selftest::seen(&p).files.len() == 1),
+        |c| crate::probe::search_panel(c).is_some_and(|p| search_selftest::seen(&p).files.len() == 1),
         search,
     );
 }
@@ -101,14 +102,14 @@ fn search(root: PathBuf, ok: bool) {
     check("the project search finds the file", ok, "");
     walk("the project search misses nothing");
     let Some(controller) = window_of(&root) else { return };
-    let replace = crate::window::search_panel(&controller).and_then(|panel| search_selftest::replace_chevron(&panel));
+    let replace = crate::probe::search_panel(&controller).and_then(|panel| search_selftest::replace_chevron(&panel));
     check(
         "the closed replace chevron points the way the interface reads",
         replace.and_then(|chevron| super::points_ahead(&chevron)) == Some(true),
         "",
     );
-    crate::window::quick_open_with(&controller, "app");
-    when(root, |c| !crate::window::quick_open_hits(c).is_empty(), quick_open);
+    crate::probe::quick_open_with(&controller, "app");
+    when(root, |c| !crate::probe::quick_open_hits(c).is_empty(), quick_open);
 }
 
 fn quick_open(root: PathBuf, ok: bool) {
@@ -159,7 +160,7 @@ fn diff(root: PathBuf, ok: bool) {
     picture(&root, "diff");
     let Some(controller) = window_of(&root) else { return };
     git::discard(&controller, std::path::Path::new(SCRIPT));
-    when(root, crate::window::has_sheet, confirm_sheet);
+    when(root, crate::probe::has_sheet, confirm_sheet);
 }
 
 fn confirm_sheet(root: PathBuf, ok: bool) {
@@ -172,7 +173,7 @@ fn confirm_sheet(root: PathBuf, ok: bool) {
     let script = root.join(SCRIPT);
     when(
         root,
-        |c| !crate::window::has_sheet(c),
+        |c| !crate::probe::has_sheet(c),
         move |root, ok| {
             let kept = std::fs::read_to_string(&script).is_ok_and(|text| text.contains("Hello"));
             check("Esc on the sheet keeps the change", ok && kept, "");
@@ -189,7 +190,7 @@ fn ci(root: PathBuf) {
     controller.sidebar().activate_panel(Panel::Ci);
     when(
         root,
-        |c| crate::ci_panel::selftest::seen(c).is_some_and(|s| s.runs.len() == 2),
+        |c| ide_ui_ci::probe::seen(c).is_some_and(|s| s.runs.len() == 2),
         ci_panel,
     );
 }
@@ -198,10 +199,10 @@ fn ci_panel(root: PathBuf, ok: bool) {
     check("the CI panel lists the runs", ok, "");
     walk("the CI panel misses nothing");
     let Some(controller) = window_of(&root) else { return };
-    crate::ci_panel::selftest::press_return_on(&controller, 9001, 72);
+    ide_ui_ci::probe::press_return_on(&controller, 9001, 72);
     when(
         root,
-        |c| crate::ci_panel::selftest::log(c, 72, false).is_some_and(|(lines, _)| !lines.is_empty()),
+        |c| ide_ui_ci::probe::log(c, 72, false).is_some_and(|(lines, _)| !lines.is_empty()),
         ci_log,
     );
 }
@@ -214,14 +215,14 @@ fn ci_log(root: PathBuf, ok: bool) {
 
 fn ai(root: PathBuf) {
     let Some(controller) = window_of(&root) else { return };
-    let Some(tab) = ide_ui_agent::open_replay(&controller) else {
+    let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
         return give_up(name(), "an AI tab opens");
     };
     let key = tab.key;
-    tab.probe().feed(EDIT);
+    ide_ui_agent::probe::tab(&tab).feed(EDIT);
     let running: String = SUBAGENT.lines().take(RUNNING).map(|line| format!("{line}\n")).collect();
-    tab.probe().feed(&running);
-    tab.timeline().scroll_to_end();
+    ide_ui_agent::probe::tab(&tab).feed(&running);
+    ide_ui_agent::probe::timeline(&tab).scroll_to_end();
     settled(root, move |root| ai_tab(root, key));
 }
 
@@ -237,7 +238,7 @@ fn ai_tab(root: PathBuf, key: AgentKey) {
 fn agents_panel(root: PathBuf, key: AgentKey) {
     walk("the AI panel misses nothing");
     let Some(controller) = window_of(&root) else { return };
-    let (lines, _) = ide_ui_activity::inspect(controller.handle().id());
+    let (lines, _) = ide_ui_activity::probe::inspect(controller.handle().id());
     check(
         "the activity popover lists what runs",
         !lines.is_empty(),
@@ -248,7 +249,7 @@ fn agents_panel(root: PathBuf, key: AgentKey) {
 
 fn activity(root: PathBuf, key: AgentKey) {
     walk("the activity popover misses nothing");
-    let button = ide_ui_activity::content().and_then(|view| first_button(&view));
+    let button = ide_ui_activity::probe::content().and_then(|view| first_button(&view));
     let Some((button, window)) = button.and_then(|b| b.window().map(|w| (b, w))) else {
         check(
             "the activity popover keeps the focus while its rows update",
@@ -259,17 +260,17 @@ fn activity(root: PathBuf, key: AgentKey) {
     };
     let focused = window.makeFirstResponder(Some(&button));
     let address = Retained::as_ptr(&button) as usize;
-    let before = ide_ui_activity::updated_in_place();
-    let updated = move || ide_ui_activity::updated_in_place() > before;
+    let before = ide_ui_activity::probe::updated_in_place();
+    let updated = move || ide_ui_activity::probe::updated_in_place() > before;
     wait_until(updated, move |_| {
         next_turn(move || {
-            let now = ide_ui_activity::content().and_then(|view| first_button(&view));
+            let now = ide_ui_activity::probe::content().and_then(|view| first_button(&view));
             let kept = now.as_ref().is_some_and(|button| {
                 let same = Retained::as_ptr(button) as usize == address;
                 let responder = button.window().and_then(|w| w.firstResponder());
                 same && responder.is_some_and(|r| Retained::as_ptr(&r).cast::<AnyObject>() as usize == address)
             });
-            let updates = ide_ui_activity::updated_in_place() - before;
+            let updates = ide_ui_activity::probe::updated_in_place() - before;
             check(
                 "the activity popover keeps the focus while its rows update",
                 focused && kept && updates > 0,
@@ -290,12 +291,12 @@ fn first_button(view: &NSView) -> Option<Retained<NSButton>> {
 
 fn terminal_tab(root: PathBuf) {
     let Some(controller) = window_of(&root) else { return };
-    ide_ui_activity::close();
+    ide_ui_activity::probe::close();
     crate::terminal::open_tab(&controller, None);
-    let id = crate::terminal::inspect::latest().map_or(0, |(id, _)| id);
+    let id = ide_ui_terminal::probe::latest().map_or(0, |(id, _)| id);
     when(
         root,
-        move |_| crate::terminal::inspect::view(id).is_some_and(|v| v.shell().is_some()),
+        move |_| ide_ui_terminal::probe::view(id).is_some_and(|v| v.shell().is_some()),
         terminal,
     );
 }
@@ -313,7 +314,7 @@ fn terminal(root: PathBuf, ok: bool) {
     when(
         root,
         |c| {
-            crate::window::tab_titles(c)
+            crate::probe::tab_titles(c)
                 .iter()
                 .any(|t| t == crate::selftest::browser::PAGE_TITLE)
         },
@@ -326,7 +327,7 @@ fn browser(root: PathBuf, ok: bool) {
     walk("the browser tab misses nothing");
     let Some(controller) = window_of(&root) else { return };
     controller.open_file_beside(&root.join("notes.txt"), crate::window::panes::Side::Right);
-    when(root, |c| crate::window::pane_bars(c).len() == 2, beside);
+    when(root, |c| crate::probe::pane_bars(c).len() == 2, beside);
 }
 
 fn beside(root: PathBuf, ok: bool) {
@@ -336,12 +337,12 @@ fn beside(root: PathBuf, ok: bool) {
     if let Some(controller) = window_of(&root) {
         check(
             "every pane shows its own tab bar in place of the window's (E145)",
-            !crate::window::tab_bar_visible(&controller)
-                && crate::window::pane_bars(&controller).iter().all(|(bar, _)| *bar),
+            !crate::probe::tab_bar_visible(&controller)
+                && crate::probe::pane_bars(&controller).iter().all(|(bar, _)| *bar),
             format!(
                 "{:?} {:?}",
-                crate::window::window_tabs(&controller),
-                crate::window::pane_bars(&controller)
+                crate::probe::window_tabs(&controller),
+                crate::probe::pane_bars(&controller)
             ),
         );
     }
@@ -352,11 +353,11 @@ fn beside(root: PathBuf, ok: bool) {
 
 fn settings_general(root: PathBuf) {
     walk("the general settings miss nothing");
-    if let Some(window) = ide_ui_settings::selftest::window() {
+    if let Some(window) = ide_ui_settings::probe::window() {
         crate::selftest::snapshot(&window, &format!("{}-settings", name()));
     }
     if let Some(mtm) = MainThreadMarker::new() {
-        ide_ui_settings::selftest::show_terminal(mtm);
+        ide_ui_settings::probe::show_terminal(mtm);
     }
     settled(root, settings_terminal);
 }
@@ -368,12 +369,12 @@ fn settings_terminal(root: PathBuf) {
 }
 
 fn select_settings_tab(index: isize) {
-    ide_ui_settings::selftest::select_page(index);
+    ide_ui_settings::probe::select_page(index);
 }
 
 fn settings_ci(root: PathBuf) {
     walk("the CI settings miss nothing");
-    if let Some(window) = ide_ui_settings::selftest::window() {
+    if let Some(window) = ide_ui_settings::probe::window() {
         window.orderOut(None);
     }
     flows::start(root);

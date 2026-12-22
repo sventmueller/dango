@@ -8,7 +8,8 @@ use objc2::rc::Retained;
 
 use super::helpers::{self, wait_until};
 use super::{check, finish, give_up, give_up_saying, snapshot};
-use crate::editor::{self, BracketSeen, EditorTextView};
+use crate::editor::{self, EditorTextView};
+use ide_ui_editor::probe::BracketSeen;
 
 const SCENARIO: &str = "bracket-colors";
 const PROJECT: &str = "bracket-colors-project";
@@ -28,7 +29,7 @@ fn editor_view() -> Option<Retained<EditorTextView>> {
 
 fn brackets(line: usize) -> Vec<BracketSeen> {
     editor_view()
-        .map(|v| editor::brackets_shown(&v, line))
+        .map(|v| ide_ui_editor::probe::brackets_shown(&v, line))
         .unwrap_or_default()
 }
 

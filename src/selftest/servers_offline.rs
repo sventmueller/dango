@@ -9,14 +9,14 @@ use std::sync::Arc;
 use ide_remote::{State, Target};
 use ide_ui_common::workspace_host::WorkspaceId;
 use ide_ui_workspaces::panel::{Host, RemoteAction};
+use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
-use objc2::{MainThreadMarker, msg_send};
 
+use super::helpers::end_sheets;
 use super::helpers::{self, wait_for, wait_until, window_of};
 use super::{check, finish, give_up};
 use crate::servers::Reach;
-use crate::window::{self, Panel, WindowController, remote_of, workspaces};
+use crate::window::{Panel, WindowController, remote_of};
 
 const SCENARIO: &str = "servers-offline";
 /// The sheet's values: host, port, user, password and folder; `.invalid` never resolves (RFC 6761).
@@ -47,8 +47,8 @@ fn add(root: &Path) {
         return give_up(SCENARIO, "a folder opens in a window");
     };
     local.sidebar().activate_panel(Panel::Workspaces);
-    workspaces::panel_host(&local).add_server();
-    let filled = crate::context::app().remotes().fill_shown(Some(&MACHINE));
+    crate::probe::panel_host(&local).add_server();
+    let filled = ide_ui_remote::probe::fill_shown(crate::context::app().remotes(), Some(&MACHINE));
     check("a sheet asks for the server's machine", filled, MACHINE[0]);
     wait_until(
         || matches!(reach(), Some(Reach::Failed(_))),
@@ -66,7 +66,7 @@ fn unreachable(local: &Retained<WindowController>, ok: bool) {
     let rows = local
         .workspace()
         .panel()
-        .map(|panel| panel.row_texts())
+        .map(|panel| ide_ui_workspaces::probe::row_texts(&panel))
         .unwrap_or_default();
     check(
         "the panel heads the server's workspaces with its account",
@@ -75,8 +75,8 @@ fn unreachable(local: &Retained<WindowController>, ok: bool) {
     );
     check(
         "the app keeps the added server",
-        crate::servers::kept_keys() == [KEY],
-        format!("{:?}", crate::servers::kept_keys()),
+        crate::probe::kept_server_keys() == [KEY],
+        format!("{:?}", crate::probe::kept_server_keys()),
     );
     let cx = crate::context::app();
     let again = Target {
@@ -101,7 +101,7 @@ fn unreachable(local: &Retained<WindowController>, ok: bool) {
 
 /// A row the panel no longer lists leaves every question unanswered and changes nothing.
 fn unknown_rows(local: &WindowController) {
-    let host = workspaces::panel_host(local);
+    let host = crate::probe::panel_host(local);
     let gone = WorkspaceId::new(u64::MAX);
     host.rename(gone, "Gone");
     host.move_to(gone, 0);
@@ -120,7 +120,7 @@ fn connected(local: &Retained<WindowController>, client: Option<Arc<ide_server::
     let Some(client) = client else {
         return give_up(SCENARIO, "the self-test's own server answers");
     };
-    crate::servers::connect_through(&crate::context::app(), KEY, client);
+    crate::probe::connect_server_through(&crate::context::app(), KEY, client);
     let local = local.clone();
     wait_until(
         || reach() == Some(Reach::Connected),
@@ -130,9 +130,9 @@ fn connected(local: &Retained<WindowController>, client: Option<Arc<ide_server::
                 ok,
                 format!("{:?}", reach()),
             );
-            workspaces::panel_host(&local).create_on(KEY);
+            crate::probe::panel_host(&local).create_on(KEY);
             wait_for(
-                || crate::servers::browsing(&crate::context::app()),
+                || crate::probe::server_folder_browser(&crate::context::app()),
                 move |browser| choose(&local, browser),
             );
         },
@@ -144,15 +144,14 @@ fn choose(local: &Retained<WindowController>, browser: Option<Retained<ide_ui_wo
     let Some(browser) = browser else {
         return give_up(SCENARIO, "a sheet shows the server's folders");
     };
-    let folders = browser.folders();
+    let folders = ide_ui_workspaces::probe::browser_folders(&browser);
     check(
         "the sheet shows the server's home folder",
         folders.parent.is_none() && (folders.shown == "~" || folders.shown == folders.folder.to_string_lossy()),
         format!("{folders:?}"),
     );
     let home = std::fs::canonicalize(&folders.folder).unwrap_or(folders.folder);
-    // SAFETY: The browser answers `ideBrowseChoose:` with any sender, as its button does.
-    let _: () = unsafe { msg_send![&*browser, ideBrowseChoose: None::<&AnyObject>] };
+    ide_ui_workspaces::probe::press_browser_choose(&browser);
     drop(browser);
     let (probe, local) = (home.clone(), local.clone());
     wait_until(move || made(&probe).is_some(), move |_| opened(&local, &home));
@@ -162,7 +161,7 @@ fn choose(local: &Retained<WindowController>, browser: Option<Retained<ide_ui_wo
 fn made(home: &Path) -> Option<Retained<WindowController>> {
     let listed = (crate::context::app().servers().sections().into_iter())
         .any(|(key, _, entries)| key == KEY && entries.iter().any(|entry| entry.folder == home));
-    let shown = window::open_windows()
+    let shown = crate::probe::open_windows()
         .into_iter()
         .find(|w| remote_of(w).is_some_and(|r| r.target().host == MACHINE[0] && Path::new(&r.target().folder) == home));
     shown.filter(|_| listed)
@@ -175,14 +174,14 @@ fn opened(local: &Retained<WindowController>, home: &Path) {
     };
     check(
         "the folder sheet is gone once a folder is chosen",
-        crate::servers::browsing(&crate::context::app()).is_none(),
+        crate::probe::server_folder_browser(&crate::context::app()).is_none(),
         "",
     );
-    workspaces::panel_host(local).remove_server(KEY);
+    crate::probe::panel_host(local).remove_server(KEY);
     check(
         "removing the server forgets it",
-        reach().is_none() && crate::servers::kept_keys().is_empty(),
-        format!("{:?}", crate::servers::kept_keys()),
+        reach().is_none() && crate::probe::kept_server_keys().is_empty(),
+        format!("{:?}", crate::probe::kept_server_keys()),
     );
     let probe = remote.clone();
     wait_until(
@@ -199,12 +198,4 @@ fn opened(local: &Retained<WindowController>, home: &Path) {
 fn failed_with_sheet(controller: &WindowController) -> bool {
     remote_of(controller).is_some_and(|remote| matches!(remote.state(), State::Failed(_)))
         && controller.window().is_some_and(|w| w.attachedSheet().is_some())
-}
-
-fn end_sheets(controller: &WindowController) {
-    if let Some(window) = controller.window()
-        && let Some(sheet) = window.attachedSheet()
-    {
-        window.endSheet(&sheet);
-    }
 }

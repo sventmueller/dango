@@ -298,12 +298,6 @@ pub(crate) fn trust_changed(cx: &AppContext, root: &std::path::Path) {
     }
 }
 
-/// Whether view `id` waits for its folder to be trusted.
-#[cfg(feature = "selftest")]
-pub(crate) fn is_locked(cx: &AppContext, id: u64) -> bool {
-    cx.server_tabs().locked.borrow().contains(&id)
-}
-
 /// The title of the server's tab that terminal view `view` shows, which its tab carries until the shell names it.
 pub(crate) fn title_of(cx: &AppContext, view: u64) -> Option<String> {
     let kept = cx.server_tabs().kept.borrow();

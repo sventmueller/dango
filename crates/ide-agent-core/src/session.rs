@@ -15,18 +15,17 @@ use crate::error::AgentError;
 /// Hears how a call that goes on in the background ended, on another thread.
 pub type Done = Box<dyn FnOnce(Result<(), AgentError>) + Send>;
 
-/// What became of a message [`AgentSession::join`] sent.
+/// What became of a message [`Joining::join`] sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Joined {
     /// The agent has it, with its id of the message where the path gives one.
     Taken(Option<String>),
-    /// The agent may still refuse it, and the session then sends it again; [`AgentSession::holds`] tells by this key.
+    /// The agent may still refuse it, and the session then sends it again; [`Joining::holds`] tells by this key.
     Held(String),
 }
 
 /// The calls of [`AgentSession`] every path built on a [`Core`](crate::Core) answers alike, written into its
-/// `impl AgentSession`: the thread and its end from the core at the field path given, and with `settings`, the mode
-/// and setting switches of the session's own `set_mode` and `set_option`, whose error is a [`Failure`](crate::Failure).
+/// `impl AgentSession`: the thread and its end from the core at the field path given.
 #[macro_export]
 macro_rules! core_calls {
     ($($core:ident).+) => {
@@ -42,9 +41,13 @@ macro_rules! core_calls {
             self.$($core).+.apply(updates);
         }
     };
-    ($($core:ident).+, settings) => {
-        $crate::core_calls!($($core).+);
+}
 
+/// The mode and setting switches of [`SessionSettings`] by the session's own `set_mode` and `set_option`, whose
+/// error is a [`Failure`](crate::Failure), written into its `impl SessionSettings`.
+#[macro_export]
+macro_rules! setting_calls {
+    () => {
         fn set_mode(&self, mode: &str) -> ::std::result::Result<(), $crate::AgentError> {
             Self::set_mode(self, mode).map_err(|e| $crate::AgentError::explained(&e))
         }
@@ -78,7 +81,9 @@ macro_rules! core_facade {
 }
 
 /// A running session on one of the paths: send, stop, answer, read the thread. Clones of a session share it; the
-/// calls only queue work or take a short lock, so the main thread never waits for the agent.
+/// calls only queue work or take a short lock, so the main thread never waits for the agent. What only some paths
+/// offer is a capability its accessor returns, `None` on the paths without it; the calls on `dyn AgentSession` of
+/// the same names answer for those as an error in plain words or the neutral answer.
 pub trait AgentSession: Any {
     /// The thread as it is now, shared with the session, which copies it before its next change.
     fn thread(&self) -> Arc<Thread>;
@@ -99,44 +104,6 @@ pub trait AgentSession: Any {
     /// message, where the path gives one.
     fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError>;
 
-    /// Sends `message` as [`AgentSession::submit`] does, telling whether the agent has taken it yet.
-    fn join(&self, message: UserMessage) -> Result<Joined, AgentError> {
-        self.submit(message).map(Joined::Taken)
-    }
-
-    /// Whether the agent has not taken the message `key` of [`Joined::Held`] yet; the session reports a change once
-    /// it has. One the session ended with stays held.
-    fn holds(&self, _key: &str) -> bool {
-        false
-    }
-
-    /// The key of the prompt the last of the sending calls handed to the agent, by which [`AgentSession::acceptance`]
-    /// tells of it; `None` on a path whose agent gives no sign.
-    fn handed(&self) -> Option<String> {
-        None
-    }
-
-    /// What the agent showed of the prompt `key`, as its path tells it (E474); the session reports a change with it.
-    fn acceptance(&self, _key: &str) -> Acceptance {
-        Acceptance::Open
-    }
-
-    /// A new id for a prompt, which [`UserMessage::go_as`] gives it and the agent keeps in its own record, so the
-    /// record tells later whether the prompt arrived; `None` on a path without one.
-    fn prompt_id(&self) -> Option<String> {
-        None
-    }
-
-    /// Whether a prompt can carry a schema for its answer, as the factory's reviews need for their verdicts (C63).
-    fn takes_schema(&self) -> bool {
-        false
-    }
-
-    /// Starts a turn with `message` whose final answer follows the JSON schema `schema`.
-    fn submit_with_schema(&self, _message: UserMessage, _schema: Value) -> Result<(), AgentError> {
-        Err(AgentError::unsupported("schema for its answer"))
-    }
-
     /// Stops the running turn; background work goes on. Where the agent refuses, the session tells it as a failure.
     fn cancel(&self);
 
@@ -151,55 +118,233 @@ pub trait AgentSession: Any {
     /// allowing once or refusing.
     fn answer_permission(&self, request: &PermissionRequest, answer: PermissionAnswer) -> Result<(), AgentError> {
         let choice = answer.choice(request)?;
-        self.answer_option(&request.request_id, choice)
+        options_of(self.option_answers())?.answer_option(&request.request_id, choice)
     }
 
-    /// Answers the request `request` with one of its options, or dismisses it.
-    fn answer_option(&self, _request: &str, _choice: Choice) -> Result<(), AgentError> {
-        Err(AgentError::unsupported("answer by the request's options"))
-    }
-
-    fn answer_questions(&self, _request: &str, _answers: Vec<Answer>) -> Result<(), AgentError> {
-        Err(AgentError::unsupported("answers to questions"))
-    }
-
-    fn answer_plan(&self, _request: &str, _answer: PlanAnswer) -> Result<(), AgentError> {
-        Err(AgentError::unsupported("plans"))
-    }
-
-    /// Stops the background task or subagent `task`; false where the path cannot or the task or session has ended.
-    /// Where the agent refuses later, the session tells it as a failure.
-    fn stop_task(&self, _task: &str) -> bool {
-        false
-    }
-
-    /// Switches the model of the running session, where the path can do that without starting again. Where the
-    /// agent refuses later, the session tells it as a failure.
-    fn set_model(&self, _model: &str) -> Result<(), AgentError> {
-        Err(AgentError::unsupported("switch of the model"))
-    }
-
-    /// The modes and settings the session lets the user choose, as an ACP agent's; `None` where the path has its
-    /// own, as Claude has.
-    fn settings(&self) -> Option<Capabilities> {
+    fn joining(&self) -> Option<&dyn Joining> {
         None
     }
 
-    /// Switches the session to the mode `mode` of its settings.
-    fn set_mode(&self, _mode: &str) -> Result<(), AgentError> {
-        Err(AgentError::unsupported("modes"))
+    fn prompt_signs(&self) -> Option<&dyn PromptSigns> {
+        None
     }
+
+    fn schema_prompts(&self) -> Option<&dyn SchemaPrompts> {
+        None
+    }
+
+    fn option_answers(&self) -> Option<&dyn OptionAnswers> {
+        None
+    }
+
+    fn question_answers(&self) -> Option<&dyn QuestionAnswers> {
+        None
+    }
+
+    fn plan_answers(&self) -> Option<&dyn PlanAnswers> {
+        None
+    }
+
+    fn task_stops(&self) -> Option<&dyn TaskStops> {
+        None
+    }
+
+    fn model_switch(&self) -> Option<&dyn ModelSwitch> {
+        None
+    }
+
+    fn session_settings(&self) -> Option<&dyn SessionSettings> {
+        None
+    }
+
+    fn resyncing(&self) -> Option<&dyn Resyncing> {
+        None
+    }
+}
+
+fn options_of(answers: Option<&dyn OptionAnswers>) -> Result<&dyn OptionAnswers, AgentError> {
+    answers.ok_or_else(|| AgentError::unsupported("answer by the request's options"))
+}
+
+/// Sending into the turn that runs, where the agent may take the message later.
+pub trait Joining {
+    /// Sends `message` as [`AgentSession::submit`] does, telling whether the agent has taken it yet.
+    fn join(&self, message: UserMessage) -> Result<Joined, AgentError>;
+
+    /// Whether the agent has not taken the message `key` of [`Joined::Held`] yet; the session reports a change once
+    /// it has. One the session ended with stays held.
+    fn holds(&self, key: &str) -> bool;
+}
+
+/// What the agent showed of the prompts it was handed (E474).
+pub trait PromptSigns {
+    /// The key of the prompt the last of the sending calls handed to the agent, by which
+    /// [`PromptSigns::acceptance`] tells of it.
+    fn handed(&self) -> Option<String>;
+
+    /// What the agent showed of the prompt `key`, as its path tells it; the session reports a change with it.
+    fn acceptance(&self, key: &str) -> Acceptance;
+
+    /// A new id for a prompt, which [`UserMessage::go_as`] gives it and the agent keeps in its own record, so the
+    /// record tells later whether the prompt arrived; `None` on a path without one.
+    fn prompt_id(&self) -> Option<String> {
+        None
+    }
+}
+
+/// Prompts that carry a schema for their answer, as the factory's reviews need for their verdicts (C63).
+pub trait SchemaPrompts {
+    /// Starts a turn with `message` whose final answer follows the JSON schema `schema`.
+    fn submit_with_schema(&self, message: UserMessage, schema: Value) -> Result<(), AgentError>;
+}
+
+/// Answers by the options a request offers.
+pub trait OptionAnswers {
+    /// Answers the request `request` with one of its options, or dismisses it.
+    fn answer_option(&self, request: &str, choice: Choice) -> Result<(), AgentError>;
+}
+
+pub trait QuestionAnswers {
+    fn answer_questions(&self, request: &str, answers: Vec<Answer>) -> Result<(), AgentError>;
+}
+
+pub trait PlanAnswers {
+    fn answer_plan(&self, request: &str, answer: PlanAnswer) -> Result<(), AgentError>;
+}
+
+/// Stopping background tasks and subagents.
+pub trait TaskStops {
+    /// Stops the background task or subagent `task`; false where the task or session has ended. Where the agent
+    /// refuses later, the session tells it as a failure.
+    fn stop_task(&self, task: &str) -> bool;
+}
+
+/// Switching the model of the running session without starting again.
+pub trait ModelSwitch {
+    /// Where the agent refuses later, the session tells it as a failure.
+    fn set_model(&self, model: &str) -> Result<(), AgentError>;
+}
+
+/// The modes and settings the session lets the user choose, as an ACP agent's; Claude has its own instead.
+pub trait SessionSettings {
+    fn settings(&self) -> Capabilities;
+
+    /// Switches the session to the mode `mode` of its settings.
+    fn set_mode(&self, mode: &str) -> Result<(), AgentError>;
 
     /// Sets the setting `option` of its settings to `value`.
-    fn set_option(&self, _option: &str, _value: &str) -> Result<(), AgentError> {
-        Err(AgentError::unsupported("settings"))
+    fn set_option(&self, option: &str, value: &str) -> Result<(), AgentError>;
+
+    /// Turns the switch `option` of its settings on or off.
+    fn set_flag(&self, option: &str, on: bool) -> Result<(), AgentError> {
+        self.set_option(option, if on { "true" } else { "false" })
+    }
+}
+
+/// Reading the conversation again where the path's stream can break off.
+pub trait Resyncing {
+    /// Reads messages, waiting requests and usage from the agent again and hands the outcome to `done` on another
+    /// thread.
+    fn resync(&self, done: Done);
+}
+
+impl dyn AgentSession {
+    /// Sends `message` into the turn that runs, as [`Joining::join`] does; it goes as [`AgentSession::submit`]
+    /// sends it on the other paths.
+    pub fn join(&self, message: UserMessage) -> Result<Joined, AgentError> {
+        match self.joining() {
+            Some(joining) => joining.join(message),
+            None => self.submit(message).map(Joined::Taken),
+        }
     }
 
-    /// Reads messages, waiting requests and usage from the agent again and hands the outcome to `done` on another
-    /// thread; false where the path's stream cannot break off.
-    fn resync(&self, _done: Done) -> bool {
-        false
+    pub fn holds(&self, key: &str) -> bool {
+        self.joining().is_some_and(|joining| joining.holds(key))
     }
+
+    pub fn handed(&self) -> Option<String> {
+        self.prompt_signs()?.handed()
+    }
+
+    /// No sign is never an acceptance, so the paths without signs leave every prompt open.
+    pub fn acceptance(&self, key: &str) -> Acceptance {
+        self.prompt_signs()
+            .map_or(Acceptance::Open, |signs| signs.acceptance(key))
+    }
+
+    pub fn prompt_id(&self) -> Option<String> {
+        self.prompt_signs()?.prompt_id()
+    }
+
+    pub fn takes_schema(&self) -> bool {
+        self.schema_prompts().is_some()
+    }
+
+    pub fn submit_with_schema(&self, message: UserMessage, schema: Value) -> Result<(), AgentError> {
+        let prompts = self.schema_prompts();
+        prompts
+            .ok_or_else(|| AgentError::unsupported("schema for its answer"))?
+            .submit_with_schema(message, schema)
+    }
+
+    pub fn answer_option(&self, request: &str, choice: Choice) -> Result<(), AgentError> {
+        options_of(self.option_answers())?.answer_option(request, choice)
+    }
+
+    pub fn answer_questions(&self, request: &str, answers: Vec<Answer>) -> Result<(), AgentError> {
+        let questions = self.question_answers();
+        questions
+            .ok_or_else(|| AgentError::unsupported("answers to questions"))?
+            .answer_questions(request, answers)
+    }
+
+    pub fn answer_plan(&self, request: &str, answer: PlanAnswer) -> Result<(), AgentError> {
+        let plans = self.plan_answers();
+        plans
+            .ok_or_else(|| AgentError::unsupported("plans"))?
+            .answer_plan(request, answer)
+    }
+
+    pub fn stop_task(&self, task: &str) -> bool {
+        self.task_stops().is_some_and(|tasks| tasks.stop_task(task))
+    }
+
+    pub fn set_model(&self, model: &str) -> Result<(), AgentError> {
+        let switch = self.model_switch();
+        switch
+            .ok_or_else(|| AgentError::unsupported("switch of the model"))?
+            .set_model(model)
+    }
+
+    pub fn settings(&self) -> Option<Capabilities> {
+        self.session_settings().map(SessionSettings::settings)
+    }
+
+    pub fn set_mode(&self, mode: &str) -> Result<(), AgentError> {
+        let settings = self.session_settings();
+        settings.ok_or_else(|| AgentError::unsupported("modes"))?.set_mode(mode)
+    }
+
+    pub fn set_option(&self, option: &str, value: &str) -> Result<(), AgentError> {
+        settings_of(self.session_settings())?.set_option(option, value)
+    }
+
+    pub fn set_flag(&self, option: &str, on: bool) -> Result<(), AgentError> {
+        settings_of(self.session_settings())?.set_flag(option, on)
+    }
+
+    /// Reads the conversation again as [`Resyncing::resync`] does; false where the path's stream cannot break off.
+    pub fn resync(&self, done: Done) -> bool {
+        let Some(resyncing) = self.resyncing() else {
+            return false;
+        };
+        resyncing.resync(done);
+        true
+    }
+}
+
+fn settings_of(settings: Option<&dyn SessionSettings>) -> Result<&dyn SessionSettings, AgentError> {
+    settings.ok_or_else(|| AgentError::unsupported("settings"))
 }
 
 #[cfg(test)]
@@ -232,6 +377,12 @@ mod tests {
         }
         fn cancel(&self) {}
         fn stop(&self, _grace: Duration) {}
+        fn option_answers(&self) -> Option<&dyn OptionAnswers> {
+            Some(self)
+        }
+    }
+
+    impl OptionAnswers for Plain {
         fn answer_option(&self, request: &str, choice: Choice) -> Result<(), AgentError> {
             self.options
                 .lock()
@@ -316,7 +467,8 @@ mod tests {
 
     #[test]
     fn what_a_path_does_not_offer_is_refused_in_words() {
-        let session = Bare(thread());
+        let bare = Bare(thread());
+        let session: &dyn AgentSession = &bare;
         assert!(!session.busy() && !session.takes_schema());
         assert!(session.handed().is_none() && session.prompt_id().is_none());
         assert_eq!(

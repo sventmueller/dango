@@ -15,7 +15,7 @@ use splat_i18n::t;
 
 use super::snappy::{budget, measure, record};
 use super::{check, finish, give_up, helpers};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 use crate::util::ns;
 
 const SCENARIO: &str = "snappy-typing";
@@ -127,7 +127,7 @@ fn long_line() {
             "Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver.",
         );
         let (read_only, language) = (view.document().read_only(), view.document().language());
-        let bar = crate::editor::conflict_bar(&view);
+        let bar = ide_ui_editor::probe::conflict_bar(&view);
         check(
             "a minified line of 1 MB opens read-only, without colours and with a notice above it (E235)",
             read_only == Some(ide_document::ReadOnly::LongLines)
@@ -140,7 +140,7 @@ fn long_line() {
             ),
         );
         // The typed files would otherwise ask whether to save them when the app quits.
-        let _ = crate::editor::save_all();
+        let _ = ide_ui_editor::probe::save_all();
         finish(SCENARIO);
     });
 }
@@ -154,7 +154,7 @@ fn open_fixture(fixture: &Fixture, carets: Rc<Vec<usize>>, n: usize) {
         let probe = view.clone();
         helpers::wait_within(
             OPENED,
-            move || probe.document().is_highlighted() && editor::colours_painted(&probe),
+            move || probe.document().is_highlighted() && ide_ui_editor::probe::colours_painted(&probe),
             move |_| match view.window() {
                 Some(window) => helpers::wait_drawn(&window, move || start(&view, carets, n)),
                 None => give_up(SCENARIO, "the editor is in a window"),
@@ -287,7 +287,7 @@ fn report(view: &EditorTextView, carets: Rc<Vec<usize>>, n: usize, typed: &Typed
     super::snappy::measured(fixture.held, fixture.file);
     let path = view.document().path().map(Path::to_path_buf);
     if let Some(path) = path {
-        editor::give_up_on(&path);
+        ide_ui_editor::probe::give_up_on(&path);
     }
     open(carets, n + 1);
 }

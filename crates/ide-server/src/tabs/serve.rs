@@ -2,12 +2,10 @@
 //! session or terminal it runs, starting again, closing on every device, naming, ordering and registering. The iPhone's
 //! new threads and terminals open the same way (`cloud/open.rs`).
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ide_core::LockRepairing;
-use ide_core::actor::Actor;
+use ide_thread::actor::Actor;
 
 use ide_companion::{Backing, Kind};
 use ide_core::explain::Explained;
@@ -15,7 +13,7 @@ use ide_session::{PortableLaunch, PortablePath};
 use ide_wire::{Call, Content, KnownTab, NewTab, Opening, Reply, TabEntry, TerminalProgram, TerminalSpec, refusal};
 use splat_i18n::{t, tf};
 
-use super::owned::Refusal;
+use super::workspace_list::Refusal;
 use super::{Start, Tab};
 use crate::cloud::open::{self, Place};
 use crate::hub::Hub;
@@ -203,7 +201,7 @@ fn again(
         return Ok(running);
     }
     if !place.runs() {
-        let entry = super::listed::entry(&workspace, &tab);
+        let entry = super::tab_list::entry(&workspace, &tab);
         return Ok(Opened {
             entry,
             session: None,
@@ -233,28 +231,10 @@ pub(crate) fn start(hub: &Hub, id: &str, launch: Option<&Content>, by: &Actor) -
 /// What runs in `tab` of `workspace`, if anything does.
 fn running(workspace: &super::Workspace, tab: &Tab) -> Option<Opened> {
     (!tab.stopped && (tab.session.is_some() || tab.terminal().is_some())).then(|| Opened {
-        entry: super::listed::entry(workspace, tab),
+        entry: super::tab_list::entry(workspace, tab),
         session: tab.session,
         terminal: tab.terminal(),
     })
-}
-
-/// The tabs whose start or close runs, each held while it does, so a second start of the same tab, as a prompt from
-/// the iPhone while the tab's opening still starts its agent, waits and joins it rather than starting another, and a
-/// close waits for a start to end and then ends what it started (C13).
-#[derive(Default)]
-pub(crate) struct Starting(Mutex<HashMap<String, Arc<Mutex<()>>>>);
-
-impl Starting {
-    fn of(&self, id: &str) -> Arc<Mutex<()>> {
-        let mut starting = self.0.lock_repairing("the tabs that start", |_| {});
-        Arc::clone(starting.entry(id.to_owned()).or_default())
-    }
-
-    /// Forgets tab `id`, which was closed.
-    pub(crate) fn forget(&self, id: &str) {
-        self.0.lock_repairing("the tabs that start", |_| {}).remove(id);
-    }
 }
 
 /// Starts the session or terminal of tab `id` in `place` once no other start or close of it runs, unless that one

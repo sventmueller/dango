@@ -18,6 +18,7 @@ pub mod board;
 
 use std::path::{Path, PathBuf};
 
+use ide_core::shell_quote::quote_any_shell as quote;
 use serde::Deserialize;
 
 /// The oldest Docker whose `docker events` speaks JSON (A10).
@@ -533,14 +534,6 @@ pub fn shell_line(context: &str, id: &str) -> String {
         quote(context),
         quote(id)
     )
-}
-
-fn quote(text: &str) -> String {
-    if text.chars().all(|c| c.is_alphanumeric() || "-_.:/".contains(c)) {
-        text.to_string()
-    } else {
-        format!("'{}'", text.replace('\'', "'\\''"))
-    }
 }
 
 /// The Compose files of the project at `root`: `compose.yaml` and its kin in the folder itself and one level down.

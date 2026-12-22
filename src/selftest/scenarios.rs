@@ -391,10 +391,10 @@ pub(crate) fn listing() -> String {
                 Launches::Quit => "quit",
                 Launches::Crash => "crash",
             };
-            let arguments: Vec<String> = s.arguments.iter().map(|a| quote(a)).collect();
+            let arguments: Vec<String> = s.arguments.iter().map(|a| json_string(a)).collect();
             format!(
                 r#"{{"name": {}, "limit_secs": {}, "offline": {}, "launches": "{launches}", "arguments": [{}], "dictation": {}, "alone": {}}}"#,
-                quote(s.name),
+                json_string(s.name),
                 s.limit.as_secs(),
                 s.offline,
                 arguments.join(", "),

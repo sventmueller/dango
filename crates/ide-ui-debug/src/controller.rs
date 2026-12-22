@@ -145,7 +145,7 @@ impl DebugPanel {
         let kept = self.read().kept();
         let root = self.root().to_path_buf();
         let save = move || {
-            if let Err(error) = ide_dap::kept::save(&root, &kept) {
+            if let Err(error) = ide_dap::persisted::save(&root, &kept) {
                 ide_ui_common::diag::report("saving breakpoints", error);
             }
         };
@@ -225,7 +225,7 @@ impl DebugPanel {
     /// A request failed: the console of its session says so.
     fn note_failure(&self, id: u64, why: &str) {
         if let Some(console) = self.console_for(id) {
-            console.push(ide_dap::kept::ConsoleKind::Error, &format!("{why}\n"));
+            console.push(ide_dap::persisted::ConsoleKind::Error, &format!("{why}\n"));
         }
     }
 
@@ -389,9 +389,9 @@ impl DebugPanel {
                     with_panel(panel, |p| {
                         if let Some(console) = p.console_for(id) {
                             match answer {
-                                Ok(value) => console.push(ide_dap::kept::ConsoleKind::Result, &value.result),
+                                Ok(value) => console.push(ide_dap::persisted::ConsoleKind::Result, &value.result),
                                 Err(error) => console.push(
-                                    ide_dap::kept::ConsoleKind::Error,
+                                    ide_dap::persisted::ConsoleKind::Error,
                                     &ide_core::explain::Explain::explain(&error),
                                 ),
                             }

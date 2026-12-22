@@ -19,8 +19,8 @@ use objc2_foundation::{NSDictionary, NSFileManager, NSFileProtectionComplete, NS
 use splat_i18n::{t, tf};
 
 use crate::app::with_cloud;
+use crate::appearance::guarded;
 use crate::link;
-use crate::look::guarded;
 
 /// How long the looks for the receipt wait, one after another; the last repeats.
 const POLLS: [Duration; 3] = [
@@ -496,7 +496,7 @@ pub(crate) fn protect(file: &Path) {
 fn gone(mtm: MainThreadMarker, (prefix, at): &(String, Instant)) -> bool {
     let waited = at.elapsed();
     waited >= PATIENCE
-        || (waited >= GIVE_UP && crate::reach::reachable(mtm, prefix).is_some_and(|(answers, _)| !answers))
+        || (waited >= GIVE_UP && crate::mac_reach::reachable(mtm, prefix).is_some_and(|(answers, _)| !answers))
 }
 
 /// Reads command `id`'s receipt, and its detail when `detail` is set, in one request; `None` until the receipt is

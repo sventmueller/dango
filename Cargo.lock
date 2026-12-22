@@ -1538,6 +1538,7 @@ dependencies = [
  "ide-core",
  "ide-net",
  "ide-process",
+ "ide-remote",
  "ide-thread",
  "ide-workspace-hack",
  "serde",
@@ -1716,6 +1717,7 @@ dependencies = [
  "ide-agent-core",
  "ide-core",
  "ide-process",
+ "ide-remote",
  "ide-thread",
  "ide-workspace-hack",
  "serde",
@@ -1743,6 +1745,7 @@ dependencies = [
  "ide-codex",
  "ide-core",
  "ide-process",
+ "ide-remote",
  "ide-thread",
  "ide-workspace-hack",
  "rusqlite",
@@ -1797,13 +1800,13 @@ dependencies = [
  "dispatch2",
  "ide-workspace-hack",
  "libc",
+ "objc2",
  "objc2-core-foundation",
  "objc2-foundation",
  "regex",
  "rustix",
  "serde",
  "serde_json",
- "similar",
  "splat-i18n",
 ]
 
@@ -1845,6 +1848,7 @@ version = "1.0.0"
 dependencies = [
  "encoding_rs",
  "ide-core",
+ "ide-mirror",
  "ide-workspace-hack",
  "proptest",
  "ropey",
@@ -1879,12 +1883,21 @@ version = "1.0.0"
 dependencies = [
  "ide-core",
  "ide-process",
+ "ide-remote",
  "ide-workspace-hack",
  "libc",
  "proptest",
  "serde",
  "serde_json",
  "splat-i18n",
+]
+
+[[package]]
+name = "ide-inline-diff"
+version = "1.0.0"
+dependencies = [
+ "ide-workspace-hack",
+ "similar",
 ]
 
 [[package]]
@@ -1968,6 +1981,7 @@ dependencies = [
  "ide-remote",
  "ide-workspace-hack",
  "ignore",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -2000,6 +2014,7 @@ dependencies = [
  "ide-process",
  "ide-thread",
  "ide-workspace-hack",
+ "serde",
  "serde_json",
  "splat-i18n",
 ]
@@ -2105,7 +2120,6 @@ name = "ide-server"
 version = "1.0.51"
 dependencies = [
  "base64 0.23.1",
- "getrandom 0.4.4",
  "ide-acp",
  "ide-agent",
  "ide-agent-core",
@@ -2120,9 +2134,17 @@ dependencies = [
  "ide-process",
  "ide-product",
  "ide-project",
+ "ide-remote",
  "ide-rpc",
  "ide-secrets",
  "ide-server",
+ "ide-server-agents",
+ "ide-server-client",
+ "ide-server-cloud",
+ "ide-server-common",
+ "ide-server-factory",
+ "ide-server-net",
+ "ide-server-tabs",
  "ide-session",
  "ide-terminal",
  "ide-thread",
@@ -2130,6 +2152,130 @@ dependencies = [
  "ide-wire-net",
  "ide-workspace-hack",
  "rustix",
+ "serde",
+ "serde_json",
+ "splat-i18n",
+]
+
+[[package]]
+name = "ide-server-agents"
+version = "1.0.51"
+dependencies = [
+ "ide-core",
+ "ide-process",
+ "ide-server-common",
+ "ide-session",
+ "ide-thread",
+ "ide-wire",
+ "ide-workspace-hack",
+ "serde",
+ "serde_json",
+ "splat-i18n",
+]
+
+[[package]]
+name = "ide-server-client"
+version = "1.0.51"
+dependencies = [
+ "ide-core",
+ "ide-process",
+ "ide-rpc",
+ "ide-server-common",
+ "ide-session",
+ "ide-wire",
+ "ide-wire-net",
+ "ide-workspace-hack",
+ "serde",
+ "serde_json",
+ "splat-i18n",
+]
+
+[[package]]
+name = "ide-server-cloud"
+version = "1.0.51"
+dependencies = [
+ "base64 0.23.1",
+ "ide-agent-host",
+ "ide-cloud",
+ "ide-companion",
+ "ide-core",
+ "ide-server-agents",
+ "ide-server-common",
+ "ide-session",
+ "ide-thread",
+ "ide-workspace-hack",
+ "serde",
+ "serde_json",
+ "splat-i18n",
+]
+
+[[package]]
+name = "ide-server-common"
+version = "1.0.51"
+dependencies = [
+ "ide-core",
+ "ide-process",
+ "ide-rpc",
+ "ide-session",
+ "ide-thread",
+ "ide-wire",
+ "ide-workspace-hack",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ide-server-factory"
+version = "1.0.51"
+dependencies = [
+ "ide-agent",
+ "ide-agent-host",
+ "ide-ci",
+ "ide-companion",
+ "ide-core",
+ "ide-factory",
+ "ide-git",
+ "ide-leitstand",
+ "ide-process",
+ "ide-project",
+ "ide-secrets",
+ "ide-session",
+ "ide-thread",
+ "ide-wire",
+ "ide-workspace-hack",
+ "splat-i18n",
+]
+
+[[package]]
+name = "ide-server-net"
+version = "1.0.51"
+dependencies = [
+ "ide-companion",
+ "ide-core",
+ "ide-secrets",
+ "ide-server-client",
+ "ide-server-common",
+ "ide-wire",
+ "ide-wire-net",
+ "ide-workspace-hack",
+ "rustix",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ide-server-tabs"
+version = "1.0.51"
+dependencies = [
+ "getrandom 0.4.4",
+ "ide-companion",
+ "ide-core",
+ "ide-project",
+ "ide-server-common",
+ "ide-session",
+ "ide-thread",
+ "ide-wire",
+ "ide-workspace-hack",
  "serde",
  "serde_json",
  "splat-i18n",
@@ -2268,17 +2414,75 @@ dependencies = [
  "ide-session",
  "ide-thread",
  "ide-ui-activity",
+ "ide-ui-agent-cards",
+ "ide-ui-agent-composer",
+ "ide-ui-agent-kit",
+ "ide-ui-agent-model",
+ "ide-ui-agent-own",
  "ide-ui-common",
  "ide-ui-git",
  "ide-workspace-hack",
  "objc2",
  "objc2-app-kit",
- "objc2-core-image",
  "objc2-foundation",
  "objc2-quartz-core",
  "objc2-web-kit",
  "serde",
  "serde_json",
+ "splat-i18n",
+ "splat-render",
+]
+
+[[package]]
+name = "ide-ui-agent-cards"
+version = "1.0.0"
+dependencies = [
+ "ide-agent",
+ "ide-inline-diff",
+ "ide-session",
+ "ide-thread",
+ "ide-ui-agent-kit",
+ "ide-ui-common",
+ "ide-workspace-hack",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "serde_json",
+ "splat-i18n",
+]
+
+[[package]]
+name = "ide-ui-agent-composer"
+version = "1.0.0"
+dependencies = [
+ "dispatch2",
+ "ide-core",
+ "ide-thread",
+ "ide-ui-agent-kit",
+ "ide-ui-common",
+ "ide-workspace-hack",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "splat-decoder",
+ "splat-i18n",
+ "splat-markdown",
+]
+
+[[package]]
+name = "ide-ui-agent-kit"
+version = "1.0.0"
+dependencies = [
+ "block2",
+ "dispatch2",
+ "ide-core",
+ "ide-thread",
+ "ide-ui-common",
+ "ide-workspace-hack",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-image",
+ "objc2-foundation",
  "splat-decoder",
  "splat-editor-state",
  "splat-file-state",
@@ -2286,6 +2490,39 @@ dependencies = [
  "splat-markdown",
  "splat-preview",
  "splat-render",
+]
+
+[[package]]
+name = "ide-ui-agent-model"
+version = "1.0.0"
+dependencies = [
+ "ide-agent",
+ "ide-agent-host",
+ "ide-core",
+ "ide-git",
+ "ide-process",
+ "ide-remote",
+ "ide-session",
+ "ide-thread",
+ "ide-ui-common",
+ "ide-workspace-hack",
+ "serde",
+ "serde_json",
+ "splat-i18n",
+]
+
+[[package]]
+name = "ide-ui-agent-own"
+version = "1.0.51"
+dependencies = [
+ "ide-agent",
+ "ide-core",
+ "ide-process",
+ "ide-thread",
+ "ide-ui-common",
+ "ide-workspace-hack",
+ "objc2",
+ "splat-i18n",
 ]
 
 [[package]]
@@ -2438,6 +2675,7 @@ dependencies = [
  "ide-core",
  "ide-document",
  "ide-git",
+ "ide-inline-diff",
  "ide-keymap",
  "ide-lsp",
  "ide-net",
@@ -2537,7 +2775,9 @@ dependencies = [
  "ide-agent",
  "ide-core",
  "ide-git",
+ "ide-inline-diff",
  "ide-process",
+ "ide-remote",
  "ide-ui-common",
  "ide-ui-icons",
  "ide-workspace-hack",
@@ -2791,6 +3031,7 @@ version = "1.0.51"
 dependencies = [
  "ide-core",
  "ide-process",
+ "ide-thread",
  "ide-workspace-hack",
  "libc",
  "rustix",

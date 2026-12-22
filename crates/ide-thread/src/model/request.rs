@@ -1,6 +1,6 @@
 //! What the agent asks the user: permissions, questions and plans to approve.
 
-use ide_core::actor::Actor;
+use crate::actor::Actor;
 use ide_core::unknown::{Unknown, keeps_unknown};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

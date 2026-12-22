@@ -14,7 +14,6 @@ use ide_core::{ProcessId, Spawner};
 use polling::Poller;
 
 use crate::event::Event;
-use crate::fair::FairMutex;
 use crate::foreground::{self, Foreground};
 use crate::input::{
     InputModes, Key, KeyCode, Modifiers, MouseEvent, Wheel, encode_focus, encode_key, encode_mouse, encode_paste,
@@ -22,6 +21,7 @@ use crate::input::{
 };
 use crate::paste::{self, PasteAction, QuoteStyle};
 use crate::pty;
+use crate::screen_lock::FairMutex;
 use crate::snapshot::{self, Palette, Point, Snapshot};
 use crate::{integration, io as reader, sys};
 
@@ -217,9 +217,12 @@ pub(crate) struct Input {
 }
 
 /// What the session and its reader thread share.
+///
+/// Lock order: `own` (its lease before its data) before `size`; every other mutex here, `publisher`'s included, is
+/// taken while no other of them is held.
 pub(crate) struct Shared {
     /// The screen, behind the lock the reader thread and the owner share.
-    pub(crate) own: FairMutex<crate::own::Own>,
+    pub(crate) own: FairMutex<crate::screen::Own>,
     pub(crate) palette: Mutex<Palette>,
     pub(crate) size: Mutex<Size>,
     pub(crate) view_update: Mutex<ViewUpdate>,
@@ -250,7 +253,7 @@ impl Shared {
     }
 
     /// Makes the input modes of `own`, the locked screen, those keys and the mouse read.
-    pub(crate) fn publish_modes(&self, own: &crate::own::Own) {
+    pub(crate) fn publish_modes(&self, own: &crate::screen::Own) {
         self.modes.store(own.input_modes().to_bits(), Ordering::Release);
     }
 
@@ -271,7 +274,7 @@ impl Shared {
     }
 
     /// Brings the view of the locked screen `own` back to the live screen; whether it was scrolled back.
-    pub(crate) fn show_live_screen(&self, own: &mut crate::own::Own) -> bool {
+    pub(crate) fn show_live_screen(&self, own: &mut crate::screen::Own) -> bool {
         let grid = own.terminal.grid_mut();
         let scrolled = grid.display_offset() != 0;
         grid.set_display_offset(0);
@@ -407,7 +410,7 @@ impl Session {
         terminal.set_cell_pixels(u32::from(options.size.cell_width), u32::from(options.size.cell_height));
         terminal.defer_loads(true);
         let shared = Arc::new(Shared {
-            own: FairMutex::new(crate::own::Own::new(terminal)),
+            own: FairMutex::new(crate::screen::Own::new(terminal)),
             palette: Mutex::new(options.palette.clone()),
             size: Mutex::new(options.size),
             view_update: Mutex::default(),

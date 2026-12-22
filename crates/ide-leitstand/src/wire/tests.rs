@@ -299,7 +299,7 @@ fn a_session_the_registry_lacks_answers_none_and_its_client_leaves_without_follo
         subscriber,
         generation: 1,
     };
-    let by = ide_core::actor::Actor::of(ide_core::actor::SERVER);
+    let by = ide_thread::actor::Actor::of(ide_thread::actor::SERVER);
     assert!(served.command(&host.0, (3, &by), 9, close).is_none());
     served.end(&host.0, 9);
     served.client_left(&host.0, 3);

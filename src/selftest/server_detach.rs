@@ -98,7 +98,7 @@ fn first(root: PathBuf) {
                         record(&root),
                         format!("{}\n{}\n", id.unwrap_or(0), pid.unwrap_or_default()),
                     );
-                    crate::server_link::keep_server_on_quit(&crate::context::app());
+                    crate::probe::keep_server_on_quit(&crate::context::app());
                     agent::first(root, || finish(SCENARIO));
                 },
             );

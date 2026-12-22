@@ -22,14 +22,14 @@ use std::time::Duration;
 
 use ide_remote::State;
 use ide_ui_remote::Remote;
-use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::NSMenuItem;
 use splat_i18n::t;
 
+use super::helpers::remote_window;
 use super::helpers::{self, wait_until, wait_within, window_of};
 use super::{check, finish_by, give_up, skip};
-use crate::window::{self, Panel, WindowController, remote_of, workspaces};
+use crate::window::{Panel, WindowController, remote_of, workspaces};
 
 const SCENARIO: &str = "remote";
 /// The machine to connect to: `host|port|user|password|folder`.
@@ -63,15 +63,10 @@ pub(super) fn run() {
     }
 }
 
-/// The window of the remote workspace, once it opened.
-fn remote_window() -> Option<Retained<WindowController>> {
-    window::open_windows().into_iter().find(|w| remote_of(w).is_some())
-}
-
 /// Answers a question of ssh a sheet asks now with the password, which takes a new host key too.
 fn answer(values: &Values) {
     if let Some(password) = values.password() {
-        let _ = crate::context::app().remotes().answer_shown(Some(&password));
+        let _ = ide_ui_remote::probe::answer_shown(crate::context::app().remotes(), Some(&password));
     }
 }
 
@@ -101,7 +96,7 @@ fn ask(root: std::path::PathBuf, values: Values) {
     let items = local
         .workspace()
         .panel()
-        .map(|panel| panel.plus_menu())
+        .map(|panel| ide_ui_workspaces::probe::plus_menu(&panel))
         .unwrap_or_default();
     check(
         "\"+\" offers a remote workspace",
@@ -112,7 +107,7 @@ fn ask(root: std::path::PathBuf, values: Values) {
     );
     workspaces::ask_for_machine(&local);
     let fields: Vec<&str> = values.0.iter().map(String::as_str).collect();
-    let filled = crate::context::app().remotes().fill_shown(Some(&fields));
+    let filled = ide_ui_remote::probe::fill_shown(crate::context::app().remotes(), Some(&fields));
     check("a sheet asks for the machine", filled, values.host());
     wait_within(
         CONNECT,
@@ -145,20 +140,20 @@ fn opened(local: &WindowController) {
     let rows = local
         .workspace()
         .panel()
-        .map(|panel| panel.row_texts())
+        .map(|panel| ide_ui_workspaces::probe::row_texts(&panel))
         .unwrap_or_default();
     check(
         "the panel lists it after the folder, showing, with where it works",
         rows.len() == 2 && rows[1].starts_with('*') && rows[1].contains(&remote.target().account()),
         format!("{rows:?}"),
     );
-    let bars = workspaces::title_bars(&controller);
+    let bars = crate::probe::title_bars(&controller);
     check(
         "its title bars name the machine and the folder there",
         !bars.is_empty() && bars.iter().all(|(_, below)| *below == place),
         format!("{bars:?}"),
     );
-    let titles = crate::window::tab_titles(&controller);
+    let titles = crate::probe::tab_titles(&controller);
     check(
         "it opens with a terminal there in place of the welcome tab",
         titles.len() == 1 && titles[0] != t("Willkommen"),
@@ -168,7 +163,7 @@ fn opened(local: &WindowController) {
     check(
         "the stand-ins of the agents there are written",
         true,
-        format!("{:?}", remote.stand_ins()),
+        format!("{:?}", ide_ui_remote::probe::stand_ins(&remote)),
     );
     if let Some(window) = controller.window() {
         super::snapshot(&window, "remote");
@@ -179,13 +174,13 @@ fn opened(local: &WindowController) {
         "",
     );
     finish_by(SCENARIO, |_| {
-        crate::window::click_close_button(&controller);
+        crate::probe::click_close_button(&controller);
     });
 }
 
 /// What a remote workspace does not offer on its read-only copy, and that nothing of it runs on this Mac (E209, E215).
 fn refuses(controller: &WindowController, remote: &Remote) {
-    let symbols = window::enabled_symbols(controller);
+    let symbols = crate::probe::enabled_symbols(controller);
     check(
         "Git, the tools and the Software Factory of the machine there are offered (E305)",
         symbols.contains(&Panel::Git) && symbols.contains(&Panel::Tests) && symbols.contains(&Panel::Leitstand),
@@ -199,7 +194,7 @@ fn refuses(controller: &WindowController, remote: &Remote) {
     );
     controller.folder().attach_waiting_parts();
     controller.sidebar().activate_panel(Panel::Leitstand);
-    let seen = crate::window::panel_seen(controller);
+    let seen = crate::probe::panel_seen(controller);
     check(
         "the Software Factory's panel is in place, not the placeholder of a panel that never came",
         seen.as_ref()
@@ -252,7 +247,7 @@ fn came_back(values: Values) {
         move || weak.upgrade().is_some_and(|remote| connected(&remote, &answers)),
         move |ok| {
             check("it connects again", ok, values.host());
-            let titles = crate::window::tab_titles(&controller);
+            let titles = crate::probe::tab_titles(&controller);
             check(
                 "its terminal comes back",
                 titles.iter().any(|title| *title != t("Willkommen")),

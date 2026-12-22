@@ -9,10 +9,10 @@
 
 mod assets;
 pub mod event;
-mod fair;
 pub mod fixes;
 pub mod foreground;
 pub mod frames;
+mod screen_lock;
 pub use ide_vt::glyph;
 /// The images and loaders of the graphics protocols (E27).
 pub use ide_vt::graphics;
@@ -27,11 +27,11 @@ pub mod input;
 pub mod integration;
 mod io;
 mod loads;
-mod own;
 pub mod paste;
 pub mod problems;
 #[expect(unsafe_code, reason = "opening the PTY and starting the program in it")]
 mod pty;
+mod screen;
 pub mod session;
 pub mod snapshot;
 mod sys;

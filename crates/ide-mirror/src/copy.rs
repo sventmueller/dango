@@ -1,6 +1,6 @@
 //! The only code that writes into a copy (E207): files read-only and never executable, folders read-only too between
 //! two rounds, so nothing else of the app can write there by mistake; each file marked with its mode there
-//! (`ide_core::copy_mark`) and moved into place whole. No path through a link: a folder on the way that is a link stops
+//! (`crate::copy_mark`) and moved into place whole. No path through a link: a folder on the way that is a link stops
 //! the write.
 
 use std::fs;
@@ -124,7 +124,7 @@ impl Round {
         let staged = self.staged();
         let written = (|| {
             fs::write(&staged, bytes)?;
-            ide_core::copy_mark::set(&staged, mode)?;
+            crate::copy_mark::set(&staged, mode)?;
             fs::set_permissions(&staged, fs::Permissions::from_mode(FILE_MODE))
         })();
         let placed = written.and_then(|()| self.place(&staged, rel));
@@ -283,7 +283,7 @@ mod tests {
         }
         let file = root.join("src/run.sh");
         assert_eq!(mode(&file), FILE_MODE, "never executable");
-        assert_eq!(ide_core::copy_mark::mode(&file), Some(0o755), "the mode there is kept");
+        assert_eq!(crate::copy_mark::mode(&file), Some(0o755), "the mode there is kept");
         assert_eq!(mode(&root.join("src")), FOLDER_MODE);
         assert_eq!(mode(&root), FOLDER_MODE);
         assert_eq!(fs::read_link(root.join("src/again.sh")).unwrap(), Path::new("run.sh"));

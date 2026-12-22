@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Weak};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use super::store::{Cadence, Error, Found, Save};
 use ide_cloud::{Priority, Value};
@@ -16,10 +16,11 @@ use ide_companion::{
     SEEN_FIELD, THREAD_FIELD, THREAD_TYPE, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, Want, detail_record, fit,
     from_json, live_record, receipt_record, thread_record, to_json, wait_record,
 };
+pub(crate) use ide_core::clock::now_ms_f64 as now_ms;
 
-use super::carry::{self, Handled};
-use super::once::Begun;
-use super::prompted::Again;
+use super::commands::{self, Handled};
+use super::prompt_lines::Again;
+use super::run_once::Begun;
 use super::state::{self, Ids};
 use super::store::Store;
 use super::{images, snapshot};
@@ -36,7 +37,7 @@ const HEARTBEAT_MS: f64 = 50_000.0;
 const COMMAND_KEYS: [&str; 3] = [COMMAND_FIELD, "commandSealed", SEEN_FIELD];
 
 mod notices;
-mod swept;
+mod takeover;
 
 /// How long changes gather before the round they wake.
 const GATHER: Duration = Duration::from_millis(500);
@@ -66,7 +67,7 @@ pub(super) struct Bridge<S: Store> {
     notices: notices::Notices,
     /// The command records this round found, as against the commands only a presence record hints at.
     stored: HashSet<String>,
-    /// The records an earlier run left were taken over (`swept.rs`).
+    /// The records an earlier run left were taken over (`takeover.rs`).
     taken_over: bool,
 }
 
@@ -98,12 +99,6 @@ fn wait_save(name: String, title: String, session: &str, request: &ide_companion
     fields.push((ASK_DENY.to_owned(), Value::Text(deny)));
     fields.push((ASK_TOKEN.to_owned(), Value::Text(request.token.clone())));
     (ASK_TYPE.to_owned(), name, fields)
-}
-
-pub(crate) fn now_ms() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |since| since.as_secs_f64() * 1000.0)
 }
 
 /// Records whether the bridge writes, and tells the Mac apps when that changes: one that connected before the bridge
@@ -144,7 +139,12 @@ pub(crate) fn run<S: Store>(
                     eprintln!("ide-server: iCloud: an answer was not written: {error:?}");
                 }
             }
-            Ok(Wake::Changed) => std::thread::sleep(GATHER),
+            Ok(Wake::Changed) => {
+                if let Some(hub) = hub.upgrade() {
+                    hub.companion().change_heard();
+                }
+                std::thread::sleep(GATHER);
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => std::thread::sleep(wait),
         }
@@ -289,7 +289,7 @@ impl<S: Store> Bridge<S> {
     ) -> Result<(), Error> {
         let now = now_ms();
         // One command runs once, whichever way it came first (E410).
-        let sort = super::once::Sort::of(&command.action);
+        let sort = super::run_once::Sort::of(&command.action);
         match hub.companion().once().begin(&command.id, (command.sent, now), sort) {
             Begun::New => {}
             // Another way runs it, or the hub cannot keep it now: the record stays for the next round.
@@ -300,7 +300,7 @@ impl<S: Store> Bridge<S> {
             }
             Begun::Ended(handled, written) => {
                 let unclear = matches!(*handled, Handled::Unclear(_));
-                match super::prompted::again(hub, &self.ids, command, *handled) {
+                match super::prompt_lines::again(hub, &self.ids, command, *handled) {
                     Again::Run => {}
                     Again::Busy => return Ok(()),
                     Again::Answer(now) if written && (!unclear || matches!(*now, Handled::Unclear(_))) => {
@@ -328,15 +328,15 @@ impl<S: Store> Bridge<S> {
                 let attachments = images::attachments(&command.action, files.clone());
                 let sent = attachments.clone();
                 // Nothing in the record proves which device wrote it, so none is named.
-                let by = carry::By {
+                let by = commands::By {
                     key: Some(&command.id),
-                    actor: ide_core::actor::Actor::of(ide_core::actor::PHONE),
+                    actor: ide_thread::actor::Actor::of(ide_thread::actor::PHONE),
                     sent: Some(command.sent),
                 };
                 let noted = (command.id.as_str(), &command.action, sent.as_slice());
-                super::prompted::noting(hub, &self.ids, agents, noted, || {
-                    super::born::noting(hub, &command.id, &command.action, || {
-                        carry::carry_out_keyed(hub, &self.identity, agents, &command.action, attachments, &by)
+                super::prompt_lines::noting(hub, &self.ids, agents, noted, || {
+                    super::opened_by::noting(hub, &command.id, &command.action, || {
+                        commands::carry_out_keyed(hub, &self.identity, agents, &command.action, attachments, &by)
                     })
                 })
             } else {
@@ -541,7 +541,7 @@ impl<S: Store> Bridge<S> {
         self.live.retain(|_, (until, _)| *until > now);
         let mut changed: Vec<(String, Detail)> = Vec::new();
         for (session, (_, last)) in &mut self.live {
-            let detail = carry::tail(hub, &self.ids, session).map(Detail::Text);
+            let detail = commands::tail(hub, &self.ids, session).map(Detail::Text);
             let Some(detail) = detail else { continue };
             let json = to_json(&detail);
             if *last != json {

@@ -8,7 +8,6 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use ide_ui_agent::Agent;
-use objc2::MainThreadMarker;
 
 use crate::context::AppContext;
 use crate::util::main_soon;
@@ -129,7 +128,9 @@ pub(crate) fn refresh(context: &AppContext) {
         crate::environment::wait(ENVIRONMENT);
         let read = AgentChoices::read();
         main_soon(move || {
-            let Some(mtm) = MainThreadMarker::new() else { return };
+            let Some(mtm) = ide_core::main_thread::marker() else {
+                return;
+            };
             let context = AppContext::get(mtm);
             let cache = &context.agent_choices();
             *cache.last.borrow_mut() = Some(Rc::new(read));

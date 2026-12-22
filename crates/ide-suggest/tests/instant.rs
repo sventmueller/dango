@@ -35,10 +35,9 @@ fn typing_reads_nothing_from_the_disk_once_the_delayed_stage_has_answered() {
     for line in LINES {
         complete_with_sources(line, &dir, &dir, Instant::now() + Duration::from_secs(5));
     }
-    let listed = Instant::now() + Duration::from_secs(5);
-    while words.iter().any(|word| runnable.knows(word, &dir, &dir).is_none()) && Instant::now() < listed {
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    ide_core::testing::eventually(Duration::from_secs(5), "every word known", || {
+        words.iter().all(|word| runnable.knows(word, &dir, &dir).is_some())
+    });
     let before = disk_touches();
     for line in LINES {
         for end in (1..=line.len()).filter(|end| line.is_char_boundary(*end)) {

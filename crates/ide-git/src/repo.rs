@@ -3,10 +3,12 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
+use ide_core::git_files;
+
 use crate::error::{Error, Result};
 use crate::id::CommitId;
-use crate::neutral::Policy;
 use crate::run::{Call, Git};
+use crate::untrusted::Policy;
 
 /// A git repository with a working tree, as seen from one of its worktrees.
 #[derive(Debug, Clone)]
@@ -39,8 +41,9 @@ impl Anchor {
         let dot_git = root.join(".git");
         let git_dir = match std::fs::symlink_metadata(&dot_git) {
             Ok(meta) if meta.is_dir() => dot_git.canonicalize().ok(),
-            Ok(meta) if meta.is_file() => std::fs::read_to_string(&dot_git)
+            Ok(meta) if meta.is_file() => git_files::pointer(&dot_git)
                 .ok()
+                .flatten()
                 .and_then(|text| pointed(&root, &text)),
             _ => None,
         };
@@ -83,7 +86,7 @@ impl Anchor {
                 .ok()
                 .and_then(|text| {
                     // git writes the path relative to this folder when `worktree.useRelativePaths` is set.
-                    let dot_git = admin.join(text.trim_end_matches(['\n', '\r']));
+                    let dot_git = git_files::relative_to(admin, git_files::git_path(&text));
                     dot_git.parent()?.canonicalize().ok()
                 })
                 .is_some_and(|named| named == root)
@@ -124,14 +127,17 @@ fn real(path: &Path) -> PathBuf {
 
 /// The folder a `.git` file in `root` points at with `text`.
 fn pointed(root: &Path, text: &str) -> Option<PathBuf> {
-    let target = text.lines().next()?.strip_prefix("gitdir:")?.trim();
-    root.join(target).canonicalize().ok()
+    git_files::relative_to(root, git_files::gitdir_of(text)?)
+        .canonicalize()
+        .ok()
 }
 
 /// The shared git folder of `git_dir`: the one its `commondir` file names, or itself.
 fn common_of(git_dir: &Path) -> Option<PathBuf> {
     match std::fs::read_to_string(git_dir.join("commondir")) {
-        Ok(text) => git_dir.join(text.trim_end_matches(['\n', '\r'])).canonicalize().ok(),
+        Ok(text) => git_files::relative_to(git_dir, git_files::git_path(&text))
+            .canonicalize()
+            .ok(),
         Err(_) => Some(git_dir.to_path_buf()),
     }
 }

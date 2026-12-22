@@ -122,6 +122,13 @@ impl AgentSession for Replaying {
         Err(AgentError::unsupported("answers"))
     }
 
+    fn question_answers(&self) -> Option<&dyn ide_agent_core::QuestionAnswers> {
+        Some(self)
+    }
+}
+
+#[cfg(any(test, feature = "selftest"))]
+impl ide_agent_core::QuestionAnswers for Replaying {
     fn answer_questions(&self, _request: &str, _answers: Vec<ide_thread::Answer>) -> Result<(), AgentError> {
         Err(AgentError::unsupported("answers"))
     }

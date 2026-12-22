@@ -36,7 +36,8 @@ fuzz_target!(|data: &[u8]| {
         id: 7,
         call: call.clone(),
     }
-    .to_body();
+    .to_body()
+    .expect("a call this build read");
     let read = Incoming::read(&written);
     assert!(
         matches!(&read, Incoming::Call { id: 7, call: Ok(read) } if *read == call),

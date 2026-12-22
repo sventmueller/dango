@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use crate::complete::{Candidate, Kind, Wanted};
+use crate::disk::is_executable;
 use crate::files;
 
 /// What a dynamic source looks up.
@@ -217,10 +218,6 @@ pub(crate) fn path_folders(folder: &Path) -> Vec<PathBuf> {
     let mut seen = std::collections::HashSet::new();
     dirs.retain(|dir| dir.is_absolute() && !dir.starts_with(folder) && seen.insert(dir.clone()));
     dirs
-}
-
-pub(crate) fn is_executable(path: &Path) -> bool {
-    crate::disk::is_executable(path)
 }
 
 /// The lines `program args` prints, run in the home folder; nothing if it is not done by `deadline`.

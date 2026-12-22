@@ -4,14 +4,34 @@ use objc2::ClassType;
 
 use super::*;
 
+/// The title of `bar` while it shows.
+pub fn bar_title(bar: &FormatBar) -> Option<String> {
+    bar.shown_title()
+}
+
+/// Clicks the button of `bar` that runs `command` as the mouse would; whether the bar shows one.
+pub fn press_bar_button(bar: &FormatBar, command: Command) -> bool {
+    let Some(button) = bar.button_of(command) else {
+        return false;
+    };
+    // SAFETY: A click with no sender, which the bar's action takes.
+    unsafe { button.performClick(None) };
+    true
+}
+
+/// The entries of the export menu of `bar`, by title, and whether the menu can be opened.
+#[cfg(feature = "export")]
+pub fn bar_export(bar: &FormatBar) -> (Vec<String>, bool) {
+    bar.export_entries()
+}
+
 impl FormatBar {
-    /// The bar's title while it shows.
-    pub fn shown_title(&self) -> Option<String> {
+    fn shown_title(&self) -> Option<String> {
         (!self.view.isHidden()).then(|| self.title.stringValue().to_string())
     }
 
     /// The button that runs `command`, as the bar shows it.
-    pub fn button_of(&self, command: Command) -> Option<Retained<NSButton>> {
+    fn button_of(&self, command: Command) -> Option<Retained<NSButton>> {
         if command == Command::Preview {
             return Some(self.preview.clone());
         }
@@ -24,7 +44,7 @@ impl FormatBar {
 
     /// The entries of the export menu, by title, and whether the menu can be opened.
     #[cfg(feature = "export")]
-    pub fn export_entries(&self) -> (Vec<String>, bool) {
+    fn export_entries(&self) -> (Vec<String>, bool) {
         let title = Menu::Export.title();
         let mut views = vec![self.view.clone()];
         while let Some(view) = views.pop() {

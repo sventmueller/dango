@@ -52,7 +52,7 @@ fn scroll_to_line(view: &EditorTextView, line: usize) {
         .take(line)
         .map(|l| l.len() + 1)
         .sum();
-    editor::scroll_to_byte(view, byte);
+    ide_ui_editor::probe::scroll_to_byte(view, byte);
     if let Some(window) = view.window() {
         window.layoutIfNeeded();
     }
@@ -82,9 +82,9 @@ fn headers() {
     let Some(view) = view() else {
         return give_up(SCENARIO, "the file opens in an editor");
     };
-    let at_top = editor::sticky_shown(&view);
+    let at_top = ide_ui_editor::probe::sticky_shown(&view);
     scroll_to_line(&view, 100);
-    let shown = editor::sticky_shown(&view);
+    let shown = ide_ui_editor::probe::sticky_shown(&view);
     check(
         "at the top no headers show; deep in the body the three blocks around it do, outermost first",
         at_top.is_empty() && shown == [0, 1, DEEP],
@@ -96,12 +96,12 @@ fn headers() {
 
 fn clear_of_headers(view: &EditorTextView) {
     scroll_to_line(view, 120);
-    let target = editor::visible_line_range(view).start + 1;
+    let target = ide_ui_editor::probe::visible_line_range(view).start + 1;
     if let Some(start) = view.line_start(target) {
         view.setSelectedRange(NSRange::new(start, 0));
         view.scrollRangeToVisible(NSRange::new(start, 0));
     }
-    let covered = editor::sticky_height(view);
+    let covered = ide_ui_editor::probe::sticky_height(view);
     let top = editor::line_rect(view, target).map_or(0.0, |r| r.origin.y);
     let visible = view.visibleRect().origin.y;
     check(
@@ -110,7 +110,7 @@ fn clear_of_headers(view: &EditorTextView) {
         format!("line at {top}, view from {visible}, headers {covered} high"),
     );
     let row = covered / 3.0;
-    editor::click_sticky(view, row * 1.5);
+    ide_ui_editor::probe::click_sticky(view, row * 1.5);
     let line_top = editor::line_rect(view, 1).map_or(-1.0, |r| r.origin.y);
     let after = view.visibleRect().origin.y;
     check(
@@ -126,10 +126,10 @@ fn turned_off(view: &EditorTextView) {
     let app = NSApplication::sharedApplication(view.mtm());
     // SAFETY: An action the editor answers, sent to it with no sender, as the menu item without a target sends it.
     unsafe { app.sendAction_to_from(objc2::sel!(ideToggleStickyScroll:), Some(view), None) };
-    let off = editor::sticky_shown(view);
+    let off = ide_ui_editor::probe::sticky_shown(view);
     // SAFETY: An action the editor answers, sent to it with no sender, as the menu item without a target sends it.
     unsafe { app.sendAction_to_from(objc2::sel!(ideToggleStickyScroll:), Some(view), None) };
-    let on = editor::sticky_shown(view);
+    let on = ide_ui_editor::probe::sticky_shown(view);
     check(
         "Editor ▸ Sticky Scroll turns the headers off and on again",
         off.is_empty() && on.len() == 3,

@@ -12,9 +12,9 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use ide_core::actor::{self, Actor};
 use ide_server::{Client, Hub};
 use ide_session::{AgentPath, Command, Launch, Prompt, Reply as SessionReply, UserChoices};
+use ide_thread::actor::{self, Actor};
 use ide_thread::{EntryKind, Lane};
 use ide_wire::{Call, ClientKind, Endpoint, Event, NewWorkspace, Reply, refusal};
 use serde_json::{Value, json};

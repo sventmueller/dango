@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","method":"org.example.weather/changed","params":{"city":"Bern"}}

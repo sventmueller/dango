@@ -3,11 +3,11 @@
 //! ask, whatever the mode or the rules; a few commands are refused whatever anyone allowed (E358); a command that
 //! asks for more than the sandbox gives always asks (E359).
 
-mod hard;
+mod forbidden;
 mod widen;
 
-pub use hard::Forbidden;
-pub(crate) use hard::{Places, forbidden};
+pub use forbidden::Forbidden;
+pub(crate) use forbidden::{Places, forbidden};
 use ide_core::unknown::{readable, readable_value};
 pub use ide_thread::shell::{Destructive, destructive_git};
 use ide_thread::shell::{segments, words};

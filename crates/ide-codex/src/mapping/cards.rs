@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 use ide_thread::{ToolCall, ToolKind, ToolOutput, ToolPatch, ToolStatus, ToolView};
 use serde_json::{Value, json};
 
-use crate::protocol::{CommandAction, FileChange, Item, text};
+use crate::protocol::{CommandAction, ContentPart, FileChange, Item, text};
 use ide_agent_core::diff;
 
 /// What a card shows of a tool item at one point of its life.
@@ -198,8 +198,8 @@ pub(crate) fn file_change(changes: &[FileChange], state: &str) -> Card {
 }
 
 /// The text of MCP or dynamic tool content: its text parts, one per line.
-fn content_text(content: &[Value]) -> Option<String> {
-    let parts: Vec<&str> = content.iter().filter_map(|c| text(c, "text")).collect();
+fn content_text(content: &[ContentPart]) -> Option<String> {
+    let parts: Vec<&str> = content.iter().filter_map(|c| c.text.as_deref()).collect();
     (!parts.is_empty()).then(|| parts.join("\n"))
 }
 
@@ -224,10 +224,9 @@ fn mcp(item: &Item) -> Option<Card> {
     let mut card = Card::new(tool, ToolKind::Mcp, tool.clone(), arguments.clone(), view, status);
     let result_text = result
         .as_ref()
-        .and_then(|r| r.get("content"))
-        .and_then(Value::as_array)
-        .and_then(|c| content_text(c));
-    let error_text = error.as_ref().and_then(|e| text(e, "message")).map(str::to_string);
+        .and_then(|r| r.content.as_deref())
+        .and_then(content_text);
+    let error_text = error.as_ref().and_then(|e| e.message.clone());
     card.output = error_text.or(result_text).map(ToolOutput::Text);
     card.elapsed = duration_ms.map(Duration::from_millis);
     Some(card)

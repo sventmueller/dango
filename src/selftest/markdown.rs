@@ -15,10 +15,9 @@ use splat_i18n::{t, tf};
 use super::helpers::{self, editor, text_of, utf16_len, wait_until, window_of};
 use super::{check, finish, give_up, give_up_saying, snapshot};
 use crate::editor::EditorTextView;
-use crate::markdown::selftest::{
-    Command, Kind, Outcome, Source, export_seen, export_to, link_with, paste_from, source_of,
-};
 use crate::util::{constant, ns};
+use ide_ui_editor::probe::markdown::{Command, Kind, Outcome, Source, export_to, link_with, paste_from, source_of};
+use ide_ui_export::probe as export_seen;
 
 const SCENARIO: &str = "markdown";
 
@@ -57,13 +56,13 @@ fn preview_beside(root: PathBuf) {
     controller.open_file(&root.join("notiz.md"));
     let preview = tf("Vorschau: {}", &["notiz.md"]);
     let has_preview =
-        |c: &crate::window::WindowController| crate::window::window_tabs(c).iter().any(|docs| docs.contains(&preview));
+        |c: &crate::window::WindowController| crate::probe::window_tabs(c).iter().any(|docs| docs.contains(&preview));
     check(
         "a Markdown file opens with its preview beside it in its tab",
-        crate::window::window_tabs(&controller)
+        crate::probe::window_tabs(&controller)
             .iter()
             .any(|docs| docs.len() == 2 && docs[0] == "notiz.md" && docs[1] == preview),
-        format!("{:?}", crate::window::window_tabs(&controller)),
+        format!("{:?}", crate::probe::window_tabs(&controller)),
     );
     let Some(view) = editor(&controller, "notiz.md") else {
         return give_up(SCENARIO, "notiz.md opens in an editor");
@@ -74,12 +73,12 @@ fn preview_beside(root: PathBuf) {
     check(
         "⇧⌘V closes the preview and opens it again",
         closed && has_preview(&controller),
-        format!("{:?}", crate::window::window_tabs(&controller)),
+        format!("{:?}", crate::probe::window_tabs(&controller)),
     );
     controller.preview_file(&root.join("zweite.md"));
     controller.preview_file(&root.join("dritte.md"));
     let previews = |c: &crate::window::WindowController| {
-        crate::window::tab_titles(c)
+        crate::probe::tab_titles(c)
             .into_iter()
             .filter(|title| title.ends_with("zweite.md") || title.ends_with("dritte.md"))
             .filter(|title| title != "zweite.md" && title != "dritte.md")
@@ -239,7 +238,7 @@ fn exports(root: PathBuf) {
         });
     }
     // Saved, so quitting asks nothing.
-    crate::editor::save_view(&view);
+    ide_ui_editor::probe::save_view(&view);
     let done = Rc::clone(&exports);
     wait_until(
         move || done.all.borrow().len() == 3,
@@ -426,12 +425,12 @@ fn followed(root: PathBuf) {
     let note = root.join("notiz.md");
     let shown = note.clone();
     wait_until(
-        move || crate::preview::seen::text(&shown).is_some_and(|(text, _)| text.contains("fett und kursiv")),
+        move || ide_ui_preview::probe::text(&shown).is_some_and(|(text, _)| text.contains("fett und kursiv")),
         move |ok| {
             check(
                 "the preview follows the format commands and the paste",
                 ok,
-                crate::preview::seen::text(&note)
+                ide_ui_preview::probe::text(&note)
                     .map(|(text, _)| text)
                     .unwrap_or_default(),
             );

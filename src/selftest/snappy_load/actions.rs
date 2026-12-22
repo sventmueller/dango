@@ -13,9 +13,9 @@ use objc2_app_kit::NSApplication;
 use objc2_foundation::NSRange;
 
 use super::{Phase, Run, SCENARIO, pace};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
+use crate::probe::TickReading;
 use crate::selftest::{check, give_up, helpers, snappy, snappy_scroll, snappy_typing};
-use crate::window::TickReading;
 
 /// The keys typed in each phase.
 const KEYS: usize = 200;
@@ -148,7 +148,7 @@ fn display_windows() {
 
 fn ticks(run: &Run) -> TickReading {
     run.controller().map_or(TickReading::Unavailable, |controller| {
-        crate::window::take_ticks(&controller)
+        crate::probe::take_ticks(&controller)
     })
 }
 
@@ -355,7 +355,7 @@ fn save(run: Rc<Run>, phase: Phase, mut saves: Vec<Saved>, then: Box<dyn FnOnce(
     let Some(view) = run.editor() else {
         return give_up(SCENARIO, "the typed file is open");
     };
-    editor::type_text(&view, "x");
+    ide_ui_editor::probe::type_text(&view, "x");
     crate::util::after_frame(move || {
         let (cpu, started) = (thread_time(), Instant::now());
         // SAFETY: `ideSave:` is the editor's action for ⌘S, which takes an optional sender and returns nothing.
@@ -370,7 +370,7 @@ fn save(run: Rc<Run>, phase: Phase, mut saves: Vec<Saved>, then: Box<dyn FnOnce(
 
 /// Calls `then` with the time since `started` once the save of `view` wrote its file, or with none after the limit.
 fn when_saved(view: Retained<EditorTextView>, started: Instant, then: impl FnOnce(Option<Duration>) + 'static) {
-    if !editor::writing(&view) && !view.document().is_dirty() {
+    if !ide_ui_editor::probe::writing(&view) && !view.document().is_dirty() {
         return then(Some(started.elapsed()));
     }
     if started.elapsed() > SAVE_LIMIT {

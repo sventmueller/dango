@@ -183,6 +183,4 @@ pub fn with_menu_items(
 mod testing;
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub mod probe;

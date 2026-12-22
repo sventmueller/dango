@@ -123,7 +123,7 @@ pub(crate) fn relieve(cx: &AppContext, after: Duration) {
 /// What every open object holds now, gathered on the main thread and summed off it; `then` gets the reading on the
 /// main thread once the ledger noted it. With the work lane full, nothing is read until the next look.
 pub(crate) fn read(cx: &AppContext, then: impl FnOnce(Reading) + 'static) {
-    let Some(mtm) = objc2::MainThreadMarker::new() else {
+    let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
     let mut parts: Vec<Part> = cx.terminals().views().held();

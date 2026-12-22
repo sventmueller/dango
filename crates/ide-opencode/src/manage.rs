@@ -1,6 +1,7 @@
 //! What the management calls of a session take and answer: the server, stored sessions, MCP servers, reverting, the
 //! credentials without their secrets, and generated text; skills, plugins and saved permissions in the child modules.
 
+mod payload;
 mod permissions;
 mod plugins;
 mod skills;
@@ -8,11 +9,13 @@ mod skills;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ide_agent_core::json::text;
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
+use crate::OpenCodeError;
 use crate::capabilities::ModelRef;
 use crate::http::encode;
+use crate::json::{Data, Listed, take};
 use crate::session::SessionError;
 
 pub use permissions::SavedPermission;
@@ -22,31 +25,33 @@ pub use plugins::{Plugin, PluginSource, PluginState};
 pub use skills::Skill;
 pub(crate) use skills::skills;
 
-fn time(value: Option<&Value>, name: &str) -> Option<SystemTime> {
-    let since = crate::mapping::duration_ms(value?.get(name)?).filter(|d| !d.is_zero())?;
+/// The moment `ms` milliseconds after 1970; 0 counts as none.
+fn time(ms: Option<f64>) -> Option<SystemTime> {
+    let since = ide_agent_core::json::duration_ms(ms?).filter(|d| !d.is_zero())?;
     Some(UNIX_EPOCH + since)
 }
 
 fn malformed(what: &str) -> SessionError {
-    SessionError::Malformed(format!("{what} has another shape than the schema"))
+    SessionError::Own(OpenCodeError::Malformed(format!(
+        "{what} has another shape than the schema"
+    )))
 }
 
-/// The items of a list answer's `data`, read by `read`; an answer without that list has another shape.
-fn items<T>(result: &Value, what: &str, read: fn(&Value) -> Option<T>) -> Result<Vec<T>, SessionError> {
-    let list = result
-        .get("data")
-        .and_then(Value::as_array)
-        .ok_or_else(|| malformed(what))?;
-    Ok(list.iter().filter_map(read).collect())
+/// The items of a list answer's `data`, each read as `I` and made by `make`; an answer without that list has another
+/// shape.
+fn items<I: DeserializeOwned + Default, T>(
+    result: Value,
+    what: &str,
+    make: fn(I) -> Option<T>,
+) -> Result<Vec<T>, SessionError> {
+    let listed: Listed<I> = take(result);
+    let list = listed.data.ok_or_else(|| malformed(what))?;
+    Ok(list.0.into_iter().filter_map(make).collect())
 }
 
 /// The text of `session.generate`.
 pub(crate) fn generated(result: Value) -> Result<String, SessionError> {
-    result
-        .pointer("/data/text")
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .ok_or_else(|| malformed("session.generate"))
+    (take::<Data<payload::Generated>>(result).data.text).ok_or_else(|| malformed("session.generate"))
 }
 
 /// The server as `GET /api/info` describes it.
@@ -58,16 +63,11 @@ pub struct ServerInfo {
 }
 
 pub(crate) fn server_info(result: Value) -> Result<ServerInfo, SessionError> {
+    let info: payload::ServerInfo = take(result);
     Ok(ServerInfo {
-        version: text(&result, "version").ok_or_else(|| malformed("server.info"))?,
-        pid: result.get("pid").and_then(Value::as_u64).unwrap_or_default(),
-        urls: result
-            .get("urls")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|u| u.as_str().map(str::to_string))
-            .collect(),
+        version: info.version.ok_or_else(|| malformed("server.info"))?,
+        pid: info.pid,
+        urls: info.urls.valid().cloned().collect(),
     })
 }
 
@@ -96,28 +96,20 @@ pub struct McpServer {
 }
 
 pub(crate) fn mcp_servers(result: Value) -> Result<Vec<McpServer>, SessionError> {
-    let list = result
-        .get("data")
-        .and_then(Value::as_array)
-        .ok_or_else(|| malformed("mcp.list"))?;
-    Ok(list
-        .iter()
-        .filter_map(|server| {
-            let status = server.get("status")?;
-            let why = text(status, "error").unwrap_or_default();
-            Some(McpServer {
-                name: text(server, "name")?,
-                title: text(server, "title"),
-                status: match status.get("status")?.as_str()? {
-                    "connected" => McpStatus::Connected,
-                    "pending" => McpStatus::Pending,
-                    "disabled" => McpStatus::Disabled,
-                    "needs_auth" => McpStatus::NeedsAuth(why),
-                    _ => McpStatus::Failed(why),
-                },
-            })
+    items(result, "mcp.list", |server: payload::McpServer| {
+        let why = server.status.error.unwrap_or_default();
+        Some(McpServer {
+            name: server.name?,
+            title: server.title,
+            status: match server.status.status?.as_str() {
+                "connected" => McpStatus::Connected,
+                "pending" => McpStatus::Pending,
+                "disabled" => McpStatus::Disabled,
+                "needs_auth" => McpStatus::NeedsAuth(why),
+                _ => McpStatus::Failed(why),
+            },
         })
-        .collect())
+    })
 }
 
 /// How OpenCode reaches an MCP server, as `PUT /api/experimental/mcp/{server}` takes it; `Debug` names the
@@ -271,31 +263,23 @@ pub struct SessionSummary {
 }
 
 impl SessionSummary {
-    pub(crate) fn from_json(info: &Value) -> Option<SessionSummary> {
-        let times = info.get("time");
+    fn from_info(info: payload::SessionInfo) -> Option<SessionSummary> {
         Some(SessionSummary {
-            id: text(info, "id")?,
-            title: text(info, "title").filter(|t| !t.is_empty()),
-            parent: text(info, "parentID").or_else(|| info.get("fork").and_then(|f| text(f, "sessionID"))),
-            directory: info
-                .get("location")
-                .and_then(|l| text(l, "directory"))
-                .map(PathBuf::from)
-                .unwrap_or_default(),
-            created: time(times, "created"),
-            updated: time(times, "updated"),
-            agent: text(info, "agent"),
-            model: info.get("model").and_then(ModelRef::from_json),
-            cost: info.get("cost").and_then(Value::as_f64).unwrap_or_default(),
+            id: info.id?,
+            title: info.title.filter(|t| !t.is_empty()),
+            parent: info.parent_id.or(info.fork.session_id),
+            directory: info.location.directory.map(PathBuf::from).unwrap_or_default(),
+            created: time(info.time.created),
+            updated: time(info.time.updated),
+            agent: info.agent,
+            model: info.model.model_ref(),
+            cost: info.cost,
         })
     }
 }
 
 pub(crate) fn session(result: Value) -> Result<SessionSummary, SessionError> {
-    result
-        .get("data")
-        .and_then(SessionSummary::from_json)
-        .ok_or_else(|| malformed("the session"))
+    SessionSummary::from_info(take::<Data<payload::SessionInfo>>(result).data).ok_or_else(|| malformed("the session"))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -306,13 +290,11 @@ pub struct SessionPage {
 }
 
 pub(crate) fn session_page(result: Value) -> Result<SessionPage, SessionError> {
-    let list = result
-        .get("data")
-        .and_then(Value::as_array)
-        .ok_or_else(|| malformed("session.list"))?;
+    let page: payload::SessionList = take(result);
+    let list = page.data.ok_or_else(|| malformed("session.list"))?;
     Ok(SessionPage {
-        sessions: list.iter().filter_map(SessionSummary::from_json).collect(),
-        next_cursor: result.get("cursor").and_then(|c| text(c, "next")),
+        sessions: list.0.into_iter().filter_map(SessionSummary::from_info).collect(),
+        next_cursor: page.cursor.next,
     })
 }
 
@@ -338,21 +320,17 @@ pub struct Revert {
 }
 
 pub(crate) fn revert(result: Value) -> Result<Revert, SessionError> {
-    let data = result.get("data").ok_or_else(|| malformed("session.revert.stage"))?;
+    let data = take::<Data<payload::Revert>>(result).data;
     Ok(Revert {
-        message_id: text(data, "messageID").ok_or_else(|| malformed("session.revert.stage"))?,
-        files: data
-            .get("files")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        message_id: data.message_id.ok_or_else(|| malformed("session.revert.stage"))?,
+        files: (data.files.0.into_iter())
             .filter_map(|f| {
                 Some(FileChange {
-                    file: text(f, "file")?,
-                    patch: text(f, "patch").unwrap_or_default(),
-                    additions: f.get("additions").and_then(Value::as_u64).unwrap_or_default(),
-                    deletions: f.get("deletions").and_then(Value::as_u64).unwrap_or_default(),
-                    status: text(f, "status").unwrap_or_default(),
+                    file: f.file?,
+                    patch: f.patch.unwrap_or_default(),
+                    additions: f.additions,
+                    deletions: f.deletions,
+                    status: f.status.unwrap_or_default(),
                 })
             })
             .collect(),
@@ -383,26 +361,19 @@ pub struct Credential {
 }
 
 pub(crate) fn credentials(result: Value) -> Result<Vec<Credential>, SessionError> {
-    let list = result
-        .get("data")
-        .and_then(Value::as_array)
-        .ok_or_else(|| malformed("credential.list"))?;
-    Ok(list
-        .iter()
-        .filter_map(|entry| {
-            Some(Credential {
-                id: text(entry, "id")?,
-                integration: text(entry, "integrationID")?,
-                label: text(entry, "label").unwrap_or_default(),
-                active: entry.get("active").and_then(Value::as_bool).unwrap_or(false),
-                kind: match entry.get("value").and_then(|v| v.get("type")).and_then(Value::as_str)? {
-                    "key" => CredentialKind::Key,
-                    "oauth" => CredentialKind::OAuth,
-                    _ => CredentialKind::External,
-                },
-            })
+    items(result, "credential.list", |entry: payload::Credential| {
+        Some(Credential {
+            id: entry.id?,
+            integration: entry.integration_id?,
+            label: entry.label.unwrap_or_default(),
+            active: entry.active,
+            kind: match entry.value.kind?.as_str() {
+                "key" => CredentialKind::Key,
+                "oauth" => CredentialKind::OAuth,
+                _ => CredentialKind::External,
+            },
         })
-        .collect())
+    })
 }
 
 #[cfg(test)]

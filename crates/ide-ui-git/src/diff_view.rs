@@ -319,7 +319,7 @@ impl Ui {
         let (scroll, table, text_column) = line_table(mtm, &tf("Unterschiede in {}", &[&path.display().to_string()]));
         table.setFloatsGroupRows(true);
         table.setAllowsMultipleSelection(true);
-        ide_ui_common::util::set_table_source(&table, tab);
+        ide_ui_common::source::TableSource::attach(&table, tab, super::diff::line_rows());
         let notice = NSTextField::wrappingLabelWithString(&ns(""), mtm);
         notice.setTextColor(Some(&NSColor::secondaryLabelColor()));
         notice.setAlignment(NSTextAlignment::Center);

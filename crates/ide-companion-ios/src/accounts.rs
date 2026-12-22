@@ -12,8 +12,8 @@ use objc2_ui_kit::{UIListContentConfiguration, UIViewController};
 use splat_i18n::t;
 
 use crate::accounts_model::Model;
+use crate::appearance::ns;
 use crate::list::{ListController, Row, Screen, Section};
-use crate::look::ns;
 
 /// The screen, listing the accounts `offered` by each Mac with that Mac's name; the `demo` sends nothing.
 pub(crate) fn controller(

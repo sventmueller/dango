@@ -31,8 +31,6 @@ mod activity;
 pub mod agent_panel;
 mod agent_search;
 mod attention;
-mod attrs;
-mod cards;
 mod checkpoint;
 mod choices;
 mod codex;
@@ -43,72 +41,46 @@ mod context;
 mod context_view;
 mod dialogs;
 mod dictated;
-mod driven;
-mod enlarge;
-mod field;
-mod figures;
-mod flow;
-mod format;
 mod header;
-#[cfg(any(test, feature = "headless"))]
-pub mod headless;
 mod host;
-mod in_view;
 mod leave;
-mod links;
-mod markdown;
 pub mod memory;
-mod mention;
 mod menus;
-mod model;
 mod notify;
 mod output_tab;
-mod outside;
 mod overlay;
 #[cfg(feature = "own-agent")]
 mod own;
-#[cfg(feature = "own-agent")]
-pub mod own_agent;
 pub mod plan;
 mod plan_plus;
-mod refresh;
+#[cfg(feature = "selftest")]
+pub mod probe;
 mod registry;
-mod remote_transcript;
 mod requests;
 mod rewind;
 mod rewind_actions;
-mod row;
-mod source;
 mod status;
 mod steer;
-mod stop;
-pub mod style;
-mod suggest;
 mod tab;
 mod tab_driven;
 mod tab_parking;
-#[cfg(feature = "selftest")]
-mod tab_probe;
 mod tab_ref;
 mod tab_session;
 mod tab_shell;
 mod tab_trust;
 mod target;
-mod task_output;
-mod text;
-mod text_size;
 mod timeline;
-#[cfg(feature = "selftest")]
-mod timeline_probe;
-mod ui;
 mod usage;
 mod waiting;
-pub mod work;
 
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
+use ide_ui_agent_cards::{cards, row, text};
+use ide_ui_agent_composer::{field, mention, suggest};
+use ide_ui_agent_kit::{figures, format, in_view, links, markdown, outside, stop, text_size, ui};
+use ide_ui_agent_model::{driven, flow, model, refresh, remote_transcript, source, task_output};
 use ide_ui_common::workspace_host::{AsWorkspace, Notices, Workspace};
 
 pub use acp::{AcpAgent, Agent, AgentLook, agent_name, set_offer};
@@ -123,13 +95,20 @@ pub use checkpoint::{checkpoints_of, restore_checkpoint, with_checkpoints};
 pub use compose::{LastWrites, keep_for_next_start};
 pub use dialogs::remove_claude_rule;
 pub use driven::{Attach, Link, Rested, Sessions, Sleeper, Then, Unreached, Unsent, mismatch};
-pub use field::{ComposeField, ComposerOwner, ComposerSetup};
 pub use format::{age, elapsed, percent, tokens};
 pub(crate) use format::{short_age, time_of_day};
 pub use host::{
-    AgentChoice, CheckpointsHost, ChoicesHost, ContextHost, DictatedField, Dictation, DictationHost, Hit, Host,
-    OwnAgentHost, SessionEventsHost, StateHost, TrustPolicyHost, ViewsHost, host, install, state,
+    AgentChoice, CheckpointsHost, ChoicesHost, Host, OwnAgentHost, SessionEventsHost, StateHost, TrustPolicyHost,
+    ViewsHost, host, install, state,
 };
+pub use ide_ui_agent_composer::{ComposeField, ComposerOwner, ComposerSetup};
+pub use ide_ui_agent_composer::{ContextHost, DictatedField, Dictation, DictationHost, Hit};
+pub use ide_ui_agent_kit::style;
+#[cfg(feature = "headless")]
+pub use ide_ui_agent_model::headless;
+pub use ide_ui_agent_model::work;
+#[cfg(feature = "own-agent")]
+pub use ide_ui_agent_own as own_agent;
 pub use ide_ui_common::workspace_host::AgentStatus;
 pub use model::outbox::ASK_WITHIN;
 pub use outside::{ci_log, terminal_block};
@@ -183,13 +162,13 @@ pub struct State {
     agent_panels: agent_panel::AgentPanels,
     agent_tabs: AgentTabs,
     plan: plan::PlanState,
-    enlarged_picture: enlarge::EnlargedPicture,
-    figures: Rc<figures::Figures>,
+    /// The kit's state, which its parts reach through the kit's host.
+    kit: Rc<ide_ui_agent_kit::State>,
     context_gauges: context_view::ContextGauges,
     page_selections: context::PageSelections,
     usage: usage::Usage,
     #[cfg(feature = "selftest")]
-    rewind_alerts: rewind_actions::RewindAlerts,
+    rewind_alerts: rewind_actions::selftest_probe::RewindAlerts,
     /// The app's registry, where the agent tabs run their sessions, once the app handed it over.
     sessions: RefCell<Option<Rc<dyn Sessions>>>,
     /// The registry the crate keeps where the app hands over none, made as the first tab opens.
@@ -454,12 +433,6 @@ pub fn agents_changed() {
 #[cfg(feature = "selftest")]
 static SEARCHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// How often [`agents`] looked for the programs since the start, for the self-test.
-#[cfg(feature = "selftest")]
-pub fn agent_searches() -> u64 {
-    SEARCHES.load(std::sync::atomic::Ordering::Relaxed)
-}
-
 fn find_agents(base: &Path) -> Vec<Agent> {
     #[cfg(feature = "selftest")]
     SEARCHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -718,5 +691,3 @@ pub fn toggle_focus(controller: &(impl AsWorkspace + ?Sized)) {
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;

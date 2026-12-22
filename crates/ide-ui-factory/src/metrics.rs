@@ -5,15 +5,15 @@
 use std::cell::{Cell, OnceCell, RefCell};
 
 use ide_factory::metrics::Metrics;
+use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::style::space;
 use ide_ui_common::util::{guarded, label, ns, set_label};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate,
-    NSLineBreakMode, NSScrollView, NSStackView, NSTableColumn, NSTableView, NSTableViewDataSource, NSTableViewDelegate,
-    NSView,
+    NSAccessibility, NSButton, NSControlStateValueOff, NSControlStateValueOn, NSLineBreakMode, NSScrollView,
+    NSStackView, NSTableColumn, NSTableView, NSView,
 };
 use objc2_foundation::{NSArray, NSObjectProtocol, NSSortDescriptor};
 use splat_i18n::t;
@@ -48,34 +48,6 @@ define_class!(
     pub(crate) struct MetricsSection;
 
     unsafe impl NSObjectProtocol for MetricsSection {}
-
-    unsafe impl NSControlTextEditingDelegate for MetricsSection {}
-
-    unsafe impl NSTableViewDataSource for MetricsSection {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn row_count(&self, _table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.ivars().view.borrow().rows().len()).unwrap_or(0))
-        }
-
-        #[unsafe(method(tableView:sortDescriptorsDidChange:))]
-        fn sort_changed(&self, table: &NSTableView, _old: &NSArray<NSSortDescriptor>) {
-            guarded((), || self.sorted(table));
-        }
-    }
-
-    unsafe impl NSTableViewDelegate for MetricsSection {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(&self, _table: &NSTableView, column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let column = metrics_column_of(&column?.identifier().to_string())?;
-                let view = self.ivars().view.borrow();
-                let row = view.rows().get(usize::try_from(row).ok()?)?;
-                let text = label(self.mtm(), row.cell(column));
-                text.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-                Some(text.into_super().into_super())
-            })
-        }
-    }
 
     impl MetricsSection {
         #[unsafe(method(ideFactoryToggleMetrics:))]
@@ -131,7 +103,18 @@ impl MetricsSection {
         let (sort, ascending) = self.ivars().view.borrow().sorting();
         let first = NSSortDescriptor::sortDescriptorWithKey_ascending(Some(&ns(metrics_key_of(sort))), ascending);
         table.setSortDescriptors(&NSArray::from_retained_slice(&[first]));
-        ide_ui_common::util::set_table_source(&table, self);
+        let rows = TableRows::new(
+            |me: &Self, _| me.ivars().view.borrow().rows().len(),
+            |me, _, column, row| {
+                let column = metrics_column_of(&column?.identifier().to_string())?;
+                let view = me.ivars().view.borrow();
+                let text = label(me.mtm(), view.rows().get(row)?.cell(column));
+                text.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+                Some(text.into_super().into_super())
+            },
+        )
+        .on_sort(Self::sorted);
+        TableSource::attach(&table, self, rows);
         let scroll = NSScrollView::new(mtm);
         scroll.setHasVerticalScroller(true);
         scroll.setDocumentView(Some(&table));

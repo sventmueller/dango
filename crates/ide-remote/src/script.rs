@@ -4,10 +4,7 @@
 
 use base64::Engine as _;
 
-/// `text` in single quotes for `/bin/sh`.
-pub(crate) fn quote(text: &str) -> String {
-    format!("'{}'", text.replace('\'', r"'\''"))
-}
+pub(crate) use ide_core::shell_quote::quote;
 
 /// Shell code that sets `$_ide_server` to the Dango server's program there, empty where the host has none: from the
 /// `PATH`, else where the app installs it (E119), since a command over ssh gets no login files to extend the `PATH`.

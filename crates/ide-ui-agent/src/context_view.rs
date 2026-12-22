@@ -24,9 +24,7 @@ use ide_ui_common::util::{activate, guarded, ns, pin_inset, set_action};
 use model::{SMALLEST, Shade};
 mod model;
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 /// The width of the popover's content.
 const WIDTH: f64 = 340.0;

@@ -14,6 +14,7 @@ use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSAlert
 use objc2_foundation::NSRange;
 use splat_i18n::{t, tf};
 
+use super::helpers::pending_recoveries as pending;
 use super::helpers::{
     answer_alert_saying, answer_alert_when_shown, editor, picture_alert, tab, text_of, type_at, utf16_len, wait_until,
     window_of,
@@ -51,13 +52,13 @@ fn write(name: &str, text: &str) {
 fn bar_of(name: &str) -> Option<(String, Vec<String>)> {
     controller()
         .and_then(|c| editor(&c, name))
-        .and_then(|view| crate::editor::conflict_bar(&view))
+        .and_then(|view| ide_ui_editor::probe::conflict_bar(&view))
 }
 
 fn buttons_gap(name: &str) -> Option<f64> {
     controller()
         .and_then(|c| editor(&c, name))
-        .and_then(|view| crate::editor::conflict_buttons_gap(&view))
+        .and_then(|view| ide_ui_editor::probe::conflict_buttons_gap(&view))
 }
 
 /// The bar's content margin is 10 pt; a gap much wider means the buttons sit beside the message instead.
@@ -86,7 +87,7 @@ fn dirty(name: &str) -> bool {
 fn press(name: &str, button: &str) -> bool {
     controller()
         .and_then(|c| editor(&c, name))
-        .is_some_and(|view| crate::editor::press_conflict_button(&view, button))
+        .is_some_and(|view| ide_ui_editor::probe::press_conflict_button(&view, button))
 }
 
 pub(crate) fn run() {
@@ -166,7 +167,7 @@ fn changed_outside(arrived: bool) {
     // A second change leaves the bar as it is, so the differences are opened until they show the latest version.
     let reported = || {
         press(MERGED, t("Unterschiede zeigen"));
-        crate::editor::compared(&root().join(MERGED)).is_some_and(|shown| shown.contains("    5       − 5\n"))
+        ide_ui_editor::probe::compared(&root().join(MERGED)).is_some_and(|shown| shown.contains("    5       − 5\n"))
     };
     wait_until(reported, |_| show_differences());
 }
@@ -177,10 +178,10 @@ fn show_differences() {
         return;
     };
     let title = tf("{} (Platte ↔ Editor)", &[MERGED]);
-    let shown = crate::editor::compared(&root().join(MERGED)).unwrap_or_default();
+    let shown = ide_ui_editor::probe::compared(&root().join(MERGED)).unwrap_or_default();
     check(
         "the differences open in a tab, against the latest version on disk",
-        crate::window::tab_titles(&controller).contains(&title)
+        crate::probe::tab_titles(&controller).contains(&title)
             && shown.contains("    1       − eins\n")
             && shown.contains("          1 + >eins!\n")
             && shown.contains("    5       − 5\n"),
@@ -225,7 +226,7 @@ fn show_differences() {
         // instead of the run waiting for an answer.
         let question = tf("„{}“ wurde inzwischen außerhalb geändert.", &[KEPT]);
         answer_alert_saying(question, NSAlertSecondButtonReturn);
-        crate::editor::save_view(&view);
+        ide_ui_editor::probe::save_view(&view);
     }
     let on_disk = std::fs::read_to_string(root().join(KEPT)).unwrap_or_default();
     check(
@@ -276,14 +277,14 @@ fn deleted(arrived: bool) {
 }
 
 fn titles() -> Vec<String> {
-    controller().map(|c| crate::window::tab_titles(&c)).unwrap_or_default()
+    controller().map(|c| crate::probe::tab_titles(&c)).unwrap_or_default()
 }
 
 /// What the question before the text of `name`'s editor goes says and offers.
 fn question_of(name: &str) -> (String, String, Vec<(String, String)>) {
     controller()
         .and_then(|c| editor(&c, name))
-        .map(|view| crate::editor::discard_question(&view))
+        .map(|view| ide_ui_editor::probe::discard_question(&view))
         .unwrap_or_default()
 }
 
@@ -334,7 +335,7 @@ fn close_unedited() {
 fn close_edited() {
     let copy = controller()
         .and_then(|c| editor(&c, CLOSED))
-        .map(|view| crate::editor::recovery_of(&view));
+        .map(|view| ide_ui_editor::probe::recovery_of(&view));
     let waited = copy.clone();
     // The copy is written once typing rested for a while, which a fast run may not have reached yet.
     wait_until(move || stored(waited.as_ref()), move |_| cancel_edited(copy));
@@ -407,7 +408,7 @@ fn cancelled_close() {
     answer_alert_saying(question(MERGED), NSAlertSecondButtonReturn);
     answer_alert_saying(question(KEPT), NSAlertSecondButtonReturn);
     let gone = answer_alert_saying(deleted_question(), NSAlertThirdButtonReturn);
-    crate::window::close_all_tabs(&controller);
+    crate::probe::close_all_tabs(&controller);
     let asked = gone.get();
     let copies = copies_of(&[MERGED, KEPT, GONE]);
     wait_until(copies_kept(copies.clone()), move |ok| {
@@ -497,7 +498,7 @@ fn copies_of(names: &[&str]) -> Vec<RecoveryId> {
     };
     names
         .iter()
-        .filter_map(|name| editor(&controller, name).map(|view| crate::editor::recovery_of(&view)))
+        .filter_map(|name| editor(&controller, name).map(|view| ide_ui_editor::probe::recovery_of(&view)))
         .collect()
 }
 
@@ -507,13 +508,6 @@ fn copies_kept(ids: Vec<RecoveryId>) -> impl Fn() -> bool + Send + 'static {
         let pending = pending();
         ids.iter().all(|id| pending.contains(id))
     }
-}
-
-fn pending() -> Vec<RecoveryId> {
-    Recovery::in_data_dir()
-        .pending()
-        .map(|p| p.into_iter().map(|p| p.id).collect())
-        .unwrap_or_default()
 }
 
 fn controller_is_open(root: &Path) -> bool {

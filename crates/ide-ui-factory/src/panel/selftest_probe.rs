@@ -3,7 +3,7 @@
 use super::*;
 use objc2_app_kit::{NSImageView, NSTextField};
 
-use crate::selftest::{PanelRowSeen, PanelSeen};
+use crate::probe::{PanelRowSeen, PanelSeen};
 
 impl FactoryPanel {
     pub(crate) fn seen(&self) -> PanelSeen {

@@ -29,9 +29,10 @@ use objc2_foundation::{NSPoint, NSString};
 use serde_json::Value;
 
 use super::{finish, give_up, helpers};
-use crate::terminal::{TerminalView, inspect};
+use crate::terminal::TerminalView;
 use crate::util::constant;
 use crate::window::{TabId, WindowController};
+use ide_ui_terminal::probe::TerminalProbe;
 
 const NAME: &str = "terminal-tapa";
 const PROJECT: &str = "terminal-tapa-project";
@@ -82,7 +83,7 @@ pub(crate) fn run() {
 
 fn opened(controller: &WindowController, kept: Kept) {
     crate::terminal::open_tab(controller, None);
-    let opened = inspect::latest().and_then(|(id, _)| Some((id, crate::terminal::tab_of_view(id)?)));
+    let opened = ide_ui_terminal::probe::latest().and_then(|(id, _)| Some((id, crate::probe::tab_of_view(id)?)));
     let Some((id, tab)) = opened else {
         restore(&kept);
         return give_up(NAME, "a terminal opens in a tab");
@@ -134,7 +135,7 @@ fn controller_of(run: &Run) -> Option<Retained<WindowController>> {
 
 /// The lines of the terminal `id` that hold text, for a check's detail.
 fn screen(id: u64) -> String {
-    inspect::view(id)
+    ide_ui_terminal::probe::view(id)
         .map(|view| view.visible_lines())
         .unwrap_or_default()
         .into_iter()
@@ -152,7 +153,7 @@ fn wait(run: &Run, seconds: u64, done: impl Fn(&TerminalView) -> bool + 'static,
     let id = run.id;
     helpers::wait_within(
         Duration::from_secs(seconds),
-        move || inspect::view(id).is_some_and(|view| done(&view)),
+        move || ide_ui_terminal::probe::view(id).is_some_and(|view| done(&view)),
         then,
     );
 }
@@ -198,7 +199,7 @@ fn command(run: &Run, title: &str) -> bool {
 /// Brings the terminal of `run` to the front of its window with the keyboard in it, as a click on its tab and into
 /// it does; giving the keyboard away first has the view take it anew.
 fn bring_back(run: &Run) {
-    let (Some(controller), Some(view)) = (controller_of(run), inspect::view(run.id)) else {
+    let (Some(controller), Some(view)) = (controller_of(run), ide_ui_terminal::probe::view(run.id)) else {
         return;
     };
     controller.select_tab_by_id(run.tab);
@@ -214,8 +215,8 @@ fn switch(action: Sel, on: bool) -> bool {
     let Some(mtm) = MainThreadMarker::new() else {
         return false;
     };
-    ide_ui_settings::selftest::show_terminal(mtm);
-    let Some(button) = terminal_page(mtm).and_then(|page| button_for(&page, action)) else {
+    ide_ui_settings::probe::show_terminal(mtm);
+    let Some(button) = terminal_page().and_then(|page| button_for(&page, action)) else {
         return false;
     };
     button.setState(isize::from(on));
@@ -226,11 +227,8 @@ fn switch(action: Sel, on: bool) -> bool {
 }
 
 /// The view of the settings window's Terminal tab.
-fn terminal_page(mtm: MainThreadMarker) -> Option<Retained<NSView>> {
-    let tabs = ide_ui_settings::selftest::tabs()?;
-    let index = usize::try_from(ide_ui_settings::selftest::TERMINAL_TAB).ok()?;
-    let page = tabs.tabViewItems().iter().nth(index)?.viewController(mtm)?;
-    Some(page.view())
+fn terminal_page() -> Option<Retained<NSView>> {
+    ide_ui_settings::probe::page_view(ide_ui_settings::probe::TERMINAL_TAB)
 }
 
 fn button_for(view: &NSView, action: Sel) -> Option<Retained<NSSwitch>> {

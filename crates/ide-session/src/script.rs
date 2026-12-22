@@ -13,7 +13,7 @@ use ide_thread::{
 };
 use serde_json::{Value, json};
 
-use ide_agent_core::{AgentError, AgentSession, PermissionAnswer, PlanAnswer};
+use ide_agent_core::{AgentError, AgentSession, PermissionAnswer, PlanAnswer, PlanAnswers, QuestionAnswers, TaskStops};
 use ide_core::{IgnoringPoison, LockRepairing};
 
 /// What a scripted session plays, turn by turn; a prompt past the last turn gets one that just succeeds.
@@ -679,18 +679,36 @@ impl AgentSession for Session {
         .map_err(failed)
     }
 
-    fn answer_questions(&self, request: &str, answers: Vec<Answer>) -> Result<(), AgentError> {
-        self.shared.reply(request, Reply::Answers(answers)).map_err(failed)
-    }
-
-    fn answer_plan(&self, request: &str, answer: PlanAnswer) -> Result<(), AgentError> {
-        self.shared.reply(request, Reply::Plan(answer)).map_err(failed)
-    }
-
     fn tell(&self, updates: Vec<Update>) {
         self.shared.apply(updates);
     }
 
+    fn question_answers(&self) -> Option<&dyn QuestionAnswers> {
+        Some(self)
+    }
+
+    fn plan_answers(&self) -> Option<&dyn PlanAnswers> {
+        Some(self)
+    }
+
+    fn task_stops(&self) -> Option<&dyn TaskStops> {
+        Some(self)
+    }
+}
+
+impl QuestionAnswers for Session {
+    fn answer_questions(&self, request: &str, answers: Vec<Answer>) -> Result<(), AgentError> {
+        self.shared.reply(request, Reply::Answers(answers)).map_err(failed)
+    }
+}
+
+impl PlanAnswers for Session {
+    fn answer_plan(&self, request: &str, answer: PlanAnswer) -> Result<(), AgentError> {
+        self.shared.reply(request, Reply::Plan(answer)).map_err(failed)
+    }
+}
+
+impl TaskStops for Session {
     fn stop_task(&self, task: &str) -> bool {
         Session::stop_task(self, task)
     }

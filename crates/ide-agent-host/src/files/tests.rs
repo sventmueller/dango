@@ -9,7 +9,7 @@ fn a_file_is_text_without_nul_bytes_in_utf8() {
 
 #[test]
 fn paths_and_links_stay_inside_the_project() {
-    let scratch = std::env::temp_dir().join(format!("companion-files-{}", std::process::id()));
+    let scratch = ide_core::testing::scratch("companion-files");
     let root = scratch.join("project");
     std::fs::create_dir_all(root.join("src")).unwrap();
     std::fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
@@ -61,12 +61,11 @@ fn paths_and_links_stay_inside_the_project() {
     let (secret, file) = prepared(&root, ".env", Here::Mac).unwrap();
     assert!(secret.reason.is_some() && file.is_none());
     assert!(prepared(&root, "link.txt", Here::Mac).is_err());
-    std::fs::remove_dir_all(scratch).unwrap();
 }
 
 #[test]
 fn the_git_folder_links_to_keys_and_unlisted_folders_stay_closed() {
-    let scratch = std::env::temp_dir().join(format!("companion-git-{}", std::process::id()));
+    let scratch = ide_core::testing::scratch("companion-git");
     let root = scratch.join("project");
     std::fs::create_dir_all(root.join(".git/hooks")).unwrap();
     std::fs::create_dir_all(root.join("target/debug")).unwrap();
@@ -88,7 +87,6 @@ fn the_git_folder_links_to_keys_and_unlisted_folders_stay_closed() {
     assert!(read(&root, "notes.txt", Here::Mac).unwrap().reason.is_some());
     let (preview, file) = prepared(&root, "notes.txt", Here::Mac).unwrap();
     assert!(preview.reason.is_some() && file.is_none());
-    std::fs::remove_dir_all(scratch).unwrap();
 }
 
 #[test]

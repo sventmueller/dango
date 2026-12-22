@@ -5,11 +5,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use ide_core::actor::Actor;
 use ide_factory::{OrderId, RequestId, SessionEvent};
 use ide_session::{
     Command as SessionCommand, HandleCall, HandleReply, PathKind, Reply as SessionReply, SessionId, SubscriberId,
 };
+use ide_thread::actor::Actor;
 use serde_json::{Value, json};
 
 use super::{Call, FoundSession, Notices, Ordered, ReviewFiles, StartedSession, TabEvent, Working, not_now};

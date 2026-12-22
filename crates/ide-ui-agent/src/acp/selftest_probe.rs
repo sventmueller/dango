@@ -1,9 +1,9 @@
 //! What the self-test reads from and does with the parts of `acp.rs`, kept out of its production code.
 
 use super::*;
-use crate::tab_probe::Probe;
+use crate::probe::TabProbe;
 
-impl Probe<'_> {
+impl TabProbe<'_> {
     /// What the ACP agent offers, as the tab last learned it.
     pub fn acp_capabilities(&self) -> Option<ide_thread::Capabilities> {
         self.tab().state.borrow().acp_caps().cloned()

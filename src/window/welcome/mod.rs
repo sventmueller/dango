@@ -5,7 +5,7 @@ mod layout;
 mod project;
 mod resume;
 #[cfg(feature = "selftest")]
-mod selftest_probe;
+pub(crate) mod selftest_probe;
 mod start;
 
 use std::path::Path;
@@ -18,8 +18,6 @@ use super::{TabKind, WindowController};
 use crate::context::AppContext;
 pub(super) use resume::State;
 pub(super) use resume::{new_order, open_file, open_order, resume_session};
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
 pub(crate) use start::recent_folders;
 
 /// The welcome page for `controller`'s window, which `rebuild` fills anew when the window takes up another folder.

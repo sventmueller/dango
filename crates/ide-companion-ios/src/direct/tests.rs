@@ -1,4 +1,6 @@
-use super::lone::{direct_only, for_icloud, icloud_leads_to, is_refusal, lost_one, server_of, were_direct_only};
+use super::without_icloud::{
+    direct_only, for_icloud, icloud_leads_to, is_refusal, lost_one, server_of, were_direct_only,
+};
 use super::*;
 
 #[test]
@@ -294,7 +296,7 @@ fn read(method: &str, params: &Value) -> ide_wire::Call {
 
 /// The result `ide-wire` answers with `reply`, read as the app reads it.
 fn result_of<T: DeserializeOwned>(reply: ide_wire::Reply) -> T {
-    let body = ide_wire::Message::Reply { id: 1, reply }.to_body();
+    let body = ide_wire::Message::Reply { id: 1, reply }.to_body().unwrap();
     let came: Came = serde_json::from_slice(&body).unwrap();
     assert!(came.id == 1 && came.method.is_none());
     serde_json::from_str(came.result.expect("a result").get()).unwrap()

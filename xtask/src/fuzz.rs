@@ -20,7 +20,11 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
     ("ide-lsp", "messages", &["fuzz/ide-lsp/seeds/messages"]),
     ("ide-acp", "updates", &["fuzz/ide-acp/seeds/updates"]),
     ("ide-acp", "acp_messages", &["fuzz/ide-acp/seeds/acp_messages"]),
-    ("ide-core", "inline_diff", &["fuzz/ide-core/seeds/inline_diff"]),
+    (
+        "ide-inline-diff",
+        "inline_diff",
+        &["fuzz/ide-inline-diff/seeds/inline_diff"],
+    ),
     ("ide-git", "diff", &["fuzz/ide-git/seeds/diff"]),
     ("ide-git", "git_output", &["fuzz/ide-git/seeds/git_output"]),
     ("ide-git", "git_config", &["fuzz/ide-git/seeds/git_config"]),

@@ -1,4 +1,4 @@
-use ide_dap::kept::{ConsoleKind, ConsoleLine};
+use ide_dap::persisted::{ConsoleKind, ConsoleLine};
 use ide_layout::{Editor, Kind, Layout, Tab, Untitled, Welcome, WindowTab};
 use serde_json::Value;
 

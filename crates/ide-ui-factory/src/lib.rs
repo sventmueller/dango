@@ -252,9 +252,7 @@ pub(crate) fn local_day(wall: u64) -> String {
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub mod probe;
 
 #[cfg(test)]
 mod tests {

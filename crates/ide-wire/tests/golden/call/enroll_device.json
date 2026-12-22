@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":7,"method":"device/enroll","params":{"name":"Ada's iPhone","public":"MCowBQYDK2VwAyEA","kind":"phone","replaces":["d-1"],"allowed":{"at_ms":1797684000000,"devices":["d-1"]}}}

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize, Serializer};
 use crate::{Content, OpenedTerminal, Refusal, Status, TerminalList, Welcome};
 
 /// What a call is answered with. On the wire it is the bare `result`, or the `error` of a refusal, and the call tells
-/// which reply a result is ([`crate::Call::expects`]); the server keeps it on its disk tagged by `kept`.
+/// which reply a result is ([`crate::Call::expects`]); the server keeps it on its disk tagged by `stored_reply`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kept", content = "with", rename_all = "snake_case")]
 pub enum Reply {

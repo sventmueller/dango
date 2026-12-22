@@ -252,7 +252,7 @@ pub fn start_problem(kind: PathKind, error: LaunchError) -> String {
         (PathKind::OpenCode, LaunchError::Start(why)) => tf("OpenCode: {}", &[&why]),
         (PathKind::OpenCode, other) => tf("OpenCode: {}", &[&other.to_string()]),
         (_, LaunchError::NotFound(program)) => ide_acp::SessionError::NotFound(program).explain(),
-        (_, LaunchError::Start(why)) => ide_acp::SessionError::Start(why).explain(),
+        (_, LaunchError::Start(why)) => ide_acp::SessionError::NotStarted(why.into()).explain(),
         (_, other) => other.to_string(),
     }
 }

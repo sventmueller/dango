@@ -2,11 +2,12 @@
 //! the file list, quick open, search and preview work on it; the truth stays on the server and nothing flows back.
 //! Who the server and folder are (E209), two framed shells there (E208), the listing compared by inode, change time
 //! and size, the files fetched as a tar stream unpacked by own code (E210), and the only code that writes into the
-//! copy.
+//! copy, including the mark of each file's mode there ([`copy_mark`]) that the editor reads.
 
 mod archive;
 mod channel;
 mod copy;
+pub mod copy_mark;
 #[doc(hidden)]
 #[cfg(feature = "fuzzing")]
 pub mod fuzzing;

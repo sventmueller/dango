@@ -52,20 +52,41 @@ pub(crate) fn with_twins(keys: &[String]) -> Vec<String> {
     keys.iter().flat_map(|key| [key.clone(), twin(key)]).collect()
 }
 
-/// Writes `text` into `record` as the field `key`: into its twin when `sealed` and twins may be written, clearing the
-/// plain field, else plainly, clearing a twin written before when twins may be written.
-pub(crate) fn set_private(record: &CKRecord, key: &str, text: &str, sealed: bool, allowed: bool) {
-    let (plain, twin) = (NSString::from_str(key), NSString::from_str(&twin(key)));
+/// Where a private field's text goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Twin {
+    /// Into the encrypted twin, clearing the plain field.
+    Sealed,
+    /// Into the plain field, clearing a twin written before.
+    Plain,
+    /// Into the plain field alone, as the container takes no twins.
+    Refused,
+}
+
+impl Twin {
+    /// Where a field that is `sealed` goes while twins are `allowed`.
+    pub(crate) fn of(sealed: bool, allowed: bool) -> Twin {
+        match (sealed, allowed) {
+            (_, false) => Twin::Refused,
+            (true, true) => Twin::Sealed,
+            (false, true) => Twin::Plain,
+        }
+    }
+}
+
+/// Writes `text` into `record` as the field `key`, where `twin` says.
+pub(crate) fn set_private(record: &CKRecord, key: &str, text: &str, twin: Twin) {
+    let (plain, twin_key) = (NSString::from_str(key), NSString::from_str(&self::twin(key)));
     let text = NSString::from_str(text);
     let text: &ProtocolObject<dyn CKRecordValue> = ProtocolObject::from_ref(&*text);
     let encrypted = encrypted(record);
-    if sealed && allowed {
-        put(&*encrypted, &twin, Some(text));
+    if twin == Twin::Sealed {
+        put(&*encrypted, &twin_key, Some(text));
         put(record, &plain, None);
     } else {
         put(record, &plain, Some(text));
-        if allowed {
-            put(&*encrypted, &twin, None);
+        if twin == Twin::Plain {
+            put(&*encrypted, &twin_key, None);
         }
     }
 }

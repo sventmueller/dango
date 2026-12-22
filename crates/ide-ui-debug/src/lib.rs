@@ -30,7 +30,7 @@ mod values;
 
 use std::path::Path;
 
-use ide_dap::kept::ConsoleLine;
+use ide_dap::persisted::ConsoleLine;
 use ide_ui_common::{
     workbench::{Panel, Panels},
     workspace_host::{TabId, Workspace},
@@ -143,6 +143,4 @@ pub fn stop(state: &State, window: Workspace, id: u64) {
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub mod probe;

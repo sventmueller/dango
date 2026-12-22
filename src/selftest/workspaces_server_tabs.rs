@@ -27,7 +27,7 @@ fn folder(name: &str) -> PathBuf {
 }
 
 fn shown(controller: &WindowController) -> bool {
-    crate::window::windows_on_screen(controller) > 0
+    crate::probe::windows_on_screen(controller) > 0
 }
 
 /// The server's tabs the terminals of `folder`'s window show, none for a terminal that is not the server's.
@@ -84,7 +84,7 @@ fn phone_opens(folders: Vec<PathBuf>) {
                 return give_up(SCENARIO, "the first workspace is open");
             };
             workspaces::show(&first);
-            crate::server_link::keep_server_on_quit(&crate::context::app());
+            crate::probe::keep_server_on_quit(&crate::context::app());
             let probe = first.clone();
             wait_until(move || shown(&probe), |_| finish(SCENARIO));
         },
@@ -120,7 +120,7 @@ fn comes_back(folders: Vec<PathBuf>) {
                 "",
             );
             let (order, front) = window_of(&folders[0])
-                .map(|first| crate::window::workspace_folders(&first))
+                .map(|first| crate::probe::workspace_folders(&first))
                 .unwrap_or_default();
             check(
                 "every workspace is back in its place, the one that showed in front",

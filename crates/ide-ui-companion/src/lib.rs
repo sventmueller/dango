@@ -17,6 +17,8 @@ mod git;
 mod host;
 mod live;
 mod notices;
+#[cfg(feature = "selftest")]
+pub mod probe;
 mod report;
 mod settle;
 mod snapshot;
@@ -29,11 +31,11 @@ mod view;
 mod viewers;
 
 pub use answer::{Answer, Failed, Off};
-#[cfg(feature = "selftest")]
-pub use commands::carry_out_here;
 pub use commands::{find_tab, find_workspace, latency, no_workspace, not_trusted, pushed};
 pub use git::{At, outside, stale};
 pub use host::{Host, KeptAccounts, Remote, Terminal, host, install};
+#[cfg(feature = "selftest")]
+pub use probe::carry_out_here;
 pub use report::{LOCAL, carry_out_forwarded, report};
 pub use snapshot::{agent_status, shown, snapshot, workspace_id};
 

@@ -20,8 +20,8 @@ use objc2_app_kit::NSEventModifierFlags;
 
 use super::{agent_perf, check, finish, give_up, helpers, snappy, snappy_typing};
 use crate::editor::{self, EditorTextView};
-use crate::terminal::inspect;
 use crate::window::{TabId, WindowController};
+use ide_ui_terminal::probe::TerminalProbe;
 
 mod actions;
 mod together;
@@ -188,7 +188,7 @@ fn coloured(root: &std::path::Path, file: &str, then: impl FnOnce() + 'static) {
         let probe = view.clone();
         helpers::wait_within(
             OPENED,
-            move || probe.document().is_highlighted() && editor::colours_painted(&probe),
+            move || probe.document().is_highlighted() && ide_ui_editor::probe::colours_painted(&probe),
             move |_| match view.window() {
                 Some(window) => helpers::wait_drawn(&window, then),
                 None => give_up(SCENARIO, "the editor is in a window"),
@@ -206,23 +206,25 @@ fn arrange(controller: Retained<WindowController>, caret: usize) {
     };
     let before = controller.tab_ids();
     let mut agent = None;
-    crate::window::open_beside(&controller, typed, || agent = ide_ui_agent::open_replay(&controller));
+    crate::probe::open_beside(&controller, typed, || {
+        agent = ide_ui_agent::probe::open_replay(&controller)
+    });
     let Some(agent) = agent else {
         return give_up(SCENARIO, "an AI tab opens");
     };
-    agent.probe().feed(&agent_perf::history(1000));
+    ide_ui_agent::probe::tab(&agent).feed(&agent_perf::history(1000));
     agent_perf::begin(&agent);
     let Some(agent_id) = controller.tab_ids().into_iter().find(|id| !before.contains(id)) else {
         return give_up(SCENARIO, "the AI tab opens beside the typed file");
     };
-    crate::window::open_beside(&controller, agent_id, || {
+    crate::probe::open_beside(&controller, agent_id, || {
         crate::terminal::open_tab(&controller, Some(&root))
     });
-    let Some((terminal, _)) = inspect::latest() else {
+    let Some((terminal, _)) = ide_ui_terminal::probe::latest() else {
         return give_up(SCENARIO, "a terminal opens beside the AI tab");
     };
     // A split window tab takes in the window's other documents (E145), so the other file waits behind the typed one.
-    let tabs = crate::window::window_tab_ids(&controller);
+    let tabs = crate::probe::window_tab_ids(&controller);
     let together = |ids: &[TabId]| tabs.iter().any(|tab| ids.iter().all(|id| tab.contains(id)));
     check(
         "snappy-load: the typed file, the AI tab and the terminal split the window, which takes in the other file",
@@ -243,7 +245,7 @@ fn arrange(controller: Retained<WindowController>, caret: usize) {
     });
     helpers::wait_within(
         PROMPT,
-        move || inspect::view(terminal).is_some_and(|view| view.prompts() > 0),
+        move || ide_ui_terminal::probe::view(terminal).is_some_and(|view| view.prompts() > 0),
         move |prompted| {
             check("snappy-load: the terminal's shell prompts", prompted, "");
             helpers::wait_windows_drawn(move || inputs(run, Phase::Alone, load));
@@ -305,24 +307,24 @@ fn loaded(run: Rc<Run>, memory: (bool, String)) {
         format!("{}; {}", throughput.1, memory.1),
     );
     // The typed file would otherwise ask whether to save it when the app quits.
-    let _ = editor::save_all();
+    let _ = ide_ui_editor::probe::save_all();
     finish(SCENARIO);
 }
 
 /// Starts the AI tab's stream, the terminal's printing and the diagnostics.
 fn start(run: &Rc<Run>) {
     run.load.running.set(true);
-    if let Some(view) = inspect::view(run.terminal) {
+    if let Some(view) = ide_ui_terminal::probe::view(run.terminal) {
         view.type_text(PRINTING);
     }
-    run.agent.timeline().scroll_to_end();
+    ide_ui_agent::probe::timeline(&run.agent).scroll_to_end();
     feed(run.clone());
     publish(run.clone());
 }
 
 fn stop(run: &Run) {
     run.load.running.set(false);
-    if let Some(view) = inspect::view(run.terminal) {
+    if let Some(view) = ide_ui_terminal::probe::view(run.terminal) {
         view.press(0x08, "\u{3}", "c", NSEventModifierFlags::Control);
     }
 }
@@ -363,7 +365,7 @@ fn publish(run: Rc<Run>) {
         let applied = run.clone();
         let apply = move || {
             if let Some(view) = applied.editor() {
-                ide_ui_lsp::show_diagnostics(&*view, &diagnostics(round));
+                ide_ui_lsp::probe::show_diagnostics(&*view, &diagnostics(round));
                 applied.load.applied.set(applied.load.applied.get() + 1);
             }
         };
@@ -406,7 +408,7 @@ fn answer(tab: &AgentTab) -> usize {
 
 /// The number of the last line the terminal's loop printed that its screen shows.
 fn printed(terminal: u64) -> u64 {
-    inspect::view(terminal)
+    ide_ui_terminal::probe::view(terminal)
         .map(|view| view.visible_lines())
         .unwrap_or_default()
         .iter()

@@ -31,9 +31,9 @@ pub(crate) use draw::{click, click_gap, draw_fragment, offers, retarget, width_a
 pub use draw::{draw, hits, shown, tooltip};
 pub(crate) use rotor::attach;
 #[cfg(feature = "selftest")]
-mod selftest_probe;
+pub(crate) mod selftest_probe;
 #[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub(crate) use selftest_probe::*;
 
 /// The part of the app an inset belongs to; each sets and clears its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -204,7 +204,7 @@ fn ghost_attributes(font_size: f64) -> Retained<NSDictionary<NSString, AnyObject
             constant!(NSForegroundColorAttributeName),
         ],
         &[
-            super::style::styled_code_font(font_size, false, true).into(),
+            super::style::styled_code_font(font_size, super::style::Emphasis::ITALIC).into(),
             NSColor::secondaryLabelColor().into(),
         ],
     )

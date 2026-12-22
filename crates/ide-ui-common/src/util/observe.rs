@@ -43,7 +43,7 @@ pub fn observe(
     let f = MainThreadBound::new(f, mtm);
     let block = RcBlock::new(move |notification: NonNull<NSNotification>| {
         guarded((), || {
-            let Some(mtm) = MainThreadMarker::new() else {
+            let Some(mtm) = ide_core::main_thread::marker() else {
                 return;
             };
             // SAFETY: The center hands the block a notification it keeps alive for the length of the call.

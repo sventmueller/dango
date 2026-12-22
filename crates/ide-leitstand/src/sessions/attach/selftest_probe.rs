@@ -14,7 +14,7 @@ use super::*;
 impl Leitstand {
     /// Starts a builder's session of the order `order` titled `title` in `folder`, the order's worktree, that plays
     /// `script`; its id.
-    pub fn start_scripted(&self, folder: &Path, order: &str, title: &str, script: Script) -> Option<SessionId> {
+    pub(crate) fn start_scripted(&self, folder: &Path, order: &str, title: &str, script: Script) -> Option<SessionId> {
         let bounds = ide_session::Order {
             order: order.to_string(),
             role: ide_session::Role::Builder,
@@ -56,19 +56,19 @@ impl Leitstand {
     }
 
     /// Session `id` as its AI tab shows it, which the self-test opens as "Sitzung öffnen" does for an order's session.
-    pub fn session_found(&self, id: SessionId) -> Option<Found> {
+    pub(crate) fn session_found(&self, id: SessionId) -> Option<Found> {
         self.sessions.borrow().found(id)
     }
 
     /// Whether session `id` still runs, and how many views follow its feed besides the runtime.
-    pub fn session_followers(&self, id: SessionId) -> Option<(bool, usize)> {
+    pub(crate) fn session_followers(&self, id: SessionId) -> Option<(bool, usize)> {
         let sessions = self.sessions.borrow();
         let driver = sessions.registry.as_ref()?.get(id)?;
         Some((!driver.is_ended(), driver.subscribers().saturating_sub(1)))
     }
 
     /// Ends session `id` and lets it go, as the end of its order does.
-    pub fn end_session(&self, id: SessionId) {
+    pub(crate) fn end_session(&self, id: SessionId) {
         let mut sessions = self.sessions.borrow_mut();
         sessions.links.remove(&id);
         if let Some(registry) = sessions.registry.as_mut() {

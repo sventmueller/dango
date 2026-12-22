@@ -540,7 +540,7 @@ fn a_message_the_hung_codex_never_answered_is_unclear_and_what_waited_goes_out()
 }
 
 #[cfg(feature = "own-agent")]
-mod own {
+mod own_agent {
     use std::sync::mpsc::{Sender, channel};
     use std::sync::{Arc, Mutex};
 

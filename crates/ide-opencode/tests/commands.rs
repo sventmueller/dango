@@ -8,7 +8,7 @@ mod support;
 
 use ide_agent_core::testing::{message, wait};
 use ide_opencode::test_server::{COMMAND_ANSWER, COMMAND_MESSAGE, FORK, GENERATED, PLUGIN, SAVED_PERMISSION, SESSION};
-use ide_opencode::{AgentSession, PluginSource, PluginState, ServerError, SessionError};
+use ide_opencode::{AgentSession, OpenCodeError, PluginSource, PluginState, ServerError, SessionError};
 use ide_thread::{EntryKind, ErrorKind, Lane, Notice, Status, Thread};
 use serde_json::json;
 use support::run::{idle, kinds, launch, ready, start};
@@ -77,10 +77,10 @@ fn an_unknown_command_ends_its_turn_with_the_servers_error() {
         .wait()
         .unwrap_err();
     assert!(
-        matches!(&missing, SessionError::Server(ServerError { status: 404, tag: Some(tag), .. })
+        matches!(&missing, SessionError::Own(OpenCodeError::Server(ServerError { status: 404, tag: Some(tag), .. }))
         if tag == "CommandNotFoundError")
     );
-    assert!(!missing.unsupported(), "a missing command is no missing route");
+    assert!(!missing.is_unsupported(), "a missing command is no missing route");
     run.conforms();
 }
 

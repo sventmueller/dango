@@ -32,6 +32,8 @@ mod memory;
 mod menu;
 mod navigation;
 mod preview;
+#[cfg(feature = "selftest")]
+mod probe;
 mod problems;
 mod project;
 mod quit;

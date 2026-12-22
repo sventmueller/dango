@@ -4,16 +4,7 @@ use ide_thread::{Thread, ThreadId, Update};
 use std::sync::Arc;
 
 use super::*;
-use crate::tabs::owned::{Remembered, Trust as _};
-
-/// Waits until `done`, which `what` tells of.
-pub(crate) fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    while !done() {
-        assert!(std::time::Instant::now() < deadline, "waited in vain: {what}");
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-}
+use crate::tabs::workspace_list::{Remembered, Trust as _};
 
 pub(crate) fn identity(device: Device) -> Identity {
     Identity {

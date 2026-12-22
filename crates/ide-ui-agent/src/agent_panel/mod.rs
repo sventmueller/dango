@@ -32,9 +32,7 @@ pub(crate) use store::{
 };
 pub use store::{past_session, wait_for_writes};
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 /// How far the panel's content keeps from the sidebar's leading edge: as far as the panel's title; at the trailing
 /// edge it ends with the title's button.

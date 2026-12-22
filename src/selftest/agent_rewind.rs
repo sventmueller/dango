@@ -10,10 +10,10 @@ pub(super) fn rewind(root: PathBuf) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let Some(tab) = ide_ui_agent::open_replay(&controller) else {
+    let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
         return give_up(NAME, "the AI tab opens");
     };
-    tab.probe().feed(QUESTION);
+    ide_ui_agent::probe::tab(&tab).feed(QUESTION);
     let thread = tab.snapshot();
     let main = thread.entries(&ide_thread::Lane::Main);
     let prompts: Vec<(usize, u64, String)> = main
@@ -27,8 +27,8 @@ pub(super) fn rewind(root: PathBuf) {
     let Some((cut, id, text)) = prompts.get(1).cloned() else {
         return give_up_saying(NAME, "the recording has two prompts", format!("{}", prompts.len()));
     };
-    tab.probe().rewind(id, 1);
-    let rows = tab.probe().inspect().rows;
+    ide_ui_agent::probe::tab(&tab).rewind(id, 1);
+    let rows = ide_ui_agent::probe::tab(&tab).inspect().rows;
     check(
         "rewinding keeps the turns before the prompt",
         rows == cut,
@@ -36,12 +36,12 @@ pub(super) fn rewind(root: PathBuf) {
     );
     check(
         "the rewound prompt goes back into the composer",
-        tab.probe().composer_text() == text,
-        tab.probe().composer_text(),
+        ide_ui_agent::probe::tab(&tab).composer_text() == text,
+        ide_ui_agent::probe::tab(&tab).composer_text(),
     );
     check(
         "the rewind waits for the agent to accept it",
-        tab.probe().rewind_pending(),
+        ide_ui_agent::probe::tab(&tab).rewind_pending(),
         "",
     );
     super::agent::when_drawn(root, move |root| {

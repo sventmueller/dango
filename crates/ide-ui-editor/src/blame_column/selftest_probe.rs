@@ -2,14 +2,13 @@
 
 use super::*;
 
-/// The column of `view`, for the self-test.
-pub fn of(view: &EditorTextView) -> Option<Retained<BlameColumn>> {
-    column_of(view)
+/// The entries the column of `view` shows on screen, as their first line and text; none without the column.
+pub fn shown(view: &EditorTextView) -> Vec<(usize, String)> {
+    column_of(view).map(|column| column.shown()).unwrap_or_default()
 }
 
 impl BlameColumn {
-    /// The entries on screen as their first line and text, for the self-test.
-    pub fn shown(&self) -> Vec<(usize, String)> {
+    fn shown(&self) -> Vec<(usize, String)> {
         self.ivars()
             .editor
             .load()

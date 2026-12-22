@@ -6,6 +6,7 @@ use std::path::Path;
 
 use ide_process::Supervisor;
 
+use crate::CodexError;
 use crate::session::SessionError;
 pub use ide_agent_core::Version;
 use ide_agent_core::version::Since;
@@ -46,7 +47,7 @@ pub fn offers(feature: Feature, found: Version) -> bool {
 pub fn check(found: Option<Version>) -> Result<Version, SessionError> {
     match found {
         Some(version) if version >= TESTED => Ok(version),
-        found => Err(SessionError::Unsupported { found, tested: TESTED }),
+        found => Err(SessionError::Own(CodexError::Unsupported { found, tested: TESTED })),
     }
 }
 
@@ -71,19 +72,19 @@ mod tests {
         assert!(check(Version::parse("codex-cli 1.0.0")).is_ok());
         assert_eq!(
             check(Version::parse("codex-cli 0.166.9")),
-            Err(SessionError::Unsupported {
+            Err(SessionError::Own(CodexError::Unsupported {
                 found: Version::parse("0.166.9"),
                 tested: TESTED
-            })
+            }))
         );
         assert!(offers(Feature::ApprovalsReviewer, TESTED));
         assert!(NEWEST_CHECKED >= TESTED);
         assert_eq!(
             check(None),
-            Err(SessionError::Unsupported {
+            Err(SessionError::Own(CodexError::Unsupported {
                 found: None,
                 tested: TESTED
-            })
+            }))
         );
     }
 }

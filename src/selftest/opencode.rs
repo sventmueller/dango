@@ -12,7 +12,8 @@ use ide_thread::Status;
 use super::agent::{controller_of, picture, tab_of};
 use super::agent_actions::titles;
 use super::{check, finish, give_up, give_up_saying, helpers};
-use ide_ui_agent::{AgentKey, TabMenu};
+use ide_ui_agent::AgentKey;
+use ide_ui_agent::probe::TabMenu;
 
 const NAME: &str = "opencode";
 const PROJECT: &str = "opencode-project";
@@ -36,10 +37,10 @@ fn soon(what: &'static str, ready: impl Fn() -> bool + 'static, then: impl FnOnc
 
 pub(crate) fn run() {
     if let Ok(register) = ide_acp::Register::parse(REGISTRY) {
-        ide_ui_agent::set_test_register(register);
+        ide_ui_agent::probe::set_test_register(register);
     }
     let made = helpers::make_project(PROJECT, &[("README.md", "# OpenCode\n")]);
-    ide_ui_agent::set_test_launch(None);
+    ide_ui_agent::probe::set_test_launch(None);
     let server = std::env::current_exe().ok().zip(made.ok()).map(|(program, root)| {
         ide_opencode::Launch::new(
             program,
@@ -55,7 +56,7 @@ pub(crate) fn run() {
             root,
         )
     });
-    ide_ui_agent::set_test_opencode(server);
+    ide_ui_agent::probe::set_test_opencode(server);
     helpers::open_project(NAME, PROJECT, &[], |controller| {
         let root = helpers::root(PROJECT);
         let Some(tab) = ide_ui_agent::open_preset(&controller, OPENCODE) else {
@@ -66,7 +67,10 @@ pub(crate) fn run() {
             "the server opens its session",
             move || {
                 tab_of(key).is_some_and(|t| {
-                    t.probe().is_live() && t.probe().acp_capabilities().is_some_and(|c| !c.modes.is_empty())
+                    ide_ui_agent::probe::tab(&t).is_live()
+                        && ide_ui_agent::probe::tab(&t)
+                            .acp_capabilities()
+                            .is_some_and(|c| !c.modes.is_empty())
                 })
             },
             move || menus(root, key),
@@ -79,9 +83,9 @@ fn menus(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let modes = titles(&tab.probe().menu(TabMenu::Mode));
-    let models = titles(&tab.probe().menu(TabMenu::Model));
-    let slash = titles(&tab.probe().menu(TabMenu::Slash));
+    let modes = titles(&ide_ui_agent::probe::tab(&tab).menu(TabMenu::Mode));
+    let models = titles(&ide_ui_agent::probe::tab(&tab).menu(TabMenu::Model));
+    let slash = titles(&ide_ui_agent::probe::tab(&tab).menu(TabMenu::Slash));
     let sent = std::fs::read_to_string(log()).unwrap_or_default();
     check(
         "the OpenCode choice speaks its HTTP API, every request with the password of this start",
@@ -100,7 +104,7 @@ fn menus(root: PathBuf, key: AgentKey) {
             .all(|c| slash.iter().any(|s| s == c)),
         format!("{modes:?} {models:?} {slash:?}"),
     );
-    tab.probe().type_and_send("list the files");
+    ide_ui_agent::probe::tab(&tab).type_and_send("list the files");
     soon(
         "OpenCode asks to run the command",
         move || tab_of(key).is_some_and(|t| t.snapshot().pending_requests().len() == 1),
@@ -111,10 +115,10 @@ fn menus(root: PathBuf, key: AgentKey) {
 /// Presses Allow once on the newest request card.
 fn press_allow(key: AgentKey, then: impl FnOnce(bool) + 'static) {
     if let Some(tab) = tab_of(key) {
-        tab.timeline().scroll_to_end();
+        ide_ui_agent::probe::timeline(&tab).scroll_to_end();
     }
     helpers::wait_until(
-        move || tab_of(key).is_some_and(|t| t.timeline().press_last("Einmal erlauben", 0)),
+        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::timeline(&t).press_last("Einmal erlauben", 0)),
         then,
     );
 }
@@ -158,16 +162,18 @@ fn status(key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.probe().type_and_send("/status");
+    ide_ui_agent::probe::tab(&tab).type_and_send("/status");
     soon(
         "/status fills",
         move || {
             tab_of(key)
-                .and_then(|t| t.probe().dialog_texts())
+                .and_then(|t| ide_ui_agent::probe::tab(&t).dialog_texts())
                 .is_some_and(|t| t.iter().any(|x| x == "HTTP v2"))
         },
         move || {
-            let texts = tab_of(key).and_then(|t| t.probe().dialog_texts()).unwrap_or_default();
+            let texts = tab_of(key)
+                .and_then(|t| ide_ui_agent::probe::tab(&t).dialog_texts())
+                .unwrap_or_default();
             check(
                 "/status says OpenCode runs over its HTTP API, with its version",
                 texts.iter().any(|t| t.contains("2.2.6")),
@@ -175,7 +181,7 @@ fn status(key: AgentKey) {
             );
             super::dialog_shapes::check_shape(key, super::dialog_shapes::Function::Status);
             if let Some(tab) = tab_of(key) {
-                tab.probe().dismiss_dialog();
+                ide_ui_agent::probe::tab(&tab).dismiss_dialog();
             }
             let walk = super::backend_dialogs::Walk { name: NAME, key, log };
             super::backend_dialogs::opencode(walk, move || question(key));
@@ -188,7 +194,7 @@ fn question(key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.probe().type_and_send("ask me");
+    ide_ui_agent::probe::tab(&tab).type_and_send("ask me");
     soon(
         "OpenCode asks a question",
         move || {
@@ -222,10 +228,10 @@ fn question(key: AgentKey) {
 /// Presses the option Blue on the newest question card.
 fn press_answer(key: AgentKey, then: impl FnOnce(bool) + 'static) {
     if let Some(tab) = tab_of(key) {
-        tab.timeline().scroll_to_end();
+        ide_ui_agent::probe::timeline(&tab).scroll_to_end();
     }
     helpers::wait_until(
-        move || tab_of(key).is_some_and(|t| t.timeline().press_last("Blue", 0)),
+        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::timeline(&t).press_last("Blue", 0)),
         then,
     );
 }
@@ -236,13 +242,12 @@ fn rewind(key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let prompts = tab
-        .probe()
-        .entry_ids(|kind| matches!(kind, ide_thread::EntryKind::UserMessage(_)));
+    let prompts =
+        ide_ui_agent::probe::tab(&tab).entry_ids(|kind| matches!(kind, ide_thread::EntryKind::UserMessage(_)));
     let Some(&last) = prompts.last().filter(|_| prompts.len() > 1) else {
         return give_up_saying(NAME, "a later prompt is in the conversation", format!("{prompts:?}"));
     };
-    if let Some(menu) = tab.probe().rewind_menu_of(last) {
+    if let Some(menu) = ide_ui_agent::probe::tab(&tab).rewind_menu_of(last) {
         menu.performActionForItemAtIndex(0);
     }
     soon(
@@ -255,7 +260,7 @@ fn rewind(key: AgentKey) {
                 lines[at..]
                     .iter()
                     .any(|l| l.contains(r#""path":"/api/session/ses_test""#))
-            }) && tab_of(key).is_some_and(|tab| tab.probe().is_live())
+            }) && tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).is_live())
         },
         move || {
             let sent = std::fs::read_to_string(log()).unwrap_or_default();
@@ -264,7 +269,9 @@ fn rewind(key: AgentKey) {
                 .find(|l| l.contains("/revert/stage"))
                 .unwrap_or_default()
                 .to_string();
-            let text = tab_of(key).map(|t| t.probe().composer_text()).unwrap_or_default();
+            let text = tab_of(key)
+                .map(|t| ide_ui_agent::probe::tab(&t).composer_text())
+                .unwrap_or_default();
             check(
                 "rewinding a later prompt has OpenCode revert before it without its files and gives the prompt back",
                 stage.contains(r#""files":false"#) && text == "ask me",

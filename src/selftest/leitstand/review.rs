@@ -28,25 +28,28 @@ const SHORT: Duration = Duration::from_secs(20);
 
 pub(crate) fn run() {
     let cx = crate::context::app();
-    cx.leitstand().use_script(Some(Script::new(vec![ScriptTurn::new(
-        vec![
-            Step::Say("I confirm the criteria.".into()),
-            Step::Write {
-                path: KEPT.into(),
-                contents: "kept\n".into(),
-            },
-            Step::Write {
-                path: DROPPED.into(),
-                contents: "dropped\n".into(),
-            },
-            Step::Say("Done.".into()),
-        ],
-        End::Succeed,
-    )])));
-    cx.leitstand().use_agents(Some(BTreeMap::from([(
-        Agent::Claude,
-        AgentStatus::ready(&Agent::Claude),
-    )])));
+    ide_leitstand::probe::use_script(
+        cx.leitstand(),
+        Some(Script::new(vec![ScriptTurn::new(
+            vec![
+                Step::Say("I confirm the criteria.".into()),
+                Step::Write {
+                    path: KEPT.into(),
+                    contents: "kept\n".into(),
+                },
+                Step::Write {
+                    path: DROPPED.into(),
+                    contents: "dropped\n".into(),
+                },
+                Step::Say("Done.".into()),
+            ],
+            End::Succeed,
+        )])),
+    );
+    ide_leitstand::probe::use_agents(
+        cx.leitstand(),
+        Some(BTreeMap::from([(Agent::Claude, AgentStatus::ready(&Agent::Claude))])),
+    );
     let files = [("README.md", "# Review\n"), (".dango/factory.toml", WORKFLOW)];
     super::folder::ready(SCENARIO, PROJECT, &files, start);
 }
@@ -68,7 +71,7 @@ fn waiting(root: &Path, id: &OrderId) -> Option<String> {
 
 fn review(root: &Path, id: &OrderId) -> Vec<ide_ui_git::review::ProbeFile> {
     window_of(root)
-        .and_then(|c| ide_ui_factory::selftest::review(c.handle(), c.context().factory_ui(), id))
+        .and_then(|c| ide_ui_factory::probe::review(c.handle(), c.context().factory_ui(), id))
         .unwrap_or_default()
 }
 
@@ -126,7 +129,7 @@ fn drop_one(root: PathBuf, id: OrderId, both: bool) {
         return give_up(SCENARIO, "the folder's window stays open");
     };
     let (window, state) = (controller.handle(), controller.context().factory_ui());
-    let dropped = ide_ui_factory::selftest::toggle_hunk(window, state, &id, &hunk);
+    let dropped = ide_ui_factory::probe::toggle_hunk(window, state, &id, &hunk);
     let after = review(&root, &id);
     check(
         "unchecking a hunk's \"Annehmen\" marks it to be dropped",
@@ -142,7 +145,7 @@ fn drop_one(root: PathBuf, id: OrderId, both: bool) {
         window.displayIfNeeded();
         snapshot(&window, "leitstand-review");
     }
-    if !ide_ui_factory::selftest::press_order(window, state, &id, OrderCommand::Accept) {
+    if !ide_ui_factory::probe::press_order(window, state, &id, OrderCommand::Accept) {
         return give_up(SCENARIO, "\"Abnehmen\" can be pressed");
     }
     let probe = root.clone();
@@ -178,18 +181,18 @@ fn looked_through(root: &Path, id: &OrderId, dropped: &str) {
         .and_then(|f| f.hunks.first())
         .map(|h| h.id().to_string())
         .unwrap_or_default();
-    let opened = ide_ui_factory::selftest::open_excerpt(window, state, id, &kept);
-    let closed = ide_ui_factory::selftest::close_excerpt(window, state, id, &kept);
+    let opened = ide_ui_factory::probe::open_excerpt(window, state, id, &kept);
+    let closed = ide_ui_factory::probe::close_excerpt(window, state, id, &kept);
     check(
         "a hunk of the review opens as an editable excerpt of the order's worktree and closes again unchanged",
         opened && closed,
         format!("opened {opened}, closed {closed}"),
     );
-    let toggled = ide_ui_factory::selftest::toggle_hunk(window, state, id, dropped)
-        && ide_ui_factory::selftest::toggle_hunk(window, state, id, dropped);
+    let toggled = ide_ui_factory::probe::toggle_hunk(window, state, id, dropped)
+        && ide_ui_factory::probe::toggle_hunk(window, state, id, dropped);
     let viewed = files
         .iter()
-        .all(|f| ide_ui_factory::selftest::view_file(window, state, id, &f.path));
+        .all(|f| ide_ui_factory::probe::view_file(window, state, id, &f.path));
     let after = review(root, id);
     check(
         "a dropped hunk is kept and dropped again by its checkbox, and each file is marked as looked through",

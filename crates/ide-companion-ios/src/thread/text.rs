@@ -9,9 +9,9 @@ use objc2_ui_kit::{
     UIStackView, UIStackViewAlignment, UITextView, UIView,
 };
 
-use crate::kit::{Text, activate, round, stack};
-use crate::look::ns;
+use crate::appearance::ns;
 use crate::markdown::{Block, Span, Style, blocks};
+use crate::view_kit::{Text, activate, round, stack};
 
 /// Room between paragraphs, and between list items.
 const PARAGRAPH: f64 = 10.0;

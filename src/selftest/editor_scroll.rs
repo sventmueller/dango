@@ -18,8 +18,9 @@ use self::picture::Picture;
 use super::helpers::{self, wait_until};
 use super::{check, finish, give_up};
 use crate::editor::insets::{self, Inset, Layer, Place};
-use crate::editor::{self, EditorTextView, selftest as edit};
+use crate::editor::{self, EditorTextView};
 use crate::window;
+use ide_ui_editor::probe::folds as edit;
 
 const SCENARIO: &str = "editor-scroll";
 const FILE: &str = "long.txt";
@@ -279,7 +280,7 @@ fn play(movement: Move, count: usize, then: impl FnOnce() + 'static) {
         Move::Jump(percent) => {
             let block = BLOCKS * percent / 100;
             if let Some(at) = view.line_start(block * LINES) {
-                editor::scroll_to_byte(&view, at);
+                ide_ui_editor::probe::scroll_to_byte(&view, at);
             }
         }
         Move::Toggle => {
@@ -512,7 +513,7 @@ fn inset_at(view: &EditorTextView, picture: &Picture, x: f64, line: NSRect) -> O
 /// Each `beta` line with a caret shows it in its indentation, no other line shows one there, and each `gamma` with a
 /// selection is tinted while the others are not.
 fn compare_carets(view: &EditorTextView, picture: &Picture, label: &str, lines: &[usize], tally: &mut Tally) {
-    let extra = editor::selftest::carets(view);
+    let extra = ide_ui_editor::probe::folds::carets(view);
     for &line in lines {
         let block = line / LINES;
         let kind = line % LINES;

@@ -5,8 +5,8 @@
 
 #![forbid(unsafe_code)]
 
-pub mod away;
 pub mod closing;
+pub mod departures;
 pub mod frames;
 pub mod groups;
 pub mod order;

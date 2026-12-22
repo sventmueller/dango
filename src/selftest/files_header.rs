@@ -38,11 +38,11 @@ fn editable_field(view: &NSView) -> Option<objc2::rc::Retained<NSTextField>> {
 /// Presses the header button with `action`, from the run loop, where its question can run; whether it is there.
 fn press(root: &Path, action: Sel) -> bool {
     let there = controller(root)
-        .and_then(|c| crate::window::files_header_button(&c, action))
+        .and_then(|c| crate::probe::files_header_button(&c, action))
         .is_some();
     let root = root.to_path_buf();
     main_on_run_loop(move || {
-        if let Some(button) = controller(&root).and_then(|c| crate::window::files_header_button(&c, action)) {
+        if let Some(button) = controller(&root).and_then(|c| crate::probe::files_header_button(&c, action)) {
             // SAFETY: A click with no sender, which the tree's action takes.
             unsafe { button.performClick(None) };
         }
@@ -55,16 +55,16 @@ pub(crate) fn run(root: PathBuf, then: fn(PathBuf)) {
     no_folder();
     let probe = root.clone();
     wait_until(
-        move || controller(&probe).is_some_and(|c| crate::window::tree_rows(&c) > 0),
+        move || controller(&probe).is_some_and(|c| crate::probe::tree_rows(&c) > 0),
         move |_| {
             title_row(&root, false);
-            let rows = controller(&root).map_or(0, |c| crate::window::tree_rows(&c));
+            let rows = controller(&root).map_or(0, |c| crate::probe::tree_rows(&c));
             if let Some(controller) = controller(&root) {
-                crate::window::click_in_tree(&controller, &root.join("src"), true);
+                crate::probe::click_in_tree(&controller, &root.join("src"), true);
             }
             let probe = root.clone();
             wait_until(
-                move || controller(&probe).is_some_and(|c| crate::window::tree_rows(&c) > rows),
+                move || controller(&probe).is_some_and(|c| crate::probe::tree_rows(&c) > rows),
                 move |_| new_file(root, then),
             );
         },
@@ -79,7 +79,7 @@ fn no_folder() {
         .into_iter()
         .map(|panel| {
             controller.sidebar().activate_panel(panel);
-            crate::window::panel_seen(&controller)
+            crate::probe::panel_seen(&controller)
         })
         .collect();
     let first = seen.first().cloned().flatten();
@@ -107,7 +107,7 @@ fn title_row(root: &Path, after_open: bool) {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let row = controller(root).and_then(|c| crate::window::panel_title_row(&c));
+    let row = controller(root).and_then(|c| crate::probe::panel_title_row(&c));
     let Some((title, row)) = row else {
         return check(
             "the files panel's title names the folder, its buttons on the same line",
@@ -148,7 +148,7 @@ fn new_file(root: PathBuf, then: fn(PathBuf)) {
     let Some(controller) = controller(&root) else {
         return then(root);
     };
-    crate::window::select_in_tree(&controller, &root.join("src"));
+    crate::probe::select_in_tree(&controller, &root.join("src"));
     let pressed = press(&root, objc2::sel!(ideTreeNewFile:));
     answer_name("added.rs");
     let file = root.join("src/added.rs");
@@ -174,12 +174,12 @@ fn controller_window(root: &Path) -> Option<objc2::rc::Retained<objc2_app_kit::N
 }
 
 fn opened(root: &Path, relative: &str) -> bool {
-    controller(root).is_some_and(|c| crate::editor::editor_of(&c, &root.join(relative)).is_some())
+    controller(root).is_some_and(|c| ide_ui_editor::probe::editor_of(&c, &root.join(relative)).is_some())
 }
 
 /// Without a selection, a new folder goes into the root.
 fn folder(root: PathBuf, then: fn(PathBuf)) {
-    if let Some(view) = controller(&root).and_then(|c| crate::window::file_tree_outline(&c)) {
+    if let Some(view) = controller(&root).and_then(|c| crate::probe::file_tree_outline(&c)) {
         // SAFETY: Deselecting takes no sender.
         unsafe { view.deselectAll(None) };
     }
@@ -204,14 +204,14 @@ fn collapse(root: PathBuf, then: fn(PathBuf)) {
     let Some(controller) = controller(&root) else {
         return then(root);
     };
-    let before = crate::window::tree_rows(&controller);
-    let pressed = crate::window::files_header_button(&controller, objc2::sel!(ideTreeCollapseAll:))
+    let before = crate::probe::tree_rows(&controller);
+    let pressed = crate::probe::files_header_button(&controller, objc2::sel!(ideTreeCollapseAll:))
         .map(|button| {
             // SAFETY: A click with no sender, which the tree's action takes.
             unsafe { button.performClick(None) }
         })
         .is_some();
-    let after = crate::window::tree_rows(&controller);
+    let after = crate::probe::tree_rows(&controller);
     let top = std::fs::read_dir(&root).map_or(0, |entries| entries.count());
     check(
         "the header folds every folder",
@@ -225,7 +225,7 @@ fn collapse(root: PathBuf, then: fn(PathBuf)) {
 
 fn first_row_laid_out(root: &Path) -> bool {
     controller(root)
-        .and_then(|c| crate::window::file_tree_outline(&c))
+        .and_then(|c| crate::probe::file_tree_outline(&c))
         .and_then(|outline| outline.viewAtColumn_row_makeIfNecessary(0, 0, false))
         .is_some_and(|cell| cell.frame().size.width > 0.0)
 }

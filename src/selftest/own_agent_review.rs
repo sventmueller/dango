@@ -28,12 +28,12 @@ fn lib_says(root: &Path, number: &str) -> bool {
 pub(super) fn run(root: PathBuf, key: AgentKey, next: impl FnOnce() + 'static) {
     soon(
         "the bar after the turn shows the changed files",
-        move || tab_of(key).is_some_and(|t| ide_ui_agent::turn_bar_text(&t).is_some()),
+        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::turn_bar_text(&t).is_some()),
         move || {
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
             };
-            let text = ide_ui_agent::turn_bar_text(&tab).unwrap_or_default();
+            let text = ide_ui_agent::probe::turn_bar_text(&tab).unwrap_or_default();
             check(
                 "after a turn that edited files the AI tab says how many it changed",
                 text == "Eine Datei geändert" || text.ends_with("Dateien geändert"),
@@ -42,10 +42,10 @@ pub(super) fn run(root: PathBuf, key: AgentKey, next: impl FnOnce() + 'static) {
             if let Some(controller) = controller_of(&root) {
                 picture(&controller, "agent-turn-bar");
             }
-            ide_ui_agent::open_turn_review(&tab);
+            ide_ui_agent::probe::open_turn_review(&tab);
             soon(
                 "the turn's review opens",
-                move || tab_of(key).is_some_and(|t| ide_ui_agent::turn_review_window(&t).is_some()),
+                move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::turn_review_open(&t)),
                 move || shown(root, key, next),
             );
         },
@@ -56,14 +56,13 @@ fn shown(root: PathBuf, key: AgentKey, next: impl FnOnce() + 'static) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let parts = ide_ui_agent::turn_review_parts(&tab);
+    let parts = ide_ui_agent::probe::turn_review_parts(&tab);
     let lib = parts.iter().find(|(path, _, _)| path == Path::new(LIB)).cloned();
     let Some((_, id, kept)) = lib else {
         return give_up_saying(NAME, "the review lists the edited file", format!("{parts:?}"));
     };
     check("every part of the turn starts out kept", kept, format!("{parts:?}"));
-    let review = ide_ui_agent::turn_review_window(&tab);
-    let Some(window) = review.as_ref().and_then(|r| r.sheetParent()) else {
+    let Some(window) = ide_ui_agent::probe::turn_review_parent(&tab) else {
         return give_up(NAME, "the review opens as a sheet");
     };
     helpers::when_sheet_settled(window.clone(), move |_| {
@@ -71,7 +70,7 @@ fn shown(root: PathBuf, key: AgentKey, next: impl FnOnce() + 'static) {
         check(
             "the review shows as a sheet on the tab's window",
             window.isVisible()
-                && attached.as_deref().map(std::ptr::from_ref) == review.as_deref().map(std::ptr::from_ref),
+                && tab_of(key).is_some_and(|tab| ide_ui_agent::probe::turn_review_attached(&tab, &window)),
             format!(
                 "attached {:?}, window {:?}",
                 attached.as_ref().map(|sheet| sheet.title().to_string()),
@@ -87,12 +86,14 @@ fn reject(root: PathBuf, key: AgentKey, id: String, next: impl FnOnce() + 'stati
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    ide_ui_agent::toggle_turn_part(&tab, &id, false);
-    ide_ui_agent::reject_turn_parts(&tab);
+    ide_ui_agent::probe::toggle_turn_part(&tab, &id, false);
+    ide_ui_agent::probe::reject_turn_parts(&tab);
     let folder = root.clone();
     soon(
         "the unticked part is taken back",
-        move || lib_says(&folder, "41") && tab_of(key).is_some_and(|t| ide_ui_agent::turn_rejection_undoable(&t)),
+        move || {
+            lib_says(&folder, "41") && tab_of(key).is_some_and(|t| ide_ui_agent::probe::turn_rejection_undoable(&t))
+        },
         move || {
             check(
                 "rejecting the turn's part puts the file back as before the turn",
@@ -102,13 +103,13 @@ fn reject(root: PathBuf, key: AgentKey, id: String, next: impl FnOnce() + 'stati
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
             };
-            let taken = ide_ui_agent::turn_review_parts(&tab);
+            let taken = ide_ui_agent::probe::turn_review_parts(&tab);
             check(
                 "the taken back part stays unticked in the review",
                 taken.iter().any(|(_, part, kept)| *part == id && !kept),
                 format!("{taken:?}"),
             );
-            ide_ui_agent::undo_turn_rejection(&tab);
+            ide_ui_agent::probe::undo_turn_rejection(&tab);
             undone(root, key, next);
         },
     );
@@ -118,7 +119,9 @@ fn undone(root: PathBuf, key: AgentKey, next: impl FnOnce() + 'static) {
     let folder = root.clone();
     soon(
         "the rejection is undone",
-        move || lib_says(&folder, "42") && tab_of(key).is_some_and(|t| !ide_ui_agent::turn_rejection_undoable(&t)),
+        move || {
+            lib_says(&folder, "42") && tab_of(key).is_some_and(|t| !ide_ui_agent::probe::turn_rejection_undoable(&t))
+        },
         move || {
             check(
                 "undoing the rejection brings the turn's edit back",
@@ -128,10 +131,10 @@ fn undone(root: PathBuf, key: AgentKey, next: impl FnOnce() + 'static) {
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
             };
-            ide_ui_agent::close_turn_review(&tab);
+            ide_ui_agent::probe::close_turn_review(&tab);
             soon(
                 "the review closes",
-                move || tab_of(key).is_some_and(|t| ide_ui_agent::turn_review_window(&t).is_none()),
+                move || tab_of(key).is_some_and(|t| !ide_ui_agent::probe::turn_review_open(&t)),
                 next,
             );
         },

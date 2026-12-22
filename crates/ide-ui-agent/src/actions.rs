@@ -116,16 +116,16 @@ impl AgentTab {
         self.composer.mode.setEnabled(!locked);
         self.composer.sandbox.setEnabled(!locked);
         let look = state.sandbox_look();
-        let tint = if look.on {
+        let tint = if look.on() {
             objc2_app_kit::NSColor::systemGreenColor()
         } else {
             objc2_app_kit::NSColor::secondaryLabelColor()
         };
         self.composer
             .sandbox
-            .setImage(ide_ui_common::util::symbol(look.symbol, look.tip).as_deref());
+            .setImage(ide_ui_common::util::symbol(look.symbol(), look.tip()).as_deref());
         self.composer.sandbox.setContentTintColor(Some(&tint));
-        self.composer.sandbox.setToolTip(Some(&ns(look.tip)));
+        self.composer.sandbox.setToolTip(Some(&ns(look.tip())));
         if locked {
             let tip = t("Der Auftrag legt Modus und Sandbox fest");
             self.composer.mode.setToolTip(Some(&ns(tip)));
@@ -344,8 +344,8 @@ impl AgentTab {
 
     /// Shows only the conversation, without tools, thinking and status lines, or everything again.
     pub fn toggle_focus_view(&self) {
-        let on = !self.timeline().focus_view();
-        self.timeline().set_focus_view(on);
+        let on = !self.conversation().focus_view();
+        self.conversation().set_focus_view(on);
         self.header.set_focus_view(on);
     }
 

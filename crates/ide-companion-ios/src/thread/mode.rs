@@ -16,8 +16,8 @@ use objc2_ui_kit::{
 use splat_i18n::t;
 
 use super::chip::{Choice, piece};
-use crate::kit::Text;
-use crate::look::{guarded, ns};
+use crate::appearance::{guarded, ns};
+use crate::view_kit::Text;
 
 /// The symbol of the Mac's mode pill, for modes that bring none.
 const FALLBACK: &str = "slider.horizontal.3";

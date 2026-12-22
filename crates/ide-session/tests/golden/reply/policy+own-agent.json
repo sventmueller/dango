@@ -1,0 +1,1 @@
+{"policy":{"profile":"write","approval":"edits","sandbox":true,"rules":[{"type":"command","prefix":"cargo test"}],"order":true,"grants":[{"network":true,"paths":["/tmp/garden"]}]}}

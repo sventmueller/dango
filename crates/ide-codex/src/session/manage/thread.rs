@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use crate::CodexError;
 use crate::manage::{self, Goal, GoalUpdate, ReviewStarted, ReviewTarget};
 use crate::protocol::{method, text};
 use crate::session::{After, Event, Reply, Session, SessionError, Shared, reply};
@@ -20,11 +21,11 @@ fn learn_goal() -> After {
 }
 
 fn cleared(result: Value) -> Result<bool, SessionError> {
-    Ok(result.get("cleared").and_then(Value::as_bool).unwrap_or(false))
+    Ok(ide_agent_core::json::read::<crate::protocol::GoalCleared>(&result).cleared)
 }
 
 fn set_goal(result: Value) -> Result<Goal, SessionError> {
-    manage::goal(result)?.ok_or_else(|| SessionError::Malformed("thread/goal/set has no goal".into()))
+    manage::goal(result)?.ok_or_else(|| SessionError::Own(CodexError::Malformed("thread/goal/set has no goal".into())))
 }
 
 impl Shared {

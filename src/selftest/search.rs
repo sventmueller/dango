@@ -14,7 +14,8 @@ use splat_i18n::{t, tf};
 
 use super::helpers::wait_until;
 use super::{check, finish, give_up, helpers, snapshot};
-use crate::window::{self, Panel, SearchToggle as Toggle, WindowController, search_selftest as search};
+use crate::probe::{SearchToggle as Toggle, search};
+use crate::window::{self, Panel, WindowController};
 
 const SCENARIO: &str = "search";
 const MANY: usize = 6_000;
@@ -45,8 +46,8 @@ fn searching(root: PathBuf) {
     };
     controller.sidebar().activate_panel(Panel::Agents);
     controller.folder().show_search();
-    let seen = crate::window::search_panel(&controller).map(|p| search::seen(&p));
-    let inspected = crate::window::inspect(&controller);
+    let seen = crate::probe::search_panel(&controller).map(|p| search::seen(&p));
+    let inspected = crate::probe::inspect(&controller);
     check(
         "⌘⇧F shows the search panel with the focus in its field",
         inspected.panel == Some(Panel::Search)
@@ -89,13 +90,13 @@ fn find_item(menu: &NSMenu, action: objc2::runtime::Sel) -> Option<Retained<objc
 }
 
 fn window_of(root: &Path) -> Option<Retained<WindowController>> {
-    window::open_windows()
+    crate::probe::open_windows()
         .into_iter()
         .find(|w| w.folder().project().as_deref() == Some(root))
 }
 
 fn with_panel(root: &Path, f: impl FnOnce(&window::SearchPanel)) {
-    if let Some(panel) = window_of(root).and_then(|c| crate::window::search_panel(&c)) {
+    if let Some(panel) = window_of(root).and_then(|c| crate::probe::search_panel(&c)) {
         f(&panel);
     }
 }
@@ -115,7 +116,7 @@ fn settled(seen: &search::Seen) -> bool {
 
 fn seen(root: &Path) -> Option<search::Seen> {
     window_of(root)
-        .and_then(|c| crate::window::search_panel(&c))
+        .and_then(|c| crate::probe::search_panel(&c))
         .map(|p| search::seen(&p))
 }
 
@@ -157,7 +158,7 @@ fn found(root: PathBuf, ok: bool) {
         seen.status.clone(),
     );
     let labels = window_of(&root)
-        .and_then(|c| crate::window::search_panel(&c))
+        .and_then(|c| crate::probe::search_panel(&c))
         .map(|p| (search::row_label(&p, 0), search::row_label(&p, 1)));
     check(
         "VoiceOver reads a file with its count and a match with its line",
@@ -179,27 +180,27 @@ fn found(root: PathBuf, ok: bool) {
 /// its panel's page, as the files page is left out of the sidebar while the search panel shows.
 fn chevrons_line_up(root: &Path) {
     let controller = window_of(root);
-    let page = |panel| controller.as_ref().and_then(|c| crate::window::panel_page(c, panel));
+    let page = |panel| controller.as_ref().and_then(|c| crate::probe::panel_page(c, panel));
     let search = controller
         .as_ref()
-        .and_then(|c| crate::window::search_panel(c))
+        .and_then(|c| crate::probe::search_panel(c))
         .and_then(|p| search::replace_chevron(&p))
         .zip(page(Panel::Search))
         .and_then(|(button, page)| ink_start(&button, &page));
     let tree = controller
         .as_ref()
-        .and_then(|c| crate::window::file_tree_outline(c))
+        .and_then(|c| crate::probe::file_tree_outline(c))
         .zip(page(Panel::Files))
         .and_then(|(outline, page)| closed_folder_chevron(&outline, &page));
     let pitches = (
         controller
             .as_ref()
-            .and_then(|c| crate::window::file_tree_outline(c))
+            .and_then(|c| crate::probe::file_tree_outline(c))
             .filter(|outline| outline.numberOfRows() > 1)
             .map(|outline| outline.rectOfRow(1).origin.y - outline.rectOfRow(0).origin.y),
         controller
             .as_ref()
-            .and_then(|c| crate::window::search_panel(c))
+            .and_then(|c| crate::probe::search_panel(c))
             .and_then(|p| search::row_pitch(&p)),
     );
     check(
@@ -356,11 +357,15 @@ fn limited(root: PathBuf, ok: bool) {
     };
     let expected = tf(
         "Mehr als {} Treffer — Suche eingrenzen",
-        &[&window::SEARCH_LIMIT.to_string()],
+        &[&crate::probe::SEARCH_LIMIT.to_string()],
     );
     check(
         "a search stops at its limit and asks to narrow it",
-        ok && seen.status == expected && seen.files.first().is_some_and(|(_, n)| *n == window::SEARCH_LIMIT),
+        ok && seen.status == expected
+            && seen
+                .files
+                .first()
+                .is_some_and(|(_, n)| *n == crate::probe::SEARCH_LIMIT),
         format!("{} ({})", seen.status, files(&seen)),
     );
     with_panel(&root, |p| search::type_query(p, "needle"));
@@ -370,7 +375,7 @@ fn limited(root: PathBuf, ok: bool) {
 fn open_match(root: PathBuf, ok: bool) {
     let opened = ok
         && window_of(&root)
-            .and_then(|c| crate::window::search_panel(&c))
+            .and_then(|c| crate::probe::search_panel(&c))
             .is_some_and(|p| search::open(&p, "src/main.rs", 2));
     let probe = root.clone();
     wait_until(move || match_opened(&probe).0, move |_| opened_match(root, opened));
@@ -381,7 +386,7 @@ fn match_opened(root: &Path) -> (bool, Option<objc2_foundation::NSRange>, bool) 
     let Some(controller) = window_of(root) else {
         return (false, None, false);
     };
-    let editor = crate::editor::editor_of(&controller, &root.join("src/main.rs"));
+    let editor = ide_ui_editor::probe::editor_of(&controller, &root.join("src/main.rs"));
     let selected = editor.as_ref().map(|e| e.selectedRange());
     let focused = editor.as_ref().is_some_and(|e| {
         controller
@@ -398,7 +403,7 @@ fn opened_match(root: PathBuf, opened: bool) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    let editor = crate::editor::editor_of(&controller, &root.join("src/main.rs"));
+    let editor = ide_ui_editor::probe::editor_of(&controller, &root.join("src/main.rs"));
     let (ok, selected, focused) = match_opened(&root);
     check(
         "Return on a match opens its file with the match selected and focused",
@@ -412,7 +417,7 @@ fn opened_match(root: PathBuf, opened: bool) {
     if let Some(editor) = editor {
         let end = editor.document().text().len_utf16();
         editor.setSelectedRange(objc2_foundation::NSRange::new(end, 0));
-        crate::editor::type_text(&editor, "// needle, not saved yet\n");
+        ide_ui_editor::probe::type_text(&editor, "// needle, not saved yet\n");
     }
     let watched = root.clone();
     let deferred = move || {
@@ -469,7 +474,7 @@ fn written(root: PathBuf, ok: bool) {
     if let Some(window) = window_of(&root).and_then(|c| c.window()) {
         snapshot(&window, "search-refreshed");
     }
-    crate::editor::save_all();
+    ide_ui_editor::probe::save_all();
     super::search_replace::run(root, escape);
 }
 

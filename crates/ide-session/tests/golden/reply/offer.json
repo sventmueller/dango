@@ -1,0 +1,1 @@
+{"offer":{"models":[{"value":"opus","name":"Opus","description":"For complex work","efforts":["low","high"]}],"commands":[{"name":"compact","description":"Compacts the conversation"}],"output_style":"Explanatory","output_styles":["Default","Explanatory"]}}

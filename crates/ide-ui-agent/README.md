@@ -17,4 +17,6 @@ flowchart LR
     orders["Dango: a work order's session"] -->|"attach(workspace, session)"| tab
 ```
 
+The crate is made of parts that are crates of their own (E99), each reaching the app through a `Host` that `install` sets up from the app's: `ide-ui-agent-kit` (what the parts draw with: style, text size, Markdown and figures, pictures shown large), `ide-ui-agent-composer` (the composer, whose `Host` is the app's `ContextHost` and `DictationHost`), `ide-ui-agent-cards` (the cards of the timeline and the comments on a plan), `ide-ui-agent-model` (what a tab holds and decides without AppKit, its session and the flow of a prompt) and, behind `own-agent`, `ide-ui-agent-own` (the own agent's settings). The tab, its timeline, overlays, menus, plan documents, checkpoints and the Agents panel stay here, since they all reach the tab and the state of the agent tabs. The paths the apps use stay those of this crate, which re-exports what moved.
+
 The API is documented in [`src/lib.rs`](src/lib.rs).

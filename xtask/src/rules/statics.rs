@@ -1,6 +1,6 @@
-//! The statics of the app's production code whose type keeps state that changes, which bypass the app context like a
-//! thread-local (E97) and so need a row in xtask/thread-locals.md: by their type, seen through `type` aliases, or
-//! because they are `static mut`.
+//! The statics of the production code of the app and its crates whose type keeps state that changes, which bypass the
+//! app context like a thread-local (E97) and so need a row in xtask/thread-locals.md: by their type, seen through
+//! `type` aliases, or because they are `static mut`.
 
 use std::collections::BTreeSet;
 

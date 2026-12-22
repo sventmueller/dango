@@ -76,7 +76,7 @@ pub(super) fn delete_order(project: &Path, order: &OrderId) -> io::Result<()> {
     gone(std::fs::remove_file(log_file(project, order)))?;
     gone(std::fs::remove_file(spec_file(project, order)))?;
     gone(std::fs::remove_dir_all(frozen(project, order)))?;
-    ide_factory::kept::remove_dir(&attachments(project, order))?;
+    ide_factory::order_files::remove_dir(&attachments(project, order))?;
     gone(std::fs::remove_dir_all(project.join("runs").join(&order.0)))
 }
 
@@ -368,10 +368,8 @@ mod tests {
 
     use super::*;
 
-    fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("leitstand-store-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        dir
+    fn temp(name: &str) -> ide_core::testing::Scratch {
+        ide_core::testing::scratch(&format!("leitstand-store-{name}"))
     }
 
     fn entry(order: &str, seq: u64) -> LogEntry {
@@ -402,7 +400,6 @@ mod tests {
         let a = read(&logs[0]);
         assert_eq!(a.entries.iter().map(|e| e.seq).collect::<Vec<_>>(), [0, 1, 2]);
         assert!(!a.cut && a.stopped_at.is_none());
-        let _ = std::fs::remove_dir_all(&project);
     }
 
     #[test]
@@ -417,7 +414,6 @@ mod tests {
         };
         assert_eq!(appended.failed, [failure]);
         assert!(appended.holds_back(&OrderId("a".into())));
-        let _ = std::fs::remove_dir_all(&project);
     }
 
     #[test]
@@ -435,7 +431,6 @@ mod tests {
         assert_eq!(append_all(&group(&project, &[entry("a", 1)])).written.len(), 1);
         let a = read(&std::fs::read_to_string(log_file(&project, &OrderId("a".into()))).unwrap());
         assert_eq!(a.entries.iter().map(|e| e.seq).collect::<Vec<_>>(), [0, 1]);
-        let _ = std::fs::remove_dir_all(&project);
     }
 
     /// Restores the logs as the app does at its start, appends `seq` to order `a`, and reads its log back.
@@ -457,7 +452,6 @@ mod tests {
         let back = restart_and_append(&project, 1);
         assert_eq!((back.entries.len(), back.cut, back.stopped_at), (2, false, None));
         assert!(file.with_extension("dropped").exists(), "the cut line is kept aside");
-        let _ = std::fs::remove_dir_all(&project);
     }
 
     #[test]
@@ -474,7 +468,6 @@ mod tests {
         assert_eq!(appended.written.len(), 1, "also without the repair at the start");
         let back = read(&std::fs::read_to_string(&file).unwrap());
         assert_eq!((back.entries.len(), back.stopped_at), (3, None));
-        let _ = std::fs::remove_dir_all(&project);
     }
 
     #[test]
@@ -485,7 +478,6 @@ mod tests {
         std::fs::write(&file, format!("{}garbage\n{}", line("a", 0), line("a", 1))).unwrap();
         let back = restart_and_append(&project, 1);
         assert_eq!((back.entries.len(), back.stopped_at), (2, None));
-        let _ = std::fs::remove_dir_all(&project);
     }
 
     #[test]
@@ -499,7 +491,6 @@ mod tests {
         let appended = append_all(&group(&project, &[entry("a", 0), long]));
         assert_eq!(appended.written, [(OrderId("a".into()), 2)]);
         assert_eq!(append_all(&group(&project, &[entry("a", 2)])).written.len(), 1);
-        let _ = std::fs::remove_dir_all(&project);
     }
 
     #[test]
@@ -531,7 +522,6 @@ mod tests {
         let confirmed = Confirmations::new(["abc".to_string()]);
         save_confirmations(&project, &confirmed);
         assert!(load_confirmations(&project).has("abc"));
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -556,6 +546,5 @@ mod tests {
         let bytes = std::fs::read(&file).unwrap();
         assert!(bytes.len() == 4096 && bytes.iter().all(|b| *b == bytes[0]));
         assert_eq!(std::fs::read_dir(&base).unwrap().count(), 1);
-        let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -17,6 +17,8 @@ use objc2_app_kit::{NSAppearance, NSAppearanceCustomization, NSAppearanceNameDar
 
 use super::super::helpers::{wait_within, window_of};
 use super::super::{check, finish, give_up, give_up_saying, snapshot};
+use super::queue::condition;
+use super::queue::saying;
 use crate::leitstand::Command;
 use crate::util::constant;
 
@@ -38,9 +40,9 @@ const SHORT: Duration = Duration::from_secs(30);
 
 pub(crate) fn run() {
     let cx = crate::context::app();
-    cx.leitstand().use_scripts(scripts());
+    ide_leitstand::probe::use_scripts(cx.leitstand(), scripts());
     let ready = [Agent::Claude, Agent::Codex].map(|a| (a.clone(), AgentStatus::ready(&a)));
-    cx.leitstand().use_agents(Some(BTreeMap::from(ready)));
+    ide_leitstand::probe::use_agents(cx.leitstand(), Some(BTreeMap::from(ready)));
     let files = [("README.md", "# Split\n"), (".dango/factory.toml", WORKFLOW)];
     super::folder::ready(scenario(), PROJECT, &files, start);
 }
@@ -52,10 +54,6 @@ fn scenario() -> &'static str {
     } else {
         "leitstand-split"
     }
-}
-
-fn saying(text: &str) -> ScriptTurn {
-    ScriptTurn::new(vec![Step::Say(text.into())], End::Succeed)
 }
 
 /// The planner's question and split, a builder per part and the reviewer's verdict.
@@ -105,12 +103,6 @@ fn scripts() -> BTreeMap<(String, Role), Script> {
     scripts
 }
 
-fn condition(root: &Path, id: &OrderId) -> Option<Condition> {
-    crate::context::app()
-        .leitstand()
-        .with_order(root, id, |o| o.condition().clone())
-}
-
 /// What `order` stands at, for a check's details.
 fn state(root: &Path, id: &OrderId) -> String {
     crate::context::app()
@@ -121,9 +113,9 @@ fn state(root: &Path, id: &OrderId) -> String {
         .unwrap_or_else(|| format!("{id}: gone"))
 }
 
-fn plan(root: &Path, id: &OrderId) -> Option<ide_ui_factory::selftest::PlanSeen> {
+fn plan(root: &Path, id: &OrderId) -> Option<ide_ui_factory::probe::PlanSeen> {
     let controller = window_of(root)?;
-    ide_ui_factory::selftest::plan(controller.handle(), controller.context().factory_ui(), id)
+    ide_ui_factory::probe::plan(controller.handle(), controller.context().factory_ui(), id)
 }
 
 fn start(root: PathBuf) {
@@ -167,7 +159,7 @@ fn answer(root: PathBuf, id: OrderId) {
         format!("{shown:?}"),
     );
     let answered = window_of(&root).is_some_and(|c| {
-        ide_ui_factory::selftest::answer_questions(c.handle(), c.context().factory_ui(), &id, &[ANSWER.to_string()])
+        ide_ui_factory::probe::answer_questions(c.handle(), c.context().factory_ui(), &id, &[ANSWER.to_string()])
     });
     if !answered {
         return give_up(scenario(), "the tab takes the answer");
@@ -177,7 +169,7 @@ fn answer(root: PathBuf, id: OrderId) {
         STATIONS,
         move || condition(&probe.0, &probe.1) == Some(Condition::Waiting(WaitReason::SplitApproval)),
         move |proposed| {
-            let prompts = crate::context::app().leitstand().prompts_of(&id);
+            let prompts = ide_leitstand::probe::prompts_of(crate::context::app().leitstand(), &id);
             check(
                 "the answer reaches the planner, which then proposes a split for G1",
                 proposed && prompts.iter().any(|p| p.contains(ANSWER)),
@@ -217,7 +209,7 @@ fn approve(root: PathBuf, id: OrderId) {
         })
         .collect();
     let approved =
-        ide_ui_factory::selftest::approve_split(controller.handle(), controller.context().factory_ui(), &id, &choices);
+        ide_ui_factory::probe::approve_split(controller.handle(), controller.context().factory_ui(), &id, &choices);
     if !approved {
         return give_up(scenario(), "\"Teilaufträge anlegen\" can be pressed");
     }

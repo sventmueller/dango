@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","method":"terminal/front","params":{"terminal":12,"front":{"remote":"ssh"},"password":true,"pid":4243}}

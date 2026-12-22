@@ -1,7 +1,3 @@
-- Otevření panelu ve chvíli, kdy pracovní prostor ještě obnovuje své panely, už nerozbije lištu panelů ani neukončí Dango.
-- Kontroly Software Factory mohou používat testovací služby, například databázi: `[[gates.service]]` v `.dango/factory.toml` uvádí obraz kontejneru, který Dango spustí pro každou kontrolu a poté odstraní.
-- Stavitel zakázky může spouštět kontroly projektu už během práce, místo aby se o chybě dozvěděl až po svém tahu.
-- Povolení přístupu k síti pro kontroly už nevylučuje Codex a vlastního agenta ze zakázky; samotní agenti tam už síť nedostanou.
-- Panel CI a Software Factory pracují s Forgejo a Gitea na codeberg.org, gitea.com i vlastních serverech: běhy, úlohy a protokoly, opětovné spuštění a zrušení, žádosti o začlenění a issues. Přihlaste se přístupovým tokenem.
-- Dango si pamatuje kvóty účtů agentů i po restartu a metriky Software Factory se znovu zobrazí, jakmile jsou zakázky dokončeny.
-- Vlastní agent počítá náklady Claude Opus 5.6 a Sonnet 5.6 podle jejich ceníkových cen.
+- Server Dango omezuje, kolik připojení obsluhuje současně, takže ho vadný klient už nemůže přetížit.
+- Mnoho změn rychle po sobě se cestou do iPhonu přes iCloud sloučí, místo aby se hromadily na serveru.
+- Jinak jde v této verzi o vnitřní práci na kódu: Dango funguje jako dosud.

@@ -161,7 +161,7 @@ fn check_out() {
 /// Whether every clean editor shows the other branch and every editor with unsaved text has the bar.
 fn followed() -> bool {
     (UNSAVED..OPEN).all(|n| open(n).is_some_and(|view| text_of(&view) == on_branch(n)))
-        && (0..UNSAVED).all(|n| open(n).is_some_and(|view| editor::conflict_bar(&view).is_some()))
+        && (0..UNSAVED).all(|n| open(n).is_some_and(|view| ide_ui_editor::probe::conflict_bar(&view).is_some()))
 }
 
 fn switched(result: &Mutex<Option<Result<String, String>>>) {
@@ -195,7 +195,7 @@ fn unsaved_kept() {
             continue;
         };
         let name = format!("note{n:03}.txt");
-        let bar = editor::conflict_bar(&view).map(|(message, _)| message);
+        let bar = ide_ui_editor::probe::conflict_bar(&view).map(|(message, _)| message);
         let expected = tf("„{}“ wurde außerhalb geändert.", &[&name]).to_string();
         let kept = text_of(&view) == format!("{TYPED}{}", on_main(n)) && view.document().is_dirty();
         if !kept || bar.as_deref() != Some(expected.as_str()) {

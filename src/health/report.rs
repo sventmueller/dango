@@ -19,7 +19,9 @@ const PREVIEW: NSSize = NSSize::new(520.0, 220.0);
 
 /// Shows `report` with the choice to copy it or open an issue with it, as a sheet on the front window if there is one.
 pub(super) fn offer(cx: &AppContext, report: String) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let name = &ide_core::identity().name;
     let alert = Alert::new(mtm, &tf("{} wurde beim letzten Mal nicht normal beendet", &[name]))
         .informative(t(

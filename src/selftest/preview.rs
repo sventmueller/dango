@@ -11,7 +11,7 @@ use objc2_foundation::NSRange;
 
 use super::helpers::{self, editor, type_at, utf16_len, window_of};
 use super::{check, finish, give_up, give_up_saying, snapshot};
-use crate::preview::seen;
+use ide_ui_preview::probe as seen;
 
 const SCENARIO: &str = "preview";
 
@@ -101,10 +101,10 @@ fn open_preview(root: PathBuf) {
         return give_up_saying(
             SCENARIO,
             "the file opens in an editor",
-            crate::window::tab_titles(&controller).join(", "),
+            crate::probe::tab_titles(&controller).join(", "),
         );
     };
-    let tabs = crate::window::window_tabs(&controller);
+    let tabs = crate::probe::window_tabs(&controller);
     check(
         "a Markdown file opens with its preview right of the editor in its tab, and the editor stays the focused one",
         tabs.iter().any(|docs| docs == &["doc.md", "Vorschau: doc.md"])
@@ -170,7 +170,7 @@ fn typing(root: PathBuf) {
             );
             // Saved, so quitting asks nothing.
             if let Some(view) = window_of(&root).and_then(|c| editor(&c, "doc.md")) {
-                crate::editor::save_view(&view);
+                ide_ui_editor::probe::save_view(&view);
             }
             scrolling(root);
         },
@@ -187,7 +187,7 @@ fn scrolling(root: PathBuf) {
     let text = view.document().text().to_string();
     // Far enough from the end that the editor can bring it to its top at any text size and window height.
     if let Some(byte) = text.find("Absatz 40 ") {
-        crate::editor::scroll_to_byte(&view, byte);
+        ide_ui_editor::probe::scroll_to_byte(&view, byte);
     }
     let path = root.join("doc.md");
     let shown = path.clone();
@@ -221,7 +221,7 @@ fn smooth_scrolling(root: &Path, path: &Path) {
         let mut seen = vec![other()];
         for k in 1..=12 {
             lead(start - 4.0 * f64::from(k));
-            crate::preview::seen::settle(path);
+            ide_ui_preview::probe::settle(path);
             seen.push(other());
         }
         seen
@@ -248,22 +248,24 @@ fn smooth_scrolling(root: &Path, path: &Path) {
 /// An AI answer shows the formula the preview had drawn as a picture, and asks for one it has not seen.
 fn answers(root: PathBuf) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    let drawn = ide_ui_agent::answer_text(mtm, "Wie gesagt: $E = mc^2$.");
+    let drawn = ide_ui_agent::probe::answer_text(mtm, "Wie gesagt: $E = mc^2$.");
     let text = drawn.string().to_string();
     check(
         "an AI answer shows a formula the renderer drew as a picture",
         text.contains('\u{FFFC}') && !text.contains("mc^2"),
         text,
     );
-    let fresh = ide_ui_agent::answer_text(mtm, "Neu: $a^2 + b^2$.").string().to_string();
+    let fresh = ide_ui_agent::probe::answer_text(mtm, "Neu: $a^2 + b^2$.")
+        .string()
+        .to_string();
     let key = splat_render::js::Key::math(
         "a^2 + b^2",
         false,
-        ide_ui_agent::is_dark(mtm),
+        ide_ui_agent::probe::is_dark(mtm),
         &std::sync::Arc::from(""),
     );
     helpers::wait_until(
-        move || ide_ui_agent::asked_for_figure(&key),
+        move || ide_ui_agent::probe::asked_for_figure(&key),
         move |asked| {
             check(
                 "an AI answer shows a formula as code until it is drawn, and asks for it",
@@ -280,19 +282,19 @@ fn pdf_and_html(root: PathBuf) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     controller.open_file(&root.join("heft.pdf"));
-    let pages = crate::window::selected_view(&controller).map(|view| seen::page_count(&view));
+    let pages = crate::probe::selected_view(&controller).map(|view| seen::page_count(&view));
     check(
         "a PDF file opens in a tab that shows its page",
-        crate::window::tab_titles(&controller).contains(&"heft.pdf".to_string()) && pages == Some(1),
-        format!("{:?}, {pages:?} pages", crate::window::tab_titles(&controller)),
+        crate::probe::tab_titles(&controller).contains(&"heft.pdf".to_string()) && pages == Some(1),
+        format!("{:?}, {pages:?} pages", crate::probe::tab_titles(&controller)),
     );
     documents_again(&controller, &root);
     controller.open_file(&root.join("bild.png"));
-    let quick_look = crate::window::selected_view(&controller).is_some_and(|view| seen::is_quick_look(&view));
+    let quick_look = crate::probe::selected_view(&controller).is_some_and(|view| seen::is_quick_look(&view));
     check(
         "a picture opens in a tab that shows it through Quick Look",
-        crate::window::tab_titles(&controller).contains(&"bild.png".to_string()) && quick_look,
-        format!("{:?}, Quick Look {quick_look}", crate::window::tab_titles(&controller)),
+        crate::probe::tab_titles(&controller).contains(&"bild.png".to_string()) && quick_look,
+        format!("{:?}, Quick Look {quick_look}", crate::probe::tab_titles(&controller)),
     );
     // Quick Look draws in a process of its own and tells the view nothing when it has.
     helpers::after(QUICK_LOOK, move || {
@@ -306,13 +308,13 @@ fn pdf_and_html(root: PathBuf) {
 /// A PDF opened again selects its tab, kept; a file that only claims to be a PDF opens no tab and says why.
 fn documents_again(controller: &crate::window::WindowController, root: &Path) {
     let heft = root.join("heft.pdf");
-    let tabs = crate::window::tab_count(controller);
+    let tabs = crate::probe::tab_count(controller);
     let shown = crate::preview::open_document(controller, &heft, false);
     let selected = controller.selected_tab() == controller.tab_with_key(&heft.to_string_lossy());
     check(
         "a PDF opened again selects the tab it has, without a second one",
-        shown && selected && crate::window::tab_count(controller) == tabs,
-        format!("{:?}", crate::window::tab_titles(controller)),
+        shown && selected && crate::probe::tab_count(controller) == tabs,
+        format!("{:?}", crate::probe::tab_titles(controller)),
     );
     let broken = root.join("kaputt.pdf");
     let _ = std::fs::write(&broken, "no PDF at all");
@@ -321,8 +323,8 @@ fn documents_again(controller: &crate::window::WindowController, root: &Path) {
     let taken = crate::preview::open_document(controller, &broken, true);
     check(
         "a file that only claims to be a PDF opens no tab, and an alert says it is no readable PDF",
-        taken && said.get() && !crate::window::tab_titles(controller).contains(&"kaputt.pdf".to_string()),
-        format!("alert {}, {:?}", said.get(), crate::window::tab_titles(controller)),
+        taken && said.get() && !crate::probe::tab_titles(controller).contains(&"kaputt.pdf".to_string()),
+        format!("alert {}, {:?}", said.get(), crate::probe::tab_titles(controller)),
     );
 }
 
@@ -331,14 +333,14 @@ fn screenshot(root: PathBuf) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    let before = crate::window::inspect(&controller).sidebar_width;
+    let before = crate::probe::inspect(&controller).sidebar_width;
     controller.open_file(&root.join("bildschirmfoto.png"));
     // Quick Look draws in a process of its own and tells the view nothing when it has.
     helpers::after(QUICK_LOOK, move || {
         let Some(controller) = window_of(&root) else {
             return give_up(SCENARIO, "the folder's window is open");
         };
-        let after = crate::window::inspect(&controller).sidebar_width;
+        let after = crate::probe::inspect(&controller).sidebar_width;
         check(
             "a picture wider than the window keeps the sidebar's width",
             (before - after).abs() < 1.0,
@@ -359,8 +361,8 @@ fn svg(root: PathBuf) {
     let path = root.join("logo.svg");
     controller.open_file(&path);
     crate::preview::open_drawing(&controller, &path);
-    let quick_look = crate::window::selected_view(&controller).is_some_and(|view| seen::is_quick_look(&view));
-    let titles = crate::window::tab_titles(&controller);
+    let quick_look = crate::probe::selected_view(&controller).is_some_and(|view| seen::is_quick_look(&view));
+    let titles = crate::probe::tab_titles(&controller);
     check(
         "an SVG file opens in an editor, and as a preview in a Quick Look tab of its own",
         editor(&controller, "logo.svg").is_some() && titles.contains(&"Vorschau: logo.svg".to_string()) && quick_look,
@@ -384,7 +386,7 @@ fn html(root: PathBuf) {
         return give_up_saying(
             SCENARIO,
             "an HTML file opens in an editor",
-            crate::window::tab_titles(&controller).join(", "),
+            crate::probe::tab_titles(&controller).join(", "),
         );
     };
     let before = crate::browser::inspect(&controller).len();
@@ -396,10 +398,10 @@ fn html(root: PathBuf) {
             && seen
                 .iter()
                 .any(|tab| tab.url.as_deref().is_some_and(|url| url.ends_with("seite.html")))
-            && crate::window::window_tabs(&controller)
+            && crate::probe::window_tabs(&controller)
                 .iter()
                 .any(|docs| docs.len() == 2 && docs[0] == "seite.html"),
-        format!("{:?}", crate::window::window_tabs(&controller)),
+        format!("{:?}", crate::probe::window_tabs(&controller)),
     );
     untrusted();
 }
@@ -410,7 +412,7 @@ fn untrusted() {
     let root = folder("preview-untrusted");
     let path = root.join("fremd.md");
     let _ = std::fs::write(&path, format!("# Fremd\n\n![netz]({WEB_PICTURE})\n"));
-    crate::server_workspaces::list_at_once(&crate::context::app(), &root);
+    crate::probe::list_workspace_at_once(&crate::context::app(), &root);
     crate::app::open_project(&crate::context::app(), mtm, root.clone());
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the untrusted folder gets its window");

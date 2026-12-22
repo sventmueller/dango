@@ -58,11 +58,8 @@ docs/phase-15.md tests/live.rs
 docs/phase-15.md tests/live_orders.rs
 docs/phase-15.md tests/orders.rs
 docs/phase-15.md xtask/coverage-floors.toml
-docs/phase-16.md src/there/tests.rs
 docs/phase-16.md src/workspaces_panel/menus.rs:48
-docs/phase-16.md tests/checkpoints_there.rs
 docs/phase-16.md tests/sshd.rs
-docs/phase-16.md tests/there.rs
 docs/phase-17.md src/export.rs
 docs/phase-22.md src/companion/order_core.rs
 docs/phase-22.md src/server_factory/companion.rs

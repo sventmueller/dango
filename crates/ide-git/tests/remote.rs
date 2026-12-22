@@ -336,13 +336,15 @@ fn a_hanging_fetch_stops_when_cancelled() {
     let scratch = Scratch::new("cancel");
     let repository = scratch.repository("r", &[("a.txt", "a\n")]);
     let root = repository.root();
+    let asked = scratch.path("ssh-asked");
     // The ssh command never answers, as a server that hangs would.
-    scratch.raw(root, &["config", "core.sshCommand", "sh -c 'sleep 30'"]);
+    let ssh = format!("sh -c 'touch \"{}\"; sleep 30'", asked.display());
+    scratch.raw(root, &["config", "core.sshCommand", &ssh]);
     scratch.raw(root, &["remote", "add", "origin", "ssh://example.invalid/repo.git"]);
     let cancel = Cancel::new();
     let trigger = cancel.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(300));
+        ide_core::testing::eventually(Duration::from_secs(10), "the fetch asked ssh", || asked.exists());
         trigger.cancel();
     });
     let started = Instant::now();

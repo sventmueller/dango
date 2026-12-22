@@ -165,7 +165,7 @@ fn points(fixture: &Fixture) {
 fn writer(fixture: &Fixture, row: isize) -> Option<Retained<NSPasteboardItem>> {
     // SAFETY: The table data source's method, with the sidebar's own table and a row number; it hands back a
     // pasteboard item or nil.
-    unsafe { msg_send![&*fixture.sidebar, tableView: &*fixture.table, pasteboardWriterForRow: row] }
+    unsafe { msg_send![&*fixture.source(), tableView: &*fixture.table, pasteboardWriterForRow: row] }
 }
 
 fn validate(fixture: &Fixture, drag: &Drag, row: isize, operation: NSTableViewDropOperation) -> NSDragOperation {
@@ -173,7 +173,7 @@ fn validate(fixture: &Fixture, drag: &Drag, row: isize, operation: NSTableViewDr
     let table: &NSTableView = &fixture.table;
     // SAFETY: The table data source's method, with the sidebar's own table, a drag and a place in it.
     unsafe {
-        msg_send![&*fixture.sidebar, tableView: table, validateDrop: info, proposedRow: row, proposedDropOperation: operation]
+        msg_send![&*fixture.source(), tableView: table, validateDrop: info, proposedRow: row, proposedDropOperation: operation]
     }
 }
 
@@ -182,7 +182,7 @@ fn accept(fixture: &Fixture, drag: &Drag, row: isize) -> bool {
     let table: &NSTableView = &fixture.table;
     // SAFETY: The table data source's method, with the sidebar's own table, a drag and a place in it.
     unsafe {
-        msg_send![&*fixture.sidebar, tableView: table, acceptDrop: info, row: row, dropOperation: NSTableViewDropOperation::Above]
+        msg_send![&*fixture.source(), tableView: table, acceptDrop: info, row: row, dropOperation: NSTableViewDropOperation::Above]
     }
 }
 

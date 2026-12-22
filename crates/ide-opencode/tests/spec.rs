@@ -141,16 +141,12 @@ fn subscribe(server: &Server) -> Receiver<Value> {
 /// The events until one of `kind`, which is included.
 fn until(events: &Receiver<Value>, kind: &str) -> Vec<Value> {
     let mut seen = Vec::new();
-    loop {
-        let event = events
-            .recv_timeout(Duration::from_secs(10))
-            .unwrap_or_else(|_| panic!("no {kind}"));
+    ide_core::testing::receive_until(events, Duration::from_secs(10), kind, |event| {
         let done = event["type"] == kind;
         seen.push(event);
-        if done {
-            return seen;
-        }
-    }
+        done.then_some(())
+    });
+    seen
 }
 
 fn conforms(spec: &Spec, server: &Server, method: &str, target: &str, body: Option<Value>) -> Value {

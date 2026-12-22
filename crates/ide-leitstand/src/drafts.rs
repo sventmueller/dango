@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use crate::model::draft::KeptFile;
 use crate::model::draft::{Draft, DraftFile};
 use ide_factory::OrderId;
-use ide_factory::kept::{self, Source};
 use ide_factory::options::{Attachment, OptionProblem};
+use ide_factory::order_files::{self, Source};
 use sha2::{Digest, Sha256};
 
 use super::{Delivery, Leitstand, store};
@@ -23,7 +23,7 @@ fn folder(project: &Path, id: &str) -> PathBuf {
 
 /// Every draft of the project, oldest first; a draft whose file cannot be read is left where it is.
 pub(super) fn read(project: &Path) -> Vec<Draft> {
-    let mut drafts: Vec<Draft> = kept::read_each(&store::drafts(project), DRAFT_FILE)
+    let mut drafts: Vec<Draft> = order_files::read_each(&store::drafts(project), DRAFT_FILE)
         .into_iter()
         .filter_map(|bytes| serde_json::from_slice::<Draft>(&bytes).ok())
         .collect();
@@ -33,7 +33,7 @@ pub(super) fn read(project: &Path) -> Vec<Draft> {
 
 fn write(project: &Path, draft: &Draft) -> std::io::Result<()> {
     let bytes = serde_json::to_vec_pretty(draft).map_err(std::io::Error::other)?;
-    kept::write_in(&folder(project, draft.id()), DRAFT_FILE, &bytes)
+    order_files::write_in(&folder(project, draft.id()), DRAFT_FILE, &bytes)
 }
 
 /// Copies `source` into the folder of draft `id`; the copy's path.
@@ -44,15 +44,15 @@ pub(super) fn keep(project: &Path, id: &str, source: &KeptFile) -> std::io::Resu
             let name = path
                 .file_name()
                 .map_or_else(|| "file".into(), |n| n.to_string_lossy().into_owned());
-            kept::put(&dir, &name, Source::Copy(path))
+            order_files::put(&dir, &name, Source::Copy(path))
         }
-        KeptFile::Picture { name, data } => kept::put(&dir, name, Source::Bytes(data)),
+        KeptFile::Picture { name, data } => order_files::put(&dir, name, Source::Bytes(data)),
     }
 }
 
 /// Removes the draft `id` with its copies; what is missing already is no error.
 fn remove(project: &Path, id: &str) {
-    if let Err(error) = kept::remove_dir(&folder(project, id)) {
+    if let Err(error) = order_files::remove_dir(&folder(project, id)) {
         ide_core::diag::report("discarding a draft", error);
     }
 }
@@ -73,7 +73,7 @@ pub(super) fn freeze(
     let mut frozen = Vec::new();
     for file in draft.files() {
         let disk = file.on_disk(root);
-        let Ok(bytes) = kept::read(&disk) else {
+        let Ok(bytes) = order_files::read(&disk) else {
             problems.push(OptionProblem::MissingAttachment { path: file.name() });
             continue;
         };
@@ -98,7 +98,7 @@ pub(super) fn freeze(
                 sha256,
             },
             DraftFile::Copy { .. } => {
-                match kept::put(&store::attachments(project, order), &file.name(), Source::Bytes(&bytes)) {
+                match order_files::put(&store::attachments(project, order), &file.name(), Source::Bytes(&bytes)) {
                     Ok(target) => Attachment {
                         path: target.to_string_lossy().into_owned(),
                         in_project: false,
@@ -116,7 +116,7 @@ pub(super) fn freeze(
     if problems.is_empty() {
         Ok(frozen)
     } else {
-        let _ = kept::remove_dir(&store::attachments(project, order));
+        let _ = order_files::remove_dir(&store::attachments(project, order));
         Err(problems)
     }
 }

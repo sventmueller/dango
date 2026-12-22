@@ -1,7 +1,6 @@
 use std::io::Cursor;
 use std::path::Path;
 use std::sync::mpsc;
-use std::time::Instant;
 
 use ide_core::testing::Scratch;
 use ide_wire::{Listen, NetworkSettings};
@@ -176,14 +175,7 @@ fn ending_after(name: &str, ask: impl FnOnce(&Client)) -> Result<Ending, String>
     });
     hub.network().place(dir.path().join("net"));
     let serving = std::thread::spawn(move || serve_until_ended(listening, &hub, &end));
-    let deadline = Instant::now() + WAIT;
-    let client = loop {
-        match Client::connect(&endpoint, ClientKind::Cli, "1") {
-            Ok(client) => break client,
-            Err(error) if Instant::now() >= deadline => panic!("no server answers: {error}"),
-            Err(_) => std::thread::sleep(Duration::from_millis(20)),
-        }
-    };
+    let client = ide_core::testing::eventually_ok(WAIT, || Client::connect(&endpoint, ClientKind::Cli, "1"));
     ask(&client);
     said(serving.join().unwrap())
 }

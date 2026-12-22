@@ -7,7 +7,7 @@ use ide_companion::{Action, Detail, MAX_FILE_BYTES, Want, relative_path};
 use ide_core::explain::Explained;
 use splat_i18n::t;
 
-use super::carry::{Handled, refused};
+use super::commands::{Handled, refused};
 use super::git::in_git;
 use super::open::{not_trusted, place};
 use super::state::Agent;

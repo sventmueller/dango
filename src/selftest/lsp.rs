@@ -97,7 +97,7 @@ pub(super) fn poll(within: Duration, ready: impl Fn() -> bool + 'static, then: i
 /// Whether the server has reported no work for `quiet`.
 fn quiet(quiet: Duration) -> bool {
     main_view()
-        .and_then(|v| ide_ui_lsp::quiet_for(&*v))
+        .and_then(|v| ide_ui_lsp::probe::quiet_for(&*v))
         .is_some_and(|q| q >= quiet)
 }
 
@@ -133,7 +133,7 @@ fn at_main<R: 'static>(at: usize, command: fn(&dyn ide_ui_lsp::editor::Editor) -
 }
 
 pub(super) fn has_mark(code: &'static str) -> impl Fn() -> bool + 'static {
-    move || main_view().is_some_and(|v| ide_ui_lsp::marks_of(&*v).iter().any(|(_, m)| m.contains(code)))
+    move || main_view().is_some_and(|v| ide_ui_lsp::probe::marks_of(&*v).iter().any(|(_, m)| m.contains(code)))
 }
 
 /// The text of the editor before a step, to compare with after its undo.
@@ -155,11 +155,11 @@ fn picture(name: &str) {
 
 /// Ends the scenario with the open editors saved, so quitting asks nothing.
 pub(super) fn done() {
-    let saved = editor::save_all();
+    let saved = ide_ui_editor::probe::save_all();
     check(
         "every editor is saved before quitting",
         saved,
-        format!("{} unsaved", editor::dirty_count()),
+        format!("{} unsaved", ide_ui_editor::probe::dirty_count()),
     );
     finish(SCENARIO);
 }
@@ -183,7 +183,7 @@ fn opened(controller: Retained<WindowController>) {
         WAIT,
         // An editor gets its server's slot a moment after it opens, later under coverage.
         || {
-            main_view().is_some_and(|v| match ide_ui_lsp::server_running(&*v) {
+            main_view().is_some_and(|v| match ide_ui_lsp::probe::server_running(&*v) {
                 Ok(running) => running,
                 Err(why) => why != "no server for the document",
             })
@@ -196,7 +196,7 @@ fn started(waited: Waited) {
     let Some(view) = main_view() else {
         return give_up(SCENARIO, "main.rs opens in an editor");
     };
-    match ide_ui_lsp::server_running(&*view) {
+    match ide_ui_lsp::probe::server_running(&*view) {
         Err(why) if why == "missing" => {
             skip(
                 SCENARIO,
@@ -208,7 +208,7 @@ fn started(waited: Waited) {
             check(
                 "rust-analyzer starts for the trusted folder",
                 true,
-                format!("{waited}: {}", ide_ui_lsp::status::shown(&*view).1),
+                format!("{waited}: {}", ide_ui_lsp::probe::status::shown(&*view).1),
             );
             let typed = has_mark("E0308");
             poll(WAIT, move || typed() || quiet(SILENCE), diagnosed);
@@ -225,7 +225,7 @@ fn started(waited: Waited) {
 
 fn diagnosed(waited: Waited) {
     let Some(view) = main_view() else { return };
-    let marks = ide_ui_lsp::marks_of(&*view);
+    let marks = ide_ui_lsp::probe::marks_of(&*view);
     let wrong = offset_of(&view, "\"text\"", 0, 0).unwrap_or(0);
     check(
         "a type error is underlined where it is",
@@ -240,7 +240,7 @@ fn diagnosed(waited: Waited) {
         lines.contains_key(&4),
         format!("{:?}", lines.keys().collect::<Vec<_>>()),
     );
-    let (problems, server) = ide_ui_lsp::status::shown(&*view);
+    let (problems, server) = ide_ui_lsp::probe::status::shown(&*view);
     check(
         "the status bar counts the problems",
         problems.contains(splat_i18n::t("1 Fehler")) || problems.contains("Fehler") || problems.contains("error"),
@@ -268,7 +268,7 @@ fn diagnosed(waited: Waited) {
 fn views_seen() {
     poll(
         ANSWER,
-        || main_view().is_some_and(|v| ide_ui_lsp::token_count(&*v) > 0),
+        || main_view().is_some_and(|v| ide_ui_lsp::probe::token_count(&*v) > 0),
         coloured,
     );
 }
@@ -290,7 +290,7 @@ fn coloured(waited: Waited) {
     };
     ask(
         at_main(at, ide_ui_lsp::hover_at_cursor),
-        || main_view().is_some_and(|v| ide_ui_lsp::hover_text(&*v).is_some()),
+        || main_view().is_some_and(|v| ide_ui_lsp::probe::hover_text(&*v).is_some()),
         hovered,
     );
 }
@@ -313,14 +313,14 @@ fn shown_colour(view: &EditorTextView, needle: &str, length: usize) -> Option<[u
 
 fn hovered(waited: Waited) {
     let Some(view) = main_view() else { return };
-    let text = ide_ui_lsp::hover_text(&*view).unwrap_or_default();
+    let text = ide_ui_lsp::probe::hover_text(&*view).unwrap_or_default();
     check(
         "hovering shows the function's signature",
         waited.ok && text.contains("fn double"),
         format!("{waited}: {}", text.lines().take(4).collect::<Vec<_>>().join(" / ")),
     );
     picture("lsp-hover");
-    let tokens = ide_ui_lsp::token_count(&*view);
+    let tokens = ide_ui_lsp::probe::token_count(&*view);
     check(
         "semantic tokens colour what the lexer cannot tell",
         tokens > 0,
@@ -330,16 +330,16 @@ fn hovered(waited: Waited) {
         return;
     };
     put_cursor(&view, end);
-    editor::type_newline(&view);
+    ide_ui_editor::probe::type_newline(&view);
     for c in "let more = util::d".chars() {
-        editor::type_text(&view, &c.to_string());
+        ide_ui_editor::probe::type_text(&view, &c.to_string());
     }
     let cursor = view.selectedRange().location;
     ask(
         at_main(cursor, ide_ui_lsp::complete),
         || {
             main_view().is_some_and(|v| {
-                ide_ui_lsp::completion::shown(&*v)
+                ide_ui_lsp::probe::completion::shown(&*v)
                     .iter()
                     .any(|l| l.starts_with("double"))
             })
@@ -350,7 +350,7 @@ fn hovered(waited: Waited) {
 
 fn completed(waited: Waited) {
     let Some(view) = main_view() else { return };
-    let shown = ide_ui_lsp::completion::shown(&*view);
+    let shown = ide_ui_lsp::probe::completion::shown(&*view);
     check(
         "completion lists the module's function",
         waited.ok,
@@ -359,12 +359,12 @@ fn completed(waited: Waited) {
             shown.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
         ),
     );
-    if let Some(panel) = ide_ui_lsp::completion::panel() {
+    if let Some(panel) = ide_ui_lsp::probe::completion::panel() {
         snapshot(&panel, "lsp-completion-list");
     }
     picture("lsp-completion");
     let typed = view.document().text().to_string();
-    let accepted = ide_ui_lsp::completion::accept(&*view, "double");
+    let accepted = ide_ui_lsp::probe::completion::accept(&*view, "double");
     let text = view.document().text().to_string();
     check(
         "accepting inserts the call",
@@ -410,13 +410,13 @@ fn defined(waited: Waited) {
     };
     ask(
         at_main(at, ide_ui_lsp::references),
-        || !ide_ui_lsp::listed().is_empty(),
+        || !ide_ui_lsp::probe::listed().is_empty(),
         referenced,
     );
 }
 
 fn referenced(waited: Waited) {
-    let listed = ide_ui_lsp::listed();
+    let listed = ide_ui_lsp::probe::listed();
     check(
         "find uses lists both files",
         waited.ok
@@ -425,7 +425,7 @@ fn referenced(waited: Waited) {
         format!("{waited}: {}", listed.join(" | ")),
     );
     picture("lsp-references");
-    ide_ui_lsp::close_list();
+    ide_ui_lsp::probe::close_list();
     let Some(controller) = project_window() else { return };
     if controller.select_tab(&root().join(UTIL).to_string_lossy())
         && let Some(id) = controller.selected_tab()
@@ -439,7 +439,7 @@ fn referenced(waited: Waited) {
     };
     ask(
         at_main(at, ide_ui_lsp::rename),
-        || project_window().is_some_and(|c| crate::window::has_sheet(&c)),
+        || project_window().is_some_and(|c| crate::probe::has_sheet(&c)),
         rename_asked,
     );
 }
@@ -464,7 +464,7 @@ fn rename_asked(waited: Waited) {
     ask(
         move || {
             if let Some(view) = main_view() {
-                ide_ui_lsp::rename_to(&*view, at, "twice");
+                ide_ui_lsp::probe::rename_to(&*view, at, "twice");
             }
         },
         || {
@@ -566,7 +566,7 @@ fn formatted(waited: Waited) {
         || {},
         || {
             main_view().is_some_and(|v| {
-                crate::editor::selftest::from_server(&v) && ide_ui_lsp::status::crumbs(&*v).contains("main")
+                ide_ui_editor::probe::folds::from_server(&v) && ide_ui_lsp::probe::status::crumbs(&*v).contains("main")
             })
         },
         outlined,
@@ -575,21 +575,21 @@ fn formatted(waited: Waited) {
 
 fn outlined(waited: Waited) {
     let Some(view) = main_view() else { return };
-    let crumbs = ide_ui_lsp::status::crumbs(&*view);
+    let crumbs = ide_ui_lsp::probe::status::crumbs(&*view);
     check(
         "the breadcrumbs name the function around the cursor",
         waited.ok,
         format!("{waited}: {crumbs}"),
     );
-    crate::editor::selftest::fold_at_cursor(&view);
-    let shown = crate::editor::selftest::laid_out_lines(&view);
+    ide_ui_editor::probe::folds::fold_at_cursor(&view);
+    let shown = ide_ui_editor::probe::folds::laid_out_lines(&view);
     check(
         "the server's folding range folds the function's body",
-        crate::editor::selftest::from_server(&view) && shown.contains(&2) && !shown.contains(&3),
+        ide_ui_editor::probe::folds::from_server(&view) && shown.contains(&2) && !shown.contains(&3),
         format!("{shown:?}"),
     );
     picture("lsp-folded");
-    crate::editor::selftest::unfold_all(&view);
+    ide_ui_editor::probe::folds::unfold_all(&view);
     ide_ui_lsp::apply_text_edits(&*view, vec![(0..0, "mod extra;\n".into())]);
     poll(WAIT, has_mark("E0583"), unresolved);
 }
@@ -604,7 +604,9 @@ fn unresolved(waited: Waited) {
 }
 
 fn watched(waited: Waited) {
-    let marks = main_view().map(|v| ide_ui_lsp::marks_of(&*v)).unwrap_or_default();
+    let marks = main_view()
+        .map(|v| ide_ui_lsp::probe::marks_of(&*v))
+        .unwrap_or_default();
     check(
         "a file made on disk reaches the server through the folder's watcher",
         waited.ok,

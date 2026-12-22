@@ -1,7 +1,3 @@
-- Ouvrir un onglet pendant qu’un espace de travail rétablit encore ses onglets n’abîme plus la barre d’onglets et ne fait plus quitter Dango.
-- Les contrôles de Software Factory peuvent utiliser des services de test comme une base de données : `[[gates.service]]` dans `.dango/factory.toml` désigne une image de conteneur, que Dango démarre pour chaque contrôle puis supprime.
-- Le builder d’un ordre de travail peut lancer les contrôles du projet pendant qu’il travaille, au lieu d’apprendre un échec seulement après son tour.
-- Autoriser l’accès au réseau pour les contrôles n’exclut plus Codex et l’agent intégré d’un ordre de travail ; les agents eux-mêmes n’y ont plus accès au réseau.
-- Le panneau CI et Software Factory fonctionnent avec Forgejo et Gitea, sur codeberg.org, gitea.com et vos propres serveurs : exécutions, tâches et journaux, relance et annulation, pull requests et tickets. Connectez-vous avec un jeton d’accès.
-- Dango se souvient après un redémarrage des quotas des comptes d’agent qu’il a vus, et les indicateurs de Software Factory réapparaissent dès que des ordres de travail sont terminés.
-- L’agent intégré compte le coût de Claude Opus 5.6 et Sonnet 5.6 à leur prix catalogue.
+- Le serveur de Dango limite le nombre de connexions qu’il traite à la fois : un client défectueux ne peut plus le surcharger.
+- De nombreuses modifications rapprochées sont regroupées sur leur chemin vers l’iPhone via iCloud au lieu de s’accumuler sur le serveur.
+- Pour le reste, cette version est un travail interne sur le code : Dango fonctionne comme avant.

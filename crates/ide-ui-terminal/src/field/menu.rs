@@ -88,6 +88,22 @@ pub(crate) struct CompletionMenu {
     waiting_tab: RefCell<Option<(String, bool)>>,
 }
 
+/// How the menu came to open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Opening {
+    /// The user asked for it.
+    Asked,
+    /// By itself while the user typed at the shell's prompt.
+    WhileTyping,
+}
+
+/// Where the insertion point is in the line when a key reaches the menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Caret {
+    AtEnd,
+    Inside,
+}
+
 /// The open menu of one field.
 struct Menu {
     root: Retained<NSView>,
@@ -368,7 +384,9 @@ impl CompletionMenu {
     /// with what the instant stage has after `TAB_WAITS`, as long as the line is still the same.
     fn tab_after_later(&self, view: &TerminalView, raw: bool, text: &str) {
         *self.waiting_tab.borrow_mut() = Some((text.to_string(), raw));
-        view.ivars().completer.ask_later(view, raw, text, true);
+        view.ivars()
+            .completer
+            .ask_later(view, raw, text, super::suggest::Asking::Again);
         let line = text.to_string();
         let id = view.id();
         ide_ui_common::util::main_after(TAB_WAITS, move || {
@@ -474,7 +492,7 @@ impl CompletionMenu {
                     }
                     None => text.clone(),
                 };
-                self.open(view, raw, &shown, false);
+                self.open(view, raw, &shown, Opening::Asked);
             }
         }
         true
@@ -487,9 +505,9 @@ impl CompletionMenu {
         }
     }
 
-    /// Opens the menu for `text`, the field's or with `raw` the line at the prompt, with `auto` as one that opened by
-    /// itself while typing; nothing with fewer than two candidates.
-    pub(super) fn open(&self, view: &TerminalView, raw: bool, text: &str, auto: bool) {
+    /// Opens the menu for `text`, the field's or with `raw` the line at the prompt, as `opening` says; nothing with fewer
+    /// than two candidates.
+    pub(super) fn open(&self, view: &TerminalView, raw: bool, text: &str, opening: Opening) {
         let completion = view.ivars().completer.completion_for(view, text, raw);
         let every = Self::every_for(view, text, &completion);
         let found = merge(&completion, &every);
@@ -544,7 +562,7 @@ impl CompletionMenu {
             completion,
             selected: 0,
             first: 0,
-            auto,
+            auto: opening == Opening::WhileTyping,
             moved: false,
         });
         self.show(view, text);
@@ -627,12 +645,13 @@ impl CompletionMenu {
         }
     }
 
-    /// A key while the menu is open: whether the menu took it, or none when it is not open or leaves the key alone.
-    pub(crate) fn key(&self, view: &TerminalView, code: u16, shift: bool, at_end: bool) -> Option<bool> {
+    /// A key while the menu is open, with the insertion point where `caret` says: whether the menu took it, or none
+    /// when it is not open or leaves the key alone.
+    pub(crate) fn key(&self, view: &TerminalView, code: u16, shift: bool, caret: Caret) -> Option<bool> {
         if !self.is_open() {
             return None;
         }
-        let down = match menu_key(code, shift, at_end)? {
+        let down = match menu_key(code, shift, caret == Caret::AtEnd)? {
             MenuKey::Step(down) => down,
             MenuKey::Choose => {
                 self.choose(view, None);
@@ -763,7 +782,7 @@ impl TerminalView {
             menu.complete_field(self);
         }
         for _ in 0..steps {
-            let _ = menu.key(self, 125, false, false);
+            let _ = menu.key(self, 125, false, Caret::Inside);
         }
     }
 }

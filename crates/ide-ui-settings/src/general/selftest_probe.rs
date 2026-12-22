@@ -3,7 +3,7 @@
 use super::*;
 
 /// Whether the General tab's switch titled `title` shows as on, once the settings window was built.
-pub fn switch_on(title: &str) -> Option<bool> {
+pub(crate) fn switch_on(title: &str) -> Option<bool> {
     let state = crate::host::host().state();
     let window = state.settings_window.window.borrow();
     let (_, controller) = window.as_ref()?;

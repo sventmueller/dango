@@ -13,10 +13,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+ide-inline-diff.workspace = true
 ide-agent = { workspace = true, optional = true }
 ide-core.workspace = true
 ide-git.workspace = true
 ide-process.workspace = true
+ide-remote = { path = "../ide-remote" }
 ide-ui-common.workspace = true
 ide-ui-icons.workspace = true
 splat-i18n.workspace = true

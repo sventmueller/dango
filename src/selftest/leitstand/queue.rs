@@ -12,12 +12,11 @@ use ide_factory::event::Phase;
 use ide_factory::options::NewOrder;
 use ide_factory::routing::{Agent, AgentStatus};
 use ide_factory::{Condition, OrderId, Role, Station, WaitReason};
-use ide_git::CommitOptions;
 use ide_session::{End, Script, ScriptTurn, Step};
 
-use super::super::git::{append, fixture_git};
 use super::super::helpers::{self, wait_within};
 use super::super::{check, finish, give_up, give_up_saying};
+use super::order::commit;
 use crate::leitstand::Command;
 use crate::util::main_soon;
 
@@ -38,9 +37,9 @@ const DISJOINT: [(&str, &str, &str); 2] = [("Getrennt C", "c/**", "c/c.txt"), ("
 
 pub(crate) fn run() {
     let cx = crate::context::app();
-    cx.leitstand().use_scripts(scripts());
+    ide_leitstand::probe::use_scripts(cx.leitstand(), scripts());
     let ready = [Agent::Claude, Agent::Codex].map(|a| (a.clone(), AgentStatus::ready(&a)));
-    cx.leitstand().use_agents(Some(BTreeMap::from(ready)));
+    ide_leitstand::probe::use_agents(cx.leitstand(), Some(BTreeMap::from(ready)));
     let files = [("README.md", "# Queue\n"), (".dango/factory.toml", WORKFLOW)];
     let root = match helpers::make_project(PROJECT, &files) {
         Ok(root) => root,
@@ -56,7 +55,7 @@ pub(crate) fn run() {
 }
 
 /// A turn that says `text` and succeeds.
-fn saying(text: &str) -> ScriptTurn {
+pub(super) fn saying(text: &str) -> ScriptTurn {
     ScriptTurn::new(vec![Step::Say(text.into())], End::Succeed)
 }
 
@@ -88,27 +87,13 @@ fn scripts() -> BTreeMap<(String, Role), Script> {
     scripts
 }
 
-/// Makes the folder a repository with everything in its first commit.
-fn commit(root: &Path) -> Result<(), String> {
-    let git = fixture_git()?;
-    let repo = git.init(root, ide_git::Policy::Trusted).map_err(|e| e.to_string())?;
-    append(
-        &repo.git_dir().join("config"),
-        "[user]\n\tname = Selftest\n\temail = selftest@example.invalid\n[commit]\n\tgpgsign = false\n",
-    )?;
-    repo.stage_all().map_err(|e| e.to_string())?;
-    repo.commit("First state", CommitOptions::default())
-        .map_err(|e| e.to_string())
-        .map(|_| ())
-}
-
 /// Opens the repository trusted, waits for its factory to read the workflow file and confirms the gate command.
 fn opened(root: PathBuf) {
     let root = helpers::open_trusted(&root);
     let probe = root.clone();
     wait_within(
         PHASE,
-        move || crate::context::app().leitstand().has_gates(&probe),
+        move || ide_leitstand::probe::has_gates(crate::context::app().leitstand(), &probe),
         move |ready| {
             if !ready {
                 return give_up(SCENARIO, "the folder's factory reads the workflow file");
@@ -170,7 +155,7 @@ fn start(root: PathBuf, orders: [(&'static str, &'static str, &'static str); 2],
     );
 }
 
-fn condition(root: &Path, id: &OrderId) -> Option<Condition> {
+pub(super) fn condition(root: &Path, id: &OrderId) -> Option<Condition> {
     crate::context::app()
         .leitstand()
         .with_order(root, id, |o| o.condition().clone())
@@ -355,7 +340,7 @@ fn taken_over(root: &Path) {
         format!("{files:?}"),
     );
     let cx = crate::context::app();
-    cx.leitstand().use_scripts(BTreeMap::new());
-    cx.leitstand().use_agents(None);
+    ide_leitstand::probe::use_scripts(cx.leitstand(), BTreeMap::new());
+    ide_leitstand::probe::use_agents(cx.leitstand(), None);
     finish(SCENARIO);
 }

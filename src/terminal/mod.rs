@@ -38,8 +38,6 @@ pub(crate) use commands::{
     tick_secure_entry, toggle_input_field, toggle_secure_entry, validate, with_view_items,
 };
 pub(crate) use config::{settings_changed, switch_off};
-#[cfg(feature = "selftest")]
-pub(crate) use ide_ui_terminal::inspect;
 pub(crate) use ide_ui_terminal::{TerminalView, set_option_as_meta};
 pub(crate) use problems::{finished as command_finished, opened as editor_opened};
 pub(crate) use processes::port_holder;
@@ -550,9 +548,7 @@ pub(crate) fn recent_output(controller: &WindowController) -> Option<(String, St
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 #[cfg(test)]
 mod tests {

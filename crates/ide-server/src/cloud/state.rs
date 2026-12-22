@@ -5,12 +5,14 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use ide_core::actor::{self, Actor};
+use ide_server_cloud::stable_hash;
+pub(crate) use ide_server_tabs::workspace_list::shown;
 use ide_session::{Command, HandleCall, HandleReply, Reply as SessionReply};
 use ide_thread::Thread;
+use ide_thread::actor::{self, Actor};
 use ide_wire::{Content, Refusal, Reply, refusal};
 
-use super::carry::By;
+use super::commands::By;
 use crate::agents::Caller;
 use crate::hub::Hub;
 
@@ -34,11 +36,9 @@ pub(crate) struct Ids {
     pub(crate) prefix: String,
 }
 
-mod stable;
-
 impl Ids {
     pub(crate) fn workspace(&self, folder: &Path) -> String {
-        format!("{}-w{:016x}", self.prefix, stable::of_path(folder))
+        format!("{}-w{:016x}", self.prefix, stable_hash::of_path(folder))
     }
 
     pub(crate) fn terminal(&self, id: u64) -> String {
@@ -64,7 +64,7 @@ impl Ids {
 
     /// The session id of a tab only the client that shows it has, by the client's id of it.
     pub(crate) fn client(&self, client: &str) -> String {
-        format!("{}-c{:016x}", self.prefix, stable::of_str(client))
+        format!("{}-c{:016x}", self.prefix, stable_hash::of_str(client))
     }
 
     /// Whether `session` names the tab the client knows as `client`.
@@ -250,16 +250,6 @@ pub(crate) fn folder_name(folder: &Path) -> String {
     )
 }
 
-/// `folder` with `~` for the home folder.
-pub(crate) fn shown(folder: &Path) -> String {
-    let home = ide_core::paths::home();
-    match folder.strip_prefix(&home) {
-        Ok(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
-        Ok(rest) => format!("~/{}", rest.display()),
-        Err(_) => folder.display().to_string(),
-    }
-}
-
 /// This machine's name, as the iPhone lists it.
 pub(crate) fn host_name() -> String {
     ["/proc/sys/kernel/hostname", "/etc/hostname"]
@@ -278,7 +268,7 @@ pub(crate) fn prefix() -> String {
         .ok()
         .map(|id| id.trim().to_owned())
         .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric()))
-        .unwrap_or_else(|| format!("{:016x}", stable::of_str(&host_name())));
+        .unwrap_or_else(|| format!("{:016x}", stable_hash::of_str(&host_name())));
     let bundle: String = (ide_core::identity::identity().bundle_id.bytes())
         .map(|byte| format!("{byte:02x}"))
         .collect();

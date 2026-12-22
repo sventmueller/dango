@@ -13,10 +13,10 @@ use splat_i18n::t;
 
 use super::helpers::{self, wait_until};
 use super::{check, finish, give_up, give_up_saying, snapshot};
-use crate::editor::blame_probe as blame;
 use crate::editor::insets::{self, Layer};
 use crate::editor::{self, EditorTextView};
 use crate::window;
+use ide_ui_editor::probe::blame;
 
 const SCENARIO: &str = "editor-blame";
 
@@ -99,7 +99,7 @@ fn line_end_text(view: &EditorTextView) -> Option<String> {
 }
 
 fn column(view: &EditorTextView) -> Vec<(usize, String)> {
-    blame::column(view).map(|c| c.shown()).unwrap_or_default()
+    blame::column(view)
 }
 
 pub(crate) fn run() {
@@ -120,7 +120,7 @@ pub(crate) fn run() {
         controller.open_file(&dir.join(FILE));
     }
     wait_until(
-        || blamed().is_some_and(|v| crate::editor::blame_probe::line(&v, 1, false).is_some()),
+        || blamed().is_some_and(|v| blame::line(&v, 1, false).is_some()),
         |ok| {
             check("blame of the file is read in the background", ok, "");
             line_end();
@@ -157,7 +157,8 @@ fn line_end() {
             let drawn = insets::shown(&view);
             check(
                 "it is drawn after the line's end, not in the text",
-                drawn.iter().any(|s| s.layer == Layer::Blame && !s.in_gap) && insets::kerns(&view).is_empty(),
+                drawn.iter().any(|s| s.layer == Layer::Blame && !s.in_gap)
+                    && ide_ui_editor::probe::insets::kerns(&view).is_empty(),
                 format!("{drawn:?}"),
             );
             let ink = drawn_ink(&view);
@@ -309,7 +310,7 @@ fn popover() {
             wait_until(
                 || {
                     window::for_project(&root())
-                        .and_then(|c| ide_ui_git::selected_commit(&c))
+                        .and_then(|c| ide_ui_git::probe::selected_commit(&c))
                         .is_some_and(|hash| hash.as_str() == head())
                 },
                 graph,
@@ -319,7 +320,7 @@ fn popover() {
 }
 
 fn graph(ok: bool) {
-    let selected = window::for_project(&root()).and_then(|c| ide_ui_git::selected_commit(&c));
+    let selected = window::for_project(&root()).and_then(|c| ide_ui_git::probe::selected_commit(&c));
     check(
         "\"Im Graph zeigen\" selects the commit in the Git panel's history",
         ok,
@@ -335,7 +336,7 @@ fn graph(ok: bool) {
     wait_until(
         move || {
             window::for_project(&root()).is_some_and(|c| {
-                crate::window::tab_titles(&c)
+                crate::probe::tab_titles(&c)
                     .iter()
                     .any(|t| t.contains(FILE) && t.contains(&short))
             })
@@ -347,7 +348,7 @@ fn graph(ok: bool) {
 /// A click on the line end opens the popover; outside a trusted folder blame does not run.
 fn clicks(ok: bool) {
     let titles = window::for_project(&root())
-        .map(|c| crate::window::tab_titles(&c))
+        .map(|c| crate::probe::tab_titles(&c))
         .unwrap_or_default();
     check(
         "\"Diff zeigen\" opens the commit's diff of the file in a tab",
@@ -426,7 +427,7 @@ fn blamed_popover() -> bool {
 }
 
 fn untrusted(view: &EditorTextView) {
-    crate::project::distrust(&root());
+    crate::probe::distrust(&root());
     let validated = {
         let Some(mtm) = MainThreadMarker::new() else { return };
         let item = crate::util::item(mtm, t("Blame zeigen"), Some(objc2::sel!(ideToggleBlameColumn:)), "");
@@ -441,7 +442,7 @@ fn untrusted(view: &EditorTextView) {
     );
     crate::project::trust(&root());
     crate::editor::set_blame_at_line_end(false);
-    let saved = editor::save_all();
+    let saved = ide_ui_editor::probe::save_all();
     check("every editor is saved before quitting", saved, "");
     finish(SCENARIO);
 }

@@ -11,7 +11,7 @@ use crate::source::{Build, Cx, Hooks, line};
 const MIRROR: &str = "crates/ide-mirror/";
 
 /// The function that marks a file of the copy with its mode there.
-const MARK: [&str; 3] = ["ide_core", "copy_mark", "set"];
+const MARK: [&str; 3] = ["ide_mirror", "copy_mark", "set"];
 
 /// The code that holds a remote workspace's copy and its folder: the crate of the remote workspaces and the app's half
 /// of them.
@@ -111,13 +111,13 @@ mod tests {
 
     #[test]
     fn only_ide_mirror_marks_a_file_with_its_mode_there() {
-        let code = "use ide_core::copy_mark;\nfn f() {\n    copy_mark::set(p, 0o644);\n    copy_mark::mode(p);\n}\n";
+        let code = "use ide_mirror::copy_mark;\nfn f() {\n    copy_mark::set(p, 0o644);\n    copy_mark::mode(p);\n}\n";
         let outside = problems(
             &[("crates/ide-x/src/lib.rs", "mod a;\n"), ("crates/ide-x/src/a.rs", code)],
             "crates/ide-x/src/a.rs",
         );
         assert_eq!(outside.len(), 1, "{outside:#?}");
-        assert!(outside[0].contains("ide_core::copy_mark::set"));
+        assert!(outside[0].contains("ide_mirror::copy_mark::set"));
         let inside = problems(
             &[
                 ("crates/ide-mirror/src/lib.rs", "mod a;\n"),

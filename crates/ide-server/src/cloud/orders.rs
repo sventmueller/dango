@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use ide_companion::{Action, Session, Want};
 use splat_i18n::t;
 
-use super::carry::{Handled, refused, unknown};
+use super::commands::{Handled, refused, unknown};
 use super::open::not_trusted;
 use super::snapshot::workspace_of;
 use super::state::Ids;

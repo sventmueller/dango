@@ -1,0 +1,1 @@
+{"skills":{"ok":[{"name":"water","shown":"Water","description":"Waters the beds","source":"project","tokens":1200,"enabled":true,"handles":{"path":".claude/skills/water"}}]}}

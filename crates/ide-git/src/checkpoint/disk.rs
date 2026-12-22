@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use crate::error::{Error, Result};
 use crate::files::{sh, there};
+use crate::on_server::Server;
 use crate::path::{bytes, from_bytes};
-use crate::there::Server;
 
 /// The exit code of the store script when the store belongs to another folder.
 const OTHER_FOLDER: i32 = 46;
@@ -250,7 +250,7 @@ fn entry(line: &str) -> Option<Entry> {
     }
 }
 
-fn failed(what: &str, ran: &crate::there::Ran) -> Error {
+fn failed(what: &str, ran: &crate::on_server::Ran) -> Error {
     Error::Unexpected {
         what: format!(
             "{what} there ended with {}: {}",

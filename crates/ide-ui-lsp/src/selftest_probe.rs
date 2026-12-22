@@ -14,9 +14,9 @@ pub use super::hover::shown_text as hover_text;
 
 pub use super::occurrences::occurrences_shown;
 
-mod probe;
+mod hooks;
 
-pub use probe::{
+pub use hooks::{
     companion_running, install_companions, install_main, language_name, marks_of, quiet_for, server_program,
     server_running, server_settings, sourced_marks_of, token_count,
 };
@@ -25,7 +25,9 @@ pub use super::rename::rename_to;
 
 pub use super::signature::selftest as signatures;
 
-pub use {navigate::close_list, navigate::listed, navigate::searching, navigate::shown_symbols};
+pub use {
+    navigate::choose_symbol, navigate::close_list, navigate::listed, navigate::searching, navigate::symbol_titles,
+};
 
 /// The id of the main slot of `view`, the source of its own diagnostics.
 pub(crate) fn main_slot(view: &dyn Editor) -> u64 {

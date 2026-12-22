@@ -1,16 +1,16 @@
 //! One debug session: its adapter, started through the supervisor or reached over a stream, initialized, configured
 //! with the breakpoints, and stopped by who owns the program (Review C7).
 
-mod course;
 mod edit;
 mod event;
 mod handler;
 #[cfg(test)]
 mod peer_tests;
+mod progress;
+mod remote;
 mod requests;
 mod start;
 mod stop;
-mod there;
 
 use ide_core::{IgnoringPoison, LockRepairing};
 use std::collections::BTreeMap;
@@ -30,8 +30,8 @@ use crate::error::Error;
 use crate::launch::LaunchConfig;
 use crate::types::{Capabilities, End, Program, Request, SessionId, SourceBreakpoint, State, Thread};
 
-use course::Course;
 pub use event::{Event, TerminalAnswer};
+use progress::Course;
 pub use stop::stop_all;
 
 /// How long the adapter may take to answer `initialize`, `disconnect` and the like.

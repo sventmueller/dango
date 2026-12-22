@@ -32,14 +32,18 @@ static ASKED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
 
 /// Has the pool run `look` for `path` unless it already does.
 fn ask(path: &Path, look: fn(&Path)) {
-    if !ASKED.lock_ignoring_poison().insert(path.to_path_buf()) {
+    let mut asked = ASKED.lock_ignoring_poison();
+    if !asked.insert(path.to_path_buf()) {
         return;
     }
-    let path = path.to_path_buf();
-    crate::delayed::submit(Box::new(move || {
-        look(&path);
-        ASKED.lock_ignoring_poison().remove(&path);
+    let looked_at = path.to_path_buf();
+    let submitted = crate::delayed::submit(Box::new(move || {
+        look(&looked_at);
+        ASKED.lock_ignoring_poison().remove(&looked_at);
     }));
+    if !submitted {
+        asked.remove(path);
+    }
 }
 
 /// Whether the folder `dir` holds a program called `name`; none before the pool listed it, which this asks for.

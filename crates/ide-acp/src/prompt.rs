@@ -163,7 +163,7 @@ mod tests {
         assert_eq!(text.text, "two\nthree");
         assert!(matches!(&full[2], acp::ContentBlock::Image(_)));
         let remote = Launch {
-            there: Some(ide_core::path_map::PathMap::new(dir.to_path_buf(), "/srv/app")),
+            there: Some(ide_remote::path_map::PathMap::new(dir.to_path_buf(), "/srv/app")),
             ..launch
         };
         let there = blocks(&message, &Capabilities::default(), &remote);

@@ -417,7 +417,7 @@ mod tests {
 
     #[test]
     fn without_a_running_session_the_menu_offers_everything() {
-        let mut model = crate::model::Model::new(ide_dap::kept::Debugging::default());
+        let mut model = crate::model::Model::new(ide_dap::persisted::Debugging::default());
         assert_eq!(offers(&model), (true, true, true));
         let mut over = crate::model::session::Session::new(1, "app", crate::model::session::Origin::Launched);
         over.phase = crate::model::session::Phase::Ended {
@@ -430,7 +430,7 @@ mod tests {
 
     #[test]
     fn a_running_session_offers_only_what_its_adapter_takes() {
-        let mut model = crate::model::Model::new(ide_dap::kept::Debugging::default());
+        let mut model = crate::model::Model::new(ide_dap::persisted::Debugging::default());
         let mut running = crate::model::session::Session::new(1, "app", crate::model::session::Origin::Launched);
         running.phase = crate::model::session::Phase::Running;
         running.caps.hit_conditions = true;

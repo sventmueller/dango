@@ -95,7 +95,7 @@ fn line_start(view: &EditorTextView, line: usize) -> usize {
 }
 
 fn unit(view: &EditorTextView) -> String {
-    editor::indent_unit(view)
+    ide_ui_editor::probe::indent_unit(view)
 }
 
 pub(crate) fn run() {
@@ -107,7 +107,7 @@ pub(crate) fn run() {
     };
     let Some(mtm) = MainThreadMarker::new() else { return };
     let cx = crate::context::app();
-    crate::server_workspaces::list_at_once(&cx, &folder);
+    crate::probe::list_workspace_at_once(&cx, &folder);
     crate::app::open_project(&cx, mtm, folder);
     let Some(window) = controller().and_then(|c| c.window()) else {
         return give_up(SCENARIO, "the folder opens in a window");
@@ -344,7 +344,7 @@ fn folds_and_carets() {
     let Some(main) = open("src/main.rs") else {
         return give_up(SCENARIO, "src/main.rs opens in an editor");
     };
-    use crate::editor::selftest::{carets, copied, folded, set_carets};
+    use ide_ui_editor::probe::folds::{carets, copied, folded, set_carets};
     send(&main, sel!(ideFoldAll:));
     let all = folded(&main);
     send(&main, sel!(ideUnfoldAll:));
@@ -373,13 +373,13 @@ fn folds_and_carets() {
         format!("{three} carets, copied {both:?}"),
     );
     set_carets(&main, std::iter::once(0..0).collect());
-    let before = editor::wraps(&main);
+    let before = ide_ui_editor::probe::wraps(&main);
     send(&main, sel!(ideToggleWrap:));
-    let toggled = editor::wraps(&main);
+    let toggled = ide_ui_editor::probe::wraps(&main);
     send(&main, sel!(ideToggleWrap:));
     check(
         "Zeilen umbrechen switches wrapping and back",
-        toggled != before && editor::wraps(&main) == before,
+        toggled != before && ide_ui_editor::probe::wraps(&main) == before,
         format!("{before} → {toggled}"),
     );
     next(grow_selection);
@@ -393,7 +393,7 @@ fn grow_selection() {
     };
     let parsed = main.clone();
     helpers::wait_until(
-        move || editor::parsed(&parsed),
+        move || ide_ui_editor::probe::parsed(&parsed),
         move |ok| {
             let caret = line_start(&main, 1) + 9;
             main.setSelectedRange(NSRange::new(caret, 0));
@@ -458,7 +458,7 @@ fn option_mouse() {
     let Some(main) = open("src/main.rs") else {
         return give_up(SCENARIO, "src/main.rs opens in an editor");
     };
-    use crate::editor::selftest::{carets, paste_text, set_carets};
+    use ide_ui_editor::probe::folds::{carets, paste_text, set_carets};
     let app = NSApplication::sharedApplication(main.mtm());
     let (one, three) = (line_start(&main, 1) + 4, line_start(&main, 3) + 4);
     main.setSelectedRange(NSRange::new(one, 0));
@@ -521,15 +521,15 @@ fn gutter() {
         );
     };
     let path = root().join("src/main.rs");
-    let click = |from_right: f64, kind: NSEventType| editor::gutter_mouse(&main, 0, from_right, kind);
+    let click = |from_right: f64, kind: NSEventType| ide_ui_editor::probe::gutter_mouse(&main, 0, from_right, kind);
     let fold_strip = 8.0 + 6.0;
     click(fold_strip, NSEventType::LeftMouseDown);
-    let folded = editor::selftest::folded(&main);
+    let folded = ide_ui_editor::probe::folds::folded(&main);
     click(fold_strip, NSEventType::LeftMouseDown);
     check(
         "a click on the fold strip folds the block and a second one unfolds it",
-        folded == 1 && editor::selftest::folded(&main) == 0,
-        format!("{folded} then {}", editor::selftest::folded(&main)),
+        folded == 1 && ide_ui_editor::probe::folds::folded(&main) == 0,
+        format!("{folded} then {}", ide_ui_editor::probe::folds::folded(&main)),
     );
     let number = 8.0 + 12.0 + 8.0;
     click(number, NSEventType::LeftMouseDown);
@@ -542,7 +542,7 @@ fn gutter() {
         format!("set {set}, cleared {cleared}"),
     );
     click(1.0, NSEventType::LeftMouseDown);
-    let popover = editor::change_popover(&main).is_some();
+    let popover = ide_ui_editor::probe::change_popover(&main).is_some();
     let menu = click(number, NSEventType::RightMouseDown)
         .map(|(titles, _)| titles)
         .unwrap_or_default();
@@ -573,7 +573,7 @@ fn empty_line_number() {
     let Some(empty) = controller().and_then(|c| helpers::editor(&c, t("Ohne Titel"))) else {
         return give_up(SCENARIO, "a new empty document opens in an editor");
     };
-    let rows = editor::gutter_rows(&empty);
+    let rows = ide_ui_editor::probe::gutter_rows(&empty);
     let caret = ide_ui_lsp::rect_of(&*empty, 0..0).map(|rect| rect.origin.y);
     check(
         "the line number column numbers an empty document's only line beside the caret",
@@ -585,10 +585,10 @@ fn empty_line_number() {
 
 /// The empty line after the final line break has its number, beside the caret placed there and below the line before.
 fn last_line_number(main: &EditorTextView) {
-    use crate::editor::selftest::set_carets;
+    use ide_ui_editor::probe::folds::set_carets;
     let end = utf16_len(MAIN);
     set_carets(main, std::iter::once(end..end).collect());
-    let rows = editor::gutter_rows(main);
+    let rows = ide_ui_editor::probe::gutter_rows(main);
     let lines: Vec<usize> = rows.iter().map(|row| row.0).collect();
     let caret = ide_ui_lsp::rect_of(main, end..end).map(|rect| rect.origin.y);
     let placed = match rows.as_slice() {
@@ -608,24 +608,10 @@ fn indentation_menu() {
     let Some(script) = open("script.py") else {
         return give_up(SCENARIO, "script.py opens in an editor");
     };
-    let menu = editor::indent_menu(&script);
-    let ticked: Vec<String> = menu
-        .itemArray()
-        .iter()
-        .filter(|item| item.state() == objc2_app_kit::NSControlStateValueOn)
-        .map(|item| item.title().to_string())
-        .collect();
-    let choose = |title: String| {
-        let item = menu.itemArray().iter().find(|item| item.title().to_string() == title);
-        if let Some(item) = item {
-            let app = NSApplication::sharedApplication(script.mtm());
-            // SAFETY: The entry's own action, sent to the editor with the entry as the sender, as the menu sends it.
-            unsafe { app.sendAction_to_from(sel!(ideSetIndent:), Some(&script), Some(&item)) };
-        }
-    };
-    choose(t("Mit Tabs einrücken").to_string());
-    choose(tf("Breite: {}", &["2"]));
-    let shown = editor::indent_shown(&script).0;
+    let ticked = ide_ui_editor::probe::indent_ticked(&script);
+    ide_ui_editor::probe::choose_indent(&script, t("Mit Tabs einrücken"));
+    ide_ui_editor::probe::choose_indent(&script, &tf("Breite: {}", &["2"]));
+    let shown = ide_ui_editor::probe::indent_shown(&script).0;
     check(
         "the indentation menu ticks spaces and their width, and its entries switch to tabs two columns wide",
         ticked == [t("Mit Leerzeichen einrücken").to_string(), tf("Breite: {}", &["4"])]
@@ -646,7 +632,7 @@ fn press(view: &EditorTextView, command: Sel) {
 /// The keyboard in the completion list, opened as a server's answer would: arrows choose, Return takes, typing
 /// filters, deleting widens again, Esc and other keys close it; and Tab through a snippet's stops.
 fn completion_keys() {
-    use ide_ui_lsp::completion;
+    use ide_ui_lsp::probe::completion;
     let Some(view) = open("list.rs") else {
         return give_up(SCENARIO, "list.rs opens in an editor");
     };
@@ -714,7 +700,7 @@ fn completion_keys() {
 
 /// Tab through a snippet's stops, past the last one, and Esc ending it.
 fn snippet_tabs(view: Retained<EditorTextView>) {
-    use ide_ui_lsp::completion;
+    use ide_ui_lsp::probe::completion;
     completion::snippet(&*view, std::iter::once(4..5).collect());
     press(&view, sel!(insertTab:));
     let stop = selection(&view);
@@ -763,7 +749,7 @@ fn after_writing(view: &EditorTextView, then: impl FnOnce(Retained<EditorTextVie
     let watched = view.clone();
     wait_until(
         move || {
-            !editor::writing(&watched)
+            !ide_ui_editor::probe::writing(&watched)
                 && MainThreadMarker::new()
                     .is_some_and(|mtm| NSApplication::sharedApplication(mtm).modalWindow().is_none())
         },
@@ -817,7 +803,7 @@ fn close_dirty() {
         return give_up(SCENARIO, "the folder's window is open and notes.md in an editor");
     };
     type_at(&notes, NSRange::new(0, 0), "x");
-    let Some(tab) = editor::editors_of(&controller)
+    let Some(tab) = ide_ui_editor::probe::editors_of(&controller)
         .into_iter()
         .find_map(|(tab, view)| std::ptr::eq(&*view, &*notes).then_some(tab))
     else {
@@ -858,7 +844,7 @@ fn positions() {
         format!("{at} {end}"),
     );
     let unsaved = editor::unsaved_below(&root());
-    let saved = editor::save_below_now(&root());
+    let saved = ide_ui_editor::probe::save_below_now(&root());
     let names: Vec<String> = unsaved.iter().map(|p| editor::display_name(p)).collect();
     check(
         "the changed files below the folder are listed and saved",
@@ -899,8 +885,8 @@ fn file_operations() {
         )])),
         change_annotations: None,
     };
-    ide_ui_lsp::apply_workspace_edit(&root(), &edit, |applied| {
-        let titles = controller().map(|c| crate::window::tab_titles(&c)).unwrap_or_default();
+    ide_ui_lsp::probe::apply_workspace_edit(&root(), &edit, |applied| {
+        let titles = controller().map(|c| crate::probe::tab_titles(&c)).unwrap_or_default();
         let renamed = root().join("renamed.txt");
         let follows = controller().and_then(|c| editor::editor_for(&c, &renamed)).is_some();
         check(
@@ -926,7 +912,7 @@ fn server_question() {
         title: title.to_string(),
         properties: Default::default(),
     });
-    ide_ui_lsp::server_question(&root(), "The build failed.", actions.to_vec(), move |answer| {
+    ide_ui_lsp::probe::server_question(&root(), "The build failed.", actions.to_vec(), move |answer| {
         heard.set(Some(answer.map(|a| a.title)));
     });
     let buttons: Vec<String> = window
@@ -960,11 +946,11 @@ fn button_titles(view: &NSView) -> Vec<String> {
 }
 
 fn done() {
-    let saved = editor::save_all();
+    let saved = ide_ui_editor::probe::save_all();
     check(
         "every editor is saved before quitting",
         saved,
-        format!("{} unsaved", editor::dirty_count()),
+        format!("{} unsaved", ide_ui_editor::probe::dirty_count()),
     );
     finish(SCENARIO);
 }

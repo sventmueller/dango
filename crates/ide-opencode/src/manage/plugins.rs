@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use super::{items, text};
+use super::{items, payload};
 use crate::session::SessionError;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,29 +47,25 @@ pub struct Plugin {
 }
 
 impl Plugin {
-    fn from_json(value: &Value) -> Option<Plugin> {
-        let source = value.get("source")?;
-        let state = value.get("state")?;
-        let flag = |name: &str| source.get(name).and_then(Value::as_bool).unwrap_or(false);
+    fn from_info(info: payload::Plugin) -> Option<Plugin> {
+        let (source, state) = (info.source?, info.state?);
         Some(Plugin {
-            id: text(value, "id"),
-            source: match source.get("type")?.as_str()? {
+            id: info.id,
+            source: match source.kind?.as_str() {
                 "builtin" => PluginSource::Builtin,
                 "package" => PluginSource::Package {
-                    target: text(source, "target")?,
-                    version: text(source, "version"),
-                    outdated: flag("outdated"),
-                    updating: flag("updating"),
+                    target: source.target?,
+                    version: source.version,
+                    outdated: source.outdated,
+                    updating: source.updating,
                 },
-                "local" => PluginSource::Local {
-                    path: text(source, "path")?,
-                },
+                "local" => PluginSource::Local { path: source.path? },
                 "sdk" => PluginSource::Sdk,
                 other => PluginSource::Other(other.to_string()),
             },
-            state: match state.get("status")?.as_str()? {
+            state: match state.status?.as_str() {
                 "active" => PluginState::Active,
-                _ => PluginState::Failed(text(state, "error").unwrap_or_default()),
+                _ => PluginState::Failed(state.error.unwrap_or_default()),
             },
         })
     }
@@ -84,7 +80,7 @@ impl Plugin {
 }
 
 pub(crate) fn plugins(result: Value) -> Result<Vec<Plugin>, SessionError> {
-    items(&result, "plugin.list", Plugin::from_json)
+    items(result, "plugin.list", Plugin::from_info)
 }
 
 #[cfg(test)]

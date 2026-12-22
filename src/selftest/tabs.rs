@@ -8,22 +8,23 @@ use ide_core::settings::{Settings, keys};
 use objc2::rc::Retained;
 use splat_i18n::t;
 
-use super::{check, finish, give_up, give_up_saying, helpers, snapshot, type_into};
+use super::helpers::window_or_give_up;
+use super::{check, finish, give_up, helpers, snapshot, type_into};
 use crate::editor::EditorTextView;
-use crate::window::{self, WindowController};
+use crate::window::WindowController;
 
 const SCENARIO: &str = "tabs";
 const FILES: [&str; 5] = ["a.rs", "b.rs", "c.rs", "d.rs", "e.rs"];
 
 /// Whether the tabs hold `name`, as the preview tab when `preview`.
 fn has(controller: &WindowController, name: &str, preview: bool) -> bool {
-    crate::window::tab_previews(controller)
+    crate::probe::tab_previews(controller)
         .iter()
         .any(|(title, is_preview, _)| title == name && *is_preview == preview)
 }
 
 fn tabs_of(controller: &WindowController) -> String {
-    crate::window::tab_previews(controller)
+    crate::probe::tab_previews(controller)
         .iter()
         .map(|(title, preview, _)| if *preview { format!("[{title}]") } else { title.clone() })
         .collect::<Vec<_>>()
@@ -43,7 +44,7 @@ pub(super) fn run() {
         let root = helpers::root("tabs-project");
         let rows = isize::try_from(FILES.len()).unwrap_or(0);
         helpers::wait_until(
-            move || crate::window::tree_rows(&controller) >= rows,
+            move || crate::probe::tree_rows(&controller) >= rows,
             move |_| first_preview(root),
         );
     });
@@ -57,28 +58,20 @@ fn drawn(root: &Path, then: impl FnOnce() + 'static) {
     }
 }
 
-fn window_of(root: &Path) -> Option<Retained<WindowController>> {
-    let controller = window::open_windows()
-        .into_iter()
-        .find(|w| w.folder().project().as_deref() == Some(root));
-    if controller.is_none() {
-        give_up_saying(SCENARIO, "the folder gets its window", root.display().to_string());
-    }
-    controller
-}
-
 fn first_preview(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
-    let before = crate::window::tab_count(&controller);
-    crate::window::click_in_tree(&controller, &root.join("a.rs"), false);
-    let spoken = crate::window::tab_previews(&controller)
+    let Some(controller) = window_or_give_up(SCENARIO, &root) else {
+        return;
+    };
+    let before = crate::probe::tab_count(&controller);
+    crate::probe::click_in_tree(&controller, &root.join("a.rs"), false);
+    let spoken = crate::probe::tab_previews(&controller)
         .into_iter()
         .find(|(title, _, _)| title == "a.rs")
         .map(|(_, _, spoken)| spoken)
         .unwrap_or_default();
     check(
         "a single click opens a file in the preview tab",
-        crate::window::tab_count(&controller) == before + 1 && has(&controller, "a.rs", true),
+        crate::probe::tab_count(&controller) == before + 1 && has(&controller, "a.rs", true),
         tabs_of(&controller),
     );
     check(
@@ -93,29 +86,31 @@ fn first_preview(root: PathBuf) {
 }
 
 fn replaced(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_or_give_up(SCENARIO, &root) else {
+        return;
+    };
     if let Some(window) = controller.window() {
         snapshot(&window, "tabs-preview");
     }
-    let before = crate::window::tab_count(&controller);
-    crate::window::click_in_tree(&controller, &root.join("b.rs"), false);
+    let before = crate::probe::tab_count(&controller);
+    crate::probe::click_in_tree(&controller, &root.join("b.rs"), false);
     check(
         "the next single click replaces the preview",
-        crate::window::tab_count(&controller) == before
+        crate::probe::tab_count(&controller) == before
             && has(&controller, "b.rs", true)
             && !has(&controller, "a.rs", true),
         tabs_of(&controller),
     );
-    crate::window::click_in_tree(&controller, &root.join("b.rs"), true);
+    crate::probe::click_in_tree(&controller, &root.join("b.rs"), true);
     check(
         "a double click in the tree keeps the tab",
-        crate::window::tab_count(&controller) == before && has(&controller, "b.rs", false),
+        crate::probe::tab_count(&controller) == before && has(&controller, "b.rs", false),
         tabs_of(&controller),
     );
     keeping(&controller, root, |controller, root| {
         turned_off(&controller, &root);
         drawn(&root.clone(), move || {
-            if let Some(window) = window_of(&root).and_then(|c| c.window()) {
+            if let Some(window) = window_or_give_up(SCENARIO, &root).and_then(|c| c.window()) {
                 snapshot(&window, "tabs-kept");
             }
             variety(root);
@@ -125,18 +120,20 @@ fn replaced(root: PathBuf) {
 
 /// Documents of every kind show an icon before their title: files the icon of their type, the others a symbol.
 fn variety(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_or_give_up(SCENARIO, &root) else {
+        return;
+    };
     let _ = std::fs::write(root.join("site.css"), "h1 { color: red }\n");
     let _ = std::fs::write(root.join("notiz.md"), "# Notiz\n\nText.\n");
     controller.open_file(&root.join("site.css"));
     crate::browser::open_tab(&controller, None);
     let replayed = super::panels::replay_agent(&controller, "51e1f7e5-0000-4000-8000-0000000000cc");
     controller.open_file(&root.join("notiz.md"));
-    let icons = crate::window::tab_icons(&controller);
+    let icons = crate::probe::tab_icons(&controller);
     check(
         "every tab shows a small icon before its title: files, the browser, the AI thread, the preview",
         replayed && icons.len() > 6 && icons.iter().all(|shown| *shown),
-        format!("{icons:?} for {:?}", crate::window::window_tabs(&controller)),
+        format!("{icons:?} for {:?}", crate::probe::window_tabs(&controller)),
     );
     let listed: Vec<bool> = controller
         .tab_windows()
@@ -158,55 +155,59 @@ fn variety(root: PathBuf) {
 /// The tab bar's "+" and ⌘T: a click opens the menu of what a tab can show below the "+", and no tab before the user
 /// picks; the entry chosen opens in a new tab straight away.
 fn plus(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
-    crate::window::record_new_tab_menu(&controller);
-    let before = crate::window::tab_count(&controller);
-    let clicked = crate::window::click_plus(&controller);
+    let Some(controller) = window_or_give_up(SCENARIO, &root) else {
+        return;
+    };
+    crate::probe::record_new_tab_menu(&controller);
+    let before = crate::probe::tab_count(&controller);
+    let clicked = crate::probe::click_plus(&controller);
     let probe = root.clone();
-    let recorded = move || helpers::window_of(&probe).and_then(|c| crate::window::new_tab_menu_recorded(&c));
+    let recorded = move || helpers::window_of(&probe).and_then(|c| crate::probe::new_tab_menu_recorded(&c));
     helpers::wait_for(recorded, move |shown| {
-        let Some(controller) = window_of(&root) else { return };
+        let Some(controller) = window_or_give_up(SCENARIO, &root) else {
+            return;
+        };
         check(
             "a click on the tab bar's + opens the menu of new tabs below it, without a tab",
-            clicked && shown == Some(true) && crate::window::tab_count(&controller) == before,
+            clicked && shown == Some(true) && crate::probe::tab_count(&controller) == before,
             format!("menu {shown:?}, {}", tabs_of(&controller)),
         );
-        crate::window::open_new_tab_menu(&controller);
-        let shown = crate::window::new_tab_menu_recorded(&controller);
+        crate::probe::open_new_tab_menu(&controller);
+        let shown = crate::probe::new_tab_menu_recorded(&controller);
         check(
             "⌘T opens the same menu below the +, without a tab",
-            shown == Some(true) && crate::window::tab_count(&controller) == before,
+            shown == Some(true) && crate::probe::tab_count(&controller) == before,
             format!("menu {shown:?}, {}", tabs_of(&controller)),
         );
-        let titles = crate::window::plus_menu_titles(&controller);
-        if let Some(&first) = crate::window::window_tab_ids(&controller)
+        let titles = crate::probe::plus_menu_titles(&controller);
+        if let Some(&first) = crate::probe::window_tab_ids(&controller)
             .first()
             .and_then(|ids| ids.first())
         {
             controller.select_tab_by_id(first);
         }
-        crate::window::move_front_tab(&controller, 40.0);
-        let moved = crate::window::tab_frames(&controller).first().copied();
-        let chosen = crate::window::choose_from_plus_menu(&controller, &[t("Terminal")]);
-        let placed = crate::window::tab_frames(&controller).last().copied();
+        crate::probe::move_front_tab(&controller, 40.0);
+        let moved = crate::probe::tab_frames(&controller).first().copied();
+        let chosen = crate::probe::choose_from_plus_menu(&controller, &[t("Terminal")]);
+        let placed = crate::probe::tab_frames(&controller).last().copied();
         check(
             "a new tab opens where the window stands after it moved, not where the last tab stood before",
             moved.is_some() && placed == moved,
             format!("moved {moved:?}, new tab {placed:?}"),
         );
-        let bar = crate::window::window_tabs(&controller);
+        let bar = crate::probe::window_tabs(&controller);
         check(
             "the menu offers what a tab can show, and its entry opens a new tab at the end of the tab bar straight away",
-            titles == crate::window::inspect(&controller).new_tab_items
+            titles == crate::probe::inspect(&controller).new_tab_items
                 && chosen
-                && crate::window::tab_count(&controller) == before + 1
+                && crate::probe::tab_count(&controller) == before + 1
                 && bar
                     .last()
                     .and_then(|titles| titles.first())
                     .is_some_and(|title| title.starts_with(t("Terminal"))),
             format!("{titles:?}, {bar:?}"),
         );
-        let press = crate::window::press_behind_front(&controller);
+        let press = crate::probe::press_behind_front(&controller);
         check(
             "a press addressed to a window tab that went behind reaches the tab in front with its release, one on the tab in \
              front stays",
@@ -232,7 +233,7 @@ fn front_place(controller: &WindowController) -> Option<(String, usize)> {
 
 /// Back and forward go through the places left for another file or a far jump, from the toolbar and the Go menu.
 fn navigation(root: PathBuf) {
-    let Some(controller) = window_of(&root) else {
+    let Some(controller) = window_or_give_up(SCENARIO, &root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
     let long = root.join("long.txt");
@@ -242,7 +243,7 @@ fn navigation(root: PathBuf) {
     let _ = std::fs::write(&other, "other\n");
     let put = |path: &Path, offset: usize| {
         controller.open_file(path);
-        if let Some(view) = crate::editor::editor_of(&controller, path) {
+        if let Some(view) = ide_ui_editor::probe::editor_of(&controller, path) {
             if let Some(window) = view.window() {
                 window.makeFirstResponder(Some(&view));
             }
@@ -336,7 +337,7 @@ fn toolbar_items(controller: &WindowController) {
     );
     let switch = controller
         .window()
-        .map(|window| crate::window::toolbar::field_switch(&window))
+        .map(|window| crate::probe::field_switch(&window))
         .unwrap_or_default();
     check(
         "with an editor in front the input field's switch is greyed",
@@ -357,9 +358,7 @@ fn toolbar_items(controller: &WindowController) {
         agent_action.as_deref() == Some("ideNewAgent:"),
         format!("{agent_action:?}"),
     );
-    let menu = controller
-        .window()
-        .and_then(|window| crate::window::toolbar::agent_menu(&window));
+    let menu = controller.window().and_then(|window| crate::probe::agent_menu(&window));
     check(
         "the agent button's menu opens right below the button, not below the tab bar's +",
         menu.is_some_and(|(button, plus, at)| {
@@ -375,16 +374,16 @@ fn keeping(
     root: PathBuf,
     then: impl FnOnce(Retained<WindowController>, PathBuf) + 'static,
 ) {
-    let before = crate::window::tab_count(controller);
+    let before = crate::probe::tab_count(controller);
     let file: PathBuf = root.join("c.rs");
-    crate::window::click_in_tree(controller, &file, false);
-    let editor = crate::editor::editor_of(controller, &file);
+    crate::probe::click_in_tree(controller, &file, false);
+    let editor = ide_ui_editor::probe::editor_of(controller, &file);
     if let Some(editor) = &editor {
         type_into(editor, "x");
     }
     check(
         "typing keeps the preview tab",
-        crate::window::tab_count(controller) == before + 1 && has(controller, "c.rs", false),
+        crate::probe::tab_count(controller) == before + 1 && has(controller, "c.rs", false),
         tabs_of(controller),
     );
     let (probe, controller) = (controller.clone(), controller.clone());
@@ -395,7 +394,7 @@ fn keeping(
             check(
                 "the native tab names its document and shows its unsaved changes",
                 shown,
-                format!("{:?}", crate::window::native_tabs(&controller)),
+                format!("{:?}", crate::probe::native_tabs(&controller)),
             );
             kept(&controller, &root, before, editor);
             then(controller, root);
@@ -404,28 +403,28 @@ fn keeping(
 }
 
 fn edited(controller: &WindowController) -> bool {
-    (crate::window::native_tabs(controller).iter()).any(|(title, _, edited)| title == "c.rs" && *edited)
+    (crate::probe::native_tabs(controller).iter()).any(|(title, _, edited)| title == "c.rs" && *edited)
 }
 
 /// Other ways to keep a previewed file's tab, with `before` tabs open before `c.rs`, which `editor` shows.
 fn kept(controller: &WindowController, root: &Path, before: usize, editor: Option<Retained<EditorTextView>>) {
     // Quitting with unsaved changes would ask what to do with them.
     if let Some(editor) = editor {
-        crate::editor::save_view(&editor);
+        ide_ui_editor::probe::save_view(&editor);
     }
-    crate::window::click_in_tree(controller, &root.join("d.rs"), false);
+    crate::probe::click_in_tree(controller, &root.join("d.rs"), false);
     let previewed = has(controller, "d.rs", true);
-    crate::window::click_in_tree(controller, &root.join("d.rs"), true);
+    crate::probe::click_in_tree(controller, &root.join("d.rs"), true);
     check(
         "a double click in the tree keeps the previewed file's tab",
-        previewed && crate::window::tab_count(controller) == before + 2 && has(controller, "d.rs", false),
+        previewed && crate::probe::tab_count(controller) == before + 2 && has(controller, "d.rs", false),
         tabs_of(controller),
     );
-    crate::window::click_in_tree(controller, &root.join("a.rs"), false);
+    crate::probe::click_in_tree(controller, &root.join("a.rs"), false);
     controller.open_file(&root.join("a.rs"));
     check(
         "opening the previewed file for good keeps its tab",
-        crate::window::tab_count(controller) == before + 3 && has(controller, "a.rs", false),
+        crate::probe::tab_count(controller) == before + 3 && has(controller, "a.rs", false),
         tabs_of(controller),
     );
 }
@@ -435,11 +434,11 @@ fn turned_off(controller: &WindowController, root: &Path) {
         check("preview tabs can be turned off", false, error.to_string());
         return;
     }
-    let before = crate::window::tab_count(controller);
-    crate::window::click_in_tree(controller, &root.join("e.rs"), false);
+    let before = crate::probe::tab_count(controller);
+    crate::probe::click_in_tree(controller, &root.join("e.rs"), false);
     check(
         "with preview tabs off a single click opens an ordinary tab",
-        crate::window::tab_count(controller) == before + 1 && has(controller, "e.rs", false),
+        crate::probe::tab_count(controller) == before + 1 && has(controller, "e.rs", false),
         tabs_of(controller),
     );
 }
@@ -447,20 +446,20 @@ fn turned_off(controller: &WindowController, root: &Path) {
 /// Every entry of the "+"'s menu opens what it names, chosen in an untrusted folder, where no agent starts; the
 /// agents listed are the installed ones, directly in the menu, the own agent last, a thread in a worktree below them.
 fn every_plus_entry(controller: &WindowController, root: &Path) {
-    crate::project::distrust(root);
-    let entries = crate::window::plus_menu_entries(controller);
+    crate::probe::distrust(root);
+    let entries = crate::probe::plus_menu_entries(controller);
     let mut results = Vec::new();
     for (path, action, enabled) in &entries {
         if !enabled {
             results.push((path.join(" ▸ "), "disabled".to_string(), true));
             continue;
         }
-        let tabs = crate::window::tab_count(controller);
+        let tabs = crate::probe::tab_count(controller);
         let titles: Vec<&str> = path.iter().map(String::as_str).collect();
-        let chosen = crate::window::choose_from_plus_menu(controller, &titles);
+        let chosen = crate::probe::choose_from_plus_menu(controller, &titles);
         let (outcome, ok) = match action.as_str() {
             "ideOpenWelcome:" => {
-                let front = crate::window::front_title(controller);
+                let front = crate::probe::front_title(controller);
                 (format!("front {front:?}"), front.as_deref() == Some(t("Willkommen")))
             }
             "ideOpenAgentSettings:" => {
@@ -469,8 +468,8 @@ fn every_plus_entry(controller: &WindowController, root: &Path) {
                 (format!("settings shown {shown}"), shown)
             }
             _ => (
-                format!("{tabs} → {} tabs", crate::window::tab_count(controller)),
-                crate::window::tab_count(controller) == tabs + 1,
+                format!("{tabs} → {} tabs", crate::probe::tab_count(controller)),
+                crate::probe::tab_count(controller) == tabs + 1,
             ),
         };
         results.push((path.join(" ▸ "), outcome, chosen && ok));
@@ -525,11 +524,11 @@ fn every_plus_entry(controller: &WindowController, root: &Path) {
 }
 
 fn settings_shown() -> bool {
-    ide_ui_settings::selftest::window().is_some_and(|window| window.isVisible())
+    ide_ui_settings::probe::window().is_some_and(|window| window.isVisible())
 }
 
 fn close_settings() {
-    if let Some(window) = ide_ui_settings::selftest::window() {
+    if let Some(window) = ide_ui_settings::probe::window() {
         window.close();
     }
 }

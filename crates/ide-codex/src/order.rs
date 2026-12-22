@@ -133,10 +133,10 @@ pub fn mcp_servers(
     let args = ["mcp", "list", "--json"];
     let output = ide_agent_core::version::run_capped(supervisor, program, env, &args, "codex mcp list", OUTPUT_LIMIT)?;
     let listed: serde_json::Value =
-        serde_json::from_str(&output).map_err(|e| SessionError::Start(format!("codex mcp list: {e}")))?;
+        serde_json::from_str(&output).map_err(|e| SessionError::NotStarted(format!("codex mcp list: {e}").into()))?;
     let servers = listed
         .as_array()
-        .ok_or_else(|| SessionError::Start("codex mcp list: no list".into()))?;
+        .ok_or_else(|| SessionError::NotStarted("codex mcp list: no list".into()))?;
     // Only servers of the configuration file take `enabled = false`; for one a plugin brings, Codex then refuses its
     // whole configuration ("invalid transport"). Plugins are off in an order anyway.
     let configured = configured_servers(env);

@@ -269,9 +269,7 @@ impl Panels {
 use ide_ui_common::panel::{EmptyButton, EmptyState, empty_state};
 pub(crate) use ide_ui_common::panel::{header_button, header_row};
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 /// Whether `page` is in a view.
 fn placed(page: &NSView) -> bool {

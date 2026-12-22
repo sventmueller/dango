@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 
 use super::effects::login;
 use super::sessions::{Program, Ready};
-use super::{Delivery, Leitstand, own, siblings};
+use super::{Delivery, Leitstand, own_agent, siblings};
 
 /// What an order asked of a session to start.
 pub(super) struct Wanted {
@@ -141,7 +141,7 @@ fn find(services: &dyn crate::Services, login: &[(String, String)], wanted: &Wan
                 }),
             )
         }
-        Agent::Own => match own::start(services, &wanted.worktree, &wanted.entry, wanted.resume.as_deref()) {
+        Agent::Own => match own_agent::start(services, &wanted.worktree, &wanted.entry, wanted.resume.as_deref()) {
             Ok(start) => Found {
                 program: Program::Own(start.config),
                 resume: start.resumes.then(|| start.thread.clone()),

@@ -34,7 +34,7 @@ pub(super) struct Walk {
 impl Walk {
     fn texts(self) -> Vec<String> {
         tab_of(self.key)
-            .and_then(|tab| tab.probe().dialog_texts())
+            .and_then(|tab| ide_ui_agent::probe::tab(&tab).dialog_texts())
             .unwrap_or_default()
     }
 
@@ -45,7 +45,7 @@ impl Walk {
     /// Whether a greyed control of the overlay names `reason`.
     fn greyed_for(self, reason: &str) -> bool {
         tab_of(self.key)
-            .and_then(|tab| tab.probe().dialog_blocked())
+            .and_then(|tab| ide_ui_agent::probe::tab(&tab).dialog_blocked())
             .is_some_and(|reasons| reasons.iter().any(|r| r == reason))
     }
 
@@ -64,24 +64,24 @@ impl Walk {
     }
 
     fn press(self, title: &str) -> bool {
-        tab_of(self.key).is_some_and(|tab| tab.probe().press_dialog_button(title))
+        tab_of(self.key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).press_dialog_button(title))
     }
 
     fn switch(self, label: &str) -> bool {
-        tab_of(self.key).is_some_and(|tab| tab.probe().press_dialog_switch(label))
+        tab_of(self.key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).press_dialog_switch(label))
     }
 
     fn choose(self, label: &str, title: &str) -> bool {
-        tab_of(self.key).is_some_and(|tab| tab.probe().choose_in_dialog(label, title))
+        tab_of(self.key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).choose_in_dialog(label, title))
     }
 
     fn fill(self, placeholder: &str, text: &str) -> bool {
-        tab_of(self.key).is_some_and(|tab| tab.probe().fill_dialog_field(placeholder, text))
+        tab_of(self.key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).fill_dialog_field(placeholder, text))
     }
 
     fn dismiss(self) {
         if let Some(tab) = tab_of(self.key) {
-            tab.probe().dismiss_dialog();
+            ide_ui_agent::probe::tab(&tab).dismiss_dialog();
         }
     }
 
@@ -90,7 +90,7 @@ impl Walk {
         let Some(tab) = tab_of(self.key) else {
             return give_up_saying(self.name, "the AI tab is open", command);
         };
-        tab.probe().type_and_send(command);
+        ide_ui_agent::probe::tab(&tab).type_and_send(command);
         helpers::wait_within(
             WAIT,
             move || self.shows(marker),

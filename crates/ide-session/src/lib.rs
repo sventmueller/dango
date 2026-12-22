@@ -108,7 +108,7 @@ pub mod modes;
 #[cfg(feature = "orders")]
 pub mod order;
 #[cfg(feature = "own-agent")]
-mod own;
+mod own_agent;
 pub mod prepare;
 mod reading;
 mod registry;
@@ -135,7 +135,7 @@ pub use mirror::{Gap, Mirror};
 #[cfg(feature = "orders")]
 pub use order::{Order, OrderRule, Role};
 #[cfg(feature = "own-agent")]
-pub use own::OwnCommand;
+pub use own_agent::OwnCommand;
 pub use reading::{FeedAsk, FeedsRead, Offered, OpenedFeed};
 pub use registry::{Registry, Wake};
 pub use rule::{Request, RequestKind, RequestRule, UserRule, Verdict};

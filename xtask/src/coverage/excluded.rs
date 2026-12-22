@@ -39,13 +39,14 @@ pub(super) fn is_ios_only(file: &str) -> bool {
     file.starts_with("crates/ide-companion-ios/")
 }
 
-/// Code that exists only to test the rest, at `file` from the workspace root: the window self-test scenarios and their
-/// hooks, the ACP test agent with its recorder, the stand-ins of the Codex and OpenCode servers and of the server's
-/// ACP agent, and the host the app's unit tests of remote workspaces share. xtask's self-test runner is tooling and
-/// counts.
+/// Code that exists only to test the rest, at `file` from the workspace root: the window self-test scenarios, their
+/// probe surface and hooks, the ACP test agent with its recorder, the stand-ins of the Codex and OpenCode servers and of
+/// the server's ACP agent, and the host the app's unit tests of remote workspaces share. xtask's self-test runner is
+/// tooling and counts.
 pub(super) fn is_test_only(file: &str) -> bool {
     file == "src/selftest.rs"
         || file.starts_with("src/selftest/")
+        || file == "src/probe.rs"
         || (file.ends_with("/selftest.rs") && !file.starts_with("xtask/"))
         || file.contains("/selftest/")
         || file.ends_with("/selftest_probe.rs")

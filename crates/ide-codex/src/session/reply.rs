@@ -8,13 +8,14 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::{Answer, SessionError, Shared};
+use crate::CodexError;
 
 /// How a result of the wire turns into what the caller gets.
 pub(crate) type Read<T> = fn(Value) -> Result<T, SessionError>;
 
 /// The result as the type `T` the protocol describes.
 pub(crate) fn typed<T: DeserializeOwned>(value: Value) -> Result<T, SessionError> {
-    serde_json::from_value(value).map_err(|e| SessionError::Malformed(e.to_string()))
+    serde_json::from_value(value).map_err(|e| SessionError::Own(CodexError::Malformed(e.to_string())))
 }
 
 /// A result that carries nothing.
@@ -62,7 +63,7 @@ impl<T: Send + 'static> Reply<T> {
 
     /// Waits on a thread of its own and hands the answer to `f` there.
     pub fn then(self, f: impl FnOnce(Result<T, SessionError>) + Send + 'static) {
-        let failed = |error: std::io::Error| Err(SessionError::Start(error.to_string()));
+        let failed = |error: std::io::Error| Err(SessionError::NotStarted(ide_agent_core::Cause::new(error)));
         ide_agent_core::reply::then_on_thread("codex-reply", move || self.wait(), f, failed);
     }
 

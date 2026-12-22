@@ -3,11 +3,13 @@
 
 use std::path::PathBuf;
 
+use ide_agent_core::json::read;
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::launch::{ApprovalPolicy, SandboxMode};
 use crate::manage::CollaborationMode;
+use crate::protocol::{AccountInfo, AccountRead, Data, Initialized, ThreadOpened};
 use crate::version::Version;
 
 /// A preset of approval policy and sandbox, as Codex's own `/approvals` offers them; the UI shows them as modes.
@@ -94,13 +96,12 @@ pub enum Account {
 
 impl Account {
     /// The account an `account/read` answer's `account` stands for.
-    pub(crate) fn from_json(value: &Value) -> Option<Account> {
-        let text = |name: &str| value.get(name).and_then(Value::as_str).map(str::to_string);
-        Some(match value.get("type").and_then(Value::as_str)? {
+    pub(crate) fn from_info(info: &AccountInfo) -> Option<Account> {
+        Some(match info.kind.as_deref()? {
             "apiKey" => Account::ApiKey,
             "chatgpt" => Account::ChatGpt {
-                email: text("email"),
-                plan: text("planType").unwrap_or_default(),
+                email: info.email.clone(),
+                plan: info.plan_type.clone().unwrap_or_default(),
             },
             other => Account::Provider(other.to_string()),
         })
@@ -283,48 +284,40 @@ impl Capabilities {
     }
 
     pub(crate) fn learn_initialize(&mut self, result: &Value) {
-        let text = |name: &str| result.get(name).and_then(Value::as_str).map(str::to_string);
-        self.user_agent = text("userAgent");
-        self.codex_home = text("codexHome").map(PathBuf::from);
+        let answer: Initialized = read(result);
+        self.user_agent = answer.user_agent;
+        self.codex_home = answer.codex_home.map(PathBuf::from);
     }
 
     /// Learns from the answer to `thread/start`, `thread/resume` or `thread/fork`.
     pub(crate) fn learn_thread(&mut self, result: &Value) {
-        let text = |name: &str| result.get(name).and_then(Value::as_str).map(str::to_string);
-        self.model = text("model").or(self.model.take());
-        self.model_provider = text("modelProvider").or(self.model_provider.take());
-        self.effort = text("reasoningEffort").or(self.effort.take());
-        self.cwd = text("cwd").map(PathBuf::from).or(self.cwd.take());
-        if let Some(approval) = result.get("approvalPolicy") {
-            self.approval = approval.as_str().and_then(ApprovalPolicy::from_wire);
+        let answer: ThreadOpened = read(result);
+        self.model = answer.model.or(self.model.take());
+        self.model_provider = answer.model_provider.or(self.model_provider.take());
+        self.effort = answer.reasoning_effort.or(self.effort.take());
+        self.cwd = answer.cwd.map(PathBuf::from).or(self.cwd.take());
+        if let Some(approval) = answer.approval_policy {
+            self.approval = approval.as_deref().and_then(ApprovalPolicy::from_wire);
         }
-        if let Some(sandbox) = result.get("sandbox") {
-            self.sandbox = SandboxMode::from_policy(sandbox);
+        if let Some(sandbox) = answer.sandbox {
+            self.sandbox = SandboxMode::from_kind(sandbox.kind.as_deref());
         }
     }
 
     pub(crate) fn learn_account(&mut self, result: &Value) {
-        self.account = result.get("account").and_then(Account::from_json);
-        self.requires_openai_auth = result
-            .get("requiresOpenaiAuth")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
+        let answer: AccountRead = read(result);
+        self.account = answer.account.as_ref().and_then(Account::from_info);
+        self.requires_openai_auth = answer.requires_openai_auth;
     }
 
     pub(crate) fn learn_models(&mut self, result: &Value) {
-        if let Some(Ok(models)) = result
-            .get("data")
-            .map(|d| serde_json::from_value::<Vec<Model>>(d.clone()))
-        {
+        if let Ok(models) = serde_json::from_value::<Vec<Model>>(read::<Data>(result).data) {
             self.models = models;
         }
     }
 
     pub(crate) fn learn_collaboration_modes(&mut self, result: &Value) {
-        if let Some(Ok(modes)) = result
-            .get("data")
-            .map(|d| serde_json::from_value::<Vec<CollaborationMode>>(d.clone()))
-        {
+        if let Ok(modes) = serde_json::from_value::<Vec<CollaborationMode>>(read::<Data>(result).data) {
             self.collaboration_modes = modes;
         }
     }

@@ -131,11 +131,7 @@ fn a_detail_too_large_to_go_inline_is_written_to_a_scratch_file() {
     let file = std::env::temp_dir().join(format!("companion-detail-{command}.json"));
     let long = "x".repeat(DETAIL_INLINE_BYTES);
     Answer::new(&command).detail(Ok(lines(&[&long])));
-    let mut waited = Duration::ZERO;
-    while !file.exists() && waited < Duration::from_secs(10) {
-        std::thread::sleep(Duration::from_millis(20));
-        waited += Duration::from_millis(20);
-    }
+    ide_core::testing::eventually(Duration::from_secs(10), "the scratch file", || file.exists());
     let written = std::fs::read_to_string(&file).unwrap();
     assert_eq!(from_json::<Detail>(&written), Some(lines(&[&long])));
     assert!(fake.calls().is_empty(), "the asset is saved back on the main thread");

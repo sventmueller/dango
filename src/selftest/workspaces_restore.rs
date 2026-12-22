@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use objc2::MainThreadMarker;
 use splat_i18n::t;
 
+use super::helpers::on_screen as shown;
+use super::helpers::open_folder as open;
 use super::helpers::{self, wait_until, window_of};
 use super::{check, finish, finish_by, give_up};
 use crate::window::{WindowController, workspaces};
@@ -25,16 +27,6 @@ fn folder(name: &str, trusted: bool) -> PathBuf {
         crate::project::trust(&root);
     }
     root.canonicalize().unwrap_or(root)
-}
-
-fn open(folder: &Path) {
-    if let Some(mtm) = MainThreadMarker::new() {
-        crate::app::open_project(&crate::context::app(), mtm, folder.to_path_buf());
-    }
-}
-
-fn shown(controller: &WindowController) -> bool {
-    !controller.workspace().is_away() && crate::window::windows_on_screen(controller) > 0
 }
 
 pub(super) fn run() {
@@ -56,7 +48,7 @@ pub(super) fn run() {
 fn listed_at_once(folders: [PathBuf; 4]) {
     let rows = window_of(&folders[1])
         .and_then(|b| b.workspace().panel())
-        .map(|panel| panel.row_texts())
+        .map(|panel| ide_ui_workspaces::probe::row_texts(&panel))
         .unwrap_or_default();
     check(
         "the panel lists all workspaces at once, not one after the other as they come back",
@@ -98,8 +90,8 @@ fn open_files(folder: &Path) {
     controller.select_tab(&folder.join(FILES[0]).to_string_lossy());
     check(
         "the first workspace has the welcome tab and both files in their order",
-        crate::window::window_tabs(&controller) == expected_tabs(),
-        format!("{:?}", crate::window::window_tabs(&controller)),
+        crate::probe::window_tabs(&controller) == expected_tabs(),
+        format!("{:?}", crate::probe::window_tabs(&controller)),
     );
 }
 
@@ -120,9 +112,9 @@ fn arrange(folders: [PathBuf; 4]) {
         c_window.close_tab(id);
     }
     workspaces::rename(&b_window, NAME);
-    let named = workspaces::title_bars(&b_window);
+    let named = crate::probe::title_bars(&b_window);
     workspaces::rename(&b_window, "");
-    let reset = workspaces::title_bars(&b_window);
+    let reset = crate::probe::title_bars(&b_window);
     workspaces::rename(&b_window, NAME);
     let folder_name = b.file_name().unwrap_or_default().to_string_lossy();
     let all_show = |bars: &[(String, String)], name: &str| {
@@ -135,7 +127,7 @@ fn arrange(folders: [PathBuf; 4]) {
         format!("{named:?} → {reset:?}"),
     );
     workspaces::show(&b_window);
-    let (order, front) = crate::window::workspace_folders(&b_window);
+    let (order, front) = crate::probe::workspace_folders(&b_window);
     check(
         "the first launch has the four workspaces in one window, the second one showing",
         order == [Some(a.clone()), Some(b.clone()), Some(c.clone()), Some(d.clone())] && front.as_deref() == Some(&**b),
@@ -143,7 +135,7 @@ fn arrange(folders: [PathBuf; 4]) {
     );
     let probe = c.clone();
     wait_until(
-        move || window_of(&probe).is_some_and(|c| crate::window::tab_titles(&c) == [t("Willkommen")]),
+        move || window_of(&probe).is_some_and(|c| crate::probe::tab_titles(&c) == [t("Willkommen")]),
         move |_| {
             let Some(b_window) = window_of(&folders[1]) else {
                 return give_up(SCENARIO, "the middle workspace is open");
@@ -154,7 +146,7 @@ fn arrange(folders: [PathBuf; 4]) {
                 "",
             );
             finish_by(SCENARIO, |_| {
-                crate::window::click_close_button(&b_window);
+                crate::probe::click_close_button(&b_window);
             });
         },
     );
@@ -168,7 +160,7 @@ fn came_back(folders: [PathBuf; 4]) {
     else {
         return give_up(SCENARIO, "every workspace comes back");
     };
-    let (order, front) = crate::window::workspace_folders(&b_window);
+    let (order, front) = crate::probe::workspace_folders(&b_window);
     check(
         "the workspaces come back in one window in their order",
         order == [Some(a.clone()), Some(b.clone()), Some(c.clone()), Some(d.clone())],
@@ -193,7 +185,7 @@ fn came_back(folders: [PathBuf; 4]) {
         workspaces::name_of(&b_window).as_deref() == Some(NAME),
         format!("{:?}", workspaces::name_of(&b_window)),
     );
-    let bars = workspaces::title_bars(&b_window);
+    let bars = crate::probe::title_bars(&b_window);
     check(
         "the title bar of every tab shows the name that came back",
         !bars.is_empty() && bars.iter().all(|(title, _)| title == NAME),
@@ -201,13 +193,13 @@ fn came_back(folders: [PathBuf; 4]) {
     );
     check(
         "a workspace whose tabs all closed comes back with the welcome tab",
-        crate::window::tab_titles(&c_window) == [t("Willkommen")],
-        format!("{:?}", crate::window::tab_titles(&c_window)),
+        crate::probe::tab_titles(&c_window) == [t("Willkommen")],
+        format!("{:?}", crate::probe::tab_titles(&c_window)),
     );
     let rows = b_window
         .workspace()
         .panel()
-        .map(|panel| panel.row_texts())
+        .map(|panel| ide_ui_workspaces::probe::row_texts(&panel))
         .unwrap_or_default();
     check(
         "the panel lists them as they were, the named one showing",
@@ -254,7 +246,7 @@ fn kept_order(folders: [PathBuf; 4]) {
         move || window_of(&probe).is_some_and(|a| !a.restoring().later()),
         move |_| {
             let tabs = window_of(&folders[0])
-                .map(|a| crate::window::window_tabs(&a))
+                .map(|a| crate::probe::window_tabs(&a))
                 .unwrap_or_default();
             check(
                 "a workspace off screen keeps the order of its tabs, the one in front among them",

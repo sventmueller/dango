@@ -94,7 +94,6 @@ fn a_claude_tab_without_a_session_shows_its_transcript_and_reads_it_again_once_i
     assert_eq!(view.title, "Fix the parser");
     assert_eq!(texts(json), ["Fix the parser", "Done."]);
 
-    std::thread::sleep(std::time::Duration::from_millis(20));
     transcript(config.path(), folder.path(), "c1", "Done, and tested.");
     let again = saved.all(&env(config.path()), &ids, &waiting);
     assert_eq!(texts(&again[0].1), ["Fix the parser", "Done, and tested."]);

@@ -3,7 +3,7 @@
 use super::*;
 
 /// The running servers' folders, for the self-test.
-pub(crate) fn running(mtm: MainThreadMarker) -> Vec<(PathBuf, String, String)> {
+pub(crate) fn running_sites(mtm: MainThreadMarker) -> Vec<(PathBuf, String, String)> {
     AppContext::get(mtm)
         .site_previews()
         .sites

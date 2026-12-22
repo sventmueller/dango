@@ -13,7 +13,7 @@ use super::{check, give_up};
 pub(super) fn link(root: PathBuf, key: AgentKey) {
     let shown = move || {
         tab_of(key).is_some_and(|tab| {
-            tab.timeline()
+            ide_ui_agent::probe::timeline(&tab)
                 .visible_summaries()
                 .iter()
                 .any(|card| card.contains("README.md"))
@@ -23,7 +23,7 @@ pub(super) fn link(root: PathBuf, key: AgentKey) {
         let readme = root.join("README.md");
         let open = || controller_of(&root).is_some_and(|c| crate::editor::editor_for(&c, &readme).is_some());
         let before = open();
-        let clicked = tab_of(key).and_then(|tab| tab.timeline().click_link("README.md"));
+        let clicked = tab_of(key).and_then(|tab| ide_ui_agent::probe::timeline(&tab).click_link("README.md"));
         check(
             "a file an answer links opens in the editor",
             !before && open(),
@@ -42,7 +42,7 @@ fn sandbox(root: PathBuf, key: AgentKey) {
     tab.toggle_sandbox();
     soon(
         "the session starts again with the sandbox",
-        move || !stand_in().args().is_empty() && tab_of(key).is_some_and(|t| t.probe().is_live()),
+        move || !stand_in().args().is_empty() && tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).is_live()),
         move || {
             let args = stand_in().args().join(" ");
             check(

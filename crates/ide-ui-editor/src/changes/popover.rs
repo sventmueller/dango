@@ -85,7 +85,9 @@ fn catch_up(view: &EditorTextView, line: usize, column: &NSView, at: NSRect) -> 
         move || super::compare::compare(&base, &snapshot, None),
         move |found| {
             main_soon(move || {
-                let Some(mtm) = MainThreadMarker::new() else { return };
+                let Some(mtm) = ide_core::main_thread::marker() else {
+                    return;
+                };
                 if let (Some(view), Some(found)) = (editor.get(mtm).load(), found) {
                     caught_up(&view, found, line, column.get(mtm), at);
                 }

@@ -13,11 +13,11 @@ use objc2_ui_kit::{
 use splat_i18n::t;
 
 use super::{CATCH_UP, POLL, ThreadController};
-use crate::age::footer::{self, Aged, Footer};
 use crate::app::with_cloud;
-use crate::kit::later;
+use crate::appearance::ns;
 use crate::link;
-use crate::look::ns;
+use crate::staleness::footer::{self, Aged, Footer};
+use crate::view_kit::later;
 use ide_companion::reading::{Outcome, Tag};
 
 impl ThreadController {

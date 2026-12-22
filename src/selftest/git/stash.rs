@@ -18,7 +18,6 @@ use crate::selftest::{check, finish, give_up, give_up_saying, snapshot};
 use crate::util::main_soon;
 use crate::window::WindowController;
 use ide_ui_git::probe::{self, StashAction};
-use ide_ui_git::selftest as panel;
 
 const SCENARIO: &str = "git-stash";
 const README: &str = "README.md";
@@ -91,7 +90,7 @@ fn stash_count(controller: &WindowController) -> usize {
 }
 
 fn idle(controller: &WindowController) -> bool {
-    panel::seen(controller).is_some_and(|s| !s.busy)
+    probe::seen(controller).is_some_and(|s| !s.busy)
 }
 
 fn open(folder: PathBuf) {
@@ -103,7 +102,7 @@ fn open(folder: PathBuf) {
     wait_on(
         root,
         |c| {
-            panel::seen(c).is_some_and(|s| s.changes.len() == 2)
+            probe::seen(c).is_some_and(|s| s.changes.len() == 2)
                 && editor(c, "lib.rs").is_some()
                 && editor(c, "README.md").is_some()
         },
@@ -165,7 +164,7 @@ fn options_asked(root: PathBuf, ok: bool) {
         }
         wait_on(
             root.clone(),
-            |c| stash_count(c) == 1 && panel::seen(c).is_some_and(|s| s.changes.is_empty()),
+            |c| stash_count(c) == 1 && probe::seen(c).is_some_and(|s| s.changes.is_empty()),
             stashed,
         );
     });
@@ -209,10 +208,10 @@ fn reloaded(root: PathBuf, ok: bool) {
     let dirty = shown.len() < 2 || shown.iter().any(|(_, dirty)| *dirty);
     check(
         "the clean editors take the files as the stash left them, without asking",
-        ok && !dirty && !crate::window::has_sheet(&controller),
+        ok && !dirty && !crate::probe::has_sheet(&controller),
         format!(
             "waited {ok}, sheet {}, editors {shown:?}",
-            crate::window::has_sheet(&controller)
+            crate::probe::has_sheet(&controller)
         ),
     );
     let hash = probe::stashes(&controller).remove(0).0;
@@ -262,7 +261,7 @@ fn apply(root: PathBuf) {
     probe::stash_action(&controller, &hash, StashAction::Apply);
     wait_on(
         root.clone(),
-        |c| idle(c) && panel::seen(c).is_some_and(|s| s.changes.len() == 3),
+        |c| idle(c) && probe::seen(c).is_some_and(|s| s.changes.len() == 3),
         applied,
     );
 }
@@ -306,7 +305,7 @@ fn conflicting_commit(root: &Path) -> Result<(), String> {
 fn pop_into_conflict(root: PathBuf) {
     wait_on(
         root.clone(),
-        |c| idle(c) && panel::seen(c).is_some_and(|s| s.changes.is_empty()),
+        |c| idle(c) && probe::seen(c).is_some_and(|s| s.changes.is_empty()),
         |root, _| {
             let Some(controller) = window_of(&root) else {
                 return give_up(SCENARIO, "the folder's window is open");
@@ -318,7 +317,7 @@ fn pop_into_conflict(root: PathBuf) {
                 |c| {
                     probe::stash_conflict(c).is_some()
                         && idle(c)
-                        && panel::seen(c).is_some_and(|s| !s.conflicts.is_empty())
+                        && probe::seen(c).is_some_and(|s| !s.conflicts.is_empty())
                 },
                 popped,
             );
@@ -340,7 +339,7 @@ fn popped(root: PathBuf, ok: bool) {
         "the panel says that the entry stays, and it does",
         banner[1].contains(t("Der Stash bleibt erhalten, weil sein Anwenden Konflikte hatte."))
             && stash_count(&controller) == 1
-            && panel::seen(&controller).is_some_and(|s| s.conflicts == [PathBuf::from(README)]),
+            && probe::seen(&controller).is_some_and(|s| s.conflicts == [PathBuf::from(README)]),
         banner[1].clone(),
     );
     pictures(root, "git-stash-conflict", |root| {
@@ -364,7 +363,7 @@ fn abort_asked(root: PathBuf, ok: bool) {
     }
     wait_on(
         root.clone(),
-        |c| idle(c) && probe::stash_conflict(c).is_none() && panel::seen(c).is_some_and(|s| s.conflicts.is_empty()),
+        |c| idle(c) && probe::stash_conflict(c).is_none() && probe::seen(c).is_some_and(|s| s.conflicts.is_empty()),
         aborted,
     );
 }
@@ -405,7 +404,7 @@ fn finish_conflict(root: PathBuf) {
     probe::end_conflict(&controller, true);
     wait_on(
         root.clone(),
-        |c| idle(c) && probe::stash_conflict(c).is_none() && panel::seen(c).is_some_and(|s| s.conflicts.is_empty()),
+        |c| idle(c) && probe::stash_conflict(c).is_none() && probe::seen(c).is_some_and(|s| s.conflicts.is_empty()),
         finished,
     );
 }
@@ -414,7 +413,7 @@ fn finished(root: PathBuf, ok: bool) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    let seen = panel::seen(&controller);
+    let seen = probe::seen(&controller);
     check(
         "Fertig marks the conflicts resolved and ends the state",
         ok && seen.as_ref().is_some_and(|s| s.staged.contains(&PathBuf::from(README))),
@@ -428,7 +427,7 @@ fn finished(root: PathBuf, ok: bool) {
     probe::stash_staged(&controller);
     wait_on(
         root.clone(),
-        |c| idle(c) && stash_count(c) == 2 && panel::seen(c).is_some_and(|s| s.staged.is_empty()),
+        |c| idle(c) && stash_count(c) == 2 && probe::seen(c).is_some_and(|s| s.staged.is_empty()),
         staged_stashed,
     );
 }
@@ -439,7 +438,7 @@ fn staged_stashed(root: PathBuf, ok: bool) {
     };
     check(
         "Nur Vorgemerktes stashen parks the staged changes and leaves the others",
-        ok && panel::seen(&controller).is_some_and(|s| !s.changes.is_empty()),
+        ok && probe::seen(&controller).is_some_and(|s| !s.changes.is_empty()),
         "",
     );
     let hash = probe::stashes(&controller).remove(0).0;

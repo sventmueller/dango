@@ -4,7 +4,8 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use ide_ui_remote::{Remote, ServerStep};
+use ide_ui_remote::Remote;
+use ide_ui_remote::probe::{self as remote_probe, ServerStep};
 use objc2::Message;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSModalResponse, NSTextField};
@@ -43,11 +44,11 @@ fn step(name: &'static str, act: impl Fn(&WindowController, &Rc<Remote>) + 'stat
 }
 
 fn found(remote: &Rc<Remote>, arch: Option<&'static str>, server: Option<(&'static str, bool)>) {
-    remote.server_step(ServerStep::Found { arch, server });
+    remote_probe::server_step(remote, ServerStep::Found { arch, server });
 }
 
 fn installed(remote: &Rc<Remote>, ending: &'static str, asked: bool) {
-    remote.server_step(ServerStep::Installed { ending, asked });
+    remote_probe::server_step(remote, ServerStep::Installed { ending, asked });
 }
 
 fn press_server(controller: &WindowController) {
@@ -55,7 +56,7 @@ fn press_server(controller: &WindowController) {
     let pressed = controller
         .workspace()
         .panel()
-        .is_some_and(|panel| panel.press_context_item(1, &title));
+        .is_some_and(|panel| ide_ui_workspaces::probe::press_context_item(&panel, 1, &title));
     check("a remote row's menu has the server", pressed, title);
 }
 
@@ -65,25 +66,25 @@ fn steps() -> Vec<Step> {
         step(
             "a build that carries no Linux server offers none",
             |_, r| {
-                r.server_step(ServerStep::Undecline);
+                remote_probe::server_step(r, ServerStep::Undecline);
                 found(r, Some("x86_64"), None);
             },
             NoSheet,
         ),
         step(
             "a sheet offers to install the server",
-            |_, r| r.server_step(ServerStep::Offer),
+            |_, r| remote_probe::server_step(r, ServerStep::Offer),
             Sheet(NSAlertSecondButtonReturn),
         ),
         step(
             "declining is remembered for the host",
             |_, _| {},
-            Holds(Remote::server_declined),
+            Holds(remote_probe::server_declined),
         ),
         step(
             "a sheet says the server ends at logout",
             |_, r| {
-                r.server_step(ServerStep::Undecline);
+                remote_probe::server_step(r, ServerStep::Undecline);
                 installed(r, "linger", true);
             },
             Sheet(NSAlertFirstButtonReturn),
@@ -133,9 +134,9 @@ fn steps() -> Vec<Step> {
         step(
             "a removal the host never hears of says so",
             |_, r| {
-                r.server_step(ServerStep::Update);
+                remote_probe::server_step(r, ServerStep::Update);
                 found(r, None, Some(("0.0.0", true)));
-                r.server_step(ServerStep::Remove);
+                remote_probe::server_step(r, ServerStep::Remove);
             },
             Sheet(NSAlertFirstButtonReturn),
         ),

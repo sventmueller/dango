@@ -2,10 +2,10 @@
 #![deny(clippy::indexing_slicing)]
 
 use crate::error::{Error, Result};
+use crate::git_output::{Said, overwritten_paths};
 use crate::id::CommitId;
 use crate::remote::word;
 use crate::repo::Repository;
-use crate::said::{Said, overwritten_paths};
 
 /// A local or remote-tracking branch.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -33,7 +33,7 @@ pub(crate) fn tree_rows(controller: &WindowController) -> isize {
         .files
         .borrow()
         .as_ref()
-        .map_or(0, FileTree::row_count)
+        .map_or(0, ide_ui_files::probe::tree_rows)
 }
 
 /// Opens Open Quickly with `query` typed into it.
@@ -84,7 +84,7 @@ pub(crate) fn quick_open_hits(controller: &WindowController) -> Vec<String> {
 pub(crate) fn select_in_tree(controller: &WindowController, path: &Path) {
     let files = controller.ivars().folder.files.borrow();
     if let Some(files) = files.as_ref() {
-        files.select(path);
+        ide_ui_files::probe::select(files, path);
     }
 }
 
@@ -92,6 +92,6 @@ pub(crate) fn select_in_tree(controller: &WindowController, path: &Path) {
 pub(crate) fn click_in_tree(controller: &WindowController, path: &Path, double: bool) {
     let files = controller.ivars().folder.files.borrow();
     if let Some(files) = files.as_ref() {
-        files.click(path, double);
+        ide_ui_files::probe::click_row(files, path, double);
     }
 }

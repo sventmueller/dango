@@ -183,7 +183,9 @@ pub(crate) fn request(mtm: MainThreadMarker) {
     let asked = cx.settings_sync().asked.get() + 1;
     cx.settings_sync().asked.set(asked);
     crate::util::main_after(SETTLE, move || {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = ide_core::main_thread::marker() else {
+            return;
+        };
         let cx = AppContext::get(mtm);
         if cx.settings_sync().asked.get() != asked {
             return;
@@ -351,7 +353,9 @@ fn coordinated_write(path: &Path, bytes: &[u8]) -> Result<(), SyncError> {
 
 /// Applies what a round decided, through the settings' writer, which tells the windows.
 fn finished(outcome: Result<Round, SyncError>) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let cx = AppContext::get(mtm);
     cx.settings_sync().running.set(false);
     let round = match outcome {
@@ -451,9 +455,7 @@ impl Presenter {
 
 mod registry;
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 #[cfg(test)]
 mod tests;

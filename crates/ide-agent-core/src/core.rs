@@ -14,6 +14,7 @@ use ide_process::{Kind, ProcessId, Supervisor};
 use ide_thread::{Change, Thread, Update};
 
 use crate::event::Event;
+use crate::session_error::Cause;
 
 const STDERR_LIMIT: usize = 64 * 1024;
 
@@ -30,7 +31,7 @@ const LAST_LINES: usize = 20;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartError {
     NotFound(PathBuf),
-    Start(String),
+    Start(Cause),
 }
 
 /// The agent's process with its pipes.
@@ -56,11 +57,11 @@ pub fn spawn(
         .spawn(command, Kind::Agent, label)
         .map_err(|e| match e.kind() {
             std::io::ErrorKind::NotFound => StartError::NotFound(program.to_path_buf()),
-            _ => StartError::Start(e.to_string()),
+            _ => StartError::Start(Cause::new(e)),
         })?;
     let (Some(stdin), Some(stdout), Some(stderr)) = (spawned.stdin, spawned.stdout, spawned.stderr) else {
         supervisor.stop(spawned.id, END_GRACE);
-        return Err(StartError::Start("the pipes are missing".into()));
+        return Err(StartError::Start(Cause::said("the pipes are missing")));
     };
     Ok(Started {
         id: spawned.id,
@@ -90,21 +91,6 @@ macro_rules! session_state {
             }
             fn thread_mut(&mut self) -> &mut ::std::sync::Arc<::ide_thread::Thread> {
                 &mut self.thread
-            }
-        }
-    };
-}
-
-/// Turns a [`StartError`] into the path's error `$error`, whose variants `NotFound` and `Start` carry the same.
-#[macro_export]
-macro_rules! from_start_error {
-    ($error:ident) => {
-        impl ::std::convert::From<$crate::StartError> for $error {
-            fn from(error: $crate::StartError) -> $error {
-                match error {
-                    $crate::StartError::NotFound(path) => $error::NotFound(path),
-                    $crate::StartError::Start(why) => $error::Start(why),
-                }
             }
         }
     };
@@ -340,7 +326,9 @@ mod tests {
         let (core, supervisor) = started(move |event| drop(tx.send(event)));
         core.apply(vec![Update::Status(Status::Running)]);
         assert!(matches!(rx.recv().unwrap(), Event::Changed(_)));
-        std::thread::sleep(Duration::from_millis(200));
+        ide_core::testing::eventually(Duration::from_secs(10), "the agent's last words", || {
+            core.stderr().contains("last words")
+        });
         core.end(|state, ending| {
             assert!(!ending.asked);
             assert_eq!(ending.last_words(), "last words");

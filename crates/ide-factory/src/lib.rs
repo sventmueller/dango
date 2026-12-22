@@ -40,8 +40,8 @@
 //!   ([`InputKind::Metrics`]); [`learning`] the recurring findings a scout turns into a rule proposal (B47), and
 //!   [`workflow::recurring`] the cleanup orders the workflow file repeats.
 //! - [`reports`] keeps the Markdown files an order's path scope names in the project folder after its take-over, until
-//!   the user deletes the done order ([`InputKind::Delete`]); [`kept`] the drafts, attachments and setup files the app
-//!   keeps for orders outside their worktrees (E219).
+//!   the user deletes the done order ([`InputKind::Delete`]); [`order_files`] the drafts, attachments and setup files
+//!   the app keeps for orders outside their worktrees (E219).
 //!
 //! Errors and reasons are typed values with the data a sentence in the user's language needs (E141); the app words
 //! them.
@@ -69,7 +69,6 @@ mod hash;
 pub mod ids;
 pub mod input;
 pub mod intake;
-pub mod kept;
 pub mod learning;
 pub mod limits;
 pub mod log;
@@ -77,6 +76,7 @@ pub mod metrics;
 pub mod models;
 pub mod options;
 pub mod order;
+pub mod order_files;
 mod pairs;
 pub mod panel;
 pub mod prompt;

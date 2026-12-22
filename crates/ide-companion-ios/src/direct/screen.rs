@@ -13,7 +13,7 @@ use splat_i18n::{t, tf};
 use super::fit::words;
 use super::known::{title, with_server};
 use super::{Connection, Server, keychain, pair};
-use crate::look::{guarded, ns};
+use crate::appearance::{guarded, ns};
 
 /// The name the server lists the iPhone under.
 const DEVICE: &str = "iPhone";

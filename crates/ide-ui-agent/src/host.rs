@@ -3,55 +3,21 @@
 //! Dango's Agents panel, settings panes and MCP list, the windows of a workspace's tabs for the browser's page, the Git
 //! panel for `/diff`, dictation, and behind its features the own agent and the checkpoints.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(feature = "checkpoints")]
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use objc2::MainThreadMarker;
+#[cfg(feature = "checkpoints")]
 use objc2::rc::Retained;
-use objc2_app_kit::{NSTextField, NSTextView, NSView, NSWindow};
-use serde::{Deserialize, Serialize};
+use objc2_app_kit::NSView;
 
 use ide_session::ModelChoice;
 use ide_session::manage::McpStore;
+pub use ide_ui_agent_model::AgentChoice;
 use ide_ui_common::workspace_host::WorkspaceId;
-
-/// A file of a workspace that matches what the user typed after `@`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Hit {
-    /// The path relative to the workspace's base path, with `/` between folders.
-    pub path: String,
-}
-
-/// The model, reasoning effort and permission mode the user picked for an agent, each as the agent names it; unset
-/// leaves the agent's own default.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct AgentChoice {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
-    /// How much the model thinks.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub effort: Option<String>,
-    /// What runs without asking.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mode: Option<String>,
-    /// Whether sessions connect to Remote Control; `None` follows the agent's own setting.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub remote: Option<bool>,
-}
-
-/// A microphone the app puts into a composer: its view beside the text, the button in it, which stands over the send
-/// button, and the line of the status bar that says what dictation does.
-pub struct Dictation {
-    /// The view beside the composer's text.
-    pub view: Retained<NSView>,
-    /// The microphone button within `view`.
-    pub button: Retained<NSView>,
-    pub line: Retained<NSTextField>,
-    /// What the app keeps of it, which `DictationHost::dictate_into` gets back.
-    pub kept: Box<dyn std::any::Any>,
-}
 
 /// The agent tabs' state, which the app keeps.
 pub trait StateHost {
@@ -63,26 +29,6 @@ pub trait StateHost {
     fn defer(&self, key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
         let _ = key;
         job();
-    }
-}
-
-/// What a prompt takes from the workspace: its terminal, editor selection, files and the pages of its windows.
-pub trait ContextHost {
-    /// The label and recent text of the terminal in view in `workspace`, else of the one opened last.
-    fn recent_output(&self, workspace: WorkspaceId) -> Option<(String, String)>;
-    /// The selection of the editor in view in `workspace`, else of any of its editors that has one: its file, first
-    /// and last line from 1, and text; a terminal has none.
-    fn editor_selection(&self, workspace: WorkspaceId) -> Option<(PathBuf, (u32, u32), String)> {
-        let _ = workspace;
-        None
-    }
-    /// Looks for the files below the base path of `workspace` that match `query`, at most `limit`, off the main
-    /// thread.
-    fn query_files(&self, workspace: WorkspaceId, query: &str, limit: usize, answer: Box<dyn FnOnce(Vec<Hit>) + Send>);
-    /// The windows of the tabs of `workspace`, in which `@browser` looks for a page.
-    fn tab_windows(&self, workspace: WorkspaceId) -> Vec<Retained<NSWindow>> {
-        let _ = workspace;
-        Vec::new()
     }
 }
 
@@ -175,66 +121,8 @@ pub trait ViewsHost {
     }
 }
 
-/// A composer as a dictation into it sees it.
-pub trait DictatedField {
-    /// Shows a text in the composer's workspace, for a dictation whose composer closed; whether there was one.
-    fn notice(&self, text: &str) -> bool;
-    /// Whether the composer is still open though no window shows it, as that of a tab behind another one.
-    fn is_open(&self) -> bool {
-        false
-    }
-    /// A dictation into the composer began or ended.
-    fn changed(&self) {}
-    /// Sends what the composer holds, as the text of a dictation ended by `send_dictation` is in it.
-    fn send(&self) {}
-}
-
-/// Dictation into a composer, which not every app has.
-pub trait DictationHost {
-    /// A microphone for a composer; none where the app has no dictation.
-    fn dictation(&self, mtm: MainThreadMarker) -> Option<Dictation> {
-        let _ = mtm;
-        None
-    }
-    /// Has `dictation` go into the text view `text` of the composer `field`.
-    fn dictate_into(&self, dictation: &Dictation, text: &NSTextView, field: Rc<dyn DictatedField>) {
-        let _ = (dictation, text, field);
-    }
-    /// Whether a dictation into `text` records or waits for its text.
-    fn is_dictating(&self, text: &NSTextView) -> bool {
-        let _ = text;
-        false
-    }
-    /// Ends a dictation into `text` and has its field send once the text is in; whether one ran.
-    fn send_dictation(&self, text: &NSTextView) -> bool {
-        let _ = text;
-        false
-    }
-    /// Ends a dictation into `text` as Esc does; whether one ran.
-    fn cancel_dictation(&self, text: &NSTextView) -> bool {
-        let _ = text;
-        false
-    }
-}
-
-/// What the own agent (E6) needs of the app.
 #[cfg(feature = "own-agent")]
-pub trait OwnAgentHost {
-    /// The diagnostics the language servers published below `root`, for the own agent.
-    fn agent_diagnostics(&self, root: &Path) -> Arc<dyn ide_agent::Diagnostics>;
-    /// The language servers of the project at `root`, which the own agent's language tools ask; `None` where the
-    /// app runs none, and the tools then say so.
-    fn agent_language(&self, root: &Path, mtm: MainThreadMarker) -> Option<Arc<dyn ide_agent::LanguageTools>> {
-        let _ = (root, mtm);
-        None
-    }
-    /// Shows the settings' pane of the own agent.
-    fn show_agent_settings(&self, mtm: MainThreadMarker);
-    /// The files the editors show with unsaved changes, which the own agent never writes over; main thread only.
-    fn unsaved_documents(&self) -> Vec<PathBuf> {
-        Vec::new()
-    }
-}
+pub use ide_ui_agent_own::OwnAgentHost;
 
 /// What the own agent needs of an app built without it: nothing.
 #[cfg(not(feature = "own-agent"))]
@@ -291,12 +179,11 @@ impl<T: ?Sized> CheckpointsHost for T {}
 /// What the agent tabs need of the app beside the workspace, which they reach through `ide_ui_common::workspace_host`.
 pub trait Host:
     StateHost
-    + ContextHost
+    + ide_ui_agent_composer::host::Host
     + TrustPolicyHost
     + ChoicesHost
     + SessionEventsHost
     + ViewsHost
-    + DictationHost
     + OwnAgentHost
     + CheckpointsHost
 {
@@ -304,22 +191,59 @@ pub trait Host:
 
 impl<T> Host for T where
     T: StateHost
-        + ContextHost
+        + ide_ui_agent_composer::host::Host
         + TrustPolicyHost
         + ChoicesHost
         + SessionEventsHost
         + ViewsHost
-        + DictationHost
         + OwnAgentHost
         + CheckpointsHost
 {
 }
 
 ide_ui_common::host_slot! {
-    /// Makes `host` the app the agent tabs belong to; once, before the first agent tab opens.
-    pub fn install(Host);
+    fn install_app(Host);
     /// The app the agent tabs belong to.
     pub fn host() expects "the app installs its host before the first agent tab";
+}
+
+/// Makes `host` the app the agent tabs belong to, and the app of the crates they are made of; once, before the first
+/// agent tab opens.
+pub fn install(host: &'static (dyn Host + Sync)) {
+    install_app(host);
+    ide_ui_agent_composer::install(host);
+    #[cfg(feature = "own-agent")]
+    ide_ui_agent_own::install(host);
+    ide_ui_agent_model::install(Box::leak(Box::new(Model(host))));
+    ide_ui_agent_kit::install(Box::leak(Box::new(Kit(host))));
+}
+
+/// The app as the model of the agent tabs reaches it: the models an agent named, and the tabs on a session.
+struct Model(&'static (dyn Host + Sync));
+
+impl ide_ui_agent_model::host::Host for Model {
+    fn learned_models(&self, agent: &str, models: &[ModelChoice]) {
+        self.0.learned_models(agent, models);
+    }
+
+    fn tell_tabs(&self, session: ide_session::SessionId, text: &str) {
+        crate::tab_driven::tell_tabs(session, text);
+    }
+}
+
+/// The app as the kit reaches it: the kit's part of the agent tabs' state and their timelines.
+struct Kit(&'static (dyn Host + Sync));
+
+impl ide_ui_agent_kit::host::Host for Kit {
+    fn state(&self) -> Rc<ide_ui_agent_kit::State> {
+        self.0.state().kit.clone()
+    }
+
+    fn figures_arrived(&self, changed: &[splat_render::js::Key]) {
+        for tab in self.0.state().tabs() {
+            tab.conversation().figures_arrived(changed);
+        }
+    }
 }
 
 pub fn state() -> Rc<crate::State> {
@@ -331,6 +255,7 @@ pub(crate) mod tests {
     use std::sync::{Mutex, OnceLock};
 
     use super::*;
+    use ide_ui_agent_composer::{ContextHost, DictationHost, Hit};
 
     /// An app with only what every app has, which keeps what it is told.
     #[derive(Default)]
@@ -484,22 +409,5 @@ pub(crate) mod tests {
             }]
         );
         assert!(state().tabs().is_empty(), "the state of a new app has no tabs");
-    }
-
-    #[test]
-    fn a_choice_keeps_only_what_the_user_picked() {
-        let picked = AgentChoice {
-            model: Some("opus".into()),
-            effort: None,
-            mode: Some("plan".into()),
-            remote: Some(false),
-        };
-        let text = serde_json::to_string(&picked).unwrap();
-        assert_eq!(text, r#"{"model":"opus","mode":"plan","remote":false}"#);
-        assert_eq!(serde_json::from_str::<AgentChoice>(&text).unwrap(), picked);
-        assert_eq!(
-            serde_json::from_str::<AgentChoice>("{}").unwrap(),
-            AgentChoice::default()
-        );
     }
 }

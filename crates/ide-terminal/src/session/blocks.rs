@@ -56,7 +56,7 @@ pub enum BlockPart {
 }
 
 impl Session {
-    fn with_own<R>(&self, f: impl FnOnce(&mut crate::own::Own) -> R) -> R {
+    fn with_own<R>(&self, f: impl FnOnce(&mut crate::screen::Own) -> R) -> R {
         f(&mut self.shared.own.lock())
     }
 

@@ -22,7 +22,7 @@ use ide_factory::{Condition, OrderId, Station, WaitReason};
 use ide_git::CommitOptions;
 use ide_session::{End, Script, ScriptTurn, Step};
 use ide_ui_factory::model::detail::Command as OrderCommand;
-use ide_ui_factory::selftest::{DraftControl, DraftTyped};
+use ide_ui_factory::probe::{DraftControl, DraftTyped};
 use objc2::sel;
 use objc2_app_kit::NSAlertFirstButtonReturn;
 
@@ -50,11 +50,11 @@ const SHORT: Duration = Duration::from_secs(20);
 
 pub(crate) fn run() {
     let cx = crate::context::app();
-    cx.leitstand().use_script(Some(script()));
-    cx.leitstand().use_agents(Some(BTreeMap::from([(
-        Agent::Claude,
-        AgentStatus::ready(&Agent::Claude),
-    )])));
+    ide_leitstand::probe::use_script(cx.leitstand(), Some(script()));
+    ide_leitstand::probe::use_agents(
+        cx.leitstand(),
+        Some(BTreeMap::from([(Agent::Claude, AgentStatus::ready(&Agent::Claude))])),
+    );
     let files = [("README.md", "# Order\n"), (".dango/factory.toml", WORKFLOW)];
     let root = match helpers::make_project(PROJECT, &files) {
         Ok(root) => root,
@@ -108,7 +108,7 @@ fn opened(root: PathBuf) {
     let probe = root.clone();
     wait_within(
         STATIONS,
-        move || crate::context::app().leitstand().has_gates(&probe),
+        move || ide_leitstand::probe::has_gates(crate::context::app().leitstand(), &probe),
         move |ready| {
             if !ready {
                 return give_up(SCENARIO, "the folder's factory reads the workflow file");
@@ -163,7 +163,7 @@ fn new_order(root: PathBuf) {
         SHORT,
         move || {
             let state = probe.context().factory_ui();
-            ide_ui_factory::selftest::draft(probe.handle(), state).is_some()
+            ide_ui_factory::probe::draft(probe.handle(), state).is_some()
         },
         move |open| {
             if !open {
@@ -195,15 +195,15 @@ fn start(root: PathBuf, controller: &WindowController) {
         budget: String::new(),
         setup_command: None,
     };
-    let filled = ide_ui_factory::selftest::type_into_draft(window, state, &typed);
-    let direct = ide_ui_factory::selftest::press_draft(window, state, DraftControl::Direct);
-    let seen = ide_ui_factory::selftest::draft(window, state);
+    let filled = ide_ui_factory::probe::type_into_draft(window, state, &typed);
+    let direct = ide_ui_factory::probe::press_draft(window, state, DraftControl::Direct);
+    let seen = ide_ui_factory::probe::draft(window, state);
     check(
         "the draft takes the typed order, goes directly and can start it",
         filled && direct && seen.as_ref().is_some_and(|s| s.start && s.title == TITLE && !s.planned),
         format!("{seen:?}"),
     );
-    if !ide_ui_factory::selftest::press_draft(window, state, DraftControl::Start) {
+    if !ide_ui_factory::probe::press_draft(window, state, DraftControl::Start) {
         return give_up(SCENARIO, "the draft has \"Starten\"");
     }
     let probe = root.clone();
@@ -215,7 +215,7 @@ fn start(root: PathBuf, controller: &WindowController) {
                 return give_up(SCENARIO, "\"Starten\" brings the order in");
             };
             let closed = helpers::window_of(&root)
-                .is_some_and(|c| ide_ui_factory::selftest::draft(c.handle(), c.context().factory_ui()).is_none());
+                .is_some_and(|c| ide_ui_factory::probe::draft(c.handle(), c.context().factory_ui()).is_none());
             check("\"Starten\" closes the draft's tab", closed, "");
             run_to_acceptance(root, id, notices);
         },
@@ -248,7 +248,7 @@ fn run_to_acceptance(root: PathBuf, id: OrderId, notices: usize) {
         move || {
             let cx = crate::context::app();
             let condition = cx.leitstand().with_order(&probe.0, &probe.1, |o| o.condition().clone());
-            if condition == Some(Condition::Running) && cx.leitstand().wake_lock().requested {
+            if condition == Some(Condition::Running) && ide_leitstand::probe::wake_lock(cx.leitstand()).requested {
                 seen_held.set(true);
             }
             condition == Some(Condition::Waiting(WaitReason::Acceptance))
@@ -350,7 +350,7 @@ fn acceptance_tab(root: PathBuf, id: OrderId) {
         return give_up(SCENARIO, "the order's tab opens");
     }
     let bar = |controller: &crate::window::WindowController, id: &OrderId| {
-        ide_ui_factory::selftest::order(controller.handle(), controller.context().factory_ui(), id)
+        ide_ui_factory::probe::order(controller.handle(), controller.context().factory_ui(), id)
             .map(|seen| seen.bar)
             .unwrap_or_default()
     };
@@ -384,7 +384,7 @@ fn ageing(root: PathBuf, id: OrderId) {
     let age = |root: &Path, id: &OrderId| {
         let prefix = splat_i18n::tf("vor {}", &[""]);
         let controller = helpers::window_of(root)?;
-        let seen = ide_ui_factory::selftest::order(controller.handle(), controller.context().factory_ui(), id)?;
+        let seen = ide_ui_factory::probe::order(controller.handle(), controller.context().factory_ui(), id)?;
         seen.texts
             .into_iter()
             .find(|text| text.contains(&format!(" · {prefix}")))
@@ -417,7 +417,7 @@ fn ageing(root: PathBuf, id: OrderId) {
 /// The test report at acceptance (E225): valid, its checks counted, and no heading of deviations, since the scripted
 /// path's missing figures are bookkeeping, not deviations; "Commit …" stays folded under "Details".
 fn report(controller: &crate::window::WindowController, id: &OrderId) {
-    let seen = ide_ui_factory::selftest::order(controller.handle(), controller.context().factory_ui(), id);
+    let seen = ide_ui_factory::probe::order(controller.handle(), controller.context().factory_ui(), id);
     check(
         "the station strip stands as wide as its stations, and they hug harder than the column pulls them wide (B126)",
         seen.as_ref().is_some_and(|seen| !seen.strip_spread),
@@ -436,8 +436,8 @@ fn report(controller: &crate::window::WindowController, id: &OrderId) {
 
 fn open_terminal(tree: &Path, id: &OrderId, controller: &crate::window::WindowController) {
     let (window, ui) = (controller.handle(), controller.context().factory_ui());
-    let pressed = ide_ui_factory::selftest::press_order(window, ui, id, OrderCommand::OpenTerminal);
-    let opened = crate::terminal::inspect::latest().map(|(_, view)| view.cwd());
+    let pressed = ide_ui_factory::probe::press_order(window, ui, id, OrderCommand::OpenTerminal);
+    let opened = ide_ui_terminal::probe::latest().map(|(_, view)| view.cwd());
     let same = |path: &Path| path.canonicalize().ok();
     check(
         "\"Im Terminal öffnen\" opens a terminal in the order's worktree",
@@ -454,7 +454,7 @@ fn open_terminal(tree: &Path, id: &OrderId, controller: &crate::window::WindowCo
 /// notification and the release of the wake lock come after its evidence, so the checks wait for them.
 fn quiet(notices: usize, then: impl FnOnce() + 'static) {
     let settled = move || {
-        let lock = crate::context::app().leitstand().wake_lock();
+        let lock = ide_leitstand::probe::wake_lock(crate::context::app().leitstand());
         ide_ui_common::notify::posted() > notices && !lock.requested
     };
     helpers::wait_within(QUIET, settled, move |_| {
@@ -464,7 +464,7 @@ fn quiet(notices: usize, then: impl FnOnce() + 'static) {
             !ide_ui_common::notify::may_post() && posted > notices,
             format!("{} notifications counted", posted - notices),
         );
-        let lock = crate::context::app().leitstand().wake_lock();
+        let lock = ide_leitstand::probe::wake_lock(crate::context::app().leitstand());
         check(
             "the wake lock is let go while the order waits for acceptance, and no activity kept the Mac awake",
             lock.asked && !lock.requested && !lock.activity,
@@ -482,7 +482,7 @@ const QUIET: std::time::Duration = std::time::Duration::from_secs(10);
 fn accept(root: PathBuf, id: OrderId) {
     let pressed = helpers::window_of(&root).is_some_and(|controller| {
         let (window, ui) = (controller.handle(), controller.context().factory_ui());
-        ide_ui_factory::selftest::press_order(window, ui, &id, OrderCommand::Accept)
+        ide_ui_factory::probe::press_order(window, ui, &id, OrderCommand::Accept)
     });
     if !pressed {
         return give_up(SCENARIO, "the order's tab gives G2");
@@ -529,7 +529,7 @@ fn taken_over(root: &Path, id: &OrderId) {
     );
     // The factory lets the lock go with the effect of the step after the take-over.
     let let_go = || {
-        let lock = crate::context::app().leitstand().wake_lock();
+        let lock = ide_leitstand::probe::wake_lock(crate::context::app().leitstand());
         !lock.requested && !lock.activity
     };
     let (root, id) = (root.to_path_buf(), id.clone());
@@ -537,7 +537,10 @@ fn taken_over(root: &Path, id: &OrderId) {
         check(
             "the wake lock stays let go once the order is done",
             released,
-            format!("{:?}", crate::context::app().leitstand().wake_lock()),
+            format!(
+                "{:?}",
+                ide_leitstand::probe::wake_lock(crate::context::app().leitstand())
+            ),
         );
         kept_and_listed(&root, &id);
         delete(root, id);
@@ -581,7 +584,7 @@ fn kept_and_listed(root: &Path, id: &OrderId) {
 fn delete(root: PathBuf, id: OrderId) {
     let pressed = helpers::window_of(&root).is_some_and(|controller| {
         let (window, ui) = (controller.handle(), controller.context().factory_ui());
-        ide_ui_factory::selftest::press_order(window, ui, &id, OrderCommand::Delete)
+        ide_ui_factory::probe::press_order(window, ui, &id, OrderCommand::Delete)
     });
     if !pressed {
         return give_up(SCENARIO, "the done order's tab is open");
@@ -634,8 +637,8 @@ fn deleted(root: PathBuf, id: OrderId) {
                 ),
             );
             let cx = crate::context::app();
-            cx.leitstand().use_script(None);
-            cx.leitstand().use_agents(None);
+            ide_leitstand::probe::use_script(cx.leitstand(), None);
+            ide_leitstand::probe::use_agents(cx.leitstand(), None);
             finish(SCENARIO);
         },
     );

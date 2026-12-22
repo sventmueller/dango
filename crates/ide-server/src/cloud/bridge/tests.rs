@@ -412,7 +412,7 @@ fn a_prompt_runs_only_with_all_its_images_and_waits_while_its_record_is_not_read
 fn an_unclear_end_is_a_refusal_marked_unclear() {
     let store = Fake::ready();
     let (mut bridge, _wakes) = bridge(&store, Device::Mac);
-    bridge.answer("u", carry::unknown()).expect("written");
+    bridge.answer("u", commands::unknown()).expect("written");
     bridge.answer("r", Handled::Refused("no".into())).expect("written");
     let unclear: Vec<(String, bool)> = (store.saved(RECEIPT_TYPE).into_iter())
         .filter_map(|(_, (_, _, fields))| {
@@ -588,12 +588,9 @@ fn a_fetched_terminal_is_watched_live() {
     let store = Fake::ready();
     let (mut bridge, _wakes) = bridge(&store, Device::Mac);
     let session = ids().terminal(id);
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while !carry::tail(&hub, &ids(), &session).is_some_and(|tail| tail.lines.iter().any(|line| line.contains("ready")))
-        && std::time::Instant::now() < deadline
-    {
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    ide_core::testing::eventually(Duration::from_secs(10), "the terminal said ready", || {
+        commands::tail(&hub, &ids(), &session).is_some_and(|tail| tail.lines.iter().any(|line| line.contains("ready")))
+    });
     let fetch = command(
         "c1",
         now_ms(),
@@ -633,10 +630,7 @@ fn the_bridge_writes_answers_while_icloud_is_not_ready_and_ends_with_the_hub() {
         handled: Box::new(Handled::Done),
     })
     .expect("the bridge listens");
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while receipts(&store).is_empty() && std::time::Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    ide_core::testing::eventually(Duration::from_secs(10), "a receipt", || !receipts(&store).is_empty());
     assert_eq!(receipts(&store), [("c1".to_owned(), Outcome::Done)]);
     assert!(!hub.companion().bridging(), "before iCloud is ready nothing is bridged");
     assert!(store.saved(RECORD_TYPE).is_empty());

@@ -19,9 +19,9 @@ fuzz_target!(|data: &[u8]| {
         // An unknown method has only its name left, and a result says what it is only beside its call.
         Incoming::Call { .. } | Incoming::Event(_) | Incoming::Reply { .. } => return,
     };
-    let body = message.to_body();
+    let body = message.to_body().expect("a message this build read");
     assert_eq!(Incoming::read(&body), read);
-    let frame = message.to_frame();
+    let frame = message.to_frame().expect("a message this build read");
     let mut reader = frame.as_slice();
     let framed = framing::read(&mut reader).expect("a frame this build wrote");
     assert_eq!(framed, Some(body));

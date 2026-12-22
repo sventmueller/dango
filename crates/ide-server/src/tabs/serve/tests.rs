@@ -1,16 +1,18 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use ide_companion::{Action, Device};
+use ide_core::testing::eventually;
 use ide_wire::{Call, NewTab, Opening, Reply, TabEntry, TerminalProgram, TerminalSpec};
 
 use super::*;
-use crate::cloud::carry::{self, Handled};
-use crate::cloud::snapshot::tests::{claude_stand_in, identity, wait_until};
+use crate::cloud::commands::{self, Handled};
+use crate::cloud::snapshot::tests::{claude_stand_in, identity};
 use crate::cloud::state;
 use crate::origin::local;
-use crate::tabs::owned::{Asker, Remembered, Trust};
+use crate::tabs::workspace_list::{Remembered, Trust};
 
 /// A program that runs until its terminal closes.
 fn cat(dir: &Path) -> TerminalSpec {
@@ -152,7 +154,7 @@ fn a_tab_in_an_untrusted_folder_starts_nothing_until_the_folder_is_trusted() {
     assert_eq!(answer(&hub, start(), &local()), untrusted(), "a refusal before it ran");
 
     hub.tabs()
-        .set_trusted(&workspace, true, &Asker::client())
+        .set_trusted(&workspace, true, &crate::origin::client())
         .expect("trusted");
     let started = tab_of(answer(&hub, start(), &local()));
     assert!(
@@ -284,7 +286,7 @@ fn the_iphone_sees_a_new_tab_at_once_by_its_id_and_closes_it_everywhere() {
     let close = Action::Close {
         session: shown.id.clone(),
     };
-    assert_eq!(carry::carry_out(&hub, &mac, &[], &close, Vec::new()), Handled::Done);
+    assert_eq!(commands::carry_out(&hub, &mac, &[], &close, Vec::new()), Handled::Done);
     assert!(
         kept_ids(&hub, &workspace).is_empty(),
         "closed on the server, so on every device"
@@ -521,7 +523,7 @@ fn a_terminal_that_ends_as_it_starts_is_not_kept_as_running() {
         tab_of(answer(&hub, Call::OpenTab(new), &local()));
     }
     let stopped = || (kept_ids(&hub, &workspace).iter()).all(|id| hub.tabs().tab(id).expect("kept").1.stopped);
-    wait_until("no ended terminal stays", || {
+    eventually(Duration::from_secs(30), "no ended terminal stays", || {
         stopped() && hub.terminals().list().is_empty()
     });
 }

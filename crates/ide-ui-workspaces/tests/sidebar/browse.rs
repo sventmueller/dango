@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use ide_ui_common::source::TableSource;
 use ide_ui_workspaces::browse::{Browse, FolderBrowser, Folders, browse};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
@@ -195,9 +196,8 @@ fn parts(
         .filter_map(|window| window.contentView())
         .find_map(|content| {
             let table = find::<NSTableView>(&content)?;
-            // SAFETY: Reading the table's data source on the main thread, where the table lives.
-            let source = unsafe { table.dataSource() }?;
-            std::ptr::eq(Retained::as_ptr(&source).cast::<FolderBrowser>(), browser).then_some((content, table))
+            let owner = TableSource::owner::<FolderBrowser>(&table)?;
+            std::ptr::eq(&*owner, browser).then_some((content, table))
         })
         .expect("the browser shows its folders in a sheet")
 }

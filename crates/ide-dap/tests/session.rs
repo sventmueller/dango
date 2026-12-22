@@ -3,7 +3,6 @@
 
 #![expect(
     clippy::unwrap_used,
-    clippy::expect_used,
     reason = "test helpers, which the allow-*-in-tests settings miss"
 )]
 
@@ -43,12 +42,7 @@ fn setup(script: &Script, breakpoints: Vec<SourceBreakpoint>) -> Setup {
 
 /// The next event `pick` takes, skipping the others.
 fn next<T>(rx: &Receiver<Event>, pick: impl Fn(Event) -> Option<T>) -> T {
-    loop {
-        let event = rx.recv_timeout(WAIT).expect("no such event in time");
-        if let Some(found) = pick(event) {
-            return found;
-        }
-    }
+    ide_core::testing::receive_until(rx, WAIT, "the event", pick)
 }
 
 fn stopped(rx: &Receiver<Event>) -> ide_dap::Stop {

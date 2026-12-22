@@ -29,13 +29,13 @@ use objc2_ui_kit::{
 };
 use splat_i18n::t;
 
-use crate::age::footer::{self, Aged, Footer};
 use crate::app::with_cloud;
+use crate::appearance::{guarded, ns};
 use crate::link::{self, CHANGED};
-use crate::look::{guarded, ns};
 use crate::order::OrderController;
 use crate::screen;
 use crate::sessions::SessionsController;
+use crate::staleness::footer::{self, Aged, Footer};
 use crate::thread::ThreadController;
 
 pub(crate) struct Ivars {
@@ -56,18 +56,18 @@ pub(crate) struct Ivars {
     /// What the widget shows, so the same content does not redraw it.
     widget: RefCell<Option<ide_companion::WidgetState>>,
     /// The agents' four-coloured symbols drawn so far.
-    drawn: RefCell<crate::look::Drawn>,
+    drawn: RefCell<crate::appearance::Drawn>,
     /// The snapshots have been read once, so a missing workspace or session is really missing.
     loaded: Cell<bool>,
     /// What to show once the snapshots holding it have arrived.
     pending: RefCell<Option<Opening>>,
     footer: Footer,
     /// What the iPhone keeps of the servers it reads directly (E306).
-    kept: RefCell<crate::kept::Kept>,
+    kept: RefCell<crate::server_cache::Kept>,
     /// The records shown from what was kept until their server answers or all were tried, with when each last answered.
     provisional: RefCell<Vec<(String, f64)>>,
     /// The records shown from what was kept whose servers did not answer in this run.
-    unheard: RefCell<Vec<crate::kept::Unheard>>,
+    unheard: RefCell<Vec<crate::server_cache::Unheard>>,
     /// The prefixes of the servers whose lists the outbox knows.
     answering: RefCell<HashSet<String>>,
     /// `kept` holds snapshots its file does not yet.
@@ -307,7 +307,7 @@ impl WorkspacesController {
                 NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
                     &this,
                     sel!(reachChanged:),
-                    Some(&NSString::from_str(crate::reach::REACH)),
+                    Some(&NSString::from_str(crate::mac_reach::REACH)),
                     None,
                 );
             }
@@ -468,7 +468,7 @@ impl WorkspacesController {
         footer::keep_current(self);
         let now = link::now() / 1000.0;
         let kept = std::mem::take(&mut *self.ivars().publications.borrow_mut());
-        found = crate::kept::with_query(kept, found);
+        found = crate::server_cache::with_query(kept, found);
         found.retain(|record| record.is_active(now));
         let active = self.active_of(&mut found, now);
         *self.ivars().publications.borrow_mut() = found;

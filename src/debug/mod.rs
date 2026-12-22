@@ -7,7 +7,7 @@ mod there;
 
 use std::path::Path;
 
-use ide_dap::kept::ConsoleLine;
+use ide_dap::persisted::ConsoleLine;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::NSMenuItem;

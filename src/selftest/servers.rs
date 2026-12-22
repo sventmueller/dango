@@ -9,29 +9,26 @@ use std::path::Path;
 
 use super::helpers::wait_until;
 use super::{check, finish, give_up, snapshot};
-use ide_ui_lsp::{LANGUAGE_SERVERS, language_name};
-use ide_ui_settings::selftest::servers_selftest as tab;
+use ide_ui_lsp::LANGUAGE_SERVERS;
+use ide_ui_lsp::probe::language_name;
+use ide_ui_settings::probe;
 
 const NAME: &str = "language-servers";
 
 pub(crate) fn run() {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    ide_ui_settings::selftest::show_servers(mtm);
+    probe::show_servers(mtm);
     let count = isize::try_from(ide_lsp::BUILT_IN.len()).unwrap_or(0);
     wait_until(
-        move || {
-            ide_ui_settings::selftest::servers_tab(crate::context::app().settings())
-                .is_some_and(|owner| tab::rows(&owner, false).1 == count)
-        },
+        move || probe::server_rows(false).is_some_and(|(_, shown)| shown == count),
         listed,
     );
 }
 
 fn listed(ok: bool) {
-    let Some(owner) = ide_ui_settings::selftest::servers_tab(crate::context::app().settings()) else {
+    let Some((rows, _)) = probe::server_rows(false) else {
         return give_up(NAME, "the settings show a language servers tab");
     };
-    let (rows, _) = tab::rows(&owner, false);
     check(
         "the tab lists every built-in language with where its server is or what is missing",
         ok && rows.iter().all(|row| row.len() == 2 && !row[1].is_empty())
@@ -39,38 +36,34 @@ fn listed(ok: bool) {
             && rows.iter().any(|row| row[0] == "C/C++"),
         format!("{rows:?}"),
     );
-    if let Some(window) = ide_ui_settings::selftest::window() {
+    if let Some(window) = probe::window() {
         snapshot(&window, "settings-servers");
     }
-    tab::click_add(&owner);
+    probe::press_add_server();
     wait_until(sheet_shown, |_| refuse());
 }
 
 fn refuse() {
-    let Some(owner) = ide_ui_settings::selftest::servers_tab(crate::context::app().settings()) else {
+    if probe::server_rows(true).is_none() {
         return give_up(NAME, "the settings show the servers page");
-    };
-    let answered = tab::answer_add(&owner, ["Elixir", "ex", "  "], NSAlertFirstButtonReturn);
-    let problem = tab::problem(&owner);
+    }
+    let answered = probe::answer_add_server(["Elixir", "ex", "  "], NSAlertFirstButtonReturn);
+    let problem = probe::server_problem();
     check(
         "a server without a command is refused with a reason",
-        answered && problem.is_some() && tab::rows(&owner, true).1 == 0,
+        answered && problem.is_some() && probe::server_rows(true).is_some_and(|(_, shown)| shown == 0),
         format!("{problem:?}"),
     );
-    tab::click_add(&owner);
+    probe::press_add_server();
     wait_until(sheet_shown, |_| add());
 }
 
 fn add() {
-    let Some(owner) = ide_ui_settings::selftest::servers_tab(crate::context::app().settings()) else {
+    if probe::server_rows(true).is_none() {
         return give_up(NAME, "the settings show the servers page");
-    };
-    let answered = tab::answer_add(
-        &owner,
-        ["Elixir", ".ex, exs", "elixir-ls --stdio"],
-        NSAlertFirstButtonReturn,
-    );
-    let (rows, shown) = tab::rows(&owner, true);
+    }
+    let answered = probe::answer_add_server(["Elixir", ".ex, exs", "elixir-ls --stdio"], NSAlertFirstButtonReturn);
+    let (rows, shown) = probe::server_rows(true).unwrap_or_default();
     let stored = Settings::load_user().get(&LANGUAGE_SERVERS);
     check(
         "an added server is listed and kept in the user's settings",
@@ -86,21 +79,20 @@ fn add() {
             && language_name(Path::new("main.py")).as_deref() == Some("Python"),
         format!("{:?}", language_name(Path::new("lib/app.exs"))),
     );
-    if let Some(window) = ide_ui_settings::selftest::window() {
+    if let Some(window) = probe::window() {
         snapshot(&window, "settings-servers-custom");
     }
-    tab::remove(&owner, 0);
+    probe::remove_server(0);
     wait_until(given_back, |_| removed());
 }
 
 /// The settings window shows the sheet of a server to add.
 fn sheet_shown() -> bool {
-    ide_ui_settings::selftest::window().is_some_and(|w| w.attachedSheet().is_some())
+    probe::window().is_some_and(|w| w.attachedSheet().is_some())
 }
 
 fn shown_custom() -> isize {
-    ide_ui_settings::selftest::servers_tab(crate::context::app().settings())
-        .map_or(-1, |owner| tab::rows(&owner, true).1)
+    probe::server_rows(true).map_or(-1, |(_, shown)| shown)
 }
 
 fn given_back() -> bool {

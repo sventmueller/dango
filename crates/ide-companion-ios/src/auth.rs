@@ -11,7 +11,7 @@ use objc2::runtime::Bool;
 use objc2_foundation::NSError;
 use objc2_local_authentication::{LAContext, LAPolicy};
 
-use crate::look::{guarded, ns};
+use crate::appearance::{guarded, ns};
 
 /// The codes of `LAError` for an evaluation the owner or the system called off, which needs no explanation.
 const CANCELLED: [isize; 3] = [-2, -4, -9];

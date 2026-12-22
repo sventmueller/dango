@@ -8,11 +8,11 @@ mod support;
 
 use std::time::Duration;
 
-use ide_core::actor::{self, Actor};
 use ide_session::{
     AgentPath, Command, End, Launch, Outcome, PermissionReply, Prompt, Registry, Reply, RequestKind, Script,
     ScriptTurn, SendError, SessionId, Signal, Step, UserChoices, UserRule,
 };
+use ide_thread::actor::{self, Actor};
 use ide_thread::{Answer, EntryKind, Lane, Notice, Status, UserMessage};
 use serde_json::json;
 use support::{Harness, failed_with, folder};

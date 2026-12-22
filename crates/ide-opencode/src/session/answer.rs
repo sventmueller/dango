@@ -7,6 +7,7 @@ use ide_thread::{Answer, Decision, ErrorKind, Status, Update};
 use serde_json::{Value, json};
 
 use super::{After, Choice, Event, Session, SessionError, Shared, unit};
+use crate::OpenCodeError;
 use crate::capabilities::ModelRef;
 use crate::http::encode;
 use crate::requests::{self, AskKind, Offer};
@@ -34,7 +35,7 @@ fn undo(restore: impl FnOnce(&mut super::State) -> Vec<Update> + Send + 'static)
 /// Whether the server says the request `error` answered is no longer there, so nothing waits for an answer.
 fn gone(error: &SessionError) -> bool {
     match error {
-        SessionError::Server(error) => {
+        SessionError::Own(OpenCodeError::Server(error)) => {
             error.status == 404
                 || error.status == 409
                 || error
@@ -143,7 +144,7 @@ impl Session {
                 Choice::Option(n) => *offer
                     .picks
                     .get(n)
-                    .ok_or_else(|| SessionError::UnknownOption(n.to_string()))?,
+                    .ok_or_else(|| SessionError::Own(OpenCodeError::UnknownOption(n.to_string())))?,
                 Choice::Dismiss => requests::Pick::Reject,
             };
             let body = json!({"decision": pick.wire()});
@@ -186,7 +187,7 @@ impl Session {
             state.caps.agents.is_empty() || state.caps.modes().iter().any(|a| a.id == id)
         };
         if !known {
-            return Err(SessionError::UnknownOption(id.to_string()));
+            return Err(SessionError::Own(OpenCodeError::UnknownOption(id.to_string())));
         }
         let path = self.shared.session_path("/agent")?;
         let previous = {
@@ -215,7 +216,7 @@ impl Session {
                 self.set_effort(Some(value).filter(|v| !v.is_empty()))
             }
             "mode" | "agent" => self.set_mode(value),
-            other => Err(SessionError::UnknownOption(other.to_string())),
+            other => Err(SessionError::Own(OpenCodeError::UnknownOption(other.to_string()))),
         }
     }
 
@@ -239,7 +240,8 @@ impl Session {
 
     /// Uses `model`, as `provider/model`, from now on; its variant stays when the model offers it too.
     pub fn set_model(&self, model: &str) -> Result<(), SessionError> {
-        let mut chosen = ModelRef::parse(model).ok_or_else(|| SessionError::UnknownOption(model.to_string()))?;
+        let mut chosen =
+            ModelRef::parse(model).ok_or_else(|| SessionError::Own(OpenCodeError::UnknownOption(model.to_string())))?;
         {
             let state = self.shared.core.state();
             let offered = state
@@ -248,7 +250,7 @@ impl Session {
                 .iter()
                 .find(|m| m.provider == chosen.provider && (m.model_id == chosen.model || m.id == chosen.model));
             if !state.caps.models.is_empty() && offered.is_none() {
-                return Err(SessionError::UnknownOption(model.to_string()));
+                return Err(SessionError::Own(OpenCodeError::UnknownOption(model.to_string())));
             }
             chosen.variant = state
                 .caps
@@ -264,13 +266,13 @@ impl Session {
         let model = {
             let state = self.shared.core.state();
             let Some(mut model) = state.caps.effective_model().cloned() else {
-                return Err(SessionError::UnknownOption("model".into()));
+                return Err(SessionError::Own(OpenCodeError::UnknownOption("model".into())));
             };
             if let Some(variant) = variant
                 && !state.caps.variants().is_empty()
                 && !state.caps.variants().iter().any(|v| v == variant)
             {
-                return Err(SessionError::UnknownOption(variant.to_string()));
+                return Err(SessionError::Own(OpenCodeError::UnknownOption(variant.to_string())));
             }
             model.variant = variant.map(str::to_string);
             model

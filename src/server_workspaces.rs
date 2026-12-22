@@ -7,7 +7,7 @@ mod asks;
 mod change;
 mod migrate;
 #[cfg(feature = "selftest")]
-mod selftest_probe;
+pub(crate) mod selftest_probe;
 #[cfg(test)]
 mod tests;
 
@@ -17,15 +17,12 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use ide_wire::{Call, Event, NewWorkspace, Reply, WorkspaceEntry, WorkspaceList};
-use objc2::MainThreadMarker;
 use splat_i18n::t;
 
 use crate::context::AppContext;
 
 pub(crate) use asks::{Failure, ask_on};
 pub(crate) use change::{listed_as, move_to, remove_closed, remove_listed, remove_on, rename, revoke, trust};
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
 
 /// The list the server gave last, kept in the app's state.
 const KEPT: ide_core::settings::StateKey<WorkspaceList> =
@@ -330,7 +327,7 @@ pub(crate) fn failed_in(cx: &AppContext, what: &str, failure: &Failure) {
 
 /// Tells the user that `what` failed and why.
 pub(crate) fn failed(what: &str, failure: &Failure) {
-    let Some(mtm) = MainThreadMarker::new() else {
+    let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
     ide_ui_common::alert::Alert::new(mtm, what)

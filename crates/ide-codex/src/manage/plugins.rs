@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::CodexError;
 use crate::session::SessionError;
 
 /// The plugins of the marketplaces a project folder sees.
@@ -335,10 +336,9 @@ pub struct MarketplaceError {
 }
 
 pub(crate) fn plugin_detail(result: Value) -> Result<PluginDetail, SessionError> {
-    let plugin = result
-        .get("plugin")
-        .cloned()
-        .ok_or_else(|| SessionError::Malformed("plugin/read has no plugin".into()))?;
+    let plugin = ide_agent_core::json::read::<crate::protocol::PluginRead>(&result)
+        .plugin
+        .ok_or_else(|| SessionError::Own(CodexError::Malformed("plugin/read has no plugin".into())))?;
     crate::session::typed(plugin)
 }
 

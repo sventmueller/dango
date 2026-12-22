@@ -17,7 +17,7 @@ use objc2_ui_kit::{
     UITableViewDataSource, UITableViewDelegate, UITableViewStyle, UIViewController,
 };
 
-use crate::look::{cell, guarded, ns, symbol};
+use crate::appearance::{cell, guarded, ns, symbol};
 use crate::screen::{self, change_symbol, counts, split_path};
 
 /// What a list shows: it fetches its content and hands it to [`ListController::show`].

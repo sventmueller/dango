@@ -8,25 +8,24 @@ use splat_i18n::t;
 use super::{Panel, TabId, WindowController, new_tab_button, tabs};
 use crate::util::ns;
 
-pub(crate) use super::documents::{
-    choose_pane_for_file, click_pane_tab, close_others_in_pane, close_pane, close_pane_numbered, drop_tab_on_pane,
-    file_pane_menu, open_beside, option_click_file, pane_bars, pane_has_more, pane_menu_state, pane_of, pane_shape,
-    split_off_pane, split_pane, split_side, step_pane_tab, zoom_pane,
-};
-pub(crate) use super::folder::{
-    click_in_tree, close_quick_open, quick_open_hits, quick_open_row, quick_open_status, quick_open_with, search_panel,
-    select_in_tree, tree_rows,
-};
-pub(crate) use super::inspector::{inspector_shown, inspector_states, inspector_width, set_inspector_width};
-pub(crate) use super::sidebar::{
-    activity_button_count, activity_menu, files_header_button, git_symbol_count, panel_page, panel_seen, panel_title,
-    panel_title_row, push_sidebar_below_toolbar, set_sidebar_width, shown_symbols, sidebar_top, sidebar_window,
-    symbol_tip, workspaces_rule_shown,
-};
-pub(crate) use super::workspaces::{
-    close_front_tab_window, drop_front_tab_window, listed_in_window_menu, screen_frame, windows_on_screen,
-    workspace_folders,
-};
+pub(crate) use super::account_menu::selftest_probe::*;
+pub(crate) use super::activity_bar::choosable as choosable_panels;
+pub(crate) use super::documents::selftest_probe::*;
+pub(crate) use super::folder::selftest_probe::*;
+pub(crate) use super::inspector::selftest_probe::*;
+pub(crate) use super::new_tab_button::selftest_probe::*;
+pub(crate) use super::panels::selftest_probe::*;
+pub(crate) use super::registry::selftest_probe::*;
+pub(crate) use super::search::selftest_probe::selftest as search;
+pub(crate) use super::search::{LIMIT as SEARCH_LIMIT, Toggle as SearchToggle};
+pub(crate) use super::sidebar::selftest_probe::*;
+pub(crate) use super::sidebar::{ACTIVITY_WIDTH, PANEL_DEFAULT_WIDTH, SIDEBAR_RAISE};
+pub(crate) use super::stale_press::selftest_probe::*;
+pub(crate) use super::tabs::selftest_probe::*;
+pub(crate) use super::ticks::Reading as TickReading;
+pub(crate) use super::toolbar::selftest_probe::*;
+pub(crate) use super::welcome::selftest_probe::*;
+pub(crate) use super::workspaces::selftest_probe::*;
 
 /// Where each window tab's window of `controller` stands, in the order of the tab bar.
 pub(crate) fn tab_frames(controller: &WindowController) -> Vec<objc2_foundation::NSRect> {
@@ -74,16 +73,16 @@ pub(crate) fn tab_ring(controller: &WindowController, id: TabId) -> Option<crate
 
 /// The agents the menu of new tabs lists under "In eigenem Worktree".
 pub(crate) fn worktree_menu_titles(controller: &WindowController) -> Vec<String> {
-    menu_titles(&crate::window::new_tab_menu(controller), &[t("In eigenem Worktree")])
+    menu_titles(&new_tab_menu(controller), &[t("In eigenem Worktree")])
 }
 
 pub(crate) fn inspect(controller: &WindowController) -> Inspection {
     Inspection {
-        activity_buttons: crate::window::activity_button_count(controller),
+        activity_buttons: activity_button_count(controller),
         panel: controller.sidebar().shown_panel(),
-        panel_title: crate::window::panel_title(controller),
-        tabs: crate::window::tab_count(controller),
-        new_tab_items: menu_titles(&crate::window::new_tab_menu(controller), &[]),
+        panel_title: panel_title(controller),
+        tabs: tab_count(controller),
+        new_tab_items: menu_titles(&new_tab_menu(controller), &[]),
         sidebar_width: controller.current_tab().map_or(0.0, |tab| tab.sidebar_width()),
     }
 }
@@ -241,7 +240,7 @@ pub(crate) fn set_share_of(controller: &WindowController, id: TabId, share: f64)
 }
 
 /// What the actions marked since the last reading came to.
-pub(crate) fn take_ticks(controller: &WindowController) -> super::TickReading {
+pub(crate) fn take_ticks(controller: &WindowController) -> TickReading {
     controller.ivars().ticks.take()
 }
 
@@ -254,12 +253,12 @@ pub(crate) fn new_tab_menu(controller: &WindowController) -> Retained<objc2_app_
 
 /// Makes the menu of new tabs only recorded from now on, never shown, so the controller-test can ask for it.
 pub(crate) fn record_new_tab_menu(controller: &WindowController) {
-    new_tab_button::record_only(controller.context().new_tab_menu());
+    record_only(controller.context().new_tab_menu());
 }
 
 /// Whether the menu of new tabs was asked for since the last call, and whether below the "+".
 pub(crate) fn new_tab_menu_recorded(controller: &WindowController) -> Option<bool> {
-    new_tab_button::take_recorded(controller.context().new_tab_menu())
+    take_recorded(controller.context().new_tab_menu())
 }
 
 /// Moves the keyboard focus to the other document of the tab in front, as the menu command does.
@@ -285,7 +284,7 @@ pub(crate) fn tab_previews(controller: &WindowController) -> Vec<(String, bool, 
 
 /// The view of the folder tree.
 pub(crate) fn file_tree_outline(controller: &WindowController) -> Option<Retained<objc2_app_kit::NSOutlineView>> {
-    super::folder::file_tree_view(controller)
+    file_tree_view(controller)
 }
 
 /// The size of the text of the title of the native tab in front.
@@ -431,21 +430,25 @@ pub(crate) fn drag_share_of(controller: &WindowController, id: TabId, share: f64
 
 /// The title of the format bar over the tab of the document `id`, while it shows.
 pub(crate) fn format_bar_title(controller: &WindowController, id: TabId) -> Option<String> {
-    controller.tab_of_document(id)?.format_bar().shown_title()
+    ide_ui_editor::probe::markdown::bar_title(controller.tab_of_document(id)?.format_bar())
 }
 
-/// The button of the format bar over the tab of the document `id` that runs `command`.
-pub(crate) fn format_bar_button(
+/// Clicks the button of the format bar over the tab of the document `id` that runs `command`; whether it shows one.
+pub(crate) fn press_format_bar_button(
     controller: &WindowController,
     id: TabId,
     command: crate::markdown::Command,
-) -> Option<Retained<objc2_app_kit::NSButton>> {
-    controller.tab_of_document(id)?.format_bar().button_of(command)
+) -> bool {
+    controller
+        .tab_of_document(id)
+        .is_some_and(|tab| ide_ui_editor::probe::markdown::press_bar_button(tab.format_bar(), command))
 }
 
 /// The entries of the export menu in the format bar over the tab of the document `id`, and whether it opens.
 pub(crate) fn format_bar_export(controller: &WindowController, id: TabId) -> Option<(Vec<String>, bool)> {
-    Some(controller.tab_of_document(id)?.format_bar().export_entries())
+    Some(ide_ui_editor::probe::markdown::bar_export(
+        controller.tab_of_document(id)?.format_bar(),
+    ))
 }
 
 /// How far the toolbar's window slid down from the window's top, which the sidebar follows in full screen.

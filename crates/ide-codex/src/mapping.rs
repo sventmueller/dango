@@ -9,21 +9,24 @@ mod tasks;
 mod usage;
 
 use std::collections::HashMap;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
+use ide_agent_core::json::{read, since_epoch, with_details};
 use ide_thread::{
     Activity, AgentMessage, EntryKind, ErrorKind, InfoLevel, Lane, Notice, Status, Thought, Todo, TodoStatus,
     ToolPatch, Update, UserMessage,
 };
-use serde::Deserialize;
 use serde_json::Value;
 
 use crate::capabilities::{Account, Capabilities};
-use crate::protocol::{FileChange, Item, number, text};
+use crate::protocol::{
+    ContentPart, ErrorNotification, Item, ItemDelta, ItemNotification, Named, PatchNotification, PlanNotification,
+    PlanStep, RateLimitsNotification, ThreadHistory, TurnError, TurnNotification,
+};
 
 pub(crate) use ide_agent_core::mapping::put;
 pub(crate) use tasks::Stop;
-pub(crate) use usage::{rate_limits, subscription as usage_subscription};
+pub(crate) use usage::{snapshot as rate_limit_snapshot, subscription as usage_subscription};
 
 /// The most command output a card keeps while it streams; older output is dropped from the front.
 const OUTPUT_LIMIT: usize = 512 * 1024;
@@ -62,9 +65,10 @@ pub struct Mapper {
     code_mode: code_mode::CodeMode,
 }
 
-/// The time of a `...AtMs` field of `value`, else `fallback`.
-fn at_ms(value: &Value, name: &str, fallback: SystemTime) -> SystemTime {
-    number(value, name).map_or(fallback, |ms| UNIX_EPOCH + Duration::from_millis(ms))
+/// The time of a `...AtMs` field, else `fallback`.
+fn at_ms(ms: Option<u64>, fallback: SystemTime) -> SystemTime {
+    ms.and_then(|ms| since_epoch(Duration::from_millis(ms)))
+        .unwrap_or(fallback)
 }
 
 fn item_key(turn: &str, item: &str) -> String {
@@ -72,50 +76,49 @@ fn item_key(turn: &str, item: &str) -> String {
 }
 
 /// The text a user message item holds; images and mentions have none.
-fn user_text(content: &[Value]) -> String {
+fn user_text(content: &[ContentPart]) -> String {
     content
         .iter()
-        .filter(|c| text(c, "type") == Some("text"))
-        .filter_map(|c| text(c, "text"))
+        .filter(|c| c.kind.as_deref() == Some("text"))
+        .filter_map(|c| c.text.as_deref())
         .collect::<Vec<_>>()
         .join("\n")
 }
 
-/// The kind of error notice an error the server reports stands for.
+/// The kind of error notice an error the server reports stands for, from the JSON-RPC error's data.
 pub(crate) fn error_kind(error: &Value) -> ErrorKind {
-    let info = error.get("codexErrorInfo");
-    let name = info.and_then(|i| {
-        i.as_str()
-            .or_else(|| i.as_object().and_then(|o| o.keys().next().map(String::as_str)))
-    });
-    match name {
-        Some("unauthorized") => ErrorKind::Auth,
-        Some("contextWindowExceeded" | "sessionBudgetExceeded" | "tooManyDenials" | "activeTurnNotSteerable") => {
-            ErrorKind::Turn
+    read::<TurnError>(error).kind()
+}
+
+impl TurnError {
+    /// The kind of error notice the error stands for.
+    fn kind(&self) -> ErrorKind {
+        match self.codex_error_info.0.as_deref() {
+            Some("unauthorized") => ErrorKind::Auth,
+            Some("contextWindowExceeded" | "sessionBudgetExceeded" | "tooManyDenials" | "activeTurnNotSteerable") => {
+                ErrorKind::Turn
+            }
+            Some("sandboxError") => ErrorKind::Other,
+            _ => ErrorKind::Api,
         }
-        Some("sandboxError") => ErrorKind::Other,
-        _ => ErrorKind::Api,
+    }
+
+    /// The message, with its details.
+    fn text(&self) -> String {
+        with_details(
+            self.message.as_deref().unwrap_or_default(),
+            self.additional_details.as_deref(),
+        )
     }
 }
 
-/// The message of an error the server reports, with its details.
-fn error_message(error: &Value) -> String {
-    let message = text(error, "message").unwrap_or_default();
-    match text(error, "additionalDetails").filter(|d| !d.is_empty()) {
-        Some(details) => format!("{message}\n{details}"),
-        None => message.to_string(),
-    }
-}
-
-fn todos(plan: &Value) -> Vec<Todo> {
-    plan.as_array()
-        .into_iter()
-        .flatten()
+fn todos(plan: &[PlanStep]) -> Vec<Todo> {
+    plan.iter()
         .filter_map(|step| {
             Some(Todo {
-                content: text(step, "step")?.to_string(),
+                content: step.step.clone()?,
                 active_form: None,
-                status: match text(step, "status") {
+                status: match step.status.as_deref() {
                     Some("inProgress") => TodoStatus::InProgress,
                     Some("completed") => TodoStatus::Completed,
                     _ => TodoStatus::Pending,
@@ -245,32 +248,34 @@ impl Mapper {
     /// The conversation of a resumed thread, as `thread/resume` answered it: what the thread showed goes first.
     pub(crate) fn history(&mut self, thread: &Value, at: SystemTime) -> Vec<Update> {
         self.tasks = tasks::Tasks::default();
+        let thread: ThreadHistory = read(thread);
         let mut out = vec![Update::Clear];
-        for turn in thread.get("turns").and_then(Value::as_array).into_iter().flatten() {
-            let Some(id) = text(turn, "id") else {
+        for turn in thread.turns.iter() {
+            let Some(id) = turn.id.as_deref() else {
                 continue;
             };
-            let started = number(turn, "startedAt")
-                .and_then(|s| UNIX_EPOCH.checked_add(Duration::from_secs(s)))
+            let started = turn
+                .started_at
+                .and_then(|s| since_epoch(Duration::from_secs(s)))
                 .unwrap_or(at);
-            for item in turn.get("items").and_then(Value::as_array).into_iter().flatten() {
-                let item_at = at_ms(item, "startedAtMs", started);
-                let ended = at_ms(item, "completedAtMs", item_at);
-                if let Some(parsed) = Item::read(item) {
-                    out.extend(self.item_started(&parsed, id, item_at));
-                    out.extend(self.item_completed(&parsed, id, ended));
-                    out.extend(self.tasks.item(&parsed, self.thread.as_deref(), ended));
+            for item in &turn.items {
+                let item_at = at_ms(item.started_at_ms, started);
+                let ended = at_ms(item.completed_at_ms, item_at);
+                if let Some(parsed) = &item.item {
+                    out.extend(self.item_started(parsed, id, item_at));
+                    out.extend(self.item_completed(parsed, id, ended));
+                    out.extend(self.tasks.item(parsed, self.thread.as_deref(), ended));
                 }
             }
-            if text(turn, "status") == Some("failed")
-                && let Some(error) = turn.get("error").filter(|e| !e.is_null())
+            if turn.status.as_deref() == Some("failed")
+                && let Some(error) = &turn.error
             {
-                out.extend(self.error(error_kind(error), error_message(error), started));
+                out.extend(self.error(error.kind(), error.text(), started));
             }
         }
         out.extend(self.settle(at));
-        if let Some(name) = text(thread, "name").filter(|n| !n.is_empty()) {
-            out.push(Update::Title(name.to_string()));
+        if let Some(name) = thread.name.filter(|n| !n.is_empty()) {
+            out.push(Update::Title(name));
         }
         out
     }
@@ -286,14 +291,14 @@ impl Mapper {
         if method == "thread/started" {
             return (self.tasks.started(params, self.thread.as_deref(), at), false);
         }
-        if let (Some(ours), Some(theirs)) = (&self.thread, text(params, "threadId"))
-            && ours != theirs
+        if let (Some(ours), Some(theirs)) = (&self.thread, read::<ItemDelta>(params).thread_id)
+            && *ours != theirs
         {
             return (self.tasks.notification(method, params, at), false);
         }
         let (mut updates, learned) = self.own_notification(method, params, caps, at);
         if matches!(method, "item/started" | "item/completed")
-            && let Some(item) = params.get("item").and_then(Item::read)
+            && let Some(item) = read::<ItemNotification>(params).item
         {
             updates.extend(self.tasks.item(&item, self.thread.as_deref(), at));
         }
@@ -311,8 +316,8 @@ impl Mapper {
         let updates = match method {
             "turn/started" => self.turn_started(params),
             "turn/completed" => self.turn_completed(params, at),
-            "item/started" => self.item_notification(params, "startedAtMs", at, true),
-            "item/completed" => self.item_notification(params, "completedAtMs", at, false),
+            "item/started" => self.item_notification(params, at, true),
+            "item/completed" => self.item_notification(params, at, false),
             "item/agentMessage/delta" | "item/plan/delta" => self.text_delta(params, at),
             "item/reasoning/summaryTextDelta" => self.thought_delta(params, true, at),
             "item/reasoning/textDelta" => self.thought_delta(params, false, at),
@@ -322,13 +327,14 @@ impl Mapper {
             "item/fileChange/patchUpdated" => self.patch_updated(params),
             "turn/plan/updated" => self.plan(params, at),
             "turn/diff/updated" => {
-                self.diff = text(params, "diff").map(str::to_string);
+                self.diff = read::<Named>(params).diff;
                 Vec::new()
             }
             "thread/tokenUsage/updated" => self.usage.token_usage(params),
-            "account/rateLimits/updated" => rate_limits(params.get("rateLimits").unwrap_or(&Value::Null), at),
-            "thread/name/updated" => text(params, "threadName")
-                .map(|name| Update::Title(name.to_string()))
+            "account/rateLimits/updated" => usage::snapshot(&read::<RateLimitsNotification>(params).rate_limits, at),
+            "thread/name/updated" => read::<Named>(params)
+                .thread_name
+                .map(Update::Title)
                 .into_iter()
                 .collect(),
             "error" => self.error_notification(params, at),
@@ -342,58 +348,60 @@ impl Mapper {
     }
 
     fn turn_started(&mut self, params: &Value) -> Vec<Update> {
-        let turn = params.get("turn").unwrap_or(&Value::Null);
-        self.turn = text(turn, "id").map(str::to_string);
+        self.turn = read::<TurnNotification>(params).turn.id;
         self.usage.turn_started();
         vec![Update::Status(Status::Running)]
     }
 
     fn turn_completed(&mut self, params: &Value, at: SystemTime) -> Vec<Update> {
-        let turn = params.get("turn").unwrap_or(&Value::Null);
+        let turn = read::<TurnNotification>(params).turn;
         let mut out = self.settle(at);
-        match text(turn, "status") {
+        match turn.status.as_deref() {
             Some("interrupted") => {
                 let key = self.key("notice");
                 out.push(put(key, at, EntryKind::Notice(Notice::Interrupted)));
             }
             Some("failed") if !self.failed => {
-                let error = turn.get("error").unwrap_or(&Value::Null);
-                let message = Some(error_message(error))
+                let error = turn.error.unwrap_or_default();
+                let message = Some(error.text())
                     .filter(|m| !m.is_empty())
                     .unwrap_or_else(|| "failed".into());
-                out.extend(self.error(error_kind(error), message, at));
+                out.extend(self.error(error.kind(), message, at));
             }
             _ => {}
         }
-        let duration = number(turn, "durationMs").map(Duration::from_millis);
+        let duration = turn.duration_ms.map(Duration::from_millis);
         out.extend(self.usage.turn_completed(duration));
         out.extend([
             Update::Activity(None),
             Update::WithdrawPreviews { lane: Some(Lane::Main) },
             Update::Status(Status::Idle),
         ]);
-        self.ended = self.turn.take().or_else(|| text(turn, "id").map(str::to_string));
+        self.ended = self.turn.take().or(turn.id);
         self.code_mode.clear();
         self.sent.clear();
         self.failed = false;
         out
     }
 
-    fn item_notification(&mut self, params: &Value, time: &str, at: SystemTime, started: bool) -> Vec<Update> {
-        let (Some(turn), Some(item)) = (text(params, "turnId"), params.get("item")) else {
+    fn item_notification(&mut self, params: &Value, at: SystemTime, started: bool) -> Vec<Update> {
+        let note: ItemNotification = read(params);
+        let (Some(turn), Some(parsed)) = (note.turn_id, note.item) else {
             return Vec::new();
         };
-        let Some(parsed) = Item::read(item) else {
-            return Vec::new();
+        let time = if started {
+            note.started_at_ms
+        } else {
+            note.completed_at_ms
         };
-        let at = at_ms(params, time, at);
+        let at = at_ms(time, at);
         if let Item::CommandExecution { command, .. } = &parsed {
             self.code_mode.reported(command);
         }
         if started {
-            self.item_started(&parsed, turn, at)
+            self.item_started(&parsed, &turn, at)
         } else {
-            self.item_completed(&parsed, turn, at)
+            self.item_completed(&parsed, &turn, at)
         }
     }
 
@@ -401,7 +409,7 @@ impl Mapper {
         &mut self,
         key: String,
         turn: &str,
-        content: &[Value],
+        content: &[ContentPart],
         client: Option<&str>,
         at: SystemTime,
     ) -> Vec<Update> {
@@ -545,12 +553,17 @@ impl Mapper {
         }
     }
 
-    fn item_ref(params: &Value) -> Option<String> {
-        Some(item_key(text(params, "turnId")?, text(params, "itemId")?))
+    fn item_ref(params: &Value) -> (Option<String>, Option<String>) {
+        let delta: ItemDelta = read(params);
+        let key = delta
+            .turn_id
+            .zip(delta.item_id)
+            .map(|(turn, item)| item_key(&turn, &item));
+        (key, delta.delta)
     }
 
     fn text_delta(&mut self, params: &Value, at: SystemTime) -> Vec<Update> {
-        let (Some(key), Some(delta)) = (Self::item_ref(params), text(params, "delta")) else {
+        let (Some(key), Some(delta)) = Self::item_ref(params) else {
             return Vec::new();
         };
         let mut out = Vec::new();
@@ -565,15 +578,12 @@ impl Mapper {
                 }),
             ));
         }
-        out.push(Update::Append {
-            key,
-            text: delta.to_string(),
-        });
+        out.push(Update::Append { key, text: delta });
         out
     }
 
     fn thought_delta(&mut self, params: &Value, summary: bool, at: SystemTime) -> Vec<Update> {
-        let (Some(key), Some(delta)) = (Self::item_ref(params), text(params, "delta")) else {
+        let (Some(key), Some(delta)) = Self::item_ref(params) else {
             return Vec::new();
         };
         let thought = |text: &str| {
@@ -599,7 +609,7 @@ impl Mapper {
         match (summary, *has_summary, *raw) {
             (true, false, true) => {
                 *has_summary = true;
-                vec![put(key, at, thought(delta))]
+                vec![put(key, at, thought(&delta))]
             }
             (true, _, _) | (false, false, _) => {
                 let first = !*has_summary && !*raw;
@@ -609,10 +619,7 @@ impl Mapper {
                 if first {
                     out.push(put(key.clone(), at, thought("")));
                 }
-                out.push(Update::Append {
-                    key,
-                    text: delta.to_string(),
-                });
+                out.push(Update::Append { key, text: delta });
                 out
             }
             (false, true, _) => Vec::new(),
@@ -620,7 +627,7 @@ impl Mapper {
     }
 
     fn thought_part(&mut self, params: &Value) -> Vec<Update> {
-        let Some(key) = Self::item_ref(params) else {
+        let (Some(key), _) = Self::item_ref(params) else {
             return Vec::new();
         };
         match self.open.get_mut(&key) {
@@ -639,29 +646,26 @@ impl Mapper {
     }
 
     fn output_delta(&mut self, params: &Value) -> Vec<Update> {
-        let (Some(key), Some(delta)) = (Self::item_ref(params), text(params, "delta")) else {
+        let (Some(key), Some(delta)) = Self::item_ref(params) else {
             return Vec::new();
         };
         let Some(Open::Tool { output }) = self.open.get_mut(&key) else {
             return Vec::new();
         };
-        output.push(delta);
+        output.push(&delta);
         output.keep_last(ide_thread::STREAMED_OUTPUT);
         let patch = ToolPatch {
-            appended: Some(delta.to_string()),
+            appended: Some(delta),
             ..ToolPatch::default()
         };
         vec![Update::Tool { key, patch }]
     }
 
     fn patch_updated(&mut self, params: &Value) -> Vec<Update> {
-        let Some(key) = Self::item_ref(params).filter(|k| self.open.contains_key(k)) else {
+        let Some(key) = Self::item_ref(params).0.filter(|k| self.open.contains_key(k)) else {
             return Vec::new();
         };
-        let changes = params
-            .get("changes")
-            .and_then(|c| Vec::<FileChange>::deserialize(c).ok())
-            .unwrap_or_default();
+        let changes = read::<PatchNotification>(params).changes;
         let card = cards::file_change(&changes, "inProgress");
         let patch = ToolPatch {
             title: Some(card.title),
@@ -674,16 +678,17 @@ impl Mapper {
     }
 
     fn plan(&mut self, params: &Value, at: SystemTime) -> Vec<Update> {
-        let list = todos(params.get("plan").unwrap_or(&Value::Null));
-        let key = format!("plan:{}", text(params, "turnId").unwrap_or_default());
+        let plan: PlanNotification = read(params);
+        let list = todos(&plan.plan);
+        let key = format!("plan:{}", plan.turn_id.unwrap_or_default());
         vec![Update::Todos(list.clone()), put(key, at, EntryKind::Todos(list))]
     }
 
     fn error_notification(&mut self, params: &Value, at: SystemTime) -> Vec<Update> {
-        let error = params.get("error").unwrap_or(&Value::Null);
-        let message = error_message(error);
-        if params.get("willRetry").and_then(Value::as_bool) == Some(true) {
-            let key = format!("retry:{}", text(params, "turnId").unwrap_or_default());
+        let note: ErrorNotification = read(params);
+        let message = note.error.text();
+        if note.will_retry {
+            let key = format!("retry:{}", note.turn_id.unwrap_or_default());
             let notice = Notice::Info {
                 level: InfoLevel::Warning,
                 text: message,
@@ -691,27 +696,26 @@ impl Mapper {
             return vec![put(key, at, EntryKind::Notice(notice))];
         }
         self.failed = true;
-        self.error(error_kind(error), message, at)
+        self.error(note.error.kind(), message, at)
     }
 
     fn rerouted(&mut self, params: &Value, caps: &mut Capabilities, at: SystemTime) -> (Vec<Update>, bool) {
-        let Some(to) = text(params, "toModel") else {
+        let named: Named = read(params);
+        let Some(to) = named.to_model else {
             return (Vec::new(), false);
         };
-        caps.model = Some(to.to_string());
-        let from = text(params, "fromModel").unwrap_or_default();
+        caps.model = Some(to.clone());
+        let from = named.from_model.unwrap_or_default();
         let notice = self.notice(InfoLevel::Notice, format!("{from} → {to}"), at);
-        (vec![Update::Model(to.to_string()), notice], true)
+        (vec![Update::Model(to), notice], true)
     }
 
     fn warning(&mut self, params: &Value, level: InfoLevel, at: SystemTime) -> Vec<Update> {
-        let Some(message) = text(params, "message").or_else(|| text(params, "summary")) else {
+        let named: Named = read(params);
+        let Some(message) = named.message.or(named.summary) else {
             return Vec::new();
         };
-        let text = match text(params, "details").filter(|d| !d.is_empty()) {
-            Some(details) => format!("{message}\n{details}"),
-            None => message.to_string(),
-        };
+        let text = with_details(&message, named.details.as_deref());
         vec![self.notice(level, text, at)]
     }
 }
@@ -722,12 +726,13 @@ fn account_updated(params: &Value, caps: &mut Capabilities) -> Vec<Update> {
         Some(Account::ChatGpt { email, .. }) => email.clone(),
         _ => None,
     };
-    caps.account = match text(params, "authMode") {
+    let named: Named = read(params);
+    caps.account = match named.auth_mode.as_deref() {
         None => None,
         Some("apikey") => Some(Account::ApiKey),
         Some("chatgpt" | "chatgptAuthTokens") => Some(Account::ChatGpt {
             email,
-            plan: text(params, "planType").unwrap_or_default().to_string(),
+            plan: named.plan_type.unwrap_or_default(),
         }),
         Some(other) => Some(Account::Provider(other.to_string())),
     };
@@ -735,19 +740,4 @@ fn account_updated(params: &Value, caps: &mut Capabilities) -> Vec<Update> {
 }
 
 #[cfg(test)]
-mod tests {
-    use ide_thread::{Lane, Thread, ThreadId};
-    use serde_json::json;
-
-    use super::*;
-
-    #[test]
-    fn a_turn_started_past_what_the_clock_holds_takes_the_time_it_was_read() {
-        let at = UNIX_EPOCH + Duration::from_secs(9);
-        let thread = json!({"id": "thr_1", "turns": [{"id": "turn-0", "startedAt": u64::MAX, "items": [
-            {"type": "agentMessage", "id": "m0", "text": "Earlier answer"}]}]});
-        let mut read = Thread::new(ThreadId::from("t"), crate::AGENT, "/w");
-        read.apply_all(Mapper::new(7).history(&thread, at));
-        assert_eq!(read.entries(&Lane::Main)[0].at, at);
-    }
-}
+mod tests;

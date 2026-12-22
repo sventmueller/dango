@@ -15,9 +15,7 @@ use objc2_foundation::NSEdgeInsets;
 use splat_i18n::t;
 
 use super::{SearchOutlineView, SearchPanel, Toggle};
-use crate::util::{
-    activate, context_menu, ns, pin_edges, pin_sides, set_action, set_double_action, set_outline_source, symbol,
-};
+use crate::util::{activate, context_menu, ns, pin_edges, pin_sides, set_action, set_double_action, symbol};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
@@ -426,7 +424,7 @@ fn results(mtm: MainThreadMarker, panel: &SearchPanel) -> (Retained<NSScrollView
     let outline = SearchOutlineView::new(mtm, ide_ui_common::panel::LIST_FRAME);
     let scroll = ide_ui_common::panel::source_list_outline(mtm, &outline, "match", t("Suchergebnisse"));
     ui_size::follow_rows(&outline, ide_ui_common::style::ROW_HEIGHT);
-    set_outline_source(&outline, panel);
+    ide_ui_common::source::OutlineSource::attach(&outline, panel, super::panel::match_rows());
     set_action(&outline, panel, sel!(ideSearchRowClicked:));
     context_menu(mtm, &outline, panel);
     set_double_action(&outline, panel, sel!(ideSearchRowDoubleClicked:));

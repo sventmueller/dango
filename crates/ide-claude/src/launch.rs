@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use ide_core::path_map::PathMap;
+use ide_remote::path_map::PathMap;
 use ide_thread::Rewind;
 
 /// How much the model thinks before it answers.

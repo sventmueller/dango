@@ -5,6 +5,7 @@ use ide_thread::{Answer, Decision, Status, Update};
 use serde_json::{Value, json};
 
 use super::{Ask, Choice, Event, Session, SessionError};
+use crate::CodexError;
 use crate::capabilities::MODES;
 use crate::launch::{ApprovalPolicy, SandboxMode};
 use crate::requests::{self, AskKind, Pick, form};
@@ -48,7 +49,7 @@ impl Session {
                     ask.offer
                         .picks
                         .get(n)
-                        .ok_or_else(|| SessionError::UnknownOption(n.to_string()))?,
+                        .ok_or_else(|| SessionError::Own(CodexError::UnknownOption(n.to_string())))?,
                 ),
                 Choice::Dismiss => None,
             };
@@ -68,7 +69,8 @@ impl Session {
                 Decision::Denied { message: None },
             )),
             AskKind::Form(fields) => {
-                let content = form::content(fields, &answers).map_err(SessionError::InvalidAnswer)?;
+                let content = form::content(fields, &answers)
+                    .map_err(|field| SessionError::Own(CodexError::InvalidAnswer(field)))?;
                 let result = json!({"action": "accept", "content": content});
                 Ok((result, Decision::Answered(answers)))
             }
@@ -115,7 +117,7 @@ impl Session {
         let mode = MODES
             .iter()
             .find(|m| m.id == id)
-            .ok_or_else(|| SessionError::UnknownOption(id.to_string()))?;
+            .ok_or_else(|| SessionError::Own(CodexError::UnknownOption(id.to_string())))?;
         self.change(|state| {
             state.overrides.approval = Some(mode.approval);
             state.overrides.sandbox = Some(mode.sandbox);
@@ -133,7 +135,7 @@ impl Session {
             "effort" | "reasoning_effort" | "thought_level" => self.set_effort(Some(value)),
             "mode" => self.set_mode(value),
             "collaboration" => self.set_collaboration_mode(Some(value).filter(|v| *v != "default")),
-            other => Err(SessionError::UnknownOption(other.to_string())),
+            other => Err(SessionError::Own(CodexError::UnknownOption(other.to_string()))),
         }
     }
 

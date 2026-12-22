@@ -47,7 +47,7 @@ impl Timeline {
     }
 
     /// The card of `row` in a cell, measured; its row is corrected afterwards when the table had another height.
-    pub fn cell(&self, row: usize) -> Option<Retained<NSView>> {
+    pub(crate) fn cell(&self, row: usize) -> Option<Retained<NSView>> {
         let entry = self.entry(row)?;
         let width = self.table_width();
         self.fit_column(width);
@@ -148,11 +148,11 @@ impl Timeline {
         let key = self.key;
         main_soon(move || {
             if let Some(tab) = crate::get(key) {
-                let timeline = tab.timeline();
+                let timeline = tab.conversation();
                 timeline.deferred.set(false);
                 timeline.flush_corrections();
                 if timeline.prefetch_due.replace(false) {
-                    ide_ui_common::util::after_frame(move || tab.timeline().prefetch());
+                    ide_ui_common::util::after_frame(move || tab.conversation().prefetch());
                 }
             }
         });

@@ -33,7 +33,7 @@ pub(super) fn run() {
                 window_of(&probe)
                     .and_then(|c| debug::seen(&c))
                     .is_some_and(|s| !s.consoles.is_empty() && s.breakpoints.len() == 2 && !s.watches.is_empty())
-                    && window_of(&probe).is_some_and(|c| crate::window::inspect(&c).panel == Some(Panel::Debug))
+                    && window_of(&probe).is_some_and(|c| crate::probe::inspect(&c).panel == Some(Panel::Debug))
             },
             move |_| came_back(root),
         );
@@ -100,8 +100,8 @@ fn came_back(root: PathBuf) {
     );
     check(
         "the debug panel comes back as the panel shown",
-        crate::window::inspect(&controller).panel == Some(Panel::Debug),
-        format!("{:?}", crate::window::inspect(&controller).panel),
+        crate::probe::inspect(&controller).panel == Some(Panel::Debug),
+        format!("{:?}", crate::probe::inspect(&controller).panel),
     );
     check(
         "the console comes back as the finished history, without input",

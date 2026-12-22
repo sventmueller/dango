@@ -48,7 +48,7 @@ fn localized_strings() -> String {
 }
 
 fn main() {
-    let Some(mtm) = MainThreadMarker::new() else {
+    let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
     ide_core::identity::set_identity(identity());
@@ -165,7 +165,7 @@ fn watch_clients(hub: &Arc<Hub>, host: &Rc<Server>, mtm: MainThreadMarker) {
     hub.on_clients(move || {
         let server = Arc::clone(&server);
         ide_core::main_thread::main_soon(move || {
-            let Some(mtm) = MainThreadMarker::new() else {
+            let Some(mtm) = ide_core::main_thread::marker() else {
                 return;
             };
             if let Some(server) = server.get(mtm).upgrade()

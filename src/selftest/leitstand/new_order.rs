@@ -9,7 +9,7 @@ use ide_factory::intake::{IssueOrigin, task_list};
 use ide_factory::options::OptionProblem;
 use ide_ui_factory::model::draft::Prefill;
 use ide_ui_factory::model::words;
-use ide_ui_factory::selftest::{DraftControl, DraftSeen, DraftTyped};
+use ide_ui_factory::probe::{DraftControl, DraftSeen, DraftTyped};
 use objc2::rc::Retained;
 use splat_i18n::t;
 
@@ -37,15 +37,15 @@ pub(super) fn run(controller: &Retained<WindowController>) {
 }
 
 fn seen(controller: &WindowController) -> Option<DraftSeen> {
-    ide_ui_factory::selftest::draft(controller.handle(), controller.context().factory_ui())
+    ide_ui_factory::probe::draft(controller.handle(), controller.context().factory_ui())
 }
 
 fn type_in(controller: &WindowController, typed: &DraftTyped) -> bool {
-    ide_ui_factory::selftest::type_into_draft(controller.handle(), controller.context().factory_ui(), typed)
+    ide_ui_factory::probe::type_into_draft(controller.handle(), controller.context().factory_ui(), typed)
 }
 
 fn press(controller: &WindowController, control: DraftControl) -> bool {
-    ide_ui_factory::selftest::press_draft(controller.handle(), controller.context().factory_ui(), control)
+    ide_ui_factory::probe::press_draft(controller.handle(), controller.context().factory_ui(), control)
 }
 
 fn typing(budget: &str, criteria: &[&str]) -> DraftTyped {

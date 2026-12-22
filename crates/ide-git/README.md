@@ -12,8 +12,8 @@ flowchart TB
     callers -->|"Repository::destructive, after the user approved"| destructive["Destructive: force push, reset --hard, clean, delete branch, drop stash, ..."]
     destructive --> repo
     repo -->|"Git::run(Call with the policy)"| run["Git: login-shell environment, limits"]
-    run -->|"Policy::Untrusted"| neutral["neutral: .git/config, config.worktree, includes and submodules read without git"]
-    neutral -->|"GIT_CONFIG_COUNT, GIT_CONFIG_KEY_n, GIT_CONFIG_VALUE_n"| run
+    run -->|"Policy::Untrusted"| untrusted["untrusted: .git/config, config.worktree, includes and submodules read without git"]
+    untrusted -->|"GIT_CONFIG_COUNT, GIT_CONFIG_KEY_n, GIT_CONFIG_VALUE_n"| run
     repo -->|"SecretScan and RequestScan via run_program, the request on stdin"| run
     run -->|"Supervisor::spawn_awaited as Kind::Git or Kind::Tool"| process(["git or gitleaks"])
     run -->|"Pipes::step on the calling thread, no thread of its own"| pipes["input written, output read up to a limit, progress lines"]
@@ -33,4 +33,4 @@ flowchart TB
 
 For that orchestrator (phase 13) the crate also has git without the repository's hooks, remotes, signing and editors, with a given environment and a deadline, which finds a worktree only through the shared git folder's records and names its git folder in every call (`Git::unattended`, `Git::bound_to`, E192); the diff a secrets check reads, binary files included and the working tree's attributes ignored (`Repository::diff_since_as_text`); snapshots of every ref for the ref watch (`Repository::ref_snapshot`, E173); the secrets check with rules frozen from the user's working copy (`Git::scan_text_frozen`, C52); a byte-exact diff between two commits (`Repository::full_diff`, C56), the files changed between them (`changes_between`, C54) and a branch's head with parents, tree and message (`branch_head`, C66).
 
-The API is documented in [`src/lib.rs`](src/lib.rs) and its modules, the neutral settings in [`src/neutral.rs`](src/neutral.rs).
+The API is documented in [`src/lib.rs`](src/lib.rs) and its modules, the neutral settings in [`src/untrusted.rs`](src/untrusted.rs).

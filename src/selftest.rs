@@ -401,7 +401,7 @@ pub(crate) fn skip(scenario: &str, what: &'static str, why: impl Into<String>) {
 
 fn probe() {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    let windows = window::open_windows();
+    let windows = crate::probe::open_windows();
     check(
         "a window opens",
         !windows.is_empty(),
@@ -417,22 +417,22 @@ fn probe() {
 
 /// The sidebar's first symbol and title start level with the tabs' top edge, which sits on its safe area's top.
 fn check_sidebar_top(controller: &window::WindowController) {
-    let (tabs, safe, sidebar) = crate::window::sidebar_top(controller);
+    let (tabs, safe, sidebar) = crate::probe::sidebar_top(controller);
     check(
         "the sidebar's symbols and title start level with the tabs",
-        (tabs - safe).abs() < 0.5 && (sidebar - (safe + window::SIDEBAR_RAISE)).abs() < 0.5,
+        (tabs - safe).abs() < 0.5 && (sidebar - (safe + crate::probe::SIDEBAR_RAISE)).abs() < 0.5,
         format!("tabs at {tabs:.1}, safe area at {safe:.1}, sidebar at {sidebar:.1}"),
     );
 }
 
 /// The sidebar's width in a new window: the activity bar and the panel beside it.
-pub(crate) const DEFAULT_SIDEBAR: f64 = window::ACTIVITY_WIDTH + window::PANEL_DEFAULT_WIDTH;
+pub(crate) const DEFAULT_SIDEBAR: f64 = crate::probe::ACTIVITY_WIDTH + crate::probe::PANEL_DEFAULT_WIDTH;
 /// The settings symbol the activity bar has below the panels' symbols.
 pub(crate) const SETTINGS_BUTTON: usize = 1;
 
 /// The panels, the sidebar and the tabs of the first window.
 fn probe_window(controller: &window::WindowController) {
-    let seen = crate::window::inspect(controller);
+    let seen = crate::probe::inspect(controller);
     check(
         "the sidebar starts at its default width",
         (seen.sidebar_width - DEFAULT_SIDEBAR).abs() < 2.0,
@@ -450,15 +450,15 @@ fn probe_window(controller: &window::WindowController) {
     );
     check_sidebar_top(controller);
     controller.sidebar().activate_panel(Panel::Agents);
-    let seen = crate::window::inspect(controller);
+    let seen = crate::probe::inspect(controller);
     check(
         "another panel replaces it",
         seen.panel == Some(Panel::Agents) && seen.panel_title == Panel::Agents.title(),
         seen.panel_title.clone(),
     );
     controller.sidebar().activate_panel(Panel::Agents);
-    let again = crate::window::inspect(controller).panel;
-    let width = crate::window::inspect(controller).sidebar_width;
+    let again = crate::probe::inspect(controller).panel;
+    let width = crate::probe::inspect(controller).sidebar_width;
     check(
         "a click on the active symbol keeps its panel open",
         again == Some(Panel::Agents),
@@ -486,7 +486,7 @@ fn probe_window(controller: &window::WindowController) {
 
 /// The ticked items of the context menu of `panel`'s symbol, by title, and the titles of those that are enabled.
 fn symbol_menu_state(controller: &window::WindowController, panel: Panel) -> (Vec<String>, Vec<String>) {
-    let Some(menu) = crate::window::activity_menu(controller, panel) else {
+    let Some(menu) = crate::probe::activity_menu(controller, panel) else {
         return (vec![], vec![]);
     };
     menu.update();
@@ -507,7 +507,9 @@ fn symbol_menu_state(controller: &window::WindowController, panel: Panel) -> (Ve
 /// The symbols' context menu hides a symbol for good and shows it again; the panel that showed gives way, and the
 /// last symbol stays.
 fn probe_symbol_menu(controller: &window::WindowController) {
-    let titles: Vec<String> = window::choosable_panels().map(|p| p.title().to_string()).collect();
+    let titles: Vec<String> = crate::probe::choosable_panels()
+        .map(|p| p.title().to_string())
+        .collect();
     let (ticked, _) = symbol_menu_state(controller, Panel::Git);
     check(
         "a right click on a symbol offers every panel, each ticked",
@@ -517,15 +519,15 @@ fn probe_symbol_menu(controller: &window::WindowController) {
     controller.sidebar().activate_panel(Panel::Git);
     window::toggle_activity_symbol(&crate::context::app(), Panel::Git);
     let stored = ide_core::settings::Settings::load_user().get(&ide_core::settings::keys::HIDDEN_PANELS);
-    let after = crate::window::inspect(controller).panel;
+    let after = crate::probe::inspect(controller).panel;
     check(
         "hiding the shown panel's symbol hides it, remembers that and shows the first panel left",
-        !crate::window::shown_symbols(controller).contains(&Panel::Git)
+        !crate::probe::shown_symbols(controller).contains(&Panel::Git)
             && stored == ["git"]
             && after == Some(Panel::Files),
         format!(
             "{:?}, stored {stored:?}, showing {after:?}",
-            crate::window::shown_symbols(controller)
+            crate::probe::shown_symbols(controller)
         ),
     );
     for panel in [
@@ -543,12 +545,12 @@ fn probe_symbol_menu(controller: &window::WindowController) {
     // The workspaces' symbol switches workspaces and does not count among the panels' (E202).
     check(
         "the last symbol stays and its item cannot hide it",
-        crate::window::shown_symbols(controller) == [Panel::Workspaces, Panel::Ci]
+        crate::probe::shown_symbols(controller) == [Panel::Workspaces, Panel::Ci]
             && ticked == [Panel::Workspaces.title(), Panel::Ci.title()]
             && !enabled.iter().any(|title| title == Panel::Ci.title()),
         format!(
             "{:?}, ticked {ticked:?}, enabled {enabled:?}",
-            crate::window::shown_symbols(controller)
+            crate::probe::shown_symbols(controller)
         ),
     );
     if let Some(window) = controller.window() {
@@ -570,22 +572,25 @@ fn probe_symbol_menu(controller: &window::WindowController) {
     controller.sidebar().activate_panel(Panel::Agents);
     check(
         "every symbol comes back",
-        crate::window::shown_symbols(controller) == window::choosable_panels().collect::<Vec<_>>(),
-        format!("{:?}", crate::window::shown_symbols(controller)),
+        crate::probe::shown_symbols(controller) == crate::probe::choosable_panels().collect::<Vec<_>>(),
+        format!("{:?}", crate::probe::shown_symbols(controller)),
     );
     window::toggle_activity_symbol(&crate::context::app(), Panel::Workspaces);
     let off = (
-        crate::window::shown_symbols(controller),
-        crate::window::workspaces_rule_shown(controller),
+        crate::probe::shown_symbols(controller),
+        crate::probe::workspaces_rule_shown(controller),
     );
     window::toggle_activity_symbol(&crate::context::app(), Panel::Workspaces);
     let on = (
-        crate::window::shown_symbols(controller),
-        crate::window::workspaces_rule_shown(controller),
+        crate::probe::shown_symbols(controller),
+        crate::probe::workspaces_rule_shown(controller),
     );
     check(
         "hiding the workspaces' symbol takes its line with it, and showing it brings both back",
-        !off.0.contains(&Panel::Workspaces) && !off.1 && on.0 == window::choosable_panels().collect::<Vec<_>>() && on.1,
+        !off.0.contains(&Panel::Workspaces)
+            && !off.1
+            && on.0 == crate::probe::choosable_panels().collect::<Vec<_>>()
+            && on.1,
         format!("{off:?} → {on:?}"),
     );
 }
@@ -593,7 +598,7 @@ fn probe_symbol_menu(controller: &window::WindowController) {
 /// The tree lists the folder's top without ignored entries, with them while the setting is on, and then the watcher's
 /// update and quick open's answer.
 fn probe_ignored(root: PathBuf) {
-    let rows_of = |root: &Path| window::for_project(root).map_or(0, |c| crate::window::tree_rows(&c));
+    let rows_of = |root: &Path| window::for_project(root).map_or(0, |c| crate::probe::tree_rows(&c));
     let rows = rows_of(&root);
     check(
         "the tree lists the folder's top without ignored entries",
@@ -618,16 +623,14 @@ fn probe_ignored(root: PathBuf) {
                     );
                     let _ = std::fs::write(root.join("added.txt"), "new\n");
                     if let Some(controller) = window::for_project(&root) {
-                        crate::window::quick_open_with(&controller, "main");
+                        crate::probe::quick_open_with(&controller, "main");
                     }
                     let probe = root.clone();
                     helpers::wait_until(
                         move || {
                             window::for_project(&probe).is_some_and(|c| {
-                                crate::window::tree_rows(&c) > rows
-                                    && crate::window::quick_open_hits(&c)
-                                        .iter()
-                                        .any(|hit| hit == "src/main.rs")
+                                crate::probe::tree_rows(&c) > rows
+                                    && crate::probe::quick_open_hits(&c).iter().any(|hit| hit == "src/main.rs")
                             })
                         },
                         move |_| probe_project(root, rows),
@@ -657,36 +660,36 @@ fn clicks_pass_through(mtm: MainThreadMarker) {
 
 /// What the folder's window shows a moment later: the watcher's update, quick open's answer and an editor tab.
 fn probe_project(root: PathBuf, rows_before: isize) {
-    let Some(controller) = window::open_windows()
+    let Some(controller) = crate::probe::open_windows()
         .into_iter()
         .find(|w| w.folder().project().as_ref() == Some(&root))
     else {
         give_up("probe", "the folder's window is open");
         return;
     };
-    let rows = crate::window::tree_rows(&controller);
+    let rows = crate::probe::tree_rows(&controller);
     check(
         "a file created outside shows up in the tree",
         rows > rows_before,
         format!("{rows_before} then {rows}"),
     );
-    let hits = crate::window::quick_open_hits(&controller);
+    let hits = crate::probe::quick_open_hits(&controller);
     check(
         "open quickly finds a file by a few letters",
         hits.iter().any(|hit| hit == "src/main.rs"),
         hits.join(", "),
     );
-    let tabs = crate::window::tab_count(&controller);
+    let tabs = crate::probe::tab_count(&controller);
     controller.open_file(&root.join("src/main.rs"));
     controller.open_file(&root.join("src/main.rs"));
     check(
         "a file opens once in an editor tab",
-        crate::window::tab_count(&controller) == tabs + 1,
-        format!("{tabs} then {}", crate::window::tab_count(&controller)),
+        crate::probe::tab_count(&controller) == tabs + 1,
+        format!("{tabs} then {}", crate::probe::tab_count(&controller)),
     );
     let windows = controller.tab_windows();
     let front = controller.window();
-    let sidebar = crate::window::sidebar_window(&controller);
+    let sidebar = crate::probe::sidebar_window(&controller);
     check(
         "the file opens in a native tab of its own, which has the sidebar, and the tab bar shows",
         windows.len() == 2
@@ -697,27 +700,29 @@ fn probe_project(root: PathBuf, rows_before: isize) {
             && sidebar
                 .zip(front.as_ref())
                 .is_some_and(|(sidebar, front)| std::ptr::eq(&*sidebar, &**front))
-            && crate::window::tab_bar_visible(&controller)
+            && crate::probe::tab_bar_visible(&controller)
             && windows
                 .first()
                 .and_then(|w| w.tabbedWindows())
                 .is_some_and(|tabbed| tabbed.count() == 2),
-        format!("{:?}", crate::window::window_tabs(&controller)),
+        format!("{:?}", crate::probe::window_tabs(&controller)),
     );
     let file = root.join("src/main.rs");
-    if let Some(editor) = crate::editor::editor_of(&controller, &file) {
+    if let Some(editor) = ide_ui_editor::probe::editor_of(&controller, &file) {
         // A file opens with the caret at its start.
         editor.setSelectedRange(objc2_foundation::NSRange::new(editor.string().length(), 0));
         type_into(&editor, "\nfn later() {");
-        crate::editor::type_newline(&editor);
+        ide_ui_editor::probe::type_newline(&editor);
         type_into(&editor, "let x = 1;");
     }
     let (folder, typed) = (root.clone(), file.clone());
     helpers::wait_until(
         move || {
             window::for_project(&folder)
-                .and_then(|c| crate::editor::editor_of(&c, &typed))
-                .is_some_and(|editor| crate::editor::keyword_coloured(&editor, &editor.document().text().to_string()))
+                .and_then(|c| ide_ui_editor::probe::editor_of(&c, &typed))
+                .is_some_and(|editor| {
+                    ide_ui_editor::probe::keyword_coloured(&editor, &editor.document().text().to_string())
+                })
         },
         move |_| probe_editor(root, file),
     );
@@ -725,14 +730,14 @@ fn probe_project(root: PathBuf, rows_before: isize) {
 
 /// The editor a moment after typing: colours, indentation, the dirty mark and saving.
 fn probe_editor(root: PathBuf, file: PathBuf) {
-    let Some(controller) = window::open_windows()
+    let Some(controller) = crate::probe::open_windows()
         .into_iter()
         .find(|w| w.folder().project().as_ref() == Some(&root))
     else {
         give_up("probe", "the folder's window is open");
         return;
     };
-    let Some(editor) = crate::editor::editor_of(&controller, &file) else {
+    let Some(editor) = ide_ui_editor::probe::editor_of(&controller, &file) else {
         return give_up("probe", "the editor of the opened file is found");
     };
     let text = editor.document().text().to_string();
@@ -743,7 +748,7 @@ fn probe_editor(root: PathBuf, file: PathBuf) {
     );
     check(
         "keywords get a colour of their own, also below a line with umlauts",
-        crate::editor::keyword_coloured(&editor, &text),
+        ide_ui_editor::probe::keyword_coloured(&editor, &text),
         "",
     );
     let second = text
@@ -756,7 +761,7 @@ fn probe_editor(root: PathBuf, file: PathBuf) {
         format!("{:?} for {second:?}", editor.line_start(1)),
     );
     check("typing marks the file unsaved", editor.document().is_dirty(), "");
-    crate::editor::save_view(&editor);
+    ide_ui_editor::probe::save_view(&editor);
     let disk = std::fs::read_to_string(&file).unwrap_or_default();
     check(
         "saving writes the text and clears the mark",
@@ -773,15 +778,15 @@ fn probe_editor(root: PathBuf, file: PathBuf) {
 fn type_into(editor: &crate::editor::EditorTextView, text: &str) {
     for c in text.chars() {
         if c == '\n' {
-            crate::editor::type_newline(editor);
+            ide_ui_editor::probe::type_newline(editor);
         } else {
-            crate::editor::type_text(editor, &c.to_string());
+            ide_ui_editor::probe::type_text(editor, &c.to_string());
         }
     }
 }
 
 fn first_window() -> Option<Retained<window::WindowController>> {
-    window::open_windows().first().cloned()
+    crate::probe::open_windows().first().cloned()
 }
 
 /// Saves a picture of `window` as `<report folder>/<name>.png`: a real capture of just this window by
@@ -901,23 +906,23 @@ fn write_report(scenario: &str) {
             .map(|c| {
                 format!(
                     r#"{{"name": {}, "ok": {}, "detail": {}}}"#,
-                    quote(c.name),
+                    json_string(c.name),
                     c.ok,
-                    quote(&c.detail)
+                    json_string(&c.detail)
                 )
             })
             .collect::<Vec<_>>()
             .join(", ");
         let ending = match &record.ending {
-            Ending::Ran => quote("ran"),
-            Ending::Skipped(why) => format!(r#"{{"skipped": {}}}"#, quote(why)),
-            Ending::GaveUp(why) => format!(r#"{{"gave_up": {}}}"#, quote(why)),
+            Ending::Ran => json_string("ran"),
+            Ending::Skipped(why) => format!(r#"{{"skipped": {}}}"#, json_string(why)),
+            Ending::GaveUp(why) => format!(r#"{{"gave_up": {}}}"#, json_string(why)),
         };
         (checks, ending)
     });
     let report = format!(
         r#"{{"scenario": {}, "appearance": "{}", "ending": {ending}, "checks": [{checks}]}}"#,
-        quote(scenario),
+        json_string(scenario),
         appearance()
     );
     if let Some(path) = std::env::var_os("IDE_SELFTEST_REPORT") {
@@ -952,7 +957,7 @@ fn appearance() -> &'static str {
 }
 
 /// `s` as a JSON string.
-fn quote(s: &str) -> String {
+fn json_string(s: &str) -> String {
     let mut out = String::from("\"");
     for c in s.chars() {
         match c {

@@ -19,6 +19,8 @@ use splat_i18n::{t, tf};
 
 use super::super::helpers::{self, wait_within, window_of};
 use super::super::{check, finish, give_up, give_up_saying};
+use super::setup::order_is;
+use super::setup::state;
 use crate::leitstand::Command;
 use crate::util::{main_on_run_loop, main_soon};
 
@@ -32,10 +34,10 @@ const SHORT: Duration = Duration::from_secs(20);
 
 pub(crate) fn run() {
     let cx = crate::context::app();
-    cx.leitstand().use_agents(Some(BTreeMap::from([(
-        Agent::Claude,
-        AgentStatus::ready(&Agent::Claude),
-    )])));
+    ide_leitstand::probe::use_agents(
+        cx.leitstand(),
+        Some(BTreeMap::from([(Agent::Claude, AgentStatus::ready(&Agent::Claude))])),
+    );
     if std::env::var("IDE_SELFTEST_LAUNCH").as_deref() == Ok("quit") {
         first_launch();
     } else {
@@ -61,7 +63,7 @@ fn script() -> Script {
 }
 
 fn first_launch() {
-    crate::context::app().leitstand().use_script(Some(script()));
+    ide_leitstand::probe::use_script(crate::context::app().leitstand(), Some(script()));
     let files = [("README.md", "# Pause\n"), (".dango/factory.toml", WORKFLOW)];
     let root = match helpers::make_project(PROJECT, &files) {
         Ok(root) => root,
@@ -82,7 +84,7 @@ fn opened(root: PathBuf) {
     let probe = root.clone();
     wait_within(
         STATIONS,
-        move || crate::context::app().leitstand().has_gates(&probe),
+        move || ide_leitstand::probe::has_gates(crate::context::app().leitstand(), &probe),
         move |ready| {
             let cx = crate::context::app();
             let Some((hash, _)) = cx.leitstand().gates(&root).filter(|_| ready) else {
@@ -138,40 +140,23 @@ fn start(root: PathBuf) {
     );
 }
 
-/// Whether the order `id` of `root` is there and `test` holds for it.
-fn order_is(root: &Path, id: &OrderId, test: impl FnOnce(&ide_factory::Order) -> bool) -> bool {
-    crate::context::app()
-        .leitstand()
-        .with_order(root, id, test)
-        .unwrap_or(false)
-}
-
-fn state(root: &Path, id: &OrderId) -> String {
-    crate::context::app()
-        .leitstand()
-        .with_order(root, id, |o| {
-            format!("{:?} {:?} {:?}", o.station(), o.condition(), o.phase())
-        })
-        .unwrap_or_else(|| "no such order".into())
-}
-
 /// With no session working, the order in its gate still holds the wake lock; sleep pauses it and lets the lock go,
 /// waking resumes it and takes the lock again.
 fn sleep_and_wake(root: PathBuf, id: OrderId) {
     let cx = crate::context::app();
-    let lock = cx.leitstand().wake_lock();
+    let lock = ide_leitstand::probe::wake_lock(cx.leitstand());
     check(
         "an order running its gate holds the wake lock, without an activity in the self-test",
         lock.requested && !lock.activity,
         format!("{lock:?}"),
     );
-    cx.leitstand().simulate_sleep(&*cx, true);
+    ide_leitstand::probe::simulate_sleep(cx.leitstand(), &*cx, true);
     let probe = (root.clone(), id.clone());
     wait_within(
         SHORT,
         move || {
             paused_for(&probe.0, &probe.1, PauseReason::Sleep)
-                && !crate::context::app().leitstand().wake_lock().requested
+                && !ide_leitstand::probe::wake_lock(crate::context::app().leitstand()).requested
         },
         move |asleep| {
             check(
@@ -180,13 +165,13 @@ fn sleep_and_wake(root: PathBuf, id: OrderId) {
                 state(&root, &id),
             );
             let cx = crate::context::app();
-            cx.leitstand().simulate_sleep(&*cx, false);
+            ide_leitstand::probe::simulate_sleep(cx.leitstand(), &*cx, false);
             let probe = (root.clone(), id.clone());
             wait_within(
                 SHORT,
                 move || {
                     order_is(&probe.0, &probe.1, |o| *o.condition() == Condition::Running)
-                        && crate::context::app().leitstand().wake_lock().requested
+                        && ide_leitstand::probe::wake_lock(crate::context::app().leitstand()).requested
                 },
                 move |awake| {
                     check(
@@ -242,7 +227,7 @@ fn close_last_window(root: PathBuf, id: OrderId) {
         move || {
             window_of(&probe.0).is_none()
                 && paused_for(&probe.0, &probe.1, PauseReason::NoWindow)
-                && !crate::context::app().leitstand().wake_lock().requested
+                && !ide_leitstand::probe::wake_lock(crate::context::app().leitstand()).requested
         },
         move |paused| {
             check(
@@ -283,9 +268,11 @@ fn second_launch() {
             let probe = root.clone();
             wait_within(
                 STATIONS,
-                move || !crate::context::app().leitstand().order_ids(&probe).is_empty(),
+                move || !ide_leitstand::probe::order_ids(crate::context::app().leitstand(), &probe).is_empty(),
                 move |found| {
-                    let id = crate::context::app().leitstand().order_ids(&root).into_iter().next();
+                    let id = ide_leitstand::probe::order_ids(crate::context::app().leitstand(), &root)
+                        .into_iter()
+                        .next();
                     let Some(id) = id.filter(|_| found) else {
                         return give_up(SCENARIO, "the order comes back after the restart");
                     };
@@ -303,10 +290,8 @@ fn came_back(root: &Path, id: &OrderId) {
         paused_for(root, id, PauseReason::AppEnded),
         state(root, id),
     );
-    let started = cx.leitstand().started_at();
-    let written: Vec<u64> = cx
-        .leitstand()
-        .order_log(root, id)
+    let started = ide_leitstand::probe::started_at(cx.leitstand());
+    let written: Vec<u64> = ide_leitstand::probe::order_log(cx.leitstand(), root, id)
         .into_iter()
         .filter(|entry| {
             matches!(
@@ -323,12 +308,12 @@ fn came_back(root: &Path, id: &OrderId) {
         written.iter().any(|at| *at < started),
         format!("written at {written:?}, this run started at {started}"),
     );
-    let lock = cx.leitstand().wake_lock();
+    let lock = ide_leitstand::probe::wake_lock(cx.leitstand());
     check(
         "a paused order holds no wake lock after the restart",
         !lock.requested && !lock.activity,
         format!("{lock:?}"),
     );
-    cx.leitstand().use_agents(None);
+    ide_leitstand::probe::use_agents(cx.leitstand(), None);
     finish(SCENARIO);
 }

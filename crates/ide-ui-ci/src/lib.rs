@@ -88,6 +88,4 @@ pub fn trust_changed(state: &State, root: &Path) {
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub mod probe;

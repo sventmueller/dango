@@ -20,8 +20,8 @@ use crate::window::WindowController;
 /// dot.
 pub(super) fn row(controller: &WindowController) {
     let (window, ui) = (controller.handle(), controller.context().factory_ui());
-    let rows = ide_ui_factory::selftest::panel_rows(window, ui).unwrap_or_default();
-    let lines = ide_ui_factory::selftest::panel(window, ui)
+    let rows = ide_ui_factory::probe::panel_rows(window, ui).unwrap_or_default();
+    let lines = ide_ui_factory::probe::panel(window, ui)
         .map(|seen| seen.lines)
         .unwrap_or_default();
     let firsts: Vec<String> = rows
@@ -65,7 +65,7 @@ pub(super) fn menus(controller: &WindowController, id: &OrderId, tree: &Path) {
     let order_front = || window.selected_tab().is_some() && window.selected_tab() == window.tab_with_key(&key);
     check(
         "\"Software-Factory-Tab zeigen\" brings the Leitstand tab to the front",
-        ide_ui_factory::selftest::board(window, ui).is_some() && !order_front(),
+        ide_ui_factory::probe::board(window, ui).is_some() && !order_front(),
         format!("{:?}", window.selected_tab()),
     );
     ide_ui_factory::open_order(window, ui, id);
@@ -89,7 +89,7 @@ pub(super) fn menus(controller: &WindowController, id: &OrderId, tree: &Path) {
 pub(super) fn back_to_builder(root: PathBuf, id: OrderId, then: fn(PathBuf, OrderId)) {
     let pressed = helpers::window_of(&root).is_some_and(|controller| {
         let (window, ui) = (controller.handle(), controller.context().factory_ui());
-        ide_ui_factory::selftest::press_order(window, ui, &id, OrderCommand::BackToBuilder)
+        ide_ui_factory::probe::press_order(window, ui, &id, OrderCommand::BackToBuilder)
     });
     if !pressed {
         return give_up(SCENARIO, "the order's tab is open at acceptance");

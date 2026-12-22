@@ -57,16 +57,17 @@ fn at(view: &EditorTextView, line: usize, column: usize) -> Option<usize> {
 /// `fenced` and the sections a line further down, neither: all of it is code.
 fn screen_styled(view: &EditorTextView, fenced: bool) -> bool {
     let shift = usize::from(fenced);
-    let lines = editor::visible_line_range(view);
+    let lines = ide_ui_editor::probe::visible_line_range(view);
     let mut sections = lines
         .filter(|line| line >= &shift && (line - shift) % LINES_PER_SECTION == 0)
         .filter(|line| line + BOLD_LINE < lines_end(view))
         .peekable();
     sections.peek().is_some()
         && sections.all(|heading| {
-            let bold = at(view, heading + BOLD_LINE, BOLD_COLUMN).and_then(|i| editor::styled_at(view, i));
-            let text = at(view, heading + BOLD_LINE, 0).and_then(|i| editor::styled_at(view, i));
-            let title = at(view, heading, 3).and_then(|i| editor::styled_at(view, i));
+            let bold =
+                at(view, heading + BOLD_LINE, BOLD_COLUMN).and_then(|i| ide_ui_editor::probe::styled_at(view, i));
+            let text = at(view, heading + BOLD_LINE, 0).and_then(|i| ide_ui_editor::probe::styled_at(view, i));
+            let title = at(view, heading, 3).and_then(|i| ide_ui_editor::probe::styled_at(view, i));
             match (bold, text, title) {
                 (Some((_, bold)), Some((text, _)), Some((title, _))) => {
                     if fenced {
@@ -82,7 +83,7 @@ fn screen_styled(view: &EditorTextView, fenced: bool) -> bool {
 
 /// A line on screen and where it is laid out, to tell whether painting moved the lines on screen.
 fn anchor(view: &EditorTextView) -> Option<(usize, f64)> {
-    let line = editor::visible_line_range(view).start + 10;
+    let line = ide_ui_editor::probe::visible_line_range(view).start + 10;
     let start = view.line_start(line)?;
     Some((line, ide_ui_lsp::rect_of(view, start..start + 1)?.origin.y))
 }
@@ -92,12 +93,12 @@ fn lines_end(view: &EditorTextView) -> usize {
 }
 
 fn settled(view: &EditorTextView) -> bool {
-    view.document().is_highlighted() && editor::colours_painted(view)
+    view.document().is_highlighted() && ide_ui_editor::probe::colours_painted(view)
 }
 
 fn insert(view: &EditorTextView, at: usize, text: &str) {
     view.setSelectedRange(NSRange::new(at, 0));
-    editor::type_text(view, text);
+    ide_ui_editor::probe::type_text(view, text);
     helpers::post_event();
 }
 
@@ -144,7 +145,7 @@ fn open_fence(plain: Duration) {
     check(
         "the sections on screen show bold text and coloured headings before the fence",
         screen_styled(&view, false),
-        format!("{:?}", editor::visible_line_range(&view)),
+        format!("{:?}", ide_ui_editor::probe::visible_line_range(&view)),
     );
     measure();
     insert(&view, 0, FENCE);
@@ -180,7 +181,7 @@ fn scroll_to_end(plain: Duration) {
                 "scrolled to the end, the Markdown on screen is styled as code",
                 shown,
                 big()
-                    .map(|v| format!("{:?}", editor::visible_line_range(&v)))
+                    .map(|v| format!("{:?}", ide_ui_editor::probe::visible_line_range(&v)))
                     .unwrap_or_default(),
             );
             let styled = big().and_then(|v| anchor(&v));

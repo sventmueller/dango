@@ -119,29 +119,29 @@ mod tests {
     use super::*;
 
     fn server(status: u16, tag: Option<&str>) -> SessionError {
-        SessionError::Server(super::super::ServerError {
+        SessionError::Own(crate::OpenCodeError::Server(super::super::ServerError {
             status,
             tag: tag.map(str::to_string),
             message: String::new(),
-        })
+        }))
     }
 
     #[test]
     fn a_missing_route_or_release_is_unsupported_and_a_missing_thing_is_not() {
-        assert!(server(404, None).unsupported());
-        assert!(server(404, Some("RouteNotFound")).unsupported());
-        assert!(server(405, None).unsupported());
+        assert!(server(404, None).is_unsupported());
+        assert!(server(404, Some("RouteNotFound")).is_unsupported());
+        assert!(server(405, None).is_unsupported());
         assert!(
-            SessionError::Unsupported {
+            SessionError::Own(crate::OpenCodeError::Unsupported {
                 found: None,
                 tested: crate::TESTED
-            }
-            .unsupported()
+            })
+            .is_unsupported()
         );
-        assert!(!server(404, Some("SessionNotFoundError")).unsupported());
-        assert!(!server(404, Some("CommandNotFoundError")).unsupported());
-        assert!(!server(500, None).unsupported());
-        assert!(!SessionError::Timeout.unsupported());
+        assert!(!server(404, Some("SessionNotFoundError")).is_unsupported());
+        assert!(!server(404, Some("CommandNotFoundError")).is_unsupported());
+        assert!(!server(500, None).is_unsupported());
+        assert!(!SessionError::Timeout.is_unsupported());
     }
 
     #[test]

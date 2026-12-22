@@ -256,7 +256,8 @@ fn ship(
     publish(sh, git, dist, &deployment)?;
     files::remove_file(dist.join(MANIFEST))?;
     println!("published https://github.com/{REPOSITORY}/releases/tag/{tag}");
-    let tap = crate::tap::update(sh, &git.sibling(crate::tap::TAP), dist, &deployment.version).map_err(|why| {
+    let folder = git.sibling(crate::homebrew_tap::TAP);
+    let tap = crate::homebrew_tap::update(sh, &folder, dist, &deployment.version).map_err(|why| {
         format!(
             "{tag} is published, but the tap still serves the version before: {why}; cargo xtask tap repeats this step"
         )

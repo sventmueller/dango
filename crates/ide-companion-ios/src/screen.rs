@@ -21,9 +21,9 @@ use objc2_ui_kit::{
 };
 use splat_i18n::t;
 
-use crate::kit::Text;
-use crate::look::{guarded, ns};
+use crate::appearance::{guarded, ns};
 use crate::remote;
+use crate::view_kit::Text;
 
 /// Fetches `want` for `this`; `show` runs on the main thread with the answer while `this` still exists.
 pub(crate) fn load<C: Message + 'static>(
@@ -98,7 +98,7 @@ fn empty_state(
     secondary: Option<&str>,
 ) -> Retained<UIContentUnavailableConfiguration> {
     let state = UIContentUnavailableConfiguration::emptyConfiguration(mtm);
-    state.setImage(crate::look::image(symbol, EMPTY_POINTS).as_deref());
+    state.setImage(crate::appearance::image(symbol, EMPTY_POINTS).as_deref());
     state.setText(Some(&ns(text)));
     state.setSecondaryText(secondary.map(ns).as_deref());
     state

@@ -113,7 +113,9 @@ define_class!(
 /// `owner` followed for `aspect` before.
 pub fn keep<T: Message + 'static>(owner: &T, aspect: Aspect, apply: impl Fn(&T) + 'static) {
     apply(owner);
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let weak = Weak::new(owner);
     let observation = observe(mtm, &ns(CHANGED), None, move |_| {
         if let Some(owner) = weak.load() {

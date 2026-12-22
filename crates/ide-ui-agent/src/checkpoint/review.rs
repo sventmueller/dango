@@ -101,7 +101,9 @@ fn back_on_main<R: Send + 'static>(
     let bound = MainThreadBound::new((tab.me.borrow().clone(), then), tab.mtm);
     move |answer| {
         main_soon(move || {
-            let Some(mtm) = MainThreadMarker::new() else { return };
+            let Some(mtm) = ide_core::main_thread::marker() else {
+                return;
+            };
             let (tab, then) = bound.into_inner(mtm);
             if let Some(tab) = tab.upgrade() {
                 then(&tab, answer);
@@ -495,9 +497,7 @@ impl ReviewOwner for ThreadReviewer {
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 #[cfg(test)]
 mod tests;

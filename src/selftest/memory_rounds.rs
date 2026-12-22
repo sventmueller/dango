@@ -18,6 +18,8 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_foundation::NSRange;
 
+use super::helpers::drawn_and_given_back as settled;
+use super::helpers::on_screen as shown;
 use super::{check, finish, give_up, helpers};
 use crate::window::WindowController;
 
@@ -125,16 +127,20 @@ fn round(run: Rc<Run>, n: usize) {
 
 /// Opens an AI tab fed a long session in round `n`, then hides the workspace once it settled.
 fn fed(run: Rc<Run>, n: usize, controller: Retained<WindowController>) {
-    let Some(tab) = ide_ui_agent::open_replay(&controller) else {
+    let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
         return give_up(NAME, "an AI tab opens");
     };
-    tab.probe().feed(&super::agent::long_session());
+    ide_ui_agent::probe::tab(&tab).feed(&super::agent::long_session());
     settled(move || {
         peak(&run);
         check(
             "no card of an open AI tab holds a version of its entry the thread replaced",
-            tab.timeline().stale_cards() == 0,
-            format!("round {}: {} cards", n + 1, tab.timeline().stale_cards()),
+            ide_ui_agent::probe::timeline(&tab).stale_cards() == 0,
+            format!(
+                "round {}: {} cards",
+                n + 1,
+                ide_ui_agent::probe::timeline(&tab).stale_cards()
+            ),
         );
         let open = run.clone();
         crate::memory::read(&crate::context::app(), move |reading| {
@@ -163,7 +169,7 @@ fn hide(run: Rc<Run>, n: usize, controller: Retained<WindowController>) {
                     crate::memory::relieve(&crate::context::app(), Duration::ZERO);
                     let parked = ide_ui_agent::of_workspace(&*controller)
                         .iter()
-                        .all(|tab| tab.timeline().rows_in_table() == 0);
+                        .all(|tab| ide_ui_agent::probe::timeline(tab).rows_in_table() == 0);
                     check(
                         "relief lets a hidden AI tab go of its cards",
                         parked,
@@ -183,7 +189,7 @@ fn hide(run: Rc<Run>, n: usize, controller: Retained<WindowController>) {
 fn restore(run: Rc<Run>, n: usize, controller: Retained<WindowController>) {
     let count = ide_ui_agent::of_workspace(&*controller)
         .first()
-        .map_or(0, |tab| tab.timeline().count());
+        .map_or(0, |tab| ide_ui_agent::probe::timeline(tab).count());
     let start = Instant::now();
     crate::window::workspaces::show(&controller);
     let probe = controller.clone();
@@ -191,8 +197,8 @@ fn restore(run: Rc<Run>, n: usize, controller: Retained<WindowController>) {
         move || {
             shown(&probe)
                 && ide_ui_agent::of_workspace(&*probe).first().is_some_and(|tab| {
-                    tab.timeline().rows_in_table() == tab.timeline().count()
-                        && !tab.probe().inspect().visible.is_empty()
+                    ide_ui_agent::probe::timeline(tab).rows_in_table() == ide_ui_agent::probe::timeline(tab).count()
+                        && !ide_ui_agent::probe::tab(tab).inspect().visible.is_empty()
                 })
         },
         move |usable| {
@@ -201,7 +207,7 @@ fn restore(run: Rc<Run>, n: usize, controller: Retained<WindowController>) {
                 let (rows, selection) = (
                     ide_ui_agent::of_workspace(&*controller)
                         .first()
-                        .map_or(0, |tab| tab.timeline().count()),
+                        .map_or(0, |tab| ide_ui_agent::probe::timeline(tab).count()),
                     helpers::editor(&controller, "main.rs").map(|view| view.selectedRange()),
                 );
                 check(
@@ -353,18 +359,6 @@ fn peak(run: &Run) {
     *peak = (*peak).max(now);
 }
 
-/// Runs `then` once every window drew and the freed pages went back.
-fn settled(then: impl FnOnce() + 'static) {
-    helpers::wait_windows_drawn(move || {
-        ide_core::memory::give_back_now();
-        then();
-    });
-}
-
 fn footprint() -> u64 {
     physical_footprint(std::process::id()).unwrap_or_default()
-}
-
-fn shown(controller: &WindowController) -> bool {
-    !controller.workspace().is_away() && crate::window::windows_on_screen(controller) > 0
 }

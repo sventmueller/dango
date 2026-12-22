@@ -5,7 +5,7 @@ use crate::servers::ServersSettings;
 use ide_ui_common::util::ns;
 
 /// The rows the table of the user's servers or of the built-in languages shows, and how many it counts.
-pub fn rows(owner: &ServersSettings, custom: bool) -> (Vec<Vec<String>>, isize) {
+pub(crate) fn rows(owner: &ServersSettings, custom: bool) -> (Vec<Vec<String>>, isize) {
     let shown = owner.ivars().views.get().map_or(0, |views| {
         if custom {
             views.custom.numberOfRows()
@@ -17,7 +17,7 @@ pub fn rows(owner: &ServersSettings, custom: bool) -> (Vec<Vec<String>>, isize) 
 }
 
 /// Selects `row` of the user's servers and clicks the remove button.
-pub fn remove(owner: &ServersSettings, row: usize) {
+pub(crate) fn remove(owner: &ServersSettings, row: usize) {
     let Some(views) = owner.ivars().views.get() else { return };
     views
         .custom
@@ -27,12 +27,12 @@ pub fn remove(owner: &ServersSettings, row: usize) {
 }
 
 /// Asks for a server to add, as the add button does.
-pub fn click_add(owner: &ServersSettings) {
+pub(crate) fn click_add(owner: &ServersSettings) {
     owner.ask();
 }
 
 /// Types `values` into the add sheet's fields in their order and ends it with `response`.
-pub fn answer_add(owner: &ServersSettings, values: [&str; 3], response: NSModalResponse) -> bool {
+pub(crate) fn answer_add(owner: &ServersSettings, values: [&str; 3], response: NSModalResponse) -> bool {
     let Some(window) = owner.ivars().views.get().and_then(|v| v.custom.window()) else {
         return false;
     };
@@ -65,7 +65,7 @@ pub fn answer_add(owner: &ServersSettings, values: [&str; 3], response: NSModalR
 }
 
 /// The problem the tab shows, if any.
-pub fn problem(owner: &ServersSettings) -> Option<String> {
+pub(crate) fn problem(owner: &ServersSettings) -> Option<String> {
     let views = owner.ivars().views.get()?;
     (!views.problem.isHidden()).then(|| views.problem.stringValue().to_string())
 }

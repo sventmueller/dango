@@ -8,9 +8,9 @@ use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::NSFont;
 
-use super::InputField;
 use super::model::{CONTINUATION_WAIT, Field, Phase};
 use super::toggle::{FieldToggle, Look};
+use super::{Focus, InputField};
 use crate::TerminalView;
 
 /// The input field of a session view, its state and what the history suggests for its text.
@@ -133,7 +133,8 @@ impl FieldPart {
             if !visible && field.has_focus() {
                 give_back = true;
             }
-            field.set_visible(visible, terminal_has_keys);
+            let focus = if terminal_has_keys { Focus::Take } else { Focus::Leave };
+            field.set_visible(visible, focus);
         }
         if give_back && let Some(window) = view.window() {
             window.makeFirstResponder(Some(view));
@@ -336,7 +337,7 @@ impl FieldPart {
             if part.with_state(|state| state.visible())
                 && let Some(field) = part.input()
             {
-                field.set_visible(true, true);
+                field.set_visible(true, Focus::Take);
             }
         });
     }

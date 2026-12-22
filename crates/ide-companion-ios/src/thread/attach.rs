@@ -26,8 +26,8 @@ use objc2_ui_kit::{
 use splat_i18n::t;
 
 use super::ThreadController;
-use crate::kit::{activate, later, round};
-use crate::look::{guarded, ns};
+use crate::appearance::{guarded, ns};
+use crate::view_kit::{activate, later, round};
 
 /// The side of the "+" button as drawn, the same as the microphone's.
 const SIDE: CGFloat = 36.0;

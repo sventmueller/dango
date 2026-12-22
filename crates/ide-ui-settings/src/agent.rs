@@ -10,15 +10,15 @@ use std::path::PathBuf;
 use ide_agent::{Endpoint, Price, ProviderKind, Rule};
 use ide_core::settings::Settings;
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::source::TableRows;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSColor, NSComboBox, NSControlTextEditingDelegate, NSLayoutAttribute, NSModalResponseOK,
-    NSOpenPanel, NSPopUpButton, NSSecureTextField, NSStackView, NSTableColumn, NSTableView, NSTableViewDataSource,
-    NSTableViewDelegate, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSBezelStyle, NSButton, NSColor, NSComboBox, NSLayoutAttribute, NSModalResponseOK, NSOpenPanel, NSPopUpButton,
+    NSSecureTextField, NSStackView, NSTableView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
-use objc2_foundation::{NSNotification, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
 use super::form::{self, Row};
@@ -50,11 +50,7 @@ pub enum List {
     Folders,
 }
 
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
-pub struct AgentIvars {
+pub(crate) struct AgentIvars {
     endpoints: RefCell<Vec<Endpoint>>,
     prices: RefCell<Vec<(String, Price)>>,
     rules: RefCell<Vec<(String, usize, Rule)>>,
@@ -86,34 +82,9 @@ define_class!(
     #[name = "IDEAgentSettings"]
     #[ivars = AgentIvars]
     /// The own agent's tab.
-    pub struct AgentSettings;
+    pub(crate) struct AgentSettings;
 
     unsafe impl NSObjectProtocol for AgentSettings {}
-
-    unsafe impl NSControlTextEditingDelegate for AgentSettings {}
-
-    unsafe impl NSTableViewDataSource for AgentSettings {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn row_count(&self, table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.count(self.list_of(table))).unwrap_or(0))
-        }
-    }
-
-    unsafe impl NSTableViewDelegate for AgentSettings {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(&self, table: &NSTableView, column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let index: usize = column?.identifier().to_string().parse().ok()?;
-                let text = self.cell_text(self.list_of(table), usize::try_from(row).ok()?, index)?;
-                Some(form::cell(self.mtm(), &text))
-            })
-        }
-
-        #[unsafe(method(tableViewSelectionDidChange:))]
-        fn selection_changed(&self, _notification: &NSNotification) {
-            guarded((), || self.update_buttons());
-        }
-    }
 
     impl AgentSettings {
         #[unsafe(method(ideAddAgentEndpoint:))]
@@ -231,6 +202,15 @@ impl AgentSettings {
             Some(views) if std::ptr::eq(table, &*views.folders) => List::Folders,
             _ => List::Endpoints,
         }
+    }
+
+    /// The rows of any of the tables, which tells which it is.
+    fn table_rows() -> TableRows<Self> {
+        form::text_rows(
+            |me: &Self, table| me.count(me.list_of(table)),
+            |me, table, row, column| me.cell_text(me.list_of(table), row, column),
+        )
+        .on_selection(Self::update_buttons)
     }
 
     fn count(&self, list: List) -> usize {
@@ -702,17 +682,20 @@ impl AgentSettings {
         let (endpoints, endpoints_scroll) = form::table(
             mtm,
             self,
+            Self::table_rows(),
             &[(t("Anbieter"), 140.0), (t("Adresse"), 260.0), (t("Schlüssel"), 0.0)],
             TABLE_HEIGHT,
         );
         let (prices, prices_scroll) = form::table(
             mtm,
             self,
+            Self::table_rows(),
             &[(t("Modell"), 300.0), (t("Eingabe"), 100.0), (t("Ausgabe"), 0.0)],
             SHORT_TABLE,
         );
-        let (rules, rules_scroll) = form::table(mtm, self, &[(t("Projekt"), 300.0), (t("Regel"), 0.0)], SHORT_TABLE);
-        let (folders, folders_scroll) = form::table(mtm, self, &[(t("Ordner"), 0.0)], SHORT_TABLE);
+        let rules_columns = [(t("Projekt"), 300.0), (t("Regel"), 0.0)];
+        let (rules, rules_scroll) = form::table(mtm, self, Self::table_rows(), &rules_columns, SHORT_TABLE);
+        let (folders, folders_scroll) = form::table(mtm, self, Self::table_rows(), &[(t("Ordner"), 0.0)], SHORT_TABLE);
         let button = |add: bool, title: &str, action: Sel| list_bar::button(mtm, add, title, self, action);
         let add_endpoint = button(true, t("Endpunkt hinzufügen"), sel!(ideAddAgentEndpoint:));
         let remove_endpoint = button(false, t("Endpunkt entfernen"), sel!(ideRemoveAgentEndpoint:));
@@ -825,4 +808,4 @@ fn text_button(mtm: MainThreadMarker, owner: &AgentSettings, title: &str, action
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub(crate) use selftest_probe::*;

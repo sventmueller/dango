@@ -24,7 +24,7 @@ use crate::EditorTextView;
 use crate::util::{activate, guarded, ns, pin_inset, separator, set_target, tagged};
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
+pub(super) mod selftest_probe;
 
 /// The bar's height at the default interface size, the AI tab's head's.
 const HEIGHT: f64 = 36.0;

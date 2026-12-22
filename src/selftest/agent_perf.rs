@@ -19,8 +19,8 @@ pub(crate) fn run() {
     helpers::open_project(NAME, "stream-project", &[], |controller| {
         let mut tabs = Vec::new();
         for entries in [1000, 10_000, 1000, 1000] {
-            let tab = ide_ui_agent::open_replay(&controller).expect("replay tab");
-            tab.probe().feed(&history(entries));
+            let tab = ide_ui_agent::probe::open_replay(&controller).expect("replay tab");
+            ide_ui_agent::probe::tab(&tab).feed(&history(entries));
             if entries == 10_000 {
                 append_tools(&tab);
             }
@@ -28,7 +28,10 @@ pub(crate) fn run() {
             tabs.push(tab);
         }
         let background = &tabs[..3];
-        let built: Vec<_> = background.iter().map(|tab| tab.timeline().built()).collect();
+        let built: Vec<_> = background
+            .iter()
+            .map(|tab| ide_ui_agent::probe::timeline(tab).built())
+            .collect();
         for _ in 0..50 {
             for tab in background {
                 append(tab, "background **text**\n\n");
@@ -39,7 +42,7 @@ pub(crate) fn run() {
             background
                 .iter()
                 .zip(built)
-                .all(|(tab, before)| tab.timeline().built() == before),
+                .all(|(tab, before)| ide_ui_agent::probe::timeline(tab).built() == before),
             "three hidden tabs, 150 updates",
         );
         let bench = Rc::new(RefCell::new(Benchmark {
@@ -55,10 +58,10 @@ pub(crate) fn run() {
 }
 
 fn append_tools(tab: &AgentTab) {
-    let old = tab.timeline().count();
+    let old = ide_ui_agent::probe::timeline(tab).count();
     let started = Instant::now();
     for n in 0..50 {
-        tab.probe().feed(
+        ide_ui_agent::probe::tab(tab).feed(
             &json!({
                 "type":"assistant", "parent_tool_use_id":null, "uuid":format!("tool-message-{n}"),
                 "message":{"id":format!("tool-message-{n}"),"role":"assistant","content":[
@@ -70,7 +73,7 @@ fn append_tools(tab: &AgentTab) {
     }
     check(
         "new tool entries append to a 10000-card timeline",
-        tab.timeline().count() == old + 50,
+        ide_ui_agent::probe::timeline(tab).count() == old + 50,
         format!("50 appends in {} ms", started.elapsed().as_millis()),
     );
 }
@@ -89,17 +92,17 @@ fn frame(event: Value) -> String {
 }
 
 pub(super) fn begin(tab: &AgentTab) {
-    tab.probe().feed(&frame(
+    ide_ui_agent::probe::tab(tab).feed(&frame(
         json!({"type":"message_start", "message":{"id":"live", "role":"assistant", "usage":{}}}),
     ));
-    tab.probe().feed(&frame(
+    ide_ui_agent::probe::tab(tab).feed(&frame(
         json!({"type":"content_block_start", "index":0, "content_block":{"type":"text", "text":"Start\n\n"}}),
     ));
-    tab.timeline().scroll_to_end();
+    ide_ui_agent::probe::timeline(tab).scroll_to_end();
 }
 
 pub(super) fn append(tab: &AgentTab, text: &str) {
-    tab.probe().feed(&frame(
+    ide_ui_agent::probe::tab(tab).feed(&frame(
         json!({"type":"content_block_delta", "index":0, "delta":{"type":"text_delta", "text":text}}),
     ));
 }
@@ -112,7 +115,7 @@ fn comparison(tab: &AgentTab, view: &NSTextView) -> Result<(), String> {
     let ide_thread::EntryKind::AgentMessage(message) = &entry.kind else {
         return Err("no answer".into());
     };
-    let full = ide_ui_agent::answer_text(view.mtm(), &message.markdown);
+    let full = ide_ui_agent::probe::answer_text(view.mtm(), &message.markdown);
     let expected = objc2_app_kit::NSTextStorage::new();
     expected.setAttributedString(&full);
     // The live storage substitutes fonts for emoji and other missing glyphs as it fixes attributes.
@@ -169,7 +172,7 @@ fn markdown(tab: &AgentTab) {
     let mut errors = Vec::new();
     for (n, chunk) in chunks.into_iter().enumerate() {
         append(tab, chunk);
-        match tab.timeline().streaming_text() {
+        match ide_ui_agent::probe::timeline(tab).streaming_text() {
             Some(view) => {
                 if let Err(why) = comparison(tab, &view) {
                     errors.push(format!("chunk {n}: {why}"));
@@ -218,7 +221,7 @@ fn current(bench: &Bench) -> (Rc<AgentTab>, usize, bool) {
 fn prepare_case(bench: Bench) {
     let (tab, bytes, first) = current(&bench);
     tab.select();
-    tab.timeline().scroll_to_end();
+    ide_ui_agent::probe::timeline(&tab).scroll_to_end();
     if first {
         markdown(&tab);
     }
@@ -235,21 +238,21 @@ fn prepare_case(bench: Bench) {
         })
         .unwrap_or(0);
     append(&tab, &CHUNK.repeat(bytes.saturating_sub(current) / CHUNK.len()));
-    tab.timeline().settle();
+    ide_ui_agent::probe::timeline(&tab).settle();
     helpers::next_turn(move || begin_samples(bench));
 }
 
 fn begin_samples(bench: Bench) {
     let (tab, _, _) = current(&bench);
-    tab.timeline().settle();
-    let Some(view) = tab.timeline().streaming_text() else {
+    ide_ui_agent::probe::timeline(&tab).settle();
+    let Some(view) = ide_ui_agent::probe::timeline(&tab).streaming_text() else {
         return give_up(NAME, "streaming answer has a text view");
     };
     view.setSelectedRange(NSRange::new(0, 3));
     {
         let mut bench = bench.borrow_mut();
         bench.view = Some(view);
-        bench.before = tab.timeline().built();
+        bench.before = ide_ui_agent::probe::timeline(&tab).built();
     }
     // The gap is a stream's pace between updates, part of what is measured, so no state ends it.
     helpers::after(SAMPLE_GAP, move || sample(bench));
@@ -258,15 +261,20 @@ fn begin_samples(bench: Bench) {
 fn sample(bench: Bench) {
     let (tab, _, _) = current(&bench);
     let began = Instant::now();
-    let built = tab.timeline().built();
+    let built = ide_ui_agent::probe::timeline(&tab).built();
     append(&tab, CHUNK);
     let appended = began.elapsed();
-    tab.timeline().settle();
+    ide_ui_agent::probe::timeline(&tab).settle();
     let elapsed = began.elapsed();
     let done = {
         let mut bench = bench.borrow_mut();
         if elapsed > bench.slowest.0 {
-            bench.slowest = (elapsed, appended, elapsed - appended, tab.timeline().built() - built);
+            bench.slowest = (
+                elapsed,
+                appended,
+                elapsed - appended,
+                ide_ui_agent::probe::timeline(&tab).built() - built,
+            );
         }
         bench.times.push(elapsed);
         bench.times.len() == 160
@@ -292,11 +300,10 @@ fn finish_samples(bench: Bench) {
         bench.slowest = (Duration::ZERO, Duration::ZERO, Duration::ZERO, 0);
         data
     };
-    let reused = tab
-        .timeline()
+    let reused = ide_ui_agent::probe::timeline(&tab)
         .streaming_text()
         .is_some_and(|current| std::ptr::eq(&*current, &*view));
-    let built = tab.timeline().built() - before;
+    let built = ide_ui_agent::probe::timeline(&tab).built() - before;
     check(
         "streaming keeps its native view and text selection",
         reused && view.selectedRange() == NSRange::new(0, 3),
@@ -320,7 +327,7 @@ fn finish_samples(bench: Bench) {
         p95 < super::snappy::limit(Duration::from_millis(8)),
         format!(
             "{} rows, ~{} KB answer: p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms (update {:.2}, layout {:.2}, {} cards)",
-            tab.timeline().count(),
+            ide_ui_agent::probe::timeline(&tab).count(),
             bytes / 1000,
             times[80].as_secs_f64() * 1000.0,
             p95.as_secs_f64() * 1000.0,
@@ -331,7 +338,7 @@ fn finish_samples(bench: Bench) {
         ),
     );
     let result = comparison(&tab, &view);
-    let height_error = tab.timeline().height_discrepancy();
+    let height_error = ide_ui_agent::probe::timeline(&tab).height_discrepancy();
     check(
         "visible row heights match the delegate",
         height_error < 2.0,
@@ -350,7 +357,7 @@ fn finish_samples(bench: Bench) {
         ..
     }) = thread.entries(&ide_thread::Lane::Main).last().map(|entry| &**entry)
     {
-        let expected = ide_ui_agent::answer_height(view.mtm(), &message.markdown, view.frame().size.width);
+        let expected = ide_ui_agent::probe::answer_height(view.mtm(), &message.markdown, view.frame().size.width);
         let height = view.intrinsicContentSize().height;
         check(
             "streaming keeps the full render's height",
@@ -387,13 +394,11 @@ fn finish_answer(tab: &AgentTab, view: &NSTextView) {
             _ => 0,
         });
     let began = Instant::now();
-    tab.probe()
-        .feed(&frame(json!({"type":"content_block_stop", "index":0})));
-    tab.timeline().settle();
+    ide_ui_agent::probe::tab(tab).feed(&frame(json!({"type":"content_block_stop", "index":0})));
+    ide_ui_agent::probe::timeline(tab).settle();
     let took = began.elapsed();
     super::snappy::record(&format!("agent-perf: finishing an answer of {kb} KB"), &[took]);
-    let kept = tab
-        .timeline()
+    let kept = ide_ui_agent::probe::timeline(tab)
         .streaming_text()
         .is_some_and(|text| std::ptr::eq(&*text, view));
     check(
@@ -419,7 +424,7 @@ fn finish_answer(tab: &AgentTab, view: &NSTextView) {
 fn record_updates(tab: &AgentTab, bytes: usize, times: &[Duration]) {
     let name = format!(
         "agent-perf: streaming update, {} rows, {} KB answer",
-        tab.timeline().count(),
+        ide_ui_agent::probe::timeline(tab).count(),
         bytes / 1000
     );
     super::snappy::record(&name, times);
@@ -429,9 +434,9 @@ fn record_updates(tab: &AgentTab, bytes: usize, times: &[Duration]) {
 fn finish_benchmark(bench: &Bench) {
     let tab = bench.borrow().tabs[2].clone();
     tab.select();
-    tab.timeline().scroll_to_end();
-    tab.timeline().settle();
-    let text = tab.timeline().streaming_text();
+    ide_ui_agent::probe::timeline(&tab).scroll_to_end();
+    ide_ui_agent::probe::timeline(&tab).settle();
+    let text = ide_ui_agent::probe::timeline(&tab).streaming_text();
     check(
         "a selected background tab catches up",
         text.is_some_and(|text| text.string().to_string().contains("background text")),

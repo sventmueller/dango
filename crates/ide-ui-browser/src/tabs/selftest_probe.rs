@@ -2,6 +2,7 @@
 
 use super::*;
 use ide_ui_common::workspace_host::WorkspaceId;
+use objc2_app_kit::NSStandardKeyBindingResponding;
 
 /// What the self-test reads from a browser tab.
 pub struct Seen {
@@ -40,14 +41,45 @@ pub fn fill_login(workspace: WorkspaceId) {
     }
 }
 
-/// The browser tab in front of `workspace`, which takes the actions of its buttons.
-pub fn front_view(workspace: WorkspaceId) -> Option<Retained<objc2_app_kit::NSView>> {
-    front(&state().tabs, workspace).map(Retained::into_super)
+/// Sends `action` to the browser tab in front of `workspace`, as its button does; whether there was one.
+pub fn press(workspace: WorkspaceId, action: objc2::runtime::Sel) -> bool {
+    let Some(view) = front(&state().tabs, workspace) else {
+        return false;
+    };
+    let app = objc2_app_kit::NSApplication::sharedApplication(view.mtm());
+    let target: &objc2::runtime::AnyObject = &view;
+    // SAFETY: Every action of the tab takes any sender, here none.
+    unsafe { app.sendAction_to_from(action, Some(target), None) };
+    true
 }
 
-/// The address field of the browser tab in front of `workspace`.
-pub fn address_field(workspace: WorkspaceId) -> Option<Retained<objc2_app_kit::NSTextField>> {
-    front(&state().tabs, workspace).map(|view| view.address_field())
+/// The text of the address field of the browser tab in front of `workspace`.
+pub fn address(workspace: WorkspaceId) -> Option<String> {
+    front(&state().tabs, workspace).map(|view| view.address_field().stringValue().to_string())
+}
+
+/// Replaces the text being edited in the address field of the tab in front of `workspace` with `text` through the
+/// field editor; whether the field was being edited.
+pub fn edit_address(workspace: WorkspaceId, text: &str) -> bool {
+    field_editor(workspace).is_some_and(|editor| {
+        editor.setString(&objc2_foundation::NSString::from_str(text));
+        true
+    })
+}
+
+/// Hands `command`, such as `insertNewline:`, to the field editor of the address field of the tab in front of
+/// `workspace`, as a key does; whether the field was being edited.
+pub fn address_command(workspace: WorkspaceId, command: objc2::runtime::Sel) -> bool {
+    field_editor(workspace).is_some_and(|editor| {
+        // SAFETY: The field editor hands the command to the field's delegate, the tab, which may leave it to the editor.
+        unsafe { editor.doCommandBySelector(command) };
+        true
+    })
+}
+
+fn field_editor(workspace: WorkspaceId) -> Option<Retained<objc2_app_kit::NSTextView>> {
+    let field = front(&state().tabs, workspace)?.address_field();
+    field.currentEditor()?.downcast::<objc2_app_kit::NSTextView>().ok()
 }
 
 /// What the self-test reads from each browser tab of `workspace`.

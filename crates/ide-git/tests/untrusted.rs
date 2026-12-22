@@ -311,8 +311,11 @@ fn unlisted_submodule(hostile: &Hostile, root: &Path) {
     write(&sub, ".gitattributes", "* filter=evil diff=evil\n");
     hostile.scratch.raw(root, &["add", "sub"]);
     hostile.scratch.raw(root, &["commit", "--quiet", "-m", "sub"]);
-    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let committed = std::fs::metadata(sub.join("s.txt")).unwrap().modified().unwrap();
     write(&sub, "s.txt", "t\n");
+    let file = std::fs::File::options().write(true).open(sub.join("s.txt")).unwrap();
+    file.set_modified(committed + std::time::Duration::from_secs(2))
+        .unwrap();
 }
 
 #[test]

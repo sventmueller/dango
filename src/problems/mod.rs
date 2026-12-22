@@ -21,7 +21,7 @@ use ide_ui_common::workspace_host::WindowId;
 use model::Problems;
 use view::ProblemsPanel;
 #[cfg(feature = "selftest")]
-pub(crate) use view::problems_shown;
+pub(crate) use view::selftest_probe;
 
 /// How long changes gather before the panels read them, as servers publish file after file.
 const SETTLE: Duration = Duration::from_millis(250);

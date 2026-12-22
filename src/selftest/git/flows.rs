@@ -15,7 +15,7 @@ use super::{
 };
 use crate::selftest::{check, give_up};
 use crate::window::WindowController;
-use ide_ui_git::selftest::{self as panel, Control, Seen};
+use ide_ui_git::probe::{self as panel, Control, Seen};
 
 const BRANCH: &str = "feature/selftest";
 /// The most a cancelled fetch may take to end.
@@ -27,7 +27,7 @@ pub(crate) fn start(root: PathBuf) {
     };
     let offered = panel::choose_branch(&controller, t("Neuer Branch …"));
     check("the branch popup offers a new branch", offered, "");
-    wait_for(root, crate::window::has_sheet, name_branch);
+    wait_for(root, crate::probe::has_sheet, name_branch);
 }
 
 fn seen(controller: &WindowController) -> Option<Seen> {
@@ -68,7 +68,7 @@ fn branch_made(root: PathBuf, ok: bool) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     check("the new branch is checked out", ok, describe(&controller));
-    let shown = ide_ui_git::toolbar_seen(&controller);
+    let shown = ide_ui_git::probe::toolbar_seen(&controller);
     check(
         "the toolbar names the branch beside the title and offers the others and a new one",
         !shown.is_empty()
@@ -81,7 +81,7 @@ fn branch_made(root: PathBuf, ok: bool) {
             }),
         format!("{shown:?}"),
     );
-    let offered = ide_ui_git::toolbar_choose(&controller, "master");
+    let offered = ide_ui_git::probe::toolbar_choose(&controller, "master");
     check("the toolbar's branch lists master", offered, "");
     wait_for(root, |c| on_branch(c, "master"), switched_back);
 }
@@ -167,7 +167,7 @@ fn pull_and_answer(root: PathBuf, then: fn(PathBuf, bool)) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     panel::click(&controller, Control::Pull);
-    wait_for(root, crate::window::has_sheet, then);
+    wait_for(root, crate::probe::has_sheet, then);
 }
 
 fn asked_merge(root: PathBuf, ok: bool) {
@@ -313,7 +313,7 @@ fn resolved(root: PathBuf, ok: bool) {
         ok,
         describe(&controller),
     );
-    let width = crate::window::inspect(&controller).sidebar_width;
+    let width = crate::probe::inspect(&controller).sidebar_width;
     check(
         "the banner's text wraps instead of widening the sidebar",
         (width - crate::selftest::DEFAULT_SIDEBAR).abs() < 2.0,
@@ -371,7 +371,7 @@ fn rebase_conflicted(root: PathBuf, ok: bool) {
     };
     check("a conflicting rebase stops with the banner", ok, describe(&controller));
     panel::click(&controller, Control::Abort);
-    wait_for(root, crate::window::has_sheet, asked_abort);
+    wait_for(root, crate::probe::has_sheet, asked_abort);
 }
 
 fn asked_abort(root: PathBuf, ok: bool) {

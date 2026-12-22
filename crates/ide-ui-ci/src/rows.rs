@@ -107,10 +107,7 @@ impl CiOutlineView {
     }
 
     fn panel(&self) -> Option<Retained<CiPanel>> {
-        // SAFETY: Only `ui::outline` makes this view, and it sets the panel as the data source.
-        let source = unsafe { self.dataSource() }?;
-        let object: Retained<AnyObject> = source.into();
-        object.downcast::<CiPanel>().ok()
+        ide_ui_common::source::OutlineSource::owner::<CiPanel>(self)
     }
 }
 

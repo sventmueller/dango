@@ -88,7 +88,7 @@ fn opened(root: PathBuf) {
         }
         let probe = root.clone();
         wait_until(
-            move || window_of(&probe).is_some_and(|c| crate::window::tab_titles(&c) == [t("Willkommen")]),
+            move || window_of(&probe).is_some_and(|c| crate::probe::tab_titles(&c) == [t("Willkommen")]),
             move |closed| {
                 if !closed {
                     return give_up(scenario(), "closing every tab leaves the welcome tab");
@@ -98,7 +98,7 @@ fn opened(root: PathBuf) {
                     READ,
                     move || {
                         window_of(&probe)
-                            .and_then(|c| crate::window::welcome_seen(&c))
+                            .and_then(|c| crate::probe::welcome_seen(&c))
                             .is_some_and(|s| !s.status.is_empty())
                     },
                     move |_| page(root),
@@ -113,7 +113,7 @@ fn page(root: PathBuf) {
     let Some(controller) = window_of(&root) else {
         return give_up(scenario(), "the workspace stays open");
     };
-    let Some(seen) = crate::window::welcome_seen(&controller) else {
+    let Some(seen) = crate::probe::welcome_seen(&controller) else {
         return give_up(scenario(), "the workspace shows its welcome tab");
     };
     check(
@@ -151,9 +151,9 @@ fn page(root: PathBuf) {
         format!("{:?}", seen.continued),
     );
     pictures(&controller);
-    let pressed = crate::window::press_welcome(&controller, FILE);
+    let pressed = crate::probe::press_welcome(&controller, FILE);
     wait_until(
-        move || window_of(&root).is_some_and(|c| crate::window::tab_titles(&c).iter().any(|title| title == FILE)),
+        move || window_of(&root).is_some_and(|c| crate::probe::tab_titles(&c).iter().any(|title| title == FILE)),
         move |opened| {
             check("a click on the file opens it again", pressed && opened, "");
             finish(scenario());

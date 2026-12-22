@@ -165,7 +165,7 @@ impl FileIndex {
     /// Reads which files git tracks again, as a checkout or `git add -f` changes which covered files belong in.
     fn retrack(&self, edit: &mut Edit) {
         let walked = |path: &str| self.files.binary_search_by(|f| (**f).cmp(path)).is_ok() && !self.is_tracked(path);
-        let mut now: Vec<Arc<str>> = crate::tracked::files(&self.root)
+        let mut now: Vec<Arc<str>> = crate::git_index::files(&self.root)
             .into_iter()
             .filter(|path| !walked(path) && !rules::in_git_dir(Path::new(path)))
             .map(Arc::from)
@@ -418,7 +418,7 @@ type Paths = Vec<Arc<str>>;
 fn walk_all(root: &Path, cancel: &Cancel) -> io::Result<(Paths, Paths)> {
     let files = walk_parallel(root, cancel)?;
     let found = |path: &str| files.binary_search_by(|f| (**f).cmp(path)).is_ok();
-    let mut tracked: Vec<Arc<str>> = crate::tracked::files(root)
+    let mut tracked: Vec<Arc<str>> = crate::git_index::files(root)
         .into_iter()
         .filter(|path| !found(path) && !rules::in_git_dir(Path::new(path)))
         .map(Arc::from)

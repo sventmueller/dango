@@ -94,15 +94,11 @@ mod tests {
         let id = |child: &std::process::Child| i32::try_from(child.id()).expect("a pid");
         // The system may take a moment to show a new process's arguments.
         let wait = |pid: i32, expected: usize| {
-            (0..200)
-                .find_map(|_| {
-                    let found = arguments(pid).filter(|args| args.len() == expected);
-                    if found.is_none() {
-                        std::thread::sleep(std::time::Duration::from_millis(5));
-                    }
-                    found
-                })
-                .expect("the arguments")
+            ide_core::testing::eventually_ok(std::time::Duration::from_secs(10), || {
+                arguments(pid)
+                    .filter(|args| args.len() == expected)
+                    .ok_or("the arguments")
+            })
         };
         let first = wait(id(&long), 4);
         assert_eq!(first[3].len(), 4096);

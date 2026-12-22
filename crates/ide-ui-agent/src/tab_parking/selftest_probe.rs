@@ -1,7 +1,7 @@
 use super::{Instant, PARK_AFTER, Quiet};
-use crate::tab_probe::Probe;
+use crate::probe::TabProbe;
 
-impl Probe<'_> {
+impl TabProbe<'_> {
     /// Runs the usual parking check as if the grace period had elapsed.
     pub fn check_parking_for_selftest(&self) {
         self.tab()

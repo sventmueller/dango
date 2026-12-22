@@ -82,11 +82,10 @@ fn an_interrupt_typed_into_the_terminal_ends_the_program_also_where_the_app_lead
     if std::env::var_os(AS_LEADER).is_some() {
         // SAFETY: setsid only changes this process, which the test started for nothing else.
         assert_ne!(unsafe { libc::setsid() }, -1, "{}", io::Error::last_os_error());
-        let script = "trap 'exit 7' INT; echo ready; i=0; while [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done";
+        let script =
+            "trap 'exit 7' INT; i=0; while [ $i -lt 50 ]; do sleep 0.1; [ $i -eq 0 ] && echo ready; i=$((i+1)); done";
         let mut pty = spawn(&launch("/bin/sh", &["-c", script], Path::new("/")), &SIZE).expect("sh starts");
         assert!(read_until(&mut pty, |out| out.contains("ready")).contains("ready"));
-        // The shell may still be between its trap and its loop the moment it said so.
-        std::thread::sleep(Duration::from_millis(200));
         let mut file = pty.file();
         std::io::Write::write_all(&mut file, b"\x03").expect("⌃C goes in");
         read_until(&mut pty, |_| false);

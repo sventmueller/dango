@@ -19,11 +19,7 @@ use crate::util::{constant, guarded, ns};
 pub(crate) const WIDTH: f64 = 190.0;
 const INSET: f64 = 8.0;
 
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
-pub struct ColumnIvars {
+pub(crate) struct ColumnIvars {
     editor: Weak<EditorTextView>,
     width: std::cell::RefCell<Option<Retained<NSLayoutConstraint>>>,
 }
@@ -34,7 +30,7 @@ define_class!(
     #[thread_kind = MainThreadOnly]
     #[name = "IDEBlameColumn"]
     #[ivars = ColumnIvars]
-    pub struct BlameColumn;
+    pub(crate) struct BlameColumn;
 
     unsafe impl NSObjectProtocol for BlameColumn {}
 

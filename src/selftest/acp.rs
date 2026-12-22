@@ -51,7 +51,13 @@ fn wait(what: &'static str, limit: Duration, ready: impl Fn() -> bool + 'static,
             let tabs = ide_ui_agent::all();
             let said: Vec<String> = tabs
                 .iter()
-                .map(|t| format!("{:?} {:?}", t.probe().problem_name(), t.probe().problem_texts()))
+                .map(|t| {
+                    format!(
+                        "{:?} {:?}",
+                        ide_ui_agent::probe::tab(t).problem_name(),
+                        ide_ui_agent::probe::tab(t).problem_texts()
+                    )
+                })
                 .collect();
             give_up_saying(NAME, what, format!("waited in vain: {said:?}"));
         }
@@ -64,10 +70,10 @@ fn soon(what: &'static str, ready: impl Fn() -> bool + 'static, then: impl FnOnc
 
 pub(crate) fn run() {
     if let Ok(register) = ide_acp::Register::parse(REGISTRY) {
-        ide_ui_agent::set_test_register(register);
+        ide_ui_agent::probe::set_test_register(register);
     }
     let made = helpers::make_project(PROJECT, &[("README.md", "# ACP project\n")]);
-    ide_ui_agent::set_test_launch(made.ok().and_then(|root| test_launch("basic", &root)));
+    ide_ui_agent::probe::set_test_launch(made.ok().and_then(|root| test_launch("basic", &root)));
     helpers::open_project(NAME, PROJECT, &[], |controller| {
         let root = helpers::root(PROJECT);
         let names: Vec<String> = ide_ui_agent::preset_menu().into_iter().map(|(n, _)| n).collect();
@@ -84,7 +90,10 @@ pub(crate) fn run() {
             "the ACP session opens",
             move || {
                 tab_of(key).is_some_and(|t| {
-                    t.probe().is_live() && t.probe().acp_capabilities().is_some_and(|c| !c.modes.is_empty())
+                    ide_ui_agent::probe::tab(&t).is_live()
+                        && ide_ui_agent::probe::tab(&t)
+                            .acp_capabilities()
+                            .is_some_and(|c| !c.modes.is_empty())
                 })
             },
             move || ready(root, key),
@@ -99,16 +108,16 @@ fn ready(root: PathBuf, key: AgentKey) {
     };
     check(
         "the tab runs the agent it was opened with",
-        tab.probe().agent_name() == "Gemini",
-        tab.probe().agent_name(),
+        ide_ui_agent::probe::tab(&tab).agent_name() == "Gemini",
+        ide_ui_agent::probe::tab(&tab).agent_name(),
     );
-    let caps = tab.probe().acp_capabilities().unwrap_or_default();
+    let caps = ide_ui_agent::probe::tab(&tab).acp_capabilities().unwrap_or_default();
     check(
         "the agent's modes and model reach the tab",
         caps.modes.len() == 2 && caps.model().is_some_and(|m| m.current_value() == "fast"),
         format!("{:?} / {:?}", caps.modes, caps.model()),
     );
-    let (model, mode, sandbox) = tab.probe().pills();
+    let (model, mode, sandbox) = ide_ui_agent::probe::tab(&tab).pills();
     check(
         "the pills show the agent's model and mode",
         model == "Fast" && mode == "Ask",
@@ -123,7 +132,7 @@ fn ready(root: PathBuf, key: AgentKey) {
         ide_ui_agent::work::Part::Subagents,
         ide_ui_agent::work::Part::Background,
     ] {
-        let (tip, enabled, _) = tab.probe().work_button(part);
+        let (tip, enabled, _) = ide_ui_agent::probe::tab(&tab).work_button(part);
         check(
             "the head's subagent and background buttons are unavailable for an agent that reports neither",
             !enabled && tip.starts_with("Gemini meldet keine"),
@@ -131,7 +140,7 @@ fn ready(root: PathBuf, key: AgentKey) {
         );
     }
     picture(&controller, "acp-ready");
-    tab.probe().type_and_send("list the files");
+    ide_ui_agent::probe::tab(&tab).type_and_send("list the files");
     soon(
         "the agent asks for permission",
         move || tab_of(key).is_some_and(|t| t.snapshot().pending_requests().len() == 1),
@@ -158,7 +167,7 @@ fn permission(root: PathBuf, key: AgentKey) {
             return give_up(NAME, "the folder's window and the AI tab are open");
         };
         picture(&controller, "acp-permission");
-        tab.probe().permission(id, ide_ui_agent::ALLOW_ONCE);
+        ide_ui_agent::probe::tab(&tab).permission(id, ide_ui_agent::probe::ALLOW_ONCE);
         soon(
             "the turn ends after the permission",
             move || {
@@ -197,20 +206,20 @@ fn done(root: PathBuf, key: AgentKey) {
         matches!(&edit, Some((_, Some(ToolOutput::Diff { .. })))),
         format!("{edit:?}"),
     );
-    let seen = tab.probe().inspect();
+    let seen = ide_ui_agent::probe::tab(&tab).inspect();
     check(
         "the agent's plan, title and cost show",
         seen.title == "Listing files" && seen.status.iter().any(|s| s.contains('$')),
         format!("{} | {}", seen.title, seen.status.join(" | ")),
     );
-    let (activity, _) = ide_ui_activity::inspect(controller.handle().id());
-    ide_ui_activity::close();
+    let (activity, _) = ide_ui_activity::probe::inspect(controller.handle().id());
+    ide_ui_activity::probe::close();
     check(
         "the activity view lists the ACP session",
         activity.iter().any(|l| l.starts_with("Listing files")),
         activity.join(" | "),
     );
-    tab.timeline().scroll_to_end();
+    ide_ui_agent::probe::timeline(&tab).scroll_to_end();
     when_drawn(root, move |root| {
         let Some(controller) = controller_of(&root) else {
             return give_up(NAME, "the folder's window is open");
@@ -238,8 +247,8 @@ fn code_rewind(root: PathBuf, key: AgentKey) {
     let edited = root.join(ide_acp::test_agent::EDITED.0);
     check(
         "a checkpoint was taken before the ACP prompt",
-        tab.probe().checkpoint_count() == 1,
-        format!("{}", tab.probe().checkpoint_count()),
+        ide_ui_agent::probe::tab(&tab).checkpoint_count() == 1,
+        format!("{}", ide_ui_agent::probe::tab(&tab).checkpoint_count()),
     );
     check(
         "the agent's edit is in the folder",
@@ -253,7 +262,7 @@ fn code_rewind(root: PathBuf, key: AgentKey) {
     let Some(prompt) = prompt else {
         return give_up(NAME, "the ACP prompt has the app's id");
     };
-    let choices = tab.probe().rewind_titles(prompt);
+    let choices = ide_ui_agent::probe::tab(&tab).rewind_titles(prompt);
     check(
         "an ACP prompt offers only the code rewind",
         choices == ["Code auf den Stand vor dieser Nachricht"],
@@ -261,19 +270,19 @@ fn code_rewind(root: PathBuf, key: AgentKey) {
     );
     soon(
         "the turn's checkpoint is finished",
-        move || tab_of(key).is_some_and(|t| t.probe().finished_checkpoints() == 1),
+        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).finished_checkpoints() == 1),
         move || {
             let readme = root.join("README.md");
             let _ = std::fs::write(&readme, "# Changed by hand\n");
-            ide_ui_agent::answer_alerts(&[NSAlertFirstButtonReturn, NSAlertFirstButtonReturn]);
+            ide_ui_agent::probe::answer_alerts(&[NSAlertFirstButtonReturn, NSAlertFirstButtonReturn]);
             if let Some(tab) = tab_of(key) {
-                tab.probe().rewind(prompt, 2);
+                ide_ui_agent::probe::tab(&tab).rewind(prompt, 2);
             }
             soon(
                 "the agent's edit is taken back",
-                move || !edited.exists() && ide_ui_agent::alerts_seen().len() == 2,
+                move || !edited.exists() && ide_ui_agent::probe::alerts_seen().len() == 2,
                 move || {
-                    let seen = ide_ui_agent::alerts_seen();
+                    let seen = ide_ui_agent::probe::alerts_seen();
                     check(
                         "rewinding asks about the user's own changes",
                         seen.first().is_some_and(|q| q.contains("selbst geändert"))
@@ -294,11 +303,15 @@ fn options(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.probe().choose_option("model", "deep");
-    tab.probe().choose_mode("code");
+    ide_ui_agent::probe::tab(&tab).choose_option("model", "deep");
+    ide_ui_agent::probe::tab(&tab).choose_mode("code");
     soon(
         "the agent takes the new model and mode",
-        move || tab_of(key).is_some_and(|t| t.probe().pills().0 == "Deep" && t.probe().pills().1 == "Code"),
+        move || {
+            tab_of(key).is_some_and(|t| {
+                ide_ui_agent::probe::tab(&t).pills().0 == "Deep" && ide_ui_agent::probe::tab(&t).pills().1 == "Code"
+            })
+        },
         move || {
             check("the pills follow the agent's model and mode", true, "");
             let Some(tab) = tab_of(key) else {
@@ -308,7 +321,10 @@ fn options(root: PathBuf, key: AgentKey) {
             soon(
                 "the session starts again with the sandbox",
                 move || {
-                    tab_of(key).is_some_and(|t| t.probe().is_live() && t.probe().pills().2.starts_with("Sandbox an"))
+                    tab_of(key).is_some_and(|t| {
+                        ide_ui_agent::probe::tab(&t).is_live()
+                            && ide_ui_agent::probe::tab(&t).pills().2.starts_with("Sandbox an")
+                    })
                 },
                 move || {
                     check("the sandbox restarts the agent with its switch", true, "");
@@ -331,8 +347,11 @@ fn remembered(root: PathBuf, key: AgentKey) {
     soon(
         "a new session takes the model and mode picked last",
         move || {
-            tab_of(other)
-                .is_some_and(|t| t.probe().is_live() && t.probe().pills().0 == "Deep" && t.probe().pills().1 == "Code")
+            tab_of(other).is_some_and(|t| {
+                ide_ui_agent::probe::tab(&t).is_live()
+                    && ide_ui_agent::probe::tab(&t).pills().0 == "Deep"
+                    && ide_ui_agent::probe::tab(&t).pills().1 == "Code"
+            })
         },
         move || {
             check(
@@ -354,7 +373,7 @@ fn cancel(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.probe().type_and_send("go slow");
+    ide_ui_agent::probe::tab(&tab).type_and_send("go slow");
     soon(
         "the slow turn streams",
         move || {
@@ -395,7 +414,7 @@ fn panel(root: PathBuf) {
         return give_up(NAME, "the folder's window is open");
     };
     controller.sidebar().activate_panel(Panel::Agents);
-    let seen = ide_ui_agent::agent_panel::inspect(&controller);
+    let seen = ide_ui_agent::probe::panel::inspect(&controller);
     let rows = seen.as_ref().map(|s| s.rows.clone()).unwrap_or_default();
     check(
         "the session list shows the agent's session as an AI session, without the agent's name",
@@ -415,8 +434,8 @@ fn panel(root: PathBuf) {
             return give_up(NAME, "the folder's window is open");
         };
         picture(&controller, "acp-panel");
-        ide_ui_settings::selftest::show_agents(MainThreadMarker::from(&*controller));
-        let lines = ide_ui_settings::selftest::agents_lines();
+        ide_ui_settings::probe::show_agents(MainThreadMarker::from(&*controller));
+        let lines = ide_ui_settings::probe::agents_lines();
         check(
             "the settings list every offered agent's state, not Gemini any more, and the loaded registry",
             lines.iter().any(|l| l.starts_with("Codex Bereit"))
@@ -426,7 +445,7 @@ fn panel(root: PathBuf) {
             lines.join(" | "),
         );
         helpers::wait_until(
-            || ide_ui_settings::selftest::window().is_some_and(|w| w.isVisible()),
+            || ide_ui_settings::probe::window().is_some_and(|w| w.isVisible()),
             move |_| registry(root),
         );
     });
@@ -435,20 +454,19 @@ fn panel(root: PathBuf) {
 /// The registry's window from the settings' Agents tab; "Tab schließen" closes it in front of the folder's window,
 /// then the settings.
 fn registry(root: PathBuf) {
-    if let Some(window) = ide_ui_settings::selftest::window() {
+    if let Some(window) = ide_ui_settings::probe::window() {
         super::snapshot(&window, "acp-agents");
     }
-    let window = ide_ui_settings::selftest::open_register();
-    let listed = window.as_ref().map_or(0, |(_, ids)| ids.len());
+    let listed = ide_ui_settings::probe::open_register().map_or(0, |ids| ids.len());
     check(
         "the registry window lists every entry",
         listed == 9,
         format!("{listed}"),
     );
     helpers::wait_until(
-        || ide_ui_settings::selftest::register_window().is_some_and(|(w, _)| w.isVisible()),
+        || ide_ui_settings::probe::register_window().is_some_and(|w| w.isVisible()),
         move |_| {
-            if let Some((window, _)) = ide_ui_settings::selftest::register_window()
+            if let Some(window) = ide_ui_settings::probe::register_window()
                 && let Some(view) = window.contentView()
             {
                 view_picture(&view, "acp-register");
@@ -468,11 +486,11 @@ fn close_in_front(root: PathBuf) {
     let fronts = [
         (
             "\"Tab schließen\" closes the registry's panel in front, not a tab of the folder's window behind it",
-            ide_ui_settings::selftest::register_window().map(|(window, _)| Retained::into_super(window)),
+            ide_ui_settings::probe::register_window().map(Retained::into_super),
         ),
         (
             "\"Tab schließen\" closes the settings in front, not a tab of the folder's window behind them",
-            ide_ui_settings::selftest::window(),
+            ide_ui_settings::probe::window(),
         ),
     ];
     for (name, window) in fronts {
@@ -498,14 +516,14 @@ fn sign_in(root: PathBuf) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    ide_ui_agent::set_test_launch(test_launch("auth", &root));
+    ide_ui_agent::probe::set_test_launch(test_launch("auth", &root));
     let Some(tab) = ide_ui_agent::open_preset(&controller, CODEX) else {
         return give_up(NAME, "the AI tab opens");
     };
     let key = tab.key;
     soon(
         "the agent asks for a sign-in",
-        move || tab_of(key).is_some_and(|t| t.probe().problem_name() == Some("sign in")),
+        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).problem_name() == Some("sign in")),
         move || {
             let Some(controller) = controller_of(&root) else {
                 return give_up(NAME, "the folder's window is open");
@@ -516,7 +534,7 @@ fn sign_in(root: PathBuf) {
             }
             soon(
                 "the session opens after the sign-in",
-                move || tab_of(key).is_some_and(|t| t.probe().is_live()),
+                move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).is_live()),
                 move || {
                     check("signing in opens the session", true, "");
                     usage(root, 0);
@@ -535,17 +553,17 @@ fn usage(root: PathBuf, index: usize) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    ide_ui_agent::set_test_launch(test_launch(scenario, &root));
+    ide_ui_agent::probe::set_test_launch(test_launch(scenario, &root));
     let Some(tab) = ide_ui_agent::open_preset(&controller, CODEX) else {
         return give_up(NAME, "the AI tab opens");
     };
     let key = tab.key;
     soon(
         "the usage agent opens",
-        move || tab_of(key).is_some_and(|t| t.probe().is_live()),
+        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).is_live()),
         move || {
             if let Some(tab) = tab_of(key) {
-                tab.probe().type_and_send("report usage");
+                ide_ui_agent::probe::tab(&tab).type_and_send("report usage");
             }
             soon(
                 "the usage response arrives",
@@ -554,7 +572,7 @@ fn usage(root: PathBuf, index: usize) {
                     let Some(tab) = tab_of(key) else {
                         return give_up(NAME, "the AI tab is open");
                     };
-                    let status = tab.probe().inspect().status.join(" | ");
+                    let status = ide_ui_agent::probe::tab(&tab).inspect().status.join(" | ");
                     let credit = index == 2;
                     check(
                         "ACP token reports stand on the left like the context, original cost units on the right",
@@ -565,7 +583,7 @@ fn usage(root: PathBuf, index: usize) {
                         },
                         status,
                     );
-                    let tip = ide_ui_agent::token_text(tab.snapshot().usage()).map(|(_, tip)| tip);
+                    let tip = ide_ui_agent::probe::token_text(tab.snapshot().usage()).map(|(_, tip)| tip);
                     check(
                         "ACP token totals keep their reported breakdown in the tooltip",
                         tip.as_deref().is_some_and(|s| {
@@ -590,19 +608,19 @@ fn missing(root: PathBuf) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    ide_ui_agent::set_test_launch(None);
+    ide_ui_agent::probe::set_test_launch(None);
     let Some(tab) = ide_ui_agent::open_preset(&controller, OPENCODE) else {
         return give_up(NAME, "the AI tab opens");
     };
     let key = tab.key;
     soon(
         "a missing agent says so",
-        move || tab_of(key).is_some_and(|t| t.probe().problem_name() == Some("missing")),
+        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).problem_name() == Some("missing")),
         move || {
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
             };
-            let (_, _, sandbox) = tab.probe().pills();
+            let (_, _, sandbox) = ide_ui_agent::probe::tab(&tab).pills();
             check(
                 "an agent without a sandbox says so",
                 sandbox.contains("keine Sandbox"),

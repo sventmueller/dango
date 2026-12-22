@@ -28,7 +28,7 @@ use ide_ui_editor::predict::provider::{self, CopilotState};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub(crate) use selftest_probe::*;
 
 pub(crate) struct Ivars {
     state: Weak<State>,

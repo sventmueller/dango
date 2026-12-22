@@ -1,0 +1,1 @@
+{"mcp_add":{"name":"github","transport":"stdio","command":["npx","github-mcp"],"url":"https://api.example.com/mcp","env":[{"name":"TOKEN","value":"x"}],"headers":[{"name":"Authorization","value":"Bearer x"}],"scope":"project"}}

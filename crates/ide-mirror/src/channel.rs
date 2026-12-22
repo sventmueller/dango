@@ -408,8 +408,10 @@ mod tests {
     #[test]
     fn a_job_past_its_deadline_ends_there_and_its_channel_opens_anew() {
         let (short, long) = pair();
-        let mark = ide_core::testing::scratch("copy-channel-deadline").join("still-running");
-        let script = format!("sleep 30; touch {}", crate::scripts::quote(&mark.to_string_lossy()));
+        let dir = ide_core::testing::scratch("copy-channel-deadline");
+        let (mark, pid) = (dir.join("still-running"), dir.join("pid"));
+        let quoted = |path: &std::path::Path| crate::scripts::quote(&path.to_string_lossy());
+        let script = format!("sleep 30 & echo $! >{}; wait $!; touch {}", quoted(&pid), quoted(&mark));
         let started = Instant::now();
         let error = long.run(&script, None, Duration::from_millis(500), &short).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
@@ -417,7 +419,14 @@ mod tests {
         assert!(long.live.lock_ignoring_poison().is_none(), "the channel closed");
         let again = long.run("echo again", None, Duration::from_secs(10), &short).unwrap();
         assert_eq!(again.stdout, b"again\n");
-        std::thread::sleep(Duration::from_secs(1));
+        let pid = std::fs::read_to_string(&pid).unwrap();
+        ide_core::testing::eventually(Duration::from_secs(10), "the job ended there", || {
+            !std::process::Command::new("/bin/kill")
+                .args(["-0", pid.trim()])
+                .status()
+                .unwrap()
+                .success()
+        });
         assert!(!mark.exists());
     }
 }

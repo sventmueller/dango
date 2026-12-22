@@ -60,11 +60,11 @@ pub(crate) fn run() {
 fn gaps_shown(view: &EditorTextView) -> (bool, usize, usize, usize) {
     let seen = view.visibleRect();
     let lines = editor::utf16_in(view, seen);
-    let kerned_here = insets::kerns(view)
+    let kerned_here = ide_ui_editor::probe::insets::kerns(view)
         .iter()
         .filter(|(range, _)| lines.contains(&range.start))
         .count();
-    let drawn = insets::drawn_in(view, seen);
+    let drawn = ide_ui_editor::probe::insets::drawn_in(view, seen);
     (kerned_here > 0 && drawn >= kerned_here, kerned_here, drawn, lines.len())
 }
 
@@ -74,12 +74,12 @@ fn scrolled() {
         return give_up(SCENARIO, "the file opens");
     };
     let at = view.line_start(LINE).unwrap_or(0);
-    let before = editor::LAID_OUT.load(std::sync::atomic::Ordering::Relaxed);
-    editor::scroll_to_byte(&view, view.document().text().utf16_to_byte(at).unwrap_or(0));
+    let before = ide_ui_editor::probe::LAID_OUT.load(std::sync::atomic::Ordering::Relaxed);
+    ide_ui_editor::probe::scroll_to_byte(&view, view.document().text().utf16_to_byte(at).unwrap_or(0));
     if let Some(window) = view.window() {
         window.displayIfNeeded();
     }
-    let after = editor::LAID_OUT.load(std::sync::atomic::Ordering::Relaxed);
+    let after = ide_ui_editor::probe::LAID_OUT.load(std::sync::atomic::Ordering::Relaxed);
     check(
         "after a scroll TextKit's layout of the lines on screen redraws the overlay",
         after > before,
@@ -102,10 +102,10 @@ fn look() {
     let seen = view.visibleRect();
     let lines = editor::utf16_in(&view, seen);
     let hints = insets::of(&view, Layer::Inlay);
-    let kerns = insets::kerns(&view);
+    let kerns = ide_ui_editor::probe::insets::kerns(&view);
     let kerned_here = kerns.iter().filter(|(range, _)| lines.contains(&range.start)).count();
     let hints_here = hints.iter().filter(|hint| lines.contains(&hint.at)).count();
-    let drawn = insets::drawn_in(&view, seen);
+    let drawn = ide_ui_editor::probe::insets::drawn_in(&view, seen);
     let shown = insets::shown(&view).len();
     check(
         "every gap in the lines on screen shows its hint",
@@ -142,11 +142,11 @@ fn look() {
         self::view().is_some_and(|view| {
             let seen = view.visibleRect();
             let lines = editor::utf16_in(&view, seen);
-            let kerned = insets::kerns(&view)
+            let kerned = ide_ui_editor::probe::insets::kerns(&view)
                 .iter()
                 .filter(|(range, _)| lines.contains(&range.start))
                 .count();
-            insets::drawn_in(&view, seen) >= kerned
+            ide_ui_editor::probe::insets::drawn_in(&view, seen) >= kerned
         })
     };
     helpers::stays(LATER, stay_drawn, |stayed| {

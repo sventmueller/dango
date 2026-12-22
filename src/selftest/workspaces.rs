@@ -14,6 +14,8 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSColor, NSPasteboard, NSPasteboardTypeString};
 use splat_i18n::t;
 
+use super::helpers::on_screen as shown;
+use super::helpers::open_folder as open;
 use super::helpers::{self, wait_until, window_of};
 use super::{check, finish, give_up, snapshot};
 use crate::window::{self, Panel, WindowController, workspaces};
@@ -50,21 +52,11 @@ pub(super) fn run() {
     wait_until(move || window_of(&a).is_some(), move |_| first(folders));
 }
 
-fn open(folder: &Path) {
-    if let Some(mtm) = MainThreadMarker::new() {
-        crate::app::open_project(&crate::context::app(), mtm, folder.to_path_buf());
-    }
-}
-
-fn shown(controller: &WindowController) -> bool {
-    !controller.workspace().is_away() && crate::window::windows_on_screen(controller) > 0
-}
-
 fn rows(controller: &WindowController) -> Vec<String> {
     controller
         .workspace()
         .panel()
-        .map(|panel| panel.row_texts())
+        .map(|panel| ide_ui_workspaces::probe::row_texts(&panel))
         .unwrap_or_default()
 }
 
@@ -73,11 +65,11 @@ fn first(f: Folders) {
     let Some(a) = window_of(&f.a) else {
         return give_up(SCENARIO, "the first folder opens in a window");
     };
-    let symbols = crate::window::shown_symbols(&a);
+    let symbols = crate::probe::shown_symbols(&a);
     check(
         "the workspaces' symbol stands first, with its line under it",
-        symbols.first() == Some(&Panel::Workspaces) && crate::window::workspaces_rule_shown(&a),
-        format!("{symbols:?}, line {}", crate::window::workspaces_rule_shown(&a)),
+        symbols.first() == Some(&Panel::Workspaces) && crate::probe::workspaces_rule_shown(&a),
+        format!("{symbols:?}, line {}", crate::probe::workspaces_rule_shown(&a)),
     );
     a.sidebar().activate_panel(Panel::Workspaces);
     crate::terminal::open_tab(&a, None);
@@ -87,7 +79,12 @@ fn first(f: Folders) {
         listed.len() == 1 && listed[0].starts_with("*workspace-a"),
         format!("{listed:?}"),
     );
-    let plus = a.workspace().panel().map(|panel| (panel.has_plus(), panel.plus_menu()));
+    let plus = a.workspace().panel().map(|panel| {
+        (
+            ide_ui_workspaces::probe::has_plus(&panel),
+            ide_ui_workspaces::probe::plus_menu(&panel),
+        )
+    });
     let (has_plus, items) = plus.unwrap_or_default();
     let choose = items.iter().any(|(title, on)| title == t("Ordner wählen …") && *on);
     let remote = items
@@ -101,27 +98,27 @@ fn first(f: Folders) {
     if let Some(window) = a.window() {
         snapshot(&window, "workspaces-one");
     }
-    let tabs = crate::window::tab_titles(&a);
-    let place = crate::window::screen_frame(&a);
+    let tabs = crate::probe::tab_titles(&a);
+    let place = crate::probe::screen_frame(&a);
     keep_tabs_and_place(&a, &f.b);
     open(&f.b);
     let b = f.b.clone();
     let frames = Rc::new(RefCell::new(Vec::new()));
     let seen = Rc::clone(&frames);
     seen.borrow_mut()
-        .extend(window_of(&b).and_then(|w| crate::window::screen_frame(&w)));
+        .extend(window_of(&b).and_then(|w| crate::probe::screen_frame(&w)));
     wait_until(
         move || {
             window_of(&b).is_some_and(|w| {
-                seen.borrow_mut().extend(crate::window::screen_frame(&w));
-                shown(&w) && crate::window::tab_titles(&w).len() == TABS.len()
+                seen.borrow_mut().extend(crate::probe::screen_frame(&w));
+                shown(&w) && crate::probe::tab_titles(&w).len() == TABS.len()
             })
         },
         move |opened| {
             // The tab group settles its windows' sizes within the frames after the last tab joined it.
             let (watched, folder) = (Rc::clone(&frames), f.b.clone());
             let stays_put = move || {
-                let frame = window_of(&folder).and_then(|w| crate::window::screen_frame(&w));
+                let frame = window_of(&folder).and_then(|w| crate::probe::screen_frame(&w));
                 watched.borrow_mut().extend(frame);
                 frame == place
             };
@@ -178,9 +175,8 @@ fn picture_with_dot(controller: &WindowController) {
         return;
     };
     let shown = |panel: &ide_ui_workspaces::panel::WorkspacesPanel| {
-        let statuses = panel.row_statuses();
-        panel
-            .row_texts()
+        let statuses = ide_ui_workspaces::probe::row_statuses(panel);
+        ide_ui_workspaces::probe::row_texts(panel)
             .iter()
             .position(|text| text.starts_with('*'))
             .and_then(|row| statuses.get(row).copied())
@@ -203,7 +199,7 @@ fn joined(f: Folders, tabs: Vec<String>, place: Option<objc2_foundation::NSRect>
     let (Some(a), Some(b)) = (window_of(&f.a), window_of(&f.b)) else {
         return give_up(SCENARIO, "both folders have a window");
     };
-    let (folders, front) = crate::window::workspace_folders(&b);
+    let (folders, front) = crate::probe::workspace_folders(&b);
     check(
         "a folder opened as the user does joins the window as a workspace after the one that showed, and shows",
         folders == [Some(f.a.clone()), Some(f.b.clone())] && front.as_deref() == Some(&*f.b),
@@ -212,16 +208,16 @@ fn joined(f: Folders, tabs: Vec<String>, place: Option<objc2_foundation::NSRect>
     check(
         "the workspace that showed leaves the screen and the Window menu, and the new one takes its place",
         a.workspace().is_away()
-            && crate::window::windows_on_screen(&a) == 0
-            && !crate::window::listed_in_window_menu(&a)
-            && crate::window::screen_frame(&b) == place,
+            && crate::probe::windows_on_screen(&a) == 0
+            && !crate::probe::listed_in_window_menu(&a)
+            && crate::probe::screen_frame(&b) == place,
         format!(
             "away {}, on screen {}, listed {}, {:?} → {:?}",
             a.workspace().is_away(),
-            crate::window::windows_on_screen(&a),
-            crate::window::listed_in_window_menu(&a),
+            crate::probe::windows_on_screen(&a),
+            crate::probe::listed_in_window_menu(&a),
             place,
-            crate::window::screen_frame(&b)
+            crate::probe::screen_frame(&b)
         ),
     );
     let listed = rows(&b);
@@ -232,7 +228,7 @@ fn joined(f: Folders, tabs: Vec<String>, place: Option<objc2_foundation::NSRect>
     );
     picture_with_dot(&b);
     if let Some(panel) = b.workspace().panel() {
-        panel.click_row(0);
+        ide_ui_workspaces::probe::click_row(&panel, 0);
     }
     let probe = f.a.clone();
     wait_until(
@@ -246,14 +242,14 @@ fn switched_back(f: Folders, tabs: Vec<String>) {
     let (Some(a), Some(b)) = (window_of(&f.a), window_of(&f.b)) else {
         return give_up(SCENARIO, "both folders have a window");
     };
-    let now = crate::window::tab_titles(&a);
+    let now = crate::probe::tab_titles(&a);
     // A terminal's title follows its shell, so the order is read by where the welcome tab stands.
     let welcome = |titles: &[String]| titles.iter().position(|title| title == t("Willkommen"));
     check(
         "a click on a row shows that workspace with its tabs in their order, and the other leaves the screen",
         shown(&a)
             && b.workspace().is_away()
-            && crate::window::windows_on_screen(&b) == 0
+            && crate::probe::windows_on_screen(&b) == 0
             && now.len() == tabs.len()
             && welcome(&now) == welcome(&tabs),
         format!("tabs {tabs:?} → {now:?}, other away {}", b.workspace().is_away()),
@@ -268,28 +264,28 @@ fn switched_back(f: Folders, tabs: Vec<String>) {
     b.open_file(&extra);
     check(
         "a file opened in a workspace off screen leaves it off screen",
-        b.workspace().is_away() && crate::window::windows_on_screen(&b) == 0 && shown(&a),
+        b.workspace().is_away() && crate::probe::windows_on_screen(&b) == 0 && shown(&a),
         format!(
             "away {}, on screen {}",
             b.workspace().is_away(),
-            crate::window::windows_on_screen(&b)
+            crate::probe::windows_on_screen(&b)
         ),
     );
-    let front = crate::window::tab_titles(&b).iter().position(|title| title == TABS[0]);
+    let front = crate::probe::tab_titles(&b).iter().position(|title| title == TABS[0]);
     if let Some(id) = front.and_then(|at| b.tab_ids().get(at).copied()) {
         b.close_tab(id);
     }
     check(
         "closing the tab in front of a workspace off screen leaves it off screen",
-        front.is_some() && b.workspace().is_away() && crate::window::windows_on_screen(&b) == 0 && shown(&a),
+        front.is_some() && b.workspace().is_away() && crate::probe::windows_on_screen(&b) == 0 && shown(&a),
         format!(
             "{front:?}, away {}, on screen {}",
             b.workspace().is_away(),
-            crate::window::windows_on_screen(&b)
+            crate::probe::windows_on_screen(&b)
         ),
     );
     if let Some(panel) = a.workspace().panel() {
-        panel.click_row(1);
+        ide_ui_workspaces::probe::click_row(&panel, 1);
     }
     let probe = f.b.clone();
     wait_until(
@@ -304,14 +300,14 @@ fn back_with_new_tab(f: Folders) {
     let (Some(a), Some(b)) = (window_of(&f.a), window_of(&f.b)) else {
         return give_up(SCENARIO, "both folders have a window");
     };
-    let titles = crate::window::tab_titles(&b);
+    let titles = crate::probe::tab_titles(&b);
     check(
         "a workspace comes back with the tab that opened while it was off screen, after the tab in front",
         shown(&b) && a.workspace().is_away() && titles == ["four.rs", TABS[1], TABS[2]],
         format!("{titles:?}"),
     );
     if let Some(panel) = b.workspace().panel() {
-        panel.click_row(0);
+        ide_ui_workspaces::probe::click_row(&panel, 0);
     }
     let probe = f.a.clone();
     wait_until(
@@ -326,8 +322,11 @@ fn arrange(f: Folders) {
         return give_up(SCENARIO, "the first folder has a window");
     };
     from_context_menu(&a, &f.a);
-    let moved = a.workspace().panel().is_some_and(|panel| panel.drop_row(0, 2));
-    let (folders, _) = crate::window::workspace_folders(&a);
+    let moved = a
+        .workspace()
+        .panel()
+        .is_some_and(|panel| ide_ui_workspaces::probe::drop_row(&panel, 0, 2));
+    let (folders, _) = crate::probe::workspace_folders(&a);
     check(
         "dragging a row orders the workspaces",
         moved && folders == [Some(f.b.clone()), Some(f.a.clone())],
@@ -364,7 +363,7 @@ fn from_context_menu(a: &WindowController, folder: &Path) {
     let Some(panel) = a.workspace().panel() else {
         return check("the window has the workspaces panel", false, "");
     };
-    let items = panel.context_items(0);
+    let items = ide_ui_workspaces::probe::context_items(&panel, 0);
     check(
         "a row's context menu renames, reveals, copies the path and removes",
         items
@@ -374,15 +373,15 @@ fn from_context_menu(a: &WindowController, folder: &Path) {
                 t("Pfad kopieren"),
                 t("Arbeitsbereich entfernen"),
             ]
-            && panel.context_items(9).is_empty(),
+            && ide_ui_workspaces::probe::context_items(&panel, 9).is_empty(),
         format!("{items:?}"),
     );
     let rename = t("Arbeitsbereich umbenennen …");
     helpers::answer_when_shown(NSAlertFirstButtonReturn, Some("Kunde"));
-    let named = panel.press_context_item(0, rename);
+    let named = ide_ui_workspaces::probe::press_context_item(&panel, 0, rename);
     let renamed = rows(a);
     helpers::answer_when_shown(NSAlertFirstButtonReturn, Some(" "));
-    let emptied = panel.press_context_item(0, rename);
+    let emptied = ide_ui_workspaces::probe::press_context_item(&panel, 0, rename);
     let reset = rows(a);
     check(
         "a workspace takes a name of its own from its context menu, and an empty one goes back to the folder's",
@@ -392,7 +391,7 @@ fn from_context_menu(a: &WindowController, folder: &Path) {
             && reset.first().is_some_and(|row| row.starts_with("*workspace-a")),
         format!("{renamed:?} → {reset:?}"),
     );
-    let copied = panel.press_context_item(0, t("Pfad kopieren"));
+    let copied = ide_ui_workspaces::probe::press_context_item(&panel, 0, t("Pfad kopieren"));
     // SAFETY: The constant is a static string AppKit defines.
     let text =
         unsafe { NSPasteboard::generalPasteboard().stringForType(NSPasteboardTypeString) }.map(|text| text.to_string());
@@ -413,16 +412,16 @@ fn tabs_closed(f: Folders, kept: bool) {
         );
         return give_up(SCENARIO, "the workspace stays");
     };
-    let (folders, front) = crate::window::workspace_folders(&a);
+    let (folders, front) = crate::probe::workspace_folders(&a);
     check(
         "closing every tab of a workspace keeps it on screen and in its group, with the welcome tab",
         kept && shown(&a) && folders.len() == 2 && front.as_deref() == Some(&*f.a),
         format!(
             "tabs {:?}, {folders:?}, showing {front:?}",
-            crate::window::tab_titles(&a)
+            crate::probe::tab_titles(&a)
         ),
     );
-    let title = crate::window::welcome_seen(&a).map(|seen| seen.title);
+    let title = crate::probe::welcome_seen(&a).map(|seen| seen.title);
     check(
         "the welcome tab of a workspace with a folder is the project's start page",
         title.as_deref() == Some("workspace-a"),
@@ -435,7 +434,7 @@ fn tabs_closed(f: Folders, kept: bool) {
 }
 
 fn only_welcome(controller: &WindowController) -> bool {
-    crate::window::tab_titles(controller) == [t("Willkommen")]
+    crate::probe::tab_titles(controller) == [t("Willkommen")]
 }
 
 /// How the last tab of a workspace goes.
@@ -459,18 +458,18 @@ fn tab_closed_by(f: Folders, how: Closing) {
     }
     check(
         "the terminal is the workspace's only tab",
-        crate::window::tab_titles(&a).len() == 1 && !only_welcome(&a),
-        format!("{:?}", crate::window::tab_titles(&a)),
+        crate::probe::tab_titles(&a).len() == 1 && !only_welcome(&a),
+        format!("{:?}", crate::probe::tab_titles(&a)),
     );
     match how {
-        Closing::OwnButton => crate::window::close_front_tab_window(&a),
-        Closing::Dropped => crate::window::drop_front_tab_window(&a),
+        Closing::OwnButton => crate::probe::close_front_tab_window(&a),
+        Closing::Dropped => crate::probe::drop_front_tab_window(&a),
     }
     let probe = f.a.clone();
     wait_until(
         move || window_of(&probe).is_some_and(|a| only_welcome(&a) && shown(&a)),
         move |kept| {
-            let folders = window_of(&f.a).map(|a| crate::window::workspace_folders(&a).0.len());
+            let folders = window_of(&f.a).map(|a| crate::probe::workspace_folders(&a).0.len());
             check(
                 match how {
                     Closing::OwnButton => "closing the last tab by its own button opens the welcome tab",
@@ -533,12 +532,12 @@ fn close_group(f: Folders) {
     let Some(a) = window_of(&f.a) else {
         return give_up(SCENARIO, "the first folder joins again");
     };
-    let before = crate::window::workspace_folders(&a).0.len();
+    let before = crate::probe::workspace_folders(&a).0.len();
     let clicked = a.id();
     if let Some(mtm) = MainThreadMarker::new() {
         helpers::open_beside(mtm, &f.c);
     }
-    let _ = crate::window::click_close_button(&a);
+    let _ = crate::probe::click_close_button(&a);
     let (probe_a, probe_b) = (f.a.clone(), f.b.clone());
     wait_until(
         move || window_of(&probe_a).is_none() && window_of(&probe_b).is_none(),
@@ -549,7 +548,7 @@ fn close_group(f: Folders) {
                 format!(
                     "{before} workspaces, open {:?}, the one clicked {clicked:?}, there now {:?}",
                     window::open_projects(&crate::context::app()),
-                    window_of(&f.a).map(|w| (w.id(), w.workspace().is_away(), crate::window::tab_titles(&w))),
+                    window_of(&f.a).map(|w| (w.id(), w.workspace().is_away(), crate::probe::tab_titles(&w))),
                 ),
             );
             open(&f.a);
@@ -581,16 +580,16 @@ fn switch_off(f: Folders) {
         shown(&a)
             && shown(&b)
             && cx.workspaces().all().is_empty()
-            && !crate::window::shown_symbols(&b).contains(&Panel::Workspaces)
-            && !crate::window::workspaces_rule_shown(&b)
-            && crate::window::screen_frame(&a) != crate::window::screen_frame(&b),
+            && !crate::probe::shown_symbols(&b).contains(&Panel::Workspaces)
+            && !crate::probe::workspaces_rule_shown(&b)
+            && crate::probe::screen_frame(&a) != crate::probe::screen_frame(&b),
         format!(
             "a shown {}, b shown {}, groups {}, symbols {:?}, line {}",
             shown(&a),
             shown(&b),
             cx.workspaces().all().len(),
-            crate::window::shown_symbols(&b),
-            crate::window::workspaces_rule_shown(&b)
+            crate::probe::shown_symbols(&b),
+            crate::probe::workspaces_rule_shown(&b)
         ),
     );
     if let Some(window) = b.window() {
@@ -599,11 +598,10 @@ fn switch_off(f: Folders) {
     workspaces::set_enabled(&cx, true);
     check(
         "switched on again, the symbol and its line come back",
-        crate::window::shown_symbols(&b).first() == Some(&Panel::Workspaces)
-            && crate::window::workspaces_rule_shown(&b),
-        format!("{:?}", crate::window::shown_symbols(&b)),
+        crate::probe::shown_symbols(&b).first() == Some(&Panel::Workspaces) && crate::probe::workspaces_rule_shown(&b),
+        format!("{:?}", crate::probe::shown_symbols(&b)),
     );
-    let _ = crate::window::click_close_button(&a);
+    let _ = crate::probe::click_close_button(&a);
     let probe = f.a.clone();
     wait_until(move || window_of(&probe).is_none(), |_| finish(SCENARIO));
 }

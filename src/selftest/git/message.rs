@@ -25,7 +25,6 @@ use crate::util::main_soon;
 use ide_ui_agent::own_agent::ModelChoice;
 use ide_ui_git::message::source::{CONSENT, MODEL};
 use ide_ui_git::probe;
-use ide_ui_git::selftest as panel;
 
 const SCENARIO: &str = "git-message";
 const README: &str = "README.md";
@@ -127,7 +126,7 @@ fn open(folder: PathBuf) {
     };
     wait_on(
         root,
-        |c| panel::seen(c).is_some_and(|s| s.staged.len() == 1 && s.changes.len() == 1),
+        |c| probe::seen(c).is_some_and(|s| s.staged.len() == 1 && s.changes.len() == 1),
         listed,
     );
 }
@@ -187,7 +186,7 @@ fn streaming(root: PathBuf, ok: bool) {
     );
     check(
         "the progress says concretely what happens and offers to cancel",
-        seen.progress == t("Fasst 1 geänderte Datei zusammen …") && panel::seen(&controller).is_some_and(|s| s.busy),
+        seen.progress == t("Fasst 1 geänderte Datei zusammen …") && probe::seen(&controller).is_some_and(|s| s.busy),
         seen.progress,
     );
     wait_on(root.clone(), |c| !probe::message(c).running, done);
@@ -267,7 +266,7 @@ fn regenerated(root: PathBuf, ok: bool) {
     };
     check(
         "Neu erzeugen writes again without asking once more",
-        ok && requests().len() == 2 && !crate::window::has_sheet(&controller),
+        ok && requests().len() == 2 && !crate::probe::has_sheet(&controller),
         format!("{} requests", requests().len()),
     );
     probe::type_text(&controller, "\n\nMore words.");
@@ -313,7 +312,7 @@ fn cancelled(root: PathBuf, ok: bool, typed: String) {
         main_soon(move || match done {
             Ok(()) => wait_on(
                 root.clone(),
-                |c| panel::seen(c).is_some_and(|s| s.staged.is_empty() && !s.busy),
+                |c| probe::seen(c).is_some_and(|s| s.staged.is_empty() && !s.busy),
                 with_secret,
             ),
             Err(error) => {
@@ -340,7 +339,7 @@ fn with_secret(root: PathBuf, ok: bool) {
     probe::generate(&controller);
     wait_on(
         root.clone(),
-        |c| !probe::message(c).running && panel::seen(c).is_some_and(|s| s.problem.is_some() && !s.busy),
+        |c| !probe::message(c).running && probe::seen(c).is_some_and(|s| s.problem.is_some() && !s.busy),
         secret_found,
     );
 }
@@ -349,7 +348,7 @@ fn secret_found(root: PathBuf, ok: bool) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    let problem = panel::seen(&controller).and_then(|s| s.problem).unwrap_or_default();
+    let problem = probe::seen(&controller).and_then(|s| s.problem).unwrap_or_default();
     let seen = probe::message(&controller);
     check(
         "a secret in an unstaged change sends nothing and names file and line",
@@ -370,28 +369,28 @@ fn secret_found(root: PathBuf, ok: bool) {
         let Some(mtm) = objc2::MainThreadMarker::new() else {
             return;
         };
-        ide_ui_settings::selftest::show_agent(mtm);
+        ide_ui_settings::probe::show_agent(mtm);
         wait_on(
             root.clone(),
-            |_| ide_ui_settings::selftest::commit_message_selftest::allowed().is_some(),
+            |_| ide_ui_settings::probe::commit_message_allowed().is_some(),
             revoke,
         );
     });
 }
 
 fn revoke(root: PathBuf, ok: bool) {
-    let allowed = ide_ui_settings::selftest::commit_message_selftest::allowed();
+    let allowed = ide_ui_settings::probe::commit_message_allowed();
     check(
         "the settings name the provider the user allowed and can take it back",
         ok && allowed.as_ref().is_some_and(|(text, on)| text.contains("Stub") && *on),
         format!("{allowed:?}"),
     );
-    if let Some(window) = ide_ui_settings::selftest::window() {
+    if let Some(window) = ide_ui_settings::probe::window() {
         snapshot(&window, "git-message-settings");
         window.close();
     }
-    ide_ui_settings::selftest::commit_message_selftest::revoke();
-    let after_revoke = ide_ui_settings::selftest::commit_message_selftest::allowed();
+    ide_ui_settings::probe::revoke_commit_message();
+    let after_revoke = ide_ui_settings::probe::commit_message_allowed();
     check(
         "taking the consent back leaves no provider allowed",
         after_revoke.is_some_and(|(_, on)| !on) && Settings::load_user().get(&CONSENT).is_empty(),

@@ -8,6 +8,8 @@
 mod apply;
 mod closes;
 pub(crate) mod plan;
+#[cfg(feature = "selftest")]
+pub(crate) mod selftest_probe;
 mod terminals;
 mod there;
 
@@ -27,8 +29,6 @@ use crate::window::WindowController;
 pub(crate) use closes::{closing, keep_before};
 use plan::Closing;
 pub(crate) use plan::{Local, SERVED};
-#[cfg(feature = "selftest")]
-pub(crate) use terminals::is_locked;
 pub(crate) use terminals::{prepared, start as start_terminal, title_of, trust_changed};
 pub(crate) use there::{began_there, follow_there, listed_there, tab_start_there};
 
@@ -317,7 +317,7 @@ fn open_behind(cx: &Rc<AppContext>, workspace: &str, folder: PathBuf, fill: impl
     if !cx.server_tabs().opening.borrow_mut().insert(workspace.to_owned()) {
         return;
     }
-    let Some(mtm) = objc2::MainThreadMarker::new() else {
+    let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
     crate::window::workspaces::open_behind(cx, mtm, folder, fill);

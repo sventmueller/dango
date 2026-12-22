@@ -150,7 +150,7 @@ pub(super) fn observe(scroll: &NSScrollView, follow: &Rc<Follow>) -> Retained<Pr
 }
 
 impl Timeline {
-    pub fn follows(&self) -> bool {
+    pub(crate) fn follows(&self) -> bool {
         self.follow.on()
     }
 
@@ -169,7 +169,7 @@ impl Timeline {
     }
 
     /// Shows the end at once and follows it from now on.
-    pub fn scroll_to_end(&self) {
+    pub(crate) fn scroll_to_end(&self) {
         self.follow.on.set(true);
         self.stop_glide();
         if self.count() == 0 {

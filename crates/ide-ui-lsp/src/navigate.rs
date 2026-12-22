@@ -13,8 +13,7 @@ use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSBackingStoreType, NSButton, NSControlTextEditingDelegate, NSFont, NSLineBreakMode, NSMenu, NSPanel, NSScrollView,
-    NSTableColumn, NSTableView, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSView,
-    NSWindowStyleMask,
+    NSTableColumn, NSTableView, NSTableViewStyle, NSView, NSWindowStyleMask,
 };
 use objc2_foundation::{NSIndexSet, NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize};
 use splat_i18n::{t, tf};
@@ -23,6 +22,7 @@ use super::decorate::Severity;
 use super::{LspState, server_of, text};
 use crate::editor::Editor;
 use crate::host as editor;
+use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{activate, guarded, item, label, main_soon, ns, set_action};
 use ide_ui_common::workspace_host::{Files, Workspace, WorkspaceId};
 mod listing;
@@ -469,27 +469,6 @@ define_class!(
 
     unsafe impl NSControlTextEditingDelegate for LocationSheet {}
 
-    unsafe impl NSTableViewDataSource for LocationSheet {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn rows(&self, _table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.ivars().entries.borrow().len()).unwrap_or(0))
-        }
-    }
-
-    unsafe impl NSTableViewDelegate for LocationSheet {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(&self, _table: &NSTableView, _column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let entries = self.ivars().entries.borrow();
-                let entry = entries.get(usize::try_from(row).ok()?)?;
-                let field = label(self.mtm(), &entry.title);
-                field.setFont(Some(&crate::host::code_font(12.0)));
-                field.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-                Some(field.into_super().into_super())
-            })
-        }
-    }
-
     impl LocationSheet {
         #[unsafe(method(ideOpenLocation:))]
         fn open_location(&self, _sender: Option<&AnyObject>) {
@@ -610,7 +589,17 @@ impl LocationSheet {
         table.setHeaderView(None);
         table.setStyle(NSTableViewStyle::Inset);
         table.setRowHeight(22.0);
-        ide_ui_common::util::set_table_source(&table, self);
+        let rows = TableRows::new(
+            |me: &Self, _| me.ivars().entries.borrow().len(),
+            |me, _, _, row| {
+                let entries = me.ivars().entries.borrow();
+                let field = label(me.mtm(), &entries.get(row)?.title);
+                field.setFont(Some(&crate::host::code_font(12.0)));
+                field.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+                Some(field.into_super().into_super())
+            },
+        );
+        TableSource::attach(&table, self, rows);
         ide_ui_common::util::set_double_action(&table, self, sel!(ideOpenLocation:));
         table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(0), false);
         let scroll = NSScrollView::new(mtm);

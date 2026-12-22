@@ -33,7 +33,7 @@ fn other(device: &str, schema: u64, entries: &[(&str, serde_json::Value, u64)]) 
 }
 
 fn own() -> Option<DeviceFile> {
-    let (folder, device) = settings_sync::where_and_who();
+    let (folder, device) = crate::probe::sync_folder_and_device();
     let bytes = std::fs::read(folder.join(format!("{device}.json"))).ok()?;
     serde_json::from_slice(&bytes).ok()
 }
@@ -107,7 +107,7 @@ fn shows_in_window(folder: std::path::PathBuf) {
     ide_ui_settings::show(crate::context::app().settings(), mtm);
     let title = splat_i18n::t("Markdown-Vorschau automatisch daneben öffnen");
     let wanted = !Settings::load_user().get(&keys::MARKDOWN_PREVIEW);
-    let shown_before = ide_ui_settings::selftest::general_switch(title);
+    let shown_before = ide_ui_settings::probe::general_switch(title);
     let file = other(
         "zz-third-mac",
         Settings::schema_version(),
@@ -119,17 +119,17 @@ fn shows_in_window(folder: std::path::PathBuf) {
     }
     wait_within(
         Duration::from_secs(15),
-        move || ide_ui_settings::selftest::general_switch(title) == Some(wanted),
+        move || ide_ui_settings::probe::general_switch(title) == Some(wanted),
         move |shown| {
             check(
                 "another Mac's change shows in the open settings window without opening it again",
                 shown_before == Some(!wanted) && shown,
                 format!(
                     "before {shown_before:?}, now {:?}, wanted {wanted}",
-                    ide_ui_settings::selftest::general_switch(title)
+                    ide_ui_settings::probe::general_switch(title)
                 ),
             );
-            if let Some(window) = ide_ui_settings::selftest::window() {
+            if let Some(window) = ide_ui_settings::probe::window() {
                 window.orderOut(None);
             }
             goes_out(folder);

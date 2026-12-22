@@ -1,6 +1,6 @@
 //! git's questions during a fetch, pull or push the user started (E362): a password for an https remote, a user name,
 //! a key's passphrase or an unknown host key of an ssh remote. Each operation asks with a token of its own through the
-//! helper of `ide_core::askpass`; the answer comes from the keychain once, else from a sheet at the panel's window.
+//! helper of `ide_remote::askpass`; the answer comes from the keychain once, else from a sheet at the panel's window.
 //! Only https passwords and their user names are kept in the keychain, and those that still fail to sign in are
 //! forgotten. A git on a remote workspace's server never asks here (E212).
 
@@ -14,8 +14,8 @@ use std::time::Duration;
 use dispatch2::MainThreadBound;
 
 use ide_core::Cancel;
-use ide_core::askpass::{Admitted, Grant, Kind, Listener, Operations, Question, Target};
 use ide_git::Repository;
+use ide_remote::askpass::{Admitted, Grant, Kind, Listener, Operations, Question, Target};
 use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::util::{main_soon, ns};
 use objc2::rc::Retained;
@@ -88,7 +88,7 @@ pub(crate) fn open(state: &crate::State, owner: u64, cancel: &Cancel) -> Option<
             return None;
         }
     };
-    let environment = ide_core::askpass::git_environment(&program, &socket, grant.token());
+    let environment = ide_remote::askpass::git_environment(&program, &socket, grant.token());
     state
         .prompts
         .asked
@@ -103,9 +103,9 @@ impl Prompts {
         if let Some(listener) = self.listener.borrow().as_ref() {
             return Some(listener.path().to_path_buf());
         }
-        let path = ide_core::askpass::socket_path(&ide_core::cache_dir().join("git-askpass"));
+        let path = ide_remote::askpass::socket_path(&ide_core::cache_dir().join("git-askpass"));
         if let Some(dir) = path.parent() {
-            ide_core::askpass::remove_stale(dir);
+            ide_remote::askpass::remove_stale(dir);
         }
         let operations = self.operations.clone();
         let all = Arc::new(MainThreadBound::new(self.asked.clone(), MainThreadMarker::new()?));
@@ -185,7 +185,9 @@ fn asked(asker: &Asker, question: Question, admitted: Admitted) {
         return ask_user(asker, question, admitted);
     };
     let reading = account.clone();
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let asker = Arc::new(MainThreadBound::new(asker.clone(), mtm));
     host().kept_password(
         &reading,
@@ -256,7 +258,7 @@ fn user_name_account(account: &str) -> Option<(String, String)> {
 
 /// What the sheet's title says is asked.
 fn title(prompt: &str, target: &str) -> String {
-    match ide_core::askpass::kind(prompt) {
+    match ide_remote::askpass::kind(prompt) {
         Kind::Secret if prompt.to_lowercase().contains("passphrase") => tf("Passphrase für {}", &[target]),
         Kind::Secret => tf("Passwort für {}", &[target]),
         Kind::HostKey => tf("Unbekannter Host-Schlüssel bei {}", &[target]),
@@ -285,7 +287,7 @@ fn ask_user(asker: &Asker, question: Question, admitted: Admitted) {
         return;
     };
     let mtm = window.mtm();
-    let kind = ide_core::askpass::kind(&question.prompt);
+    let kind = ide_remote::askpass::kind(&question.prompt);
     let account = account(&question.prompt);
     let field: Option<Retained<NSTextField>> = match kind {
         Kind::Secret => Some(NSSecureTextField::initWithFrame(NSSecureTextField::alloc(mtm), frame()).into_super()),

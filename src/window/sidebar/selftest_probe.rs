@@ -92,7 +92,9 @@ pub(crate) fn panel_seen(controller: &WindowController) -> Option<(bool, Vec<Str
 }
 
 /// The shown panel's title and the geometry of its title row.
-pub(crate) fn panel_title_row(controller: &WindowController) -> Option<(String, crate::window::panels::TitleRow)> {
+pub(crate) fn panel_title_row(
+    controller: &WindowController,
+) -> Option<(String, crate::window::panels::selftest_probe::TitleRow)> {
     let panels = controller.ivars().sidebar.panels.borrow();
     let panels = panels.as_ref()?;
     Some((panels.title(), panels.title_row()))

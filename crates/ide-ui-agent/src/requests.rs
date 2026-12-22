@@ -138,7 +138,7 @@ impl RequestCard<'_> {
                     .source()
                     .answer_option(&request.request_id, Some(option));
                 sent(result, "answering a permission request")?;
-                self.tab.timeline().inputs().borrow_mut().forget(id);
+                self.tab.conversation().inputs().borrow_mut().forget(id);
                 return Ok(());
             }
             _ => return Err(Refused::Unfit),
@@ -181,7 +181,7 @@ impl RequestCard<'_> {
     pub(super) fn settle(&self, request: &str, answer: PermissionAnswer) -> Result<(), Refused> {
         let result = self.tab.state.borrow().source().answer(request, answer);
         sent(result, "answering a permission request")?;
-        self.tab.timeline().inputs().borrow_mut().forget(self.id);
+        self.tab.conversation().inputs().borrow_mut().forget(self.id);
         Ok(())
     }
 
@@ -189,7 +189,7 @@ impl RequestCard<'_> {
     /// outside the tab takes the input the agent asked with.
     fn edited(&self, tool: &str, original: &serde_json::Value) -> Option<serde_json::Value> {
         let id = self.id;
-        let text = self.tab.timeline().inputs().borrow().editor_text(id);
+        let text = self.tab.conversation().inputs().borrow().editor_text(id);
         let Some(text) = text.filter(|_| !self.remote) else {
             return Some(original.clone());
         };
@@ -217,7 +217,7 @@ impl RequestCard<'_> {
             .map(|o| o.label.clone())
             .ok_or(Refused::Unfit)?;
         self.tab
-            .timeline()
+            .conversation()
             .inputs()
             .borrow_mut()
             .chosen
@@ -234,7 +234,7 @@ impl RequestCard<'_> {
             return;
         }
         self.tab
-            .timeline()
+            .conversation()
             .inputs()
             .borrow_mut()
             .chosen
@@ -252,7 +252,7 @@ impl RequestCard<'_> {
             return Err(Refused::Unfit);
         };
         {
-            let mut inputs = self.tab.timeline().inputs().borrow_mut();
+            let mut inputs = self.tab.conversation().inputs().borrow_mut();
             for question in (0..asked.items.len()).filter_map(|n| u8::try_from(n).ok()) {
                 inputs.chosen.entry((id, question)).or_insert_with(|| text.to_owned());
             }
@@ -272,7 +272,7 @@ impl RequestCard<'_> {
             return Err(Refused::Unfit);
         }
         {
-            let mut inputs = self.tab.timeline().inputs().borrow_mut();
+            let mut inputs = self.tab.conversation().inputs().borrow_mut();
             for (question, answer) in answers.iter().enumerate() {
                 let question = u8::try_from(question).map_err(|_| Refused::Unfit)?;
                 inputs.chosen.insert((id, question), answer.trim().to_owned());
@@ -302,7 +302,7 @@ impl RequestCard<'_> {
                     .collect();
                 let result = self.tab.state.borrow().source().answer_questions(&request, answers);
                 sent(result, "declining a question")?;
-                self.tab.timeline().inputs().borrow_mut().forget(self.id);
+                self.tab.conversation().inputs().borrow_mut().forget(self.id);
                 Ok(())
             }
             // OpenCode ends the step on a rejection without a message and goes on with one.
@@ -335,7 +335,7 @@ impl RequestCard<'_> {
     /// The checked options and the typed words of question `question`, joined as the official extension does.
     fn typed(&self, question: u8) -> String {
         let id = self.id;
-        let inputs = self.tab.timeline().inputs().borrow();
+        let inputs = self.tab.conversation().inputs().borrow();
         let mut parts = inputs
             .checks
             .get(&(id, question))
@@ -360,7 +360,7 @@ impl RequestCard<'_> {
         for question in (0..asked.items.len()).filter_map(|n| u8::try_from(n).ok()) {
             if self
                 .tab
-                .timeline()
+                .conversation()
                 .inputs()
                 .borrow()
                 .chosen
@@ -371,7 +371,7 @@ impl RequestCard<'_> {
             let text = self.typed(question);
             if !text.is_empty() {
                 self.tab
-                    .timeline()
+                    .conversation()
                     .inputs()
                     .borrow_mut()
                     .chosen
@@ -379,7 +379,7 @@ impl RequestCard<'_> {
             }
         }
         let answers: Option<Vec<Answer>> = {
-            let inputs = self.tab.timeline().inputs().borrow();
+            let inputs = self.tab.conversation().inputs().borrow();
             asked
                 .items
                 .iter()
@@ -394,12 +394,12 @@ impl RequestCard<'_> {
                 .collect()
         };
         let Some(answers) = answers else {
-            self.tab.timeline().reload_entry(id);
+            self.tab.conversation().reload_entry(id);
             return Ok(false);
         };
         let result = self.tab.state.borrow().source().answer_questions(&request, answers);
         sent(result, "answering a question")?;
-        self.tab.timeline().inputs().borrow_mut().forget(id);
+        self.tab.conversation().inputs().borrow_mut().forget(id);
         Ok(true)
     }
 
@@ -453,7 +453,7 @@ impl RequestCard<'_> {
                 self.tab.absorb(snapshot, &changes);
             }
         }
-        self.tab.timeline().inputs().borrow_mut().forget(id);
+        self.tab.conversation().inputs().borrow_mut().forget(id);
         Ok(())
     }
 

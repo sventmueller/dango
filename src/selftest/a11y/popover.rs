@@ -32,7 +32,7 @@ type Labelled = (Retained<NSButton>, String);
 
 /// The popover's window and buttons.
 fn shown() -> Option<(Retained<NSWindow>, Vec<Labelled>)> {
-    let view = ide_ui_activity::content()?;
+    let view = ide_ui_activity::probe::content()?;
     let mut found = Vec::new();
     buttons(&view, &mut found);
     let labelled = found
@@ -71,7 +71,7 @@ fn feed(key: AgentKey, lines: Range<usize>) {
         .map(|line| format!("{line}\n"))
         .collect();
     if let Some(tab) = ide_ui_agent::all().into_iter().find(|tab| tab.key == key) {
-        tab.probe().feed(&frames);
+        ide_ui_agent::probe::tab(&tab).feed(&frames);
     }
 }
 

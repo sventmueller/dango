@@ -10,7 +10,7 @@ use crate::window::WindowController;
 /// The account menu lists Claude's accounts with what adds and renames them, and picking the own login keeps it the
 /// one new sessions run with.
 pub(super) fn run(controller: &WindowController) {
-    let titles = crate::window::account_menu::opened(controller);
+    let titles = crate::probe::account_menu_titles(controller);
     let own = crate::agent_accounts::active(Harness::Claude);
     check(
         "the account menu lists Claude's accounts with what adds and renames them",
@@ -25,7 +25,7 @@ pub(super) fn run(controller: &WindowController) {
                 .any(|title| title == &format!("{} › {}", t("Umbenennen"), own.name)),
         format!("{NAME}: {titles:?}"),
     );
-    let picked = crate::window::account_menu::use_first(controller);
+    let picked = crate::probe::use_first_account(controller);
     let active = crate::agent_accounts::active(Harness::Claude);
     check(
         "picking an account in the menu has new sessions run with it",

@@ -149,7 +149,7 @@ fn trial(run: &Run) -> Trial {
             ide_core::explain::Explain::explain(&error),
         );
     }
-    let _ = ide_factory::kept::remove_dir(&run.project.join("trial").join(&id));
+    let _ = ide_factory::order_files::remove_dir(&run.project.join("trial").join(&id));
     outcome
 }
 
@@ -396,7 +396,7 @@ fn write(
     if read()? != existing {
         return Err(changed());
     }
-    ide_factory::kept::write_text(&file, &text).map_err(|error| Explained::of(&error))?;
+    ide_factory::order_files::write_text(&file, &text).map_err(|error| Explained::of(&error))?;
     Ok(after.gate_hash().to_string())
 }
 
@@ -413,7 +413,7 @@ mod tests {
         let defaults = UserDefaults::default();
         let confirmed = Confirmations::default();
         let load = || super::super::rules::load(&root, &defaults, &confirmed, None);
-        ide_factory::kept::write_text(&file, text).unwrap();
+        ide_factory::order_files::write_text(&file, text).unwrap();
         let before = load();
         let mut setup = ruled(&before);
         setup.started();
@@ -424,14 +424,14 @@ mod tests {
                 "variable" => text.replace("variable='PORT'", change),
                 _ => format!("{text}{change}\n"),
             };
-            ide_factory::kept::write_text(&file, &next).unwrap();
+            ide_factory::order_files::write_text(&file, &next).unwrap();
             let mut shown = reread(&setup, &before, &load()).unwrap();
             shown.tried(key, Trial::Passed { took: 1, tests: None });
             assert!(!shown.can_confirm());
             assert!(write(&root, &setup, &defaults, &confirmed, None).is_err());
             assert_eq!(std::fs::read_to_string(&file).unwrap(), next);
         }
-        ide_factory::kept::write_text(&file, text).unwrap();
+        ide_factory::order_files::write_text(&file, text).unwrap();
         assert_eq!(
             write(&root, &setup, &defaults, &confirmed, None).unwrap(),
             load().gate_hash()

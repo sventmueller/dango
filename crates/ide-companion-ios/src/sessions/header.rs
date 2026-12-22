@@ -8,8 +8,8 @@ use objc2_ui_kit::{
     UIStackViewAlignment, UIView, UIViewAutoresizing,
 };
 
-use crate::kit::{Text, activate, hug, label, stack};
-use crate::look::ns;
+use crate::appearance::ns;
+use crate::view_kit::{Text, activate, hug, label, stack};
 
 /// The room above and below the row, as a large title has in a navigation bar.
 const ABOVE: f64 = 4.0;

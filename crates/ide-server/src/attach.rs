@@ -32,7 +32,7 @@ fn attach(endpoint: &Endpoint, id: u64) -> io::Result<()> {
             id: 1,
             call: Call::Attach { id, columns, rows },
         }
-        .to_frame(),
+        .to_frame()?,
     )?;
     let mut reader = BufReader::new(stream.try_clone()?);
     let body = ide_process::framing::read(&mut reader)?.ok_or_else(|| io::Error::other("the server hung up"))?;

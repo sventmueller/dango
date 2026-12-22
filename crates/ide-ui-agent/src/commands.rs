@@ -6,7 +6,6 @@ use ide_core::explain::Explained;
 use ide_session::PathKind;
 use ide_thread::{EntryKind, Lane};
 use ide_ui_common::util::main_soon;
-use objc2::MainThreadMarker;
 use splat_i18n::t;
 
 use crate::acp::Agent;
@@ -124,7 +123,9 @@ fn compact(tab: &AgentTab) {
         Ok(()) => {
             let bound = MainThreadBound::new(tab.me.borrow().clone(), tab.mtm);
             ide_ui_common::util::main_after(COMPACT_SHOWS_WITHIN, move || {
-                let Some(mtm) = MainThreadMarker::new() else { return };
+                let Some(mtm) = ide_core::main_thread::marker() else {
+                    return;
+                };
                 if let Some(tab) = bound.into_inner(mtm).upgrade() {
                     compact_ended(&tab);
                 }
@@ -167,7 +168,9 @@ fn on_main<T: Send + 'static>(
     let bound = MainThreadBound::new((tab.me.borrow().clone(), then), tab.mtm);
     move |value| {
         main_soon(move || {
-            let Some(mtm) = MainThreadMarker::new() else { return };
+            let Some(mtm) = ide_core::main_thread::marker() else {
+                return;
+            };
             let (tab, then) = bound.into_inner(mtm);
             if let Some(tab) = tab.upgrade() {
                 then(&tab, value);

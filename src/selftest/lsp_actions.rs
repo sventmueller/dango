@@ -12,6 +12,7 @@ use objc2::rc::Retained;
 use objc2::sel;
 use objc2_foundation::NSRange;
 
+use super::helpers::utf16_offset_of as offset_of;
 use super::{check, finish, give_up, give_up_saying, helpers, skip, snapshot};
 use crate::editor::{self, EditorTextView};
 use crate::window::{self, WindowController};
@@ -118,12 +119,6 @@ fn main_view() -> Option<Retained<EditorTextView>> {
     editor::editor_for(&controller, &root().join(case().main))
 }
 
-fn offset_of(view: &EditorTextView, needle: &str, into: usize) -> Option<usize> {
-    let text = view.document().text().to_string();
-    let byte = text.find(needle)?;
-    Some(text[..byte].encode_utf16().count() + into)
-}
-
 fn put_cursor(view: &EditorTextView, at: usize) {
     view.setSelectedRange(NSRange::new(at, 0));
 }
@@ -136,17 +131,17 @@ fn picture(name: &str) {
 
 fn quiet() -> bool {
     main_view()
-        .and_then(|v| ide_ui_lsp::quiet_for(&*v))
+        .and_then(|v| ide_ui_lsp::probe::quiet_for(&*v))
         .is_some_and(|q| q >= SETTLE)
 }
 
 /// Ends the scenario with the editors saved, so quitting asks nothing.
 fn done() {
-    let saved = editor::save_all();
+    let saved = ide_ui_editor::probe::save_all();
     check(
         "every editor is saved before quitting",
         saved,
-        editor::dirty_count().to_string(),
+        ide_ui_editor::probe::dirty_count().to_string(),
     );
     finish(case().scenario);
 }
@@ -158,7 +153,7 @@ fn build_tags() {
         && std::fs::write(&file, r#"{"goBuildTags": "integration"}"#).is_ok();
     let flags = || {
         main_view()
-            .and_then(|v| ide_ui_lsp::server_settings(&*v))
+            .and_then(|v| ide_ui_lsp::probe::server_settings(&*v))
             .map(|s| s["gopls"]["buildFlags"].clone())
     };
     END.poll(
@@ -197,8 +192,8 @@ fn opened(controller: Retained<WindowController>) {
         // An editor gets its server's slot a moment after it opens, later under coverage.
         || {
             main_view().is_some_and(|v| {
-                !matches!(ide_ui_lsp::server_running(&*v), Ok(false))
-                    && ide_ui_lsp::server_running(&*v) != Err("no server for the document".into())
+                !matches!(ide_ui_lsp::probe::server_running(&*v), Ok(false))
+                    && ide_ui_lsp::probe::server_running(&*v) != Err("no server for the document".into())
             })
         },
         |_, _| started(),
@@ -209,7 +204,7 @@ fn started() {
     let Some(view) = main_view() else {
         return give_up(case().scenario, "the file opens in an editor");
     };
-    match ide_ui_lsp::server_running(&*view) {
+    match ide_ui_lsp::probe::server_running(&*view) {
         Err(why) if why == "missing" => {
             skip(
                 case().scenario,
@@ -244,7 +239,7 @@ fn rest_on_name(settled: Duration) {
         move || main_view().is_some_and(|v| ide_ui_lsp::bulb_line(&*v) == Some(line)),
         move |ok, took| {
             let Some(view) = main_view() else { return };
-            let bulb = ide_ui_lsp::code_action_menu::bulb(&*view);
+            let bulb = ide_ui_lsp::probe::code_action_menu::bulb(&*view);
             check(
                 "a lightbulb shows on the cursor's line once it rests",
                 ok && bulb.is_some(),
@@ -269,7 +264,7 @@ fn rest_on_name(settled: Duration) {
 fn typing_hides_the_bulb(view: &EditorTextView) {
     let before = view.document().text().to_string();
     let cursor = view.selectedRange().location;
-    editor::type_text(view, "x");
+    ide_ui_editor::probe::type_text(view, "x");
     let gone = ide_ui_lsp::bulb_line(view).is_none();
     if let Some(undo) = view.undoManager() {
         undo.undo();
@@ -280,7 +275,7 @@ fn typing_hides_the_bulb(view: &EditorTextView) {
         gone && view.document().text().to_string() == before,
         "",
     );
-    ide_ui_lsp::code_action_menu::forget();
+    ide_ui_lsp::probe::code_action_menu::forget();
     let wanted = case().fix_title;
     END.poll(
         ANSWER,
@@ -293,7 +288,7 @@ fn typing_hides_the_bulb(view: &EditorTextView) {
                 ANSWER,
                 move || {
                     main_view()
-                        .and_then(|v| ide_ui_lsp::code_action_menu::shown(&*v))
+                        .and_then(|v| ide_ui_lsp::probe::code_action_menu::shown(&*v))
                         .is_some_and(|titles| titles.iter().any(|t| wanted.iter().any(|w| t.starts_with(w))))
                 },
                 listed,
@@ -304,7 +299,7 @@ fn typing_hides_the_bulb(view: &EditorTextView) {
 
 fn listed(ok: bool, took: Duration) {
     let Some(view) = main_view() else { return };
-    let titles = ide_ui_lsp::code_action_menu::shown(&*view).unwrap_or_default();
+    let titles = ide_ui_lsp::probe::code_action_menu::shown(&*view).unwrap_or_default();
     check(
         "the quick fix menu at the cursor lists the import",
         ok,
@@ -315,7 +310,7 @@ fn listed(ok: bool, took: Duration) {
         .fix_title
         .iter()
         .find(|w| titles.iter().any(|t| t.starts_with(**w)))
-        .is_some_and(|w| ide_ui_lsp::code_action_menu::choose(w));
+        .is_some_and(|w| ide_ui_lsp::probe::code_action_menu::choose(w));
     END.poll(
         ANSWER,
         || main_view().is_some_and(|v| v.document().text().to_string().contains(case().fixed)),
@@ -350,17 +345,21 @@ fn call() {
         return give_up(case().scenario, "the line for the call is in the file");
     };
     put_cursor(&view, end);
-    editor::type_newline(&view);
+    ide_ui_editor::probe::type_newline(&view);
     // The first argument follows in the same turn, before the server can answer the parenthesis.
     for c in case().call.chars().chain(std::iter::once('2')) {
-        editor::type_text(&view, &c.to_string());
+        ide_ui_editor::probe::type_text(&view, &c.to_string());
     }
     END.poll(
         ANSWER,
-        || main_view().and_then(|v| ide_ui_lsp::signatures::shown(&*v)).is_some(),
+        || {
+            main_view()
+                .and_then(|v| ide_ui_lsp::probe::signatures::shown(&*v))
+                .is_some()
+        },
         |ok, took| {
             let Some(view) = main_view() else { return };
-            let shown = ide_ui_lsp::signatures::shown(&*view);
+            let shown = ide_ui_lsp::probe::signatures::shown(&*view);
             check(
                 "typing the call's parenthesis shows its signature, also when typing goes on before the server answers",
                 ok,
@@ -371,19 +370,19 @@ fn call() {
                 shown.as_ref().is_some_and(|(_, active)| active == case().first),
                 format!("{shown:?}"),
             );
-            if let Some(panel) = ide_ui_lsp::signatures::panel() {
+            if let Some(panel) = ide_ui_lsp::probe::signatures::panel() {
                 snapshot(&panel, &format!("{}-signature-window", case().scenario));
             }
             picture(&format!("{}-signature", case().scenario));
             for c in ", ".chars() {
-                editor::type_text(&view, &c.to_string());
+                ide_ui_editor::probe::type_text(&view, &c.to_string());
             }
             let second = case().second;
             END.poll(
                 ANSWER,
                 move || {
                     main_view()
-                        .and_then(|v| ide_ui_lsp::signatures::shown(&*v))
+                        .and_then(|v| ide_ui_lsp::probe::signatures::shown(&*v))
                         .is_some_and(|(_, active)| active == second)
                 },
                 second_parameter,
@@ -394,7 +393,7 @@ fn call() {
 
 fn second_parameter(ok: bool, took: Duration) {
     let Some(view) = main_view() else { return };
-    let shown = ide_ui_lsp::signatures::shown(&*view);
+    let shown = ide_ui_lsp::probe::signatures::shown(&*view);
     check(
         "after a comma the second parameter is set apart",
         ok,
@@ -403,13 +402,17 @@ fn second_parameter(ok: bool, took: Duration) {
     let took_esc = ide_ui_lsp::command(&*view, sel!(cancelOperation:));
     check(
         "Esc closes the signature window",
-        took_esc && ide_ui_lsp::signatures::shown(&*view).is_none(),
+        took_esc && ide_ui_lsp::probe::signatures::shown(&*view).is_none(),
         "",
     );
     ide_ui_lsp::signature_help(&*view);
     END.poll(
         ANSWER,
-        || main_view().and_then(|v| ide_ui_lsp::signatures::shown(&*v)).is_some(),
+        || {
+            main_view()
+                .and_then(|v| ide_ui_lsp::probe::signatures::shown(&*v))
+                .is_some()
+        },
         |ok, _| {
             check("the menu item shows the signature again", ok, "");
             let Some(view) = main_view() else { return };
@@ -418,7 +421,7 @@ fn second_parameter(ok: bool, took: Duration) {
             }
             END.poll(
                 ANSWER,
-                || main_view().is_some_and(|v| ide_ui_lsp::signatures::shown(&*v).is_none()),
+                || main_view().is_some_and(|v| ide_ui_lsp::probe::signatures::shown(&*v).is_none()),
                 |ok, took| {
                     check(
                         "leaving the call closes the signature window",

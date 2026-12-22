@@ -20,8 +20,6 @@ mod graphics;
 mod grid;
 mod host;
 mod input;
-#[cfg(feature = "selftest")]
-pub mod inspect;
 pub mod keys;
 mod link_policy;
 pub mod links;
@@ -31,6 +29,8 @@ mod mouse;
 pub mod palette;
 mod parts;
 mod paste_guard;
+#[cfg(feature = "selftest")]
+pub mod probe;
 mod scrollbar;
 pub mod secure;
 mod session;
@@ -39,15 +39,11 @@ mod view;
 mod view3d;
 
 pub use field::toggle::Look as FieldLook;
-#[cfg(feature = "selftest")]
-use host::latest_id;
 pub use host::{
     Change, ContextItem, FileProblem, Finished, Host, Opened, PortHolder, Relay, State, all_views, find, install,
     set_option_as_meta,
 };
 use host::{forget, host, listener, next_id, option_as_meta, register};
 pub use input::chord_of;
-#[cfg(feature = "selftest")]
-pub use mouse::link_target;
 pub use session::{rejoins, release_session, spawn_options};
 pub use view::{Joined, TerminalView};

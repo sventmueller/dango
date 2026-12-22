@@ -130,17 +130,13 @@ mod tests {
             .spawn()
             .unwrap();
         let pid = agent.id();
-        let started = std::time::Instant::now();
-        while started.elapsed() < std::time::Duration::from_secs(5) {
+        ide_core::testing::eventually(std::time::Duration::from_secs(5), "the sleeps below the agent", || {
             let below = children(pid);
             let shell = below.iter().copied().find(|&c| name(c).as_deref() == Some("zsh"));
             // A child forked but not yet exec'd still carries its parent's name.
             let sleeps = |pids: &[u32]| pids.iter().any(|&c| name(c).as_deref() == Some("sleep"));
-            if sleeps(&below) && shell.is_some_and(|shell| sleeps(&children(shell))) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
+            sleeps(&below) && shell.is_some_and(|shell| sleeps(&children(shell)))
+        });
         let mut lowered = HashSet::new();
         lower_agent_commands(&[pid], &mut lowered);
         let below = children(pid);

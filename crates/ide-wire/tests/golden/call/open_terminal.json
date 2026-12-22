@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":7,"method":"terminal/open","params":{"spec":{"program":{"command":{"program":"/usr/bin/top","args":["-o","cpu"]}},"folder":"/home/ada/garden","columns":120,"rows":40,"env":[{"name":"PATH","value":"/usr/bin:/bin"}],"shell_integration":true,"ssh_integration":true,"scrollback":10000,"name":"watch"},"once":"1797684033200-81c6"}}

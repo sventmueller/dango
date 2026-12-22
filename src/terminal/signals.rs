@@ -74,7 +74,8 @@ pub(super) fn asked(cx: &AppContext, view: u64, notification: &Notification) {
         });
     }
     #[cfg(feature = "selftest")]
-    cx.terminals().note_heard(super::state::Heard { view, message, posted });
+    cx.terminals()
+        .note_heard(super::state::selftest_probe::Heard { view, message, posted });
 }
 
 /// How `notification` comes: quietly where it asked to or is not urgent, with its buttons where it has any.

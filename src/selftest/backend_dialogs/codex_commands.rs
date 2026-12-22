@@ -136,7 +136,8 @@ fn review(walk: Walk, then: Then) {
         let before = walk.sent(started).len();
         let pressed = walk.press(t("Review starten"));
         let closed = move || {
-            crate::selftest::agent::tab_of(walk.key).is_some_and(|tab| tab.probe().open_overlay_command().is_none())
+            crate::selftest::agent::tab_of(walk.key)
+                .is_some_and(|tab| ide_ui_agent::probe::tab(&tab).open_overlay_command().is_none())
         };
         helpers::wait_within(
             WAIT,
@@ -161,13 +162,13 @@ fn actions(walk: Walk, then: Then) {
     let Some(tab) = crate::selftest::agent::tab_of(walk.key) else {
         return crate::selftest::give_up_saying(walk.name, "the AI tab is open", "/compact");
     };
-    tab.probe().type_and_send("/compact");
+    ide_ui_agent::probe::tab(&tab).type_and_send("/compact");
     helpers::wait_within(
         WAIT,
         move || !walk.sent(&[r#""method":"thread/compact/start""#]).is_empty(),
         move |compacted| {
             if let Some(tab) = crate::selftest::agent::tab_of(walk.key) {
-                tab.probe().type_and_send("/rename Shipping notes");
+                ide_ui_agent::probe::tab(&tab).type_and_send("/rename Shipping notes");
             }
             helpers::wait_within(
                 WAIT,
@@ -191,16 +192,16 @@ fn actions(walk: Walk, then: Then) {
 
 /// Whether a window's notice says `text`.
 fn noticed(text: &str) -> bool {
-    crate::window::open_windows()
+    crate::probe::open_windows()
         .iter()
-        .any(|window| crate::window::notice(window).is_some_and(|notice| notice.contains(text)))
+        .any(|window| crate::probe::notice(window).is_some_and(|notice| notice.contains(text)))
 }
 
 /// Sends `command` after arranging to decline the question it asks.
 fn declining(walk: Walk, command: &str) {
     helpers::answer_when_shown(NSAlertSecondButtonReturn, None);
     if let Some(tab) = crate::selftest::agent::tab_of(walk.key) {
-        tab.probe().type_and_send(command);
+        ide_ui_agent::probe::tab(&tab).type_and_send(command);
     }
 }
 
@@ -210,7 +211,7 @@ fn asking(walk: Walk, then: Then) {
         return crate::selftest::give_up_saying(walk.name, "the AI tab is open", "/plan");
     };
     let too_old = t("Diese Codex-Version kann das nicht.");
-    tab.probe().type_and_send("/plan");
+    ide_ui_agent::probe::tab(&tab).type_and_send("/plan");
     helpers::wait_within(
         WAIT,
         move || noticed(too_old),

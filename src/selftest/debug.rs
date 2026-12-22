@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenuItem, NSView};
+use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenuItem};
 use objc2_foundation::NSRange;
 use splat_i18n::t;
 
@@ -106,8 +106,8 @@ fn focus(root: PathBuf) {
     };
     check(
         "the activity bar has six panels and settings",
-        crate::window::inspect(&controller).activity_buttons == Panel::ALL.len() + super::SETTINGS_BUTTON,
-        format!("{} buttons", crate::window::inspect(&controller).activity_buttons),
+        crate::probe::inspect(&controller).activity_buttons == Panel::ALL.len() + super::SETTINGS_BUTTON,
+        format!("{} buttons", crate::probe::inspect(&controller).activity_buttons),
     );
     let Some(window) = controller.window() else {
         return give_up(SCENARIO, "the window shows");
@@ -116,18 +116,13 @@ fn focus(root: PathBuf) {
     frame.size.width = 1700.0;
     window.setFrame_display(frame, true);
     let went = press(&window, "6", 22, NSEventModifierFlags::Command);
-    let outline = debug::outline(&controller);
-    let focused = window
-        .firstResponder()
-        .and_then(|r| r.downcast::<NSView>().ok())
-        .zip(outline)
-        .is_some_and(|(focus, outline)| focus.isDescendantOf(&outline));
+    let focused = debug::list_has_focus(&controller);
     check(
         "⌘6 shows the debug panel and puts the focus into its list",
-        matches!(went, Went::Menu(_)) && crate::window::inspect(&controller).panel == Some(Panel::Debug) && focused,
+        matches!(went, Went::Menu(_)) && crate::probe::inspect(&controller).panel == Some(Panel::Debug) && focused,
         format!(
             "{went}, {:?}, focus in the list: {focused}",
-            crate::window::inspect(&controller).panel
+            crate::probe::inspect(&controller).panel
         ),
     );
     let seen = debug::seen(&controller).unwrap_or_default();
@@ -169,21 +164,21 @@ fn focus(root: PathBuf) {
 /// controls as large and as far apart as the search panel's, the triangle before a section's title, the note flush
 /// with the panel's title, and the start row above the list.
 fn layout(controller: &WindowController) {
-    let order = crate::window::shown_symbols(controller);
+    let order = crate::probe::shown_symbols(controller);
     check(
         "the activity bar lists the Software Factory under the agents, Debug, then Containers, then CI last",
         order.windows(2).any(|pair| pair == [Panel::Agents, Panel::Leitstand])
             && order.ends_with(&[Panel::Debug, Panel::Containers, Panel::Ci]),
         format!("{order:?}"),
     );
-    let debug = crate::window::panel_title_row(controller).map(|(_, row)| row);
+    let debug = crate::probe::panel_title_row(controller).map(|(_, row)| row);
     controller.sidebar().activate_panel(Panel::Search);
-    let search = crate::window::panel_title_row(controller).map(|(_, row)| row);
+    let search = crate::probe::panel_title_row(controller).map(|(_, row)| row);
     controller.sidebar().activate_panel(Panel::Debug);
     let (Some(debug), Some(search)) = (debug, search) else {
         return check("the debug and search panels have title rows", false, "");
     };
-    let same_size = |row: &crate::window::panels::TitleRow, other: &crate::window::panels::TitleRow| {
+    let same_size = |row: &crate::probe::TitleRow, other: &crate::probe::TitleRow| {
         let first = other.button_symbols.first().cloned().flatten();
         !row.button_symbols.is_empty()
             && row
@@ -278,7 +273,7 @@ fn breakpoints(root: PathBuf) {
         snapshot(&window, "debug-breakpoints");
     }
     delete(&view, NSRange::new(0, 5));
-    crate::editor::save(&view, false);
+    ide_ui_editor::probe::save(&view, false);
     let probe = root.clone();
     wait_until(
         move || {
@@ -305,8 +300,8 @@ fn inspector(root: PathBuf) {
         34,
         NSEventModifierFlags::Command | NSEventModifierFlags::Option,
     );
-    let shown = crate::window::inspector_shown(&controller);
-    let width = crate::window::inspector_width(&controller);
+    let shown = crate::probe::inspector_shown(&controller);
+    let width = crate::probe::inspector_width(&controller);
     check(
         "⌥⌘I shows the inspector",
         matches!(went, Went::Menu(_)) && shown,
@@ -326,14 +321,13 @@ fn inspector(root: PathBuf) {
 
 /// Whether the inspector page of `controller`'s window lies inside the window, with its frame in the window.
 fn inspector_inside(controller: &WindowController) -> Option<(bool, objc2_foundation::NSRect)> {
-    debug::inspector_page(controller)
+    debug::inspector_place(controller)
         .zip(controller.window())
-        .map(|(page, window)| {
-            let frame = page.convertRect_toView(page.bounds(), None);
+        .map(|((in_window, frame), window)| {
             let content = window.contentLayoutRect();
             let right = frame.origin.x + frame.size.width;
             (
-                page.window().is_some() && frame.size.width >= 100.0 && right <= content.size.width + 1.0,
+                in_window.is_some() && frame.size.width >= 100.0 && right <= content.size.width + 1.0,
                 frame,
             )
         })
@@ -355,19 +349,17 @@ fn inspector_seen(root: PathBuf, width: f64) {
     }
     let editor_tab = controller.selected_tab();
     controller.open_welcome();
-    let page = debug::inspector_page(&controller);
-    let moved = page
-        .as_ref()
-        .and_then(|p| p.window())
+    let moved = debug::inspector_place(&controller)
+        .and_then(|(window, _)| window)
         .zip(controller.window())
         .is_some_and(|(a, b)| std::ptr::eq(&*a, &*b));
-    let again = crate::window::inspector_width(&controller);
+    let again = crate::probe::inspector_width(&controller);
     check(
         "the inspector comes along to the tab in front, as wide as it was",
-        crate::window::inspector_shown(&controller) && moved && (again - width).abs() < 2.0,
+        crate::probe::inspector_shown(&controller) && moved && (again - width).abs() < 2.0,
         format!(
             "shown {}, in the tab {moved}, {again:.0} pt",
-            crate::window::inspector_shown(&controller)
+            crate::probe::inspector_shown(&controller)
         ),
     );
     if let Some(window) = controller.window() {
@@ -386,16 +378,16 @@ fn inspector_seen(root: PathBuf, width: f64) {
     });
     check(
         "⌥⌘I folds the inspector again",
-        !crate::window::inspector_shown(&controller),
+        !crate::probe::inspector_shown(&controller),
         folded.map(|w| w.to_string()).unwrap_or_default(),
     );
     let (starting, folding) = (root.clone(), root.clone());
     let (open, last) = (
-        crate::window::inspector_width(&controller),
+        crate::probe::inspector_width(&controller),
         std::cell::Cell::new(f64::NAN),
     );
     let folded = move || {
-        let width = front(&folding).map_or(0.0, |c| crate::window::inspector_width(&c));
+        let width = front(&folding).map_or(0.0, |c| crate::probe::inspector_width(&c));
         width < open - 1.0 && last.replace(width) == width
     };
     super::helpers::wait_within(INSPECTOR_FOLD, folded, move |_| {
@@ -462,11 +454,11 @@ fn paused(root: PathBuf) {
     );
     check(
         "the inspector shows itself as the session starts",
-        crate::window::inspector_shown(&controller) && crate::window::inspector_width(&controller) > 100.0,
+        crate::probe::inspector_shown(&controller) && crate::probe::inspector_width(&controller) > 100.0,
         format!(
             "{:.0} pt, {:?}",
-            crate::window::inspector_width(&controller),
-            crate::window::inspector_states(&controller)
+            crate::probe::inspector_width(&controller),
+            crate::probe::inspector_states(&controller)
         ),
     );
     if let Some(view) = editor(&controller, "main.rs") {

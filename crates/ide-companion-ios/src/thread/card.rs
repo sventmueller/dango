@@ -15,8 +15,8 @@ use objc2_ui_kit::{
 };
 use splat_i18n::t;
 
-use crate::kit::{Text, hug, label, round, stack, symbol};
-use crate::look::ns;
+use crate::appearance::ns;
+use crate::view_kit::{Text, hug, label, round, stack, symbol};
 
 /// The card of `request`; a tap on a button calls `choose` with its choice's id or [`CANCEL_CHOICE`],
 /// `answered` names the choice already sent, which disables the buttons.

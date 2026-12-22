@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-use ide_core::path_map::PathMap;
+use ide_remote::path_map::PathMap;
 use serde_json::{Value, json};
 
 /// When Codex asks before it runs a command or changes a file.
@@ -73,7 +73,16 @@ impl SandboxMode {
 
     /// The mode a `SandboxPolicy` object of a response stands for, such as `{"type": "workspaceWrite"}`.
     pub fn from_policy(policy: &Value) -> Option<SandboxMode> {
-        match policy.get("type").and_then(Value::as_str)? {
+        SandboxMode::from_kind(
+            ide_agent_core::json::read::<crate::protocol::SandboxPolicy>(policy)
+                .kind
+                .as_deref(),
+        )
+    }
+
+    /// The mode a `SandboxPolicy` of the `type` `kind` stands for.
+    pub(crate) fn from_kind(kind: Option<&str>) -> Option<SandboxMode> {
+        match kind? {
             "readOnly" => Some(SandboxMode::ReadOnly),
             "workspaceWrite" => Some(SandboxMode::WorkspaceWrite),
             "dangerFullAccess" => Some(SandboxMode::DangerFullAccess),

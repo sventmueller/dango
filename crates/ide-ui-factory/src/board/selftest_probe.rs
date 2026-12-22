@@ -2,7 +2,7 @@
 
 use super::*;
 
-use crate::selftest::BoardSeen;
+use crate::probe::BoardSeen;
 
 impl BoardTab {
     pub(crate) fn seen(&self) -> BoardSeen {

@@ -3,7 +3,6 @@
 
 #![expect(
     clippy::unwrap_used,
-    clippy::panic,
     reason = "test helpers, which the allow-*-in-tests settings miss"
 )]
 
@@ -120,15 +119,10 @@ fn launching(script: &Script, program: &[&str]) -> LaunchConfig {
 }
 
 fn program_pid(rx: &Receiver<Event>) -> u32 {
-    let deadline = Instant::now() + WAIT;
-    while Instant::now() < deadline {
-        if let Ok(Event::Program(program)) = rx.recv_timeout(Duration::from_millis(100))
-            && let Some(pid) = program.pid
-        {
-            return pid;
-        }
-    }
-    panic!("no program");
+    ide_core::testing::receive_until(rx, WAIT, "the program", |event| match event {
+        Event::Program(program) => program.pid,
+        _ => None,
+    })
 }
 
 #[test]

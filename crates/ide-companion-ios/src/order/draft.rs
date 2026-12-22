@@ -18,10 +18,10 @@ use splat_i18n::{t, tf};
 
 use super::OrderController;
 use super::cells::holding;
-use crate::kit::{Text, activate, label, stack, symbol as image_view};
-use crate::look::{cell, ns, symbol};
+use crate::appearance::{cell, ns, symbol};
 use crate::order_model::{Part, cleaned, unsaved};
-use crate::tap::action;
+use crate::ui_helpers::action;
+use crate::view_kit::{Text, activate, label, stack, symbol as image_view};
 use crate::{remote, screen};
 
 /// The tag of a row's text field, so adding a criterion can focus it.
@@ -287,7 +287,7 @@ impl OrderController {
         };
         remote::act(self.mtm(), action, self.ivars().demo, move |_, done| {
             if let (Err(why), Some(top)) = (done, navigation.topViewController()) {
-                crate::tap::alert(&top, t("Entwurf nicht gesichert"), &why);
+                crate::ui_helpers::alert(&top, t("Entwurf nicht gesichert"), &why);
             }
         });
     }

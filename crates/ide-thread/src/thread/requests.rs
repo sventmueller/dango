@@ -1,6 +1,6 @@
 //! What a thread knows of the requests in it: whether one waits, and what a repeat of the agent's call keeps (E282).
 
-use ide_core::actor::Actor;
+use crate::actor::Actor;
 
 use super::replace;
 use crate::model::{EntryKind, RequestState};

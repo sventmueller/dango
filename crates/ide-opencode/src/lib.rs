@@ -2,7 +2,7 @@
 //! loopback interface, a session that fills the shared thread model like an ACP session does, and the management calls
 //! OpenCode offers beyond ACP. The API is the one OpenCode 2.2.6 describes in its OpenAPI schema
 //! (`tests/fixtures/openapi-2.2.6.json`); nothing of it leaves this crate but the thread model's types and the small
-//! result types of [`manage`]. An older OpenCode is refused with [`SessionError::Unsupported`], so the app can use
+//! result types of [`manage`]. An older OpenCode is refused with [`OpenCodeError::Unsupported`], so the app can use
 //! `opencode acp` through `ide-acp` instead.
 //!
 //! # Process and framing
@@ -41,7 +41,7 @@
 //!    OpenCode session id, `ses_…`) `GET /api/session/{id}` and every page of `GET /api/session/{id}/message`, which
 //!    become the thread's history, then the permissions (`GET /api/permission/request`) and forms (`GET /api/form`)
 //!    of the project folder that still wait for the session or one of its subagents.
-//! 7. Without a default model and without models the session reports [`SessionError::SignIn`]: no provider is
+//! 7. Without a default model and without models the session reports [`SessionError::SignIn(None)`]: no provider is
 //!    connected.
 //!
 //! # Turns and settings
@@ -116,7 +116,7 @@
 //! [`Session::archive`] (`PATCH /api/session/{id}`), [`Session::remove`]; [`Session::skills`]; [`Session::plugins`],
 //! [`Session::check_plugins`]; [`Session::saved_permissions`], [`Session::remove_permission`];
 //! [`Session::remove_credential`]; [`Session::commands`]. A route the installed release lacks fails with an error
-//! whose [`SessionError::unsupported`] is true.
+//! whose [`SessionError::is_unsupported`](ide_agent_core::SessionError::is_unsupported) is true.
 //!
 //! # Testing
 //!
@@ -130,6 +130,7 @@ pub mod capabilities;
 #[doc(hidden)]
 pub mod fuzzing;
 mod http;
+mod json;
 pub mod launch;
 pub mod manage;
 pub mod mapping;
@@ -142,14 +143,14 @@ pub mod version;
 
 pub use capabilities::{Agent, AgentMode, Capabilities, Command, Model, ModelRef, Provider};
 pub use http::HttpError;
-pub use ide_agent_core::AgentSession;
+pub use ide_agent_core::{AgentSession, OptionAnswers, PromptSigns, QuestionAnswers, Resyncing, SessionSettings};
 pub use launch::Launch;
 pub use manage::{
     Credential, CredentialKind, FileChange, McpConfig, McpServer, McpStatus, Plugin, PluginSource, PluginState, Revert,
     SavedPermission, ServerInfo, SessionPage, SessionQuery, SessionSummary, Skill,
 };
 pub use mapping::Mapper;
-pub use session::{Choice, Event, Reply, ServerError, Session, SessionError};
+pub use session::{Choice, Event, OpenCodeError, Reply, ServerError, Session, SessionError};
 pub use version::{TESTED, Version};
 
 /// The id of the HTTP connection on its threads; the ACP route's preset is `opencode`.

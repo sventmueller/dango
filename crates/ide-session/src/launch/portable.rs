@@ -81,7 +81,7 @@ impl Launch {
     /// The launch as data for the server on the machine of the remote workspace whose paths `map` gives (E291,
     /// E214): it works in the folder there, starts the programs that machine's `PATH` finds, and takes no MCP servers
     /// of this Mac. The own agent stays with the app.
-    pub fn portable_there(&self, map: &ide_core::path_map::PathMap) -> Option<PortableLaunch> {
+    pub fn portable_there(&self, map: &ide_remote::path_map::PathMap) -> Option<PortableLaunch> {
         let folder = map.to_there(&self.folder)?;
         let mut portable = self.portable_in(Some(&folder))?;
         portable.env = travelling(&self.env);
@@ -345,7 +345,7 @@ impl PortableLaunch {
         launch.record_traffic = self.record_traffic;
         launch.there = self
             .there
-            .map(|(here, there)| ide_core::path_map::PathMap::new(here, there));
+            .map(|(here, there)| ide_remote::path_map::PathMap::new(here, there));
         #[cfg(feature = "checkpoints")]
         {
             launch.git = git;
@@ -462,7 +462,7 @@ mod tests {
     #[test]
     fn an_acp_launch_on_another_machine_stays() {
         let mut acp = ide_acp::Launch::new("someone", "Someone", "/bin/agent", Vec::new(), Vec::new(), "/w");
-        acp.there = Some(ide_core::path_map::PathMap::new("/w", "/srv/w"));
+        acp.there = Some(ide_remote::path_map::PathMap::new("/w", "/srv/w"));
         let launch = Launch::new(AgentPath::Acp(Box::new(acp)), "/w", Vec::new(), UserChoices::default());
         assert!(launch.portable().is_none());
     }
@@ -508,7 +508,7 @@ mod tests {
 
     #[test]
     fn a_remote_workspaces_launch_works_in_the_folder_there_with_the_programs_found_there() {
-        let map = ide_core::path_map::PathMap::new("/copies/app", "/srv/app");
+        let map = ide_remote::path_map::PathMap::new("/copies/app", "/srv/app");
         let mut launch = Launch::new(
             AgentPath::claude("/copies/.bin/claude"),
             "/copies/app",
@@ -558,7 +558,7 @@ mod tests {
 
     #[test]
     fn a_launch_outside_the_remote_folder_does_not_cross_there_and_a_local_one_settles_unchanged() {
-        let map = ide_core::path_map::PathMap::new("/copies/app", "/srv/app");
+        let map = ide_remote::path_map::PathMap::new("/copies/app", "/srv/app");
         let elsewhere = Launch::new(
             AgentPath::claude("/bin/claude"),
             "/other",

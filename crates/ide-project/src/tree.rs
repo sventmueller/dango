@@ -362,7 +362,7 @@ impl Tree {
 }
 
 fn sorted_tracked(root: &Path) -> Vec<String> {
-    let mut files = crate::tracked::files(root);
+    let mut files = crate::git_index::files(root);
     files.sort_unstable();
     files
 }

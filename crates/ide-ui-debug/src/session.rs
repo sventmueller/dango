@@ -3,13 +3,14 @@
 //! no session starts by itself, also not after a restart (Review C18).
 
 use ide_core::explain::Explained;
+use ide_core::shell_quote::quote;
 use ide_ui_common::{
     workbench::Inspector,
     workspace_host::{Notices, Tabs, Workspace},
 };
 use std::time::Duration;
 
-use ide_dap::kept::ConsoleKind;
+use ide_dap::persisted::ConsoleKind;
 use ide_dap::{Adapters, Event, LaunchConfig, Request, Session, StartError};
 use ide_process::Supervisor;
 use objc2::{DefinedClass, MainThreadOnly};
@@ -676,11 +677,6 @@ impl DebugPanel {
             controller.show_notice(text);
         }
     }
-}
-
-/// `text` in single quotes for the shell.
-fn quote(text: &str) -> String {
-    format!("'{}'", text.replace('\'', r"'\''"))
 }
 
 /// The shell line that runs `args` with the variables `env` set, or removed where `None`, in place of the shell.

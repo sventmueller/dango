@@ -57,18 +57,26 @@ pub(crate) fn pane_of(controller: &WindowController, id: TabId) -> Option<usize>
 /// The titles of the menu an Option-Shift click on a file in the tree opens now.
 pub(crate) fn file_pane_menu(controller: &WindowController) -> Vec<String> {
     let choices = controller.panes().choices();
-    crate::window::folder::with_file_tree(controller, |files| files.pane_menu_titles(&choices)).unwrap_or_default()
+    crate::window::folder::selftest_probe::with_file_tree(controller, |files| {
+        ide_ui_files::probe::pane_menu_titles(files, &choices)
+    })
+    .unwrap_or_default()
 }
 
 /// Clicks the file `path` in the tree with Option; whether the tree took the click as one on a file.
 pub(crate) fn option_click_file(controller: &WindowController, path: &std::path::Path) -> bool {
-    crate::window::folder::with_file_tree(controller, |files| files.option_click(path)).unwrap_or(false)
+    crate::window::folder::selftest_probe::with_file_tree(controller, |files| {
+        ide_ui_files::probe::option_click(files, path)
+    })
+    .unwrap_or(false)
 }
 
 /// Picks the pane numbered `number` from the tree's Option-Shift menu of the file `path`.
 pub(crate) fn choose_pane_for_file(controller: &WindowController, path: &std::path::Path, number: usize) {
     let number = isize::try_from(number).unwrap_or(0);
-    crate::window::folder::with_file_tree(controller, |files| files.choose_pane(path, number));
+    crate::window::folder::selftest_probe::with_file_tree(controller, |files| {
+        ide_ui_files::probe::choose_pane(files, path, number)
+    });
 }
 
 /// Clicks the tab of the document `id` in its pane's bar, `count` times in a row.

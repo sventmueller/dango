@@ -10,9 +10,9 @@ use objc2::{DefinedClass, MainThreadOnly};
 use splat_i18n::t;
 
 use super::ThreadController;
-use crate::look::lowercase_first;
+use crate::appearance::lowercase_first;
 use crate::pending::PATIENCE;
-use crate::standing::{self, Standing};
+use crate::tab_state::{self, Standing};
 
 /// What the snapshots say of a thread's session.
 #[derive(Default)]
@@ -55,7 +55,7 @@ impl ThreadController {
             return;
         }
         let Some((last, before)) = seen else { return };
-        if ide_companion::follow::closed(&last, &now) {
+        if ide_companion::followed_thread::closed(&last, &now) {
             if !self.ivars().listing.closed.replace(true) {
                 eprintln!("companion: the tab of thread {session} was closed");
                 self.redraw();
@@ -63,7 +63,7 @@ impl ThreadController {
             return;
         }
         let waits = (self.ivars().rows.borrow().iter()).any(|row| matches!(row, crate::feed::Row::Prompt { .. }));
-        let Some(next) = ide_companion::follow::successor(&last, &before, &now, waits) else {
+        let Some(next) = ide_companion::followed_thread::successor(&last, &before, &now, waits) else {
             return;
         };
         let listed = now.iter().find(|s| s.id == next).cloned();
@@ -78,7 +78,7 @@ impl ThreadController {
     /// `runs` new work or not.
     pub(crate) fn listed(&self, listed: &Session, ids: HashSet<String>, runs: bool) {
         *self.ivars().listing.seen.borrow_mut() = Some((listed.clone(), ids));
-        let standing = match standing::of(listed, runs) {
+        let standing = match tab_state::of(listed, runs) {
             Standing::Stopped if (self.ivars().listing.starting.get()).is_some_and(|at| at.elapsed() < PATIENCE) => {
                 Standing::Runs
             }
@@ -148,7 +148,7 @@ impl ThreadController {
             Standing::Locked => {
                 let seen = self.ivars().listing.seen.borrow();
                 let listed = seen.as_ref().and_then(|(listed, _)| listed.agent.as_deref());
-                let agent = listed.map_or_else(|| t("Agent").to_owned(), crate::look::agent_name);
+                let agent = listed.map_or_else(|| t("Agent").to_owned(), crate::appearance::agent_name);
                 let why = splat_i18n::tf("{} startet nur in einem vertrauten Arbeitsbereich.", &[&agent]);
                 Some(("lock", t("Ordner nicht vertraut"), why))
             }

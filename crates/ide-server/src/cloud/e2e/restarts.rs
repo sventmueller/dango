@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use ide_companion::{Answered, command_record};
 
-use super::super::carry::Handled;
+use super::super::commands::Handled;
 use super::World;
 use super::tabbed::photo;
 use crate::hub::Hub;
@@ -50,9 +50,9 @@ impl World {
         let begun = once.begin(
             id,
             (sent, super::super::bridge::now_ms()),
-            crate::cloud::once::Sort::Lasting,
+            crate::cloud::run_once::Sort::Lasting,
         );
-        assert_eq!(begun, super::super::once::Begun::New);
+        assert_eq!(begun, super::super::run_once::Begun::New);
     }
 
     /// The server takes command `id` and hands it to its agent as the direct way does, without noting how it ended.
@@ -67,13 +67,13 @@ impl World {
         let images = super::super::images::attachments(&command.action, files);
         let sent = images.clone();
         let noted = (id, &command.action, sent.as_slice());
-        let by = super::super::carry::By {
+        let by = super::super::commands::By {
             key: None,
-            actor: ide_core::actor::Actor::of(ide_core::actor::PHONE),
+            actor: ide_thread::actor::Actor::of(ide_thread::actor::PHONE),
             sent: None,
         };
-        super::super::prompted::noting(hub, &identity.ids(), &agents, noted, || {
-            super::super::carry::carry_out_keyed(hub, &identity, &agents, &command.action, images, &by)
+        super::super::prompt_lines::noting(hub, &identity.ids(), &agents, noted, || {
+            super::super::commands::carry_out_keyed(hub, &identity, &agents, &command.action, images, &by)
         })
     }
 
@@ -243,7 +243,7 @@ fn a_prompt_that_joined_the_running_turn_before_the_crash_does_not_run_again() {
 
 /// Command `command` the direct way on `hub`, from another thread than the bridge's.
 fn direct_on(hub: &Hub, command: &ide_companion::Command) -> Answered {
-    crate::bridge::carry_out_now(hub, command, ide_core::actor::Actor::of(ide_core::actor::PHONE))
+    crate::bridge::carry_out_now(hub, command, ide_thread::actor::Actor::of(ide_thread::actor::PHONE))
 }
 
 #[test]

@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod actor;
 pub mod capabilities;
 pub mod index;
 pub mod model;

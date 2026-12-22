@@ -25,7 +25,7 @@ pub(super) fn panel(root: PathBuf, key: AgentKey) {
     };
     controller.sidebar().activate_panel(Panel::Agents);
     let row_of = |title: &str| {
-        ide_ui_agent::agent_panel::inspect(&controller)
+        ide_ui_agent::probe::panel::inspect(&controller)
             .and_then(|seen| seen.rows.iter().position(|(_, _, t)| t == title))
             .and_then(|n| isize::try_from(n).ok())
     };
@@ -33,7 +33,7 @@ pub(super) fn panel(root: PathBuf, key: AgentKey) {
     let Some(row) = row_of(&tab.title()) else {
         return give_up_saying(NAME, "the AI panel lists the session", tab.title());
     };
-    let menu = ide_ui_agent::agent_panel::session_menu(&controller, row);
+    let menu = ide_ui_agent::probe::panel::session_menu(&controller, row);
     let shown = menu.as_ref().map(|m| titles(m)).unwrap_or_default();
     check(
         "the context menu of a bookmarked session renames, removes the bookmark, archives and shows the archive",
@@ -52,7 +52,7 @@ pub(super) fn panel(root: PathBuf, key: AgentKey) {
     }
     let thread = tab.thread_id().clone();
     helpers::wait_until(
-        move || !ide_ui_agent::agent_panel::is_bookmarked(&thread),
+        move || !ide_ui_agent::probe::panel::is_bookmarked(&thread),
         move |_| helpers::next_turn(move || rename_in_panel(root, key, tabs)),
     );
 }
@@ -67,16 +67,16 @@ fn rename_in_panel(root: PathBuf, key: AgentKey, tabs: usize) {
     let Some(row) = row_of(&tab.title()) else {
         return give_up_saying(NAME, "the AI panel lists the session", tab.title());
     };
-    if let Some(menu) = ide_ui_agent::agent_panel::session_menu(&controller, row) {
+    if let Some(menu) = ide_ui_agent::probe::panel::session_menu(&controller, row) {
         menu.performActionForItemAtIndex(0);
     }
     check(
         "the panel's menu takes the bookmark away and renames the open session",
-        !ide_ui_agent::agent_panel::is_bookmarked(tab.thread_id()) && tab.title() == "Im Panel benannt",
+        !ide_ui_agent::probe::panel::is_bookmarked(tab.thread_id()) && tab.title() == "Im Panel benannt",
         tab.title(),
     );
     let row = row_of("Im Panel benannt").unwrap_or(row);
-    if let Some(menu) = ide_ui_agent::agent_panel::session_menu(&controller, row) {
+    if let Some(menu) = ide_ui_agent::probe::panel::session_menu(&controller, row) {
         menu.performActionForItemAtIndex(2);
     }
     let id = tab.thread_id().clone();
@@ -86,7 +86,7 @@ fn rename_in_panel(root: PathBuf, key: AgentKey, tabs: usize) {
 /// The row of the session titled `title` in the AI panel of `root`'s window.
 fn row_of_in(root: &PathBuf, title: &str) -> Option<isize> {
     let controller = controller_of(root)?;
-    ide_ui_agent::agent_panel::inspect(&controller)
+    ide_ui_agent::probe::panel::inspect(&controller)
         .and_then(|seen| seen.rows.iter().position(|(_, _, t)| t == title))
         .and_then(|n| isize::try_from(n).ok())
 }
@@ -98,7 +98,7 @@ fn archive(root: PathBuf, key: AgentKey, tabs: usize) {
     };
     let row_of = |title: &str| row_of_in(&root, title);
     let was_archived = archived(tab.thread_id());
-    if let Some(menu) = ide_ui_agent::agent_panel::session_menu(&controller, -1) {
+    if let Some(menu) = ide_ui_agent::probe::panel::session_menu(&controller, -1) {
         let only = titles(&menu);
         menu.performActionForItemAtIndex(0);
         check(
@@ -108,13 +108,13 @@ fn archive(root: PathBuf, key: AgentKey, tabs: usize) {
         );
     }
     if let Some(row) = row_of("Im Panel benannt") {
-        let back = ide_ui_agent::agent_panel::session_menu(&controller, row)
+        let back = ide_ui_agent::probe::panel::session_menu(&controller, row)
             .map(|m| titles(&m))
             .unwrap_or_default();
-        if let Some(menu) = ide_ui_agent::agent_panel::session_menu(&controller, row) {
+        if let Some(menu) = ide_ui_agent::probe::panel::session_menu(&controller, row) {
             menu.performActionForItemAtIndex(2);
         }
-        ide_ui_agent::agent_panel::open_session_row(&controller, usize::try_from(row).unwrap_or(0));
+        ide_ui_agent::probe::panel::open_session_row(&controller, usize::try_from(row).unwrap_or(0));
         let id = tab.thread_id().clone();
         let back_again = move || !archived(&id);
         helpers::wait_until(back_again, move |_| {
@@ -140,7 +140,7 @@ fn leave(root: PathBuf, key: AgentKey) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let leave = ide_ui_agent::agent_panel::session_menu(&controller, -1);
+    let leave = ide_ui_agent::probe::panel::session_menu(&controller, -1);
     let shown = leave.as_ref().map(|m| titles(m)).unwrap_or_default();
     if let Some(menu) = &leave {
         menu.performActionForItemAtIndex(0);
@@ -178,12 +178,12 @@ fn out_of_view(root: PathBuf, key: AgentKey, away: Away) {
         Away::Window => window.orderOut(None),
     }
     answer_when_shown(NSAlertFirstButtonReturn, Some(after));
-    if let Some(menu) = ide_ui_agent::agent_panel::session_menu(&controller, row) {
+    if let Some(menu) = ide_ui_agent::probe::panel::session_menu(&controller, row) {
         menu.performActionForItemAtIndex(0);
     }
     let lists = move |root: &PathBuf| {
         controller_of(root).is_some_and(|c| {
-            let titles = ide_ui_agent::agent_panel::shown_titles(&c);
+            let titles = ide_ui_agent::probe::panel::shown_titles(&c);
             titles.iter().any(|t| t == after)
         })
     };
@@ -238,9 +238,11 @@ fn no_model(root: PathBuf, key: AgentKey) {
     let own = own.key;
     soon(
         "the own agent says it has no model",
-        move || tab_of(own).is_some_and(|t| t.probe().problem_name() == Some("no model")),
+        move || tab_of(own).is_some_and(|t| ide_ui_agent::probe::tab(&t).problem_name() == Some("no model")),
         move || {
-            let shown = tab_of(own).map(|t| t.probe().problem_texts()).unwrap_or_default();
+            let shown = tab_of(own)
+                .map(|t| ide_ui_agent::probe::tab(&t).problem_texts())
+                .unwrap_or_default();
             check(
                 "an own-agent tab without a provider says so and offers the settings",
                 shown.iter().any(|t| t == "Noch kein Modell") && shown.iter().any(|t| t == "Einstellungen öffnen"),
@@ -273,20 +275,24 @@ fn signed_out(root: PathBuf, key: AgentKey) {
     };
     soon(
         "the signed-out CLI asks for a sign-in",
-        move || tab_of(new).is_some_and(|t| t.probe().problem_name() == Some("sign in")),
+        move || tab_of(new).is_some_and(|t| ide_ui_agent::probe::tab(&t).problem_name() == Some("sign in")),
         move || {
             let Some(tab) = tab_of(new) else {
                 return give_up(NAME, "the AI tab is open");
             };
-            let shown = tab.probe().problem_texts();
-            let terminals = controller_of(&root).map_or(0, |c| crate::window::tab_titles(&c).len());
-            let signed = tab.probe().press_problem("claude im Terminal anmelden");
-            let opened = controller_of(&root).map_or(0, |c| crate::window::tab_titles(&c).len()) > terminals;
+            let shown = ide_ui_agent::probe::tab(&tab).problem_texts();
+            let terminals = controller_of(&root).map_or(0, |c| crate::probe::tab_titles(&c).len());
+            let signed = ide_ui_agent::probe::tab(&tab).press_problem("claude im Terminal anmelden");
+            let opened = controller_of(&root).map_or(0, |c| crate::probe::tab_titles(&c).len()) > terminals;
             let _ = std::fs::write(&answer, usual);
-            tab.probe().press_problem("Erneut versuchen");
+            ide_ui_agent::probe::tab(&tab).press_problem("Erneut versuchen");
             soon(
                 "the CLI starts once it has a sign-in",
-                move || tab_of(new).is_some_and(|t| t.probe().is_live() && t.probe().problem_name().is_none()),
+                move || {
+                    tab_of(new).is_some_and(|t| {
+                        ide_ui_agent::probe::tab(&t).is_live() && ide_ui_agent::probe::tab(&t).problem_name().is_none()
+                    })
+                },
                 move || {
                     check(
                         "a CLI without a sign-in says so, signs in in a terminal of the folder and starts again",
@@ -313,7 +319,7 @@ fn reopen(root: PathBuf, key: AgentKey) {
     if let Some(id) = controller.tab_with_key(&tab.tab_key()) {
         controller.close_tab(id);
     }
-    let project = ide_ui_agent::agent_panel::claude_config_dir()
+    let project = ide_ui_agent::probe::panel::claude_config_dir()
         .join("projects")
         .join(ide_claude::history::project_folder(&root));
     let _ = std::fs::create_dir_all(&project);
@@ -325,7 +331,7 @@ fn reopen(root: PathBuf, key: AgentKey) {
     let listed = move || {
         controller_of(&folder).is_some_and(|controller| {
             controller.sidebar().activate_panel(Panel::Agents);
-            let rows = ide_ui_agent::agent_panel::inspect(&controller)
+            let rows = ide_ui_agent::probe::panel::inspect(&controller)
                 .map(|seen| seen.rows)
                 .unwrap_or_default();
             rows.iter()
@@ -338,7 +344,7 @@ fn reopen(root: PathBuf, key: AgentKey) {
             return give_up(NAME, "the folder's window is open");
         };
         controller.sidebar().activate_panel(Panel::Agents);
-        let rows = ide_ui_agent::agent_panel::inspect(&controller)
+        let rows = ide_ui_agent::probe::panel::inspect(&controller)
             .map(|seen| seen.rows)
             .unwrap_or_default();
         let ours = rows
@@ -352,7 +358,7 @@ fn reopen(root: PathBuf, key: AgentKey) {
             );
         };
         let _ = std::fs::remove_file(stand_in().dir.join("args.txt"));
-        ide_ui_agent::agent_panel::open_session_row(&controller, ours);
+        ide_ui_agent::probe::panel::open_session_row(&controller, ours);
         soon(
             "the closed session opens again from the panel",
             || {
@@ -362,15 +368,15 @@ fn reopen(root: PathBuf, key: AgentKey) {
                     .any(|a| *a == format!("--resume={SESSION}") || *a == format!("--session-id={SESSION}"))
                     && ide_ui_agent::all()
                         .iter()
-                        .any(|t| t.session_id().as_deref() == Some(SESSION) && t.probe().is_live())
+                        .any(|t| t.session_id().as_deref() == Some(SESSION) && ide_ui_agent::probe::tab(t).is_live())
             },
             move || {
                 let _ = std::fs::remove_file(stand_in().dir.join("args.txt"));
                 if let Some(controller) = controller_of(&root)
-                    && let Some(row) = ide_ui_agent::agent_panel::inspect(&controller)
+                    && let Some(row) = ide_ui_agent::probe::panel::inspect(&controller)
                         .and_then(|seen| seen.rows.iter().position(|(kind, _, _)| *kind == "CLI"))
                 {
-                    ide_ui_agent::agent_panel::open_session_row(&controller, row);
+                    ide_ui_agent::probe::panel::open_session_row(&controller, row);
                 }
                 soon(
                     "the terminal's session opens with its conversation",
@@ -380,8 +386,8 @@ fn reopen(root: PathBuf, key: AgentKey) {
                             .iter()
                             .any(|a| *a == format!("--resume={TERMINAL_SESSION}"))
                             && ide_ui_agent::all().iter().any(|t| {
-                                t.probe().is_live()
-                                    && t.probe()
+                                ide_ui_agent::probe::tab(t).is_live()
+                                    && ide_ui_agent::probe::tab(t)
                                         .entry_ids(
                                             |k| matches!(k, EntryKind::UserMessage(m) if m.text == "Aus dem Terminal"),
                                         )
@@ -409,7 +415,7 @@ fn cli_rewind() {
         .into_iter()
         .find(|t| t.session_id().as_deref() == Some(TERMINAL_SESSION));
     let prompt = tab.as_ref().and_then(|t| {
-        t.probe()
+        ide_ui_agent::probe::tab(t)
             .entry_ids(|k| matches!(k, EntryKind::UserMessage(m) if m.text == "Aus dem Terminal"))
             .first()
             .copied()
@@ -419,7 +425,7 @@ fn cli_rewind() {
     };
     let before = answered().len();
     answer_when_shown(NSAlertFirstButtonReturn, None);
-    if let Some(menu) = tab.probe().rewind_menu_of(prompt) {
+    if let Some(menu) = ide_ui_agent::probe::tab(&tab).rewind_menu_of(prompt) {
         menu.performActionForItemAtIndex(1);
     }
     soon(
@@ -455,13 +461,14 @@ fn untrusted() {
     let Some(tab) = ide_ui_agent::open_tab(&controller, None) else {
         return give_up(NAME, "the AI tab opens");
     };
-    let shown = tab.probe().problem_texts();
-    let blocked = !tab.probe().is_live() && tab.probe().problem_name() == Some("untrusted");
-    tab.probe().press_problem("Ordner vertrauen");
+    let shown = ide_ui_agent::probe::tab(&tab).problem_texts();
+    let blocked =
+        !ide_ui_agent::probe::tab(&tab).is_live() && ide_ui_agent::probe::tab(&tab).problem_name() == Some("untrusted");
+    ide_ui_agent::probe::tab(&tab).press_problem("Ordner vertrauen");
     let key = tab.key;
     soon(
         "the trusted folder's session starts",
-        move || tab_of(key).is_some_and(|t| t.probe().is_live()),
+        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).is_live()),
         move || {
             check(
                 "an untrusted folder's tab starts nothing until the user trusts the folder",

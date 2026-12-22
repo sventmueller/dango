@@ -1,9 +1,9 @@
 //! What the self-test reads from and does with the parts of `tab.rs`, kept out of its production code.
 
 use super::*;
-use crate::tab_probe::Probe;
+use crate::probe::TabProbe;
 
-impl Probe<'_> {
+impl TabProbe<'_> {
     /// Clicks across the composer and on its margin: whether each put the keyboard focus into its text.
     pub fn composer_clicks(&self) -> Vec<bool> {
         self.tab().composer.clicks()
@@ -34,7 +34,7 @@ impl Probe<'_> {
 
     /// The point size of the composer's text and the height of the timeline's last row, once laid out.
     pub fn text_size_seen(&self) -> (f64, f64) {
-        self.tab().timeline.settle();
+        crate::probe::timeline(self.tab()).settle();
         let font = self
             .tab()
             .composer

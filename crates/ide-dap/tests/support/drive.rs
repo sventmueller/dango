@@ -31,13 +31,11 @@ pub(crate) struct Observed {
 }
 
 fn stopped(rx: &Receiver<Event>) -> Stop {
-    loop {
-        match rx.recv_timeout(WAIT).expect("the program did not stop") {
-            Event::Stopped(stop) => return stop,
-            Event::Ended(end) => panic!("the session ended: {end:?}"),
-            _ => {}
-        }
-    }
+    ide_core::testing::receive_until(rx, WAIT, "the program stopped", |event| match event {
+        Event::Stopped(stop) => Some(stop),
+        Event::Ended(end) => panic!("the session ended: {end:?}"),
+        _ => None,
+    })
 }
 
 fn top(session: &Session, thread: ThreadId) -> ide_dap::StackFrame {

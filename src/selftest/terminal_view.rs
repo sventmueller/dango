@@ -3,7 +3,7 @@
 //! program that takes the mouse and the wheel; the history under the wheel; word selection; drops; links; the dev
 //! server banner's buttons; and a terminal opened beside.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use objc2::rc::Retained;
@@ -18,10 +18,13 @@ use objc2_core_graphics::{CGEvent, CGEventField, CGEventType, CGMouseButton, CGS
 use objc2_foundation::{NSArray, NSData, NSPoint, NSRange, NSRect, NSString, NSURL};
 use splat_i18n::t;
 
+use super::helpers::window_of as controller_of;
 use super::{check, finish, give_up, helpers};
-use crate::terminal::{TerminalView, inspect};
+use crate::probe::dev_server_banner_says as dev_server_banner;
+use crate::terminal::TerminalView;
 use crate::util::constant;
 use crate::window::WindowController;
+use ide_ui_terminal::probe::TerminalProbe;
 
 const NAME: &str = "terminal-view";
 const PROJECT: &str = "terminal-view-project";
@@ -46,7 +49,7 @@ pub(crate) fn run() {
 fn opened(controller: Retained<WindowController>) {
     let root = helpers::root(PROJECT);
     crate::terminal::open_tab(&controller, None);
-    let Some((id, _)) = inspect::latest() else {
+    let Some((id, _)) = ide_ui_terminal::probe::latest() else {
         return give_up(NAME, "a terminal opens");
     };
     wait(
@@ -60,12 +63,8 @@ fn opened(controller: Retained<WindowController>) {
     );
 }
 
-fn controller_of(root: &Path) -> Option<Retained<WindowController>> {
-    helpers::window_of(root)
-}
-
 fn screen(id: u64) -> String {
-    inspect::view(id)
+    ide_ui_terminal::probe::view(id)
         .map(|view| view.visible_lines())
         .unwrap_or_default()
         .into_iter()
@@ -82,7 +81,7 @@ fn has_line(view: &TerminalView, line: &str) -> bool {
 fn wait(id: u64, seconds: u64, done: impl Fn(&TerminalView) -> bool + 'static, then: impl FnOnce(bool) + 'static) {
     helpers::wait_within(
         Duration::from_secs(seconds),
-        move || inspect::view(id).is_some_and(|view| done(&view)),
+        move || ide_ui_terminal::probe::view(id).is_some_and(|view| done(&view)),
         then,
     );
 }
@@ -107,22 +106,17 @@ fn perform(target: &AnyObject, action: Sel) -> bool {
     unsafe { app.sendAction_to_from(action, Some(target), None) }
 }
 
-/// What the dev server banner above the terminal view `id` says while it shows.
-fn dev_server_banner(id: u64) -> Option<String> {
-    crate::terminal::dev_server_banner(id)?.shown()
-}
-
 /// The browser tabs of the window of terminal view `view`, by what they show.
 fn browsed(view: &TerminalView, part: &str) -> bool {
     let window = ide_ui_common::workspace_host::WorkspaceId::new(view.window_id().get());
-    ide_ui_browser::inspect(window)
+    ide_ui_browser::probe::inspect(window)
         .iter()
         .any(|tab| tab.address.contains(part) || tab.url.as_deref().is_some_and(|url| url.contains(part)))
 }
 
 /// A title, a bell and text for the pasteboard, all sent by a program as escape sequences.
 fn program_reports(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     let before = view.prompts();
@@ -130,12 +124,12 @@ fn program_reports(id: u64, root: PathBuf) {
     view.type_text("printf '\\033]0;tv-title\\007\\a\\033]52;c;dHYtY29waWVk\\007'; sleep 2\r");
     let window = root.clone();
     let titled = move || {
-        controller_of(&window).is_some_and(|c| crate::window::tab_titles(&c).iter().any(|title| title == "tv-title"))
+        controller_of(&window).is_some_and(|c| crate::probe::tab_titles(&c).iter().any(|title| title == "tv-title"))
             && general_text().as_deref() == Some(COPIED)
     };
     helpers::wait_within(Duration::from_secs(10), titled, move |titled| {
         let titles = controller_of(&root)
-            .map(|c| crate::window::tab_titles(&c))
+            .map(|c| crate::probe::tab_titles(&c))
             .unwrap_or_default();
         check(
             "a title the program sets names the terminal's tab",
@@ -147,7 +141,7 @@ fn program_reports(id: u64, root: PathBuf) {
             titled,
             format!("{:?}", general_text()),
         );
-        let rung = inspect::view(id).is_some_and(|view| view.has_rung());
+        let rung = ide_ui_terminal::probe::view(id).is_some_and(|view| view.has_rung());
         check("the program's bell rings in the view", rung, "");
         after_prompt(id, root, before, menu_and_paste);
     });
@@ -182,7 +176,7 @@ fn menu_state(view: &TerminalView) -> Vec<(String, bool)> {
 }
 
 fn menu_and_paste(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     let items = menu_state(&view);
@@ -217,7 +211,7 @@ fn menu_and_paste(id: u64, root: PathBuf) {
 
 /// What VoiceOver asks a text area: lines, ranges, the insertion point and the frame of a line.
 fn accessibility(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     let line = view.visible_lines().iter().position(|line| line == COPIED);
@@ -259,7 +253,7 @@ fn accessibility(id: u64, root: PathBuf) {
 }
 
 fn select_copy_clear(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     perform(&view, sel!(selectAll:));
@@ -291,7 +285,7 @@ fn select_copy_clear(id: u64, root: PathBuf) {
 }
 
 fn clear(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     perform(&view, sel!(termClear:));
@@ -313,7 +307,7 @@ fn drawn_has(view: &TerminalView, line: &str) -> bool {
 
 /// Output that arrives while the view is hidden waits for it to show; shown again it takes the focus nobody has.
 fn hidden_output(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     view.setHidden(true);
@@ -323,7 +317,7 @@ fn hidden_output(id: u64, root: PathBuf) {
         10,
         |view| has_line(view, "tv-hidden"),
         move |arrived| {
-            let Some(view) = inspect::view(id) else {
+            let Some(view) = ide_ui_terminal::probe::view(id) else {
                 return give_up(NAME, "the terminal is open");
             };
             let drawn_hidden = drawn_has(&view, "tv-hidden");
@@ -362,7 +356,7 @@ fn hidden_output(id: u64, root: PathBuf) {
 
 /// A command from the text system outside a key press, a composition given up, and a key let go.
 fn text_commands(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     let before = view.prompts();
@@ -383,7 +377,7 @@ fn text_commands(id: u64, root: PathBuf) {
         5,
         |view| has_line(view, "tv-command"),
         move |ran| {
-            let left = inspect::view(id).and_then(|view| view.composing());
+            let left = ide_ui_terminal::probe::view(id).and_then(|view| view.composing());
             check(
                 "insertNewline: from the text system runs the line, and a composition given up leaves nothing",
                 ran && composing.location == 2
@@ -487,7 +481,7 @@ fn wheel(view: &TerminalView, lines: i32, at: NSPoint, flags: NSEventModifierFla
 }
 
 fn mouse_program(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     view.type_text("sh mouse.sh\r");
@@ -496,7 +490,7 @@ fn mouse_program(id: u64, root: PathBuf) {
         10,
         |view| has_line(view, "tv-mouse-ready"),
         move |ready| {
-            let Some(view) = inspect::view(id) else {
+            let Some(view) = ide_ui_terminal::probe::view(id) else {
                 return give_up(NAME, "the terminal is open");
             };
             let at = |line, column| view.cell_center(ide_terminal::Point { line, column });
@@ -517,7 +511,7 @@ fn mouse_program(id: u64, root: PathBuf) {
                     ready && reported,
                     screen(id),
                 );
-                let Some(view) = inspect::view(id) else {
+                let Some(view) = ide_ui_terminal::probe::view(id) else {
                     return give_up(NAME, "the terminal is open");
                 };
                 let before = view.prompts();
@@ -530,7 +524,7 @@ fn mouse_program(id: u64, root: PathBuf) {
 
 /// The wheel scrolls the history, ⌥ with it too, and typing goes back to the end.
 fn history_wheel(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     view.type_text("seq 1 200\r");
@@ -539,7 +533,7 @@ fn history_wheel(id: u64, root: PathBuf) {
         10,
         |view| has_line(view, "200"),
         move |_| {
-            let Some(view) = inspect::view(id) else {
+            let Some(view) = ide_ui_terminal::probe::view(id) else {
                 return give_up(NAME, "the terminal is open");
             };
             let at = view.cell_center(ide_terminal::Point { line: 3, column: 3 });
@@ -557,7 +551,7 @@ fn history_wheel(id: u64, root: PathBuf) {
                         NSEventModifierFlags::Option,
                         move |back| back < up,
                         move |option| {
-                            if let Some(view) = inspect::view(id) {
+                            if let Some(view) = ide_ui_terminal::probe::view(id) {
                                 view.type_text("x");
                             }
                             wait(
@@ -585,7 +579,7 @@ fn commit_after_wheel(id: u64, root: PathBuf, at: NSPoint, before: (usize, usize
         NSEventModifierFlags::empty(),
         |back| back > 0,
         move |again| {
-            if let Some(view) = inspect::view(id) {
+            if let Some(view) = ide_ui_terminal::probe::view(id) {
                 view.commit("y");
             }
             wait(
@@ -593,7 +587,7 @@ fn commit_after_wheel(id: u64, root: PathBuf, at: NSPoint, before: (usize, usize
                 5,
                 |view| view.scrolled_back() == 0,
                 move |committed| {
-                    if let Some(view) = inspect::view(id) {
+                    if let Some(view) = ide_ui_terminal::probe::view(id) {
                         for _ in 0..2 {
                             view.press(0x33, "\u{7f}", "\u{7f}", NSEventModifierFlags::empty());
                         }
@@ -621,14 +615,14 @@ fn wheel_until(
     shown: impl Fn(usize) -> bool + 'static,
     then: impl FnOnce(usize) + 'static,
 ) {
-    if let Some(view) = inspect::view(id) {
+    if let Some(view) = ide_ui_terminal::probe::view(id) {
         wheel(&view, lines, at, flags);
     }
     wait(
         id,
         2,
         move |view| shown(view.scrolled_back()),
-        move |_| then(inspect::view(id).map_or(0, |view| view.scrolled_back())),
+        move |_| then(ide_ui_terminal::probe::view(id).map_or(0, |view| view.scrolled_back())),
     );
 }
 
@@ -661,7 +655,7 @@ fn click(view: &TerminalView, at: NSPoint, flags: NSEventModifierFlags, count: i
 
 /// A double click takes a word, a ⇧-click carries the selection on to where it lands.
 fn select_words(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     view.type_text("echo tv-word other-word\r");
@@ -670,7 +664,7 @@ fn select_words(id: u64, root: PathBuf) {
         5,
         |view| has_line(view, "tv-word other-word"),
         move |_| {
-            let Some(view) = inspect::view(id) else {
+            let Some(view) = ide_ui_terminal::probe::view(id) else {
                 return give_up(NAME, "the terminal is open");
             };
             let line = view
@@ -713,7 +707,7 @@ fn saved_picture(line: &str) -> Option<PathBuf> {
 
 /// Nothing is not welcome; a dropped picture goes in as the path of its saved copy, as a pasted one does.
 fn drops(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     let pasteboard = NSPasteboard::pasteboardWithUniqueName();
@@ -728,8 +722,10 @@ fn drops(id: u64, root: PathBuf) {
     let () = unsafe { msg_send![&*pasteboard, releaseGlobally] };
     let saved = |view: &TerminalView| typed(view).as_deref().and_then(saved_picture).is_some();
     wait(id, 5, saved, move |saved| {
-        let line = inspect::view(id).and_then(|view| typed(&view)).unwrap_or_default();
-        if let Some(view) = inspect::view(id) {
+        let line = ide_ui_terminal::probe::view(id)
+            .and_then(|view| typed(&view))
+            .unwrap_or_default();
+        if let Some(view) = ide_ui_terminal::probe::view(id) {
             view.press(0x20, "\u{15}", "u", NSEventModifierFlags::Control);
         }
         let empty_line = |view: &TerminalView| typed(view).is_none_or(|line| line.trim().is_empty());
@@ -742,7 +738,7 @@ fn drops(id: u64, root: PathBuf) {
 /// A dropped file goes in as its path and dropped text as itself; `before` is what the drops of nothing and of a
 /// picture did and whether the picture's copy was saved, `picture_line` the command line the picture left.
 fn drop_file_and_text(id: u64, root: PathBuf, before: ((bool, bool), (bool, bool), bool), picture_line: String) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     let (empty, picture, saved) = before;
@@ -778,7 +774,7 @@ fn drop_file_and_text(id: u64, root: PathBuf, before: ((bool, bool), (bool, bool
                 screen(id)
             ),
         );
-        if let Some(view) = inspect::view(id) {
+        if let Some(view) = ide_ui_terminal::probe::view(id) {
             view.press(0x20, "\u{15}", "u", NSEventModifierFlags::Control);
         }
         links(id, root);
@@ -787,7 +783,7 @@ fn drop_file_and_text(id: u64, root: PathBuf, before: ((bool, bool), (bool, bool
 
 /// ⌘-click opens a web address in a browser tab and a file under the home folder in an editor.
 fn links(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     let printed = "http://127.0.0.1:9/tv-link ~/tv-note.txt";
@@ -797,7 +793,7 @@ fn links(id: u64, root: PathBuf) {
         5,
         move |view| has_line(view, printed),
         move |_| {
-            let (Some(view), Some(controller)) = (inspect::view(id), controller_of(&root)) else {
+            let (Some(view), Some(controller)) = (ide_ui_terminal::probe::view(id), controller_of(&root)) else {
                 return give_up(NAME, "the terminal and the folder's window are open");
             };
             let line = view
@@ -817,7 +813,7 @@ fn links(id: u64, root: PathBuf) {
             let window = root.clone();
             let edited = move || {
                 controller_of(&window)
-                    .is_some_and(|c| crate::window::tab_titles(&c).iter().any(|title| title == "tv-note.txt"))
+                    .is_some_and(|c| crate::probe::tab_titles(&c).iter().any(|title| title == "tv-note.txt"))
             };
             helpers::wait_within(Duration::from_secs(5), edited, move |edited| {
                 let Some(controller) = controller_of(&root) else {
@@ -826,7 +822,7 @@ fn links(id: u64, root: PathBuf) {
                 check(
                     "⌘-click opens a web address in a browser tab and ~/file in an editor",
                     browsed && edited,
-                    crate::window::tab_titles(&controller).join(" | "),
+                    crate::probe::tab_titles(&controller).join(" | "),
                 );
                 for tab in controller.tab_ids().into_iter().filter(|tab| !tabs.contains(tab)) {
                     controller.close_tab(tab);
@@ -839,7 +835,7 @@ fn links(id: u64, root: PathBuf) {
 
 /// The banner's close button hides it; its button opens the address in a browser tab.
 fn dev_server(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     view.type_text("printf '  ➜  Local:   http://127.0.0.1:41001/\\n'\r");
@@ -848,7 +844,8 @@ fn dev_server(id: u64, root: PathBuf) {
         5,
         |view| dev_server_banner(view.id()).is_some(),
         move |raised| {
-            let (Some(view), Some(banner)) = (inspect::view(id), crate::terminal::dev_server_banner(id)) else {
+            let (Some(view), Some(banner)) = (ide_ui_terminal::probe::view(id), crate::probe::dev_server_banner(id))
+            else {
                 return give_up(NAME, "the terminal and its dev server banner are open");
             };
             perform(&banner, sel!(ideDismissDevServer:));
@@ -859,7 +856,9 @@ fn dev_server(id: u64, root: PathBuf) {
                 5,
                 |view| dev_server_banner(view.id()).is_some_and(|b| b.contains("41002")),
                 move |again| {
-                    let (Some(view), Some(banner)) = (inspect::view(id), crate::terminal::dev_server_banner(id)) else {
+                    let (Some(view), Some(banner)) =
+                        (ide_ui_terminal::probe::view(id), crate::probe::dev_server_banner(id))
+                    else {
                         return give_up(NAME, "the terminal and its dev server banner are open");
                     };
                     perform(&banner, sel!(ideOpenDevServer:));
@@ -878,17 +877,17 @@ fn dev_server(id: u64, root: PathBuf) {
 
 /// "Neues Terminal hier" opens a terminal in the same folder.
 fn beside(id: u64, root: PathBuf) {
-    let (Some(view), Some(controller)) = (inspect::view(id), controller_of(&root)) else {
+    let (Some(view), Some(controller)) = (ide_ui_terminal::probe::view(id), controller_of(&root)) else {
         return give_up(NAME, "the terminal and the folder's window are open");
     };
-    let tabs = crate::window::tab_count(&controller);
+    let tabs = crate::probe::tab_count(&controller);
     perform(&view, sel!(termNewHere:));
-    let opened = inspect::latest().filter(|(other, _)| *other != id);
+    let opened = ide_ui_terminal::probe::latest().filter(|(other, _)| *other != id);
     check(
         "\"Neues Terminal hier\" opens a terminal tab in the terminal's folder",
-        crate::window::tab_count(&controller) == tabs + 1
+        crate::probe::tab_count(&controller) == tabs + 1
             && opened.as_ref().is_some_and(|(_, other)| other.cwd() == view.cwd()),
-        format!("{tabs} then {} tabs", crate::window::tab_count(&controller)),
+        format!("{tabs} then {} tabs", crate::probe::tab_count(&controller)),
     );
     finish(NAME);
 }

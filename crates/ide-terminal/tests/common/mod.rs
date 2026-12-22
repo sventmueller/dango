@@ -94,9 +94,8 @@ impl Drop for Harness {
     /// Waits for the program to end, so that it writes nothing more into a test's folder once that is removed.
     fn drop(&mut self) {
         self.session.close();
-        let deadline = Instant::now() + PATIENCE;
-        while self.session.is_running() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(10));
+        if !std::thread::panicking() {
+            ide_core::testing::eventually(PATIENCE, "the program ended", || !self.session.is_running());
         }
     }
 }

@@ -125,10 +125,10 @@ pub(super) fn newest_first(kept: Option<&Vec<Checkpoint>>) -> Vec<Checkpoint> {
 
 #[cfg(test)]
 mod tests {
+    use ide_core::testing::eventually;
     use serde_json::json;
 
     use super::*;
-    use crate::cloud::snapshot::tests::wait_until;
 
     fn checkpoint(number: u64, commit: &str, finished: bool) -> Checkpoint {
         serde_json::from_value(json!({
@@ -255,11 +255,15 @@ mod tests {
         let session = crate::cloud::snapshot::tests::start_launch(hub, &launch);
         let prompt = ide_session::Command::Send(ide_session::Prompt::new("go"));
         let _ = crate::cloud::state::command(hub, session, &prompt);
-        wait_until("the prompt goes out after its checkpoint", || {
-            let thread = crate::cloud::state::command(hub, session, &ide_session::Command::Thread);
-            matches!(thread, Some(ide_session::Reply::Thread(thread))
+        eventually(
+            Duration::from_secs(30),
+            "the prompt goes out after its checkpoint",
+            || {
+                let thread = crate::cloud::state::command(hub, session, &ide_session::Command::Thread);
+                matches!(thread, Some(ide_session::Reply::Thread(thread))
                 if super::super::count_prints(&thread, "go") == 1)
-        });
+            },
+        );
         (session, hold)
     }
 
@@ -281,7 +285,9 @@ mod tests {
         end(&hub, session);
         assert_eq!(working(&hub).len(), 1, "its checkpoint takes the cut-off turn's end in");
         std::fs::remove_file(&hold).expect("let go");
-        wait_until("nothing works once it did", || working(&hub).is_empty());
+        eventually(Duration::from_secs(30), "nothing works once it did", || {
+            working(&hub).is_empty()
+        });
     }
 
     #[test]

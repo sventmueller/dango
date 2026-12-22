@@ -14,13 +14,13 @@ const NAME: &str = "agent-background";
 pub(crate) fn run() {
     helpers::open_project(NAME, "background-project", &[], |controller| {
         let root = helpers::root("background-project");
-        let Some(tab) = ide_ui_agent::open_replay(&controller) else {
+        let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
             return give_up(NAME, "an AI tab opens");
         };
-        tab.probe().feed(&history(40));
+        ide_ui_agent::probe::tab(&tab).feed(&history(40));
         begin(&tab);
         let key = tab.key;
-        let following = move || tab_of(key).is_some_and(|tab| tab.timeline().is_at_bottom());
+        let following = move || tab_of(key).is_some_and(|tab| ide_ui_agent::probe::timeline(&tab).is_at_bottom());
         helpers::wait_until(following, move |_| to_background(root, key, 0));
     });
 }
@@ -67,10 +67,10 @@ fn returned(root: PathBuf, key: AgentKey, round: u32, before: f64) {
         } else {
             "an AI tab that streamed in the background shows the end when it comes back again"
         },
-        tab.timeline().is_at_bottom() && table_height(&tab) > before + 100.0,
+        ide_ui_agent::probe::timeline(&tab).is_at_bottom() && table_height(&tab) > before + 100.0,
         format!(
             "at bottom {}, height {before} → {}",
-            tab.timeline().is_at_bottom(),
+            ide_ui_agent::probe::timeline(&tab).is_at_bottom(),
             table_height(&tab)
         ),
     );
@@ -93,10 +93,10 @@ fn returned(root: PathBuf, key: AgentKey, round: u32, before: f64) {
                 } else {
                     "back in front again, the AI tab keeps following its answer"
                 },
-                tab.timeline().is_at_bottom() && table_height(&tab) > height + 50.0,
+                ide_ui_agent::probe::timeline(&tab).is_at_bottom() && table_height(&tab) > height + 50.0,
                 format!(
                     "at bottom {}, height {height} → {}",
-                    tab.timeline().is_at_bottom(),
+                    ide_ui_agent::probe::timeline(&tab).is_at_bottom(),
                     table_height(&tab)
                 ),
             );
@@ -113,27 +113,27 @@ fn scroll_up_while_streaming(key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let clip = tab.timeline().view().contentView();
-    let up = clip.bounds().origin.y - 30.0;
-    clip.scrollToPoint(objc2_foundation::NSPoint::new(0.0, up));
+    let timeline = ide_ui_agent::probe::timeline(&tab);
+    let up = timeline.scroll_offset() - 30.0;
+    timeline.scroll_to(up);
     for n in 0..10 {
         append(&tab, &format!("Line {n} streamed while the user reads above.\n\n"));
     }
     helpers::wait_until(
-        move || tab_of(key).is_some_and(|tab| !tab.timeline().is_at_bottom()),
+        move || tab_of(key).is_some_and(|tab| !ide_ui_agent::probe::timeline(&tab).is_at_bottom()),
         move |_| {
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
             };
-            let clip = tab.timeline().view().contentView();
-            let y = clip.bounds().origin.y;
+            let timeline = ide_ui_agent::probe::timeline(&tab);
+            let y = timeline.scroll_offset();
             check(
                 "scrolling up a little while the answer streams stops following it",
-                !tab.timeline().follows() && (y - up).abs() < 0.5,
-                format!("follows {}, at {y}, scrolled to {up}", tab.timeline().follows()),
+                !timeline.follows() && (y - up).abs() < 0.5,
+                format!("follows {}, at {y}, scrolled to {up}", timeline.follows()),
             );
-            let end = table_height(&tab) - clip.bounds().size.height;
-            clip.scrollToPoint(objc2_foundation::NSPoint::new(0.0, end));
+            let end = table_height(&tab) - timeline.visible_height();
+            timeline.scroll_to(end);
             let height = table_height(&tab);
             for n in 0..10 {
                 append(&tab, &format!("Line {n} streamed after the user came back.\n\n"));
@@ -146,8 +146,9 @@ fn scroll_up_while_streaming(key: AgentKey) {
                     };
                     check(
                         "scrolling back to the end follows the answer again",
-                        tab.timeline().follows() && tab.timeline().is_at_bottom(),
-                        format!("follows {}", tab.timeline().follows()),
+                        ide_ui_agent::probe::timeline(&tab).follows()
+                            && ide_ui_agent::probe::timeline(&tab).is_at_bottom(),
+                        format!("follows {}", ide_ui_agent::probe::timeline(&tab).follows()),
                     );
                     if let Some(window) = tab.root().window() {
                         snapshot(&window, NAME);
@@ -161,14 +162,11 @@ fn scroll_up_while_streaming(key: AgentKey) {
 
 /// Whether the tab `key` shows the end of its timeline, grown taller than `above`.
 fn followed(key: AgentKey, above: f64) -> bool {
-    tab_of(key).is_some_and(|tab| tab.timeline().is_at_bottom() && table_height(&tab) > above)
+    tab_of(key).is_some_and(|tab| ide_ui_agent::probe::timeline(&tab).is_at_bottom() && table_height(&tab) > above)
 }
 
 fn table_height(tab: &AgentTab) -> f64 {
-    tab.timeline()
-        .view()
-        .documentView()
-        .map_or(0.0, |table| table.frame().size.height)
+    ide_ui_agent::probe::timeline(tab).content_height()
 }
 
 fn history(entries: usize) -> String {
@@ -185,17 +183,17 @@ fn frame(event: Value) -> String {
 }
 
 fn begin(tab: &AgentTab) {
-    tab.probe().feed(&frame(
+    ide_ui_agent::probe::tab(tab).feed(&frame(
         json!({"type":"message_start", "message":{"id":"live", "role":"assistant", "usage":{}}}),
     ));
-    tab.probe().feed(&frame(
+    ide_ui_agent::probe::tab(tab).feed(&frame(
         json!({"type":"content_block_start", "index":0, "content_block":{"type":"text", "text":"Start\n\n"}}),
     ));
-    tab.timeline().scroll_to_end();
+    ide_ui_agent::probe::timeline(tab).scroll_to_end();
 }
 
 fn append(tab: &AgentTab, text: &str) {
-    tab.probe().feed(&frame(
+    ide_ui_agent::probe::tab(tab).feed(&frame(
         json!({"type":"content_block_delta", "index":0, "delta":{"type":"text_delta", "text":text}}),
     ));
 }

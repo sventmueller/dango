@@ -1,3 +1,3 @@
-//! The self-test's hooks of `hub.rs`, kept out of its production code; callers name them `selftest`.
+//! The self-test's hooks of `hub.rs`, kept out of its production code; `probe` re-exports them.
 
-pub mod selftest;
+pub(crate) mod selftest;

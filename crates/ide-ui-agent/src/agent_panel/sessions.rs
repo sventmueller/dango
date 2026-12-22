@@ -13,8 +13,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSColor, NSControlTextEditingDelegate, NSMenu, NSMenuDelegate, NSOutlineView, NSOutlineViewDataSource,
-    NSOutlineViewDelegate, NSTableColumn, NSTableViewStyle, NSView,
+    NSColor, NSControlTextEditingDelegate, NSMenu, NSMenuDelegate, NSOutlineView, NSTableColumn, NSTableViewStyle,
+    NSView,
 };
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
@@ -23,6 +23,7 @@ use super::rows::{self, Look};
 use crate::AgentKey;
 use crate::{AgentTab, Resume};
 use ide_ui_common::panel::{KeptCells, RowItem, RowItems};
+use ide_ui_common::source::{OutlineRows, OutlineSource};
 use ide_ui_common::util::{guarded, item, ns, set_action, set_target};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -203,44 +204,6 @@ define_class!(
 
     unsafe impl NSControlTextEditingDelegate for Source {}
 
-    unsafe impl NSOutlineViewDataSource for Source {
-        #[unsafe(method(outlineView:numberOfChildrenOfItem:))]
-        fn children_count(&self, _view: &NSOutlineView, item: Option<&AnyObject>) -> isize {
-            guarded(0, || match item {
-                None => isize::try_from(self.ivars().model.borrow().order.len()).unwrap_or(0),
-                Some(_) => 0,
-            })
-        }
-
-        #[unsafe(method_id(outlineView:child:ofItem:))]
-        fn child(&self, _view: &NSOutlineView, index: isize, _item: Option<&AnyObject>) -> Retained<AnyObject> {
-            let found = guarded(None, || {
-                let model = self.ivars().model.borrow();
-                let id = model.order.get(usize::try_from(index).ok()?)?;
-                Some(self.ivars().items.item(self.mtm(), id))
-            });
-            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
-        }
-
-        #[unsafe(method(outlineView:isItemExpandable:))]
-        fn expandable(&self, _view: &NSOutlineView, _item: &AnyObject) -> bool {
-            false
-        }
-    }
-
-    unsafe impl NSOutlineViewDelegate for Source {
-        #[unsafe(method_id(outlineView:viewForTableColumn:item:))]
-        fn view_for(&self, _view: &NSOutlineView, _column: Option<&NSTableColumn>, item: &AnyObject) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let id = id_of(item)?;
-                let model = self.ivars().model.borrow();
-                let shown = shown(model.nodes.get(id)?);
-                let look = (shown.open, shown.title, shown.dim, minutes_ago(shown.when), shown.bookmarked);
-                self.ivars().cells.cell(id, &look, || Some(self.cell(&shown)))
-            })
-        }
-    }
-
     unsafe impl NSMenuDelegate for Source {
         #[unsafe(method(menuNeedsUpdate:))]
         fn menu_needs_update(&self, menu: &NSMenu) {
@@ -364,10 +327,39 @@ pub(super) fn outline(mtm: MainThreadMarker) -> (Retained<NSOutlineView>, Retain
     view.setColumnAutoresizingStyle(
         objc2_app_kit::NSTableViewColumnAutoresizingStyle::FirstColumnOnlyAutoresizingStyle,
     );
-    ide_ui_common::util::set_outline_source(&view, &*source);
+    OutlineSource::attach(&view, &*source, rows());
     set_action(&view, &source, sel!(ideAgentPanelOpen:));
     ide_ui_common::util::context_menu(mtm, &view, &*source);
     (view, source)
+}
+
+/// The list's rows: the sessions of the model, none below them.
+fn rows() -> OutlineRows<Source> {
+    OutlineRows::new(
+        |source: &Source, _, item| match item {
+            None => source.ivars().model.borrow().order.len(),
+            Some(_) => 0,
+        },
+        |source, _, _, index| {
+            let model = source.ivars().model.borrow();
+            let id = model.order.get(index)?;
+            Some(source.ivars().items.item(source.mtm(), id).into())
+        },
+        |_, _, _| false,
+        |source, _, item| {
+            let id = id_of(item)?;
+            let model = source.ivars().model.borrow();
+            let shown = shown(model.nodes.get(id)?);
+            let look = (
+                shown.open,
+                shown.title,
+                shown.dim,
+                minutes_ago(shown.when),
+                shown.bookmarked,
+            );
+            source.ivars().cells.cell(id, &look, || Some(source.cell(&shown)))
+        },
+    )
 }
 
 impl Source {

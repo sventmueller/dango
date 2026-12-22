@@ -25,8 +25,10 @@ pub mod model;
 pub mod models;
 mod notices;
 mod now;
-mod own;
+mod own_agent;
 mod power;
+#[cfg(feature = "selftest")]
+pub mod probe;
 mod publish;
 mod rules;
 #[cfg(feature = "selftest")]
@@ -58,8 +60,6 @@ pub use drafts::{discard_draft, draft_context, draft_id, drafts, keep_file, save
 pub use host::{ForgeHost, Host, LoginHost, OwnAgentHost, Services, SleepHost, TrustHost, ViewsHost, WindowsHost};
 pub use lifecycle::QuitWrite;
 pub use main_thread::{MainBound, MainThread};
-#[cfg(feature = "selftest")]
-pub use selftest_probe::WakeLock;
 pub use sessions::{Found, SessionAccess};
 pub use trial::{choose_setup, confirm_setup, setup, try_setup};
 

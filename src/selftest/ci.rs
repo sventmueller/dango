@@ -22,9 +22,9 @@ use objc2_app_kit::NSAlertFirstButtonReturn;
 
 use super::git::{answer_sheet, append, fixture_git, pictures, wait_for, window_of, write};
 use super::{check, finish, give_up, give_up_saying, skip};
-use crate::ci_panel::selftest as panel;
 use crate::util::main_soon;
 use crate::window::{Panel, WindowController};
+use ide_ui_ci::probe as panel;
 use stub::{Service, Stub};
 
 const SCENARIO: &str = "ci";
@@ -192,7 +192,7 @@ fn github_listed(root: PathBuf, ok: bool) {
         ok && listed,
         describe(&controller),
     );
-    let tip = crate::window::symbol_tip(&controller, Panel::Ci);
+    let tip = crate::probe::symbol_tip(&controller, Panel::Ci);
     check(
         "the CI symbol carries no dot, its tooltip names the failed run",
         tip.1 == 0
@@ -312,7 +312,7 @@ fn gitlab_asks(root: PathBuf, ok: bool) {
         if let Some(controller) = window_of(&root) {
             panel::sign_in(&controller);
         }
-        wait_for(root, crate::window::has_sheet, token_sheet);
+        wait_for(root, crate::probe::has_sheet, token_sheet);
     });
 }
 
@@ -388,7 +388,7 @@ fn ask_to_cancel(root: PathBuf) {
     if let Some(controller) = window_of(&root) {
         panel::cancel(&controller, 501);
     }
-    wait_for(root, crate::window::has_sheet, cancel_sheet);
+    wait_for(root, crate::probe::has_sheet, cancel_sheet);
 }
 
 fn cancel_sheet(root: PathBuf, ok: bool) {

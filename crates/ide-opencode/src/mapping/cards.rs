@@ -5,9 +5,11 @@
 
 use std::time::Duration;
 
+use ide_agent_core::json::read;
 use ide_thread::{TextEdit, Todo, TodoStatus, ToolKind, ToolOutput, ToolView};
 use serde_json::Value;
 
+use super::payload::{ContentPart, ToolInput, ToolMetadata};
 use ide_agent_core::diff;
 
 /// What a card shows of a tool's input.
@@ -19,12 +21,13 @@ pub(crate) struct Card {
     pub(crate) view: ToolView,
 }
 
-fn field<'a>(input: &'a Value, names: &[&str]) -> Option<&'a str> {
-    names.iter().find_map(|n| input.get(*n).and_then(Value::as_str))
+/// The first of `fields` that is there.
+fn first<'a>(fields: &[&'a Option<String>]) -> Option<&'a str> {
+    fields.iter().find_map(|f| f.as_deref())
 }
 
-fn string(input: &Value, names: &[&str]) -> String {
-    field(input, names).unwrap_or_default().to_string()
+fn string(field: &Option<String>) -> String {
+    field.clone().unwrap_or_default()
 }
 
 /// The files a patch in OpenCode's format adds, updates or deletes.
@@ -49,45 +52,45 @@ fn card(name: &str, kind: ToolKind, title: String, view: ToolView) -> Card {
     }
 }
 
-fn command(input: &Value) -> Card {
-    let line = string(input, &["command"]);
+fn command(input: &ToolInput) -> Card {
+    let line = string(&input.command);
     let view = ToolView::Command {
         command: line.clone(),
-        description: field(input, &["description"]).map(str::to_string),
-        background: input.get("background").and_then(Value::as_bool).unwrap_or(false),
-        timeout: input
-            .get("timeout")
-            .and_then(Value::as_u64)
-            .filter(|ms| *ms > 0)
-            .map(Duration::from_millis),
+        description: input.description.clone(),
+        background: input.background,
+        timeout: input.timeout.filter(|ms| *ms > 0).map(Duration::from_millis),
     };
     // Named as Claude Code names its tools, so the cards read the same for every agent.
     card("Bash", ToolKind::Execute, line, view)
 }
 
-fn file_tool(tool: &str, input: &Value) -> Card {
-    let path = string(input, &["path", "filePath"]);
+fn path(input: &ToolInput) -> String {
+    first(&[&input.path, &input.file_path]).unwrap_or_default().to_string()
+}
+
+fn file_tool(tool: &str, input: &ToolInput) -> Card {
+    let path = path(input);
     match tool {
         "read" => {
             let view = ToolView::Read {
                 path: path.clone(),
-                offset: input.get("offset").and_then(Value::as_u64),
-                limit: input.get("limit").and_then(Value::as_u64),
+                offset: input.offset,
+                limit: input.limit,
             };
             card("Read", ToolKind::Read, path, view)
         }
         "write" => {
             let view = ToolView::Write {
                 path: path.clone(),
-                content: string(input, &["content"]),
+                content: string(&input.content),
             };
             card("Write", ToolKind::Edit, path, view)
         }
         _ => {
             let edits = vec![TextEdit {
-                old: string(input, &["oldString"]),
-                new: string(input, &["newString"]),
-                replace_all: input.get("replaceAll").and_then(Value::as_bool).unwrap_or(false),
+                old: string(&input.old_string),
+                new: string(&input.new_string),
+                replace_all: input.replace_all,
             }];
             let view = ToolView::Edit {
                 path: path.clone(),
@@ -98,9 +101,9 @@ fn file_tool(tool: &str, input: &Value) -> Card {
     }
 }
 
-fn search(tool: &str, input: &Value) -> Card {
-    let pattern = string(input, &["pattern"]);
-    let path = field(input, &["path"]).map(str::to_string);
+fn search(tool: &str, input: &ToolInput) -> Card {
+    let pattern = string(&input.pattern);
+    let path = input.path.clone();
     if tool == "glob" {
         let view = ToolView::Search {
             pattern: String::new(),
@@ -113,20 +116,21 @@ fn search(tool: &str, input: &Value) -> Card {
     let view = ToolView::Search {
         pattern: pattern.clone(),
         path,
-        glob: field(input, &["include"]).map(str::to_string),
+        glob: input.include.clone(),
         results: None,
     };
     card("Grep", ToolKind::Search, pattern, view)
 }
 
-fn subagent(input: &Value) -> Card {
-    let prompt = string(input, &["prompt"]);
-    let description = field(input, &["description"])
-        .map(str::to_string)
+fn subagent(input: &ToolInput) -> Card {
+    let prompt = string(&input.prompt);
+    let description = input
+        .description
+        .clone()
         .unwrap_or_else(|| ide_thread::title_from(&prompt));
     let view = ToolView::Agent {
         description: description.clone(),
-        agent_type: field(input, &["agent", "subagent_type"]).map(str::to_string),
+        agent_type: first(&[&input.agent, &input.subagent_type]).map(str::to_string),
         prompt,
         background: false,
     };
@@ -135,11 +139,13 @@ fn subagent(input: &Value) -> Card {
 
 /// The card of the tool `tool` with `input`, which may still be empty while the model writes it.
 pub(crate) fn card_for(tool: &str, input: &Value) -> Card {
+    let input: ToolInput = read(input);
+    let input = &input;
     match tool {
         "shell" | "bash" => command(input),
         "read" | "write" | "edit" => file_tool(tool, input),
         "patch" | "apply_patch" => {
-            let files = patched_files(field(input, &["patchText"]).unwrap_or_default());
+            let files = patched_files(input.patch_text.as_deref().unwrap_or_default());
             let title = if files.is_empty() {
                 "patch".to_string()
             } else {
@@ -149,7 +155,7 @@ pub(crate) fn card_for(tool: &str, input: &Value) -> Card {
         }
         "glob" | "grep" => search(tool, input),
         "webfetch" => {
-            let url = string(input, &["url"]);
+            let url = string(&input.url);
             let view = ToolView::Fetch {
                 url: url.clone(),
                 prompt: None,
@@ -157,7 +163,7 @@ pub(crate) fn card_for(tool: &str, input: &Value) -> Card {
             card("WebFetch", ToolKind::Fetch, url, view)
         }
         "websearch" => {
-            let query = string(input, &["query"]);
+            let query = string(&input.query);
             let view = ToolView::WebSearch { query: query.clone() };
             card("WebSearch", ToolKind::Fetch, query, view)
         }
@@ -165,7 +171,7 @@ pub(crate) fn card_for(tool: &str, input: &Value) -> Card {
         "todowrite" => card("TodoWrite", ToolKind::Other, "todowrite".into(), ToolView::Other),
         "question" => card("AskUserQuestion", ToolKind::Other, "question".into(), ToolView::Other),
         "skill" => {
-            let id = string(input, &["id", "name"]);
+            let id = first(&[&input.id, &input.name]).unwrap_or_default().to_string();
             card("Skill", ToolKind::Other, id, ToolView::Other)
         }
         other => card(other, ToolKind::Other, other.to_string(), ToolView::Other),
@@ -173,25 +179,22 @@ pub(crate) fn card_for(tool: &str, input: &Value) -> Card {
 }
 
 /// The text parts of a tool's `content`, one per line.
-pub(crate) fn content_text(content: Option<&Value>) -> Option<String> {
+pub(crate) fn content_text(content: &[ContentPart]) -> Option<String> {
     let parts: Vec<&str> = content
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter(|c| c.get("type").and_then(Value::as_str) == Some("text"))
-        .filter_map(|c| c.get("text").and_then(Value::as_str))
+        .iter()
+        .filter(|c| c.kind.as_deref() == Some("text"))
+        .filter_map(|c| c.text.as_deref())
         .collect();
     (!parts.is_empty()).then(|| parts.join("\n"))
 }
 
 /// The one changed file of an edit's metadata as a diff, from its `files` of `FileDiff.Info`.
-fn file_diff(metadata: Option<&Value>) -> Option<ToolOutput> {
-    let files = metadata?.get("files")?.as_array()?;
-    let [one] = files.as_slice() else {
+fn file_diff(metadata: &ToolMetadata) -> Option<ToolOutput> {
+    let [one] = &**metadata.files.as_ref()? else {
         return None;
     };
-    let path = one.get("file")?.as_str()?.to_string();
-    let hunks = diff::unified(one.get("patch")?.as_str()?);
+    let path = one.file.clone()?;
+    let hunks = diff::unified(one.patch.as_deref()?);
     (!hunks.is_empty()).then_some(ToolOutput::Diff { path, hunks })
 }
 
@@ -199,8 +202,8 @@ fn file_diff(metadata: Option<&Value>) -> Option<ToolOutput> {
 pub(crate) fn output(
     tool: &str,
     input: &Value,
-    content: Option<&Value>,
-    metadata: Option<&Value>,
+    content: &[ContentPart],
+    metadata: &ToolMetadata,
 ) -> Option<ToolOutput> {
     let text = content_text(content);
     match tool {
@@ -211,8 +214,9 @@ pub(crate) fn output(
         }),
         "edit" | "patch" | "apply_patch" => file_diff(metadata).or(text.map(ToolOutput::Text)),
         "write" => {
-            let path = string(input, &["path", "filePath"]);
-            let hunks = diff::whole(field(input, &["content"]).unwrap_or_default(), false);
+            let input: ToolInput = read(input);
+            let path = path(&input);
+            let hunks = diff::whole(input.content.as_deref().unwrap_or_default(), false);
             if hunks.is_empty() {
                 text.map(ToolOutput::Text)
             } else {
@@ -225,15 +229,16 @@ pub(crate) fn output(
 
 /// The to-do list a `todowrite` call sets; a cancelled item counts as done.
 pub(crate) fn todos(input: &Value) -> Option<Vec<Todo>> {
-    let items = input.get("todos")?.as_array()?;
+    let items = read::<ToolInput>(input).todos?;
     Some(
         items
-            .iter()
+            .0
+            .into_iter()
             .filter_map(|item| {
                 Some(Todo {
-                    content: item.get("content")?.as_str()?.to_string(),
+                    content: item.content?,
                     active_form: None,
-                    status: match item.get("status").and_then(Value::as_str) {
+                    status: match item.status.as_deref() {
                         Some("in_progress") => TodoStatus::InProgress,
                         Some("completed" | "cancelled") => TodoStatus::Completed,
                         _ => TodoStatus::Pending,
@@ -246,6 +251,8 @@ pub(crate) fn todos(input: &Value) -> Option<Vec<Todo>> {
 
 #[cfg(test)]
 mod tests {
+    use ide_agent_core::json::List;
+    use serde::Deserialize;
     use serde_json::json;
 
     use super::*;
@@ -286,22 +293,58 @@ mod tests {
 
     #[test]
     fn outputs_follow_the_tool() {
-        let content = json!([{"type": "text", "text": "a.txt"}, {"type": "file", "uri": "x", "mime": "y"}]);
-        assert!(matches!(output("shell", &json!({}), Some(&content), None),
+        let parts = json!([{"type": "text", "text": "a.txt"}, {"type": "file", "uri": "x", "mime": "y"}]);
+        let content = List::<ContentPart>::deserialize(&parts).unwrap().0;
+        let none = ToolMetadata::default();
+        assert!(matches!(output("shell", &json!({}), &content, &none),
             Some(ToolOutput::Terminal { stdout, .. }) if stdout == "a.txt"));
-        let metadata = json!({"files": [{"file": "a.txt", "patch": "@@ -1,2 +1,2 @@\n one\n-two\n+2\n",
-            "additions": 1, "deletions": 1, "status": "modified"}]});
-        let Some(ToolOutput::Diff { path, hunks }) = output("edit", &json!({}), Some(&content), Some(&metadata)) else {
+        let metadata: ToolMetadata = read(&json!({"files": [{"file": "a.txt",
+            "patch": "@@ -1,2 +1,2 @@\n one\n-two\n+2\n", "additions": 1, "deletions": 1, "status": "modified"}]}));
+        let Some(ToolOutput::Diff { path, hunks }) = output("edit", &json!({}), &content, &metadata) else {
             panic!()
         };
         assert_eq!((path.as_str(), hunks[0].lines.len()), ("a.txt", 3));
         assert_eq!(
-            output("edit", &json!({}), Some(&content), None),
+            output("edit", &json!({}), &content, &none),
             Some(ToolOutput::Text("a.txt".into()))
         );
-        let written = output("write", &json!({"path": "n.txt", "content": "x\ny\n"}), None, None);
+        let two: ToolMetadata = read(&json!({"files": [{"file": "a", "patch": "p"}, {"file": "b", "patch": "p"}]}));
+        assert_eq!(output("edit", &json!({}), &[], &two), None);
+        let written = output("write", &json!({"path": "n.txt", "content": "x\ny\n"}), &[], &none);
         assert!(matches!(written, Some(ToolOutput::Diff { hunks, .. }) if hunks[0].lines == ["+x", "+y"]));
-        assert_eq!(output("read", &json!({}), None, None), None);
+        assert_eq!(output("read", &json!({}), &[], &none), None);
+    }
+
+    #[test]
+    fn inputs_of_another_type_read_as_missing() {
+        let card = card_for(
+            "read",
+            &json!({"path": 3, "filePath": "b.rs", "offset": "10", "limit": 5}),
+        );
+        assert_eq!(
+            card.view,
+            ToolView::Read {
+                path: "b.rs".into(),
+                offset: None,
+                limit: Some(5)
+            }
+        );
+        let shell = card_for("shell", &json!({"command": "ls", "background": "yes", "timeout": 0}));
+        assert!(matches!(
+            &shell.view,
+            ToolView::Command {
+                background: false,
+                timeout: None,
+                ..
+            }
+        ));
+        assert_eq!(card_for("skill", &json!({"id": null, "name": "s"})).title, "s");
+        assert_eq!(card_for("shell", &json!(["ls"])).title, "");
+        assert_eq!(todos(&json!({"todos": "x"})), None);
+        assert_eq!(
+            todos(&json!({"todos": ["x", {"content": "a"}]})).map(|l| l.len()),
+            Some(1)
+        );
     }
 
     #[test]

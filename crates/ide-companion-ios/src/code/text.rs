@@ -15,8 +15,8 @@ use objc2_ui_kit::{
 };
 
 use super::Body;
-use crate::kit::Text;
-use crate::look::ns;
+use crate::appearance::ns;
+use crate::view_kit::Text;
 
 /// Room around the text.
 const PAD: f64 = 12.0;

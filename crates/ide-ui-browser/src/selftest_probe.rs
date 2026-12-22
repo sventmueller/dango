@@ -9,8 +9,8 @@ use super::*;
 pub use super::dialogs::answer_asking;
 
 pub use super::tabs::{
-    Seen, address_field, discard_now, discarded, fill_login, front_view, inspect, proceed, read_front_page, restore,
-    web_content_pids,
+    Seen, address, address_command, discard_now, discarded, edit_address, fill_login, inspect, press, proceed,
+    read_front_page, restore, web_content_pids,
 };
 
 pub use super::web::open_popups_unasked;

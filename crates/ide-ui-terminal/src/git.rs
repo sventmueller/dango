@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use ide_core::git_files::{self, Found};
+use ide_core::git_files::{self, Found, Head};
 use ide_core::lane::Lane;
 
 thread_local! {
@@ -107,16 +107,17 @@ fn pointer(path: &Path) -> Option<String> {
 }
 
 fn head_branch(git_dir: &Path) -> Option<String> {
-    branch_of_head(&pointer(&git_dir.join("HEAD"))?)
+    branch_of_head(&git_files::read_head(git_dir)?)
 }
 
 /// The branch a `HEAD` file's `text` names; the first seven digits of the commit when it names none.
 pub(crate) fn branch_of_head(text: &str) -> Option<String> {
-    let head = text.trim();
-    match head.strip_prefix("ref: ") {
-        Some(reference) => Some(reference.strip_prefix("refs/heads/").unwrap_or(reference).to_string()),
-        None if head.len() >= 7 && head.bytes().all(|b| b.is_ascii_hexdigit()) => Some(head[..7].to_string()),
-        None => None,
+    match git_files::head(text) {
+        Head::Reference(reference) => Some(git_files::branch_name(reference).to_string()),
+        Head::Detached(head) if head.len() >= 7 && head.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            Some(head[..7].to_string())
+        }
+        Head::Detached(_) => None,
     }
 }
 

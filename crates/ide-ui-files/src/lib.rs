@@ -27,6 +27,9 @@ pub use folder::{Folder, Follower, Listing};
 pub use host::{Host, Side, State, Style, install};
 pub use panel::{FileTree, attach, detach, of, show_ignored_changed, watch_narrowly};
 
+#[cfg(feature = "selftest")]
+pub mod probe;
+
 /// The view of the workspace's file list, built for its base path the first time, which starts its watcher, and the
 /// same view after; `None` once the workspace closed or its folder cannot be read.
 pub fn panel_view(state: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NSView>> {
@@ -37,8 +40,3 @@ pub fn panel_view(state: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Opt
 pub fn panel_accessory(state: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NSView>> {
     Some(panel::of(state, workspace)?.buttons())
 }
-
-#[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;

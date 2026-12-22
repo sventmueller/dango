@@ -14,10 +14,10 @@ use objc2_ui_kit::{
 };
 use splat_i18n::t;
 
-use crate::kit::{Text, activate, label, round};
+use crate::appearance::{guarded, ns};
 use crate::list::ListController;
-use crate::look::{guarded, ns};
 use crate::screen;
+use crate::view_kit::{Text, activate, label, round};
 
 /// What a commit needs besides its message.
 pub(super) struct Draft {

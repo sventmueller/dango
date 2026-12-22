@@ -7,15 +7,15 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use ide_ui_common::alert::{Alert, Role, first};
-use ide_ui_common::util::{guarded, label, ns, set_double_action, set_table_source, symbol};
+use ide_ui_common::source::{TableRows, TableSource};
+use ide_ui_common::util::{guarded, label, ns, set_double_action, symbol};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBackingStoreType, NSBezelStyle, NSButton, NSControlTextEditingDelegate, NSFont, NSImageView,
-    NSLayoutAttribute, NSLineBreakMode, NSStackView, NSStackViewGravity, NSTableColumn, NSTableView,
-    NSTableViewDataSource, NSTableViewDelegate, NSTextField, NSUserInterfaceLayoutOrientation, NSView, NSWindow,
-    NSWindowStyleMask,
+    NSAccessibility, NSBackingStoreType, NSBezelStyle, NSButton, NSFont, NSImageView, NSLayoutAttribute,
+    NSLineBreakMode, NSStackView, NSStackViewGravity, NSTableView, NSTextField, NSUserInterfaceLayoutOrientation,
+    NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 use splat_i18n::t;
@@ -70,26 +70,6 @@ define_class!(
     pub struct FolderBrowser;
 
     unsafe impl NSObjectProtocol for FolderBrowser {}
-
-    unsafe impl NSControlTextEditingDelegate for FolderBrowser {}
-
-    unsafe impl NSTableViewDataSource for FolderBrowser {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn row_count(&self, _table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.ivars().current.borrow().folders.len()).unwrap_or(0))
-        }
-    }
-
-    unsafe impl NSTableViewDelegate for FolderBrowser {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(&self, _table: &NSTableView, _column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let current = self.ivars().current.borrow();
-                let name = current.folders.get(usize::try_from(row).ok()?)?;
-                Some(cell(self.mtm(), name))
-            })
-        }
-    }
 
     impl FolderBrowser {
         #[unsafe(method(ideBrowseInto:))]
@@ -162,7 +142,11 @@ impl FolderBrowser {
         let table = NSTableView::initWithFrame(NSTableView::alloc(mtm), ide_ui_common::panel::LIST_FRAME);
         let scroll = ide_ui_common::panel::source_list_table(mtm, &table, "folders", t("Ordner"));
         scroll.setBorderType(objc2_app_kit::NSBorderType::BezelBorder);
-        set_table_source(&table, self);
+        let rows = TableRows::new(
+            |me: &Self, _| me.ivars().current.borrow().folders.len(),
+            |me, _, _, row| Some(cell(me.mtm(), me.ivars().current.borrow().folders.get(row)?)),
+        );
+        TableSource::attach(&table, self, rows);
         set_double_action(&table, self, sel!(ideBrowseInto:));
         let new = self.button(mtm, t("Neuer Ordner …"), sel!(ideBrowseNew:));
         let cancel = self.button(mtm, t("Abbrechen"), sel!(ideBrowseCancel:));
@@ -275,7 +259,7 @@ impl FolderBrowser {
         self.ivars().host.closed();
     }
 
-    /// The folders it shows, for the self-test.
+    /// The folders it shows.
     pub fn folders(&self) -> Folders {
         self.ivars().current.borrow().clone()
     }
@@ -328,6 +312,9 @@ fn panel(mtm: MainThreadMarker) -> Retained<NSWindow> {
     unsafe { panel.setReleasedWhenClosed(false) };
     panel
 }
+
+#[cfg(feature = "selftest")]
+mod selftest_probe;
 
 #[cfg(test)]
 mod tests {

@@ -11,7 +11,7 @@ pub mod variables;
 
 use std::path::PathBuf;
 
-use crate::kept::{Debugging, ExceptionFilter};
+use crate::persisted::{Debugging, ExceptionFilter};
 
 use breakpoints::Breakpoints;
 use session::{Frame, Origin, Phase, Session};

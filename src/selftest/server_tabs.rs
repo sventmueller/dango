@@ -119,7 +119,7 @@ fn phone_opens(controller: Retained<WindowController>, root: PathBuf) {
             );
             let title = showing(&controller, entry.terminal).map(|view| {
                 let kept = crate::server_tabs::title_of(&crate::context::app(), view.id());
-                (crate::window::tab_titles(&controller), view.title(), kept)
+                (crate::probe::tab_titles(&controller), view.title(), kept)
             });
             check(
                 "its tab carries the server's title until the shell names it",

@@ -1,5 +1,5 @@
 //! git's own files read without running git (E16): where a folder's repository keeps its git folder, through a
-//! worktree's or submodule's `.git` file and `commondir`, and its configuration. A project folder may hold a pipe, a
+//! worktree's or submodule's `.git` file and `commondir`, its `HEAD`, `packed-refs` and configuration. A project folder may hold a pipe, a
 //! device, a link or a huge file in place of any of them, so every read is bounded and refuses what is not a regular
 //! file.
 
@@ -107,6 +107,37 @@ pub fn file(path: &Path) -> io::Result<Option<String>> {
     }
 }
 
+/// What a `HEAD` file names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Head<'a> {
+    /// A reference such as `refs/heads/main`, as written after `ref: `.
+    Reference(&'a str),
+    /// Any other text, normally the commit checked out directly.
+    Detached(&'a str),
+}
+
+/// What the `HEAD` file `text` names, without the white space around it.
+pub fn head(text: &str) -> Head<'_> {
+    let text = text.trim();
+    text.strip_prefix("ref: ").map_or(Head::Detached(text), Head::Reference)
+}
+
+/// The text of the `HEAD` file in the git folder `git_dir`; `None` when there is none or it cannot be read.
+pub fn read_head(git_dir: &Path) -> Option<String> {
+    pointer(&git_dir.join("HEAD")).ok().flatten()
+}
+
+/// The branch `reference` names: without `refs/heads/`, or as it is when it names no local branch.
+pub fn branch_name(reference: &str) -> &str {
+    reference.strip_prefix("refs/heads/").unwrap_or(reference)
+}
+
+/// The object id and the reference of each line of a `packed-refs` file's `text` that has a space, split at the first;
+/// the header and the peeled lines give no reference that starts with `refs/`.
+pub fn packed_refs(text: &str) -> impl Iterator<Item = (&str, &str)> {
+    text.lines().filter_map(|line| line.split_once(' '))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,6 +187,36 @@ mod tests {
         assert_eq!(gitdir_of("gitdir:a"), None);
         assert_eq!(gitdir_of("gitdir: \n"), None);
         assert_eq!(git_path("../..\r\n"), "../..");
+    }
+
+    #[test]
+    fn head_names_a_reference_or_a_commit_and_a_branch_drops_its_prefix() {
+        assert_eq!(
+            head("ref: refs/heads/feature/x\n"),
+            Head::Reference("refs/heads/feature/x")
+        );
+        assert_eq!(head("  0123abc\r\n"), Head::Detached("0123abc"));
+        assert_eq!(head("ref:refs/heads/x"), Head::Detached("ref:refs/heads/x"));
+        assert_eq!(branch_name("refs/heads/feature/x"), "feature/x");
+        assert_eq!(branch_name("refs/remotes/origin/x"), "refs/remotes/origin/x");
+        let dir = scratch("git-files-head");
+        assert_eq!(read_head(&dir), None);
+        write(&dir.join("HEAD"), "ref: refs/heads/main\n");
+        assert_eq!(read_head(&dir).as_deref(), Some("ref: refs/heads/main\n"));
+    }
+
+    #[test]
+    fn packed_refs_give_each_line_with_a_space_split_at_the_first() {
+        let text = "# pack-refs with: peeled\nabc refs/heads/main\n^def\nfed refs/tags/v 1\n";
+        let refs: Vec<(&str, &str)> = packed_refs(text).collect();
+        assert_eq!(
+            refs,
+            [
+                ("#", "pack-refs with: peeled"),
+                ("abc", "refs/heads/main"),
+                ("fed", "refs/tags/v 1")
+            ]
+        );
     }
 
     #[test]

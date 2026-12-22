@@ -1,21 +1,17 @@
 //! What OpenCode and its session offer: the release, the agents (which the UI shows as modes), the models with their
 //! variants (which it shows as efforts), the providers and the commands.
 
+pub(crate) mod payload;
+
 use std::path::PathBuf;
 
-use ide_agent_core::json::text;
+use ide_agent_core::json::read;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use crate::json::Listed;
 use crate::version::Version;
-
-fn texts(value: Option<&Value>) -> Vec<String> {
-    value
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|v| v.as_str().map(str::to_string))
-        .collect()
-}
+use payload::{AgentInfo, CommandInfo, DefaultModel, ModelInfo, ModelRefInfo, ProviderInfo, SessionSettings};
 
 /// A model as a session names it: the provider, the model and the variant.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -46,11 +42,7 @@ impl ModelRef {
 
     /// The `Model.Ref` a response holds.
     pub fn from_json(value: &Value) -> Option<ModelRef> {
-        Some(ModelRef {
-            provider: text(value, "providerID")?,
-            model: text(value, "id")?,
-            variant: text(value, "variant"),
-        })
+        read::<ModelRefInfo>(value).model_ref()
     }
 
     /// The `Model.Ref` a request takes.
@@ -87,26 +79,21 @@ pub struct Model {
 impl Model {
     /// The model in a `Model.Info` of the API.
     pub fn from_json(value: &Value) -> Option<Model> {
-        let limit = value.get("limit");
+        Model::from_info(read(value))
+    }
+
+    fn from_info(info: ModelInfo) -> Option<Model> {
+        let id = info.id?;
         Some(Model {
-            id: text(value, "id")?,
-            model_id: text(value, "modelID").or_else(|| text(value, "id"))?,
-            provider: text(value, "providerID")?,
-            name: text(value, "name").unwrap_or_default(),
-            variants: value
-                .get("variants")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(|v| text(v, "id"))
-                .collect(),
-            input: texts(value.get("capabilities").and_then(|c| c.get("input"))),
-            context: limit
-                .and_then(|l| l.get("context"))
-                .and_then(Value::as_u64)
-                .filter(|n| *n > 0),
-            status: text(value, "status").unwrap_or_default(),
-            enabled: value.get("enabled").and_then(Value::as_bool).unwrap_or(true),
+            model_id: info.model_id.unwrap_or_else(|| id.clone()),
+            id,
+            provider: info.provider_id?,
+            name: info.name.unwrap_or_default(),
+            variants: info.variants.0.into_iter().filter_map(|v| v.id).collect(),
+            input: info.capabilities.input.valid().cloned().collect(),
+            context: info.limit.context.filter(|n| *n > 0),
+            status: info.status.unwrap_or_default(),
+            enabled: info.enabled.unwrap_or(true),
         })
     }
 
@@ -149,17 +136,21 @@ pub struct Agent {
 impl Agent {
     /// The agent in an `Agent.Info` of the API.
     pub fn from_json(value: &Value) -> Option<Agent> {
+        Agent::from_info(read(value))
+    }
+
+    fn from_info(info: AgentInfo) -> Option<Agent> {
         Some(Agent {
-            id: text(value, "id")?,
-            name: text(value, "name").unwrap_or_default(),
-            description: text(value, "description").filter(|d| !d.is_empty()),
-            mode: match value.get("mode").and_then(Value::as_str) {
+            id: info.id?,
+            name: info.name.unwrap_or_default(),
+            description: info.description.filter(|d| !d.is_empty()),
+            mode: match info.mode.as_deref() {
                 Some("subagent") => AgentMode::Subagent,
                 Some("all") => AgentMode::All,
                 _ => AgentMode::Primary,
             },
-            hidden: value.get("hidden").and_then(Value::as_bool).unwrap_or(false),
-            model: value.get("model").and_then(ModelRef::from_json),
+            hidden: info.hidden,
+            model: info.model.model_ref(),
         })
     }
 
@@ -183,10 +174,14 @@ pub struct Provider {
 impl Provider {
     /// The provider in a `Provider.Info` of the API.
     pub fn from_json(value: &Value) -> Option<Provider> {
+        Provider::from_info(read(value))
+    }
+
+    fn from_info(info: ProviderInfo) -> Option<Provider> {
         Some(Provider {
-            id: text(value, "id")?,
-            name: text(value, "name").unwrap_or_default(),
-            activation: text(value, "activation").unwrap_or_default(),
+            id: info.id?,
+            name: info.name.unwrap_or_default(),
+            activation: info.activation.unwrap_or_default(),
         })
     }
 }
@@ -203,22 +198,41 @@ pub struct Command {
 impl Command {
     /// The command in a `Command.Info` of the API.
     pub fn from_json(value: &Value) -> Option<Command> {
+        Command::from_info(read(value))
+    }
+
+    fn from_info(info: CommandInfo) -> Option<Command> {
         Some(Command {
-            name: text(value, "name").filter(|n| !n.is_empty())?,
-            description: text(value, "description").filter(|d| !d.is_empty()),
+            name: info.name.filter(|n| !n.is_empty())?,
+            description: info.description.filter(|d| !d.is_empty()),
         })
     }
 }
 
-/// The items of a list answer's `data`, read by `read`.
-pub(crate) fn list<T>(result: &Value, read: fn(&Value) -> Option<T>) -> Vec<T> {
-    result
-        .get("data")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(read)
-        .collect()
+/// The items of a list answer's `data`, each read as `I` and made by `make`.
+fn list<I: DeserializeOwned + Default, T>(result: &Value, make: fn(I) -> Option<T>) -> Vec<T> {
+    let listed: Listed<I> = read(result);
+    listed.data.unwrap_or_default().0.into_iter().filter_map(make).collect()
+}
+
+/// The models of a `GET /api/model` answer.
+pub(crate) fn models(result: &Value) -> Vec<Model> {
+    list(result, Model::from_info)
+}
+
+/// The agents of a `GET /api/agent` answer.
+pub(crate) fn agents(result: &Value) -> Vec<Agent> {
+    list(result, Agent::from_info)
+}
+
+/// The providers of a `GET /api/provider` answer.
+pub(crate) fn providers(result: &Value) -> Vec<Provider> {
+    list(result, Provider::from_info)
+}
+
+/// The commands of a `GET /api/command` answer.
+pub(crate) fn commands(result: &Value) -> Vec<Command> {
+    list(result, Command::from_info)
 }
 
 /// What the server and its session offer.
@@ -361,45 +375,44 @@ impl Capabilities {
 
     /// Learns the agent, model and folder of a `Session.Info`.
     pub(crate) fn learn_session(&mut self, info: &Value) {
-        if let Some(agent) = text(info, "agent") {
+        let info: SessionSettings = read(info);
+        if let Some(agent) = info.agent {
             self.agent = Some(agent);
         }
-        if let Some(model) = info.get("model").and_then(ModelRef::from_json) {
+        if let Some(model) = info.model.model_ref() {
             self.model = Some(model);
         }
-        if let Some(dir) = info.get("location").and_then(|l| text(l, "directory")) {
+        if let Some(dir) = info.location.directory {
             self.cwd = Some(PathBuf::from(dir));
         }
     }
 
     pub(crate) fn learn_info(&mut self, info: &Value) {
-        self.server_version = text(info, "version");
+        self.server_version = ide_agent_core::json::text(info, "version");
     }
 
     pub(crate) fn learn_agents(&mut self, result: &Value) {
-        self.agents = list(result, Agent::from_json);
+        self.agents = agents(result);
     }
 
     pub(crate) fn learn_models(&mut self, result: &Value) {
-        self.models = list(result, Model::from_json)
-            .into_iter()
-            .filter(|m| m.enabled)
-            .collect();
+        self.models = models(result).into_iter().filter(|m| m.enabled).collect();
     }
 
     pub(crate) fn learn_providers(&mut self, result: &Value) {
-        self.providers = list(result, Provider::from_json);
+        self.providers = providers(result);
     }
 
     pub(crate) fn learn_commands(&mut self, result: &Value) {
-        self.commands = list(result, Command::from_json);
+        self.commands = commands(result);
     }
 
     pub(crate) fn learn_default(&mut self, result: &Value) {
-        self.default_model = result.get("data").and_then(|m| {
+        let answer: crate::json::Data<Option<DefaultModel>> = read(result);
+        self.default_model = answer.data.and_then(|m| {
             Some(ModelRef {
-                provider: text(m, "providerID")?,
-                model: text(m, "modelID").or_else(|| text(m, "id"))?,
+                provider: m.provider_id?,
+                model: m.model_id.or(m.id)?,
                 variant: None,
             })
         });

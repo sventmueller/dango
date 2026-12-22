@@ -13,7 +13,7 @@ fn content(json: &Value) -> Content {
 
 /// The message as JSON.
 fn sent(message: &Message) -> Value {
-    serde_json::from_slice(&message.to_body()).unwrap()
+    serde_json::from_slice(&message.to_body().unwrap()).unwrap()
 }
 
 fn came(json: &Value) -> Incoming {

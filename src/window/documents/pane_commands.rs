@@ -9,9 +9,7 @@ use crate::window::panes::Side;
 use crate::window::{TabId, WindowController};
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 /// What the user does with the panes of a window's tabs, which the tabs themselves hold.
 pub(crate) struct Panes<'a> {

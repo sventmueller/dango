@@ -30,9 +30,8 @@ fn run(key: AgentKey) {
         format!("{before:?} → {after:?}"),
     );
     modes(&tab);
-    let prompts = tab
-        .probe()
-        .entry_ids(|kind| matches!(kind, ide_thread::EntryKind::UserMessage(_)));
+    let prompts =
+        ide_ui_agent::probe::tab(&tab).entry_ids(|kind| matches!(kind, ide_thread::EntryKind::UserMessage(_)));
     let Some(&prompt) = prompts.first() else {
         return give_up(NAME, "the conversation has a prompt");
     };

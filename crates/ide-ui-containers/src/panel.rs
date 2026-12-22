@@ -14,14 +14,14 @@ use ide_docker::board::{Board, Look, Node, Row};
 use ide_docker::{Action, Compose};
 use ide_ui_common::panel::{HeldReload, KeptCells, Nesting, PanelOutline, RowItem, RowItems};
 use ide_ui_common::registry::WorkspacePart;
+use ide_ui_common::source::{OutlineRows, OutlineSource};
 use ide_ui_common::ui_size;
 use ide_ui_common::workspace_host::{WindowId, Workspace};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSColor, NSControlTextEditingDelegate, NSMenu, NSMenuDelegate, NSOutlineView, NSOutlineViewDataSource,
-    NSOutlineViewDelegate, NSPopUpButton, NSStackView, NSStackViewGravity, NSTableColumn, NSTextField, NSView,
+    NSColor, NSMenu, NSMenuDelegate, NSOutlineView, NSPopUpButton, NSStackView, NSStackViewGravity, NSTextField, NSView,
 };
 use objc2_foundation::{NSNotification, NSObjectProtocol};
 use splat_i18n::t;
@@ -40,7 +40,7 @@ const SETTLE: Duration = Duration::from_millis(400);
 /// "Up 5 minutes", that no event updates.
 const AGES: Duration = Duration::from_secs(60);
 
-pub struct PanelIvars {
+pub(crate) struct PanelIvars {
     id: u64,
     window: WindowId,
     root: PathBuf,
@@ -89,62 +89,9 @@ define_class!(
     #[name = "IDEContainersPanel"]
     #[ivars = PanelIvars]
     /// The Containers panel of one window.
-    pub struct ContainersPanel;
+    pub(crate) struct ContainersPanel;
 
     unsafe impl NSObjectProtocol for ContainersPanel {}
-
-    unsafe impl NSControlTextEditingDelegate for ContainersPanel {}
-
-    unsafe impl NSOutlineViewDataSource for ContainersPanel {
-        #[unsafe(method(outlineView:numberOfChildrenOfItem:))]
-        fn children_count(&self, _view: &NSOutlineView, item: Option<&AnyObject>) -> isize {
-            guarded(0, || isize::try_from(self.with_children(item, <[usize]>::len)).unwrap_or(0))
-        }
-
-        #[unsafe(method_id(outlineView:child:ofItem:))]
-        fn child(&self, _view: &NSOutlineView, index: isize, item: Option<&AnyObject>) -> Retained<AnyObject> {
-            let found = guarded(None, || {
-                let index = usize::try_from(index).ok()?;
-                let at = self.with_children(item, |children| children.get(index).copied())?;
-                let node = self.ivars().rows.borrow().get(at)?.node.clone();
-                Some(self.ivars().items.item(self.mtm(), &node))
-            });
-            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
-        }
-
-        #[unsafe(method(outlineView:isItemExpandable:))]
-        fn expandable(&self, _view: &NSOutlineView, item: &AnyObject) -> bool {
-            guarded(false, || self.with_children(Some(item), <[usize]>::len) > 0)
-        }
-    }
-
-    unsafe impl NSOutlineViewDelegate for ContainersPanel {
-        #[unsafe(method_id(outlineView:viewForTableColumn:item:))]
-        fn view_for(&self, _view: &NSOutlineView, _column: Option<&NSTableColumn>, item: &AnyObject) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let at = self.index_of(item)?;
-                let (node, look) = {
-                    let rows = self.ivars().rows.borrow();
-                    let row = rows.get(at)?;
-                    (row.node.clone(), look_of(row))
-                };
-                self.ivars().cells.cell(&node, &look, || {
-                    let rows = self.ivars().rows.borrow();
-                    Some(row_view(self.mtm(), rows.get(at)?))
-                })
-            })
-        }
-
-        #[unsafe(method(outlineViewItemDidCollapse:))]
-        fn did_collapse(&self, notification: &NSNotification) {
-            guarded((), || self.note_expansion(notification, false));
-        }
-
-        #[unsafe(method(outlineViewItemDidExpand:))]
-        fn did_expand(&self, notification: &NSNotification) {
-            guarded((), || self.note_expansion(notification, true));
-        }
-    }
 
     unsafe impl NSMenuDelegate for ContainersPanel {
         #[unsafe(method(menuNeedsUpdate:))]
@@ -236,7 +183,7 @@ impl ContainersPanel {
     }
 
     /// The Docker context the panel shows.
-    pub fn context(&self) -> String {
+    pub(crate) fn context(&self) -> String {
         self.ivars().context.borrow().clone()
     }
 
@@ -264,7 +211,7 @@ impl ContainersPanel {
         header.addArrangedSubview(&refresh);
         let table: Retained<NSOutlineView> = PanelOutline::new(mtm, Nesting::UnderTitle).into_super();
         let scroll = ide_ui_common::panel::source_list_outline(mtm, &table, "containers", t("Container"));
-        ide_ui_common::util::set_outline_source(&table, self);
+        OutlineSource::attach(&table, self, container_rows());
         ide_ui_common::util::context_menu(mtm, &table, self);
         let note = NSTextField::wrappingLabelWithString(&ns(""), mtm);
         ui_size::set_system_font(&note, ide_ui_common::style::BODY);
@@ -512,7 +459,7 @@ impl ContainersPanel {
         true
     }
 
-    pub fn stop_watching(&self) {
+    pub(crate) fn stop_watching(&self) {
         if let Some(id) = self.ivars().events.take() {
             ide_process::Supervisor::global().stop(id, Duration::from_secs(1));
         }
@@ -811,6 +758,32 @@ fn read_all(place: &docker::Place, context: &str, root: &std::path::Path) -> Rea
 }
 
 /// A hash of what the cell of `row` shows.
+/// The rows of the panel's outline: the board's sections, projects and containers.
+fn container_rows() -> OutlineRows<ContainersPanel> {
+    OutlineRows::new(
+        |panel: &ContainersPanel, _, item| panel.with_children(item, <[usize]>::len),
+        |panel, _, item, index| {
+            let at = panel.with_children(item, |children| children.get(index).copied())?;
+            let node = panel.ivars().rows.borrow().get(at)?.node.clone();
+            Some(panel.ivars().items.item(panel.mtm(), &node).into())
+        },
+        |panel, _, item| panel.with_children(Some(item), <[usize]>::len) > 0,
+        |panel, _, item| {
+            let at = panel.index_of(item)?;
+            let (node, look) = {
+                let rows = panel.ivars().rows.borrow();
+                let row = rows.get(at)?;
+                (row.node.clone(), look_of(row))
+            };
+            panel.ivars().cells.cell(&node, &look, || {
+                let rows = panel.ivars().rows.borrow();
+                Some(row_view(panel.mtm(), rows.get(at)?))
+            })
+        },
+    )
+    .on_expansion(ContainersPanel::note_expansion)
+}
+
 fn look_of(row: &Row) -> u64 {
     let mut hasher = DefaultHasher::new();
     (row.level, &row.label, &row.detail, std::mem::discriminant(&row.look)).hash(&mut hasher);

@@ -2,7 +2,13 @@
 //! leniently: unknown item types and fields are skipped, never fatal.
 #![deny(clippy::indexing_slicing)]
 
+mod answers;
+mod notifications;
+
+pub(crate) use answers::*;
+use ide_agent_core::json::object;
 pub(crate) use ide_agent_core::json::str_field as text;
+pub(crate) use notifications::*;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -196,7 +202,7 @@ pub mod method {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub(crate) struct FileChange {
     pub(crate) path: String,
-    /// `{"type": "add" | "delete" | "update", "move_path"?}`.
+    /// `{"type": "add" | "delete" | "update", "move_path"?}`, kept as it came for the card's input.
     #[serde(default)]
     pub(crate) kind: Value,
     /// A unified diff for an update; the whole content for an added or deleted file.
@@ -237,7 +243,7 @@ pub(crate) enum Item {
     UserMessage {
         id: String,
         #[serde(default)]
-        content: Vec<Value>,
+        content: Vec<ContentPart>,
         client_id: Option<String>,
     },
     AgentMessage {
@@ -288,8 +294,10 @@ pub(crate) enum Item {
         arguments: Value,
         #[serde(default)]
         status: String,
-        result: Option<Value>,
-        error: Option<Value>,
+        #[serde(default, deserialize_with = "object")]
+        result: Option<McpResult>,
+        #[serde(default, deserialize_with = "object")]
+        error: Option<McpError>,
         duration_ms: Option<u64>,
     },
     #[serde(rename_all = "camelCase")]
@@ -300,7 +308,7 @@ pub(crate) enum Item {
         arguments: Value,
         #[serde(default)]
         status: String,
-        content_items: Option<Vec<Value>>,
+        content_items: Option<Vec<ContentPart>>,
         duration_ms: Option<u64>,
     },
     #[serde(rename_all = "camelCase")]
@@ -373,11 +381,6 @@ impl Item {
             Item::Other => None,
         }
     }
-}
-
-/// The number of a field of `value`.
-pub(crate) fn number(value: &Value, name: &str) -> Option<u64> {
-    value.get(name).and_then(Value::as_u64)
 }
 
 #[cfg(test)]

@@ -9,7 +9,7 @@ use agent_client_protocol::Responder;
 use agent_client_protocol::v1::schema as acp;
 use ide_thread::{Decision, ErrorKind, RequestState, Status, Update};
 
-use super::{Choice, Session, SessionError, Shared};
+use super::{AcpError, Choice, Session, SessionError, Shared};
 
 /// A permission request that waits for the user.
 pub(super) struct Ask {
@@ -29,12 +29,12 @@ pub(super) fn outcome(
 ) -> Result<(acp::RequestPermissionOutcome, Decision), SessionError> {
     let option = match choice {
         Choice::Option(n) => {
-            let option =
-                (options.get(n)).ok_or_else(|| SessionError::Agent(format!("the request has no option {n}")))?;
+            let option = (options.get(n))
+                .ok_or_else(|| SessionError::Own(AcpError::Agent(format!("the request has no option {n}"))))?;
             if destructive && option.kind == acp::PermissionOptionKind::AllowAlways {
-                return Err(SessionError::Agent(
+                return Err(SessionError::Own(AcpError::Agent(
                     "a git command that destroys work is allowed only once".into(),
-                ));
+                )));
             }
             option
         }
@@ -171,7 +171,7 @@ impl Session {
             }
         };
         self.shared.core.apply(updates);
-        sent.map_err(|e| SessionError::Agent(e.message))
+        sent.map_err(|e| SessionError::Own(AcpError::Agent(e.message)))
     }
 }
 

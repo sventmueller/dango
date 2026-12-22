@@ -7,36 +7,36 @@ use std::sync::{Arc, Mutex, Weak};
 
 use ide_agent_host::notify::{Logged, Notifier};
 use ide_core::LockIgnoringPoison;
-use ide_core::actor::{self, Actor};
 use ide_session::manage::ActCall;
 use ide_session::{
     Command, Driver, HandleCall, HandleReply, LaunchError, PortableLaunch, Registry, Reply as SessionReply, SessionId,
     SubscriberId, UserRule,
 };
+use ide_thread::actor::{self, Actor};
 use ide_wire::{Content, Event, Refusal, Reply, SessionEntry, refusal};
 
 use crate::hub::Hub;
 
-mod asking;
+mod busy;
 mod calls;
 mod checkpoints;
 mod choice;
+mod editor_queries;
 mod git;
-mod kept;
-mod once;
+mod prompt_handover;
 mod queue;
 mod trust;
-mod waiting;
 mod watch;
-mod work;
 mod worker;
 
+pub(crate) use ide_server_agents::{kept_prompts, run_once};
+
 pub(crate) use calls::{key_of, key_of_kind};
-pub(crate) use kept::Place;
-pub(crate) use kept::{count_prints, print, print_of};
-pub(crate) use once::{Clock, LIFETIME, full, unkept};
+pub(crate) use kept_prompts::Place;
+pub(crate) use kept_prompts::{count_prints, print, print_of};
+pub(crate) use prompt_handover::Note;
+pub(crate) use run_once::{Clock, LIFETIME};
 pub(crate) use trust::may_run_in;
-pub(crate) use waiting::Note;
 
 use queue::{Kind, Pending, Poster, Queue, Queued};
 
@@ -73,7 +73,7 @@ fn answer_of<T: serde::Serialize>(value: &T) -> Reply {
 fn not_started(error: &LaunchError) -> Refusal {
     let refusal = Refusal::coded(refusal::NOT_STARTED, error.to_string());
     match serde_json::to_value(error) {
-        Ok(why) => refusal.with(ide_wire::kept::WHY, why),
+        Ok(why) => refusal.with(ide_wire::stored_reply::WHY, why),
         Err(_) => refusal,
     }
 }
@@ -123,7 +123,7 @@ struct Book {
     /// The highest session number any book gave.
     numbered: Arc<AtomicU64>,
     /// The prompts answered for that wait for their agent (C1).
-    kept: Arc<Mutex<kept::Kept>>,
+    kept: Arc<Mutex<kept_prompts::Kept>>,
     listed: Listed,
 }
 
@@ -150,9 +150,9 @@ pub(crate) struct Agents {
     /// How long a question about the sessions' threads waits for the registry's thread, in milliseconds.
     patience: AtomicU64,
     /// The calls clients sent under ids of their own (E424, E428).
-    once: Arc<once::Once>,
+    once: Arc<run_once::Once>,
     /// The prompts answered for that wait for their agent (C1).
-    kept: Arc<Mutex<kept::Kept>>,
+    kept: Arc<Mutex<kept_prompts::Kept>>,
     listed: Listed,
     /// The thread that starts the tabs whose prompts waited over a restart.
     resuming: Mutex<Option<std::thread::JoinHandle<()>>>,
@@ -181,7 +181,7 @@ fn end_session(book: &mut Book, session: SessionId, by: &Caller) {
     if let Some(driver) = book.registry.remove(session) {
         checkpoints::close(book, session, driver);
     }
-    kept::lock(&book.kept).ended(session.get(), Some(by.client));
+    kept_prompts::lock(&book.kept).ended(session.get(), Some(by.client));
     book.keepers.remove(&session);
     book.launches.remove(&session);
     book.vouched.remove(&session);
@@ -370,20 +370,20 @@ impl Agents {
 
     fn run_start(&self, bytes: usize, (portable, vouched): (PortableLaunch, bool), answer: Answer) {
         self.answered(Kind::Request(bytes), answer, move |book, answer| {
-            let started = asking::launch(portable.clone(), &book.hub, &mut book.login)
+            let started = editor_queries::launch(portable.clone(), &book.hub, &mut book.login)
                 .and_then(|launch| book.registry.start(launch, Box::new(UserRule)));
             if let Ok(session) = started {
                 book.numbered.fetch_max(session.get(), Ordering::Relaxed);
                 if let Some(hub) = book.hub.upgrade() {
                     hub.tabs().numbered(session.get());
                 }
-                let place = waiting::place_of(&portable);
+                let place = prompt_handover::place_of(&portable);
                 book.launches.insert(session, portable);
                 if vouched {
                     book.vouched.insert(session);
                 }
                 watch::keep(book, session);
-                waiting::requeue(book, session, &place);
+                prompt_handover::requeue(book, session, &place);
             }
             match started {
                 Ok(session) => answer.send(Reply::Started { session: session.get() }),
@@ -409,7 +409,7 @@ impl Agents {
         caller: Caller,
         id: u64,
         bytes: usize,
-        keyed: (Command, Option<waiting::Keyed>),
+        keyed: (Command, Option<prompt_handover::Keyed>),
         answer: Answer,
     ) {
         let Caller { client, actor, .. } = caller;
@@ -448,11 +448,11 @@ impl Agents {
                 (Command::Join(prompt), Some(there)) => Command::Join(on_this_machine(prompt, there)),
                 (command, _) => command,
             };
-            if let Some(reply) = waiting::came_back(book, asked, &command) {
+            if let Some(reply) = prompt_handover::came_back(book, asked, &command) {
                 return answer.send(answer_of(&reply));
             }
             calls::only_held(book, asked, &mut command);
-            let sent = key.map(|key| waiting::before(book, asked, key, &mut command));
+            let sent = key.map(|key| prompt_handover::before(book, asked, key, &mut command));
             let sent = match sent.transpose() {
                 Ok(sent) => sent,
                 Err(why) => return answer.refuse(why),
@@ -465,7 +465,7 @@ impl Agents {
                 None => None,
             };
             let reply = match sent {
-                Some(sent) => match waiting::keep(book, session, &sent, reply) {
+                Some(sent) => match prompt_handover::keep(book, session, &sent, reply) {
                     Ok(reply) => reply,
                     Err(why) => return answer.refuse(why),
                 },
@@ -543,10 +543,10 @@ impl Agents {
     pub(crate) fn abandon(&self, id: u64, answer: Answer) {
         let session = SessionId::new(id);
         self.answered_of(session, Kind::Control, answer, move |book, answer| {
-            waiting::released(book, session);
-            kept::lock(&book.kept).untold(id);
+            prompt_handover::released(book, session);
+            kept_prompts::lock(&book.kept).untold(id);
             end_session(book, session, &Caller::server(&Actor::of(actor::SERVER)));
-            waiting::settled(book);
+            prompt_handover::settled(book);
             answer.send(Reply::Done);
         });
     }
@@ -556,7 +556,7 @@ impl Agents {
         let session = SessionId::new(id);
         self.answered_of(session, Kind::Control, answer, move |book, answer| {
             end_session(book, session, &by);
-            waiting::settled(book);
+            prompt_handover::settled(book);
             answer.send(Reply::Done);
         });
     }
@@ -625,7 +625,7 @@ impl Agents {
                         driver.apply(Command::Unsubscribe(subscriber));
                     }
                 }
-                waiting::gone(book, client);
+                prompt_handover::gone(book, client);
             }),
         ));
     }
@@ -644,7 +644,7 @@ fn flush(book: &mut Book, session: SessionId, hub: &Weak<Hub>) {
     watch::observe(book, session);
     choice::settle(book, session);
     calls::confirm(book, session);
-    waiting::heard(book, session);
+    prompt_handover::heard(book, session);
     if let Some(hub) = hub.upgrade() {
         if let Some(named) = book.registry.get(session).and_then(|driver| driver.session_id()) {
             hub.tabs().named(session.get(), named);
@@ -659,7 +659,7 @@ fn on_this_machine(
     mut prompt: ide_session::Prompt,
     (here, there): (std::path::PathBuf, std::path::PathBuf),
 ) -> ide_session::Prompt {
-    let map = ide_core::path_map::PathMap::new(here, there);
+    let map = ide_remote::path_map::PathMap::new(here, there);
     prompt.buffers.retain_mut(|(path, _)| match map.to_there(path) {
         Some(moved) => {
             *path = moved;

@@ -15,9 +15,10 @@ use splat_i18n::t;
 
 use super::helpers::{self, wait_until};
 use super::{check, give_up, give_up_saying, snapshot};
-use crate::editor::{self, ChangeMark as Mark, EditorTextView};
+use crate::editor::{self, EditorTextView};
 use crate::util::main_soon;
 use crate::window::{self, WindowController};
+use ide_ui_editor::probe::ChangeMark as Mark;
 
 const SCENARIO: &str = "editor-extras";
 const PROJECT: &str = "extras-project";
@@ -53,11 +54,11 @@ fn picture(name: &str) {
     }
 }
 
-fn marks(file: &str) -> Option<editor::ChangesSeen> {
-    view(file).map(|v| editor::changes_seen(&v))
+fn marks(file: &str) -> Option<ide_ui_editor::probe::ChangesSeen> {
+    view(file).map(|v| ide_ui_editor::probe::changes_seen(&v))
 }
 
-fn describe(seen: Option<&editor::ChangesSeen>) -> String {
+fn describe(seen: Option<&ide_ui_editor::probe::ChangesSeen>) -> String {
     seen.map_or_else(
         || "no editor".into(),
         |s| format!("head {}, {:?}, popover {:?}", s.head, s.hunks, s.popover),
@@ -189,7 +190,7 @@ fn marked(ok: bool) {
         describe(marks(LIB).as_ref()),
     );
     picture("extras-marks");
-    let clicked = view(LIB).is_some_and(|v| editor::click_change(&v, 1));
+    let clicked = view(LIB).is_some_and(|v| ide_ui_editor::probe::click_change(&v, 1));
     wait_until(
         || marks(LIB).is_some_and(|m| m.popover.is_some()),
         move |_| popover(clicked),
@@ -206,21 +207,17 @@ fn popover(clicked: bool) {
     let Some(view) = view(LIB) else {
         return give_up(SCENARIO, "the editor is open");
     };
-    let parts = editor::change_popover(&view);
-    if let Some((window, _)) = &parts {
-        snapshot(window, "extras-popover");
+    if let Some(window) = ide_ui_editor::probe::change_popover(&view) {
+        snapshot(&window, "extras-popover");
     }
-    let button = parts.map(|(_, button)| button);
+    let first = ide_ui_editor::probe::change_buttons(&view).and_then(|titles| titles.into_iter().next());
     check(
         "the popover offers to revert",
-        button
-            .as_ref()
-            .is_some_and(|b| b.title().to_string() == t("Zurücksetzen")),
-        format!("{:?}", button.as_ref().map(|b| b.title().to_string())),
+        first.as_deref() == Some(t("Zurücksetzen")),
+        format!("{first:?}"),
     );
-    if let Some(button) = button {
-        // SAFETY: A click without a sender, which sends the button's action to its target as the mouse would.
-        unsafe { button.performClick(None) };
+    if let Some(title) = first {
+        ide_ui_editor::probe::press_change_button(&view, &title);
     }
     let reverted = EDITED.replacen("    10\n", "    1\n", 1);
     wait_until(
@@ -256,7 +253,7 @@ fn save_and_commit() {
     let Some(view) = view(LIB) else {
         return give_up(SCENARIO, "the editor is open");
     };
-    editor::save_view(&view);
+    ide_ui_editor::probe::save_view(&view);
     let folder = root();
     std::thread::spawn(move || {
         let committed = commit_again(&folder);

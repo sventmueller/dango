@@ -1,7 +1,3 @@
-- Odpiranje zavihka, medtem ko delovni prostor še obnavlja svoje zavihke, ne pokvari več vrstice z zavihki in ne konča več Danga.
-- Preverjanja Software Factory lahko uporabljajo preizkusne storitve, kot je zbirka podatkov: `[[gates.service]]` v `.dango/factory.toml` navede sliko vsebnika, ki jo Dango zažene za vsako preverjanje in nato odstrani.
-- Graditelj delovnega naloga lahko preverjanja projekta izvaja že med delom, namesto da bi za napako izvedel šele po svoji potezi.
-- Dovolitev omrežnega dostopa preverjanjem ne izključi več Codexa in lastnega agenta iz delovnega naloga; agenti sami tam ne dobijo več omrežja.
-- Plošča CI in Software Factory delujeta s Forgejem in Giteo na codeberg.org, gitea.com in lastnih strežnikih: zagoni, opravila in dnevniki, ponovni zagon in preklic, zahteve za združitev in zadeve. Prijavite se z žetonom za dostop.
-- Dango si zapomni videne kvote agentskih računov tudi po ponovnem zagonu, kazalniki Software Factory pa se znova prikažejo, takoj ko so delovni nalogi končani.
-- Lastni agent obračuna stroške Claude Opus 5.6 in Sonnet 5.6 po njunih ceniških cenah.
+- Strežnik Dango omejuje, koliko povezav streže hkrati, zato ga okvarjen odjemalec ne more več preobremeniti.
+- Veliko sprememb v hitrem zaporedju se na poti do iPhona prek iClouda združi, namesto da bi se kopičile v strežniku.
+- Sicer je ta različica notranje delo na kodi: Dango deluje kot doslej.

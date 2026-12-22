@@ -659,7 +659,7 @@ impl ide_ui_factory::ViewsHost for Orders {
                 SpecAnswer::Discard => ide_ui_factory::SpecAction::Discard,
             });
         });
-        let mtm = MainThreadMarker::new()?;
+        let mtm = ide_core::main_thread::marker()?;
         Some(ide_ui_agent::plan::spec_view(mtm, Spec { markdown, answer }))
     }
 
@@ -790,9 +790,7 @@ impl ide_ui_factory::DescriptionField for DescriptionField {
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 #[cfg(test)]
 #[path = "leitstand_ui_tests.rs"]

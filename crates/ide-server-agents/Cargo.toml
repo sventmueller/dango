@@ -1,0 +1,30 @@
+[package]
+name = "ide-server-agents"
+version.workspace = true
+description = "What Dango's server keeps of its agent sessions' calls across a restart: the prompts it answers for and the calls that run once"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Hooks for the tests of the hub's agent sessions.
+testing = []
+
+[dependencies]
+ide-core.workspace = true
+ide-process.workspace = true
+ide-server-common.workspace = true
+ide-session = { workspace = true, features = ["checkpoints"] }
+ide-thread.workspace = true
+ide-wire.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+splat-i18n.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }

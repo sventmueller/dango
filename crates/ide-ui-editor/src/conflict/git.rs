@@ -15,7 +15,7 @@ use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::workspace_host::{Tabs, Trust};
 use objc2::runtime::Sel;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
+use objc2::{DefinedClass, MainThreadOnly, sel};
 use objc2_app_kit::NSAlertFirstButtonReturn;
 use objc2_foundation::{NSFileManager, NSRange, NSURL};
 use splat_i18n::{t, tf};
@@ -54,7 +54,9 @@ pub(crate) fn start(view: &EditorTextView) {
     let job = move || {
         let stages = read(&path);
         main_soon(move || {
-            let Some(mtm) = MainThreadMarker::new() else { return };
+            let Some(mtm) = ide_core::main_thread::marker() else {
+                return;
+            };
             if let Some(cx) = cx.into_inner(mtm).upgrade() {
                 arrived(&cx, serial, &path, stages);
             }

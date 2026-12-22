@@ -1,0 +1,1 @@
+{"join":{"message":{"text":"Which beds need water?","attachments":[{"file":{"path":"/home/ada/garden/beds.md","lines":{"first":3,"last":9}}}],"message":"m-7","actor":{"kind":"phone","device":"d-2","name":"Ada's iPhone"}},"schema":{"type":"object"}}}

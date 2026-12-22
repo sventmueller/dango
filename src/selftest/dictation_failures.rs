@@ -27,7 +27,7 @@ use super::helpers::{
     after, alert_texts, answer_alert, open_beside, stays, tab, wait_until, wait_within, when_alert_shows, window_of,
 };
 use crate::util::{constant, main_on_run_loop, ns};
-use ide_ui_dictation::selftest::{self as dictation, Answer, Opening};
+use ide_ui_dictation::probe::{self as dictation, Answer, Opening};
 use ide_ui_dictation::{FnState, fn_state};
 
 use super::dictation_fn::*;
@@ -463,7 +463,7 @@ fn save() {
     let editor = crate::window::for_project(&root)
         .and_then(|controller| crate::editor::editor_for(&controller, &root.join("notes.md")));
     if let Some(editor) = editor {
-        crate::editor::save_view(&editor);
+        ide_ui_editor::probe::save_view(&editor);
     }
 }
 
@@ -480,10 +480,10 @@ pub(crate) fn settings_buttons() {
     main_on_run_loop(move || {
         let key_button = |tag| super::settings_pages::control(objc2::sel!(ideDictationKey:), Some(tag));
         let took = key_button(1).is_some_and(|b| super::settings_pages::act(&b));
-        let taken = ide_ui_settings::selftest::dictation_keys();
+        let taken = ide_ui_settings::probe::dictation_keys();
         let removed = super::settings_pages::control(objc2::sel!(ideDictationRemoveKey:), Some(0))
             .is_some_and(|b| super::settings_pages::act(&b));
-        let lines = ide_ui_settings::selftest::dictation_keys();
+        let lines = ide_ui_settings::probe::dictation_keys();
         check(
             "the settings' buttons take Lowspeak's key over and remove the app's own, which leaves Lowspeak's",
             took && removed

@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","method":"server/clients","params":{"clients":[{"kind":"mac","version":"1.0.51"},{"kind":"bridge","version":"1.0.50"}]}}

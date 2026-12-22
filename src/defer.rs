@@ -7,7 +7,6 @@ use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
 use ide_core::defer::{BUDGET, Key, Queue, Turn};
-use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSEventType};
 use objc2_foundation::NSProcessInfo;
 
@@ -94,7 +93,7 @@ fn input_within(deferred: &Deferred, frame: Duration) -> bool {
     if deferred.marked.get().is_some_and(|at| at.elapsed() < frame) {
         return true;
     }
-    let Some(mtm) = MainThreadMarker::new() else {
+    let Some(mtm) = ide_core::main_thread::marker() else {
         return false;
     };
     let Some(event) = NSApplication::sharedApplication(mtm).currentEvent() else {

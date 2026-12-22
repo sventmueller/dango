@@ -177,7 +177,7 @@ fn plain_text_without_tls_gets_no_answer() {
         id: 1,
         call: Call::Hello(ide_wire::Hello::new(ClientKind::Mac, "1")),
     };
-    stream.write_all(&hello.to_frame()).unwrap();
+    stream.write_all(&hello.to_frame().unwrap()).unwrap();
     let mut answer = Vec::new();
     let _ = stream.read_to_end(&mut answer);
     assert!(!String::from_utf8_lossy(&answer).contains("welcome"));
@@ -213,11 +213,7 @@ fn a_revoked_device_loses_its_connection_and_cannot_come_back() {
             WAIT,
         )
         .unwrap();
-    let deadline = std::time::Instant::now() + WAIT;
-    while connected.is_open() && std::time::Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    assert!(!connected.is_open());
+    ide_core::testing::eventually(WAIT, "the revoked device was cut off", || !connected.is_open());
     assert!(Client::remote(&address, &revoked, ClientKind::Phone, "1").is_err());
     assert!(Client::remote(&address, &keeps, ClientKind::Mac, "1").is_ok());
 }

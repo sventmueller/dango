@@ -18,7 +18,7 @@ impl LoginGit {
     /// The login shell's environment, captured on the first call.
     pub(crate) fn environment(&self) -> Vec<(String, String)> {
         let mut env = self.env.lock_ignoring_poison();
-        super::asking::login(&mut env).to_vec()
+        super::editor_queries::login(&mut env).to_vec()
     }
 
     /// Takes `env` as the login shell's environment, for tests that point Claude's transcripts at a folder of theirs.
@@ -31,7 +31,7 @@ impl LoginGit {
 impl GitSource for LoginGit {
     fn git(&self) -> Option<Git> {
         let mut env = self.env.lock_ignoring_poison();
-        let env = super::asking::login(&mut env).to_vec();
+        let env = super::editor_queries::login(&mut env).to_vec();
         Some(Git::new(Supervisor::global(), env))
     }
 }

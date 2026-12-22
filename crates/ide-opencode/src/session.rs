@@ -7,10 +7,12 @@
 mod answer;
 mod children;
 mod command;
+mod error;
 mod events;
 mod lists;
 mod manage;
 mod open;
+mod payload;
 mod reply;
 mod resync;
 #[cfg(test)]
@@ -19,13 +21,15 @@ mod stub;
 use std::collections::HashMap;
 use std::io::BufReader;
 use std::net::{Shutdown, TcpStream};
-use std::path::PathBuf;
 use std::process::{ChildStdin, ChildStdout};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ide_agent_core::{Acceptance, AgentError, AgentSession, Core, Done, Prompts};
+use ide_agent_core::{
+    Acceptance, AgentError, AgentSession, Core, Done, OptionAnswers, PromptSigns, Prompts, QuestionAnswers, Resyncing,
+    SessionSettings,
+};
 use ide_core::LockIgnoringPoison;
 use ide_process::framing::{self, Line};
 use ide_process::{ProcessId, Supervisor};
@@ -33,12 +37,12 @@ use ide_thread::{ErrorKind, Status, Thread, Update, UserMessage};
 use serde_json::{Value, json};
 
 use crate::capabilities::Capabilities;
-use crate::http::{Endpoint, HttpError, READ_TIMEOUT, Response, encode};
+use crate::http::{Endpoint, READ_TIMEOUT, Response, encode};
 use crate::launch::{Launch, Secret};
 use crate::mapping::Mapper;
 use crate::requests::{AskKind, Offer};
-use crate::version::Version;
 
+pub use error::{OpenCodeError, SessionError};
 pub use ide_agent_core::Choice;
 pub use reply::Reply;
 pub(crate) use reply::{raw, unit};
@@ -84,120 +88,6 @@ impl std::fmt::Display for ServerError {
         }
     }
 }
-
-/// Why a session cannot do what was asked.
-#[derive(Debug, Clone, PartialEq)]
-pub enum SessionError {
-    NotFound(PathBuf),
-    /// The process did not start or named no address.
-    Start(String),
-    /// The installed OpenCode is older than this build was tested against, or its version could not be read; the
-    /// UI falls back to `opencode acp`.
-    Unsupported {
-        /// What `opencode --version` named.
-        found: Option<Version>,
-        /// The oldest release tested.
-        tested: Version,
-    },
-    /// No provider offers a model, so no turn can run before one is connected.
-    SignIn,
-    /// The request did not reach the server or its answer was not HTTP.
-    Http(HttpError),
-    Server(ServerError),
-    /// The server's answer has another shape than the schema describes.
-    Malformed(String),
-    /// No request with this id waits for this kind of answer.
-    UnknownRequest(String),
-    /// The session has no setting, agent or option with this id.
-    UnknownOption(String),
-    /// A turn is being started, and a message can follow once it runs; or a turn runs, which a command waits for.
-    Busy,
-    Timeout,
-    /// The session has ended or has not opened yet.
-    Closed,
-}
-
-impl std::fmt::Display for SessionError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SessionError::NotFound(path) => write!(f, "{} is not there", path.display()),
-            SessionError::Start(why) => write!(f, "opencode did not start: {why}"),
-            SessionError::Unsupported {
-                found: Some(found),
-                tested,
-            } => write!(f, "opencode {found} is older than {tested}"),
-            SessionError::Unsupported { found: None, .. } => f.write_str("the version of opencode is unknown"),
-            SessionError::SignIn => f.write_str("opencode has no provider with a model"),
-            SessionError::Http(error) => write!(f, "{error}"),
-            SessionError::Server(error) => write!(f, "{error}"),
-            SessionError::Malformed(why) => write!(f, "opencode answered unexpectedly: {why}"),
-            SessionError::UnknownRequest(id) => write!(f, "no request {id} waits for this answer"),
-            SessionError::UnknownOption(id) => write!(f, "opencode has no setting {id}"),
-            SessionError::Busy => f.write_str("a turn is starting"),
-            SessionError::Timeout => f.write_str("opencode did not answer in time"),
-            SessionError::Closed => f.write_str("the session has ended"),
-        }
-    }
-}
-
-impl std::error::Error for SessionError {}
-
-impl SessionError {
-    /// Whether the installed OpenCode lacks what was asked: a release older than the tested one, or a route the
-    /// server does not have, which it answers with 404 or 405 and no error of its own (Effect's `RouteNotFound`).
-    pub fn unsupported(&self) -> bool {
-        match self {
-            SessionError::Unsupported { .. } => true,
-            SessionError::Server(error) => {
-                error.status == 405
-                    || (error.status == 404 && error.tag.as_deref().is_none_or(|tag| tag == "RouteNotFound"))
-            }
-            _ => false,
-        }
-    }
-}
-
-impl ide_core::explain::Explain for SessionError {
-    fn explain(&self) -> String {
-        use splat_i18n::{t, tf};
-        match self {
-            SessionError::SignIn => {
-                t("OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal.")
-                    .to_string()
-            }
-            SessionError::Unsupported { tested, .. } => {
-                tf("Diese Version von OpenCode ist älter als {}.", &[&tested.to_string()])
-            }
-            other => tf("OpenCode: {}", &[&other.to_string()]),
-        }
-    }
-}
-
-impl ide_agent_core::Failure for SessionError {
-    fn kind(&self) -> ide_agent_core::FailureKind {
-        use ide_agent_core::FailureKind;
-        match self {
-            SessionError::NotFound(_) => FailureKind::NotFound,
-            SessionError::Start(why) => FailureKind::Start(why.clone()),
-            SessionError::Unsupported { .. } => FailureKind::Unsupported,
-            SessionError::SignIn => FailureKind::SignIn(None),
-            _ => FailureKind::Other,
-        }
-    }
-
-    fn error_kind(&self) -> ide_agent_core::ErrorKind {
-        use ide_agent_core::ErrorKind;
-        match self {
-            SessionError::Busy => ErrorKind::Busy,
-            SessionError::Closed => ErrorKind::Closed,
-            SessionError::Timeout => ErrorKind::Timeout,
-            SessionError::Server(_) => ErrorKind::Refused,
-            _ => ErrorKind::Failed,
-        }
-    }
-}
-
-ide_agent_core::from_start_error!(SessionError);
 
 type After = Box<dyn FnOnce(&Result<Value, SessionError>, &Arc<Shared>) + Send>;
 /// What a request's thread hands its answer to: the `After` and the reply's sender, taken once.
@@ -246,7 +136,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// The address a line of the server's standard output names, `{"url":"http://127.0.0.1:<port>"}`.
 fn address_line(line: &[u8]) -> Option<String> {
     let value: Value = serde_json::from_slice(line.trim_ascii()).ok()?;
-    value.get("url").and_then(Value::as_str).map(str::to_string)
+    ide_agent_core::json::read::<payload::AddressLine>(&value).url
 }
 
 impl Shared {
@@ -296,11 +186,15 @@ impl Shared {
         let response = self
             .endpoint()?
             .request(method, target, body, timeout)
-            .map_err(SessionError::Http)?;
+            .map_err(|error| SessionError::Own(OpenCodeError::Http(error)))?;
         if !response.is_success() {
-            return Err(SessionError::Server(ServerError::from_response(&response)));
+            return Err(SessionError::Own(OpenCodeError::Server(ServerError::from_response(
+                &response,
+            ))));
         }
-        response.json().map_err(|e| SessionError::Malformed(e.to_string()))
+        response
+            .json()
+            .map_err(|e| SessionError::Own(OpenCodeError::Malformed(e.to_string())))
     }
 
     /// Sends a request on a thread of its own; `after` sees the answer there before the reply does.
@@ -341,7 +235,7 @@ impl Shared {
         if let Err(error) = spawned
             && let Some((after, tx)) = lock(&slot).take()
         {
-            let result = Err(SessionError::Start(error.to_string()));
+            let result = Err(SessionError::NotStarted(ide_agent_core::Cause::new(error)));
             if let Some(after) = after {
                 after(&result, self);
             }
@@ -488,7 +382,8 @@ fn turn_after(running: bool, user: Option<String>) -> After {
             let settled = (user.as_ref()).is_some_and(|user| state.prompts.settle(user, sign(result)));
             let updates = match result {
                 Ok(answer) => {
-                    let id = answer.pointer("/data/id").and_then(Value::as_str);
+                    let prompted: crate::json::Data<payload::Prompted> = ide_agent_core::json::read(answer);
+                    let id = prompted.data.id.as_deref();
                     user.zip(id)
                         .map(|(key, id)| crate::mapping::chain(key, id))
                         .into_iter()
@@ -530,7 +425,7 @@ fn turn_after(running: bool, user: Option<String>) -> After {
 fn sign(result: &Result<Value, SessionError>) -> Acceptance {
     match result {
         Ok(_) => Acceptance::Taken,
-        Err(SessionError::Server(error)) if error.status < 500 => Acceptance::Refused,
+        Err(SessionError::Own(OpenCodeError::Server(error))) if error.status < 500 => Acceptance::Refused,
         Err(_) => Acceptance::Unclear,
     }
 }
@@ -564,7 +459,7 @@ impl Session {
         thread: Thread,
         sink: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Session, SessionError> {
-        let password = Secret::generate().map_err(|e| SessionError::Start(e.to_string()))?;
+        let password = Secret::generate().map_err(|e| SessionError::NotStarted(ide_agent_core::Cause::new(e)))?;
         let started = ide_agent_core::spawn(
             supervisor,
             &launch.program,
@@ -619,7 +514,7 @@ impl Session {
             });
         if let Err(e) = spawned {
             supervisor.stop(started.id, ide_agent_core::END_GRACE);
-            return Err(SessionError::Start(e.to_string()));
+            return Err(SessionError::NotStarted(ide_agent_core::Cause::new(e)));
         }
         Ok(Session { shared })
     }
@@ -674,7 +569,7 @@ impl Session {
 }
 
 impl AgentSession for Session {
-    ide_agent_core::core_calls!(shared.core, settings);
+    ide_agent_core::core_calls!(shared.core);
 
     fn is_ready(&self) -> bool {
         !self.is_ended() && self.shared.core.state().session_id.is_some()
@@ -682,14 +577,6 @@ impl AgentSession for Session {
 
     fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError> {
         self.send(message).map(|()| None).map_err(|e| AgentError::said(&e))
-    }
-
-    fn handed(&self) -> Option<String> {
-        self.shared.core.state().prompts.newest().map(str::to_owned)
-    }
-
-    fn acceptance(&self, key: &str) -> Acceptance {
-        self.shared.core.state().prompts.get(key)
     }
 
     /// Asks OpenCode to stop the turn; open requests are refused and withdrawn.
@@ -719,21 +606,60 @@ impl AgentSession for Session {
         self.shared.core.stop(grace);
     }
 
+    fn prompt_signs(&self) -> Option<&dyn PromptSigns> {
+        Some(self)
+    }
+
+    fn option_answers(&self) -> Option<&dyn OptionAnswers> {
+        Some(self)
+    }
+
+    fn question_answers(&self) -> Option<&dyn QuestionAnswers> {
+        Some(self)
+    }
+
+    fn session_settings(&self) -> Option<&dyn SessionSettings> {
+        Some(self)
+    }
+
+    fn resyncing(&self) -> Option<&dyn Resyncing> {
+        Some(self)
+    }
+}
+
+impl PromptSigns for Session {
+    fn handed(&self) -> Option<String> {
+        self.shared.core.state().prompts.newest().map(str::to_owned)
+    }
+
+    fn acceptance(&self, key: &str) -> Acceptance {
+        self.shared.core.state().prompts.get(key)
+    }
+}
+
+impl OptionAnswers for Session {
     fn answer_option(&self, request: &str, choice: Choice) -> Result<(), AgentError> {
         self.answer(request, choice).map_err(|e| AgentError::said(&e))
     }
+}
 
+impl QuestionAnswers for Session {
     fn answer_questions(&self, request: &str, answers: Vec<ide_thread::Answer>) -> Result<(), AgentError> {
         Session::answer_questions(self, request, answers).map_err(|e| AgentError::said(&e))
     }
+}
 
-    fn settings(&self) -> Option<ide_thread::Capabilities> {
-        Some(self.capabilities().settings())
+impl SessionSettings for Session {
+    ide_agent_core::setting_calls!();
+
+    fn settings(&self) -> ide_thread::Capabilities {
+        self.capabilities().settings()
     }
+}
 
-    fn resync(&self, done: Done) -> bool {
+impl Resyncing for Session {
+    fn resync(&self, done: Done) {
         Session::resync(self).then(move |result| done(result.map_err(|e| AgentError::said(&e))));
-        true
     }
 }
 
@@ -785,11 +711,11 @@ mod tests {
             (found, told.contains("ist unklar"))
         };
         let status = |status| {
-            SessionError::Server(ServerError {
+            SessionError::Own(OpenCodeError::Server(ServerError {
                 status,
                 tag: None,
                 message: "no".into(),
-            })
+            }))
         };
         assert_eq!(answered(Ok(json!({"data": {}}))), (Acceptance::Taken, false));
         assert_eq!(answered(Err(status(409))), (Acceptance::Refused, false));

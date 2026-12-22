@@ -6,11 +6,12 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
+use ide_agent_core::json::read;
 use serde_json::{Value, json};
 
 use super::{After, Session, SessionError, Shared, reply};
 use crate::mapping::Stop;
-use crate::protocol::{method, text};
+use crate::protocol::{Cursor, Page, method, text};
 use crate::wire::Id;
 
 const INTERVAL: Duration = Duration::from_secs(1);
@@ -137,7 +138,9 @@ pub(super) fn watch(shared: &Arc<Shared>) {
         }
     });
     if let Err(error) = spawned {
-        shared.core.fail(SessionError::Start(error.to_string()));
+        shared
+            .core
+            .fail(SessionError::NotStarted(ide_agent_core::Cause::new(error)));
     }
 }
 
@@ -152,10 +155,12 @@ fn terminals(shared: &Arc<Shared>, thread: &str) -> bool {
         let mut collected = all.clone();
         let after: After = Box::new(move |result, shared| {
             if let Ok(result) = result
-                && let Some(data) = result.get("data").and_then(Value::as_array)
-                && result.get("nextCursor").is_none_or(Value::is_null)
+                && let Page {
+                    data: Some(data),
+                    next_cursor: None,
+                } = read(result)
             {
-                collected.extend_from_slice(data);
+                collected.extend(data);
                 if !collected.iter().all(|terminal| {
                     ["processId", "itemId", "command"]
                         .iter()
@@ -185,11 +190,12 @@ fn terminals(shared: &Arc<Shared>, thread: &str) -> bool {
             Err(error) if error.is_unsupported() => return false,
             Err(_) => return true,
         };
-        let Some(data) = result.get("data").and_then(Value::as_array) else {
+        let page: Page = read(&result);
+        let Some(data) = page.data else {
             return true;
         };
-        all.extend_from_slice(data);
-        cursor = text(&result, "nextCursor").map(str::to_string);
+        all.extend(data);
+        cursor = page.next_cursor.as_ref().and_then(Cursor::next).map(str::to_string);
         match &cursor {
             Some(next) if seen.insert(next.clone()) => {}
             _ => return true,

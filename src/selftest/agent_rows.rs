@@ -24,10 +24,10 @@ pub(super) fn squeezed(root: PathBuf) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let Some(tab) = ide_ui_agent::open_replay(&controller) else {
+    let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
         return give_up(NAME, "the AI tab opens");
     };
-    tab.probe().feed(&squeezed_frame(
+    ide_ui_agent::probe::tab(&tab).feed(&squeezed_frame(
         "assistant",
         "msg_sq_1",
         json!([{"type": "tool_use", "id": "toolu_sq", "name": "Bash",
@@ -35,7 +35,7 @@ pub(super) fn squeezed(root: PathBuf) {
     ));
     let key = tab.key;
     helpers::wait_until(
-        move || tab_of(key).is_some_and(|t| t.probe().inspect().rows > 0),
+        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).inspect().rows > 0),
         move |_| squeezed_output(root, key),
     );
 }
@@ -46,7 +46,7 @@ fn squeezed_output(root: PathBuf, key: AgentKey) {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
     let output: String = (1..=40).map(|n| format!("line {n} of the output\n")).collect();
-    tab.probe().feed(&squeezed_frame(
+    ide_ui_agent::probe::tab(&tab).feed(&squeezed_frame(
         "user",
         "msg_sq_2",
         json!([{"tool_use_id": "toolu_sq", "type": "tool_result", "content": output}]),
@@ -55,14 +55,14 @@ fn squeezed_output(root: PathBuf, key: AgentKey) {
         window.layoutIfNeeded();
         window.displayIfNeeded();
     }
-    tab.probe().feed(&squeezed_frame(
+    ide_ui_agent::probe::tab(&tab).feed(&squeezed_frame(
         "assistant",
         "msg_sq_3",
         json!([{"type": "thinking", "thinking": "Next step.", "signature": ""}]),
     ));
     super::agent::when_drawn(root, move |root| {
         if let Some(tab) = tab_of(key) {
-            let misfits = tab.timeline().misfits();
+            let misfits = ide_ui_agent::probe::timeline(&tab).misfits();
             check(
                 "a shell card keeps its height when the next entry follows its output at once",
                 misfits.is_empty(),
@@ -81,16 +81,16 @@ fn long(root: PathBuf) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let Some(tab) = ide_ui_agent::open_replay(&controller) else {
+    let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
         return give_up(NAME, "the AI tab opens");
     };
-    let notices = ide_ui_agent::notifications_posted();
+    let notices = ide_ui_agent::probe::notifications_posted();
     let recording = long_session();
     let started = Instant::now();
-    tab.probe().feed(&recording);
-    tab.timeline().scroll_to_end();
+    ide_ui_agent::probe::tab(&tab).feed(&recording);
+    ide_ui_agent::probe::timeline(&tab).scroll_to_end();
     let fed = started.elapsed();
-    let seen = tab.probe().inspect();
+    let seen = ide_ui_agent::probe::tab(&tab).inspect();
     check(
         "a thousand entries load in under a second",
         seen.rows == 1000 && fed < Duration::from_secs(1),
@@ -103,8 +103,8 @@ fn long(root: PathBuf) {
     );
     let started = Instant::now();
     for row in (0..1000).step_by(50).rev() {
-        tab.timeline().table().scrollRowToVisible(row);
-        tab.timeline().table().displayIfNeeded();
+        ide_ui_agent::probe::timeline(&tab).show_row(row);
+        ide_ui_agent::probe::timeline(&tab).draw_now();
     }
     let scrolled = started.elapsed();
     check(
@@ -113,13 +113,14 @@ fn long(root: PathBuf) {
         format!(
             "20 jumps in {} ms, {} cards built",
             scrolled.as_millis(),
-            tab.probe().inspect().built
+            ide_ui_agent::probe::tab(&tab).inspect().built
         ),
     );
-    let watched = ide_ui_agent::finished_notice_delay() + Duration::from_secs(1);
-    let quiet = move || ide_ui_agent::notifications_posted() == notices || ide_ui_common::notify::app_in_background();
+    let watched = ide_ui_agent::probe::finished_notice_delay() + Duration::from_secs(1);
+    let quiet =
+        move || ide_ui_agent::probe::notifications_posted() == notices || ide_ui_common::notify::app_in_background();
     helpers::stays(watched, quiet, move |quiet| {
-        let posted = ide_ui_agent::notifications_posted() - notices;
+        let posted = ide_ui_agent::probe::notifications_posted() - notices;
         check(
             "a finished session in view notifies only while another app is in front",
             quiet,
@@ -135,19 +136,19 @@ fn behind(root: PathBuf) {
         return give_up(NAME, "the folder's window is open");
     };
     let (Some(tab), Some(_front)) = (
-        ide_ui_agent::open_replay(&controller),
-        ide_ui_agent::open_replay(&controller),
+        ide_ui_agent::probe::open_replay(&controller),
+        ide_ui_agent::probe::open_replay(&controller),
     ) else {
         return give_up(NAME, "two AI tabs open");
     };
     let key = tab.key;
     let before = controller.context().workspaces().notices().len();
-    tab.probe().feed(&format!(
+    ide_ui_agent::probe::tab(&tab).feed(&format!(
         ">> {}",
         json!({"type": "user", "uuid": "behind-u", "message": {"role": "user", "content": [{"type": "text", "text": "Fix the parser"}]}})
     ));
     let ran = tab.status();
-    tab.probe().feed(
+    ide_ui_agent::probe::tab(&tab).feed(
         &json!({"type": "result", "subtype": "success", "is_error": false, "duration_ms": 900, "duration_api_ms": 800,
                 "num_turns": 1, "result": "ok", "stop_reason": "end_turn", "session_id": "51e1f7e5-0000-4000-8000-0000000000fe",
                 "total_cost_usd": 0.01, "usage": {"input_tokens": 10, "output_tokens": 20}, "uuid": "behind-r"})

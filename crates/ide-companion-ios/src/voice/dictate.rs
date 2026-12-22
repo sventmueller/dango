@@ -95,7 +95,7 @@ pub(crate) fn transcribe(key: &str, pcm: &[i16], done: impl FnOnce(Result<String
     let body = dictation::form(
         &boundary,
         &dictation::wav(pcm, u32::try_from(RATE_HZ).unwrap_or(u32::MAX)),
-        &crate::look::language(),
+        &crate::appearance::language(),
     );
     let request = NSMutableURLRequest::requestWithURL(&url);
     request.setHTTPMethod(&NSString::from_str("POST"));

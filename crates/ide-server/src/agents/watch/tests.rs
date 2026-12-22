@@ -65,7 +65,7 @@ fn silent(dir: &std::path::Path, program: &str) -> PortableLaunch {
 }
 
 fn start(book: &mut Book, portable: PortableLaunch) -> SessionId {
-    let launch = super::super::asking::launch(portable.clone(), &book.hub, &mut book.login).unwrap();
+    let launch = super::super::editor_queries::launch(portable.clone(), &book.hub, &mut book.login).unwrap();
     let session = book.registry.start(launch, Box::new(UserRule)).unwrap();
     book.launches.insert(session, portable);
     book.vouched.insert(session);
@@ -190,7 +190,7 @@ fn a_released_session_starts_again_with_no_more_trust_than_its_folder_has_by_the
         settings: None,
     };
     book.parked.insert(session, parked);
-    let client = crate::tabs::owned::Asker::client();
+    let client = crate::origin::client();
     hub.tabs().set_trusted(&workspace, false, &client).unwrap();
     assert!(wake(&mut book, session).is_err_and(|why| why.is(refusal::UNTRUSTED)));
     assert!(book.parked.contains_key(&session), "its thread stays");

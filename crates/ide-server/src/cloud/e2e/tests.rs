@@ -232,7 +232,7 @@ fn a_screen_follows_its_thread_by_its_id_after_the_server_restarts() {
     let other = world.start_agent("t-other");
     let next = world.start_agent("t-follow");
     let now = listed(&world, &last.workspace);
-    let followed = ide_companion::follow::successor(&last, &before, &now, true);
+    let followed = ide_companion::followed_thread::successor(&last, &before, &now, true);
     assert_eq!(
         followed.as_deref(),
         Some(next.as_str()),

@@ -6,12 +6,14 @@
 
 mod cards;
 mod history;
+mod payload;
 mod usage;
 
 use std::collections::HashMap;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 pub(crate) use ide_agent_core::json::str_field as text;
+use ide_agent_core::json::{read, with_details};
 use ide_thread::{
     Activity, AgentMessage, EntryKind, ErrorKind, InfoLevel, Notice, Status, Thought, ToolCall, ToolOutput, ToolPatch,
     ToolStatus, Update, UserMessage,
@@ -19,6 +21,7 @@ use ide_thread::{
 use serde_json::Value;
 
 use crate::capabilities::{Capabilities, ModelRef};
+use payload::{Envelope, EventData, SessionInfo, StructuredError};
 
 pub(crate) use ide_agent_core::mapping::put;
 pub(crate) use usage::rate_limits;
@@ -64,57 +67,30 @@ pub struct Mapper {
     compacting: bool,
 }
 
-/// A number of the schema, which types its counts as `number`, as a whole one; `None` for a negative one.
-pub(crate) fn whole(value: &Value) -> Option<u64> {
-    value.as_u64().or_else(|| {
-        let n = value.as_f64()?.round();
-        Duration::try_from_secs_f64(n).ok().map(|d| d.as_secs())
-    })
-}
+impl StructuredError {
+    /// The kind of error notice the error stands for.
+    pub(crate) fn kind(&self) -> ErrorKind {
+        let kind = self.kind.as_deref().unwrap_or_default().to_ascii_lowercase();
+        match self.status {
+            Some(401 | 403) => ErrorKind::Auth,
+            _ if kind.contains("auth") => ErrorKind::Auth,
+            _ if kind.contains("context") || kind.contains("length") => ErrorKind::Turn,
+            _ if kind.starts_with("tool") || kind.contains("permission") => ErrorKind::Other,
+            _ => ErrorKind::Api,
+        }
+    }
 
-/// The duration of a number of milliseconds.
-pub(crate) fn duration_ms(value: &Value) -> Option<Duration> {
-    Duration::try_from_secs_f64(value.as_f64()? / 1000.0).ok()
-}
-
-/// The time of a field in milliseconds since 1970, else `fallback`.
-pub(crate) fn millis(value: &Value, name: &str, fallback: SystemTime) -> SystemTime {
-    value
-        .get(name)
-        .and_then(duration_ms)
-        .filter(|d| !d.is_zero())
-        .and_then(|d| UNIX_EPOCH.checked_add(d))
-        .unwrap_or(fallback)
-}
-
-/// The kind of error notice a `Session.StructuredError` stands for.
-pub(crate) fn error_kind(error: &Value) -> ErrorKind {
-    let kind = text(error, "type").unwrap_or_default().to_ascii_lowercase();
-    match error.get("status").and_then(Value::as_u64) {
-        Some(401 | 403) => ErrorKind::Auth,
-        _ if kind.contains("auth") => ErrorKind::Auth,
-        _ if kind.contains("context") || kind.contains("length") => ErrorKind::Turn,
-        _ if kind.starts_with("tool") || kind.contains("permission") => ErrorKind::Other,
-        _ => ErrorKind::Api,
+    /// The message, with the body of the provider's answer when it does not hold that already.
+    pub(crate) fn text(&self) -> String {
+        let message = self.message.as_deref().unwrap_or_default();
+        let body = self.response.body.as_deref().filter(|b| !message.contains(b));
+        with_details(message, body)
     }
 }
 
-/// The message of a `Session.StructuredError`, with the body of the provider's answer when there is one.
-pub(crate) fn error_message(error: &Value) -> String {
-    let message = text(error, "message").unwrap_or_default();
-    let body = error
-        .get("response")
-        .and_then(|r| text(r, "body"))
-        .filter(|b| !b.is_empty());
-    match body {
-        Some(body) if !message.contains(body) => format!("{message}\n{body}"),
-        _ => message.to_string(),
-    }
-}
-
-fn message_key(data: &Value, prefix: &str) -> Option<String> {
-    let message = text(data, "assistantMessageID")?;
-    let ordinal = data.get("ordinal").and_then(Value::as_u64).unwrap_or_default();
+fn message_key(data: &EventData, prefix: &str) -> Option<String> {
+    let message = data.assistant_message_id.as_deref()?;
+    let ordinal = data.ordinal.unwrap_or_default();
     Some(format!("{prefix}:{message}:{ordinal}"))
 }
 
@@ -258,9 +234,8 @@ impl Mapper {
     /// The thread's state after its history was read again following a gap in the event stream: running when the
     /// server's `Session.Info` says the session is busy, else at rest, with the totals `info` names.
     pub(crate) fn resynced(&mut self, info: &Value, at: SystemTime) -> Vec<Update> {
-        let time = info.get("time").unwrap_or(&Value::Null);
-        let since = |name: &str| time.get(name).and_then(Value::as_f64);
-        let busy = match (since("busy"), since("idle")) {
+        let info: SessionInfo = read(info);
+        let busy = match (info.time.busy, info.time.idle) {
             (Some(busy), Some(idle)) => busy > idle,
             (Some(_), None) => true,
             _ => false,
@@ -271,7 +246,7 @@ impl Mapper {
         } else {
             self.abandon(at)
         };
-        out.extend(self.usage.totals(info));
+        out.extend(self.usage.totals(info.tokens.as_ref(), info.cost));
         out
     }
 
@@ -286,34 +261,38 @@ impl Mapper {
     /// Maps one event of the stream, a `V2Event` with its `type` and `data`; `caps` learns what changed about the
     /// session, and the flag says whether it did.
     pub fn event(&mut self, event: &Value, caps: &mut Capabilities, at: SystemTime) -> (Vec<Update>, bool) {
-        let (Some(kind), Some(data)) = (text(event, "type"), event.get("data")) else {
+        let envelope: Envelope = read(event);
+        // An event counts once it has `data`, even `null`, which reads as data without fields.
+        let (Some(kind), Some(data)) = (envelope.kind.as_deref(), event.get("data")) else {
             return (Vec::new(), false);
         };
-        if let (Some(ours), Some(theirs)) = (&self.session, text(data, "sessionID"))
+        let data: EventData = read(data);
+        if let (Some(ours), Some(theirs)) = (&self.session, &data.session_id)
             && ours != theirs
         {
             return (Vec::new(), false);
         }
-        let at = millis(event, "created", at);
+        let at = payload::at(envelope.created, at);
         match kind {
-            "session.agent.selected" => return self.agent_selected(data, caps),
-            "session.model.selected" => return self.model_selected(data, caps),
+            "session.agent.selected" => return self.agent_selected(&data, caps),
+            "session.model.selected" => return self.model_selected(&data, caps),
             _ => {}
         }
+        let data = &data;
         let mut updates = match kind {
             "session.execution.started" => self.execution_started(at),
             "session.execution.succeeded" => self.execution_ended(None, at),
             "session.idle" if self.running => self.execution_ended(None, at),
             "session.execution.failed" => self.execution_failed(data, at),
             "session.execution.interrupted" => {
-                let reason = text(data, "reason").unwrap_or("user");
+                let reason = data.reason.as_deref().unwrap_or("user");
                 self.execution_ended(Some(reason), at)
             }
             "session.step.started" => vec![Update::Activity(Some(Activity::Requesting))],
             "session.step.streamed" => vec![Update::Activity(None)],
             "session.step.ended" => {
                 let mut out = vec![Update::Activity(None)];
-                out.extend(self.usage.step(data, caps.context_size()));
+                out.extend(self.usage.step(data.tokens.as_ref(), data.cost, caps.context_size()));
                 out
             }
             "session.step.failed" => self.step_failed(data, caps, at),
@@ -336,17 +315,18 @@ impl Mapper {
             "session.compaction.ended" => self.compacted(data, at),
             "session.compaction.failed" => {
                 self.compacting = false;
-                let error = data.get("error").unwrap_or(&Value::Null);
                 let mut out = vec![Update::Activity(None)];
-                out.extend(self.error(ErrorKind::Compaction, error_message(error), at));
+                out.extend(self.error(ErrorKind::Compaction, data.error.text(), at));
                 out
             }
-            "session.renamed" => text(data, "title")
+            "session.renamed" => data
+                .title
+                .clone()
                 .filter(|t| !t.is_empty())
-                .map(|title| Update::Title(title.to_string()))
+                .map(Update::Title)
                 .into_iter()
                 .collect(),
-            "session.usage.updated" => self.usage.totals(data),
+            "session.usage.updated" => self.usage.totals(data.tokens.as_ref(), data.cost),
             _ => Vec::new(),
         };
         if self.compacting {
@@ -359,16 +339,16 @@ impl Mapper {
         (updates, false)
     }
 
-    fn agent_selected(&mut self, data: &Value, caps: &mut Capabilities) -> (Vec<Update>, bool) {
-        let Some(agent) = text(data, "agent") else {
+    fn agent_selected(&mut self, data: &EventData, caps: &mut Capabilities) -> (Vec<Update>, bool) {
+        let Some(agent) = data.agent.clone() else {
             return (Vec::new(), false);
         };
-        caps.agent = Some(agent.to_string());
-        (vec![Update::Mode(agent.to_string())], true)
+        caps.agent = Some(agent.clone());
+        (vec![Update::Mode(agent)], true)
     }
 
-    fn model_selected(&mut self, data: &Value, caps: &mut Capabilities) -> (Vec<Update>, bool) {
-        let Some(model) = data.get("model").and_then(ModelRef::from_json) else {
+    fn model_selected(&mut self, data: &EventData, caps: &mut Capabilities) -> (Vec<Update>, bool) {
+        let Some(model) = ModelRef::from_json(&data.model) else {
             return (Vec::new(), false);
         };
         let updates = vec![Update::Model(model.id()), Update::Effort(model.variant.clone())];
@@ -427,29 +407,27 @@ impl Mapper {
         out
     }
 
-    fn execution_failed(&mut self, data: &Value, at: SystemTime) -> Vec<Update> {
+    fn execution_failed(&mut self, data: &EventData, at: SystemTime) -> Vec<Update> {
         let mut out = Vec::new();
         if !self.failed {
-            let error = data.get("error").unwrap_or(&Value::Null);
-            let message = Some(error_message(error))
+            let message = Some(data.error.text())
                 .filter(|m| !m.is_empty())
                 .unwrap_or_else(|| "failed".into());
-            out.extend(self.error(error_kind(error), message, at));
+            out.extend(self.error(data.error.kind(), message, at));
         }
         out.extend(self.execution_ended(None, at));
         out
     }
 
-    fn step_failed(&mut self, data: &Value, caps: &Capabilities, at: SystemTime) -> Vec<Update> {
-        let error = data.get("error").unwrap_or(&Value::Null);
+    fn step_failed(&mut self, data: &EventData, caps: &Capabilities, at: SystemTime) -> Vec<Update> {
         self.failed = true;
         let mut out = vec![Update::Activity(None)];
-        out.extend(self.usage.step(data, caps.context_size()));
-        out.extend(self.error(error_kind(error), error_message(error), at));
+        out.extend(self.usage.step(data.tokens.as_ref(), data.cost, caps.context_size()));
+        out.extend(self.error(data.error.kind(), data.error.text(), at));
         out
     }
 
-    fn started(&mut self, data: &Value, at: SystemTime, thought: bool) -> Vec<Update> {
+    fn started(&mut self, data: &EventData, at: SystemTime, thought: bool) -> Vec<Update> {
         let prefix = if thought { "reasoning" } else { "text" };
         let Some(key) = message_key(data, prefix) else {
             return Vec::new();
@@ -458,9 +436,9 @@ impl Mapper {
         vec![Update::Activity(None), streaming(key, at, thought)]
     }
 
-    fn delta(&mut self, data: &Value, at: SystemTime, thought: bool) -> Vec<Update> {
+    fn delta(&mut self, data: &EventData, at: SystemTime, thought: bool) -> Vec<Update> {
         let prefix = if thought { "reasoning" } else { "text" };
-        let (Some(key), Some(delta)) = (message_key(data, prefix), text(data, "delta")) else {
+        let (Some(key), Some(delta)) = (message_key(data, prefix), data.delta.as_deref()) else {
             return Vec::new();
         };
         let mut out = Vec::new();
@@ -475,7 +453,7 @@ impl Mapper {
         out
     }
 
-    fn ended(&mut self, data: &Value, at: SystemTime, thought: bool) -> Vec<Update> {
+    fn ended(&mut self, data: &EventData, at: SystemTime, thought: bool) -> Vec<Update> {
         let prefix = if thought { "reasoning" } else { "text" };
         let Some(key) = message_key(data, prefix) else {
             return Vec::new();
@@ -484,18 +462,18 @@ impl Mapper {
         if self.open.remove(&key).is_none() {
             out.push(streaming(key.clone(), at, thought));
         }
-        let full = text(data, "text").map(str::to_string);
+        let full = data.text.clone();
         out.push(Update::Finish { key, text: full, at });
         out
     }
 
-    fn tool_ref(data: &Value) -> Option<(String, String)> {
-        let id = text(data, "id")?;
-        Some((id.to_string(), tool_key(text(data, "assistantMessageID")?, id)))
+    fn tool_ref(data: &EventData) -> Option<(String, String)> {
+        let id = data.id.as_deref()?;
+        Some((id.to_string(), tool_key(data.assistant_message_id.as_deref()?, id)))
     }
 
-    fn tool_announced(&mut self, data: &Value, at: SystemTime) -> Vec<Update> {
-        let (Some((id, key)), Some(name)) = (Self::tool_ref(data), text(data, "name")) else {
+    fn tool_announced(&mut self, data: &EventData, at: SystemTime) -> Vec<Update> {
+        let (Some((id, key)), Some(name)) = (Self::tool_ref(data), data.name.as_deref()) else {
             return Vec::new();
         };
         let card = cards::card_for(name, &Value::Null);
@@ -516,11 +494,11 @@ impl Mapper {
         vec![Update::Activity(None), put(key, at, EntryKind::ToolCall(call))]
     }
 
-    fn tool_called(&mut self, data: &Value, at: SystemTime) -> Vec<Update> {
+    fn tool_called(&mut self, data: &EventData, at: SystemTime) -> Vec<Update> {
         let Some((id, key)) = Self::tool_ref(data) else {
             return Vec::new();
         };
-        let input = data.get("input").cloned().unwrap_or(Value::Null);
+        let input = data.input.clone();
         let mut out = Vec::new();
         if !self.tools.contains_key(&id) {
             let call = ToolCall::new(id.clone(), "tool", ide_thread::ToolKind::Other);
@@ -563,14 +541,14 @@ impl Mapper {
         out
     }
 
-    fn tool_progress(&mut self, data: &Value) -> Vec<Update> {
+    fn tool_progress(&mut self, data: &EventData) -> Vec<Update> {
         let Some((id, _)) = Self::tool_ref(data) else {
             return Vec::new();
         };
         let Some(tool) = self.tools.get(&id).filter(|t| !is_list(&t.name)) else {
             return Vec::new();
         };
-        let Some(output) = data.get("metadata").and_then(|m| text(m, "output")) else {
+        let Some(output) = data.metadata.output.as_deref() else {
             return Vec::new();
         };
         let patch = ToolPatch {
@@ -587,7 +565,7 @@ impl Mapper {
         }]
     }
 
-    fn tool_settled(&mut self, data: &Value, failed: bool, at: SystemTime) -> Vec<Update> {
+    fn tool_settled(&mut self, data: &EventData, failed: bool, at: SystemTime) -> Vec<Update> {
         let Some((id, key)) = Self::tool_ref(data) else {
             return Vec::new();
         };
@@ -597,11 +575,10 @@ impl Mapper {
         }
         let (name, input) = tool.map_or(("tool".to_string(), Value::Null), |t| (t.name, t.input));
         let output = if failed {
-            let error = data.get("error").unwrap_or(&Value::Null);
-            let message = cards::content_text(data.get("content")).unwrap_or_else(|| error_message(error));
+            let message = cards::content_text(&data.content).unwrap_or_else(|| data.error.text());
             Some(ToolOutput::Text(message))
         } else {
-            cards::output(&name, &input, data.get("content"), data.get("metadata"))
+            cards::output(&name, &input, &data.content, &data.metadata)
         };
         let patch = ToolPatch {
             status: Some(if failed {
@@ -616,21 +593,20 @@ impl Mapper {
         vec![Update::Tool { key, patch }]
     }
 
-    fn retry(&mut self, data: &Value, at: SystemTime) -> Vec<Update> {
-        let error = data.get("error").unwrap_or(&Value::Null);
-        let attempt = data.get("attempt").and_then(Value::as_u64).unwrap_or(1);
-        let key = format!("retry:{}", text(data, "assistantMessageID").unwrap_or_default());
+    fn retry(&mut self, data: &EventData, at: SystemTime) -> Vec<Update> {
+        let attempt = data.attempt.unwrap_or(1);
+        let key = format!("retry:{}", data.assistant_message_id.as_deref().unwrap_or_default());
         let notice = Notice::Info {
             level: InfoLevel::Warning,
-            text: format!("{} ({attempt})", error_message(error)),
+            text: format!("{} ({attempt})", data.error.text()),
         };
         vec![put(key, at, EntryKind::Notice(notice))]
     }
 
-    fn compacted(&mut self, data: &Value, at: SystemTime) -> Vec<Update> {
+    fn compacted(&mut self, data: &EventData, at: SystemTime) -> Vec<Update> {
         self.compacting = false;
         let notice = Notice::Compaction {
-            manual: text(data, "reason") == Some("manual"),
+            manual: data.reason.as_deref() == Some("manual"),
             tokens_before: self.usage.context_used().unwrap_or_default(),
             tokens_after: None,
         };
@@ -641,6 +617,8 @@ impl Mapper {
 
 #[cfg(test)]
 mod tests {
+    use std::time::UNIX_EPOCH;
+
     use serde_json::json;
 
     use super::*;
@@ -711,5 +689,69 @@ mod tests {
         mapper.set_compacting(true);
         assert!(mapper.abandon(UNIX_EPOCH).contains(&Update::Activity(None)));
         assert!(mapper.set_compacting(false).is_empty(), "abandoning ended it");
+    }
+
+    #[test]
+    fn an_event_counts_once_it_has_data_whatever_its_shape() {
+        let mut mapper = Mapper::new(1);
+        let mut caps = Capabilities::default();
+        let mut on = |event: Value| mapper.event(&event, &mut caps, UNIX_EPOCH).0;
+        assert!(on(json!({"type": "session.execution.started"})).is_empty());
+        assert_eq!(
+            on(json!({"type": "session.execution.started", "data": null})),
+            [Update::Status(Status::Running)]
+        );
+        let failed = on(json!({"type": "session.execution.failed", "data": {"error": "boom"}}));
+        assert!(
+            failed
+                .iter()
+                .any(|u| matches!(u, Update::Put { entry: EntryKind::Notice(Notice::Error {
+            kind: ErrorKind::Api, message }), .. } if message == "failed"))
+        );
+        let auth = on(json!({"type": "session.step.failed", "created": 5,
+            "data": {"error": {"type": "x", "status": 403, "message": "No", "response": {"body": "tier"}}}}));
+        assert!(
+            auth.iter()
+                .any(|u| matches!(u, Update::Put { entry: EntryKind::Notice(Notice::Error {
+            kind: ErrorKind::Auth, message }), .. } if message == "No\ntier"))
+        );
+        let other = on(
+            json!({"type": "session.text.delta", "data": {"sessionID": 3, "assistantMessageID": "m",
+            "ordinal": "1", "delta": "a"}}),
+        );
+        assert!(matches!(other.as_slice(), [_, Update::Append { key, .. }] if key == "text:m:0"));
+    }
+
+    #[test]
+    fn a_stored_answer_shows_only_an_object_error_and_the_turn_end_any_other() {
+        let mut mapper = Mapper::new(1);
+        let messages = [
+            json!({"id": "a", "type": "assistant", "error": "boom", "content": [5, {"type": "text", "text": "hi"}]}),
+            json!({"id": "i", "type": "idle", "outcome": "failed", "error": "boom"}),
+        ];
+        let updates = mapper.history(&messages, UNIX_EPOCH);
+        let notices: Vec<_> = updates
+            .iter()
+            .filter_map(|u| match u {
+                Update::Put {
+                    key,
+                    entry: EntryKind::Notice(Notice::Error { kind, .. }),
+                    ..
+                } => Some((key.clone(), kind.clone())),
+                Update::Put {
+                    key,
+                    entry: EntryKind::AgentMessage(_),
+                    ..
+                } => Some((key.clone(), ErrorKind::Other)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            notices,
+            [
+                (Some("text:a:h1".into()), ErrorKind::Other),
+                (Some("idle:i".into()), ErrorKind::Api)
+            ]
+        );
     }
 }

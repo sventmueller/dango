@@ -32,7 +32,9 @@ pub mod wire;
 mod ws;
 
 pub use capabilities::{Account, Capabilities, Effort, MODES, Mode, Model};
-pub use ide_agent_core::AgentSession;
+pub use ide_agent_core::{
+    AgentSession, Joining, OptionAnswers, PromptSigns, QuestionAnswers, SchemaPrompts, SessionSettings, TaskStops,
+};
 pub use launch::{ApprovalPolicy, Launch, SandboxMode};
 pub use manage::{
     AccountState, App, AppSummary, CollaborationMode, ConfigEdit, ConfigWritten, DailyUsage, ExperimentalFeature,
@@ -46,7 +48,7 @@ pub use mapping::Mapper;
 #[cfg(feature = "orders")]
 pub use order::Confinement;
 pub use remote::RemoteControl;
-pub use session::{Choice, Event, Reply, Session, SessionError};
+pub use session::{Choice, CodexError, Event, Reply, Session, SessionError};
 pub use usage::read_usage;
 pub use version::{TESTED, Version};
 

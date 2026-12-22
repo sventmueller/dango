@@ -71,7 +71,7 @@ pub(crate) fn install() {
 
 /// Handles a press on the "+" of one of the app's tab bars; whether it was one.
 fn pressed(event: &NSEvent) -> bool {
-    let Some(mtm) = MainThreadMarker::new() else {
+    let Some(mtm) = ide_core::main_thread::marker() else {
         return false;
     };
     let Some(window) = event.window(mtm) else { return false };
@@ -186,6 +186,4 @@ pub(super) fn titlebar_view(
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;

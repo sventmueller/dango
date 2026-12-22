@@ -28,17 +28,18 @@ pub(crate) fn run() {
         let turn = ScriptTurn::new(vec![Step::Say(ANSWER.into())], End::Succeed);
         let script = Script::new(vec![turn]);
         let cx = controller.context();
-        let Some(session) = cx.leitstand().start_scripted(&root, "o-attach", TITLE, script) else {
+        let Some(session) = ide_leitstand::probe::start_scripted(cx.leitstand(), &root, "o-attach", TITLE, script)
+        else {
             return give_up(SCENARIO, "the order's scripted session starts");
         };
-        if !crate::leitstand::open_session_tab(cx, &controller, session) {
+        if !crate::probe::open_session_tab(cx, &controller, session) {
             return give_up(SCENARIO, "the AI tab attaches to the order's session");
         }
         let Some(tab) = attached(&controller, session) else {
             return give_up(SCENARIO, "the attached AI tab is in the window");
         };
         badge_and_pills(&tab);
-        tab.probe().type_and_send("Bitte auch Semikolons erlauben.");
+        ide_ui_agent::probe::tab(&tab).type_and_send("Bitte auch Semikolons erlauben.");
         let probe = tab.clone();
         wait_until(
             move || answered(&probe),
@@ -46,7 +47,7 @@ pub(crate) fn run() {
                 check(
                     "the user's message goes through the order's driver and its answer shows in the attached tab",
                     found,
-                    format!("{:?}", tab.probe().inspect().visible),
+                    format!("{:?}", ide_ui_agent::probe::tab(&tab).inspect().visible),
                 );
                 if let Some(window) = controller.window() {
                     window.displayIfNeeded();
@@ -62,19 +63,19 @@ pub(crate) fn run() {
 fn attached(controller: &WindowController, session: SessionId) -> Option<Rc<AgentTab>> {
     ide_ui_agent::of_workspace(controller)
         .into_iter()
-        .find(|tab| tab.probe().followed_session() == Some(session))
+        .find(|tab| ide_ui_agent::probe::tab(tab).followed_session() == Some(session))
 }
 
 /// The badge names the order and the role; mode and sandbox stay as the order set them.
 fn badge_and_pills(tab: &AgentTab) {
-    let badge = tab.probe().badge();
+    let badge = ide_ui_agent::probe::tab(tab).badge();
     let wanted = tf("Auftrag {} · {}", &[TITLE, t("Builder")]);
     check(
         "the AI tab of an order's session wears the badge with the order and the role",
         badge.as_deref() == Some(wanted.as_str()),
         format!("{badge:?}"),
     );
-    let (mode, sandbox) = tab.probe().mode_and_sandbox_enabled();
+    let (mode, sandbox) = ide_ui_agent::probe::tab(tab).mode_and_sandbox_enabled();
     check(
         "the mode and sandbox pills of an order's session are locked",
         !mode && !sandbox,
@@ -110,13 +111,13 @@ fn close(controller: &Retained<WindowController>, tab: &AgentTab, session: Sessi
     wait_until(
         move || attached(&probe, session).is_none(),
         move |closed| {
-            let followers = controller.context().leitstand().session_followers(session);
+            let followers = ide_leitstand::probe::session_followers(controller.context().leitstand(), session);
             check(
                 "closing the AI tab of an order's session leaves the session running, followed by the runtime alone",
                 closed && followers == Some((true, 0)),
                 format!("tab closed {closed}, session running and views {followers:?}"),
             );
-            controller.context().leitstand().end_session(session);
+            ide_leitstand::probe::end_session(controller.context().leitstand(), session);
             finish(SCENARIO);
         },
     );

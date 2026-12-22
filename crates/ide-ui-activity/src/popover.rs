@@ -26,7 +26,9 @@ use crate::host::{State, host};
 use crate::model::{Action, Line, Section, Shape, Tint, identities, same_or_next, shape_of};
 
 #[cfg(feature = "selftest")]
-pub(crate) mod selftest_probe;
+mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub(crate) use selftest_probe::*;
 
 const ID: &str = "ide.activity";
 const WIDTH: f64 = 420.0;

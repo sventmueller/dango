@@ -8,13 +8,14 @@ use std::path::{Path, PathBuf};
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn};
 use splat_i18n::{t, tf};
 
+use super::super::helpers::gitleaks_installed;
 use super::{
     SCENARIO, answer_sheet, fixture_git, has, in_background, sheet_default_button, sheet_ready, sheet_text, wait_for,
     window_of, write,
 };
 use crate::selftest::{check, give_up, give_up_saying, helpers};
 use crate::window::WindowController;
-use ide_ui_git::selftest as panel;
+use ide_ui_git::probe as panel;
 
 const HOOKED: &str = "hooked.txt";
 const HOOK_SAYS: &str = "lint: 2 problems in hooked.txt";
@@ -175,16 +176,6 @@ fn hook_sheet(root: PathBuf, ok: bool, before: Option<String>) {
     );
 }
 
-fn gitleaks_installed() -> bool {
-    crate::environment::get()
-        .and_then(|env| {
-            env.iter()
-                .find(|(name, _)| name == "PATH")
-                .map(|(_, path)| path.clone())
-        })
-        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join("gitleaks").is_file()))
-}
-
 fn commit_secret(root: PathBuf, ok: bool, before: Option<String>) {
     if !ok {
         return give_up_saying(
@@ -243,7 +234,7 @@ fn secrets_cancelled(root: PathBuf, ok: bool, before: Option<String>) {
         format!("top {:?}", top(&controller)),
     );
     panel::commit(&controller, SECRET_SUBJECT);
-    wait_for(root, crate::window::has_sheet, secrets_again);
+    wait_for(root, crate::probe::has_sheet, secrets_again);
 }
 
 fn secrets_again(root: PathBuf, ok: bool) {

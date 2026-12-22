@@ -60,7 +60,7 @@ fn open_next(folders: Vec<PathBuf>, at: usize) {
             crate::terminal::open_tab(&controller, Some(&root));
             let probe = root.clone();
             wait_until(
-                move || window_of(&probe).is_some_and(|c| crate::window::tab_count(&c) > FILES),
+                move || window_of(&probe).is_some_and(|c| crate::probe::tab_count(&c) > FILES),
                 move |ready| {
                     if !ready {
                         return give_up(SCENARIO, "each workspace has its editor tabs and a terminal");

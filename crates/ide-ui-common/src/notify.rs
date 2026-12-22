@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{Bool, NSObject, ProtocolObject};
-use objc2::{AnyThread, DefinedClass, MainThreadMarker, define_class, msg_send};
+use objc2::{AnyThread, DefinedClass, define_class, msg_send};
 use objc2_app_kit::NSApplication;
 use objc2_foundation::{NSArray, NSBundle, NSError, NSObjectProtocol, NSSet, NSString};
 use objc2_user_notifications::{
@@ -34,7 +34,7 @@ fn allowed() -> bool {
 
 /// Whether another app is in front.
 pub fn app_in_background() -> bool {
-    let Some(mtm) = MainThreadMarker::new() else {
+    let Some(mtm) = ide_core::main_thread::marker() else {
         return false;
     };
     !NSApplication::sharedApplication(mtm).isActive()

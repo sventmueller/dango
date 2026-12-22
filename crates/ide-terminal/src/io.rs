@@ -25,10 +25,10 @@ use ide_vt::Scanner;
 use polling::{Event as Interest, Events, Poller};
 
 use crate::event::{Clipboard, Event};
-use crate::fair::FairMutex;
 use crate::gather::{Batch, Gather};
 use crate::loads::Loads;
 use crate::pty::Pty;
+use crate::screen_lock::FairMutex;
 use crate::session::{Input, Shared, ViewUpdate};
 
 /// The keys the poller reports the PTY and the program's end under.
@@ -602,7 +602,7 @@ fn coalesce(reported: Vec<ide_vt::Event>) -> Vec<ide_vt::Event> {
 
 /// Parses `bytes` into the screen with it locked: the lease first, so the view waits for the batch rather than the
 /// other way round.
-fn parse_locked(screen: &FairMutex<crate::own::Own>, bytes: &[u8]) {
+fn parse_locked(screen: &FairMutex<crate::screen::Own>, bytes: &[u8]) {
     let lease = screen.lease();
     let mut own = screen.lock_unfair();
     own.terminal.advance(bytes);

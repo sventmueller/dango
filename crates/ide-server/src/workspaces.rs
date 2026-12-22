@@ -3,13 +3,13 @@
 
 use std::path::{Path, PathBuf};
 
-use ide_core::actor::Actor;
+use ide_thread::actor::Actor;
 use ide_wire::{Call, FolderList, Reply, refusal};
 use splat_i18n::{t, tf};
 
 use crate::agents::Caller;
 use crate::hub::Hub;
-use crate::tabs::owned::{Asker, Refusal};
+use crate::tabs::workspace_list::{Asker, Refusal};
 
 /// Answers `call`, one of the calls about the list, from `from`.
 pub(crate) fn answer_from(hub: &Hub, call: Call, from: &Asker) -> Reply {

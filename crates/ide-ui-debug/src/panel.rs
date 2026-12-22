@@ -286,7 +286,7 @@ impl DebugPanel {
     }
 
     fn new(mtm: MainThreadMarker, controller: &Workspace, root: PathBuf, id: u64) -> Retained<DebugPanel> {
-        let mut model = Model::new(ide_dap::kept::load(&root));
+        let mut model = Model::new(ide_dap::persisted::load(&root));
         model.fit_filters(ide_dap::Languages::of(&root));
         let ivars = PanelIvars {
             id,

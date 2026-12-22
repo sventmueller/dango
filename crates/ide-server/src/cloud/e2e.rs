@@ -4,11 +4,11 @@
 //! whose thread records what reached it, and restarts of the app and the server. [`World::verdict`] holds every prompt
 //! to one execution and a visible outcome.
 
-mod first;
+mod first_prompt;
 mod history;
 mod phone;
 mod restarts;
-mod sky;
+mod shared_icloud;
 mod tabbed;
 mod tabs;
 mod tests;
@@ -35,7 +35,7 @@ use super::snapshot::tests::{claude_stand_in, identity, start_launch};
 use crate::bridge::Wake;
 use crate::hub::Hub;
 use phone::{Phone, Submission};
-use sky::Sky;
+use shared_icloud::Sky;
 
 /// How long the iPhone looks for a receipt in iCloud before it counts the command as lost, as the app does.
 const PATIENCE_MS: f64 = 30_000.0;
@@ -299,7 +299,7 @@ impl World {
             }
             self.net.lose -= 1;
         }
-        let mut fields = vec![(COMMAND_FIELD.to_owned(), sky::sealed(to_json(command)))];
+        let mut fields = vec![(COMMAND_FIELD.to_owned(), shared_icloud::sealed(to_json(command)))];
         fields.extend((assets.into_iter()).map(|(field, path)| (field, ide_cloud::Value::Asset(path))));
         if self.sky.put(COMMAND_TYPE, &command.record(), fields) {
             let give_up = self.now() + PATIENCE_MS;
@@ -458,8 +458,8 @@ impl World {
         let now = super::bridge::now_ms();
         let once = self.server().hub.companion().once();
         assert_eq!(
-            once.begin(id, (entry.command.sent, now), crate::cloud::once::Sort::Lasting),
-            super::once::Begun::New
+            once.begin(id, (entry.command.sent, now), crate::cloud::run_once::Sort::Lasting),
+            super::run_once::Begun::New
         );
         self.server = None;
     }
@@ -503,14 +503,14 @@ impl World {
             once.begin(
                 id,
                 (command.sent, super::bridge::now_ms()),
-                crate::cloud::once::Sort::Lasting,
+                crate::cloud::run_once::Sort::Lasting,
             );
             let ids = hub.companion().identity().ids();
             let agents = super::state::running(hub).expect("the agents answer");
             let noted = (id, &command.action, &[][..]);
-            super::prompted::noting(hub, &ids, &agents, noted, super::carry::unknown);
+            super::prompt_lines::noting(hub, &ids, &agents, noted, super::commands::unknown);
         }
-        once.end(id, &super::carry::unknown());
+        once.end(id, &super::commands::unknown());
     }
 
     fn sky(&self) -> &Sky {

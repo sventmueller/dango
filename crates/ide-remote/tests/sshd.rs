@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ide_remote::{Connection, State, Target};
 
@@ -53,15 +53,13 @@ impl Drop for Container {
 }
 
 fn wait_for(connection: &Connection, states: &Mutex<Vec<State>>, done: impl Fn(&State) -> bool) -> State {
-    let deadline = Instant::now() + Duration::from_secs(30);
-    loop {
-        let state = connection.state();
-        if done(&state) || Instant::now() > deadline {
-            let _ = states;
-            return state;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    let mut state = connection.state();
+    let _ = states;
+    ide_core::testing::eventually(Duration::from_secs(30), "the connection's state", || {
+        state = connection.state();
+        done(&state)
+    });
+    state
 }
 
 fn askpass_script(dir: &Path) -> PathBuf {
@@ -175,7 +173,7 @@ fn a_workspace_connects_runs_there_and_notices_the_end() {
     let port: u16 = docker(&["port", &container.0, "22"])
         .and_then(|mapped| mapped.lines().next()?.rsplit(':').next()?.parse().ok())
         .expect("a port");
-    std::thread::sleep(Duration::from_secs(1));
+    ide_core::testing::greeted(port, b"SSH-", Duration::from_secs(30));
     let config = dir.join("config");
     std::fs::write(
         &config,

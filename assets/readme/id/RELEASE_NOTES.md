@@ -1,7 +1,3 @@
-- Membuka tab saat ruang kerja masih memulihkan tabnya tidak lagi merusak bar tab atau membuat Dango berhenti.
-- Pemeriksaan Software Factory dapat memakai layanan uji seperti basis data: `[[gates.service]]` di `.dango/factory.toml` menyebut image kontainer, yang dijalankan Dango untuk setiap pemeriksaan lalu dihapus setelahnya.
-- Builder sebuah order kerja dapat menjalankan pemeriksaan proyek selagi bekerja, alih-alih baru mengetahui kegagalan setelah gilirannya.
-- Mengizinkan akses jaringan untuk pemeriksaan tidak lagi mengecualikan Codex dan agen bawaan dari order kerja; agen itu sendiri tidak lagi mendapat jaringan di sana.
-- Panel CI dan Software Factory bekerja dengan Forgejo dan Gitea, di codeberg.org, gitea.com, dan server Anda sendiri: run, job, dan log, menjalankan ulang dan membatalkan, pull request dan issue. Masuk dengan token akses.
-- Dango mengingat kuota akun agen yang pernah dilihatnya setelah dimulai ulang, dan metrik Software Factory muncul lagi begitu order kerja selesai.
-- Agen bawaan menghitung biaya Claude Opus 5.6 dan Sonnet 5.6 dengan harga daftarnya.
+- Server Dango membatasi jumlah koneksi yang dilayani sekaligus, sehingga klien yang bermasalah tidak lagi dapat membebaninya secara berlebihan.
+- Banyak perubahan yang beruntun digabungkan dalam perjalanan ke iPhone melalui iCloud, bukan menumpuk di server.
+- Selain itu, versi ini berisi pekerjaan internal pada kode: Dango bekerja seperti sebelumnya.

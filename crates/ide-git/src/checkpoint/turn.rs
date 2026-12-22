@@ -10,7 +10,7 @@ use crate::diff::{Change, FileDiff};
 use crate::error::{Error, Result};
 use crate::id::CommitId;
 use crate::path::{from_bytes, nul_fields};
-use crate::staging::{apply_patch, hunk_patch, mode_patch};
+use crate::staging::{Direction, apply_patch, hunk_patch, mode_patch};
 
 /// A part of a turn that was taken back, with what brings it back.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,7 +109,7 @@ impl Checkpoints {
         })?;
         let kind = if per_hunk(diff) {
             let (patch, zero_context) = hunk_patch(diff, parts, true)?;
-            self.apply(patch.clone(), zero_context, true)?;
+            self.apply(patch.clone(), zero_context, Direction::Backwards)?;
             let mode = self.mode_back(diff, &space.worktree);
             Kind::Hunks {
                 path: diff.path().to_path_buf(),
@@ -143,10 +143,10 @@ impl Checkpoints {
                 mode,
                 ..
             } => {
-                self.apply(patch.clone(), *zero_context, false)?;
+                self.apply(patch.clone(), *zero_context, Direction::Forwards)?;
                 if let Some(mode) = mode {
                     // The lines are back; a mode the user changed since stays theirs.
-                    let _ = self.apply(mode.clone(), false, false);
+                    let _ = self.apply(mode.clone(), false, Direction::Forwards);
                 }
                 Ok(())
             }
@@ -164,24 +164,24 @@ impl Checkpoints {
     fn applies_backwards(&self, diff: &FileDiff, hunks: &[usize]) -> Result<bool> {
         let (patch, zero_context) = hunk_patch(diff, hunks, true)?;
         let call = self.space.call(["apply", "--check"]);
-        match apply_patch(&self.space.git, call, patch, zero_context, true) {
+        match apply_patch(&self.space.git, call, patch, zero_context, Direction::Backwards) {
             Ok(()) => Ok(true),
             Err(Error::PatchDoesNotApply { .. }) => Ok(false),
             Err(error) => Err(error),
         }
     }
 
-    /// Applies `patch` to the working tree, forwards or backwards, after checking it fits; the copy of a remote
-    /// workspace follows.
-    fn apply(&self, patch: Vec<u8>, zero_context: bool, reverse: bool) -> Result<()> {
+    /// Applies `patch` to the working tree in `direction`, after checking it fits; the copy of a remote workspace
+    /// follows.
+    fn apply(&self, patch: Vec<u8>, zero_context: bool, direction: Direction) -> Result<()> {
         let check = self.space.call(["apply", "--check"]);
-        apply_patch(&self.space.git, check, patch.clone(), zero_context, reverse)?;
+        apply_patch(&self.space.git, check, patch.clone(), zero_context, direction)?;
         apply_patch(
             &self.space.git,
             self.space.call(["apply"]),
             patch,
             zero_context,
-            reverse,
+            direction,
         )?;
         self.space.disk().follow();
         Ok(())
@@ -196,7 +196,7 @@ impl Checkpoints {
         let call = self.space.call(["hash-object", "--"]).args([path.as_os_str()]);
         let now = self.space.git.ok(call).ok()?.text();
         // A refused mode patch leaves a mode the user changed since alone; the lines are taken back either way.
-        (now == was && self.apply(mode.clone(), false, true).is_ok()).then_some(mode)
+        (now == was && self.apply(mode.clone(), false, Direction::Backwards).is_ok()).then_some(mode)
     }
 
     /// The blob `path` has in `tree`, if it is there.

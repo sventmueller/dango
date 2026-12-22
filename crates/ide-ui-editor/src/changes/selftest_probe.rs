@@ -41,13 +41,30 @@ pub fn seen(view: &EditorTextView) -> Seen {
     }
 }
 
-/// The popover's window, for a picture, and its first button, for a click.
-pub fn popover_parts(view: &EditorTextView) -> Option<(Retained<NSWindow>, Retained<NSButton>)> {
-    popover_buttons(view).and_then(|(window, buttons)| Some((window, buttons.into_iter().next()?)))
+/// The popover's window while it shows, for a picture.
+pub fn popover_window(view: &EditorTextView) -> Option<Retained<NSWindow>> {
+    popover_buttons(view).map(|(window, _)| window)
+}
+
+/// The titles of the popover's buttons in order, while it shows.
+pub fn popover_titles(view: &EditorTextView) -> Option<Vec<String>> {
+    popover_buttons(view).map(|(_, buttons)| buttons.iter().map(|b| b.title().to_string()).collect())
+}
+
+/// Clicks the popover's button titled `title` as the mouse would; whether it showed.
+pub fn press_popover_button(view: &EditorTextView, title: &str) -> bool {
+    let Some(button) =
+        popover_buttons(view).and_then(|(_, buttons)| buttons.into_iter().find(|b| b.title().to_string() == title))
+    else {
+        return false;
+    };
+    // SAFETY: A click without a sender, which sends the button's action to its target as the mouse would.
+    unsafe { button.performClick(None) };
+    true
 }
 
 /// The popover's window and every button in it, in order.
-pub fn popover_buttons(view: &EditorTextView) -> Option<(Retained<NSWindow>, Vec<Retained<NSButton>>)> {
+fn popover_buttons(view: &EditorTextView) -> Option<(Retained<NSWindow>, Vec<Retained<NSButton>>)> {
     let marks = view.ivars().marks.borrow();
     let content = marks.popover.as_ref()?.contentViewController()?.view();
     let stack = content.subviews().firstObject()?.downcast::<NSStackView>().ok()?;

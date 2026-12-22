@@ -46,12 +46,12 @@ pub(crate) fn state(source: &dyn Source) -> WidgetState {
         working: works.len(),
         waiting_text: match waiting {
             0 => String::new(),
-            1 => crate::look::lowercase_first(t("Wartet")),
+            1 => crate::appearance::lowercase_first(t("Wartet")),
             n => tf("{} warten", &[&n.to_string()]),
         },
         working_text: match works.len() {
             0 => String::new(),
-            1 => crate::look::lowercase_first(t("Arbeitet")),
+            1 => crate::appearance::lowercase_first(t("Arbeitet")),
             n => tf("{} arbeiten", &[&n.to_string()]),
         },
         quiet_text: t("Nichts wartet, nichts arbeitet").to_owned(),

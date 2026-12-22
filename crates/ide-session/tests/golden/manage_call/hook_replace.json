@@ -1,0 +1,1 @@
+{"hook_replace":{"old":{"event":"PreToolUse","matcher":"Bash","kind":"command","text":"./check.sh","place":"~/.claude/settings.json","source":"userSettings","definition":{"type":"command","command":"./check.sh"}},"draft":{"event":"PreToolUse","matcher":"Bash","command":"./check.sh","timeout":30,"scope":"user"}}}

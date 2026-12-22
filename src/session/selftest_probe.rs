@@ -3,7 +3,7 @@
 use super::*;
 
 /// What the record holds now, for the self-test.
-pub(crate) fn recorded() -> Vec<WindowRecord> {
+pub(crate) fn recorded_windows() -> Vec<WindowRecord> {
     stored::load(&mut State::load_user())
 }
 

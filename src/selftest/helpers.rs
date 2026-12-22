@@ -21,7 +21,10 @@ use objc2_foundation::{NSPoint, NSRange, NSRunLoop, NSRunLoopCommonModes, NSTime
 
 use crate::editor::EditorTextView;
 use crate::util::{guarded, main_after};
-use crate::window::{self, TabId, WindowController};
+use crate::window::{TabId, WindowController};
+
+mod windows;
+pub(crate) use windows::*;
 
 /// How long a condition wait gives up after.
 pub(crate) const WAIT: Duration = Duration::from_secs(20);
@@ -63,7 +66,7 @@ pub(crate) fn wait_drawn(window: &NSWindow, then: impl FnOnce() + 'static) {
 
 /// Calls `then` with `root` once its window is drawn as it stands, at once when the window is closed.
 pub(crate) fn when_drawn(root: PathBuf, then: impl FnOnce(PathBuf) + 'static) {
-    let window = window::open_windows()
+    let window = crate::probe::open_windows()
         .into_iter()
         .find(|w| w.folder().project().as_ref() == Some(&root))
         .and_then(|controller| controller.window());
@@ -226,7 +229,7 @@ pub(crate) fn wait_on_within(
 
 /// The window whose folder is `root` as it is given, so that it is still found once the folder is gone.
 pub(crate) fn project_window(root: &Path) -> Option<Retained<WindowController>> {
-    window::open_windows()
+    crate::probe::open_windows()
         .into_iter()
         .find(|w| w.folder().project().as_deref() == Some(root))
 }
@@ -268,7 +271,7 @@ pub(crate) fn open_trusted(folder: &Path) -> PathBuf {
     crate::project::trust(folder);
     if let Some(mtm) = MainThreadMarker::new() {
         let cx = crate::context::app();
-        crate::server_workspaces::list_at_once(&cx, folder);
+        crate::probe::list_workspace_at_once(&cx, folder);
         crate::app::open_project(&cx, mtm, folder.to_path_buf());
     }
     folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf())
@@ -352,7 +355,7 @@ pub(crate) fn open_project(
 
 pub(crate) fn window_of(folder: &Path) -> Option<Retained<WindowController>> {
     let root = folder.canonicalize().ok()?;
-    window::open_windows()
+    crate::probe::open_windows()
         .into_iter()
         .find(|w| w.folder().project().as_ref() == Some(&root))
 }
@@ -362,21 +365,21 @@ pub(crate) fn window_of(folder: &Path) -> Option<Retained<WindowController>> {
 pub(crate) fn open_beside(mtm: MainThreadMarker, folder: &Path) {
     let root = folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf());
     let cx = crate::context::app();
-    crate::server_workspaces::list_at_once(&cx, &root);
+    crate::probe::list_workspace_at_once(&cx, &root);
     WindowController::open_new(&cx, mtm, Some(root)).restore_layout();
 }
 
 /// The editor of the tab titled `title`.
 pub(crate) fn editor(controller: &WindowController, title: &str) -> Option<Retained<EditorTextView>> {
     let id = tab(controller, title)?;
-    crate::editor::editors_of(controller)
+    ide_ui_editor::probe::editors_of(controller)
         .into_iter()
         .find_map(|(tab, view)| (tab == id).then_some(view))
 }
 
 /// The id of the tab titled `title`.
 pub(crate) fn tab(controller: &WindowController, title: &str) -> Option<TabId> {
-    let titles = crate::window::tab_titles(controller);
+    let titles = crate::probe::tab_titles(controller);
     let index = titles.iter().position(|t| t == title)?;
     controller.tab_ids().get(index).copied()
 }
@@ -386,10 +389,22 @@ pub(crate) fn tab(controller: &WindowController, title: &str) -> Option<TabId> {
 /// undoable change would join it.
 pub(crate) fn type_at(view: &EditorTextView, range: NSRange, text: &str) {
     view.setSelectedRange(range);
-    for c in text.chars() {
-        crate::editor::type_text(view, &c.to_string());
-    }
+    type_chars(view, text);
     post_event();
+}
+
+/// Types `text` into `view` where its selection is, a character at a time as the keyboard does.
+pub(crate) fn type_chars(view: &EditorTextView, text: &str) {
+    for c in text.chars() {
+        ide_ui_editor::probe::type_text(view, &c.to_string());
+    }
+}
+
+/// The UTF-16 offset `into` past where `needle` first stands in the text of `view`.
+pub(crate) fn utf16_offset_of(view: &EditorTextView, needle: &str, into: usize) -> Option<usize> {
+    let text = text_of(view);
+    let byte = text.find(needle)?;
+    Some(utf16_len(&text[..byte]) + into)
 }
 
 pub(crate) fn utf16_len(text: &str) -> usize {
@@ -688,7 +703,13 @@ pub(crate) fn list_bars(window: &objc2_app_kit::NSWindow) -> Vec<(f64, Vec<Strin
 pub(crate) fn tabs_said() -> String {
     let said: Vec<String> = ide_ui_agent::all()
         .iter()
-        .map(|t| format!("{} {:?}", t.probe().agent_name(), t.probe().problem_texts()))
+        .map(|t| {
+            format!(
+                "{} {:?}",
+                ide_ui_agent::probe::tab(t).agent_name(),
+                ide_ui_agent::probe::tab(t).problem_texts()
+            )
+        })
         .collect();
     said.join(" | ")
 }
@@ -731,4 +752,23 @@ pub(crate) fn when_sheet_settled(window: Retained<NSWindow>, then: impl FnOnce(b
         Some(sheet) => wait_drawn(&sheet, move || then(ok)),
         None => then(false),
     });
+}
+
+/// The recoveries of unsaved texts that wait in the data folder.
+pub(crate) fn pending_recoveries() -> Vec<ide_document::recovery::RecoveryId> {
+    ide_document::recovery::Recovery::in_data_dir()
+        .pending()
+        .map(|p| p.into_iter().map(|p| p.id).collect())
+        .unwrap_or_default()
+}
+
+/// Whether gitleaks lies on the login shell's PATH.
+pub(crate) fn gitleaks_installed() -> bool {
+    crate::environment::get()
+        .and_then(|env| {
+            env.iter()
+                .find(|(name, _)| name == "PATH")
+                .map(|(_, path)| path.clone())
+        })
+        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join("gitleaks").is_file()))
 }

@@ -1,7 +1,3 @@
-- Een tabblad openen terwijl een werkruimte zijn tabbladen nog herstelt, verstoort de tabbladbalk niet meer en laat Dango niet meer stoppen.
-- Controles van Software Factory kunnen testdiensten zoals een database gebruiken: `[[gates.service]]` in `.dango/factory.toml` noemt een containerimage, dat Dango voor elke controle start en daarna weer verwijdert.
-- De Builder van een werkorder kan de controles van het project al tijdens het werk uitvoeren, in plaats van pas na zijn beurt van een fout te horen.
-- Netwerktoegang voor controles toestaan sluit Codex en de ingebouwde agent niet meer uit van een werkorder; de agents zelf krijgen daar geen netwerk meer.
-- Het CI-paneel en Software Factory werken met Forgejo en Gitea, op codeberg.org, gitea.com en eigen servers: runs, jobs en logs, opnieuw uitvoeren en annuleren, pull requests en issues. Log in met een toegangstoken.
-- Dango onthoudt na een herstart de quota van agentaccounts die het heeft gezien, en de kengetallen van Software Factory verschijnen weer zodra werkorders klaar zijn.
-- De ingebouwde agent rekent de kosten van Claude Opus 5.6 en Sonnet 5.6 tegen hun catalogusprijs.
+- De Dango-server beperkt hoeveel verbindingen hij tegelijk bedient, zodat een defecte client hem niet meer kan overbelasten.
+- Veel wijzigingen kort na elkaar worden op weg naar de iPhone via iCloud gebundeld in plaats van zich op de server op te stapelen.
+- Verder bestaat deze versie uit intern werk aan de code: Dango werkt zoals voorheen.

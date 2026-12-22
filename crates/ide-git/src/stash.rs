@@ -12,11 +12,11 @@ use serde::{Deserialize, Serialize};
 use crate::changed::{ChangedFile, name_status};
 use crate::diff::{Change, FileDiff, diff_args, literal_args, parse};
 use crate::error::{Error, Result};
+use crate::git_output::{Said, overwritten_paths};
 use crate::id::CommitId;
 use crate::path::{from_bytes, nul_fields, relative};
 use crate::repo::Repository;
 use crate::run::Git;
-use crate::said::{Said, overwritten_paths};
 
 /// The file in the git folder that remembers an apply waiting at its conflicts.
 const APPLY_STATE: &str = "ide-stash-apply.json";

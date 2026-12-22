@@ -12,9 +12,13 @@ use ide_thread::{Status, Update};
 use serde_json::Value;
 
 use super::children::{self, Origin};
+use super::payload::SessionHead;
 use super::{SessionError, Shared, events, lock};
+use crate::OpenCodeError;
 use crate::http::{Endpoint, encode};
+use crate::json::{Data, Page, take};
 use crate::mapping::{Mapper, text};
+use ide_agent_core::json::read;
 
 /// How long the server may take to print its address.
 const URL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -35,7 +39,7 @@ const CATALOGUE_STEP: Duration = Duration::from_millis(250);
 pub(super) fn open(shared: &Arc<Shared>, url: &Receiver<String>) {
     match handshake(shared, url) {
         Ok(()) => {}
-        Err(error @ SessionError::Unsupported { .. }) => {
+        Err(error @ SessionError::Own(OpenCodeError::Unsupported { .. })) => {
             shared.core.fail(error);
             shared.core.set_stopping();
             shared.close();
@@ -58,8 +62,9 @@ fn handshake(shared: &Arc<Shared>, url: &Receiver<String>) -> Result<(), Session
     ide_agent_core::version::note_unchecked("opencode", version, crate::version::NEWEST_CHECKED);
     let address = url
         .recv_timeout(URL_TIMEOUT)
-        .map_err(|_| SessionError::Start("opencode named no address".into()))?;
-    let endpoint = Endpoint::new(&address, shared.password.expose()).map_err(SessionError::Http)?;
+        .map_err(|_| SessionError::NotStarted("opencode named no address".into()))?;
+    let endpoint = Endpoint::new(&address, shared.password.expose())
+        .map_err(|error| SessionError::Own(OpenCodeError::Http(error)))?;
     *lock(&shared.endpoint) = Some(endpoint);
     let info = shared.request_now("GET", "/api/info", None)?;
     shared.core.state().caps.learn_info(&info);
@@ -76,7 +81,7 @@ fn handshake(shared: &Arc<Shared>, url: &Receiver<String>) -> Result<(), Session
     }
     shared.core.emit(super::Event::Capabilities);
     if !shared.core.state().caps.signed_in() {
-        shared.core.fail(SessionError::SignIn);
+        shared.core.fail(SessionError::SignIn(None));
     }
     Ok(())
 }
@@ -101,12 +106,11 @@ pub(super) fn learn_offers(shared: &Shared) -> Result<(), SessionError> {
     Ok(())
 }
 
+/// The `Session.Info` an answer holds, which goes on as it came to the readers of its parts.
 pub(super) fn data(result: Value, what: &str) -> Result<Value, SessionError> {
-    result
-        .get("data")
-        .filter(|d| d.get("id").is_some())
-        .cloned()
-        .ok_or_else(|| SessionError::Malformed(format!("{what} named no session")))
+    Some(take::<Data<Value>>(result).data)
+        .filter(|d| read::<SessionHead>(d).id.is_some())
+        .ok_or_else(|| SessionError::Own(OpenCodeError::Malformed(format!("{what} named no session"))))
 }
 
 /// Every message of the session `id`, oldest first.
@@ -115,12 +119,10 @@ pub(super) fn messages(shared: &Shared, id: &str) -> Result<Vec<Value>, SessionE
     let mut target = format!("{base}?order=asc&limit={PAGE}");
     let mut all = Vec::new();
     for _ in 0..PAGES {
-        let mut page = shared.request_now("GET", &target, None)?;
-        if let Some(Value::Array(messages)) = page.get_mut("data").map(Value::take) {
-            all.extend(messages);
-        }
-        match page.get("cursor").and_then(|c| c.get("next")).and_then(Value::as_str) {
-            Some(cursor) => target = format!("{base}?cursor={}&limit={PAGE}", encode(cursor)),
+        let page: Page = take(shared.request_now("GET", &target, None)?);
+        all.extend(page.data);
+        match page.cursor.next {
+            Some(cursor) => target = format!("{base}?cursor={}&limit={PAGE}", encode(&cursor)),
             None => break,
         }
     }
@@ -148,7 +150,8 @@ fn open_session(shared: &Arc<Shared>) -> Result<(), SessionError> {
             )
         }
     };
-    let id = info.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
+    let head: SessionHead = read(&info);
+    let id = head.id().unwrap_or_default().to_string();
     let updates = {
         let mut state = shared.core.state();
         let state = &mut *state;
@@ -157,8 +160,8 @@ fn open_session(shared: &Arc<Shared>) -> Result<(), SessionError> {
         let mut updates = Vec::new();
         if let Some(messages) = &history {
             updates.extend(state.mapper.history(messages, SystemTime::now()));
-            if let Some(title) = info.get("title").and_then(Value::as_str).filter(|t| !t.is_empty()) {
-                updates.push(Update::Title(title.to_string()));
+            if let Some(title) = head.title.filter(|t| !t.is_empty()) {
+                updates.push(Update::Title(title));
             }
         }
         updates.extend(header(&mut state.mapper, &state.caps, &id));
@@ -193,8 +196,9 @@ pub(super) fn waiting_requests(shared: &Arc<Shared>) -> Result<(), SessionError>
     let forms = shared.request_now("GET", &format!("/api/form?{location}"), None)?;
     let mut strangers = HashSet::new();
     let mut asked = Vec::new();
+    let (permissions, forms): (Page, Page) = (take(permissions), take(forms));
     for (listed, form) in [(&permissions, false), (&forms, true)] {
-        for data in listed.get("data").and_then(Value::as_array).into_iter().flatten() {
+        for data in &listed.data {
             let Some(session) = text(data, "sessionID").filter(|s| !strangers.contains(*s)) else {
                 continue;
             };

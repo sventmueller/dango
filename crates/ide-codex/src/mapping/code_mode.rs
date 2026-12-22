@@ -6,11 +6,22 @@
 
 use std::time::SystemTime;
 
+use ide_agent_core::json::{lenient, read};
 use ide_thread::{EntryKind, Update};
+use serde::Deserialize;
 use serde_json::Value;
 
 use super::{cards, item_key, put};
-use crate::protocol::text;
+use crate::protocol::{RawItemNotification, RawOutput};
+
+/// What a script prints for an `exec_command` result it passes to `text(JSON.stringify(..))`.
+#[derive(Debug, Default, Deserialize)]
+struct Printed {
+    #[serde(default, deserialize_with = "lenient")]
+    output: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    exit_code: Option<i64>,
+}
 
 /// A script call that has not ended, with its commands and whether an item came for each.
 #[derive(Debug)]
@@ -29,27 +40,24 @@ pub(super) struct CodeMode {
 impl CodeMode {
     /// A `rawResponseItem/completed` notification: a script call starts, or its output ends it.
     pub(super) fn raw_item(&mut self, params: &Value, at: SystemTime) -> Vec<Update> {
-        let (Some(turn), Some(item)) = (text(params, "turnId"), params.get("item")) else {
+        let note: RawItemNotification = read(params);
+        let (Some(turn), Some(item)) = (note.turn_id, note.item) else {
             return Vec::new();
         };
-        match text(item, "type") {
+        match item.kind.as_deref() {
             Some("custom_tool_call") => {
-                let script = text(item, "input").unwrap_or_default();
-                if let Some(call) = text(item, "call_id").filter(|_| script.contains("exec_command")) {
+                let script = item.input.as_deref().unwrap_or_default();
+                if let Some(call) = item.call_id.filter(|_| script.contains("exec_command")) {
                     self.running.push(Script {
-                        call: call.to_string(),
-                        turn: turn.to_string(),
+                        call,
+                        turn,
                         commands: commands(script).into_iter().map(|c| (c, false)).collect(),
                     });
                 }
                 Vec::new()
             }
             Some("custom_tool_call_output") => {
-                let Some(index) = self
-                    .running
-                    .iter()
-                    .position(|s| Some(s.call.as_str()) == text(item, "call_id"))
-                else {
+                let Some(index) = self.running.iter().position(|s| Some(&s.call) == item.call_id.as_ref()) else {
                     return Vec::new();
                 };
                 let script = self.running.remove(index);
@@ -62,7 +70,7 @@ impl CodeMode {
                 if unseen.is_empty() {
                     return Vec::new();
                 }
-                let output = output(item.get("output").unwrap_or(&Value::Null));
+                let output = output(&item.output);
                 let state = if refused(&output) { "failed" } else { "completed" };
                 let mut card = cards::command(&unseen.join("\n"), "", &[], state, Some(&output), None);
                 card.id = script.call.clone();
@@ -133,11 +141,11 @@ fn literal(text: &str) -> Option<(String, &str)> {
 }
 
 /// What the script printed, without the server's header and with a printed `exec_command` result unwrapped.
-fn output(value: &Value) -> String {
+fn output(value: &RawOutput) -> String {
     let parts: Vec<&str> = match value {
-        Value::Array(parts) => parts.iter().filter_map(|p| text(p, "text")).collect(),
-        Value::String(text) => vec![text.as_str()],
-        _ => Vec::new(),
+        RawOutput::Parts(parts) => parts.iter().filter_map(|p| p.text.as_deref()).collect(),
+        RawOutput::Text(text) => vec![text.as_str()],
+        RawOutput::None => Vec::new(),
     };
     parts
         .iter()
@@ -146,8 +154,9 @@ fn output(value: &Value) -> String {
             serde_json::from_str::<Value>(p)
                 .ok()
                 .and_then(|v| {
-                    let output = text(&v, "output")?.to_string();
-                    Some(match v.get("exit_code").and_then(Value::as_i64) {
+                    let printed: Printed = read(&v);
+                    let output = printed.output?;
+                    Some(match printed.exit_code {
                         Some(code) => format!("{output}exit_code={code}"),
                         None => output,
                     })

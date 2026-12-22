@@ -2,7 +2,7 @@
 
 use super::*;
 
-use crate::selftest::{DraftControl, DraftSeen, DraftTyped, SetupSeen};
+use crate::probe::{DraftControl, DraftSeen, DraftTyped, SetupSeen};
 
 impl DraftTab {
     pub(crate) fn seen(&self) -> DraftSeen {

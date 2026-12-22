@@ -10,11 +10,14 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSScrollView;
 use objc2_foundation::{NSPoint, NSRange};
 
+use super::helpers::tree_rows_of as tree_rows;
 use super::snappy_input::steps;
 use super::{check, finish, give_up, helpers};
-use crate::editor::{self, selftest as edit};
-use crate::window::{self, Panel, TickReading, WindowController};
+use crate::editor;
+use crate::probe::TickReading;
+use crate::window::{self, Panel, WindowController};
 use ide_ui_common::workspace_host::WindowId;
+use ide_ui_editor::probe::folds as edit;
 
 const NAME: &str = "snappy-scroll";
 const PROJECT: &str = "snappy-scroll-project";
@@ -104,7 +107,10 @@ pub(crate) fn run() {
                 fold(&root);
                 let probe = root.clone();
                 helpers::wait_until(
-                    move || view(&probe).is_some_and(|v| v.document().is_highlighted() && editor::colours_painted(&v)),
+                    move || {
+                        view(&probe)
+                            .is_some_and(|v| v.document().is_highlighted() && ide_ui_editor::probe::colours_painted(&v))
+                    },
                     move |_| helpers::wait_windows_drawn(move || scroll_editor(root)),
                 );
             },
@@ -147,31 +153,27 @@ fn timeline(root: PathBuf) {
     let Some(controller) = window::for_project(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let Some(tab) = ide_ui_agent::open_replay(&*controller) else {
+    let Some(tab) = ide_ui_agent::probe::open_replay(&*controller) else {
         return give_up(NAME, "an AI tab plays a recording");
     };
-    tab.probe().feed(&super::agent_perf::history(CARDS));
+    ide_ui_agent::probe::tab(&tab).feed(&super::agent_perf::history(CARDS));
     tab.select();
     check(
         "the AI tab shows 10 000 cards",
-        tab.timeline().count() >= CARDS,
-        format!("{} rows", tab.timeline().count()),
+        ide_ui_agent::probe::timeline(&tab).count() >= CARDS,
+        format!("{} rows", ide_ui_agent::probe::timeline(&tab).count()),
     );
     helpers::wait_windows_drawn(move || {
         let Some(controller) = window::for_project(&root) else {
             return give_up(NAME, "the folder's window is open");
         };
-        let scroll = objc2::Message::retain(tab.timeline().view());
+        let scroll = ide_ui_agent::probe::timeline(&tab).scroll_view();
         // The timeline starts at its end, so it scrolls up first.
         both(&controller, scroll, -1.0, TIMELINE, move || {
             drop(tab);
             tree(root);
         });
     });
-}
-
-fn tree_rows(root: &Path) -> isize {
-    window::for_project(root).map_or(0, |c| crate::window::tree_rows(&c))
 }
 
 fn tree(root: PathBuf) {
@@ -185,7 +187,7 @@ fn tree(root: PathBuf) {
         move || tree_rows(&probe) >= 2,
         move |_| {
             if let Some(controller) = window::for_project(&root) {
-                crate::window::click_in_tree(&controller, &root.join("wide"), false);
+                crate::probe::click_in_tree(&controller, &root.join("wide"), false);
             }
             let probe = root.clone();
             helpers::wait_within(
@@ -208,7 +210,7 @@ fn scroll_tree(root: PathBuf) {
     let Some(controller) = window::for_project(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let Some(scroll) = crate::window::file_tree_outline(&controller).and_then(|o| o.enclosingScrollView()) else {
+    let Some(scroll) = crate::probe::file_tree_outline(&controller).and_then(|o| o.enclosingScrollView()) else {
         return give_up(NAME, "the file tree shows");
     };
     both(&controller, scroll, 1.0, TREE, || finish(NAME));
@@ -246,7 +248,7 @@ fn scroll_through(
     then: impl FnOnce(Vec<Duration>, TickReading) + 'static,
 ) {
     let window = controller.id();
-    let _ = crate::window::take_ticks(controller);
+    let _ = crate::probe::take_ticks(controller);
     steps(
         pace.away + pace.back,
         move |at| {
@@ -261,7 +263,7 @@ fn scroll_through(
 }
 
 fn ticks_of(window: WindowId) -> TickReading {
-    crate::host::window(window).map_or(TickReading::Unavailable, |c| crate::window::take_ticks(&c))
+    crate::host::window(window).map_or(TickReading::Unavailable, |c| crate::probe::take_ticks(&c))
 }
 
 /// Moves what `scroll` shows by `screens` of its height, as far as its document goes.

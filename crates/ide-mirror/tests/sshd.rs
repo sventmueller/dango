@@ -161,7 +161,7 @@ fn copies(dir: &Path, port: u16, user: &str) {
     let mode = mirror.mode_there(&root.join("src/main.rs"));
     assert_eq!(mode.map(|mode| mode & 0o777), Some(0o755), "{user}");
     assert_eq!(
-        ide_core::copy_mark::mode(&root.join("src/main.rs")),
+        ide_mirror::copy_mark::mode(&root.join("src/main.rs")),
         Some(0o755),
         "{user}"
     );
@@ -451,7 +451,7 @@ fn the_copy_follows_a_linux_server_through_bash_fish_and_ash() {
     let port: u16 = docker(&["port", &container.0, "22"])
         .and_then(|mapped| mapped.lines().next()?.rsplit(':').next()?.parse().ok())
         .expect("a port");
-    std::thread::sleep(Duration::from_secs(1));
+    ide_core::testing::greeted(port, b"SSH-", Duration::from_secs(30));
     std::fs::write(
         dir.join("config"),
         format!(

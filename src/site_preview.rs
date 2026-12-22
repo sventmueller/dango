@@ -182,7 +182,9 @@ pub(crate) fn files_changed(mtm: MainThreadMarker, root: &Path, files: &[PathBuf
     let generation = cx.site_previews().changes.get() + 1;
     cx.site_previews().changes.set(generation);
     crate::util::main_after(QUIET, move || {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = ide_core::main_thread::marker() else {
+            return;
+        };
         let cx = AppContext::get(mtm);
         if cx.site_previews().changes.get() != generation {
             return;
@@ -201,7 +203,9 @@ fn sweep_later(cx: &AppContext) {
         return;
     }
     crate::util::main_after(SWEEP, || {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = ide_core::main_thread::marker() else {
+            return;
+        };
         let cx = AppContext::get(mtm);
         cx.site_previews().sweeping.set(false);
         let shown: Vec<String> = cx
@@ -229,9 +233,7 @@ fn secret() -> Option<String> {
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 #[cfg(test)]
 mod tests {

@@ -9,13 +9,9 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU16, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use objc2::runtime::{AnyObject, Sel};
-use objc2::{MainThreadOnly, sel};
-use objc2_app_kit::{
-    NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSApplication, NSStandardKeyBindingResponding, NSTextField,
-    NSTextView, NSView,
-};
-use objc2_foundation::NSString;
+use objc2::runtime::Sel;
+use objc2::sel;
+use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSTextField, NSView};
 use splat_i18n::t;
 
 use super::{check, finish, first_window, give_up, give_up_saying, helpers};
@@ -171,10 +167,10 @@ fn front_url() -> String {
 }
 
 /// What the browser tab in front shows, told apart from the others by its address field.
-fn front_seen() -> Option<ide_ui_browser::Seen> {
+fn front_seen() -> Option<ide_ui_browser::probe::Seen> {
     let window = window_id();
-    let field = ide_ui_browser::address_field(window)?.stringValue().to_string();
-    ide_ui_browser::inspect(window)
+    let field = ide_ui_browser::probe::address(window)?;
+    ide_ui_browser::probe::inspect(window)
         .into_iter()
         .find(|seen| seen.address == field)
 }
@@ -185,31 +181,16 @@ fn shows(path: &'static str) -> impl Fn() -> bool + Send + 'static {
 
 /// Sends `action` to the browser tab in front, as its button does.
 fn press(action: Sel) {
-    let Some(view) = ide_ui_browser::front_view(window_id()) else {
-        return;
-    };
-    let app = NSApplication::sharedApplication(view.mtm());
-    let target: &AnyObject = &view;
-    // SAFETY: Every action of the tab takes any sender, here none.
-    unsafe { app.sendAction_to_from(action, Some(target), None) };
+    ide_ui_browser::probe::press(window_id(), action);
 }
 
 /// Types `text` into the address field of the tab in front and presses Return, through the field editor.
 fn enter(text: &str) {
     let window = window_id();
     ide_ui_browser::perform(window, sel!(ideBrowserFocusAddress:));
-    let Some(field) = ide_ui_browser::address_field(window) else {
-        return;
-    };
-    let Some(editor) = field
-        .currentEditor()
-        .and_then(|editor| editor.downcast::<NSTextView>().ok())
-    else {
-        return;
-    };
-    editor.setString(&NSString::from_str(text));
-    // SAFETY: The field editor hands the command to the field's delegate, the tab.
-    unsafe { editor.doCommandBySelector(sel!(insertNewline:)) };
+    if ide_ui_browser::probe::edit_address(window, text) {
+        ide_ui_browser::probe::address_command(window, sel!(insertNewline:));
+    }
 }
 
 pub(crate) fn run() {
@@ -222,7 +203,7 @@ pub(crate) fn run() {
             return give_up_saying(NAME, "the page server starts", error.to_string());
         }
     }
-    ide_ui_browser::open_popups_unasked();
+    ide_ui_browser::probe::open_popups_unasked();
     crate::browser::open_tab(&controller, Some(&url("/a")));
     wait(20, shows("/a"), |opened| {
         check("the first page opens in a browser tab", opened, front_url());
@@ -245,19 +226,11 @@ pub(crate) fn run() {
 fn arrow_in_field() {
     let window = window_id();
     ide_ui_browser::perform(window, sel!(ideBrowserFocusAddress:));
-    let field = ide_ui_browser::address_field(window);
-    let editor = field
-        .as_ref()
-        .and_then(|field| field.currentEditor())
-        .and_then(|editor| editor.downcast::<NSTextView>().ok());
-    if let Some(editor) = &editor {
-        // SAFETY: The field editor hands the command to the field's delegate, the tab, which leaves it to the editor.
-        unsafe { editor.doCommandBySelector(sel!(moveUp:)) };
-    }
-    let kept = field.is_some_and(|field| field.stringValue().to_string() == url("/b"));
+    let edited = ide_ui_browser::probe::address_command(window, sel!(moveUp:));
+    let kept = ide_ui_browser::probe::address(window).is_some_and(|address| address == url("/b"));
     check(
         "an arrow key in the address field stays in the field",
-        editor.is_some() && kept && front_seen().is_some_and(|seen| seen.editing),
+        edited && kept && front_seen().is_some_and(|seen| seen.editing),
         front_url(),
     );
     history();
@@ -334,11 +307,7 @@ fn stop_slow() {
         move || SLOW_ASKED.load(Ordering::SeqCst) > asked,
         |_| {
             press(sel!(ideBrowserReloadOrStop:));
-            let titles = || {
-                first_window()
-                    .map(|c| crate::window::tab_titles(&c))
-                    .unwrap_or_default()
-            };
+            let titles = || first_window().map(|c| crate::probe::tab_titles(&c)).unwrap_or_default();
             let kept = move || front_url() == url("/b") && !titles().iter().any(|title| title == "tv-slow");
             // The address shows the page asked for until the stop takes, so the page before has to come back first.
             helpers::wait_until(kept, move |back| {
@@ -412,7 +381,7 @@ fn dialogs() {
         wait(10, sheet_says("tv-confirm-text"), move |asked| {
             answer_sheet();
             let titled =
-                || first_window().is_some_and(|c| crate::window::tab_titles(&c).iter().any(|title| title == "tv-yes"));
+                || first_window().is_some_and(|c| crate::probe::tab_titles(&c).iter().any(|title| title == "tv-yes"));
             wait(10, titled, move |answered| {
                 check(
                     "a page's alert and confirm ask in a sheet that names the page, and OK reaches the page",
@@ -432,7 +401,7 @@ fn tab_ids() -> Vec<crate::window::TabId> {
 }
 
 fn popup_open() -> bool {
-    ide_ui_browser::inspect(window_id())
+    ide_ui_browser::probe::inspect(window_id())
         .iter()
         .any(|seen| seen.url.as_deref() == Some(url("/child").as_str()))
 }
@@ -456,7 +425,7 @@ fn popup() {
 }
 
 fn titled(title: &'static str) -> impl Fn() -> bool + Send + 'static {
-    move || first_window().is_some_and(|c| crate::window::tab_titles(&c).iter().any(|shown| shown == title))
+    move || first_window().is_some_and(|c| crate::probe::tab_titles(&c).iter().any(|shown| shown == title))
 }
 
 /// A wrong password asks again and says so; the right one lets the page in.

@@ -15,7 +15,7 @@ use ide_core::testing::scratch;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use drive::{LOOP_LINE, WAIT};
 use ide_dap::{
@@ -85,16 +85,26 @@ impl Drop for Foreign {
     }
 }
 
+/// Starts `program` and returns once it printed its total, after which it only waits to be attached to.
 fn foreign(program: &Path, args: &[&str], dir: &Path) -> Foreign {
+    use std::io::BufRead;
     use std::os::unix::process::CommandExt;
-    let child = Command::new(program)
+    let mut child = Command::new(program)
         .args(args)
         .current_dir(dir)
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .process_group(0)
         .spawn()
         .unwrap();
+    let mut first = String::new();
+    std::io::BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut first)
+        .unwrap();
+    assert!(
+        first.starts_with("total"),
+        "the program printed {first:?} before it waits"
+    );
     Foreign(child)
 }
 
@@ -153,7 +163,6 @@ fn lldb_dap_launches_and_attaches_to_a_rust_program() {
     }
 
     let mut waiting = foreign(&program, &["--wait"], &root);
-    std::thread::sleep(Duration::from_millis(300));
     let attach = LaunchConfig::attach(AdapterKind::Lldb, waiting.0.id(), "attach");
     attach_and_detach(&adapters, &root, attach, &mut waiting);
 }
@@ -184,7 +193,6 @@ fn dlv_launches_and_attaches_to_a_go_program() {
         .unwrap();
     assert!(built.success());
     let mut waiting = foreign(&root.join("sample"), &["--wait"], &root);
-    std::thread::sleep(Duration::from_millis(300));
     let attach = LaunchConfig::attach(AdapterKind::Go, waiting.0.id(), "attach");
     attach_and_detach(&adapters, &root, attach, &mut waiting);
 }
@@ -224,7 +232,6 @@ fn js_debug_launches_and_attaches_to_a_node_program() {
     let node = which("node").unwrap();
     let inspect = format!("--inspect=127.0.0.1:{port}");
     let mut waiting = foreign(&node, &[&inspect, main.to_str().unwrap(), "--wait"], &root);
-    std::thread::sleep(Duration::from_millis(500));
     let mut attach = LaunchConfig::attach(AdapterKind::JsDebug, waiting.0.id(), "attach");
     attach.arguments.remove("processId");
     attach.arguments.insert("port".into(), json!(port));
@@ -247,15 +254,11 @@ fn anonymize(path: &Path, root: &Path) {
 }
 
 fn stopped(rx: &Receiver<Event>) -> ide_dap::Stop {
-    let deadline = Instant::now() + WAIT;
-    while Instant::now() < deadline {
-        match rx.recv_timeout(Duration::from_millis(200)) {
-            Ok(Event::Stopped(stop)) => return stop,
-            Ok(Event::Ended(end)) => panic!("ended: {end:?}"),
-            _ => {}
-        }
-    }
-    panic!("the program did not stop");
+    ide_core::testing::receive_until(rx, WAIT, "the program stopped", |event| match event {
+        Event::Stopped(stop) => Some(stop),
+        Event::Ended(end) => panic!("ended: {end:?}"),
+        _ => None,
+    })
 }
 
 fn which(name: &str) -> Option<PathBuf> {

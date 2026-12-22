@@ -78,7 +78,11 @@ fn a_server_that_lists_no_workspaces_counts_as_too_old_and_one_that_is_away_does
         let _ = ide_process::framing::read(&mut reader);
         let welcome = ide_wire::Welcome::new("1", "9.9.9", ide_wire::PROTOCOL, ide_wire::Capabilities::default());
         let reply = Reply::Welcome(welcome);
-        std::io::Write::write_all(&mut stream, &ide_wire::Message::Reply { id: 1, reply }.to_frame()).unwrap();
+        std::io::Write::write_all(
+            &mut stream,
+            &ide_wire::Message::Reply { id: 1, reply }.to_frame().unwrap(),
+        )
+        .unwrap();
     });
     let client = Client::connect(&endpoint, ClientKind::Bridge, "1").unwrap();
     assert!(matches!(usable(Ok(client)), Err(Lost::Mismatch(_))));
