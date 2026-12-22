@@ -28,8 +28,14 @@ A thread-local may stay only for one of these reasons:
 | `crates/ide-ui-agent-kit/src/figures.rs` | `ASKED` | the formulas and diagrams asked of the renderer, with their receiver | until the answers came | AppContext: `agent.figures` |
 | `crates/ide-ui-agent-kit/src/figures.rs` | `ASKING` | whether a request is out | until the answer | AppContext: `agent.figures` |
 | `crates/ide-ui-agent-kit/src/figures.rs` | `COLLECT` | the figures a card uses while it is built | one call of `collect` | AppContext: `agent.figures` |
+| `crates/ide-ui-agent-kit/src/format.rs` | `CENTS` | the formatter of costs below a dollar | app | stays: cache |
 | `crates/ide-ui-agent-kit/src/format.rs` | `COMPONENTS` | the formatter of ages without "ago", like `7 Min.` | app | stays: cache |
+| `crates/ide-ui-agent-kit/src/format.rs` | `DATE_AND_TIME` | the formatter of times on another day | app | stays: cache |
+| `crates/ide-ui-agent-kit/src/format.rs` | `DECIMAL` | the formatter of costs in an agent's own unit | app | stays: cache |
+| `crates/ide-ui-agent-kit/src/format.rs` | `DOLLARS` | the formatter of costs from a dollar on | app | stays: cache |
+| `crates/ide-ui-agent-kit/src/format.rs` | `PERCENT` | the formatter of shares | app | stays: cache |
 | `crates/ide-ui-agent-kit/src/format.rs` | `RELATIVE` | the formatter of ages like `vor 5 Min.` | app | stays: cache |
+| `crates/ide-ui-agent-kit/src/format.rs` | `TIME` | the formatter of times of today | app | stays: cache |
 | `crates/ide-ui-agent/src/mod.rs` | `TABS` | every open AI tab | from opening to closing | AppContext: `agent.agent_tabs` |
 | `crates/ide-ui-agent/src/plan/ask.rs` | `ASK` | the question about a plan on view | while it shows | AppContext: `agent.plan.ask` |
 | `crates/ide-ui-agent/src/plan/doc.rs` | `DOCS` | the open plan documents | from opening to closing | AppContext: `agent.plan.docs` |

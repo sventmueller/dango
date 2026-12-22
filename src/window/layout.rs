@@ -17,7 +17,7 @@ use ide_layout::{Editor, Layout, Node, Tab, Untitled, Welcome, WindowTab};
 use objc2::DefinedClass;
 
 use super::tabs::TabWindow;
-use super::{TabId, TabKind, WindowController};
+use super::{Panel, TabId, TabKind, WindowController};
 
 mod later;
 
@@ -292,7 +292,6 @@ impl Documents<'_, '_> {
         if let Some(Untitled { recovery }) = tab.read() {
             return (self.editor.borrow_mut())(controller, Document::Untitled(&recovery));
         }
-        controller.folder().attach_waiting_parts();
         if let Some(crate::browser::KeptPage { url }) = tab.read() {
             crate::browser::open_tab(controller, Some(&url));
             return true;
@@ -302,16 +301,20 @@ impl Documents<'_, '_> {
         }
         // The Leitstand's tabs only show what the factory knows; orders come back paused on their own (E167).
         if tab.is::<ide_ui_factory::KeptLeitstand>() {
+            controller.folder().attach_panel(Panel::Leitstand);
             return crate::leitstand_ui::reopen_leitstand(controller);
         }
         if let Some(ide_ui_factory::KeptOrder { order }) = tab.read() {
+            controller.folder().attach_panel(Panel::Leitstand);
             return crate::leitstand_ui::reopen_order(controller, &order);
         }
         if let Some(ide_ui_factory::KeptDraft { draft }) = tab.read() {
+            controller.folder().attach_panel(Panel::Leitstand);
             return crate::leitstand_ui::reopen_draft(controller, &draft);
         }
         // Only the history comes back; no session starts or attaches (Review C18).
         if let Some(crate::debug::KeptConsole { title, history }) = tab.read() {
+            controller.folder().attach_panel(Panel::Debug);
             return crate::debug::reopen_console(controller, &title, history);
         }
         trusted && self.open_trusted(controller, root, tab)

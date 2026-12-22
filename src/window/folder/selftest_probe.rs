@@ -3,6 +3,8 @@
 
 use super::*;
 
+pub(crate) use super::lifecycle::selftest_probe::*;
+
 /// The project search of the files panel.
 pub(crate) fn search_panel(controller: &WindowController) -> Option<Retained<SearchPanel>> {
     controller.ivars().folder.search.borrow().clone()

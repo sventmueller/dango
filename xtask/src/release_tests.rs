@@ -91,7 +91,8 @@ fn a_dry_run_packs_the_signed_app_into_a_checked_image_without_asking_apple() {
     let (dir, app) = assembled("release-dry-run");
     let mount = dir.join("mount");
     let mut sh = Fake::new(stand_in);
-    let (image, signature) = package(&mut sh, &app, &signing(&dir, false, &mount, &notary::Login::profile())).unwrap();
+    let login = notary::Login::profile();
+    let (image, signature, ()) = package(&mut sh, &app, &signing(&dir, false, &mount, &login), |_| Ok(())).unwrap();
 
     assert_eq!(image, dir.join(format!("{NAME}.dmg")));
     assert_eq!(signature, "sparkle:edSignature=\"DRY-RUN-NOT-SIGNED\" length=\"11\"");
@@ -130,7 +131,12 @@ fn a_notarized_release_staples_the_app_and_the_image_and_signs_the_image_for_spa
     let (dir, app) = assembled("release-notarized");
     let mount = dir.join("mount");
     let mut sh = Fake::new(stand_in);
-    let (image, signature) = package(&mut sh, &app, &signing(&dir, true, &mount, &notary::Login::profile())).unwrap();
+    let login = notary::Login::profile();
+    let (image, signature, beside) = package(&mut sh, &app, &signing(&dir, true, &mount, &login), |image| {
+        Ok(image.to_path_buf())
+    })
+    .unwrap();
+    assert_eq!(beside, image);
 
     assert_eq!(signature, SIGNATURE);
     assert!(

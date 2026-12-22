@@ -95,6 +95,11 @@ pub(crate) fn detach(state: &crate::State, controller: &Workspace) {
     (state.agent_panels.panels.borrow_mut()).retain(|p| p.controller.is_open() && p.controller != *controller);
 }
 
+/// Lets go of the Agents panel of the workspace, which is out of view, until [`attach`] builds it again.
+pub fn release(state: &crate::State, controller: &(impl AsWorkspace + ?Sized)) {
+    detach(state, &controller.as_workspace());
+}
+
 /// Puts the Agents panel of the workspace's base path in place of the app's Agents page
 /// (`ViewsHost::show_agents_panel`).
 pub fn attach(controller: &(impl AsWorkspace + ?Sized)) {

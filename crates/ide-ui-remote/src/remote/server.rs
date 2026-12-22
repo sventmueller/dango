@@ -31,7 +31,8 @@ fn carried(arch: &str) -> Option<PathBuf> {
         .parent()?
         .join("Resources/linux")
         .join(arch)
-        .join("ide-server");
+        .join("ide-server")
+        .with_extension(ide_core::packed::EXTENSION);
     path.is_file().then_some(path)
 }
 

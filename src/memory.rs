@@ -12,6 +12,7 @@ use ide_core::memory::held::{Ledger, Part, Reading};
 use ide_core::memory::pressure::{self, Level, Unseen};
 use ide_ui_agent::AgentKey;
 use ide_ui_common::text_view::EditorSerial;
+use ide_ui_common::workspace_host::WindowId;
 
 use crate::context::AppContext;
 use crate::leitstand::Back;
@@ -27,6 +28,7 @@ pub(crate) struct Memory {
     ledger: Cell<Ledger>,
     editors: RefCell<Unseen<EditorSerial>>,
     agents: RefCell<Unseen<AgentKey>>,
+    workspaces: RefCell<Unseen<WindowId>>,
     watch: RefCell<Option<pressure::Watch>>,
 }
 
@@ -93,11 +95,18 @@ fn look(cx: &AppContext) {
     for (key, seen) in agents {
         unseen.observe(key, seen, now);
     }
+    let windows = cx.windows().all();
+    let mut unseen = memory.workspaces.borrow_mut();
+    unseen.retain(|id| windows.iter().any(|window| window.id() == *id));
+    for window in windows {
+        unseen.observe(window.id(), !window.workspace().is_away(), now);
+    }
 }
 
 /// Has every tab out of view for at least `after` give up the data it builds again once it shows: browser tabs their
-/// web views, agent tabs their cards, editors their layout records; terminals park their surfaces on their own within
-/// half a minute. The freed pages go back to the system shortly after.
+/// web views, agent tabs their cards, editors their layout records, workspaces off screen the views of their panels;
+/// terminals park their surfaces on their own within half a minute. The freed pages go back to the system shortly
+/// after.
 pub(crate) fn relieve(cx: &AppContext, after: Duration) {
     look(cx);
     let now = Instant::now();
@@ -115,6 +124,13 @@ pub(crate) fn relieve(cx: &AppContext, after: Duration) {
     for key in due {
         ide_ui_agent::memory::relieve(cx.agent(), key);
         memory.agents.borrow_mut().relieved(key, now);
+    }
+    let due = memory.workspaces.borrow().due(after, now);
+    for id in due {
+        if let Some(window) = cx.windows().get(id.get()) {
+            window.folder().release_panels();
+        }
+        memory.workspaces.borrow_mut().relieved(id, now);
     }
     ide_ui_browser::relieve(cx.browser(), after);
     ide_core::memory::give_back_soon();

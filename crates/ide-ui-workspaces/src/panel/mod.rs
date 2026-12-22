@@ -22,7 +22,7 @@ use objc2_app_kit::{
     NSDragOperation, NSDraggingInfo, NSMenu, NSMenuDelegate, NSPasteboardItem, NSScrollView, NSStackView, NSTableView,
     NSTableViewDropOperation, NSView,
 };
-use objc2_foundation::{NSArray, NSIndexSet, NSObjectProtocol, NSString};
+use objc2_foundation::{NSArray, NSIndexSet, NSMutableIndexSet, NSObjectProtocol, NSString};
 use splat_i18n::t;
 
 pub use host::{Host, RemoteAction, Section};
@@ -267,10 +267,20 @@ impl WorkspacesPanel {
     pub fn refresh(&self) {
         let items = rows::items(self.host().rows(), self.host().sections());
         let shown = (items.iter()).position(|item| matches!(item, rows::Item::Row(row) if row.shown));
-        *self.ivars().items.borrow_mut() = items;
+        let changed = rows::changed(&self.ivars().items.replace(items.clone()), &items);
         let table = &self.ui().table;
-        table.reloadData();
-        if let Some(shown) = shown {
+        match changed {
+            Some(rows) if rows.is_empty() => {}
+            Some(rows) => {
+                let indexes = NSMutableIndexSet::new();
+                for row in rows {
+                    indexes.addIndex(row);
+                }
+                table.reloadDataForRowIndexes_columnIndexes(&indexes, &NSIndexSet::indexSetWithIndex(0));
+            }
+            None => table.reloadData(),
+        }
+        if let Some(shown) = shown.filter(|shown| table.selectedRow() != shown.cast_signed()) {
             table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(shown), false);
         }
     }

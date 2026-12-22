@@ -48,6 +48,7 @@ pub(crate) fn open_behind(
     controller.sidebar().fit(&tab, tab.sidebar_collapsed());
     controller.sync_tab_bar(&tab);
     controller.list_front_tabs();
+    controller.folder().attach_in_front();
 }
 
 /// What a workspace off screen kept to come back as it was.
@@ -286,6 +287,8 @@ pub(super) fn comes_forward(
     if regrouped {
         crate::window::documents::reshow_titles(controller);
     }
+    controller.folder().attach_in_front();
+    controller.workspace().refresh_panel();
     front.window().makeKeyAndOrderFront(None);
     controller.make_current(front);
     let collapsed = look.map_or_else(|| front.sidebar_collapsed(), |look| look.collapsed);

@@ -22,8 +22,8 @@ pub(crate) struct Options {
     pub(crate) notarize: bool,
     /// Has Finder lay out the image's window, which opens it on screen; a notarized release always does.
     pub(crate) layout: bool,
-    /// Makes delta updates from the versions before, which take minutes each.
-    pub(crate) deltas: bool,
+    /// From how many versions before it makes delta updates, which take minutes each.
+    pub(crate) deltas: usize,
 }
 
 /// What the release brings, written by hand before a notarized run.
@@ -72,8 +72,8 @@ pub(crate) fn release(options: Options) -> Result<PathBuf, String> {
     }
     check_translations(sh)?;
     let deltas_work = target_dir().join("release-deltas");
-    let sources = if options.deltas {
-        delta::sources(sh, version, dry_run, &root().join("dist"), &deltas_work)?
+    let sources = if options.deltas > 0 {
+        delta::sources(sh, version, options.deltas, dry_run, &root().join("dist"), &deltas_work)?
     } else {
         Vec::new()
     };
@@ -85,7 +85,13 @@ pub(crate) fn release(options: Options) -> Result<PathBuf, String> {
     }
     println!("signing {version} with {name}");
     let sparkle = updates::sparkle(sh)?;
-    let (image, signature) = package(
+    let made = delta::Made {
+        version,
+        sparkle: &sparkle,
+        sign: options.notarize,
+        work: &deltas_work,
+    };
+    let (image, signature, deltas) = package(
         sh,
         &app,
         &Signing {
@@ -96,14 +102,8 @@ pub(crate) fn release(options: Options) -> Result<PathBuf, String> {
             sparkle: &sparkle,
             mount: &target_dir().join("release-dry-run-mount"),
         },
+        |image| delta::create(&mut System, image, &sources, &made),
     )?;
-    let made = delta::Made {
-        version,
-        sparkle: &sparkle,
-        sign: options.notarize,
-        work: &deltas_work,
-    };
-    let deltas = delta::create(sh, &image, &sources, &made)?;
     publish(
         sh,
         &out,
@@ -154,8 +154,13 @@ struct Signing<'a> {
 }
 
 /// Signs the assembled app, packs it into the disk image, signs and checks that, and returns it with the signature
-/// and length the feed offers it with.
-fn package(sh: &mut dyn Shell, app: &Path, signing: &Signing) -> Result<(PathBuf, String), String> {
+/// and length the feed offers it with, and with what `beside` made of the image while Apple's notary service had it.
+fn package<T: Send>(
+    sh: &mut dyn Shell,
+    app: &Path,
+    signing: &Signing,
+    beside: impl FnOnce(&Path) -> Result<T, String> + Send,
+) -> Result<(PathBuf, String, T), String> {
     check_universal(sh, app)?;
     // Only the Developer ID matches the profile that grants iCloud; a dry run's local certificate cannot carry it.
     let cloud = signing.notarize.then(crate::icloud::Grant::release);
@@ -185,13 +190,22 @@ fn package(sh: &mut dyn Shell, app: &Path, signing: &Signing) -> Result<(PathBuf
     if !signing.notarize {
         // Sparkle's tool would need the private key from the keychain; the length is real, the signature not.
         let signature = updates::unsigned(&image)?;
-        return Ok((image, signature));
+        let made = beside(&image)?;
+        return Ok((image, signature, made));
     }
-    notary::notarize(sh, signing.login, &image)?;
+    // Stapling writes to the image, so what reads it has to be done before.
+    let made = std::thread::scope(|scope| {
+        let beside = scope.spawn(|| beside(&image));
+        let notarized = notary::notarize(sh, signing.login, &image);
+        let made = beside
+            .join()
+            .map_err(|_| "the work beside the notary service panicked")?;
+        notarized.and(made)
+    })?;
     sh.run(Command::new("xcrun").args(["stapler", "staple"]).arg(&image))?;
     assess(sh, &image)?;
     let signature = updates::sign_update(sh, signing.sparkle, &image)?;
-    Ok((image, signature))
+    Ok((image, signature, made))
 }
 
 /// What a notarized release needs from this Mac and the owner, and whether it is there, for a dry run to print. Asks

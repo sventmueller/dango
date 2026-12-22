@@ -186,6 +186,12 @@ impl Resolver {
         self.install(&Release::pinned(this_arch())?, env, net, cancel, progress)
     }
 
+    /// The major version of the node [`find`](Self::find) picks; off the main thread like that.
+    pub fn major_found(&self, env: &[(String, String)]) -> Option<u32> {
+        let node = self.find(env)?;
+        self.major(&node.node, env)
+    }
+
     fn downloaded(&self) -> Option<Node> {
         let bin = folder(&self.tools).join("bin");
         let node = bin.join("node");

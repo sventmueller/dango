@@ -1,8 +1,9 @@
 //! The `memory` scenario: the app's own physical footprint, with the WebContent processes of its browser tabs, with
 //! several workspaces that each hold an AI tab, with every panel shown once, held below a ceiling (E197); then a
 //! terminal, an editor and a browser tab in each workspace but the first, the browser tabs' web views let go as after
-//! a long time out of view and one built again (E202), and after all but one workspace closed, that everything they
-//! held is released.
+//! a long time out of view and one built again (E202), after all but one workspace closed, that everything they
+//! held is released, and at last workspaces that come back behind the one that shows, as at a launch, which build
+//! their panels only once they show.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -11,7 +12,7 @@ use std::rc::Rc;
 use ide_core::system::physical_footprint;
 use ide_ui_common::workspace_host::WorkspaceId;
 use objc2::MainThreadMarker;
-use objc2::rc::Weak;
+use objc2::rc::{Retained, Weak};
 use objc2_app_kit::NSView;
 
 use super::helpers::drawn_and_given_back as settled;
@@ -27,6 +28,11 @@ const MIB: f64 = 1024.0 * 1024.0;
 const CEILING_MIB: f64 = 275.0;
 /// The readings the ceiling and `make perf` cover: each workspace and its AI tab, and every panel.
 const MEASURED: usize = 2 * WORKSPACES + Panel::ALL.len();
+
+/// The workspaces that come back behind the one that shows.
+const HIDDEN: usize = 4;
+/// The most heap one of them may hold before it shows.
+const HIDDEN_CEILING_MIB: f64 = 12.0;
 
 type Readings = Rc<RefCell<Vec<(String, f64)>>>;
 
@@ -250,15 +256,119 @@ fn close(folders: &[PathBuf], readings: Readings) {
                         "a closed workspace's tabs go with it",
                         tabs,
                         4 * (WORKSPACES - 1),
-                        move || {
-                            report(&readings.borrow(), closed);
-                            finish(NAME);
-                        },
+                        move || hidden(readings, closed),
                     );
                 });
             });
         },
     );
+}
+
+/// The panels of `controller` that have their views, not the placeholder a page starts with.
+fn built(controller: &crate::window::WindowController) -> Vec<Panel> {
+    let waiting = crate::probe::waiting_panels(controller);
+    let shows = |panel| crate::probe::panel_page(controller, panel).is_some_and(|page| !page.subviews().is_empty());
+    let there = Panel::ALL.into_iter();
+    there
+        .filter(|panel| !waiting.contains(panel) && shows(*panel))
+        .collect()
+}
+
+/// The bytes the app's heap holds, which freed pages waiting for their next use do not blur as they do the footprint.
+fn heap() -> f64 {
+    // SAFETY: It only reads the allocator's counters.
+    unsafe { libc::mstats() }.bytes_used as f64 / MIB
+}
+
+/// Puts `HIDDEN` workspaces behind the one left, as a launch does, and reads what they take.
+fn hidden(readings: Readings, closed: bool) {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let cx = crate::context::app();
+    let first = helpers::root("memory-0");
+    let Some(front) = helpers::window_of(&first.canonicalize().unwrap_or(first)) else {
+        return give_up(NAME, "the first workspace is still open");
+    };
+    let folders: Vec<PathBuf> = (0..HIDDEN)
+        .map(|n| {
+            let name = format!("memory-hidden-{n}");
+            let root =
+                helpers::make_project(&name, &[("main.rs", "fn main() {}\n")]).unwrap_or_else(|_| helpers::root(&name));
+            let _ = super::workspaces_welcome::git(&root, &["init", "--quiet", "--initial-branch=main"]);
+            crate::project::trust(&root);
+            root.canonicalize().unwrap_or(root)
+        })
+        .collect();
+    let before = heap();
+    for (n, folder) in folders.iter().enumerate() {
+        let controller = crate::window::WindowController::open_hidden(&cx, mtm, Some(folder.clone()));
+        crate::window::workspaces::rejoin(&front, None, &controller, None, n + 1);
+    }
+    let windows: Vec<_> = folders.iter().filter_map(|folder| helpers::window_of(folder)).collect();
+    let Some(first) = windows.first().cloned() else {
+        return give_up(NAME, "the hidden workspaces are open");
+    };
+    helpers::wait_until(
+        move || (windows.iter()).all(|window| ide_ui_git::summary(window.context().git(), &**window).is_some()),
+        move |loaded| {
+            settled(move || {
+                read(&readings, format!("{HIDDEN} hidden workspaces"));
+                let each = (heap() - before) / HIDDEN as f64;
+                let there = built(&first);
+                check(
+                    "a workspace behind the one that shows reads git and leaves its panels unbuilt",
+                    loaded
+                        && [Panel::Git, Panel::Agents, Panel::Tests, Panel::Debug]
+                            .iter()
+                            .all(|panel| !there.contains(panel)),
+                    format!("git read {loaded}, built {there:?}"),
+                );
+                check(
+                    "a workspace behind the one that shows holds little until it shows",
+                    each <= HIDDEN_CEILING_MIB,
+                    format!("{each:.2} MiB of heap each, ceiling {HIDDEN_CEILING_MIB} MiB"),
+                );
+                show_hidden(front, first, readings, closed);
+            });
+        },
+    );
+}
+
+type Window = Retained<crate::window::WindowController>;
+
+/// Shows `hidden`, which builds its panels, then `front` again, and has `hidden` let go of them as under memory
+/// pressure and build them again.
+fn show_hidden(front: Window, hidden: Window, readings: Readings, closed: bool) {
+    let before = heap();
+    crate::window::workspaces::show(&hidden);
+    let all = |window: Window| move || built(&window).len() == Panel::ALL.len();
+    helpers::wait_until(all(hidden.clone()), move |shown| {
+        settled(move || {
+            read(&readings, "one of them shown".into());
+            let panels = heap() - before;
+            check(
+                "it builds its panels once it shows",
+                shown,
+                format!("{panels:.2} MiB of heap"),
+            );
+            crate::window::workspaces::show(&front);
+            let before = heap();
+            crate::memory::relieve(&crate::context::app(), std::time::Duration::ZERO);
+            let left = built(&hidden);
+            settled(move || {
+                check(
+                    "under memory pressure it lets go of the panels it can build again",
+                    !left.contains(&Panel::Git) && !left.contains(&Panel::Containers) && left.contains(&Panel::Debug),
+                    format!("{:.2} MiB of heap freed, left {left:?}", before - heap()),
+                );
+                crate::window::workspaces::show(&hidden);
+                helpers::wait_until(all(hidden), move |shown| {
+                    check("and builds them again as it shows", shown, "");
+                    report(&readings.borrow(), closed);
+                    finish(NAME);
+                });
+            });
+        });
+    });
 }
 
 /// Checks that each of `views`, at least `least` of them, was released, catching a retain cycle such as a block that
@@ -289,7 +399,7 @@ fn report(readings: &[(String, f64)], closed: bool) {
     let told: Vec<String> = readings.iter().map(|(what, mib)| format!("{what} {mib:.0}")).collect();
     check(
         "the app's footprint is read at every step",
-        closed && readings.len() == MEASURED + 3 && readings.iter().all(|(_, mib)| *mib > 0.0),
+        closed && readings.len() == MEASURED + 5 && readings.iter().all(|(_, mib)| *mib > 0.0),
         format!("MiB: {}", told.join(", ")),
     );
     check(

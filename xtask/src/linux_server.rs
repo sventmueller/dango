@@ -23,6 +23,9 @@ const REPOSITORIES: [&str; 3] = ["dango", "splat", "lowspeak"];
 /// The bundle's folder of the servers, under `Contents/Resources`.
 pub(crate) const RESOURCES: &str = "linux";
 
+/// The name of a carried server, as `ide-ui-remote` looks for it.
+const CARRIED: &str = "ide-server.lzma";
+
 /// How many compilers build the servers, few enough to leave the Mac build beside it most of the processor and memory.
 const JOBS: &str = "3";
 
@@ -33,7 +36,7 @@ fn dir() -> PathBuf {
 
 /// The program built for `target` with the copy and its build in `dir`.
 fn program_in(dir: &Path, target: &str) -> PathBuf {
-    dir.join("target").join(target).join("release/ide-server")
+    dir.join("target").join(target).join("dist/ide-server")
 }
 
 /// Builds the servers for both processors and gives each with the bundle's folder for it.
@@ -74,10 +77,14 @@ fn build_in(sh: &mut dyn Shell, dir: &Path, root: &Path) -> Result<Servers, Stri
             .env("PATH", std::env::join_paths(paths).map_err(|error| error.to_string())?)
             .env("CARGO_TARGET_DIR", dir.join("target"))
             .env("CARGO_BUILD_JOBS", JOBS)
+            // No line tables: the profile's are for dsymutil, and rustc has no such tool for these targets.
+            .env("CARGO_PROFILE_DIST_DEBUG", "false")
+            .env("CARGO_PROFILE_DIST_SPLIT_DEBUGINFO", "off")
             // The emptied workspace-hack drops entries from the copy's lock file, so it cannot be `--locked`.
             .args([
                 "zigbuild",
-                "--release",
+                "--profile",
+                "dist",
                 "--package",
                 "ide-server",
                 "--bin",
@@ -154,14 +161,26 @@ pub(crate) fn beside<T>(bundle: Build, mac: impl FnOnce() -> Result<T, String>) 
     })
 }
 
-/// Puts `servers` into `resources` of the bundle.
+/// Puts `servers` packed into `resources` of the bundle: a remote host gets one of them once, every Mac carries both.
 pub(crate) fn carry(servers: Servers, resources: &Path) -> Result<(), String> {
     for (program, arch) in servers {
         let folder = resources.join(RESOURCES).join(arch);
         files::create_dir_all(&folder)?;
-        files::copy(&program, folder.join("ide-server"))?;
+        let packed = program.with_file_name(CARRIED);
+        if !is_current(&packed, &program) {
+            packing::pack_program(&program, &packed)?;
+        }
+        files::copy(&packed, folder.join(CARRIED))?;
     }
     Ok(())
+}
+
+/// Whether `packed` is of `program` as it is now: packing takes some ten seconds, which every debug bundle would wait.
+fn is_current(packed: &Path, program: &Path) -> bool {
+    let changed = |path: &Path| std::fs::metadata(path).and_then(|found| found.modified()).ok();
+    changed(packed)
+        .zip(changed(program))
+        .is_some_and(|(packed, program)| packed > program)
 }
 
 #[cfg(test)]
@@ -211,7 +230,7 @@ mod tests {
                 let target = line.rsplit(' ').next().unwrap_or_default();
                 let program = program_in(&dir, target);
                 std::fs::create_dir_all(program.parent().unwrap()).unwrap();
-                std::fs::write(program, target).unwrap();
+                std::fs::write(program, target.repeat(100)).unwrap();
             }
             (0, String::new())
         })
@@ -230,13 +249,13 @@ mod tests {
         assert!(
             builds
                 .iter()
-                .all(|line| line.contains("zigbuild --release --package ide-server"))
+                .all(|line| line.contains("zigbuild --profile dist --package ide-server"))
         );
         let hack = std::fs::read_to_string(dir.join("src/dango/crates/ide-workspace-hack/Cargo.toml")).unwrap();
         assert!(!hack.contains("objc2"), "{hack}");
         for (target, arch) in LINUX {
-            let carried = resources.join(RESOURCES).join(arch).join("ide-server");
-            assert_eq!(std::fs::read_to_string(carried).unwrap(), target);
+            let carried = resources.join(RESOURCES).join(arch).join(CARRIED);
+            assert_eq!(packing::unpack_program(&carried), target.repeat(100).into_bytes());
         }
     }
 
@@ -246,12 +265,32 @@ mod tests {
         let resources = dir.join("Resources");
         let left = program_in(&dir, LINUX[1].0);
         std::fs::create_dir_all(left.parent().unwrap()).unwrap();
-        std::fs::write(&left, "built").unwrap();
+        std::fs::write(&left, "built".repeat(100)).unwrap();
         let mut sh = building(&dir, true);
         carry(servers_in(&mut sh, Build::of(false, false), &dir).unwrap(), &resources).unwrap();
         assert!(sh.commands.is_empty());
-        assert!(resources.join(RESOURCES).join(LINUX[1].1).join("ide-server").exists());
+        assert!(resources.join(RESOURCES).join(LINUX[1].1).join(CARRIED).exists());
         assert!(!resources.join(RESOURCES).join(LINUX[0].1).exists());
+    }
+
+    #[test]
+    fn a_program_is_packed_again_only_once_it_changed() {
+        let dir = crate::shell::fake::scratch("linux-server-packed");
+        let program = dir.join("ide-server");
+        let packed = dir.join(CARRIED);
+        std::fs::write(&program, "one ".repeat(100)).unwrap();
+        assert!(!is_current(&packed, &program));
+        std::fs::write(&packed, "packed").unwrap();
+        let written = std::fs::metadata(&program).unwrap().modified().unwrap();
+        let at = |path: &Path, seconds| {
+            let file = std::fs::File::options().write(true).open(path).unwrap();
+            file.set_modified(written + std::time::Duration::from_secs(seconds))
+                .unwrap();
+        };
+        at(&packed, 1);
+        assert!(is_current(&packed, &program));
+        at(&program, 2);
+        assert!(!is_current(&packed, &program));
     }
 
     #[test]
@@ -264,6 +303,6 @@ mod tests {
     #[test]
     fn the_programs_land_in_the_linux_servers_own_target_folder() {
         let program = program_in(&dir(), "x86_64-unknown-linux-musl");
-        assert!(program.ends_with("linux-server/target/x86_64-unknown-linux-musl/release/ide-server"));
+        assert!(program.ends_with("linux-server/target/x86_64-unknown-linux-musl/dist/ide-server"));
     }
 }

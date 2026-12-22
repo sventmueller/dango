@@ -1,4 +1,5 @@
-//! The large scripts of the renderer page in LZFSE, through Apple's Compression framework, as
+//! What the bundle carries packed, through Apple's Compression framework: the Linux servers in LZMA, as
+//! `ide_core::packed` unpacks them, and the large scripts of the renderer page in LZFSE, as
 //! `splat_render::scheme` unpacks them for the pages: `<name>.lzfse` holds the length of the script as eight bytes
 //! little-endian and then its LZFSE stream. The same packing as splat's own bundle (`../splat/xtask/src/packing.rs`).
 
@@ -13,8 +14,13 @@ const PACKED: &str = ".lzfse";
 /// Smaller files stay as they are: packing them saves next to nothing.
 const PACKED_ABOVE: u64 = 64 << 10;
 
-/// `COMPRESSION_LZFSE` of `<compression.h>`.
-const LZFSE: c_int = 0x801;
+/// A `compression_algorithm` of `<compression.h>`.
+#[derive(Clone, Copy)]
+enum Algorithm {
+    Lzfse = 0x801,
+    /// Smaller by a third for programs, and slow to pack and unpack.
+    Lzma = 0x306,
+}
 
 #[link(name = "compression")]
 unsafe extern "C" {
@@ -37,7 +43,7 @@ unsafe extern "C" {
 }
 
 /// `script` packed, or `None` where that would not make it smaller.
-fn pack(script: &[u8]) -> Option<Vec<u8>> {
+fn pack(script: &[u8], algorithm: Algorithm) -> Option<Vec<u8>> {
     let mut stream = vec![0; script.len()];
     // SAFETY: Both buffers are valid for the lengths given; without a scratch buffer the library allocates its own.
     let written = unsafe {
@@ -47,7 +53,7 @@ fn pack(script: &[u8]) -> Option<Vec<u8>> {
             script.as_ptr(),
             script.len(),
             std::ptr::null_mut(),
-            LZFSE,
+            algorithm as c_int,
         )
     };
     // The encoder answers 0 when the stream does not fit, here when it would not be smaller.
@@ -61,7 +67,7 @@ fn pack(script: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// What `pack` packed, as the app unpacks it.
-fn unpack(packed: &[u8]) -> Option<Vec<u8>> {
+fn unpack(packed: &[u8], algorithm: Algorithm) -> Option<Vec<u8>> {
     let (length, stream) = packed.split_first_chunk::<8>()?;
     let length = usize::try_from(u64::from_le_bytes(*length)).ok()?;
     // The decoder stops at the end of the buffer without saying so; a byte to spare shows a stream that holds more.
@@ -74,13 +80,32 @@ fn unpack(packed: &[u8]) -> Option<Vec<u8>> {
             stream.as_ptr(),
             stream.len(),
             std::ptr::null_mut(),
-            LZFSE,
+            algorithm as c_int,
         )
     };
     (written == length).then(|| {
         bytes.truncate(length);
         bytes
     })
+}
+
+/// `bytes` packed with `algorithm`, once that unpacks to the same bytes; `None` where packing would not make them
+/// smaller.
+fn packed(bytes: &[u8], algorithm: Algorithm, path: &Path) -> Result<Option<Vec<u8>>, String> {
+    let Some(packed) = pack(bytes, algorithm) else {
+        return Ok(None);
+    };
+    if unpack(&packed, algorithm).as_deref() != Some(bytes) {
+        return Err(format!("{}: packing does not give back the same bytes", path.display()));
+    }
+    Ok(Some(packed))
+}
+
+/// Writes the program at `from` packed to `to`.
+pub(crate) fn pack_program(from: &Path, to: &Path) -> Result<(), String> {
+    let packed = packed(&files::read(from)?, Algorithm::Lzma, from)?
+        .ok_or_else(|| format!("{}: packing does not make it smaller", from.display()))?;
+    files::write(to, &packed)
 }
 
 /// Replaces every file below `dir` larger than `PACKED_ABOVE` with its packed `<name>.lzfse`, once that unpacks to the
@@ -101,18 +126,21 @@ pub(crate) fn pack_scripts(dir: &Path) -> Result<(), String> {
             continue;
         }
         let script = files::read(&path)?;
-        let Some(packed) = pack(&script) else {
+        let Some(packed) = packed(&script, Algorithm::Lzfse, &path)? else {
             continue;
         };
-        if unpack(&packed).as_deref() != Some(&script[..]) {
-            return Err(format!("{}: LZFSE does not give back the same bytes", path.display()));
-        }
         let mut name = path.clone().into_os_string();
         name.push(PACKED);
         files::write(PathBuf::from(name), &packed)?;
         files::remove_file(&path)?;
     }
     Ok(())
+}
+
+/// The program packed at `path`.
+#[cfg(test)]
+pub(crate) fn unpack_program(path: &Path) -> Vec<u8> {
+    unpack(&files::read(path).unwrap(), Algorithm::Lzma).unwrap()
 }
 
 #[cfg(test)]
@@ -143,19 +171,19 @@ mod tests {
     #[test]
     fn a_packed_script_unpacks_to_its_bytes_and_a_broken_one_to_nothing() {
         let script = script(200_000);
-        let packed = pack(&script).expect("a script gets smaller");
+        let packed = pack(&script, Algorithm::Lzfse).expect("a script gets smaller");
         assert!(packed.len() < script.len() / 10, "{} bytes", packed.len());
         assert_eq!(packed[..8], 200_000_u64.to_le_bytes());
-        assert_eq!(unpack(&packed).as_deref(), Some(&script[..]));
+        assert_eq!(unpack(&packed, Algorithm::Lzfse).as_deref(), Some(&script[..]));
         let mut longer = packed.clone();
         longer[..8].copy_from_slice(&200_001_u64.to_le_bytes());
-        assert_eq!(unpack(&longer), None);
+        assert_eq!(unpack(&longer, Algorithm::Lzfse), None);
         let mut shorter = packed.clone();
         shorter[..8].copy_from_slice(&199_999_u64.to_le_bytes());
-        assert_eq!(unpack(&shorter), None);
-        assert_eq!(unpack(&packed[..packed.len() / 2]), None);
-        assert_eq!(unpack(&packed[..4]), None);
-        assert_eq!(pack(&noise(100_000)), None, "noise stays as it is");
+        assert_eq!(unpack(&shorter, Algorithm::Lzfse), None);
+        assert_eq!(unpack(&packed[..packed.len() / 2], Algorithm::Lzfse), None);
+        assert_eq!(unpack(&packed[..4], Algorithm::Lzfse), None);
+        assert_eq!(pack(&noise(100_000), Algorithm::Lzfse), None, "noise stays as it is");
     }
 
     #[test]
@@ -170,7 +198,10 @@ mod tests {
         pack_scripts(&dir).unwrap();
         for packed in ["mermaid.min.js", "mathjax/tex.js"] {
             assert!(!dir.join(packed).exists(), "{packed}");
-            let unpacked = unpack(&files::read(dir.join(format!("{packed}.lzfse"))).unwrap());
+            let unpacked = unpack(
+                &files::read(dir.join(format!("{packed}.lzfse"))).unwrap(),
+                Algorithm::Lzfse,
+            );
             assert_eq!(unpacked.as_deref(), Some(&large[..]), "{packed}");
         }
         assert_eq!(files::read(dir.join("render.js")).unwrap(), small);

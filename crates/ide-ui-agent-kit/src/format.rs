@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use objc2::rc::Retained;
 use objc2_foundation::{
     NSCalendarUnit, NSDate, NSDateComponentsFormatter, NSDateComponentsFormatterUnitsStyle, NSDateFormatter,
-    NSDateFormatterStyle, NSNumber, NSNumberFormatter, NSNumberFormatterStyle, NSRelativeDateTimeFormatter,
+    NSDateFormatterStyle, NSLocale, NSNumber, NSNumberFormatter, NSNumberFormatterStyle, NSRelativeDateTimeFormatter,
     NSRelativeDateTimeFormatterStyle, NSRelativeDateTimeFormatterUnitsStyle,
 };
 use splat_i18n::{t, tf};
@@ -41,12 +41,9 @@ pub fn tokens(count: u64) -> String {
 
 /// US dollars in the user's number format.
 pub fn dollars(amount: f64) -> String {
-    let formatter = NSNumberFormatter::new();
-    formatter.setNumberStyle(NSNumberFormatterStyle::CurrencyStyle);
-    formatter.setCurrencyCode(Some(&ns("USD")));
-    formatter.setMaximumFractionDigits(if amount < 1.0 { 3 } else { 2 });
+    let formatter = if amount < 1.0 { &CENTS } else { &DOLLARS };
     formatter
-        .stringFromNumber(&NSNumber::new_f64(amount))
+        .with(|formatter| formatter.stringFromNumber(&NSNumber::new_f64(amount)))
         .map_or_else(|| format!("${amount:.2}"), |s| s.to_string())
 }
 
@@ -55,22 +52,16 @@ pub fn reported_cost(cost: &ide_thread::ReportedCost) -> String {
     if cost.currency == "USD" {
         return dollars(cost.amount);
     }
-    let formatter = NSNumberFormatter::new();
-    formatter.setNumberStyle(NSNumberFormatterStyle::DecimalStyle);
-    formatter.setMaximumFractionDigits(6);
-    let amount = formatter
-        .stringFromNumber(&NSNumber::new_f64(cost.amount))
+    let amount = DECIMAL
+        .with(|formatter| formatter.stringFromNumber(&NSNumber::new_f64(cost.amount)))
         .map_or_else(|| cost.amount.to_string(), |s| s.to_string());
     format!("{amount} {}", cost.currency)
 }
 
 /// A share, `0.42` for 42 percent, in the user's number format.
 pub fn percent(share: f64) -> String {
-    let formatter = NSNumberFormatter::new();
-    formatter.setNumberStyle(NSNumberFormatterStyle::PercentStyle);
-    formatter.setMaximumFractionDigits(0);
-    formatter
-        .stringFromNumber(&NSNumber::new_f64(share))
+    PERCENT
+        .with(|formatter| formatter.stringFromNumber(&NSNumber::new_f64(share)))
         .map_or_else(|| format!("{:.0} %", share * 100.0), |s| s.to_string())
 }
 
@@ -81,20 +72,14 @@ fn date(at: SystemTime) -> Retained<NSDate> {
 
 /// The time of day, like `5:31 PM`, in the user's format; with the date when it is not today.
 pub fn time_of_day(at: SystemTime) -> String {
-    let formatter = NSDateFormatter::new();
-    formatter.setTimeStyle(NSDateFormatterStyle::ShortStyle);
     let now = SystemTime::now();
     let apart = now
         .duration_since(at)
         .or_else(|_| at.duration_since(now))
         .unwrap_or_default();
     let today = apart < Duration::from_secs(12 * 3600);
-    formatter.setDateStyle(if today {
-        NSDateFormatterStyle::NoStyle
-    } else {
-        NSDateFormatterStyle::ShortStyle
-    });
-    formatter.stringFromDate(&date(at)).to_string()
+    let formatter = if today { &TIME } else { &DATE_AND_TIME };
+    formatter.with(|formatter| formatter.stringFromDate(&date(at)).to_string())
 }
 
 /// How long ago `at` was, like `5 min ago`, in the user's language.
@@ -107,8 +92,33 @@ pub fn age(at: SystemTime) -> String {
     })
 }
 
+fn number_formatter(style: NSNumberFormatterStyle, fraction_digits: usize) -> Retained<NSNumberFormatter> {
+    let formatter = NSNumberFormatter::new();
+    formatter.setLocale(Some(&NSLocale::autoupdatingCurrentLocale()));
+    formatter.setNumberStyle(style);
+    if style == NSNumberFormatterStyle::CurrencyStyle {
+        formatter.setCurrencyCode(Some(&ns("USD")));
+    }
+    formatter.setMaximumFractionDigits(fraction_digits);
+    formatter
+}
+
+fn time_formatter(date: NSDateFormatterStyle) -> Retained<NSDateFormatter> {
+    let formatter = NSDateFormatter::new();
+    formatter.setLocale(Some(&NSLocale::autoupdatingCurrentLocale()));
+    formatter.setTimeStyle(NSDateFormatterStyle::ShortStyle);
+    formatter.setDateStyle(date);
+    formatter
+}
+
 thread_local! {
-    // Formatters take long to make and lists ask for an age per row as they scroll.
+    // Formatters take long to make; lists ask for an age per row as they scroll, agent tabs for costs with every update.
+    static CENTS: Retained<NSNumberFormatter> = number_formatter(NSNumberFormatterStyle::CurrencyStyle, 3);
+    static DOLLARS: Retained<NSNumberFormatter> = number_formatter(NSNumberFormatterStyle::CurrencyStyle, 2);
+    static DECIMAL: Retained<NSNumberFormatter> = number_formatter(NSNumberFormatterStyle::DecimalStyle, 6);
+    static PERCENT: Retained<NSNumberFormatter> = number_formatter(NSNumberFormatterStyle::PercentStyle, 0);
+    static TIME: Retained<NSDateFormatter> = time_formatter(NSDateFormatterStyle::NoStyle);
+    static DATE_AND_TIME: Retained<NSDateFormatter> = time_formatter(NSDateFormatterStyle::ShortStyle);
     static RELATIVE: Retained<NSRelativeDateTimeFormatter> = {
         let formatter = NSRelativeDateTimeFormatter::new();
         // The abbreviated style mixes `vor 7 m` with `vor 2 Std.` in German; the short one abbreviates alike.
@@ -175,6 +185,14 @@ mod tests {
         assert_eq!(elapsed(Duration::from_secs(7440)), "2 h 4 min");
         assert_eq!(tokens(950), "950");
         assert_eq!(tokens(12_960), "13 k");
+    }
+
+    #[test]
+    fn costs_below_a_dollar_keep_a_third_digit() {
+        let digits = |text: String| text.chars().filter(char::is_ascii_digit).count();
+        assert_eq!(digits(dollars(0.125)), 4);
+        assert_eq!(digits(dollars(1.125)), 3);
+        assert_eq!(digits(percent(0.424)), 2);
     }
 
     #[test]

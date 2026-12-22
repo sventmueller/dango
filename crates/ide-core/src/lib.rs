@@ -40,6 +40,11 @@ pub mod main_thread;
 pub mod main_thread;
 #[expect(unsafe_code, reason = "hands free pages back through libmalloc")]
 pub mod memory;
+#[cfg_attr(
+    target_vendor = "apple",
+    expect(unsafe_code, reason = "unpacks through Apple's Compression framework")
+)]
+pub mod packed;
 pub mod panes;
 pub mod panic;
 pub mod paths;
