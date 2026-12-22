@@ -1,0 +1,20 @@
+/* Finnish interface texts; the keys are the German texts in the code. */
+"Agent" = "Agentti";
+"Agent-Befehl" = "Agentin komento";
+"Aktivität" = "Toiminta";
+"Debug-Adapter" = "Virheenjäljityssovitin";
+"Dev-Server" = "Kehityspalvelin";
+"Gerade läuft nichts." = "Mitään ei ole käynnissä.";
+"Git" = "Git";
+"Prüfstation" = "Laatuportti";
+"Sprachserver" = "Kielipalvelin";
+"Stopp" = "Pysäytä";
+"Terminal" = "Pääte";
+"Test" = "Testi";
+"Was gerade läuft: {}" = "Mitä on käynnissä: {}";
+"Werkzeug" = "Työkalu";
+"Zeigen" = "Näytä";
+"{} h" = "{} t";
+"{} min" = "{} min";
+"{} s" = "{} s";
+"{} · {} · PID {}" = "{} · {} · PID {}";

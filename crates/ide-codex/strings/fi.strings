@@ -1,0 +1,16 @@
+/* Finnish interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Ajattelun syvyys";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex vaatii kirjautumisen. Kirjaudu päätteessä komennolla ”codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Tämä Codex-versio on vanhempi kuin {}.";
+"Frage" = "Kysymys";
+"Im Projekt arbeiten" = "Työskentely projektissa";
+"Ja" = "Kyllä";
+"Modell" = "Malli";
+"Nein" = "Ei";
+"Nur lesen" = "Vain luku";
+"Planen" = "Suunnittele";
+"Standard" = "Oletus";
+"Voller Zugriff" = "Täysi pääsy";
+"Zusammenarbeit" = "Yhteistyö";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "On epäselvää, ottiko agentti viestin vastaan. Tarkista keskustelu, ennen kuin lähetät viestin uudelleen.";

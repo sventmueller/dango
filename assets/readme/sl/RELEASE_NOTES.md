@@ -1,0 +1,3 @@
+- Strežnik Dango omejuje, koliko povezav streže hkrati, zato ga okvarjen odjemalec ne more več preobremeniti.
+- Veliko sprememb v hitrem zaporedju se na poti do iPhona prek iClouda združi, namesto da bi se kopičile v strežniku.
+- Sicer je ta različica notranje delo na kodi: Dango deluje kot doslej.

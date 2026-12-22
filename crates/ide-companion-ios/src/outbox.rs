@@ -1,0 +1,39 @@
+//! The prompts sent from this iPhone that have no receipt yet (E411), kept in a file so a relaunch sends them again
+//! under their ids; the outbox itself and the deliverer's decisions are `ide_companion`'s (E423), this module keeps
+//! where the file lives and how it is read, written and sent on the iPhone.
+
+#[cfg(target_os = "ios")]
+pub(crate) mod deliver;
+#[cfg(target_os = "ios")]
+mod path_monitor;
+#[cfg(target_os = "ios")]
+pub(crate) mod send;
+
+use std::path::PathBuf;
+
+#[cfg(target_os = "ios")]
+pub(crate) use ide_companion::outbox::{Entry, Full, Landing, Note, Outbox, Writes};
+
+/// Where the outbox is kept: with the app's data, which iOS does not clear like its caches.
+pub(crate) fn path() -> Option<PathBuf> {
+    Some(data()?.join("outbox.json"))
+}
+
+/// Where the images of prompts are kept until the Mac has them: with the app's data, not the temporary folder (E413).
+pub(crate) fn images_folder() -> Option<PathBuf> {
+    Some(data()?.join("outbox-images"))
+}
+
+fn data() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    Some(PathBuf::from(home).join("Library/Application Support"))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_outbox_and_its_images_live_with_the_app_s_data() {
+        assert!(super::path().is_some_and(|path| path.ends_with("Library/Application Support/outbox.json")));
+        assert!(super::images_folder().is_some_and(|path| path.ends_with("Library/Application Support/outbox-images")));
+    }
+}

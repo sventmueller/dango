@@ -1,0 +1,24 @@
+[package]
+name = "ide-ui-agent-own"
+version.workspace = true
+description = "The own agent's settings and what a thread of it starts with: endpoints and keys, the default model, prices, rules and the folders its sandbox allows"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-agent.workspace = true
+ide-core.workspace = true
+ide-process.workspace = true
+ide-thread.workspace = true
+ide-ui-common.workspace = true
+splat-i18n.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }

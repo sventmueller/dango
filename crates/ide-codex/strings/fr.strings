@@ -1,0 +1,16 @@
+/* French interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Niveau de réflexion";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex nécessite une connexion. Connectez-vous dans le terminal avec « codex login ».";
+"Codex: {}" = "Codex : {}";
+"Diese Version von Codex ist älter als {}." = "Cette version de Codex est antérieure à {}.";
+"Frage" = "Question";
+"Im Projekt arbeiten" = "Travailler dans le projet";
+"Ja" = "Oui";
+"Modell" = "Modèle";
+"Nein" = "Non";
+"Nur lesen" = "Lecture seule";
+"Planen" = "Planifier";
+"Standard" = "Par défaut";
+"Voller Zugriff" = "Accès complet";
+"Zusammenarbeit" = "Collaboration";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "On ne sait pas si l’agent a accepté le message. Consultez la conversation avant de le renvoyer.";

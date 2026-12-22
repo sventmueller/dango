@@ -1,0 +1,3 @@
+- Pelayan Dango mengehadkan bilangan sambungan yang dilayan serentak, jadi klien yang rosak tidak lagi boleh membebankannya.
+- Banyak perubahan yang berturut-turut digabungkan dalam perjalanan ke iPhone melalui iCloud dan tidak bertimbun di pelayan.
+- Selain itu, versi ini ialah kerja dalaman pada kod: Dango berfungsi seperti sebelumnya.

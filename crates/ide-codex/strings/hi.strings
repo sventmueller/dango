@@ -1,0 +1,16 @@
+/* Hindi interface texts; the keys are the German texts in the code. */
+"Aufwand" = "सोच का स्तर";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex को साइन इन चाहिए। टर्मिनल में “codex login” से साइन इन करें।";
+"Codex: {}" = "Codex : {}";
+"Diese Version von Codex ist älter als {}." = "Codex का यह संस्करण {} से पुराना है।";
+"Frage" = "सवाल";
+"Im Projekt arbeiten" = "प्रोजेक्ट में काम करना";
+"Ja" = "हाँ";
+"Modell" = "मॉडल";
+"Nein" = "नहीं";
+"Nur lesen" = "केवल पढ़ना";
+"Planen" = "योजना";
+"Standard" = "डिफ़ॉल्ट";
+"Voller Zugriff" = "पूर्ण एक्सेस";
+"Zusammenarbeit" = "सहयोग";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "यह साफ़ नहीं है कि एजेंट ने संदेश स्वीकार किया या नहीं। उसे फिर से भेजने से पहले बातचीत देखें।";

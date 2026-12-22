@@ -1,0 +1,16 @@
+/* Hebrew interface texts; the keys are the German texts in the code. */
+"Aufwand" = "עומק חשיבה";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "‏Codex דורש התחברות. יש להתחבר במסוף עם ״codex login״.";
+"Codex: {}" = "‏Codex: {}";
+"Diese Version von Codex ist älter als {}." = "הגירסה הזו של Codex ישנה מ-{}.";
+"Frage" = "שאלה";
+"Im Projekt arbeiten" = "עבודה בפרויקט";
+"Ja" = "כן";
+"Modell" = "מודל";
+"Nein" = "לא";
+"Nur lesen" = "קריאה בלבד";
+"Planen" = "תכנון";
+"Standard" = "ברירת המחדל";
+"Voller Zugriff" = "גישה מלאה";
+"Zusammenarbeit" = "שיתוף פעולה";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "לא ברור אם הסוכן קיבל את ההודעה. יש לעיין בשיחה לפני ששולחים אותה שוב.";

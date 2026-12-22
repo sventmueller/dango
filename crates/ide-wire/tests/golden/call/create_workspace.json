@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":7,"method":"workspace/create","params":{"folder":"garden","name":"Garden","make_folder":true,"trust":true}}

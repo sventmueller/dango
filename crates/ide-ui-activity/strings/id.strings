@@ -1,0 +1,20 @@
+/* Indonesian interface texts; the keys are the German texts in the code. */
+"Agent" = "Agen";
+"Agent-Befehl" = "Perintah agen";
+"Aktivität" = "Aktivitas";
+"Debug-Adapter" = "Adaptor debug";
+"Dev-Server" = "Server Pengembangan";
+"Gerade läuft nichts." = "Tidak ada yang berjalan.";
+"Git" = "Git";
+"Prüfstation" = "Gerbang";
+"Sprachserver" = "Server bahasa";
+"Stopp" = "Hentikan";
+"Terminal" = "Terminal";
+"Test" = "Tes";
+"Was gerade läuft: {}" = "Apa yang sedang berjalan: {}";
+"Werkzeug" = "Alat";
+"Zeigen" = "Tampilkan";
+"{} h" = "{} jam";
+"{} min" = "{} mnt";
+"{} s" = "{} dtk";
+"{} · {} · PID {}" = "{} · {} · PID {}";

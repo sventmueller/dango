@@ -1,0 +1,10 @@
+/* Hebrew interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "הגרסה אינה מפרסמת סכום ביקורת שבעזרתו ניתן לבדוק את ההורדה.";
+"Das installierte Programm startet nicht: {}" = "התוכנית המותקנת אינה מופעלת: {}";
+"Der Download ist fehlgeschlagen: {}" = "ההורדה נכשלה: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "ההורדה אינה תואמת לסכום הביקורת שלה ולכן נמחקה";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "לא ניתן היה לכתוב לתיקיית הכלים: {}";
+"Die Installation wurde abgebrochen." = "ההתקנה בוטלה.";
+"{} hat zu lange gebraucht und wurde beendet." = "‏{} נמשך זמן רב מדי והופסק.";
+"{} ist fehlgeschlagen: {}" = "‏{} נכשל: {}";
+"{} ist nicht installiert." = "{} אינו מותקן.";

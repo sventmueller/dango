@@ -1,0 +1,16 @@
+/* Simplified Chinese interface texts; the keys are the German texts in the code. */
+"Aufwand" = "思考深度";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex 需要登录。请在终端中使用“codex login”登录。";
+"Codex: {}" = "Codex：{}";
+"Diese Version von Codex ist älter als {}." = "此版本的 Codex 早于 {}。";
+"Frage" = "问题";
+"Im Projekt arbeiten" = "在项目中工作";
+"Ja" = "是";
+"Modell" = "模型";
+"Nein" = "否";
+"Nur lesen" = "只读";
+"Planen" = "计划";
+"Standard" = "默认";
+"Voller Zugriff" = "完全访问";
+"Zusammenarbeit" = "协作";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "不清楚智能体是否已接受该消息。重新发送前，请先查看对话内容。";

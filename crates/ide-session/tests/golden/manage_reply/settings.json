@@ -1,0 +1,1 @@
+{"settings":{"ok":{"settings":[{"key":"theme","label":"Theme","value":"Dark","source":"user","choices":[{"value":"dark","name":"Dark"},{"value":"light","name":"Light"}],"current":"dark"}],"styles":{"current":"Explanatory","styles":["Default","Explanatory"]},"styles_blocked":"Dieser Agent kann das hier nicht.","files":[{"name":"User","path":"/home/ada/.claude/settings.json"}]}}}

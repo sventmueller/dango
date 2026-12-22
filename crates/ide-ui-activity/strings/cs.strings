@@ -1,0 +1,20 @@
+/* Czech interface texts; the keys are the German texts in the code. */
+"Agent" = "Agent";
+"Agent-Befehl" = "Příkaz agenta";
+"Aktivität" = "Aktivita";
+"Debug-Adapter" = "Ladicí adaptér";
+"Dev-Server" = "Vývojový server";
+"Gerade läuft nichts." = "Právě nic neběží.";
+"Git" = "Git";
+"Prüfstation" = "Brána";
+"Sprachserver" = "Jazykový server";
+"Stopp" = "Zastavit";
+"Terminal" = "Terminál";
+"Test" = "Test";
+"Was gerade läuft: {}" = "Co právě běží: {}";
+"Werkzeug" = "Nástroj";
+"Zeigen" = "Zobrazit";
+"{} h" = "{} h";
+"{} min" = "{} min";
+"{} s" = "{} s";
+"{} · {} · PID {}" = "{} · {} · PID {}";

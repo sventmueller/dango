@@ -1,0 +1,10 @@
+/* Vietnamese interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Bản phát hành không công bố tổng kiểm tra để kiểm tra bản tải về.";
+"Das installierte Programm startet nicht: {}" = "Chương trình đã cài đặt không khởi động: {}";
+"Der Download ist fehlgeschlagen: {}" = "Tải về không thành công: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Bản tải về không khớp với tổng kiểm tra của nó và đã bị loại bỏ";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Không thể ghi vào thư mục công cụ: {}";
+"Die Installation wurde abgebrochen." = "Cài đặt đã bị hủy.";
+"{} hat zu lange gebraucht und wurde beendet." = "{} mất quá nhiều thời gian và đã bị dừng.";
+"{} ist fehlgeschlagen: {}" = "{} không thành công: {}";
+"{} ist nicht installiert." = "{} chưa được cài đặt.";

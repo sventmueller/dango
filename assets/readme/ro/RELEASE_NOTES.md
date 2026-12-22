@@ -1,0 +1,3 @@
+- Serverul Dango limitează câte conexiuni deservește simultan, astfel încât un client defect nu îl mai poate supraîncărca.
+- Multe modificări în succesiune rapidă sunt grupate în drum spre iPhone prin iCloud, în loc să se adune pe server.
+- În rest, această versiune este muncă internă la cod: Dango funcționează ca înainte.

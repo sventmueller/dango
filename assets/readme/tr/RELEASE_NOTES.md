@@ -1,0 +1,3 @@
+- Dango sunucusu aynı anda hizmet verdiği bağlantı sayısını sınırlıyor; böylece hatalı bir istemci artık onu aşırı yükleyemiyor.
+- Art arda gelen çok sayıda değişiklik, sunucuda birikmek yerine iCloud üzerinden iPhone’a giderken birleştiriliyor.
+- Bunun dışında bu sürüm kod üzerinde iç çalışmadan oluşuyor: Dango eskisi gibi çalışıyor.

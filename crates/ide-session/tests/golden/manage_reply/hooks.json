@@ -1,0 +1,1 @@
+{"hooks":{"ok":{"hooks":[{"event":"PreToolUse","matcher":"Bash","kind":"command","text":"./check.sh","place":"~/.claude/settings.json","source":"userSettings","definition":{"type":"command","command":"./check.sh"}}],"events":[{"name":"PreToolUse","summary":"Before a tool runs","matcher":true}],"notes":["a file could not be read"]}}}

@@ -1,0 +1,10 @@
+/* Croatian interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Izdanje ne objavljuje kontrolni zbroj prema kojem bi se preuzimanje moglo provjeriti.";
+"Das installierte Programm startet nicht: {}" = "Instalirani program se ne pokreće: {}";
+"Der Download ist fehlgeschlagen: {}" = "Preuzimanje nije uspjelo: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Preuzimanje se ne podudara sa svojim kontrolnim zbrojem i odbačeno je";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "U mapu za alate nije se moglo pisati: {}";
+"Die Installation wurde abgebrochen." = "Instalacija je prekinuta.";
+"{} hat zu lange gebraucht und wurde beendet." = "Program {} radio je predugo i zaustavljen je.";
+"{} ist fehlgeschlagen: {}" = "Program {} nije uspio: {}";
+"{} ist nicht installiert." = "{} nije instaliran.";

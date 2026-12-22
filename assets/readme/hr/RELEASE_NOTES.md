@@ -1,0 +1,3 @@
+- Poslužitelj Danga ograničava koliko veza poslužuje istodobno, pa ga neispravan klijent više ne može preopteretiti.
+- Mnogo promjena u brzom slijedu objedinjuje se na putu do iPhonea putem iClouda umjesto da se gomila na poslužitelju.
+- Osim toga, ova je verzija interni rad na kodu: Dango radi kao i prije.

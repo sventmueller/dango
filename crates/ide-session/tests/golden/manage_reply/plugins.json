@@ -1,0 +1,1 @@
+{"plugins":{"ok":{"installed":[{"id":"water@garden","name":"water","marketplace":"garden","description":"Waters the beds","version":"1.2.0","scope":"user","enabled":true,"installs":310,"update_blocked":"Dieser Agent kann das hier nicht."}],"available":[],"marketplaces":[{"name":"garden","source":"ada/garden-plugins"}]}}}

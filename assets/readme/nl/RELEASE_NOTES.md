@@ -1,0 +1,3 @@
+- De Dango-server beperkt hoeveel verbindingen hij tegelijk bedient, zodat een defecte client hem niet meer kan overbelasten.
+- Veel wijzigingen kort na elkaar worden op weg naar de iPhone via iCloud gebundeld in plaats van zich op de server op te stapelen.
+- Verder bestaat deze versie uit intern werk aan de code: Dango werkt zoals voorheen.

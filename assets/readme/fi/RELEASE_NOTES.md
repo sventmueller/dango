@@ -1,0 +1,3 @@
+- Dangon palvelin rajoittaa, montako yhteyttä se palvelee kerralla, joten viallinen asiakasohjelma ei voi enää ylikuormittaa sitä.
+- Monta nopeasti peräkkäistä muutosta niputetaan matkalla iPhoneen iCloudin kautta sen sijaan, että ne kasautuisivat palvelimelle.
+- Muilta osin tämä versio on koodin sisäistä työtä: Dango toimii kuten ennenkin.

@@ -1,0 +1,26 @@
+[package]
+name = "ide-ui-activity"
+version = "1.0.0"
+description = "The activity view: the toolbar item and the popover that list what runs, each entry with Stop and a way to its tab"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-process.workspace = true
+ide-ui-common.workspace = true
+splat-i18n.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+ide-workspace-hack.workspace = true
+
+[features]
+# What the self-test reads of the popover and does with it.
+selftest = []

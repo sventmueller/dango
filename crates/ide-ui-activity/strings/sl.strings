@@ -1,0 +1,20 @@
+/* Slovenian interface texts; the keys are the German texts in the code. */
+"Agent" = "Agent";
+"Agent-Befehl" = "Ukaz agenta";
+"Aktivität" = "Aktivnost";
+"Debug-Adapter" = "Adapter za razhroščevanje";
+"Dev-Server" = "Razvojni strežnik";
+"Gerade läuft nichts." = "Trenutno se nič ne izvaja.";
+"Git" = "Git";
+"Prüfstation" = "Kontrola";
+"Sprachserver" = "Jezikovni strežnik";
+"Stopp" = "Ustavi";
+"Terminal" = "Terminal";
+"Test" = "Test";
+"Was gerade läuft: {}" = "Kaj se trenutno izvaja: {}";
+"Werkzeug" = "Orodje";
+"Zeigen" = "Prikaži";
+"{} h" = "{} h";
+"{} min" = "{} min";
+"{} s" = "{} s";
+"{} · {} · PID {}" = "{} · {} · PID {}";

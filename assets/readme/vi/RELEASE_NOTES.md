@@ -1,0 +1,3 @@
+- Máy chủ Dango giới hạn số kết nối được phục vụ cùng lúc, nên một máy khách bị lỗi không còn có thể làm nó quá tải.
+- Nhiều thay đổi liên tiếp được gộp lại trên đường đến iPhone qua iCloud thay vì dồn đống trong máy chủ.
+- Ngoài ra, phiên bản này là công việc nội bộ trên mã nguồn: Dango hoạt động như trước.

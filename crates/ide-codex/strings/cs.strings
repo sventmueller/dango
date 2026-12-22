@@ -1,0 +1,16 @@
+/* Czech interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Hloubka uvažování";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex vyžaduje přihlášení. Přihlaste se v terminálu příkazem „codex login“.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Tato verze Codexu je starší než {}.";
+"Frage" = "Otázka";
+"Im Projekt arbeiten" = "Práce v projektu";
+"Ja" = "Ano";
+"Modell" = "Model";
+"Nein" = "Ne";
+"Nur lesen" = "Jen pro čtení";
+"Planen" = "Plánovat";
+"Standard" = "Výchozí";
+"Voller Zugriff" = "Plný přístup";
+"Zusammenarbeit" = "Spolupráce";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Není jasné, zda agent zprávu přijal. Než ji odešlete znovu, podívejte se do konverzace.";

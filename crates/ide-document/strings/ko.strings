@@ -1,0 +1,13 @@
+/* Korean interface texts; the keys are the German texts in the code. */
+"Das Dokument hat noch keine Datei." = "문서에 아직 파일이 없습니다.";
+"Das Dokument ist schreibgeschützt." = "문서가 읽기 전용입니다.";
+"Die Datei enthält Binärdaten und wird nie gesichert." = "파일에 바이너리 데이터가 있어 저장되지 않습니다.";
+"Die Datei ist auf dem Server schreibgeschützt." = "이 파일은 서버에서 읽기 전용입니다.";
+"Die Datei ist schreibgeschützt." = "파일이 읽기 전용입니다.";
+"Die Datei wurde inzwischen außerhalb geändert." = "그사이 다른 곳에서 파일이 변경되었습니다.";
+"Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "파일의 인코딩을 알 수 없어 저장되지 않습니다.";
+"Die Stelle liegt außerhalb des Textes: {}" = "위치가 텍스트 범위를 벗어났습니다: {}";
+"Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "이 파일은 서버의 사본이며, 서버와 열린 연결이 없습니다.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "이 파일은 줄이 매우 길어서 구문 강조, 접기, 언어 서버 없이 읽기 전용으로 열렸습니다.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "이 파일은 매우 커서 구문 강조, 접기, 언어 서버 없이 읽기 전용으로 열렸습니다.";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "‘{}’은(는) {}(으)로 저장할 수 없습니다. 해당 문자를 제거하거나 파일을 UTF-8로 변환하십시오.";

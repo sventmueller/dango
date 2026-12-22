@@ -1,0 +1,13 @@
+/* Hindi interface texts; the keys are the German texts in the code. */
+"Das Dokument hat noch keine Datei." = "दस्तावेज़ की अभी कोई फ़ाइल नहीं है।";
+"Das Dokument ist schreibgeschützt." = "दस्तावेज़ केवल पढ़ने के लिए है।";
+"Die Datei enthält Binärdaten und wird nie gesichert." = "फ़ाइल में बाइनरी डेटा है और उसे कभी सहेजा नहीं जाता।";
+"Die Datei ist auf dem Server schreibgeschützt." = "यह फ़ाइल सर्वर पर केवल पढ़ने के लिए है।";
+"Die Datei ist schreibgeschützt." = "यह फ़ाइल केवल पढ़ने के लिए है।";
+"Die Datei wurde inzwischen außerhalb geändert." = "इस बीच फ़ाइल को एडिटर के बाहर बदला गया है।";
+"Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "फ़ाइल की एन्कोडिंग अज्ञात है; उसे कभी सहेजा नहीं जाता।";
+"Die Stelle liegt außerhalb des Textes: {}" = "स्थान टेक्स्ट के बाहर है : {}";
+"Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "यह फ़ाइल सर्वर की एक कॉपी है, और उससे कोई कनेक्शन खुला नहीं है।";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "इस फ़ाइल में बहुत लंबी पंक्तियाँ हैं, इसलिए यह केवल पढ़ने के लिए खुली है, सिंटैक्स हाइलाइटिंग, फ़ोल्डिंग और लैंग्वेज सर्वर के बिना।";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "यह फ़ाइल बहुत बड़ी है, इसलिए यह केवल पढ़ने के लिए खुली है, सिंटैक्स हाइलाइटिंग, फ़ोल्डिंग और लैंग्वेज सर्वर के बिना।";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "“{}” को {} में सहेजा नहीं जा सकता। अक्षर हटाएँ या फ़ाइल को UTF-8 में बदलें।";

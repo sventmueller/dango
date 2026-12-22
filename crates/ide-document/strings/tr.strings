@@ -1,0 +1,13 @@
+/* Turkish interface texts; the keys are the German texts in the code. */
+"Das Dokument hat noch keine Datei." = "Belgenin henüz bir dosyası yok.";
+"Das Dokument ist schreibgeschützt." = "Belge salt okunur.";
+"Die Datei enthält Binärdaten und wird nie gesichert." = "Dosya ikili veri içeriyor ve asla kaydedilmez.";
+"Die Datei ist auf dem Server schreibgeschützt." = "Dosya sunucuda salt okunurdur.";
+"Die Datei ist schreibgeschützt." = "Dosya salt okunur.";
+"Die Datei wurde inzwischen außerhalb geändert." = "Dosya bu arada başka bir yerde değiştirildi.";
+"Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "Dosyanın kodlaması bilinmiyor; asla kaydedilmez.";
+"Die Stelle liegt außerhalb des Textes: {}" = "Konum metnin dışında: {}";
+"Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Dosya sunucudan alınmış bir kopya ve sunucuyla açık bir bağlantı yok.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Bu dosyada çok uzun satırlar olduğu için sözdizimi vurgulama, katlama ve dil sunucusu olmadan salt okunur olarak açıldı.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Bu dosya çok büyük olduğu için sözdizimi vurgulama, katlama ve dil sunucusu olmadan salt okunur olarak açıldı.";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "“{}” {} olarak kaydedilemiyor. Karakteri kaldırın veya dosyayı UTF-8’e dönüştürün.";

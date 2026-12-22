@@ -1,0 +1,16 @@
+/* Croatian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Dubina razmišljanja";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex zahtijeva prijavu. Prijavite se u terminalu naredbom “codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Ova verzija Codexa starija je od {}.";
+"Frage" = "Pitanje";
+"Im Projekt arbeiten" = "Rad u projektu";
+"Ja" = "Da";
+"Modell" = "Model";
+"Nein" = "Ne";
+"Nur lesen" = "Samo čitanje";
+"Planen" = "Planiranje";
+"Standard" = "Standardno";
+"Voller Zugriff" = "Potpuni pristup";
+"Zusammenarbeit" = "Suradnja";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Nije jasno je li agent prihvatio poruku. Pogledajte razgovor prije nego što je ponovno pošaljete.";

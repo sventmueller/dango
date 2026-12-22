@@ -1,0 +1,3 @@
+- O servidor do Dango limita quantas conexões atende ao mesmo tempo, e um cliente com defeito não consegue mais sobrecarregá-lo.
+- Muitas alterações seguidas são agrupadas a caminho do iPhone pelo iCloud em vez de se acumularem no servidor.
+- Fora isso, esta versão é trabalho interno no código: o Dango funciona como antes.

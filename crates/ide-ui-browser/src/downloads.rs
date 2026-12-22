@@ -1,0 +1,294 @@
+//! Downloads from browser tabs: each asks where to save with a save panel, and the saved file is marked as coming
+//! from the web, so Gatekeeper checks it before it first opens. Where the host's limits say so, a tab has one save panel
+//! open at most, and more downloads its page starts meanwhile are dropped.
+
+use std::cell::{OnceCell, RefCell};
+
+use block2::{DynBlock, RcBlock};
+use ide_ui_common::alert::Alert;
+use objc2::rc::Retained;
+use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2_app_kit::{NSModalResponse, NSModalResponseOK, NSSavePanel};
+use objc2_foundation::{
+    NSData, NSDictionary, NSError, NSFileManager, NSObjectProtocol, NSSearchPathDirectory, NSSearchPathDomainMask,
+    NSString, NSURL, NSURLResponse,
+};
+use objc2_web_kit::{WKDownload, WKDownloadDelegate, WKWebView};
+use splat_i18n::t;
+
+use ide_ui_common::constant;
+use ide_ui_common::util::{guarded, ns};
+
+#[derive(Default)]
+pub(crate) struct Ivars {
+    /// The downloads under way, with the file each writes to.
+    running: RefCell<Vec<(Retained<WKDownload>, Retained<NSURL>)>>,
+    /// The tabs with a save panel open, by their web view, `None` for downloads whose tab is gone.
+    asking: RefCell<Vec<Asking>>,
+    /// The browser's state, whose tabs a finished download tells.
+    browser: std::rc::Weak<super::host::State>,
+}
+
+/// The tab a save panel asks for; the view is kept so that no other takes its place in memory meanwhile.
+struct Asking(Option<Retained<WKWebView>>);
+
+impl PartialEq for Asking {
+    fn eq(&self, other: &Asking) -> bool {
+        match (&self.0, &other.0) {
+            (Some(one), Some(other)) => std::ptr::eq(&**one, &**other),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+}
+
+/// Notes that a save panel opens for `tab`, unless one is open for it already; whether it may open.
+fn begin_asking<T: PartialEq>(asking: &mut Vec<T>, tab: T) -> bool {
+    if asking.contains(&tab) {
+        return false;
+    }
+    asking.push(tab);
+    true
+}
+
+/// Notes that the save panel for `tab` closed.
+fn end_asking<T: PartialEq>(asking: &mut Vec<T>, tab: &T) {
+    asking.retain(|open| open != tab);
+}
+
+define_class!(
+    // SAFETY: NSObject has no subclassing requirements and `Downloads` does not implement Drop.
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "IDEBrowserDownloads"]
+    #[ivars = Ivars]
+    pub(crate) struct Downloads;
+
+    // SAFETY: NSObjectProtocol asks nothing of a subclass of NSObject.
+    unsafe impl NSObjectProtocol for Downloads {}
+
+    // SAFETY: Each method below has its selector's signature and calls every completion handler exactly once.
+    unsafe impl WKDownloadDelegate for Downloads {
+        #[unsafe(method(download:decideDestinationUsingResponse:suggestedFilename:completionHandler:))]
+        fn decide_destination(
+            &self,
+            download: &WKDownload,
+            _response: &NSURLResponse,
+            suggested: &NSString,
+            handler: &DynBlock<dyn Fn(*mut NSURL)>,
+        ) {
+            let handler = handler.copy();
+            let fallback = handler.clone();
+            let finished = guarded(false, || {
+                self.ask_destination(download, &suggested.to_string(), handler);
+                true
+            });
+            if !finished {
+                fallback.call((std::ptr::null_mut(),));
+            }
+        }
+
+        #[unsafe(method(downloadDidFinish:))]
+        fn did_finish(&self, download: &WKDownload) {
+            guarded((), || {
+                if let Some(file) = self.take(download) {
+                    mark_as_downloaded(download, &file);
+                    // SAFETY: The download is valid during the delegate call that passed it.
+                    let tab = unsafe { download.webView() }.and_then(|web| {
+                        let browser = self.ivars().browser.upgrade()?;
+                        super::tabs::tab_of(&browser.tabs, &web)
+                    });
+                    if let Some(tab) = tab {
+                        tab.downloaded(&file);
+                    }
+                }
+            });
+        }
+
+        #[unsafe(method(download:didFailWithError:resumeData:))]
+        fn did_fail(&self, download: &WKDownload, error: &NSError, _resume: Option<&NSData>) {
+            guarded((), || {
+                self.take(download);
+                let cancelled = error.domain().to_string() == "NSURLErrorDomain" && error.code() == -999;
+                if !cancelled {
+                    report_failure(download, error);
+                }
+            });
+        }
+    }
+);
+
+/// The delegate of every download with the downloads that run.
+#[derive(Default)]
+pub(crate) struct Downloading {
+    downloads: OnceCell<Retained<Downloads>>,
+}
+
+/// The delegate of every download of the browser `browser`, which lives as long as the app, so a download outlives the
+/// tab it started in.
+pub(crate) fn delegate(
+    browser: &std::rc::Rc<super::host::State>,
+    mtm: MainThreadMarker,
+) -> Retained<ProtocolObject<dyn WKDownloadDelegate>> {
+    let downloads = browser
+        .downloads
+        .downloads
+        .get_or_init(|| {
+            let ivars = Ivars {
+                browser: std::rc::Rc::downgrade(browser),
+                ..Ivars::default()
+            };
+            let this = Downloads::alloc(mtm).set_ivars(ivars);
+            // SAFETY: NSObject's initializer, called once on the newly allocated object.
+            unsafe { msg_send![super(this), init] }
+        })
+        .clone();
+    ProtocolObject::from_retained(downloads)
+}
+
+impl Downloads {
+    /// Shows the save panel, as a sheet on the tab's window while it has one, and hands WebKit the chosen file or
+    /// nothing, which cancels the download.
+    fn ask_destination(&self, download: &WKDownload, suggested: &str, handler: RcBlock<dyn Fn(*mut NSURL)>) {
+        #[cfg(feature = "selftest")]
+        if super::host::host().is_selftest() {
+            self.save_without_asking(download, suggested, &handler);
+            return;
+        }
+        // SAFETY: The download's view is valid while WebKit asks about the download.
+        let tab = Asking(unsafe { download.webView() });
+        if super::host::host().limits().one_save_panel
+            && !begin_asking(&mut self.ivars().asking.borrow_mut(), Asking(tab.0.clone()))
+        {
+            ide_ui_common::diag::report(
+                "a download",
+                "dropped, as its tab's save panel is still open for another",
+            );
+            handler.call((std::ptr::null_mut(),));
+            return;
+        }
+        let mtm = self.mtm();
+        let panel = NSSavePanel::savePanel(mtm);
+        panel.setNameFieldStringValue(&ns(suggested));
+        panel.setCanCreateDirectories(true);
+        let folders = NSFileManager::defaultManager().URLsForDirectory_inDomains(
+            NSSearchPathDirectory::DownloadsDirectory,
+            NSSearchPathDomainMask::UserDomainMask,
+        );
+        panel.setDirectoryURL(folders.firstObject().as_deref());
+        // SAFETY: The download's view is valid while WebKit asks about the download.
+        let window = unsafe { download_window(download) };
+        let this = objc2::rc::Weak::from(self);
+        let download = objc2::Message::retain(download);
+        let chosen = panel.clone();
+        let done = RcBlock::new(move |response: NSModalResponse| {
+            guarded((), || {
+                if let Some(this) = this.load() {
+                    end_asking(&mut this.ivars().asking.borrow_mut(), &tab);
+                }
+                // WebKit waits for its completion handler, so it is called even when choosing the file panics.
+                let destination = guarded(None, || {
+                    let file = (response == NSModalResponseOK).then(|| chosen.URL()).flatten()?;
+                    if file.checkResourceIsReachableAndReturnError().is_ok() {
+                        // The panel asked before replacing; WebKit writes only to a file that does not exist yet.
+                        NSFileManager::defaultManager()
+                            .trashItemAtURL_resultingItemURL_error(&file, None)
+                            .ok()?;
+                    }
+                    if let Some(this) = this.load() {
+                        this.ivars().running.borrow_mut().push((download.clone(), file.clone()));
+                    }
+                    Some(file)
+                });
+                let pointer = destination
+                    .as_ref()
+                    .map_or(std::ptr::null_mut(), |file| Retained::as_ptr(file).cast_mut());
+                handler.call((pointer,));
+            });
+        });
+        match window {
+            Some(window) => panel.beginSheetModalForWindow_completionHandler(&window, &done),
+            None => {
+                let response = panel.runModal();
+                done.call((response,));
+            }
+        }
+    }
+
+    /// Forgets `download`, and returns the file it wrote.
+    fn take(&self, download: &WKDownload) -> Option<Retained<NSURL>> {
+        let mut running = self.ivars().running.borrow_mut();
+        let index = running.iter().position(|(d, _)| std::ptr::eq(&**d, download))?;
+        Some(running.remove(index).1)
+    }
+}
+
+/// The window of the tab a download started in, if it is still open.
+///
+/// # Safety
+/// `download` must be one WebKit handed to a delegate method.
+unsafe fn download_window(download: &WKDownload) -> Option<Retained<objc2_app_kit::NSWindow>> {
+    // SAFETY: The caller passes a download from WebKit, whose view is nil or alive.
+    unsafe { download.webView() }.and_then(|web| web.window())
+}
+
+/// Marks `file` as downloaded from the web, as browsers do: macOS then checks it before it first opens.
+fn mark_as_downloaded(download: &WKDownload, file: &NSURL) {
+    // SAFETY: The download is valid during the delegate call that passed it.
+    let source = unsafe { download.originalRequest() }.and_then(|request| request.URL());
+    let mut keys: Vec<Retained<NSString>> = vec![ns("LSQuarantineAgentName"), ns("LSQuarantineType")];
+    let mut values: Vec<Retained<AnyObject>> = vec![
+        object(ns(&ide_core::identity::identity().name)),
+        object(ns("LSQuarantineTypeWebDownload")),
+    ];
+    if let Some(source) = source {
+        keys.push(ns("LSQuarantineDataURL"));
+        values.push(object(source));
+    }
+    let key_refs: Vec<&NSString> = keys.iter().map(|k| &**k).collect();
+    let properties = NSDictionary::from_retained_objects(&key_refs, &values);
+    let properties: &AnyObject = &properties;
+    let key = constant!(objc2_foundation::NSURLQuarantinePropertiesKey);
+    // SAFETY: The quarantine properties take a dictionary with the keys of LSQuarantine.h, which these strings are.
+    let marked = unsafe { file.setResourceValue_forKey_error(Some(properties), key) };
+    if let Err(error) = marked {
+        ide_ui_common::diag::report("marking a download", error.code());
+    }
+}
+
+fn object<T: objc2::ClassType + 'static>(value: Retained<T>) -> Retained<AnyObject> {
+    value.into()
+}
+
+fn report_failure(download: &WKDownload, error: &NSError) {
+    // SAFETY: The download is valid during the delegate call that passed it.
+    let Some(window) = (unsafe { download_window(download) }) else {
+        ide_ui_common::diag::report("a download failed", error.code());
+        return;
+    };
+    Alert::new(window.mtm(), t("Download fehlgeschlagen"))
+        .informative(&error.localizedDescription().to_string())
+        .sheet(&window, |_| {});
+}
+
+#[cfg(feature = "selftest")]
+mod selftest_probe;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A page that loops over `<a download>` opens one save panel in its tab, not one per download; another tab
+    /// still opens its own, and the tab opens the next once its panel closed.
+    #[test]
+    fn a_tab_has_one_save_panel_open_at_most() {
+        let mut asking = Vec::new();
+        assert!(begin_asking(&mut asking, 1));
+        assert!((0..100).all(|_| !begin_asking(&mut asking, 1)));
+        assert!(begin_asking(&mut asking, 2));
+        end_asking(&mut asking, &1);
+        assert!(begin_asking(&mut asking, 1));
+        assert_eq!(asking, [2, 1]);
+    }
+}

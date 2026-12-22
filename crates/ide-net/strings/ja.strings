@@ -1,0 +1,10 @@
+/* Japanese interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "リリースにはダウンロードを検証するためのチェックサムが公開されていません。";
+"Das installierte Programm startet nicht: {}" = "インストールされたプログラムが起動しません: {}";
+"Der Download ist fehlgeschlagen: {}" = "ダウンロードに失敗しました: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "ダウンロードがチェックサムと一致しないため、破棄しました";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "ツールのフォルダに書き込めませんでした: {}";
+"Die Installation wurde abgebrochen." = "インストールはキャンセルされました。";
+"{} hat zu lange gebraucht und wurde beendet." = "{}に時間がかかりすぎたため、停止しました。";
+"{} ist fehlgeschlagen: {}" = "{}に失敗しました: {}";
+"{} ist nicht installiert." = "{}はインストールされていません。";

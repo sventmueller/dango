@@ -1,0 +1,13 @@
+/* Dutch interface texts; the keys are the German texts in the code. */
+"Das Dokument hat noch keine Datei." = "Het document heeft nog geen bestand.";
+"Das Dokument ist schreibgeschützt." = "Het document is alleen-lezen.";
+"Die Datei enthält Binärdaten und wird nie gesichert." = "Het bestand bevat binaire gegevens en wordt nooit bewaard.";
+"Die Datei ist auf dem Server schreibgeschützt." = "Het bestand is op de server alleen-lezen.";
+"Die Datei ist schreibgeschützt." = "Het bestand is alleen-lezen.";
+"Die Datei wurde inzwischen außerhalb geändert." = "Het bestand is intussen elders gewijzigd.";
+"Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "De codering van het bestand is onbekend; het wordt nooit bewaard.";
+"Die Stelle liegt außerhalb des Textes: {}" = "De plek ligt buiten de tekst: {}";
+"Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Het bestand is een kopie van de server en er is geen verbinding met de server geopend.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Dit bestand heeft erg lange regels en is daarom alleen-lezen geopend, zonder syntaxiskleuring, inklappen en taalserver.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Dit bestand is erg groot en is daarom alleen-lezen geopend, zonder syntaxiskleuring, inklappen en taalserver.";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "'{}' kan niet in {} worden bewaard. Verwijder het teken of zet het bestand om naar UTF-8.";

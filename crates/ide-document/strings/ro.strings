@@ -1,0 +1,13 @@
+/* Romanian interface texts; the keys are the German texts in the code. */
+"Das Dokument hat noch keine Datei." = "Documentul nu are încă un fișier.";
+"Das Dokument ist schreibgeschützt." = "Documentul este doar în citire.";
+"Die Datei enthält Binärdaten und wird nie gesichert." = "Fișierul conține date binare și nu este salvat niciodată.";
+"Die Datei ist auf dem Server schreibgeschützt." = "Fișierul este doar în citire pe server.";
+"Die Datei ist schreibgeschützt." = "Fișierul este doar în citire.";
+"Die Datei wurde inzwischen außerhalb geändert." = "Fișierul a fost modificat între timp în altă parte.";
+"Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "Codificarea fișierului este necunoscută; fișierul nu este salvat niciodată.";
+"Die Stelle liegt außerhalb des Textes: {}" = "Poziția se află în afara textului: {}";
+"Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Fișierul este o copie de pe server și nicio conexiune cu acesta nu este deschisă.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Acest fișier are rânduri foarte lungi, de aceea este deschis doar în citire, fără evidențierea sintaxei, restrângerea zonelor și server de limbaj.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Acest fișier este foarte mare, de aceea este deschis doar în citire, fără evidențierea sintaxei, restrângerea zonelor și server de limbaj.";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "„{}” nu poate fi salvat în {}. Eliminați caracterul sau convertiți fișierul în UTF-8.";

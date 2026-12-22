@@ -1,0 +1,1 @@
+{"jsonrpc": "2.0", "id": 7, "method": "connection/hello", "params": {"kind": "watch", "version": "2.0.0", "protocols": {"oldest": 6, "newest": 9}, "capabilities": ["terminal", "from_a_newer_client"], "limits": {"message_bytes": 1000, "warmth": 3}, "mood": "good"}}

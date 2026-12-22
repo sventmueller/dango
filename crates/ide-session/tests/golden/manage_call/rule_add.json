@@ -1,0 +1,1 @@
+{"rule_add":{"rule":"Bash(git push *)","behavior":"deny","scope":"project"}}

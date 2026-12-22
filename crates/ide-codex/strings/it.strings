@@ -1,0 +1,16 @@
+/* Italian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Profondità di ragionamento";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex richiede l’accesso. Accedi nel terminale con “codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Questa versione di Codex è precedente a {}.";
+"Frage" = "Domanda";
+"Im Projekt arbeiten" = "Lavora nel progetto";
+"Ja" = "Sì";
+"Modell" = "Modello";
+"Nein" = "No";
+"Nur lesen" = "Sola lettura";
+"Planen" = "Pianifica";
+"Standard" = "Default";
+"Voller Zugriff" = "Accesso completo";
+"Zusammenarbeit" = "Collaborazione";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Non è chiaro se l’agente abbia accettato il messaggio. Controlla la conversazione prima di inviarlo di nuovo.";

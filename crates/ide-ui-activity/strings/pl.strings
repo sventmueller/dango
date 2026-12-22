@@ -1,0 +1,20 @@
+/* Polish interface texts; the keys are the German texts in the code. */
+"Agent" = "Agent";
+"Agent-Befehl" = "Polecenie agenta";
+"Aktivität" = "Aktywność";
+"Debug-Adapter" = "Adapter debugowania";
+"Dev-Server" = "Serwer deweloperski";
+"Gerade läuft nichts." = "Nic teraz nie działa.";
+"Git" = "Git";
+"Prüfstation" = "Bramka";
+"Sprachserver" = "Serwer języka";
+"Stopp" = "Zatrzymaj";
+"Terminal" = "Terminal";
+"Test" = "Test";
+"Was gerade läuft: {}" = "Co teraz działa: {}";
+"Werkzeug" = "Narzędzie";
+"Zeigen" = "Pokaż";
+"{} h" = "{} godz.";
+"{} min" = "{} min";
+"{} s" = "{} s";
+"{} · {} · PID {}" = "{} · {} · PID {}";

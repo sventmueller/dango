@@ -1,0 +1,1 @@
+{"jsonrpc": "2.0", "method": "terminal/front", "params": {"terminal": 3, "front": "prompt", "password": false, "pid": 42}}

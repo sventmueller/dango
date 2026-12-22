@@ -1,0 +1,16 @@
+/* Swedish interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Tankedjup";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex kräver inloggning. Logga in i terminalen med ”codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Den här versionen av Codex är äldre än {}.";
+"Frage" = "Fråga";
+"Im Projekt arbeiten" = "Arbeta i projektet";
+"Ja" = "Ja";
+"Modell" = "Modell";
+"Nein" = "Nej";
+"Nur lesen" = "Endast läsning";
+"Planen" = "Planera";
+"Standard" = "Förval";
+"Voller Zugriff" = "Full åtkomst";
+"Zusammenarbeit" = "Samarbete";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Det är oklart om agenten tog emot meddelandet. Titta i konversationen innan du skickar det igen.";

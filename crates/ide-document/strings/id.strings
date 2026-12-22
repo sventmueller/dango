@@ -1,0 +1,13 @@
+/* Indonesian interface texts; the keys are the German texts in the code. */
+"Das Dokument hat noch keine Datei." = "Dokumen belum memiliki file.";
+"Das Dokument ist schreibgeschützt." = "Dokumen ini hanya-baca.";
+"Die Datei enthält Binärdaten und wird nie gesichert." = "File berisi data biner dan tidak pernah disimpan.";
+"Die Datei ist auf dem Server schreibgeschützt." = "File ini hanya-baca di server.";
+"Die Datei ist schreibgeschützt." = "File ini hanya-baca.";
+"Die Datei wurde inzwischen außerhalb geändert." = "File sementara itu telah diubah di tempat lain.";
+"Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "Enkode file tidak diketahui; file tidak pernah disimpan.";
+"Die Stelle liegt außerhalb des Textes: {}" = "Posisi berada di luar teks: {}";
+"Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "File ini adalah salinan dari server, dan tidak ada koneksi yang terbuka ke server itu.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "File ini memiliki baris yang sangat panjang, jadi dibuka hanya-baca, tanpa penyorotan sintaks, penciutan, dan server bahasa.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "File ini sangat besar, jadi dibuka hanya-baca, tanpa penyorotan sintaks, penciutan, dan server bahasa.";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "“{}” tidak dapat disimpan dalam {}. Hapus karakter tersebut atau konversikan file ke UTF-8.";

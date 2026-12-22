@@ -1,0 +1,8 @@
+/* Brazilian Portuguese interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Profundidade de raciocínio";
+"Diese Version von OpenCode ist älter als {}." = "Esta versão do OpenCode é anterior à {}.";
+"Modell" = "Modelo";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "O OpenCode ainda não tem um modelo. Conecte um provedor com “opencode auth login” no Terminal.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Padrão";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Não está claro se o agente aceitou a mensagem. Verifique a conversa antes de enviá-la novamente.";

@@ -1,0 +1,3 @@
+- Server Dango omezuje, kolik připojení obsluhuje současně, takže ho vadný klient už nemůže přetížit.
+- Mnoho změn rychle po sobě se cestou do iPhonu přes iCloud sloučí, místo aby se hromadily na serveru.
+- Jinak jde v této verzi o vnitřní práci na kódu: Dango funguje jako dosud.

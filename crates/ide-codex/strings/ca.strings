@@ -1,0 +1,16 @@
+/* Catalan interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Raonament";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex necessita un inici de sessió. Inicia la sessió al terminal amb “codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Aquesta versió de Codex és anterior a {}.";
+"Frage" = "Pregunta";
+"Im Projekt arbeiten" = "Treball al projecte";
+"Ja" = "Sí";
+"Modell" = "Model";
+"Nein" = "No";
+"Nur lesen" = "Només lectura";
+"Planen" = "Planifica";
+"Standard" = "Per omissió";
+"Voller Zugriff" = "Accés complet";
+"Zusammenarbeit" = "Col·laboració";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "No queda clar si l’agent ha acceptat el missatge. Consulta la conversa abans de tornar‑lo a enviar.";

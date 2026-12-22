@@ -1,0 +1,3 @@
+- A Dango kiszolgálója korlátozza, hány kapcsolatot szolgál ki egyszerre, így egy hibás kliens már nem tudja túlterhelni.
+- A gyorsan egymást követő módosítások összevonva jutnak el az iCloudon át az iPhone-ra, és nem torlódnak fel a kiszolgálón.
+- Ezen túl ez a verzió a kódon végzett belső munka: a Dango ugyanúgy működik, mint eddig.

@@ -1,0 +1,3 @@
+- Server Dango membatasi jumlah koneksi yang dilayani sekaligus, sehingga klien yang bermasalah tidak lagi dapat membebaninya secara berlebihan.
+- Banyak perubahan yang beruntun digabungkan dalam perjalanan ke iPhone melalui iCloud, bukan menumpuk di server.
+- Selain itu, versi ini berisi pekerjaan internal pada kode: Dango bekerja seperti sebelumnya.
