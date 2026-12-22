@@ -1,8 +1,8 @@
 use objc2::DefinedClass;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSModalResponse, NSWindow};
+use objc2_app_kit::{NSModalResponse, NSUserInterfaceItemIdentification, NSWindow};
 
-use crate::ci::{CiSettings, List};
+use crate::ci::{API_FIELD, CiSettings, List};
 use ide_ui_common::util::ns;
 
 /// The rows the table of `list` shows, and how many it counts.
@@ -31,12 +31,17 @@ pub(crate) fn click_add(owner: &CiSettings) {
     owner.ask_host();
 }
 
-/// Types `place` into the add sheet, picks the service at `service`, and ends it with `response`.
-pub(crate) fn answer_add(owner: &CiSettings, place: &str, service: isize, response: NSModalResponse) -> bool {
+/// Types `place` and `api` into the add sheet, picks the service at `service`, and ends it with `response`.
+pub(crate) fn answer_add(
+    owner: &CiSettings,
+    (place, api): (&str, &str),
+    service: isize,
+    response: NSModalResponse,
+) -> bool {
     let Some((window, sheet)) = add_sheet(owner) else {
         return false;
     };
-    fill_add(owner, place, service);
+    fill_add(owner, (place, api), service);
     window.endSheet_returnCode(&sheet, response);
     true
 }
@@ -47,8 +52,8 @@ fn add_sheet(owner: &CiSettings) -> Option<(Retained<NSWindow>, Retained<NSWindo
     Some((window, sheet))
 }
 
-/// Types `place` into the add sheet and picks the service at `service`; the services its menu offers.
-pub(crate) fn fill_add(owner: &CiSettings, place: &str, service: isize) -> Vec<String> {
+/// Types `place` and `api` into the add sheet and picks the service at `service`; the services its menu offers.
+pub(crate) fn fill_add(owner: &CiSettings, (place, api): (&str, &str), service: isize) -> Vec<String> {
     let Some((_, sheet)) = add_sheet(owner) else {
         return Vec::new();
     };
@@ -67,7 +72,8 @@ pub(crate) fn fill_add(owner: &CiSettings, place: &str, service: isize) -> Vec<S
         if let Some(field) = view.downcast_ref::<objc2_app_kit::NSTextField>()
             && field.isEditable()
         {
-            field.setStringValue(&ns(place));
+            let is_api = field.identifier().is_some_and(|name| name.to_string() == API_FIELD);
+            field.setStringValue(&ns(if is_api { api } else { place }));
         }
         if let Some(popup) = view.downcast_ref::<objc2_app_kit::NSPopUpButton>() {
             popup.selectItemAtIndex(service);

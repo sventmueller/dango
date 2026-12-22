@@ -1018,6 +1018,8 @@
 "CI-Host entfernen" = "CI 호스트 제거";
 "CI-Host hinzufügen" = "CI 호스트 추가";
 "Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“." = "서비스에 필요한 경우 포트와 경로를 포함한 호스트(예: ‘code.example.com:8443/gitlab’).";
+"API-Host" = "API 호스트";
+"Nennen deine Remotes einen SSH-Alias, gib als API-Host den echten Namen an; sonst bleibt das Feld leer." = "리모트가 SSH 별칭을 사용하는 경우 API 호스트에 실제 이름을 입력하십시오. 그렇지 않으면 필드를 비워 두십시오.";
 "Dienst" = "서비스";
 "Für Hosts, deren Name nicht verrät, welcher Dienst dort läuft. Nur du legst sie fest: ein Projekt könnte sonst einen Token an einen fremden Host schicken." = "이름만으로는 어떤 서비스가 실행되는지 알 수 없는 호스트용입니다. 사용자만 지정할 수 있습니다. 그렇지 않으면 프로젝트가 낯선 호스트로 토큰을 보낼 수 있습니다.";
 "Hinzufügen" = "추가";

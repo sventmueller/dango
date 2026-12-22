@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use ide_agent::{Config, Diagnostics, Endpoint, ModelChoice};
-use ide_ci::{Client, Error, Network, Transport};
+use ide_ci::{Client, Error, HostRule, Network, Transport};
 use ide_core::explain::Explained;
 use ide_git::{Policy, Repository};
 use ide_leitstand::model::detail::ForgeAccess;
@@ -26,13 +26,18 @@ pub struct HostServices {
     login: Arc<OnceLock<&'static [(String, String)]>>,
     git: OnceLock<ide_git::Git>,
     network: Arc<Network>,
+    rules: Rules,
 }
+
+/// Reads the user's CI host rules as the hub holds them now.
+type Rules = Box<dyn Fn() -> Vec<HostRule> + Send + Sync>;
 
 impl HostServices {
     /// The services of `hub`'s factory; the login shell's environment is captured on a thread of its own.
     pub fn new<H: Host + ?Sized>(hub: &Arc<H>) -> HostServices {
         let login = Arc::new(OnceLock::new());
         let (filled, hub) = (Arc::clone(&login), Arc::downgrade(hub));
+        let ruling = Weak::clone(&hub);
         let started = std::thread::Builder::new()
             .name("factory-environment".into())
             .spawn(move || capture(&hub, &filled));
@@ -43,6 +48,7 @@ impl HostServices {
             login,
             git: OnceLock::new(),
             network: Arc::new(Network::new()),
+            rules: Box::new(move || ruling.upgrade().map(|hub| hub.ci_host_rules()).unwrap_or_default()),
         }
     }
 
@@ -116,7 +122,7 @@ impl ide_leitstand::ForgeHost for HostServices {
         let not_found = |what: &str| Error::NotFound { what: what.into() };
         let repo = self.repo(root).ok_or_else(|| not_found("git repository"))?;
         let (name, url) = forge::remote(&repo).ok_or_else(|| not_found("remote"))?;
-        let candidates = ide_ci::candidates(&url, &[]);
+        let candidates = ide_ci::candidates(&url, &(self.rules)());
         let first = candidates.first().ok_or_else(|| not_found("CI service"))?;
         let login = self
             .login()
@@ -132,7 +138,7 @@ impl ide_leitstand::ForgeHost for HostServices {
         let Some((_, url)) = self.repo(root).and_then(|repo| forge::remote(&repo)) else {
             return ForgeAccess::NoRemote;
         };
-        let candidates = ide_ci::candidates(&url, &[]);
+        let candidates = ide_ci::candidates(&url, &(self.rules)());
         let (Some(first), Some(login)) = (candidates.first(), self.login()) else {
             return ForgeAccess::NoRemote;
         };

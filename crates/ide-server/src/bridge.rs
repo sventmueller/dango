@@ -14,7 +14,7 @@ use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explained;
 use ide_session::{Command as SessionCommand, Reply as SessionReply};
 use ide_thread::actor::{self, Actor};
-use ide_wire::capability::{PHONE, WINDOW};
+use ide_wire::capability::{CI, PHONE, WINDOW};
 use ide_wire::{Call, Content, Refusal, Reply, refusal};
 use splat_i18n::t;
 
@@ -252,6 +252,7 @@ pub(crate) fn answer(hub: &Hub, connection: u64, call: Call) -> Reply {
                     .and_then(|call| phone(hub, connection, call))
                     .map(Some),
                 WINDOW => read_addon(WINDOW, &call).and_then(|call| window(hub, connection, call)),
+                CI => read_addon(CI, &call).and_then(|call| ci(hub, connection, call)),
                 _ => Err(Refusal::coded(refusal::UNKNOWN, format!("the server has no `{addon}`"))),
             };
             match answered {
@@ -312,6 +313,16 @@ fn window(hub: &Hub, connection: u64, call: WindowCall) -> Result<Option<Content
     }
     hub.tabs().report(connection, report);
     hub.companion().changed();
+    Ok(None)
+}
+
+/// Takes the user's CI host rules, which decide where tokens go, so only from the user's own desktop client.
+fn ci(hub: &Hub, connection: u64, call: ide_ci::wire::Call) -> Result<Option<Content>, Refusal> {
+    let ide_ci::wire::Call::HostRules { revision, entries } = call;
+    if !hub.client(connection).is_some_and(|client| client.has_windows()) {
+        return Err("only a client with windows of the user sets the rules".into());
+    }
+    hub.ci_hosts().take(revision, entries);
     Ok(None)
 }
 

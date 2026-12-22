@@ -1018,6 +1018,8 @@
 "CI-Host entfernen" = "Xóa máy chủ CI";
 "CI-Host hinzufügen" = "Thêm máy chủ CI";
 "Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“." = "Máy chủ, kèm cổng và đường dẫn nếu dịch vụ cần, ví dụ “code.example.com:8443/gitlab”.";
+"API-Host" = "Máy chủ API";
+"Nennen deine Remotes einen SSH-Alias, gib als API-Host den echten Namen an; sonst bleibt das Feld leer." = "Nếu các remote của bạn dùng bí danh SSH, hãy nhập tên thật làm máy chủ API; nếu không, hãy để trống trường này.";
 "Dienst" = "Dịch vụ";
 "Für Hosts, deren Name nicht verrät, welcher Dienst dort läuft. Nur du legst sie fest: ein Projekt könnte sonst einen Token an einen fremden Host schicken." = "Dành cho các máy chủ mà tên không cho biết dịch vụ nào đang chạy ở đó. Chỉ bạn mới thiết lập được chúng: nếu không, một dự án có thể gửi token đến một máy chủ lạ.";
 "Hinzufügen" = "Thêm";

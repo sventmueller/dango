@@ -152,7 +152,11 @@ fn begin(cx: &AppContext, bin: &Path, forward: Forward) {
     });
     let work = move || {
         let reached = ide_core::main_thread::guarded(Err(NoWay::Missing), || {
-            direct::reach(&forward, Some(&store), &|| bridge(&forward))
+            let reached = direct::reach(&forward, Some(&store), &|| bridge(&forward));
+            if let Ok((client, _)) = &reached {
+                crate::ci_rules::tell(client);
+            }
+            reached
         });
         then(reached);
     };

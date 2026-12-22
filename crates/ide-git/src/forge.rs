@@ -97,44 +97,101 @@ impl fmt::Display for Forge {
     }
 }
 
-/// The user's word on a host the name does not give away: `host[:port][/prefix]=` and [`Kind::word`].
+/// A host and the path an instance lives under there: `host[:port][/prefix]`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    /// The host with its port, in lower case.
+    pub host: String,
+    /// The path, such as `/gitlab`; empty for none.
+    pub prefix: String,
+}
+
+impl Place {
+    /// The place `text` names; `None` for one that makes no sense.
+    pub fn parse(text: &str) -> Option<Place> {
+        let text = text.trim().trim_end_matches('/');
+        let (host, prefix) = match text.split_once('/') {
+            Some((host, rest)) => (host, format!("/{rest}")),
+            None => (text, String::new()),
+        };
+        let (name, port) = host.split_once(':').unwrap_or((host, "0"));
+        // SSH aliases, unlike names in the DNS, may hold an underscore.
+        let fits = !name.is_empty()
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+            && port.parse::<u16>().is_ok()
+            && !prefix
+                .chars()
+                .any(|c| c.is_whitespace() || matches!(c, '?' | '#' | '=' | '@'));
+        fits.then(|| Place {
+            host: host.to_ascii_lowercase(),
+            prefix,
+        })
+    }
+}
+
+impl fmt::Display for Place {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}{}", self.host, self.prefix)
+    }
+}
+
+/// The user's word on a host the name does not give away: the [`Place`] remotes name, `=` and [`Kind::word`], then,
+/// where the service answers elsewhere, as behind an SSH alias, `@` and that [`Place`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostRule {
-    /// The host with its port, as remotes name it.
-    pub host: String,
-    /// The path an instance lives under, such as `/gitlab`; empty for none.
-    pub prefix: String,
+    /// The host as remotes name it, with the path of the instance in them.
+    pub place: Place,
     /// What runs there.
     pub kind: Kind,
+    /// Where its pages and its API are; `None` when that is `place`.
+    pub api: Option<Place>,
 }
 
 impl HostRule {
     /// The rule a settings entry writes; `None` for one that makes no sense.
     pub fn parse(text: &str) -> Option<HostRule> {
-        let (place, kind) = text.split_once('=')?;
-        let kind = Kind::from_word(kind)?;
-        let place = place.trim().trim_end_matches('/');
-        let (host, prefix) = match place.split_once('/') {
-            Some((host, rest)) => (host, format!("/{rest}")),
-            None => (place, String::new()),
+        let (place, service) = text.split_once('=')?;
+        let (kind, api) = match service.split_once('@') {
+            Some((kind, api)) => (kind, Some(Place::parse(api)?)),
+            None => (service, None),
         };
-        let (name, port) = host.split_once(':').unwrap_or((host, "0"));
-        let fits = !name.is_empty()
-            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
-            && port.parse::<u16>().is_ok()
-            && !prefix
-                .chars()
-                .any(|c| c.is_whitespace() || matches!(c, '?' | '#' | '='));
-        fits.then(|| HostRule {
-            host: host.to_ascii_lowercase(),
-            prefix,
-            kind,
+        Some(HostRule {
+            place: Place::parse(place)?,
+            kind: Kind::from_word(kind)?,
+            api,
         })
+    }
+
+    /// The rules the settings' `entries` write, without those that make no sense.
+    pub fn read(entries: &[String]) -> Vec<HostRule> {
+        entries.iter().filter_map(|entry| HostRule::parse(entry)).collect()
     }
 
     /// The settings entry that says this rule.
     pub fn entry(&self) -> String {
-        format!("{}{}={}", self.host, self.prefix, self.kind.word())
+        let (place, kind) = (&self.place, self.kind.word());
+        match &self.api {
+            Some(api) => format!("{place}={kind}@{api}"),
+            None => format!("{place}={kind}"),
+        }
+    }
+
+    /// Where the service of `remote` answers and how it names the repository, when this rule is about that remote.
+    pub(crate) fn applied<'a>(&'a self, remote: &'a RemoteUrl) -> Option<(&'a Place, &'a str)> {
+        let Place { host, prefix } = &self.place;
+        if *host != remote.host || !under(&remote.path, prefix) {
+            return None;
+        }
+        let project = remote
+            .path
+            .strip_prefix(prefix.trim_matches('/'))
+            .unwrap_or(&remote.path);
+        Some((
+            self.api.as_ref().unwrap_or(&self.place),
+            project.trim_start_matches('/'),
+        ))
     }
 }
 
@@ -222,9 +279,9 @@ pub fn candidates(url: &str, rules: &[HostRule]) -> Vec<Forge> {
         return Vec::new();
     };
     let RemoteUrl { scheme, host, path } = &remote;
-    if let Some(rule) = rules.iter().find(|r| r.host == *host && under(path, &r.prefix)) {
-        let project = path[rule.prefix.trim_start_matches('/').len()..].trim_start_matches('/');
-        return vec![Forge::new(rule.kind, scheme, host, &rule.prefix, project)];
+    let ruled = rules.iter().find_map(|rule| Some((rule.kind, rule.applied(&remote)?)));
+    if let Some((kind, (place, project))) = ruled {
+        return vec![Forge::new(kind, scheme, &place.host, &place.prefix, project)];
     }
     let name = host.split(':').next().unwrap_or(host);
     let named = |word: &str| name.split('.').any(|part| part.contains(word));
@@ -257,7 +314,7 @@ pub fn candidates(url: &str, rules: &[HostRule]) -> Vec<Forge> {
 }
 
 /// Whether `path` starts with the folders of `prefix`.
-pub(crate) fn under(path: &str, prefix: &str) -> bool {
+fn under(path: &str, prefix: &str) -> bool {
     let prefix = prefix.trim_matches('/');
     prefix.is_empty() || path.strip_prefix(prefix).is_some_and(|rest| rest.starts_with('/'))
 }
@@ -393,9 +450,12 @@ mod tests {
         assert_eq!(github[0].api, "https://github.corp.example/api/v3");
         for local in ["localhost:8080", "127.0.0.1:8080", "[::1]:8080"] {
             let rules = [HostRule {
-                host: local.to_string(),
-                prefix: String::new(),
+                place: Place {
+                    host: local.to_string(),
+                    prefix: String::new(),
+                },
                 kind: Kind::GitLab,
+                api: None,
             }];
             let forge = &candidates(&format!("http://{local}/group/app.git"), &rules)[0];
             assert_eq!(forge.web, format!("http://{local}"), "{local}");
@@ -425,12 +485,57 @@ mod tests {
     }
 
     #[test]
+    fn a_rule_leads_from_an_ssh_alias_to_the_host_of_the_api() {
+        let rules = HostRule::read(&[
+            "forgejo=forgejo@Forgejo.Example.com".to_string(),
+            "lab_work/old = gitlab @ code.example.com:8443/gitlab/".to_string(),
+            "github-work=github@github.com".to_string(),
+        ]);
+        let place = |url: &str| {
+            let forge = candidates(url, &rules).remove(0);
+            (forge.host.clone(), forge.api.clone(), forge.page())
+        };
+        let expected = |host: &str, api: &str, page: &str| (host.to_string(), api.to_string(), page.to_string());
+        assert_eq!(
+            place("forgejo:acme/widget.git"),
+            expected(
+                "forgejo.example.com",
+                "https://forgejo.example.com/api/v1",
+                "https://forgejo.example.com/acme/widget"
+            )
+        );
+        assert_eq!(
+            place("ssh://git@lab_work:2222/old/group/app.git"),
+            expected(
+                "code.example.com:8443",
+                "https://code.example.com:8443/gitlab/api/v4",
+                "https://code.example.com:8443/gitlab/group/app"
+            )
+        );
+        assert_eq!(
+            place("git@github-work:acme/widget.git"),
+            expected("github.com", "https://api.github.com", "https://github.com/acme/widget")
+        );
+        assert_eq!(rules[0].entry(), "forgejo=forgejo@forgejo.example.com");
+        assert_eq!(rules[1].entry(), "lab_work/old=gitlab@code.example.com:8443/gitlab");
+        for odd in [
+            "a=forgejo@",
+            "a=forgejo@bad host",
+            "a=forgejo@b@c",
+            "a=@b",
+            "a=forgejo@b/c@d",
+        ] {
+            assert_eq!(HostRule::parse(odd), None, "{odd}");
+        }
+    }
+
+    #[test]
     fn a_host_rule_names_the_service_and_its_prefix() {
         let rules = [
             HostRule::parse("git.example.com/scm = GitLab").unwrap(),
             HostRule::parse("127.0.0.1:8080=github").unwrap(),
         ];
-        assert_eq!(rules[0].prefix, "/scm");
+        assert_eq!(rules[0].place.prefix, "/scm");
         let forge = &candidates("ssh://git@git.example.com/scm/group/app.git", &rules)[0];
         assert_eq!(forge.api, "https://git.example.com/scm/api/v4");
         assert_eq!(forge.project, "group/app");

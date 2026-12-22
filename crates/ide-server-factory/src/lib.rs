@@ -121,6 +121,8 @@ pub trait Host: Send + Sync + 'static {
     fn wake_companion(&self);
     /// The login shell's environment, as the agent sessions get it.
     fn login_environment(&self) -> Vec<(String, String)>;
+    /// The user's rules for CI hosts whose name does not tell the service or is an SSH alias.
+    fn ci_host_rules(&self) -> Vec<ide_ci::HostRule>;
     /// Posts `notice` as the server's agent sessions post theirs.
     fn post_notice(&self, notice: &Notice);
 }

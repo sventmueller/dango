@@ -1018,6 +1018,8 @@
 "CI-Host entfernen" = "Hapus Host CI";
 "CI-Host hinzufügen" = "Tambahkan Host CI";
 "Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“." = "Host, dengan port dan path jika layanan memerlukannya, misalnya “code.example.com:8443/gitlab”.";
+"API-Host" = "Host API";
+"Nennen deine Remotes einen SSH-Alias, gib als API-Host den echten Namen an; sonst bleibt das Feld leer." = "Jika remote Anda menggunakan alias SSH, masukkan nama sebenarnya sebagai host API; jika tidak, biarkan kolom kosong.";
 "Dienst" = "Layanan";
 "Für Hosts, deren Name nicht verrät, welcher Dienst dort läuft. Nur du legst sie fest: ein Projekt könnte sonst einen Token an einen fremden Host schicken." = "Untuk host yang namanya tidak menunjukkan layanan apa yang berjalan di sana. Hanya Anda yang menetapkannya: jika tidak, sebuah proyek dapat mengirim token ke host asing.";
 "Hinzufügen" = "Tambahkan";

@@ -205,6 +205,10 @@ impl Host for Hub {
         self.agents().login_environment()
     }
 
+    fn ci_host_rules(&self) -> Vec<ide_ci::HostRule> {
+        self.ci_hosts().rules()
+    }
+
     fn post_notice(&self, notice: &ide_agent_host::notify::Notice) {
         self.agents().post_notice(notice);
     }

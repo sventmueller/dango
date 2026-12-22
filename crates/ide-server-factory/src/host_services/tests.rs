@@ -15,6 +15,7 @@ fn services(env: Option<Vec<(String, String)>>) -> HostServices {
         login,
         git: OnceLock::new(),
         network: Arc::new(Network::new()),
+        rules: Box::new(Vec::new),
     }
 }
 
@@ -137,6 +138,27 @@ fn a_remote_at_a_host_of_no_known_service_has_no_forge_but_its_default_branch() 
         Err(Error::NotFound { what }) if what == "CI service"
     ));
     assert_eq!(services.default_branch(dir.path()), Some("trunk".into()));
+}
+
+#[test]
+fn a_remote_behind_an_ssh_alias_publishes_to_the_host_the_users_rule_names() {
+    let dir = Scratch::new("host-services-alias");
+    repository(dir.path(), "forgejo:acme/widget.git");
+    let mut env: Vec<(String, String)> = std::env::vars().collect();
+    env.retain(|(name, _)| !name.starts_with("FORGEJO_"));
+    env.push(("FORGEJO_HOST".into(), "code.example.com".into()));
+    env.push(("FORGEJO_TOKEN".into(), "secret".into()));
+    let hub = Arc::new(crate::fake::Hub {
+        env,
+        rules: HostRule::read(&["forgejo=forgejo@code.example.com".into()]),
+        ..crate::fake::Hub::default()
+    });
+    let services = HostServices::new(&hub);
+    assert!(services.wait_login(Duration::from_secs(30)).is_some());
+    assert_eq!(services.access(dir.path()), ForgeAccess::Ready);
+    let (_, client) = services.remote_client(dir.path()).unwrap();
+    assert_eq!(client.forge().api, "https://code.example.com/api/v1");
+    assert_eq!(client.token(), Some("secret"));
 }
 
 #[test]

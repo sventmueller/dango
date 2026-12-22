@@ -76,6 +76,7 @@ define_class!(
                         interface_size_changed(&names);
                         crate::agent_tab::settings_changed(&names);
                         crate::companion::settings_changed(&names);
+                        back.with(|cx| crate::ci_rules::settings_changed(cx, &names));
                         if names.iter().any(|name| name == crate::agent_accounts::ENABLED.declared().name) {
                             back.with(|cx| crate::window::account_menu::sync_toolbars(cx));
                         }

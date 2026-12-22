@@ -9,6 +9,7 @@
 mod agents;
 pub mod attach;
 pub mod bridge;
+mod ci_hosts;
 pub mod cloud;
 mod connection;
 pub mod factory;

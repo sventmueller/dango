@@ -51,11 +51,7 @@ pub(super) fn write(store: Arc<dyn SecretStore>, account: &str, password: Option
 /// The link to `commit`, or to lines of a file at it, on the pages of the remote at `url`, with the CI settings' host
 /// rules for hosts whose name does not tell.
 pub(super) fn web_link(url: &str, commit: &str, lines: Option<(&str, usize, usize)>) -> Option<String> {
-    let rules: Vec<ide_ci::HostRule> = ide_core::settings::Settings::load_user()
-        .get(&crate::ci_panel::CI_HOSTS)
-        .iter()
-        .filter_map(|rule| ide_ci::HostRule::parse(rule))
-        .collect();
+    let rules = ide_ci::HostRule::read(&ide_core::settings::Settings::load_user().get(&crate::ci_panel::CI_HOSTS));
     let repo = ide_ci::permalink::WebRepo::of(url, &rules)?;
     Some(match lines {
         Some((path, first, last)) => repo.lines(commit, path, first, last),
