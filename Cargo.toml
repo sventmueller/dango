@@ -24,6 +24,7 @@ ide-codex = { path = "crates/ide-codex" }
 ide-opencode = { path = "crates/ide-opencode" }
 ide-core = { path = "crates/ide-core" }
 ide-keymap = { path = "crates/ide-keymap" }
+ide-inline-diff = { path = "crates/ide-inline-diff" }
 ide-layout = { path = "crates/ide-layout" }
 ide-dap = { path = "crates/ide-dap" }
 ide-document = { path = "crates/ide-document" }
@@ -83,6 +84,13 @@ ide-remote = { path = "crates/ide-remote" }
 ide-mirror = { path = "crates/ide-mirror" }
 ide-wire = { path = "crates/ide-wire" }
 ide-server = { path = "crates/ide-server" }
+ide-server-agents = { path = "crates/ide-server-agents" }
+ide-server-client = { path = "crates/ide-server-client" }
+ide-server-cloud = { path = "crates/ide-server-cloud" }
+ide-server-common = { path = "crates/ide-server-common" }
+ide-server-factory = { path = "crates/ide-server-factory" }
+ide-server-net = { path = "crates/ide-server-net" }
+ide-server-tabs = { path = "crates/ide-server-tabs" }
 ide-ui-server = { path = "crates/ide-ui-server" }
 ide-ui-terminal-render = { path = "crates/ide-ui-terminal-render" }
 ide-terminal = { path = "crates/ide-terminal" }
@@ -236,6 +244,7 @@ ide-ui-remote.workspace = true
 ide-ui-settings.workspace = true
 ide-ui-tests.workspace = true
 ide-remote.workspace = true
+ide-mirror.workspace = true
 splat-decoder.workspace = true
 splat-git.workspace = true
 splat-i18n.workspace = true
@@ -293,15 +302,17 @@ opt-level = 2
 lto = "thin"
 overflow-checks = true
 
-# The disk image's programs. Fat LTO and one codegen unit made them no faster (SN-L1 in docs/snappy.md).
+# The disk image's programs; the self-tests build `release`, which links in a fraction of the time.
 [profile.dist]
 inherits = "release"
+lto = "fat"
+codegen-units = 1
 strip = "symbols"
 # dsymutil writes the line tables into a dSYM beside each program before the strip; the release keeps it in dist/.
 debug = "line-tables-only"
 split-debuginfo = "packed"
 
-# Code off the hot paths, built for size: under LTO each function keeps its crate's level as an attribute, and the
+# Code off the hot paths, built for size: under fat LTO each function keeps its crate's level as an attribute, and the
 # generics a crate instantiates, such as serde's for its types, take that crate's level.
 [profile.dist.package]
 ide-ci = { opt-level = "z" }

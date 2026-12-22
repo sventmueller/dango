@@ -10,7 +10,7 @@
 //!
 //! git runs code a repository controls: hooks, `core.fsmonitor`, filters, diff drivers, `core.sshCommand` and more
 //! from its configuration. So every way into a repository, [`Git::discover`] and [`Git::init`], takes a [`Policy`]
-//! the caller chooses: [`Policy::Untrusted`] runs every command neutralised, as [`neutral`] describes;
+//! the caller chooses: [`Policy::Untrusted`] runs every command neutralised, as [`untrusted`] describes;
 //! [`Policy::Trusted`] runs git as the user's own git would, hooks included, and so only where the user trusts the
 //! folder (E22). Nothing of the features below knows a policy; they are for trusted folders only.
 //!
@@ -52,13 +52,14 @@ pub mod forge;
 pub mod fuzzing;
 #[cfg(feature = "orders")]
 mod gate_dir;
+mod git_output;
 mod history;
 mod hooks;
 mod id;
 mod integrate;
 #[cfg(feature = "secrets")]
 mod message;
-pub mod neutral;
+mod on_server;
 mod operation;
 pub mod panel;
 mod path;
@@ -69,16 +70,15 @@ mod refs;
 mod remote;
 mod repo;
 mod run;
-mod said;
 #[cfg(feature = "secrets")]
 mod secrets;
 mod staging;
 mod stash;
 mod status;
-mod there;
 mod thread_tree;
 #[cfg(feature = "orders")]
 pub mod thread_trees;
+pub mod untrusted;
 mod worktree;
 
 pub use blame::{Blame, BlameCommit, HeadAndIndex};
@@ -100,7 +100,7 @@ pub use history::{CommitChanges, uncommitted_lines};
 pub use id::CommitId;
 #[cfg(feature = "secrets")]
 pub use message::{CheckedRequest, MessageRequest, Place, RequestFinding, RequestScan, SUBJECTS};
-pub use neutral::Policy;
+pub use on_server::{Job, Ran, Server, Where};
 pub use operation::Operation;
 pub use published::{Published, on_upstream, published};
 #[cfg(feature = "orders")]
@@ -117,6 +117,6 @@ pub use status::{
     BranchStatus, Conflict, EntryKind, FileState, MOST_SCOPED_PATHS, Status, StatusEntry, StatusOptions, Submodule,
     Untracked, status_of_paths,
 };
-pub use there::{Job, Ran, Server, Where};
 pub use thread_tree::{ThreadTree, TreeState};
+pub use untrusted::Policy;
 pub use worktree::Worktree;

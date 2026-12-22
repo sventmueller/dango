@@ -1,13 +1,14 @@
 //! The checks that keep the app's AppKit code to the rules CLAUDE.md names and the compiler cannot see: no state in
-//! statics that bypass the app context unless xtask/thread-locals.md lists them (E97), state handed along rather than
-//! looked up (E143), no leaked objects, system callbacks inside `guarded`, sizes from `style.rs`, no thread whose
-//! failure to start goes unnoticed (E142), errors the user reads in their own words (E141), self-test scenarios
-//! that end early only through `give_up` or `skip`, no more calls that may wait on the main thread (E197), no more
-//! fixed pauses in the self-test, no write into a remote workspace's copy past `ide-mirror` (E207), self-test hooks
-//! only in `selftest_probe` modules, a doc comment on every crate and public module, citations in the docs that
-//! hold (E342), no more polls and sleeps in test code (E354) and no reference to where Phase 24's ideas came from
-//! (C1 in docs/phase-24.md). They read the syntax trees of `crate::source`, so comments, strings, imports, renames and the `cfg` of
-//! tests and the self-test count as the compiler sees them.
+//! statics of the app or any crate that bypass the app context unless xtask/thread-locals.md lists them (E97), state
+//! handed along rather than looked up (E143), no leaked objects, system callbacks inside `guarded`, sizes from
+//! `style.rs`, no thread whose failure to start goes unnoticed (E142), errors the user reads in their own words (E141),
+//! self-test scenarios that end early only through `give_up` or `skip`, no more calls that may wait on the main thread
+//! (E197), no more fixed pauses in the self-test, no write into a remote workspace's copy past `ide-mirror` (E207),
+//! self-test hooks only in `selftest_probe` modules, a doc comment on every crate and public module, citations in the
+//! docs that hold (E342), no more polls and sleeps in test code (E354), no copy of a helper `ide-core` holds and no
+//! reference to where Phase 24's ideas came from (C1 in docs/phase-24.md). They read the syntax trees of
+//! `crate::source`, so comments, strings, imports, renames and the `cfg` of tests and the self-test count as the
+//! compiler sees them.
 
 mod blocking;
 mod callbacks;
@@ -19,6 +20,7 @@ mod docs;
 mod endings;
 mod errors;
 mod exceptions;
+mod helpers;
 mod lookups;
 mod origin;
 mod pauses;
@@ -41,9 +43,14 @@ const SELFTEST: &str = "src/selftest";
 
 /// The AppKit crates split off the app (E99), which the rules cover like the app's own code. A list rather than the
 /// prefix `crates/ide-ui-`, so a crate that moves in under such a name is not covered unseen (F17 in docs/phase-15.md).
-const APP_UI_CRATES: [&str; 24] = [
+const APP_UI_CRATES: [&str; 29] = [
     "ide-ui-activity",
     "ide-ui-agent",
+    "ide-ui-agent-cards",
+    "ide-ui-agent-composer",
+    "ide-ui-agent-kit",
+    "ide-ui-agent-model",
+    "ide-ui-agent-own",
     "ide-ui-browser",
     "ide-ui-ci",
     "ide-ui-common",
@@ -98,11 +105,11 @@ const IGNORED_POISON: usize = 387;
 /// How many `Result<_, String>` the production code of `crates/` and `src/` may name, whose error loses its cause on
 /// the way up; a ratchet like `APP_LOOKUPS` (E335).
 const STRING_ERRORS: usize = 44;
-/// How many polls (`eventually`, `eventually_ok`) and `thread::sleep` calls test code may make, which wait for another
-/// thread some time instead of reaching the state in order with `ide_core::testing`'s clock and run queue; a ratchet
-/// like `APP_LOOKUPS` (E354). One of them asks real Forgejo and Gitea servers in Docker, which report nothing by
+/// How many polls (`eventually`, `eventually_ok`), `thread::sleep` calls, receives with a deadline in a loop and calls
+/// of test helpers that wait test code may make, which wait for another thread some time instead of reaching the state
+/// in order with `ide_core::testing`'s clock and run queue; a ratchet like `APP_LOOKUPS` (E354). One of them asks real Forgejo and Gitea servers in Docker, which report nothing by
 /// themselves (`ide-ci/tests/live_gitea.rs`).
-const TEST_WAITS: usize = 156;
+const TEST_WAITS: usize = 617;
 /// How many exceptions from the panic lints production code may make on a whole function, `impl`, module or file
 /// instead of on the one statement that needs it; a ratchet like `APP_LOOKUPS`.
 const PANIC_EXCEPTIONS: usize = 0;
@@ -144,16 +151,19 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
     let mut blocking = blocking::Blocking::default();
     let mut pauses = 0;
     let mut ignored_poison = 0;
-    let mut test_waits = 0;
+    let test_waits = waits::count(ws);
     for source in &ws.files {
         ignored_poison += hooked(source, ws, poison::IgnoredPoison::default()).found;
-        test_waits += hooked(source, ws, waits::Waits::default()).found;
         problems.extend(hooked(source, ws, threads::Discarded::default()).problems);
         problems.extend(hooked(source, ws, copy_writes::CopyWrites::default()).problems);
         if pauses::in_selftest(&source.relative) {
             pauses += hooked(source, ws, pauses::Pauses::default()).found;
         }
         problems.extend(hooked(source, ws, probes::Probes::default()).problems);
+        problems.extend(hooked(source, ws, helpers::Copies::default()).problems);
+        if keeps_no_state(&source.relative) {
+            found.extend(hooked(source, ws, statics::Statics::default()).0);
+        }
         if !in_app(&source.relative) {
             continue;
         }
@@ -161,7 +171,6 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
         problems.extend(callbacks.problems);
         problems.extend(hooked(source, ws, errors::Errors::default()).problems);
         problems.extend(hooked(source, ws, threads::Raw::default()).problems);
-        found.extend(hooked(source, ws, statics::Statics::default()).0);
         for (kind, n) in hooked(source, ws, blocking::Blocking::default()).found {
             *blocking.found.entry(kind).or_default() += n;
         }
@@ -335,6 +344,12 @@ fn in_app(relative: &str) -> bool {
     app || in_app_ui_crate(relative)
 }
 
+/// Whether the file at `relative` is code of the app or of a crate, whose stateful statics need a reason in the
+/// inventory; xtask's own tooling is left to itself.
+fn keeps_no_state(relative: &str) -> bool {
+    relative.starts_with("src/") || relative.starts_with("crates/")
+}
+
 /// Whether the file at `relative` lies in one of `APP_UI_CRATES`.
 fn in_app_ui_crate(relative: &str) -> bool {
     let Some(rest) = relative.strip_prefix("crates/") else {
@@ -378,7 +393,7 @@ mod tests {
     #[test]
     fn every_rule_and_every_ratchet_take_part_in_the_review() {
         let ws = snippets(&[
-            ("src/main.rs", "mod context;\nmod a;\n"),
+            ("src/main.rs", "mod context;\nmod a;\nmod b;\n"),
             ("src/context.rs", "pub fn app() -> Rc<AppContext> { todo() }\n"),
             (
                 "src/a.rs",
@@ -388,6 +403,7 @@ mod tests {
                  #[cfg(feature = \"selftest\")]\nmod selftest {}\n#[cfg(test)]\nmod tests {\n    fn t() { \
                  std::thread::sleep(d); }\n}\n",
             ),
+            ("src/b.rs", "fn now_ms() -> u64 {\n    0\n}\n"),
             ("crates/ide-ui-export/src/lib.rs", ""),
         ]);
         let problems = review(&ws, &Inventory::default()).unwrap_err();
@@ -406,10 +422,38 @@ mod tests {
             "1 polls and sleeps in test code, fewer than",
             "1 errors as a bare String (src 1), fewer than",
             "src/a.rs:11: a self-test module outside selftest_probe",
+            "src/b.rs:1: fn now_ms copies the helper",
             "crates/ide-ui-export/src/lib.rs: the crate root has no //!",
         ] {
             assert!(problems.contains(expected), "{expected} missing in\n{problems}");
         }
+    }
+
+    #[test]
+    fn a_stateful_static_counts_in_every_crate_but_not_in_xtask() {
+        let code = "static S: Mutex<u8> = Mutex::new(0);\n";
+        let ws = snippets(&[
+            ("crates/ide-core/src/lib.rs", code),
+            ("crates/ide-ui-git/src/lib.rs", code),
+            ("src/main.rs", code),
+            ("xtask/src/main.rs", code),
+        ]);
+        let problems = review(&ws, &Inventory::default()).unwrap_err();
+        for file in [
+            "crates/ide-core/src/lib.rs",
+            "crates/ide-ui-git/src/lib.rs",
+            "src/main.rs",
+        ] {
+            assert!(
+                problems.contains(&format!("{file}: static S keeps state")),
+                "{file} missing in\n{problems}"
+            );
+        }
+        assert!(!problems.contains("xtask/src/main.rs: static S"), "{problems}");
+        let listed = "## Statics\n\n| File | Static | Holds | Reason |\n|---|---|---|---|\n\
+                      | `crates/ide-core/src/lib.rs` | `S` | a lock | serial |\n";
+        let problems = review(&ws, &inventory(listed)).unwrap_err();
+        assert!(!problems.contains("crates/ide-core/src/lib.rs: static S"), "{problems}");
     }
 
     #[test]

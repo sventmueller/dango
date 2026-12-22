@@ -14,7 +14,7 @@ use ide_wire::{Call, NewTab, Opening, Reply, TabEntry};
 
 use super::World;
 use crate::hub::Hub;
-use crate::tabs::owned::{Remembered, Trust};
+use crate::tabs::workspace_list::{Remembered, Trust};
 
 /// The answer to `initialize` that lets a session start, under the id `ID` stands for.
 const INIT: &str = r#"{"type":"control_response","response":{"subtype":"success","request_id":"ID","response":{"commands":[],"models":[],"account":{},"output_style":"default"}}}"#;

@@ -34,6 +34,6 @@ pub use trust::may_accept;
 pub use view::Loader;
 pub use web::set_local_cookie;
 #[cfg(feature = "selftest")]
-mod selftest_probe;
+pub mod probe;
 #[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+mod selftest_probe;

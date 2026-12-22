@@ -7,22 +7,20 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
-    NSAccessibility, NSControlTextEditingDelegate, NSFont, NSFontAttributeName, NSImageScaling, NSImageView,
-    NSScrollView, NSSplitViewController, NSSplitViewItem, NSStringDrawing, NSTabViewController,
-    NSTabViewControllerTabStyle, NSTabViewItem, NSTableCellView, NSTableColumn, NSTableView, NSTableViewDataSource,
-    NSTableViewDelegate, NSTableViewStyle, NSView, NSViewController, NSViewControllerTransitionOptions, NSWindow,
-    NSWindowStyleMask, NSWindowTitleVisibility,
+    NSAccessibility, NSFont, NSFontAttributeName, NSImageScaling, NSImageView, NSScrollView, NSSplitViewController,
+    NSSplitViewItem, NSStringDrawing, NSTabViewController, NSTabViewControllerTabStyle, NSTabViewItem, NSTableCellView,
+    NSTableColumn, NSTableView, NSTableViewStyle, NSView, NSViewController, NSViewControllerTransitionOptions,
+    NSWindow, NSWindowStyleMask, NSWindowTitleVisibility,
 };
-use objc2_foundation::{
-    NSDictionary, NSEdgeInsets, NSIndexSet, NSNotification, NSObjectProtocol, NSPoint, NSSize, NSString,
-};
+use objc2_foundation::{NSDictionary, NSEdgeInsets, NSIndexSet, NSObjectProtocol, NSPoint, NSSize, NSString};
 use splat_i18n::t;
 
 use crate::form::{MARGIN, WIDTH};
 use crate::general::{self, SettingsController};
 use crate::{State, predict};
+use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::ui_size::{self, Aspect};
-use ide_ui_common::util::{Observation, activate, fixed_size, guarded, label, ns};
+use ide_ui_common::util::{Observation, activate, fixed_size, label, ns};
 
 /// The settings window, its controller and its sidebar, built with every page, and the watches that keep what the pages
 /// build later at the interface size.
@@ -220,36 +218,6 @@ define_class!(
     pub(crate) struct Sidebar;
 
     unsafe impl NSObjectProtocol for Sidebar {}
-
-    unsafe impl NSControlTextEditingDelegate for Sidebar {}
-
-    unsafe impl NSTableViewDataSource for Sidebar {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn row_count(&self, _table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.ivars().titles.len()).unwrap_or(0))
-        }
-    }
-
-    unsafe impl NSTableViewDelegate for Sidebar {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(
-            &self,
-            _table: &NSTableView,
-            _column: Option<&NSTableColumn>,
-            row: isize,
-        ) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let row = usize::try_from(row).ok()?;
-                let ivars = self.ivars();
-                Some(sidebar_cell(self.mtm(), ivars.titles.get(row)?, ivars.images.get(row)?))
-            })
-        }
-
-        #[unsafe(method(tableViewSelectionDidChange:))]
-        fn selection_changed(&self, _notification: &NSNotification) {
-            guarded((), || self.follow());
-        }
-    }
 );
 
 impl Sidebar {
@@ -278,7 +246,15 @@ impl Sidebar {
         ));
         table.setAllowsEmptySelection(false);
         table.setAccessibilityLabel(Some(&ns(t("Einstellungen"))));
-        ide_ui_common::util::set_table_source(&table, self);
+        let rows = TableRows::new(
+            |me: &Self, _| me.ivars().titles.len(),
+            |me, _, _, row| {
+                let ivars = me.ivars();
+                Some(sidebar_cell(me.mtm(), ivars.titles.get(row)?, ivars.images.get(row)?))
+            },
+        )
+        .on_selection(Self::follow);
+        TableSource::attach(&table, self, rows);
         let _ = self.ivars().table.set(table.clone());
         let scroll = NSScrollView::new(mtm);
         scroll.setDocumentView(Some(&table));

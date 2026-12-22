@@ -69,7 +69,6 @@ fn fills_the_gap(provider: &dyn Provider, root: &Path) {
             let _ = tx.send(answer);
         }),
     );
-    std::thread::sleep(Duration::from_millis(30));
     let cancelled = Instant::now();
     cancel.cancel();
     let answer = rx.recv_timeout(PATIENCE).unwrap();
@@ -127,10 +126,9 @@ fn copilot_proposes_a_completion_for_the_signed_in_user() {
             .expect("copilot-language-server installs with npm")
     });
     let copilot = Copilot::start(&supervisor, &program, &root, env, |_| {}).unwrap();
-    let deadline = Instant::now() + PATIENCE;
-    while copilot.account() == Account::Starting && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    ide_core::testing::eventually(PATIENCE, "Copilot told its account", || {
+        copilot.account() != Account::Starting
+    });
     let account = copilot.account();
     if !matches!(account, Account::SignedIn { .. }) {
         return println!("integration skip: Copilot reports {account:?}; sign in to Copilot in the app first");

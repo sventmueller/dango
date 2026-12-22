@@ -37,10 +37,7 @@ fn editor_view() -> Option<Retained<EditorTextView>> {
 }
 
 fn rows() -> Vec<(usize, String, ide_test::State)> {
-    controller()
-        .and_then(|c| crate::tests_panel::panel_of(&c))
-        .map(|p| p.shown())
-        .unwrap_or_default()
+    controller().map(|c| ide_ui_tests::probe::rows(&c)).unwrap_or_default()
 }
 
 fn state(name: &str) -> Option<ide_test::State> {
@@ -82,7 +79,7 @@ fn listed(controller: Retained<WindowController>) {
                 found && state("TestPass") == Some(ide_test::State::NotRun),
                 format!("{:?}", rows()),
             );
-            let shown = crate::tests_panel::panel_of(&controller).is_some_and(|p| p.tree_shown());
+            let shown = ide_ui_tests::probe::tree_shown(&*controller);
             check(
                 "before any run the panel shows its tests as not run, the Rust ones from the sources",
                 shown && state("adds_up") == Some(ide_test::State::NotRun),
@@ -111,7 +108,9 @@ fn gutter() {
         RUN,
         || state("TestFail") == Some(ide_test::State::Failed),
         move |failed| {
-            let marks = editor_view().map(|v| ide_ui_lsp::marks_of(&*v)).unwrap_or_default();
+            let marks = editor_view()
+                .map(|v| ide_ui_lsp::probe::marks_of(&*v))
+                .unwrap_or_default();
             let marked = editor_view().is_some_and(|v| {
                 let start = v.line_start(11).unwrap_or(usize::MAX);
                 marks
@@ -125,7 +124,7 @@ fn gutter() {
             );
             check(
                 "the gutter of a file with tests holds the symbols whole before the line numbers",
-                editor_view().is_some_and(|v| ide_ui_editor::gutter_holds_test_symbol(&v)),
+                editor_view().is_some_and(|v| ide_ui_editor::probe::gutter_holds_test_symbol(&v)),
                 String::new(),
             );
             if let Some(window) = controller().and_then(|c| c.window()) {
@@ -191,17 +190,15 @@ fn debugged() {
 }
 
 fn coverage_rows() -> Option<Vec<(String, String)>> {
-    controller()
-        .and_then(|c| crate::tests_panel::panel_of(&c))
-        .and_then(|p| p.coverage_rows())
+    controller().and_then(|c| ide_ui_tests::probe::coverage_rows(&c))
 }
 
 /// Running every test with coverage reads Go's profile, though a test failed, and lists the package's file.
 fn with_coverage() {
-    let Some(panel) = controller().and_then(|c| crate::tests_panel::panel_of(&c)) else {
+    let Some(controller) = controller().filter(|c| ide_ui_tests::probe::exists(&**c)) else {
         return give_up(SCENARIO, "the Tests panel shows");
     };
-    panel.run_all_with_coverage();
+    ide_ui_tests::probe::run_all_with_coverage(&*controller);
     let listed = || coverage_rows().is_some_and(|rows| rows.iter().any(|(name, _)| name.contains(GO_SOURCE)));
     wait_within(RUN, listed, |listed| {
         check(
@@ -218,7 +215,7 @@ fn with_coverage() {
 fn output_shown() {
     let text = "--- FAIL: TestPass\n".repeat(300);
     let (shown, stop, start) = objc2::MainThreadMarker::new().map_or((String::new(), true, usize::MAX), |mtm| {
-        ide_ui_editor::output_field(mtm, &text)
+        ide_ui_editor::probe::output_field(mtm, &text)
     });
     check(
         "a test run's output opens at its start, in a field the key view loop passes over",

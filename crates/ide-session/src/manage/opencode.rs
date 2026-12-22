@@ -40,7 +40,12 @@ impl OpenCode {
 
 /// `error` in the user's words; a route this release of OpenCode lacks says so.
 pub(super) fn why(error: &ide_opencode::SessionError) -> Explained {
-    if error.unsupported() && !matches!(error, ide_opencode::SessionError::Unsupported { .. }) {
+    if error.is_unsupported()
+        && !matches!(
+            error,
+            ide_opencode::SessionError::Own(ide_opencode::OpenCodeError::Unsupported { .. })
+        )
+    {
         Explained(t("Diese OpenCode-Version kann das nicht.").to_string())
     } else {
         Explained::of(error)
@@ -402,21 +407,21 @@ mod tests {
     #[test]
     fn a_route_the_release_lacks_says_so_and_other_errors_keep_their_words() {
         let server = |status: u16, tag: Option<&str>| {
-            ide_opencode::SessionError::Server(ide_opencode::ServerError {
+            ide_opencode::SessionError::Own(ide_opencode::OpenCodeError::Server(ide_opencode::ServerError {
                 status,
                 tag: tag.map(str::to_string),
                 message: "nope".into(),
-            })
+            }))
         };
         let lacking = t("Diese OpenCode-Version kann das nicht.");
         assert_eq!(why(&server(404, None)).0, lacking);
         assert_eq!(why(&server(405, None)).0, lacking);
         let missing = server(404, Some("SessionNotFoundError"));
         assert_eq!(why(&missing).0, ide_core::explain::Explain::explain(&missing));
-        let old = ide_opencode::SessionError::Unsupported {
+        let old = ide_opencode::SessionError::Own(ide_opencode::OpenCodeError::Unsupported {
             found: None,
             tested: ide_opencode::TESTED,
-        };
+        });
         assert_eq!(why(&old).0, ide_core::explain::Explain::explain(&old));
     }
 

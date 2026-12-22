@@ -79,9 +79,9 @@ fn shown_from_menu() {
     let Some(view) = view() else {
         return give_up(SCENARIO, "the file opens in an editor");
     };
-    let before = editor::minimap(&view).map(|m| m.0);
+    let before = ide_ui_editor::probe::minimap(&view).map(|m| m.0);
     toggle(&view);
-    let after = editor::minimap(&view);
+    let after = ide_ui_editor::probe::minimap(&view);
     let saved = Settings::load_user().get(&keys::MINIMAP);
     check(
         "the minimap is off at first and Editor ▸ Minimap shows it, remembered",
@@ -102,7 +102,7 @@ fn follows_scrolling(view: &EditorTextView) {
     let lines = view.document().text().line_count();
     let end = view.document().text().len_utf16();
     view.scrollRangeToVisible(objc2_foundation::NSRange::new(end, 0));
-    let (_, visible, rows) = editor::minimap(view).unwrap_or_default();
+    let (_, visible, rows) = ide_ui_editor::probe::minimap(view).unwrap_or_default();
     check(
         "at the end of a file longer than the minimap, it shows the last lines with the visible rows framed",
         rows.last().is_some_and(|&l| l + 2 >= lines) && visible > 0 && rows.first().is_some_and(|&l| l > 0),
@@ -113,10 +113,10 @@ fn follows_scrolling(view: &EditorTextView) {
         ),
     );
     picture("minimap-end");
-    let before = editor::minimap(view).map(|m| m.2).unwrap_or_default();
+    let before = ide_ui_editor::probe::minimap(view).map(|m| m.2).unwrap_or_default();
     let wanted = before.get(CLICKED_ROW).copied().unwrap_or(0);
-    editor::click_minimap(view, CLICKED_ROW_Y);
-    let shown = editor::visible_line_range(view);
+    ide_ui_editor::probe::click_minimap(view, CLICKED_ROW_Y);
+    let shown = ide_ui_editor::probe::visible_line_range(view);
     check(
         "a click scrolls the editor so that the clicked line shows",
         shown.contains(&wanted),
@@ -126,16 +126,16 @@ fn follows_scrolling(view: &EditorTextView) {
 }
 
 fn folded(view: &EditorTextView) {
-    editor::scroll_to_byte(view, 0);
-    editor::selftest::fold_all(view);
-    let rows = editor::minimap(view).map(|m| m.2).unwrap_or_default();
+    ide_ui_editor::probe::scroll_to_byte(view, 0);
+    ide_ui_editor::probe::folds::fold_all(view);
+    let rows = ide_ui_editor::probe::minimap(view).map(|m| m.2).unwrap_or_default();
     let hidden = rows.iter().any(|&l| l % 4 == 1 || l % 4 == 2);
     check(
         "folded lines leave the minimap",
         !hidden && rows.first() == Some(&0) && rows.get(1) == Some(&3),
         format!("{:?}", rows.iter().take(6).collect::<Vec<_>>()),
     );
-    editor::selftest::unfold_all(view);
+    ide_ui_editor::probe::folds::unfold_all(view);
     appearances(view);
 }
 
@@ -182,13 +182,21 @@ fn narrow(editor: &EditorTextView) {
         true,
     );
     wait_until(
-        || view().and_then(|v| editor::minimap(&v)).is_some_and(|m| m.0 == 0.0),
+        || {
+            view()
+                .and_then(|v| ide_ui_editor::probe::minimap(&v))
+                .is_some_and(|m| m.0 == 0.0)
+        },
         move |narrow| {
             if let Some(window) = view().and_then(|v| v.window()) {
                 window.setFrame_display(frame, true);
             }
             wait_until(
-                || view().and_then(|v| editor::minimap(&v)).is_some_and(|m| m.0 > 0.0),
+                || {
+                    view()
+                        .and_then(|v| ide_ui_editor::probe::minimap(&v))
+                        .is_some_and(|m| m.0 > 0.0)
+                },
                 move |wide| {
                     check(
                         "a narrow editor hides the minimap, a wide one shows it again",
@@ -199,7 +207,7 @@ fn narrow(editor: &EditorTextView) {
                         return give_up(SCENARIO, "the editor is open");
                     };
                     toggle(&view);
-                    let off = editor::minimap(&view).map(|m| m.0);
+                    let off = ide_ui_editor::probe::minimap(&view).map(|m| m.0);
                     check(
                         "Editor ▸ Minimap hides it again",
                         off == Some(0.0) && !Settings::load_user().get(&keys::MINIMAP),
@@ -239,7 +247,7 @@ fn budget() {
             let at = view.line_start(5_000).unwrap_or(0) + 20;
             view.scrollRangeToVisible(objc2_foundation::NSRange::new(at, 0));
             view.setSelectedRange(objc2_foundation::NSRange::new(at, 0));
-            let width = editor::minimap(&view).map_or(0.0, |m| m.0);
+            let width = ide_ui_editor::probe::minimap(&view).map_or(0.0, |m| m.0);
             let (median, slowest) = super::insets::keystrokes(&view, 40);
             check(
                 "E25 with the minimap: a keystroke in a file of 10 000 lines stays under 5 ms",
@@ -247,7 +255,7 @@ fn budget() {
                 format!("minimap {width} wide, median {median:?}, slowest {slowest:?}"),
             );
             toggle(&view);
-            let _ = editor::save_all();
+            let _ = ide_ui_editor::probe::save_all();
             finish(SCENARIO);
         },
     );

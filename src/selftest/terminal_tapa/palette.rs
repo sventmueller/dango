@@ -15,7 +15,7 @@ use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString, NSTextView, NSView, NS
 use objc2_foundation::NSString;
 
 use super::super::{check, helpers};
-use super::{Run, end, find_view, inspect, pasted_text, stop};
+use super::{Run, end, find_view, pasted_text, stop};
 use crate::util::constant;
 
 /// The flat palette's entries: title, hidden words, shortcut and tag.
@@ -52,7 +52,7 @@ fn chosen(tag: usize) {
 }
 
 fn window_of(run: &Run) -> Option<Retained<NSWindow>> {
-    inspect::view(run.id)?.window()
+    ide_ui_terminal::probe::view(run.id)?.window()
 }
 
 /// Sends `command` to the field editor that has the keyboard in `window`, as the arrows, Return and Escape do.
@@ -86,15 +86,15 @@ pub(super) fn flat(run: Run) {
     };
     palette::open(&window, entries(), chosen);
     let opened = palette::is_open();
-    let by_title = palette::drive("zwei", false);
-    let by_hidden = palette::drive("third", false);
-    let all = palette::drive("", false);
+    let by_title = ide_ui_terminal::probe::palette::drive("zwei", false);
+    let by_hidden = ide_ui_terminal::probe::palette::drive("third", false);
+    let all = ide_ui_terminal::probe::palette::drive("", false);
     let moved = editor_command(&window, sel!(moveDown:)) && editor_command(&window, sel!(insertNewline:));
     after_run(12, move |ran| {
         palette::close();
         let back = window_of(&run)
             .and_then(|window| window.firstResponder())
-            .zip(inspect::view(run.id))
+            .zip(ide_ui_terminal::probe::view(run.id))
             .is_some_and(|(responder, view)| {
                 let responder: &objc2::runtime::AnyObject = &responder;
                 let view: &objc2::runtime::AnyObject = &view;
@@ -127,7 +127,7 @@ fn closing(run: Run) {
     palette::open(&window, entries(), chosen);
     let escaped = editor_command(&window, sel!(cancelOperation:)) && !palette::is_open();
     palette::open(&window, entries(), chosen);
-    palette::drive("drei", false);
+    ide_ui_terminal::probe::palette::drive("drei", false);
     let row = window.contentView().and_then(|content| {
         find_view(&content, &|view: &NSView| {
             view.class().name().to_bytes() == b"TermPaletteRow" && !view.isHidden()
@@ -185,10 +185,10 @@ fn grouped(run: Run) {
         Rc::new(move |query| asked.borrow_mut().push(query))
     };
     palette::open_grouped(&window, "Dateien suchen", cancel.clone(), search);
-    let waiting = palette::drive("smr", false);
+    let waiting = ide_ui_terminal::probe::palette::drive("smr", false);
     let picked = Rc::new(Cell::new(None));
     palette::show_grouped(&cancel, "smr", groups(), false, picking(&picked), icon());
-    let found = palette::drive("smr", false);
+    let found = ide_ui_terminal::probe::palette::drive("smr", false);
     palette::refresh_grouped(&cancel);
     let moved = editor_command(&window, sel!(moveDown:)) && editor_command(&window, sel!(insertNewline:));
     let ran = Rc::clone(&picked);
@@ -224,7 +224,7 @@ fn chosen_when_ready(run: Run) {
     };
     let cancel = Cancel::new();
     palette::open_grouped(&window, "Dateien suchen", cancel.clone(), Rc::new(|_| {}));
-    palette::drive("zz-later", false);
+    ide_ui_terminal::probe::palette::drive("zz-later", false);
     let early = editor_command(&window, sel!(insertNewline:));
     let waited = palette::is_open();
     let picked = Rc::new(Cell::new(None));

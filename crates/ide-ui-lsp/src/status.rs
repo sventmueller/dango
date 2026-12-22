@@ -206,6 +206,4 @@ pub fn note(view: &dyn Editor, text: &str) {
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub(crate) mod selftest_probe;

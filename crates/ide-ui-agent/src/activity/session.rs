@@ -99,7 +99,7 @@ fn reveal(key: &On, sub: String) -> Action {
     Action::new(format!("reveal:{}:{sub}", key.key.get()), move || {
         on.tab(|tab| {
             tab.select();
-            tab.timeline().reveal(&sub);
+            tab.conversation().reveal(&sub);
         });
     })
 }

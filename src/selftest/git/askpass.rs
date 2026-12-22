@@ -15,7 +15,7 @@ use super::{
 };
 use crate::editor;
 use crate::selftest::{check, give_up, give_up_saying, helpers};
-use ide_ui_git::selftest::{self as panel, Control};
+use ide_ui_git::probe::{self as panel, Control};
 
 /// The address the hanging fetch left origin at.
 const HANGING: &str = "url = ssh://example.invalid/repo.git";
@@ -111,7 +111,7 @@ fn cancel(root: PathBuf) {
     }
     wait_for(
         root,
-        |c| panel::seen(c).is_some_and(|s| !s.busy) && !crate::window::has_sheet(c),
+        |c| panel::seen(c).is_some_and(|s| !s.busy) && !crate::probe::has_sheet(c),
         cancelled,
     );
 }
@@ -204,7 +204,7 @@ fn line_link(root: PathBuf) {
             return give_up(SCENARIO, "the README opens in an editor");
         };
         helpers::wait_until(
-            move || editor::changes_seen(&view).head,
+            move || ide_ui_editor::probe::changes_seen(&view).head,
             move |ok| {
                 check("the README's editor knows the last commit", ok, "");
                 let view = window_of(&root).and_then(|c| editor::editor_for(&c, &file));
@@ -254,7 +254,7 @@ fn no_line_link(root: PathBuf, ok: bool) {
     }
     wait_for(
         root,
-        |c| !crate::window::has_sheet(c),
+        |c| !crate::probe::has_sheet(c),
         |root, _| super::sheets::start(root),
     );
 }

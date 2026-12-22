@@ -44,10 +44,10 @@ use self::attach::Attacher;
 pub(crate) use self::attach::shrink;
 use self::bar::Bar;
 use crate::app::with_cloud;
+use crate::appearance::{agent_name, guarded, lowercase_first, ns, status_word};
 use crate::feed::{Feed, Row, Sending};
-use crate::kit::{activate, later};
 use crate::link::{self, CHANGED, THREAD_PUSHED};
-use crate::look::{agent_name, guarded, lowercase_first, ns, status_word};
+use crate::view_kit::{activate, later};
 
 /// How long to wait before reading the thread again while it may change.
 const POLL: Duration = Duration::from_secs(1);
@@ -102,7 +102,7 @@ pub(crate) struct Ivars {
     sheet: RefCell<Option<Weak<tasks::TasksController>>>,
     /// The panel of the question that waits, while it shows.
     ask: RefCell<Option<Retained<ask::AskController>>>,
-    footer: crate::age::footer::Footer,
+    footer: crate::staleness::footer::Footer,
 }
 
 impl Drop for Ivars {
@@ -134,7 +134,7 @@ define_class!(
         #[unsafe(method(refresh:))]
         fn refresh(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                crate::age::footer::pulled(sender);
+                crate::staleness::footer::pulled(sender);
                 self.load();
             });
         }
@@ -171,7 +171,7 @@ define_class!(
                     self.ivars().appeared.set(Some(Instant::now()));
                 }
                 self.poll();
-                crate::age::footer::keep_current(self);
+                crate::staleness::footer::keep_current(self);
                 self.demo_fill();
             });
         }
@@ -331,7 +331,7 @@ impl ThreadController {
             dictating: Cell::new(false),
             sheet: RefCell::new(None),
             ask: RefCell::new(None),
-            footer: crate::age::footer::Footer::new(mtm, demo),
+            footer: crate::staleness::footer::Footer::new(mtm, demo),
         });
         // SAFETY: `init` calls UIViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };

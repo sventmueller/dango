@@ -146,7 +146,7 @@ pub(super) fn run(flow: Flow, id: OrderId) {
     answer(&flow.stub);
     let cx = crate::context::app();
     for effect in effects(&id) {
-        cx.leitstand().publish_now(&flow.root, effect);
+        ide_leitstand::probe::publish_now(cx.leitstand(), &flow.root, effect);
     }
     let probe = flow.stub.clone();
     wait_within(

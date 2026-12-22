@@ -380,7 +380,7 @@ impl Remote {
             return Some(path.to_path_buf());
         }
         if path.is_relative() {
-            return ide_core::path_map::PathMap::new(&self.base, "/").to_here(&Path::new("/").join(path));
+            return ide_remote::path_map::PathMap::new(&self.base, "/").to_here(&Path::new("/").join(path));
         }
         ide_remote::registry::path_map(&self.base)?.to_here(path)
     }

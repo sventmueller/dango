@@ -8,16 +8,16 @@
 
 use std::path::PathBuf;
 
-use ide_document::recovery::{Recovery, RecoveryId};
+use ide_document::recovery::Recovery;
 use objc2_app_kit::NSAlertSecondButtonReturn;
 use objc2_foundation::NSRange;
 use splat_i18n::{t, tf};
 
+use super::helpers::pending_recoveries as pending_ids;
 use super::helpers::{
     self, answer_alert_saying, answer_alert_when_shown, editor, tab, text_of, type_at, utf16_len, wait_until, window_of,
 };
 use super::{check, finish, give_up, give_up_saying, snapshot, write_report};
-use crate::window;
 
 const SCENARIO: &str = "recovery";
 
@@ -56,7 +56,7 @@ fn folder() -> PathBuf {
 /// Whether every tab of the window came back, the untitled one with its text.
 fn tabs_back() -> bool {
     window_of(&folder()).is_some_and(|controller| {
-        crate::window::tab_titles(&controller).len() >= 6
+        crate::probe::tab_titles(&controller).len() >= 6
             && editor(&controller, t("Ohne Titel")).is_some_and(|view| text_of(&view) == UNTITLED_TYPED)
     })
 }
@@ -105,7 +105,7 @@ fn before_crash() {
         check(
             "the unsaved texts and the windows are written down before the crash",
             ok,
-            format!("{pending} copies, {:?}", crate::session::recorded()),
+            format!("{pending} copies, {:?}", crate::probe::recorded_windows()),
         );
         let recovery = Recovery::in_data_dir();
         let _ = std::fs::write(recovery.dir().join(format!("{DAMAGED}.json")), "{ kaputt");
@@ -121,7 +121,7 @@ fn before_crash() {
 
 fn copies_and_record_written() -> bool {
     let copies = Recovery::in_data_dir().pending().map(|p| p.len()).unwrap_or(0);
-    let recorded = crate::session::recorded();
+    let recorded = crate::probe::recorded_windows();
     let tabs = recorded.first().map(|w| (w.tabs.len(), w.selected));
     copies == 4 && tabs == Some((6, Some(1)))
 }
@@ -135,9 +135,9 @@ fn crash() {
 
 fn bars_shown() -> bool {
     window_of(&folder()).is_some_and(|controller| {
-        [NOTES, MERGED]
-            .iter()
-            .all(|name| editor(&controller, name).is_some_and(|view| crate::editor::conflict_bar(&view).is_some()))
+        [NOTES, MERGED].iter().all(|name| {
+            editor(&controller, name).is_some_and(|view| ide_ui_editor::probe::conflict_bar(&view).is_some())
+        })
     })
 }
 
@@ -157,11 +157,11 @@ fn after_crash(shown: bool) {
         return give_up_saying(
             SCENARIO,
             "the project window comes back",
-            format!("{} windows", window::open_windows().len()),
+            format!("{} windows", crate::probe::open_windows().len()),
         );
     };
     check("the project window comes back", true, "");
-    let titles = crate::window::tab_titles(&controller);
+    let titles = crate::probe::tab_titles(&controller);
     let expected = [t("Willkommen"), "main.rs", NOTES, MERGED, KEPT, t("Ohne Titel")];
     check(
         "its tabs come back in their order",
@@ -191,13 +191,13 @@ fn after_crash(shown: bool) {
         tab(&controller, KEPT).is_some() && text(KEPT).is_none(),
         "",
     );
-    let marks = crate::window::tab_dirty_marks(&controller);
+    let marks = crate::probe::tab_dirty_marks(&controller);
     check(
         "the restored documents are marked unsaved",
         marks == [false, true, true, true, false, true],
         format!("{marks:?}"),
     );
-    let notice = crate::window::notice(&controller).unwrap_or_default();
+    let notice = crate::probe::notice(&controller).unwrap_or_default();
     check(
         "a note says how many documents came back",
         notice == tf("{} Dokumente wiederhergestellt", &["4"]),
@@ -206,7 +206,7 @@ fn after_crash(shown: bool) {
     check_set_aside_and_orphan();
     let bars: Vec<_> = [NOTES, MERGED]
         .iter()
-        .map(|name| editor(&controller, name).and_then(|view| crate::editor::conflict_bar(&view)))
+        .map(|name| editor(&controller, name).and_then(|view| ide_ui_editor::probe::conflict_bar(&view)))
         .collect();
     check(
         "files changed on disk since get the bar instead of a merge without a word",
@@ -253,7 +253,7 @@ fn check_set_aside_and_orphan() {
         set_aside && !still_there,
         format!("set aside {set_aside}, still in place {still_there}"),
     );
-    let orphan = window::open_windows()
+    let orphan = crate::probe::open_windows()
         .into_iter()
         .find(|w| w.folder().project().is_none());
     let back = orphan
@@ -261,7 +261,7 @@ fn check_set_aside_and_orphan() {
         .and_then(|w| editor(w, t("Ohne Titel")).map(|v| text_of(&v)));
     let notice = orphan
         .as_ref()
-        .and_then(|w| crate::window::notice(w))
+        .and_then(|w| crate::probe::notice(w))
         .unwrap_or_default();
     check(
         "a text without description comes back untitled in a window of its own",
@@ -274,10 +274,10 @@ fn check_set_aside_and_orphan() {
 /// line, which brings conflict markers, and settles that conflict by hand.
 fn merge_both(controller: &crate::window::WindowController) {
     if let Some(view) = editor(controller, MERGED) {
-        crate::editor::press_conflict_button(&view, t("Zusammenführen"));
+        ide_ui_editor::probe::press_conflict_button(&view, t("Zusammenführen"));
         let merged = text_of(&view);
         let dirty = view.document().is_dirty();
-        let bar = crate::editor::conflict_bar(&view);
+        let bar = ide_ui_editor::probe::conflict_bar(&view);
         let undo = view.undoManager();
         if let Some(undo) = &undo {
             undo.undo();
@@ -296,11 +296,11 @@ fn merge_both(controller: &crate::window::WindowController) {
         give_up(SCENARIO, "the editor is open");
         return;
     };
-    crate::editor::press_conflict_button(&view, t("Zusammenführen"));
+    ide_ui_editor::probe::press_conflict_button(&view, t("Zusammenführen"));
     let marked = NOTES_MARKED
         .replace("{mine}", t("deine Fassung"))
         .replace("{disk}", t("Fassung auf der Platte"));
-    let bar = crate::editor::conflict_bar(&view);
+    let bar = ide_ui_editor::probe::conflict_bar(&view);
     let expected_bar = (
         tf("„{}“: ein Konflikt beim Zusammenführen", &[NOTES]),
         vec![t("Vorheriger Konflikt").to_string(), t("Nächster Konflikt").to_string()],
@@ -325,7 +325,7 @@ fn merge_both(controller: &crate::window::WindowController) {
         || {
             window_of(&folder())
                 .and_then(|c| editor(&c, NOTES))
-                .is_some_and(|v| crate::editor::conflict_bar(&v).is_none())
+                .is_some_and(|v| ide_ui_editor::probe::conflict_bar(&v).is_none())
         },
         |gone| {
             let text = window_of(&folder())
@@ -348,10 +348,10 @@ fn save_and_close() {
         give_up(SCENARIO, "the folder's window is open");
         return;
     };
-    let id_of = |title: &str| editor(&controller, title).map(|view| crate::editor::recovery_of(&view));
+    let id_of = |title: &str| editor(&controller, title).map(|view| ide_ui_editor::probe::recovery_of(&view));
     let (main, notes, untitled) = (id_of("main.rs"), id_of(NOTES), id_of(t("Ohne Titel")));
     if let Some(view) = editor(&controller, "main.rs") {
-        crate::editor::save_view(&view);
+        ide_ui_editor::probe::save_view(&view);
     }
     if let Some(id) = tab(&controller, NOTES) {
         let question = tf("Änderungen an „{}“ sichern?", &[NOTES]);
@@ -376,11 +376,4 @@ fn save_and_close() {
             finish(SCENARIO);
         },
     );
-}
-
-fn pending_ids() -> Vec<RecoveryId> {
-    Recovery::in_data_dir()
-        .pending()
-        .map(|p| p.into_iter().map(|p| p.id).collect())
-        .unwrap_or_default()
 }

@@ -13,6 +13,7 @@ use std::ffi::{c_int, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use ide_core::LockRepairing;
 use serde::Deserialize;
 
 /// The name of the specs file, among the app's resources and in the crate's `specs` folder.
@@ -298,6 +299,9 @@ impl Cache {
     }
 }
 
+/// What a report of the cache of parsed specs calls it.
+const PARSED: &str = "the parsed command specs";
+
 fn cache() -> &'static Mutex<Cache> {
     static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
     CACHE.get_or_init(Mutex::default)
@@ -306,7 +310,7 @@ fn cache() -> &'static Mutex<Cache> {
 /// The spec named `name` if it was parsed already: what the instant stage may use within its 2 ms. `Some(None)`
 /// when its spec does not parse; `None` also for a name without a spec, which `exists` tells.
 pub(crate) fn cached(name: &str) -> Option<Option<Arc<Spec>>> {
-    cache().lock().ok()?.get(name)
+    cache().lock_or_reset(PARSED).get(name)
 }
 
 /// The spec named `name`, unpacked and parsed now if it was not; the delayed stage's call, as a large spec takes
@@ -319,9 +323,7 @@ pub(crate) fn load(name: &str) -> Option<Arc<Spec>> {
     let spec = unpack(&entry)
         .and_then(|json| serde_json::from_slice::<Spec>(&json).ok())
         .map(Arc::new);
-    if let Ok(mut cache) = cache().lock() {
-        cache.insert(name, spec.clone());
-    }
+    cache().lock_or_reset(PARSED).insert(name, spec.clone());
     spec
 }
 

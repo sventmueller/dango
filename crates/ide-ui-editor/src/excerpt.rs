@@ -15,7 +15,7 @@ use ide_document::{Change, Document};
 use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::workspace_host::{Workspace, WorkspaceId};
 use objc2::rc::Retained;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSEvent, NSScrollView, NSView};
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRange};
 use splat_i18n::{t, tf};
@@ -199,7 +199,9 @@ fn arrived(
     bounds: Bounds,
     font_size: f64,
 ) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let Some(scroll) = late.into_inner(mtm).load() else {
         return;
     };

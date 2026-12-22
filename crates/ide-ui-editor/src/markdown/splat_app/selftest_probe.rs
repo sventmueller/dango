@@ -10,6 +10,6 @@ pub fn saved_now(path: &Path) -> bool {
     let all = Rc::new(Cell::new(None));
     let heard = Rc::clone(&all);
     super::saved(&crate::state(), path, Box::new(move |done| heard.set(Some(done))));
-    crate::run_until(|| all.get().is_some(), Duration::from_secs(10));
+    crate::saving::run_until(|| all.get().is_some(), Duration::from_secs(10));
     all.get() == Some(true)
 }

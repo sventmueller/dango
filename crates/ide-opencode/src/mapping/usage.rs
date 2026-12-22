@@ -4,46 +4,39 @@
 //! the output; reasoning is billed as output, so it is added to it. A step's tokens are what one request to the model
 //! took, so the latest step's sum is what the context holds.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
+use ide_agent_core::json::{duration_ms, read, since_epoch};
 use ide_thread::{EntryKind, LimitStatus, Notice, RateLimit, TokenReport, Tokens, TurnUsage, Update, UsagePatch};
 use serde_json::Value;
 
+use super::payload::{Meter, TokenUsage, UsageLimits};
 use super::put;
 
 /// From how much of a window used on a limit counts as close.
 const WARNING_SHARE: f64 = 0.8;
 
-fn number(value: &Value, path: &[&str]) -> u64 {
-    let mut at = value;
-    for name in path {
-        match at.get(*name) {
-            Some(next) => at = next,
-            None => return 0,
+impl TokenUsage {
+    /// The tokens as the thread model counts them.
+    pub(crate) fn tokens(&self) -> Tokens {
+        Tokens {
+            input: self.input,
+            output: self.output + self.reasoning,
+            cache_read: self.cache.read,
+            cache_write: self.cache.write,
         }
     }
-    super::whole(at).unwrap_or_default()
-}
 
-/// The tokens of a `TokenUsage.Info` as the thread model counts them.
-pub(crate) fn tokens(usage: &Value) -> Tokens {
-    Tokens {
-        input: number(usage, &["input"]),
-        output: number(usage, &["output"]) + number(usage, &["reasoning"]),
-        cache_read: number(usage, &["cache", "read"]),
-        cache_write: number(usage, &["cache", "write"]),
-    }
-}
-
-fn report(usage: &Value) -> TokenReport {
-    let tokens = tokens(usage);
-    TokenReport {
-        total: tokens.total(),
-        input: tokens.input,
-        output: number(usage, &["output"]),
-        cache_read: Some(tokens.cache_read),
-        cache_write: Some(tokens.cache_write),
-        thought: Some(number(usage, &["reasoning"])),
+    fn report(&self) -> TokenReport {
+        let tokens = self.tokens();
+        TokenReport {
+            total: tokens.total(),
+            input: tokens.input,
+            output: self.output,
+            cache_read: Some(tokens.cache_read),
+            cache_write: Some(tokens.cache_write),
+            thought: Some(self.reasoning),
+        }
     }
 }
 
@@ -73,12 +66,17 @@ impl Tally {
     }
 
     /// `session.step.ended` or a failed step that reports its tokens: one request to the model.
-    pub(super) fn step(&mut self, data: &Value, context_size: Option<u64>) -> Vec<Update> {
-        let Some(usage) = data.get("tokens") else {
+    pub(super) fn step(
+        &mut self,
+        usage: Option<&TokenUsage>,
+        cost: Option<f64>,
+        context_size: Option<u64>,
+    ) -> Vec<Update> {
+        let Some(usage) = usage else {
             return Vec::new();
         };
-        let step = tokens(usage);
-        let cost = data.get("cost").and_then(Value::as_f64).unwrap_or_default();
+        let step = usage.tokens();
+        let cost = cost.unwrap_or_default();
         if let Some((sum, spent)) = &mut self.turn {
             *sum = add(*sum, step);
             *spent += cost;
@@ -92,18 +90,18 @@ impl Tally {
     }
 
     /// `session.usage.updated`: the session's totals.
-    pub(super) fn totals(&mut self, data: &Value) -> Vec<Update> {
-        let Some(usage) = data.get("tokens") else {
+    pub(super) fn totals(&mut self, usage: Option<&TokenUsage>, cost: Option<f64>) -> Vec<Update> {
+        let Some(usage) = usage else {
             return Vec::new();
         };
-        let totals = tokens(usage);
+        let totals = usage.tokens();
         vec![Update::Usage(UsagePatch {
             input_tokens: Some(totals.input),
             output_tokens: Some(totals.output),
             cache_read_tokens: Some(totals.cache_read),
             cache_write_tokens: Some(totals.cache_write),
-            cost_usd: data.get("cost").and_then(Value::as_f64),
-            reported_tokens: Some(report(usage)),
+            cost_usd: cost,
+            reported_tokens: Some(usage.report()),
             ..UsagePatch::default()
         })]
     }
@@ -129,16 +127,21 @@ impl Tally {
 /// to or at its limit.
 pub(crate) fn rate_limits(info: &Value, at: SystemTime) -> Vec<Update> {
     let mut out = Vec::new();
-    let Some(go) = info.get("go").filter(|g| g.is_object()) else {
+    let Some(go) = read::<UsageLimits>(info).go else {
         return out;
     };
-    for window in ["rolling", "weekly", "monthly"] {
-        let Some(meter) = go.get(window).filter(|m| m.is_object()) else {
+    let meters: [(&str, &Option<Meter>); 3] = [
+        ("rolling", &go.rolling),
+        ("weekly", &go.weekly),
+        ("monthly", &go.monthly),
+    ];
+    for (window, meter) in meters {
+        let Some(meter) = meter else {
             continue;
         };
-        let share = meter.get("percent").and_then(Value::as_f64).map(|p| p / 100.0);
+        let share = meter.percent.map(|p| p / 100.0);
         let status = match share {
-            _ if meter.get("limited").and_then(Value::as_bool) == Some(true) => LimitStatus::Rejected,
+            _ if meter.limited => LimitStatus::Rejected,
             Some(share) if share >= 1.0 => LimitStatus::Rejected,
             Some(share) if share >= WARNING_SHARE => LimitStatus::Warning,
             _ => LimitStatus::Allowed,
@@ -147,10 +150,7 @@ pub(crate) fn rate_limits(info: &Value, at: SystemTime) -> Vec<Update> {
             window: window.to_string(),
             status,
             utilization: share,
-            resets_at: meter
-                .get("resetsAt")
-                .and_then(super::duration_ms)
-                .map(|d| UNIX_EPOCH + d),
+            resets_at: meter.resets_at.and_then(duration_ms).and_then(since_epoch),
         };
         out.push(Update::RateLimit(limit.clone()));
         if limit.status != LimitStatus::Allowed {
@@ -163,20 +163,34 @@ pub(crate) fn rate_limits(info: &Value, at: SystemTime) -> Vec<Update> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::UNIX_EPOCH;
+
     use serde_json::json;
 
+    use super::super::payload::EventData;
     use super::*;
+
+    fn step_of(tally: &mut Tally, data: Value, context_size: Option<u64>) -> Vec<Update> {
+        let data: EventData = read(&data);
+        tally.step(data.tokens.as_ref(), data.cost, context_size)
+    }
+
+    fn totals_of(tally: &mut Tally, data: Value) -> Vec<Update> {
+        let data: EventData = read(&data);
+        tally.totals(data.tokens.as_ref(), data.cost)
+    }
 
     #[test]
     fn steps_add_up_to_the_turn_and_the_last_one_fills_the_context() {
         let mut tally = Tally::default();
         tally.turn_started();
-        let step = |input: u64, read: u64| {
+        let data = |input: u64, read: u64| {
             json!({"cost": 0.01, "tokens": {"input": input, "output": 10, "reasoning": 5,
                                             "cache": {"read": read, "write": 0}}})
         };
-        tally.step(&step(100, 1000), Some(200000));
-        let [Update::Usage(patch)]: [Update; 1] = tally.step(&step(50, 1200), Some(200000)).try_into().unwrap() else {
+        step_of(&mut tally, data(100, 1000), Some(200000));
+        let [Update::Usage(patch)]: [Update; 1] = step_of(&mut tally, data(50, 1200), Some(200000)).try_into().unwrap()
+        else {
             panic!()
         };
         assert_eq!((patch.context_used, patch.context_size), (Some(1265), Some(200000)));
@@ -188,12 +202,12 @@ mod tests {
         assert_eq!(turn.tokens.unwrap().output, 30);
         assert!((turn.cost_usd.unwrap() - 0.02).abs() < 1e-9);
         assert!(tally.turn_completed(None).is_empty(), "a turn ends once");
-        let [Update::Usage(totals)]: [Update; 1] = tally
-            .totals(&json!({"cost": 1.5, "tokens": {"input": 7, "output": 3, "reasoning": 2,
-                                                   "cache": {"read": 40, "write": 9}}}))
-            .try_into()
-            .unwrap()
-        else {
+        let [Update::Usage(totals)]: [Update; 1] = totals_of(
+            &mut tally,
+            json!({"cost": 1.5, "tokens": {"input": 7, "output": 3, "reasoning": 2, "cache": {"read": 40, "write": 9}}}),
+        )
+        .try_into()
+        .unwrap() else {
             panic!()
         };
         assert_eq!(
@@ -230,5 +244,37 @@ mod tests {
         );
         assert_eq!(updates.len(), 5, "two notices");
         assert!(rate_limits(&json!({"budgets": []}), UNIX_EPOCH).is_empty());
+    }
+
+    #[test]
+    fn meters_of_another_shape_are_left_out_or_read_as_allowed() {
+        let updates = rate_limits(
+            &json!({"go": {"rolling": "full", "weekly": {"percent": "90", "limited": "true", "resetsAt": -5},
+                "monthly": {"percent": 100.0}}}),
+            UNIX_EPOCH,
+        );
+        let limits: Vec<_> = updates
+            .iter()
+            .filter_map(|u| match u {
+                Update::RateLimit(l) => Some((l.window.as_str(), l.status.clone(), l.resets_at)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            limits,
+            [
+                ("weekly", LimitStatus::Allowed, None),
+                ("monthly", LimitStatus::Rejected, None)
+            ]
+        );
+        assert!(rate_limits(&json!({"go": []}), UNIX_EPOCH).is_empty());
+    }
+
+    #[test]
+    fn tokens_that_are_there_as_null_still_report() {
+        let mut tally = Tally::default();
+        assert_eq!(totals_of(&mut tally, json!({"tokens": null})).len(), 1);
+        assert!(totals_of(&mut tally, json!({"cost": 1})).is_empty());
+        assert_eq!(step_of(&mut tally, json!({"tokens": "x"}), None).len(), 1);
     }
 }

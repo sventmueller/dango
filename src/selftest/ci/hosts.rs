@@ -12,9 +12,10 @@ use super::super::git::wait_for;
 use super::super::helpers;
 use super::super::{check, drawn_snapshot, finish, give_up, give_up_saying, snapshot};
 use super::stubs;
-use crate::ci_panel::{CI_HOSTS, CI_OAUTH_CLIENTS, selftest as panel};
+use crate::ci_panel::{CI_HOSTS, CI_OAUTH_CLIENTS};
 use crate::window::WindowController;
-use ide_ui_settings::selftest::{CiList, ci_selftest as tab};
+use ide_ui_ci::probe as panel;
+use ide_ui_settings::probe::{self, CiList};
 
 /// Where the sheet's menu has Forgejo.
 const FORGEJO: isize = 2;
@@ -33,15 +34,15 @@ pub(super) fn start(root: PathBuf, ok: bool) {
     }
     let Some(mtm) = MainThreadMarker::new() else { return };
     ide_ui_settings::show_ci(crate::context::app().settings(), mtm);
-    helpers::wait_until(|| ide_ui_settings::selftest::ci_tab().is_some(), move |_| listed(root));
+    helpers::wait_until(|| probe::ci_rows(CiList::Hosts).is_some(), move |_| listed(root));
 }
 
 fn listed(root: PathBuf) {
-    let Some(owner) = ide_ui_settings::selftest::ci_tab() else {
+    let (Some((hosts, host_rows)), Some((apps, app_rows))) =
+        (probe::ci_rows(CiList::Hosts), probe::ci_rows(CiList::Apps))
+    else {
         return give_up(SCENARIO, "the settings show a CI tab");
     };
-    let (hosts, host_rows) = tab::rows(&owner, CiList::Hosts);
-    let (apps, app_rows) = tab::rows(&owner, CiList::Apps);
     let github = format!("127.0.0.1:{}", stubs().github.port);
     check(
         "the CI tab lists both host rules with their service and the OAuth app",
@@ -52,7 +53,7 @@ fn listed(root: PathBuf) {
             && apps[0][1] == "selftest-app",
         format!("{hosts:?} {apps:?}"),
     );
-    let bars = ide_ui_settings::selftest::window()
+    let bars = probe::window()
         .map(|w| super::super::helpers::list_bars(&w))
         .unwrap_or_default();
     check(
@@ -61,10 +62,9 @@ fn listed(root: PathBuf) {
         format!("{bars:?}"),
     );
     settings_pictures("settings-ci", move || {
-        if let Some(owner) = ide_ui_settings::selftest::ci_tab() {
-            let (hosts, _) = tab::rows(&owner, CiList::Hosts);
+        if let Some((hosts, _)) = probe::ci_rows(CiList::Hosts) {
             let row = hosts.iter().position(|r| r[0] == gitlab_place()).unwrap_or(0);
-            tab::remove(&owner, CiList::Hosts, row);
+            probe::remove_ci_row(CiList::Hosts, row);
         }
         wait_for(root, |c| phase(c) == "Unknown", host_removed);
     });
@@ -89,29 +89,25 @@ fn host_removed(root: PathBuf, ok: bool) {
 
 /// Adds the host as a Forgejo, whose panel offers a token only, then takes it back.
 fn add_forgejo(root: PathBuf) {
-    if let Some(owner) = ide_ui_settings::selftest::ci_tab() {
-        tab::click_add(&owner);
-    }
+    probe::press_add_ci_host();
     wait_for(
         root,
         |_| settings_sheet(),
         |root, _| {
-            let Some(owner) = ide_ui_settings::selftest::ci_tab() else {
+            if probe::ci_rows(CiList::Hosts).is_none() {
                 return give_up(SCENARIO, "the settings show the CI page");
-            };
-            let offered = tab::fill_add(&owner, &gitlab_place(), FORGEJO);
+            }
+            let offered = probe::fill_add_ci_host(&gitlab_place(), FORGEJO);
             check(
                 "the sheet offers every service",
                 offered == ["GitHub", "GitLab", "Forgejo", "Gitea"],
                 format!("{offered:?}"),
             );
             helpers::wait_windows_drawn(move || {
-                if let Some(sheet) = ide_ui_settings::selftest::window().and_then(|w| w.attachedSheet()) {
+                if let Some(sheet) = probe::window().and_then(|w| w.attachedSheet()) {
                     drawn_snapshot(&sheet, "settings-ci-add");
                 }
-                if let Some(owner) = ide_ui_settings::selftest::ci_tab() {
-                    tab::answer_add(&owner, &gitlab_place(), FORGEJO, NSAlertFirstButtonReturn);
-                }
+                probe::answer_add_ci_host(&gitlab_place(), FORGEJO, NSAlertFirstButtonReturn);
                 wait_for(root, |c| phase(c) == "SignIn", forgejo_added);
             });
         },
@@ -127,32 +123,22 @@ fn forgejo_added(root: PathBuf, ok: bool) {
         format!("{:?}, browser {browser:?}", rules()),
     );
     super::super::git::pictures(root, "ci-sign-in-token", |root| {
-        if let Some(owner) = ide_ui_settings::selftest::ci_tab() {
-            let (hosts, _) = tab::rows(&owner, CiList::Hosts);
+        if let Some((hosts, _)) = probe::ci_rows(CiList::Hosts) {
             let row = hosts.iter().position(|r| r[0] == gitlab_place()).unwrap_or(0);
-            tab::remove(&owner, CiList::Hosts, row);
+            probe::remove_ci_row(CiList::Hosts, row);
         }
         wait_for(root, |c| phase(c) == "Unknown", |root, _| add_host(root));
     });
 }
 
 fn add_host(root: PathBuf) {
-    if let Some(owner) = ide_ui_settings::selftest::ci_tab() {
-        tab::click_add(&owner);
-    }
+    probe::press_add_ci_host();
     wait_for(
         root,
         |_| settings_sheet(),
         |root, ok| {
-            let answered = ok
-                && ide_ui_settings::selftest::ci_tab().is_some_and(|owner| {
-                    tab::answer_add(
-                        &owner,
-                        &format!(" http://{}/ ", gitlab_place()),
-                        1,
-                        NSAlertFirstButtonReturn,
-                    )
-                });
+            let answered =
+                ok && probe::answer_add_ci_host(&format!(" http://{}/ ", gitlab_place()), 1, NSAlertFirstButtonReturn);
             check("the add button asks for a host in a sheet", answered, "");
             wait_for(root, |c| phase(c) == "SignIn", host_added);
         },
@@ -160,7 +146,7 @@ fn add_host(root: PathBuf) {
 }
 
 fn settings_sheet() -> bool {
-    ide_ui_settings::selftest::window().is_some_and(|w| w.attachedSheet().is_some())
+    probe::window().is_some_and(|w| w.attachedSheet().is_some())
 }
 
 fn host_added(root: PathBuf, ok: bool) {
@@ -170,17 +156,13 @@ fn host_added(root: PathBuf, ok: bool) {
         ok && rules().contains(&entry) && rules().len() == 2,
         format!("{:?}", rules()),
     );
-    if let Some(owner) = ide_ui_settings::selftest::ci_tab() {
-        tab::click_add(&owner);
-    }
+    probe::press_add_ci_host();
     wait_for(
         root,
         |_| settings_sheet(),
         |_root, ok| {
-            let answered = ok
-                && ide_ui_settings::selftest::ci_tab()
-                    .is_some_and(|owner| tab::answer_add(&owner, "bad host!", 0, NSAlertFirstButtonReturn));
-            let problem = ide_ui_settings::selftest::ci_tab().and_then(|owner| tab::problem(&owner));
+            let answered = ok && probe::answer_add_ci_host("bad host!", 0, NSAlertFirstButtonReturn);
+            let problem = probe::ci_problem();
             check(
                 "a host the app cannot use is refused with a reason",
                 answered && problem.as_deref().is_some_and(|p| p.contains("bad host!")) && rules().len() == 2,
@@ -192,11 +174,11 @@ fn host_added(root: PathBuf, ok: bool) {
 }
 
 fn remove_app() {
-    let Some(owner) = ide_ui_settings::selftest::ci_tab() else {
+    if probe::ci_rows(CiList::Apps).is_none() {
         return give_up(SCENARIO, "the settings show the CI page");
-    };
-    tab::remove(&owner, CiList::Apps, 0);
-    let (apps, shown) = tab::rows(&owner, CiList::Apps);
+    }
+    probe::remove_ci_row(CiList::Apps, 0);
+    let (apps, shown) = probe::ci_rows(CiList::Apps).unwrap_or_default();
     let kept: Vec<String> = Settings::load_user().get(&CI_OAUTH_CLIENTS);
     check(
         "removing an OAuth app forgets it, so the next browser login asks again",
@@ -221,7 +203,7 @@ pub(crate) fn native_bar(gap: f64, names: &[String]) -> bool {
 /// Pictures of the settings window in light and dark appearance, then `then`.
 fn settings_pictures(name: &'static str, then: impl FnOnce() + 'static) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    if let Some(window) = ide_ui_settings::selftest::window() {
+    if let Some(window) = probe::window() {
         snapshot(&window, name);
     }
     let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
@@ -229,7 +211,7 @@ fn settings_pictures(name: &'static str, then: impl FnOnce() + 'static) {
         objc2_app_kit::NSAppearance::appearanceNamed(crate::util::constant!(objc2_app_kit::NSAppearanceNameDarkAqua));
     app.setAppearance(dark.as_deref());
     helpers::wait_windows_drawn(move || {
-        if let Some(window) = ide_ui_settings::selftest::window() {
+        if let Some(window) = probe::window() {
             snapshot(&window, &format!("{name}-dark"));
         }
         if let Some(mtm) = MainThreadMarker::new() {

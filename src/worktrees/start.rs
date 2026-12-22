@@ -78,7 +78,7 @@ pub(crate) fn open_thread(controller: &WindowController, tree: &ThreadTree) {
     let agent = Agent::of_thread(&tree.agent);
     #[cfg(feature = "selftest")]
     if agent == Agent::Claude && std::env::var_os("IDE_SELFTEST").is_some() {
-        ide_ui_agent::open_replay_in(controller, tree.path.clone(), &tree.title);
+        ide_ui_agent::probe::open_replay_in(controller, tree.path.clone(), &tree.title);
         return;
     }
     if let Some(tab) = ide_ui_agent::open_agent_in(controller, agent, tree.path.clone(), Some(&tree.title)) {

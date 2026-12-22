@@ -20,7 +20,7 @@ pub(crate) fn find(controller: &(impl AsWorkspace + ?Sized), key: &str) -> Optio
 
 impl DiffTab {
     /// The lines on view as their cells show them, for the self-test.
-    pub(crate) fn shown_lines(&self) -> Vec<crate::selftest::DiffLine> {
+    pub(crate) fn shown_lines(&self) -> Vec<crate::probe::DiffLine> {
         let table = &self.ui().table;
         let column = |id: &str| {
             let index = table.columnWithIdentifier(&ide_ui_common::util::ns(id));
@@ -38,7 +38,7 @@ impl DiffTab {
             .filter(|row| matches!(self.row(*row), Some(Row::Line(..))))
             .filter_map(|row| {
                 let (marker, shown) = (field(mark, row)?, field(text, row)?);
-                Some(crate::selftest::DiffLine {
+                Some(crate::probe::DiffLine {
                     marker: marker.stringValue().to_string(),
                     text: shown.stringValue().to_string(),
                     marked: marked_words(&shown.attributedStringValue()),

@@ -9,7 +9,7 @@ use ide_session::PortableLaunch;
 
 use crate::cloud::open;
 use crate::hub::Hub;
-use crate::tabs::owned::resolved;
+use crate::tabs::workspace_list::resolved;
 
 /// Has `launch` run with no more trust than its folder has, or says why nothing starts there, as for a tab. A client
 /// `here`, on the server's own machine, speaks for a folder the server does not list.

@@ -8,7 +8,7 @@ use objc2_ui_kit::{UIColor, UIListContentConfiguration, UITableView, UITableView
 use splat_i18n::{t, tf};
 
 use super::WorkspacesController;
-use crate::look::{cell, coloured, ns, symbol};
+use crate::appearance::{cell, coloured, ns, symbol};
 
 impl WorkspacesController {
     /// The rows section `section` has after its workspaces: one to make a workspace, on a server that can.
@@ -55,12 +55,12 @@ fn with_activity(place: &str, activity: ide_companion::Activity) -> Retained<NSA
     line.appendAttributedString(&coloured(place, &UIColor::secondaryLabelColor()));
     let working = match activity.working {
         0 => None,
-        1 => Some(crate::look::lowercase_first(t("Arbeitet"))),
+        1 => Some(crate::appearance::lowercase_first(t("Arbeitet"))),
         n => Some(tf("{} arbeiten", &[&n.to_string()])),
     };
     let waiting = match activity.waiting {
         0 => None,
-        1 => Some(crate::look::lowercase_first(t("Wartet"))),
+        1 => Some(crate::appearance::lowercase_first(t("Wartet"))),
         n => Some(tf("{} warten", &[&n.to_string()])),
     };
     let parts = [

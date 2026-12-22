@@ -1,7 +1,7 @@
 //! A debug console: what the program and the adapter wrote, the expressions the user evaluated with their answers, and
 //! whether its session is over, after which it only shows its history (Review C18).
 
-use crate::kept::{ConsoleKind, ConsoleLine};
+use crate::persisted::{ConsoleKind, ConsoleLine};
 
 /// How many lines a console keeps; the oldest go first.
 pub(crate) const LIMIT: usize = 5_000;

@@ -15,9 +15,7 @@ use super::WindowController;
 use super::tabs::TabWindow;
 use crate::util::{center_in, pin_edges};
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 pub(crate) const MIN_WIDTH: f64 = 220.0;
 pub(crate) const MAX_WIDTH: f64 = 520.0;

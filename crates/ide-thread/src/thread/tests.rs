@@ -386,7 +386,7 @@ fn a_copy_that_takes_the_patches_matches_the_thread() {
 
 #[test]
 fn who_sent_a_message_and_who_answered_a_request_stay_with_the_entry() {
-    use ide_core::actor::Actor;
+    use crate::actor::Actor;
 
     let phone = Actor {
         device: Some("d1".into()),

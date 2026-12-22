@@ -28,6 +28,7 @@ pub mod lines;
 pub mod mapping;
 pub mod reply;
 pub mod session;
+pub mod session_error;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod version;
@@ -38,6 +39,10 @@ pub use answer::{Choice, PermissionAnswer, PlanAnswer, can_decline};
 pub use core::{Core, END_GRACE, Ending, SessionState, StartError, Started, spawn};
 pub use error::{AgentError, ErrorKind};
 pub use event::{Event, Failure, FailureKind};
-pub use session::{AgentSession, Done, Joined};
+pub use session::{
+    AgentSession, Done, Joined, Joining, ModelSwitch, OptionAnswers, PlanAnswers, PromptSigns, QuestionAnswers,
+    Resyncing, SchemaPrompts, SessionSettings, TaskStops,
+};
+pub use session_error::{Cause, PathFailure, SessionError};
 pub use version::Version;
 pub use writer::{WriteError, Writer};

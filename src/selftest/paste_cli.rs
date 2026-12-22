@@ -17,11 +17,11 @@ use objc2_app_kit::{
 use objc2_foundation::{NSArray, NSData};
 
 use super::{check, finish, give_up, give_up_saying, helpers};
+use ide_ui_terminal::probe::TerminalProbe;
 
 mod forget;
-use crate::terminal::inspect;
 use crate::util::{constant, main_soon, ns};
-use crate::window::{self, WindowController};
+use crate::window::WindowController;
 
 const NAME: &str = "paste-cli";
 
@@ -141,7 +141,7 @@ pub(crate) fn run() {
 }
 
 fn controller_of(root: &Path) -> Option<Retained<WindowController>> {
-    window::open_windows()
+    crate::probe::open_windows()
         .into_iter()
         .find(|controller| controller.folder().project().as_deref() == Some(root))
 }
@@ -172,7 +172,7 @@ fn start(root: &Path, path: &str) {
     let mut runs = vec![];
     for name in present {
         crate::terminal::open_tab(&controller, Some(root));
-        if let Some((id, _)) = inspect::latest() {
+        if let Some((id, _)) = ide_ui_terminal::probe::latest() {
             runs.push(Run {
                 name,
                 id,
@@ -223,7 +223,9 @@ fn wait_ready(runs: Vec<Run>, restore: Restore, root: PathBuf) {
 }
 
 fn step(run: &mut Run) {
-    let Some(view) = inspect::view(run.id) else { return };
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
+        return;
+    };
     match run.phase {
         Phase::Shell if view.prompts() > 0 => {
             view.type_text(&format!("{}\r", run.name));
@@ -300,7 +302,7 @@ fn paste_next(mut runs: Vec<Run>, mut done: Vec<Run>, restore: Restore, root: Pa
         return;
     }
     let run = runs.remove(0);
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return paste_next(runs, done, restore, root);
     };
     let before = view.visible_lines();
@@ -336,7 +338,7 @@ fn check_name(name: &str) -> &'static str {
 
 /// The lines of the terminal `id` that hold text.
 fn screen(id: u64) -> String {
-    inspect::view(id)
+    ide_ui_terminal::probe::view(id)
         .map(|view| view.visible_lines())
         .unwrap_or_default()
         .into_iter()
@@ -351,7 +353,7 @@ fn attach(id: u64, before: Vec<String>, then: impl FnOnce(Vec<String>) + 'static
     let started = Instant::now();
     let repeated = Cell::new(false);
     let shown = move || {
-        let shown: Vec<String> = inspect::view(id)
+        let shown: Vec<String> = ide_ui_terminal::probe::view(id)
             .map(|view| view.visible_lines())
             .unwrap_or_default()
             .into_iter()
@@ -361,7 +363,7 @@ fn attach(id: u64, before: Vec<String>, then: impl FnOnce(Vec<String>) + 'static
         if shown.is_empty()
             && !repeated.get()
             && started.elapsed() >= ATTACH / 2
-            && let Some(view) = inspect::view(id)
+            && let Some(view) = ide_ui_terminal::probe::view(id)
         {
             repeated.set(true);
             put_picture();
@@ -377,9 +379,11 @@ fn close(runs: &[Run], root: &Path) {
     let mut pids = Vec::new();
     if let Some(controller) = controller_of(root) {
         for run in runs {
-            let Some(view) = inspect::view(run.id) else { continue };
+            let Some(view) = ide_ui_terminal::probe::view(run.id) else {
+                continue;
+            };
             pids.extend(view.shell());
-            if let Some(tab) = crate::terminal::tab_of_view(run.id) {
+            if let Some(tab) = crate::probe::tab_of_view(run.id) {
                 controller.close_tab(tab);
             }
         }

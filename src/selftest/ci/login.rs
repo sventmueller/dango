@@ -20,8 +20,8 @@ use super::super::helpers::wait_on_within;
 use super::super::{check, finish, give_up, give_up_saying};
 use super::stub::{DEVICE_TOKEN, USER_CODE};
 use super::{TOKEN, describe, stubs};
-use crate::ci_panel::selftest as panel;
 use crate::window::{Panel, WindowController};
+use ide_ui_ci::probe as panel;
 
 pub(super) const SCENARIO: &str = "ci-login";
 const GITLAB_APP: &str = "selftest-app";
@@ -52,7 +52,7 @@ pub(super) fn start(root: PathBuf, ok: bool) {
         Err(error) => check("the browser's port is free for the test", false, error.to_string()),
     }
     panel::browser_login(&controller);
-    wait_for(root, crate::window::has_sheet, app_sheet);
+    wait_for(root, crate::probe::has_sheet, app_sheet);
 }
 
 fn app_sheet(root: PathBuf, ok: bool) {
@@ -119,7 +119,7 @@ fn authorize_opened(root: PathBuf, ok: bool) {
         && query(&url, "scope").as_deref() == Some("api");
     check(
         "the browser opens GitLab's sign-in with the remembered app id, the loopback return and a S256 challenge",
-        ok && fitting && !crate::window::has_sheet(&controller) && panel::login(&controller) == Some(None),
+        ok && fitting && !crate::probe::has_sheet(&controller) && panel::login(&controller) == Some(None),
         &url,
     );
     let account = panel::account_menu(&controller);
@@ -313,7 +313,7 @@ fn github_open(root: PathBuf, ok: bool) {
     if let Some(controller) = window_of(&root) {
         panel::browser_login(&controller);
     }
-    wait_for(root, crate::window::has_sheet, github_app_sheet);
+    wait_for(root, crate::probe::has_sheet, github_app_sheet);
 }
 
 fn github_app_sheet(root: PathBuf, ok: bool) {
@@ -328,7 +328,7 @@ fn github_app_sheet(root: PathBuf, ok: bool) {
 }
 
 fn code_shown(controller: &WindowController) -> bool {
-    crate::window::has_sheet(controller) && panel::login(controller) == Some(Some(USER_CODE.to_string()))
+    crate::probe::has_sheet(controller) && panel::login(controller) == Some(Some(USER_CODE.to_string()))
 }
 
 fn code_sheet(root: PathBuf, ok: bool) {

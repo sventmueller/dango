@@ -3,6 +3,7 @@
 
 use std::time::SystemTime;
 
+use ide_agent_core::json::read;
 use ide_thread::{
     Decision, EntryKind, PermissionOption, PermissionRequest, Question, QuestionItem, QuestionOption, RequestState,
     Status, ToolPatch, ToolStatus, Update,
@@ -11,8 +12,10 @@ use serde_json::{Value, json};
 
 use crate::mapping::{Mapper, put};
 use crate::protocol::{method, text};
+use params::{Approval, Elicitation, UserInput};
 
 pub(crate) mod form;
+mod params;
 
 /// One answer the user can pick, in the order the entry offers them.
 #[derive(Debug, Clone, PartialEq)]
@@ -122,15 +125,12 @@ pub(crate) fn response(kind: &AskKind, pick: Option<&Pick>) -> Value {
 /// The picks for a command; none that stores a rule for a git command that destroys work (E27), and only one-time
 /// ones for a checkpoint that wants a person's fresh decision.
 fn command_picks(params: &Value, destructive: bool) -> Vec<Pick> {
-    if destructive || text(params, "kind") == Some("humanCommand") {
+    let params: Approval = read(params);
+    if destructive || params.kind.as_deref() == Some("humanCommand") {
         return vec![Pick::Accept, Pick::Decline];
     }
     let mut picks = vec![Pick::Accept, Pick::AcceptForSession];
-    if let Some(words) = params
-        .get("proposedExecpolicyAmendment")
-        .and_then(|a| serde_json::from_value::<Vec<String>>(a.clone()).ok())
-        .filter(|w| !w.is_empty())
-    {
+    if let Some(words) = params.proposed_execpolicy_amendment.filter(|w| !w.is_empty()) {
         picks.push(Pick::Amend(words));
     }
     picks.push(Pick::Decline);
@@ -142,34 +142,31 @@ fn command_picks(params: &Value, destructive: bool) -> Vec<Pick> {
 fn questions(params: &Value) -> (Vec<QuestionItem>, Vec<(String, String)>) {
     let mut items = Vec::new();
     let mut ids = Vec::new();
-    for q in params.get("questions").and_then(Value::as_array).into_iter().flatten() {
-        let Some(id) = text(q, "id") else {
+    for q in read::<UserInput>(params).questions.0 {
+        let Some(id) = q.id else {
             continue;
         };
-        let question = [text(q, "question"), text(q, "header")]
+        let question = [q.question.as_deref(), q.header.as_deref()]
             .into_iter()
             .flatten()
             .find(|t| !t.trim().is_empty())
-            .unwrap_or(id);
-        let options = q
-            .get("options")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+            .unwrap_or(&id)
+            .to_string();
+        let options = (q.options.0.into_iter())
             .filter_map(|o| {
                 Some(QuestionOption {
-                    label: text(o, "label")?.to_string(),
-                    description: text(o, "description").map(str::to_string),
+                    label: o.label?,
+                    description: o.description,
                 })
             })
             .collect();
         items.push(QuestionItem {
-            header: text(q, "header").map(str::to_string),
-            question: question.to_string(),
+            header: q.header,
+            question: question.clone(),
             options,
             multi_select: false,
         });
-        ids.push((question.to_string(), id.to_string()));
+        ids.push((question, id));
     }
     if items.is_empty() {
         items.push(QuestionItem {
@@ -185,25 +182,18 @@ fn questions(params: &Value) -> (Vec<QuestionItem>, Vec<(String, String)>) {
 /// What accepting the MCP server's form sends: nothing for a link, else the form's defaults; `None` when a required
 /// field has no default.
 fn elicitation_content(params: &Value) -> Option<Value> {
-    if text(params, "mode") == Some("url") {
+    let params: Elicitation = read(params);
+    if params.mode.as_deref() == Some("url") {
         return Some(Value::Null);
     }
-    let schema = params.get("requestedSchema").unwrap_or(&Value::Null);
+    let schema = params.requested_schema;
     let mut content = serde_json::Map::new();
-    for (name, field) in schema
-        .get("properties")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
-        if let Some(default) = field.get("default").filter(|d| !d.is_null()) {
-            content.insert(name.clone(), default.clone());
+    for (name, field) in schema.properties.0 {
+        if let Some(default) = field.default {
+            content.insert(name, default);
         }
     }
-    let required = schema.get("required").and_then(Value::as_array).into_iter().flatten();
-    let complete = required
-        .filter_map(Value::as_str)
-        .all(|name| content.contains_key(name));
+    let complete = schema.required.valid().all(|name| content.contains_key(name));
     complete.then_some(Value::Object(content))
 }
 
@@ -238,7 +228,7 @@ impl Mapper {
                 (AskKind::FileChange, picks, entry)
             }
             method::PERMISSIONS_APPROVAL => {
-                let asked = params.get("permissions").cloned().unwrap_or_else(|| json!({}));
+                let asked = read::<Approval>(params).permissions.unwrap_or_else(|| json!({}));
                 let picks = vec![
                     Pick::Grant { session: false },
                     Pick::Grant { session: true },

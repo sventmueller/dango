@@ -20,9 +20,9 @@ use objc2_ui_kit::{
 };
 use splat_i18n::{t, tf};
 
+use crate::appearance::{guarded, ns};
 use crate::ask_model::Picks;
-use crate::kit::{Text, activate, hug, label, stack, symbol};
-use crate::look::{guarded, ns};
+use crate::view_kit::{Text, activate, hug, label, stack, symbol};
 
 /// What the user decided in the panel.
 pub(super) enum Decided {

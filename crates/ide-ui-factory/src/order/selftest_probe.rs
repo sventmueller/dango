@@ -2,7 +2,7 @@
 
 use super::*;
 
-use crate::selftest::OrderSeen;
+use crate::probe::OrderSeen;
 
 impl OrderTab {
     /// What the tab shows: the texts of its condition and body, its buttons and its commands.

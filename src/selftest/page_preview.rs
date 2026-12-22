@@ -19,7 +19,7 @@ const MODULE: &str = "import { word } from './word.js';\n\
                       document.title = word + ' ' + getComputedStyle(document.querySelector('h1')).color;\n";
 
 fn titles(controller: &WindowController) -> Vec<String> {
-    crate::window::tab_titles(controller)
+    crate::probe::tab_titles(controller)
 }
 
 pub(crate) fn run() {
@@ -71,7 +71,7 @@ fn reloads(controller: Retained<WindowController>) {
         move || titles(&seen).iter().any(|t| t == wanted),
         move |reloaded| {
             let running = objc2::MainThreadMarker::new()
-                .map(crate::site_preview::running)
+                .map(crate::probe::running_sites)
                 .unwrap_or_default();
             check(
                 "saving a file the page uses reloads the tab, from one server of the folder",

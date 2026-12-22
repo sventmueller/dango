@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":9,"result":{"workspaces":[{"workspace":"w7","revision":4,"tabs":[{"tab":"t3","kind":"agent","title":"Beds","agent":"claude","conversation":"c-58","session":4001,"terminal":12,"trusted":true,"once":"1797684033108-81c2"}],"epoch":"e-2"}]}}

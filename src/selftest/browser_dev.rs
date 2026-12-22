@@ -207,7 +207,7 @@ fn tls_refused(offered: bool, server: TlsServer) {
     check("“Trotzdem öffnen” is pressed", pressed, "");
     wait_within(
         Duration::from_secs(20),
-        || first_window().is_some_and(|c| crate::window::tab_titles(&c).iter().any(|t| t == TLS_TITLE)),
+        || first_window().is_some_and(|c| crate::probe::tab_titles(&c).iter().any(|t| t == TLS_TITLE)),
         move |loaded| tls_accepted(loaded, server),
     );
 }
@@ -217,13 +217,13 @@ fn tls_accepted(loaded: bool, (id, _input): TlsServer) {
     check(
         "the accepted certificate opens the page",
         loaded,
-        crate::window::tab_titles(&controller).join(", "),
+        crate::probe::tab_titles(&controller).join(", "),
     );
     Supervisor::global().stop(id, Duration::from_millis(500));
     crate::browser::open_tab(&controller, Some(&url("/private")));
     wait_within(
         Duration::from_secs(20),
-        || first_window().is_some_and(|c| crate::window::has_sheet(&c)),
+        || first_window().is_some_and(|c| crate::probe::has_sheet(&c)),
         login_asked,
     );
 }
@@ -238,7 +238,7 @@ fn login_asked(asked: bool) {
     check("the login sheet takes a user name and password", answered, "");
     wait_within(
         Duration::from_secs(20),
-        || first_window().is_some_and(|c| crate::window::tab_titles(&c).iter().any(|t| t == PRIVATE_TITLE)),
+        || first_window().is_some_and(|c| crate::probe::tab_titles(&c).iter().any(|t| t == PRIVATE_TITLE)),
         logged_in,
     );
 }
@@ -248,12 +248,12 @@ fn logged_in(ok: bool) {
     check(
         "the login opens the page",
         ok,
-        crate::window::tab_titles(&controller).join(", "),
+        crate::probe::tab_titles(&controller).join(", "),
     );
     crate::browser::open_tab(&controller, Some(&url("/prompt")));
     wait_within(
         Duration::from_secs(20),
-        || first_window().is_some_and(|c| crate::window::has_sheet(&c)),
+        || first_window().is_some_and(|c| crate::probe::has_sheet(&c)),
         prompt_asked,
     );
 }
@@ -267,7 +267,7 @@ fn prompt_asked(asked: bool) {
     crate::browser::answer_asking(&[ANSWER]);
     wait_within(
         Duration::from_secs(20),
-        || first_window().is_some_and(|c| crate::window::tab_titles(&c).iter().any(|t| t == ANSWER)),
+        || first_window().is_some_and(|c| crate::probe::tab_titles(&c).iter().any(|t| t == ANSWER)),
         prompt_answered,
     );
 }
@@ -277,7 +277,7 @@ fn prompt_answered(ok: bool) {
     check(
         "the page gets the typed answer",
         ok,
-        crate::window::tab_titles(&controller).join(", "),
+        crate::probe::tab_titles(&controller).join(", "),
     );
     crate::browser::open_tab(&controller, Some(&url("/report.txt")));
     wait_within(

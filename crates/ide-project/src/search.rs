@@ -386,7 +386,7 @@ fn searcher() -> Searcher {
 /// The files below `root` git tracks that git's own rules keep from the walk, which the search takes too, as git
 /// ignores no tracked file and quick open lists them; what the search's globs or an `.ignore` file leave out stays out.
 fn tracked_but_hidden(root: &Path, overrides: &Override, max_file_size: u64) -> Vec<PathBuf> {
-    let tracked = crate::tracked::files(root);
+    let tracked = crate::git_index::files(root);
     if tracked.is_empty() {
         return Vec::new();
     }

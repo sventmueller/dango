@@ -8,7 +8,7 @@ use super::Phase;
 use super::audio::Audio;
 use super::realtime;
 use super::talk::Talk;
-use crate::hearing::Sound;
+use crate::speech_check::Sound;
 
 /// A sound that lasts this long pauses the answer. The server reports a sound's end only after [`realtime::PAUSE_MS`]
 /// of quiet, so a short noise is over by then.

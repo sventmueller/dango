@@ -23,7 +23,7 @@ use objc2_app_kit::{NSAppearance, NSApplication, NSButton, NSModalResponse, NSTe
 use super::{check, finish, give_up, give_up_saying, snapshot};
 use crate::util::{main_soon, ns};
 use crate::window::{self, Panel, WindowController};
-use ide_ui_git::selftest as panel;
+use ide_ui_git::probe as panel;
 
 const SCENARIO: &str = "git";
 const WAIT: Duration = Duration::from_secs(25);
@@ -328,7 +328,7 @@ fn lists_changes(controller: &WindowController) -> bool {
 
 /// The remote buttons share the line of the panel's title, at its right end, with the branch below that line.
 fn title_row(controller: &WindowController) {
-    let row = crate::window::panel_title_row(controller);
+    let row = crate::probe::panel_title_row(controller);
     let Some((title, row)) = row else {
         return check("the Git panel's remote buttons sit in its title row", false, "no panel");
     };
@@ -366,13 +366,13 @@ fn listed(root: PathBuf, ok: bool) {
             },
         ),
     );
-    let tip = crate::window::symbol_tip(&controller, Panel::Git);
+    let tip = crate::probe::symbol_tip(&controller, Panel::Git);
     check(
         "the Git symbol carries no badge, its tooltip counts the changed files",
         tip == (Some(splat_i18n::tf("{}, {} Änderungen", &[Panel::Git.title(), "3"])), 0),
         format!("{tip:?}"),
     );
-    let count = crate::window::git_symbol_count(&controller);
+    let count = crate::probe::git_symbol_count(&controller);
     check(
         "the Git symbol shows the number of changed files beside it",
         count.as_deref() == Some("3"),
@@ -386,17 +386,17 @@ fn listed(root: PathBuf, ok: bool) {
     if !ok {
         return give_up(SCENARIO, "the Git panel lists the changed files");
     }
-    let tabs = crate::window::tab_count(&controller);
+    let tabs = crate::probe::tab_count(&controller);
     panel::preview_diff(&controller, Path::new(README), false);
     panel::preview_diff(&controller, Path::new(LIBRARY), false);
-    let previews = crate::window::tab_previews(&controller);
+    let previews = crate::probe::tab_previews(&controller);
     let shown: Vec<String> = previews
         .iter()
         .map(|(title, preview, _)| if *preview { format!("[{title}]") } else { title.clone() })
         .collect();
     check(
         "a single click on a change opens its diff in a tab of its own",
-        crate::window::tab_count(&controller) == tabs + 2
+        crate::probe::tab_count(&controller) == tabs + 2
             && previews.iter().all(|(_, preview, _)| !*preview)
             && previews.iter().any(|(title, _, _)| title.starts_with("lib.rs")),
         shown.join(", "),
@@ -421,7 +421,7 @@ fn staged(root: PathBuf, ok: bool) {
             format!("staged: {}; changes: {}", names(&s.staged), names(&s.changes))
         }),
     );
-    let tip = crate::window::symbol_tip(&controller, Panel::Git);
+    let tip = crate::probe::symbol_tip(&controller, Panel::Git);
     check(
         "a staged file still counts once in the Git symbol's tooltip",
         tip == (Some(splat_i18n::tf("{}, {} Änderungen", &[Panel::Git.title(), "3"])), 0),
@@ -511,7 +511,7 @@ fn hunk_staged(root: PathBuf, ok: bool) {
         snapshot(&window, "git-hunk");
     }
     panel::discard(&controller, Path::new(LIBRARY));
-    let asked = crate::window::has_sheet(&controller);
+    let asked = crate::probe::has_sheet(&controller);
     check("discarding asks first", asked, "");
     if !asked {
         return give_up(SCENARIO, "discarding asks first");
@@ -684,19 +684,19 @@ fn untrusted(root: PathBuf, ok: bool) {
     };
     controller.sidebar().activate_panel(Panel::Git);
     check("an untrusted folder runs no git and says why", ok, "");
-    let shown = ide_ui_git::toolbar_seen(&controller);
+    let shown = ide_ui_git::probe::toolbar_seen(&controller);
     check(
         "an untrusted folder shows no branch in the toolbar",
         !shown.is_empty() && shown.iter().all(Option::is_none),
         format!("{shown:?}"),
     );
-    let tip = crate::window::symbol_tip(&controller, Panel::Git);
+    let tip = crate::probe::symbol_tip(&controller, Panel::Git);
     check(
         "an untrusted folder counts no changes on the Git symbol",
         tip == (Some(Panel::Git.title().to_string()), 0),
         format!("{tip:?}"),
     );
-    let count = crate::window::git_symbol_count(&controller);
+    let count = crate::probe::git_symbol_count(&controller);
     check(
         "an untrusted folder shows no number beside the Git symbol",
         count.is_none(),

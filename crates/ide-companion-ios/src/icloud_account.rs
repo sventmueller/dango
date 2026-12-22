@@ -197,7 +197,7 @@ mod check {
         while let Some(next) = top.presentedViewController() {
             top = next;
         }
-        crate::tap::alert(
+        crate::ui_helpers::alert(
             &top,
             t("iCloud-Konto gewechselt"),
             t(

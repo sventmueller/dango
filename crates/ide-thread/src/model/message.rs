@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ide_core::actor::Actor;
+use crate::actor::Actor;
 use ide_core::json::{As, Lines, Maybe, Millis};
 use ide_core::unknown::{Unknown, keeps_unknown};
 use serde::{Deserialize, Serialize};

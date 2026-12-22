@@ -30,7 +30,9 @@ pub(crate) fn files_changed(
     if !files.contains_key(&Settings::project_file(folder)) || host::copy_of(folder).is_some() {
         return;
     }
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let workspace = MainThreadBound::new(Rc::downgrade(workspace), mtm);
     let folder = folder.to_path_buf();
     let read = ide_core::thread::detach("reading the Go build tags", move || {

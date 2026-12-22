@@ -11,7 +11,7 @@ use ide_core::LockIgnoringPoison;
 use std::collections::{HashMap, HashSet};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -31,7 +31,7 @@ fn main() {
         docs: HashMap::new(),
         received: vec![],
         shutdown: false,
-        cancelled: Arc::new(Mutex::new(HashSet::new())),
+        cancelled: Arc::default(),
         asked: HashMap::new(),
         next: 0,
         tokens: 0,
@@ -88,7 +88,8 @@ struct Fake {
     docs: HashMap<String, (i64, String)>,
     received: Vec<String>,
     shutdown: bool,
-    cancelled: Arc<Mutex<HashSet<String>>>,
+    /// The ids of the requests the client cancelled, told to the stalled ones as they come.
+    cancelled: Arc<(Mutex<HashSet<String>>, Condvar)>,
     /// Requests sent to the client for `fake/ask`, by their id, with the id of the `fake/ask` to answer.
     asked: HashMap<String, Value>,
     next: u64,
@@ -189,7 +190,9 @@ impl Fake {
             }
             "textDocument/didSave" => self.saved.push(params.get("text").cloned().unwrap_or(Value::Null)),
             "$/cancelRequest" => {
-                self.cancelled.lock_ignoring_poison().insert(params["id"].to_string());
+                let (ids, told) = &*self.cancelled;
+                ids.lock_ignoring_poison().insert(params["id"].to_string());
+                told.notify_all();
             }
             "exit" => std::process::exit(if self.shutdown { 0 } else { 1 }),
             _ => {}
@@ -379,17 +382,23 @@ impl Fake {
         let out = self.out.clone();
         let cancelled = self.cancelled.clone();
         std::thread::spawn(move || {
-            for _ in 0..ms / 10 {
-                std::thread::sleep(Duration::from_millis(10));
-                if cancelled.lock_ignoring_poison().contains(&id.to_string()) {
-                    send(
-                        &out,
-                        &json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32800, "message": "cancelled"}}),
-                    );
-                    return;
-                }
+            let (ids, told) = &*cancelled;
+            let key = id.to_string();
+            let slept = told
+                .wait_timeout_while(ids.lock_ignoring_poison(), Duration::from_millis(ms), |ids| {
+                    !ids.contains(&key)
+                })
+                .unwrap_or_else(PoisonError::into_inner)
+                .1
+                .timed_out();
+            if slept {
+                send(&out, &json!({"jsonrpc": "2.0", "id": id, "result": "slept"}));
+            } else {
+                send(
+                    &out,
+                    &json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32800, "message": "cancelled"}}),
+                );
             }
-            send(&out, &json!({"jsonrpc": "2.0", "id": id, "result": "slept"}));
         });
     }
 

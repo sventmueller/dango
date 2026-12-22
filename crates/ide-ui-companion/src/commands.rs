@@ -752,14 +752,6 @@ fn new_thread(
     Ok(())
 }
 
-/// Carries out `action` as if this Mac's iPhone with ids starting `prefix` had sent it, and gives the answers.
-#[cfg(feature = "selftest")]
-pub fn carry_out_here(prefix: &str, action: &Action) -> Vec<String> {
-    let cx = crate::state();
-    execute(&cx, prefix, action, Vec::new(), Answer::new("selftest"));
-    crate::answer::take_heard()
-}
-
 /// Why a command about a workspace found none.
 pub fn no_workspace() -> &'static str {
     t("Der Arbeitsbereich ist auf dem Mac nicht mehr offen.")

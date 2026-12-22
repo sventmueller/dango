@@ -253,7 +253,7 @@ impl Launcher<'_> {
         if let Some(which) = which {
             command.env("IDE_SELFTEST_LAUNCH", which);
         }
-        let guard = focus::Guard::start()?;
+        let guard = focus_guard::Guard::start()?;
         let mut child = command.spawn().map_err(|e| format!("{}: {e}", program.display()))?;
         guard.guard(child.id());
         let errors = child.stderr.take().map(read_errors);

@@ -24,7 +24,7 @@ pub(crate) fn running(cx: &AppContext) -> Vec<String> {
 /// Whether the app may quit as far as agents go: none works, or the user chose to quit anyway.
 pub(crate) fn agents_may_stop(cx: &AppContext, mtm: MainThreadMarker) -> bool {
     #[cfg(feature = "selftest")]
-    if !asks_in_selftest() {
+    if !selftest_probe::asks_in_selftest() {
         return true;
     }
     let running = running(cx);
@@ -50,5 +50,3 @@ fn question(mtm: MainThreadMarker, running: &[String]) -> Alert {
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;

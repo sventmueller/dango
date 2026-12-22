@@ -11,7 +11,7 @@ use objc2_ui_kit::{UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlert
 use splat_i18n::t;
 
 use super::ThreadController;
-use crate::look::ns;
+use crate::appearance::ns;
 
 impl ThreadController {
     /// Offers both ways for unclear prompt `id`, whose row is at `path`.

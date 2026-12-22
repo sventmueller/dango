@@ -57,7 +57,7 @@ fn soon(what: &'static str, ready: impl Fn() -> bool + 'static, then: impl FnOnc
 
 fn texts(key: AgentKey) -> Vec<String> {
     tab_of(key)
-        .and_then(|tab| tab.probe().dialog_texts())
+        .and_then(|tab| ide_ui_agent::probe::tab(&tab).dialog_texts())
         .unwrap_or_default()
 }
 
@@ -76,22 +76,22 @@ fn open(key: AgentKey, command: &'static str, marker: &'static str, then: impl F
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.probe().type_and_send(command);
+    ide_ui_agent::probe::tab(&tab).type_and_send(command);
     soon("the overlay fills", move || shows(key, marker), then);
 }
 
 fn dismiss(key: AgentKey) {
     if let Some(tab) = tab_of(key) {
-        tab.probe().dismiss_dialog();
+        ide_ui_agent::probe::tab(&tab).dismiss_dialog();
     }
 }
 
 pub(crate) fn run() {
     if let Ok(register) = ide_acp::Register::parse(REGISTRY) {
-        ide_ui_agent::set_test_register(register);
+        ide_ui_agent::probe::set_test_register(register);
     }
     let made = helpers::make_project(PROJECT, &[("README.md", "# ACP dialogs\n"), (".mcp.json", MCP_JSON)]);
-    ide_ui_agent::set_test_launch(made.ok().and_then(|root| test_launch(&root)));
+    ide_ui_agent::probe::set_test_launch(made.ok().and_then(|root| test_launch(&root)));
     helpers::open_project(NAME, PROJECT, &[], |controller| {
         let root = helpers::root(PROJECT);
         let Some(tab) = ide_ui_agent::open_preset(&controller, GEMINI) else {
@@ -101,7 +101,10 @@ pub(crate) fn run() {
         soon(
             "the ACP session opens",
             move || {
-                tab_of(key).is_some_and(|t| t.probe().is_live() && t.probe().acp_capabilities().is_some_and(|c| c.fork))
+                tab_of(key).is_some_and(|t| {
+                    ide_ui_agent::probe::tab(&t).is_live()
+                        && ide_ui_agent::probe::tab(&t).acp_capabilities().is_some_and(|c| c.fork)
+                })
             },
             move || {
                 let sent = recorded();
@@ -137,10 +140,11 @@ fn config(root: PathBuf, key: AgentKey) {
         let Some(tab) = tab_of(key) else {
             return give_up(NAME, "the AI tab is open");
         };
-        let chosen = tab.probe().choose_in_dialog("Modus", "Code") && tab.probe().press_dialog_button("Übernehmen");
+        let chosen = ide_ui_agent::probe::tab(&tab).choose_in_dialog("Modus", "Code")
+            && ide_ui_agent::probe::tab(&tab).press_dialog_button("Übernehmen");
         soon(
             "the agent takes the mode",
-            move || tab_of(key).is_some_and(|t| t.probe().pills().1 == "Code"),
+            move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).pills().1 == "Code"),
             move || {
                 check(
                     "/config lists the agent's modes and options, and Apply sets one",
@@ -163,7 +167,8 @@ fn mcp(root: PathBuf, key: AgentKey) {
         );
         photo(&root, "agent-dialog-mcp-acp");
         check_shape(key, Function::Mcp);
-        let flipped = tab_of(key).is_some_and(|t| t.probe().press_dialog_switch("docs eingeschaltet"));
+        let flipped =
+            tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).press_dialog_switch("docs eingeschaltet"));
         soon(
             "the server is switched off for the project",
             move || shows(key, "Ausgeschaltet"),
@@ -179,11 +184,11 @@ fn mcp_add(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let filled = tab.probe().press_dialog_button("Hinzufügen …")
-        && tab.probe().fill_dialog_field("docs", "web")
-        && tab.probe().fill_dialog_field("npx -y docs-mcp", "sh -c web-mcp")
-        && tab.probe().fill_dialog_field("NAME=Wert, NAME2=Wert", "TOKEN=geheim");
-    let added = tab.probe().press_dialog_button("Hinzufügen");
+    let filled = ide_ui_agent::probe::tab(&tab).press_dialog_button("Hinzufügen …")
+        && ide_ui_agent::probe::tab(&tab).fill_dialog_field("docs", "web")
+        && ide_ui_agent::probe::tab(&tab).fill_dialog_field("npx -y docs-mcp", "sh -c web-mcp")
+        && ide_ui_agent::probe::tab(&tab).fill_dialog_field("NAME=Wert, NAME2=Wert", "TOKEN=geheim");
+    let added = ide_ui_agent::probe::tab(&tab).press_dialog_button("Hinzufügen");
     soon(
         "the user's server is listed",
         move || shows(key, "web"),
@@ -213,10 +218,13 @@ fn mcp_add(root: PathBuf, key: AgentKey) {
 /// the user's new one, without the project's server switched off.
 fn restart(root: PathBuf, key: AgentKey) {
     let before = recorded().matches("mcpServers: ").count();
-    let pressed = tab_of(key).is_some_and(|t| t.probe().press_dialog_button("Sitzung neu starten"));
+    let pressed = tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).press_dialog_button("Sitzung neu starten"));
     soon(
         "the session starts again",
-        move || recorded().matches("mcpServers: ").count() > before && tab_of(key).is_some_and(|t| t.probe().is_live()),
+        move || {
+            recorded().matches("mcpServers: ").count() > before
+                && tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).is_live())
+        },
         move || {
             let sent = recorded();
             let last = sent
@@ -273,10 +281,12 @@ fn logout(key: AgentKey) {
     open(key, "/logout", "Abmelden", move || {
         check_shape(key, Function::Account);
         helpers::answer_when_shown(objc2_app_kit::NSAlertFirstButtonReturn, None);
-        let pressed = tab_of(key).is_some_and(|t| t.probe().press_dialog_button("Abmelden"));
+        let pressed = tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).press_dialog_button("Abmelden"));
         soon(
             "the agent signs out and the session ends",
-            move || recorded().contains("logout") && tab_of(key).is_some_and(|t| !t.probe().is_live()),
+            move || {
+                recorded().contains("logout") && tab_of(key).is_some_and(|t| !ide_ui_agent::probe::tab(&t).is_live())
+            },
             move || {
                 check(
                     "/logout asks first, signs out of the agent and ends its sessions",

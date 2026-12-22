@@ -1,7 +1,7 @@
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use super::super::there::tests::inner_with;
+use super::super::remote::tests::inner_with;
 use super::*;
 
 #[test]

@@ -87,10 +87,27 @@ fn text_range(content: &NSTextContentStorage, range: Range<usize>) -> Option<Ret
     NSTextRange::initWithLocation_endLocation(NSTextRange::alloc(), &from, Some(&to))
 }
 
+/// What [`InputField::paint`] shows of a highlight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Marks {
+    /// The colours of the command's parts.
+    pub(super) colours: bool,
+    /// A dashed line under what the shell cannot run.
+    pub(super) underline: bool,
+}
+
+impl Marks {
+    /// Neither.
+    pub(super) const NONE: Marks = Marks {
+        colours: false,
+        underline: false,
+    };
+}
+
 impl InputField {
-    /// Draws `text` with the colours of `highlight`, colouring its parts where `colours` and underlining what the
-    /// shell cannot run where `underline`; without a highlight in the text's colour alone.
-    pub(super) fn paint(&self, text: &str, highlight: Option<&Highlight>, colours: bool, underline: bool) {
+    /// Draws `text` with what `marks` asks of `highlight`; without a highlight in the text's colour alone.
+    pub(super) fn paint(&self, text: &str, highlight: Option<&Highlight>, marks: Marks) {
+        let Marks { colours, underline } = marks;
         let (Some(layout), Some(content), Some(storage)) = (
             self.text.textLayoutManager(),
             self.text.textContentStorage(),
@@ -152,11 +169,15 @@ impl FieldPart {
     pub(super) fn colour(&self, view: &TerminalView, field: &InputField, text: &str) {
         let input = crate::host().config().input.clone();
         if !input.highlighting && !input.underline_errors {
-            field.paint(text, None, false, false);
+            field.paint(text, None, Marks::NONE);
             return;
         }
         let (highlight, waiting) = view.ivars().completer.command_parts(view, text);
-        field.paint(text, Some(&highlight), input.highlighting, input.underline_errors);
+        let marks = Marks {
+            colours: input.highlighting,
+            underline: input.underline_errors,
+        };
+        field.paint(text, Some(&highlight), marks);
         if highlight.missing_spec.is_some() || waiting {
             if let Some(missing) = &highlight.missing_spec {
                 ide_suggest::warm_spec(missing);

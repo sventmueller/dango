@@ -9,16 +9,16 @@ use std::path::PathBuf;
 use ide_lsp::lsp_types::{Range, SymbolKind};
 use ide_lsp::{HierarchyItem, Neighbour, Ticket};
 use ide_ui_common::panel::{KeptCells, RowItem, RowItems};
+use ide_ui_common::source::{OutlineRows, OutlineSource};
 use ide_ui_common::style::space;
 use ide_ui_common::ui_size;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSAutoresizingMaskOptions, NSColor, NSControlSize, NSControlTextEditingDelegate, NSImageView,
-    NSLayoutConstraintOrientation, NSLineBreakMode, NSOutlineView, NSOutlineViewDataSource, NSOutlineViewDelegate,
-    NSPopUpButton, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl, NSStackView, NSTableColumn,
-    NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSAutoresizingMaskOptions, NSColor, NSControlSize, NSImageView, NSLayoutConstraintOrientation,
+    NSLineBreakMode, NSOutlineView, NSPopUpButton, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl,
+    NSStackView, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSNotification, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
@@ -188,64 +188,6 @@ define_class!(
     pub(crate) struct HierarchyPanel;
 
     unsafe impl NSObjectProtocol for HierarchyPanel {}
-
-    unsafe impl NSControlTextEditingDelegate for HierarchyPanel {}
-
-    unsafe impl NSOutlineViewDataSource for HierarchyPanel {
-        #[unsafe(method(outlineView:numberOfChildrenOfItem:))]
-        fn children_count(&self, _view: &NSOutlineView, item: Option<&AnyObject>) -> isize {
-            guarded(0, || {
-                self.with_children(item, |children| isize::try_from(children.len()).unwrap_or(0))
-                    .unwrap_or(0)
-            })
-        }
-
-        #[unsafe(method_id(outlineView:child:ofItem:))]
-        fn child(&self, _view: &NSOutlineView, index: isize, item: Option<&AnyObject>) -> Retained<AnyObject> {
-            let found = guarded(None, || {
-                let index = usize::try_from(index).ok()?;
-                let child = self.with_children(item, |children| children.get(index).copied())??;
-                self.item(child)
-            });
-            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
-        }
-
-        #[unsafe(method(outlineView:isItemExpandable:))]
-        fn expandable(&self, _view: &NSOutlineView, item: &AnyObject) -> bool {
-            guarded(false, || {
-                let Some(index) = index_of(item) else { return false };
-                self.with_entry(|entry| {
-                    entry
-                        .nodes
-                        .get(index)
-                        .is_some_and(|n| n.children.as_ref().is_none_or(|c| !c.is_empty()))
-                })
-                .unwrap_or(false)
-            })
-        }
-    }
-
-    unsafe impl NSOutlineViewDelegate for HierarchyPanel {
-        #[unsafe(method_id(outlineView:viewForTableColumn:item:))]
-        fn view_for(
-            &self,
-            _view: &NSOutlineView,
-            _column: Option<&NSTableColumn>,
-            item: &AnyObject,
-        ) -> Option<Retained<NSView>> {
-            guarded(None, || self.row_view(index_of(item)?))
-        }
-
-        #[unsafe(method(outlineViewItemDidExpand:))]
-        fn did_expand(&self, notification: &NSNotification) {
-            guarded((), || self.folded(notification, false));
-        }
-
-        #[unsafe(method(outlineViewItemDidCollapse:))]
-        fn did_collapse(&self, notification: &NSNotification) {
-            guarded((), || self.folded(notification, true));
-        }
-    }
 
     impl HierarchyPanel {
         #[unsafe(method(ideHierarchyDirection:))]
@@ -653,18 +595,40 @@ fn build(mtm: MainThreadMarker, panel: &HierarchyPanel) -> Views {
     }
 }
 
+/// The rows of the hierarchy's outline: the symbol and its callers or callees, read as they open.
+fn call_rows() -> OutlineRows<HierarchyPanel> {
+    OutlineRows::new(
+        |panel: &HierarchyPanel, _, item| panel.with_children(item, <[usize]>::len).unwrap_or(0),
+        |panel, _, item, index| {
+            let child = panel.with_children(item, |children| children.get(index).copied())??;
+            Some(panel.item(child)?.into())
+        },
+        |panel, _, item| {
+            let Some(index) = index_of(item) else { return false };
+            panel
+                .with_entry(|entry| {
+                    entry
+                        .nodes
+                        .get(index)
+                        .is_some_and(|n| n.children.as_ref().is_none_or(|c| !c.is_empty()))
+                })
+                .unwrap_or(false)
+        },
+        |panel, _, item| panel.row_view(index_of(item)?),
+    )
+    .on_expansion(|panel, notification, open| panel.folded(notification, !open))
+}
+
 fn tree(mtm: MainThreadMarker, panel: &HierarchyPanel) -> (Retained<NSScrollView>, Retained<NSOutlineView>) {
     let outline: Retained<NSOutlineView> =
         ide_ui_common::panel::PanelOutline::new(mtm, ide_ui_common::panel::Nesting::Indented).into_super();
     let scroll = ide_ui_common::panel::source_list_outline(mtm, &outline, "symbol", t("Aufrufhierarchie"));
     ui_size::follow_rows(&outline, ide_ui_common::style::ROW_HEIGHT);
-    ide_ui_common::util::set_outline_source(&outline, panel);
+    OutlineSource::attach(&outline, panel, call_rows());
     set_action(&outline, panel, sel!(ideHierarchyRowClicked:));
     outline.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable);
     (scroll, outline)
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;

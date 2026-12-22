@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use ide_core::small_file::{self, Links};
 
-use crate::there::{Job, Server, there_or_as_is};
+use crate::on_server::{Job, Server, there_or_as_is};
 
 /// The exit code of a script whose file is not there.
 const MISSING: i32 = 44;
@@ -114,7 +114,7 @@ pub(crate) fn sh(
     body: &str,
     args: Vec<OsString>,
     input: Option<&[u8]>,
-) -> io::Result<crate::there::Ran> {
+) -> io::Result<crate::on_server::Ran> {
     let mut all = vec![OsString::from("-c"), OsString::from(body), OsString::from("sh")];
     all.extend(args);
     server.run(&Job {

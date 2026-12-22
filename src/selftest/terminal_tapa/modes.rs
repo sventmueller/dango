@@ -10,8 +10,9 @@ use objc2_foundation::{NSPoint, NSString};
 use splat_i18n::{t, tf};
 
 use super::super::check;
-use super::{Run, bring_back, command, controller_of, has_line, inspect, pasted_text, screen, stop, wait};
+use super::{Run, bring_back, command, controller_of, has_line, pasted_text, screen, stop, wait};
 use crate::terminal::TerminalView;
+use ide_ui_terminal::probe::TerminalProbe;
 
 /// A command whose output holds a word its own line does not, and that word.
 const PRINT: &str = "printf 'tapa-%s\\n' copied-word\r";
@@ -67,14 +68,14 @@ fn copy_status(view: &TerminalView) -> String {
 /// and leaves.
 pub(super) fn copy_mode(run: Run) {
     bring_back(&run);
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     let before = view.prompts();
     view.type_text(PRINT);
     let printed = move |view: &TerminalView| has_line(view, PRINTED) && view.prompts() > before;
     wait(&run.clone(), 10, printed, move |printed| {
-        let (Some(view), Some(controller)) = (inspect::view(run.id), controller_of(&run)) else {
+        let (Some(view), Some(controller)) = (ide_ui_terminal::probe::view(run.id), controller_of(&run)) else {
             return stop(&run, "the terminal and the folder's window are open");
         };
         let window = view.window();
@@ -114,7 +115,7 @@ pub(super) fn copy_mode(run: Run) {
 /// leaves the selection and then copy mode without copying.
 fn copy_mode_menu(run: Run) {
     let chosen = command(&run, t("Auswahl mit der Tastatur"));
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     let on = view.in_copy_mode();
@@ -168,7 +169,7 @@ fn vim_on(run: Run) {
 /// Vim's own register without changing it, and ⌃C empties the field back in Insert mode; `k` on the empty line brings
 /// the history's last command.
 fn vim_keys(run: Run) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     let Some(field) = super::field::field_text(&view) else {
@@ -220,7 +221,7 @@ fn vim_submit(run: Run, view: &TerminalView, field: &NSView) {
     press(field, 36, "\r", "\r", NSEventModifierFlags::empty());
     let ran = move |view: &TerminalView| has_line(view, "tapa-vim-sent") && view.prompts() > before;
     wait(&run.clone(), 10, ran, move |ran| {
-        let contents = inspect::view(run.id).map(|view| view.field_contents());
+        let contents = ide_ui_terminal::probe::view(run.id).map(|view| view.field_contents());
         check(
             "Return in the field's Normal mode runs its command",
             ran && contents.as_ref().is_some_and(|(text, _)| text.is_empty()),
@@ -261,7 +262,7 @@ fn near(a: NSPoint, b: NSPoint) -> bool {
 /// the middle of the terminal in the two flat cameras and a place on the twisted band in the Möbius one, and a corner
 /// beside the tilted surface finds none.
 fn three_d(run: Run) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     let size = view.bounds().size;

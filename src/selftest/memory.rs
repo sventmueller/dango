@@ -14,8 +14,10 @@ use objc2::MainThreadMarker;
 use objc2::rc::Weak;
 use objc2_app_kit::NSView;
 
+use super::helpers::drawn_and_given_back as settled;
+use super::helpers::on_screen as shown;
 use super::{check, finish, give_up, give_up_saying, helpers};
-use crate::window::{Panel, TabKind, WindowController};
+use crate::window::{Panel, TabKind};
 
 const NAME: &str = "memory";
 const WORKSPACES: usize = 6;
@@ -61,10 +63,10 @@ fn add(folders: Rc<Vec<PathBuf>>, n: usize, readings: Readings) {
             }
             settled(move || {
                 read(&readings, format!("workspace {}", n + 1));
-                let Some(tab) = helpers::window_of(&folder).and_then(|w| ide_ui_agent::open_replay(&w)) else {
+                let Some(tab) = helpers::window_of(&folder).and_then(|w| ide_ui_agent::probe::open_replay(&w)) else {
                     return give_up(NAME, "an AI tab opens");
                 };
-                tab.probe().feed(&super::agent::long_session());
+                ide_ui_agent::probe::tab(&tab).feed(&super::agent::long_session());
                 settled(move || {
                     read(&readings, format!("AI tab {}", n + 1));
                     add(folders, n + 1, readings);
@@ -124,12 +126,12 @@ fn tabs(folders: Rc<Vec<PathBuf>>, readings: Readings) {
         move || {
             shown(&first)
                 && (others.iter()).all(|folder| helpers::window_of(folder).is_some_and(|w| w.workspace().is_away()))
-                && !ide_ui_browser::web_content_pids().is_empty()
+                && !ide_ui_browser::probe::web_content_pids().is_empty()
         },
         move |loaded| {
             settled(move || {
                 read(&readings, "terminal, editor and browser tabs".into());
-                let pids = ide_ui_browser::web_content_pids();
+                let pids = ide_ui_browser::probe::web_content_pids();
                 check(
                     "the browser tabs of the hidden workspaces run their pages",
                     loaded,
@@ -152,8 +154,11 @@ fn discard(
     let all = workspaces.clone();
     let ended = pids.clone();
     let discarded = move || {
-        all.iter().for_each(|id| ide_ui_browser::discard_now(*id));
-        let tabs: Vec<bool> = all.iter().flat_map(|id| ide_ui_browser::discarded(*id)).collect();
+        all.iter().for_each(|id| ide_ui_browser::probe::discard_now(*id));
+        let tabs: Vec<bool> = all
+            .iter()
+            .flat_map(|id| ide_ui_browser::probe::discarded(*id))
+            .collect();
         let running = (ended.iter()).any(|pid| u32::try_from(*pid).is_ok_and(ide_core::system::exists));
         !tabs.is_empty() && tabs.iter().all(|d| *d) && !running
     };
@@ -171,13 +176,13 @@ fn discard(
             let Some(first) = workspaces.first().copied() else {
                 return give_up(NAME, "a workspace closes");
             };
-            ide_ui_browser::restore(first);
+            ide_ui_browser::probe::restore(first);
             let page = url.clone();
             helpers::wait_until(
                 move || {
-                    ide_ui_browser::discarded(first).iter().all(|d| !*d)
-                        && (ide_ui_browser::inspect(first).iter()).any(|seen| seen.url.as_deref() == Some(&page))
-                        && !ide_ui_browser::web_content_pids().is_empty()
+                    ide_ui_browser::probe::discarded(first).iter().all(|d| !*d)
+                        && (ide_ui_browser::probe::inspect(first).iter()).any(|seen| seen.url.as_deref() == Some(&page))
+                        && !ide_ui_browser::probe::web_content_pids().is_empty()
                 },
                 move |restored| {
                     check(
@@ -185,7 +190,9 @@ fn discard(
                         restored,
                         format!(
                             "{:?}",
-                            ide_ui_browser::inspect(first).first().map(|seen| seen.url.clone())
+                            ide_ui_browser::probe::inspect(first)
+                                .first()
+                                .map(|seen| seen.url.clone())
                         ),
                     );
                     close(&folders, readings);
@@ -200,7 +207,7 @@ fn panel_views(folders: &[PathBuf]) -> Held {
     folders
         .iter()
         .filter_map(|folder| helpers::window_of(folder))
-        .flat_map(|controller| Panel::ALL.map(|panel| (panel, crate::window::panel_page(&controller, panel))))
+        .flat_map(|controller| Panel::ALL.map(|panel| (panel, crate::probe::panel_page(&controller, panel))))
         .filter_map(|(panel, page)| Some((panel, page?)))
         .flat_map(|(panel, page)| page.subviews().to_vec().into_iter().map(move |view| (panel, view)))
         .map(|(panel, view)| (format!("panel {panel:?}"), Weak::from(&*view)))
@@ -212,7 +219,7 @@ fn tab_views(folders: &[PathBuf]) -> Held {
     folders
         .iter()
         .filter_map(|folder| helpers::window_of(folder))
-        .flat_map(|controller| crate::window::tab_views(&controller))
+        .flat_map(|controller| crate::probe::tab_views(&controller))
         .filter(|(kind, _)| {
             matches!(
                 kind,
@@ -295,25 +302,12 @@ fn report(readings: &[(String, f64)], closed: bool) {
     }
 }
 
-/// Runs `then` once every window drew what the step attached and the freed pages went back, which
-/// `ide_core::memory` otherwise does two seconds after a release.
-fn settled(then: impl FnOnce() + 'static) {
-    helpers::wait_windows_drawn(move || {
-        ide_core::memory::give_back_now();
-        then();
-    });
-}
-
 /// The footprint of the app and of the WebContent processes of its browser tabs.
 fn read(readings: &Readings, what: String) {
-    let pages: u64 = ide_ui_browser::web_content_pids()
+    let pages: u64 = ide_ui_browser::probe::web_content_pids()
         .into_iter()
         .filter_map(|pid| u32::try_from(pid).ok().and_then(physical_footprint))
         .sum();
     let bytes = physical_footprint(std::process::id()).unwrap_or_default() + pages;
     readings.borrow_mut().push((what, bytes as f64 / MIB));
-}
-
-fn shown(controller: &WindowController) -> bool {
-    !controller.workspace().is_away() && crate::window::windows_on_screen(controller) > 0
 }

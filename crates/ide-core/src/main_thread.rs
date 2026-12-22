@@ -14,6 +14,21 @@ pub fn guarded<R>(fallback: R, f: impl FnOnce() -> R) -> R {
     contained(f).unwrap_or(fallback)
 }
 
+/// The main thread's marker, or `None` reported as a threading bug of the caller when it runs on another thread, so
+/// that work which quietly does nothing there shows up in the diagnostics.
+#[track_caller]
+pub fn marker() -> Option<objc2::MainThreadMarker> {
+    let marker = objc2::MainThreadMarker::new();
+    if marker.is_none() {
+        let caller = std::panic::Location::caller();
+        crate::diag::report(
+            &format!("main-thread work at {}:{}", caller.file(), caller.line()),
+            "called on another thread, so it did nothing",
+        );
+    }
+    marker
+}
+
 /// Runs `f` on the main thread when its turn comes. dispatch2 calls it through `extern "C"`, so a panic that left it
 /// would end the app.
 pub fn main_soon(f: impl FnOnce() + Send + 'static) {
@@ -112,5 +127,14 @@ pub fn after_frame(f: impl FnOnce() + 'static) {
                 f();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn off_the_main_thread_there_is_no_marker() {
+        let marker = std::thread::spawn(|| super::marker().is_some()).join();
+        assert_eq!(marker.ok(), Some(false));
     }
 }

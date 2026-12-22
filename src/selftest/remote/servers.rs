@@ -128,25 +128,26 @@ fn served(controller: Retained<WindowController>, file: PathBuf, ended: Ended) {
     wait_within(
         CONNECT,
         move || {
-            view(&probe, &wanted)
-                .is_some_and(|view| ide_ui_lsp::server_running(&*view).is_ok_and(|running| running) || missing(&view))
+            view(&probe, &wanted).is_some_and(|view| {
+                ide_ui_lsp::probe::server_running(&*view).is_ok_and(|running| running) || missing(&view)
+            })
         },
         move |_| {
             if let Some(view) = view(&controller, &file).filter(|view| missing(view)) {
-                let (_, said) = ide_ui_lsp::status::shown(&*view);
+                let (_, said) = ide_ui_lsp::probe::status::shown(&*view);
                 check(
                     "a missing vtsls is offered for the app's tools folder",
                     said.contains("vtsls"),
                     said,
                 );
-                ide_ui_lsp::install_main(&*view);
+                ide_ui_lsp::probe::install_main(&*view);
             }
             let (probe, wanted) = (controller.clone(), file.clone());
             wait_within(
                 INSTALL,
-                move || view(&probe, &wanted).is_some_and(|view| ide_ui_lsp::server_running(&*view) == Ok(true)),
+                move || view(&probe, &wanted).is_some_and(|view| ide_ui_lsp::probe::server_running(&*view) == Ok(true)),
                 move |running| {
-                    let state = view(&controller, &file).map(|view| ide_ui_lsp::server_running(&*view));
+                    let state = view(&controller, &file).map(|view| ide_ui_lsp::probe::server_running(&*view));
                     check("a language server runs on the copy", running, format!("{state:?}"));
                     diagnosed(controller, file, ended);
                 },
@@ -156,7 +157,7 @@ fn served(controller: Retained<WindowController>, file: PathBuf, ended: Ended) {
 }
 
 fn missing(view: &EditorTextView) -> bool {
-    ide_ui_lsp::server_running(view).is_err_and(|why| why == "missing")
+    ide_ui_lsp::probe::server_running(view).is_err_and(|why| why == "missing")
 }
 
 /// The type error shows, from vtsls of the tools folder, and nothing of the project ran.
@@ -164,19 +165,21 @@ fn diagnosed(controller: Retained<WindowController>, file: PathBuf, ended: Ended
     let (probe, wanted) = (controller.clone(), file.clone());
     wait_within(
         DIAGNOSTICS,
-        move || view(&probe, &wanted).is_some_and(|view| !ide_ui_lsp::marks_of(&*view).is_empty()),
+        move || view(&probe, &wanted).is_some_and(|view| !ide_ui_lsp::probe::marks_of(&*view).is_empty()),
         move |shown| {
             let view = view(&controller, &file);
             let marks = view
                 .as_ref()
-                .map(|view| ide_ui_lsp::marks_of(&**view))
+                .map(|view| ide_ui_lsp::probe::marks_of(&**view))
                 .unwrap_or_default();
             check(
                 "the type error in the copy shows among the editor's diagnostics",
                 shown && marks.iter().any(|(_, message)| message.contains("number")),
                 format!("{marks:?}"),
             );
-            let program = view.as_ref().and_then(|view| ide_ui_lsp::server_program(&**view));
+            let program = view
+                .as_ref()
+                .and_then(|view| ide_ui_lsp::probe::server_program(&**view));
             check(
                 "the server is vtsls from the app's tools folder",
                 program.as_ref().is_some_and(|(label, program)| {

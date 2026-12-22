@@ -14,8 +14,24 @@ pub fn open_turn_review(tab: &AgentTab) {
 }
 
 /// The window of the open review of `tab`'s last turn.
-pub fn turn_review_window(tab: &AgentTab) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+fn review_window(tab: &AgentTab) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
     tab.turn_bar.sheet.borrow().as_ref().map(super::sheet::Sheet::window)
+}
+
+/// Whether the review of `tab`'s last turn is open.
+pub fn turn_review_open(tab: &AgentTab) -> bool {
+    review_window(tab).is_some()
+}
+
+/// The window the open review of `tab`'s last turn is a sheet of.
+pub fn turn_review_parent(tab: &AgentTab) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+    review_window(tab)?.sheetParent()
+}
+
+/// Whether the open review of `tab`'s last turn is the sheet `parent` shows.
+pub fn turn_review_attached(tab: &AgentTab, parent: &objc2_app_kit::NSWindow) -> bool {
+    let review = review_window(tab);
+    parent.attachedSheet().as_deref().map(std::ptr::from_ref) == review.as_deref().map(std::ptr::from_ref)
 }
 
 /// The parts of the review of `tab`'s last turn: the path of their file, their id and whether they are kept.

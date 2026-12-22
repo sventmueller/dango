@@ -10,7 +10,7 @@ use objc2_ui_kit::{
 use splat_i18n::{t, tf};
 
 use super::WorkspacesController;
-use crate::look::ns;
+use crate::appearance::ns;
 use crate::screen;
 
 impl WorkspacesController {
@@ -35,7 +35,7 @@ impl WorkspacesController {
                 && match self.device(section) {
                     // A Linux server writes nothing to iCloud; whether it answers is whether its last direct read reached it.
                     Device::Linux => crate::direct::silent(prefix),
-                    Device::Mac => matches!(crate::reach::reachable(self.mtm(), prefix), Some((false, _))),
+                    Device::Mac => matches!(crate::mac_reach::reachable(self.mtm(), prefix), Some((false, _))),
                 }
         });
         match self.device(section) {
@@ -55,7 +55,7 @@ impl WorkspacesController {
         }
         let mtm = self.mtm();
         let state = UIContentUnavailableConfiguration::emptyConfiguration(mtm);
-        state.setImage(crate::look::image("server.rack", 44.0).as_deref());
+        state.setImage(crate::appearance::image("server.rack", 44.0).as_deref());
         state.setText(Some(&ns(t("Noch kein Server verbunden"))));
         state.setSecondaryText(Some(&ns(&tf(
             "Ein Mac mit {} verbindet sich von selbst, sobald dort unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ eingeschaltet ist. Einen Linux-Server koppelst du hier.",

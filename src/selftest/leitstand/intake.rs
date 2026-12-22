@@ -62,15 +62,14 @@ fn issue_page() -> String {
 }
 
 fn host() -> crate::leitstand_ui::Orders {
-    crate::leitstand_ui::views_host(crate::context::app().back())
+    crate::probe::leitstand_views_host(crate::context::app().back())
 }
 
 /// The orders of `root` with their title and the page of the issue they came from.
 fn orders(root: &Path) -> Vec<(OrderId, String, Option<String>)> {
     let cx = crate::context::app();
     let leitstand = cx.leitstand();
-    leitstand
-        .order_ids(root)
+    ide_leitstand::probe::order_ids(leitstand, root)
         .into_iter()
         .filter_map(|id| {
             leitstand.with_order(root, &id, |o| {
@@ -90,14 +89,17 @@ fn issue_update(root: &Path, id: &OrderId) -> Option<String> {
 
 pub(crate) fn run() {
     let cx = crate::context::app();
-    cx.leitstand().use_script(Some(Script::new(vec![ScriptTurn::new(
-        vec![Step::Say("Done.".into())],
-        End::Succeed,
-    )])));
-    cx.leitstand().use_agents(Some(BTreeMap::from([(
-        Agent::Claude,
-        AgentStatus::ready(&Agent::Claude),
-    )])));
+    ide_leitstand::probe::use_script(
+        cx.leitstand(),
+        Some(Script::new(vec![ScriptTurn::new(
+            vec![Step::Say("Done.".into())],
+            End::Succeed,
+        )])),
+    );
+    ide_leitstand::probe::use_agents(
+        cx.leitstand(),
+        Some(BTreeMap::from([(Agent::Claude, AgentStatus::ready(&Agent::Claude))])),
+    );
     let stub = match Stub::start(Service::GitHub, None) {
         Ok(stub) => stub,
         Err(error) => return give_up_saying(SCENARIO, "the stub of GitHub's API starts", error.to_string()),
@@ -142,7 +144,7 @@ fn confirm(flow: Flow) {
     let probe = flow.root.clone();
     wait_within(
         SHORT,
-        move || crate::context::app().leitstand().takes_issues(&probe),
+        move || ide_leitstand::probe::takes_issues(crate::context::app().leitstand(), &probe),
         move |takes| {
             if !takes {
                 return give_up(SCENARIO, "the confirmed intake applies to the folder");
@@ -155,14 +157,14 @@ fn confirm(flow: Flow) {
 /// A read takes the one issue by an allowed author with the label in as an order and keeps it as taken; the issue of
 /// another author and the pull request with the label stay out.
 fn first_read(flow: Flow) {
-    crate::context::app().leitstand().read_issues_now();
+    ide_leitstand::probe::read_issues_now(crate::context::app().leitstand());
     let probe = flow.root.clone();
     wait_within(
         READ,
         move || !orders(&probe).is_empty(),
         move |came| {
             let seen = orders(&flow.root);
-            let taken = crate::context::app().leitstand().issues_taken(&flow.root);
+            let taken = ide_leitstand::probe::issues_taken(crate::context::app().leitstand(), &flow.root);
             check(
                 "a read of the issues takes the one by an allowed author with the label in as an order, kept as taken",
                 came && seen.len() == 1
@@ -188,7 +190,7 @@ fn after_read(flow: Flow, before: usize, then: impl FnOnce(Flow, bool) + 'static
         READ,
         move || {
             probe.stub.asked("GET", &labelled()) > before
-                && !crate::context::app().leitstand().reading_issues(&probe.root)
+                && !ide_leitstand::probe::reading_issues(crate::context::app().leitstand(), &probe.root)
         },
         move |read| then(flow, read),
     );
@@ -197,7 +199,7 @@ fn after_read(flow: Flow, before: usize, then: impl FnOnce(Flow, bool) + 'static
 /// A second read takes the issue in no second time.
 fn second_read(flow: Flow, id: OrderId) {
     let before = flow.stub.asked("GET", &labelled());
-    crate::context::app().leitstand().read_issues_now();
+    ide_leitstand::probe::read_issues_now(crate::context::app().leitstand());
     after_read(flow, before, move |flow, read| {
         let seen = orders(&flow.root);
         check(
@@ -231,7 +233,7 @@ fn issue_check(flow: Flow, id: OrderId) {
 /// The list reads the issue as the order froze it again, which drops the noted change.
 fn frozen_again(flow: Flow, id: OrderId) {
     let before = flow.stub.asked("GET", &labelled());
-    crate::context::app().leitstand().read_issues_now();
+    ide_leitstand::probe::read_issues_now(crate::context::app().leitstand());
     let probe = (flow.root.clone(), id.clone());
     wait_within(
         READ,
@@ -258,14 +260,14 @@ fn rate_limit(flow: Flow, id: OrderId) {
         &[("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", &reset)],
     );
     let before = flow.stub.asked("GET", &labelled());
-    crate::context::app().leitstand().read_issues_now();
+    ide_leitstand::probe::read_issues_now(crate::context::app().leitstand());
     after_read(flow, before, move |flow, read| {
-        let held = crate::context::app().leitstand().issues_held(&flow.root);
+        let held = ide_leitstand::probe::issues_held(crate::context::app().leitstand(), &flow.root);
         let asked = (
             flow.stub.asked("GET", &labelled()),
             flow.stub.asked("GET", &issue_page()),
         );
-        crate::context::app().leitstand().read_issues_now();
+        ide_leitstand::probe::read_issues_now(crate::context::app().leitstand());
         host().check_issue(&flow.root, &id);
         let again = (
             flow.stub.asked("GET", &labelled()),
@@ -275,7 +277,7 @@ fn rate_limit(flow: Flow, id: OrderId) {
             "a rate limit holds every read of the folder's issues back until the time the service names",
             read && held
                 && asked == again
-                && !crate::context::app().leitstand().reading_issues(&flow.root)
+                && !ide_leitstand::probe::reading_issues(crate::context::app().leitstand(), &flow.root)
                 && orders(&flow.root).len() == 1,
             format!("held {held}, asked {asked:?} then {again:?}"),
         );

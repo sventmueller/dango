@@ -59,7 +59,7 @@ fn navigation(controller: &WindowController, root: &Path) {
     for name in ["one.txt", "gone.txt", "two.txt"] {
         let path = root.join(name);
         controller.open_file(&path);
-        if let Some(view) = crate::editor::editor_of(controller, &path)
+        if let Some(view) = ide_ui_editor::probe::editor_of(controller, &path)
             && let Some(window) = view.window()
         {
             window.makeFirstResponder(Some(&view));
@@ -150,7 +150,7 @@ fn recent(mtm: MainThreadMarker) {
             && listed.last() == Some(&(clear.to_string(), true)),
         format!("{listed:?}"),
     );
-    crate::server_workspaces::list_at_once(&crate::context::app(), &b);
+    crate::probe::list_workspace_at_once(&crate::context::app(), &b);
     menu.performActionForItemAtIndex(0);
     check(
         "a recent folder opens in place of the one in front",
@@ -177,7 +177,7 @@ fn recent(mtm: MainThreadMarker) {
 
 /// Folders and files handed to the app, as the Finder or the terminal command hand them, and a click on the Dock icon.
 fn handed(mtm: MainThreadMarker, delegate: &AnyObject, a: &Path, b: &Path) {
-    let windows = crate::window::open_windows().len();
+    let windows = crate::probe::open_windows().len();
     let urls = NSArray::from_retained_slice(&[
         NSURL::fileURLWithPath(&ns(&a.to_string_lossy())),
         NSURL::fileURLWithPath(&ns(&a.join("one.txt").to_string_lossy())),
@@ -191,15 +191,15 @@ fn handed(mtm: MainThreadMarker, delegate: &AnyObject, a: &Path, b: &Path) {
         "a folder handed to the app takes the place of the one in front, a file handed with it opens no window",
         helpers::window_of(a).is_some()
             && helpers::window_of(b).is_none()
-            && crate::window::open_windows().len() == windows,
+            && crate::probe::open_windows().len() == windows,
         format!("{:?}", crate::window::open_projects(&crate::context::app())),
     );
     // SAFETY: The delegate answers `applicationShouldHandleReopen:hasVisibleWindows:` with a BOOL.
     let handled: Bool = unsafe { msg_send![delegate, applicationShouldHandleReopen: &*app, hasVisibleWindows: false] };
     check(
         "a click on the Dock icon without a visible window opens one",
-        handled.as_bool() && crate::window::open_windows().len() == windows + 1,
-        format!("{} → {}", windows, crate::window::open_windows().len()),
+        handled.as_bool() && crate::probe::open_windows().len() == windows + 1,
+        format!("{} → {}", windows, crate::probe::open_windows().len()),
     );
 }
 
@@ -246,7 +246,7 @@ fn install() {
     send(&delegate, sel!(ideShowSettings:), None);
     check(
         "Settings… opens the settings window",
-        ide_ui_settings::selftest::window().is_some_and(|w| w.isVisible()),
+        ide_ui_settings::probe::window().is_some_and(|w| w.isVisible()),
         "",
     );
     help(mtm, &delegate);
@@ -285,7 +285,7 @@ fn help(mtm: MainThreadMarker, delegate: &AnyObject) {
     for action in actions {
         send(delegate, action, None);
     }
-    let opened = crate::feedback::opened(&cx);
+    let opened = crate::probe::feedback_pages(&cx);
     check(
         "the Help menu's commands lead where they say, and the problem form names the versions of the app and of macOS",
         opened.len() == 3

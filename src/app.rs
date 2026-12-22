@@ -405,7 +405,9 @@ fn quit(cx: &Rc<AppContext>) -> NSApplicationTerminateReply {
 fn quit_again(cx: &Rc<AppContext>) -> crate::editor::Again {
     let cx = Rc::clone(cx);
     Rc::new(move |written| {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = ide_core::main_thread::marker() else {
+            return;
+        };
         if !written {
             crate::editor::keep_copies();
             return reply_to_quit(false);

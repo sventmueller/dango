@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use ide_core::LockIgnoringPoison;
+use ide_core::clock::now_ms;
 use ide_wire::{Capabilities, ClientInfo, Content, Event, OrdersInfo, Status, capability};
 
 use crate::agents::Agents;
@@ -36,7 +36,7 @@ pub struct Hub {
     factory: crate::factory::Slot,
     tabs: crate::tabs::Tabs,
     companion: crate::bridge::Companion,
-    gate: crate::running::Gate,
+    gate: crate::restart_gate::Gate,
 }
 
 type CloudReport = Box<dyn Fn() -> ide_wire::CloudInfo + Send + Sync>;
@@ -63,7 +63,7 @@ impl Hub {
             factory: crate::factory::Slot::default(),
             tabs: crate::tabs::Tabs::default(),
             companion: crate::bridge::Companion::default(),
-            gate: crate::running::Gate::default(),
+            gate: crate::restart_gate::Gate::default(),
         });
         let listening = Arc::downgrade(&hub);
         hub.tabs.on_list_changed(move |revision| {
@@ -247,7 +247,7 @@ impl Hub {
         self.clients.lock_ignoring_poison().get(&id).cloned()
     }
 
-    pub(crate) fn gate(&self) -> &crate::running::Gate {
+    pub(crate) fn gate(&self) -> &crate::restart_gate::Gate {
         &self.gate
     }
 
@@ -340,12 +340,6 @@ impl Hub {
             connection.send_event(event.clone());
         }
     }
-}
-
-/// The time in milliseconds since 1970.
-fn now_ms() -> u64 {
-    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-    u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
 }
 
 /// The `event` of `addon` as it travels.

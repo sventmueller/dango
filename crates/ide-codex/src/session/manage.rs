@@ -8,6 +8,7 @@ mod thread;
 use std::path::Path;
 use std::time::SystemTime;
 
+use ide_agent_core::json::read;
 use ide_thread::{RateLimit, Update};
 use serde_json::{Value, json};
 
@@ -17,10 +18,10 @@ use crate::manage::{
     self, AccountState, ConfigEdit, ConfigWritten, Feedback, FeedbackSent, Forked, Login, LoginStarted, McpLogin,
     McpServer, MergeStrategy, Skills, ThreadPage, ThreadQuery, ThreadSummary,
 };
-use crate::protocol::method;
+use crate::protocol::{Data, RateLimitsNotification, method};
 
 fn models(result: Value) -> Result<Vec<Model>, SessionError> {
-    reply::typed(result.get("data").cloned().unwrap_or(Value::Null))
+    reply::typed(read::<Data>(&result).data)
 }
 
 fn forked(result: Value) -> Result<ThreadSummary, SessionError> {
@@ -28,8 +29,8 @@ fn forked(result: Value) -> Result<ThreadSummary, SessionError> {
 }
 
 fn limits(result: Value) -> Result<Vec<RateLimit>, SessionError> {
-    let snapshot = result.get("rateLimits").unwrap_or(&Value::Null);
-    Ok(crate::mapping::rate_limits(snapshot, SystemTime::now())
+    let snapshot = read::<RateLimitsNotification>(&result).rate_limits;
+    Ok(crate::mapping::rate_limit_snapshot(&snapshot, SystemTime::now())
         .into_iter()
         .filter_map(|u| match u {
             Update::RateLimit(limit) => Some(limit),
@@ -184,10 +185,10 @@ impl Session {
     pub fn rate_limits(&self) -> Reply<Vec<RateLimit>> {
         let after: After = Box::new(|result, shared| {
             if let Ok(result) = result {
-                let snapshot = result.get("rateLimits").unwrap_or(&Value::Null);
+                let snapshot = read::<RateLimitsNotification>(result).rate_limits;
                 shared
                     .core
-                    .apply(crate::mapping::rate_limits(snapshot, SystemTime::now()));
+                    .apply(crate::mapping::rate_limit_snapshot(&snapshot, SystemTime::now()));
             }
         });
         self.shared

@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ide_core::path_map::PathMap;
+use ide_remote::path_map::PathMap;
 use ide_thread::{Attachment, UserMessage};
 use serde_json::{Value, json};
 

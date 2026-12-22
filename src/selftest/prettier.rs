@@ -123,12 +123,12 @@ fn changed_meanwhile(controller: Retained<WindowController>) {
         save(&view);
         let end = view.document().text().len_utf16();
         view.setSelectedRange(NSRange::new(end, 0));
-        editor::type_text(&view, "//");
+        ide_ui_editor::probe::type_text(&view, "//");
         wait_within(
             Duration::from_secs(10),
             || disk("web/src/slow.js").ends_with("//"),
             move |saved| {
-                let note = ide_ui_lsp::status_note(&*view).unwrap_or_default();
+                let note = ide_ui_lsp::probe::status_note(&*view).unwrap_or_default();
                 check(
                     "an answer for a text that changed meanwhile is dropped: saved as it is, with a note",
                     saved && disk("web/src/slow.js") == format!("{MESSY}//") && !note.is_empty(),
@@ -145,13 +145,13 @@ fn fails(controller: Retained<WindowController>) {
     opened(&controller, "web/src/bad.js", move |view| {
         let end = view.document().text().len_utf16();
         view.setSelectedRange(NSRange::new(end, 0));
-        editor::type_text(&view, "x");
+        ide_ui_editor::probe::type_text(&view, "x");
         save(&view);
         wait_within(
             Duration::from_secs(10),
             || disk("web/src/bad.js").ends_with('x'),
             move |saved| {
-                let note = ide_ui_lsp::status_note(&*view).unwrap_or_default();
+                let note = ide_ui_lsp::probe::status_note(&*view).unwrap_or_default();
                 check(
                     "a file Prettier fails on is saved as it is, and the status bar says why",
                     saved && disk("web/src/bad.js") == format!("{MESSY}x") && note.contains("SyntaxError"),
@@ -168,7 +168,7 @@ fn other_language(controller: Retained<WindowController>) {
     opened(&controller, "notes.rs", move |view| {
         let end = view.document().text().len_utf16();
         view.setSelectedRange(NSRange::new(end, 0));
-        editor::type_text(&view, "\n");
+        ide_ui_editor::probe::type_text(&view, "\n");
         save(&view);
         wait_within(
             Duration::from_secs(5),

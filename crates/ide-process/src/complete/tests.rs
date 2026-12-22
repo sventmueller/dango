@@ -187,10 +187,16 @@ fn a_program_past_its_deadline_or_cancelled_is_stopped_and_gone() {
     let result = run(&supervisor, quick(Duration::from_millis(300))).command(sleep, Kind::Tool, "sleep", None);
     assert!(matches!(result, Err(Failure::Timeout)), "{result:?}");
     assert!(started.elapsed() < Duration::from_secs(5));
+    ide_core::testing::eventually(Duration::from_secs(5), "the timed out program left the list", || {
+        supervisor.running().is_empty()
+    });
     let cancel = Cancel::new();
     let later = cancel.clone();
+    let watched = supervisor.clone();
     let canceller = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(200));
+        ide_core::testing::eventually(Duration::from_secs(10), "the program started", || {
+            !watched.running().is_empty()
+        });
         later.cancel();
     });
     let cancelled = Run {

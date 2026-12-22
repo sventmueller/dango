@@ -10,7 +10,7 @@ use crate::window::WindowController;
 
 /// The titles of the account menu of `controller` as it opens, the entries of its submenus after a `›`; every login's
 /// usage counts as just read, so opening it asks no agent.
-pub(crate) fn opened(controller: &WindowController) -> Vec<String> {
+pub(crate) fn account_menu_titles(controller: &WindowController) -> Vec<String> {
     let accounts = &controller.ivars().accounts;
     let agents = accounts.ivars().cx.agent();
     for harness in Harness::ALL {
@@ -35,7 +35,7 @@ fn titles(menu: &NSMenu, before: &str) -> Vec<String> {
 }
 
 /// Picks the first account of the opened menu to run new sessions with; its title, if the menu lists one.
-pub(crate) fn use_first(controller: &WindowController) -> Option<String> {
+pub(crate) fn use_first_account(controller: &WindowController) -> Option<String> {
     let accounts = &controller.ivars().accounts;
     let menu = NSMenu::new(controller.mtm());
     accounts.fill(&menu);

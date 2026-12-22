@@ -16,8 +16,8 @@ use splat_i18n::{t, tf};
 use super::attach::{picture, tile};
 use super::text::{inline, message};
 use crate::feed::{Row, Sending};
-use crate::kit::{Text, activate, hug, label, round, stack, symbol};
 use crate::markdown::{Mark, checklist, spans};
+use crate::view_kit::{Text, activate, hug, label, round, stack, symbol};
 use ide_companion::prompts::Unsent;
 
 /// Where a row's view sits between the cell's margins.

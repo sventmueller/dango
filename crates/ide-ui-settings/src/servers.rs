@@ -7,14 +7,14 @@ use std::cell::{OnceCell, RefCell};
 use ide_core::settings::Settings;
 use ide_lsp::CustomServer;
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::source::TableRows;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSControlTextEditingDelegate, NSLayoutAttribute, NSStackView, NSTableColumn, NSTableView,
-    NSTableViewDataSource, NSTableViewDelegate, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSButton, NSLayoutAttribute, NSStackView, NSTableView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
-use objc2_foundation::{NSNotification, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
 use super::{form, list_bar};
@@ -25,11 +25,7 @@ use ide_ui_lsp::LANGUAGE_SERVERS;
 const BUILT_IN_HEIGHT: f64 = 190.0;
 const CUSTOM_HEIGHT: f64 = 110.0;
 
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
-pub struct ServersIvars {
+pub(crate) struct ServersIvars {
     /// The built-in languages with where their server is, once the survey came back.
     found: RefCell<Vec<(String, String)>>,
     custom: RefCell<Vec<CustomServer>>,
@@ -49,34 +45,9 @@ define_class!(
     #[thread_kind = MainThreadOnly]
     #[name = "IDEServersSettings"]
     #[ivars = ServersIvars]
-    pub struct ServersSettings;
+    pub(crate) struct ServersSettings;
 
     unsafe impl NSObjectProtocol for ServersSettings {}
-
-    unsafe impl NSControlTextEditingDelegate for ServersSettings {}
-
-    unsafe impl NSTableViewDataSource for ServersSettings {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn row_count(&self, table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.rows(self.is_custom(table)).len()).unwrap_or(0))
-        }
-    }
-
-    unsafe impl NSTableViewDelegate for ServersSettings {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(&self, table: &NSTableView, column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let index: usize = column?.identifier().to_string().parse().ok()?;
-                let row = self.rows(self.is_custom(table)).into_iter().nth(usize::try_from(row).ok()?)?;
-                Some(form::cell(self.mtm(), row.get(index)?))
-            })
-        }
-
-        #[unsafe(method(tableViewSelectionDidChange:))]
-        fn selection_changed(&self, _notification: &NSNotification) {
-            guarded((), || self.update_buttons());
-        }
-    }
 
     impl ServersSettings {
         #[unsafe(method(ideAddLanguageServer:))]
@@ -236,17 +207,28 @@ impl ServersSettings {
             });
     }
 
+    /// The rows of either table, which tells which it is.
+    fn table_rows() -> TableRows<Self> {
+        form::text_rows(
+            |me: &Self, table| me.rows(me.is_custom(table)).len(),
+            |me, table, row, column| me.rows(me.is_custom(table)).into_iter().nth(row)?.get(column).cloned(),
+        )
+        .on_selection(Self::update_buttons)
+    }
+
     pub(crate) fn view(&self) -> Retained<NSView> {
         let mtm = self.mtm();
         let (built_in, built_in_scroll) = form::table(
             mtm,
             self,
+            Self::table_rows(),
             &[(t("Sprache"), 110.0), (t("Server"), 400.0)],
             BUILT_IN_HEIGHT,
         );
         let (custom, custom_scroll) = form::table(
             mtm,
             self,
+            Self::table_rows(),
             &[(t("Name"), 110.0), (t("Dateiendungen"), 120.0), (t("Befehl"), 280.0)],
             CUSTOM_HEIGHT,
         );
@@ -300,4 +282,4 @@ impl ServersSettings {
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub(crate) use selftest_probe::*;

@@ -228,7 +228,9 @@ pub(crate) fn answer<T: Send + 'static>(
     let bound = MainThreadBound::new((open.tab.clone(), then), mtm);
     move |value| {
         main_soon(move || {
-            let Some(mtm) = MainThreadMarker::new() else { return };
+            let Some(mtm) = ide_core::main_thread::marker() else {
+                return;
+            };
             let (tab, then) = bound.into_inner(mtm);
             let Some(tab) = tab.upgrade() else { return };
             let open = tab.overlays.current();

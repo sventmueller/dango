@@ -10,7 +10,7 @@ use crate::{AgentKey, State};
 pub fn held(state: &State) -> Vec<Part> {
     let mut parts = Vec::new();
     for tab in state.tabs() {
-        tab.timeline().held(&mut parts);
+        tab.conversation().held(&mut parts);
         let queue = tab.state.borrow().queue().to_vec();
         if !queue.is_empty() {
             parts.push(Part::later(Kind::Waiting, move || json_bytes(&queue)));
@@ -24,13 +24,13 @@ pub fn seen(state: &State) -> Vec<(AgentKey, bool)> {
     state
         .tabs()
         .iter()
-        .map(|tab| (tab.key, tab.timeline().seen()))
+        .map(|tab| (tab.key, tab.conversation().seen()))
         .collect()
 }
 
 /// Lets the timeline of tab `key` go of its cards if it is out of view.
 pub fn relieve(state: &State, key: AgentKey) {
     if let Some(tab) = state.tab(key) {
-        tab.timeline().relieve();
+        tab.conversation().relieve();
     }
 }

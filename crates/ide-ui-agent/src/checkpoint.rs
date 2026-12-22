@@ -19,20 +19,9 @@ impl ide_agent_host::checkpoints::GitSource for HostGit {
 #[cfg(feature = "checkpoints")]
 pub(crate) mod review;
 #[cfg(all(feature = "checkpoints", feature = "selftest"))]
-mod selftest_probe;
-#[cfg(all(feature = "checkpoints", feature = "selftest"))]
-pub use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 use crate::tab::AgentTab;
-
-/// A checkpoint taken before a prompt.
-#[cfg(feature = "checkpoints")]
-pub(crate) type Checkpoint = ide_git::Checkpoint;
-
-/// A checkpoint taken before a prompt, of which there are none without the feature.
-#[cfg(not(feature = "checkpoints"))]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Checkpoint {}
 
 /// The app's git, which a session takes its checkpoints with.
 pub(crate) struct Git(#[cfg(feature = "checkpoints")] Option<ide_git::Git>);

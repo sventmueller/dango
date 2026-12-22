@@ -4,10 +4,7 @@
 
 use std::time::Duration;
 
-use lowspeak::audio::recorder::StartError;
-use lowspeak::dictation::{Failure, Target};
-use lowspeak::models::{ApiProvider, OnlineModel};
-use lowspeak::transcription::error::TranscriptionError;
+use lowspeak::dictation::Target;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSApplication, NSTextView};
@@ -17,7 +14,7 @@ use splat_i18n::t;
 use super::check;
 use super::helpers::{after, stays, wait_until};
 use crate::util::constant;
-use ide_ui_dictation::selftest::{self as dictation, Answer, Pressed};
+use ide_ui_dictation::probe::{self as dictation, Answer, Pressed};
 
 pub(super) const QUICK: Duration = Duration::from_millis(200);
 /// How long a note stays under a field, with a margin.
@@ -42,7 +39,6 @@ pub(super) const SECOND: &str = "zweite.md";
 
 /// Runs these steps and those of `dictation_failures` for the editor field `target`, then `then`.
 pub(crate) fn run(target: Target, then: fn()) {
-    failure_texts();
     menu_bar(target, then);
 }
 
@@ -78,46 +74,6 @@ pub(super) fn press(key: Pressed) {
 }
 
 pub(super) const FN_DOWN: Pressed = Pressed::FnDown { shift: false };
-
-/// Where the app's texts stand in for lowspeak's, which name lowspeak's own menu and app.
-fn failure_texts() {
-    let language = objc2_foundation::NSBundle::mainBundle()
-        .preferredLocalizations()
-        .firstObject()
-        .map_or_else(|| "en".to_string(), |l| l.to_string());
-    let lowspeak = lowspeak::dictation::texts_for_locale(&language);
-    let model = OnlineModel::GroqWhisperLargeV3;
-    let cases = [
-        (
-            Failure::Microphone(StartError::PermissionDenied),
-            ide_product::NAME.to_string(),
-        ),
-        (
-            Failure::Transcription(TranscriptionError::NoApiKey(ApiProvider::Groq)),
-            ApiProvider::Groq.display_name().to_string(),
-        ),
-        (
-            Failure::Transcription(TranscriptionError::ModelNotAvailable),
-            t("Diktat").to_string(),
-        ),
-        (
-            Failure::Transcription(TranscriptionError::ModelRetired(model)),
-            model.name().to_string(),
-        ),
-    ];
-    let wrong: Vec<String> = cases
-        .iter()
-        .filter_map(|(failure, named)| {
-            let shown = dictation::failure_text(failure);
-            (!shown.contains(named.as_str()) || shown == failure.describe(lowspeak)).then_some(shown)
-        })
-        .collect();
-    check(
-        "a refused microphone, a missing key, a missing model and a retired one read in the app's own words",
-        wrong.is_empty(),
-        wrong.join(" | "),
-    );
-}
 
 /// The menu item as the menu bar chooses it: with the focus in a field it starts there, without one it ends the
 /// recording that runs, and with neither it does not apply.

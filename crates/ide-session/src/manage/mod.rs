@@ -5,7 +5,7 @@
 
 mod acp;
 pub mod acp_mcp;
-mod acp_there;
+mod acp_proxy;
 pub mod actions;
 mod claude;
 mod claude_map;
@@ -325,7 +325,7 @@ pub fn open(handle: Option<&Handle>, place: Place) -> Box<dyn Manage> {
             return there;
         }
         let here = acp::Acp::new(None, place);
-        return Box::new(acp_there::AcpThere { here, there });
+        return Box::new(acp_proxy::AcpThere { here, there });
     }
     if matches!(place.agent, Agent::Claude) {
         let session = handle.and_then(|handle| match handle.inner() {

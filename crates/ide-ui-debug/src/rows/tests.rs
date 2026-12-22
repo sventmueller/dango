@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use ide_dap::kept::{Debugging, ExceptionFilter};
+use ide_dap::persisted::{Debugging, ExceptionFilter};
 
 use super::*;
 use crate::model::breakpoints::Edit;

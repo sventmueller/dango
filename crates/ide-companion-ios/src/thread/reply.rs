@@ -9,7 +9,7 @@ use splat_i18n::{t, tf};
 use super::ThreadController;
 use super::ask::{self, Decided};
 use super::card;
-use crate::look::guarded;
+use crate::appearance::guarded;
 use crate::remote;
 
 impl ThreadController {

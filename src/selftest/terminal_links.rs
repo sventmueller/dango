@@ -13,8 +13,9 @@ use splat_i18n::t;
 use super::helpers::{self, wait_within};
 use super::{check, finish, give_up, snapshot};
 use crate::editor::{self, EditorTextView};
-use crate::terminal::{TerminalView, inspect};
+use crate::terminal::TerminalView;
 use crate::window::WindowController;
+use ide_ui_terminal::probe::TerminalProbe;
 
 const SCENARIO: &str = "terminal-links";
 const PROJECT: &str = "terminal-links-project";
@@ -44,7 +45,7 @@ fn editor_view() -> Option<Retained<EditorTextView>> {
 
 /// The marks the editor of the target shows from the terminal, each as its range.
 fn terminal_marks(view: &EditorTextView) -> Vec<std::ops::Range<usize>> {
-    ide_ui_lsp::sourced_marks_of(view)
+    ide_ui_lsp::probe::sourced_marks_of(view)
         .into_iter()
         .filter(|(_, source, _)| source.as_deref() == Some(t("Terminal")))
         .map(|(range, _, _)| range)
@@ -53,14 +54,14 @@ fn terminal_marks(view: &EditorTextView) -> Vec<std::ops::Range<usize>> {
 
 /// Types `command` into the terminal `id` and calls `then` once the shell is back at a prompt.
 fn run_command(id: u64, command: &str, then: impl FnOnce(bool) + 'static) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(SCENARIO, "the terminal is open");
     };
     let before = view.prompts();
     view.type_text(&format!("{command}\r"));
     wait_within(
         STEP,
-        move || inspect::view(id).is_some_and(|view| view.prompts() > before),
+        move || ide_ui_terminal::probe::view(id).is_some_and(|view| view.prompts() > before),
         then,
     );
 }
@@ -81,12 +82,12 @@ pub(crate) fn run() {
 
 fn opened(controller: Retained<WindowController>) {
     crate::terminal::open_tab(&controller, None);
-    let Some((id, _)) = inspect::latest() else {
+    let Some((id, _)) = ide_ui_terminal::probe::latest() else {
         return give_up(SCENARIO, "a terminal opens");
     };
     wait_within(
         Duration::from_secs(25),
-        move || inspect::view(id).is_some_and(|view| view.prompts() > 0),
+        move || ide_ui_terminal::probe::view(id).is_some_and(|view| view.prompts() > 0),
         move |started| {
             check("the shell of the terminal starts", started, "");
             run_command(id, "cd sub", move |_| {
@@ -108,14 +109,14 @@ fn printed_line(view: &TerminalView) -> Option<usize> {
 
 /// ⌘-click on the printed place opens the subfolder's file there, though the shell is back in the folder above.
 fn link(id: u64) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(SCENARIO, "the terminal is open");
     };
     let Some(line) = printed_line(&view) else {
         return give_up(SCENARIO, "the failed command's error shows in the terminal");
     };
     let point = ide_terminal::Point { line, column: 3 };
-    let resolved = ide_ui_terminal::link_target(&view, point);
+    let resolved = ide_ui_terminal::probe::link_target(&view, point);
     check(
         "the printed path resolves in the folder of the command that printed it, not where the shell is now",
         resolved.as_deref().and_then(|p| p.canonicalize().ok()) == Some(target()),

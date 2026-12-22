@@ -5,12 +5,12 @@ use super::*;
 
 impl Leitstand {
     /// Reads the issues of every folder whose intake applies, as the next round would.
-    pub fn read_issues_now(&self) {
+    pub(crate) fn read_issues_now(&self) {
         self.poll_intake();
     }
 
     /// Whether intake from issues applies to `root`: its workflow file asks for it and the user confirmed it.
-    pub fn takes_issues(&self, root: &Path) -> bool {
+    pub(crate) fn takes_issues(&self, root: &Path) -> bool {
         self.folders
             .intake_folders()
             .iter()
@@ -18,7 +18,7 @@ impl Leitstand {
     }
 
     /// Whether a read of `root`'s issues, or of the issue of one of its orders, is on its way.
-    pub fn reading_issues(&self, root: &Path) -> bool {
+    pub(crate) fn reading_issues(&self, root: &Path) -> bool {
         self.intake
             .borrow()
             .folders
@@ -27,7 +27,7 @@ impl Leitstand {
     }
 
     /// Whether a rate limit holds the reads of `root` back now.
-    pub fn issues_held(&self, root: &Path) -> bool {
+    pub(crate) fn issues_held(&self, root: &Path) -> bool {
         self.intake
             .borrow()
             .folders
@@ -36,7 +36,7 @@ impl Leitstand {
     }
 
     /// The pages of the issues `root` took in as orders, as kept on this Mac.
-    pub fn issues_taken(&self, root: &Path) -> BTreeSet<String> {
+    pub(crate) fn issues_taken(&self, root: &Path) -> BTreeSet<String> {
         self.folders
             .borrow()
             .get(root)

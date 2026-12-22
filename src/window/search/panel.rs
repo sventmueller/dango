@@ -7,13 +7,14 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use ide_project::replace::Replacer;
 use ide_ui_common::panel::{KeptCells, RowItem, RowItems};
+use ide_ui_common::source::{OutlineRows, OutlineSource};
 use ide_ui_common::ui_size::scaled;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSControl, NSControlTextEditingDelegate, NSEvent, NSMenu, NSMenuDelegate, NSOutlineView, NSOutlineViewDataSource,
-    NSOutlineViewDelegate, NSTableColumn, NSTextFieldDelegate, NSTextView, NSView,
+    NSControl, NSControlTextEditingDelegate, NSEvent, NSMenu, NSMenuDelegate, NSOutlineView, NSTextFieldDelegate,
+    NSTextView, NSView,
 };
 use objc2_foundation::{NSNotification, NSObjectProtocol, NSRect};
 
@@ -101,46 +102,6 @@ define_class!(
     }
 
     unsafe impl NSTextFieldDelegate for SearchPanel {}
-
-    unsafe impl NSOutlineViewDataSource for SearchPanel {
-        #[unsafe(method(outlineView:numberOfChildrenOfItem:))]
-        fn children_count(&self, _view: &NSOutlineView, item: Option<&AnyObject>) -> isize {
-            guarded(0, || isize::try_from(self.children(item)).unwrap_or(0))
-        }
-
-        #[unsafe(method_id(outlineView:child:ofItem:))]
-        fn child(&self, _view: &NSOutlineView, index: isize, item: Option<&AnyObject>) -> Retained<AnyObject> {
-            let found = guarded(None, || self.child_item(usize::try_from(index).ok()?, item));
-            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
-        }
-
-        #[unsafe(method(outlineView:isItemExpandable:))]
-        fn expandable(&self, _view: &NSOutlineView, item: &AnyObject) -> bool {
-            guarded(false, || matches!(spot_ref(item), Some(Spot::File(_))))
-        }
-    }
-
-    unsafe impl NSOutlineViewDelegate for SearchPanel {
-        #[unsafe(method_id(outlineView:viewForTableColumn:item:))]
-        fn view_for(
-            &self,
-            _view: &NSOutlineView,
-            _column: Option<&NSTableColumn>,
-            item: &AnyObject,
-        ) -> Option<Retained<NSView>> {
-            guarded(None, || self.row_view(item))
-        }
-
-        #[unsafe(method(outlineViewItemDidCollapse:))]
-        fn did_collapse(&self, notification: &NSNotification) {
-            guarded((), || self.folded(notification, true));
-        }
-
-        #[unsafe(method(outlineViewItemDidExpand:))]
-        fn did_expand(&self, notification: &NSNotification) {
-            guarded((), || self.folded(notification, false));
-        }
-    }
 
     impl SearchPanel {
         #[unsafe(method(ideSearchOptionChanged:))]
@@ -298,10 +259,7 @@ impl SearchOutlineView {
     }
 
     fn panel(&self) -> Option<Retained<SearchPanel>> {
-        // SAFETY: Only `views::Views::new` makes this view, and it sets the panel as the data source.
-        let source = unsafe { self.dataSource() }?;
-        let object: Retained<AnyObject> = source.into();
-        object.downcast::<SearchPanel>().ok()
+        OutlineSource::owner::<SearchPanel>(self)
     }
 
     fn key(&self, event: &NSEvent) -> bool {
@@ -458,4 +416,15 @@ fn spot_ref(item: &AnyObject) -> Option<&Spot> {
 /// Where `item`, an outline item of a search panel, points.
 pub(super) fn spot_of(item: &AnyObject) -> Option<Spot> {
     spot_ref(item).cloned()
+}
+
+/// The rows of the results' outline: the files with their matches.
+pub(super) fn match_rows() -> OutlineRows<SearchPanel> {
+    OutlineRows::new(
+        |panel: &SearchPanel, _, item| panel.children(item),
+        |panel, _, item, index| Some(panel.child_item(index, item)?.into()),
+        |_, _, item| matches!(spot_ref(item), Some(Spot::File(_))),
+        |panel, _, item| panel.row_view(item),
+    )
+    .on_expansion(|panel, notification, open| panel.folded(notification, !open))
 }

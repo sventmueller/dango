@@ -67,7 +67,8 @@ impl View {
                         rows: 24,
                     },
                 }
-                .to_frame(),
+                .to_frame()
+                .unwrap(),
             )
             .unwrap();
         let mut reader = BufReader::new(stream.try_clone().unwrap());

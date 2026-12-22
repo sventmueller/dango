@@ -36,10 +36,10 @@ fn listed(controller: Retained<WindowController>) {
     let opened = palette::is_open();
     check(
         "the palette shows in front of the window's panes",
-        palette::in_front(),
+        ide_ui_terminal::probe::palette::in_front(),
         format!("open {opened}"),
     );
-    let all = palette::drive("", false);
+    let all = ide_ui_terminal::probe::palette::drive("", false);
     let has = |title: &str| all.iter().any(|entry| entry == title);
     check(
         "⇧⌘P opens the palette through its menu item, with the commands that work in the window and neither itself \
@@ -53,8 +53,8 @@ fn listed(controller: Retained<WindowController>) {
             && all.iter().all(|entry| !entry.is_empty()),
         format!("{went}, open {opened}, {} entries: {all:?}", all.len()),
     );
-    let before = crate::window::tab_count(&controller);
-    let found = palette::drive(t("Neues Terminal"), true);
+    let before = crate::probe::tab_count(&controller);
+    let found = ide_ui_terminal::probe::palette::drive(t("Neues Terminal"), true);
     check(
         "typing finds the command by its title first",
         found.first().map(String::as_str) == Some(t("Neues Terminal")),
@@ -63,7 +63,7 @@ fn listed(controller: Retained<WindowController>) {
     let probe = controller.clone();
     wait_within(
         Duration::from_secs(10),
-        move || !palette::is_open() && crate::window::tab_count(&probe) > before && front_is_terminal(&probe),
+        move || !palette::is_open() && crate::probe::tab_count(&probe) > before && front_is_terminal(&probe),
         move |ran| {
             check(
                 "Return runs the command as its menu item does: a terminal tab opens and the palette closes",
@@ -71,7 +71,7 @@ fn listed(controller: Retained<WindowController>) {
                 format!(
                     "open {}, tabs {before} → {}, terminal in front {}",
                     palette::is_open(),
-                    crate::window::tab_count(&controller),
+                    crate::probe::tab_count(&controller),
                     front_is_terminal(&controller)
                 ),
             );
@@ -130,11 +130,14 @@ fn settled(what: &'static str, next: impl FnOnce() + 'static) {
         SETTLE,
         || false,
         move |_| {
-            let (open, front) = (palette::is_open(), palette::in_front());
+            let (open, front) = (palette::is_open(), ide_ui_terminal::probe::palette::in_front());
             check(
                 what,
                 open && front,
-                format!("open {open}, in front {front}, {}", palette::whereabouts()),
+                format!(
+                    "open {open}, in front {front}, {}",
+                    ide_ui_terminal::probe::palette::whereabouts()
+                ),
             );
             next();
         },

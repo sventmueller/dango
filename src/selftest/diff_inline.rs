@@ -9,7 +9,7 @@ use splat_i18n::tf;
 
 use super::git::{open_repository, wait_for, window_of};
 use super::{check, finish, give_up, give_up_saying, snapshot};
-use ide_ui_git::selftest::{self as panel, DiffLine};
+use ide_ui_git::probe::{self as panel, DiffLine};
 
 const SCENARIO: &str = "diff-inline";
 const PROJECT: &str = "diff-inline-project";

@@ -84,7 +84,7 @@ fn nothing_is_answered_before_the_handshake() {
         id: 1,
         call: Call::Status,
     };
-    stream.write_all(&call.to_frame()).unwrap();
+    stream.write_all(&call.to_frame().unwrap()).unwrap();
     let mut reader = BufReader::new(stream);
     let body = ide_process::framing::read(&mut reader).unwrap().unwrap();
     let ide_wire::Incoming::Reply { id: 1, reply } = ide_wire::Incoming::read(&body) else {

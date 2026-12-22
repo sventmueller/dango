@@ -12,8 +12,7 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSControl, NSControlTextEditingDelegate, NSPasteboard, NSPasteboardTypeString, NSTableColumn, NSTableRowView,
-    NSTableView, NSTableViewDataSource, NSTableViewDelegate, NSView,
+    NSControl, NSPasteboard, NSPasteboardTypeString, NSTableColumn, NSTableRowView, NSTableView, NSView,
 };
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
@@ -24,6 +23,7 @@ use super::sheets;
 use super::text::{Problem, problem};
 use super::work::{self, At};
 use ide_ui_common::constant;
+use ide_ui_common::source::TableRows;
 use ide_ui_common::util::{guarded, ns};
 use ide_ui_common::workspace_host::{AsWorkspace, Files, Tabs, Workspace};
 #[cfg(feature = "worktrees")]
@@ -77,69 +77,6 @@ define_class!(
     pub(crate) struct DiffTab;
 
     unsafe impl NSObjectProtocol for DiffTab {}
-
-    unsafe impl NSTableViewDataSource for DiffTab {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn row_count(&self, _table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.ivars().state.borrow().rows.len()).unwrap_or(0))
-        }
-    }
-
-    unsafe impl NSControlTextEditingDelegate for DiffTab {}
-
-    unsafe impl NSTableViewDelegate for DiffTab {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(&self, table: &NSTableView, column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let state = self.ivars().state.borrow();
-                let entry = *state.rows.get(usize::try_from(row).ok()?)?;
-                let diff = state.diff.as_ref()?;
-                let ui = self.ivars().ui.get()?;
-                match (entry, column) {
-                    (Row::Hunk(index), _) => Some(diff_view::hunk_header(
-                        self,
-                        diff,
-                        index,
-                        self.ivars().staged,
-                        self.ivars().commit.is_some(),
-                    )),
-                    (Row::Line(h, l), Some(column)) => {
-                        let line = diff.hunks.get(h)?.lines.get(l)?;
-                        let mark = state.inline.get(h, l);
-                        Some(ui.line_cell(table, &column.identifier().to_string(), line, mark))
-                    }
-                    (Row::Line(..), None) => None,
-                }
-            })
-        }
-
-        #[unsafe(method(tableView:isGroupRow:))]
-        fn is_group_row(&self, _table: &NSTableView, row: isize) -> bool {
-            guarded(false, || matches!(self.row(row), Some(Row::Hunk(_))))
-        }
-
-        #[unsafe(method(tableView:heightOfRow:))]
-        fn height_of_row(&self, _table: &NSTableView, row: isize) -> f64 {
-            guarded(20.0, || {
-                let line = self.ivars().ui.get().map_or(18.0, Ui::line_height);
-                match self.row(row) {
-                    Some(Row::Hunk(_)) => diff_view::HUNK_HEIGHT,
-                    _ => line,
-                }
-            })
-        }
-
-        #[unsafe(method(tableView:didAddRowView:forRow:))]
-        fn did_add_row_view(&self, _table: &NSTableView, view: &NSTableRowView, row: isize) {
-            guarded((), || {
-                let moved = self.ivars().state.borrow().mark(row).is_some_and(|mark| mark.moved.is_some());
-                let kind = self.line_kind(row);
-                if let Some(color) = kind.and_then(|kind| diff_view::background(kind, moved)) {
-                    view.setBackgroundColor(&color);
-                }
-            });
-        }
-    }
 
     impl DiffTab {
         #[unsafe(method(ideDiffStageHunk:))]
@@ -452,6 +389,43 @@ impl DiffTab {
         self.ivars().state.borrow().row(row)
     }
 
+    /// The cell of `row` in `column`: a hunk's header across the table, or a line's number or text.
+    fn line_cell(&self, table: &NSTableView, column: Option<&NSTableColumn>, row: usize) -> Option<Retained<NSView>> {
+        let state = self.ivars().state.borrow();
+        let entry = *state.rows.get(row)?;
+        let diff = state.diff.as_ref()?;
+        let ui = self.ivars().ui.get()?;
+        match (entry, column) {
+            (Row::Hunk(index), _) => Some(diff_view::hunk_header(
+                self,
+                diff,
+                index,
+                self.ivars().staged,
+                self.ivars().commit.is_some(),
+            )),
+            (Row::Line(h, l), Some(column)) => {
+                let line = diff.hunks.get(h)?.lines.get(l)?;
+                let mark = state.inline.get(h, l);
+                Some(ui.line_cell(table, &column.identifier().to_string(), line, mark))
+            }
+            (Row::Line(..), None) => None,
+        }
+    }
+
+    /// Tints the row view of `row` as its line's kind, and a moved line apart.
+    fn tint_row(&self, view: &NSTableRowView, row: isize) {
+        let moved = self
+            .ivars()
+            .state
+            .borrow()
+            .mark(row)
+            .is_some_and(|mark| mark.moved.is_some());
+        let kind = self.line_kind(row);
+        if let Some(color) = kind.and_then(|kind| diff_view::background(kind, moved)) {
+            view.setBackgroundColor(&color);
+        }
+    }
+
     fn line_kind(&self, row: isize) -> Option<LineKind> {
         self.ivars().state.borrow().line_kind(row)
     }
@@ -684,3 +658,20 @@ mod model;
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::*;
+
+/// The rows of a diff tab's table: each hunk's header, a floating group row, followed by its lines.
+pub(crate) fn line_rows() -> TableRows<DiffTab> {
+    TableRows::new(
+        |tab: &DiffTab, _| tab.ivars().state.borrow().rows.len(),
+        DiffTab::line_cell,
+    )
+    .group_rows(|tab, _, row| matches!(tab.row(row.cast_signed()), Some(Row::Hunk(_))))
+    .heights(|tab, _, row| {
+        let line = tab.ivars().ui.get().map_or(18.0, Ui::line_height);
+        match tab.row(row.cast_signed()) {
+            Some(Row::Hunk(_)) => diff_view::HUNK_HEIGHT,
+            _ => line,
+        }
+    })
+    .on_row_added(|tab, view, row| tab.tint_row(view, row.cast_signed()))
+}

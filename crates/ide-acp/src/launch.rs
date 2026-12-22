@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use ide_core::path_map::PathMap;
+use ide_remote::path_map::PathMap;
 use serde_json::Value;
 
 use crate::install::Installs;

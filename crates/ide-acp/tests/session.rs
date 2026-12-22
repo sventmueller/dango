@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ide_acp::test_agent::{COMMAND_OUTPUT, CRASH, SESSION};
-use ide_acp::{AgentSession, Choice, Event, Launch, Session, SessionError};
+use ide_acp::{AcpError, AgentSession, Choice, Event, Launch, PromptSigns, Session, SessionError};
 use ide_agent_core::Acceptance;
 use ide_agent_core::testing::{self, message, wait};
 use ide_process::Supervisor;
@@ -236,7 +236,7 @@ fn an_agent_that_wants_a_sign_in_opens_the_session_after_it() {
     let dir = scratch("acp-session");
     let (session, events, _) = start(launch("auth", &dir));
     wait("the request to sign in", || {
-        events.has(|e| *e == Event::Failed(SessionError::SignIn))
+        events.has(|e| *e == Event::Failed(SessionError::SignIn(None)))
     });
     assert!(!session.is_ready());
     let methods = session.capabilities().auth_methods;
@@ -252,7 +252,7 @@ fn an_agent_of_another_protocol_version_is_refused() {
     let dir = scratch("acp-session");
     let (session, events, _) = start(launch("v2", &dir));
     wait("the refusal", || {
-        events.has(|e| *e == Event::Failed(SessionError::Version(2)))
+        events.has(|e| *e == Event::Failed(SessionError::Own(AcpError::Version(2))))
     });
     assert!(!session.is_ready());
     session.stop(Duration::from_millis(500));
@@ -461,7 +461,7 @@ fn an_agent_that_dies_at_start_is_reported_and_its_last_words_come_with_the_end(
     launch.args = vec!["-c".into(), "read -r first; echo 'no API key set' >&2; exit 3".into()];
     let (session, events, _) = start(launch);
     wait("the failure", || {
-        events.has(|e| matches!(e, Event::Failed(SessionError::Agent(_))))
+        events.has(|e| matches!(e, Event::Failed(SessionError::Own(AcpError::Agent(_)))))
     });
     assert!(!session.is_ready());
     session.cancel();
@@ -484,10 +484,10 @@ fn a_missing_program_is_reported_before_anything_starts_and_errors_read_plainly(
     assert!(matches!(result, Err(SessionError::NotFound(ref p)) if p == std::path::Path::new("/nonexistent/agent")));
     let texts = [
         SessionError::NotFound("/opt/agent".into()),
-        SessionError::Start("no pipes".into()),
-        SessionError::SignIn,
-        SessionError::Version(2),
-        SessionError::Agent("model overloaded".into()),
+        SessionError::NotStarted("no pipes".into()),
+        SessionError::SignIn(None),
+        SessionError::Own(AcpError::Version(2)),
+        SessionError::Own(AcpError::Agent("model overloaded".into())),
         SessionError::Closed,
     ]
     .map(|e| e.to_string());
@@ -619,5 +619,8 @@ fn an_agent_that_cannot_skip_the_projects_configuration_does_not_start_untrusted
     untrusted.trusted = false;
     let thread = Thread::new(ThreadId::from("t"), untrusted.agent.clone(), untrusted.cwd.clone());
     let refused = Session::start(&Supervisor::new(), untrusted, thread, |_| {}).err();
-    assert_eq!(refused, Some(SessionError::Untrusted("Test Agent".into())));
+    assert_eq!(
+        refused,
+        Some(SessionError::Own(AcpError::Untrusted("Test Agent".into())))
+    );
 }

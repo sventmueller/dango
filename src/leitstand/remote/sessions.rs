@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ide_core::lane::Step;
-use ide_core::path_map::PathMap;
 use ide_leitstand::wire::{Call, StartedSession, TabEvent};
+use ide_remote::path_map::PathMap;
 use ide_server::{Client, Expected, Front, SessionOutcome, Turn};
 use ide_session::{
     Command, Driver, Handle, HandleCall, HandleReply, Launch, LaunchError, PathKind, Reply, SessionId, SubscriberId,

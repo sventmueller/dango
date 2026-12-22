@@ -65,8 +65,9 @@ pub(crate) struct Back(Arc<MainThreadBound<Weak<AppContext>>>);
 impl Back {
     /// Runs `f` with the app context, on the main thread and while the app runs; the views reach the app this way
     /// without looking the context up (E143).
+    #[track_caller]
     pub(crate) fn with<R>(&self, f: impl FnOnce(&Rc<AppContext>) -> R) -> Option<R> {
-        let mtm = MainThreadMarker::new()?;
+        let mtm = ide_core::main_thread::marker()?;
         let cx = self.0.get(mtm).upgrade()?;
         Some(f(&cx))
     }
@@ -457,6 +458,4 @@ mod tests {
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;

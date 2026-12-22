@@ -8,6 +8,8 @@
 
 mod pdf;
 mod pictures;
+#[cfg(feature = "selftest")]
+pub mod probe;
 mod sheet;
 
 use ide_core::explain::Explained;
@@ -465,35 +467,6 @@ fn word(job: &Job) -> Result<Vec<u8>, Explained> {
         },
     )
     .map_err(|_| Explained(t("Das Dokument ist zu groß für eine Word-Datei.").to_string()))
-}
-
-/// What the self-test reads of a running or failed export.
-#[cfg(feature = "selftest")]
-pub mod seen {
-    pub fn running(number: u64) -> bool {
-        super::find(&super::state(), number).is_some()
-    }
-
-    /// What the sheet of the export `number` says, while it runs or after it failed.
-    pub fn sheet_text(number: u64) -> Option<String> {
-        let state = super::state();
-        if let Some(text) =
-            super::find(&state, number).and_then(|run| run.sheet.borrow().as_ref().map(super::Sheet::text))
-        {
-            return Some(text);
-        }
-        state
-            .failed
-            .borrow()
-            .iter()
-            .find(|(n, _)| *n == number)
-            .map(|(_, sheet)| sheet.text())
-    }
-
-    pub fn press_sheet_button(number: u64) {
-        let failed = super::state().failed.borrow().iter().any(|(n, _)| *n == number);
-        super::sheet_button(number, failed);
-    }
 }
 
 #[cfg(test)]

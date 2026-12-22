@@ -54,10 +54,7 @@ pub(crate) fn packed_branches(
     local: &mut Vec<(SystemTime, String)>,
     remote: &mut Vec<(SystemTime, String)>,
 ) {
-    for line in packed.lines() {
-        let Some((_, name)) = line.split_once(' ') else {
-            continue;
-        };
+    for (_, name) in git_files::packed_refs(packed) {
         if let Some(branch) = name.strip_prefix("refs/heads/") {
             local.push((SystemTime::UNIX_EPOCH, branch.to_string()));
         } else if let Some(branch) = name.strip_prefix("refs/remotes/") {

@@ -14,7 +14,8 @@ use serde_json::Value;
 
 use super::Mapper;
 use crate::Capabilities;
-use crate::protocol::{Item, text};
+use crate::protocol::{Item, ItemDelta, ItemNotification};
+use ide_agent_core::json::read;
 
 #[derive(Debug)]
 struct Agent {
@@ -175,9 +176,10 @@ impl Tasks {
     }
 
     pub(super) fn notification(&mut self, method: &str, params: &Value, at: SystemTime) -> Vec<Update> {
-        let Some(thread) = text(params, "threadId") else {
+        let Some(thread) = read::<ItemDelta>(params).thread_id else {
             return Vec::new();
         };
+        let thread = thread.as_str();
         let Some(agent) = self.agents.get_mut(thread) else {
             self.buffer(thread, method, params, at);
             return Vec::new();
@@ -186,7 +188,7 @@ impl Tasks {
         let mut out = nested(thread, updates);
         out.extend(self.agent_progress(thread, method, params, at));
         if matches!(method, "item/started" | "item/completed")
-            && let Some(item) = params.get("item").and_then(Item::read)
+            && let Some(item) = read::<ItemNotification>(params).item
         {
             out.extend(self.item(&item, Some(thread), at));
         }
@@ -276,9 +278,13 @@ impl Mapper {
         params: &Value,
         at: SystemTime,
     ) -> Option<(crate::requests::Offer, Vec<Update>)> {
-        let Some(thread) = text(params, "threadId").filter(|id| Some(*id) != self.thread.as_deref()) else {
+        let Some(thread) = read::<ItemDelta>(params)
+            .thread_id
+            .filter(|id| Some(id.as_str()) != self.thread.as_deref())
+        else {
             return self.request(ask, method, params, at);
         };
+        let thread = thread.as_str();
         let agent = self.tasks.agents.get_mut(thread)?;
         let (mut offer, updates) = agent.mapper.request(ask, method, params, at)?;
         offer.key = prefix(thread, &offer.key);

@@ -19,8 +19,8 @@ use splat_i18n::t;
 
 use super::helpers::{self, editor, type_at, wait_until, window_of};
 use super::{check, finish, give_up, give_up_saying, snapshot};
-use crate::terminal::inspect;
 use crate::window::{self, WindowController};
+use ide_ui_terminal::probe::TerminalProbe;
 
 const SCENARIO: &str = "replace-folder";
 const EDIT: &str = "// unsaved\n";
@@ -52,7 +52,7 @@ pub(super) fn run() {
         untrusted: folder("replace-untrusted", "d.rs", false),
     };
     let _ = std::fs::write(folders.b.join("more.rs"), "// more.rs\n");
-    crate::server_workspaces::list_at_once(&crate::context::app(), &folders.a);
+    crate::probe::list_workspace_at_once(&crate::context::app(), &folders.a);
     crate::app::open_project(&crate::context::app(), mtm, folders.a.clone());
     if let Some(controller) = window_of(&folders.a) {
         controller.open_file(&folders.a.join("a.rs"));
@@ -83,17 +83,17 @@ fn replace_clean(f: Folders) {
     let Some(controller) = window_of(&f.a) else {
         return give_up_saying(SCENARIO, "the first folder gets its window", projects());
     };
-    let windows = window::open_windows().len();
+    let windows = crate::probe::open_windows().len();
     let before = frame_of(&controller);
-    crate::window::quick_open_with(&controller, "a.rs");
-    crate::server_workspaces::list_at_once(&crate::context::app(), &f.b);
+    crate::probe::quick_open_with(&controller, "a.rs");
+    crate::probe::list_workspace_at_once(&crate::context::app(), &f.b);
     crate::app::open_project(&crate::context::app(), mtm, f.b.clone());
     let same = window_of(&f.b).is_some_and(|w| std::ptr::eq(&*w, &*controller));
-    let titles = crate::window::tab_titles(&controller);
+    let titles = crate::probe::tab_titles(&controller);
     check(
         "a folder opened in a window with nothing to lose takes the place of its folder at once",
         same && window_of(&f.a).is_none()
-            && window::open_windows().len() == windows
+            && crate::probe::open_windows().len() == windows
             && !titles.iter().any(|title| title == "a.rs"),
         format!(
             "{}, tabs {titles:?}, frame {before} → {}",
@@ -101,13 +101,13 @@ fn replace_clean(f: Folders) {
             frame_of(&controller)
         ),
     );
-    crate::window::quick_open_with(&controller, "b.rs");
+    crate::probe::quick_open_with(&controller, "b.rs");
     let b = f.b.clone();
     wait_until(
-        move || window_of(&b).is_some_and(|c| crate::window::quick_open_hits(&c).iter().any(|hit| hit == "b.rs")),
+        move || window_of(&b).is_some_and(|c| crate::probe::quick_open_hits(&c).iter().any(|hit| hit == "b.rs")),
         move |found| {
             let hits = window_of(&f.b)
-                .map(|c| crate::window::quick_open_hits(&c))
+                .map(|c| crate::probe::quick_open_hits(&c))
                 .unwrap_or_default();
             check(
                 "Open Quickly searches the folder that took the window",
@@ -123,7 +123,7 @@ fn edit_b(f: Folders) {
     let Some(controller) = window_of(&f.b) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    crate::window::close_quick_open(&controller);
+    crate::probe::close_quick_open(&controller);
     controller.open_file(&f.b.join("b.rs"));
     if let Some(view) = editor(&controller, "b.rs") {
         type_at(&view, NSRange::new(0, 0), EDIT);
@@ -144,7 +144,7 @@ fn edit_b(f: Folders) {
 /// the sheet has laid out its buttons.
 fn ask(f: Folders, then: fn(Folders, bool)) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    crate::server_workspaces::list_at_once(&crate::context::app(), &f.c);
+    crate::probe::list_workspace_at_once(&crate::context::app(), &f.c);
     crate::app::open_project(&crate::context::app(), mtm, f.c.clone());
     let b = f.b.clone();
     wait_until(move || sheet_buttons(&b).len() == 3, move |ok| then(f, ok));
@@ -273,7 +273,7 @@ fn cancelled(f: Folders) {
 }
 
 fn new_window(f: Folders, ok: bool) {
-    let windows = window::open_windows().len();
+    let windows = crate::probe::open_windows().len();
     answer(&f.b, NSAlertFirstButtonReturn);
     let c = f.c.clone();
     wait_until(move || window_of(&c).is_some(), move |_| opened_beside(f, ok, windows));
@@ -286,15 +286,15 @@ fn opened_beside(f: Folders, asked: bool, windows: usize) {
         .unwrap_or_default();
     check(
         "„In neuem Fenster öffnen“ opens the folder beside and leaves the window as it was",
-        asked && window_of(&f.c).is_some() && unsaved == ["b.rs"] && window::open_windows().len() == windows + 1,
+        asked && window_of(&f.c).is_some() && unsaved == ["b.rs"] && crate::probe::open_windows().len() == windows + 1,
         format!("{}, unsaved {unsaved:?}", projects()),
     );
-    let count = window::open_windows().len();
-    crate::server_workspaces::list_at_once(&crate::context::app(), &f.b);
+    let count = crate::probe::open_windows().len();
+    crate::probe::list_workspace_at_once(&crate::context::app(), &f.b);
     crate::app::open_project(&crate::context::app(), mtm, f.b.clone());
     check(
         "a folder open in another window comes to the front there instead",
-        window_of(&f.c).is_some() && window_of(&f.b).is_some() && window::open_windows().len() == count,
+        window_of(&f.c).is_some() && window_of(&f.b).is_some() && crate::probe::open_windows().len() == count,
         projects(),
     );
     folders_apart(&f);
@@ -348,7 +348,7 @@ fn tab_group(f: Folders) {
                 .first()
                 .and_then(|window| window.tabbedWindows())
                 .is_some_and(|tabbed| tabbed.count() == tabs.len()),
-        format!("{:?}", crate::window::window_tabs(&controller)),
+        format!("{:?}", crate::probe::window_tabs(&controller)),
     );
     crate::app::open_project_from(&crate::context::app(), mtm, f.c.clone(), Some(controller));
     let b = f.b.clone();
@@ -374,12 +374,12 @@ fn closed_all(f: Folders, asked: bool, before: String) {
     };
     let on_disk = std::fs::read_to_string(f.b.join("b.rs")).unwrap_or_default()
         + &std::fs::read_to_string(f.b.join("more.rs")).unwrap_or_default();
-    let titles = crate::window::tab_titles(&controller);
+    let titles = crate::probe::tab_titles(&controller);
     check(
         "„Alles schließen“ gives up the unsaved text, closes the folder's other tabs and opens the folder in the window",
         asked
             && window_of(&f.b).is_none()
-            && window::open_windows().len() == 1
+            && crate::probe::open_windows().len() == 1
             && controller.tab_windows().len() == 1
             && crate::editor::unsaved_in(&controller).is_empty()
             && !on_disk.contains(EDIT)
@@ -399,10 +399,10 @@ fn closed_all(f: Folders, asked: bool, before: String) {
 /// A window whose trust sheet waits for an answer keeps its folder; the next folder gets a window of its own.
 fn waiting_window(f: Folders) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    crate::server_workspaces::list_at_once(&crate::context::app(), &f.untrusted);
+    crate::probe::list_workspace_at_once(&crate::context::app(), &f.untrusted);
     crate::app::open_project(&crate::context::app(), mtm, f.untrusted.clone());
     let asks = sheet_of(&f.untrusted).is_some();
-    crate::server_workspaces::list_at_once(&crate::context::app(), &f.a);
+    crate::probe::list_workspace_at_once(&crate::context::app(), &f.a);
     crate::app::open_project(&crate::context::app(), mtm, f.a.clone());
     let kept = window_of(&f.untrusted).is_some_and(|c| c.window().is_some_and(|w| w.attachedSheet().is_some()));
     let apart = match (window_of(&f.untrusted), window_of(&f.a)) {
@@ -429,19 +429,19 @@ fn running_terminal(f: Folders) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     crate::terminal::open_tab(&controller, None);
-    let Some((id, _)) = inspect::latest() else {
+    let Some((id, _)) = ide_ui_terminal::probe::latest() else {
         return give_up(SCENARIO, "a terminal opens");
     };
     wait_until(
-        move || inspect::view(id).is_some_and(|view| view.prompts() > 0),
+        move || ide_ui_terminal::probe::view(id).is_some_and(|view| view.prompts() > 0),
         move |started| {
             check("the terminal's shell starts", started, "");
-            if let Some(view) = inspect::view(id) {
+            if let Some(view) = ide_ui_terminal::probe::view(id) {
                 view.type_text("sleep 60\r");
             }
             wait_until(
                 move || {
-                    inspect::view(id)
+                    ide_ui_terminal::probe::view(id)
                         .is_some_and(|view| view.foreground() == ide_terminal::Foreground::Other("sleep".into()))
                 },
                 move |sleeping| ask_running(f, id, sleeping),
@@ -452,8 +452,10 @@ fn running_terminal(f: Folders) {
 
 fn ask_running(f: Folders, id: u64, sleeping: bool) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    let shell = inspect::view(id).and_then(|view| view.shell()).unwrap_or(0);
-    crate::server_workspaces::list_at_once(&crate::context::app(), &f.c);
+    let shell = ide_ui_terminal::probe::view(id)
+        .and_then(|view| view.shell())
+        .unwrap_or(0);
+    crate::probe::list_workspace_at_once(&crate::context::app(), &f.c);
     crate::app::open_project(&crate::context::app(), mtm, f.c.clone());
     let a = f.a.clone();
     wait_until(

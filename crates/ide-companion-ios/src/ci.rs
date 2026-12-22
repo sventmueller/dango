@@ -7,9 +7,9 @@ use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_ui_kit::{UIColor, UIListContentConfiguration, UIViewController};
 use splat_i18n::t;
 
+use crate::appearance::{ns, symbol};
 use crate::code::{CodeController, Does, Tool, When};
 use crate::list::{ListController, Row, Screen, Section};
-use crate::look::{ns, symbol};
 use crate::screen::{self, ago, ci_symbol, ci_text};
 
 #[derive(Clone)]
@@ -139,7 +139,9 @@ impl Ci {
     fn job(&self, mtm: MainThreadMarker, list: &ListController, job: &CiJob) -> Row {
         let content = UIListContentConfiguration::valueCellConfiguration(mtm);
         content.setText(Some(&ns(&job.name)));
-        content.setSecondaryText(Some(&ns(&crate::look::lowercase_first(ci_text(job.status, job.end)))));
+        content.setSecondaryText(Some(&ns(&crate::appearance::lowercase_first(ci_text(
+            job.status, job.end,
+        )))));
         let (name, tint) = ci_symbol(job.status, job.end);
         symbol(&content, name, &tint);
         let me = self.clone();

@@ -10,6 +10,7 @@ use ide_factory::models::Catalog;
 use ide_factory::routing::Agent;
 use ide_factory::station::Role;
 use ide_factory::workflow::GateSandbox;
+use ide_ui_common::source::TableRows;
 use ide_ui_factory::model::ranks;
 use ide_ui_factory::model::settings::{
     AGENTS, DefaultsForm, LIMITS, PROVIDERS, agent_name, api_service, gate_sandbox_words, limit_title, provider_title,
@@ -19,10 +20,7 @@ use ide_ui_factory::model::words;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{
-    NSButton, NSColor, NSComboBox, NSControlTextEditingDelegate, NSPopUpButton, NSSwitch, NSTableColumn, NSTableView,
-    NSTableViewDataSource, NSTableViewDelegate, NSTextField, NSView,
-};
+use objc2_app_kit::{NSButton, NSColor, NSComboBox, NSPopUpButton, NSSwitch, NSTableView, NSTextField, NSView};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
@@ -81,36 +79,6 @@ define_class!(
     pub(crate) struct OrdersSettings;
 
     unsafe impl NSObjectProtocol for OrdersSettings {}
-
-    unsafe impl NSControlTextEditingDelegate for OrdersSettings {}
-
-    unsafe impl NSTableViewDataSource for OrdersSettings {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn row_count(&self, _table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.ivars().form.borrow().list(self.role()).len()).unwrap_or(0))
-        }
-    }
-
-    unsafe impl NSTableViewDelegate for OrdersSettings {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(&self, _table: &NSTableView, _column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let form = self.ivars().form.borrow();
-                let role = self.role();
-                let entry = form.list(role).get(usize::try_from(row).ok()?)?;
-                let cell = form::cell(self.mtm(), &ranks::entry_words(entry, role, &self.catalog(&entry.agent)));
-                if !takes(entry, role) {
-                    cell.setAlphaValue(0.5);
-                }
-                Some(cell)
-            })
-        }
-
-        #[unsafe(method(tableViewSelectionDidChange:))]
-        fn selection_changed(&self, _notification: &objc2_foundation::NSNotification) {
-            guarded((), || self.show_entry());
-        }
-    }
 
     impl OrdersSettings {
         #[unsafe(method(ideOrdersRole:))]
@@ -267,6 +235,21 @@ impl OrdersSettings {
             .unwrap_or_default()
     }
 
+    /// The cell of the entry at `row` of the role's ranked list, dimmed when the entry cannot take the role.
+    fn entry_cell(&self, row: usize) -> Option<Retained<NSView>> {
+        let form = self.ivars().form.borrow();
+        let role = self.role();
+        let entry = form.list(role).get(row)?;
+        let cell = form::cell(
+            self.mtm(),
+            &ranks::entry_words(entry, role, &self.catalog(&entry.agent)),
+        );
+        if !takes(entry, role) {
+            cell.setAlphaValue(0.5);
+        }
+        Some(cell)
+    }
+
     /// Reads the stored defaults again, as when the settings window comes to the front.
     pub(crate) fn reload(&self) {
         *self.ivars().form.borrow_mut() = DefaultsForm::new(crate::host::host().order_defaults());
@@ -282,7 +265,12 @@ impl OrdersSettings {
             role.addItemWithTitle(&ns(words::role(each)));
         }
         set_action(&role, me, sel!(ideOrdersRole:));
-        let (table, list) = form::table(mtm, self, &[(t("Rangliste"), form::WIDTH)], 110.0);
+        let rows = TableRows::new(
+            |me: &Self, _| me.ivars().form.borrow().list(me.role()).len(),
+            |me, _, _, row| me.entry_cell(row),
+        )
+        .on_selection(Self::show_entry);
+        let (table, list) = form::table(mtm, self, rows, &[(t("Rangliste"), form::WIDTH)], 110.0);
         let add = NSPopUpButton::new(mtm);
         add.setPullsDown(true);
         add.addItemWithTitle(&ns(t("Hinzufügen")));

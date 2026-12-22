@@ -7,9 +7,7 @@ mod finding;
 pub(super) mod lifecycle;
 pub(super) mod replace;
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};

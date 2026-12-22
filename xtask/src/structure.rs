@@ -1,5 +1,6 @@
 //! The checks that keep the code's shape as E98 wants it: no Rust file over a thousand lines, fewer and fewer over
-//! eight hundred, and models of panels and tabs that know nothing of AppKit and keep their fields to themselves. The models are read as syntax trees
+//! eight hundred, models of panels and tabs that know nothing of AppKit and keep their fields to themselves, and a
+//! self-test whose code only shrinks. The models are read as syntax trees
 //! (`crate::source`), so comments, strings and unit tests do not count. It also runs the ratchets on the shape of
 //! types (`crate::shape`) and on unused dependencies (`crate::deps`), and the gate of the shared crates
 //! (`crate::shared`).
@@ -22,11 +23,16 @@ const LONG_FILES: usize = 52;
 /// as long as every caller follows them, so models hand out methods for their changes instead.
 const MODEL_PUB_FIELDS: usize = 392;
 
+/// The lines of the self-test's code: the app's scenarios under `src/selftest`, their surface `src/probe.rs` and every
+/// `selftest_probe` module of the app and the crates, a ratchet held exactly like `MODEL_PUB_FIELDS`. A check of logic
+/// alone belongs in a unit test beside the code, which runs in a fraction of the time and needs no window.
+const SELFTEST_LINES: usize = 78675;
+
 pub(crate) fn check() -> Result<(), String> {
     let root = root();
     let ws = Workspace::load(&root, &[""])?;
     let (summary, mut problems) = review(&ws);
-    let files: Vec<(&str, &str)> = ws
+    let files: Vec<&Source> = ws
         .files
         .iter()
         .filter(|s| {
@@ -34,7 +40,6 @@ pub(crate) fn check() -> Result<(), String> {
                 .iter()
                 .any(|top| s.relative.starts_with(top))
         })
-        .map(|s| (s.relative.as_str(), s.text.as_str()))
         .collect();
     let (wide, shape) = crate::shape::check(&files);
     problems.extend(shape);
@@ -61,10 +66,15 @@ fn review(ws: &Workspace) -> (String, Vec<String>) {
     let mut problems = Vec::new();
     let mut pub_fields = 0;
     let mut long = 0;
+    let mut selftest = 0;
     for source in &ws.files {
         problems.extend(too_long(source));
-        if source.text.lines().count() > SOFT_MAX_LINES {
+        let lines = source.text.lines().count();
+        if lines > SOFT_MAX_LINES {
             long += 1;
+        }
+        if is_selftest(&source.relative) {
+            selftest += lines;
         }
         if is_model(&source.relative) {
             let mut model = Model::default();
@@ -75,9 +85,10 @@ fn review(ws: &Workspace) -> (String, Vec<String>) {
     }
     problems.extend(ratchet(pub_fields, MODEL_PUB_FIELDS));
     problems.extend(long_files(long, LONG_FILES));
+    problems.extend(selftest_lines(selftest, SELFTEST_LINES));
     let summary = format!(
         "{} Rust files, none over {MAX_LINES} lines and {long} over {SOFT_MAX_LINES}; no model that uses objc2, \
-         {pub_fields} public fields in the models",
+         {pub_fields} public fields in the models; {selftest} lines of self-test code",
         ws.files.len()
     );
     (summary, problems)
@@ -110,6 +121,32 @@ fn long_files(long: usize, limit: usize) -> Option<String> {
         )),
         std::cmp::Ordering::Equal => None,
     }
+}
+
+/// The ratchet on the lines of self-test code: more is a regression, fewer must lower the constant to the count.
+fn selftest_lines(lines: usize, limit: usize) -> Option<String> {
+    match lines.cmp(&limit) {
+        std::cmp::Ordering::Greater => Some(format!(
+            "the self-test has {lines} lines of code, more than {limit}; test logic in unit tests beside the code, and \
+             share helpers through src/selftest/helpers.rs and probes through crate::probe"
+        )),
+        std::cmp::Ordering::Less => Some(format!(
+            "the self-test has {lines} lines of code, fewer than {limit}: lower SELFTEST_LINES in \
+             xtask/src/structure.rs to {lines}, so the count cannot rise again"
+        )),
+        std::cmp::Ordering::Equal => None,
+    }
+}
+
+/// Whether the file at `relative` is self-test code: a scenario of the app, the app's probe surface or a
+/// `selftest_probe` module of the app or a crate, a file of that name or one in a folder of that name.
+fn is_selftest(relative: &str) -> bool {
+    let scenario = relative == "src/selftest.rs" || relative.starts_with("src/selftest/") || relative == "src/probe.rs";
+    let probe = (relative.starts_with("src/") || relative.starts_with("crates/"))
+        && relative
+            .split('/')
+            .any(|part| part == "selftest_probe" || part == "selftest_probe.rs");
+    scenario || probe
 }
 
 fn too_long(source: &Source) -> Option<String> {
@@ -220,7 +257,11 @@ mod tests {
         review(&snippets(&[(path, code)]))
             .1
             .into_iter()
-            .filter(|p| !p.starts_with("the models have") && !p.contains("Rust files have more than"))
+            .filter(|p| {
+                !p.starts_with("the models have")
+                    && !p.contains("Rust files have more than")
+                    && !p.starts_with("the self-test has")
+            })
             .collect()
     }
 
@@ -290,6 +331,46 @@ mod tests {
         let past = "\n".repeat(SOFT_MAX_LINES + 1);
         let found = review(&snippets(&[("src/a.rs", at.as_str()), ("src/b.rs", past.as_str())]));
         assert!(found.0.contains("1 over 800"), "{}", found.0);
+    }
+
+    #[test]
+    fn the_selftest_ratchet_fails_both_ways_with_the_value_to_put_in() {
+        assert_eq!(selftest_lines(5, 5), None);
+        assert!(selftest_lines(6, 5).unwrap().contains("more than 5"));
+        assert!(
+            selftest_lines(4, 5)
+                .unwrap()
+                .contains("lower SELFTEST_LINES in xtask/src/structure.rs to 4")
+        );
+    }
+
+    #[test]
+    fn scenarios_and_probe_modules_count_as_selftest_code() {
+        for selftest in [
+            "src/selftest.rs",
+            "src/selftest/tabs.rs",
+            "src/probe.rs",
+            "src/window/selftest_probe.rs",
+            "src/window/search/selftest_probe/selftest.rs",
+            "crates/ide-ui-lsp/src/selftest_probe/probe.rs",
+        ] {
+            assert!(is_selftest(selftest), "{selftest}");
+        }
+        for other in [
+            "src/window/mod.rs",
+            "src/selftest_runner.rs",
+            "crates/ide-ui-lsp/src/probe.rs",
+            "xtask/src/selftest/run.rs",
+            "xtask/src/selftest_probe.rs",
+        ] {
+            assert!(!is_selftest(other), "{other}");
+        }
+        let found = review(&snippets(&[
+            ("src/selftest/a.rs", "fn a() {}\nfn b() {}\n"),
+            ("crates/ide-ui-x/src/selftest_probe.rs", "fn c() {}\n"),
+            ("src/a.rs", "fn d() {}\n"),
+        ]));
+        assert!(found.0.contains("3 lines of self-test code"), "{}", found.0);
     }
 
     #[test]

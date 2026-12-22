@@ -62,7 +62,7 @@ impl BlockOverlay {
 
 impl crate::TerminalView {
     /// Clicks the line of hidden lines of the first folded block, for the self-test; whether it was there to click.
-    pub fn click_folded_hint(&self) -> bool {
+    pub(crate) fn click_folded_hint(&self) -> bool {
         self.ivars()
             .blocks
             .overlay()
@@ -70,12 +70,12 @@ impl crate::TerminalView {
     }
 
     /// What the offer at a failed block says while it shows, for the self-test.
-    pub fn offer_shown(&self) -> Option<String> {
+    pub(crate) fn offer_shown(&self) -> Option<String> {
         self.ivars().blocks.overlay().and_then(|overlay| overlay.offer_shown())
     }
 
     /// Clicks the offer at a failed block, for the self-test; whether it showed.
-    pub fn click_offer(&self) -> bool {
+    pub(crate) fn click_offer(&self) -> bool {
         self.ivars()
             .blocks
             .overlay()

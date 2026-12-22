@@ -10,25 +10,25 @@ use super::*;
 /// Settings, texts, opening a folder and the login shell's environment, which ends the run.
 pub(super) fn run(mtm: MainThreadMarker) {
     ide_ui_settings::show(crate::context::app().settings(), mtm);
-    let visible = ide_ui_settings::selftest::window().is_some_and(|w| w.isVisible());
+    let visible = ide_ui_settings::probe::window().is_some_and(|w| w.isVisible());
     check("the settings window opens", visible, "");
     // A window just shown still moves its toolbar's items into place, which a picture taken at once catches midway, so
     // the picture waits until two looks in a row find every view of the window in the same place.
     let last = std::cell::Cell::new(None);
     let still = move || {
-        let places = ide_ui_settings::selftest::window().map(|window| places_in(&window));
+        let places = ide_ui_settings::probe::window().map(|window| places_in(&window));
         let same = last.take() == places;
         last.set(places);
         same
     };
     helpers::wait_within(Duration::from_secs(5), still, move |_| {
         let picture = move || {
-            if let Some(window) = ide_ui_settings::selftest::window() {
+            if let Some(window) = ide_ui_settings::probe::window() {
                 snapshot(&window, "probe-settings");
             }
             probe_texts_and_folder(mtm);
         };
-        match ide_ui_settings::selftest::window() {
+        match ide_ui_settings::probe::window() {
             Some(window) => helpers::wait_drawn(&window, picture),
             None => picture(),
         }
@@ -70,7 +70,7 @@ fn probe_texts_and_folder(mtm: MainThreadMarker) {
         let _ = std::fs::create_dir_all(file.parent().unwrap_or(&folder));
         let _ = std::fs::write(file, text);
     }
-    crate::server_workspaces::list_at_once(&crate::context::app(), &folder);
+    crate::probe::list_workspace_at_once(&crate::context::app(), &folder);
     crate::app::open_project(&crate::context::app(), mtm, folder.clone());
     let canonical = folder.canonicalize().unwrap_or(folder);
     check(
@@ -78,7 +78,7 @@ fn probe_texts_and_folder(mtm: MainThreadMarker) {
         window::open_projects(&crate::context::app()).contains(&canonical),
         format!("{:?}", window::open_projects(&crate::context::app())),
     );
-    if !window::open_windows()
+    if !crate::probe::open_windows()
         .iter()
         .any(|w| w.folder().project().as_ref() == Some(&canonical))
     {
@@ -88,13 +88,13 @@ fn probe_texts_and_folder(mtm: MainThreadMarker) {
     // The question waits until the window shows, which AppKit may report only after this call.
     let asking = canonical.clone();
     helpers::wait_until(
-        move || window::for_project(&asking).is_some_and(|c| crate::window::has_sheet(&c)),
+        move || window::for_project(&asking).is_some_and(|c| crate::probe::has_sheet(&c)),
         move |asked| {
             check("an untrusted folder asks for trust", asked, "");
             clicks_pass_through(mtm);
             let probe = canonical.clone();
             helpers::wait_until(
-                move || window::for_project(&probe).is_some_and(|c| crate::window::tree_rows(&c) > 0),
+                move || window::for_project(&probe).is_some_and(|c| crate::probe::tree_rows(&c) > 0),
                 move |_| probe_ignored(canonical),
             );
         },
@@ -140,7 +140,7 @@ pub(super) fn probe_markdown() {
                     .find("Notes")
                     .map(|byte| MARKDOWN[..byte].encode_utf16().count());
                 heading
-                    .and_then(|i| crate::editor::styled_at(editor, i))
+                    .and_then(|i| ide_ui_editor::probe::styled_at(editor, i))
                     .is_some_and(|(_, bold)| bold)
             })
         };
@@ -150,12 +150,12 @@ pub(super) fn probe_markdown() {
 
 /// The opened Markdown file: its heading set off from its text, and its long lines wrapped.
 fn probe_markdown_shown(root: &std::path::Path) {
-    let controller = window::open_windows()
+    let controller = crate::probe::open_windows()
         .into_iter()
         .find(|w| w.folder().project().as_deref() == Some(root));
     let editor = controller
         .as_ref()
-        .and_then(|c| crate::editor::editor_of(c, &root.join("NOTES.md")));
+        .and_then(|c| ide_ui_editor::probe::editor_of(c, &root.join("NOTES.md")));
     let (Some(controller), Some(editor)) = (controller, editor) else {
         check("a Markdown file opens in an editor", false, "");
         return probe_environment();
@@ -165,20 +165,24 @@ fn probe_markdown_shown(root: &std::path::Path) {
             .find(needle)
             .map(|byte| MARKDOWN[..byte].encode_utf16().count())
     };
-    let heading = at("Notes").and_then(|i| crate::editor::styled_at(&editor, i));
-    let body = at("paragraph").and_then(|i| crate::editor::styled_at(&editor, i));
+    let heading = at("Notes").and_then(|i| ide_ui_editor::probe::styled_at(&editor, i));
+    let body = at("paragraph").and_then(|i| ide_ui_editor::probe::styled_at(&editor, i));
     check(
         "a Markdown heading is bold and coloured apart from the text",
         matches!((heading, body), (Some((h, true)), Some((b, false))) if h != b),
         format!("{heading:?} / {body:?}"),
     );
-    check("Markdown wraps its long lines", crate::editor::wraps(&editor), "");
+    check(
+        "Markdown wraps its long lines",
+        ide_ui_editor::probe::wraps(&editor),
+        "",
+    );
     let file = root.join("NOTES.md");
     let shown = controller.clone();
     let rendered = move || {
-        crate::preview::seen::text(&file).is_some_and(|(text, _)| text.contains("fn main()"))
+        ide_ui_preview::probe::text(&file).is_some_and(|(text, _)| text.contains("fn main()"))
             && helpers::tab(&shown, "NOTES.md")
-                .and_then(|id| crate::window::format_bar_title(&shown, id))
+                .and_then(|id| crate::probe::format_bar_title(&shown, id))
                 .is_some_and(|title| title == "NOTES.md")
     };
     helpers::wait_until(rendered, move |ok| {

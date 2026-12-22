@@ -1,6 +1,6 @@
 //! What the crates' tests and the app's self-tests share, behind the feature `testing`: a folder of its own for each
-//! test that goes away with it, an executable script in it, a writer that fails, a wait for a condition, a thread's
-//! CPU time for timing budgets, and a test's own clock and order of work (E354).
+//! test that goes away with it, an executable script in it, a writer that fails, a wait for a condition or an event, a
+//! thread's CPU time for timing budgets, and a test's own clock and order of work (E354).
 #![expect(clippy::panic, reason = "test support: a failure is the test's report")]
 
 mod deterministic;
@@ -175,6 +175,50 @@ pub fn eventually_ok<T, E: std::fmt::Display>(
     }
 }
 
+/// Receives from `events` until `pick` takes an event, dropping the ones it passes over; panics with `what` once `limit`
+/// passed or every sender is gone without one.
+#[track_caller]
+pub fn receive_until<T, U>(
+    events: &std::sync::mpsc::Receiver<T>,
+    limit: std::time::Duration,
+    what: &str,
+    mut pick: impl FnMut(T) -> Option<U>,
+) -> U {
+    let deadline = std::time::Instant::now() + limit;
+    loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        match events.recv_timeout(left) {
+            Ok(event) => {
+                if let Some(picked) = pick(event) {
+                    return picked;
+                }
+            }
+            Err(why) => panic!("not within {limit:?}: {what} ({why})"),
+        }
+    }
+}
+
+/// Waits until a server on this Mac's `port` greets a new connection with `greeting`, as sshd does once it is up; a
+/// port Docker publishes takes connections before the container's server does.
+#[track_caller]
+pub fn greeted(port: u16, greeting: &[u8], limit: std::time::Duration) {
+    use std::io::Read;
+    eventually_ok(limit, || {
+        let mut stream = std::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))?;
+        stream.set_read_timeout(Some(std::time::Duration::from_secs(1)))?;
+        let mut said = vec![0; greeting.len()];
+        stream.read_exact(&mut said)?;
+        if said == greeting {
+            Ok(())
+        } else {
+            Err(io::Error::other(format!(
+                "port {port} said {:?}",
+                String::from_utf8_lossy(&said)
+            )))
+        }
+    });
+}
+
 /// The CPU time of the calling thread, so other processes competing for the cores do not count against a budget.
 pub fn thread_time() -> std::time::Duration {
     let now = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
@@ -245,6 +289,42 @@ mod tests {
         });
         let message = refused.unwrap_err().downcast::<String>().unwrap();
         assert!(message.contains("still not"), "{message}");
+    }
+
+    #[test]
+    fn receive_until_passes_over_events_until_one_is_picked() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        for n in 1..=4 {
+            tx.send(n).unwrap();
+        }
+        let mut passed = Vec::new();
+        let picked = receive_until(&rx, std::time::Duration::from_secs(30), "an even number above 2", |n| {
+            passed.push(n);
+            (n > 2 && n % 2 == 0).then_some(n * 10)
+        });
+        assert_eq!(picked, 40);
+        assert_eq!(passed, [1, 2, 3, 4]);
+        drop(tx);
+        let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            receive_until(&rx, std::time::Duration::from_secs(30), "more", Some)
+        }));
+        let message = refused.unwrap_err().downcast::<String>().unwrap();
+        assert!(message.contains("more"), "{message}");
+    }
+
+    #[test]
+    fn a_server_is_greeted_once_it_says_its_greeting() {
+        use std::io::Write;
+        let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            for (n, stream) in listener.incoming().take(2).enumerate() {
+                let said: &[u8] = if n == 0 { b"HTTP/1.1" } else { b"SSH-2.0-OpenSSH" };
+                stream.unwrap().write_all(said).unwrap();
+            }
+        });
+        greeted(port, b"SSH-", std::time::Duration::from_secs(30));
+        server.join().unwrap();
     }
 
     #[test]

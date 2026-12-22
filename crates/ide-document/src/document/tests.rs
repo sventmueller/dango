@@ -1,7 +1,7 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use ide_core::LockIgnoringPoison;
 use ide_core::testing::thread_time;
@@ -13,9 +13,17 @@ use crate::store::tests::Fake;
 use crate::store::{Checksum, Store};
 use crate::text::{Point, Unit};
 
-/// Lets the clock move on, so that a file written next gets another date even at the same size.
-fn later() {
-    std::thread::sleep(Duration::from_millis(5));
+mod budgets;
+
+/// Writes `contents` to `path` as another program does a moment later: under a later date even at the same size, also
+/// when the file is gone and comes back.
+fn write_later(path: &Path, contents: impl AsRef<[u8]>) {
+    let before = fs::metadata(path)
+        .and_then(|found| found.modified())
+        .unwrap_or_else(|_| SystemTime::now());
+    fs::write(path, contents).unwrap();
+    let file = fs::File::options().write(true).open(path).unwrap();
+    file.set_modified(before + Duration::from_secs(1)).unwrap();
 }
 
 fn edit(document: &mut Document, range_utf16: Range<usize>, text: &str) -> Change {
@@ -208,8 +216,7 @@ fn the_written_bytes_are_those_the_save_put_into_the_file_even_after_another_pro
     document.save().unwrap();
     let saved = fs::read(&path).unwrap();
     edit(&mut document, 0..0, "y");
-    later();
-    fs::write(&path, "changed elsewhere").unwrap();
+    write_later(&path, "changed elsewhere");
     assert_eq!(document.written_bytes().unwrap(), saved);
     assert!(Document::untitled("text").written_bytes().is_none());
 }
@@ -238,8 +245,7 @@ fn a_large_file_opens_read_only_without_colours_or_folds_and_stays_so_after_a_re
         Err(EditError::ReadOnly(ReadOnly::Large))
     ));
 
-    later();
-    fs::write(&path, format!("// new\n{}", line.repeat(lines))).unwrap();
+    write_later(&path, format!("// new\n{}", line.repeat(lines)));
     let content = crate::disk::FileContent::read(&path).unwrap();
     let text = content.text.clone();
     document.adopt_disk(content, &text).unwrap();
@@ -262,7 +268,7 @@ fn a_file_of_a_remote_copy_is_edited_here_and_saved_only_through_its_server() {
     let locked = dir.join("b.rs");
     for (path, there) in [(&writable, 0o644), (&locked, 0o444)] {
         fs::write(path, "x\n").unwrap();
-        ide_core::copy_mark::set(path, there).unwrap();
+        ide_mirror::copy_mark::set(path, there).unwrap();
         fs::set_permissions(path, fs::Permissions::from_mode(0o444)).unwrap();
     }
     let mut document = Document::open(&writable).unwrap();
@@ -283,7 +289,7 @@ fn copied(name: &str, text: &str) -> (Document, PathBuf, Arc<Fake>, ide_core::te
     let dir = scratch(name);
     let path = dir.join("a.txt");
     fs::write(&path, text).unwrap();
-    ide_core::copy_mark::set(&path, 0o644).unwrap();
+    ide_mirror::copy_mark::set(&path, 0o644).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
     let fake = Fake::new();
     fake.files
@@ -506,8 +512,7 @@ fn a_save_refuses_to_overwrite_a_change_another_program_made() {
     fs::write(&path, "base\n").unwrap();
     let mut document = Document::open(&path).unwrap();
     edit(&mut document, 0..0, "mine ");
-    std::thread::sleep(Duration::from_millis(10));
-    fs::write(&path, "theirs\n").unwrap();
+    write_later(&path, "theirs\n");
     assert!(matches!(document.save(), Err(SaveError::ChangedOnDisk)));
     assert_eq!(fs::read_to_string(&path).unwrap(), "theirs\n");
     let saved = document
@@ -518,8 +523,7 @@ fn a_save_refuses_to_overwrite_a_change_another_program_made() {
     document.end_save(saved);
     assert_eq!(fs::read_to_string(&path).unwrap(), "mine base\n");
 
-    later();
-    fs::write(&path, "mine base\n").unwrap();
+    write_later(&path, "mine base\n");
     edit(&mut document, 0..0, "+");
     document.save().unwrap();
     assert_eq!(
@@ -539,8 +543,7 @@ fn a_clean_document_reloads_and_a_changed_one_merges_what_changed_on_disk() {
     let probe = document.disk_probe().unwrap();
     assert!(matches!(probe.check().unwrap(), DiskCheck::Unchanged));
 
-    later();
-    fs::write(&path, "one\nTWO\nthree\nfour\n").unwrap();
+    write_later(&path, "one\nTWO\nthree\nfour\n");
     let Outcome::Reloaded(changes) = document.take_disk(probe.check().unwrap()).unwrap() else {
         panic!("a reload");
     };
@@ -549,8 +552,7 @@ fn a_clean_document_reloads_and_a_changed_one_merges_what_changed_on_disk() {
     assert!(!document.is_dirty());
 
     view_applies(&mut view, &edit(&mut document, 0..3, "ONE"));
-    later();
-    fs::write(&path, "one\nTWO\nthree\nFOUR\n").unwrap();
+    write_later(&path, "one\nTWO\nthree\nFOUR\n");
     let check = document.disk_probe().unwrap().check().unwrap();
     let Outcome::Merged(changes) = document.take_disk(check).unwrap() else {
         panic!("a merge");
@@ -570,8 +572,7 @@ fn a_conflict_leaves_the_document_until_the_user_settles_it() {
     fs::write(&path, "line\n").unwrap();
     let mut document = Document::open(&path).unwrap();
     edit(&mut document, 0..4, "mine");
-    later();
-    fs::write(&path, "theirs\n").unwrap();
+    write_later(&path, "theirs\n");
     let check = document.disk_probe().unwrap().check().unwrap();
     let Outcome::Conflict { conflict, disk } = document.take_disk(check).unwrap() else {
         panic!("a conflict");
@@ -604,8 +605,7 @@ fn a_removed_file_leaves_its_text_unsaved_and_a_restored_one_is_known_again() {
     assert!(document.has_own_changes());
     edit(&mut document, 0..3, "");
     assert!(!document.has_own_changes());
-    later();
-    fs::write(&path, "text\n").unwrap();
+    write_later(&path, "text\n");
     let check = document.disk_probe().unwrap().check().unwrap();
     assert!(matches!(document.take_disk(check).unwrap(), Outcome::Kept));
     assert!(!document.is_dirty());
@@ -618,8 +618,7 @@ fn a_file_that_turns_binary_under_unsaved_text_is_a_conflict_not_a_reload() {
     fs::write(&path, "text\n").unwrap();
     let mut document = Document::open(&path).unwrap();
     edit(&mut document, 0..0, "my ");
-    later();
-    fs::write(&path, b"\0\x01\x02").unwrap();
+    write_later(&path, b"\0\x01\x02");
     let check = document.disk_probe().unwrap().check().unwrap();
     let Outcome::Conflict { conflict, disk } = document.take_disk(check).unwrap() else {
         panic!("a conflict");
@@ -665,280 +664,4 @@ fn a_document_can_be_shared_between_threads() {
     shared::<SaveJob>();
     shared::<DiskProbe>();
     shared::<crate::recovery::Recovery>();
-}
-
-fn rust_lines(count: usize) -> String {
-    let shapes = [
-        "    let value_{n} = compute(\"label {n}\", {n}) + 0x{n:x}; // note {n}",
-        "    if value_{n} > {n} {{ return Err(Error::new(\"too big\")); }}",
-        "    /* block comment {n} */ items.push(Item {{ id: {n}, name: String::from(\"x\") }});",
-        "fn helper_{n}(input: &str) -> Result<usize, Error> {{",
-        "}}",
-    ];
-    (0..count)
-        .map(|n| {
-            let shape = shapes[n % shapes.len()];
-            shape
-                .replace("{n:x}", &format!("{n:x}"))
-                .replace("{n}", &n.to_string())
-                .replace("{{", "{")
-                .replace("}}", "}")
-                + "\n"
-        })
-        .collect()
-}
-
-/// `count` lines of Markdown with every kind of block splat colours, a section of 18 lines over and over.
-fn markdown_lines(count: usize) -> String {
-    let section = [
-        "## Section {n}",
-        "",
-        "Text with **bold**, *emphasis*, `code {n}` and a [link {n}](https://example.org/{n}), long enough to wrap.",
-        "More of the same paragraph with _more_ words and ~~struck~~ ones, and a formula $x_{n}^2$ in it.",
-        "",
-        "- item {n} with `code`",
-        "- [ ] task {n}",
-        "",
-        "> A quote {n} with a <b>tag</b>",
-        "",
-        "| col | value |",
-        "|-----|-------|",
-        "| a{n} | {n} |",
-        "",
-        "```rust",
-        "fn f_{n}() -> u32 { let s = \"{n}\"; {n} }",
-        "```",
-        "",
-    ];
-    (0..count)
-        .map(|n| section[n % section.len()].replace("{n}", &(n / section.len()).to_string()) + "\n")
-        .collect()
-}
-
-/// Per keystroke, in CPU time: the edit, then lexing the visible lines.
-fn type_in(document: &mut Document, keystrokes: usize) -> (Duration, Duration) {
-    let mut times = Vec::with_capacity(keystrokes);
-    for k in 0..keystrokes {
-        let line = 5000 + (k % 40);
-        let byte = document.text().line_content(line).unwrap().end;
-        let at = document.text().byte_to_utf16(byte).unwrap();
-        let typed = if k % 7 == 6 { "\n" } else { "x" };
-        let start = thread_time();
-        document
-            .apply(Edit {
-                range_utf16: at..at,
-                text: typed.into(),
-            })
-            .unwrap();
-        document.highlight(line.saturating_sub(30)..line + 30);
-        times.push(thread_time().saturating_sub(start));
-    }
-    times.sort();
-    (times[times.len() / 2], times[times.len() - 1])
-}
-
-#[test]
-#[ignore = "a timing budget (E25), run by make perf on an idle Mac"]
-fn budget_typing_in_ten_thousand_lines_of_rust_stays_far_below_a_frame() {
-    let mut document = Document::untitled(&rust_lines(10_000));
-    document.set_language(Language::named("rust"));
-    document.highlight(4970..5040);
-    let (median, slowest) = type_in(&mut document, 200);
-    ide_core::perf::durations("ide-document: a keystroke in 10 000 lines of Rust, median", &[median]);
-    ide_core::perf::durations("ide-document: a keystroke in 10 000 lines of Rust, slowest", &[slowest]);
-    assert!(
-        slowest < Duration::from_millis(8),
-        "median {median:?}, slowest {slowest:?}"
-    );
-}
-
-#[test]
-#[ignore = "a timing budget (E25), run by make perf on an idle Mac"]
-fn budget_typing_in_ten_thousand_lines_of_markdown_stays_below_a_frame() {
-    let mut document = Document::untitled(&markdown_lines(10_000));
-    document.set_language(Some(Language::MARKDOWN));
-    let start = Instant::now();
-    document.highlight(4970..5040);
-    let opened = start.elapsed();
-    while !document.is_highlighted() {
-        document.highlight_more(Duration::from_millis(4));
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    let (median, slowest) = type_in(&mut document, 200);
-    ide_core::perf::durations("ide-document: the first screen of 10 000 lines of Markdown", &[opened]);
-    ide_core::perf::durations(
-        "ide-document: a keystroke in 10 000 lines of Markdown, median",
-        &[median],
-    );
-    ide_core::perf::durations(
-        "ide-document: a keystroke in 10 000 lines of Markdown, slowest",
-        &[slowest],
-    );
-    println!(
-        "Markdown, 10 000 lines: parsed for the first screen in {opened:?}; keystroke median {median:?}, slowest {slowest:?}"
-    );
-    assert!(
-        slowest < Duration::from_millis(8),
-        "median {median:?}, slowest {slowest:?}"
-    );
-}
-
-#[test]
-fn opening_a_large_file_lexes_only_what_is_shown() {
-    let text = rust_lines(40_000);
-    let mut document = Document::untitled(&text);
-    document.set_language(Language::named("rust"));
-    assert_eq!(document.highlight(0..60), Some(0..60));
-    assert!(!document.is_highlighted());
-    assert!(document.spans(60).is_empty() && document.spans(39_000).is_empty());
-}
-
-#[test]
-#[ignore = "a timing budget (E25), run by make perf on an idle Mac"]
-fn budget_the_first_screen_of_a_large_file_is_lexed_at_once() {
-    let text = rust_lines(40_000);
-    let mut times: Vec<_> = (0..5)
-        .map(|_| {
-            let mut document = Document::untitled(&text);
-            document.set_language(Language::named("rust"));
-            let start = Instant::now();
-            document.highlight(0..60);
-            start.elapsed()
-        })
-        .collect();
-    ide_core::perf::durations("ide-document: lexing the first screen of 40 000 lines", &times);
-    times.sort();
-    let first_screen = times[times.len() / 2];
-    assert!(first_screen < Duration::from_millis(100), "{first_screen:?}");
-}
-
-/// The Markdown part of `budgets`: the first screen of 10 000 lines, typing, and a keystroke that opens a code block
-/// and so restyles everything below it.
-fn markdown_budgets() {
-    let mut document = Document::untitled(&markdown_lines(10_000));
-    document.set_language(Some(Language::MARKDOWN));
-    while !document.is_highlighted() {
-        document.highlight_more(Duration::from_millis(4));
-    }
-    let (median, slowest) = type_in(&mut document, 2000);
-    ide_core::perf::durations(
-        "ide-document: 2000 keystrokes in 10 000 lines of Markdown, median",
-        &[median],
-    );
-    println!("keystroke in 10 000 lines of Markdown: median {median:?}, slowest {slowest:?}");
-    let at = document
-        .text()
-        .byte_to_utf16(document.text().line_bytes(5000).unwrap().start)
-        .unwrap();
-    let start = thread_time();
-    document
-        .apply(Edit {
-            range_utf16: at..at,
-            text: "```\n".into(),
-        })
-        .unwrap();
-    document.highlight(4970..5040);
-    println!(
-        "opening a code block at line 5000: {:?} for the screen",
-        thread_time().saturating_sub(start)
-    );
-    let start = Instant::now();
-    while !document.is_highlighted() {
-        document.highlight_more(Duration::from_millis(4));
-    }
-    println!("and {:?} in slices of 4 ms for the rest", start.elapsed());
-    for lines in [10_000, 100_000, 400_000] {
-        let text = markdown_lines(lines);
-        let start = Instant::now();
-        let mut document = Document::untitled(&text);
-        document.set_language(Some(Language::MARKDOWN));
-        document.highlight(0..60);
-        let first = start.elapsed();
-        while !document.is_highlighted() {
-            document.highlight_more(Duration::from_millis(4));
-        }
-        println!(
-            "Markdown, {lines} lines ({} KB): first screen {first:?}, all styled after {:?}",
-            text.len() / 1024,
-            start.elapsed()
-        );
-        if lines == 100_000 {
-            let (median, slowest) = type_in(&mut document, 500);
-            println!("keystroke in {lines} lines of Markdown: median {median:?}, slowest {slowest:?}");
-        }
-    }
-}
-
-/// Release timings of the performance budgets (E25): `cargo test --release -p ide-document -- --ignored --nocapture budget`.
-#[test]
-#[ignore = "a measurement, meaningful only in a release build"]
-fn budgets() {
-    let ten_k = rust_lines(10_000);
-    let start = Instant::now();
-    let mut document = Document::untitled(&ten_k);
-    document.set_language(Language::named("rust"));
-    document.highlight(0..usize::MAX);
-    println!(
-        "10 000 lines ({} KB): open and lex all {:?}",
-        ten_k.len() / 1024,
-        start.elapsed()
-    );
-    let (median, slowest) = type_in(&mut document, 2000);
-    ide_core::perf::durations(
-        "ide-document: 2000 keystrokes in 10 000 lines of Rust, median",
-        &[median],
-    );
-    println!("keystroke in 10 000 lines: median {median:?}, slowest {slowest:?}");
-    markdown_budgets();
-
-    let dir = scratch("budgets");
-    let path = dir.join("big.rs");
-    let mut big = String::new();
-    while big.len() < 10 << 20 {
-        big.push_str(&ten_k);
-    }
-    fs::write(&path, &big).unwrap();
-    let start = Instant::now();
-    let mut document = Document::open(&path).unwrap();
-    let opened = start.elapsed();
-    ide_core::perf::durations("ide-document: reading and building 10 MB", &[opened]);
-    document.highlight(0..60);
-    println!(
-        "10 MB ({} lines): read and build {opened:?}, first screen lexed {:?} in all",
-        document.text().line_count(),
-        start.elapsed()
-    );
-    let start = Instant::now();
-    while !document.is_highlighted() {
-        document.highlight_more(Duration::from_millis(4));
-    }
-    println!("10 MB: lexing the rest in slices of 4 ms took {:?}", start.elapsed());
-    let (median, slowest) = type_in(&mut document, 500);
-    ide_core::perf::durations("ide-document: a keystroke in 10 MB, median", &[median]);
-    println!("keystroke in 10 MB: median {median:?}, slowest {slowest:?}");
-    let start = Instant::now();
-    let folds = document.folds(4).len();
-    println!("10 MB: {folds} folds in {:?}", start.elapsed());
-    let edited = document.text().to_string().replacen("value_15 ", "value_fifteen ", 1);
-    let start = Instant::now();
-    let changes = document.replace_all(&edited).unwrap();
-    println!(
-        "10 MB: replace_all with one change: {} edit(s) in {:?}",
-        changes.len(),
-        start.elapsed()
-    );
-    document
-        .apply(Edit {
-            range_utf16: 0..0,
-            text: "{".into(),
-        })
-        .unwrap();
-    document.highlight(0..1);
-    let start = Instant::now();
-    let pair = document.matching_bracket(0);
-    println!(
-        "10 MB: a bracket without partner searched through {} lines in {:?} ({pair:?})",
-        crate::syntax::BRACKET_LINES,
-        start.elapsed()
-    );
 }

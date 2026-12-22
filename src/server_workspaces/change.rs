@@ -126,7 +126,7 @@ fn reread(cx: &AppContext, server: Option<&str>) {
 
 /// Asks, on the window in front, whether the terminals and agents in `running` may end so the workspace goes.
 fn ask_to_stop(cx: &Rc<AppContext>, server: Option<String>, id: String, running: &[String]) {
-    let Some(mtm) = objc2::MainThreadMarker::new() else {
+    let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
     let alert = Alert::new(mtm, t("Im Arbeitsbereich läuft noch etwas"))

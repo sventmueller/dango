@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 pub(crate) use cfg::Build;
 pub(crate) use index::Index;
-pub(crate) use walk::{Cx, Hooks, line, walk};
+pub(crate) use walk::{Cx, Hooks, line, name, walk};
 
 /// A parsed Rust file.
 pub(crate) struct Source {

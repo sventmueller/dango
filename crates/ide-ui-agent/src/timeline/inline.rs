@@ -8,49 +8,15 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use ide_thread::{Entry, EntryId, EntryKind, Thought, ToolCall, ToolStatus, ToolView};
-use objc2::Message;
-use objc2::rc::{Retained, Weak};
+use objc2::rc::Weak;
 use objc2_app_kit::{NSButton, NSView};
 
 use super::Timeline;
+use crate::cards::noted::Parts;
+pub(super) use crate::cards::noted::collect;
 use crate::cards::{self, Part};
 use crate::text::CardText;
 use ide_ui_common::util::ns;
-
-/// The parts of the card being built that take a new text in place.
-#[derive(Default)]
-pub(crate) struct Parts {
-    text: Option<Retained<CardText>>,
-    /// The lines of a tool's output `text` shows.
-    shown: Option<String>,
-    more: Option<Retained<NSButton>>,
-}
-
-/// What `build` builds with the timeline's `inputs`, with the parts it noted there.
-pub(super) fn collect<R>(inputs: &RefCell<cards::Inputs>, build: impl FnOnce() -> R) -> (R, Parts) {
-    let before = inputs.borrow_mut().noted.replace(Parts::default());
-    let built = build();
-    let mut inputs = inputs.borrow_mut();
-    let parts = inputs.noted.take().unwrap_or_default();
-    inputs.noted = before;
-    (built, parts)
-}
-
-/// Notes `text` as the text of the card being built in `ctx` that follows its entry: an open thought's, or the
-/// lines `shown` of a tool's output.
-pub(crate) fn note_text(ctx: &cards::Ctx<'_>, text: &CardText, shown: Option<String>) {
-    if let Some(parts) = ctx.inputs.borrow_mut().noted.as_mut() {
-        parts.text = Some(text.retain());
-        parts.shown = shown;
-    }
-}
-
-/// Notes `link` as the one of the card being built in `ctx` that says how many more lines of output there are.
-pub(crate) fn note_more(ctx: &cards::Ctx<'_>, link: &NSButton) {
-    if let Some(parts) = ctx.inputs.borrow_mut().noted.as_mut() {
-        parts.more = Some(link.retain());
-    }
-}
 
 /// A card built for a thought or a tool call, with the entry it shows and its parts.
 struct Built {

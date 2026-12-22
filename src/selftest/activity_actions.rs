@@ -32,11 +32,11 @@ static SHELL: AtomicU32 = AtomicU32::new(0);
 pub(crate) fn run() {
     helpers::open_project(NAME, "activity-project", &[], move |controller| {
         let root = helpers::root("activity-project");
-        let Some(tab) = ide_ui_agent::open_replay(&controller) else {
+        let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
             return give_up(NAME, "an AI tab opens");
         };
         let running: String = SUBAGENT.lines().take(RUNNING).map(|line| format!("{line}\n")).collect();
-        tab.probe().feed(&running);
+        ide_ui_agent::probe::tab(&tab).feed(&running);
         let key = tab.key;
         let line = format!("printf '\\033]0;%s\\007' {TITLE}; echo {MARKER}; sleep 20 & echo {CHILD}$!\n");
         crate::terminal::open_running(&controller, &root, line, |pid| {
@@ -106,7 +106,7 @@ fn titled(root: PathBuf, key: AgentKey, tab: Option<TabId>) {
     let probe = root.clone();
     let titles = move || {
         helpers::window_of(&probe)
-            .map(|c| crate::window::tab_titles(&c))
+            .map(|c| crate::probe::tab_titles(&c))
             .unwrap_or_default()
     };
     let shown = titles.clone();
@@ -240,7 +240,7 @@ fn second_terminal(root: PathBuf) {
             let Some(controller) = helpers::window_of(&root) else {
                 return give_up(NAME, "the folder's window is open");
             };
-            let titles = crate::window::tab_titles(&controller);
+            let titles = crate::probe::tab_titles(&controller);
             let first_tab = titles
                 .iter()
                 .position(|title| title.contains(TITLE))
@@ -280,7 +280,7 @@ fn click_activity_item(controller: &WindowController) {
 }
 
 fn popover_shown() -> bool {
-    ide_ui_activity::content()
+    ide_ui_activity::probe::content()
         .and_then(|view| view.window())
         .is_some_and(|window| window.isVisible())
 }
@@ -288,7 +288,7 @@ fn popover_shown() -> bool {
 /// The popover's buttons with their VoiceOver labels.
 fn buttons() -> Vec<(String, Retained<NSButton>)> {
     let mut found = Vec::new();
-    if let Some(view) = ide_ui_activity::content() {
+    if let Some(view) = ide_ui_activity::probe::content() {
         collect(&view, &mut found);
     }
     found

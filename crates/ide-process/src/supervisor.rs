@@ -917,11 +917,14 @@ mod tests {
     #[test]
     fn shutdown_ends_everything_even_what_ignores_sigterm() {
         let supervisor = Supervisor::new();
+        let dir = ide_core::testing::scratch("supervisor-stubborn");
+        let trapped = dir.join("trapped");
         let mut stubborn = Command::new("/bin/sh");
-        stubborn.args(["-c", "trap '' TERM; while true; do sleep 1; done"]);
+        stubborn.args(["-c", "trap '' TERM; touch \"$0\"; while true; do sleep 1; done"]);
+        stubborn.arg(&trapped);
         supervisor.spawn(stubborn, Kind::DevServer, "stubborn").unwrap();
         supervisor.spawn(sleeper(30), Kind::Tool, "sleep").unwrap();
-        std::thread::sleep(Duration::from_millis(100));
+        eventually(GRACE, "the shell set its trap", || trapped.exists());
         let started = Instant::now();
         supervisor.shutdown(Duration::from_millis(300));
         assert!(supervisor.running().is_empty());

@@ -11,7 +11,7 @@ mod ask;
 mod phones;
 mod plan;
 #[cfg(feature = "selftest")]
-mod selftest_probe;
+pub(crate) mod selftest_probe;
 
 use std::cell::{Cell, RefCell};
 use std::sync::mpsc;
@@ -28,8 +28,6 @@ use ide_server::grant::{Enroll, Reachable};
 
 pub(crate) use phones::PHONES;
 pub(super) use plan::Own;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
 
 use crate::context::AppContext;
 use crate::leitstand::Back;

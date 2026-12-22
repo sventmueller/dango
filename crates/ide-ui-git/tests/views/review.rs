@@ -94,29 +94,37 @@ fn table_of(review: &ReviewDiff) -> Retained<NSTableView> {
         .expect("a table")
 }
 
-fn rows(review: &ReviewDiff, table: &NSTableView) -> isize {
-    // SAFETY: The data source method the review implements, with arguments of its types.
-    unsafe { msg_send![review, numberOfRowsInTableView: table] }
+/// The data source and delegate that shows the review's rows in `table`.
+fn source(table: &NSTableView) -> Retained<AnyObject> {
+    // SAFETY: Reading the table's data source on the main thread, where the table lives.
+    unsafe { table.dataSource() }
+        .expect("the review gives its table a source")
+        .into()
 }
 
-fn height(review: &ReviewDiff, table: &NSTableView, row: isize) -> f64 {
-    // SAFETY: The delegate method the review implements, with arguments of its types.
-    unsafe { msg_send![review, tableView: table, heightOfRow: row] }
+fn rows(_review: &ReviewDiff, table: &NSTableView) -> isize {
+    // SAFETY: The data source method the source implements, with arguments of its types.
+    unsafe { msg_send![&*source(table), numberOfRowsInTableView: table] }
 }
 
-fn spans(review: &ReviewDiff, table: &NSTableView, row: isize) -> bool {
-    // SAFETY: The delegate method the review implements, with arguments of its types.
-    unsafe { msg_send![review, tableView: table, isGroupRow: row] }
+fn height(_review: &ReviewDiff, table: &NSTableView, row: isize) -> f64 {
+    // SAFETY: The delegate method the source implements, with arguments of its types.
+    unsafe { msg_send![&*source(table), tableView: table, heightOfRow: row] }
+}
+
+fn spans(_review: &ReviewDiff, table: &NSTableView, row: isize) -> bool {
+    // SAFETY: The delegate method the source implements, with arguments of its types.
+    unsafe { msg_send![&*source(table), tableView: table, isGroupRow: row] }
 }
 
 fn cell(
-    review: &ReviewDiff,
+    _review: &ReviewDiff,
     table: &NSTableView,
     column: Option<&NSTableColumn>,
     row: isize,
 ) -> Option<Retained<NSView>> {
-    // SAFETY: The delegate method the review implements, with arguments of its types.
-    unsafe { msg_send![review, tableView: table, viewForTableColumn: column, row: row] }
+    // SAFETY: The delegate method the source implements, with arguments of its types.
+    unsafe { msg_send![&*source(table), tableView: table, viewForTableColumn: column, row: row] }
 }
 
 /// Clicks a control of the review that carries `tag` and is on or off afterwards, as its action `name` says.
@@ -179,8 +187,8 @@ fn rows_tell_their_kinds(review: &ReviewDiff, table: &NSTableView) {
     let mtm = review.mtm();
     for row in [3isize, 4, 5, 0] {
         let view = NSTableRowView::new(mtm);
-        // SAFETY: The delegate method the review implements, with arguments of its types.
-        let _: () = unsafe { msg_send![review, tableView: table, didAddRowView: &*view, forRow: row] };
+        // SAFETY: The delegate method the source implements, with arguments of its types.
+        let _: () = unsafe { msg_send![&*source(table), tableView: table, didAddRowView: &*view, forRow: row] };
     }
     review.setFrameSize(NSSize::new(900.0, 600.0));
     assert!(height(review, table, 2) > 0.0, "a finding wraps at the new width");

@@ -18,7 +18,7 @@ pub(super) fn texts(view: &NSView) -> Vec<String> {
 }
 
 /// The registry window and the ids it lists, for the self-test.
-pub fn register_window() -> Option<(Retained<NSPanel>, Vec<String>)> {
+pub(crate) fn register_window() -> Option<(Retained<NSPanel>, Vec<String>)> {
     let state = crate::host::host().state();
     let registry = &state.agent_registry;
     let panel = registry.window.borrow().clone()?;

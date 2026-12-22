@@ -329,9 +329,9 @@ fn look_at_images_later(previews: &State) {
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
+pub mod probe;
 #[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+mod selftest_probe;
 
 #[cfg(test)]
 mod tests {

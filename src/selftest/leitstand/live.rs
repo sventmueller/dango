@@ -50,9 +50,7 @@ fn run(scenario: &'static str, builder: (&str, &str), reviewer: (&str, &str)) {
         let status = AgentStatus::ready(&agent);
         (agent, status)
     });
-    crate::context::app()
-        .leitstand()
-        .use_agents(Some(BTreeMap::from(ready)));
+    ide_leitstand::probe::use_agents(crate::context::app().leitstand(), Some(BTreeMap::from(ready)));
     let workflow = workflow(builder, reviewer);
     let files = [
         ("README.md", "# Live\n"),
@@ -94,7 +92,7 @@ fn settled(root: &Path, id: &OrderId) -> bool {
 
 fn judge(scenario: &'static str, root: &Path, id: &OrderId) {
     let cx = crate::context::app();
-    let answers = cx.leitstand().desk_answers(root, id);
+    let answers = ide_leitstand::probe::desk_answers(cx.leitstand(), root, id);
     let seen = cx.leitstand().with_order(root, id, |o| {
         let stations: Vec<Station> = o.visits().iter().map(|v| v.station).collect();
         let gates: Vec<(String, bool, bool)> = (o.review().gates().iter())

@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use common::{Events, launch, message, ready, start, wait};
 use ide_codex::test_server::{COMMAND_OUTPUT, CRASH, THREAD};
-use ide_codex::{AgentSession, Choice, Event, LoginStarted, Session, SessionError, TESTED};
+use ide_codex::{AgentSession, Choice, CodexError, Event, LoginStarted, Session, SessionError, TESTED};
 use ide_process::Supervisor;
 use ide_thread::{
     Answer, Decision, EntryKind, Lane, LimitStatus, Notice, RequestState, Status, Thread, ThreadId, TodoStatus,
@@ -355,7 +355,7 @@ fn resuming_replaces_the_thread_with_its_history() {
 #[test]
 fn without_an_account_the_session_asks_for_a_sign_in_and_still_opens() {
     let run = ready("signin", "signin");
-    assert!(run.events.has(|e| *e == Event::Failed(SessionError::SignIn)));
+    assert!(run.events.has(|e| *e == Event::Failed(SessionError::SignIn(None))));
     assert!(!run.session.capabilities().signed_in());
     let started = run.session.login(&ide_codex::Login::ChatGpt).wait().unwrap();
     assert!(matches!(started, LoginStarted::Browser { login_id, .. } if login_id == "l1"));
@@ -371,10 +371,10 @@ fn an_older_codex_is_refused_so_the_app_can_fall_back_to_acp() {
     let run = start(launch, log);
     wait("the refusal", || {
         run.events
-            .has(|e| matches!(e, Event::Failed(SessionError::Unsupported { .. })))
+            .has(|e| matches!(e, Event::Failed(SessionError::Own(CodexError::Unsupported { .. }))))
     });
     assert!(run.events.has(
-        |e| matches!(e, Event::Failed(SessionError::Unsupported { found: Some(v), .. })
+        |e| matches!(e, Event::Failed(SessionError::Own(CodexError::Unsupported { found: Some(v), .. }))
         if v.to_string() == "0.150.0")
     ));
     wait("the end", || run.session.is_ended());
@@ -395,7 +395,7 @@ fn changed_settings_go_out_with_the_next_turn_only() {
     run.session.set_effort(Some("low")).unwrap();
     assert_eq!(
         run.session.set_mode("yolo"),
-        Err(SessionError::UnknownOption("yolo".into()))
+        Err(SessionError::Own(CodexError::UnknownOption("yolo".into())))
     );
     run.session.with_thread(|t| {
         assert_eq!(
@@ -467,7 +467,7 @@ fn management_calls_answer_in_their_types() {
     assert!(run.session.read_config(false).wait().unwrap()["config"]["model"].is_string());
     assert!(run.session.plugins().wait().is_ok());
     let unknown = run.session.request("nonexistent/method", Value::Null).wait();
-    assert!(matches!(unknown, Err(SessionError::Server(e)) if e.code == -32600));
+    assert!(matches!(unknown, Err(SessionError::Own(CodexError::Server(e))) if e.code == -32600));
     run.session.logout().wait().unwrap();
     assert_eq!(run.session.capabilities().account, None);
 }
@@ -480,7 +480,7 @@ fn pending_requests_are_bounded_and_shutdown_releases_waiters() {
         drop(run.session.request("test/no-reply", Value::Null));
     }
     let refused = run.session.request("test/no-reply", Value::Null);
-    assert!(matches!(refused.wait(), Err(SessionError::Congested)));
+    assert!(matches!(refused.wait(), Err(SessionError::Own(CodexError::Congested))));
     run.session.stop(Duration::from_millis(100));
     wait("the session closes", || run.session.is_ended());
     assert!(matches!(first.wait(), Err(SessionError::Closed)));
@@ -519,7 +519,7 @@ fn a_version_read_before_the_start_is_not_read_again() {
     let run = start(launch, log);
     wait("the refusal", || {
         run.events
-            .has(|e| matches!(e, Event::Failed(SessionError::Unsupported { .. })))
+            .has(|e| matches!(e, Event::Failed(SessionError::Own(CodexError::Unsupported { .. }))))
     });
 }
 

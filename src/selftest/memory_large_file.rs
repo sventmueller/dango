@@ -15,6 +15,7 @@ use objc2::rc::Retained;
 use objc2_foundation::NSRange;
 use splat_i18n::t;
 
+use super::helpers::drawn_and_given_back as settled;
 use super::{check, finish, give_up, give_up_saying, helpers};
 use crate::editor::{self, EditorTextView};
 
@@ -75,15 +76,6 @@ pub(super) fn run() {
     );
 }
 
-/// Runs `then` once every window drew what the step changed and the freed pages went back, which `ide_core::memory`
-/// otherwise does two seconds after a release.
-fn settled(then: impl FnOnce() + 'static) {
-    helpers::wait_windows_drawn(move || {
-        ide_core::memory::give_back_now();
-        then();
-    });
-}
-
 fn baseline() {
     let readings = Readings::default();
     read(&readings, "before");
@@ -126,7 +118,7 @@ fn check_mode(view: &EditorTextView) {
         let document = view.document();
         (document.is_large(), document.read_only(), document.language())
     };
-    let bar = editor::conflict_bar(view);
+    let bar = ide_ui_editor::probe::conflict_bar(view);
     check(
         "a 100 MB text file opens read-only, without colours and with a notice above it (E235)",
         large
@@ -156,7 +148,7 @@ fn to_end(view: &Retained<EditorTextView>, readings: Readings) {
     let probe = view.clone();
     helpers::wait_within(
         SLOW,
-        move || editor::visible_line_range(&probe).end + 2 >= lines,
+        move || ide_ui_editor::probe::visible_line_range(&probe).end + 2 >= lines,
         move |shown| {
             settled(move || {
                 read(&readings, "scrolled to the end");

@@ -300,9 +300,7 @@ pub(super) fn found(way: &dyn Way, resume: &str) -> Result<Option<u64>, Unreache
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::rest_on_the_only_session;
+pub(crate) mod selftest_probe;
 
 #[cfg(test)]
 mod tests {

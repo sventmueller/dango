@@ -13,6 +13,8 @@
 
 #[cfg(feature = "engine")]
 mod hub;
+#[cfg(all(feature = "engine", feature = "selftest"))]
+pub mod probe;
 
 #[cfg(feature = "engine")]
 pub use hub::*;

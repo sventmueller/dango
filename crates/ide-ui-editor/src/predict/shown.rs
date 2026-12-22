@@ -195,7 +195,7 @@ fn append(string: &NSMutableAttributedString, text: &str, font: &NSFont, color: 
 /// The lines below the caret's line, styled as the ghost text in the line.
 fn ghost_lines(view: &EditorTextView, text: &str) -> Retained<NSMutableAttributedString> {
     let string = NSMutableAttributedString::new();
-    let font = crate::style::styled_code_font(view.ivars().font_size.get(), false, true);
+    let font = crate::style::styled_code_font(view.ivars().font_size.get(), crate::style::Emphasis::ITALIC);
     append(&string, &shortened(text), &font, &NSColor::secondaryLabelColor(), false);
     string
 }

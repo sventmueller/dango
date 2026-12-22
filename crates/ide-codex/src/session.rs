@@ -24,7 +24,11 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ide_agent_core::{Acceptance, AgentError, AgentSession, Core, Joined, Prompts, Writer};
+use ide_agent_core::json::read;
+use ide_agent_core::{
+    Acceptance, AgentError, AgentSession, Core, Joined, Joining, OptionAnswers, PromptSigns, Prompts, QuestionAnswers,
+    SchemaPrompts, SessionSettings, TaskStops, Writer,
+};
 use ide_core::LockIgnoringPoison;
 use ide_process::{ProcessId, Supervisor};
 use ide_thread::{ErrorKind, RequestState, Status, Thread, Update, UserMessage};
@@ -34,12 +38,12 @@ use crate::RemoteControl;
 use crate::capabilities::Capabilities;
 use crate::launch::Launch;
 use crate::mapping::Mapper;
-use crate::protocol::{method, text};
+use crate::protocol::{Completed, method, text};
 use crate::requests::Offer;
 use crate::wire::{Id, Message, RpcError};
 use transport::{After, Pending, REQUEST_TIMEOUT, WRITE_QUEUE};
 
-pub use error::SessionError;
+pub use error::{CodexError, SessionError};
 pub use ide_agent_core::Choice;
 pub(crate) use open::initialize_params;
 use overrides::Overrides;
@@ -163,7 +167,7 @@ impl Shared {
             Message::Error {
                 id: Some(Id::Number(id)),
                 error,
-            } => self.answered(id, Err(SessionError::Server(error))),
+            } => self.answered(id, Err(SessionError::Own(CodexError::Server(error)))),
             Message::Notification { method, params } => self.on_notification(&method, &params),
             Message::Request { id, method, params } => self.on_request(id, &method, &params),
             Message::Response { .. } | Message::Error { .. } => {}
@@ -179,26 +183,25 @@ impl Shared {
         }
         match method {
             "account/login/completed" => {
+                let done: Completed = read(params);
                 self.core.emit(Event::Login {
-                    login_id: text(params, "loginId").map(str::to_string),
-                    success: params.get("success").and_then(Value::as_bool).unwrap_or(false),
-                    error: text(params, "error").map(str::to_string),
+                    login_id: done.login_id,
+                    success: done.success,
+                    error: done.error,
                 });
                 return;
             }
             "mcpServer/oauthLogin/completed" => {
+                let done: Completed = read(params);
                 self.core.emit(Event::McpLogin {
-                    server: text(params, "name").unwrap_or_default().to_string(),
-                    success: params.get("success").and_then(Value::as_bool).unwrap_or(false),
-                    error: text(params, "error").map(str::to_string),
+                    server: done.name.unwrap_or_default(),
+                    success: done.success,
+                    error: done.error,
                 });
                 return;
             }
             "serverRequest/resolved" => {
-                if let Some(id) = params
-                    .get("requestId")
-                    .and_then(|i| serde_json::from_value::<Id>(i.clone()).ok())
-                {
+                if let Some(id) = read::<Completed>(params).request_id {
                     self.resolved(&id);
                 }
                 return;
@@ -479,7 +482,7 @@ impl Session {
             });
         if let Err(e) = spawned {
             supervisor.stop(started.id, ide_agent_core::END_GRACE);
-            return Err(SessionError::Start(e.to_string()));
+            return Err(SessionError::NotStarted(ide_agent_core::Cause::new(e)));
         }
         Ok(Session { shared })
     }
@@ -515,7 +518,7 @@ impl Session {
 }
 
 impl AgentSession for Session {
-    ide_agent_core::core_calls!(shared.core, settings);
+    ide_agent_core::core_calls!(shared.core);
 
     fn is_ready(&self) -> bool {
         !self.is_ended() && self.shared.core.state().thread_id.is_some()
@@ -523,32 +526,6 @@ impl AgentSession for Session {
 
     fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError> {
         self.send(message).map(|()| None).map_err(|e| AgentError::said(&e))
-    }
-
-    fn join(&self, message: UserMessage) -> Result<Joined, AgentError> {
-        self.send_turn(message, None)
-            .map(|held| held.map_or(Joined::Taken(None), Joined::Held))
-            .map_err(|e| AgentError::said(&e))
-    }
-
-    fn holds(&self, key: &str) -> bool {
-        self.shared.core.state().untaken.contains(key)
-    }
-
-    fn handed(&self) -> Option<String> {
-        self.shared.core.state().prompts.newest().map(str::to_owned)
-    }
-
-    fn acceptance(&self, key: &str) -> Acceptance {
-        self.shared.core.state().prompts.get(key)
-    }
-
-    fn takes_schema(&self) -> bool {
-        true
-    }
-
-    fn submit_with_schema(&self, message: UserMessage, schema: Value) -> Result<(), AgentError> {
-        self.send_with_schema(message, schema).map_err(|e| AgentError::said(&e))
     }
 
     /// Asks Codex to stop the turn; open requests are answered as dismissed and withdrawn.
@@ -577,21 +554,87 @@ impl AgentSession for Session {
         self.shared.core.stop(grace);
     }
 
+    fn joining(&self) -> Option<&dyn Joining> {
+        Some(self)
+    }
+
+    fn prompt_signs(&self) -> Option<&dyn PromptSigns> {
+        Some(self)
+    }
+
+    fn schema_prompts(&self) -> Option<&dyn SchemaPrompts> {
+        Some(self)
+    }
+
+    fn option_answers(&self) -> Option<&dyn OptionAnswers> {
+        Some(self)
+    }
+
+    fn question_answers(&self) -> Option<&dyn QuestionAnswers> {
+        Some(self)
+    }
+
+    fn task_stops(&self) -> Option<&dyn TaskStops> {
+        Some(self)
+    }
+
+    fn session_settings(&self) -> Option<&dyn SessionSettings> {
+        Some(self)
+    }
+}
+
+impl Joining for Session {
+    fn join(&self, message: UserMessage) -> Result<Joined, AgentError> {
+        self.send_turn(message, None)
+            .map(|held| held.map_or(Joined::Taken(None), Joined::Held))
+            .map_err(|e| AgentError::said(&e))
+    }
+
+    fn holds(&self, key: &str) -> bool {
+        self.shared.core.state().untaken.contains(key)
+    }
+}
+
+impl PromptSigns for Session {
+    fn handed(&self) -> Option<String> {
+        self.shared.core.state().prompts.newest().map(str::to_owned)
+    }
+
+    fn acceptance(&self, key: &str) -> Acceptance {
+        self.shared.core.state().prompts.get(key)
+    }
+}
+
+impl SchemaPrompts for Session {
+    fn submit_with_schema(&self, message: UserMessage, schema: Value) -> Result<(), AgentError> {
+        self.send_with_schema(message, schema).map_err(|e| AgentError::said(&e))
+    }
+}
+
+impl OptionAnswers for Session {
     fn answer_option(&self, request: &str, choice: Choice) -> Result<(), AgentError> {
         self.answer(request, choice).map_err(|e| AgentError::said(&e))
     }
+}
 
+impl QuestionAnswers for Session {
     /// Answers the questions of `request`, or the form of an MCP server with the answers as its fields.
     fn answer_questions(&self, request: &str, answers: Vec<ide_thread::Answer>) -> Result<(), AgentError> {
         Session::answer_questions(self, request, answers).map_err(|e| AgentError::said(&e))
     }
+}
 
+impl TaskStops for Session {
     fn stop_task(&self, task: &str) -> bool {
         Session::stop_task(self, task)
     }
+}
 
-    fn settings(&self) -> Option<ide_thread::Capabilities> {
-        Some(self.capabilities().settings())
+impl SessionSettings for Session {
+    ide_agent_core::setting_calls!();
+
+    fn settings(&self) -> ide_thread::Capabilities {
+        self.capabilities().settings()
     }
 }
 

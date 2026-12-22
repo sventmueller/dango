@@ -277,7 +277,7 @@ impl Document {
         });
         let copy = path
             .as_deref()
-            .is_some_and(|path| ide_core::copy_mark::writable_there(path).is_some());
+            .is_some_and(|path| ide_mirror::copy_mark::writable_there(path).is_some());
         let mut document = Document::build(shared, path, format, None, disk, None);
         document.copy = copy;
         document.charset = charset;

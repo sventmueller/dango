@@ -1,7 +1,3 @@
-- Välilehden avaaminen työtilan vielä palauttaessa välilehtiään ei enää sotke välilehtipalkkia eikä lopeta Dangoa.
-- Software Factoryn tarkistukset voivat käyttää testipalveluja, kuten tietokantaa: `[[gates.service]]` tiedostossa `.dango/factory.toml` nimeää kontti-imagen, jonka Dango käynnistää jokaista tarkistusta varten ja poistaa sen jälkeen.
-- Työtilauksen rakentaja voi ajaa projektin tarkistuksia jo työnsä aikana sen sijaan, että kuulisi virheestä vasta vuoronsa jälkeen.
-- Verkkoyhteyden salliminen tarkistuksille ei enää sulje Codexia ja omaa agenttia pois työtilauksesta; agentit itse eivät enää saa siellä verkkoa.
-- CI-paneeli ja Software Factory toimivat Forgejon ja Gitean kanssa palveluissa codeberg.org ja gitea.com sekä omilla palvelimilla: ajot, työt ja lokit, uudelleenajo ja peruutus, pull requestit ja issuet. Kirjaudu sisään käyttöoikeustunnuksella.
-- Dango muistaa näkemänsä agenttitilien kiintiöt uudelleenkäynnistyksen jälkeenkin, ja Software Factoryn tunnusluvut näkyvät taas, kun työtilauksia valmistuu.
-- Oma agentti laskee Claude Opus 5.6:n ja Sonnet 5.6:n kustannukset niiden listahinnoin.
+- Dangon palvelin rajoittaa, montako yhteyttä se palvelee kerralla, joten viallinen asiakasohjelma ei voi enää ylikuormittaa sitä.
+- Monta nopeasti peräkkäistä muutosta niputetaan matkalla iPhoneen iCloudin kautta sen sijaan, että ne kasautuisivat palvelimelle.
+- Muilta osin tämä versio on koodin sisäistä työtä: Dango toimii kuten ennenkin.

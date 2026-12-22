@@ -5,7 +5,7 @@ use super::*;
 impl TestsPanel {
     /// Takes `lcov`, an lcov tracefile with paths below the panel's folder, as the report of a run with coverage of
     /// `cargo test` that began now, for the self-test, which needs no tool that measures coverage.
-    pub fn take_coverage_report(&self, lcov: &str) {
+    pub(crate) fn take_coverage_report(&self, lcov: &str) {
         let coverage = ide_test::coverage::lcov(lcov, self.root());
         let written = coverage
             .files()
@@ -18,12 +18,12 @@ impl TestsPanel {
     }
 
     /// The rows of the coverage list as they read, each file and its share, while the list shows, for the self-test.
-    pub fn coverage_rows(&self) -> Option<Vec<(String, String)>> {
+    pub(crate) fn coverage_rows(&self) -> Option<Vec<(String, String)>> {
         self.ivars().coverage.list.shown_rows()
     }
 
     /// Runs every test with coverage and shows what it finds, as the header's two buttons do, for the self-test.
-    pub fn run_all_with_coverage(&self) {
+    pub(crate) fn run_all_with_coverage(&self) {
         self.coverage_shown(None);
         self.run_with_coverage();
     }

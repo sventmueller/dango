@@ -40,6 +40,7 @@ ide-agent-core.workspace = true
 ide-core = { path = "../ide-core" }
 ide-net = { path = "../ide-net" }
 ide-process = { path = "../ide-process" }
+ide-remote = { path = "../ide-remote" }
 ide-thread = { path = "../ide-thread" }
 splat-i18n.workspace = true
 serde = { version = "1.0.230", features = ["derive"] }

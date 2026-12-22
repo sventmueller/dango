@@ -2,9 +2,9 @@
 //! name whole, and fits the window's width beside it, the page's name in the title bar. `settings-sidebar-long` runs
 //! it in Greek, the language with the longest names.
 
-use objc2::{MainThreadMarker, MainThreadOnly, Message};
-use objc2_app_kit::{NSScrollView, NSTableCellView, NSTableView, NSUserInterfaceItemIdentification, NSView, NSWindow};
-use objc2_foundation::NSRect;
+use ide_ui_settings::probe::{self, SidebarRow};
+use objc2::{MainThreadMarker, Message};
+use objc2_app_kit::{NSScrollView, NSUserInterfaceItemIdentification, NSView, NSWindow};
 
 use super::helpers::{self, wait_until};
 use super::{check, finish, give_up, snapshot};
@@ -20,17 +20,16 @@ fn name() -> &'static str {
 pub(crate) fn run() {
     let Some(mtm) = MainThreadMarker::new() else { return };
     ide_ui_settings::show(crate::context::app().settings(), mtm);
-    wait_until(|| ide_ui_settings::selftest::tabs().is_some(), |_| step(0, Vec::new()));
+    wait_until(|| probe::page_count().is_some(), |_| step(0, Vec::new()));
 }
 
 /// Opens the page at `index` from the sidebar and looks at it; `wrong` says what the pages before got wrong.
 fn step(index: usize, wrong: Vec<String>) {
-    let (Some(tabs), Some(window)) = (ide_ui_settings::selftest::tabs(), ide_ui_settings::selftest::window()) else {
+    let (Some(count), Some(window)) = (probe::page_count(), probe::window()) else {
         return give_up(name(), "the settings window opens");
     };
-    let count = tabs.tabViewItems().count();
     if index < count {
-        ide_ui_settings::selftest::select_page(isize::try_from(index).unwrap_or(0));
+        probe::select_page(isize::try_from(index).unwrap_or(0));
         return helpers::wait_drawn(&window, move || looked(index, wrong));
     }
     check(
@@ -42,35 +41,23 @@ fn step(index: usize, wrong: Vec<String>) {
 }
 
 fn looked(index: usize, mut wrong: Vec<String>) {
-    let (Some(tabs), Some(window), Some(sidebar)) = (
-        ide_ui_settings::selftest::tabs(),
-        ide_ui_settings::selftest::window(),
-        ide_ui_settings::selftest::sidebar(),
-    ) else {
+    let (Some(window), Some(height)) = (probe::window(), probe::sidebar_row_height()) else {
         return give_up(name(), "the settings window keeps its sidebar");
     };
-    let Some(item) = tabs.tabViewItems().iter().nth(index) else {
+    let row = isize::try_from(index).unwrap_or(0);
+    let Some(label) = probe::page_title(index) else {
         return give_up(name(), "the page is there");
     };
-    let label = item.label().to_string();
-    if tabs.selectedTabViewItemIndex() != isize::try_from(index).unwrap_or(-1) || window.title().to_string() != label {
+    if probe::selected_page() != Some(row) || window.title().to_string() != label {
         wrong.push(format!("{label}: not shown, title {}", window.title()));
     }
-    let row = isize::try_from(index).unwrap_or(0);
-    let cut = sidebar
-        .viewAtColumn_row_makeIfNecessary(0, row, true)
-        .and_then(|cell| cell.downcast::<NSTableCellView>().ok())
-        // SAFETY: Reading the cell's label on the main thread, where the cell lives.
-        .and_then(|cell| unsafe { cell.textField() })
-        .is_none_or(|field| field.fittingSize().width > field.frame().size.width + 0.5);
-    if cut {
+    let sidebar = probe::sidebar_row(row);
+    if !sidebar.is_some_and(|row| row.name_whole) {
         wrong.push(format!("{label}: cut in the sidebar"));
     }
-    let scroll = item
-        .viewController(window.mtm())
-        .and_then(|page| page.view().downcast::<NSScrollView>().ok());
+    let scroll = probe::page_view(row).and_then(|page| page.downcast::<NSScrollView>().ok());
     if index == 0
-        && let Err(why) = lined_up(&window, &sidebar, scroll.as_deref())
+        && let Err(why) = lined_up(&window, sidebar, height, scroll.as_deref())
     {
         wrong.push(why);
     }
@@ -90,12 +77,16 @@ fn looked(index: usize, mut wrong: Vec<String>) {
 
 /// Whether the title bar is the compact one, the first sidebar row starts right under it, not beneath it, where macOS
 /// blurs and fades it, and the letters of the page's first heading start at the top of that row.
-fn lined_up(window: &NSWindow, sidebar: &NSTableView, page: Option<&NSScrollView>) -> Result<(), String> {
-    let row: NSRect = sidebar.convertRect_toView(sidebar.rectOfRow(0), None);
+fn lined_up(
+    window: &NSWindow,
+    first: Option<SidebarRow>,
+    height: f64,
+    page: Option<&NSScrollView>,
+) -> Result<(), String> {
+    let row = first.ok_or("no first row in the sidebar")?.rect;
     let bar = window.contentLayoutRect();
     let bar_height = window.frame().size.height - bar.size.height;
     let gap = bar.origin.y + bar.size.height - (row.origin.y + row.size.height);
-    let height = sidebar.rowHeight();
     let heading = page
         .and_then(|page| page.documentView())
         .and_then(|document| first_heading(&document))

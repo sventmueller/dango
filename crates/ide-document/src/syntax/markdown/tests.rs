@@ -209,12 +209,10 @@ fn a_long_text_is_parsed_on_a_thread_and_its_start_meanwhile() {
 }
 
 fn highlight_through(document: &mut Document) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(20);
-    while !document.is_highlighted() {
-        assert!(std::time::Instant::now() < deadline, "the parse never arrived");
+    ide_core::testing::eventually(Duration::from_secs(20), "the parse", || {
         document.highlight_more(Duration::from_millis(4));
-        std::thread::sleep(Duration::from_millis(2));
-    }
+        document.is_highlighted()
+    });
 }
 
 #[test]

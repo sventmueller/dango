@@ -85,10 +85,10 @@ fn prepare() {
         type_at(&view, NSRange::new(0, 0), ">");
     }
     type_at(&clean, NSRange::new(clean.line_start(TYPED).unwrap_or(0), 0), "neu ");
-    crate::editor::save_view(&clean);
+    ide_ui_editor::probe::save_view(&clean);
     let saved = text_of(&clean);
     if let Some(byte) = saved.match_indices('\n').nth(TOP - 1).map(|(at, _)| at + 1) {
-        crate::editor::scroll_to_byte(&clean, byte);
+        ide_ui_editor::probe::scroll_to_byte(&clean, byte);
     }
     clean.setSelectedRange(NSRange::new(clean.line_start(CARET).unwrap_or(0) + 2, 0));
     let before = (caret(&clean), top_line(&clean));

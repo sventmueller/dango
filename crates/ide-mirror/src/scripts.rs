@@ -6,10 +6,7 @@ pub(crate) const NO_FOLDER: i32 = 4;
 /// The exit code of a listing that could not list.
 pub(crate) const NO_LIST: i32 = 3;
 
-/// `text` in single quotes for `/bin/sh`.
-pub(crate) fn quote(text: &str) -> String {
-    format!("'{}'", text.replace('\'', r"'\''"))
-}
+pub(crate) use ide_core::shell_quote::quote;
 
 /// A `cd` into `folder` there, as the user typed it: empty or `~` for the home folder, `~/…` below it, otherwise as it
 /// is, relative ones from the home folder; where it is gone the script ends with `NO_FOLDER`.

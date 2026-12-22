@@ -8,9 +8,9 @@ use objc2::{ClassType, MainThreadMarker, MainThreadOnly};
 use objc2_ui_kit::{UIColor, UIListContentConfiguration, UIViewController};
 use splat_i18n::t;
 
+use crate::appearance::{ns, symbol};
 use crate::code::CodeController;
 use crate::list::{ListController, Row, Screen, Section};
-use crate::look::{ns, symbol};
 use crate::preview::PreviewController;
 use crate::screen::{self, size, split_path};
 
@@ -192,7 +192,7 @@ impl Folder {
         let workspace = self.workspace.clone();
         let demo = self.demo;
         let weak = objc2::rc::Weak::from(list);
-        crate::writing::present_code(
+        crate::write_sheet::present_code(
             list.as_super().as_super(),
             (&name, t("Was soll in der Datei stehen?"), t("Anlegen")),
             "",

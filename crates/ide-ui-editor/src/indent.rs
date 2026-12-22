@@ -285,11 +285,7 @@ pub(crate) fn show_menu(view: &EditorTextView, sender: Option<&AnyObject>) {
 }
 
 /// The indentation menu of `view`: tabs or spaces and the widths, the current ones ticked.
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
-pub fn menu(view: &EditorTextView) -> Retained<NSMenu> {
+pub(crate) fn menu(view: &EditorTextView) -> Retained<NSMenu> {
     let mtm = view.mtm();
     let format = view.ivars().spacing.borrow().format.clone();
     let menu = NSMenu::new(mtm);

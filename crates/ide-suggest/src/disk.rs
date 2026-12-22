@@ -36,6 +36,6 @@ pub(crate) fn open(path: &Path) -> std::io::Result<std::fs::File> {
 
 /// Whether `path` is a file anyone may run, as the shell looks a program up.
 pub(crate) fn is_executable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    metadata(path).is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+    touch();
+    ide_core::program::is_executable(path)
 }

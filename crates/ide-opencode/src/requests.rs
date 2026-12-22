@@ -3,6 +3,8 @@
 //! answer goes on the wire. Requests are named by OpenCode's own ids (`per_…`, `frm_…`), so an answer stays valid
 //! for a session resumed while one waits.
 
+mod payload;
+
 use std::time::SystemTime;
 
 use ide_thread::{
@@ -12,7 +14,9 @@ use ide_thread::{
 use serde_json::{Map, Value, json};
 use splat_i18n::{t, tf};
 
-use crate::mapping::{Mapper, put, text, tool_key};
+use crate::mapping::{Mapper, put, tool_key};
+use ide_agent_core::json::read;
+use payload::{Form, FormField, FormOption, PermissionAsked};
 
 /// One answer to a permission, in the order the entry offers them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,45 +111,33 @@ pub(crate) struct Offer {
     pub(crate) sending: Option<Decision>,
 }
 
-fn strings(value: Option<&Value>) -> Vec<String> {
-    value
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|v| v.as_str().map(str::to_string))
-        .collect()
-}
-
-fn options(field: &Value) -> Vec<(String, String, Option<String>)> {
-    field
-        .get("options")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+fn options(options: &[FormOption]) -> Vec<(String, String, Option<String>)> {
+    options
+        .iter()
         .filter_map(|o| {
-            let value = text(o, "value")?.to_string();
-            let label = text(o, "label").map_or_else(|| value.clone(), str::to_string);
-            Some((label, value, text(o, "description").map(str::to_string)))
+            let value = o.value.clone()?;
+            let label = o.label.clone().unwrap_or_else(|| value.clone());
+            Some((label, value, o.description.clone()))
         })
         .collect()
 }
 
 /// The questions of a form's fields; hidden fields and links to an outside page are left out.
-fn form_fields(fields: &[Value], title: &str) -> (Vec<QuestionItem>, Vec<Field>) {
+fn form_fields(fields: &[FormField], title: &str) -> (Vec<QuestionItem>, Vec<Field>) {
     let mut items = Vec::new();
     let mut read = Vec::new();
     for field in fields {
-        let Some(key) = text(field, "key") else {
+        let Some(key) = field.key.as_deref() else {
             continue;
         };
-        if field.get("hidden").and_then(Value::as_bool) == Some(true) {
+        if field.hidden {
             continue;
         }
-        let mut choices = options(field);
+        let mut choices = options(&field.options);
         let pairs = |choices: &[(String, String, Option<String>)]| {
             choices.iter().map(|(l, v, _)| (l.clone(), v.clone())).collect()
         };
-        let kind = match text(field, "type") {
+        let kind = match field.kind.as_deref() {
             Some("string") => FieldKind::Text(pairs(&choices)),
             Some("number") => FieldKind::Number(false),
             Some("integer") => FieldKind::Number(true),
@@ -157,8 +149,8 @@ fn form_fields(fields: &[Value], title: &str) -> (Vec<QuestionItem>, Vec<Field>)
             Some("multiselect") => FieldKind::Multiselect(pairs(&choices)),
             _ => continue,
         };
-        let question = text(field, "title")
-            .or_else(|| text(field, "description"))
+        let question = (field.title.as_deref())
+            .or(field.description.as_deref())
             .unwrap_or(key)
             .to_string();
         items.push(QuestionItem {
@@ -185,13 +177,15 @@ fn form_fields(fields: &[Value], title: &str) -> (Vec<QuestionItem>, Vec<Field>)
 impl Mapper {
     /// The entry and offer for a `permission.asked` event's `data`, with OpenCode's id of the request.
     pub(crate) fn permission(&mut self, data: &Value, at: SystemTime) -> Option<(String, Offer, Vec<Update>)> {
-        let id = text(data, "id")?.to_string();
-        let action = text(data, "action").unwrap_or_default();
-        let resources = strings(data.get("resources"));
-        let save = strings(data.get("save"));
-        let item = data
-            .get("source")
-            .and_then(|s| Some(tool_key(text(s, "messageID")?, text(s, "id")?)));
+        let data: PermissionAsked = read(data);
+        let id = data.id?;
+        let action = data.action.as_deref().unwrap_or_default();
+        let resources: Vec<String> = data.resources.valid().cloned().collect();
+        let save: Vec<String> = data.save.valid().cloned().collect();
+        let source = &data.source;
+        let item = (source.message_id.as_deref())
+            .zip(source.id.as_deref())
+            .map(|(message, id)| tool_key(message, id));
         let destructive = matches!(action, "shell" | "bash")
             && resources
                 .iter()
@@ -212,9 +206,9 @@ impl Mapper {
             tool_name: crate::mapping::claude_name(action),
             title: Some(resources.join(", ")).filter(|t| !t.is_empty()),
             description: None,
-            reason: text(data, "message").map(str::to_string),
+            reason: data.message,
             blocked_path: None,
-            input: data.get("metadata").cloned().unwrap_or_else(|| json!({})),
+            input: data.metadata.unwrap_or_else(|| json!({})),
             options: picks.iter().enumerate().map(|(n, p)| p.option(n, &rule)).collect(),
             default_to_no: destructive,
             state: RequestState::Pending,
@@ -246,21 +240,14 @@ impl Mapper {
 
     /// The entry and offer for the `form` of a `form.created` event, with OpenCode's id of the form.
     pub(crate) fn form(&mut self, form: &Value, at: SystemTime) -> Option<(String, Offer, Vec<Update>)> {
-        let id = text(form, "id")?.to_string();
-        let fields = form
-            .get("fields")
-            .and_then(Value::as_array)
-            .map_or(&[][..], Vec::as_slice);
-        let title = text(form, "title").unwrap_or_default();
-        let (mut items, read) = form_fields(fields, title);
+        let form: Form = read(form);
+        let id = form.id?;
+        let title = form.title.as_deref().unwrap_or_default();
+        let (mut items, read) = form_fields(&form.fields, title);
         if items.is_empty() {
-            items.push(bare_form(fields, title));
+            items.push(bare_form(&form.fields, title));
         }
-        let item = form
-            .get("metadata")
-            .and_then(|m| m.get("tool"))
-            .and_then(|t| text(t, "id"))
-            .and_then(|call| self.tool_entry(call));
+        let item = (form.metadata.tool.id.as_deref()).and_then(|call| self.tool_entry(call));
         let key = format!("question-{id}");
         let entry = Question {
             request_id: Some(id.clone()),
@@ -291,11 +278,11 @@ impl Mapper {
 
 /// The question a form shows when none of its fields can be answered here, such as one that only links to a page:
 /// answering it submits the form as it is, dismissing it cancels the form, so the agent never waits for nothing.
-fn bare_form(fields: &[Value], title: &str) -> QuestionItem {
+fn bare_form(fields: &[FormField], title: &str) -> QuestionItem {
     let mut lines: Vec<String> = Some(title.to_string()).filter(|t| !t.is_empty()).into_iter().collect();
     for field in fields {
-        let said = text(field, "title").or_else(|| text(field, "description"));
-        lines.extend(said.into_iter().chain(text(field, "url")).map(str::to_string));
+        let said = field.title.as_deref().or(field.description.as_deref());
+        lines.extend(said.into_iter().chain(field.url.as_deref()).map(str::to_string));
     }
     if lines.is_empty() {
         lines.push(t("Rückfrage").to_string());

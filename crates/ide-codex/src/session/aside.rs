@@ -8,10 +8,13 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+use ide_agent_core::json::{lenient, object, read};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{After, Answer, Reply, Session, SessionError, Shared, reply};
-use crate::protocol::{method, text};
+use crate::CodexError;
+use crate::protocol::{ItemHead, ThreadOpened, ThreadRef, TurnAnswer, TurnHead, method, text};
 use crate::wire::{Id, Message, RpcError};
 
 /// How long one side question may take.
@@ -68,11 +71,10 @@ impl Asides {
     }
 
     /// Learns the last completed turn of a resumed thread's history.
-    pub(super) fn learn_history(&mut self, thread: &Value) {
-        let turns = thread.get("turns").and_then(Value::as_array).into_iter().flatten();
-        if let Some(turn) = turns
-            .filter(|t| text(t, "status") == Some("completed"))
-            .filter_map(|t| text(t, "id"))
+    pub(super) fn learn_history(&mut self, turns: &[TurnHead]) {
+        if let Some(turn) = (turns.iter())
+            .filter(|t| t.status.as_deref() == Some("completed"))
+            .filter_map(|t| t.id.as_deref())
             .next_back()
         {
             self.last_turn = Some(turn.to_string());
@@ -90,13 +92,43 @@ impl Asides {
 fn answer(value: Value) -> Result<String, SessionError> {
     match value {
         Value::String(text) => Ok(text),
-        other => Err(SessionError::Malformed(format!("a side answer of {other}"))),
+        other => Err(SessionError::Own(CodexError::Malformed(format!(
+            "a side answer of {other}"
+        )))),
     }
 }
 
+/// The thread a notification or request names.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ThreadOf {
+    #[serde(default, deserialize_with = "lenient")]
+    thread_id: Option<String>,
+    #[serde(default, deserialize_with = "object")]
+    thread: ThreadRef,
+}
+
+/// What the notifications of a side thread carry that is read.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SideNotification {
+    #[serde(default, deserialize_with = "object")]
+    turn: TurnHead,
+    #[serde(default, deserialize_with = "lenient")]
+    delta: Option<String>,
+    #[serde(default, deserialize_with = "object")]
+    item: ItemHead,
+    #[serde(default, deserialize_with = "lenient")]
+    will_retry: bool,
+    /// Kept as it came for the error that reports it; `null` when it is missing.
+    #[serde(default)]
+    error: Value,
+}
+
 /// The thread a notification or request is about.
-fn thread_of(params: &Value) -> Option<&str> {
-    text(params, "threadId").or_else(|| params.get("thread").and_then(|t| text(t, "id")))
+fn thread_of(params: &Value) -> Option<String> {
+    let of: ThreadOf = read(params);
+    of.thread_id.or(of.thread.id)
 }
 
 /// A failure of the side turn as reported in `error`.
@@ -104,7 +136,7 @@ fn failure(error: &Value) -> SessionError {
     let message = text(error, "message").unwrap_or("the side question failed");
     let mut failure = RpcError::new(-32603, message);
     failure.data = Some(error.clone());
-    SessionError::Server(failure)
+    SessionError::Own(CodexError::Server(failure))
 }
 
 /// The answer that refuses the server's request `method`, `None` when it has no refusal of its own.
@@ -126,51 +158,48 @@ impl Shared {
         };
         let ending = {
             let mut state = self.core.state();
-            if method == "turn/completed" && state.thread_id.as_deref() == Some(thread) {
-                let turn = params.get("turn").unwrap_or(&Value::Null);
-                if text(turn, "status") == Some("completed") {
-                    state.asides.last_turn = text(turn, "id").map(str::to_string);
+            if method == "turn/completed" && state.thread_id.as_deref() == Some(thread.as_str()) {
+                let turn = read::<SideNotification>(params).turn;
+                if turn.status.as_deref() == Some("completed") {
+                    state.asides.last_turn = turn.id;
                 }
                 return false;
             }
-            if !state.asides.owns(thread) {
+            if !state.asides.owns(&thread) {
                 return false;
             }
             let Some(side) = state
                 .asides
                 .active
                 .as_mut()
-                .filter(|s| s.thread.as_deref() == Some(thread))
+                .filter(|s| s.thread.as_deref() == Some(thread.as_str()))
             else {
                 return true;
             };
+            let params: SideNotification = read(params);
             let result = match method {
                 "turn/started" => {
-                    side.turn = params.get("turn").and_then(|t| text(t, "id")).map(str::to_string);
+                    side.turn = params.turn.id;
                     None
                 }
                 "item/agentMessage/delta" => {
-                    side.streamed.push_str(text(params, "delta").unwrap_or_default());
+                    side.streamed.push_str(params.delta.as_deref().unwrap_or_default());
                     None
                 }
                 "item/completed" => {
-                    let item = params.get("item").unwrap_or(&Value::Null);
-                    if text(item, "type") == Some("agentMessage") {
-                        side.completed.push(text(item, "text").unwrap_or_default().to_string());
+                    if params.item.kind.as_deref() == Some("agentMessage") {
+                        side.completed.push(params.item.text.unwrap_or_default());
                     }
                     None
                 }
                 "turn/completed" => {
-                    let turn = params.get("turn").unwrap_or(&Value::Null);
-                    if text(turn, "status") == Some("failed") {
-                        Some(Err(failure(turn.get("error").unwrap_or(&Value::Null))))
+                    if params.turn.status.as_deref() == Some("failed") {
+                        Some(Err(failure(&params.turn.error)))
                     } else {
                         Some(Ok(side.answer()))
                     }
                 }
-                "error" if params.get("willRetry").and_then(Value::as_bool) != Some(true) => {
-                    Some(Err(failure(params.get("error").unwrap_or(&Value::Null))))
-                }
+                "error" if !params.will_retry => Some(Err(failure(&params.error))),
                 _ => None,
             };
             result.map(|r| (side.question.id, r))
@@ -244,11 +273,16 @@ impl Shared {
     /// notifications pass unrecognised.
     fn side_opened(self: &Arc<Self>, id: i64, result: &Answer) {
         let thread = match result {
-            Ok(value) => value.get("thread").and_then(|t| text(t, "id")).map(str::to_string),
+            Ok(value) => read::<ThreadOpened>(value).thread.id,
             Err(error) => return self.end_aside(id, Err(error.clone())),
         };
         let Some(thread) = thread else {
-            return self.end_aside(id, Err(SessionError::Malformed("the side thread has no id".into())));
+            return self.end_aside(
+                id,
+                Err(SessionError::Own(CodexError::Malformed(
+                    "the side thread has no id".into(),
+                ))),
+            );
         };
         let question = {
             let mut state = self.core.state();
@@ -283,12 +317,12 @@ impl Shared {
             Ok(value) => value,
             Err(error) => return self.end_aside(id, Err(error.clone())),
         };
-        let Some(turn) = value.get("turn").and_then(|t| text(t, "id")) else {
+        let Some(turn) = read::<TurnAnswer>(value).turn.id else {
             return;
         };
         let current = match self.core.state().asides.active.as_mut() {
             Some(side) if side.question.id == id => {
-                side.turn.get_or_insert_with(|| turn.to_string());
+                side.turn.get_or_insert_with(|| turn.clone());
                 true
             }
             _ => false,
@@ -416,5 +450,62 @@ impl Session {
     pub fn is_asking_aside(&self) -> bool {
         let state = self.shared.core.state();
         state.asides.active.is_some() || !state.asides.queue.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_notification_names_its_thread_by_id_or_in_its_thread() {
+        assert_eq!(
+            thread_of(&json!({"threadId": "a", "thread": {"id": "b"}})).as_deref(),
+            Some("a")
+        );
+        assert_eq!(
+            thread_of(&json!({"threadId": 1, "thread": {"id": "b"}})).as_deref(),
+            Some("b")
+        );
+        assert_eq!(thread_of(&json!({"thread": "b"})), None);
+        assert_eq!(thread_of(&json!(null)), None);
+    }
+
+    #[test]
+    fn a_side_notification_reads_whole_or_in_part() {
+        let full: SideNotification = read(
+            &json!({"turn": {"id": "t", "status": "failed", "error": {"message": "m"}},
+            "delta": "d", "item": {"type": "agentMessage", "text": "x"}, "willRetry": true, "error": "e"}),
+        );
+        assert_eq!(
+            (full.turn.id.as_deref(), full.turn.status.as_deref()),
+            (Some("t"), Some("failed"))
+        );
+        assert_eq!(full.turn.error, json!({"message": "m"}));
+        assert_eq!(full.delta.as_deref(), Some("d"));
+        assert_eq!(
+            (full.item.kind.as_deref(), full.item.text.as_deref()),
+            (Some("agentMessage"), Some("x"))
+        );
+        assert!(full.will_retry);
+        assert_eq!(full.error, json!("e"));
+        let odd: SideNotification = read(&json!({"turn": "t", "item": null, "willRetry": "yes", "delta": 2}));
+        assert!(odd.turn.id.is_none() && odd.turn.error.is_null() && odd.item.kind.is_none());
+        assert!(!odd.will_retry && odd.delta.is_none() && odd.error.is_null());
+    }
+
+    #[test]
+    fn the_last_completed_turn_of_a_history_is_learned() {
+        let thread: ThreadRef = read(&json!({"turns": [{"id": "a", "status": "completed"},
+            {"id": "b", "status": "completed"}, {"id": "c", "status": "failed"}, {"status": "completed"}, "d"]}));
+        let mut asides = Asides::default();
+        asides.learn_history(&thread.turns);
+        assert_eq!(asides.last_turn.as_deref(), Some("b"));
+        asides.learn_history(&[]);
+        assert_eq!(
+            asides.last_turn.as_deref(),
+            Some("b"),
+            "nothing completed changes nothing"
+        );
     }
 }

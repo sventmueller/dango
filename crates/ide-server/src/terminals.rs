@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
 
 use ide_core::{Ending, LockIgnoringPoison, Spawner};
+use ide_server_common::seats::Seat;
 use ide_terminal::{Event as TerminalEvent, Foreground, Options, Program, Session, Size, Tap};
 use ide_wire::{
     Event, Message, OpenedTerminal, PROTOCOL, Reply, TerminalFront, TerminalInfo, TerminalList, TerminalProgram,
@@ -376,13 +377,13 @@ impl Terminals {
     }
 
     /// Turns `stream` into a view of terminal `terminal`, answering call `call` first; `early` is what the client sent
-    /// right after its call.
+    /// right after its call. The view holds `seat` until its client goes.
     pub(crate) fn attach(
         &self,
         call: i64,
         terminal: u64,
         size: (u16, u16),
-        stream: UnixStream,
+        (stream, seat): (UnixStream, Seat),
         early: Vec<u8>,
     ) -> io::Result<()> {
         let mut out = stream.try_clone()?;
@@ -393,7 +394,7 @@ impl Terminals {
                     id: call,
                     reply: Reply::refused_as(refusal::GONE, reason),
                 }
-                .to_frame(),
+                .to_frame()?,
             )?;
             return stream.shutdown(std::net::Shutdown::Both);
         };
@@ -402,7 +403,7 @@ impl Terminals {
                 id: call,
                 reply: Reply::Attached { protocol: PROTOCOL },
             }
-            .to_frame(),
+            .to_frame()?,
         )?;
         let id = self.next_view.fetch_add(1, Ordering::Relaxed);
         let view = View::new(&self.account, stream.try_clone()?);
@@ -425,7 +426,10 @@ impl Terminals {
             .spawn(move || send_out(&view, out))?;
         std::thread::Builder::new()
             .name("terminal-view-in".into())
-            .spawn(move || take_in(&held, id, stream, &early))?;
+            .spawn(move || {
+                take_in(&held, id, stream, &early);
+                drop(seat);
+            })?;
         Ok(())
     }
 }

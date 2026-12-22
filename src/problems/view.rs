@@ -7,21 +7,21 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use ide_ui_common::panel::{EmptyState, Nesting, PanelOutline, RowItem, RowItems, empty_state};
+use ide_ui_common::source::{OutlineRows, OutlineSource};
 use ide_ui_common::ui_size;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAutoresizingMaskOptions, NSControlSize, NSControlTextEditingDelegate, NSLayoutConstraintOrientation,
-    NSOutlineView, NSOutlineViewDataSource, NSOutlineViewDelegate, NSPopUpButton, NSScrollView,
-    NSSegmentSwitchTracking, NSSegmentedControl, NSStackView, NSTableColumn, NSUserInterfaceLayoutOrientation, NSView,
+    NSAutoresizingMaskOptions, NSControlSize, NSLayoutConstraintOrientation, NSOutlineView, NSPopUpButton,
+    NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl, NSStackView, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSEdgeInsets, NSNotification, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
 use super::model::{Filter, Group, Level, Problem, Problems, Severity, Source};
 use super::rows;
-use crate::util::{activate, guarded, ns, set_action, set_double_action, set_label, set_outline_source};
+use crate::util::{activate, guarded, ns, set_action, set_double_action, set_label};
 use crate::window::WindowController;
 
 /// What a row of the list stands for; a problem by its content, so a row keeps its object while it stays.
@@ -68,51 +68,6 @@ define_class!(
     pub(crate) struct ProblemsPanel;
 
     unsafe impl NSObjectProtocol for ProblemsPanel {}
-
-    unsafe impl NSControlTextEditingDelegate for ProblemsPanel {}
-
-    unsafe impl NSOutlineViewDataSource for ProblemsPanel {
-        #[unsafe(method(outlineView:numberOfChildrenOfItem:))]
-        fn children_count(&self, _view: &NSOutlineView, item: Option<&AnyObject>) -> isize {
-            guarded(0, || isize::try_from(self.children(item).len()).unwrap_or(0))
-        }
-
-        #[unsafe(method_id(outlineView:child:ofItem:))]
-        fn child(&self, _view: &NSOutlineView, index: isize, item: Option<&AnyObject>) -> Retained<AnyObject> {
-            let found = guarded(None, || {
-                let row = self.children(item).into_iter().nth(usize::try_from(index).ok()?)?;
-                Some(self.ivars().items.item(self.mtm(), &row))
-            });
-            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
-        }
-
-        #[unsafe(method(outlineView:isItemExpandable:))]
-        fn expandable(&self, _view: &NSOutlineView, item: &AnyObject) -> bool {
-            guarded(false, || matches!(RowItems::<Row>::key_of(item), Some(Row::File(_))))
-        }
-    }
-
-    unsafe impl NSOutlineViewDelegate for ProblemsPanel {
-        #[unsafe(method_id(outlineView:viewForTableColumn:item:))]
-        fn view_for(
-            &self,
-            _view: &NSOutlineView,
-            _column: Option<&NSTableColumn>,
-            item: &AnyObject,
-        ) -> Option<Retained<NSView>> {
-            guarded(None, || self.row_view(item))
-        }
-
-        #[unsafe(method(outlineViewItemDidCollapse:))]
-        fn did_collapse(&self, notification: &NSNotification) {
-            guarded((), || self.folded(notification, true));
-        }
-
-        #[unsafe(method(outlineViewItemDidExpand:))]
-        fn did_expand(&self, notification: &NSNotification) {
-            guarded((), || self.folded(notification, false));
-        }
-    }
 
     impl ProblemsPanel {
         #[unsafe(method(ideProblemsRowClicked:))]
@@ -405,7 +360,7 @@ fn build(mtm: MainThreadMarker, panel: &ProblemsPanel) -> Views {
     let outline: Retained<NSOutlineView> = PanelOutline::new(mtm, Nesting::Indented).into_super();
     let scroll = ide_ui_common::panel::source_list_outline(mtm, &outline, "problem", t("Probleme"));
     ui_size::follow_rows(&outline, ide_ui_common::style::ROW_HEIGHT);
-    set_outline_source(&outline, panel);
+    OutlineSource::attach(&outline, panel, problem_rows());
     set_action(&outline, panel, sel!(ideProblemsRowClicked:));
     set_double_action(&outline, panel, sel!(ideProblemsRowDoubleClicked:));
     outline.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable);
@@ -507,9 +462,21 @@ fn layout(page: &NSView, bar: &NSView, scroll: &NSView, notes: [&NSView; 2]) {
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;
+
+/// The rows of the panel's outline: the files with their problems.
+fn problem_rows() -> OutlineRows<ProblemsPanel> {
+    OutlineRows::new(
+        |panel: &ProblemsPanel, _, item| panel.children(item).len(),
+        |panel, _, item, index| {
+            let row = panel.children(item).into_iter().nth(index)?;
+            Some(panel.ivars().items.item(panel.mtm(), &row).into())
+        },
+        |_, _, item| matches!(RowItems::<Row>::key_of(item), Some(Row::File(_))),
+        |panel, _, item| panel.row_view(item),
+    )
+    .on_expansion(|panel, notification, open| panel.folded(notification, !open))
+}
 
 #[cfg(test)]
 mod tests {

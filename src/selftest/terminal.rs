@@ -16,10 +16,13 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSData, NSPoint, NSString};
 
+use super::helpers::window_of as controller_of;
 use super::{check, finish, give_up, helpers, snapshot};
-use crate::terminal::{TerminalView, inspect};
+use crate::probe::dev_server_banner_says as dev_server_banner;
+use crate::terminal::TerminalView;
 use crate::util::constant;
 use crate::window::WindowController;
+use ide_ui_terminal::probe::TerminalProbe;
 
 const NAME: &str = "terminal";
 const PROJECT: &str = "terminal-project";
@@ -56,13 +59,13 @@ pub(crate) fn run() {
 
 fn opened(controller: Retained<WindowController>) {
     let root = helpers::root(PROJECT);
-    let tabs = crate::window::tab_count(&controller);
+    let tabs = crate::probe::tab_count(&controller);
     crate::terminal::open_tab(&controller, None);
-    let opened = inspect::latest();
+    let opened = ide_ui_terminal::probe::latest();
     check(
         "a terminal opens in a tab of its own",
-        crate::window::tab_count(&controller) == tabs + 1 && opened.is_some(),
-        format!("{tabs} then {} tabs", crate::window::tab_count(&controller)),
+        crate::probe::tab_count(&controller) == tabs + 1 && opened.is_some(),
+        format!("{tabs} then {} tabs", crate::probe::tab_count(&controller)),
     );
     let Some((id, _)) = opened else {
         give_up(NAME, "the terminal tab opens");
@@ -79,13 +82,9 @@ fn opened(controller: Retained<WindowController>) {
     );
 }
 
-fn controller_of(root: &Path) -> Option<Retained<WindowController>> {
-    helpers::window_of(root)
-}
-
 /// The visible lines of the terminal `id` that hold text, for a check's detail.
 fn screen(id: u64) -> String {
-    inspect::view(id)
+    ide_ui_terminal::probe::view(id)
         .map(|view| view.visible_lines())
         .unwrap_or_default()
         .into_iter()
@@ -94,18 +93,17 @@ fn screen(id: u64) -> String {
         .join(" ⏎ ")
 }
 
-/// What the dev server banner above the terminal view `id` says while it shows.
-fn dev_server_banner(id: u64) -> Option<String> {
-    crate::terminal::dev_server_banner(id)?.shown()
-}
-
 /// Waits up to `limit` for something about the terminal view `id`.
 fn wait(id: u64, limit: Duration, done: impl Fn(&TerminalView) -> bool + 'static, then: impl FnOnce(bool) + 'static) {
-    helpers::wait_within(limit, move || inspect::view(id).is_some_and(|view| done(&view)), then);
+    helpers::wait_within(
+        limit,
+        move || ide_ui_terminal::probe::view(id).is_some_and(|view| done(&view)),
+        then,
+    );
 }
 
 fn type_command(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     view.type_text("echo hello-terminal\r");
@@ -127,7 +125,7 @@ fn type_command(id: u64, root: PathBuf) {
 
 /// ⌥⌫ is Meta-Backspace, which deletes the word before the cursor in a shell.
 fn option_as_meta(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     view.type_text("echo kept gone");
@@ -143,7 +141,7 @@ fn option_as_meta(id: u64, root: PathBuf) {
 /// An input method composing Japanese: the kana show at the cursor while composed, the kanji reach the shell once
 /// committed.
 fn input_method(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     let blank = view.ink_after_cursor(4);
@@ -170,7 +168,7 @@ fn input_method(id: u64, root: PathBuf) {
     };
     wait(id, Duration::from_secs(5), committed, move |committed| {
         check("the committed text reaches the shell", committed, screen(id));
-        if let Some(view) = inspect::view(id) {
+        if let Some(view) = ide_ui_terminal::probe::view(id) {
             view.press(0x20, "\u{15}", "u", NSEventModifierFlags::Control);
         }
         open_file_link(id, root);
@@ -180,13 +178,13 @@ fn input_method(id: u64, root: PathBuf) {
 /// ⌘-click on `file:line:column` in the output opens the file with the cursor there, and closing it shows the
 /// terminal again.
 fn open_file_link(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     view.type_text("echo README.md:1:3\r");
     let printed = |view: &TerminalView| view.visible_lines().iter().any(|line| line == "README.md:1:3");
     wait(id, Duration::from_secs(5), printed, move |_| {
-        let (Some(view), Some(controller)) = (inspect::view(id), controller_of(&root)) else {
+        let (Some(view), Some(controller)) = (ide_ui_terminal::probe::view(id), controller_of(&root)) else {
             return give_up(NAME, "the terminal and the folder's window are open");
         };
         let terminal_tab = controller.selected_tab();
@@ -203,7 +201,7 @@ fn open_file_link(id: u64, root: PathBuf) {
             let Some(controller) = controller_of(&root) else {
                 return give_up(NAME, "the folder's window is open");
             };
-            let editor = crate::editor::editor_of(&controller, &root.join("README.md"));
+            let editor = ide_ui_editor::probe::editor_of(&controller, &root.join("README.md"));
             let cursor = editor.as_ref().map(|editor| editor.selectedRange().location);
             if let Some(tab) = editor.as_deref().and_then(crate::editor::tab_of) {
                 controller.close_tab(tab);
@@ -221,13 +219,13 @@ fn open_file_link(id: u64, root: PathBuf) {
 /// Where the cursor of the editor of the folder's README stands, while one is open.
 fn readme_cursor(root: &Path) -> Option<usize> {
     let controller = controller_of(root)?;
-    let editor = crate::editor::editor_of(&controller, &root.join("README.md"))?;
+    let editor = ide_ui_editor::probe::editor_of(&controller, &root.join("README.md"))?;
     Some(editor.selectedRange().location)
 }
 
 /// With ⌘ held over a link the pointer is the pointing hand; without ⌘ or off the link it is the I-beam.
 fn pointer(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     view.type_text("echo https://example.com/docs\r");
@@ -245,7 +243,7 @@ fn pointer(id: u64, root: PathBuf) {
 
 /// Moves the pointer over the printed link and off it, with and without ⌘.
 fn hover(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     let line = view
@@ -276,7 +274,7 @@ fn hover(id: u64, root: PathBuf) {
 }
 
 fn paste_image(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     let pasteboard = NSPasteboard::pasteboardWithUniqueName();
@@ -310,7 +308,7 @@ fn pasted_picture(view: &TerminalView) -> Option<Vec<u8>> {
 }
 
 fn show_styles(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     // ⌃U empties the command line the pasted path is on.
@@ -334,17 +332,17 @@ fn show_styles(id: u64, root: PathBuf) {
 /// The window in the light and then the dark appearance, each as a picture.
 fn pictures(id: u64, root: PathBuf) {
     let appear = move |name: &NSString| {
-        if let Some(window) = inspect::view(id).and_then(|view| view.window()) {
+        if let Some(window) = ide_ui_terminal::probe::view(id).and_then(|view| view.window()) {
             window.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
         }
     };
     let picture = move |file: &str| {
-        let view = inspect::view(id)?;
+        let view = ide_ui_terminal::probe::view(id)?;
         let window = view.window()?;
         snapshot(&window, file);
         view.background()
     };
-    let background = move || inspect::view(id).and_then(|view| view.background());
+    let background = move || ide_ui_terminal::probe::view(id).and_then(|view| view.background());
     appear(constant!(NSAppearanceNameAqua));
     helpers::wait_within(
         APPEARANCE_REDRAW,
@@ -381,7 +379,7 @@ fn brightness(rgb: Option<ide_terminal::Rgb>) -> u32 {
 
 /// Runs `then` once the window of the terminal `id` is drawn, or at once when it is gone.
 fn drawn(id: u64, then: impl FnOnce() + 'static) {
-    match inspect::view(id).and_then(|view| view.window()) {
+    match ide_ui_terminal::probe::view(id).and_then(|view| view.window()) {
         Some(window) => helpers::wait_drawn(&window, then),
         None => then(),
     }
@@ -396,7 +394,7 @@ fn hold(id: u64) -> bool {
     ) else {
         return false;
     };
-    let number = inspect::view(id)
+    let number = ide_ui_terminal::probe::view(id)
         .and_then(|view| view.window())
         .map(|window| window.windowNumber());
     if let Some(number) = number {
@@ -410,7 +408,9 @@ fn hold(id: u64) -> bool {
 
 /// What VoiceOver reads: a text area labelled as the terminal with the visible lines as its value.
 fn accessibility(id: u64) {
-    let Some(view) = inspect::view(id) else { return };
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
+        return;
+    };
     // SAFETY: The accessibility getters take nothing and return a string or nil.
     let role: Option<Retained<NSString>> = unsafe { msg_send![&*view, accessibilityRole] };
     // SAFETY: The accessibility label getter takes nothing and returns a string or nil.
@@ -431,7 +431,7 @@ fn accessibility(id: u64) {
 
 /// A flood of output, during which the main thread must keep answering.
 fn flood(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     let prompts = view.prompts();
@@ -465,10 +465,13 @@ fn measure(mut flood: Flood, root: PathBuf) {
     flood.worst = flood.worst.max(now - flood.last);
     flood.last = now;
     let id = flood.id;
-    let prompted = inspect::view(id).is_some_and(|view| view.prompts() > flood.prompts);
+    let prompted = ide_ui_terminal::probe::view(id).is_some_and(|view| view.prompts() > flood.prompts);
     if prompted || now - flood.started > Duration::from_secs(30) {
-        let done = inspect::view(id).is_some_and(|view| view.visible_lines().iter().any(|line| line == "flood-done"));
-        let locks = inspect::view(id).map(|view| view.lock_times()).unwrap_or_default();
+        let done = ide_ui_terminal::probe::view(id)
+            .is_some_and(|view| view.visible_lines().iter().any(|line| line == "flood-done"));
+        let locks = ide_ui_terminal::probe::view(id)
+            .map(|view| view.lock_times())
+            .unwrap_or_default();
         check(
             "the window keeps answering while 17 MB of output arrive",
             done && flood.worst < super::snappy::limit(Duration::from_millis(50)),
@@ -489,7 +492,7 @@ fn measure(mut flood: Flood, root: PathBuf) {
 
 /// A selection dragged above the lines keeps scrolling back while the button is held.
 fn autoscroll(id: u64, root: PathBuf) {
-    let Some(view) = inspect::view(id) else {
+    let Some(view) = ide_ui_terminal::probe::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
     let start = view.cell_center(ide_terminal::Point { line: 3, column: 2 });
@@ -498,13 +501,13 @@ fn autoscroll(id: u64, root: PathBuf) {
     view.mouse(NSEventType::LeftMouseDragged, above, NSEventModifierFlags::empty());
     // How long the button stays down is what scrolls the view back, the subject of the check.
     helpers::after(HELD_DRAG, move || {
-        let Some(view) = inspect::view(id) else {
+        let Some(view) = ide_ui_terminal::probe::view(id) else {
             return give_up(NAME, "the terminal is open");
         };
         view.mouse(NSEventType::LeftMouseUp, above, NSEventModifierFlags::empty());
         // The reader thread publishes the last scrolled frame without telling the main thread.
         helpers::after(LAST_FRAME, move || {
-            let scrolled = move || inspect::view(id).map_or(0, |view| view.scrolled_back());
+            let scrolled = move || ide_ui_terminal::probe::view(id).map_or(0, |view| view.scrolled_back());
             let back = scrolled();
             helpers::stays(
                 AFTER_RELEASE,
@@ -525,7 +528,7 @@ fn autoscroll(id: u64, root: PathBuf) {
 
 /// A new font size from the settings reaches the open terminal, whose grid follows.
 fn font_size(id: u64, root: PathBuf) {
-    let grid = || inspect::view(id).and_then(|view| view.grid());
+    let grid = || ide_ui_terminal::probe::view(id).and_then(|view| view.grid());
     let before = grid();
     crate::terminal::set_font_size(20.0);
     let larger = grid();
@@ -540,20 +543,20 @@ fn font_size(id: u64, root: PathBuf) {
 }
 
 fn close_tab(id: u64, root: PathBuf) {
-    let (Some(view), Some(controller)) = (inspect::view(id), controller_of(&root)) else {
+    let (Some(view), Some(controller)) = (ide_ui_terminal::probe::view(id), controller_of(&root)) else {
         return give_up(NAME, "the terminal and the folder's window are open");
     };
     let shell = view.shell();
     drop(view);
-    let tabs = crate::window::tab_count(&controller);
+    let tabs = crate::probe::tab_count(&controller);
     // SAFETY: The action takes its sender, which may be nil.
     let () = unsafe { msg_send![&*controller, ideCloseTab: None::<&AnyObject>] };
     let probe = root.clone();
-    let count = move || controller_of(&probe).map_or(0, |controller| crate::window::tab_count(&controller));
+    let count = move || controller_of(&probe).map_or(0, |controller| crate::probe::tab_count(&controller));
     let after = count.clone();
     let gone = move || {
         count() + 1 == tabs
-            && inspect::view(id).is_none()
+            && ide_ui_terminal::probe::view(id).is_none()
             && shell.is_some_and(|pid| Supervisor::global().running().iter().all(|process| process.pid != pid))
     };
     helpers::wait_within(Duration::from_secs(8), gone, move |gone| {
@@ -572,7 +575,7 @@ fn exit_shell(root: PathBuf) {
         return give_up(NAME, "the folder's window is open");
     };
     crate::terminal::open_tab(&controller, None);
-    let Some((id, _)) = inspect::latest() else {
+    let Some((id, _)) = ide_ui_terminal::probe::latest() else {
         return give_up(NAME, "the terminal tab opens");
     };
     wait(
@@ -580,18 +583,18 @@ fn exit_shell(root: PathBuf) {
         Duration::from_secs(25),
         |view| view.prompts() > 0,
         move |_| {
-            let tabs = controller_of(&root).map_or(0, |controller| crate::window::tab_count(&controller));
-            if let Some(view) = inspect::view(id) {
+            let tabs = controller_of(&root).map_or(0, |controller| crate::probe::tab_count(&controller));
+            if let Some(view) = ide_ui_terminal::probe::view(id) {
                 view.type_text("exit\r");
             }
             wait(id, Duration::from_secs(10), TerminalView::has_exited, move |exited| {
-                let kept = controller_of(&root).map_or(0, |controller| crate::window::tab_count(&controller));
+                let kept = controller_of(&root).map_or(0, |controller| crate::probe::tab_count(&controller));
                 check(
                     "a shell that exits keeps its tab",
                     exited && kept == tabs,
                     format!("{tabs} then {kept} tabs"),
                 );
-                if let Some(window) = inspect::view(id).and_then(|view| view.window()) {
+                if let Some(window) = ide_ui_terminal::probe::view(id).and_then(|view| view.window()) {
                     snapshot(&window, "terminal-exited");
                 }
                 finish(NAME);

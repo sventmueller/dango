@@ -20,7 +20,7 @@ use crate::{Call, Content, Refusal, Reply, refusal};
 type Json<T> = serde_json::Result<T>;
 
 /// The detail of a [`refusal::FAILED`] refusal with the agent's own error.
-pub const WHY: &str = crate::kept::WHY;
+pub const WHY: &str = crate::stored_reply::WHY;
 
 /// Which enum a method stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -430,5 +430,7 @@ pub(crate) fn read(method: &Method<'_>) -> Option<Result<Call, Refusal>> {
     Verb::named(&method.name).map(|verb| verb.read(method.params))
 }
 
+#[cfg(test)]
+mod golden;
 #[cfg(test)]
 mod tests;

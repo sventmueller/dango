@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::kept::{Breakpoint, Debugging};
+use crate::persisted::{Breakpoint, Debugging};
 
 use super::session::{Caps, Frame, Origin, Phase, Session};
 use super::variables::{Node, Path};

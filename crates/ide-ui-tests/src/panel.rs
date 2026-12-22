@@ -11,15 +11,15 @@ use ide_test::board::{Board, Node, Row};
 use ide_test::{Scope, State, Tool};
 use ide_ui_common::panel::{KeptCells, Nesting, PanelOutline, RowItem, RowItems};
 use ide_ui_common::registry::WorkspacePart;
+use ide_ui_common::source::{OutlineRows, OutlineSource};
 use ide_ui_common::ui_size;
 use ide_ui_common::workspace_host::{WindowId, Workspace};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSColor, NSControlStateValueOn, NSControlTextEditingDelegate, NSMenu, NSMenuDelegate, NSOutlineView,
-    NSOutlineViewDataSource, NSOutlineViewDelegate, NSProgressIndicator, NSProgressIndicatorStyle, NSStackView,
-    NSStackViewGravity, NSTableColumn, NSTextField, NSView,
+    NSButton, NSColor, NSControlStateValueOn, NSMenu, NSMenuDelegate, NSOutlineView, NSProgressIndicator,
+    NSProgressIndicatorStyle, NSStackView, NSStackViewGravity, NSTextField, NSView,
 };
 use objc2_foundation::{NSIndexSet, NSNotification, NSObjectProtocol, NSRange};
 use splat_i18n::{t, tf};
@@ -27,9 +27,7 @@ use splat_i18n::{t, tf};
 use crate::model::{RowCommand, row_commands, scope_of, summary};
 use crate::outline::{self, Outline};
 use crate::run::{self, Running};
-use ide_ui_common::util::{
-    FlagGuard, context_menu, guarded, main_after, main_soon, ns, set_double_action, set_outline_source,
-};
+use ide_ui_common::util::{FlagGuard, context_menu, guarded, main_after, main_soon, ns, set_double_action};
 
 mod coverage;
 mod poll;
@@ -100,57 +98,6 @@ define_class!(
     pub struct TestsPanel;
 
     unsafe impl NSObjectProtocol for TestsPanel {}
-
-    unsafe impl NSControlTextEditingDelegate for TestsPanel {}
-
-    unsafe impl NSOutlineViewDataSource for TestsPanel {
-        #[unsafe(method(outlineView:numberOfChildrenOfItem:))]
-        fn children_count(&self, _view: &NSOutlineView, item: Option<&AnyObject>) -> isize {
-            guarded(0, || {
-                self.with_children(item, |rows| isize::try_from(rows.len()).unwrap_or(0))
-                    .unwrap_or(0)
-            })
-        }
-
-        #[unsafe(method_id(outlineView:child:ofItem:))]
-        fn child(&self, _view: &NSOutlineView, index: isize, item: Option<&AnyObject>) -> Retained<AnyObject> {
-            let found = guarded(None, || {
-                let index = usize::try_from(index).ok()?;
-                let at = self.with_children(item, |rows| rows.get(index).copied())??;
-                self.item(at)
-            });
-            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
-        }
-
-        #[unsafe(method(outlineView:isItemExpandable:))]
-        fn expandable(&self, _view: &NSOutlineView, item: &AnyObject) -> bool {
-            guarded(false, || self.with_children(Some(item), |rows| !rows.is_empty()).unwrap_or(false))
-        }
-    }
-
-    unsafe impl NSOutlineViewDelegate for TestsPanel {
-        #[unsafe(method_id(outlineView:viewForTableColumn:item:))]
-        fn view_for(&self, _view: &NSOutlineView, _column: Option<&NSTableColumn>, item: &AnyObject) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let at = self.index_of(item)?;
-                let rows = self.ivars().rows.borrow();
-                let row = rows.get(at)?;
-                self.ivars()
-                    .cells
-                    .cell(&row.node, &(&row.label, row.state), || Some(row_view(self.mtm(), row)))
-            })
-        }
-
-        #[unsafe(method(outlineViewItemDidCollapse:))]
-        fn did_collapse(&self, notification: &NSNotification) {
-            guarded((), || self.note_expansion(notification, false));
-        }
-
-        #[unsafe(method(outlineViewItemDidExpand:))]
-        fn did_expand(&self, notification: &NSNotification) {
-            guarded((), || self.note_expansion(notification, true));
-        }
-    }
 
     unsafe impl NSMenuDelegate for TestsPanel {
         #[unsafe(method(menuNeedsUpdate:))]
@@ -312,7 +259,7 @@ impl TestsPanel {
         }
         let table: Retained<NSOutlineView> = PanelOutline::new(mtm, Nesting::Indented).into_super();
         let scroll = ide_ui_common::panel::source_list_outline(mtm, &table, "tests", t("Tests"));
-        set_outline_source(&table, self);
+        OutlineSource::attach(&table, self, test_rows());
         // A single click only selects; the double action reveals.
         set_double_action(&table, self, sel!(ideTestsDoubleClicked:));
         context_menu(mtm, &table, self);
@@ -795,3 +742,24 @@ fn row_view(mtm: MainThreadMarker, row: &Row) -> Retained<NSView> {
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+
+/// The rows of the panel's outline: the tests' tree as the board has it.
+fn test_rows() -> OutlineRows<TestsPanel> {
+    OutlineRows::new(
+        |me: &TestsPanel, _, item| me.with_children(item, <[usize]>::len).unwrap_or(0),
+        |me, _, item, index| {
+            let at = me.with_children(item, |rows| rows.get(index).copied())??;
+            Some(me.item(at)?.into())
+        },
+        |me, _, item| me.with_children(Some(item), |rows| !rows.is_empty()).unwrap_or(false),
+        |me, _, item| {
+            let at = me.index_of(item)?;
+            let rows = me.ivars().rows.borrow();
+            let row = rows.get(at)?;
+            me.ivars()
+                .cells
+                .cell(&row.node, &(&row.label, row.state), || Some(row_view(me.mtm(), row)))
+        },
+    )
+    .on_expansion(TestsPanel::note_expansion)
+}

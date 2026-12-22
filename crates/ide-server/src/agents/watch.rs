@@ -9,10 +9,10 @@ use ide_agent_host::finish::{Moment, Watch};
 use ide_agent_host::notify::Notice;
 use ide_agent_host::parking::{CHECK_AFTER, Quiet};
 use ide_core::LockIgnoringPoison;
-use ide_core::actor::{self, Actor};
 use ide_session::agents::Agent;
 use ide_session::{Command, Offer, PortableLaunch, PortablePath, Reply as SessionReply, SessionId, UserRule};
 use ide_thread::Capabilities;
+use ide_thread::actor::{self, Actor};
 use ide_wire::{Refusal, refusal};
 
 use super::{Book, Job};
@@ -116,7 +116,7 @@ fn tell(book: &Book, session: SessionId, make: fn(&str, &str, &str) -> Notice) {
 pub(super) fn consider_parking(book: &mut Book) {
     let (jobs, again) = (book.jobs.clone(), parking(book.generation));
     ide_core::timer::after(CHECK_AFTER, move || jobs.send(again));
-    super::kept::lock(&book.kept).catch_up();
+    super::kept_prompts::lock(&book.kept).catch_up();
     let now = Instant::now();
     let followed: HashSet<SessionId> = (book.followers.values().flatten())
         .map(|(session, _)| *session)
@@ -190,7 +190,7 @@ pub(super) fn park(book: &mut Book, session: SessionId) {
             settings = reported;
         }
     }
-    super::waiting::released(book, session);
+    super::prompt_handover::released(book, session);
     book.registry.remove(session);
     book.keepers.remove(&session);
     if let Some(watched) = book.watches.get_mut(&session) {
@@ -218,7 +218,7 @@ pub(super) fn wake(book: &mut Book, session: SessionId) -> Result<(), Refusal> {
         book.parked.insert(session, parked);
         return Err(Refusal::coded(refusal::UNTRUSTED, why));
     }
-    let started = super::asking::launch(parked.launch.clone(), &book.hub, &mut book.login)
+    let started = super::editor_queries::launch(parked.launch.clone(), &book.hub, &mut book.login)
         .and_then(|launch| book.registry.start_at(session, launch, Box::new(UserRule)));
     if let Err(error) = started {
         ide_core::diag::report("server", format!("a released session did not start again: {error}"));
@@ -233,8 +233,8 @@ pub(super) fn wake(book: &mut Book, session: SessionId) -> Result<(), Refusal> {
     }
     book.launches.insert(session, parked.launch);
     keep(book, session);
-    let place = super::waiting::place_in(book, session);
-    super::waiting::requeue(book, session, &place);
+    let place = super::prompt_handover::place_in(book, session);
+    super::prompt_handover::requeue(book, session, &place);
     Ok(())
 }
 
@@ -251,7 +251,7 @@ pub(super) fn keep(book: &mut Book, session: SessionId) {
     {
         book.keepers.insert(session, keeper);
     }
-    super::waiting::gate(book, session);
+    super::prompt_handover::gate(book, session);
 }
 
 #[cfg(test)]

@@ -1,0 +1,1 @@
+{"rule_remove":{"behavior":"ask","rule":"Bash(git push *)","source":"projectSettings","place":".claude/settings.json","wording":"pushing","editable":true}}

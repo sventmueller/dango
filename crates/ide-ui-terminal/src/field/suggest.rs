@@ -80,6 +80,14 @@ pub(super) fn complete_enough(completion: &Completion) -> bool {
     completion.missing_spec.is_none() && completion.needs_listing.is_none()
 }
 
+/// Whether the delayed stage is asked again for the line it was asked for last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Asking {
+    /// Not again.
+    Once,
+    Again,
+}
+
 /// What completes and suggests the line typed in a session, the field's or the one at the shell's prompt: what the
 /// shell reported about itself and the delayed stage's last answer.
 #[derive(Default)]
@@ -149,7 +157,7 @@ impl Completer {
         }
         let completion = Self::instant_completion(view, text);
         if wants_later(&completion, self.remote()) {
-            self.ask_later(view, raw, text, false);
+            self.ask_later(view, raw, text, Asking::Once);
         }
         completion
     }
@@ -175,13 +183,12 @@ impl Completer {
         self.asked.borrow_mut().take();
     }
 
-    /// Asks the delayed stage for `text`, the field's or with `raw` the line at the shell's prompt, unless it was
-    /// asked for that line last or `again`. Its pool thread also finds every candidate at the word's place, for the
-    /// menu.
-    pub(super) fn ask_later(&self, view: &TerminalView, raw: bool, text: &str, again: bool) {
+    /// Asks the delayed stage for `text`, the field's or with `raw` the line at the shell's prompt, as `asking` says.
+    /// Its pool thread also finds every candidate at the word's place, for the menu.
+    pub(super) fn ask_later(&self, view: &TerminalView, raw: bool, text: &str, asking: Asking) {
         let id = view.id();
         let asked = self.asked.borrow_mut().replace(text.to_string());
-        if !again && asked.as_deref() == Some(text) {
+        if asking == Asking::Once && asked.as_deref() == Some(text) {
             return;
         }
         let (folder, home) = (view.cwd(), ide_core::home());
@@ -252,7 +259,7 @@ impl FieldPart {
                 sure = completion.candidates.len() == 1;
             }
             if later.is_none() && wants_later(&completion, completer.remote()) {
-                completer.ask_later(view, false, text, false);
+                completer.ask_later(view, false, text, Asking::Once);
             } else {
                 completer.cancel_later(view);
             }

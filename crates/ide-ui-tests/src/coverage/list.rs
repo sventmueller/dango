@@ -3,14 +3,12 @@
 
 use std::cell::RefCell;
 
-use ide_ui_common::util::{guarded, label, set_double_action, set_table_source};
+use ide_ui_common::source::{TableRows, TableSource};
+use ide_ui_common::util::{guarded, label, set_double_action};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{
-    NSColor, NSControlTextEditingDelegate, NSStackView, NSStackViewGravity, NSTableColumn, NSTableView,
-    NSTableViewDataSource, NSTableViewDelegate, NSUserInterfaceLayoutOrientation, NSView,
-};
+use objc2_app_kit::{NSColor, NSStackView, NSStackViewGravity, NSTableView, NSUserInterfaceLayoutOrientation, NSView};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
 
@@ -37,26 +35,6 @@ define_class!(
 
     unsafe impl NSObjectProtocol for CoverageList {}
 
-    unsafe impl NSControlTextEditingDelegate for CoverageList {}
-
-    unsafe impl NSTableViewDataSource for CoverageList {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn row_count(&self, _table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.ivars().rows.borrow().len()).unwrap_or(0))
-        }
-    }
-
-    unsafe impl NSTableViewDelegate for CoverageList {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(&self, _table: &NSTableView, _column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let rows = self.ivars().rows.borrow();
-                let row = rows.get(usize::try_from(row).ok()?)?;
-                Some(row_view(self.mtm(), row))
-            })
-        }
-    }
-
     impl CoverageList {
         #[unsafe(method(ideTestsOpenCovered:))]
         fn open(&self, _sender: Option<&AnyObject>) {
@@ -82,7 +60,11 @@ impl CoverageList {
         let mtm = self.mtm();
         let table = NSTableView::initWithFrame(NSTableView::alloc(mtm), ide_ui_common::panel::LIST_FRAME);
         let scroll = ide_ui_common::panel::source_list_table(mtm, &table, "coverage", t("Abdeckung je Datei"));
-        set_table_source(&table, self);
+        let rows = TableRows::new(
+            |me: &Self, _| me.ivars().rows.borrow().len(),
+            |me, _, _, row| Some(row_view(me.mtm(), me.ivars().rows.borrow().get(row)?)),
+        );
+        TableSource::attach(&table, self, rows);
         set_double_action(&table, self, sel!(ideTestsOpenCovered:));
         let height = scroll.heightAnchor().constraintEqualToConstant(HEIGHT);
         ide_ui_common::ui_size::follow_length(&height, HEIGHT);

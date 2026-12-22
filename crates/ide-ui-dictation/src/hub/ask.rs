@@ -2,7 +2,7 @@
 
 use ide_ui_common::alert::{Alert, Role, first};
 use lowspeak::models::ApiProvider;
-use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2::MainThreadOnly;
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSSecureTextField};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
@@ -19,7 +19,9 @@ pub(super) fn ask(question: Question, keys: &Keys) {
 }
 
 fn offer_takeover(provider: ApiProvider, keys: &Keys) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let name = ide_core::identity::identity().name.as_str();
     let message = tf(
         "Lowspeak hat einen Schlüssel für {}. Für {} übernehmen?",
@@ -56,7 +58,9 @@ fn offer_takeover(provider: ApiProvider, keys: &Keys) {
 /// Asks for a key for `provider`, with `problem` above the field if the last attempt failed; again after a key in the
 /// wrong format.
 pub(super) fn enter(provider: ApiProvider, keys: &Keys, problem: Option<&str>) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let explanation = tf(
         "Lowspeak transkribiert online mit {}. {} braucht dafür einen eigenen Schlüssel und legt ihn im Schlüsselbund ab.",
         &[provider.display_name(), &ide_core::identity::identity().name],

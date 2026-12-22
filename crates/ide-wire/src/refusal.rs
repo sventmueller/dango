@@ -45,7 +45,7 @@ pub const UNTRUSTED: &str = "untrusted";
 /// The agent or the program did not start.
 pub const NOT_STARTED: &str = "not_started";
 /// The call did not succeed, for a reason only its words tell; where an agent said no, its own error stands beside them
-/// as the detail [`crate::kept::WHY`].
+/// as the detail [`crate::stored_reply::WHY`].
 pub const FAILED: &str = "failed";
 /// The folder is not there, or not one the server opens.
 pub const NO_FOLDER: &str = "no_folder";

@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":9,"result":{"settings":{"listen":"automatic","port":7419},"listening":["100.64.0.7:7419"],"fingerprint":"ab12cd34","pairing":{"code":"482913","until_ms":1797684300000},"revoked":[{"device":"d-1","revoked_ms":1797680000000}]}}

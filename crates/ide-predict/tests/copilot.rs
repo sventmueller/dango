@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ide_predict::copilot::{Account, Copilot, SignIn};
 use ide_predict::{Cancel, Error, Indent, Prediction, Provider, Request};
@@ -47,14 +47,9 @@ fn start(name: &str, vars: &[(&str, &str)]) -> Setup {
 }
 
 fn until(accounts: &Receiver<Account>, wanted: impl Fn(&Account) -> bool) -> Account {
-    let deadline = Instant::now() + WAIT;
-    loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        let account = accounts.recv_timeout(left).expect("the account changed in time");
-        if wanted(&account) {
-            return account;
-        }
-    }
+    ide_core::testing::receive_until(accounts, WAIT, "the account changed", |account| {
+        wanted(&account).then_some(account)
+    })
 }
 
 fn request(root: &Path, text: &str, revision: u64) -> Request {
@@ -90,14 +85,14 @@ fn wait_for_log(setup: &Setup, needle: &str) -> String {
 }
 
 fn wait_for_count(setup: &Setup, needle: &str, count: usize) -> String {
-    let deadline = Instant::now() + WAIT;
-    loop {
+    ide_core::testing::eventually_ok(WAIT, || {
         let log = log(setup);
-        if log.matches(needle).count() >= count || Instant::now() > deadline {
-            return log;
+        if log.matches(needle).count() >= count {
+            Ok(log)
+        } else {
+            Err(format!("{count} times {needle:?} in the log: {log}"))
         }
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    })
 }
 
 #[test]

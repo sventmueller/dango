@@ -5,14 +5,14 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{guarded, ns};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, ProtocolObject, Sel};
+use objc2::runtime::{AnyObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSControl, NSControlTextEditingDelegate, NSDragOperation, NSDraggingInfo, NSMenu,
-    NSMenuDelegate, NSMenuItem, NSPasteboard, NSPasteboardTypeString, NSPasteboardWriting, NSScrollView, NSTableColumn,
-    NSTableView, NSTableViewDataSource, NSTableViewDelegate, NSTableViewDropOperation, NSTableViewRowSizeStyle,
+    NSAccessibility, NSButton, NSControl, NSControlTextEditingDelegate, NSMenu, NSMenuDelegate, NSMenuItem,
+    NSPasteboard, NSPasteboardTypeString, NSScrollView, NSTableColumn, NSTableView, NSTableViewRowSizeStyle,
     NSTableViewStyle, NSTextFieldDelegate, NSTextView, NSView, NSWorkspace,
 };
 use objc2_foundation::{NSArray, NSIndexSet, NSNotification, NSObject, NSObjectProtocol, NSURL};
@@ -112,81 +112,6 @@ define_class!(
         #[unsafe(method(control:textView:doCommandBySelector:))]
         fn do_command(&self, _control: &NSControl, _view: &NSTextView, command: Sel) -> bool {
             guarded(false, || self.rename_command(command))
-        }
-    }
-
-    unsafe impl NSTableViewDataSource for Sidebar {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn row_count(&self, _table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.ivars().entries.borrow().len()).unwrap_or(0))
-        }
-
-        #[unsafe(method_id(tableView:pasteboardWriterForRow:))]
-        fn pasteboard_writer(
-            &self,
-            _table: &NSTableView,
-            row: isize,
-        ) -> Option<Retained<ProtocolObject<dyn NSPasteboardWriting>>> {
-            guarded(None, || self.drag_writer(row))
-        }
-
-        #[unsafe(method(tableView:validateDrop:proposedRow:proposedDropOperation:))]
-        fn validate_drop_at(
-            &self,
-            table: &NSTableView,
-            info: &ProtocolObject<dyn NSDraggingInfo>,
-            row: isize,
-            operation: NSTableViewDropOperation,
-        ) -> NSDragOperation {
-            guarded(NSDragOperation::None, || self.validate_drop(table, info, row, operation))
-        }
-
-        #[unsafe(method(tableView:acceptDrop:row:dropOperation:))]
-        fn accept_drop_at(
-            &self,
-            table: &NSTableView,
-            info: &ProtocolObject<dyn NSDraggingInfo>,
-            row: isize,
-            _operation: NSTableViewDropOperation,
-        ) -> bool {
-            guarded(false, || self.accept_drop(table, info, row))
-        }
-    }
-
-    unsafe impl NSTableViewDelegate for Sidebar {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(
-            &self,
-            table: &NSTableView,
-            _column: Option<&NSTableColumn>,
-            row: isize,
-        ) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let entries = self.ivars().entries.borrow().clone();
-                let entry = entries.get(usize::try_from(row).ok()?)?;
-                let cell = self.cell(table, entry);
-                Some(Retained::into_super(Retained::into_super(cell)))
-            })
-        }
-
-        #[unsafe(method_id(tableView:rowViewForRow:))]
-        fn row_view(&self, _table: &NSTableView, _row: isize) -> Option<Retained<objc2_app_kit::NSTableRowView>> {
-            guarded(None, || Some(crate::row_view::QuietRow::make(self.mtm())))
-        }
-
-        #[unsafe(method(tableView:heightOfRow:))]
-        fn height_of_row(&self, _table: &NSTableView, _row: isize) -> f64 {
-            guarded(28.0, || Size::of(0).row_height())
-        }
-
-        #[unsafe(method(tableView:shouldSelectRow:))]
-        fn should_select(&self, _table: &NSTableView, row: isize) -> bool {
-            guarded(false, || self.workspace_at(row).is_some())
-        }
-
-        #[unsafe(method(tableViewSelectionDidChange:))]
-        fn selection_changed(&self, _notification: &NSNotification) {
-            guarded((), || self.user_picked());
         }
     }
 
@@ -331,7 +256,7 @@ impl Sidebar {
         table.setColumnAutoresizingStyle(
             objc2_app_kit::NSTableViewColumnAutoresizingStyle::FirstColumnOnlyAutoresizingStyle,
         );
-        ide_ui_common::util::set_table_source(&table, &*this);
+        TableSource::attach(&table, &*this, sidebar_rows());
         table.setAccessibilityLabel(Some(&ns(t("Arbeitsbereiche"))));
         ide_ui_common::util::context_menu(mtm, &table, &*this);
         ide_ui_common::ui_size::follow_row_heights(&table);
@@ -650,4 +575,25 @@ impl Sidebar {
             acted(id, action);
         }
     }
+}
+
+/// The rows of the sidebar's list: one per workspace, of the size the sidebar shows them at.
+fn sidebar_rows() -> TableRows<Sidebar> {
+    TableRows::new(
+        |sidebar: &Sidebar, _| sidebar.ivars().entries.borrow().len(),
+        |sidebar, table, _, row| {
+            let entries = sidebar.ivars().entries.borrow().clone();
+            let cell = sidebar.cell(table, entries.get(row)?);
+            Some(Retained::into_super(Retained::into_super(cell)))
+        },
+    )
+    .row_views(|sidebar, _, _| Some(crate::row_view::QuietRow::make(sidebar.mtm())))
+    .heights(|_, _, _| Size::of(0).row_height())
+    .selectable(|sidebar, _, row| sidebar.workspace_at(row.cast_signed()).is_some())
+    .on_selection(Sidebar::user_picked)
+    .drag(
+        |sidebar, _, row| sidebar.drag_writer(row.cast_signed()),
+        Sidebar::validate_drop,
+        Sidebar::accept_drop,
+    )
 }

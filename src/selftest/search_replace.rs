@@ -8,12 +8,13 @@ use splat_i18n::{t, tf};
 
 use super::helpers::wait_until;
 use super::{check, snapshot};
-use crate::window::{self, search_selftest as search};
+use crate::probe::search;
+use crate::window;
 
 const CRLF: &[u8] = b"\xEF\xBB\xBFa needle\r\nsecond line\r\n";
 
 fn panel(root: &Path) -> Option<objc2::rc::Retained<window::SearchPanel>> {
-    window::for_project(root).and_then(|c| crate::window::search_panel(&c))
+    window::for_project(root).and_then(|c| crate::probe::search_panel(&c))
 }
 
 fn seen(root: &Path) -> Option<search::Seen> {
@@ -26,7 +27,7 @@ fn listed(root: &Path, relative: &str) -> bool {
 
 fn main_text(root: &Path) -> String {
     window::for_project(root)
-        .and_then(|c| crate::editor::editor_of(&c, &root.join("src/main.rs")))
+        .and_then(|c| ide_ui_editor::probe::editor_of(&c, &root.join("src/main.rs")))
         .map(|e| e.document().text().to_string())
         .unwrap_or_default()
 }
@@ -91,7 +92,8 @@ fn file(root: PathBuf, then: fn(PathBuf)) {
 fn file_undone(root: PathBuf, then: fn(PathBuf), (before, on_disk): (String, String), replaced: bool) {
     let after = main_text(&root);
     let unsaved = std::fs::read_to_string(root.join("src/main.rs")).unwrap_or_default() == on_disk;
-    let editor = window::for_project(&root).and_then(|c| crate::editor::editor_of(&c, &root.join("src/main.rs")));
+    let editor =
+        window::for_project(&root).and_then(|c| ide_ui_editor::probe::editor_of(&c, &root.join("src/main.rs")));
     if let Some(undo) = editor.as_ref().and_then(|e| e.undoManager()) {
         undo.undo();
     }
@@ -141,7 +143,7 @@ fn everything(root: PathBuf, then: fn(PathBuf)) {
         move |ok| {
             let crlf = std::fs::read(root.join("crlf.txt")).unwrap_or_default();
             let lib = std::fs::read_to_string(root.join("src/lib.rs")).unwrap_or_default();
-            let note = window::for_project(&root).and_then(|c| crate::window::notice(&c));
+            let note = window::for_project(&root).and_then(|c| crate::probe::notice(&c));
             check(
                 "Alle ersetzen asks with the counts, then replaces in every file",
                 asked && ok && lib == "pub fn pins() {}\n// pin in capitals\n" && !main_text(&root).contains("needle"),
@@ -162,7 +164,7 @@ fn everything(root: PathBuf, then: fn(PathBuf)) {
             if let Some(window) = window::for_project(&root).and_then(|c| c.window()) {
                 snapshot(&window, "search-replaced");
             }
-            crate::editor::save_all();
+            ide_ui_editor::probe::save_all();
             then(root);
         },
     );

@@ -59,9 +59,9 @@ pub(super) fn run(controller: &WindowController) {
     let actions: Vec<Action> = actions.into_iter().chain(changes).collect();
     let heard: Vec<Vec<String>> = actions
         .iter()
-        .map(|action| ide_ui_companion::carry_out_here(PREFIX, action))
+        .map(|action| ide_ui_companion::probe::carry_out_here(PREFIX, action))
         .collect();
-    let unknown = ide_ui_companion::carry_out_here(
+    let unknown = ide_ui_companion::probe::carry_out_here(
         PREFIX,
         &Action::NewOrder {
             workspace: format!("{PREFIX}-unknown"),

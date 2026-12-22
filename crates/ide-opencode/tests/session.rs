@@ -18,8 +18,8 @@ use ide_opencode::test_server::{
     CHILD, CHILD_FORM, CHILD_TITLE, COMMAND_OUTPUT, CRASH, FORK, FORM, GAP_ANSWER, PERMISSION, SESSION,
 };
 use ide_opencode::{
-    AgentSession, Choice, CredentialKind, Event, McpConfig, McpStatus, ServerError, Session, SessionError,
-    SessionQuery, TESTED,
+    AgentSession, Choice, CredentialKind, Event, McpConfig, McpStatus, OpenCodeError, ServerError, Session,
+    SessionError, SessionQuery, TESTED,
 };
 use ide_process::Supervisor;
 use ide_thread::{
@@ -443,21 +443,27 @@ fn an_old_release_a_missing_session_no_model_and_a_wrong_password_are_reported()
     let old = failure("old", "old", None);
     assert!(
         old.events
-            .has(|e| matches!(e, Event::Failed(SessionError::Unsupported { found: Some(v), .. }) if v.minor == 1))
+            .has(|e| matches!(e, Event::Failed(SessionError::Own(OpenCodeError::Unsupported { found: Some(v), .. })) if v.minor == 1))
     );
     wait("the end of an old release", || old.session.is_ended());
     let missing = failure("basic", "missing", Some("ses_missing"));
-    assert!(
-        missing
-            .events
-            .has(|e| matches!(e, Event::Failed(SessionError::Server(ServerError { status: 404, .. }))))
-    );
+    assert!(missing.events.has(|e| matches!(
+        e,
+        Event::Failed(SessionError::Own(OpenCodeError::Server(ServerError {
+            status: 404,
+            ..
+        })))
+    )));
     let nomodel = failure("nomodel", "nomodel", None);
-    assert!(nomodel.events.has(|e| matches!(e, Event::Failed(SessionError::SignIn))));
+    assert!(
+        nomodel
+            .events
+            .has(|e| matches!(e, Event::Failed(SessionError::SignIn(None))))
+    );
     assert!(nomodel.session.is_ready(), "the session opens all the same");
     let locked = failure("locked", "locked", None);
     assert!(locked.events.has(|e| matches!(e,
-        Event::Failed(SessionError::Server(ServerError { status: 401, tag: Some(tag), .. })) if tag == "UnauthorizedError")));
+        Event::Failed(SessionError::Own(OpenCodeError::Server(ServerError { status: 401, tag: Some(tag), .. }))) if tag == "UnauthorizedError")));
     assert!(locked.sent().iter().all(|r| r["authorized"] == false));
 }
 
@@ -487,19 +493,19 @@ fn settings_go_out_as_agent_and_model_and_come_back_as_events() {
     assert_eq!(run.session.capabilities().variant(), Some("high"));
     assert_eq!(
         run.session.set_mode("general"),
-        Err(SessionError::UnknownOption("general".into()))
+        Err(SessionError::Own(OpenCodeError::UnknownOption("general".into())))
     );
     assert_eq!(
         run.session.set_option("model", "nobody/none"),
-        Err(SessionError::UnknownOption("nobody/none".into()))
+        Err(SessionError::Own(OpenCodeError::UnknownOption("nobody/none".into())))
     );
     assert_eq!(
         run.session.set_option("effort", "max"),
-        Err(SessionError::UnknownOption("max".into()))
+        Err(SessionError::Own(OpenCodeError::UnknownOption("max".into())))
     );
     assert_eq!(
         run.session.set_option("speed", "x"),
-        Err(SessionError::UnknownOption("speed".into()))
+        Err(SessionError::Own(OpenCodeError::UnknownOption("speed".into())))
     );
     run.conforms();
 }
@@ -551,13 +557,13 @@ fn the_management_calls_answer_in_their_types() {
     let nowhere = s.request("GET", "/api/nowhere", None).wait().unwrap_err();
     assert!(matches!(
         nowhere,
-        SessionError::Server(ServerError {
+        SessionError::Own(OpenCodeError::Server(ServerError {
             status: 404,
             tag: None,
             ..
-        })
+        }))
     ));
-    assert!(nowhere.unsupported());
+    assert!(nowhere.is_unsupported());
 }
 
 #[test]
@@ -579,7 +585,7 @@ fn a_version_read_before_the_start_is_not_read_again() {
     let run = start(launch, log);
     wait("the refusal", || {
         run.events
-            .has(|e| matches!(e, Event::Failed(SessionError::Unsupported { .. })))
+            .has(|e| matches!(e, Event::Failed(SessionError::Own(OpenCodeError::Unsupported { .. }))))
     });
 }
 

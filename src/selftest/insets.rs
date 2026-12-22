@@ -175,11 +175,14 @@ fn empty_shown(undo_before: bool) {
         "empty document: the inset shows after the end of the empty line, without a kern",
         shown.len() == 1
             && !shown[0].in_gap
-            && insets::kerns(&view).is_empty()
+            && ide_ui_editor::probe::insets::kerns(&view).is_empty()
             && line.is_some_and(|c| {
                 shown[0].rect.origin.x > c.origin.x && (shown[0].rect.origin.y - c.origin.y).abs() < 1.0
             }),
-        format!("{shown:?}, caret {line:?}, kerns {:?}", insets::kerns(&view)),
+        format!(
+            "{shown:?}, caret {line:?}, kerns {:?}",
+            ide_ui_editor::probe::insets::kerns(&view)
+        ),
     );
     check(
         "empty document: the text and its undo stay as they were",
@@ -266,7 +269,7 @@ fn gate() {
 
 fn line_start_and_graphemes(view: &EditorTextView, before: &Before, undo_before: bool) {
     let p = places();
-    let kerns = insets::kerns(view);
+    let kerns = ide_ui_editor::probe::insets::kerns(view);
     let kerned = |range: std::ops::Range<usize>| kerns.iter().find(|(r, _)| *r == range).map(|(_, w)| *w);
     let fallback = |index: usize, line_start: usize| {
         shown_at(view, Layer::Inlay, index).is_some_and(|s| !s.in_gap)
@@ -464,9 +467,9 @@ fn overlay_hidden(view: &EditorTextView) -> bool {
 }
 
 fn rotor(view: &EditorTextView) {
-    let (label, first) = insets::rotor_step(view, None, true);
-    let (_, second) = insets::rotor_step(view, first.as_ref().map(|i| i.at), true);
-    let (_, back) = insets::rotor_step(view, second.as_ref().map(|i| i.at), false);
+    let (label, first) = ide_ui_editor::probe::insets::rotor_step(view, None, true);
+    let (_, second) = ide_ui_editor::probe::insets::rotor_step(view, first.as_ref().map(|i| i.at), true);
+    let (_, back) = ide_ui_editor::probe::insets::rotor_step(view, second.as_ref().map(|i| i.at), false);
     check(
         "VoiceOver rotor \"Hinweise\": steps through the insets with their text and line, both ways",
         label.as_deref() == Some(t("Hinweise"))
@@ -495,7 +498,7 @@ fn marked_text(view: &EditorTextView) {
     // SAFETY: The marked text is an NSString, one of the two types this method accepts.
     unsafe { view.setMarkedText_selectedRange_replacementRange(&ns("にほん"), NSRange::new(3, 0), replace) };
     redraw(view);
-    let kerns = insets::kerns(view);
+    let kerns = ide_ui_editor::probe::insets::kerns(view);
     let line = view
         .document()
         .text()
@@ -524,7 +527,7 @@ fn committed() {
     };
     redraw(&view);
     let p = places();
-    let kerns = insets::kerns(&view);
+    let kerns = ide_ui_editor::probe::insets::kerns(&view);
     let line = view
         .document()
         .text()
@@ -553,7 +556,7 @@ fn undone() {
         return give_up(SCENARIO, "the editor is open");
     };
     let p = places();
-    let kerns = insets::kerns(&view);
+    let kerns = ide_ui_editor::probe::insets::kerns(&view);
     check(
         "unchanged undo: one undo takes back the typing and nothing else, the gap still kerned",
         view.document().text().to_string() == gate_text()
@@ -586,7 +589,7 @@ fn copy_and_save(view: &EditorTextView) {
     );
     let end = view.document().text().len_utf16();
     super::helpers::type_at(view, NSRange::new(end, 0), "x");
-    editor::save_view(view);
+    ide_ui_editor::probe::save_view(view);
     let on_disk = std::fs::read_to_string(root().join(FILE)).unwrap_or_default();
     check(
         "the saved file holds the text only, without an inset",
@@ -601,8 +604,8 @@ fn wrap() {
         return give_up(SCENARIO, "the editor is open");
     };
     let p = places();
-    if !editor::wraps(&view) {
-        editor::toggle_wrap(&view);
+    if !ide_ui_editor::probe::wraps(&view) {
+        ide_ui_editor::probe::toggle_wrap(&view);
     }
     if let Some(window) = view.window() {
         let mut frame = window.frame();
@@ -612,7 +615,7 @@ fn wrap() {
     let wrapped = move || {
         gate_view().is_some_and(|view| {
             redraw(&view);
-            editor::wraps(&view) && shown_at(&view, Layer::Inlay, 5).is_some_and(|s| s.in_gap)
+            ide_ui_editor::probe::wraps(&view) && shown_at(&view, Layer::Inlay, 5).is_some_and(|s| s.in_gap)
         })
     };
     wait_until(wrapped, move |_| {
@@ -635,8 +638,11 @@ fn wrap() {
             format!("{drawn:?}, anchor {anchor:?}, line top {line_top:?}"),
         );
         picture("insets-wrapped");
-        editor::toggle_wrap(&view);
-        wait_until(|| gate_view().is_some_and(|view| !editor::wraps(&view)), |_| fold());
+        ide_ui_editor::probe::toggle_wrap(&view);
+        wait_until(
+            || gate_view().is_some_and(|view| !ide_ui_editor::probe::wraps(&view)),
+            |_| fold(),
+        );
     });
 }
 
@@ -647,19 +653,19 @@ fn fold() {
     };
     let p = places();
     view.setSelectedRange(NSRange::new(p.header, 0));
-    editor::selftest::fold_at_cursor(&view);
-    let folded = || gate_view().is_some_and(|view| editor::selftest::folded(&view) == 1);
+    ide_ui_editor::probe::folds::fold_at_cursor(&view);
+    let folded = || gate_view().is_some_and(|view| ide_ui_editor::probe::folds::folded(&view) == 1);
     wait_until(folded, move |_| {
         let Some(view) = gate_view() else {
             return give_up(SCENARIO, "the editor is open");
         };
         redraw(&view);
-        let placeholders = editor::selftest::placeholders(&view);
+        let placeholders = ide_ui_editor::probe::folds::placeholders(&view);
         let header = shown_at(&view, Layer::Blame, 1);
         let folded = shown_at(&view, Layer::Inlay, 6);
         check(
             "folding: insets of hidden lines are not drawn, and one at the first line's end follows the placeholder",
-            editor::selftest::folded(&view) == 1
+            ide_ui_editor::probe::folds::folded(&view) == 1
                 && folded.is_none()
                 && header.as_ref().zip(placeholders.first()).is_some_and(|(h, (rect, _))| {
                     h.rect.origin.x >= rect.origin.x + rect.size.width && (h.rect.origin.y - rect.origin.y).abs() < 3.0
@@ -667,7 +673,7 @@ fn fold() {
             format!("{header:?}, placeholders {placeholders:?}, folded inset {folded:?}"),
         );
         picture("insets-folded");
-        editor::selftest::unfold_all(&view);
+        ide_ui_editor::probe::folds::unfold_all(&view);
         check(
             "the editor stays on TextKit 2 throughout",
             view.textLayoutManager().is_some(),
@@ -707,14 +713,14 @@ fn appearances(view: &EditorTextView) {
     ];
     for (name, label, needed, increased) in names {
         super::agent::appearance(&controller, name);
-        insets::force_increased_contrast(increased);
+        ide_ui_editor::probe::insets::force_increased_contrast(increased);
         redraw(view);
-        let ratio = insets::contrast(view).unwrap_or(0.0);
+        let ratio = ide_ui_editor::probe::insets::contrast(view).unwrap_or(0.0);
         ok &= ratio >= needed;
         seen.push(format!("{label} {ratio:.2}:1"));
         picture(&format!("insets-{label}"));
     }
-    insets::force_increased_contrast(false);
+    ide_ui_editor::probe::insets::force_increased_contrast(false);
     if let Some(window) = controller.window() {
         objc2_app_kit::NSAppearanceCustomization::setAppearance(&*window, None);
     }
@@ -770,7 +776,7 @@ pub(crate) fn keystrokes(view: &EditorTextView, count: usize) -> (Duration, Dura
     let mut times = Vec::new();
     for n in 0..count {
         let start = thread_time();
-        editor::type_text(view, if n % 7 == 6 { "\n" } else { "x" });
+        ide_ui_editor::probe::type_text(view, if n % 7 == 6 { "\n" } else { "x" });
         insets::settle(view);
         if let Some(window) = view.window() {
             window.displayIfNeeded();
@@ -807,7 +813,7 @@ fn budget() {
         };
         let starts: Vec<usize> = (0..10_000).filter_map(|line| view.line_start(line)).collect();
         let line = 5000;
-        editor::scroll_to_byte(&view, big.lines().take(line).map(|l| l.len() + 1).sum());
+        ide_ui_editor::probe::scroll_to_byte(&view, big.lines().take(line).map(|l| l.len() + 1).sum());
         redraw(&view);
         let at = starts.get(line).copied().unwrap_or(0) + 30;
         view.setSelectedRange(NSRange::new(at, 0));
@@ -835,7 +841,7 @@ fn budget() {
                 "with them median {median:?}, slowest {slowest:?}; without median {plain_median:?}, slowest {plain_slowest:?}"
             ),
         );
-        let _ = editor::save_all();
+        let _ = ide_ui_editor::probe::save_all();
         finish(SCENARIO);
     });
 }

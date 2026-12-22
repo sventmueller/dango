@@ -14,7 +14,9 @@ use ide_thread::{Decision, RequestState, Status, Update};
 use serde_json::Value;
 
 use super::children::{self, Origin};
+use super::payload::EventFields;
 use super::{Event, ServerError, SessionError, Shared, lock};
+use crate::OpenCodeError;
 use crate::http::Events;
 use crate::mapping::text;
 use crate::requests::{self, Offer, Pick};
@@ -34,14 +36,20 @@ const RECONNECTS: u32 = 5;
 const RECONNECT_PAUSE: Duration = Duration::from_millis(300);
 
 fn connect(shared: &Shared) -> Result<Events, SessionError> {
-    match shared.endpoint()?.events("/api/event").map_err(SessionError::Http)? {
+    match shared
+        .endpoint()?
+        .events("/api/event")
+        .map_err(|error| SessionError::Own(OpenCodeError::Http(error)))?
+    {
         Ok(events) => {
             if let Ok(closer) = events.closer() {
                 *lock(&shared.stream) = Some(closer);
             }
             Ok(events)
         }
-        Err(response) => Err(SessionError::Server(ServerError::from_response(&response))),
+        Err(response) => Err(SessionError::Own(OpenCodeError::Server(ServerError::from_response(
+            &response,
+        )))),
     }
 }
 
@@ -61,7 +69,7 @@ pub(super) fn subscribe(shared: &Arc<Shared>) -> Result<(), SessionError> {
             ide_core::panic::contain("opencode: reading the event stream", || read(&reader, events), ended);
         })
         .map(drop)
-        .map_err(|e| SessionError::Start(e.to_string()))
+        .map_err(|e| SessionError::NotStarted(ide_agent_core::Cause::new(e)))
 }
 
 fn read(shared: &Arc<Shared>, mut events: Events) {
@@ -115,29 +123,31 @@ fn ours(shared: &Shared, session: Option<&str>) -> bool {
 
 pub(super) fn on_event(shared: &Arc<Shared>, event: &Value) {
     let kind = text(event, "type").unwrap_or_default();
+    // Borrowed, so that no event is copied before the mapper reads it.
     let data = event.get("data").unwrap_or(&Value::Null);
+    let fields: EventFields = ide_agent_core::json::read(data);
     match kind {
         "permission.asked" => return asked(shared, data, false),
-        "form.created" => return asked(shared, data.get("form").unwrap_or(&Value::Null), true),
+        "form.created" => return asked(shared, &fields.form, true),
         "permission.replied" => {
-            let decision = match text(data, "reply") {
+            let decision = match fields.reply.as_deref() {
                 Some("once") => Pick::Once.decision(),
                 Some("always") => Pick::Always.decision(),
                 _ => Pick::Reject.decision(),
             };
-            return settled(shared, text(data, "requestID"), RequestState::Decided(decision));
+            return settled(shared, fields.request_id.as_deref(), RequestState::Decided(decision));
         }
         "form.replied" => {
             return settled(
                 shared,
-                text(data, "id"),
+                fields.id.as_deref(),
                 RequestState::Decided(Decision::Answered(Vec::new())),
             );
         }
-        "form.cancelled" => return settled(shared, text(data, "id"), RequestState::Withdrawn),
+        "form.cancelled" => return settled(shared, fields.id.as_deref(), RequestState::Withdrawn),
         "mcp.status.changed" => {
-            if let Some(server) = text(data, "server") {
-                shared.core.emit(Event::McpChanged(server.to_string()));
+            if let Some(server) = fields.server {
+                shared.core.emit(Event::McpChanged(server));
             }
             return;
         }
@@ -149,13 +159,13 @@ pub(super) fn on_event(shared: &Arc<Shared>, event: &Value) {
         | "credential.switched"
         | "integration.updated"
         | "command.updated" => return refresh(shared),
-        "session.inbox.enqueued" => enqueued(shared, data),
+        "session.inbox.enqueued" => enqueued(shared, &fields),
         "session.created" => children::created(shared, data),
         _ => {}
     }
     if kind.starts_with("session.execution.")
         && kind != "session.execution.started"
-        && ours(shared, text(data, "sessionID"))
+        && ours(shared, fields.session_id.as_deref())
     {
         shared.core.state().command = None;
     }
@@ -166,7 +176,7 @@ pub(super) fn on_event(shared: &Arc<Shared>, event: &Value) {
     };
     shared.core.apply(updates);
     if TURN_ENDS.contains(&kind) {
-        orphans(shared, text(data, "sessionID"));
+        orphans(shared, fields.session_id.as_deref());
     }
     if learned {
         shared.core.emit(Event::Capabilities);
@@ -251,11 +261,11 @@ fn orphans(shared: &Shared, session: Option<&str>) {
 
 /// A message entered the session's inbox: the first user message after a command is the one the command sent, whose
 /// id rewinding takes, as a prompt's answer names it for a prompt.
-fn enqueued(shared: &Shared, data: &Value) {
-    if !ours(shared, text(data, "sessionID")) || data.pointer("/item/type").and_then(Value::as_str) != Some("user") {
+fn enqueued(shared: &Shared, data: &EventFields) {
+    if !ours(shared, data.session_id.as_deref()) || data.item.kind.as_deref() != Some("user") {
         return;
     }
-    let Some(id) = text(data, "inboxID") else { return };
+    let Some(id) = data.inbox_id.as_deref() else { return };
     let Some(key) = shared.core.state().command.take() else {
         return;
     };
@@ -304,6 +314,8 @@ fn refresh(shared: &Arc<Shared>) {
             }
         });
     if let Err(error) = spawned {
-        shared.core.fail(SessionError::Start(error.to_string()));
+        shared
+            .core
+            .fail(SessionError::NotStarted(ide_agent_core::Cause::new(error)));
     }
 }

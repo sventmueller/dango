@@ -14,8 +14,8 @@ use objc2_ui_kit::{UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlert
 use splat_i18n::{t, tf};
 
 use super::SessionsController;
+use crate::appearance::{agent_name, ns};
 use crate::compose::Draft;
-use crate::look::{agent_name, ns};
 use crate::outbox::Entry;
 use crate::outbox::deliver::{self, Outcome};
 use crate::outbox::send::{self, now};

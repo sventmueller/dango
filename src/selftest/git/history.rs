@@ -12,7 +12,7 @@ use objc2_app_kit::{NSAlertFirstButtonReturn, NSPasteboard};
 use super::{SCENARIO, answer_sheet, fixture_git, in_background, wait_for, window_of, write};
 use crate::selftest::{check, give_up};
 use crate::window::WindowController;
-use ide_ui_git::selftest::{self as panel, HISTORY_PAGE};
+use ide_ui_git::probe::{self as panel, HISTORY_PAGE};
 
 /// Commits made on top, so the first one is older than a page.
 const ADDED: usize = HISTORY_PAGE + 5;
@@ -112,7 +112,7 @@ fn paged(root: PathBuf, ok: bool) {
     ide_ui_git::reveal_commit(&controller, &hash);
     wait_for(
         root,
-        |c| ide_ui_git::selected_commit(c).is_some_and(|hash| hash.as_str() == root_commit()),
+        |c| ide_ui_git::probe::selected_commit(c).is_some_and(|hash| hash.as_str() == root_commit()),
         revealed,
     );
 }
@@ -127,7 +127,7 @@ fn revealed(root: PathBuf, ok: bool) {
         ok && commits > HISTORY_PAGE,
         format!(
             "{commits} commits, selected {:?}",
-            ide_ui_git::selected_commit(&controller)
+            ide_ui_git::probe::selected_commit(&controller)
         ),
     );
     let Some(hash) = root_id() else {
@@ -143,7 +143,7 @@ fn revealed(root: PathBuf, ok: bool) {
         format!("{hash_copied:?} {message_copied:?}"),
     );
     panel::commit_action(&controller, &hash, sel!(ideGitBranchHere:));
-    wait_for(root, crate::window::has_sheet, name_branch);
+    wait_for(root, crate::probe::has_sheet, name_branch);
 }
 
 fn pasted() -> Option<String> {

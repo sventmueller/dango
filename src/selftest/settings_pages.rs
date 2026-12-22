@@ -19,8 +19,7 @@ use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, Message, sel};
 use objc2_app_kit::{
     NSAccessibility, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSApplication, NSComboBox, NSControl,
-    NSModalResponse, NSModalResponseCancel, NSOpenPanel, NSPopUpButton, NSTabViewController, NSTableView, NSTextField,
-    NSView, NSWindow,
+    NSModalResponse, NSModalResponseCancel, NSOpenPanel, NSPopUpButton, NSTableView, NSTextField, NSView, NSWindow,
 };
 use serde_json::json;
 
@@ -30,7 +29,7 @@ use super::{check, finish, give_up};
 use crate::editor::predict::model::{self as predict, Choice, Local};
 use crate::util::ns;
 use ide_ui_agent::own_agent;
-use ide_ui_settings::selftest::{AgentList as List, agent_selftest as agent};
+use ide_ui_settings::probe::{self, AgentList as List};
 use splat_i18n::t;
 
 const NAME: &str = "settings-pages";
@@ -91,9 +90,9 @@ pub(crate) fn run() {
     let fixture = Fixture { root, url, elsewhere };
     helpers::wait_for_window(&fixture.root.clone(), move |_| {
         if let Some(mtm) = MainThreadMarker::new() {
-            ide_ui_settings::selftest::show_agent(mtm);
+            probe::show_agent(mtm);
         }
-        wait_until(|| agent_tab().is_some(), move |_| add_endpoint(fixture));
+        wait_until(agent_tab_built, move |_| add_endpoint(fixture));
     });
 }
 
@@ -143,15 +142,15 @@ fn prepare(root: &Path, elsewhere: &Path, url: &str) {
 }
 
 fn window() -> Option<Retained<NSWindow>> {
-    ide_ui_settings::selftest::window()
+    probe::window()
 }
 
-fn tabs() -> Option<Retained<NSTabViewController>> {
-    ide_ui_settings::selftest::tabs()
+fn selected_page() -> Option<isize> {
+    probe::selected_page()
 }
 
 fn select_tab(index: isize) {
-    ide_ui_settings::selftest::select_page(index);
+    probe::select_page(index);
 }
 
 fn collect<T: Message + objc2::DowncastTarget>(view: &NSView, found: &mut Vec<Retained<T>>) {
@@ -267,16 +266,16 @@ fn through_sheet(
     );
 }
 
-fn agent_tab() -> Option<Retained<ide_ui_settings::selftest::AgentSettings>> {
-    ide_ui_settings::selftest::agent_tab()
+fn agent_tab_built() -> bool {
+    probe::agent_rows(List::Endpoints).is_some()
 }
 
 fn rows(list: List) -> Vec<Vec<String>> {
-    agent_tab().map(|tab| agent::rows(&tab, list)).unwrap_or_default()
+    probe::agent_rows(list).unwrap_or_default()
 }
 
 fn status() -> String {
-    agent_tab().map(|tab| agent::shown(&tab).1).unwrap_or_default()
+    probe::agent_shown().map(|(_, status)| status).unwrap_or_default()
 }
 
 fn row_named(name: &str) -> Option<usize> {
@@ -286,9 +285,7 @@ fn row_named(name: &str) -> Option<usize> {
 }
 
 fn select(list: List, row: usize) {
-    if let Some(tab) = agent_tab() {
-        agent::select(&tab, list, row);
-    }
+    probe::select_agent_row(list, row);
 }
 
 fn add_endpoint(f: Fixture) {
@@ -541,9 +538,7 @@ fn rules_and_folders(f: Fixture) {
         removed && own_agent::rules(&f.root).is_empty(),
         format!("{listed:?}"),
     );
-    if let Some(tab) = agent_tab() {
-        agent::add_folders(&tab, vec![f.root.join("src")]);
-    }
+    probe::add_sandbox_folders(vec![f.root.join("src")]);
     select(List::Folders, 0);
     let removed = press(sel!(ideRemoveAgentFolder:));
     check(
@@ -594,9 +589,9 @@ fn commit_messages(f: Fixture) {
                 automatic && commit_model().is_none() && field.is_some_and(|f| !f.isEnabled()),
                 "",
             );
-            let before = ide_ui_settings::selftest::commit_message_selftest::allowed();
+            let before = probe::commit_message_allowed();
             let revoked = press(sel!(ideCommitMessageRevoke:));
-            let after = ide_ui_settings::selftest::commit_message_selftest::allowed();
+            let after = probe::commit_message_allowed();
             check(
                 "the permission given to a provider is listed and taken back by its button",
                 revoked
@@ -610,7 +605,7 @@ fn commit_messages(f: Fixture) {
 }
 
 fn agents_line_of(name: &str) -> String {
-    ide_ui_settings::selftest::agents_lines()
+    probe::agents_lines()
         .into_iter()
         .find(|line| line.contains(name))
         .unwrap_or_default()
@@ -618,7 +613,7 @@ fn agents_line_of(name: &str) -> String {
 
 fn agents(f: Fixture) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    ide_ui_settings::selftest::show_agents(mtm);
+    probe::show_agents(mtm);
     wait_until(
         || agents_line_of("Codex").contains("Version"),
         move |_| {
@@ -655,9 +650,7 @@ fn stored_rule(f: Fixture) {
         })
     });
     let place = f.elsewhere.display().to_string();
-    let cells = ide_ui_settings::selftest::stored_rules()
-        .map(|r| r.cells())
-        .unwrap_or_default();
+    let cells = probe::stored_rule_cells().unwrap_or_default();
     let row = cells.iter().position(|row| {
         row.first().is_some_and(|p| p.ends_with("rules-elsewhere"))
             && row.get(1).map(String::as_str) == Some(RULE_ELSEWHERE)
@@ -694,7 +687,7 @@ fn old_claude(f: &Fixture) -> bool {
         stand_in.write("sub-edit-permission-rules.out.err", "error: unknown option '--json'\n"),
         stand_in.write("sub-edit-permission-rules.out.code", "1"),
     ];
-    ide_ui_agent::set_test_claude(stand_in.program());
+    ide_ui_agent::probe::set_test_claude(stand_in.program());
     written.iter().all(Result::is_ok)
 }
 
@@ -702,7 +695,7 @@ fn own_agent_tab(f: Fixture) {
     let led = press(sel!(ideAgentsOwnSettings:));
     check(
         "the Agents tab leads to the own agent's tab",
-        led && tabs().is_some_and(|t| t.selectedTabViewItemIndex() == 6),
+        led && selected_page() == Some(6),
         "",
     );
     sheet_gone(move || general(f));
@@ -710,14 +703,11 @@ fn own_agent_tab(f: Fixture) {
 
 fn general(f: Fixture) {
     select_tab(0);
-    let general_shown = || {
-        tabs().is_some_and(|t| t.selectedTabViewItemIndex() == 0)
-            && ide_ui_settings::selftest::editor_switches().is_some()
-    };
+    let general_shown = || selected_page() == Some(0) && probe::editor_switches().is_some();
     wait_until(general_shown, move |_| {
         let hints = ide_ui_lsp::inlay::enabled();
         let flipped = press(sel!(ideToggleInlayHints:));
-        let switched = ide_ui_settings::selftest::editor_switches();
+        let switched = probe::editor_switches();
         check(
             "the inlay hints' switch turns them over and shows it",
             flipped && ide_ui_lsp::inlay::enabled() != hints && switched.as_ref().is_some_and(|s| s.0 != hints),
@@ -762,13 +752,13 @@ fn general(f: Fixture) {
     });
 }
 
-fn local() -> Option<ide_ui_settings::selftest::LocalShown> {
-    ide_ui_settings::selftest::prediction_local()
+fn local() -> Option<probe::LocalShown> {
+    probe::prediction_local()
 }
 
 fn prediction(f: Fixture) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    ide_ui_settings::selftest::show_prediction(mtm);
+    probe::show_prediction(mtm);
     let ollama = index_of(Choice::Ollama);
     let chosen = choose(sel!(idePredictionProvider:), ollama);
     wait_until(
@@ -842,12 +832,12 @@ fn copilot(f: Fixture) {
             }
             wait_until(
                 || {
-                    ide_ui_settings::selftest::prediction_shown().is_some_and(|(_, copilot, allowed, _)| {
+                    probe::prediction_shown().is_some_and(|(_, copilot, allowed, _)| {
                         allowed.starts_with("Erlaubt") && !copilot.contains("startet")
                     })
                 },
                 move |allowed| {
-                    let shown = ide_ui_settings::selftest::prediction_shown();
+                    let shown = probe::prediction_shown();
                     check(
                         "Copilot asks before code goes to GitHub, keeps the permission and says its server is missing",
                         pressed
@@ -860,7 +850,7 @@ fn copilot(f: Fixture) {
                         format!("{shown:?}"),
                     );
                     let revoked = press(sel!(idePredictionRevoke:));
-                    let shown = ide_ui_settings::selftest::prediction_shown();
+                    let shown = probe::prediction_shown();
                     check(
                         "\"Erlaubnisse zurücknehmen\" takes the permission back",
                         revoked
@@ -895,7 +885,7 @@ fn plus_sheets(_f: Fixture) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     ide_ui_settings::show_ci(crate::context::app().settings(), mtm);
     wait_until(
-        || ide_ui_settings::selftest::ci_tab().is_some(),
+        || probe::ci_rows(probe::CiList::Hosts).is_some(),
         move |_| {
             through_sheet(
                 sel!(ideAddCiHost:),
@@ -904,10 +894,10 @@ fn plus_sheets(_f: Fixture) {
                 NSAlertSecondButtonReturn,
                 move |ci| {
                     if let Some(mtm) = MainThreadMarker::new() {
-                        ide_ui_settings::selftest::show_servers(mtm);
+                        probe::show_servers(mtm);
                     }
                     wait_until(
-                        || ide_ui_settings::selftest::servers_tab(crate::context::app().settings()).is_some(),
+                        || probe::server_rows(true).is_some(),
                         move |_| {
                             through_sheet(
                                 sel!(ideAddLanguageServer:),

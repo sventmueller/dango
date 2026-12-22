@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use ide_agent_core::testing::{self, wait_for};
 use ide_claude::control::{Backgrounded, ContextCount};
 use ide_claude::{
-    AgentSession, ControlError, Effort, Event, Launch, PermissionAnswer, PermissionMode, RemoteControl, Session,
-    SessionError,
+    AgentSession, ClaudeError, ControlError, Effort, Event, Launch, PermissionAnswer, PermissionMode, RemoteControl,
+    Session, SessionError,
 };
 use ide_process::Supervisor;
 use ide_thread::{Decision, EntryKind, ErrorKind, Lane, Notice, RequestState, Status, Thread, ThreadId, UserMessage};
@@ -304,7 +304,7 @@ fn a_cli_without_sign_in_is_reported_so_the_user_can_log_in_in_a_terminal() {
     let supervisor = Supervisor::new();
     let (session, rx) = start(&launch, &supervisor);
     let event = wait_for(&rx, |e| matches!(e, Event::Failed(_)));
-    assert!(matches!(event, Event::Failed(SessionError::SignInRequired(_))));
+    assert!(matches!(event, Event::Failed(SessionError::SignIn(Some(_)))));
     session.stop(Duration::from_millis(200));
     wait_for(&rx, |e| matches!(e, Event::Ended { .. }));
 }
@@ -332,7 +332,10 @@ fn a_refused_rewind_ends_the_session_with_its_own_error_and_no_crash_report() {
     let supervisor = Supervisor::new();
     let (session, rx) = start(&launch, &supervisor);
     let event = wait_for(&rx, |e| matches!(e, Event::Failed(_)));
-    assert_eq!(event, Event::Failed(SessionError::RewindRejected(refusal.into())));
+    assert_eq!(
+        event,
+        Event::Failed(SessionError::Own(ClaudeError::RewindRejected(refusal.into())))
+    );
     wait_for(&rx, |e| matches!(e, Event::Ended { .. }));
     let thread = session.snapshot();
     let errors = thread
@@ -471,7 +474,7 @@ fn the_cli_without_a_sign_in_keeps_the_recorded_contract() {
     let mut signed_out = false;
     while !signed_out && Instant::now() < deadline {
         if let Ok(event) = rx.recv_timeout(Duration::from_millis(500)) {
-            signed_out = matches!(event, Event::Failed(SessionError::SignInRequired(_)));
+            signed_out = matches!(event, Event::Failed(SessionError::SignIn(Some(_))));
         }
     }
     assert!(signed_out, "the missing sign-in was reported");
@@ -822,9 +825,9 @@ fn questions_and_plans_are_answered_with_the_users_choice() {
 fn session_errors_say_what_the_user_can_do() {
     let texts = [
         SessionError::NotFound("/opt/claude".into()).to_string(),
-        SessionError::Start("no pipes".into()).to_string(),
-        SessionError::SignInRequired("Not logged in".into()).to_string(),
-        SessionError::RewindRejected("drops a turn".into()).to_string(),
+        SessionError::NotStarted("no pipes".into()).to_string(),
+        SessionError::SignIn(Some("Not logged in".into())).to_string(),
+        SessionError::Own(ClaudeError::RewindRejected("drops a turn".into())).to_string(),
         SessionError::UnknownRequest("cli-9".into()).to_string(),
         SessionError::Closed.to_string(),
     ];

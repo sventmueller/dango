@@ -4,7 +4,9 @@
 use std::path::Path;
 use std::time::Duration;
 
+use ide_agent_core::json::{lenient, object, read};
 use rusqlite::{Connection, OpenFlags, params};
+use serde::Deserialize;
 use serde_json::Value;
 
 use super::Failure;
@@ -53,12 +55,27 @@ fn daemon(home: &Path) -> Option<(u32, i64)> {
         return None;
     }
     let file: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
-    let pid = u32::try_from(file.get("pid")?.as_u64()?).ok()?;
-    let started = file
-        .pointer("/processIdentity/startSeconds")
-        .and_then(Value::as_i64)
-        .unwrap_or(0);
-    Some((pid, started))
+    let file: PidFile = read(&file);
+    let pid = u32::try_from(file.pid?).ok()?;
+    Some((pid, file.process_identity.start_seconds.unwrap_or(0)))
+}
+
+/// The daemon's pid file.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PidFile {
+    #[serde(default, deserialize_with = "lenient")]
+    pid: Option<u64>,
+    #[serde(default, deserialize_with = "object")]
+    process_identity: ProcessIdentity,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProcessIdentity {
+    /// Unix seconds.
+    #[serde(default, deserialize_with = "lenient")]
+    start_seconds: Option<i64>,
 }
 
 /// What a failed attempt's line says. OpenAI answers `409 Conflict` with "Remote app server already online" while
@@ -124,6 +141,29 @@ mod tests {
             Some((4242, 0)),
             "no start time keeps every row of the id"
         );
+        std::fs::write(
+            home.join(PID_FILE),
+            br#"{"pid": 4242, "processIdentity": {"startSeconds": 1795000000}}"#,
+        )
+        .unwrap();
+        assert_eq!(daemon(&home), Some((4242, 1_795_000_000)));
+        std::fs::write(
+            home.join(PID_FILE),
+            br#"{"pid": 4242, "processIdentity": {"startSeconds": "1"}}"#,
+        )
+        .unwrap();
+        assert_eq!(daemon(&home), Some((4242, 0)), "a start time of another type");
+        std::fs::write(home.join(PID_FILE), br#"{"pid": 4242, "processIdentity": [1]}"#).unwrap();
+        assert_eq!(daemon(&home), Some((4242, 0)), "an identity of another shape");
+        for odd in [
+            &br#"{"pid": "4242"}"#[..],
+            br#"{"pid": 4294967296}"#,
+            br#"{"pid": 1.0}"#,
+            b"[4242]",
+        ] {
+            std::fs::write(home.join(PID_FILE), odd).unwrap();
+            assert_eq!(daemon(&home), None, "{}", String::from_utf8_lossy(odd));
+        }
         std::fs::remove_file(home.join(PID_FILE)).unwrap();
         std::fs::create_dir(home.join(PID_FILE)).unwrap();
         assert_eq!(daemon(&home), None, "a folder in the pid file's place");

@@ -25,11 +25,11 @@ pub(crate) fn run() {
             crate::quit::running(&crate::context::app()).is_empty(),
             crate::quit::running(&crate::context::app()).join(", "),
         );
-        let Some(tab) = ide_ui_agent::open_replay(&controller) else {
+        let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
             return give_up(NAME, "an AI tab opens");
         };
-        tab.probe().feed(&turn_starts());
-        tab.probe().feed(&state("running"));
+        ide_ui_agent::probe::tab(&tab).feed(&turn_starts());
+        ide_ui_agent::probe::tab(&tab).feed(&state("running"));
         let title = tab.title();
         check(
             "a running turn is work that quitting stops",
@@ -90,7 +90,7 @@ fn after_the_turn(root: PathBuf) {
     let tab =
         helpers::window_of(&root).and_then(|controller| ide_ui_agent::of_workspace(&controller).into_iter().next());
     if let Some(tab) = &tab {
-        tab.probe().feed(&state("idle"));
+        ide_ui_agent::probe::tab(tab).feed(&state("idle"));
     }
     check(
         "a turn that ended is no work that quitting stops",
@@ -133,7 +133,7 @@ fn opened_while_quitting(root: &std::path::Path, mtm: MainThreadMarker) {
         std::time::Duration::from_secs(2),
         move || open().iter().any(|path| path.ends_with("handed-over")),
         move |opened| {
-            crate::session::not_quitting(&crate::context::app());
+            crate::probe::not_quitting(&crate::context::app());
             check(
                 "a folder handed over or a Dock click while the app quits opens no window in the instance that ends",
                 !opened && !reopens,

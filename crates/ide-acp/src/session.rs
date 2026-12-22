@@ -9,7 +9,6 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::io::{self, BufReader, Read};
-use std::path::PathBuf;
 use std::process::{ChildStdin, ChildStdout};
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, Weak};
@@ -19,7 +18,9 @@ use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema as acp;
 use agent_client_protocol::{Agent, Builder, ByteStreams, Client, ConnectionTo, JsonRpcRequest};
 use futures::channel::oneshot;
-use ide_agent_core::{Acceptance, AgentError, AgentSession, Core, Prompts};
+use ide_agent_core::{
+    Acceptance, AgentError, AgentSession, Core, OptionAnswers, PromptSigns, Prompts, SessionSettings,
+};
 use ide_core::LockIgnoringPoison;
 use ide_process::framing::{self, Line};
 use ide_process::{ProcessId, Supervisor};
@@ -30,15 +31,16 @@ use crate::launch::Launch;
 use crate::mapping::Mapper;
 use crate::prompt;
 
+mod acceptance;
 mod aside;
 mod ending;
+mod error;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub mod fuzzing;
 mod handover;
 mod permission;
 mod sign_out;
-mod signs;
 
 /// How long the agent's output may stay open after its process is gone; what it wrote last is still read meanwhile.
 const EXIT_GRACE: Duration = Duration::from_secs(1);
@@ -108,90 +110,7 @@ impl<R: Read> Read for Lines<R> {
 /// What a session tells the UI, on one of the session's threads: `Changed`, `Capabilities`, `Failed` and `Ended`.
 pub type Event = ide_agent_core::Event<SessionError>;
 
-/// Why a session cannot do what was asked.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SessionError {
-    NotFound(PathBuf),
-    Start(String),
-    /// The agent, by name, cannot skip the project's configuration and the workspace is not trusted (E22).
-    Untrusted(String),
-    /// The agent wants a sign-in before it opens a session; the methods are in the capabilities.
-    SignIn,
-    /// The agent speaks a protocol version this build does not.
-    Version(u16),
-    /// The agent answered a request with an error.
-    Agent(String),
-    /// The agent did not answer this request in time.
-    Timeout(&'static str),
-    /// No permission request with this id waits for an answer.
-    UnknownRequest(String),
-    /// The session has no live connection.
-    Closed,
-}
-
-impl std::fmt::Display for SessionError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SessionError::NotFound(path) => write!(f, "{} is not there", path.display()),
-            SessionError::Start(why) => write!(f, "the agent did not start: {why}"),
-            SessionError::Untrusted(name) => write!(f, "{name} would load the project's configuration"),
-            SessionError::SignIn => write!(f, "the agent asks for a sign-in"),
-            SessionError::Version(v) => write!(f, "the agent speaks protocol version {v}"),
-            SessionError::Agent(why) => write!(f, "{why}"),
-            SessionError::Timeout(method) => write!(f, "the agent did not answer {method} in time"),
-            SessionError::UnknownRequest(id) => write!(f, "no request {id} waits for an answer"),
-            SessionError::Closed => write!(f, "the session has ended"),
-        }
-    }
-}
-
-impl ide_core::explain::Explain for SessionError {
-    fn explain(&self) -> String {
-        use splat_i18n::{t, tf};
-        match self {
-            SessionError::NotFound(path) => tf("{} wurde nicht gefunden.", &[&path.display().to_string()]),
-            SessionError::Start(why) => tf("Der Agent ist nicht gestartet: {}", &[why]),
-            SessionError::Untrusted(name) => tf("{} startet nur in einem vertrauten Arbeitsbereich.", &[name]),
-            SessionError::SignIn => t("Der Agent verlangt eine Anmeldung.").to_string(),
-            SessionError::Version(version) => tf(
-                "Der Agent spricht die Protokollversion {}, diese App Version 1",
-                &[&version.to_string()],
-            ),
-            SessionError::Agent(why) => why.clone(),
-            SessionError::Timeout(method) => tf("Der Agent hat auf {} nicht rechtzeitig geantwortet.", &[method]),
-            SessionError::UnknownRequest(_) => t("Diese Anfrage wartet nicht mehr auf eine Antwort.").to_string(),
-            SessionError::Closed => t("Die Sitzung ist beendet.").to_string(),
-        }
-    }
-}
-
-impl std::error::Error for SessionError {}
-
-impl ide_agent_core::Failure for SessionError {
-    fn kind(&self) -> ide_agent_core::FailureKind {
-        use ide_agent_core::FailureKind;
-        match self {
-            SessionError::NotFound(_) => FailureKind::NotFound,
-            SessionError::Start(why) => FailureKind::Start(why.clone()),
-            SessionError::SignIn => FailureKind::SignIn(None),
-            SessionError::Version(version) => FailureKind::Version(*version),
-            _ => FailureKind::Other,
-        }
-    }
-
-    fn error_kind(&self) -> ide_agent_core::ErrorKind {
-        use ide_agent_core::ErrorKind;
-        match self {
-            SessionError::Closed => ErrorKind::Closed,
-            SessionError::Timeout(_) => ErrorKind::Timeout,
-            SessionError::Agent(_) => ErrorKind::Refused,
-            _ => ErrorKind::Failed,
-        }
-    }
-}
-
-ide_agent_core::from_start_error!(SessionError);
-
+pub use error::{AcpError, SessionError};
 pub use ide_agent_core::Choice;
 
 use permission::Ask;
@@ -235,7 +154,7 @@ impl Shared {
                 side.take(&notification.update);
                 return;
             }
-            let taken = signs::is_of_turn(&notification.update) && state.works_on_prompt();
+            let taken = acceptance::is_of_turn(&notification.update) && state.works_on_prompt();
             let State { mapper, caps, .. } = &mut *state;
             let (updates, learned) = mapper.update(&notification.update, caps, SystemTime::now());
             (updates, learned, taken)
@@ -341,7 +260,7 @@ impl Session {
             return Err(SessionError::NotFound(launch.program.clone()));
         }
         if !launch.may_start() {
-            return Err(SessionError::Untrusted(launch.name.clone()));
+            return Err(SessionError::Own(AcpError::Untrusted(launch.name.clone())));
         }
         let started = ide_agent_core::spawn(supervisor, &launch.program, launch.command(), launch.name.clone())?;
         let (shutdown, closed) = oneshot::channel();
@@ -386,7 +305,7 @@ impl Session {
             });
         if let Err(error) = spawned {
             shared.core.stop(ide_agent_core::END_GRACE);
-            return Err(SessionError::Start(error.to_string()));
+            return Err(SessionError::NotStarted(error.into()));
         }
         Ok(Session { shared })
     }
@@ -470,7 +389,7 @@ impl Session {
                     shared.core.apply(vec![Update::Mode(mode)]);
                     shared.core.emit(Event::Capabilities);
                 }
-                Err(error) => shared.core.fail(SessionError::Agent(error.message)),
+                Err(error) => shared.core.fail(SessionError::Own(AcpError::Agent(error.message))),
             },
         );
         Ok(())
@@ -505,7 +424,7 @@ impl Session {
                 shared.core.apply(updates);
                 shared.core.emit(Event::Capabilities);
             }
-            Err(error) => shared.core.fail(SessionError::Agent(error.message)),
+            Err(error) => shared.core.fail(SessionError::Own(AcpError::Agent(error.message))),
         });
         Ok(())
     }
@@ -530,12 +449,12 @@ impl Session {
                         Ok(())
                     };
                     if let Err(error) = shared.connection().map_or(Err(SessionError::Closed), |c| {
-                        c.spawn(task).map_err(|e| SessionError::Agent(e.message))
+                        c.spawn(task).map_err(|e| SessionError::Own(AcpError::Agent(e.message)))
                     }) {
                         shared.core.fail(error);
                     }
                 }
-                Err(error) => shared.core.fail(SessionError::Agent(error.message)),
+                Err(error) => shared.core.fail(SessionError::Own(AcpError::Agent(error.message))),
             },
         );
         Ok(())
@@ -543,7 +462,7 @@ impl Session {
 }
 
 impl AgentSession for Session {
-    ide_agent_core::core_calls!(shared.core, settings);
+    ide_agent_core::core_calls!(shared.core);
 
     fn is_ready(&self) -> bool {
         !self.is_ended() && self.shared.core.state().session.is_some()
@@ -551,14 +470,6 @@ impl AgentSession for Session {
 
     fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError> {
         self.send(message).map(|()| None).map_err(|e| AgentError::explained(&e))
-    }
-
-    fn handed(&self) -> Option<String> {
-        self.shared.core.state().prompts.newest().map(str::to_owned)
-    }
-
-    fn acceptance(&self, key: &str) -> Acceptance {
-        self.shared.core.state().prompts.get(key)
     }
 
     /// Asks the agent to stop the turn; open permission requests are withdrawn.
@@ -570,7 +481,7 @@ impl AgentSession for Session {
         if let Err(error) = connection.send_notification(acp::CancelNotification::new(session))
             && !self.shared.core.is_stopping()
         {
-            self.shared.core.fail(SessionError::Agent(error.message));
+            self.shared.core.fail(SessionError::Own(AcpError::Agent(error.message)));
         }
     }
 
@@ -583,12 +494,44 @@ impl AgentSession for Session {
         self.shared.core.stop(grace);
     }
 
+    fn prompt_signs(&self) -> Option<&dyn PromptSigns> {
+        Some(self)
+    }
+
+    fn option_answers(&self) -> Option<&dyn OptionAnswers> {
+        Some(self)
+    }
+
+    fn session_settings(&self) -> Option<&dyn SessionSettings> {
+        Some(self)
+    }
+}
+
+impl PromptSigns for Session {
+    fn handed(&self) -> Option<String> {
+        self.shared.core.state().prompts.newest().map(str::to_owned)
+    }
+
+    fn acceptance(&self, key: &str) -> Acceptance {
+        self.shared.core.state().prompts.get(key)
+    }
+}
+
+impl OptionAnswers for Session {
     fn answer_option(&self, request: &str, choice: Choice) -> Result<(), AgentError> {
         self.answer(request, choice).map_err(|e| AgentError::explained(&e))
     }
+}
 
-    fn settings(&self) -> Option<Capabilities> {
-        Some(self.capabilities())
+impl SessionSettings for Session {
+    ide_agent_core::setting_calls!();
+
+    fn settings(&self) -> ide_thread::Capabilities {
+        self.capabilities()
+    }
+
+    fn set_flag(&self, option: &str, on: bool) -> Result<(), AgentError> {
+        Session::set_flag(self, option, on).map_err(|e| AgentError::explained(&e))
     }
 }
 
@@ -648,7 +591,7 @@ fn connect(shared: Arc<Shared>, stdin: ChildStdin, stdout: ChildStdout, closed: 
                 let serve = async {
                     match initialize(&main, &connection).await {
                         Ok(()) => match open(&main, &connection).await {
-                            Ok(()) | Err(SessionError::SignIn) => {}
+                            Ok(()) | Err(SessionError::SignIn(_)) => {}
                             Err(error) => main.core.fail(error),
                         },
                         Err(error) => main.core.fail(error),
@@ -670,13 +613,13 @@ async fn initialize(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result
     ));
     let response = within(INITIALIZE, connection.send_request(request).block_task())
         .await
-        .ok_or(SessionError::Timeout("initialize"))?
-        .map_err(|e| SessionError::Agent(e.message))?;
+        .ok_or(SessionError::Own(AcpError::Timeout("initialize")))?
+        .map_err(|e| SessionError::Own(AcpError::Agent(e.message)))?;
     let version = response.protocol_version.as_u16();
     shared.core.state().caps.learn_initialize(&response);
     shared.core.emit(Event::Capabilities);
     if version != ProtocolVersion::V1.as_u16() {
-        return Err(SessionError::Version(version));
+        return Err(SessionError::Own(AcpError::Version(version)));
     }
     Ok(())
 }
@@ -718,7 +661,7 @@ async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), S
         Ok(answer) => answer,
         Err(method) => {
             shared.core.state().session = None;
-            return Err(SessionError::Timeout(method));
+            return Err(SessionError::Own(AcpError::Timeout(method)));
         }
     };
     let (session, modes, options) = match opened {
@@ -726,10 +669,10 @@ async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), S
         Err(error) => {
             shared.core.state().session = None;
             if error.code == acp::ErrorCode::AuthRequired {
-                shared.core.fail(SessionError::SignIn);
-                return Err(SessionError::SignIn);
+                shared.core.fail(SessionError::SignIn(None));
+                return Err(SessionError::SignIn(None));
             }
-            return Err(SessionError::Agent(error.message));
+            return Err(SessionError::Own(AcpError::Agent(error.message)));
         }
     };
     let updates = {
@@ -771,7 +714,7 @@ mod tests {
             Some(7)
         );
         assert_eq!(
-            SessionError::Timeout("initialize").to_string(),
+            SessionError::Own(AcpError::Timeout("initialize")).to_string(),
             "the agent did not answer initialize in time"
         );
     }

@@ -25,7 +25,8 @@ fn sent(call: &Call) -> (String, Value) {
         id: 1,
         call: call.clone(),
     }
-    .to_body();
+    .to_body()
+    .unwrap();
     let mut sent: Value = serde_json::from_slice(&body).unwrap();
     (sent["method"].as_str().unwrap().to_owned(), sent["params"].take())
 }
@@ -105,7 +106,8 @@ fn a_call_that_came_goes_on_as_the_same_params() {
             id: 1,
             call: read.clone(),
         }
-        .to_body();
+        .to_body()
+        .unwrap();
         assert!(
             matches!(Incoming::read(&body), Incoming::Call { call: Ok(again), .. } if again == read),
             "{verb:?}: {}",

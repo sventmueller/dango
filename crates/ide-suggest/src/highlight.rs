@@ -492,16 +492,11 @@ mod tests {
         std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
         let runnable = Runnable::new("ll gst", &bin.to_string_lossy());
         let knows = |word: &str| {
-            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-            loop {
-                match runnable.knows(word, &dir, &dir) {
-                    Some(known) => return known,
-                    None if std::time::Instant::now() < until => {
-                        std::thread::sleep(std::time::Duration::from_millis(2));
-                    }
-                    None => panic!("{word} is never looked at"),
-                }
-            }
+            ide_core::testing::eventually_ok(std::time::Duration::from_secs(5), || {
+                runnable
+                    .knows(word, &dir, &dir)
+                    .ok_or_else(|| format!("{word} is never looked at"))
+            })
         };
         assert!(knows("ll"));
         assert!(knows("tool"));

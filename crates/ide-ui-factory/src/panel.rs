@@ -9,6 +9,7 @@ use std::rc::Weak;
 
 use ide_ui_common::panel::{HeldReload, KeptCells, Nesting, PanelOutline, RowItem, RowItems};
 use ide_ui_common::registry::WorkspacePart;
+use ide_ui_common::source::{OutlineRows, OutlineSource};
 use ide_ui_common::style;
 use ide_ui_common::util::guarded;
 use ide_ui_common::{
@@ -18,10 +19,7 @@ use ide_ui_common::{
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{
-    NSControlTextEditingDelegate, NSMenu, NSMenuDelegate, NSMenuItem, NSOutlineView, NSOutlineViewDataSource,
-    NSOutlineViewDelegate, NSStackView, NSStackViewGravity, NSTableColumn, NSView,
-};
+use objc2_app_kit::{NSMenu, NSMenuDelegate, NSMenuItem, NSOutlineView, NSStackView, NSStackViewGravity, NSView};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
@@ -109,46 +107,6 @@ define_class!(
     pub(crate) struct FactoryPanel;
 
     unsafe impl NSObjectProtocol for FactoryPanel {}
-
-    unsafe impl NSControlTextEditingDelegate for FactoryPanel {}
-
-    unsafe impl NSOutlineViewDataSource for FactoryPanel {
-        #[unsafe(method(outlineView:numberOfChildrenOfItem:))]
-        fn children_count(&self, _view: &NSOutlineView, item: Option<&AnyObject>) -> isize {
-            guarded(0, || isize::try_from(self.ivars().tree.borrow().children(item).len()).unwrap_or(0))
-        }
-
-        #[unsafe(method_id(outlineView:child:ofItem:))]
-        fn child(&self, _view: &NSOutlineView, index: isize, item: Option<&AnyObject>) -> Retained<AnyObject> {
-            let found = guarded(None, || {
-                let key = self.ivars().tree.borrow().children(item).get(usize::try_from(index).ok()?)?.clone();
-                Some(self.item_for(&key))
-            });
-            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
-        }
-
-        #[unsafe(method(outlineView:isItemExpandable:))]
-        fn expandable(&self, _view: &NSOutlineView, item: &AnyObject) -> bool {
-            guarded(false, || matches!(RowItems::<Key>::key_of(item), Some(Key::Station(_) | Key::Drafts)))
-        }
-    }
-
-    unsafe impl NSOutlineViewDelegate for FactoryPanel {
-        #[unsafe(method_id(outlineView:viewForTableColumn:item:))]
-        fn view_for(
-            &self,
-            _view: &NSOutlineView,
-            _column: Option<&NSTableColumn>,
-            item: &AnyObject,
-        ) -> Option<Retained<NSView>> {
-            guarded(None, || self.kept_view(&RowItems::<Key>::key_of(item)?))
-        }
-
-        #[unsafe(method(outlineView:shouldSelectItem:))]
-        fn should_select(&self, _view: &NSOutlineView, item: &AnyObject) -> bool {
-            guarded(false, || matches!(RowItems::<Key>::key_of(item), Some(Key::Order(_) | Key::Draft(_))))
-        }
-    }
 
     unsafe impl NSMenuDelegate for FactoryPanel {
         #[unsafe(method(menuNeedsUpdate:))]
@@ -272,7 +230,7 @@ impl FactoryPanel {
         header.addArrangedSubview(&add);
         let outline: Retained<NSOutlineView> = PanelOutline::new(mtm, Nesting::UnderTitle).into_super();
         let scroll = ide_ui_common::panel::source_list_outline(mtm, &outline, "orders", t("Aufträge"));
-        ide_ui_common::util::set_outline_source(&outline, self);
+        OutlineSource::attach(&outline, self, order_rows());
         ide_ui_common::util::set_action(&outline, me, sel!(ideFactoryClickRow:));
         ide_ui_common::util::set_double_action(&outline, me, sel!(ideFactoryOpenRow:));
         ide_ui_common::util::context_menu(mtm, &outline, self);
@@ -506,6 +464,20 @@ fn empty_state(mtm: MainThreadMarker, panel: &AnyObject) -> Retained<NSStackView
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+
+/// The rows of the panel's outline: the stations and drafts with their orders.
+fn order_rows() -> OutlineRows<FactoryPanel> {
+    OutlineRows::new(
+        |me: &FactoryPanel, _, item| me.ivars().tree.borrow().children(item).len(),
+        |me, _, item, index| {
+            let key = me.ivars().tree.borrow().children(item).get(index)?.clone();
+            Some(me.item_for(&key).into())
+        },
+        |_, _, item| matches!(RowItems::<Key>::key_of(item), Some(Key::Station(_) | Key::Drafts)),
+        |me, _, item| me.kept_view(&RowItems::<Key>::key_of(item)?),
+    )
+    .selectable(|_, _, item| matches!(RowItems::<Key>::key_of(item), Some(Key::Order(_) | Key::Draft(_))))
+}
 
 #[cfg(test)]
 mod tests {

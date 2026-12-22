@@ -8,9 +8,9 @@ use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_ui_kit::{NSObjectUIAccessibility, UIBarButtonItem, UIColor, UIListContentConfiguration, UIViewController};
 use splat_i18n::{t, tf};
 
+use crate::appearance::{ns, symbol};
 use crate::code::CodeController;
 use crate::list::{ListController, Row, Screen, Section};
-use crate::look::{ns, symbol};
 use crate::screen::{self, ago, split_path};
 
 #[derive(Clone)]

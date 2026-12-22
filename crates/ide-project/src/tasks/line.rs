@@ -3,7 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-use ide_core::git_files;
+use ide_core::git_files::{self, Head};
+pub use ide_core::shell_quote::quote_any_shell as quote;
 
 use super::{Kind, Task};
 use crate::variables::{VariableError, Variables, expand, for_shell};
@@ -93,27 +94,6 @@ fn is_control(c: char) -> bool {
     c < ' ' || c == '\u{7f}'
 }
 
-/// `text` as one word for sh, bash, zsh and fish: as it is when it holds only characters none of them treats
-/// specially, else in single quotes, a single quote or backslash within in double quotes of their own, which fish
-/// reads as the others do.
-pub fn quote(text: &str) -> String {
-    let plain = |b: u8| b.is_ascii_alphanumeric() || b"_@+:,./-".contains(&b);
-    if !text.is_empty() && text.bytes().all(plain) {
-        return text.to_string();
-    }
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push('\'');
-    for c in text.chars() {
-        match c {
-            '\'' => out.push_str("'\"'\"'"),
-            '\\' => out.push_str("'\"\\\\\"'"),
-            c => out.push(c),
-        }
-    }
-    out.push('\'');
-    out
-}
-
 /// `text` as it reads within double quotes in `/bin/sh`.
 fn in_double_quotes(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -132,14 +112,14 @@ pub fn git_head(folder: &Path) -> (Option<String>, Option<String>) {
     let Some(found) = git_files::find(folder).ok().flatten() else {
         return (None, None);
     };
-    let Some(head) = git_files::pointer(&found.git_dir.join("HEAD")).ok().flatten() else {
+    let Some(head) = git_files::read_head(&found.git_dir) else {
         return (None, None);
     };
-    let head = head.trim();
-    let Some(reference) = head.strip_prefix("ref: ") else {
-        return (commit(head), None);
+    let reference = match git_files::head(&head) {
+        Head::Reference(reference) => reference,
+        Head::Detached(head) => return (commit(head), None),
     };
-    let branch = reference.strip_prefix("refs/heads/").unwrap_or(reference).to_string();
+    let branch = git_files::branch_name(reference).to_string();
     if !reference.starts_with("refs/") || reference.split('/').any(|part| part == ".." || part.is_empty()) {
         return (None, Some(branch));
     }
@@ -159,8 +139,5 @@ fn commit(text: &str) -> Option<String> {
 /// The commit `reference` names in the repository's `packed-refs`.
 fn packed(common: &Path, reference: &str) -> Option<String> {
     let text = git_files::file(&common.join("packed-refs")).ok().flatten()?;
-    text.lines().find_map(|line| {
-        let (sha, name) = line.split_once(' ')?;
-        (name.trim() == reference).then(|| commit(sha)).flatten()
-    })
+    git_files::packed_refs(&text).find_map(|(sha, name)| (name.trim() == reference).then(|| commit(sha)).flatten())
 }

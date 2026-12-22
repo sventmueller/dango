@@ -18,8 +18,8 @@ use objc2_user_notifications::{
 use splat_i18n::{t, tf};
 
 use crate::app::with_cloud;
+use crate::appearance::{guarded, ns};
 use crate::link;
-use crate::look::{guarded, ns};
 use crate::workspaces::WorkspacesController;
 
 /// The identifier of the button that allows a request once.

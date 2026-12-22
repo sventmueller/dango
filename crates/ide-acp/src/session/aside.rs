@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use agent_client_protocol::v1::schema as acp;
 
-use super::{SETTING, Session, SessionError, ask};
+use super::{AcpError, SETTING, Session, SessionError, ask};
 
 /// How long a question beside the conversation may take.
 const ASIDE: Duration = Duration::from_secs(300);
@@ -45,16 +45,18 @@ impl Session {
         done: impl FnOnce(Result<String, SessionError>) + Send + 'static,
     ) -> Result<(), SessionError> {
         if !self.capabilities().fork {
-            return Err(SessionError::Agent("session/fork is not offered".to_string()));
+            return Err(SessionError::Own(AcpError::Agent(
+                "session/fork is not offered".to_string(),
+            )));
         }
         let (connection, session) = self.ready()?;
         {
             // Taken before the fork is asked for, so a second question waits for this one to end.
             let mut state = self.shared.core.state();
             if state.side.is_some() {
-                return Err(SessionError::Agent(
+                return Err(SessionError::Own(AcpError::Agent(
                     "a question beside the conversation is still open".to_string(),
-                ));
+                )));
             }
             state.side = Some(Side {
                 session: None,
@@ -91,12 +93,16 @@ impl Session {
                         );
                     }
                     let text = side.map(|side| side.text).unwrap_or_default();
-                    done(result.map(|_| text).map_err(|e| SessionError::Agent(e.message)));
+                    done(
+                        result
+                            .map(|_| text)
+                            .map_err(|e| SessionError::Own(AcpError::Agent(e.message))),
+                    );
                 });
             }
             Err(error) => {
                 shared.core.state().side = None;
-                done(Err(SessionError::Agent(error.message)));
+                done(Err(SessionError::Own(AcpError::Agent(error.message))));
             }
         });
         Ok(())

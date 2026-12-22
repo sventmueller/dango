@@ -12,7 +12,9 @@ use common::{answer, check, message, ready, wait};
 use ide_codex::protocol::method;
 use ide_codex::test_server::{ASIDE_ASK, THREAD};
 use ide_codex::wire::RpcError;
-use ide_codex::{Event, GoalStatus, GoalUpdate, HookHandler, PluginOrigin, PluginSource, ReviewTarget, SessionError};
+use ide_codex::{
+    CodexError, Event, GoalStatus, GoalUpdate, HookHandler, PluginOrigin, PluginSource, ReviewTarget, SessionError,
+};
 use serde_json::{Value, json};
 
 /// The requests this crate sends that the stable list of 0.167 lacks: the experimental ones.
@@ -394,7 +396,7 @@ fn the_experimental_requests_are_unsupported_on_codex_0_167() {
 
 #[test]
 fn unsupported_recognises_the_three_shapes_of_an_unknown_request() {
-    let server = |code, message: &str| SessionError::Server(RpcError::new(code, message));
+    let server = |code, message: &str| SessionError::Own(CodexError::Server(RpcError::new(code, message)));
     assert!(server(RpcError::METHOD_NOT_FOUND, "method not found").is_unsupported());
     assert!(server(-32600, "Invalid request: unknown variant `memory/status`").is_unsupported());
     assert!(server(-32600, "thread/memoryMode/set requires experimentalApi capability").is_unsupported());

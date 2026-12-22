@@ -13,11 +13,10 @@ use objc2_foundation::NSPoint;
 use splat_i18n::{t, tf};
 
 use super::super::{check, helpers, snapshot};
-use super::{
-    Run, after_prompt, bring_back, command, controller_of, inspect, menu_item, pane_of, pasted_text, stop, wait,
-};
+use super::{Run, after_prompt, bring_back, command, controller_of, menu_item, pane_of, pasted_text, stop, wait};
 use crate::terminal::TerminalView;
 use crate::window::TabId;
+use ide_ui_terminal::probe::TerminalProbe;
 
 /// A command whose output reaches past the screen, so that its prompt scrolls off.
 const LONG: &str = "seq 1 150";
@@ -35,7 +34,7 @@ const OFFERED: &str = "git push --set-upstream origin tapa-topic";
 pub(super) fn switch_on(run: Run) {
     let found = super::switch(sel!(ideToggleTerminalBlocks:), true);
     check("the Terminal settings page has the switch of the blocks", found, "");
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     let before = view.prompts();
@@ -44,7 +43,7 @@ pub(super) fn switch_on(run: Run) {
 }
 
 fn failing(run: Run) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     let before = view.prompts();
@@ -76,7 +75,7 @@ fn report(run: Run) {
         exit_code(view, LONG) == Some(0) && exit_code(view, FAILING) == Some(3) && draws_blocks(view)
     };
     wait(&run.clone(), 10, shown, move |shown| {
-        let report = inspect::view(run.id)
+        let report = ide_ui_terminal::probe::view(run.id)
             .map(|view| view.blocks_report())
             .unwrap_or_default();
         check(
@@ -90,7 +89,7 @@ fn report(run: Run) {
 }
 
 fn scrolled_back(run: &Run) -> usize {
-    inspect::view(run.id).map_or(0, |view| view.scrolled_back())
+    ide_ui_terminal::probe::view(run.id).map_or(0, |view| view.scrolled_back())
 }
 
 /// The previous prompt's command scrolls to the top, the next one back towards the end, and once more to the end.
@@ -102,7 +101,7 @@ fn jumps(run: Run) {
         |view| view.scrolled_back() > 0,
         move |_| {
             let back = scrolled_back(&run);
-            let top: Vec<String> = inspect::view(run.id)
+            let top: Vec<String> = ide_ui_terminal::probe::view(run.id)
                 .map(|view| view.visible_lines().into_iter().take(3).collect())
                 .unwrap_or_default();
             let next = command(&run, t("Nächster Prompt"));
@@ -140,7 +139,7 @@ fn jumps(run: Run) {
 
 /// Select Block takes the last command with its output; Copy Output puts the output on the pasteboard.
 fn select_and_copy(run: Run) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     let selected = command(&run, t("Block auswählen"));
@@ -161,7 +160,7 @@ fn select_and_copy(run: Run) {
 
 /// Folding the last block shows the line of its hidden lines, and a click on that line unfolds it.
 fn unfold_by_hint(run: Run) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     let folded = command(&run, t("Block ein-/ausklappen"));
@@ -187,9 +186,9 @@ struct Handed {
 impl Handed {
     fn of(run: &Run) -> Handed {
         agent_tab(run).map_or_else(Handed::default, |tab| Handed {
-            draft: tab.probe().composer_text(),
-            outside: tab.probe().outside_texts(),
-            names: tab.probe().attachment_names(),
+            draft: ide_ui_agent::probe::tab(&tab).composer_text(),
+            outside: ide_ui_agent::probe::tab(&tab).outside_texts(),
+            names: ide_ui_agent::probe::tab(&tab).attachment_names(),
         })
     }
 
@@ -265,7 +264,7 @@ fn context_item(view: &TerminalView, action: objc2::runtime::Sel) -> Option<Reta
 /// The terminal's context menu ends with Block to Agent, tagged with the view's id, which hands the block over as the
 /// Edit menu's item does.
 fn context_to_agent(run: Run) {
-    let (Some(controller), Some(view)) = (controller_of(&run), inspect::view(run.id)) else {
+    let (Some(controller), Some(view)) = (controller_of(&run), ide_ui_terminal::probe::view(run.id)) else {
         return stop(&run, "the terminal and the folder's window are open");
     };
     let Some(item) = context_item(&view, sel!(ideTerminalContextCommand:)) else {
@@ -328,9 +327,11 @@ fn text_fields(view: &NSView, found: &mut Vec<objc2::rc::Retained<NSTextField>>)
 /// ⌘F opens the find bar with the keyboard in it, a search counts its matches, and closing it hands the keyboard
 /// back; `other` is the AI tab, which the next step puts in front of the terminal.
 fn find(run: Run, other: TabId) {
-    let (Some(controller), Some(view), Some(mtm)) =
-        (controller_of(&run), inspect::view(run.id), MainThreadMarker::new())
-    else {
+    let (Some(controller), Some(view), Some(mtm)) = (
+        controller_of(&run),
+        ide_ui_terminal::probe::view(run.id),
+        MainThreadMarker::new(),
+    ) else {
         return stop(&run, "the terminal and the folder's window are open");
     };
     let Some(item) = menu_item(mtm, sel!(performTextFinderAction:), |item| item.tag() == 1) else {
@@ -352,7 +353,7 @@ fn find(run: Run, other: TabId) {
         5,
         move |view| find_bar(view).is_some_and(|(_, labels)| counted(&labels)),
         move |found| {
-            let Some(view) = inspect::view(run.id) else {
+            let Some(view) = ide_ui_terminal::probe::view(run.id) else {
                 return stop(&run, "the terminal is open");
             };
             let labels = find_bar(&view).map(|(_, labels)| labels).unwrap_or_default();
@@ -389,14 +390,14 @@ fn typed(view: &TerminalView) -> Option<String> {
 /// A failed command whose output advises another gets that one offered at its block; a click on the offer types it
 /// at the prompt without running it, and the offer goes.
 fn offered(run: Run, other: TabId) {
-    let Some(view) = inspect::view(run.id) else {
+    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
     let before = view.prompts();
     view.type_text(&format!("{NO_UPSTREAM}\r"));
     let shown = move |view: &TerminalView| view.prompts() > before && view.offer_shown().is_some();
     wait(&run.clone(), 10, shown, move |_| {
-        let Some(view) = inspect::view(run.id) else {
+        let Some(view) = ide_ui_terminal::probe::view(run.id) else {
             return stop(&run, "the terminal is open");
         };
         let title = view.offer_shown().unwrap_or_default();
@@ -406,7 +407,7 @@ fn offered(run: Run, other: TabId) {
             5,
             |view| typed(view).is_some_and(|line| line.trim() == OFFERED),
             move |typed_in| {
-                let Some(view) = inspect::view(run.id) else {
+                let Some(view) = ide_ui_terminal::probe::view(run.id) else {
                     return stop(&run, "the terminal is open");
                 };
                 let line = typed(&view);

@@ -40,7 +40,7 @@ pub(super) fn answers(desk: &Path) -> PathBuf {
 
 /// Makes the folders below `desk` anew, so nothing an earlier builder left reaches the next one.
 pub(super) fn prepare(desk: &Path) -> io::Result<()> {
-    ide_factory::kept::remove_dir(desk)?;
+    ide_factory::order_files::remove_dir(desk)?;
     std::fs::create_dir_all(asks(desk))?;
     std::fs::create_dir_all(answers(desk))?;
     std::fs::write(answers(desk).join(SCRIPT), script(desk))
@@ -48,7 +48,7 @@ pub(super) fn prepare(desk: &Path) -> io::Result<()> {
 
 /// `path` as one word of a shell.
 fn quoted(path: &Path) -> String {
-    format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
+    ide_core::shell_quote::quote(&path.to_string_lossy())
 }
 
 /// The script waits less than the two minutes agents give a command by default.

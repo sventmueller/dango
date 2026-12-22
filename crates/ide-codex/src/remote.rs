@@ -6,11 +6,14 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use ide_agent_core::json::{lenient, read};
 use ide_process::Supervisor;
 use ide_process::tool::Helper;
+use serde::Deserialize;
 use serde_json::Value;
 
-use crate::protocol::text;
+use crate::CodexError;
+use crate::protocol::{PairingAnswer, text};
 use crate::session::SessionError;
 
 mod daemon_log;
@@ -86,8 +89,7 @@ pub fn wanted(env: &[(String, String)]) -> bool {
     codex_home(env)
         .and_then(|home| std::fs::read(home.join("app-server-daemon/settings.json")).ok())
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .and_then(|settings| settings.get("remoteControlEnabled").and_then(Value::as_bool))
-        .unwrap_or(false)
+        .is_some_and(|settings| read::<DaemonSettings>(&settings).remote_control_enabled)
 }
 
 /// Starts the shared server unless it runs, with its saved choice: `codex app-server daemon start`. This waits for
@@ -129,19 +131,23 @@ pub fn pair(supervisor: &Supervisor, program: &Path, env: &[(String, String)]) -
     read_pairing(&last_json(&out)?)
 }
 
+/// The daemon's saved settings.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DaemonSettings {
+    #[serde(default, deserialize_with = "lenient")]
+    remote_control_enabled: bool,
+}
+
 fn read_pairing(answer: &Value) -> Result<Pairing, SessionError> {
-    let code = text(answer, "manualPairingCode")
-        .or_else(|| text(answer, "pairingCode"))
-        .ok_or_else(|| SessionError::Malformed("the pairing named no code".into()))?;
-    let expires = answer
-        .get("expiresAt")
-        .and_then(Value::as_u64)
+    let answer: PairingAnswer = read(answer);
+    let code = (answer.manual_pairing_code)
+        .or(answer.pairing_code)
+        .ok_or_else(|| SessionError::Own(CodexError::Malformed("the pairing named no code".into())))?;
+    let expires = (answer.expires_at)
         .and_then(|at| UNIX_EPOCH.checked_add(Duration::from_secs(at)))
         .unwrap_or(UNIX_EPOCH);
-    Ok(Pairing {
-        code: code.to_string(),
-        expires,
-    })
+    Ok(Pairing { code, expires })
 }
 
 /// Runs `program` with `args` through `supervisor`; its standard output when it succeeded, else what it said.
@@ -163,7 +169,7 @@ fn run(
     };
     let output = helper
         .run(program, args, Path::new("/"), &mut |_| {})
-        .map_err(|e| SessionError::Start(e.to_string()))?;
+        .map_err(|e| SessionError::NotStarted(ide_agent_core::Cause::new(e)))?;
     if output.succeeded() {
         return Ok(output.stdout);
     }
@@ -171,7 +177,7 @@ fn run(
         .into_iter()
         .find(|s| !s.is_empty())
         .map_or_else(|| format!("{:?}", output.ending), str::to_string);
-    Err(SessionError::Start(said))
+    Err(SessionError::NotStarted(said.into()))
 }
 
 /// The last line of `out` that is a JSON object, as the CLI prints its answer after any progress.
@@ -179,7 +185,7 @@ fn last_json(out: &str) -> Result<Value, SessionError> {
     out.lines()
         .rev()
         .find_map(|line| serde_json::from_str::<Value>(line.trim()).ok().filter(Value::is_object))
-        .ok_or_else(|| SessionError::Malformed("the CLI returned no JSON answer".into()))
+        .ok_or_else(|| SessionError::Own(CodexError::Malformed("the CLI returned no JSON answer".into())))
 }
 
 #[cfg(test)]
@@ -207,6 +213,10 @@ mod tests {
         )
         .unwrap();
         assert!(!wanted(&env));
+        for odd in [r#"{"remoteControlEnabled": "true"}"#, "[true]", "not json"] {
+            std::fs::write(home.join("app-server-daemon/settings.json"), odd).unwrap();
+            assert!(!wanted(&env), "{odd}");
+        }
         let env = vec![("HOME".to_string(), "/Users/me".to_string())];
         assert_eq!(codex_home(&env), Some(PathBuf::from("/Users/me/.codex")));
         assert_eq!(codex_home(&[]), None);

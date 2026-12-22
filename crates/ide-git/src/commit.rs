@@ -3,10 +3,10 @@
 use std::path::PathBuf;
 
 use crate::error::{Error, Result};
+use crate::git_output::Said;
 use crate::id::CommitId;
 use crate::repo::Repository;
 use crate::run::Output;
-use crate::said::Said;
 use crate::status::{EntryKind, StatusOptions, Untracked};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

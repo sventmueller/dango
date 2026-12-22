@@ -14,14 +14,14 @@ use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSBackingStoreType, NSColor, NSControlTextEditingDelegate, NSFont, NSLineBreakMode, NSPanel, NSScrollView,
-    NSTableColumn, NSTableView, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextView, NSView,
-    NSWindowOrderingMode, NSWindowStyleMask,
+    NSTableColumn, NSTableView, NSTableViewStyle, NSTextView, NSView, NSWindowOrderingMode, NSWindowStyleMask,
 };
-use objc2_foundation::{NSIndexSet, NSNotification, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSIndexSet, NSObjectProtocol, NSPoint, NSRect, NSSize};
 
 use super::{LspState, ViewState, server_by_id, server_of, servers_of, text};
 use crate::editor::Editor;
 use crate::host as editor;
+use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{activate, label, main_soon, ns};
 
 const WIDTH: f64 = 440.0;
@@ -74,34 +74,6 @@ define_class!(
     unsafe impl NSObjectProtocol for CompletionList {}
 
     unsafe impl NSControlTextEditingDelegate for CompletionList {}
-
-    unsafe impl NSTableViewDataSource for CompletionList {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn rows(&self, _table: &NSTableView) -> isize {
-            ide_ui_common::util::guarded(0, || isize::try_from(self.ivars().shown.borrow().len()).unwrap_or(0))
-        }
-    }
-
-    unsafe impl NSTableViewDelegate for CompletionList {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(
-            &self,
-            _table: &NSTableView,
-            _column: Option<&NSTableColumn>,
-            row: isize,
-        ) -> Option<Retained<NSView>> {
-            ide_ui_common::util::guarded(None, || {
-                let index = *self.ivars().shown.borrow().get(usize::try_from(row).ok()?)?;
-                let items = self.ivars().items.borrow();
-                Some(row_view(self.mtm(), items.get(index)?))
-            })
-        }
-
-        #[unsafe(method(tableViewSelectionDidChange:))]
-        fn selection_changed(&self, _notification: &NSNotification) {
-            ide_ui_common::util::guarded((), || self.resolve_selected());
-        }
-    }
 
     impl CompletionList {
         #[unsafe(method(rowClicked:))]
@@ -502,7 +474,16 @@ impl CompletionList {
         table.setRowHeight(ROW);
         table.setIntercellSpacing(NSSize::new(0.0, 0.0));
         table.setRefusesFirstResponder(true);
-        ide_ui_common::util::set_table_source(&table, self);
+        let rows = TableRows::new(
+            |me: &Self, _| me.ivars().shown.borrow().len(),
+            |me, _, _, row| {
+                let index = *me.ivars().shown.borrow().get(row)?;
+                let items = me.ivars().items.borrow();
+                Some(row_view(me.mtm(), items.get(index)?))
+            },
+        )
+        .on_selection(Self::resolve_selected);
+        TableSource::attach(&table, self, rows);
         // SAFETY: The table holds its target weakly, and the list, which lives as long as the `Completion` that owns
         // it, answers `rowClicked:`.
         unsafe {
@@ -593,7 +574,9 @@ impl CompletionList {
         let ticket = server.resolve_completion(&uri, item, move |answer| {
             let Ok(item) = answer else { return };
             main_soon(move || {
-                let Some(mtm) = MainThreadMarker::new() else { return };
+                let Some(mtm) = ide_core::main_thread::marker() else {
+                    return;
+                };
                 let list = list(&editor::state().completion, mtm);
                 if list.ivars().asked.get() == asked {
                     list.ivars().resolved.borrow_mut().insert(index, item);

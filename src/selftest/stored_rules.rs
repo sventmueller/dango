@@ -36,14 +36,13 @@ pub(crate) fn run() {
         {
             return give_up(NAME, "the stand-in's answer is written");
         }
-        ide_ui_agent::set_test_claude(prepared.program());
-        ide_ui_settings::selftest::show_agents(MainThreadMarker::from(&*controller));
+        ide_ui_agent::probe::set_test_claude(prepared.program());
+        ide_ui_settings::probe::show_agents(MainThreadMarker::from(&*controller));
         let root = helpers::root("rules-project");
         helpers::wait_until(
             || {
-                ide_ui_settings::selftest::stored_rules().is_some_and(|rules| {
-                    rules
-                        .cells()
+                ide_ui_settings::probe::stored_rule_cells().is_some_and(|cells| {
+                    cells
                         .iter()
                         .any(|row| row.first().is_some_and(|p| p.ends_with("rules-project")))
                 })
@@ -54,10 +53,9 @@ pub(crate) fn run() {
 }
 
 fn listed(root: PathBuf) {
-    let Some(rules) = ide_ui_settings::selftest::stored_rules() else {
+    let Some(cells) = ide_ui_settings::probe::stored_rule_cells() else {
         return give_up(NAME, "the Agents tab has Claude's rules");
     };
-    let cells = rules.cells();
     let local = ide_ui_agent::scope_name(&ide_thread::RuleScope::ProjectLocal);
     let ours: Vec<&Vec<String>> = cells
         .iter()
@@ -71,14 +69,14 @@ fn listed(root: PathBuf) {
             && ours.iter().all(|row| row[2] == local),
         format!("{cells:?}"),
     );
-    rules.reveal_end();
-    if let Some(window) = ide_ui_settings::selftest::window() {
+    ide_ui_settings::probe::reveal_stored_rules_end();
+    if let Some(window) = ide_ui_settings::probe::window() {
         snapshot(&window, NAME);
     }
     let Some(row) = cells.iter().position(|row| row[1] == "Bash(git log:*)") else {
         return give_up(NAME, "the project's rule for git log is listed");
     };
-    rules.remove_row(row);
+    ide_ui_settings::probe::remove_stored_rule(row);
     let sent = stand_in().dir.join("sub-1.stdin");
     // The stand-in creates the file before it copied all of its input into it.
     let complete = move || {
@@ -109,13 +107,13 @@ fn through_writer(root: PathBuf, row: usize) {
     );
     let old = stand_in().write("sub-edit-permission-rules.out.err", "error: unknown option '--json'\n");
     let code = stand_in().write("sub-edit-permission-rules.out.code", "1");
-    let Some(rules) = ide_ui_settings::selftest::stored_rules() else {
+    if ide_ui_settings::probe::stored_rule_cells().is_none() {
         return give_up(NAME, "the Agents tab has Claude's rules");
-    };
+    }
     if old.is_err() || code.is_err() {
         return give_up(NAME, "the old CLI is written");
     }
-    rules.remove_row(row);
+    ide_ui_settings::probe::remove_stored_rule(row);
     let file = root.join(".claude/settings.local.json");
     let wanted = SETTINGS.replace(",\n      \"Bash(git log:*)\"", "");
     let path = file.clone();
@@ -133,15 +131,15 @@ fn without_writer(file: &std::path::Path) {
         text == SETTINGS.replace(",\n      \"Bash(git log:*)\"", ""),
         text.clone(),
     );
-    let Some(rules) = ide_ui_settings::selftest::stored_rules() else {
+    if ide_ui_settings::probe::stored_rule_cells().is_none() {
         return give_up(NAME, "the Agents tab has Claude's rules");
-    };
-    rules.read_again();
+    }
+    ide_ui_settings::probe::read_stored_rules_again();
+    let cells = ide_ui_settings::probe::stored_rule_cells().unwrap_or_default();
     check(
         "the list shows the rule gone",
-        !rules.cells().iter().any(|row| row[1] == "Bash(git log:*)")
-            && rules.cells().iter().any(|row| row[1] == "Bash(cargo test:*)"),
-        format!("{:?}", rules.cells()),
+        !cells.iter().any(|row| row[1] == "Bash(git log:*)") && cells.iter().any(|row| row[1] == "Bash(cargo test:*)"),
+        format!("{cells:?}"),
     );
     finish(NAME);
 }

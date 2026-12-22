@@ -9,6 +9,7 @@ use ide_agent_core::WriteError;
 use serde_json::Value;
 
 use super::{Reply, SessionError, Shared, reply};
+use crate::CodexError;
 use crate::wire::{Id, Message};
 
 pub(super) const WRITE_QUEUE: usize = 256;
@@ -46,7 +47,7 @@ impl Shared {
 
     pub(super) fn send_bytes(&self, bytes: Vec<u8>) -> Result<(), SessionError> {
         self.writer.send(bytes).map_err(|error| match error {
-            WriteError::Congested => SessionError::Congested,
+            WriteError::Congested => SessionError::Own(CodexError::Congested),
             WriteError::Closed => SessionError::Closed,
         })
     }
@@ -89,7 +90,7 @@ impl Shared {
         let queued = if self.core.is_ended() || self.core.is_stopping() {
             Err(SessionError::Closed)
         } else if pending.len() >= REQUEST_LIMIT {
-            Err(SessionError::Congested)
+            Err(SessionError::Own(CodexError::Congested))
         } else {
             self.write(&request)
         };

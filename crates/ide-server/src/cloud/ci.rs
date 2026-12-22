@@ -5,20 +5,20 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
-use ide_ci::{Auth, FolderCi, Job, Network, Run, State, Supervised, Unavailable};
+use ide_ci::{FolderCi, Job, Network, Run, State, Unavailable};
 use ide_companion::{Action, CiEnd, CiJob, CiRun, CiSummary, CiView, Detail, Status, TextTail, Want};
 use ide_core::explain::Explained;
-use ide_git::{Repository, StatusOptions, Untracked};
+use ide_git::Repository;
 use ide_thread::Attachment;
 use splat_i18n::{t, tf};
 
-use super::carry::{By, Handled, refused};
+use super::commands::{By, Handled, refused};
 use super::git::repo;
 use super::open::{not_trusted, place};
 use super::state::Agent;
 use crate::bridge::Identity;
+pub(crate) use crate::factory::forge::{auth, remote};
 use crate::hub::Hub;
 
 /// How many runs of the branch the iPhone lists.
@@ -27,8 +27,6 @@ const RUNS: usize = 10;
 const LOG_LINES: usize = 400;
 /// How many lines of a failed job's log go to the agent, as the CI panel sends them.
 const EXCERPT_LINES: usize = 120;
-/// How long `gh` or `glab` may take to name a token.
-const ASK_TOKEN: Duration = Duration::from_secs(10);
 
 /// What the server does with `action` about a workspace's CI, `None` for any other action.
 pub(crate) fn carry_out(
@@ -110,30 +108,6 @@ fn open(hub: &Hub, repo: &Repository) -> Result<FolderCi, Explained> {
         sha.as_ref(),
     )
     .map_err(|why| Explained(why.to_string()))
-}
-
-/// The tokens of this machine for a service, with `login`, the login shell's environment: the app's own, `gh` and
-/// `glab`, and the environment's variables (E302).
-pub(crate) fn auth(login: Vec<(String, String)>) -> Auth {
-    let commands = Supervised::new(ide_process::Supervisor::global(), login.clone(), ASK_TOKEN);
-    Auth::new(Arc::new(ide_secrets::Keychain::of_app()), Arc::new(commands), login)
-}
-
-/// The remote the branch tracks, else `origin`, else the first, with its fetch URL, as the CI panel picks it.
-pub(crate) fn remote(repo: &Repository) -> Option<(String, String)> {
-    let remotes = repo.remotes().ok()?;
-    let tracked = (repo.status(StatusOptions {
-        untracked: Untracked::No,
-        ignored: false,
-    }))
-    .ok()
-    .and_then(|status| status.branch.upstream)
-    .and_then(|upstream| upstream.split_once('/').map(|(remote, _)| remote.to_owned()));
-    let remote = tracked
-        .and_then(|name| remotes.iter().find(|r| r.name == name))
-        .or_else(|| remotes.iter().find(|r| r.name == "origin"))
-        .or_else(|| remotes.first())?;
-    Some((remote.name.clone(), remote.fetch_url.clone()?))
 }
 
 fn unavailable(why: &Unavailable) -> Handled {

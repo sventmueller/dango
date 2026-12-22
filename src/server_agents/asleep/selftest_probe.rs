@@ -1,3 +1,5 @@
+//! The self-test's hooks of `asleep.rs`.
+
 use super::*;
 
 /// Has the tabs on the one session the app's server runs for them rest on it, as if the server had said it sleeps with

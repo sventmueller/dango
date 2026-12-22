@@ -13,17 +13,19 @@ mod submission;
 
 use std::collections::HashMap;
 use std::io::BufReader;
-use std::path::PathBuf;
 use std::process::ChildStdout;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
-use ide_agent_core::{Acceptance, AgentError, AgentSession, Core, END_GRACE, Prompts, WriteError, Writer};
+use ide_agent_core::{
+    Acceptance, AgentError, AgentSession, Cause, Core, END_GRACE, ModelSwitch, PlanAnswers, PromptSigns, Prompts,
+    QuestionAnswers, TaskStops, WriteError, Writer,
+};
 use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explain;
-use ide_core::path_map::PathMap;
 use ide_process::{ProcessId, Supervisor};
+use ide_remote::path_map::PathMap;
 use ide_thread::{Answer as QuestionAnswer, Decision, PermissionRequest, Thread, Update, UserMessage};
 use serde_json::{Value, json};
 
@@ -39,6 +41,7 @@ use crate::mapping::{self, Mapper};
 use crate::modes::{Effort, PermissionMode};
 use crate::protocol::{self, ControlResponse, Message, Outcome, System};
 
+pub use error::{ClaudeError, SessionError};
 pub use reply::Reply;
 
 /// The longest line of the CLI's output that is read; a longer one is skipped, so that it costs neither the memory
@@ -66,51 +69,6 @@ pub enum RemoteControl {
     /// The connection failed or broke off; why.
     Failed(String),
 }
-
-/// Why a session cannot do what was asked.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SessionError {
-    NotFound(PathBuf),
-    Start(String),
-    /// The CLI has no usable sign-in; the user signs in by running `claude` in a terminal, never through the app.
-    SignInRequired(String),
-    /// The CLI refused a guarded rewind (`Launch::rewind`) and ended; the same rewind fails again, so the session is
-    /// resumed without `resume_at`, `resume_drops_turn` and `fork_session`.
-    RewindRejected(String),
-    /// The CLI has no request with this id waiting for an answer.
-    UnknownRequest(String),
-    /// The process has ended.
-    Closed,
-    /// The CLI stopped reading what the app writes to it.
-    Congested,
-    /// A control request whose answer nobody waits for, such as stopping the turn, did not go through.
-    Control(ControlError),
-}
-
-impl ide_agent_core::Failure for SessionError {
-    fn kind(&self) -> ide_agent_core::FailureKind {
-        use ide_agent_core::FailureKind;
-        match self {
-            SessionError::NotFound(_) => FailureKind::NotFound,
-            SessionError::Start(why) => FailureKind::Start(why.clone()),
-            SessionError::SignInRequired(why) => FailureKind::SignIn(Some(why.clone())),
-            SessionError::RewindRejected(why) => FailureKind::RewindRejected(why.clone()),
-            _ => FailureKind::Other,
-        }
-    }
-
-    fn error_kind(&self) -> ide_agent_core::ErrorKind {
-        use ide_agent_core::ErrorKind;
-        match self {
-            SessionError::Closed | SessionError::Control(ControlError::Closed) => ErrorKind::Closed,
-            SessionError::Control(ControlError::Timeout) => ErrorKind::Timeout,
-            SessionError::Control(ControlError::Refused(_)) => ErrorKind::Refused,
-            _ => ErrorKind::Failed,
-        }
-    }
-}
-
-ide_agent_core::from_start_error!(SessionError);
 
 /// How many lines may wait for the CLI to read them; more mean it hangs, and the app says so instead of piling up.
 const WRITE_QUEUE: usize = 256;
@@ -200,7 +158,7 @@ impl Session {
         });
         if let Err(e) = spawn_threads(&shared, started.stdin, queue, started.stdout) {
             supervisor.stop(started.id, END_GRACE);
-            return Err(SessionError::Start(e.to_string()));
+            return Err(SessionError::NotStarted(e.into()));
         }
         let session = Session { shared };
         session.initialize(launch);
@@ -250,9 +208,9 @@ impl Session {
         let weak = Arc::downgrade(&self.shared);
         reply.then(move |result| {
             if let (Err(ControlError::Timeout), Some(shared)) = (result, weak.upgrade()) {
-                shared
-                    .core
-                    .emit(Event::Failed(SessionError::Start(ControlError::Timeout.explain())));
+                shared.core.emit(Event::Failed(SessionError::NotStarted(Cause::said(
+                    ControlError::Timeout.explain(),
+                ))));
             }
         });
     }
@@ -492,18 +450,6 @@ impl AgentSession for Session {
         self.send(message).map(Some).map_err(|e| AgentError::explained(&e))
     }
 
-    fn handed(&self) -> Option<String> {
-        self.shared.lock_state().prompts.newest().map(str::to_owned)
-    }
-
-    fn acceptance(&self, key: &str) -> Acceptance {
-        self.shared.lock_state().prompts.get(key)
-    }
-
-    fn prompt_id(&self) -> Option<String> {
-        Some(input::uuid())
-    }
-
     fn cancel(&self) {
         let idle = self.shared.lock_state().thread.status() == ide_thread::Status::Idle;
         let reply = self.interrupt();
@@ -525,14 +471,54 @@ impl AgentSession for Session {
             .map_err(|e| AgentError::explained(&e))
     }
 
+    fn prompt_signs(&self) -> Option<&dyn PromptSigns> {
+        Some(self)
+    }
+
+    fn question_answers(&self) -> Option<&dyn QuestionAnswers> {
+        Some(self)
+    }
+
+    fn plan_answers(&self) -> Option<&dyn PlanAnswers> {
+        Some(self)
+    }
+
+    fn task_stops(&self) -> Option<&dyn TaskStops> {
+        Some(self)
+    }
+
+    fn model_switch(&self) -> Option<&dyn ModelSwitch> {
+        Some(self)
+    }
+}
+
+impl PromptSigns for Session {
+    fn handed(&self) -> Option<String> {
+        self.shared.lock_state().prompts.newest().map(str::to_owned)
+    }
+
+    fn acceptance(&self, key: &str) -> Acceptance {
+        self.shared.lock_state().prompts.get(key)
+    }
+
+    fn prompt_id(&self) -> Option<String> {
+        Some(input::uuid())
+    }
+}
+
+impl QuestionAnswers for Session {
     fn answer_questions(&self, request: &str, answers: Vec<QuestionAnswer>) -> Result<(), AgentError> {
         Session::answer_questions(self, request, answers).map_err(|e| AgentError::explained(&e))
     }
+}
 
+impl PlanAnswers for Session {
     fn answer_plan(&self, request: &str, answer: PlanAnswer) -> Result<(), AgentError> {
         Session::answer_plan(self, request, answer).map_err(|e| AgentError::explained(&e))
     }
+}
 
+impl TaskStops for Session {
     fn stop_task(&self, task: &str) -> bool {
         if self.is_ended() {
             return false;
@@ -540,7 +526,9 @@ impl AgentSession for Session {
         self.shared.report(Session::stop_task(self, task));
         true
     }
+}
 
+impl ModelSwitch for Session {
     fn set_model(&self, model: &str) -> Result<(), AgentError> {
         if self.is_ended() {
             return Err(AgentError::explained(&SessionError::Closed));
@@ -623,7 +611,7 @@ impl Shared {
             let pending = self.lock_pending().remove(&id);
             if let Some(pending) = pending {
                 pending.reply.answer(Err(match error {
-                    SessionError::Congested => ControlError::Congested,
+                    SessionError::Own(ClaudeError::Congested) => ControlError::Congested,
                     _ => ControlError::Closed,
                 }));
             }
@@ -649,7 +637,7 @@ impl Shared {
                 && !shared.core.is_ended()
                 && !shared.core.is_stopping()
             {
-                shared.core.fail(SessionError::Control(error));
+                shared.core.fail(SessionError::Own(ClaudeError::Control(error)));
             }
         });
     }
@@ -756,7 +744,7 @@ impl Shared {
         let mut bytes = line.into_bytes();
         bytes.push(b'\n');
         self.writer.send(bytes).map_err(|error| match error {
-            WriteError::Congested => SessionError::Congested,
+            WriteError::Congested => SessionError::Own(ClaudeError::Congested),
             WriteError::Closed => SessionError::Closed,
         })
     }
@@ -775,7 +763,7 @@ impl Shared {
 
     fn sign_in_required(&self, why: String) {
         if !self.sign_in_reported.swap(true, Ordering::SeqCst) {
-            self.emit_later(Event::Failed(SessionError::SignInRequired(why)));
+            self.emit_later(Event::Failed(SessionError::SignIn(Some(why))));
         }
     }
 
@@ -853,7 +841,7 @@ impl Shared {
                         Message::Result(r) => {
                             if let Some(why) = mapping::rewind_rejected(r) {
                                 self.core.set_stopping();
-                                self.emit_later(Event::Failed(SessionError::RewindRejected(why)));
+                                self.emit_later(Event::Failed(SessionError::Own(ClaudeError::RewindRejected(why))));
                             }
                         }
                         _ => {}

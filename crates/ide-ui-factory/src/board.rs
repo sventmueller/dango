@@ -8,14 +8,15 @@ use std::cell::{Cell, OnceCell, RefCell};
 
 use ide_factory::OrderId;
 use ide_factory::station::Station;
+use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{guarded, ns};
 use ide_ui_common::workspace_host::{AgentStatus, TabDecor, TabId, TabKind, Tabs};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate,
-    NSStackView, NSTableColumn, NSTableView, NSTableViewDataSource, NSTableViewDelegate, NSTextField, NSView,
+    NSAccessibility, NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSStackView, NSTableColumn,
+    NSTableView, NSTextField, NSView,
 };
 use objc2_foundation::{NSArray, NSObjectProtocol, NSSortDescriptor};
 use splat_i18n::{t, tf};
@@ -77,33 +78,6 @@ define_class!(
     pub(crate) struct BoardTab;
 
     unsafe impl NSObjectProtocol for BoardTab {}
-
-    unsafe impl NSTableViewDataSource for BoardTab {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn row_count(&self, _table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.ivars().view.borrow().rows().len()).unwrap_or(0))
-        }
-
-        #[unsafe(method(tableView:sortDescriptorsDidChange:))]
-        fn sort_changed(&self, table: &NSTableView, _old: &NSArray<NSSortDescriptor>) {
-            guarded((), || self.sorted(table));
-        }
-    }
-
-    unsafe impl NSControlTextEditingDelegate for BoardTab {}
-
-    unsafe impl NSTableViewDelegate for BoardTab {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(&self, table: &NSTableView, column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let key = column?.identifier().to_string();
-                let column = column_of(&key)?;
-                let view = self.ivars().view.borrow();
-                let row = view.rows().get(usize::try_from(row).ok()?)?;
-                Some(crate::table::cell(table, row, column, &key))
-            })
-        }
-    }
 
     impl BoardTab {
         #[unsafe(method(ideFactoryStation:))]
@@ -251,7 +225,7 @@ impl BoardTab {
         let (sort, ascending) = self.ivars().view.borrow().sorting();
         let first = NSSortDescriptor::sortDescriptorWithKey_ascending(Some(&ns(key_of(sort))), ascending);
         table.setSortDescriptors(&NSArray::from_retained_slice(&[first]));
-        ide_ui_common::util::set_table_source(&table, self);
+        TableSource::attach(&table, self, order_rows());
         ide_ui_common::util::set_double_action(&table, me, sel!(ideFactoryOpenRow:));
         let scroll = objc2_app_kit::NSScrollView::new(mtm);
         scroll.setHasVerticalScroller(true);
@@ -613,4 +587,18 @@ mod selftest_probe;
 fn unreachable_words() -> String {
     t("Der Server ist nicht erreichbar. Die Aufträge laufen dort weiter und erscheinen, sobald er wieder antwortet.")
         .into()
+}
+
+/// The rows of the orders' table: the orders the board shows, in its order.
+fn order_rows() -> TableRows<BoardTab> {
+    TableRows::new(
+        |me: &BoardTab, _| me.ivars().view.borrow().rows().len(),
+        |me, table, column, row| {
+            let key = column?.identifier().to_string();
+            let column = column_of(&key)?;
+            let view = me.ivars().view.borrow();
+            Some(crate::table::cell(table, view.rows().get(row)?, column, &key))
+        },
+    )
+    .on_sort(BoardTab::sorted)
 }

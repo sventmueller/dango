@@ -4,7 +4,7 @@
 use ide_session::PathKind;
 use ide_thread::{Entry, EntryKind};
 use ide_ui_common::alert::Alert;
-use objc2::{MainThreadMarker, sel};
+use objc2::sel;
 use objc2_app_kit::{NSMenu, NSView};
 use splat_i18n::{t, tf};
 
@@ -14,9 +14,7 @@ use super::cards::pack;
 use super::tab::AgentTab;
 use ide_ui_common::util::{main_soon, ns};
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 /// The rewind menu of user message `id`: the conversation, the code, or both; only while the session rests.
 pub(crate) fn rewind_menu(tab: &AgentTab, id: u64, view: Option<&NSView>) {
@@ -124,7 +122,9 @@ pub(crate) fn rewind_with_cli(tab: &AgentTab, uuid: &str) {
     let key = tab.key;
     session.rewind_files(uuid, move |result| {
         main_soon(move || {
-            let Some(mtm) = MainThreadMarker::new() else { return };
+            let Some(mtm) = ide_core::main_thread::marker() else {
+                return;
+            };
             if super::get(key).is_none() {
                 return;
             }
@@ -146,7 +146,7 @@ pub(crate) fn rewind_with_cli(tab: &AgentTab, uuid: &str) {
 )]
 pub(crate) fn run_alert(state: &crate::State, alert: Alert) -> objc2_app_kit::NSModalResponse {
     #[cfg(feature = "selftest")]
-    if let Some(answer) = answer_from(&state.rewind_alerts, &alert) {
+    if let Some(answer) = selftest_probe::answer_from(&state.rewind_alerts, &alert) {
         return answer;
     }
     alert.run_modal()

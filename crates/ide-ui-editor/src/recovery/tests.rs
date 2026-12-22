@@ -83,15 +83,13 @@ struct Bench {
     lane: Rc<HeldLane>,
     copies: RecoveryCopies,
     recovery: Recovery,
-    dir: PathBuf,
+    dir: ide_core::testing::Scratch,
     id: RecoveryId,
 }
 
 impl Bench {
     fn new(name: &str) -> Bench {
-        let dir = std::env::temp_dir().join(format!("ide-ui-editor-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = ide_core::testing::scratch(&format!("ui-editor-{name}"));
         let lane = Rc::new(HeldLane::default());
         let theirs = Rc::clone(&lane);
         let copies = RecoveryCopies::on(Box::new(move |job| match theirs.refusing.get() {

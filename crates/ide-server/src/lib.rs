@@ -9,31 +9,31 @@
 mod agents;
 pub mod attach;
 pub mod bridge;
-mod client;
 pub mod cloud;
 mod connection;
 pub mod factory;
-pub mod grant;
 mod hub;
-mod journal;
-mod limits;
-pub mod net;
+#[cfg(test)]
+mod net_tests;
 mod origin;
-mod place;
 mod reading;
-mod roster;
-mod running;
+mod restart_gate;
 mod serve;
 pub mod tabs;
 mod terminals;
 mod workspaces;
 
-pub use client::{
+#[cfg(test)]
+use ide_server_common::journal;
+use ide_server_common::{limits, roster, send_order};
+
+pub use hub::{Ending, Hub};
+pub use ide_server_client::{
     AskError, CallError, Client, ConnectError, Expected, Front, Question, SessionOutcome, TabChange, TabOpening, Turn,
     Turns, handover,
 };
-pub use hub::{Ending, Hub};
-pub use running::Running;
+pub use ide_server_net::{self as net, grant};
+pub use restart_gate::Running;
 pub use serve::serve;
 
 /// The variable that names the bundle id whose data folder the server serves, as the app that starts it sets it, so a

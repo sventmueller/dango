@@ -14,8 +14,8 @@ use objc2_ui_kit::{
 };
 use splat_i18n::{t, tf};
 
+use crate::appearance::{guarded, ns, symbol};
 use crate::list::{ListController, Row, Screen, Section};
-use crate::look::{guarded, ns, symbol};
 use crate::screen;
 
 /// The server a workspace is made on.

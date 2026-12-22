@@ -7,7 +7,7 @@ use super::phones::Asked;
 use super::{AppContext, ask, change};
 
 /// Shows the question about an iPhone called `name` on `window` and remembers the answer, as a new one would have it.
-pub(crate) fn ask_about(cx: &AppContext, mtm: MainThreadMarker, window: &NSWindow, name: &str) {
+pub(crate) fn ask_about_iphone(cx: &AppContext, mtm: MainThreadMarker, window: &NSWindow, name: &str) {
     let asked = Asked {
         phone: "selftest".to_owned(),
         public: format!("spki-sha256:3f2a91c0{}", "0".repeat(56)),

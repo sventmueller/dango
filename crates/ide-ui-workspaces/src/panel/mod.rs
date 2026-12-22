@@ -13,13 +13,13 @@ use std::cell::{OnceCell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{guarded, ns, set_action};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSControlTextEditingDelegate, NSDragOperation, NSDraggingInfo, NSMenu, NSMenuDelegate, NSPasteboardItem,
-    NSPasteboardWriting, NSScrollView, NSStackView, NSTableView, NSTableViewDataSource, NSTableViewDelegate,
+    NSDragOperation, NSDraggingInfo, NSMenu, NSMenuDelegate, NSPasteboardItem, NSScrollView, NSStackView, NSTableView,
     NSTableViewDropOperation, NSView,
 };
 use objc2_foundation::{NSArray, NSIndexSet, NSObjectProtocol, NSString};
@@ -55,127 +55,6 @@ define_class!(
     pub struct WorkspacesPanel;
 
     unsafe impl NSObjectProtocol for WorkspacesPanel {}
-
-    unsafe impl NSControlTextEditingDelegate for WorkspacesPanel {}
-
-    unsafe impl NSTableViewDataSource for WorkspacesPanel {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn row_count(&self, _table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.ivars().items.borrow().len()).unwrap_or(0))
-        }
-
-        #[unsafe(method_id(tableView:pasteboardWriterForRow:))]
-        fn writer(&self, _table: &NSTableView, row: isize) -> Option<Retained<ProtocolObject<dyn NSPasteboardWriting>>> {
-            guarded(None, || {
-                let item = NSPasteboardItem::new();
-                item.setString_forType(&ns(&row.to_string()), &ns(ROW_TYPE));
-                Some(ProtocolObject::from_retained(item))
-            })
-        }
-
-        #[unsafe(method(tableView:validateDrop:proposedRow:proposedDropOperation:))]
-        fn validate_drop(
-            &self,
-            table: &NSTableView,
-            _info: &ProtocolObject<dyn NSDraggingInfo>,
-            row: isize,
-            operation: NSTableViewDropOperation,
-        ) -> NSDragOperation {
-            guarded(NSDragOperation::None, || {
-                if operation == NSTableViewDropOperation::On {
-                    table.setDropRow_dropOperation(row, NSTableViewDropOperation::Above);
-                }
-                NSDragOperation::Move
-            })
-        }
-
-        #[unsafe(method(tableView:acceptDrop:row:dropOperation:))]
-        fn accept_drop(
-            &self,
-            _table: &NSTableView,
-            info: &ProtocolObject<dyn NSDraggingInfo>,
-            row: isize,
-            _operation: NSTableViewDropOperation,
-        ) -> bool {
-            guarded(false, || {
-                let dragged = info
-                    .draggingPasteboard()
-                    .stringForType(&ns(ROW_TYPE))
-                    .and_then(|text| text.to_string().parse::<usize>().ok());
-                match (dragged, usize::try_from(row)) {
-                    (Some(from), Ok(to)) => self.move_row(from, to),
-                    _ => false,
-                }
-            })
-        }
-    }
-
-    unsafe impl NSTableViewDelegate for WorkspacesPanel {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(
-            &self,
-            _table: &NSTableView,
-            _column: Option<&objc2_app_kit::NSTableColumn>,
-            row: isize,
-        ) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let items = self.ivars().items.borrow();
-                match items.get(usize::try_from(row).ok()?)? {
-                    rows::Item::Row(row) => Some(rows::cell(self.mtm(), row)),
-                    rows::Item::Heading {
-                        title,
-                        detail,
-                        server,
-                        why,
-                        takes_new,
-                    } => {
-                        let me: &AnyObject = self.as_ref();
-                        let plus = server.as_ref().map(|_| {
-                            let plus = ide_ui_common::panel::header_button(
-                                self.mtm(),
-                                "plus",
-                                t("Neuer Arbeitsbereich"),
-                                Some(me),
-                                sel!(ideWorkspaceCreateOn:),
-                            );
-                            plus.setTag(row);
-                            plus.setEnabled(*takes_new);
-                            plus
-                        });
-                        let cell = rows::heading_cell(self.mtm(), title, detail.as_deref(), plus);
-                        cell.setToolTip(why.as_deref().map(ns).as_deref());
-                        Some(cell)
-                    }
-                }
-            })
-        }
-
-        #[unsafe(method(tableView:isGroupRow:))]
-        fn is_group_row(&self, _table: &NSTableView, row: isize) -> bool {
-            guarded(false, || self.heading_at(row).is_some())
-        }
-
-        #[unsafe(method(tableView:shouldSelectRow:))]
-        fn should_select(&self, _table: &NSTableView, row: isize) -> bool {
-            guarded(true, || self.heading_at(row).is_none())
-        }
-
-        #[unsafe(method(tableView:heightOfRow:))]
-        fn height_of_row(&self, table: &NSTableView, row: isize) -> f64 {
-            guarded(table.rowHeight(), || {
-                if self.heading_at(row).is_some() {
-                    rows::heading_height()
-                } else {
-                    table.rowHeight()
-                }
-            })
-        }
-
-        #[unsafe(method_id(tableView:rowViewForRow:))]
-        fn row_view(&self, _table: &NSTableView, _row: isize) -> Option<Retained<objc2_app_kit::NSTableRowView>> {
-            guarded(None, || Some(crate::row_view::WideRow::make(self.mtm())))
-        }
-    }
 
     unsafe impl NSMenuDelegate for WorkspacesPanel {
         #[unsafe(method(menuNeedsUpdate:))]
@@ -344,7 +223,7 @@ impl WorkspacesPanel {
         table.setStyle(objc2_app_kit::NSTableViewStyle::FullWidth);
         table.setBackgroundColor(&objc2_app_kit::NSColor::clearColor());
         rows::follow_row_height(&table);
-        ide_ui_common::util::set_table_source(&table, self);
+        TableSource::attach(&table, self, panel_rows());
         set_action(&table, self, sel!(ideWorkspaceClicked:));
         ide_ui_common::util::set_double_action(&table, self, sel!(ideWorkspaceRename:));
         table.registerForDraggedTypes(&NSArray::from_retained_slice(&[ns(ROW_TYPE)]));
@@ -404,6 +283,38 @@ impl WorkspacesPanel {
     }
 
     /// The server of the heading at `row`, `Some(None)` for this Mac's own.
+    /// The cell of the item at `row`: a workspace, or a section's heading with "+" where the section takes new ones.
+    fn item_cell(&self, row: usize) -> Option<Retained<NSView>> {
+        let items = self.ivars().items.borrow();
+        match items.get(row)? {
+            rows::Item::Row(row) => Some(rows::cell(self.mtm(), row)),
+            rows::Item::Heading {
+                title,
+                detail,
+                server,
+                why,
+                takes_new,
+            } => {
+                let me: &AnyObject = self.as_ref();
+                let plus = server.as_ref().map(|_| {
+                    let plus = ide_ui_common::panel::header_button(
+                        self.mtm(),
+                        "plus",
+                        t("Neuer Arbeitsbereich"),
+                        Some(me),
+                        sel!(ideWorkspaceCreateOn:),
+                    );
+                    plus.setTag(row.cast_signed());
+                    plus.setEnabled(*takes_new);
+                    plus
+                });
+                let cell = rows::heading_cell(self.mtm(), title, detail.as_deref(), plus);
+                cell.setToolTip(why.as_deref().map(ns).as_deref());
+                Some(cell)
+            }
+        }
+    }
+
     fn heading_at(&self, row: isize) -> Option<Option<String>> {
         match self.ivars().items.borrow().get(usize::try_from(row).ok()?)? {
             rows::Item::Heading { server, .. } => Some(server.clone()),
@@ -468,4 +379,46 @@ impl WorkspacesPanel {
     fn open(&self, folder: PathBuf) {
         self.host().open(folder);
     }
+}
+
+/// The rows of the panel's list: its sections' headings, which the user neither selects nor drags onto, and their
+/// workspaces, which dragging orders.
+fn panel_rows() -> TableRows<WorkspacesPanel> {
+    TableRows::new(
+        |panel: &WorkspacesPanel, _| panel.ivars().items.borrow().len(),
+        |panel, _, _, row| panel.item_cell(row),
+    )
+    .group_rows(|panel, _, row| panel.heading_at(row.cast_signed()).is_some())
+    .selectable(|panel, _, row| panel.heading_at(row.cast_signed()).is_none())
+    .heights(|panel, table, row| {
+        if panel.heading_at(row.cast_signed()).is_some() {
+            rows::heading_height()
+        } else {
+            table.rowHeight()
+        }
+    })
+    .row_views(|panel, _, _| Some(crate::row_view::WideRow::make(panel.mtm())))
+    .drag(
+        |_, _, row| {
+            let item = NSPasteboardItem::new();
+            item.setString_forType(&ns(&row.to_string()), &ns(ROW_TYPE));
+            Some(ProtocolObject::from_retained(item))
+        },
+        |_, table, _, row, operation| {
+            if operation == NSTableViewDropOperation::On {
+                table.setDropRow_dropOperation(row, NSTableViewDropOperation::Above);
+            }
+            NSDragOperation::Move
+        },
+        |panel, _, info, row| {
+            let dragged = info
+                .draggingPasteboard()
+                .stringForType(&ns(ROW_TYPE))
+                .and_then(|text| text.to_string().parse::<usize>().ok());
+            match (dragged, usize::try_from(row)) {
+                (Some(from), Ok(to)) => panel.move_row(from, to),
+                _ => false,
+            }
+        },
+    )
 }

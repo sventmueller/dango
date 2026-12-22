@@ -39,7 +39,7 @@ fn expected() -> Vec<Option<bool>> {
 
 /// How many of the column's tooltips say a test ran the line, and how many say none did.
 fn tips(view: &EditorTextView) -> (usize, usize) {
-    let tips = editor::gutter_tips(view);
+    let tips = ide_ui_editor::probe::gutter_tips(view);
     let count = |said: &str| tips.iter().filter(|(_, tip)| tip == said).count();
     (count(t("Von Tests ausgeführt")), count(t("Von keinem Test ausgeführt")))
 }
@@ -52,11 +52,7 @@ pub(crate) fn run() {
                 return give_up(SCENARIO, "the file opens in an editor");
             }
             wait_until(
-                || {
-                    project_window()
-                        .and_then(|c| crate::tests_panel::panel_of(&c))
-                        .is_some()
-                },
+                || project_window().is_some_and(|c| ide_ui_tests::probe::exists(&*c)),
                 fed,
             );
         });
@@ -64,11 +60,11 @@ pub(crate) fn run() {
 }
 
 fn fed(shown: bool) {
-    let Some(panel) = project_window().and_then(|c| crate::tests_panel::panel_of(&c)) else {
+    let Some(controller) = project_window().filter(|c| ide_ui_tests::probe::exists(&**c)) else {
         return give_up(SCENARIO, "the Tests panel shows");
     };
     check("the Tests panel shows", shown, "");
-    panel.take_coverage_report(LCOV);
+    ide_ui_tests::probe::take_coverage_report(&*controller, LCOV);
     wait_until(
         || {
             editor_view().is_some_and(|v| {
@@ -86,7 +82,7 @@ fn marked(drawn: bool) {
     let Some(view) = editor_view() else {
         return give_up(SCENARIO, "the file's editor is open");
     };
-    let lines = editor::coverage_lines(&view);
+    let lines = ide_ui_editor::probe::coverage_lines(&view);
     check(
         "the editor knows which lines a test ran and which none did, and nothing of the lines not counted",
         lines
@@ -99,9 +95,7 @@ fn marked(drawn: bool) {
         drawn,
         format!("{:?}", tips(&view)),
     );
-    let rows = project_window()
-        .and_then(|c| crate::tests_panel::panel_of(&c))
-        .and_then(|panel| panel.coverage_rows());
+    let rows = project_window().and_then(|c| ide_ui_tests::probe::coverage_rows(&*c));
     check(
         "the Tests panel lists the file with the share of its lines a test ran",
         rows.as_deref() == Some(&[(FILE.to_string(), tf("{} %", &["60"]))][..]),

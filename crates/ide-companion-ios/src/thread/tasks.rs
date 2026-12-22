@@ -18,8 +18,8 @@ use objc2_ui_kit::{
 };
 use splat_i18n::{t, tf};
 
+use crate::appearance::{cell, guarded, ns, symbol};
 use crate::link;
-use crate::look::{cell, guarded, ns, symbol};
 
 pub(crate) struct Ivars {
     tasks: RefCell<Vec<Task>>,
@@ -178,7 +178,7 @@ impl TasksController {
         let stopping = self.ivars().stopping.borrow().contains(&task.id);
         content.setText(Some(&ns(&task.label)));
         content.textProperties().setNumberOfLines(2);
-        let mut parts = vec![crate::look::lowercase_first(if stopping {
+        let mut parts = vec![crate::appearance::lowercase_first(if stopping {
             t("Wird gestoppt …")
         } else {
             state_text(task.state)

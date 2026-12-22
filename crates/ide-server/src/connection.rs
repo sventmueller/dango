@@ -2,8 +2,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
-use ide_core::LockIgnoringPoison;
+use ide_core::{LockIgnoringPoison, LockRepairing};
 use ide_rpc::{Place, Receiver, RequestId, SendError, Transport};
+use ide_server_common::seats::Seat;
 use ide_session::{Command, HandleCall};
 use ide_wire::capability::{self, ORDERS, PHONE, TERMINALS, WINDOW};
 use ide_wire::session::{Kind, Verb};
@@ -16,7 +17,7 @@ use crate::agents::{Caller, Clock};
 use crate::factory::OnSession;
 use crate::hub::{Ending, Hub};
 use crate::origin::Origin;
-use crate::running::Admitted;
+use crate::restart_gate::Admitted;
 
 /// A question of the server to the client, which waits for its answer; it hears `None` when the client did not answer
 /// in time or went away.
@@ -73,6 +74,8 @@ pub(crate) struct Connection {
     clock: OnceLock<Clock>,
     /// Whether the client showed that it sends signs of life.
     alive: AtomicBool,
+    /// Its place among the connections its listener serves, given back as it ends.
+    seat: Mutex<Option<Seat>>,
 }
 
 impl Connection {
@@ -88,7 +91,13 @@ impl Connection {
             can: OnceLock::new(),
             clock: OnceLock::new(),
             alive: AtomicBool::new(false),
+            seat: Mutex::new(None),
         })
+    }
+
+    /// Holds `seat` until the connection ends.
+    pub(crate) fn seat(&self, seat: Seat) {
+        *self.seat.lock_repairing("the connection's seat", |_| {}) = Some(seat);
     }
 
     /// Gives the connection its id and socket, before its transport reads the first call.
@@ -195,7 +204,7 @@ impl Connection {
         if matches!(event, Event::DevicesChanged { .. }) && matches!(self.origin, Origin::Device(_)) {
             return;
         }
-        let place = crate::place::of_event(&event);
+        let place = crate::send_order::of_event(&event);
         self.send(&Message::Event(event), place);
     }
 
@@ -213,8 +222,11 @@ impl Connection {
         let addon = addon.to_owned();
         let call = Call::Addon { addon, call };
         let expected = call.expects();
-        let frame = Message::Call { id: id.get(), call }.to_frame();
         // A failed call drops `heard`, which its caller hears as no answer.
+        let frame = match (Message::Call { id: id.get(), call }).to_frame() {
+            Ok(frame) => frame,
+            Err(error) => return ide_core::diag::report("server: a question to a client cannot be written", &error),
+        };
         match transport.call(id, frame, wait, Asked { heard, expected }) {
             Ok(()) => {}
             Err(SendError::TooLarge) => {
@@ -225,8 +237,15 @@ impl Connection {
     }
 
     fn send(&self, message: &Message, place: Place) {
-        if let Some(transport) = self.transport.get() {
-            self.send_frame(transport, message.to_frame(), place);
+        let Some(transport) = self.transport.get() else {
+            return;
+        };
+        match message.to_frame() {
+            Ok(frame) => self.send_frame(transport, frame, place),
+            Err(error) => {
+                ide_core::diag::report("server: a message to a client cannot be written", &error);
+                self.close(transport);
+            }
         }
     }
 
@@ -251,12 +270,18 @@ impl Connection {
         let Some(transport) = self.transport.get() else {
             return;
         };
-        let frame = Message::Reply { id, reply }.to_frame();
-        if transport.carries(frame.len()) {
-            return self.send_frame(transport, frame, place);
-        }
-        let reply = Reply::Refused(too_large());
-        self.send(&Message::Reply { id, reply }, place);
+        let why = match (Message::Reply { id, reply }).to_frame() {
+            Ok(frame) if transport.carries(frame.len()) => return self.send_frame(transport, frame, place),
+            Ok(_) => too_large(),
+            Err(error) => unwritable(&error),
+        };
+        self.send(
+            &Message::Reply {
+                id,
+                reply: Reply::Refused(why),
+            },
+            place,
+        );
     }
 
     /// Answers call `id` at `place`, which the client asks again where the queue has no room for the answer now.
@@ -264,16 +289,15 @@ impl Connection {
         let Some(transport) = self.transport.get() else {
             return;
         };
-        let frame = Message::Reply { id, reply }.to_frame();
-        let why = if transport.carries(frame.len()) {
-            match transport.send_at(place, frame) {
+        let why = match (Message::Reply { id, reply }).to_frame() {
+            Ok(frame) if transport.carries(frame.len()) => match transport.send_at(place, frame) {
                 Ok(()) => return,
                 Err(SendError::Congested) => Refusal::of(refusal::BUSY),
                 Err(SendError::TooLarge) => too_large(),
                 Err(SendError::Closed) => return self.close(transport),
-            }
-        } else {
-            too_large()
+            },
+            Ok(_) => too_large(),
+            Err(error) => unwritable(&error),
         };
         if let Some(hub) = self.hub.upgrade() {
             hub.agents().went_unheard(self.id());
@@ -360,7 +384,7 @@ impl Connection {
                 None
             }
             call => {
-                let admitted = crate::running::begins_work(&call).then(|| hub.enter());
+                let admitted = crate::restart_gate::begins_work(&call).then(|| hub.enter());
                 self.carry_out(hub, id, call, admitted)
             }
         }
@@ -372,7 +396,7 @@ impl Connection {
 
     /// Carries out `call` of a client that shook hands, holding `admitted` until it is answered.
     fn carry_out(&self, hub: &Hub, id: i64, call: Call, admitted: Option<Admitted>) -> Option<Ending> {
-        let place = crate::place::of_answer(&call);
+        let place = crate::send_order::of_answer(&call);
         let may_wait = crate::reading::may_come_again(&call);
         match call {
             Call::Status => {
@@ -489,6 +513,11 @@ fn answer_aside(hub: Arc<Hub>, connection: u64, call: Call, answer: Answering) {
 
 fn too_large() -> Refusal {
     Refusal::coded(refusal::TOO_LARGE, "the answer is too large for the connection")
+}
+
+fn unwritable(error: &serde_json::Error) -> Refusal {
+    ide_core::diag::report("server: an answer cannot be written", error);
+    Refusal::coded(refusal::FAILED, format!("the answer cannot be written: {error}"))
 }
 
 /// Starts the terminal of `spec`, unless nothing may run in its folder, as for a tab's (E478).
@@ -693,6 +722,8 @@ impl Receiver<Asked> for Connection {
     }
 
     fn ended(&self) {
+        // Free before the hub is told, so a watcher that hears of the client's going finds its seat free.
+        self.seat.lock_repairing("the connection's seat", |_| {}).take();
         self.forget_connection();
     }
 }

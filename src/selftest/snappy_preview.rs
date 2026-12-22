@@ -15,7 +15,7 @@ use super::snappy_recolor::{delete, no_longer, quiet};
 use super::snappy_recolor_markdown::markdown;
 use super::{check, finish, give_up, helpers};
 use crate::editor::{self, EditorTextView};
-use crate::preview::seen;
+use ide_ui_preview::probe as seen;
 
 const SCENARIO: &str = "snappy-preview-markdown";
 const PROJECT: &str = "snappy-preview-markdown-project";
@@ -54,7 +54,7 @@ impl Typing {
 
     /// Where it is typed in what `view` shows.
     fn at(self, view: &EditorTextView) -> Option<usize> {
-        let lines = editor::visible_line_range(view);
+        let lines = ide_ui_editor::probe::visible_line_range(view);
         match self {
             Typing::Word => {
                 let heading = (lines.start / LINES_PER_SECTION + 3) * LINES_PER_SECTION;
@@ -95,7 +95,7 @@ fn big() -> Option<Retained<EditorTextView>> {
 }
 
 fn settled(view: &EditorTextView) -> bool {
-    view.document().is_highlighted() && editor::colours_painted(view)
+    view.document().is_highlighted() && ide_ui_editor::probe::colours_painted(view)
 }
 
 /// The number of the section a line of the preview belongs to.
@@ -110,7 +110,7 @@ fn section(line: &str) -> Option<usize> {
 fn insert(view: &EditorTextView, typing: Typing) -> Option<NSRange> {
     let at = typing.at(view)?;
     view.setSelectedRange(NSRange::new(at, 0));
-    editor::type_text(view, typing.text());
+    ide_ui_editor::probe::type_text(view, typing.text());
     helpers::post_event();
     Some(NSRange::new(at, typing.text().len()))
 }

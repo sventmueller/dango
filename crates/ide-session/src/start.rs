@@ -88,9 +88,9 @@ pub(crate) fn start(launch: Launch, supervisor: &Supervisor, inbox: &Arc<Inbox>)
         AgentPath::OpenCode { program, version } => opencode(program, version, common, supervisor, inbox),
         AgentPath::Acp(launch) => acp(*launch, common, supervisor, inbox),
         #[cfg(feature = "own-agent")]
-        AgentPath::Own(config) => crate::own::start(*config, None, common, inbox),
+        AgentPath::Own(config) => crate::own_agent::start(*config, None, common, inbox),
         #[cfg(feature = "own-agent")]
-        AgentPath::OwnStored(config, stored) => crate::own::start(*config, Some(*stored), common, inbox),
+        AgentPath::OwnStored(config, stored) => crate::own_agent::start(*config, Some(*stored), common, inbox),
         #[cfg(any(test, feature = "selftest"))]
         AgentPath::Scripted(script) => Ok(Backend::new(crate::script::Session::start(
             script,
@@ -117,7 +117,7 @@ pub(crate) struct Common {
     pub(crate) trusted: bool,
     pub(crate) choices: UserChoices,
     /// The paths of the remote workspace the session works in, as the client names them.
-    pub(crate) there: Option<ide_core::path_map::PathMap>,
+    pub(crate) there: Option<ide_remote::path_map::PathMap>,
     pub(crate) record_traffic: bool,
     #[cfg(feature = "orders")]
     pub(crate) order: Option<order::Order>,
@@ -269,8 +269,10 @@ fn acp(
         .map(Backend::new)
         .map_err(|error| match error {
             ide_acp::SessionError::NotFound(program) => LaunchError::NotFound(program),
-            ide_acp::SessionError::Start(why) => LaunchError::Start(why),
-            error @ ide_acp::SessionError::Untrusted(_) => LaunchError::Untrusted(error.explain()),
+            ide_acp::SessionError::NotStarted(why) => LaunchError::Start(why.to_string()),
+            error @ ide_acp::SessionError::Own(ide_acp::AcpError::Untrusted(_)) => {
+                LaunchError::Untrusted(error.explain())
+            }
             other => LaunchError::Start(other.to_string()),
         })
 }

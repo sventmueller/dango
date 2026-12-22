@@ -2,6 +2,8 @@
 
 use serde_json::{Value, json};
 
+use crate::CodexError;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReviewTarget {
     /// The working tree: staged, unstaged and untracked files.
@@ -37,13 +39,12 @@ pub struct ReviewStarted {
 }
 
 pub(crate) fn review_started(result: Value) -> Result<ReviewStarted, crate::SessionError> {
-    let thread_id = crate::protocol::text(&result, "reviewThreadId")
-        .ok_or_else(|| crate::SessionError::Malformed("review/start has no reviewThreadId".into()))?;
+    let answer: crate::protocol::TurnAnswer = ide_agent_core::json::read(&result);
+    let thread_id = answer
+        .review_thread_id
+        .ok_or_else(|| crate::SessionError::Own(CodexError::Malformed("review/start has no reviewThreadId".into())))?;
     Ok(ReviewStarted {
-        thread_id: thread_id.to_string(),
-        turn_id: result
-            .get("turn")
-            .and_then(|t| crate::protocol::text(t, "id"))
-            .map(str::to_string),
+        thread_id,
+        turn_id: answer.turn.id,
     })
 }

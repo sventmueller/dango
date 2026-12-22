@@ -12,7 +12,7 @@ use ide_factory::options::OptionProblem;
 use ide_factory::routing::{Agent, AgentStatus};
 use ide_session::{End, Script, ScriptTurn, Step};
 use ide_ui_factory::model::words;
-use ide_ui_factory::selftest::{DraftControl, DraftSeen, DraftTyped};
+use ide_ui_factory::probe::{DraftControl, DraftSeen, DraftTyped};
 
 use super::super::helpers::{self, wait_within, window_of};
 use super::super::{check, finish, give_up, give_up_saying, snapshot};
@@ -33,11 +33,11 @@ const SHORT: Duration = Duration::from_secs(20);
 
 pub(crate) fn run() {
     let cx = crate::context::app();
-    cx.leitstand().use_agents(Some(BTreeMap::from([(
-        Agent::Claude,
-        AgentStatus::ready(&Agent::Claude),
-    )])));
-    cx.leitstand().use_script(Some(script()));
+    ide_leitstand::probe::use_agents(
+        cx.leitstand(),
+        Some(BTreeMap::from([(Agent::Claude, AgentStatus::ready(&Agent::Claude))])),
+    );
+    ide_leitstand::probe::use_script(cx.leitstand(), Some(script()));
     if std::env::var("IDE_SELFTEST_LAUNCH").as_deref() == Ok("quit") {
         first_launch();
     } else {
@@ -85,11 +85,11 @@ fn first_launch() {
 }
 
 fn seen(controller: &WindowController) -> Option<DraftSeen> {
-    ide_ui_factory::selftest::draft(controller.handle(), controller.context().factory_ui())
+    ide_ui_factory::probe::draft(controller.handle(), controller.context().factory_ui())
 }
 
 fn press(controller: &WindowController, control: DraftControl) -> bool {
-    ide_ui_factory::selftest::press_draft(controller.handle(), controller.context().factory_ui(), control)
+    ide_ui_factory::probe::press_draft(controller.handle(), controller.context().factory_ui(), control)
 }
 
 /// Hands the files at `paths`, or a picture where `paths` is empty, to the draft as dropping or pasting does.
@@ -111,7 +111,7 @@ fn drop_files(controller: &WindowController, paths: &[PathBuf]) -> bool {
             .collect();
         pasteboard.writeObjects(&objc2_foundation::NSArray::from_slice(&objects));
     }
-    ide_ui_factory::selftest::drop_on_draft(controller.handle(), controller.context().factory_ui(), &pasteboard)
+    ide_ui_factory::probe::drop_on_draft(controller.handle(), controller.context().factory_ui(), &pasteboard)
 }
 
 fn opened(root: PathBuf) {
@@ -132,11 +132,8 @@ fn opened(root: PathBuf) {
                 criteria: vec!["notes.txt holds notes".into()],
                 ..DraftTyped::default()
             };
-            let filled = ide_ui_factory::selftest::type_into_draft(
-                controller.handle(),
-                controller.context().factory_ui(),
-                &typed,
-            );
+            let filled =
+                ide_ui_factory::probe::type_into_draft(controller.handle(), controller.context().factory_ui(), &typed);
             if !filled || !press(&controller, DraftControl::Direct) {
                 return give_up(SCENARIO, "\"Neuer Auftrag\" opens a draft that takes the typed order");
             }
@@ -193,7 +190,7 @@ fn refused(root: PathBuf, started: bool) {
                 started && said && shown.as_ref().is_some_and(|s| s.files == [SECRET]),
                 format!("gitleaks {has_gitleaks}, started only once read {started}: {shown:?}"),
             );
-            ide_ui_factory::selftest::forget_draft_files(controller.handle(), controller.context().factory_ui());
+            ide_ui_factory::probe::forget_draft_files(controller.handle(), controller.context().factory_ui());
             files(&controller);
         },
     );
@@ -207,7 +204,7 @@ fn files(controller: &WindowController) {
     let state = controller.context().factory_ui().clone();
     wait_within(
         SHORT,
-        move || ide_ui_factory::selftest::draft(probe, &state).is_some_and(|s| s.files.len() == 2),
+        move || ide_ui_factory::probe::draft(probe, &state).is_some_and(|s| s.files.len() == 2),
         {
             let root = controller.folder().project_root().unwrap_or_default();
             move |both| {
@@ -265,7 +262,7 @@ fn came_back(root: &Path, found: bool) {
         return give_up(SCENARIO, "the folder's window comes back");
     };
     let shown = seen(&controller);
-    let panel = ide_ui_factory::selftest::panel(controller.handle(), controller.context().factory_ui());
+    let panel = ide_ui_factory::probe::panel(controller.handle(), controller.context().factory_ui());
     check(
         "after the restart the draft comes back in its tab with its text and files, and the panel lists it",
         found
@@ -285,8 +282,9 @@ fn came_back(root: &Path, found: bool) {
         move || {
             let cx = crate::context::app();
             let leitstand = cx.leitstand();
-            let ids = leitstand.order_ids(&probe);
-            ids.first().is_some_and(|id| !leitstand.prompts_of(id).is_empty())
+            let ids = ide_leitstand::probe::order_ids(leitstand, &probe);
+            ids.first()
+                .is_some_and(|id| !ide_leitstand::probe::prompts_of(leitstand, id).is_empty())
         },
         move |prompted| started(&root, prompted),
     );
@@ -296,10 +294,10 @@ fn came_back(root: &Path, found: bool) {
 fn started(root: &Path, prompted: bool) {
     let cx = crate::context::app();
     let leitstand = cx.leitstand();
-    let id = leitstand.order_ids(root).into_iter().next();
+    let id = ide_leitstand::probe::order_ids(leitstand, root).into_iter().next();
     let prompt = id
         .as_ref()
-        .map(|id| leitstand.prompts_of(id).join("\n---\n"))
+        .map(|id| ide_leitstand::probe::prompts_of(leitstand, id).join("\n---\n"))
         .unwrap_or_default();
     let copy = id
         .as_ref()

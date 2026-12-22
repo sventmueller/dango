@@ -14,8 +14,6 @@ use objc2::sel;
 use objc2_app_kit::{NSTextView, NSView};
 use objc2_foundation::NSURL;
 
-#[cfg(feature = "selftest")]
-pub(crate) use ide_ui_preview::selftest as seen;
 pub(crate) use ide_ui_preview::{is_document, is_markdown, start};
 
 use crate::context::AppContext;

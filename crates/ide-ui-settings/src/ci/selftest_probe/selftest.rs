@@ -6,7 +6,7 @@ use crate::ci::{CiSettings, List};
 use ide_ui_common::util::ns;
 
 /// The rows the table of `list` shows, and how many it counts.
-pub fn rows(owner: &CiSettings, list: List) -> (Vec<[String; 2]>, isize) {
+pub(crate) fn rows(owner: &CiSettings, list: List) -> (Vec<[String; 2]>, isize) {
     let shown = owner.ivars().views.get().map_or(0, |views| match list {
         List::Hosts => views.hosts.numberOfRows(),
         List::Apps => views.apps.numberOfRows(),
@@ -15,7 +15,7 @@ pub fn rows(owner: &CiSettings, list: List) -> (Vec<[String; 2]>, isize) {
 }
 
 /// Selects `row` of `list` and clicks its remove button.
-pub fn remove(owner: &CiSettings, list: List, row: usize) {
+pub(crate) fn remove(owner: &CiSettings, list: List, row: usize) {
     let Some(views) = owner.ivars().views.get() else { return };
     let (table, button) = match list {
         List::Hosts => (&views.hosts, &views.remove_host),
@@ -27,12 +27,12 @@ pub fn remove(owner: &CiSettings, list: List, row: usize) {
 }
 
 /// Asks for a host to add, as the add button does.
-pub fn click_add(owner: &CiSettings) {
+pub(crate) fn click_add(owner: &CiSettings) {
     owner.ask_host();
 }
 
 /// Types `place` into the add sheet, picks the service at `service`, and ends it with `response`.
-pub fn answer_add(owner: &CiSettings, place: &str, service: isize, response: NSModalResponse) -> bool {
+pub(crate) fn answer_add(owner: &CiSettings, place: &str, service: isize, response: NSModalResponse) -> bool {
     let Some((window, sheet)) = add_sheet(owner) else {
         return false;
     };
@@ -48,7 +48,7 @@ fn add_sheet(owner: &CiSettings) -> Option<(Retained<NSWindow>, Retained<NSWindo
 }
 
 /// Types `place` into the add sheet and picks the service at `service`; the services its menu offers.
-pub fn fill_add(owner: &CiSettings, place: &str, service: isize) -> Vec<String> {
+pub(crate) fn fill_add(owner: &CiSettings, place: &str, service: isize) -> Vec<String> {
     let Some((_, sheet)) = add_sheet(owner) else {
         return Vec::new();
     };
@@ -78,7 +78,7 @@ pub fn fill_add(owner: &CiSettings, place: &str, service: isize) -> Vec<String> 
 }
 
 /// The problem the tab shows, if any.
-pub fn problem(owner: &CiSettings) -> Option<String> {
+pub(crate) fn problem(owner: &CiSettings) -> Option<String> {
     let views = owner.ivars().views.get()?;
     (!views.problem.isHidden()).then(|| views.problem.stringValue().to_string())
 }

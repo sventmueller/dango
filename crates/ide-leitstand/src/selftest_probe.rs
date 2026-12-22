@@ -55,18 +55,18 @@ impl Probe {
 
 impl super::Leitstand {
     /// Lets every session an order starts from now on play `script`, or start the agent's CLI again with `None`.
-    pub fn use_script(&self, script: Option<ide_session::Script>) {
+    pub(crate) fn use_script(&self, script: Option<ide_session::Script>) {
         *self.probe.script.borrow_mut() = script;
     }
 
     /// Lets the sessions of each order title and role play their own script, an empty title standing for every order;
     /// an empty map lets them play the one of `use_script` again.
-    pub fn use_scripts(&self, scripts: BTreeMap<(String, Role), ide_session::Script>) {
+    pub(crate) fn use_scripts(&self, scripts: BTreeMap<(String, Role), ide_session::Script>) {
         *self.probe.scripts.borrow_mut() = scripts;
     }
 
     /// The texts of the prompts the sessions of `order` were sent so far.
-    pub fn prompts_of(&self, order: &ide_factory::OrderId) -> Vec<String> {
+    pub(crate) fn prompts_of(&self, order: &ide_factory::OrderId) -> Vec<String> {
         let prompts = self.probe.prompts.borrow();
         prompts
             .iter()
@@ -77,12 +77,12 @@ impl super::Leitstand {
 
     /// Lets every folder whose factory starts from now on hear of `agents` as the paths there are, or look for them
     /// again with `None`.
-    pub fn use_agents(&self, agents: Option<BTreeMap<Agent, AgentStatus>>) {
+    pub(crate) fn use_agents(&self, agents: Option<BTreeMap<Agent, AgentStatus>>) {
         *self.probe.agents.borrow_mut() = agents;
     }
 
     /// Whether the factory of `root` has gate commands, once it read the folder's workflow file.
-    pub fn has_gates(&self, root: &std::path::Path) -> bool {
+    pub(crate) fn has_gates(&self, root: &std::path::Path) -> bool {
         self.folders
             .borrow()
             .get(root)
@@ -91,7 +91,7 @@ impl super::Leitstand {
 
     /// The results the builder of `order` got for the checks it asked for, oldest first, each with its exit code in the
     /// first line.
-    pub fn desk_answers(&self, root: &std::path::Path, order: &ide_factory::OrderId) -> Vec<String> {
+    pub(crate) fn desk_answers(&self, root: &std::path::Path, order: &ide_factory::OrderId) -> Vec<String> {
         let desk = super::store::desk(&super::store::project(&super::store::base(), root), order);
         let Ok(files) = std::fs::read_dir(super::desk::answers(&desk)) else {
             return Vec::new();
@@ -109,7 +109,11 @@ impl super::Leitstand {
     }
 
     /// Writes `logs`, each an order's id and its log's lines, where the factory of `root` reads them when it starts.
-    pub fn seed_logs(&self, root: &std::path::Path, logs: &[(ide_factory::OrderId, String)]) -> std::io::Result<()> {
+    pub(crate) fn seed_logs(
+        &self,
+        root: &std::path::Path,
+        logs: &[(ide_factory::OrderId, String)],
+    ) -> std::io::Result<()> {
         let project = super::store::project(&super::store::base(), root);
         for (order, text) in logs {
             let file = super::store::log_file(&project, order);
@@ -122,7 +126,7 @@ impl super::Leitstand {
     }
 
     /// What the self-test sees of the wake lock (E169, R12).
-    pub fn wake_lock(&self) -> WakeLock {
+    pub(crate) fn wake_lock(&self) -> WakeLock {
         let shared = self.shared.borrow();
         WakeLock {
             asked: self.probe.wake_asked.get(),
@@ -132,17 +136,17 @@ impl super::Leitstand {
     }
 
     /// Tells every folder that the Mac goes to sleep or woke up, as the workspace's notifications do (E168).
-    pub fn simulate_sleep(&self, cx: &dyn crate::Host, asleep: bool) {
+    pub(crate) fn simulate_sleep(&self, cx: &dyn crate::Host, asleep: bool) {
         self.sleep(cx, asleep);
     }
 
     /// The wall clock when this run of the app started.
-    pub fn started_at(&self) -> u64 {
+    pub(crate) fn started_at(&self) -> u64 {
         self.clock.run()
     }
 
     /// The ids of the orders of `root`'s factory.
-    pub fn order_ids(&self, root: &std::path::Path) -> Vec<ide_factory::OrderId> {
+    pub(crate) fn order_ids(&self, root: &std::path::Path) -> Vec<ide_factory::OrderId> {
         self.folders
             .borrow()
             .get(root)
@@ -151,7 +155,11 @@ impl super::Leitstand {
     }
 
     /// The entries of the log of `order` of `root` as they are on disk now.
-    pub fn order_log(&self, root: &std::path::Path, order: &ide_factory::OrderId) -> Vec<ide_factory::log::LogEntry> {
+    pub(crate) fn order_log(
+        &self,
+        root: &std::path::Path,
+        order: &ide_factory::OrderId,
+    ) -> Vec<ide_factory::log::LogEntry> {
         let project = super::store::project(&super::store::base(), root);
         std::fs::read_to_string(super::store::log_file(&project, order))
             .unwrap_or_default()

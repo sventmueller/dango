@@ -18,7 +18,7 @@ Tests run once, in the main session, after the last edit. The owner set these ti
 - `crates/ide-*`: everything without a window; no network in default tests.
 - `crates/ide-ui-*`: AppKit parts split off the app (E99). They reach app state through their `Host`, workspaces by id through the shared `ide_ui_common::workspace_host` and Dango's panels and inspector through `ide_ui_common::workbench` (`src/host.rs` implements them, `src/main.rs` installs them), never the `AppContext`.
 - `src/`: the AppKit app, package `ide-app`; `xtask/`: bundling, signing, self-test runner and the checks of `make lint`.
-- Self-test hooks of a production file live in its child module `selftest_probe` (`foo.rs` → `foo/selftest_probe.rs`); the file carries only the declaration and glob re-export.
+- Self-test hooks of a production file live in its child module `selftest_probe` (`foo.rs` → `foo/selftest_probe.rs`); the file carries only the declaration. Scenarios reach them only through the one surface of each crate: the app's `crate::probe` (`src/probe.rs`), a UI crate's `probe` module; `cargo xtask rules` refuses a scenario that names a `selftest_probe` module.
 - Sibling repos `../splat` and `../lowspeak` are path dependencies (E14); never edit them without an explicit task.
 - **Shared with Tapa (E204):** crates marked `[package.metadata.shared]` are also built by `../tapa`, which takes them from here by path; they never name the product, and a change to them is done when Tapa still builds (docs/phase-15.md).
 

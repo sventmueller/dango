@@ -4,16 +4,16 @@
 use std::path::{Component, Path, PathBuf};
 
 use ide_companion::{Action, Detail, FolderList, Want};
-use ide_core::actor::Actor;
+use ide_thread::actor::Actor;
 use ide_wire::{Call, NewWorkspace, Reply, refusal};
 use splat_i18n::t;
 
-use super::carry::{Handled, refused};
+use super::commands::{Handled, refused};
 use super::open::folder_of_work;
 use super::snapshot::workspace_of;
 use super::state::{Agent, Ids};
 use crate::hub::Hub;
-use crate::tabs::owned::Asker;
+use crate::tabs::workspace_list::Asker;
 
 /// Carries out `action` when it is about the list of workspaces, `None` for any other.
 pub(crate) fn carry_out(hub: &Hub, ids: &Ids, agents: &[Agent], action: &Action, actor: &Actor) -> Option<Handled> {

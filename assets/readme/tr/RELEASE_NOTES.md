@@ -1,7 +1,3 @@
-- Bir çalışma alanı sekmelerini geri yüklerken sekme açmak artık sekme çubuğunu bozmuyor ve Dango’nun kapanmasına yol açmıyor.
-- Software Factory denetimleri, veritabanı gibi test hizmetlerini kullanabilir: `.dango/factory.toml` içindeki `[[gates.service]]` bir kapsayıcı görüntüsü belirtir; Dango bunu her denetim için başlatır ve ardından kaldırır.
-- Bir iş emrinin Builder’ı, projenin denetimlerini çalışırken yürütebilir; bir hatayı ancak kendi turundan sonra öğrenmek zorunda kalmaz.
-- Denetimlere ağ erişimi vermek artık Codex’i ve yerleşik ajanı iş emrinin dışında bırakmıyor; ajanların kendisi orada artık ağa erişemiyor.
-- CI paneli ve Software Factory, codeberg.org, gitea.com ve kendi sunucularınızda Forgejo ve Gitea ile çalışır: çalıştırmalar, işler ve günlükler, yeniden çalıştırma ve iptal, pull request’ler ve issue’lar. Bir erişim belirteciyle oturum açın.
-- Dango, gördüğü ajan hesabı kotalarını yeniden başlatmadan sonra da hatırlar; iş emirleri tamamlanır tamamlanmaz Software Factory metrikleri yeniden görünür.
-- Yerleşik ajan, Claude Opus 5.6 ve Sonnet 5.6 maliyetlerini liste fiyatlarıyla hesaplar.
+- Dango sunucusu aynı anda hizmet verdiği bağlantı sayısını sınırlıyor; böylece hatalı bir istemci artık onu aşırı yükleyemiyor.
+- Art arda gelen çok sayıda değişiklik, sunucuda birikmek yerine iCloud üzerinden iPhone’a giderken birleştiriliyor.
+- Bunun dışında bu sürüm kod üzerinde iç çalışmadan oluşuyor: Dango eskisi gibi çalışıyor.

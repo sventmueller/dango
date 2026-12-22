@@ -43,17 +43,17 @@ fn big() -> Option<Retained<EditorTextView>> {
 
 /// Whether the word `const` in the lines on screen is all in the colour of `token`.
 fn screen_coloured(view: &EditorTextView, token: CodeToken) -> bool {
-    let lines = editor::visible_line_range(view);
+    let lines = ide_ui_editor::probe::visible_line_range(view);
     let mut consts = lines.filter(|line| line % 5 == 2).peekable();
     consts.peek().is_some()
         && consts.all(|line| {
             view.line_start(line)
-                .is_some_and(|start| editor::coloured_as(view, start + 2, token))
+                .is_some_and(|start| ide_ui_editor::probe::coloured_as(view, start + 2, token))
         })
 }
 
 fn settled(view: &EditorTextView) -> bool {
-    view.document().is_highlighted() && editor::colours_painted(view)
+    view.document().is_highlighted() && ide_ui_editor::probe::colours_painted(view)
 }
 
 /// Runs `then` once the editor `view` finds has painted its colours and the app's windows are drawn, which ends the
@@ -134,7 +134,7 @@ fn open_comment(plain: Duration) {
     check(
         "the lines on screen show their keywords before the edit",
         screen_coloured(&view, CodeToken::Keyword),
-        format!("{:?}", editor::visible_line_range(&view)),
+        format!("{:?}", ide_ui_editor::probe::visible_line_range(&view)),
     );
     measure();
     helpers::type_at(&view, NSRange::new(0, 0), "/*");
@@ -167,7 +167,7 @@ fn scroll_to_end(plain: Duration) {
                 "scrolled to the end, the lines on screen show the comment's colour",
                 shown,
                 big()
-                    .map(|v| format!("{:?}", editor::visible_line_range(&v)))
+                    .map(|v| format!("{:?}", ide_ui_editor::probe::visible_line_range(&v)))
                     .unwrap_or_default(),
             );
             // The jump draws a whole new screen, which E197 holds to its jump budget, as `snappy-recolor-markdown` does.

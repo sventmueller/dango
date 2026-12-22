@@ -418,12 +418,14 @@ mod tests {
     #[test]
     fn a_group_that_ignores_sigterm_is_killed_after_the_grace() {
         let mut child = Command::new("/bin/sh")
-            .args(["-c", "trap '' TERM; sleep 30"])
+            .args(["-c", "trap '' TERM; echo trapped; sleep 30"])
             .process_group(0)
+            .stdout(std::process::Stdio::piped())
             .spawn()
             .unwrap();
-        // The shell sets its trap right after it starts.
-        std::thread::sleep(Duration::from_millis(200));
+        let mut said = String::new();
+        std::io::BufRead::read_line(&mut std::io::BufReader::new(child.stdout.take().unwrap()), &mut said).unwrap();
+        assert_eq!(said, "trapped\n");
         end_left(&[known(&child)], Duration::from_millis(200));
         assert_eq!(child.wait().unwrap().signal(), Some(libc::SIGKILL));
     }

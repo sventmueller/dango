@@ -21,13 +21,15 @@ use objc2_ui_kit::{
 };
 use splat_i18n::{t, tf};
 
+use crate::appearance::{
+    Drawn, cell, guarded, kind_title, lowercase_first, ns, session_image, status_colour, status_word,
+};
 use crate::compose;
-use crate::look::{Drawn, cell, guarded, kind_title, lowercase_first, ns, session_image, status_colour, status_word};
 use crate::order::OrderController;
 use crate::pending::{MARK, PATIENCE, Placeholders};
 use crate::project;
 use crate::screen;
-use crate::standing::{self, Standing};
+use crate::tab_state::{self, Standing};
 use crate::thread::ThreadController;
 
 pub(crate) struct Ivars {
@@ -534,7 +536,7 @@ impl SessionsController {
                 .secondaryTextProperties()
                 .setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
             let placeholder = session.id.starts_with(MARK);
-            let standing = standing::of(&session, self.ivars().runs.get());
+            let standing = tab_state::of(&session, self.ivars().runs.get());
             opens = if placeholder {
                 self.ivars().pending.borrow().bound(&session.id).is_some()
             } else {

@@ -18,7 +18,8 @@ use super::agent::{controller_of, picture, tab_of};
 use super::agent_stand_in::{AREAS, COLOUR, EXTRAS, SESSION, StandIn, TESTS};
 use super::helpers::{answer_when_shown, answered};
 use super::{check, give_up, give_up_saying, helpers};
-use ide_ui_agent::{AgentKey, AgentTab, TabMenu};
+use ide_ui_agent::probe::TabMenu;
+use ide_ui_agent::{AgentKey, AgentTab};
 
 pub(super) const NAME: &str = "agent-actions";
 /// The tools of the stand-in's turn, each with a card of its own.
@@ -76,7 +77,7 @@ fn when_asked(key: AgentKey, request: &'static str, then: impl FnOnce(u64) + 'st
                 return give_up(NAME, "the stand-in's request waits for an answer");
             };
             if let Some(tab) = tab_of(key) {
-                tab.timeline().scroll_to_end();
+                ide_ui_agent::probe::timeline(&tab).scroll_to_end();
             }
             helpers::wait_windows_drawn(move || then(id));
         },
@@ -108,7 +109,7 @@ pub(crate) fn run() {
     let Ok(prepared) = StandIn::new(&stand_in().dir, &root) else {
         return give_up(NAME, "the stand-in is written");
     };
-    ide_ui_agent::set_test_claude(prepared.program());
+    ide_ui_agent::probe::set_test_claude(prepared.program());
     crate::app::open_project(&crate::context::app(), mtm, root.clone());
     helpers::wait_for_window(&root.clone(), move |controller| {
         let Some(controller) = controller else {
@@ -128,16 +129,16 @@ fn start(root: PathBuf) {
         let Some(tab) = ide_ui_agent::open_tab(&controller, None) else {
             return give_up(NAME, "the AI tab opens");
         };
-        tab.probe().keep_remote_control_off();
+        ide_ui_agent::probe::tab(&tab).keep_remote_control_off();
         let key = tab.key;
         soon(
             "the session starts with the stand-in",
             move || {
-                tab_of(key).is_some_and(|t| t.probe().is_live())
+                tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).is_live())
                     && !stand_in().requests("initialize").is_empty()
                     && tab_of(key).is_some_and(|t| {
-                        t.probe().inspect().remote.is_some()
-                            && t.probe().menu(TabMenu::Slash).numberOfItems()
+                        ide_ui_agent::probe::tab(&t).inspect().remote.is_some()
+                            && ide_ui_agent::probe::tab(&t).menu(TabMenu::Slash).numberOfItems()
                                 == 2 + super::agent_dialogs::LOCAL.len().cast_signed()
                     })
             },
@@ -148,14 +149,14 @@ fn start(root: PathBuf) {
 
 /// A tab whose program is not there says so instead of starting.
 fn missing_program(controller: &crate::window::WindowController) {
-    let Some(tab) = ide_ui_agent::open_replay(controller) else {
+    let Some(tab) = ide_ui_agent::probe::open_replay(controller) else {
         return;
     };
-    tab.probe().launch_with(None);
-    let none = tab.probe().problem_name();
-    tab.probe().launch_with(Some(stand_in().dir.join("gone")));
-    let gone = tab.probe().problem_name();
-    let shown = tab.probe().problem_texts();
+    ide_ui_agent::probe::tab(&tab).launch_with(None);
+    let none = ide_ui_agent::probe::tab(&tab).problem_name();
+    ide_ui_agent::probe::tab(&tab).launch_with(Some(stand_in().dir.join("gone")));
+    let gone = ide_ui_agent::probe::tab(&tab).problem_name();
+    let shown = ide_ui_agent::probe::tab(&tab).problem_texts();
     check(
         "without the program, or with a program that is gone, the tab says the CLI is not found and how to get it",
         none == Some("not found")
@@ -164,9 +165,9 @@ fn missing_program(controller: &crate::window::WindowController) {
             && shown.iter().any(|t| t == "Erneut versuchen"),
         format!("{none:?}, {gone:?}, {shown:?}"),
     );
-    let model = tab.probe().menu(TabMenu::Model);
-    let history = tab.probe().menu(TabMenu::History);
-    let slash = tab.probe().menu(TabMenu::Slash);
+    let model = ide_ui_agent::probe::tab(&tab).menu(TabMenu::Model);
+    let history = ide_ui_agent::probe::tab(&tab).menu(TabMenu::History);
+    let slash = ide_ui_agent::probe::tab(&tab).menu(TabMenu::Slash);
     check(
         "before the CLI said anything, the menus say there are no models or sessions yet, and offer only the overlays' commands",
         titles(&model).get(1).map(String::as_str) == Some("Standardmodell")
@@ -179,7 +180,7 @@ fn missing_program(controller: &crate::window::WindowController) {
 
 /// Every kind of tool shows in a card of its own, folded and opened.
 fn tool_cards(root: PathBuf, controller: &crate::window::WindowController) {
-    let Some(tab) = ide_ui_agent::open_replay(controller) else {
+    let Some(tab) = ide_ui_agent::probe::open_replay(controller) else {
         return give_up(NAME, "the AI tab opens");
     };
     let frames: Vec<String> = super::agent_stand_in::tools_turn(&root)
@@ -187,26 +188,26 @@ fn tool_cards(root: PathBuf, controller: &crate::window::WindowController) {
         .map(|f| f.to_string())
         .collect();
     tab.select();
-    tab.probe().feed(&frames.join("\n"));
+    ide_ui_agent::probe::tab(&tab).feed(&frames.join("\n"));
     let key = tab.key;
     helpers::wait_until(
-        move || tab_of(key).is_some_and(|tab| tab.probe().inspect().rows >= 6),
+        move || tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).inspect().rows >= 6),
         move |_| {
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
             };
-            tab.timeline().scroll_to_end();
-            tab.timeline().settle();
-            let folded = tab.timeline().visible_summaries();
-            for part in [ide_ui_agent::Part::Input, ide_ui_agent::Part::Output] {
-                tab.probe().open_all(part);
+            ide_ui_agent::probe::timeline(&tab).scroll_to_end();
+            ide_ui_agent::probe::timeline(&tab).settle();
+            let folded = ide_ui_agent::probe::timeline(&tab).visible_summaries();
+            for part in [ide_ui_agent::probe::Part::Input, ide_ui_agent::probe::Part::Output] {
+                ide_ui_agent::probe::tab(&tab).open_all(part);
             }
             let seen = folded.clone();
             let all_shown = move || {
                 tab_of(key).is_some_and(|tab| {
-                    tab.timeline().scroll_to_end();
-                    tab.timeline().settle();
-                    let opened = tab.timeline().visible_summaries();
+                    ide_ui_agent::probe::timeline(&tab).scroll_to_end();
+                    ide_ui_agent::probe::timeline(&tab).settle();
+                    let opened = ide_ui_agent::probe::timeline(&tab).visible_summaries();
                     TOOLS
                         .iter()
                         .all(|name| [&seen, &opened].iter().any(|s| s.iter().any(|v| v.contains(name))))
@@ -216,14 +217,14 @@ fn tool_cards(root: PathBuf, controller: &crate::window::WindowController) {
                 let Some(tab) = tab_of(key) else {
                     return give_up(NAME, "the AI tab is open");
                 };
-                tab.timeline().scroll_to_end();
-                tab.timeline().settle();
-                let opened = tab.timeline().visible_summaries();
+                ide_ui_agent::probe::timeline(&tab).scroll_to_end();
+                ide_ui_agent::probe::timeline(&tab).settle();
+                let opened = ide_ui_agent::probe::timeline(&tab).visible_summaries();
                 let named = |seen: &[String], name: &str| seen.iter().any(|s| s.contains(name));
                 check(
                     "searches, fetches, MCP and unknown tools each show a card that opens to its input and output",
                     TOOLS.iter().all(|name| named(&folded, name) || named(&opened, name))
-                        && tab.probe().inspect().rows >= 6,
+                        && ide_ui_agent::probe::tab(&tab).inspect().rows >= 6,
                     format!("{folded:?} / {opened:?}"),
                 );
                 if let Some(controller) = controller_of(&root) {
@@ -246,7 +247,7 @@ fn menus(root: PathBuf, key: AgentKey) {
         args.iter().any(|a| a == "--input-format=stream-json") && args.iter().any(|a| a.contains("default")),
         args.join(" "),
     );
-    let slash = tab.probe().menu(TabMenu::Slash);
+    let slash = ide_ui_agent::probe::tab(&tab).menu(TabMenu::Slash);
     let tip = |index| Some(slash.itemAtIndex(index)?.toolTip()?.to_string());
     check(
         "the slash menu lists the CLI's commands with what they do, and the overlays' where the CLI has the same",
@@ -259,10 +260,10 @@ fn menus(root: PathBuf, key: AgentKey) {
     slash.performActionForItemAtIndex(0);
     check(
         "picking a command puts it into the composer",
-        tab.probe().composer_text() == "/deploy ",
-        tab.probe().composer_text(),
+        ide_ui_agent::probe::tab(&tab).composer_text() == "/deploy ",
+        ide_ui_agent::probe::tab(&tab).composer_text(),
     );
-    let model = tab.probe().menu(TabMenu::Model);
+    let model = ide_ui_agent::probe::tab(&tab).menu(TabMenu::Model);
     let heading = model.itemAtIndex(0).is_some_and(|i| !i.isEnabled());
     check(
         "the model menu lists the CLI's models under a heading, then the effort levels",
@@ -274,10 +275,10 @@ fn menus(root: PathBuf, key: AgentKey) {
     if let Some(haiku) = index_of(&model, "Haiku") {
         model.performActionForItemAtIndex(haiku);
     }
-    let model = tab.probe().menu(TabMenu::Model);
+    let model = ide_ui_agent::probe::tab(&tab).menu(TabMenu::Model);
     model.performActionForItemAtIndex(model.numberOfItems() - 1);
-    let (picked, effort, _) = tab.probe().picks();
-    let mode = tab.probe().menu(TabMenu::Mode);
+    let (picked, effort, _) = ide_ui_agent::probe::tab(&tab).picks();
+    let mode = ide_ui_agent::probe::tab(&tab).menu(TabMenu::Mode);
     check(
         "the mode menu lists the five permission modes and Plan+, the current one ticked",
         mode.numberOfItems() == 6
@@ -290,7 +291,9 @@ fn menus(root: PathBuf, key: AgentKey) {
     mode.performActionForItemAtIndex(2);
     soon(
         "the refused mode comes back",
-        move || !answered().is_empty() && tab_of(key).is_some_and(|t| t.probe().picks().2 == "default"),
+        move || {
+            !answered().is_empty() && tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).picks().2 == "default")
+        },
         move || {
             let set_model = stand_in().requests("set_model");
             let set_effort = stand_in().requests("apply_flag_settings");
@@ -317,7 +320,7 @@ fn first_prompt(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.probe().type_and_send("Schreib hello.txt neu");
+    ide_ui_agent::probe::tab(&tab).type_and_send("Schreib hello.txt neu");
     when_asked(key, "p1", move |id| rules(root, key, id));
 }
 
@@ -326,19 +329,25 @@ fn rules(root: PathBuf, key: AgentKey, id: u64) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.probe().type_and_send("Zuerst das");
-    let queued = (tab.probe().queued(), tab.probe().queue_rows());
+    ide_ui_agent::probe::tab(&tab).type_and_send("Zuerst das");
+    let queued = (
+        ide_ui_agent::probe::tab(&tab).queued(),
+        ide_ui_agent::probe::tab(&tab).queue_rows(),
+    );
     tab.remove_queued(0);
-    let removed = (tab.probe().queued().len(), tab.probe().queue_rows());
-    tab.probe().type_and_send("Danach die Tests");
+    let removed = (
+        ide_ui_agent::probe::tab(&tab).queued().len(),
+        ide_ui_agent::probe::tab(&tab).queue_rows(),
+    );
+    ide_ui_agent::probe::tab(&tab).type_and_send("Danach die Tests");
     check(
         "a prompt sent while the turn runs waits in the queue, with a row that removes it",
         queued == (vec!["Zuerst das".to_string()], 1)
             && removed == (0, 0)
-            && tab.probe().queued() == ["Danach die Tests"],
-        format!("{queued:?}, {removed:?}, {:?}", tab.probe().queued()),
+            && ide_ui_agent::probe::tab(&tab).queued() == ["Danach die Tests"],
+        format!("{queued:?}, {removed:?}, {:?}", ide_ui_agent::probe::tab(&tab).queued()),
     );
-    let Some(menu) = tab.probe().rule_menu(id) else {
+    let Some(menu) = ide_ui_agent::probe::tab(&tab).rule_menu(id) else {
         return give_up(NAME, "a request with two rules offers a menu of them");
     };
     let shown = titles(&menu);
@@ -368,9 +377,9 @@ fn edited(root: PathBuf, key: AgentKey, id: u64) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let editable = tab.timeline().edit_input(id, "{ kaputt");
+    let editable = ide_ui_agent::probe::timeline(&tab).edit_input(id, "{ kaputt");
     answer_when_shown(NSAlertFirstButtonReturn, None);
-    tab.timeline().press_last("Einmal erlauben", 0);
+    ide_ui_agent::probe::timeline(&tab).press_last("Einmal erlauben", 0);
     check(
         "allowing with input that is not JSON is refused with an alert and sends nothing",
         editable
@@ -378,9 +387,8 @@ fn edited(root: PathBuf, key: AgentKey, id: u64) {
             && stand_in().answer_to("p2").is_none(),
         format!("{editable}, {:?}", answered()),
     );
-    tab.timeline()
-        .edit_input(id, r#"{"url": "https://example.org/docs", "prompt": "summarize"}"#);
-    tab.timeline().press_last("Einmal erlauben", 0);
+    ide_ui_agent::probe::timeline(&tab).edit_input(id, r#"{"url": "https://example.org/docs", "prompt": "summarize"}"#);
+    ide_ui_agent::probe::timeline(&tab).press_last("Einmal erlauben", 0);
     when_answered(key, "p2", move |answer| {
         check(
             "an edited input is allowed once with the user's changes",
@@ -398,7 +406,7 @@ fn always(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let pressed = tab.timeline().press_last("Immer erlauben: ", 0);
+    let pressed = ide_ui_agent::probe::timeline(&tab).press_last("Immer erlauben: ", 0);
     when_answered(key, "p3", move |answer| {
         check(
             "the one rule a command offers is stored from its button",
@@ -414,8 +422,8 @@ fn deny(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let buttons = tab.timeline().last_card_buttons();
-    tab.timeline().press_last("Ablehnen", 0);
+    let buttons = ide_ui_agent::probe::timeline(&tab).last_card_buttons();
+    ide_ui_agent::probe::timeline(&tab).press_last("Ablehnen", 0);
     when_answered(key, "p4", move |answer| {
         check(
             "a destructive command offers no rule, and refusing tells the model",
@@ -433,15 +441,15 @@ fn questions(root: PathBuf, key: AgentKey, id: u64) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.timeline().press_last("blue", 0);
+    ide_ui_agent::probe::timeline(&tab).press_last("blue", 0);
     let early = stand_in().answer_to("q1");
     super::agent::when_drawn(root, move |root| {
         let Some(tab) = tab_of(key) else {
             return give_up(NAME, "the AI tab is open");
         };
-        let ticked = tab.timeline().tick_options(id, 1, &["unit", "ui"]);
-        let typed = tab.timeline().type_field(id, 1, "lint");
-        tab.timeline().press_last("Senden", 1);
+        let ticked = ide_ui_agent::probe::timeline(&tab).tick_options(id, 1, &["unit", "ui"]);
+        let typed = ide_ui_agent::probe::timeline(&tab).type_field(id, 1, "lint");
+        ide_ui_agent::probe::timeline(&tab).press_last("Senden", 1);
         when_answered(key, "q1", move |answer| {
             let answers = &answer["updatedInput"]["answers"];
             check(
@@ -463,8 +471,9 @@ fn words(root: PathBuf, key: AgentKey, id: u64) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let typed = tab.timeline().type_field(id, 0, "Alles") && tab.timeline().type_field(id, 1, "Nichts");
-    let pressed = tab.timeline().press_last("Senden", 0);
+    let typed = ide_ui_agent::probe::timeline(&tab).type_field(id, 0, "Alles")
+        && ide_ui_agent::probe::timeline(&tab).type_field(id, 1, "Nichts");
+    let pressed = ide_ui_agent::probe::timeline(&tab).press_last("Senden", 0);
     when_answered(key, "q2", move |answer| {
         let answers = &answer["updatedInput"]["answers"];
         check(
@@ -487,10 +496,10 @@ fn plan(root: PathBuf, key: AgentKey, id: u64) {
         in_card && in_tab,
         format!("{in_card} {in_tab}"),
     );
-    let typed = tab.timeline().type_field(id, 0, "Bitte zuerst die Tests");
-    let buttons = tab.timeline().last_card_buttons();
-    let pressed = tab.timeline().press_last("Überarbeiten lassen", 0)
-        || tab.timeline().press_last("Mit Kommentaren überarbeiten lassen", 0);
+    let typed = ide_ui_agent::probe::timeline(&tab).type_field(id, 0, "Bitte zuerst die Tests");
+    let buttons = ide_ui_agent::probe::timeline(&tab).last_card_buttons();
+    let pressed = ide_ui_agent::probe::timeline(&tab).press_last("Überarbeiten lassen", 0)
+        || ide_ui_agent::probe::timeline(&tab).press_last("Mit Kommentaren überarbeiten lassen", 0);
     when_answered(key, "x1", move |answer| {
         check(
             "a plan sent back for revision carries the user's comment",
@@ -517,37 +526,23 @@ fn keyboard_targets(root: &std::path::Path, tab: &AgentTab, id: u64) -> (bool, b
     let Some(controller) = controller_of(&root.to_path_buf()) else {
         return (false, false);
     };
-    let Some(window) = controller.window() else {
+    if controller.window().is_none() {
         return (false, false);
-    };
-    let text = tab.timeline().inputs().borrow().plan_text.get(&id).cloned();
+    }
+    let timeline = ide_ui_agent::probe::timeline(tab);
     let target = |place: u8| {
         ide_ui_agent::plan::keyboard_target(controller.context().agent(), &controller)
             .is_some_and(|(at, plan, where_)| at.key == tab.key && plan == id && where_ == place)
     };
-    let in_card = text.as_ref().is_some_and(|text| {
-        ide_ui_agent::plan::select(tab, id, 0, "Tests") && window.makeFirstResponder(Some(text)) && target(0)
-    });
-    let leaves = text.as_ref().is_some_and(|text| {
-        let focused = |w: &objc2_app_kit::NSWindow| {
-            w.firstResponder()
-                .is_some_and(|r| std::ptr::eq(&*r as *const _ as *const (), &**text as *const _ as *const ()))
-        };
-        // SAFETY: Tab and ⇧Tab are standard text commands a text view takes with any sender.
-        let () = unsafe { objc2::msg_send![&**text, insertTab: None::<&objc2::runtime::AnyObject>] };
-        let forward = !focused(&window);
-        window.makeFirstResponder(Some(text));
-        // SAFETY: ⇧Tab is a standard text command a text view takes with any sender.
-        let () = unsafe { objc2::msg_send![&**text, insertBacktab: None::<&objc2::runtime::AnyObject>] };
-        forward && !focused(&window)
-    });
-    let in_tab = window.makeFirstResponder(Some(tab.timeline().table())) && target(0);
+    let in_card = ide_ui_agent::probe::plan::select(tab, id, 0, "Tests") && timeline.focus_plan_text(id) && target(0);
+    let leaves = timeline.plan_text_tabs_out(id);
+    let in_tab = timeline.focus() && target(0);
     (in_card && leaves, in_tab)
 }
 
 /// The entry of tool call `call`.
 fn call_entry(tab: &AgentTab, call: &str) -> Option<u64> {
-    tab.probe().entry_ids(|kind| matches!(kind, EntryKind::ToolCall(c) if c.call_id == call && (call != "toolu_bg" || c.background_task.is_some())))
+    ide_ui_agent::probe::tab(tab).entry_ids(|kind| matches!(kind, EntryKind::ToolCall(c) if c.call_id == call && (call != "toolu_bg" || c.background_task.is_some())))
         .first()
         .copied()
 }
@@ -571,17 +566,17 @@ fn work(root: PathBuf, key: AgentKey) {
         );
     };
     let pressed = [
-        tab.timeline().press_on(bg, "Ausgabe zeigen"),
-        tab.timeline().press_on(fg, "Im Hintergrund ausführen"),
-        tab.timeline().press_on(sub, "Stopp"),
+        ide_ui_agent::probe::timeline(&tab).press_on(bg, "Ausgabe zeigen"),
+        ide_ui_agent::probe::timeline(&tab).press_on(fg, "Im Hintergrund ausführen"),
+        ide_ui_agent::probe::timeline(&tab).press_on(sub, "Stopp"),
     ];
-    tab.probe().press_work(ide_ui_agent::work::Part::Background);
-    tab.probe().press_work(ide_ui_agent::work::Part::Subagents);
+    ide_ui_agent::probe::tab(&tab).press_work(ide_ui_agent::work::Part::Background);
+    ide_ui_agent::probe::tab(&tab).press_work(ide_ui_agent::work::Part::Subagents);
     let listed = tab.has_work(ide_ui_agent::work::Part::Subagents);
     let at = root.clone();
     soon(
         "the background output opens in its tab",
-        move || controller_of(&at).is_some_and(|c| crate::window::tab_titles(&c).iter().any(|t| t == "bg1")),
+        move || controller_of(&at).is_some_and(|c| crate::probe::tab_titles(&c).iter().any(|t| t == "bg1")),
         move || {
             let moved = stand_in().requests("background_tasks");
             let stopped = stand_in().requests("stop_task");
@@ -616,7 +611,8 @@ fn stop(root: PathBuf, key: AgentKey) {
         "the queued prompt goes out after the stop",
         move || {
             stand_in().prompts().iter().any(|p| p == "Danach die Tests")
-                && tab_of(key).is_some_and(|t| t.status() == Status::Idle && t.probe().queued().is_empty())
+                && tab_of(key)
+                    .is_some_and(|t| t.status() == Status::Idle && ide_ui_agent::probe::tab(&t).queued().is_empty())
         },
         move || {
             check(
@@ -638,12 +634,12 @@ fn remote(root: PathBuf, key: AgentKey) {
     let on = splat_i18n::t("Remote Control ist an: diese Sitzung läuft auch auf dem Handy und auf claude.ai");
     soon(
         "Remote Control connects",
-        move || tab_of(key).is_some_and(|t| t.probe().inspect().remote.as_deref() == Some(on)),
+        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).inspect().remote.as_deref() == Some(on)),
         move || {
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
             };
-            let menu = tab.probe().menu(TabMenu::Remote);
+            let menu = ide_ui_agent::probe::tab(&tab).menu(TabMenu::Remote);
             let shown = titles(&menu);
             if let Some(end) = index_of(&menu, "Remote Control beenden") {
                 menu.performActionForItemAtIndex(end);
@@ -684,12 +680,12 @@ fn names(root: PathBuf, key: AgentKey) {
     tab.toggle_bookmark();
     check(
         "the bookmark marks the session in the tab and the AI panel",
-        tab.probe().is_bookmarked() && ide_ui_agent::agent_panel::is_bookmarked(tab.thread_id()),
+        ide_ui_agent::probe::tab(&tab).is_bookmarked() && ide_ui_agent::probe::panel::is_bookmarked(tab.thread_id()),
         "",
     );
     let listed = move || {
         tab_of(key).is_some_and(|tab| {
-            titles(&tab.probe().menu(TabMenu::History))
+            titles(&ide_ui_agent::probe::tab(&tab).menu(TabMenu::History))
                 .iter()
                 .any(|t| t.starts_with("Aktionen im Test · "))
         })
@@ -702,7 +698,7 @@ fn history(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let history = tab.probe().menu(TabMenu::History);
+    let history = ide_ui_agent::probe::tab(&tab).menu(TabMenu::History);
     let past = titles(&history);
     check(
         "the clock lists the folder's sessions with their age",
@@ -714,10 +710,10 @@ fn history(root: PathBuf, key: AgentKey) {
         history.performActionForItemAtIndex(isize::try_from(index).unwrap_or(0));
     }
     let open_tabs = ide_ui_agent::all().len() - before;
-    let pressed =
-        call_entry(&tab, "toolu_write").is_some_and(|write| tab.timeline().press_on(write, "Im Editor öffnen"));
+    let pressed = call_entry(&tab, "toolu_write")
+        .is_some_and(|write| ide_ui_agent::probe::timeline(&tab).press_on(write, "Im Editor öffnen"));
     let shown = controller_of(&root)
-        .map(|c| crate::window::tab_titles(&c))
+        .map(|c| crate::probe::tab_titles(&c))
         .unwrap_or_default();
     check(
         "a session of the clock that is open is shown, not opened twice, and a Write card opens its file",
@@ -725,9 +721,11 @@ fn history(root: PathBuf, key: AgentKey) {
         format!("{open_tabs} tabs, {shown:?}"),
     );
     let ls = call_entry(&tab, "toolu_ls");
-    let closed = ls.is_some_and(|ls| tab.timeline().is_open(ls, ide_ui_agent::Part::Output));
-    let keyed = ls.is_some_and(|ls| tab.timeline().key_on(ls, " "));
-    let opened = ls.is_some_and(|ls| tab.timeline().is_open(ls, ide_ui_agent::Part::Output));
+    let closed =
+        ls.is_some_and(|ls| ide_ui_agent::probe::timeline(&tab).is_open(ls, ide_ui_agent::probe::Part::Output));
+    let keyed = ls.is_some_and(|ls| ide_ui_agent::probe::timeline(&tab).key_on(ls, " "));
+    let opened =
+        ls.is_some_and(|ls| ide_ui_agent::probe::timeline(&tab).is_open(ls, ide_ui_agent::probe::Part::Output));
     check(
         "Space on a selected command card opens its output",
         keyed && opened != closed,
@@ -743,10 +741,9 @@ fn attachments(root: PathBuf, key: AgentKey) {
     };
     paste(&tab, &root);
     tab.select();
-    tab.timeline().scroll_to_end();
-    tab.probe().type_in_composer("Mit Anhängen");
-    tab.probe()
-        .composer_key(36, "\r", objc2_app_kit::NSEventModifierFlags::empty());
+    ide_ui_agent::probe::timeline(&tab).scroll_to_end();
+    ide_ui_agent::probe::tab(&tab).type_in_composer("Mit Anhängen");
+    ide_ui_agent::probe::tab(&tab).composer_key(36, "\r", objc2_app_kit::NSEventModifierFlags::empty());
     soon(
         "the prompt with attachments is answered",
         move || stand_in().prompts().len() == 3 && tab_of(key).is_some_and(|t| t.status() == Status::Idle),
@@ -774,30 +771,30 @@ fn keys(root: PathBuf, key: AgentKey) {
         return give_up(NAME, "the AI tab is open");
     };
     tab.select();
-    tab.probe().type_in_composer("schau @REA");
+    ide_ui_agent::probe::tab(&tab).type_in_composer("schau @REA");
     soon(
         "the composer offers completions",
-        move || tab_of(key).is_some_and(|t| !t.probe().suggestion_labels().is_empty()),
+        move || tab_of(key).is_some_and(|t| !ide_ui_agent::probe::tab(&t).suggestion_labels().is_empty()),
         move || {
             use objc2::sel;
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
             };
-            let listed = tab.probe().suggestion_labels();
-            tab.probe().composer_does(sel!(moveDown:));
-            tab.probe().composer_does(sel!(moveUp:));
-            tab.probe().composer_does(sel!(insertTab:));
-            let picked = tab.probe().composer_text();
-            tab.probe().type_in_composer("schau @REA");
+            let listed = ide_ui_agent::probe::tab(&tab).suggestion_labels();
+            ide_ui_agent::probe::tab(&tab).composer_does(sel!(moveDown:));
+            ide_ui_agent::probe::tab(&tab).composer_does(sel!(moveUp:));
+            ide_ui_agent::probe::tab(&tab).composer_does(sel!(insertTab:));
+            let picked = ide_ui_agent::probe::tab(&tab).composer_text();
+            ide_ui_agent::probe::tab(&tab).type_in_composer("schau @REA");
             soon(
                 "the composer offers completions again",
-                move || tab_of(key).is_some_and(|t| !t.probe().suggestion_labels().is_empty()),
+                move || tab_of(key).is_some_and(|t| !ide_ui_agent::probe::tab(&t).suggestion_labels().is_empty()),
                 move || {
                     let Some(tab) = tab_of(key) else {
                         return give_up(NAME, "the AI tab is open");
                     };
-                    tab.probe().composer_does(sel!(cancelOperation:));
-                    let closed = tab.probe().suggestion_labels().is_empty();
+                    ide_ui_agent::probe::tab(&tab).composer_does(sel!(cancelOperation:));
+                    let closed = ide_ui_agent::probe::tab(&tab).suggestion_labels().is_empty();
                     check(
                         "the arrows and Tab pick a completion in the composer, and Esc closes the list",
                         picked == "schau @README.md " && closed,
@@ -815,9 +812,8 @@ fn focus(root: PathBuf, key: AgentKey) {
     let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
-    tab.probe().type_in_composer("");
-    tab.probe()
-        .composer_key(48, "\t", objc2_app_kit::NSEventModifierFlags::Control);
+    ide_ui_agent::probe::tab(&tab).type_in_composer("");
+    ide_ui_agent::probe::tab(&tab).composer_key(48, "\t", objc2_app_kit::NSEventModifierFlags::Control);
     let before = tab.composer_has_focus();
     ide_ui_agent::toggle_focus(&controller);
     let inside = tab.composer_has_focus() != before;
@@ -861,7 +857,7 @@ fn paste(tab: &AgentTab, root: &std::path::Path) {
         &crate::util::ns("org.chromium.source-url"),
     );
     let web = tab.take_pasteboard(&pasteboard);
-    let names = tab.probe().attachment_names();
+    let names = ide_ui_agent::probe::tab(tab).attachment_names();
     check(
         "a pasted picture and page from a browser become attachments, a file once read, an empty paste does nothing",
         wrote
@@ -869,7 +865,7 @@ fn paste(tab: &AgentTab, root: &std::path::Path) {
             && image
             && web
             && !nothing
-            && tab.probe().attachments_arriving() == 1
+            && ide_ui_agent::probe::tab(tab).attachments_arriving() == 1
             && names == ["image", "Text von docs.example.org (external)"],
         format!("{file} {image} {web} {nothing}: {names:?}"),
     );
@@ -880,15 +876,15 @@ fn rewind(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let prompts = tab.probe().entry_ids(|kind| matches!(kind, EntryKind::UserMessage(_)));
+    let prompts = ide_ui_agent::probe::tab(&tab).entry_ids(|kind| matches!(kind, EntryKind::UserMessage(_)));
     let Some(&second) = prompts.get(1) else {
         return give_up_saying(NAME, "both prompts are in the conversation", format!("{prompts:?}"));
     };
-    let offered = tab.probe().rewind_titles(second);
-    let menu = tab.probe().rewind_menu_of(second);
-    let had_checkpoint = tab.probe().checkpoint_count() > 0;
+    let offered = ide_ui_agent::probe::tab(&tab).rewind_titles(second);
+    let menu = ide_ui_agent::probe::tab(&tab).rewind_menu_of(second);
+    let had_checkpoint = ide_ui_agent::probe::tab(&tab).checkpoint_count() > 0;
     if had_checkpoint {
-        ide_ui_agent::answer_alerts(&[NSAlertFirstButtonReturn, NSAlertFirstButtonReturn]);
+        ide_ui_agent::probe::answer_alerts(&[NSAlertFirstButtonReturn, NSAlertFirstButtonReturn]);
     } else {
         answer_when_shown(NSAlertFirstButtonReturn, None);
     }
@@ -898,14 +894,14 @@ fn rewind(root: PathBuf, key: AgentKey) {
     }
     soon(
         "the code rewind reports",
-        move || !ide_ui_agent::alerts_seen().is_empty() || answered().len() > seen_before,
+        move || !ide_ui_agent::probe::alerts_seen().is_empty() || answered().len() > seen_before,
         move || {
             check(
                 "the rewind menu offers the conversation, the code and both, and the code goes back",
                 offered.len() == 3 && (had_checkpoint || !stand_in().requests("rewind_files").is_empty()),
                 format!(
                     "{offered:?}, checkpoint {had_checkpoint}, {:?}",
-                    ide_ui_agent::alerts_seen()
+                    ide_ui_agent::probe::alerts_seen()
                 ),
             );
             let Some(tab) = tab_of(key) else {
@@ -914,18 +910,20 @@ fn rewind(root: PathBuf, key: AgentKey) {
             let _ = std::fs::remove_file(stand_in().dir.join("args.txt"));
             // The background command and the test moved there still run, which the new start ends.
             answer_when_shown(NSAlertFirstButtonReturn, None);
-            if let Some(menu) = tab.probe().rewind_menu_of(second) {
+            if let Some(menu) = ide_ui_agent::probe::tab(&tab).rewind_menu_of(second) {
                 menu.performActionForItemAtIndex(0);
             }
             soon(
                 "the session starts again as a branch",
                 move || {
                     stand_in().args().iter().any(|a| *a == format!("--resume={SESSION}"))
-                        && tab_of(key).is_some_and(|t| t.probe().is_live())
+                        && tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).is_live())
                 },
                 move || {
                     let args = stand_in().args();
-                    let composer = tab_of(key).map(|t| t.probe().composer_text()).unwrap_or_default();
+                    let composer = tab_of(key)
+                        .map(|t| ide_ui_agent::probe::tab(&t).composer_text())
+                        .unwrap_or_default();
                     check(
                         "rewinding the conversation asks before it ends background work and resumes the session up to before the prompt, whose text returns",
                         args.iter().any(|a| a == "--fork-session")
@@ -958,10 +956,10 @@ fn refused(root: PathBuf, key: AgentKey) {
         move || {
             stand_in().prompts().len() >= sent + 2
                 && tab_of(key).is_some_and(|t| {
-                    t.probe().is_live()
+                    ide_ui_agent::probe::tab(&t).is_live()
                         && t.status() == Status::Idle
-                        && !t.probe().rewind_pending()
-                        && t.probe()
+                        && !ide_ui_agent::probe::tab(&t).rewind_pending()
+                        && ide_ui_agent::probe::tab(&t)
                             .entry_ids(|k| matches!(k, EntryKind::Notice(ide_thread::Notice::RewindRejected { .. })))
                             .len()
                             == 1

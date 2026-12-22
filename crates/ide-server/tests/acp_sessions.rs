@@ -6,7 +6,7 @@
     reason = "test support: a failure is the test's report"
 )]
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ide_server::{Client, Hub};
 use ide_session::{AgentPath, Command, HandleCall, HandleReply, Launch, Reply as SessionReply, UserChoices};
@@ -102,15 +102,11 @@ fn an_acp_agent_runs_in_the_server_and_a_client_reads_its_session() {
     };
     assert!(session > ide_wire::SERVER_SESSIONS);
 
-    let deadline = Instant::now() + WAIT;
-    let mut id = None;
-    while Instant::now() < deadline && id.is_none() {
-        if let Some(HandleReply::Text(Some(text))) = handle(&client, session, &HandleCall::SessionId) {
-            id = Some(text);
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    assert_eq!(id.as_deref(), Some(ide_acp::test_agent::SESSION));
+    let id = ide_core::testing::eventually_ok(WAIT, || match handle(&client, session, &HandleCall::SessionId) {
+        Some(HandleReply::Text(Some(text))) => Ok(text),
+        other => Err(format!("no session id yet: {other:?}")),
+    });
+    assert_eq!(id, ide_acp::test_agent::SESSION);
     let Some(SessionReply::State(state)) = command(&client, session, &Command::State) else {
         panic!("the session answers with its state");
     };

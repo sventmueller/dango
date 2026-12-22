@@ -5,7 +5,6 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ide_ui_common::workspace_host::Workspace;
-use objc2::MainThreadMarker;
 use objc2_app_kit::NSApplication;
 
 #[cfg(feature = "selftest")]
@@ -13,7 +12,7 @@ static POSTED: AtomicUsize = AtomicUsize::new(0);
 
 /// Whether the user would miss what happens in a tab that is `shown` now.
 pub(crate) fn user_looks_elsewhere(shown: bool) -> bool {
-    let Some(mtm) = MainThreadMarker::new() else {
+    let Some(mtm) = ide_core::main_thread::marker() else {
         return false;
     };
     !NSApplication::sharedApplication(mtm).isActive() || !shown

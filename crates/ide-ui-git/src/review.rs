@@ -17,14 +17,15 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSButton, NSColor, NSControlStateValueOn, NSControlTextEditingDelegate, NSTableColumn, NSTableRowView, NSTableView,
-    NSTableViewAnimationOptions, NSTableViewDataSource, NSTableViewDelegate, NSTextField, NSView,
+    NSButton, NSColor, NSControlStateValueOn, NSTableColumn, NSTableRowView, NSTableView, NSTableViewAnimationOptions,
+    NSTextField, NSView,
 };
 use objc2_foundation::{NSIndexSet, NSMutableIndexSet, NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize};
 use splat_i18n::t;
 
 use crate::diff_view::{self, LineCells};
 use crate::inline::{self, Inline};
+use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{guarded, main_soon, ns, pin_edges, spawn};
 use model::{HUNK_CAP, Row};
 pub use model::{ReviewFile, ReviewHunk};
@@ -97,48 +98,6 @@ define_class!(
     pub struct ReviewDiff;
 
     unsafe impl NSObjectProtocol for ReviewDiff {}
-
-    unsafe impl NSTableViewDataSource for ReviewDiff {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn row_count(&self, _table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.ivars().state.borrow().rows.len()).unwrap_or(0))
-        }
-    }
-
-    unsafe impl NSControlTextEditingDelegate for ReviewDiff {}
-
-    unsafe impl NSTableViewDelegate for ReviewDiff {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(&self, table: &NSTableView, column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
-            guarded(None, || self.cell(table, column, row))
-        }
-
-        #[unsafe(method(tableView:isGroupRow:))]
-        fn is_group_row(&self, _table: &NSTableView, row: isize) -> bool {
-            guarded(false, || self.row(row).is_some_and(Row::spans))
-        }
-
-        #[unsafe(method(tableView:heightOfRow:))]
-        fn height_of_row(&self, _table: &NSTableView, row: isize) -> f64 {
-            guarded(20.0, || self.height(row))
-        }
-
-        #[unsafe(method(tableView:shouldSelectRow:))]
-        fn should_select_row(&self, _table: &NSTableView, _row: isize) -> bool {
-            false
-        }
-
-        #[unsafe(method(tableView:didAddRowView:forRow:))]
-        fn did_add_row_view(&self, _table: &NSTableView, view: &NSTableRowView, row: isize) {
-            guarded((), || {
-                if let Some(kind) = self.line_kind(row) {
-                    let moved = self.ivars().state.borrow().mark(row).is_some_and(|mark| mark.moved.is_some());
-                    let color = diff_view::background(kind, moved).unwrap_or_else(NSColor::clearColor);
-                    view.setBackgroundColor(&color);
-                }
-            });
-        }
-    }
 
     impl ReviewDiff {
         #[unsafe(method(ideReviewHunk:))]
@@ -229,7 +188,7 @@ impl ReviewDiff {
             unsafe { msg_send![super(ReviewDiff::alloc(mtm).set_ivars(ivars)), initWithFrame: frame] };
         let (scroll, table, text_column) = diff_view::line_table(mtm, t("Zu prüfende Änderungen"));
         table.setFloatsGroupRows(false);
-        ide_ui_common::util::set_table_source(&table, &*review);
+        TableSource::attach(&table, &*review, review_rows());
         ide_ui_common::util::set_double_action(&table, &review, objc2::sel!(ideReviewOpenExcerpt:));
         review.addSubview(&scroll);
         pin_edges(&scroll, &review);
@@ -292,7 +251,9 @@ impl ReviewDiff {
             let deadline = Instant::now() + inline::BUDGET;
             let marks: Vec<Inline> = diffs.iter().map(|diff| Inline::of(diff, deadline)).collect();
             main_soon(move || {
-                let Some(mtm) = MainThreadMarker::new() else { return };
+                let Some(mtm) = ide_core::main_thread::marker() else {
+                    return;
+                };
                 if let Some(review) = review.into_inner(mtm).load() {
                     review.marked(generation, marks);
                 }
@@ -339,6 +300,20 @@ impl ReviewDiff {
 
     fn line_kind(&self, row: isize) -> Option<ide_git::LineKind> {
         self.ivars().state.borrow().line_kind(row)
+    }
+
+    /// Tints the row view of a line at `row` as its kind, and a moved line apart.
+    fn tint_row(&self, view: &NSTableRowView, row: isize) {
+        if let Some(kind) = self.line_kind(row) {
+            let moved = self
+                .ivars()
+                .state
+                .borrow()
+                .mark(row)
+                .is_some_and(|mark| mark.moved.is_some());
+            let color = diff_view::background(kind, moved).unwrap_or_else(NSColor::clearColor);
+            view.setBackgroundColor(&color);
+        }
     }
 
     fn cell(&self, table: &NSTableView, column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
@@ -626,3 +601,15 @@ impl ReviewDiff {
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
+
+/// The rows of the review's table: files, notices, hunks and their lines, none of which the user selects.
+fn review_rows() -> TableRows<ReviewDiff> {
+    TableRows::new(
+        |review: &ReviewDiff, _| review.ivars().state.borrow().rows.len(),
+        |review, table, column, row| review.cell(table, column, row.cast_signed()),
+    )
+    .group_rows(|review, _, row| review.row(row.cast_signed()).is_some_and(Row::spans))
+    .heights(|review, _, row| review.height(row.cast_signed()))
+    .selectable(|_, _, _| false)
+    .on_row_added(|review, view, row| review.tint_row(view, row.cast_signed()))
+}

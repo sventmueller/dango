@@ -1,7 +1,3 @@
-- Otwarcie karty, gdy obszar roboczy wciąż przywraca swoje karty, nie psuje już paska kart ani nie kończy działania Dango.
-- Kontrole Software Factory mogą korzystać z usług testowych, takich jak baza danych: `[[gates.service]]` w `.dango/factory.toml` wskazuje obraz kontenera, który Dango uruchamia dla każdej kontroli, a potem usuwa.
-- Wykonawca zlecenia może uruchamiać kontrole projektu już w trakcie pracy, zamiast dowiadywać się o błędzie dopiero po swojej turze.
-- Zezwolenie kontrolom na dostęp do sieci nie wyklucza już Codex i wbudowanego agenta ze zlecenia; same agenty nie mają tam już sieci.
-- Panel CI i Software Factory działają z Forgejo i Gitea, na codeberg.org, gitea.com i własnych serwerach: przebiegi, zadania i logi, ponowne uruchamianie i anulowanie, pull requesty i zgłoszenia. Zaloguj się tokenem dostępu.
-- Dango pamięta po ponownym uruchomieniu przydziały kont agentów, które widział, a metryki Software Factory pojawiają się znowu, gdy tylko zlecenia zostaną zakończone.
-- Wbudowany agent liczy koszty Claude Opus 5.6 i Sonnet 5.6 według ich cen katalogowych.
+- Serwer Dango ogranicza liczbę połączeń obsługiwanych jednocześnie, więc wadliwy klient nie może go już przeciążyć.
+- Wiele zmian następujących szybko po sobie jest łączonych w drodze do iPhone’a przez iCloud, zamiast gromadzić się na serwerze.
+- Poza tym ta wersja to wewnętrzne prace nad kodem: Dango działa tak jak dotąd.

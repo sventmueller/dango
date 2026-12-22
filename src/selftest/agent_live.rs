@@ -21,15 +21,15 @@ pub(crate) fn live() {
         let Some(tab) = ide_ui_agent::open_tab(&controller, None) else {
             return give_up(NAME, "the AI tab opens");
         };
-        tab.probe().use_model("haiku");
-        tab.probe().keep_remote_control_off();
+        ide_ui_agent::probe::tab(&tab).use_model("haiku");
+        ide_ui_agent::probe::tab(&tab).keep_remote_control_off();
         let key = tab.key;
-        let live = move || tab_of(key).is_some_and(|tab| tab.probe().is_live());
+        let live = move || tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).is_live());
         helpers::wait_within(TURN, live, move |_| {
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
             };
-            tab.probe().type_and_send(
+            ide_ui_agent::probe::tab(&tab).type_and_send(
                 "Run `echo hello-from-vibeedit` with the Bash tool, then reply with exactly one word: done.",
             );
             helpers::wait_within(
@@ -46,7 +46,7 @@ fn allowed_and_done(key: AgentKey) -> bool {
     let Some(tab) = tab_of(key) else { return true };
     let thread = tab.snapshot();
     if let Some(request) = thread.pending_requests().first() {
-        tab.probe().permission(request.id.get(), ide_ui_agent::ALLOW_ONCE);
+        ide_ui_agent::probe::tab(&tab).permission(request.id.get(), ide_ui_agent::probe::ALLOW_ONCE);
         return false;
     }
     answered_with(&tab, "done")
@@ -57,7 +57,7 @@ fn live_turn(root: PathBuf, key: AgentKey, done: bool) {
         return give_up(NAME, "the AI tab is open");
     };
     if !done {
-        let entries = tab.probe().inspect().visible.join(" | ");
+        let entries = ide_ui_agent::probe::tab(&tab).inspect().visible.join(" | ");
         return give_up_saying(NAME, "a live turn finishes in time", entries);
     }
     let thread = tab.snapshot();
@@ -71,15 +71,15 @@ fn live_turn(root: PathBuf, key: AgentKey, done: bool) {
     check(
         "a live prompt streams back an answer",
         done,
-        tab.probe().inspect().title,
+        ide_ui_agent::probe::tab(&tab).inspect().title,
     );
     check("the allowed command ran and its output shows", output, "");
     check(
         "a checkpoint was taken before the prompt",
-        tab.probe().checkpoint_count() == 1,
-        format!("{}", tab.probe().checkpoint_count()),
+        ide_ui_agent::probe::tab(&tab).checkpoint_count() == 1,
+        format!("{}", ide_ui_agent::probe::tab(&tab).checkpoint_count()),
     );
-    let seen = tab.probe().inspect();
+    let seen = ide_ui_agent::probe::tab(&tab).inspect();
     check(
         "the status line shows context and cost",
         !seen.status.is_empty(),
@@ -114,7 +114,7 @@ fn live_rewind(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.probe().type_and_send(SECOND);
+    ide_ui_agent::probe::tab(&tab).type_and_send(SECOND);
     let second = move || tab_of(key).is_some_and(|tab| answered_with(&tab, "second"));
     helpers::wait_within(TURN, second, move |ok| {
         let Some(tab) = tab_of(key).filter(|_| ok) else {
@@ -131,16 +131,16 @@ fn live_rewind(root: PathBuf, key: AgentKey) {
                 _ => None,
             });
         if let Some(id) = prompt {
-            tab.probe().rewind(id, 1);
+            ide_ui_agent::probe::tab(&tab).rewind(id, 1);
         }
         check(
             "the second prompt went back into the composer",
-            tab.probe().composer_text() == SECOND,
-            tab.probe().composer_text(),
+            ide_ui_agent::probe::tab(&tab).composer_text() == SECOND,
+            ide_ui_agent::probe::tab(&tab).composer_text(),
         );
         helpers::wait_within(
             TURN,
-            move || tab_of(key).is_some_and(|tab| tab.probe().is_live()),
+            move || tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).is_live()),
             move |ok| {
                 let Some(tab) = tab_of(key).filter(|_| ok) else {
                     return rewind_late();
@@ -158,7 +158,7 @@ fn live_rewind(root: PathBuf, key: AgentKey) {
 fn rewind_late() {
     let seen = ide_ui_agent::all()
         .first()
-        .map(|tab| tab.probe().inspect().visible.join(" | "));
+        .map(|tab| ide_ui_agent::probe::tab(tab).inspect().visible.join(" | "));
     give_up_saying(NAME, "a live rewind finishes in time", seen.unwrap_or_default());
 }
 

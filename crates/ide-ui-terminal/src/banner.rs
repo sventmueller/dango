@@ -97,6 +97,3 @@ impl Banner {
         self.root.setHidden(true);
     }
 }
-
-#[cfg(feature = "selftest")]
-mod selftest_probe;

@@ -12,7 +12,6 @@ use ide_server::handover::Ask;
 use ide_server::{Client, ConnectError};
 use ide_session::SessionId;
 use ide_wire::{Call, ClientKind, Reply, Status};
-use objc2::MainThreadMarker;
 use objc2_app_kit::{NSWorkspace, NSWorkspaceOpenConfiguration};
 use objc2_foundation::{NSBundle, NSDictionary, NSString, NSURL};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
@@ -200,15 +199,22 @@ fn connect(back: Back, start: bool) {
         cx.server().looking.set(true);
         cx.server().reconnects.pausing.set(None);
     });
-    let spawned = ide_ui_common::util::spawn("server-connect", move || look(back, start, true));
+    let spawned = ide_ui_common::util::spawn("server-connect", move || look(back, start, Older::Replace));
     if let Err(error) = spawned {
         ide_core::diag::report("server", format!("cannot look for the server: {}", error.0));
     }
 }
 
-/// Finds the server, starting it if `start` and none answers; with `replace`, a server of an older build, as an update
-/// or a rebuild leaves running, restarts from the new one first when [`update::restarts_at_once`] says so.
-fn look(back: Back, start: bool, replace: bool) {
+/// What a look does with a server of an older build it finds, as an update or a rebuild leaves one running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Older {
+    /// Restarts it from the new one first when [`update::restarts_at_once`] says so.
+    Replace,
+    Keep,
+}
+
+/// Finds the server, starting it if `start` and none answers, and doing with an older one what `older` says.
+fn look(back: Back, start: bool, older: Older) {
     let endpoint = ide_server::endpoint();
     let mut client = Client::connect(&endpoint, ClientKind::Mac, ide_product::VERSION);
     let missing =
@@ -227,11 +233,11 @@ fn look(back: Back, start: bool, replace: bool) {
     }
     let client = match client {
         Ok(client) => client,
-        Err(ConnectError::Older(status)) => return update::found_older(back, start, replace, *status),
+        Err(ConnectError::Older(status)) => return update::found_older(back, start, older, *status),
         Err(error) => return not_connected(back, &error),
     };
     let mut status = status_of(&client);
-    if replace
+    if older == Older::Replace
         && let Some(old) = status.as_ref()
         && is_stale(old)
         && update::restarts_at_once(old)
@@ -306,7 +312,7 @@ fn replaced(back: Back, start: bool, old: u32) {
             return;
         }
     }
-    look(back, start, false);
+    look(back, start, Older::Keep);
 }
 
 fn status_of(client: &Client) -> Option<Status> {
@@ -542,7 +548,7 @@ fn start_server() {
     let Some(app) = server_app() else {
         return;
     };
-    let Some(_mtm) = MainThreadMarker::new() else {
+    let Some(_mtm) = ide_core::main_thread::marker() else {
         return;
     };
     let url = NSURL::fileURLWithPath(&NSString::from_str(&app.to_string_lossy()));
@@ -624,9 +630,7 @@ pub(crate) mod network;
 mod update;
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 #[cfg(test)]
 mod tests {

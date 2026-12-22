@@ -8,14 +8,15 @@ use std::rc::Rc;
 
 use ide_remote::State;
 use ide_ui_remote::Remote;
-use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::NSApplication;
 use splat_i18n::t;
 
+use super::helpers::end_sheets;
+use super::helpers::remote_window;
 use super::helpers::{self, wait_until, window_of};
 use super::{check, finish, give_up};
-use crate::window::{self, Panel, WindowController, remote_of, workspaces};
+use crate::window::{Panel, WindowController, remote_of, workspaces};
 
 const SCENARIO: &str = "remote-offline";
 /// The sheet's values: host, port, user, password and folder; `.invalid` never resolves (RFC 6761).
@@ -32,10 +33,6 @@ pub(super) fn run() {
     wait_until(move || window_of(&probe).is_some(), move |_| ask(&root));
 }
 
-fn remote_window() -> Option<Retained<WindowController>> {
-    window::open_windows().into_iter().find(|w| remote_of(w).is_some())
-}
-
 /// Opens a remote workspace from "+" of the folder's workspaces panel.
 fn ask(root: &Path) {
     let Some(local) = window_of(root) else {
@@ -43,7 +40,7 @@ fn ask(root: &Path) {
     };
     local.sidebar().activate_panel(Panel::Workspaces);
     workspaces::ask_for_machine(&local);
-    let filled = crate::context::app().remotes().fill_shown(Some(&MACHINE));
+    let filled = ide_ui_remote::probe::fill_shown(crate::context::app().remotes(), Some(&MACHINE));
     check("a sheet asks for the machine", filled, MACHINE[0]);
     wait_until(
         move || remote_window().is_some(),
@@ -65,7 +62,7 @@ fn opened() {
     let Some(panel) = controller.workspace().panel() else {
         return give_up(SCENARIO, "the remote workspace's window has the workspaces panel");
     };
-    let rows = panel.row_texts();
+    let rows = ide_ui_workspaces::probe::row_texts(&panel);
     check(
         "the panel lists the remote workspace after the folder, with its account",
         rows.len() == 2 && rows[1].contains(&remote.target().account()),
@@ -73,15 +70,15 @@ fn opened() {
     );
     check(
         "a remote row's menu has its connection",
-        panel.press_context_item(1, t("Trennen")),
-        format!("{:?}", panel.context_items(1)),
+        ide_ui_workspaces::probe::press_context_item(&panel, 1, t("Trennen")),
+        format!("{:?}", ide_ui_workspaces::probe::context_items(&panel, 1)),
     );
     check(
         "disconnecting closes the connection",
         remote.state() == State::Closed,
         format!("{:?}", remote.state()),
     );
-    panel.press_context_item(1, t("Neu verbinden"));
+    ide_ui_workspaces::probe::press_context_item(&panel, 1, t("Neu verbinden"));
     check(
         "connecting again opens it anew",
         remote.state() != State::Closed,
@@ -112,9 +109,9 @@ fn edit(controller: &WindowController, remote: &Rc<Remote>) {
         return give_up(SCENARIO, "the remote workspace's window has the workspaces panel");
     };
     let before = remote.target();
-    panel.press_context_item(1, t("Verbindung bearbeiten …"));
+    ide_ui_workspaces::probe::press_context_item(&panel, 1, t("Verbindung bearbeiten …"));
     let elsewhere = ["server.invalid", "2222", "dev", "", "/srv/other"];
-    let filled = crate::context::app().remotes().fill_shown(Some(&elsewhere));
+    let filled = ide_ui_remote::probe::fill_shown(crate::context::app().remotes(), Some(&elsewhere));
     check(
         "editing the connection asks where it goes and keeps the answer",
         filled && remote.target() != before,
@@ -149,10 +146,10 @@ fn alone() {
         menu.performActionForItemAtIndex(index);
     }
     let machine = ["other.invalid", "", "dev", "", "/srv/alone"];
-    let filled = cx.remotes().fill_shown(Some(&machine));
+    let filled = ide_ui_remote::probe::fill_shown(cx.remotes(), Some(&machine));
     check("it asks for the machine in a sheet", filled, machine[0]);
     let opened = || {
-        window::open_windows()
+        crate::probe::open_windows()
             .into_iter()
             .find(|w| remote_of(w).is_some_and(|r| r.target().destination().contains("other.invalid")))
     };
@@ -185,12 +182,4 @@ fn alone() {
 
 fn failed_with_sheet(remote: &Remote, controller: &WindowController) -> bool {
     matches!(remote.state(), State::Failed(_)) && controller.window().is_some_and(|w| w.attachedSheet().is_some())
-}
-
-fn end_sheets(controller: &WindowController) {
-    if let Some(window) = controller.window()
-        && let Some(sheet) = window.attachedSheet()
-    {
-        window.endSheet(&sheet);
-    }
 }

@@ -12,7 +12,7 @@ use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAlertFirstButtonReturn, NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSMenu, NSTextField, NSView,
+    NSAlertFirstButtonReturn, NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSTextField, NSView,
 };
 use objc2_foundation::NSPoint;
 use splat_i18n::t;
@@ -78,12 +78,12 @@ fn problems(waited: Waited) {
     };
     put_cursor(&view, 0);
     send(&view, sel!(ideNextProblem:), None);
-    let marks = ide_ui_lsp::marks_of(&*view);
+    let marks = ide_ui_lsp::probe::marks_of(&*view);
     let at_mark = |view: &EditorTextView| {
         let cursor = view.selectedRange().location;
         marks.iter().any(|(range, _)| range.start == cursor)
     };
-    let next = (at_mark(&view), ide_ui_lsp::hover_text(&*view));
+    let next = (at_mark(&view), ide_ui_lsp::probe::hover_text(&*view));
     send(&view, sel!(idePreviousProblem:), None);
     check(
         "the next and the previous problem put the cursor on one and show its message",
@@ -104,7 +104,7 @@ fn problems(waited: Waited) {
         },
         || {
             main_view()
-                .and_then(|v| ide_ui_lsp::hover_text(&*v))
+                .and_then(|v| ide_ui_lsp::probe::hover_text(&*v))
                 .is_some_and(|t| t.contains("fn twice"))
         },
         hovered,
@@ -115,13 +115,13 @@ fn hovered(waited: Waited) {
     let Some(view) = main_view() else {
         return give_up(SCENARIO, "main.rs opens in an editor");
     };
-    let shown = ide_ui_lsp::hover_text(&*view);
+    let shown = ide_ui_lsp::probe::hover_text(&*view);
     if let Some(away) = mouse(&view, NSEventType::MouseMoved, None) {
         ide_ui_lsp::mouse_moved(&*view, &away);
     }
     check(
         "the mouse resting on a name shows its signature, and leaving closes it",
-        waited.ok && ide_ui_lsp::hover_text(&*view).is_none(),
+        waited.ok && ide_ui_lsp::probe::hover_text(&*view).is_none(),
         format!("{waited}: {shown:?}"),
     );
     let menu = mouse(&view, NSEventType::RightMouseDown, twice(&view)).and_then(|event| view.menuForEvent(&event));
@@ -159,7 +159,7 @@ fn hovered(waited: Waited) {
                 send(&view, sel!(ideSymbols:), None);
             }
         },
-        || ide_ui_lsp::shown_symbols().is_some(),
+        || ide_ui_lsp::probe::symbol_titles().is_some(),
         symbols,
     );
 }
@@ -168,24 +168,8 @@ fn symbols(waited: Waited) {
     let Some(view) = main_view() else {
         return give_up(SCENARIO, "main.rs opens in an editor");
     };
-    let menu: Option<Retained<NSMenu>> = ide_ui_lsp::shown_symbols();
-    let titles: Vec<String> = menu
-        .iter()
-        .flat_map(|menu| {
-            menu.itemArray()
-                .iter()
-                .map(|item| item.title().to_string())
-                .collect::<Vec<_>>()
-        })
-        .collect();
-    let main = menu.and_then(|menu| {
-        menu.itemArray()
-            .iter()
-            .find(|item| item.title().to_string() == "ƒ main")
-    });
-    if let Some(item) = &main {
-        send(&view, sel!(ideJumpToOffset:), Some(item.as_ref()));
-    }
+    let titles = ide_ui_lsp::probe::symbol_titles().unwrap_or_default();
+    ide_ui_lsp::probe::choose_symbol(&*view, "ƒ main");
     let wanted = offset_of(&view, "main()", 0, 0);
     check(
         "Symbole lists the file's functions, and choosing one puts the cursor on its name",
@@ -205,7 +189,7 @@ fn symbols(waited: Waited) {
                 send(&view, sel!(ideRename:), None);
             }
         },
-        || project_window().is_some_and(|c| crate::window::has_sheet(&c)),
+        || project_window().is_some_and(|c| crate::probe::has_sheet(&c)),
         rename_sheet,
     );
 }
@@ -289,7 +273,7 @@ fn saved(waited: Waited) {
     let Some(at) = offset_of(&view, "\"text\"", 0, 1) else {
         return give_up(SCENARIO, "main.rs holds the string literal to fix");
     };
-    ide_ui_lsp::code_action_menu::forget();
+    ide_ui_lsp::probe::code_action_menu::forget();
     ask(
         move || {
             if let Some(view) = main_view() {
@@ -299,7 +283,7 @@ fn saved(waited: Waited) {
         },
         || {
             main_view()
-                .and_then(|v| ide_ui_lsp::code_action_menu::shown(&*v))
+                .and_then(|v| ide_ui_lsp::probe::code_action_menu::shown(&*v))
                 .is_some_and(|titles| titles.first().is_some_and(|first| first != t("Keine Aktionen")))
         },
         bulb,
@@ -308,18 +292,18 @@ fn saved(waited: Waited) {
 
 /// The bulb on the line of the type error opens its fixes as well.
 fn bulb(waited: Waited) {
-    let menu = main_view().and_then(|v| ide_ui_lsp::code_action_menu::shown(&*v));
+    let menu = main_view().and_then(|v| ide_ui_lsp::probe::code_action_menu::shown(&*v));
     check(
         "Schnelle Lösung lists the fixes of a type error",
         waited.ok,
         format!("{waited}: {menu:?}"),
     );
-    ide_ui_lsp::code_action_menu::forget();
+    ide_ui_lsp::probe::code_action_menu::forget();
     poll(
         ANSWER,
-        || main_view().is_some_and(|v| ide_ui_lsp::code_action_menu::bulb(&*v).is_some()),
+        || main_view().is_some_and(|v| ide_ui_lsp::probe::code_action_menu::bulb(&*v).is_some()),
         |shown| {
-            let pressed = main_view().is_some_and(|v| ide_ui_lsp::code_action_menu::press_bulb(&*v));
+            let pressed = main_view().is_some_and(|v| ide_ui_lsp::probe::code_action_menu::press_bulb(&*v));
             check(
                 "the bulb shows on the line with fixes",
                 shown.ok && pressed,
@@ -329,7 +313,7 @@ fn bulb(waited: Waited) {
                 ANSWER,
                 || {
                     main_view()
-                        .and_then(|v| ide_ui_lsp::code_action_menu::shown(&*v))
+                        .and_then(|v| ide_ui_lsp::probe::code_action_menu::shown(&*v))
                         .is_some_and(|titles| titles.first().is_some_and(|first| first != t("Keine Aktionen")))
                 },
                 stale_action,
@@ -343,7 +327,7 @@ fn stale_action(waited: Waited) {
     let Some(view) = main_view() else {
         return give_up(SCENARIO, "main.rs opens in an editor");
     };
-    let titles = ide_ui_lsp::code_action_menu::shown(&*view).unwrap_or_default();
+    let titles = ide_ui_lsp::probe::code_action_menu::shown(&*view).unwrap_or_default();
     let Some(first) = titles.first().cloned() else {
         return give_up_saying(
             SCENARIO,
@@ -355,7 +339,7 @@ fn stale_action(waited: Waited) {
     let end = view.document().text().len_utf16();
     ide_ui_lsp::apply_text_edits(&*view, vec![(end..end, "\n".to_string())]);
     let told = answer_alert_saying(t("Änderung nicht angewandt").to_string(), NSAlertFirstButtonReturn);
-    let chosen = ide_ui_lsp::code_action_menu::click(&first);
+    let chosen = ide_ui_lsp::probe::code_action_menu::click(&first);
     in_any_mode_after(SETTLE * 3, move || {
         let unchanged = main_view().is_some_and(|v| v.document().text().to_string() == format!("{before}\n"));
         check(
@@ -381,12 +365,12 @@ fn at_main(needle: &'static str, into: usize, action: Sel) -> impl FnOnce() + 's
 
 /// The commands of the menu bar that ask the server: hover, definition, uses and parameter help.
 fn commands() {
-    ide_ui_lsp::code_action_menu::forget();
+    ide_ui_lsp::probe::code_action_menu::forget();
     ask(
         at_main("thrice", 2, sel!(ideHover:)),
         || {
             main_view()
-                .and_then(|v| ide_ui_lsp::hover_text(&*v))
+                .and_then(|v| ide_ui_lsp::probe::hover_text(&*v))
                 .is_some_and(|t| t.contains("fn thrice"))
         },
         |hover| {
@@ -420,10 +404,10 @@ fn defined(waited: Waited) {
     }
     ask(
         at_main("thrice", 2, sel!(ideReferences:)),
-        || !ide_ui_lsp::listed().is_empty(),
+        || !ide_ui_lsp::probe::listed().is_empty(),
         |uses| {
-            let listed = ide_ui_lsp::listed();
-            ide_ui_lsp::close_list();
+            let listed = ide_ui_lsp::probe::listed();
+            ide_ui_lsp::probe::close_list();
             check(
                 "Verwendungen finden lists the uses",
                 uses.ok && listed.len() >= 2,
@@ -431,9 +415,9 @@ fn defined(waited: Waited) {
             );
             ask(
                 at_main("thrice(21", 7, sel!(ideSignatureHelp:)),
-                || main_view().is_some_and(|v| ide_ui_lsp::signatures::shown(&*v).is_some()),
+                || main_view().is_some_and(|v| ide_ui_lsp::probe::signatures::shown(&*v).is_some()),
                 |help| {
-                    let shown = main_view().and_then(|v| ide_ui_lsp::signatures::shown(&*v));
+                    let shown = main_view().and_then(|v| ide_ui_lsp::probe::signatures::shown(&*v));
                     check(
                         "Parameterhilfe shows the signature of the call around the cursor",
                         help.ok && shown.as_ref().is_some_and(|(label, _)| label.contains("thrice")),
@@ -448,24 +432,24 @@ fn defined(waited: Waited) {
 
 /// Refactorings and completion from the menu bar: their menus and list open at the cursor.
 fn refactor() {
-    ide_ui_lsp::code_action_menu::forget();
+    ide_ui_lsp::probe::code_action_menu::forget();
     ask(
         at_main("thrice(21", 2, sel!(ideRefactor:)),
-        || main_view().is_some_and(|v| ide_ui_lsp::code_action_menu::shown(&*v).is_some()),
+        || main_view().is_some_and(|v| ide_ui_lsp::probe::code_action_menu::shown(&*v).is_some()),
         |refactor| {
-            let titles = main_view().and_then(|v| ide_ui_lsp::code_action_menu::shown(&*v));
+            let titles = main_view().and_then(|v| ide_ui_lsp::probe::code_action_menu::shown(&*v));
             check(
                 "Refaktorisieren opens the refactorings at the cursor",
                 refactor.ok && titles.as_ref().is_some_and(|t| !t.is_empty()),
                 format!("{refactor}: {titles:?}"),
             );
-            ide_ui_lsp::code_action_menu::forget();
+            ide_ui_lsp::probe::code_action_menu::forget();
             ask(
                 at_main("util::thrice(21", 6, sel!(ideComplete:)),
-                || main_view().is_some_and(|v| !ide_ui_lsp::completion::shown(&*v).is_empty()),
+                || main_view().is_some_and(|v| !ide_ui_lsp::probe::completion::shown(&*v).is_empty()),
                 |listed| {
                     let shown = main_view()
-                        .map(|v| ide_ui_lsp::completion::shown(&*v))
+                        .map(|v| ide_ui_lsp::probe::completion::shown(&*v))
                         .unwrap_or_default();
                     check(
                         "Vervollständigen lists what the module offers",
@@ -499,7 +483,7 @@ fn editor_of(file: &str) -> Option<Retained<EditorTextView>> {
 
 fn server_line(file: &str) -> String {
     editor_of(file)
-        .map(|v| ide_ui_lsp::status::shown(&*v).1)
+        .map(|v| ide_ui_lsp::probe::status::shown(&*v).1)
         .unwrap_or_default()
 }
 

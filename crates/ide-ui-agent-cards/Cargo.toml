@@ -1,0 +1,33 @@
+[package]
+name = "ide-ui-agent-cards"
+version = "1.0.0"
+description = "The cards of the agent tab's timeline, one per entry of the thread, with the text in them, the rows that hold them and the comments on a plan"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-agent = { workspace = true, optional = true }
+ide-inline-diff.workspace = true
+ide-session.workspace = true
+ide-thread.workspace = true
+ide-ui-agent-kit = { path = "../ide-ui-agent-kit" }
+ide-ui-common.workspace = true
+splat-i18n.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+serde_json.workspace = true
+ide-workspace-hack.workspace = true
+
+[features]
+# The cards of the app's own agent (E6), which only Dango has (phase 15 G5).
+own-agent = ["dep:ide-agent"]
+# What the self-test reads of the cards.
+selftest = ["ide-ui-agent-kit/selftest"]

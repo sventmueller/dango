@@ -6,28 +6,31 @@ use ide_thread::{RateLimit, Update};
 use serde_json::{Value, json};
 use std::time::SystemTime;
 
+use super::payload::UsageLimits;
 use super::{After, Event, Reply, Session, SessionError, raw, unit};
 use crate::capabilities::{self, Agent, Model, Provider};
 use crate::http::encode;
+use crate::json::{Data, take};
 use crate::manage::{
     self, Credential, McpConfig, McpServer, Revert, ServerInfo, SessionPage, SessionQuery, SessionSummary,
 };
+use ide_agent_core::json::read;
 
 fn models(result: Value) -> Result<Vec<Model>, SessionError> {
-    Ok(capabilities::list(&result, Model::from_json))
+    Ok(capabilities::models(&result))
 }
 
 fn agents(result: Value) -> Result<Vec<Agent>, SessionError> {
-    Ok(capabilities::list(&result, Agent::from_json))
+    Ok(capabilities::agents(&result))
 }
 
 fn providers(result: Value) -> Result<Vec<Provider>, SessionError> {
-    Ok(capabilities::list(&result, Provider::from_json))
+    Ok(capabilities::providers(&result))
 }
 
 fn limits(result: Value) -> Result<Vec<RateLimit>, SessionError> {
-    let info = result.get("data").unwrap_or(&Value::Null);
-    Ok(crate::mapping::rate_limits(info, SystemTime::now())
+    let info = take::<Data<Value>>(result).data;
+    Ok(crate::mapping::rate_limits(&info, SystemTime::now())
         .into_iter()
         .filter_map(|u| match u {
             Update::RateLimit(limit) => Some(limit),
@@ -181,18 +184,21 @@ impl Session {
     /// The usage windows of an OpenCode Go subscription, which the thread then shows too; empty without one.
     pub fn rate_limits(&self) -> Reply<Vec<RateLimit>> {
         let after: After = Box::new(|result, shared| {
-            if let Ok(result) = result
-                && let Some(info) = result.get("data").filter(|d| d.is_object())
-            {
-                let mut updates = crate::mapping::rate_limits(info, SystemTime::now());
-                if info.get("go").is_some_and(Value::is_object) {
-                    updates.push(Update::Usage(ide_thread::UsagePatch {
-                        subscription: Some(true),
-                        ..ide_thread::UsagePatch::default()
-                    }));
-                }
-                shared.core.apply(updates);
+            let Ok(result) = result else {
+                return;
+            };
+            let info = read::<Data<Value>>(result).data;
+            if !info.is_object() {
+                return;
             }
+            let mut updates = crate::mapping::rate_limits(&info, SystemTime::now());
+            if read::<UsageLimits>(&info).go.is_some() {
+                updates.push(Update::Usage(ide_thread::UsagePatch {
+                    subscription: Some(true),
+                    ..ide_thread::UsagePatch::default()
+                }));
+            }
+            shared.core.apply(updates);
         });
         let target = format!("/api/experimental/usage/limits?{}", self.shared.location());
         self.shared.call("GET", target, None, Some(after), limits)

@@ -6,10 +6,10 @@ use objc2::{ClassType, DefinedClass};
 use splat_i18n::{t, tf};
 
 use super::SessionsController;
-use crate::look::agent_name;
+use crate::appearance::agent_name;
 use crate::pending::MARK;
 use crate::screen;
-use crate::standing::{self, Standing};
+use crate::tab_state::{self, Standing};
 use crate::workspaces::WorkspacesController;
 
 impl SessionsController {
@@ -18,7 +18,7 @@ impl SessionsController {
         if session.id.starts_with(MARK) {
             return self.tapped_placeholder(session);
         }
-        match standing::of(session, self.ivars().runs.get()) {
+        match tab_state::of(session, self.ivars().runs.get()) {
             Standing::Locked => self.explain_locked(session),
             standing if opens_at(session, standing) => self.push(session, true),
             _ => {}

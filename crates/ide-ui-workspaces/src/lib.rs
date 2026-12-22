@@ -14,6 +14,8 @@ pub mod browse;
 pub mod model;
 pub mod panel;
 mod panel_view;
+#[cfg(feature = "selftest")]
+pub mod probe;
 mod rename;
 mod reorder;
 pub mod reports;

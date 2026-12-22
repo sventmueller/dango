@@ -5,6 +5,7 @@
 use splat_i18n::t;
 
 use super::*;
+use crate::CodexError;
 
 /// A message on its way to Codex.
 pub(super) struct Outgoing {
@@ -131,8 +132,11 @@ impl Shared {
             state.starting = false;
             match result {
                 Ok(result) => {
-                    if let Some(turn) = result.get("turn").and_then(|t| text(t, "id")) {
-                        state.mapper.turn_answered(turn);
+                    if let Some(turn) = ide_agent_core::json::read::<crate::protocol::TurnAnswer>(result)
+                        .turn
+                        .id
+                    {
+                        state.mapper.turn_answered(&turn);
                     }
                     Vec::new()
                 }
@@ -142,7 +146,7 @@ impl Shared {
                     state.interrupt = false;
                     state.overrides.restore(overrides);
                     let (kind, message) = match error {
-                        SessionError::Server(error) => (
+                        SessionError::Own(CodexError::Server(error)) => (
                             error.data.as_ref().map_or(ErrorKind::Api, crate::mapping::error_kind),
                             error.message.clone(),
                         ),
@@ -197,7 +201,7 @@ impl Shared {
         let after: After = Box::new(move |result, shared| match result {
             Ok(_) => shared.settled(&sent, Acceptance::Taken),
             // Codex answers so only before it took the message, so sending it again cannot run it twice.
-            Err(SessionError::Server(error)) if error.code == RpcError::INVALID_REQUEST => {
+            Err(SessionError::Own(CodexError::Server(error))) if error.code == RpcError::INVALID_REQUEST => {
                 let moved_on = {
                     let mut state = shared.core.state();
                     state.refused.push_back(outgoing);
@@ -257,8 +261,8 @@ impl Shared {
 fn sign(result: &Answer) -> Acceptance {
     match result {
         Ok(_) => Acceptance::Taken,
-        Err(SessionError::Server(_)) => Acceptance::Refused,
-        Err(SessionError::Closed | SessionError::Congested) => Acceptance::Absent,
+        Err(SessionError::Own(CodexError::Server(_))) => Acceptance::Refused,
+        Err(SessionError::Closed | SessionError::Own(CodexError::Congested)) => Acceptance::Absent,
         Err(_) => Acceptance::Unclear,
     }
 }

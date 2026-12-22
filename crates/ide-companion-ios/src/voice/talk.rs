@@ -17,10 +17,10 @@ use super::socket::Socket;
 use super::tools::{self, Outcome};
 use super::{Hub, Phase};
 use crate::app::with_cloud;
+use crate::appearance::guarded;
 use crate::consent::{self, Consent, Verdict};
 use crate::cost::{self, Usage};
-use crate::hearing::Heard;
-use crate::look::guarded;
+use crate::speech_check::Heard;
 
 /// Quiet this long ends the conversation, since every minute costs (R104).
 const SILENCE: Duration = Duration::from_secs(120);
@@ -212,7 +212,7 @@ impl Talk {
 
     fn handle(&self, event: Event) {
         match event {
-            Event::Created => self.send(&realtime::configure(&crate::look::language())),
+            Event::Created => self.send(&realtime::configure(&crate::appearance::language())),
             Event::Updated => self.configured(),
             Event::SpeechStarted => self.sound_began(),
             Event::SpeechStopped => self.sound_ended(),

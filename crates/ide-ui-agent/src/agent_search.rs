@@ -93,7 +93,7 @@ impl Offered {
 /// it ended, unless a search for it runs already; what it finds goes to the `offered` agents of `state`.
 pub(crate) fn search(state: &Rc<crate::State>, base: &Path) {
     let offered = &state.offered;
-    let Some(mtm) = MainThreadMarker::new() else {
+    let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
     if offered.is_searching(base) {

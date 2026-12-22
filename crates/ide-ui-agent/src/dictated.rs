@@ -1,11 +1,11 @@
-//! The composers as a dictation into them sees them.
+//! The composers of the agent tabs as a dictation into them sees them.
 
 use std::rc::{Rc, Weak};
 
-use ide_ui_common::workspace_host::{Notices, Workspace, WorkspaceId};
+use ide_ui_common::workspace_host::Notices;
 
-use crate::host::DictatedField;
 use crate::{AgentKey, State};
+use ide_ui_agent_composer::DictatedField;
 
 /// The composer of the agent tab `key`.
 pub(crate) struct TabComposer {
@@ -46,16 +46,5 @@ impl DictatedField for TabComposer {
         if let Some(tab) = self.tab() {
             tab.submit_typed();
         }
-    }
-}
-
-/// A composer outside the agent tabs, in the workspace if it has one.
-pub(crate) struct PlainField(pub(crate) Option<WorkspaceId>);
-
-impl DictatedField for PlainField {
-    fn notice(&self, text: &str) -> bool {
-        (self.0.and_then(Workspace::open))
-            .inspect(|workspace| workspace.show_notice(text))
-            .is_some()
     }
 }

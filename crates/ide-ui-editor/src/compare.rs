@@ -9,7 +9,7 @@ use dispatch2::MainThreadBound;
 use ide_document::merge::{self, ComparedLine, LineChange};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
-use objc2::{AnyThread, MainThreadMarker, MainThreadOnly};
+use objc2::{AnyThread, MainThreadOnly};
 use objc2_app_kit::{
     NSAccessibility, NSBackgroundColorAttributeName, NSColor, NSFont, NSFontAttributeName,
     NSForegroundColorAttributeName, NSTextStorage, NSTextView, NSUserInterfaceLayoutDirection, NSWorkspace,
@@ -164,7 +164,9 @@ pub(crate) fn mark(
     let started = spawn("comparison marks", move || {
         let marked = marks::find(&hunks, &placed, Instant::now() + MARK_BUDGET);
         main_soon(move || {
-            let Some(mtm) = MainThreadMarker::new() else { return };
+            let Some(mtm) = ide_core::main_thread::marker() else {
+                return;
+            };
             let Some(view) = view.into_inner(mtm).load() else {
                 return;
             };

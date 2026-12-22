@@ -3,15 +3,13 @@
 
 use std::path::PathBuf;
 
-use objc2::Message;
-use objc2::rc::Retained;
 use objc2_app_kit::{NSEventModifierFlags, NSView, NSWindow};
 
 use super::super::agent_plan::start_frames;
 use super::{keys, window_of};
 use crate::selftest::check;
 use crate::selftest::helpers::{wait_until, wait_windows_drawn};
-use ide_ui_agent::plan;
+use ide_ui_agent::probe::plan;
 use ide_ui_agent::{AgentKey, AgentTab};
 
 const WHOLE: &str = "Whole plan by keyboard";
@@ -21,12 +19,12 @@ const CARD: &str = "Card passage by keyboard";
 /// Opens an AI tab that waits for a plan's approval, then the comments, then `then`.
 pub(crate) fn start(root: PathBuf, then: fn(PathBuf)) {
     let Some(controller) = window_of(&root) else { return };
-    let Some(tab) = ide_ui_agent::open_replay(&controller) else {
+    let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
         check("an AI tab with a plan opens", false, "");
         return then(root);
     };
-    tab.probe().feed(&start_frames());
-    tab.timeline().scroll_to_end();
+    ide_ui_agent::probe::tab(&tab).feed(&start_frames());
+    ide_ui_agent::probe::timeline(&tab).scroll_to_end();
     let key = tab.key;
     wait_windows_drawn(move || whole(root, key, then));
 }
@@ -37,11 +35,9 @@ fn tab_of(key: AgentKey) -> Option<std::rc::Rc<AgentTab>> {
 
 /// The plan of the tab's card, and its comments: what each quotes and says.
 fn notes(tab: &AgentTab) -> (Option<u64>, Vec<(String, String)>) {
-    let inputs = tab.timeline().inputs().borrow();
-    let id = inputs.plan_text.keys().copied().max();
+    let id = plan::latest(tab);
     let notes = id
-        .and_then(|id| inputs.plan_notes.get(&id))
-        .map(|notes| notes.iter().map(|n| (n.quote.clone(), n.comment.clone())).collect())
+        .map(|id| plan::notes(tab, id).into_iter().map(|n| (n.quote, n.comment)).collect())
         .unwrap_or_default();
     (id, notes)
 }
@@ -94,33 +90,32 @@ fn in_card(root: PathBuf, key: AgentKey, id: u64, then: fn(PathBuf)) {
         return then(root);
     };
     // The timeline itself is in the window's Tab order, which the walks of the AI tab's states check.
-    let table = tab.timeline().table().retain();
-    window.makeFirstResponder(Some(&table));
-    for _ in 0..table.numberOfRows() {
-        if tab.timeline().plan_text_of_row(table.selectedRow()).is_some() {
+    let timeline = ide_ui_agent::probe::timeline(&tab);
+    timeline.focus();
+    for _ in 0..timeline.rows_in_table() {
+        if timeline.selected_row_has_plan() {
             break;
         }
         let _ = keys::press(&window, "\u{f701}", 125, NSEventModifierFlags::empty());
     }
-    let text = tab.timeline().plan_text_of_row(table.selectedRow());
-    let card = text
-        .as_ref()
-        .map(|t| Retained::into_super(Retained::into_super(t.clone())));
     let _ = keys::press(&window, "\t", 48, NSEventModifierFlags::empty());
-    let reached = card.as_ref().is_some_and(|card| has_focus(&window, card));
+    let reached = timeline.selected_plan_has_focus();
     let _ = keys::press(&window, "\t", 48, NSEventModifierFlags::Shift);
-    let back = has_focus(&window, &table);
+    let back = timeline.has_focus();
     check(
         "Tab from the timeline reaches the plan's text in its card, and ⇧Tab goes back",
         reached && back,
-        format!("row {} selected, reached {reached}, back {back}", table.selectedRow()),
+        format!(
+            "row {} selected, reached {reached}, back {back}",
+            timeline.selected_row()
+        ),
     );
     let _ = keys::press(&window, "\t", 48, NSEventModifierFlags::empty());
     let words = NSEventModifierFlags::Shift | NSEventModifierFlags::Option;
     for _ in 0..2 {
         let _ = keys::press(&window, "\u{f703}", 124, words);
     }
-    let selected = text.as_ref().map_or(0, |text| text.selectedRange().length);
+    let selected = timeline.selected_plan_selection();
     let went = comment(&window, CARD);
     let (_, notes) = notes(&tab);
     check(
@@ -130,7 +125,7 @@ fn in_card(root: PathBuf, key: AgentKey, id: u64, then: fn(PathBuf)) {
             .any(|(quote, said)| !quote.trim().is_empty() && said == CARD),
         format!("{selected} characters selected, to {went}; {notes:?}"),
     );
-    tab.probe().open_plan(id);
+    ide_ui_agent::probe::tab(&tab).open_plan(id);
     let probe = root.clone();
     wait_until(
         move || {

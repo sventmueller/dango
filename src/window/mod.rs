@@ -28,13 +28,11 @@ mod quick_open;
 mod registry;
 mod search;
 #[cfg(feature = "selftest")]
-mod selftest_probe;
+pub(crate) mod selftest_probe;
 mod sidebar;
 mod stale_press;
 mod tab_titles;
 mod tabs;
-#[cfg(feature = "selftest")]
-pub(crate) use tabs::trade_and_return;
 mod ticks;
 pub(crate) mod toolbar;
 mod validate;
@@ -57,41 +55,23 @@ use splat_i18n::t;
 
 use crate::context::AppContext;
 use crate::util::{guarded, main_soon};
-#[cfg(feature = "selftest")]
-pub(crate) use activity_bar::choosable as choosable_panels;
 pub(crate) use agent_choices::{AgentChoicesCache, refresh as refresh_agent_choices};
 pub(crate) use documents::{holds_tab, open_in_place, open_palette, order_documents, rekey_tab};
 pub(crate) use ide_ui_common::workspace_host::TabId;
 use ide_ui_common::workspace_host::WindowId;
 pub(crate) use new_tab_button::NewTabMenu;
 pub(crate) use progress_ring::tone_color;
-#[cfg(feature = "selftest")]
-pub(crate) use registry::open_windows;
 pub(crate) use registry::{
     deliver, for_project, frontmost, frontmost_in, open_projects, records, save_layouts, show_ignored_files,
     toggle_activity_symbol, tree_listed,
 };
 pub(crate) use search::SearchPanel;
 pub(crate) use search::{HierarchyPanels, SearchPanels};
-#[cfg(feature = "selftest")]
-pub(crate) use search::{LIMIT as SEARCH_LIMIT, Toggle as SearchToggle, selftest as search_selftest};
 pub(crate) use search::{buffer_edited, files_changed as files_changed_on_disk};
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
-#[cfg(feature = "selftest")]
-pub(crate) use sidebar::ACTIVITY_WIDTH;
 pub(crate) use sidebar::symbol_hidden;
-#[cfg(feature = "selftest")]
-pub(crate) use sidebar::{PANEL_DEFAULT_WIDTH, SIDEBAR_RAISE, enabled_symbols};
-#[cfg(feature = "selftest")]
-pub(crate) use stale_press::press_behind_front;
 use tabs::Document;
 pub(crate) use tabs::TabKind;
-#[cfg(feature = "selftest")]
-pub(crate) use ticks::Reading as TickReading;
 pub(crate) use welcome::orders_changed as welcome_orders_changed;
-#[cfg(feature = "selftest")]
-pub(crate) use welcome::{press_welcome, welcome_seen};
 
 pub(crate) use ide_ui_common::workbench::Panel;
 

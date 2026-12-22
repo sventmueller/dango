@@ -1,4 +1,7 @@
 //! The plan's usage windows of an account, read from a short-lived app-server that opens no thread.
+//!
+//! It shares the framing of the session's transport (`wire`), not its client: that one lives in a session's state,
+//! with a bounded writer, a register of waiting requests and timers, while this one asks two questions in a row.
 
 use std::io::{BufReader, Write};
 use std::process::{ChildStderr, ChildStdin, ChildStdout};
@@ -10,8 +13,8 @@ use ide_thread::{RateLimit, Update};
 use serde_json::Value;
 
 use crate::launch::Launch;
-use crate::protocol::method;
-use crate::session::{SessionError, initialize_params};
+use crate::protocol::{RateLimitsNotification, method};
+use crate::session::{CodexError, SessionError, initialize_params};
 use crate::wire::{Id, Message};
 
 /// The longest line read from the probe's server.
@@ -42,9 +45,9 @@ pub fn read_usage(supervisor: &Supervisor, launch: &Launch, timeout: Duration) -
         }
     };
     supervisor.stop(started.id, ide_agent_core::END_GRACE);
-    let snapshot = result?;
+    let answer: RateLimitsNotification = ide_agent_core::json::read(&result?);
     Ok(
-        crate::mapping::rate_limits(snapshot.get("rateLimits").unwrap_or(&Value::Null), SystemTime::now())
+        crate::mapping::rate_limit_snapshot(&answer.rate_limits, SystemTime::now())
             .into_iter()
             .filter_map(|update| match update {
                 Update::RateLimit(limit) => Some(limit),
@@ -84,10 +87,10 @@ fn request(id: i64, method: &str, params: Value) -> Message {
 fn send(stdin: &mut ChildStdin, message: &Message) -> Result<(), SessionError> {
     let mut line = message.encode().into_bytes();
     line.push(b'\n');
-    stdin
-        .write_all(&line)
-        .and_then(|()| stdin.flush())
-        .map_err(|_| SessionError::Closed)
+    stdin.write_all(&line).and_then(|()| stdin.flush()).map_err(|error| {
+        ide_core::diag::report("writing to Codex's usage server", &error);
+        SessionError::Closed
+    })
 }
 
 /// The answer to the request `id`, skipping notifications, the server's own requests and other answers.
@@ -102,7 +105,7 @@ fn answer(lines: &Receiver<Message>, id: i64, deadline: Instant) -> Result<Value
             Ok(Message::Error {
                 id: Some(Id::Number(n)),
                 error,
-            }) if n == id => return Err(SessionError::Server(error)),
+            }) if n == id => return Err(SessionError::Own(CodexError::Server(error))),
             Ok(_) => {}
             Err(RecvTimeoutError::Timeout) => return Err(SessionError::Timeout),
             Err(RecvTimeoutError::Disconnected) => return Err(SessionError::Closed),
@@ -121,7 +124,7 @@ fn listen(stdout: ChildStdout) -> Result<Receiver<Message>, SessionError> {
             }
         });
     })
-    .map_err(|unstarted| SessionError::Start(unstarted.error.to_string()))?;
+    .map_err(|unstarted| SessionError::NotStarted(unstarted.error.into()))?;
     Ok(rx)
 }
 

@@ -1,10 +1,10 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Instant;
 
 use crate::cloud::{Error, Found, Save};
 use ide_cloud::{Priority, Value};
 use ide_companion::{Backing, FIELD, Kind, RECORD_TYPE, Report, ReportedTab, ReportedWorkspace, Snapshot, Status};
+use ide_core::testing::eventually;
 use ide_wire::{ClientKind, Endpoint, Event};
 
 use super::*;
@@ -95,15 +95,12 @@ fn the_bridge_writes_one_device_record_whose_snapshot_the_direct_way_gives_too()
     hub.tabs().report(1, report(Backing::Client));
     let store = Kept::default();
     start(&hub, store.clone(), identity());
-    let deadline = Instant::now() + WAIT;
-    let written = loop {
+    let mut written: Vec<Save> = Vec::new();
+    eventually(WAIT, "the device record", || {
         let saves = store.0.lock_ignoring_poison().clone();
-        let records: Vec<Save> = saves.into_iter().filter(|(kind, _, _)| kind == RECORD_TYPE).collect();
-        if !records.is_empty() || Instant::now() > deadline {
-            break records;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    };
+        written = saves.into_iter().filter(|(kind, _, _)| kind == RECORD_TYPE).collect();
+        !written.is_empty()
+    });
     assert_eq!(written.len(), 1, "one record for the iPhone");
     let (_, name, fields) = &written[0];
     assert_eq!(name, "mac-abc.def.0");
@@ -146,10 +143,7 @@ fn an_app_that_connected_before_the_bridge_started_hears_that_it_writes_now() {
     );
     reported(&client, report(Backing::Client));
     start(&hub, Kept::default(), identity());
-    let deadline = Instant::now() + WAIT;
-    while heard.lock_ignoring_poison().is_empty() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    eventually(WAIT, "the app was told", || !heard.lock_ignoring_poison().is_empty());
     assert_eq!(
         *heard.lock_ignoring_poison(),
         [true],
@@ -233,10 +227,7 @@ fn what_only_the_mac_can_do_goes_to_the_client_with_its_ids() {
     );
     assert_eq!(heard.lock_ignoring_poison().len(), 1, "the same command runs once");
     drop(client);
-    let deadline = Instant::now() + WAIT;
-    while hub.client(1).is_some() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    eventually(WAIT, "the client left", || hub.client(1).is_none());
     let again = Command {
         id: "c2".into(),
         ..command
@@ -494,4 +485,36 @@ fn a_tab_of_an_earlier_run_forgets_its_session() {
     assert_eq!(tabs.len(), 1);
     assert_eq!(tabs[0].backing, conversation);
     assert_eq!(tabs[0].session, None);
+}
+
+#[test]
+fn changes_faster_than_the_bridge_queue_one_wake_until_it_heard_it() {
+    let companion = Companion::default();
+    let (_, wakes) = companion.channel();
+    for _ in 0..1000 {
+        companion.changed();
+    }
+    assert!(matches!(wakes.try_recv(), Ok(Wake::Changed)));
+    assert!(wakes.try_recv().is_err(), "a thousand changes, one wake");
+    companion.change_heard();
+    companion.changed();
+    assert!(
+        matches!(wakes.try_recv(), Ok(Wake::Changed)),
+        "a change after the bridge heard wakes it again"
+    );
+}
+
+#[test]
+fn a_change_before_the_bridge_started_does_not_keep_its_first_wake_back() {
+    let companion = Companion::default();
+    companion.changed();
+    let (_, wakes) = companion.channel();
+    companion.changed();
+    assert!(matches!(wakes.try_recv(), Ok(Wake::Changed)));
+    let (_, later) = companion.channel();
+    companion.changed();
+    assert!(
+        matches!(later.try_recv(), Ok(Wake::Changed)),
+        "a bridge started again hears the next change"
+    );
 }

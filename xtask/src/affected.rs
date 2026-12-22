@@ -1,6 +1,6 @@
 //! `cargo xtask test-affected`, the tests of `make check`: those of the workspace crates a change touches and of every
 //! crate that depends on them, with the change counted from the upstream branch, so commits not yet pushed count too.
-//! The run has the time limit of `crate::limit` (E353).
+//! The run has the time limit of `crate::time_limit` (E353).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ use std::process::Command;
 
 use serde_json::Value;
 
-use crate::limit::{self, Stop};
+use crate::time_limit::{self, Stop};
 use crate::{flags, root, stdout};
 
 /// Files at the top of the workspace whose change can alter the build or the result of any crate.
@@ -66,12 +66,12 @@ pub(crate) fn test_affected(args: &[String]) -> Result<(), String> {
             }
         }
     }
-    match limit::run_naming(cargo.current_dir(&root), limit::LIMIT) {
+    match time_limit::run_naming(cargo.current_dir(&root), time_limit::LIMIT) {
         Ok(()) => Ok(()),
         Err((Stop::Failed(_), failed)) if !failed.is_empty() => again(&failed, |binary| {
             let mut cargo = Command::new("cargo");
             cargo.args(["test", "--locked"]).args(binary.split_whitespace());
-            limit::run(cargo.current_dir(&root), limit::LIMIT)
+            time_limit::run(cargo.current_dir(&root), time_limit::LIMIT)
         }),
         Err((stop, _)) => Err(stop.to_string()),
     }

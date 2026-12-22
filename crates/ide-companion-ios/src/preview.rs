@@ -15,7 +15,7 @@ use objc2_ui_kit::{
 };
 use splat_i18n::t;
 
-use crate::look::{guarded, ns};
+use crate::appearance::{guarded, ns};
 use crate::screen;
 
 pub(crate) struct Ivars {

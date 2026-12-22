@@ -60,10 +60,10 @@ fn limit(origin: Origin, calls: Vec<Call>) -> Option<Duration> {
     let last = i64::try_from(calls.len()).unwrap();
     let frames: Vec<u8> = (1..)
         .zip(calls)
-        .flat_map(|(id, call)| Message::Call { id, call }.to_frame())
+        .flat_map(|(id, call)| Message::Call { id, call }.to_frame().unwrap())
         .collect();
     client.write_all(&frames).unwrap();
-    crate::serve::accept(&hub, server, origin).unwrap();
+    crate::serve::accept(&hub, server, origin, crate::serve::seat()).unwrap();
     let mut reader = BufReader::new(client);
     loop {
         let body = framing::read(&mut reader).unwrap().unwrap();
@@ -142,10 +142,10 @@ fn a_call_sent_right_behind_the_hello_is_answered_after_the_welcome() {
     let expected = calls.each_ref().map(Call::expects);
     let frames: Vec<u8> = (1..)
         .zip(calls)
-        .flat_map(|(id, call)| Message::Call { id, call }.to_frame())
+        .flat_map(|(id, call)| Message::Call { id, call }.to_frame().unwrap())
         .collect();
     client.write_all(&frames).unwrap();
-    crate::serve::accept(&hub, server, Origin::Local).unwrap();
+    crate::serve::accept(&hub, server, Origin::Local, crate::serve::seat()).unwrap();
     let mut reader = BufReader::new(client);
     let mut replies = Vec::new();
     while replies.len() < 3 {
@@ -174,10 +174,10 @@ fn changed(hub: &Arc<Hub>, theirs: Option<u64>, once: &str) -> Answered {
     };
     let frames: Vec<u8> = (1..)
         .zip([Call::Hello(hello), change])
-        .flat_map(|(id, call)| Message::Call { id, call }.to_frame())
+        .flat_map(|(id, call)| Message::Call { id, call }.to_frame().unwrap())
         .collect();
     client.write_all(&frames).unwrap();
-    crate::serve::accept(hub, server, device(DeviceKind::Mac)).unwrap();
+    crate::serve::accept(hub, server, device(DeviceKind::Mac), crate::serve::seat()).unwrap();
     let mut reader = BufReader::new(client);
     loop {
         let body = framing::read(&mut reader).unwrap().unwrap();
@@ -231,8 +231,10 @@ fn greeted(origin: Origin, hello: Hello) -> (Arc<Connection>, BufReader<UnixStre
     let hub = hub();
     let (server, mut client) = UnixStream::pair().unwrap();
     let call = Call::Hello(hello);
-    client.write_all(&Message::Call { id: 1, call }.to_frame()).unwrap();
-    crate::serve::accept(&hub, server, origin).unwrap();
+    client
+        .write_all(&Message::Call { id: 1, call }.to_frame().unwrap())
+        .unwrap();
+    crate::serve::accept(&hub, server, origin, crate::serve::seat()).unwrap();
     let mut reader = BufReader::new(client.try_clone().unwrap());
     let body = framing::read(&mut reader).unwrap().unwrap();
     assert!(matches!(
@@ -259,7 +261,7 @@ fn a_sign_of_life_passes_a_large_answer_for_a_client_that_joins_pieces() {
         id: 3,
         call: Call::Ping,
     };
-    client.write_all(&ping.to_frame()).unwrap();
+    client.write_all(&ping.to_frame().unwrap()).unwrap();
     let (id, reply, _) = next_reply(&mut joiner, &mut reader);
     assert_eq!(id, 3, "before the large answer is through");
     assert!(reply.0.is_ok());
@@ -318,7 +320,7 @@ fn first_frame(body: &[u8]) -> Vec<Vec<u8>> {
     let hub = hub();
     let (server, mut client) = UnixStream::pair().unwrap();
     client.write_all(&framing::frame(body)).unwrap();
-    crate::serve::accept(&hub, server, Origin::Local).unwrap();
+    crate::serve::accept(&hub, server, Origin::Local, crate::serve::seat()).unwrap();
     let mut reader = BufReader::new(client);
     let mut frames = Vec::new();
     while let Some(body) = framing::read(&mut reader).unwrap() {
@@ -364,7 +366,7 @@ fn a_paired_device_manages_no_devices_even_in_pieces() {
     ];
     let mut joiner = Joiner::new(Limits::STANDARD);
     for (id, call) in (2..).zip(calls) {
-        let body = Message::Call { id, call }.to_body();
+        let body = Message::Call { id, call }.to_body().unwrap();
         let (first, second) = body.split_at(body.len() / 2);
         for part in [first, second] {
             let piece = framing::part(&format!("{id} {}", body.len()), part);
@@ -383,7 +385,7 @@ fn hears_events((connection, mut reader, mut client): (Arc<Connection>, BufReade
         id: 2,
         call: Call::Ping,
     };
-    client.write_all(&ping.to_frame()).unwrap();
+    client.write_all(&ping.to_frame().unwrap()).unwrap();
     let (mut heard, mut answered) = (false, false);
     // The answer may overtake the event, which then follows it.
     while !answered || (connection.can(capability::EVENTS) && !heard) {

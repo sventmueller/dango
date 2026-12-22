@@ -6,7 +6,7 @@ use objc2_app_kit::NSAccessibility;
 impl WorkspacesPanel {
     /// The rows' titles and second lines as their cells show them, the one that shows marked with "*", a server's
     /// heading with "#".
-    pub fn row_texts(&self) -> Vec<String> {
+    pub(crate) fn row_texts(&self) -> Vec<String> {
         self.ivars()
             .items
             .borrow()
@@ -23,7 +23,7 @@ impl WorkspacesPanel {
     }
 
     /// What each row's dot shows, as the panel holds it now; a heading shows none.
-    pub fn row_statuses(&self) -> Vec<Status> {
+    pub(crate) fn row_statuses(&self) -> Vec<Status> {
         (self.ivars().items.borrow().iter())
             .map(|item| match item {
                 rows::Item::Row(row) => row.status,
@@ -33,19 +33,19 @@ impl WorkspacesPanel {
     }
 
     /// Clicks row `row`, as the user does.
-    pub fn click_row(&self, row: usize) {
+    pub(crate) fn click_row(&self, row: usize) {
         if let Some(target) = self.member_at(isize::try_from(row).unwrap_or(-1)) {
             self.host().show(target.id);
         }
     }
 
     /// Drops row `from` before row `to`, as dragging does.
-    pub fn drop_row(&self, from: usize, to: usize) -> bool {
+    pub(crate) fn drop_row(&self, from: usize, to: usize) -> bool {
         self.move_row(from, to)
     }
 
     /// The titles of the menu of "+" and whether each is enabled.
-    pub fn plus_menu(&self) -> Vec<(String, bool)> {
+    pub(crate) fn plus_menu(&self) -> Vec<(String, bool)> {
         let menu = menus::new_workspace_menu(self);
         menu.update();
         menu.itemArray()
@@ -62,7 +62,7 @@ impl WorkspacesPanel {
         menu
     }
 
-    pub fn context_items(&self, row: usize) -> Vec<String> {
+    pub(crate) fn context_items(&self, row: usize) -> Vec<String> {
         let menu = self.context_menu(row);
         menu.itemArray()
             .iter()
@@ -72,7 +72,7 @@ impl WorkspacesPanel {
     }
 
     /// Chooses `title` in the context menu of row `row`, as the user does; whether it has that item.
-    pub fn press_context_item(&self, row: usize, title: &str) -> bool {
+    pub(crate) fn press_context_item(&self, row: usize, title: &str) -> bool {
         let menu = self.context_menu(row);
         let index = menu.indexOfItemWithTitle(&ns(title));
         if index < 0 {
@@ -82,7 +82,7 @@ impl WorkspacesPanel {
         true
     }
 
-    pub fn has_plus(&self) -> bool {
+    pub(crate) fn has_plus(&self) -> bool {
         self.ui().header.arrangedSubviews().count() == 1
     }
 }

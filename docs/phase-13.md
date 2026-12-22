@@ -56,7 +56,7 @@ Vorhanden und genutzt:
 
 Lücken:
 - **Alles um die Sitzung herum hängt am AI-Tab** *(F40)*.
-  - `Source` (`crates/ide-ui-agent/src/source.rs`), der Zustand mit Auswahl, Warteschlange, Checkpoint und Fork, die `Inbox`, die Freigabekarten und die Mitteilungen gehören dem `AgentTab`.
+  - `Source` (`crates/ide-ui-agent-model/src/source.rs`), der Zustand mit Auswahl, Warteschlange, Checkpoint und Fork, die `Inbox`, die Freigabekarten und die Mitteilungen gehören dem `AgentTab`.
   - Gestartet wird je Weg in `tab_session.rs` (Claude), `acp.rs`, `codex.rs`, `opencode.rs` und `own.rs`; Freigaben liegen in `requests.rs` und `actions.rs`.
   - Jede Sitzung nimmt genau einen Empfänger für ihre Ereignisse.
   - `ide-ui-agent` hat 28 009 Zeilen; 24 ihrer Dateien greifen an 96 Stellen auf `Source` zu, 26 Dateien in `src/` auf `AgentTab` oder die Tab-Aufzählung.

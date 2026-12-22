@@ -14,7 +14,7 @@ Tier: **core** — acceptance depends on it; **exp.** — experimental (CLI mark
 | Supervisor | `Kind::Agent`, label `claude`; graceful stop = close stdin (`on_stop`), then SIGTERM/SIGKILL to the group |
 | First frame | `initialize` with `perTaskStopAffordance: true` (an interrupt spares background tasks, E23), `agentProgressSummaries`, `forwardSubagentText`, and `hooks.PreToolUse` = one matcher `Bash` with callback `ide-destructive-git` and `onFailure: block` (E27, see below) |
 | Framing | one JSON object per line both ways; lines that are not JSON objects are skipped |
-| Credentials | never read or written; a missing sign-in becomes `Event::Failed(SessionError::SignInRequired)` and the UI suggests running `claude` in a terminal |
+| Credentials | never read or written; a missing sign-in becomes `Event::Failed(SessionError::SignIn)` and the UI suggests running `claude` in a terminal |
 
 ## Entry keys
 
@@ -51,7 +51,7 @@ The conversation is rewound only to just before a prompt, never inside a turn, a
 |---|---|---|
 | Rewind point | `Thread::rewind_before(prompt) -> Option<Rewind { fork_at, drops_turn }>`: `fork_at` = the prompt's `follows`, the kept turn's last frame; `drops_turn` = the prompt's uuid. None for other entries, subagent lanes and the first prompt (a new session starts instead) | — |
 | Launch | `Launch::rewind(session, &rewind)` sets `resume`, `resume_at`, `resume_drops_turn`, `fork_session` | `--resume=… --resume-session-at=<fork_at> --resume-drops-turn=<drops_turn> --fork-session` |
-| Refusal | `result` `error_during_execution` whose error starts with `Resume rejected by --resume-drops-turn:` → Notice `RewindRejected` (not an error), `Event::Failed(SessionError::RewindRejected)`; the process ends as expected (no `Process` notice) | deterministic: resume plainly (without the three rewind fields), never retry |
+| Refusal | `result` `error_during_execution` whose error starts with `Resume rejected by --resume-drops-turn:` → Notice `RewindRejected` (not an error), `Event::Failed(SessionError::Own(ClaudeError::RewindRejected))`; the process ends as expected (no `Process` notice) | deterministic: resume plainly (without the three rewind fields), never retry |
 
 The kept turn's last frame is the last chain frame on stdout before the prompt: a normal turn's final `assistant` frame; an interrupted turn's tool results and the `[Request interrupted by user for tool use]` marker, which the timeline does not show. CLI 2.1.319 accepted both with the guard (`recorded_question`, `recorded_interrupted_tools`); the `prompt_snapshot` attachment the transcript keeps between a turn and the next prompt is skipped by the guard. Not covered: turns that end on a `structured_output` attachment (`--json-schema`, MCP end-turn tools), whose last entry never appears on stdout; the app uses neither, and the guard refuses rather than losing that output.
 
@@ -99,7 +99,7 @@ The kept turn's last frame is the last chain frame on stdout before the prompt: 
 | `tool_use_summary` | `summary` on each preceding tool call | core | — |
 | `system/hook_started` / `hook_progress` / `hook_response` | Notice Hook (name, event, output or stderr, exit code, Running/Success/Error/Cancelled) | exp. | hooks |
 | `system/session_state_changed` | `Status` idle / running / requires_action (authoritative when present) | core | hooks |
-| `result` refusing a guarded rewind (error starts with `Resume rejected by --resume-drops-turn:`) | Notice `RewindRejected` with the CLI's explanation, `Status` Idle; `Event::Failed(SessionError::RewindRejected)` | core | recorded_rewind_rejected |
+| `result` refusing a guarded rewind (error starts with `Resume rejected by --resume-drops-turn:`) | Notice `RewindRejected` with the CLI's explanation, `Status` Idle; `Event::Failed(SessionError::Own(ClaudeError::RewindRejected))` | core | recorded_rewind_rejected |
 | `result` | finishes open streams; `Usage`: cost, token totals over `modelUsage`, context size from the model's `contextWindow`, `models` (per model, most expensive first) and a `TurnUsage` (see below); error → Notice Error `Turn` (`Auth` when it asks for `/login`, once per turn); `terminal_reason` `aborted_*` → open tool calls `Failed` and Notice Interrupted; `Activity` none, `Status` Idle; the session then asks `get_context_usage` | core | plain_thinking, interrupt, future, context_cost |
 | `system/informational` | Notice Info with level | core | hooks |
 | `system/local_command_output` | AgentMessage | core | — |

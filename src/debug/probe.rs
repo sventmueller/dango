@@ -2,7 +2,7 @@
 //! and rotor the app's editors carry.
 
 use ide_ui_debug::model::breakpoints::Look;
-pub(crate) use ide_ui_debug::selftest::*;
+pub(crate) use ide_ui_debug::probe::*;
 use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2_app_kit::NSAccessibilityCustomRotor;

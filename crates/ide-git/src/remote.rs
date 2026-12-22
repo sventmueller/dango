@@ -2,9 +2,9 @@
 #![deny(clippy::indexing_slicing)]
 
 use crate::error::{Error, Result};
+use crate::git_output::{Said, overwritten_paths};
 use crate::repo::Repository;
 use crate::run::{Cancel, Output};
-use crate::said::{Said, overwritten_paths};
 
 /// A remote with the URLs git uses for it, `insteadOf` rewrites applied.
 #[derive(Debug, Clone, PartialEq, Eq)]

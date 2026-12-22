@@ -13,7 +13,8 @@ use ide_thread::Status;
 use super::agent::{controller_of, picture, tab_of};
 use super::agent_actions::{index_of, titles};
 use super::{check, finish, give_up, give_up_saying, helpers};
-use ide_ui_agent::{AgentKey, TabMenu};
+use ide_ui_agent::AgentKey;
+use ide_ui_agent::probe::TabMenu;
 
 mod tasks;
 
@@ -44,10 +45,10 @@ fn soon(what: &'static str, ready: impl Fn() -> bool + 'static, then: impl FnOnc
 
 pub(crate) fn run() {
     if let Ok(register) = ide_acp::Register::parse(REGISTRY) {
-        ide_ui_agent::set_test_register(register);
+        ide_ui_agent::probe::set_test_register(register);
     }
     let made = helpers::make_project(PROJECT, &[("README.md", "# Codex\n")]);
-    ide_ui_agent::set_test_launch(None);
+    ide_ui_agent::probe::set_test_launch(None);
     let _ = std::fs::remove_dir_all(codex_home());
     let server = std::env::current_exe().ok().zip(made.ok()).map(|(program, root)| {
         ide_codex::Launch::new(
@@ -62,7 +63,7 @@ pub(crate) fn run() {
             root,
         )
     });
-    ide_ui_agent::set_test_codex(server);
+    ide_ui_agent::probe::set_test_codex(server);
     helpers::open_project(NAME, PROJECT, &[], |controller| {
         let root = helpers::root(PROJECT);
         let Some(tab) = ide_ui_agent::open_preset(&controller, CODEX) else {
@@ -73,7 +74,10 @@ pub(crate) fn run() {
             "the app-server opens its thread",
             move || {
                 tab_of(key).is_some_and(|t| {
-                    t.probe().is_live() && t.probe().acp_capabilities().is_some_and(|c| !c.modes.is_empty())
+                    ide_ui_agent::probe::tab(&t).is_live()
+                        && ide_ui_agent::probe::tab(&t)
+                            .acp_capabilities()
+                            .is_some_and(|c| !c.modes.is_empty())
                 })
             },
             move || history(root, key),
@@ -93,17 +97,17 @@ fn history(root: PathBuf, key: AgentKey) {
         "the Agents panel lists the earlier Codex thread",
         move || {
             controller_of(&folder)
-                .and_then(|c| ide_ui_agent::agent_panel::inspect(&c))
+                .and_then(|c| ide_ui_agent::probe::panel::inspect(&c))
                 .is_some_and(|seen| seen.rows.iter().any(|(_, _, title)| title == "Begun in the terminal"))
         },
         move || {
             let Some(controller) = controller_of(&root) else {
                 return give_up(NAME, "the folder's window is open");
             };
-            let row = ide_ui_agent::agent_panel::inspect(&controller)
+            let row = ide_ui_agent::probe::panel::inspect(&controller)
                 .and_then(|seen| seen.rows.iter().position(|(_, _, t)| t == "Begun in the terminal"));
             if let Some(row) = row {
-                ide_ui_agent::agent_panel::open_session_row(&controller, row);
+                ide_ui_agent::probe::panel::open_session_row(&controller, row);
             }
             soon(
                 "the earlier thread continues with Codex",
@@ -135,9 +139,9 @@ fn menus(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let modes = titles(&tab.probe().menu(TabMenu::Mode));
-    let models = titles(&tab.probe().menu(TabMenu::Model));
-    let slash = titles(&tab.probe().menu(TabMenu::Slash));
+    let modes = titles(&ide_ui_agent::probe::tab(&tab).menu(TabMenu::Mode));
+    let models = titles(&ide_ui_agent::probe::tab(&tab).menu(TabMenu::Model));
+    let slash = titles(&ide_ui_agent::probe::tab(&tab).menu(TabMenu::Slash));
     let sent = std::fs::read_to_string(log()).unwrap_or_default();
     check(
         "the Codex choice speaks the app-server protocol, without the jsonrpc member",
@@ -156,7 +160,7 @@ fn menus(root: PathBuf, key: AgentKey) {
             .all(|c| slash.iter().any(|s| s == c)),
         format!("{modes:?} {models:?} {slash:?}"),
     );
-    tab.probe().type_and_send("list the files");
+    ide_ui_agent::probe::tab(&tab).type_and_send("list the files");
     soon(
         "Codex asks to run the command",
         move || tab_of(key).is_some_and(|t| t.snapshot().pending_requests().len() == 1),
@@ -167,10 +171,10 @@ fn menus(root: PathBuf, key: AgentKey) {
 /// Presses Allow once on the newest request card.
 fn press_allow(key: AgentKey, then: impl FnOnce(bool) + 'static) {
     if let Some(tab) = tab_of(key) {
-        tab.timeline().scroll_to_end();
+        ide_ui_agent::probe::timeline(&tab).scroll_to_end();
     }
     helpers::wait_until(
-        move || tab_of(key).is_some_and(|t| t.timeline().press_last("Einmal erlauben", 0)),
+        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::timeline(&t).press_last("Einmal erlauben", 0)),
         then,
     );
 }
@@ -224,16 +228,18 @@ fn status(key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.probe().type_and_send("/status");
+    ide_ui_agent::probe::tab(&tab).type_and_send("/status");
     soon(
         "/status fills",
         move || {
             tab_of(key)
-                .and_then(|t| t.probe().dialog_texts())
+                .and_then(|t| ide_ui_agent::probe::tab(&t).dialog_texts())
                 .is_some_and(|t| t.iter().any(|x| x == "app-server"))
         },
         move || {
-            let texts = tab_of(key).and_then(|t| t.probe().dialog_texts()).unwrap_or_default();
+            let texts = tab_of(key)
+                .and_then(|t| ide_ui_agent::probe::tab(&t).dialog_texts())
+                .unwrap_or_default();
             check(
                 "/status says Codex runs over its app-server, with its version",
                 texts.iter().any(|t| t == "0.167.0"),
@@ -241,7 +247,7 @@ fn status(key: AgentKey) {
             );
             super::dialog_shapes::check_shape(key, super::dialog_shapes::Function::Status);
             if let Some(tab) = tab_of(key) {
-                tab.probe().dismiss_dialog();
+                ide_ui_agent::probe::tab(&tab).dismiss_dialog();
             }
             let walk = super::backend_dialogs::Walk { name: NAME, key, log };
             super::backend_dialogs::codex(walk, move || question(key));
@@ -254,7 +260,7 @@ fn question(key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.probe().type_and_send("ask me");
+    ide_ui_agent::probe::tab(&tab).type_and_send("ask me");
     soon(
         "Codex asks a question",
         move || {
@@ -284,10 +290,10 @@ fn question(key: AgentKey) {
 /// Presses the option Blue on the newest question card.
 fn press_answer(key: AgentKey, then: impl FnOnce(bool) + 'static) {
     if let Some(tab) = tab_of(key) {
-        tab.timeline().scroll_to_end();
+        ide_ui_agent::probe::timeline(&tab).scroll_to_end();
     }
     helpers::wait_until(
-        move || tab_of(key).is_some_and(|t| t.timeline().press_last("Blue", 0)),
+        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::timeline(&t).press_last("Blue", 0)),
         then,
     );
 }
@@ -298,14 +304,13 @@ fn rewind(key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let prompts = tab
-        .probe()
-        .entry_ids(|kind| matches!(kind, ide_thread::EntryKind::UserMessage(_)));
+    let prompts =
+        ide_ui_agent::probe::tab(&tab).entry_ids(|kind| matches!(kind, ide_thread::EntryKind::UserMessage(_)));
     let Some(&second) = prompts.get(1) else {
         return give_up_saying(NAME, "both prompts are in the conversation", format!("{prompts:?}"));
     };
-    let offered = tab.probe().rewind_titles(second);
-    if let Some(menu) = tab.probe().rewind_menu_of(second) {
+    let offered = ide_ui_agent::probe::tab(&tab).rewind_titles(second);
+    if let Some(menu) = ide_ui_agent::probe::tab(&tab).rewind_menu_of(second) {
         menu.performActionForItemAtIndex(0);
     }
     soon(
@@ -318,7 +323,9 @@ fn rewind(key: AgentKey) {
             reverted.is_some_and(|at| sent.lines().skip(at).any(|l| l.contains("thread/resume")))
         },
         move || {
-            let text = tab_of(key).map(|t| t.probe().composer_text()).unwrap_or_default();
+            let text = tab_of(key)
+                .map(|t| ide_ui_agent::probe::tab(&t).composer_text())
+                .unwrap_or_default();
             check(
                 "rewinding a later prompt has Codex drop its turn, resumes the thread and gives the prompt back",
                 offered.iter().any(|t| t.contains("Unterhaltung")) && text == "ask me",
@@ -345,8 +352,10 @@ fn remote(key: AgentKey) {
     soon(
         "the phone shows in the head of the resumed session",
         move || {
-            tab_of(key)
-                .is_some_and(|t| t.probe().is_live() && t.probe().inspect().remote.as_deref() == Some(remote_off()))
+            tab_of(key).is_some_and(|t| {
+                ide_ui_agent::probe::tab(&t).is_live()
+                    && ide_ui_agent::probe::tab(&t).inspect().remote.as_deref() == Some(remote_off())
+            })
         },
         move || remote_on(key),
     );
@@ -360,13 +369,16 @@ fn remote_on(key: AgentKey) {
     tab.remote_control(&tab.root());
     soon(
         "the session moves to Codex's shared server",
-        move || tab_of(key).is_some_and(|t| t.probe().inspect().remote.as_deref() == Some(remote_shown_on())),
+        move || {
+            tab_of(key)
+                .is_some_and(|t| ide_ui_agent::probe::tab(&t).inspect().remote.as_deref() == Some(remote_shown_on()))
+        },
         move || {
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
             };
             let shared = std::fs::read_to_string(log()).is_ok_and(|l| l.contains(r#""experimentalApi":true"#));
-            let menu = tab.probe().menu(TabMenu::Remote);
+            let menu = ide_ui_agent::probe::tab(&tab).menu(TabMenu::Remote);
             let shown = titles(&menu);
             if let Some(end) = index_of(&menu, "Remote Control beenden") {
                 menu.performActionForItemAtIndex(end);
@@ -375,7 +387,9 @@ fn remote_on(key: AgentKey) {
                 "Remote Control turns off",
                 move || {
                     std::fs::read_to_string(log()).is_ok_and(|l| l.contains("remoteControl/disable"))
-                        && tab_of(key).is_some_and(|t| t.probe().inspect().remote.as_deref() == Some(remote_off()))
+                        && tab_of(key).is_some_and(|t| {
+                            ide_ui_agent::probe::tab(&t).inspect().remote.as_deref() == Some(remote_off())
+                        })
                 },
                 move || {
                     check(

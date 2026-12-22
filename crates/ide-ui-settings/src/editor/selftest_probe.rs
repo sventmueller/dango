@@ -4,7 +4,7 @@ use super::*;
 
 /// The editor's switches as the General tab shows them: inlay hints, the languages ticked in the pull-down, and
 /// blame at the line's end, for the self-test.
-pub fn shown() -> Option<(bool, Vec<String>, bool)> {
+pub(crate) fn shown() -> Option<(bool, Vec<String>, bool)> {
     let state = crate::host::host().state();
     let tab = state.editor_settings.tab.borrow();
     let views = tab.as_ref()?.ivars().views.borrow();

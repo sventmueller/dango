@@ -97,7 +97,7 @@ fn serve(endpoint: &Endpoint) -> Result<(), CliError> {
     ide_server::end_when_idle_in_selftests(&hub);
     ide_server::cloud::start(&hub);
     // The Mac's server app runs the factory itself; this program serves alone only off the Mac (E303).
-    let factory = cfg!(not(target_vendor = "apple")).then(|| ide_server::factory::here::start(&hub));
+    let factory = cfg!(not(target_vendor = "apple")).then(|| ide_server::factory::standalone::start(&hub));
     let ending = serve_until_ended(listening, &hub, &end);
     if let Some(factory) = factory {
         factory.quit();

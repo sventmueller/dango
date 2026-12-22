@@ -37,8 +37,8 @@ pub(crate) use settings::{key_form, key_stored};
 use splat_i18n::t;
 use talk::Talk;
 
+use crate::appearance::ns;
 use crate::dictating::{self, Stage, Tap};
-use crate::look::ns;
 
 /// The thread of session `old` goes on under the id `new`; a dictation into it stays with it.
 pub(crate) fn rebind_dictation(mtm: MainThreadMarker, old: &str, new: &str) {
@@ -176,7 +176,7 @@ impl Back {
         DispatchQueue::main().exec_async(move || {
             let Some(mtm) = MainThreadMarker::new() else { return };
             if let Some(hub) = self.0.get(mtm).upgrade() {
-                crate::look::guarded((), || f(&hub));
+                crate::appearance::guarded((), || f(&hub));
             }
         });
     }

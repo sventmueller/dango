@@ -20,6 +20,7 @@ use super::agent::{controller_of, picture, tab_of};
 use super::{check, give_up, give_up_saying, helpers};
 use ide_ui_agent::AgentKey;
 use ide_ui_agent::own_agent::{self, ModelChoice};
+use ide_ui_settings::probe::{self, AgentList};
 
 const NAME: &str = "own-agent";
 const MODEL: &str = "claude-opus-5-5";
@@ -135,29 +136,24 @@ pub(crate) fn run() {
         return give_up(NAME, "the scenario's folder is made");
     };
     crate::project::trust(&root);
-    ide_ui_settings::selftest::show_agent(mtm);
+    probe::show_agent(mtm);
     settings(root, url);
 }
 
 /// The Agent settings show the endpoint, keep its key and load its models.
 fn settings(root: PathBuf, url: String) {
-    let Some(tab) = ide_ui_settings::selftest::agent_tab() else {
+    if probe::agent_shown().is_none() {
         return give_up(NAME, "the settings have an Agent tab");
-    };
-    ide_ui_settings::selftest::agent_selftest::add_endpoint(
-        &tab,
-        ProviderKind::AnthropicCompatible,
-        "Stub",
-        "ftp://stub",
-    );
-    let refused = ide_ui_settings::selftest::agent_selftest::shown(&tab).1;
+    }
+    probe::add_endpoint(ProviderKind::AnthropicCompatible, "Stub", "ftp://stub");
+    let refused = probe::agent_shown().map(|(_, status)| status).unwrap_or_default();
     check(
         "an address that is not http is refused",
         refused.contains("ftp://stub"),
         refused,
     );
-    ide_ui_settings::selftest::agent_selftest::add_endpoint(&tab, ProviderKind::AnthropicCompatible, "Stub", &url);
-    let rows = ide_ui_settings::selftest::agent_selftest::rows(&tab, ide_ui_settings::selftest::AgentList::Endpoints);
+    probe::add_endpoint(ProviderKind::AnthropicCompatible, "Stub", &url);
+    let rows = probe::agent_rows(AgentList::Endpoints).unwrap_or_default();
     let Some(row) = rows.iter().position(|r| r.first().map(String::as_str) == Some("Stub")) else {
         return give_up_saying(NAME, "the added endpoint is listed", format!("{rows:?}"));
     };
@@ -166,10 +162,8 @@ fn settings(root: PathBuf, url: String) {
         rows.len() == 7 && rows[row][1] == url,
         format!("{rows:?}"),
     );
-    ide_ui_settings::selftest::agent_selftest::set_key(&tab, row, "test-key");
-    let key = ide_ui_settings::selftest::agent_selftest::rows(&tab, ide_ui_settings::selftest::AgentList::Endpoints)
-        [row][2]
-        .clone();
+    probe::set_endpoint_key(row, "test-key");
+    let key = probe::agent_rows(AgentList::Endpoints).unwrap_or_default()[row][2].clone();
     check(
         "the key is kept in the keychain, not the settings",
         key == "im Schlüsselbund",
@@ -181,23 +175,15 @@ fn settings(root: PathBuf, url: String) {
         !settings_text.contains("test-key"),
         "",
     );
-    sandbox_folders(&tab, &root);
-    ide_ui_settings::selftest::agent_selftest::choose_endpoint(&tab, row);
+    sandbox_folders(&root);
+    probe::choose_endpoint(row);
     soon(
         "the endpoint's models load",
-        || {
-            ide_ui_settings::selftest::agent_tab().is_some_and(|t| {
-                ide_ui_settings::selftest::agent_selftest::shown(&t)
-                    .1
-                    .contains("bietet ein Modell")
-            })
-        },
+        || probe::agent_shown().is_some_and(|(_, status)| status.contains("bietet ein Modell")),
         move || {
-            if let Some(window) = ide_ui_settings::selftest::window() {
+            if let Some(window) = probe::window() {
                 super::snapshot(&window, "own-agent-settings");
-                if let Some(tab) = ide_ui_settings::selftest::agent_tab() {
-                    ide_ui_settings::selftest::agent_selftest::reveal_folders(&tab);
-                }
+                probe::reveal_sandbox_folders();
                 let bars = super::helpers::list_bars(&window);
                 check(
                     "each list of the agent settings has its + and − right under it with macOS's own pictures",
@@ -205,7 +191,7 @@ fn settings(root: PathBuf, url: String) {
                     format!("{bars:?}"),
                 );
                 super::snapshot(&window, "own-agent-settings-folders");
-                let reach = ide_ui_settings::selftest::commit_message_selftest::reach();
+                let reach = probe::commit_message_reach();
                 check(
                     "the commit message part stays inside the column of the agent settings",
                     reach.is_some_and(|(reach, column)| reach <= column + 0.5),
@@ -235,13 +221,13 @@ fn settings(root: PathBuf, url: String) {
 
 /// The folders the sandbox allows are listed, removed and reach new threads. The self-test's home lies in the
 /// temporary folder, which the sandbox always allows, so the probes are folders outside it that exist on every Mac.
-fn sandbox_folders(tab: &ide_ui_settings::selftest::AgentSettings, root: &std::path::Path) {
+fn sandbox_folders(root: &std::path::Path) {
     let shared = PathBuf::from("/Library/Fonts");
     let old = ide_core::paths::home().join("old-docs");
     let _ = std::fs::create_dir_all(&old);
-    ide_ui_settings::selftest::agent_selftest::add_folders(tab, vec![shared.clone(), old.clone(), shared.clone()]);
-    ide_ui_settings::selftest::agent_selftest::remove_folder(tab, 1);
-    let rows = ide_ui_settings::selftest::agent_selftest::rows(tab, ide_ui_settings::selftest::AgentList::Folders);
+    probe::add_sandbox_folders(vec![shared.clone(), old.clone(), shared.clone()]);
+    probe::remove_sandbox_folder(1);
+    let rows = probe::agent_rows(AgentList::Folders).unwrap_or_default();
     let kept = Settings::load_user().get(&own_agent::ALLOWED);
     check(
         "a sandbox folder is added once and removed again",
@@ -322,7 +308,7 @@ fn open(root: PathBuf) {
         let key = tab.key;
         soon(
             "the own agent's session starts",
-            move || tab_of(key).is_some_and(|t| t.probe().is_live()),
+            move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).is_live()),
             move || send(root, key),
         );
     });
@@ -332,7 +318,7 @@ fn send(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let (model, mode, sandbox) = tab.probe().pills();
+    let (model, mode, sandbox) = ide_ui_agent::probe::tab(&tab).pills();
     check(
         "the pills show the model, the approval mode and the sandbox",
         model == MODEL && mode == "Manuell" && sandbox.starts_with("Sandbox aus"),
@@ -342,7 +328,7 @@ fn send(root: PathBuf, key: AgentKey) {
         controller.open_file(&root.join(NOTES));
         set_notes(&root, UNSAVED);
     }
-    tab.probe().type_and_send("Mach die Antwort 42");
+    ide_ui_agent::probe::tab(&tab).type_and_send("Mach die Antwort 42");
     soon(
         "the edit waits for approval",
         move || tab_of(key).is_some_and(|t| t.snapshot().pending_requests().len() == 1),
@@ -371,7 +357,7 @@ fn approve(root: PathBuf, key: AgentKey) {
         format!("{} {:?}", asked.tool_name, asked.options),
     );
     picture(&controller, "own-agent-permission");
-    tab.probe().permission(id, ide_ui_agent::ALLOW_ONCE);
+    ide_ui_agent::probe::tab(&tab).permission(id, ide_ui_agent::probe::ALLOW_ONCE);
     soon(
         "the turn ends",
         move || tab_of(key).is_some_and(|t| t.snapshot().status() == Status::Idle),
@@ -425,7 +411,7 @@ fn done(root: PathBuf, key: AgentKey) {
         format!("{:?}", thread.usage()),
     );
     let turn = thread.usage().last_turn().cloned();
-    let (cost, _) = ide_ui_agent::cost_text(thread.usage());
+    let (cost, _) = ide_ui_agent::probe::cost_text(thread.usage());
     check(
         "the turn's cost comes from the user's price",
         turn.as_ref()
@@ -452,34 +438,39 @@ fn code_rewind(root: PathBuf, key: AgentKey) {
     let Some(prompt) = prompt else {
         return give_up(NAME, "the prompt has the app's id");
     };
-    let choices = tab.probe().rewind_titles(prompt);
+    let choices = ide_ui_agent::probe::tab(&tab).rewind_titles(prompt);
     check(
         "the own agent's prompt offers the code rewind",
-        tab.probe().checkpoint_count() == 1 && choices == ["Code auf den Stand vor dieser Nachricht"],
-        format!("{} / {}", tab.probe().checkpoint_count(), choices.join(", ")),
+        ide_ui_agent::probe::tab(&tab).checkpoint_count() == 1
+            && choices == ["Code auf den Stand vor dieser Nachricht"],
+        format!(
+            "{} / {}",
+            ide_ui_agent::probe::tab(&tab).checkpoint_count(),
+            choices.join(", ")
+        ),
     );
     let lib = root.join("src/lib.rs");
     soon(
         "the turn's checkpoint is finished",
-        move || tab_of(key).is_some_and(|t| t.probe().finished_checkpoints() == 1),
+        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).finished_checkpoints() == 1),
         move || super::own_agent_review::run(root.clone(), key, move || rewind_code(root, key, prompt, lib)),
     );
 }
 
 fn rewind_code(root: PathBuf, key: AgentKey, prompt: u64, lib: PathBuf) {
-    ide_ui_agent::answer_alerts(&[NSAlertFirstButtonReturn]);
+    ide_ui_agent::probe::answer_alerts(&[NSAlertFirstButtonReturn]);
     set_notes(&root, "typed after the prompt\n");
     if let Some(tab) = tab_of(key) {
-        tab.probe().rewind(prompt, 2);
+        ide_ui_agent::probe::tab(&tab).rewind(prompt, 2);
     }
     soon(
         "the code is back as before the prompt",
         move || {
             std::fs::read_to_string(&lib).is_ok_and(|text| text.contains("41"))
-                && !ide_ui_agent::alerts_seen().is_empty()
+                && !ide_ui_agent::probe::alerts_seen().is_empty()
         },
         move || {
-            let seen = ide_ui_agent::alerts_seen();
+            let seen = ide_ui_agent::probe::alerts_seen();
             check(
                 "rewinding the own agent's turn restores the file",
                 seen.first().is_some_and(|q| q == "Code zurückgespult"),
@@ -493,7 +484,7 @@ fn rewind_code(root: PathBuf, key: AgentKey, prompt: u64, lib: PathBuf) {
                 format!("{notes:?} / {disk:?}"),
             );
             if let Some(view) = notes_editor(&root) {
-                crate::editor::save(&view, false);
+                ide_ui_editor::probe::save(&view, false);
             }
             close_and_reopen(root, key);
         },
@@ -513,7 +504,7 @@ fn set_notes(root: &PathBuf, text: &str) {
     if let Ok(changes) = changes {
         view.apply_model_changes(&changes);
     }
-    crate::editor::update_dirty(&view);
+    ide_ui_editor::probe::update_dirty(&view);
 }
 
 fn close_and_reopen(root: PathBuf, key: AgentKey) {
@@ -521,9 +512,9 @@ fn close_and_reopen(root: PathBuf, key: AgentKey) {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
     let thread_id = tab.thread_id().clone();
-    tab.probe().pick_mode_id("edits");
+    ide_ui_agent::probe::tab(&tab).pick_mode_id("edits");
     tab.toggle_sandbox();
-    let (_, _, sandbox) = tab.probe().pills();
+    let (_, _, sandbox) = ide_ui_agent::probe::tab(&tab).pills();
     check(
         "the sandbox switch says what it limits",
         sandbox.starts_with("Sandbox an"),
@@ -554,7 +545,11 @@ fn reopen(root: PathBuf, thread_id: ide_thread::ThreadId) {
     let key = tab.key;
     soon(
         "the stored thread opens again",
-        move || tab_of(key).is_some_and(|t| t.probe().is_live() && !t.snapshot().entries(&Lane::Main).is_empty()),
+        move || {
+            tab_of(key).is_some_and(|t| {
+                ide_ui_agent::probe::tab(&t).is_live() && !t.snapshot().entries(&Lane::Main).is_empty()
+            })
+        },
         move || {
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
@@ -566,7 +561,7 @@ fn reopen(root: PathBuf, thread_id: ide_thread::ThreadId) {
                 thread.title() == "Mach die Antwort 42" && matches!(edits, Some((ToolStatus::Completed, _))),
                 format!("{} / {edits:?}", thread.title()),
             );
-            let (_, mode, _) = tab.probe().pills();
+            let (_, mode, _) = ide_ui_agent::probe::tab(&tab).pills();
             check(
                 "the thread opens again in the approval mode picked last",
                 mode == splat_i18n::t("Änderungen erlauben"),
@@ -585,7 +580,7 @@ fn compact(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.probe().type_and_send("/compact");
+    ide_ui_agent::probe::tab(&tab).type_and_send("/compact");
     soon(
         "the thread is compacted",
         move || {

@@ -1,7 +1,3 @@
-- Abrir um separador enquanto um espaço de trabalho ainda repõe os seus separadores já não estraga a barra de separadores nem faz o Dango encerrar.
-- As verificações do Software Factory podem usar serviços de teste, como uma base de dados: `[[gates.service]]` em `.dango/factory.toml` indica uma imagem de contentor, que o Dango inicia para cada verificação e remove depois.
-- O construtor de uma ordem de trabalho pode executar as verificações do projeto enquanto trabalha, em vez de saber de uma falha só depois da sua vez.
-- Permitir o acesso à rede nas verificações já não deixa o Codex e o agente integrado de fora de uma ordem de trabalho; os próprios agentes já não têm rede aí.
-- O painel de CI e o Software Factory funcionam com Forgejo e Gitea, em codeberg.org, gitea.com e servidores próprios: execuções, tarefas e registos, executar novamente e cancelar, pull requests e issues. Inicie sessão com um token de acesso.
-- O Dango lembra-se, após reiniciar, das quotas das contas de agente que viu, e as métricas do Software Factory voltam a aparecer assim que ordens de trabalho são concluídas.
-- O agente integrado calcula o custo do Claude Opus 5.6 e do Sonnet 5.6 aos preços de tabela.
+- O servidor do Dango limita quantas ligações atende em simultâneo, pelo que um cliente com defeito já não o consegue sobrecarregar.
+- Muitas alterações seguidas são agrupadas a caminho do iPhone através do iCloud em vez de se acumularem no servidor.
+- De resto, esta versão é trabalho interno no código: o Dango funciona como antes.

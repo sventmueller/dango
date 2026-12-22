@@ -7,7 +7,7 @@ const LISTED_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Has the server list `folder` before the self-test opens it, so its window opens in the same turn as before the
 /// server owned the workspaces; a server that does not answer leaves it to the app's own way.
-pub(crate) fn list_at_once(cx: &AppContext, folder: &Path) {
+pub(crate) fn list_workspace_at_once(cx: &AppContext, folder: &Path) {
     if cx.server_workspaces().entry_of(folder).is_some() {
         return;
     }

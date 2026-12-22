@@ -100,7 +100,9 @@ impl Inner {
         let read = small_file::read_to_string(&at.path, LARGEST, Links::Follow).ok();
         let (inner, cancel) = (self.clone(), cancel.clone());
         main_soon(move || {
-            let Some(mtm) = MainThreadMarker::new() else { return };
+            let Some(mtm) = ide_core::main_thread::marker() else {
+                return;
+            };
             if cancel.is_cancelled() {
                 reply(Err(LanguageError::Cancelled));
                 return;
@@ -520,7 +522,9 @@ impl LanguageTools for Tools {
     fn apply_code_action(&self, id: u64, run_command: bool, cancel: &Cancellation, reply: Reply<Changed>) {
         let (inner, cancel) = (self.inner.clone(), cancel.clone());
         main_soon(move || {
-            let Some(mtm) = MainThreadMarker::new() else { return };
+            let Some(mtm) = ide_core::main_thread::marker() else {
+                return;
+            };
             let state = inner.state.get(mtm).clone();
             actions::apply(&state, &inner, id, run_command, &cancel, reply);
         });

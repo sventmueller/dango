@@ -5,9 +5,9 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::NSMenuItem;
 
-#[cfg(feature = "selftest")]
-pub(crate) use ide_ui_editor::markdown::selftest::{perform, validate};
 pub(crate) use ide_ui_editor::markdown::*;
+#[cfg(feature = "selftest")]
+pub(crate) use ide_ui_editor::probe::markdown::{perform, validate};
 
 use crate::editor::EditorTextView;
 use crate::window::{TabId, WindowController};

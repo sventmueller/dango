@@ -24,7 +24,7 @@ use super::{check, give_up, helpers, snapshot};
 use crate::util::{constant, main_on_run_loop};
 use crate::window::{self, WindowController};
 use ide_ui_agent::AgentKey;
-use ide_ui_dictation::selftest::{self as dictation, Answer};
+use ide_ui_dictation::probe::{self as dictation, Answer};
 
 const SCENARIO: &str = "dictation";
 const NOTES: &str = "notes.md";
@@ -208,11 +208,11 @@ fn composer() {
     let Some(controller) = controller() else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    let Some(tab) = ide_ui_agent::open_replay(&controller) else {
+    let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
         return give_up(SCENARIO, "an AI tab opens");
     };
     tab.focus_composer();
-    tab.probe().type_in_composer("Bitte ");
+    ide_ui_agent::probe::tab(&tab).type_in_composer("Bitte ");
     let Some(target) = focused_text().as_deref().and_then(dictation::target_of) else {
         return give_up(SCENARIO, "the composer has a microphone");
     };
@@ -241,10 +241,13 @@ fn composer() {
             picture("dictation-composer-listening");
             dictation::menu(mtm);
             wait_until(
-                move || super::agent::tab_of(key).is_some_and(|t| t.probe().composer_text() == "Bitte prüfe das"),
+                move || {
+                    super::agent::tab_of(key)
+                        .is_some_and(|t| ide_ui_agent::probe::tab(&t).composer_text() == "Bitte prüfe das")
+                },
                 move |ok| {
                     let text = super::agent::tab_of(key)
-                        .map(|t| t.probe().composer_text())
+                        .map(|t| ide_ui_agent::probe::tab(&t).composer_text())
                         .unwrap_or_default();
                     check("the text goes in at the composer's cursor", ok, format!("{text:?}"));
                     escape_recording(target, key);
@@ -297,7 +300,7 @@ fn escape_transcription(target: Target, key: AgentKey) {
                     escape();
                     let composer = move || {
                         super::agent::tab_of(key)
-                            .map(|t| t.probe().composer_text())
+                            .map(|t| ide_ui_agent::probe::tab(&t).composer_text())
                             .unwrap_or_default()
                     };
                     stays(
@@ -326,8 +329,8 @@ fn send_recording(target: Target, key: AgentKey) {
     let Some(tab) = super::agent::tab_of(key) else {
         return give_up(SCENARIO, "the AI tab is open");
     };
-    tab.probe().type_in_composer("");
-    let before = tab.probe().send_enabled();
+    ide_ui_agent::probe::tab(&tab).type_in_composer("");
+    let before = ide_ui_agent::probe::tab(&tab).send_enabled();
     dictation::answer([Answer {
         after: QUICK,
         result: Ok("gleich abschicken".into()),
@@ -339,20 +342,20 @@ fn send_recording(target: Target, key: AgentKey) {
             let Some(tab) = super::agent::tab_of(key) else { return };
             check(
                 "the send button takes a click while it records into an empty composer",
-                ok && !before && tab.probe().send_enabled(),
+                ok && !before && ide_ui_agent::probe::tab(&tab).send_enabled(),
                 format!("before: {before}"),
             );
             picture("dictation-composer-send");
             tab.send_or_stop();
             let queued = move || {
                 super::agent::tab_of(key)
-                    .map(|t| t.probe().queued())
+                    .map(|t| ide_ui_agent::probe::tab(&t).queued())
                     .unwrap_or_default()
             };
             wait_until(
                 move || queued() == ["gleich abschicken"],
                 move |ok| {
-                    let left = super::agent::tab_of(key).map(|t| t.probe().composer_text());
+                    let left = super::agent::tab_of(key).map(|t| ide_ui_agent::probe::tab(&t).composer_text());
                     check(
                         "the send button ends the recording and sends its text",
                         ok && left.as_deref() == Some(""),
@@ -410,25 +413,25 @@ fn settings() {
     if let Some(controller) = controller() {
         super::agent::appearance(&controller, constant!(objc2_app_kit::NSAppearanceNameAqua));
     }
-    ide_ui_settings::selftest::show_dictation(mtm);
-    let expected = || ide_ui_settings::selftest::dictation_keys() == ["OpenAI: im Schlüsselbund", "Groq: in Lowspeak"];
+    ide_ui_settings::probe::show_dictation(mtm);
+    let expected = || ide_ui_settings::probe::dictation_keys() == ["OpenAI: im Schlüsselbund", "Groq: in Lowspeak"];
     wait_until(expected, |ok| {
         check(
             "the settings tell the key taken over from the one Lowspeak still keeps",
             ok,
-            ide_ui_settings::selftest::dictation_keys().join(" | "),
+            ide_ui_settings::probe::dictation_keys().join(" | "),
         );
         settings_pictures();
     });
 }
 
 fn settings_pictures() {
-    helpers::wait_for(ide_ui_settings::selftest::window, move |window| {
+    helpers::wait_for(ide_ui_settings::probe::window, move |window| {
         if let Some(window) = window {
             snapshot(&window, "dictation-settings");
             window.setAppearance(NSAppearance::appearanceNamed(constant!(NSAppearanceNameDarkAqua)).as_deref());
             wait_drawn(&window, move || {
-                if let Some(window) = ide_ui_settings::selftest::window() {
+                if let Some(window) = ide_ui_settings::probe::window() {
                     snapshot(&window, "dictation-settings-dark");
                 }
                 super::dictation_failures::settings_buttons();

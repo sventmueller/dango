@@ -1,7 +1,3 @@
-- Å åpne en fane mens et arbeidsområde fortsatt gjenoppretter fanene sine, ødelegger ikke lenger fanelinjen og får ikke Dango til å avslutte.
-- Kontroller i Software Factory kan bruke testtjenester som en database: `[[gates.service]]` i `.dango/factory.toml` angir et containerbilde, som Dango starter for hver kontroll og fjerner etterpå.
-- Byggeren av en arbeidsordre kan kjøre prosjektets kontroller mens den jobber, i stedet for først å få vite om en feil etter sin tur.
-- Å gi kontroller nettverkstilgang holder ikke lenger Codex og den innebygde agenten utenfor en arbeidsordre; agentene selv får ikke lenger nettverk der.
-- CI-panelet og Software Factory fungerer med Forgejo og Gitea, på codeberg.org, gitea.com og egne servere: kjøringer, jobber og logger, kjør på nytt og avbryt, pull requests og issues. Logg på med et tilgangstoken.
-- Dango husker kvotene for agentkontoer den har sett, også etter en omstart, og nøkkeltallene i Software Factory vises igjen så snart arbeidsordrer er fullført.
-- Den innebygde agenten beregner kostnadene for Claude Opus 5.6 og Sonnet 5.6 til listepris.
+- Dango-serveren begrenser hvor mange tilkoblinger den betjener samtidig, slik at en defekt klient ikke lenger kan overbelaste den.
+- Mange endringer rett etter hverandre samles på vei til iPhone via iCloud i stedet for å hope seg opp på serveren.
+- Utover dette er denne versjonen internt arbeid med koden: Dango fungerer som før.

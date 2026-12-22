@@ -107,7 +107,9 @@ fn listed(action: Sel) -> bool {
 
 /// Runs the item the entry tagged `tag` stands for, in the window it was found in.
 fn run(tag: usize) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let Some((number, path)) = decode(tag) else { return };
     let app = NSApplication::sharedApplication(mtm);
     let Some(window) = app.windowWithWindowNumber(number) else {

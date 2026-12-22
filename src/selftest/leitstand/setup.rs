@@ -26,14 +26,17 @@ const SHORT: Duration = Duration::from_secs(20);
 
 pub(crate) fn run() {
     let cx = crate::context::app();
-    cx.leitstand().use_script(Some(Script::new(vec![ScriptTurn::new(
-        vec![Step::Say("Done.".into())],
-        End::Succeed,
-    )])));
-    cx.leitstand().use_agents(Some(BTreeMap::from([(
-        Agent::Claude,
-        AgentStatus::ready(&Agent::Claude),
-    )])));
+    ide_leitstand::probe::use_script(
+        cx.leitstand(),
+        Some(Script::new(vec![ScriptTurn::new(
+            vec![Step::Say("Done.".into())],
+            End::Succeed,
+        )])),
+    );
+    ide_leitstand::probe::use_agents(
+        cx.leitstand(),
+        Some(BTreeMap::from([(Agent::Claude, AgentStatus::ready(&Agent::Claude))])),
+    );
     let files = [("README.md", "# Setup\n"), (".dango/factory.toml", WORKFLOW)];
     super::folder::ready(SCENARIO, PROJECT, &files, |root| {
         start(root, "Einrichtung abbrechen", abort_during_setup);
@@ -41,12 +44,12 @@ pub(crate) fn run() {
 }
 
 /// Whether the setup command of `id` runs now, as the supervisor knows it.
-fn setup_runs(id: &OrderId) -> bool {
+pub(super) fn setup_runs(id: &OrderId) -> bool {
     let label = splat_i18n::tf("Einrichtung von „{}“", &[&id.0]);
     Supervisor::global().running().iter().any(|p| p.label == label)
 }
 
-fn state(root: &Path, id: &OrderId) -> String {
+pub(super) fn state(root: &Path, id: &OrderId) -> String {
     crate::context::app()
         .leitstand()
         .with_order(root, id, |o| {
@@ -55,7 +58,7 @@ fn state(root: &Path, id: &OrderId) -> String {
         .unwrap_or_else(|| "no such order".into())
 }
 
-fn order_is(root: &Path, id: &OrderId, test: impl FnOnce(&ide_factory::Order) -> bool) -> bool {
+pub(super) fn order_is(root: &Path, id: &OrderId, test: impl FnOnce(&ide_factory::Order) -> bool) -> bool {
     crate::context::app()
         .leitstand()
         .with_order(root, id, test)
@@ -164,8 +167,8 @@ fn resume(root: PathBuf, id: OrderId) {
                 move |ended| {
                     check("the last setup command ends with its order", ended, "");
                     let cx = crate::context::app();
-                    cx.leitstand().use_script(None);
-                    cx.leitstand().use_agents(None);
+                    ide_leitstand::probe::use_script(cx.leitstand(), None);
+                    ide_leitstand::probe::use_agents(cx.leitstand(), None);
                     finish(SCENARIO);
                 },
             );

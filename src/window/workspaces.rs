@@ -12,7 +12,7 @@ mod listed;
 mod panel;
 mod remote;
 #[cfg(feature = "selftest")]
-mod selftest_probe;
+pub(crate) mod selftest_probe;
 mod swap;
 
 pub(crate) use companion::terminals;
@@ -36,8 +36,6 @@ pub(crate) use closing::{closes_app_instead, closes_group_instead, quit};
 pub(crate) use coming::Coming;
 pub(crate) use ide_ui_workspaces::panel::Status;
 pub(crate) use remote::{ask_for_machine, open_remote};
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
 pub(crate) use swap::open_behind;
 pub(in crate::window) use swap::{Away, loosen, place_away};
 

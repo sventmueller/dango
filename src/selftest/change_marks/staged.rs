@@ -9,10 +9,11 @@ use objc2::rc::Retained;
 use splat_i18n::t;
 
 use super::{LIB, LIB_TEXT, SCENARIO};
-use crate::editor::{self, ChangeMark as Mark, EditorTextView};
+use crate::editor::{self, EditorTextView};
 use crate::selftest::helpers::{self, wait_until};
 use crate::selftest::{check, finish, give_up, give_up_saying, snapshot};
 use crate::util::main_soon;
+use ide_ui_editor::probe::ChangeMark as Mark;
 
 const PROJECT: &str = "extras-index-project";
 /// The first function's line, changed and staged.
@@ -28,8 +29,8 @@ fn view() -> Option<Retained<EditorTextView>> {
     editor::editor_for(&*helpers::window_of(&root())?, &root().join(LIB))
 }
 
-fn marks() -> Option<editor::ChangesSeen> {
-    view().map(|v| editor::changes_seen(&v))
+fn marks() -> Option<ide_ui_editor::probe::ChangesSeen> {
+    view().map(|v| ide_ui_editor::probe::changes_seen(&v))
 }
 
 fn describe() -> String {
@@ -112,13 +113,11 @@ fn two_tones(ok: bool) {
 
 /// The titles of the popover's buttons, once it shows.
 fn buttons(view: &EditorTextView) -> Vec<String> {
-    editor::change_buttons(view)
-        .map(|(_, buttons)| buttons.iter().map(|b| b.title().to_string()).collect())
-        .unwrap_or_default()
+    ide_ui_editor::probe::change_buttons(view).unwrap_or_default()
 }
 
 fn staged_popover() {
-    let clicked = view().is_some_and(|v| editor::click_change(&v, STAGED_LINE));
+    let clicked = view().is_some_and(|v| ide_ui_editor::probe::click_change(&v, STAGED_LINE));
     wait_until(
         || view().is_some_and(|v| !buttons(&v).is_empty()),
         move |ok| {
@@ -134,7 +133,7 @@ fn staged_popover() {
 }
 
 fn unstaged_popover() {
-    let clicked = view().is_some_and(|v| editor::click_change(&v, UNSTAGED_LINE));
+    let clicked = view().is_some_and(|v| ide_ui_editor::probe::click_change(&v, UNSTAGED_LINE));
     wait_until(
         || marks().is_some_and(|m| m.popover.as_deref() == Some("    3\n")),
         move |ok| {
@@ -147,26 +146,21 @@ fn unstaged_popover() {
                 ok && clicked && titles == [t("Zurücksetzen"), t("Abschnitt vormerken")],
                 format!("{titles:?} / {}", describe()),
             );
-            let Some((window, buttons)) = editor::change_buttons(&view) else {
+            let Some(window) = ide_ui_editor::probe::change_popover(&view) else {
                 return give_up(SCENARIO, "the popover shows");
             };
             helpers::wait_drawn(&window.clone(), move || {
                 snapshot(&window, "editor-change-popover");
-                stage(buttons);
+                stage();
             });
         },
     );
 }
 
-fn stage(buttons: Vec<Retained<objc2_app_kit::NSButton>>) {
-    let Some(button) = buttons
-        .into_iter()
-        .find(|b| b.title().to_string() == t("Abschnitt vormerken"))
-    else {
+fn stage() {
+    if !view().is_some_and(|v| ide_ui_editor::probe::press_change_button(&v, t("Abschnitt vormerken"))) {
         return give_up(SCENARIO, "the popover offers to stage");
-    };
-    // SAFETY: A click without a sender, which sends the button's action to its target as the mouse would.
-    unsafe { button.performClick(None) };
+    }
     wait_until(
         || marks().is_some_and(|m| m.hunks.is_empty() && m.staged.len() == 2),
         |ok| {

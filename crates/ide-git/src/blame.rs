@@ -7,10 +7,10 @@ use std::path::Path;
 
 use crate::error::Result;
 use crate::id::CommitId;
-use crate::neutral::Policy;
 use crate::remote::word;
 use crate::repo::Repository;
 use crate::run::{Call, Git};
+use crate::untrusted::Policy;
 
 /// A commit that last changed some lines.
 #[derive(Debug, Clone, PartialEq, Eq)]

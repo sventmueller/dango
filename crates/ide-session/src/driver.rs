@@ -7,7 +7,7 @@
 mod checkpoints;
 mod claude;
 mod delivery;
-mod handing;
+mod handover;
 mod paths;
 mod requests;
 mod stopping;
@@ -40,7 +40,7 @@ use crate::rule::RequestRule;
 use crate::turn::{self, Outcome, TurnEnd};
 
 pub use delivery::Delivery;
-pub use handing::Gate;
+pub use handover::Gate;
 pub use requests::{AnswerError, PermissionReply};
 pub use stopping::TrustGate;
 
@@ -206,7 +206,7 @@ pub struct Driver {
     retry_set: Arc<AtomicBool>,
     deliveries: delivery::Deliveries,
     /// The prompts handed to the agent, until it shows that it took them.
-    handing: handing::Handing,
+    handing: handover::Handing,
     /// The turn of the last message [`Driver::steer`] sent.
     steered: Option<TurnId>,
     generation: u64,
@@ -272,7 +272,7 @@ impl Driver {
             outbox: Vec::new(),
             retry_set: Arc::new(AtomicBool::new(false)),
             deliveries: delivery::Deliveries::default(),
-            handing: handing::Handing::default(),
+            handing: handover::Handing::default(),
             steered: None,
             generation,
             halt,

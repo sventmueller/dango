@@ -3,7 +3,7 @@ use std::path::Path;
 use super::*;
 
 fn answer(hub: &Hub, call: Call) -> Reply {
-    answer_from(hub, call, &Asker::client())
+    answer_from(hub, call, &crate::origin::client())
 }
 
 #[test]

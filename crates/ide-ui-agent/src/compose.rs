@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use ide_thread::{Attachment, Status, UserMessage};
+use ide_thread::{Attachment, UserMessage};
 use splat_i18n::t;
 
 use super::context;
@@ -37,12 +37,6 @@ fn reads_files(typed: &str, attached: &[Attachment]) -> bool {
         || attached
             .iter()
             .any(|a| matches!(a, Attachment::File { .. } | Attachment::Selection { .. }))
-}
-
-/// Whether a message sent now goes into the turn that runs, where the agent `joins` messages to it
-/// ([`ide_session::PathKind::joins_turn`]) and none `waits` before it; else it goes into the queue.
-pub(crate) fn reaches_turn(status: Status, sending: bool, joins: bool, waits: bool) -> bool {
-    joins && status == Status::Running && !sending && !waits
 }
 
 /// The slash command typed at `caret`: the first word of the text when it starts with `/` and the caret is in it,
@@ -298,32 +292,5 @@ mod tests {
             .map(|c| c.0)
             .collect();
         assert_eq!(names, ["compact", "recompile"]);
-    }
-
-    use super::*;
-
-    #[test]
-    fn a_message_goes_into_a_running_turn_where_the_agent_takes_it() {
-        assert!(reaches_turn(Status::Running, false, true, false));
-        assert!(
-            !reaches_turn(Status::Running, false, true, true),
-            "it does not overtake one that waits"
-        );
-        assert!(
-            !reaches_turn(Status::Running, false, false, false),
-            "an ACP agent or the own agent queues it"
-        );
-        assert!(
-            !reaches_turn(Status::Running, true, true, false),
-            "the message before is still being sent"
-        );
-        assert!(
-            !reaches_turn(Status::RequiresAction, false, true, false),
-            "it waits for an answer first"
-        );
-        assert!(
-            !reaches_turn(Status::Idle, false, true, false),
-            "an idle session gets it as a new turn"
-        );
     }
 }

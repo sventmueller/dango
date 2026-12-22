@@ -290,10 +290,7 @@ fn a_cancelled_push_leaves_no_process_there() {
     let later = cancel.clone();
     let watched = pid.clone();
     let canceller = std::thread::spawn(move || {
-        let started = Instant::now();
-        while !watched.exists() && started.elapsed() < Duration::from_secs(20) {
-            std::thread::sleep(Duration::from_millis(50));
-        }
+        ide_core::testing::eventually(Duration::from_secs(20), "the hook started", || watched.exists());
         later.cancel();
     });
     let options = PushOptions {
@@ -307,9 +304,17 @@ fn a_cancelled_push_leaves_no_process_there() {
     assert!(matches!(pushed, Err(Error::Cancelled)), "{pushed:?}");
     assert!(started.elapsed() < Duration::from_secs(30));
     let hook = std::fs::read_to_string(&pid).unwrap();
-    std::thread::sleep(Duration::from_millis(1500));
-    let alive = Command::new("/bin/kill").args(["-0", hook.trim()]).status().unwrap();
-    assert!(!alive.success(), "the hook {} still runs", hook.trim());
+    ide_core::testing::eventually(
+        Duration::from_secs(10),
+        &format!("the hook {} ended", hook.trim()),
+        || {
+            !Command::new("/bin/kill")
+                .args(["-0", hook.trim()])
+                .status()
+                .unwrap()
+                .success()
+        },
+    );
 }
 
 #[test]

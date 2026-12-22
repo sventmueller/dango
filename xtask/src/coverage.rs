@@ -160,11 +160,11 @@ fn coverage_in(sh: &mut dyn Shell, args: &[String], root: &Path, target: &Path, 
     let mut timings = Vec::new();
     let step = Instant::now();
     let tests = ["test", "--workspace", "--no-fail-fast", "--lib", "--bins", "--tests"];
-    match sh.run_limited(&mut env.command(&tests), crate::limit::LIMIT) {
+    match sh.run_limited(&mut env.command(&tests), crate::time_limit::LIMIT) {
         Ok(()) => {}
-        Err(crate::limit::Stop::Interrupted) => return Err("interrupted".into()),
-        Err(crate::limit::Stop::Limit(report)) => failed.push(format!("cargo test: {report}")),
-        Err(crate::limit::Stop::Failed(_)) => failed.push("cargo test".to_string()),
+        Err(crate::time_limit::Stop::Interrupted) => return Err("interrupted".into()),
+        Err(crate::time_limit::Stop::Limit(report)) => failed.push(format!("cargo test: {report}")),
+        Err(crate::time_limit::Stop::Failed(_)) => failed.push("cargo test".to_string()),
     }
     timings.push(("cargo test", step.elapsed()));
     let unit_export = out.join("llvm-cov-unit.json");

@@ -22,7 +22,7 @@ pub(crate) fn run(root: PathBuf, then: fn(PathBuf)) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let Some(tab) = ide_ui_agent::open_replay(&controller) else {
+    let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
         return give_up(NAME, "the AI tab opens");
     };
     let lines: Vec<&str> = CONTEXT.lines().collect();
@@ -30,11 +30,11 @@ pub(crate) fn run(root: PathBuf, then: fn(PathBuf)) {
         .iter()
         .position(|l| l.contains(r#""type":"result""#))
         .map_or(lines.len(), |n| n + 1);
-    tab.probe().feed(&lines[..first_end].join("\n"));
+    ide_ui_agent::probe::tab(&tab).feed(&lines[..first_end].join("\n"));
     let key = tab.key;
     let thread = tab.snapshot();
-    let (cost, _) = ide_ui_agent::cost_text(thread.usage());
-    let status = tab.probe().inspect().status;
+    let (cost, _) = ide_ui_agent::probe::cost_text(thread.usage());
+    let status = ide_ui_agent::probe::tab(&tab).inspect().status;
     check(
         "after a turn the status line shows the session's and the turn's cost",
         !cost.is_empty() && thread.usage().last_turn().is_some_and(|t| t.cost_usd.is_some()) && status.contains(&cost),
@@ -42,15 +42,15 @@ pub(crate) fn run(root: PathBuf, then: fn(PathBuf)) {
     );
     check(
         "without the CLI's context answer the gauge opens no breakdown",
-        !ide_ui_agent::context_seen(key).offered,
+        !ide_ui_agent::probe::context_seen(key).offered,
         "",
     );
-    tab.probe().feed(&lines[first_end..].join("\n"));
-    let seen = ide_ui_agent::context_seen(key);
+    ide_ui_agent::probe::tab(&tab).feed(&lines[first_end..].join("\n"));
+    let seen = ide_ui_agent::probe::context_seen(key);
     check("the CLI's answer lets the gauge open the breakdown", seen.offered, "");
-    let clicked = ide_ui_agent::click_context(key);
+    let clicked = ide_ui_agent::probe::click_context(key);
     helpers::wait_until(
-        move || ide_ui_agent::context_seen(key).rows.len() == 8,
+        move || ide_ui_agent::probe::context_seen(key).rows.len() == 8,
         move |_| opened(root, key, clicked, then),
     );
 }
@@ -59,7 +59,7 @@ fn opened(root: PathBuf, key: AgentKey, clicked: bool, then: fn(PathBuf)) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let seen = ide_ui_agent::context_seen(key);
+    let seen = ide_ui_agent::probe::context_seen(key);
     let names = seen.rows.join(" | ");
     check(
         "a click on the gauge shows every row of the breakdown",
@@ -70,9 +70,9 @@ fn opened(root: PathBuf, key: AgentKey, clicked: bool, then: fn(PathBuf)) {
     if let Some(view) = &seen.view {
         view_picture(view, "agent-context-popover");
     }
-    ide_ui_agent::close_context();
+    ide_ui_agent::probe::close_context();
     controller.sidebar().activate_panel(Panel::Agents);
-    let details = ide_ui_agent::agent_panel::session_details(&controller);
+    let details = ide_ui_agent::probe::panel::session_details(&controller);
     let cost = ide_ui_agent::all()
         .into_iter()
         .find(|t| t.key == key)
@@ -91,19 +91,19 @@ fn dark(root: PathBuf, key: AgentKey, then: fn(PathBuf)) {
         return give_up(NAME, "the folder's window is open");
     };
     controller.sidebar().activate_panel(Panel::Files);
-    let clicked = ide_ui_agent::click_context(key);
+    let clicked = ide_ui_agent::probe::click_context(key);
     helpers::wait_until(
-        move || ide_ui_agent::context_seen(key).view.is_some(),
+        move || ide_ui_agent::probe::context_seen(key).view.is_some(),
         move |_| {
             if let Some(controller) = controller_of(&root) {
                 picture(&controller, "agent-context-dark");
-                let seen = ide_ui_agent::context_seen(key);
+                let seen = ide_ui_agent::probe::context_seen(key);
                 check(
                     "the breakdown opens in dark appearance too",
                     clicked && seen.view.is_some(),
                     "",
                 );
-                ide_ui_agent::close_context();
+                ide_ui_agent::probe::close_context();
                 appearance(&controller, constant!(NSAppearanceNameAqua));
             }
             then(root);
@@ -126,10 +126,10 @@ pub(super) fn usage_windows() -> Vec<ide_session::UsageWindow> {
 
 /// The AI panel of a folder without a session says so; the panel shown before comes back.
 pub(super) fn no_sessions_yet(controller: &crate::window::WindowController) {
-    let shown = crate::window::inspect(controller).panel;
+    let shown = crate::probe::inspect(controller).panel;
     let empty = shown.is_some_and(|shown| {
         controller.sidebar().activate_panel(Panel::Agents);
-        let seen = ide_ui_agent::agent_panel::inspect(controller);
+        let seen = ide_ui_agent::probe::panel::inspect(controller);
         controller.sidebar().activate_panel(shown);
         seen.is_some_and(|seen| seen.empty_state)
     });

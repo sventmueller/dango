@@ -3,7 +3,7 @@
 use super::*;
 
 use crate::model::settings::role_title;
-use crate::selftest::ProjectRowSeen;
+use crate::probe::ProjectRowSeen;
 
 impl ProjectSheet {
     /// The window the dialog is on.

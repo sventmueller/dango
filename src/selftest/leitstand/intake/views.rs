@@ -9,11 +9,11 @@ use std::rc::Rc;
 use ide_factory::options::NewOrder;
 use ide_factory::workflow::WORKFLOW_FILE;
 use ide_factory::{Condition, InputKind, OrderId, Refusal, Refused, RequestId};
-use ide_process::Supervisor;
 use ide_ui_factory::{CommandsHost, DraftsHost, OpenHost, SettingsHost, ViewsHost};
 
 use super::super::super::helpers::{wait_within, window_of};
 use super::super::super::{check, finish, give_up};
+use super::super::setup::setup_runs;
 use super::{Flow, READ, SCENARIO, SHORT, WORKFLOW, host};
 use crate::leitstand::Command;
 use crate::window::{Panel, WindowController};
@@ -62,9 +62,9 @@ pub(super) fn run(flow: Flow, id: OrderId) {
     wait_within(
         SHORT,
         move || {
-            probe
-                .as_ref()
-                .is_some_and(|second| crate::context::app().leitstand().order_ids(&root).contains(second))
+            probe.as_ref().is_some_and(|second| {
+                ide_leitstand::probe::order_ids(crate::context::app().leitstand(), &root).contains(second)
+            })
         },
         move |came| {
             check("an order from the views' sheet comes in", came, format!("{new:?}"));
@@ -182,7 +182,7 @@ fn restored_tabs(flow: Flow, id: OrderId, second: Option<OrderId>) {
     );
     host.open_session(window, &flow.root, &id);
     let worktree = crate::context::app().leitstand().worktree(&flow.root, &id);
-    let panel = crate::window::inspect(&controller).panel;
+    let panel = crate::probe::inspect(&controller).panel;
     check(
         "an order without a session shows its worktree in the Git panel once it has one",
         worktree.is_none() || panel == Some(Panel::Git),
@@ -196,12 +196,6 @@ fn restored_tabs(flow: Flow, id: OrderId, second: Option<OrderId>) {
         format!("{board} {order}"),
     );
     abort(flow, [Some(id), second].into_iter().flatten().collect());
-}
-
-/// Whether the setup command of `id` runs now, as the supervisor knows it.
-fn setup_runs(id: &OrderId) -> bool {
-    let label = splat_i18n::tf("Einrichtung von „{}“", &[&id.0]);
-    Supervisor::global().running().iter().any(|p| p.label == label)
 }
 
 /// Aborts `orders`, which ends their setup commands, and ends the scenario.
@@ -229,8 +223,8 @@ fn abort(flow: Flow, orders: Vec<OrderId>) {
                 format!("{orders:?}"),
             );
             let cx = crate::context::app();
-            cx.leitstand().use_script(None);
-            cx.leitstand().use_agents(None);
+            ide_leitstand::probe::use_script(cx.leitstand(), None);
+            ide_leitstand::probe::use_agents(cx.leitstand(), None);
             finish(SCENARIO);
         },
     );

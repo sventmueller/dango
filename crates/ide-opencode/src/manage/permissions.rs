@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use serde_json::Value;
 
-use super::{items, text, time};
+use super::{items, payload, time};
 use crate::session::SessionError;
 
 /// A permission the user saved by allowing a request always, as `GET /api/permission/saved` lists it.
@@ -22,19 +22,19 @@ pub struct SavedPermission {
 }
 
 impl SavedPermission {
-    fn from_json(value: &Value) -> Option<SavedPermission> {
+    fn from_info(info: payload::SavedPermission) -> Option<SavedPermission> {
         Some(SavedPermission {
-            id: text(value, "id")?,
-            action: text(value, "action")?,
-            resource: text(value, "resource").unwrap_or_default(),
-            project: text(value, "projectID").unwrap_or_default(),
-            created: time(value.get("time"), "created"),
+            id: info.id?,
+            action: info.action?,
+            resource: info.resource.unwrap_or_default(),
+            project: info.project_id.unwrap_or_default(),
+            created: time(info.time.created),
         })
     }
 }
 
 pub(crate) fn saved_permissions(result: Value) -> Result<Vec<SavedPermission>, SessionError> {
-    items(&result, "permission.saved.list", SavedPermission::from_json)
+    items(result, "permission.saved.list", SavedPermission::from_info)
 }
 
 #[cfg(test)]

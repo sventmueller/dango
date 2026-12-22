@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use ide_core::path_map::PathMap;
+use crate::path_map::PathMap;
 
 static BINS: Mutex<Vec<(PathBuf, PathBuf)>> = Mutex::new(Vec::new());
 /// The remote workspaces' folders whose connection is open and whose stand-ins are written.

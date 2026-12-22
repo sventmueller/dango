@@ -79,7 +79,7 @@ Abnahme: `KEYSTROKE` (`src/selftest/insets.rs`) von 5 auf 3 ms, langsamstes Zeic
 ## Phase 4: Agent-Streaming
 
 - **SN-A1** `Feeds::take` (`crates/ide-session/src/feed.rs:182-189`) klont den ganzen `Thread` je Stapel; künftig `Arc<Thread>`, kopiert nur bei Änderung.
-- **SN-A2** `CardText::update_markdown` ist O(Nachricht) je Teil (`markdown == doc.text()` in `crates/ide-ui-agent/src/markdown/stream.rs:59`, `js::wanted`, `ensureLayoutForTextContainer` in `text.rs:214`); nur anhängen, Layout nur für den neuen Abschnitt.
+- **SN-A2** `CardText::update_markdown` ist O(Nachricht) je Teil (`markdown == doc.text()` in `crates/ide-ui-agent-kit/src/markdown/stream.rs:59`, `js::wanted`, `ensureLayoutForTextContainer` in `text.rs:214`); nur anhängen, Layout nur für den neuen Abschnitt.
 - **SN-A3** `COALESCE = 30ms` (`src/leitstand/sessions.rs:32`) wird an den Bildtakt gebunden: mittlere Wartezeit vom Token bis zum Bild von rund 15 auf rund 4 ms.
 - **SN-A4** `catch_up` nach einer Breitenänderung lädt nur die sichtbaren Zeilen neu.
 

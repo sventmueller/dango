@@ -10,6 +10,7 @@ use std::time::Duration;
 use ide_process::{Kind, Supervisor};
 
 use crate::core::StartError;
+use crate::session_error::Cause;
 
 /// How long `--version`, or another command run as briefly, may take.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -124,10 +125,10 @@ pub fn run_capped(
         .stderr(Stdio::null());
     let spawned = supervisor
         .spawn(command, Kind::Agent, label)
-        .map_err(|e| StartError::Start(e.to_string()))?;
+        .map_err(|e| StartError::Start(Cause::new(e)))?;
     let Some(mut stdout) = spawned.stdout else {
         supervisor.stop(spawned.id, Duration::ZERO);
-        return Err(StartError::Start("the pipes are missing".into()));
+        return Err(StartError::Start(Cause::said("the pipes are missing")));
     };
     let output = std::thread::scope(|scope| {
         let reader = scope.spawn(move || read_capped(&mut stdout, limit));

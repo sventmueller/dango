@@ -3,7 +3,7 @@
 - **Ziel:** Die iPhone-App zeigt und wechselt den Freigabemodus eines Agent-Threads, am Bildschirm und per Sprache, über die iCloud und den direkten Weg, mit und ohne Mac-Client: Claudes Modi samt Plan+ und Umgehen, Codex' Voreinstellungen (eigener Weg und ACP), die Agenten von OpenCode, die Modi der übrigen ACP-Agenten, Profil und Freigabe des eigenen Agenten.
 - **Kürzel:** E397–E403 setzen den Plan fort, R147–R151 die Risiken.
 - **Herkunft:** Auftrag des Eigentümers vom 2026-12-17, geprüft von Codex und Fable; deren Befunde sind eingearbeitet. Entscheidungen des Eigentümers am selben Tag: alle Modi vom iPhone wählbar, ohne Face ID; ein Wechsel vom iPhone wird gemerkt wie ein Klick auf die Pille des Mac (E27).
-- **Ausgangslage:** `Action::Configure` (`crates/ide-companion/src/control.rs`) kennt nur Modell und Denktiefe, `ThreadView` nur `model`, `effort`, `models`, `efforts`. Den Modus stellt heute nur die Pille des Mac-Tabs (`Menus::pick_mode`, `crates/ide-ui-agent/src/menus.rs`); die Server-Sitzung hat die Aufrufe dafür (`HandleCall::SetPermissionMode` für Claude, `Command::SetMode` für ACP, Codex und OpenCode), aber keinen Weg vom iPhone dorthin. Die Ansicht einer Server-Sitzung baut immer der Server (`bridge::thread_view`, `crates/ide-server/src/bridge.rs`), auch wenn ein Client sie zeigt; nur Befehle reicht er dann an den Client weiter (`cloud/carry.rs`).
+- **Ausgangslage:** `Action::Configure` (`crates/ide-companion/src/control.rs`) kennt nur Modell und Denktiefe, `ThreadView` nur `model`, `effort`, `models`, `efforts`. Den Modus stellt heute nur die Pille des Mac-Tabs (`Menus::pick_mode`, `crates/ide-ui-agent/src/menus.rs`); die Server-Sitzung hat die Aufrufe dafür (`HandleCall::SetPermissionMode` für Claude, `Command::SetMode` für ACP, Codex und OpenCode), aber keinen Weg vom iPhone dorthin. Die Ansicht einer Server-Sitzung baut immer der Server (`bridge::thread_view`, `crates/ide-server/src/bridge.rs`), auch wenn ein Client sie zeigt; nur Befehle reicht er dann an den Client weiter (`cloud/commands.rs`).
 
 ## Entscheidungen
 
@@ -21,7 +21,7 @@
 0. **Widget-Prüfung (`xtask`):** E403, unabhängig von den übrigen Stufen und zuerst.
 1. **Modell (`ide-companion`, `ide-session`):** `ModeChoice`, `ThreadView::modes`, `Action::SetMode`; Katalog der Modi je Agent. Tests: Hin- und Rückweg, Stände ohne die neuen Felder, Katalog je Agent samt Codex' eigenem Weg und OpenCode.
 2. **Mac-Tab (`ide-ui-agent`, `ide-ui-companion`):** Pille und Stand aus dem Katalog, `SetMode` wie ein Klick, Herkunft für `mode_refused`, Prüfung auf Aufträge auch für ACP, Modus im Bericht an den Server. Tests im Crate, Selbsttest `agent_steer` um den Modus erweitern.
-3. **Server (`ide-server`):** Modi in `cloud/settings.rs` (mit Plan+ aus dem Bericht des Clients), `SetMode` in `cloud/carry.rs` ohne und mit Client, gemerkter Modus für neue Sitzungen ohne Client; Tests in `cloud/carry/tests.rs`.
+3. **Server (`ide-server`):** Modi in `cloud/settings.rs` (mit Plan+ aus dem Bericht des Clients), `SetMode` in `cloud/commands.rs` ohne und mit Client, gemerkter Modus für neue Sitzungen ohne Client; Tests in `cloud/commands/tests.rs`.
 4. **iPhone (`ide-companion-ios`):** Chip, Menü, Sprachwerkzeug mit Zustimmung; Simulator-Bilder.
 5. **Tapa:** `ide-companion`, `ide-ui-companion`, `ide-ui-agent` und `ide-session` sind geteilt (E204); Tapa hat keinen eigenen Agenten und baut weiter, die iPhone-App läuft mit Tapa gleich.
 

@@ -1,7 +1,3 @@
-- Opening a tab while a workspace is still bringing back its tabs no longer breaks the tab bar or makes Dango quit.
-- Checks of the Software Factory can use test services such as a database: `[[gates.service]]` in `.dango/factory.toml` names a container image, which Dango starts for each check and removes afterwards.
-- The builder of a work order can run the project's checks while it works, instead of learning of a failure only after its turn.
-- Allowing network access for checks no longer keeps Codex and the built-in agent out of a work order; the agents themselves get no network there any more.
-- The CI panel and the Software Factory work with Forgejo and Gitea, on codeberg.org, gitea.com and servers of your own: runs, jobs and logs, re-running and cancelling, pull requests and issues. Sign in with an access token.
-- Dango remembers the usage limits it has seen of your agent accounts across a restart, and the figures of the Software Factory appear again once orders are finished.
-- Dango's own agent counts the costs of Claude Opus 5.6 and Sonnet 5.6 at their list prices.
+- The Dango server limits how many connections it serves at once, so a faulty client can no longer overload it.
+- Many changes in quick succession are bundled on their way to the iPhone through iCloud instead of piling up in the server.
+- Beyond that, this release is internal work on the code: Dango works as before.

@@ -13,7 +13,7 @@ use objc2_ui_kit::{
 use splat_i18n::t;
 
 use super::{Phase, hub};
-use crate::look::{guarded, ns};
+use crate::appearance::{guarded, ns};
 
 define_class!(
     // SAFETY: UIButton has no subclassing requirements and `BarButton` does not implement Drop.

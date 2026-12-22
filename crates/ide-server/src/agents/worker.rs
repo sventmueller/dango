@@ -27,7 +27,7 @@ pub(super) struct Setup {
     pub(super) finishes: Finishes,
     /// The highest session number given, which a later book numbers after so no client meets an id again.
     pub(super) numbered: Arc<AtomicU64>,
-    pub(super) kept: Arc<Mutex<super::kept::Kept>>,
+    pub(super) kept: Arc<Mutex<super::kept_prompts::Kept>>,
     pub(super) listed: super::Listed,
 }
 
@@ -196,7 +196,7 @@ fn let_go(book: &mut Book, session: SessionId) {
     if resumable && !followed {
         watch::park(book, session);
     } else {
-        super::waiting::released(book, session);
+        super::prompt_handover::released(book, session);
         book.registry.remove(session);
     }
 }

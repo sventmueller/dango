@@ -16,7 +16,7 @@ use splat_i18n::{t, tf};
 use super::git::{answer_sheet, sheet_default_button, sheet_views};
 use super::helpers::{self, wait_within};
 use super::{check, finish, give_up, give_up_saying, snapshot};
-use crate::containers_panel::{self as panel, ContainersPanel};
+use crate::containers_panel::{self as panel, Row};
 use crate::window::{self, Panel, WindowController};
 
 const SCENARIO: &str = "containers-panel";
@@ -57,15 +57,16 @@ fn controller() -> Option<Retained<WindowController>> {
     window::for_project(&root())
 }
 
-fn the_panel() -> Option<Retained<ContainersPanel>> {
-    controller().and_then(|c| panel::panel_of(&c))
+/// The front window, while it has a Containers panel.
+fn the_panel() -> Option<Retained<WindowController>> {
+    controller().filter(|c| panel::attached(c))
 }
 
-fn shown() -> (Vec<(usize, String, String, Look)>, String) {
-    the_panel().map(|p| p.shown()).unwrap_or_default()
+fn shown() -> (Vec<Row>, String) {
+    controller().map(|c| panel::listed(&c)).unwrap_or_default()
 }
 
-fn row(label: &str) -> Option<(usize, String, String, Look)> {
+fn row(label: &str) -> Option<Row> {
     shown().0.into_iter().find(|(_, l, _, _)| l == label)
 }
 
@@ -82,7 +83,7 @@ fn perform(title: &str) -> bool {
 }
 
 fn select(label: &str) -> bool {
-    the_panel().is_some_and(|p| p.select(label))
+    controller().is_some_and(|c| panel::select(&c, label))
 }
 
 /// `docker ps -a` of a Compose project of the folder with a running and an exited service, and a container alone.
@@ -134,7 +135,7 @@ pub(crate) fn run() {
             // The panel attaches a few frames after the window shows its folder.
             let seen = controller.clone();
             helpers::wait_for(
-                move || panel::panel_of(&seen).map(|_| ()),
+                move || panel::attached(&seen).then_some(()),
                 move |_| preloaded(&controller),
             );
         },
@@ -143,25 +144,29 @@ pub(crate) fn run() {
 
 /// Hidden, the panel reads Docker once without watching it, and opens with its list.
 fn preloaded(window: &WindowController) {
-    let Some(panel) = panel::panel_of(window) else {
+    if !panel::attached(window) {
         return give_up(SCENARIO, "the window has a Containers panel");
-    };
+    }
     if let Err(error) = std::fs::write(tools().join("state"), "up\n") {
         return give_up_saying(SCENARIO, "the stand-in daemon starts", error.to_string());
     }
-    panel.preload_with(&tools());
+    panel::preload_with(window, &tools());
     wait_within(
         Duration::from_secs(10),
         || row("web-proxy").is_some(),
         |found| {
-            let hidden = the_panel().is_some_and(|p| !p.started() && !p.watching());
+            let hidden = the_panel().is_some_and(|p| !panel::started(&p) && !panel::watching(&p));
             let watched = calls().lines().any(|l| l.contains("events"));
             if let Some(window) = controller() {
                 window.sidebar().activate_panel(Panel::Containers);
             }
             check(
                 "a hidden panel reads Docker once in the background without watching it, and opens with its list",
-                found && hidden && !watched && row("web-proxy").is_some() && the_panel().is_some_and(|p| p.started()),
+                found
+                    && hidden
+                    && !watched
+                    && row("web-proxy").is_some()
+                    && the_panel().is_some_and(|p| panel::started(&p)),
                 calls(),
             );
             if let Err(error) = std::fs::write(tools().join("state"), "down\n") {
@@ -173,13 +178,13 @@ fn preloaded(window: &WindowController) {
 }
 
 fn missing() {
-    let Some(panel) = the_panel() else {
+    let Some(window) = the_panel() else {
         return give_up(SCENARIO, "the window has a Containers panel");
     };
-    panel.set_path(&helpers::root(EMPTY));
+    panel::set_path(&window, &helpers::root(EMPTY));
     wait_within(
         Duration::from_secs(10),
-        || the_panel().is_some_and(|p| p.reach() == panel::Reach::Missing),
+        || the_panel().is_some_and(|p| panel::reach(&p) == Some(panel::Reach::Missing)),
         |_| {
             let (rows, note) = shown();
             check(
@@ -199,12 +204,17 @@ fn missing() {
 }
 
 fn not_running() {
-    if let Some(panel) = the_panel() {
-        panel.set_path(&tools());
+    if let Some(window) = the_panel() {
+        panel::set_path(&window, &tools());
     }
     wait_within(
         Duration::from_secs(10),
-        || matches!(the_panel().map(|p| p.reach()), Some(panel::Reach::NotRunning(_))),
+        || {
+            matches!(
+                the_panel().and_then(|p| panel::reach(&p)),
+                Some(panel::Reach::NotRunning(_))
+            )
+        },
         |found| {
             let note = shown().1;
             check(
@@ -212,7 +222,7 @@ fn not_running() {
                 found
                     && note == t("Docker läuft nicht. Starte Docker; das Panel versucht es von selbst wieder.")
                     && !enabled(t("Stoppen")),
-                format!("{:?}", the_panel().map(|p| p.reach())),
+                format!("{:?}", the_panel().and_then(|p| panel::reach(&p))),
             );
             if let Some(window) = controller().and_then(|c| c.window()) {
                 snapshot(&window, "containers-not-running");
@@ -234,13 +244,16 @@ fn hidden() {
     let calls_before = calls().lines().count();
     wait_within(
         Duration::from_secs(10),
-        || the_panel().is_some_and(|p| p.waiting()),
+        || the_panel().is_some_and(|p| panel::waiting(&p)),
         move |waited| {
             check(
                 "a hidden panel runs no docker while Docker does not run, and its retry waits for it to show",
                 waited
                     && calls().lines().count() == calls_before
-                    && matches!(the_panel().map(|p| p.reach()), Some(panel::Reach::NotRunning(_))),
+                    && matches!(
+                        the_panel().and_then(|p| panel::reach(&p)),
+                        Some(panel::Reach::NotRunning(_))
+                    ),
                 format!("{} calls before, {} after", calls_before, calls().lines().count()),
             );
             if let Some(window) = controller() {
@@ -255,7 +268,7 @@ fn tree() {
     let project = ide_docker::project_of(&root().join("compose.yaml"));
     wait_within(
         Duration::from_secs(20),
-        || the_panel().is_some_and(|p| p.watching()) && row("web-proxy").is_some(),
+        || the_panel().is_some_and(|p| panel::watching(&p)) && row("web-proxy").is_some(),
         move |found| {
             let (rows, note) = shown();
             let project_row = row(&project);
@@ -270,8 +283,8 @@ fn tree() {
                     && row("web").is_some_and(|r| r.0 == 2 && r.3 == Look::Stopped)
                     && row("postgres:16").is_some_and(|r| r.2 == "438MB")
                     && row(VOLUME).is_some()
-                    && the_panel().is_some_and(|p| p.context() == "desktop-linux"),
-                format!("{rows:?} / {:?}", the_panel().map(|p| p.reach())),
+                    && the_panel().is_some_and(|p| panel::context(&p).as_deref() == Some("desktop-linux")),
+                format!("{rows:?} / {:?}", the_panel().and_then(|p| panel::reach(&p))),
             );
             if let Some(window) = controller().and_then(|c| c.window()) {
                 snapshot(&window, "containers-panel");
@@ -299,8 +312,8 @@ fn ages() {
     if let Err(error) = std::fs::write(tools().join("ps.jsonl"), older) {
         return give_up_saying(SCENARIO, "the stand-in lists the containers later", error.to_string());
     }
-    if let Some(panel) = the_panel() {
-        panel.age_now();
+    if let Some(window) = the_panel() {
+        panel::age_now(&window);
     }
     wait_within(
         Duration::from_secs(10),
@@ -381,7 +394,7 @@ fn logs() {
             check(
                 "the logs open in a terminal tab that does not open again after a restart",
                 opened && kept == Some(false),
-                format!("{kept:?} {:?}", controller().map(|c| crate::window::tab_titles(&c))),
+                format!("{kept:?} {:?}", controller().map(|c| crate::probe::tab_titles(&c))),
             );
             compose();
         },
@@ -392,7 +405,7 @@ fn compose() {
     let project = ide_docker::project_of(&root().join("compose.yaml"));
     let chosen = select(&project);
     let trusted = enabled(t("Compose: Starten (up)")) && enabled(t("Compose: Images holen (pull)"));
-    crate::project::distrust(&root());
+    crate::probe::distrust(&root());
     let distrusted = !enabled(t("Compose: Starten (up)"));
     crate::project::trust(&root());
     check(
@@ -420,7 +433,7 @@ fn delete() {
     perform(t("Löschen …"));
     wait_within(
         Duration::from_secs(10),
-        || controller().is_some_and(|c| crate::window::has_sheet(&c)),
+        || controller().is_some_and(|c| crate::probe::has_sheet(&c)),
         move |asked| {
             let default = sheet_default_button(&root());
             let destructive = sheet_views(&root())

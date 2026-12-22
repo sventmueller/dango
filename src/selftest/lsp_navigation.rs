@@ -14,7 +14,8 @@ use objc2_foundation::NSRange;
 
 use super::{check, finish, give_up, give_up_saying, helpers, skip, snapshot};
 use crate::editor::{self, EditorTextView};
-use crate::window::{self, WindowController, search_selftest as search};
+use crate::probe::search;
+use crate::window::{self, WindowController};
 
 const SCENARIO: &str = "lsp-navigation";
 /// The longest rust-analyzer may take to load this workspace and answer the first search.
@@ -114,7 +115,7 @@ pub(crate) fn run() {
         );
     };
     menus(mtm);
-    crate::window::quick_open_with(&controller, QUERY);
+    crate::probe::quick_open_with(&controller, QUERY);
     poll(WAIT, found_symbol, search_again, symbol_found);
 }
 
@@ -152,12 +153,12 @@ fn menus(mtm: MainThreadMarker) {
 
 fn hits() -> Vec<String> {
     controller()
-        .map(|c| crate::window::quick_open_hits(&c))
+        .map(|c| crate::probe::quick_open_hits(&c))
         .unwrap_or_default()
 }
 
 fn found_symbol() -> bool {
-    if let Some(said) = controller().and_then(|c| crate::window::quick_open_status(&c)) {
+    if let Some(said) = controller().and_then(|c| crate::probe::quick_open_status(&c)) {
         let mut seen = SAID.lock_ignoring_poison();
         if !seen.contains(&said) {
             seen.push(said);
@@ -171,15 +172,15 @@ fn found_symbol() -> bool {
 /// Types the query again when the server answered with nothing while it was not yet loaded.
 fn search_again() {
     if let Some(controller) = controller()
-        && crate::window::quick_open_status(&controller).as_deref() == Some(splat_i18n::t("Nichts gefunden"))
+        && crate::probe::quick_open_status(&controller).as_deref() == Some(splat_i18n::t("Nichts gefunden"))
     {
-        crate::window::quick_open_with(&controller, QUERY);
+        crate::probe::quick_open_with(&controller, QUERY);
     }
 }
 
 fn symbol_found(ok: bool, took: Duration) {
     let said = SAID.lock_ignoring_poison().clone();
-    let held = ide_ui_lsp::symbol_servers(&root());
+    let held = ide_ui_lsp::probe::symbol_servers(&root());
     if !ok && held.iter().any(|(language, running, _)| language == "Rust" && !running) {
         return skip(
             SCENARIO,
@@ -202,7 +203,7 @@ fn symbol_found(ok: bool, took: Duration) {
             || said.iter().any(|s| s == splat_i18n::t("Wird indexiert …")),
         format!("{said:?}"),
     );
-    let editors = controller().map_or(0, |c| crate::window::tab_count(&c));
+    let editors = controller().map_or(0, |c| crate::probe::tab_count(&c));
     check(
         "the search's lease keeps rust-analyzer running without an editor",
         held.iter()
@@ -220,7 +221,7 @@ fn symbol_found(ok: bool, took: Duration) {
         .iter()
         .position(|h| h.starts_with("ViewState ") && h.ends_with("crates/ide-ui-lsp/src/lib.rs"));
     if let (Some(controller), Some(row)) = (controller(), row) {
-        crate::window::quick_open_row(&controller, row);
+        crate::probe::quick_open_row(&controller, row);
     }
     poll(ANSWER, symbol_opened, || {}, |_, _| opened_symbol());
 }
@@ -263,17 +264,17 @@ fn ask_implementations() {
     let at = text[..byte].encode_utf16().count() + "trait Pos".len();
     view.setSelectedRange(NSRange::new(at, 0));
     // A new request cancels the one still waiting, so a server slower than `AGAIN` would never answer.
-    if ide_ui_lsp::listed().is_empty() && !ide_ui_lsp::searching() {
+    if ide_ui_lsp::probe::listed().is_empty() && !ide_ui_lsp::probe::searching() {
         ide_ui_lsp::go_to(&*view, ide_ui_lsp::Goto::Implementation);
     }
 }
 
 fn implementations_listed() -> bool {
-    ide_ui_lsp::listed().len() >= 10
+    ide_ui_lsp::probe::listed().len() >= 10
 }
 
 fn implementations(ok: bool, took: Duration) {
-    let listed = ide_ui_lsp::listed();
+    let listed = ide_ui_lsp::probe::listed();
     let in_files = listed.iter().all(|line| {
         ["crates/ide-lsp/src/navigation.rs", "crates/ide-lsp/src/annotations.rs"]
             .iter()
@@ -291,7 +292,7 @@ fn implementations(ok: bool, took: Duration) {
         ),
     );
     picture("lsp-navigation-implementations");
-    ide_ui_lsp::close_list();
+    ide_ui_lsp::probe::close_list();
     let Some(controller) = controller() else {
         return give_up(SCENARIO, "the repository's window is open");
     };
@@ -319,7 +320,7 @@ fn ask_calls() {
 
 fn rows() -> Vec<(isize, String)> {
     controller()
-        .and_then(|c| crate::window::search_panel(&c))
+        .and_then(|c| crate::probe::search_panel(&c))
         .map(|p| search::hierarchy_rows(&p))
         .unwrap_or_default()
 }
@@ -331,7 +332,7 @@ fn level(depth: isize, name: &str) -> bool {
 /// Opens the row at `depth` named `name`, as its disclosure triangle does.
 fn expand(depth: isize, name: &str) {
     let row = rows().iter().position(|(l, n)| *l == depth && n == name);
-    if let (Some(panel), Some(row)) = (controller().and_then(|c| crate::window::search_panel(&c)), row) {
+    if let (Some(panel), Some(row)) = (controller().and_then(|c| crate::probe::search_panel(&c)), row) {
         search::hierarchy_expand(&panel, isize::try_from(row).unwrap_or(0));
     }
 }
@@ -371,7 +372,7 @@ fn third_level(ok: bool, took: Duration) {
     );
     picture("lsp-navigation-calls");
     audit("VoiceOver reaches every control and row of the hierarchy", None);
-    let Some(panel) = controller().and_then(|c| crate::window::search_panel(&c)) else {
+    let Some(panel) = controller().and_then(|c| crate::probe::search_panel(&c)) else {
         return give_up(SCENARIO, "the search panel shows");
     };
     let row = rows().iter().position(|(l, n)| *l == 2 && n == "ask");
@@ -426,7 +427,7 @@ fn history(panel: &crate::window::SearchPanel) {
             if !ok {
                 return give_up(SCENARIO, "a second hierarchy shows");
             }
-            if let Some(panel) = controller().and_then(|c| crate::window::search_panel(&c)) {
+            if let Some(panel) = controller().and_then(|c| crate::probe::search_panel(&c)) {
                 search::hierarchy_direction(&panel, 1);
             }
             poll(ANSWER, || level(1, "static_name"), || {}, callees);
@@ -454,7 +455,7 @@ fn callees(ok: bool, took: Duration) {
         ok && !level(1, "ask"),
         format!("after {:.1} s: {:?}", took.as_secs_f64(), rows()),
     );
-    if let Some(panel) = controller().and_then(|c| crate::window::search_panel(&c)) {
+    if let Some(panel) = controller().and_then(|c| crate::probe::search_panel(&c)) {
         let titles = search::hierarchy_history(&panel);
         check(
             "the menu lists both hierarchies, the newest first",

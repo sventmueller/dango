@@ -32,13 +32,9 @@ use model::{Kind, Proposal};
 use provider::Blocked;
 
 pub use provider::Predictions;
-#[cfg(feature = "selftest")]
-pub use provider::{chosen, settings_changed};
 pub use shown::{ask_consent, sign_in_sheet};
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub(crate) mod selftest_probe;
 
 /// How long typing pauses before the provider is asked.
 const PAUSE: f64 = 0.25;

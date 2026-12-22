@@ -22,8 +22,9 @@ use objc2_foundation::{NSMutableIndexSet, NSNotificationCenter, NSObject, NSPoin
 use super::helpers::{self, answer_alert, answer_alert_saying, open_project, wait_until, when_alert_shows, window_of};
 use super::settings_pages::all_in;
 use super::{check, finish, give_up};
+use crate::probe::search;
 use crate::util::{constant, ns};
-use crate::window::{Panel, WindowController, search_selftest as search};
+use crate::window::{Panel, WindowController};
 
 const NAME: &str = "window-commands";
 const PROJECT: &str = "commands-project";
@@ -62,7 +63,7 @@ fn no_alert() -> bool {
 /// The title of the tab in front of `root`'s window.
 fn controller_front(root: &Path) -> Option<String> {
     let controller = controller(root)?;
-    crate::window::front_title(&controller)
+    crate::probe::front_title(&controller)
 }
 
 fn controller(root: &Path) -> Option<Retained<WindowController>> {
@@ -81,11 +82,11 @@ fn tabs(root: PathBuf) {
     let Some(c) = controller(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let front = crate::window::front_title(&c);
+    let front = crate::probe::front_title(&c);
     send(&c, sel!(idePreviousTab:), None);
-    let previous = crate::window::front_title(&c);
+    let previous = crate::probe::front_title(&c);
     send(&c, sel!(ideNextTab:), None);
-    let next = crate::window::front_title(&c);
+    let next = crate::probe::front_title(&c);
     check(
         "the previous and the next tab come to the front with their commands",
         front.as_deref() == Some("lib.rs")
@@ -93,11 +94,11 @@ fn tabs(root: PathBuf) {
             && next.as_deref() == Some("lib.rs"),
         format!("{front:?} {previous:?} {next:?}"),
     );
-    let traded = crate::window::trade_and_return(&c);
+    let traded = crate::probe::trade_and_return(&c);
     check(
         "two tabs trade windows with their views and back, and a tab moves into a spare window and back",
-        traded == Some(true) && crate::window::front_title(&c).as_deref() == Some("lib.rs"),
-        format!("{traded:?} {:?}", crate::window::front_title(&c)),
+        traded == Some(true) && crate::probe::front_title(&c).as_deref() == Some("lib.rs"),
+        format!("{traded:?} {:?}", crate::probe::front_title(&c)),
     );
     let mtm = MainThreadMarker::from(&*c);
     let item = NSMenuItem::new(mtm);
@@ -116,25 +117,25 @@ fn tabs(root: PathBuf) {
         !before && left_out && !hidden(),
         "",
     );
-    crate::window::record_new_tab_menu(&c);
+    crate::probe::record_new_tab_menu(&c);
     send(&c, sel!(newWindowForTab:), None);
     check(
         "the window tab bar's \"+\" asks for the menu of new tabs",
-        crate::window::new_tab_menu_recorded(&c).is_some(),
+        crate::probe::new_tab_menu_recorded(&c).is_some(),
         "",
     );
     send(&c, sel!(ideOpenAgentSettings:), None);
-    let tab = ide_ui_settings::selftest::tabs().map(|t| t.selectedTabViewItemIndex());
+    let tab = ide_ui_settings::probe::selected_page();
     check(
         "the agent's settings open on their tab",
         tab == Some(6),
         format!("{tab:?}"),
     );
-    if let Some(window) = ide_ui_settings::selftest::window() {
+    if let Some(window) = ide_ui_settings::probe::window() {
         window.orderOut(None);
     }
     wait_until(
-        || ide_ui_settings::selftest::window().is_none_or(|w| !w.isVisible()),
+        || ide_ui_settings::probe::window().is_none_or(|w| !w.isVisible()),
         move |_| symbols(root),
     );
 }
@@ -159,7 +160,7 @@ fn symbols(root: PathBuf) {
     };
     send(&c, sel!(ideProjectSymbols:), None);
     let shown = panel_with_query("#");
-    crate::window::close_quick_open(&c);
+    crate::probe::close_quick_open(&c);
     check(
         "the command for the folder's symbols opens Open Quickly on its symbols",
         shown && !panel_with_query("#"),
@@ -240,7 +241,7 @@ fn pasteboard() -> String {
 
 /// Opens the context menu of `path`'s row in the folder tree and chooses `title`.
 fn tree_command(c: &WindowController, path: &Path, title: &str) -> Option<Vec<String>> {
-    let outline = crate::window::file_tree_outline(c)?;
+    let outline = crate::probe::file_tree_outline(c)?;
     if let Some(parent) = path.parent()
         && let Some(row) = row_of(&outline, parent)
         && let Some(item) = outline.itemAtRow(row)
@@ -257,7 +258,7 @@ fn tree_command(c: &WindowController, path: &Path, title: &str) -> Option<Vec<St
 /// Several rows selected, as ⇧- and ⌘-clicks select them: the context menu on one of them copies all their paths, top
 /// to bottom, and offers no rename.
 fn several_rows(c: &WindowController, root: &Path) {
-    let Some(outline) = crate::window::file_tree_outline(c) else {
+    let Some(outline) = crate::probe::file_tree_outline(c) else {
         return give_up(NAME, "the folder tree is shown");
     };
     let files = [root.join("src/lib.rs"), root.join("src/main.rs")];
@@ -294,7 +295,7 @@ fn files_menu(root: PathBuf) {
     let Some(c) = controller(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    if let Some(outline) = crate::window::file_tree_outline(&c)
+    if let Some(outline) = crate::probe::file_tree_outline(&c)
         && let Some(row) = row_of(&outline, &root.join("src"))
         && let Some(item) = outline.itemAtRow(row)
     {
@@ -304,7 +305,7 @@ fn files_menu(root: PathBuf) {
     let probe = root.clone();
     let shown = move || {
         controller(&probe)
-            .and_then(|c| crate::window::file_tree_outline(&c))
+            .and_then(|c| crate::probe::file_tree_outline(&c))
             .is_some_and(|outline| row_of(&outline, &probe.join("src/lib.rs")).is_some())
     };
     wait_until(shown, move |_| files_menu_shown(root));
@@ -330,22 +331,22 @@ fn files_menu_shown(root: PathBuf) {
     let beside = tree_command(&c, &lib, "Daneben öffnen").is_some();
     check(
         "\"Daneben öffnen\" brings the file to the front",
-        beside && crate::window::front_title(&c).as_deref() == Some("lib.rs"),
-        format!("{:?}", crate::window::tab_titles(&c)),
+        beside && crate::probe::front_title(&c).as_deref() == Some("lib.rs"),
+        format!("{:?}", crate::probe::tab_titles(&c)),
     );
     let svg = root.join("pic.svg");
     let preview = tree_command(&c, &svg, "Als Vorschau öffnen");
     let probe = root.clone();
     let opened =
-        move || controller(&probe).is_some_and(|c| crate::window::tab_titles(&c).iter().any(|t| t.contains("pic.svg")));
+        move || controller(&probe).is_some_and(|c| crate::probe::tab_titles(&c).iter().any(|t| t.contains("pic.svg")));
     wait_until(opened, move |_| {
         let Some(c) = controller(&root) else {
             return give_up(NAME, "the folder's window is open");
         };
         check(
             "an SVG's menu offers to open it as preview, which opens it",
-            preview.is_some() && crate::window::tab_titles(&c).iter().any(|t| t.contains("pic.svg")),
-            format!("{:?}", crate::window::tab_titles(&c)),
+            preview.is_some() && crate::probe::tab_titles(&c).iter().any(|t| t.contains("pic.svg")),
+            format!("{:?}", crate::probe::tab_titles(&c)),
         );
         name_in_alert("Umbenennen", "other2.rs");
         let renamed = tree_command(&c, &root.join("src/other.rs"), "Umbenennen …").is_some();
@@ -354,7 +355,7 @@ fn files_menu_shown(root: PathBuf) {
             move || {
                 no_alert()
                     && controller(&probe)
-                        .and_then(|c| crate::window::file_tree_outline(&c))
+                        .and_then(|c| crate::probe::file_tree_outline(&c))
                         .is_some_and(|outline| row_of(&outline, &probe.join("src/other2.rs")).is_some())
             },
             move |_| rename_taken(root, renamed),
@@ -397,8 +398,8 @@ fn rename_taken(root: PathBuf, renamed: bool) {
                 && file
                 && src.join("neu").is_dir()
                 && src.join("a.txt").is_file()
-                && crate::window::front_title(&c).as_deref() == Some("a.txt"),
-            format!("{:?}", crate::window::front_title(&c)),
+                && crate::probe::front_title(&c).as_deref() == Some("a.txt"),
+            format!("{:?}", crate::probe::front_title(&c)),
         );
         tree_click(root);
     });
@@ -410,7 +411,7 @@ fn tree_click(root: PathBuf) {
         return give_up(NAME, "the folder's window is open");
     };
     let notes = root.join("notes.md");
-    let opened = crate::window::file_tree_outline(&c).is_some_and(|outline| {
+    let opened = crate::probe::file_tree_outline(&c).is_some_and(|outline| {
         let Some(row) = row_of(&outline, &notes) else {
             return false;
         };
@@ -435,8 +436,8 @@ fn tree_click(root: PathBuf) {
         };
         check(
             "a click and a double click on a file's row open it",
-            opened && crate::window::front_title(&c).is_some_and(|t| t.contains("notes")),
-            format!("{:?}", crate::window::front_title(&c)),
+            opened && crate::probe::front_title(&c).is_some_and(|t| t.contains("notes")),
+            format!("{:?}", crate::probe::front_title(&c)),
         );
         searching(root);
     });
@@ -444,7 +445,7 @@ fn tree_click(root: PathBuf) {
 
 fn panel(root: &Path) -> Option<Retained<crate::window::SearchPanel>> {
     let controller = controller(root)?;
-    crate::window::search_panel(&controller)
+    crate::probe::search_panel(&controller)
 }
 
 fn settled(root: &Path) -> bool {
@@ -513,7 +514,7 @@ fn clicking_the_search_symbol(c: &WindowController) {
     }
     check(
         "a click on the search symbol puts the focus into the search field",
-        button.is_some() && crate::window::inspect(c).panel == Some(Panel::Search) && focused_field(&window).is_some(),
+        button.is_some() && crate::probe::inspect(c).panel == Some(Panel::Search) && focused_field(&window).is_some(),
         format!("button {}", button.is_some()),
     );
 }
@@ -528,7 +529,7 @@ fn searching(root: PathBuf) {
     let field = window.as_deref().and_then(focused_field);
     check(
         "the search command opens the search panel with the focus in its field",
-        crate::window::inspect(&c).panel == Some(Panel::Search) && field.is_some(),
+        crate::probe::inspect(&c).panel == Some(Panel::Search) && field.is_some(),
         "",
     );
     let Some((field, _)) = field else {
@@ -575,7 +576,7 @@ fn field_keys(root: PathBuf, total: usize) {
     );
     outline.selectRowIndexes_byExtendingSelection(&objc2_foundation::NSIndexSet::indexSetWithIndex(1), false);
     key(&outline, RETURN, "\r");
-    let opened = crate::window::front_title(&c);
+    let opened = crate::probe::front_title(&c);
     key(&outline, ESCAPE, "\u{1b}");
     let seen = search::seen(&panel);
     check(
@@ -669,7 +670,7 @@ fn row_menu(root: PathBuf) {
                 return give_up(NAME, "the file tree shows");
             };
             let opened = menu_at(&outline, 1).is_some_and(|m| pick(&m, "Öffnen"));
-            let front = controller(&root).and_then(|c| crate::window::front_title(&c));
+            let front = controller(&root).and_then(|c| crate::probe::front_title(&c));
             let clicked = outline.action().is_some_and(|action| {
                 let app = NSApplication::sharedApplication(MainThreadMarker::from(&*outline));
                 // SAFETY: The outline's own action and target, with the outline as the sender, as its click sends.
@@ -693,7 +694,7 @@ fn row_menu(root: PathBuf) {
 /// Takes the replacement back in the editor it went into, which leaves no unsaved change to ask about on quitting.
 fn undo_replaced(root: &Path) {
     let Some(c) = controller(root) else { return };
-    for title in crate::window::tab_titles(&c) {
+    for title in crate::probe::tab_titles(&c) {
         if let Some(editor) = super::helpers::editor(&c, &title)
             && super::helpers::text_of(&editor).contains("pin")
             && let Some(undo) = editor.undoManager()
@@ -721,7 +722,7 @@ fn fold_and_replace_all(root: PathBuf) {
     let pressed = click(&root, sel!(ideSearchReplaceAll:));
     let ready = root.clone();
     wait_until(
-        move || controller(&ready).is_some_and(|c| crate::window::has_sheet(&c)),
+        move || controller(&ready).is_some_and(|c| crate::probe::has_sheet(&c)),
         move |asked| {
             let before = std::fs::read_to_string(root.join("src/main.rs")).unwrap_or_default();
             if let Some(window) = controller(&root).and_then(|c| c.window())
@@ -731,7 +732,7 @@ fn fold_and_replace_all(root: PathBuf) {
             }
             let probe = root.clone();
             wait_until(
-                move || controller(&probe).is_some_and(|c| !crate::window::has_sheet(&c)),
+                move || controller(&probe).is_some_and(|c| !crate::probe::has_sheet(&c)),
                 move |_| {
                     let after = std::fs::read_to_string(root.join("src/main.rs")).unwrap_or_default();
                     check(
@@ -806,7 +807,7 @@ fn full_screen(root: PathBuf) {
     let Some(window) = c.window() else {
         return give_up(NAME, "the window shows");
     };
-    let Some((toolbar, background)) = stand_in_toolbar(&window, crate::window::inspect(&c).sidebar_width) else {
+    let Some((toolbar, background)) = stand_in_toolbar(&window, crate::probe::inspect(&c).sidebar_width) else {
         return give_up(NAME, "a stand-in for the toolbar's window can be made");
     };
     post(constant!(NSWindowDidEnterFullScreenNotification), &window);
@@ -831,14 +832,14 @@ fn full_screen(root: PathBuf) {
 fn toolbar_slide(c: &WindowController, toolbar: &NSWindow) {
     const SLID: f64 = 30.0;
     let frame = toolbar.frame();
-    let at_top = crate::window::toolbar_slide(c);
+    let at_top = crate::probe::toolbar_slide(c);
     toolbar.setFrame_display(
         NSRect::new(NSPoint::new(frame.origin.x, frame.origin.y - SLID), frame.size),
         false,
     );
-    let down = crate::window::toolbar_slide(c);
+    let down = crate::probe::toolbar_slide(c);
     toolbar.setFrame_display(frame, false);
-    let back = crate::window::toolbar_slide(c);
+    let back = crate::probe::toolbar_slide(c);
     check(
         "the toolbar's window sliding down from the window's top counts as far as it slid",
         at_top.abs() < 0.5 && (down - SLID).abs() < 0.5 && back.abs() < 0.5,
@@ -851,14 +852,14 @@ fn toolbar_slide(c: &WindowController, toolbar: &NSWindow) {
 fn below_toolbar(c: &WindowController, window: &NSWindow) {
     const REACH: f64 = 90.0;
     let top = window.contentView().map_or(f64::NAN, |view| view.frame().size.height);
-    crate::window::push_sidebar_below_toolbar(c, REACH);
-    let (_, _, pushed) = crate::window::sidebar_top(c);
-    crate::window::push_sidebar_below_toolbar(c, 0.0);
-    let (_, safe, back) = crate::window::sidebar_top(c);
+    crate::probe::push_sidebar_below_toolbar(c, REACH);
+    let (_, _, pushed) = crate::probe::sidebar_top(c);
+    crate::probe::push_sidebar_below_toolbar(c, 0.0);
+    let (_, safe, back) = crate::probe::sidebar_top(c);
     check(
         "a toolbar reaching below the sidebar's safe area pushes its symbols and title down, and they go back after",
-        (pushed - (top - REACH + crate::window::SIDEBAR_RAISE)).abs() < 0.5
-            && (back - (safe + crate::window::SIDEBAR_RAISE)).abs() < 0.5,
+        (pushed - (top - REACH + crate::probe::SIDEBAR_RAISE)).abs() < 0.5
+            && (back - (safe + crate::probe::SIDEBAR_RAISE)).abs() < 0.5,
         format!("window top {top:.1}, pushed to {pushed:.1}, back at {back:.1}, safe area at {safe:.1}"),
     );
 }

@@ -90,7 +90,7 @@ fn written(root: &Path) -> usize {
 }
 
 fn named(controller: &WindowController, label: &str) -> usize {
-    crate::window::tab_titles(controller)
+    crate::probe::tab_titles(controller)
         .iter()
         .filter(|title| title.as_str() == label)
         .count()
@@ -107,7 +107,7 @@ fn offered(controller: Retained<WindowController>, root: PathBuf) {
         ),
     );
     let shown = perform(sel!(ideRunTask:)) && palette::is_open();
-    let listed = palette::drive("", false);
+    let listed = ide_ui_terminal::probe::palette::drive("", false);
     check(
         "the palette offers the folder's tasks, the imported ones and the user's own",
         shown
@@ -116,12 +116,12 @@ fn offered(controller: Retained<WindowController>, root: PathBuf) {
                 .all(|label| listed.iter().any(|title| title == label)),
         format!("shown {shown}, {listed:?}"),
     );
-    let (tabs, titled) = (crate::window::tab_count(&controller), named(&controller, RUNS));
-    let found = palette::drive(RUNS, true);
+    let (tabs, titled) = (crate::probe::tab_count(&controller), named(&controller, RUNS));
+    let found = ide_ui_terminal::probe::palette::drive(RUNS, true);
     let closed = !palette::is_open();
     let opened = controller.clone();
     wait_until(
-        move || crate::window::tab_count(&opened) > tabs,
+        move || crate::probe::tab_count(&opened) > tabs,
         move |shown| {
             // A shell may name its tab itself once it runs, so the name is read as the tab opens.
             let named_so = named(&controller, RUNS) == titled + 1;
@@ -130,7 +130,7 @@ fn offered(controller: Retained<WindowController>, root: PathBuf) {
                 shown && named_so && closed && found.first().map(String::as_str) == Some(RUNS),
                 format!(
                     "{found:?}, closed {closed}, tabs {:?}",
-                    crate::window::tab_titles(&controller)
+                    crate::probe::tab_titles(&controller)
                 ),
             );
             let ran = root.clone();
@@ -164,7 +164,7 @@ fn again(controller: Retained<WindowController>, root: PathBuf) {
                 format!(
                     "enabled {can}, named {named_so}, {} lines, tabs {:?}",
                     written(&root),
-                    crate::window::tab_titles(&controller)
+                    crate::probe::tab_titles(&controller)
                 ),
             );
             refused(root);
@@ -178,7 +178,7 @@ fn refused(root: PathBuf) {
     let message = tf("Der Task „{}“ startet nicht: {}", &[NEEDS_FILE, &why]);
     let answered = answer_alert_saying(message, NSAlertFirstButtonReturn);
     perform(sel!(ideRunTask:));
-    let found = palette::drive(NEEDS_FILE, true);
+    let found = ide_ui_terminal::probe::palette::drive(NEEDS_FILE, true);
     let seen = Rc::clone(&answered);
     wait_until(
         move || seen.get(),

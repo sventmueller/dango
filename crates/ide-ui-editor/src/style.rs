@@ -13,15 +13,35 @@ pub use ide_ui_common::style::{mono as code_font, token_color as palette_color};
 use crate::util::constant;
 
 thread_local! {
-    static STYLED_FONTS: RefCell<HashMap<(u64, bool, bool), Retained<NSFont>>> = RefCell::new(HashMap::new());
+    static STYLED_FONTS: RefCell<HashMap<(u64, Emphasis), Retained<NSFont>>> = RefCell::new(HashMap::new());
 }
 
-/// The code font at `size`, bold and italic as Markdown's source asks; the same width as the plain one.
-pub(crate) fn styled_code_font(size: f64, bold: bool, italic: bool) -> Retained<NSFont> {
+/// Whether a code font is bold and italic, as Markdown's source asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct Emphasis {
+    pub(crate) bold: bool,
+    pub(crate) italic: bool,
+}
+
+impl Emphasis {
+    pub(crate) const PLAIN: Emphasis = Emphasis {
+        bold: false,
+        italic: false,
+    };
+    #[cfg(feature = "lsp")]
+    pub(crate) const ITALIC: Emphasis = Emphasis {
+        bold: false,
+        italic: true,
+    };
+}
+
+/// The code font at `size` with `emphasis`; the same width as the plain one.
+pub(crate) fn styled_code_font(size: f64, emphasis: Emphasis) -> Retained<NSFont> {
+    let Emphasis { bold, italic } = emphasis;
     STYLED_FONTS.with(|cache| {
         cache
             .borrow_mut()
-            .entry((size.to_bits(), bold, italic))
+            .entry((size.to_bits(), emphasis))
             .or_insert_with(|| {
                 let weight = if bold {
                     constant!(NSFontWeightBold)

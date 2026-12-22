@@ -70,13 +70,6 @@ pub fn remove(project: &Path, order: &OrderId) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ide-factory-reports-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
     #[test]
     fn a_report_is_a_markdown_file_the_path_scope_names_inside_the_worktree() {
         let scope: Vec<String> = [
@@ -95,7 +88,7 @@ mod tests {
 
     #[test]
     fn the_take_over_keeps_the_written_reports_in_an_ignored_folder_and_deleting_removes_them() {
-        let dir = scratch("keep");
+        let dir = ide_core::testing::scratch("factory-reports-keep");
         let (worktree, project) = (dir.join("tree"), dir.join("project"));
         std::fs::create_dir_all(worktree.join("docs")).unwrap();
         std::fs::create_dir_all(&project).unwrap();
@@ -125,7 +118,7 @@ mod tests {
 
     #[test]
     fn an_order_without_reports_leaves_the_project_folder_alone() {
-        let dir = scratch("none");
+        let dir = ide_core::testing::scratch("factory-reports-none");
         let order = OrderId("o-2".into());
         assert!(keep(&dir, &dir, &order, &[]).unwrap().is_empty());
         assert!(!root_folder(&dir).exists());

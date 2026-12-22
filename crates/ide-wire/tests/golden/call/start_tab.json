@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":7,"method":"tab/start","params":{"once":"1797684033140-81c5","tab":"t3","launch":{"path":{"claude":{"program":"/usr/local/bin/claude"}},"folder":"/home/ada/garden","env":[{"name":"PATH","value":"/usr/bin:/bin"}],"trusted":true}}}

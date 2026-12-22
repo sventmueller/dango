@@ -169,7 +169,7 @@ mod tests {
     use ide_vt::{Size, Terminal};
 
     use super::{FrameSink, Publisher};
-    use crate::own::Own;
+    use crate::screen::Own;
     use crate::snapshot::{Palette, Snapshot};
 
     struct Quiet;

@@ -22,9 +22,9 @@ use splat_i18n::t;
 use super::attach;
 use super::chip::{self, Choice};
 use super::mode;
+use crate::appearance::ns;
 use crate::feed::Chip;
-use crate::kit::{Text, activate, label, round, stack};
-use crate::look::ns;
+use crate::view_kit::{Text, activate, label, round, stack};
 
 const LINES: CGFloat = 5.0;
 const INSET: CGFloat = 8.0;

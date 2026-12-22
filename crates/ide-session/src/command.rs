@@ -3,8 +3,8 @@
 //! hands out objects that live in this process, such as a [`crate::Handle`], stays a call on the [`Driver`].
 
 use ide_agent_core::{AgentError, ErrorKind, PlanAnswer};
-use ide_core::actor::Actor;
 use ide_core::json::{As, Keep, Outcome, named_field};
+use ide_thread::actor::Actor;
 use ide_thread::{Answer, Capabilities, Change, Held, Thread, ThreadPatch, Update, UserMessage};
 use serde::{Deserialize, Serialize};
 

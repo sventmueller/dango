@@ -261,7 +261,10 @@ mod tests {
     }
 
     fn unsupported() -> SessionError {
-        SessionError::Server(RpcError::new(RpcError::METHOD_NOT_FOUND, "method not found"))
+        SessionError::Own(ide_codex::CodexError::Server(RpcError::new(
+            RpcError::METHOD_NOT_FOUND,
+            "method not found",
+        )))
     }
 
     #[test]

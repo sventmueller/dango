@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use ide_factory::workflow::WORKFLOW_FILE;
-use ide_ui_factory::selftest::{DraftControl, DraftSeen, DraftTyped};
+use ide_ui_factory::probe::{DraftControl, DraftSeen, DraftTyped};
 use splat_i18n::t;
 
 use super::super::helpers::{self, wait_within, window_of};
@@ -28,12 +28,13 @@ const TRIAL: Duration = Duration::from_secs(90);
 const SHORT: Duration = Duration::from_secs(20);
 
 pub(crate) fn run() {
-    crate::context::app()
-        .leitstand()
-        .use_agents(Some(std::collections::BTreeMap::from([(
+    ide_leitstand::probe::use_agents(
+        crate::context::app().leitstand(),
+        Some(std::collections::BTreeMap::from([(
             ide_factory::routing::Agent::Claude,
             ide_factory::routing::AgentStatus::ready(&ide_factory::routing::Agent::Claude),
-        )])));
+        )])),
+    );
     project(GREEN, &[], |root| typed(root, PASSES, green));
 }
 
@@ -55,12 +56,11 @@ fn project(name: &'static str, more: &[(&str, &str)], then: fn(PathBuf)) {
 
 fn seen(root: &std::path::Path) -> Option<DraftSeen> {
     let controller = window_of(root)?;
-    ide_ui_factory::selftest::draft(controller.handle(), controller.context().factory_ui())
+    ide_ui_factory::probe::draft(controller.handle(), controller.context().factory_ui())
 }
 
 fn press(root: &std::path::Path, control: DraftControl) -> bool {
-    window_of(root)
-        .is_some_and(|c| ide_ui_factory::selftest::press_draft(c.handle(), c.context().factory_ui(), control))
+    window_of(root).is_some_and(|c| ide_ui_factory::probe::press_draft(c.handle(), c.context().factory_ui(), control))
 }
 
 fn opened(root: PathBuf, then: fn(PathBuf)) {
@@ -105,7 +105,7 @@ fn typed(root: PathBuf, command: &'static str, then: fn(PathBuf)) {
         ..DraftTyped::default()
     };
     let filled = window_of(&root)
-        .is_some_and(|c| ide_ui_factory::selftest::type_into_draft(c.handle(), c.context().factory_ui(), &typing));
+        .is_some_and(|c| ide_ui_factory::probe::type_into_draft(c.handle(), c.context().factory_ui(), &typing));
     if !filled || !press(&root, DraftControl::Trial) {
         return give_up(SCENARIO, "the setup takes a command and starts its trial");
     }

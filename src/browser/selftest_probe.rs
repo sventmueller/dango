@@ -2,18 +2,18 @@
 
 use super::*;
 
-pub(crate) use ide_ui_browser::{Seen, answer_asking};
+pub(crate) use ide_ui_browser::probe::{Seen, answer_asking};
 
 /// Presses "Trotzdem öffnen" on the first tab that offers it; whether one did.
 pub(crate) fn proceed(controller: &WindowController) -> bool {
-    ide_ui_browser::proceed(controller.handle().id())
+    ide_ui_browser::probe::proceed(controller.handle().id())
 }
 
 /// Presses the key button of the browser tab in front, as the self-test's user.
 pub(crate) fn fill_login(controller: &WindowController) {
-    ide_ui_browser::fill_login(controller.handle().id());
+    ide_ui_browser::probe::fill_login(controller.handle().id());
 }
 
 pub(crate) fn inspect(controller: &WindowController) -> Vec<Seen> {
-    ide_ui_browser::inspect(controller.handle().id())
+    ide_ui_browser::probe::inspect(controller.handle().id())
 }

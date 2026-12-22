@@ -21,7 +21,7 @@ use super::model::{Phase, Tab};
 use super::panel::CiPanel;
 use ide_ui_common::util::{
     activate, borderless_button, context_menu, item, ns, pin_edges, pin_sides, set_action, set_double_action,
-    set_outline_source, set_target,
+    set_target,
 };
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -497,7 +497,7 @@ fn outline(mtm: MainThreadMarker, panel: &CiPanel) -> (Retained<NSScrollView>, R
     let scroll = ide_ui_common::panel::source_list_outline(mtm, &view, "ci", t("CI-Läufe"));
     // In place of the source list's own row height: the delegate gives each row its height.
     ui_size::follow_row_heights(&view);
-    set_outline_source(&view, panel);
+    ide_ui_common::source::OutlineSource::attach(&view, panel, super::panel::ci_rows());
     set_double_action(&view, panel, sel!(ideCiDoubleClicked:));
     context_menu(mtm, &view, panel);
     (scroll, view.into_super())

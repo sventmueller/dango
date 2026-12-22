@@ -7,9 +7,9 @@ use super::{check, helpers};
 
 /// `tab`, hidden behind another tab, lets go of its cards as it does once it stayed out of view.
 pub(super) fn lets_go(tab: &AgentTab) {
-    let rows = tab.timeline().rows_in_table();
-    tab.timeline().park_now();
-    let left = tab.timeline().rows_in_table();
+    let rows = ide_ui_agent::probe::timeline(tab).rows_in_table();
+    ide_ui_agent::probe::timeline(tab).park_now();
+    let left = ide_ui_agent::probe::timeline(tab).rows_in_table();
     check(
         "an AI tab out of view lets go of its cards",
         rows > 0 && left == 0,
@@ -21,15 +21,16 @@ pub(super) fn lets_go(tab: &AgentTab) {
 pub(super) fn builds_again(key: AgentKey, then: impl FnOnce() + 'static) {
     let shown = move || {
         tab_of(key).is_some_and(|tab| {
-            tab.timeline().rows_in_table() == tab.timeline().count() && !tab.probe().inspect().visible.is_empty()
+            ide_ui_agent::probe::timeline(&tab).rows_in_table() == ide_ui_agent::probe::timeline(&tab).count()
+                && !ide_ui_agent::probe::tab(&tab).inspect().visible.is_empty()
         })
     };
     helpers::wait_until(shown, move |ok| {
         let (rows, count, cards) = tab_of(key).map_or((0, 0, 0), |tab| {
             (
-                tab.timeline().rows_in_table(),
-                tab.timeline().count(),
-                tab.probe().inspect().visible.len(),
+                ide_ui_agent::probe::timeline(&tab).rows_in_table(),
+                ide_ui_agent::probe::timeline(&tab).count(),
+                ide_ui_agent::probe::tab(&tab).inspect().visible.len(),
             )
         });
         check(

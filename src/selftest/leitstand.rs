@@ -36,7 +36,7 @@ pub(crate) fn run() {
         controller.sidebar().activate_panel(Panel::Leitstand);
         let probe = controller.clone();
         wait_until(
-            move || ide_ui_factory::selftest::panel(probe.handle(), probe.context().factory_ui()).is_some(),
+            move || ide_ui_factory::probe::panel(probe.handle(), probe.context().factory_ui()).is_some(),
             move |found| {
                 if !found {
                     return give_up(SCENARIO, "the Leitstand panel is in place");
@@ -49,13 +49,13 @@ pub(crate) fn run() {
 
 /// The panel without orders: its empty state, no station, and the symbol's words without a waiting order.
 fn empty_panel(controller: &Retained<WindowController>) {
-    let seen = ide_ui_factory::selftest::panel(controller.handle(), controller.context().factory_ui());
+    let seen = ide_ui_factory::probe::panel(controller.handle(), controller.context().factory_ui());
     check(
         "a folder without orders shows the Leitstand panel's empty state and no station",
         seen.as_ref().is_some_and(|seen| seen.empty && seen.lines.is_empty()),
         format!("{seen:?}"),
     );
-    let (tip, _) = crate::window::symbol_tip(controller, Panel::Leitstand);
+    let (tip, _) = crate::probe::symbol_tip(controller, Panel::Leitstand);
     check(
         "the symbol names the Leitstand alone while no order waits",
         tip.as_deref() == Some(Panel::Leitstand.title()),
@@ -69,7 +69,7 @@ fn empty_panel(controller: &Retained<WindowController>) {
     let probe = controller.clone();
     let controller = controller.clone();
     wait_until(
-        move || ide_ui_factory::selftest::board(probe.handle(), probe.context().factory_ui()).is_some(),
+        move || ide_ui_factory::probe::board(probe.handle(), probe.context().factory_ui()).is_some(),
         move |found| {
             if !shown || !found {
                 return give_up(SCENARIO, "the Leitstand tab opens");
@@ -81,7 +81,7 @@ fn empty_panel(controller: &Retained<WindowController>) {
 
 /// The tab without orders: the four steps instead of strip and table (E228), and nothing the audit finds.
 fn empty_tab(controller: &Retained<WindowController>) {
-    let seen = ide_ui_factory::selftest::board(controller.handle(), controller.context().factory_ui());
+    let seen = ide_ui_factory::probe::board(controller.handle(), controller.context().factory_ui());
     check(
         "the Software Factory tab without orders shows the four steps, no row and no empty note",
         seen.as_ref()

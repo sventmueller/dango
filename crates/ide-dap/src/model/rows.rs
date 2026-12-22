@@ -116,8 +116,8 @@ impl Model {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kept::{Breakpoint, Debugging, ExceptionFilter};
     use crate::model::session::{Frame, Origin, Session};
+    use crate::persisted::{Breakpoint, Debugging, ExceptionFilter};
 
     #[test]
     fn sections_list_sessions_threads_frames_filters_and_breakpoints() {

@@ -99,6 +99,10 @@ An add-on is a subject as well: `orders`, `phone` and `window` are those of this
    - Begin a `once` with the time in milliseconds since 1970 and a dash, as in `1797684033108-81c2`, and tell `now_ms` in the hello: then a server that lost its memory of earlier calls still sees that yours is new and never refuses it as `unclear`.
 4. **Unknown things.** Skip a field, a notification and a capability you do not know, and treat a variant you do not know as something you cannot show. Never end the connection for it. A method the other side does not know is refused as `unknown`, params it cannot read as `malformed`, and the connection goes on.
 
+## Goldens
+
+The goldens are the contract of the format: every call, reply, event and method on a session of this crate (`tests/golden/`), and every command, answer and control event of `ide-session` that a session carries (`crates/ide-session/tests/golden/`), stand there as this build writes them, and the tests compare byte for byte and read each file back. A golden that differs is a change of the protocol, which needs a decision against the compatibility both ways from protocol 6 on; only after it are they written anew, with `GOLDEN_UPDATE=1 cargo test -p ide-wire golden` and `GOLDEN_UPDATE=1 cargo test -p ide-session --test golden`, once more with `--features orders,own-agent`, and their diff is reviewed.
+
 ## Example
 
 A client that shows workspaces makes one, comes too late with a new name, and calls something this server does not have. Then it trusts the folder, starts an agent there, sends it a prompt, reads the beginning of the answer and then what it grew by. The agent asks for something, and the client allows it. `→` is what it sends, `←` what it gets; fields, entries and news it can skip are left out. A test runs this against a real server (`crates/ide-server/tests/readme.rs`).

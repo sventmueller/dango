@@ -15,7 +15,7 @@ pub fn inspect(agent: AgentKey, id: u64) -> Option<DocSeen> {
         .map_or(0, |list| list.arrangedSubviews().count());
     Some(DocSeen {
         notes,
-        marked: super::super::count_marks(&storage),
+        marked: crate::plan::selftest_probe::count_marks(&storage),
         waiting: doc.buttons[3].isEnabled(),
         state: doc.state.stringValue().to_string(),
         revise: doc.buttons[2].title().to_string(),

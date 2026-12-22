@@ -10,7 +10,7 @@ pub(super) fn run(key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.probe().type_and_send("tasks");
+    ide_ui_agent::probe::tab(&tab).type_and_send("tasks");
     soon(
         "Codex's child and background terminals reach the UI",
         move || {
@@ -28,14 +28,14 @@ fn lists(key: AgentKey) {
         return give_up(NAME, "the AI tab is open");
     };
     for part in [Part::Subagents, Part::Background] {
-        let (tip, enabled, accent) = tab.probe().work_button(part);
+        let (tip, enabled, accent) = ide_ui_agent::probe::tab(&tab).work_button(part);
         check(
             "Codex's work button counts live tasks and can be opened",
             enabled && accent,
             tip,
         );
-        tab.probe().press_work(part);
-        let lines = ide_ui_activity::lines().unwrap_or_default();
+        ide_ui_agent::probe::tab(&tab).press_work(part);
+        let lines = ide_ui_activity::probe::lines().unwrap_or_default();
         let shown = match part {
             Part::Subagents => lines.iter().any(|l| l.contains("Review the files")),
             _ => lines.iter().filter(|l| l.contains("sleep 30")).count() == 3,
@@ -45,7 +45,7 @@ fn lists(key: AgentKey) {
             shown,
             lines.join(" | "),
         );
-        if let Some(view) = ide_ui_activity::content() {
+        if let Some(view) = ide_ui_activity::probe::content() {
             super::super::agent::view_picture(
                 &view,
                 if part == Part::Subagents {
@@ -55,7 +55,7 @@ fn lists(key: AgentKey) {
                 },
             );
         }
-        ide_ui_activity::close();
+        ide_ui_activity::probe::close();
     }
     let thread = tab.snapshot();
     let sub = &thread.subagents()[0];

@@ -9,7 +9,6 @@ use ide_server::handover::{self, Ask};
 use ide_server::{AskError, CallError, ConnectError};
 use ide_ui_common::alert::{self, Alert, Role};
 use ide_wire::{Call, ClientKind, Reply, Status, refusal};
-use objc2::MainThreadMarker;
 use splat_i18n::{t, tf};
 
 use crate::context::AppContext;
@@ -59,9 +58,9 @@ fn ask_older(endpoint: &ide_wire::Endpoint, ask: &Ask) -> Asked {
 }
 
 /// The look found the server of 1.0.48 that `status` tells of: it restarts at once where [`restarts_at_once`] says so
-/// and the look may `replace` it, else the app goes on without it and asks the user.
-pub(super) fn found_older(back: Back, start: bool, replace: bool, mut status: Status) {
-    if replace && restarts_at_once(&status) {
+/// and `older` lets the look replace it, else the app goes on without it and asks the user.
+pub(super) fn found_older(back: Back, start: bool, older: super::Older, mut status: Status) {
+    if older == super::Older::Replace && restarts_at_once(&status) {
         let ask = match cfg!(debug_assertions) {
             true => Ask::Restart,
             false => Ask::RestartIfIdle,
@@ -104,7 +103,7 @@ pub(super) fn end_older(cx: &AppContext, ask: Ask) {
     cx.server().looking.set(true);
     super::off_main(move || match ask_older(&ide_server::endpoint(), &ask) {
         Asked::Agreed => super::replaced(back, true, pid),
-        _ => super::look(back, true, false),
+        _ => super::look(back, true, super::Older::Keep),
     });
 }
 
@@ -134,7 +133,7 @@ pub(super) fn ask(cx: &AppContext, status: &Status) {
     if std::env::var_os(ide_server::HOME_VAR).is_some() || cx.server().restart_due.replace(true) {
         return;
     }
-    let Some(mtm) = MainThreadMarker::new() else {
+    let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
     let alert = Alert::new(mtm, &tf("{} Server neu starten?", &[ide_product::NAME]))
@@ -188,7 +187,7 @@ fn older_when_idle(cx: &AppContext) {
     super::off_main(move || match ask_older(&ide_server::endpoint(), &Ask::RestartIfIdle) {
         Asked::Agreed => super::replaced(back, true, pid),
         Asked::Busy(_) | Asked::Silent => ide_core::main_thread::main_soon(move || wait_until_idle(back)),
-        Asked::Gone => super::look(back, true, false),
+        Asked::Gone => super::look(back, true, super::Older::Keep),
     });
 }
 

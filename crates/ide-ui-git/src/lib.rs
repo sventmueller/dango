@@ -59,8 +59,6 @@ use objc2_app_kit::NSView;
 pub use commands::menu;
 pub use host::{Host, State, Style, install};
 pub use link::{Lines, copy_commit_link, copy_line_link};
-#[cfg(feature = "selftest")]
-pub use reveal::selected_commit;
 pub use reveal::{reveal_commit, show_commit_diff};
 pub use sheets::confirm_delete;
 pub use text::ago;
@@ -214,8 +212,3 @@ pub fn trust_changed_in(root: &Path) {
         panel.trust_changed();
     }
 }
-
-#[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;

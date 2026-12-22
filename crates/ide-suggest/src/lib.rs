@@ -17,7 +17,7 @@ pub mod fuzzing;
 mod highlight;
 mod history;
 mod installed;
-mod next;
+mod next_command;
 mod paths;
 mod programs;
 mod rank;
@@ -31,7 +31,7 @@ pub use disk::touches as disk_touches;
 pub use files::ssh_hosts;
 pub use highlight::{Highlight, MOST_NAME_BYTES, MOST_NAMES, Part, Runnable, Span, highlight};
 pub use history::{Entry, History};
-pub use next::{Next, Reason, next_without_input};
+pub use next_command::{Next, Reason, next_without_input};
 pub use paths::complete_path;
 pub use programs::{Programs, install_programs};
 pub use rank::Context;
@@ -40,11 +40,13 @@ pub use spec::{Arg, Opt, SPECS_FILE, Spec, Suggestion, use_specs};
 /// Parses the spec of `command` ahead, as the field does on a pool thread once the first word is typed, so that the
 /// instant stage finds it parsed.
 pub fn warm_spec(command: &str) {
+    use ide_core::LockRepairing;
+    const LOADED: &str = "the specs being parsed ahead";
     static LOADING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
     if spec::cached(command).is_some() || !spec::exists(command) {
         return;
     }
-    let Ok(mut loading) = LOADING.lock() else { return };
+    let mut loading = LOADING.lock_or_reset(LOADED);
     if loading.iter().any(|name| name == command) {
         return;
     }
@@ -55,15 +57,11 @@ pub fn warm_spec(command: &str) {
         let command = command.clone();
         move || {
             spec::load(&command);
-            if let Ok(mut loading) = LOADING.lock() {
-                loading.retain(|name| *name != command);
-            }
+            LOADING.lock_or_reset(LOADED).retain(|name| *name != command);
         }
     });
     if let Err(error) = spawned {
-        if let Ok(mut loading) = LOADING.lock() {
-            loading.retain(|name| *name != command);
-        }
+        LOADING.lock_or_reset(LOADED).retain(|name| *name != command);
         ide_core::diag::report("loading a completion spec", error);
     }
 }

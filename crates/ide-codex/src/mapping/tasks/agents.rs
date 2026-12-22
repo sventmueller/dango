@@ -3,12 +3,16 @@
 use std::collections::BTreeSet;
 use std::time::SystemTime;
 
+use ide_agent_core::json::read;
 use ide_thread::{EntryKind, Lane, SubagentPatch, TaskStatus, ToolCall, ToolKind, ToolStatus, ToolView, Update};
 use serde_json::Value;
 
 use super::{Agent, Tasks, agent_key};
 use crate::Mapper;
-use crate::protocol::{Item, number, text};
+use crate::protocol::{
+    Item, ItemHeadNotification, ItemNotification, StatusNotification, ThreadStarted, TokenUsageNotification,
+    TurnNotification,
+};
 
 fn status(name: &str) -> Option<TaskStatus> {
     Some(match name {
@@ -47,19 +51,12 @@ impl Tasks {
     }
 
     pub(in crate::mapping) fn started(&mut self, params: &Value, ours: Option<&str>, at: SystemTime) -> Vec<Update> {
-        let thread = &params["thread"];
+        let thread = read::<ThreadStarted>(params).thread;
         // A side question's ephemeral fork is the session's own, never a subagent, should it ever name a parent.
-        if ours.is_some() && text(thread, "forkedFromId") == ours && thread["ephemeral"].as_bool() == Some(true) {
+        if ours.is_some() && thread.forked_from_id.as_deref() == ours && thread.ephemeral {
             return Vec::new();
         }
-        let (Some(id), Some(parent)) = (
-            text(thread, "id"),
-            text(thread, "parentThreadId").or_else(|| {
-                thread
-                    .pointer("/source/subAgent/thread_spawn/parent_thread_id")
-                    .and_then(Value::as_str)
-            }),
-        ) else {
+        let (Some(id), Some(parent)) = (thread.id.as_deref(), thread.parent()) else {
             return Vec::new();
         };
         if Some(parent) != ours && !self.agents.contains_key(parent) {
@@ -69,9 +66,7 @@ impl Tasks {
         let parent = self.agents.contains_key(parent).then(|| agent_key(parent));
         let mut out = self.register(id, parent, "", at);
         if let Some(agent) = self.agents.get_mut(id) {
-            agent.role = text(thread, "agentRole")
-                .or_else(|| text(thread, "agentNickname"))
-                .map(str::to_string);
+            agent.role = thread.agent_role.or(thread.agent_nickname);
         }
         out.extend(self.agent_card(id, at));
         out
@@ -189,33 +184,45 @@ impl Tasks {
         match method {
             "turn/started" => out.extend(self.agent_status(id, TaskStatus::Running, None, at)),
             "turn/completed" => {
-                let state = text(&params["turn"], "status")
+                let state = read::<TurnNotification>(params)
+                    .turn
+                    .status
+                    .as_deref()
                     .and_then(status)
                     .unwrap_or(TaskStatus::Completed);
                 out.extend(self.agent_status(id, state, None, at));
             }
             "thread/status/changed" => {
-                if let Some(state) = text(&params["status"], "type").and_then(status) {
+                if let Some(state) = read::<StatusNotification>(params)
+                    .status
+                    .kind
+                    .as_deref()
+                    .and_then(status)
+                {
                     out.extend(self.agent_status(id, state, None, at));
                 }
             }
             "thread/closed" => out.extend(self.agent_status(id, TaskStatus::Stopped, None, at)),
             "thread/tokenUsage/updated" => {
-                patch.tokens = params
-                    .pointer("/tokenUsage/total")
-                    .and_then(|total| number(total, "totalTokens"));
+                patch.tokens = read::<TokenUsageNotification>(params)
+                    .token_usage
+                    .and_then(|usage| usage.total.total_tokens);
             }
-            "item/completed" if text(&params["item"], "type") == Some("agentMessage") => {
-                patch.summary = text(&params["item"], "text").map(str::to_string);
+            "item/completed" => {
+                let item = read::<ItemHeadNotification>(params).item;
+                if item.kind.as_deref() == Some("agentMessage") {
+                    patch.summary = item.text;
+                }
             }
             "item/started" => {
-                if let Some(item) = params.get("item").and_then(Item::read)
+                let note: ItemNotification = read(params);
+                if let Some(item) = note.item
                     && let Some(card) = super::super::cards::card(&item)
                     && let Some(agent) = self.agents.get_mut(id)
                 {
                     agent
                         .tools
-                        .insert(format!("{}:{}", text(params, "turnId").unwrap_or_default(), card.id));
+                        .insert(format!("{}:{}", note.turn_id.unwrap_or_default(), card.id));
                     patch.tool_uses = Some(agent.tools.len() as u64);
                     patch.last_tool = Some(card.name);
                 }

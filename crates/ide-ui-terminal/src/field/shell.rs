@@ -96,15 +96,15 @@ mod tests {
     fn listed(shell: &mut Shell, word: &str) -> Option<bool> {
         let dir = std::env::temp_dir();
         shell.take_waiting();
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        loop {
-            let known = shell.knows(word, &dir, &dir);
-            if known.is_some() || std::time::Instant::now() > until {
-                return known;
+        ide_core::testing::eventually_ok(std::time::Duration::from_secs(5), || {
+            match shell.knows(word, &dir, &dir) {
+                Some(known) => Ok(Some(known)),
+                None => {
+                    assert!(shell.take_waiting(), "a lookup that cannot say yet says it waits");
+                    Err(format!("{word} is not listed yet"))
+                }
             }
-            assert!(shell.take_waiting(), "a lookup that cannot say yet says it waits");
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
+        })
     }
 
     /// A program that prints the report in a loop must not fill the memory: names past the most kept are left out.

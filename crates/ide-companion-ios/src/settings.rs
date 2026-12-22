@@ -10,8 +10,8 @@ use objc2_foundation::{NSArray, NSBundle, NSString, NSURL};
 use objc2_ui_kit::{UIActivityViewController, UIColor, UIListContentConfiguration, UIViewController};
 use splat_i18n::t;
 
+use crate::appearance::{ns, tile};
 use crate::list::{ListController, Row, Screen, Section};
-use crate::look::{ns, tile};
 use crate::workspaces::WorkspacesController;
 
 struct SettingsScreen;
@@ -159,7 +159,7 @@ fn sections(mtm: MainThreadMarker) -> Vec<Section> {
 fn share_log(list: &ListController) {
     let mtm = list.mtm();
     let Some(path) = crate::diag::path().filter(|path| path.exists()) else {
-        crate::tap::alert(list, t("Diagnoseprotokoll teilen"), t("Noch kein Eintrag."));
+        crate::ui_helpers::alert(list, t("Diagnoseprotokoll teilen"), t("Noch kein Eintrag."));
         return;
     };
     let url = NSURL::fileURLWithPath(&ns(&path.to_string_lossy()));

@@ -17,11 +17,11 @@ const CODE: &str = "3F2A 91C0 0000 0000";
 
 /// Asks about an iPhone on the settings window and refuses it.
 pub(super) fn asks() {
-    let Some(window) = ide_ui_settings::selftest::window() else {
+    let Some(window) = ide_ui_settings::probe::window() else {
         return give_up(NAME, "the settings window is open");
     };
-    ide_ui_settings::selftest::select_page(SERVER_PAGE);
-    grant::ask_about(&crate::context::app(), window.mtm(), &window, IPHONE);
+    ide_ui_settings::probe::select_page(SERVER_PAGE);
+    crate::probe::ask_about_iphone(&crate::context::app(), window.mtm(), &window, IPHONE);
     let shown = window.clone();
     wait_until(
         move || button(&shown, t("Erlauben")).is_some_and(|allow| allow.isEnabled()),
@@ -72,7 +72,7 @@ fn refused(shown: bool) {
     if let Some(allow) = &allow {
         allow.scrollRectToVisible(allow.bounds());
     }
-    if let Some(window) = ide_ui_settings::selftest::window() {
+    if let Some(window) = ide_ui_settings::probe::window() {
         snapshot(&window, "settings-server-iphone-refused");
     }
     if let Some(allow) = allow {

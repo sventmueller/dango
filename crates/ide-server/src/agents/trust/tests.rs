@@ -72,7 +72,7 @@ fn an_agent_that_starts_again_has_the_trust_its_folder_has_by_then() {
     let asks = |folder: &Path, vouched| gate(Arc::downgrade(&hub), folder.to_path_buf(), vouched)();
     assert_eq!(asks(&listed, false), Ok(true));
     let id = hub.tabs().kept().workspaces[0].id.clone();
-    let client = crate::tabs::owned::Asker::client();
+    let client = crate::origin::client();
     hub.tabs().set_trusted(&id, false, &client).expect("taken back");
     assert!(asks(&listed, false).is_err() && asks(&listed, true).is_err());
     hub.tabs().let_run_for_test(&listed);

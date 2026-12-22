@@ -42,10 +42,13 @@ pub fn offering(
                     reply
                 }
             };
-            if let Some(reply) = reply
-                && writer.write_all(&Message::Reply { id, reply }.to_frame()).is_err()
-            {
-                return;
+            if let Some(reply) = reply {
+                let Ok(frame) = Message::Reply { id, reply }.to_frame() else {
+                    return;
+                };
+                if writer.write_all(&frame).is_err() {
+                    return;
+                }
             }
         }
     });

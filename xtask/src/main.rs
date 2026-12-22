@@ -21,9 +21,10 @@ mod detached;
 #[cfg(target_os = "macos")]
 #[expect(unsafe_code, reason = "CoreGraphics' virtual displays and display configuration")]
 mod displays;
-mod focus;
+mod focus_guard;
 mod fuzz;
 mod ghostty_vt;
+mod homebrew_tap;
 mod icloud;
 mod icon;
 mod integration;
@@ -32,7 +33,6 @@ mod integration;
 mod interrupt;
 mod job_build;
 mod licenses;
-mod limit;
 mod linux_server;
 mod notary;
 #[expect(
@@ -56,8 +56,8 @@ mod size;
 mod source;
 mod structure;
 mod sweep;
-mod tap;
 mod thread_locals;
+mod time_limit;
 mod toolchain;
 mod universal;
 mod updates;
@@ -292,7 +292,7 @@ fn task(args: &[String]) -> Result<(), String> {
         "seal" => seal::seal(rest),
         "deploy" => deploy::deploy(rest),
         "compat" => compat::compat(rest),
-        "tap" => tap::main(),
+        "tap" => homebrew_tap::main(),
         "release" => {
             let [notarize, layout, deltas] = flags(rest, ["--notarize", "--layout", "--deltas"])?;
             let out = release::release(release::Options {
@@ -334,7 +334,7 @@ fn task(args: &[String]) -> Result<(), String> {
         "versions" => versions::versions(rest),
         "sweep" => sweep::sweep(rest),
         "test-affected" => affected::test_affected(rest),
-        "limited-test" => limit::limited_test(rest),
+        "limited-test" => time_limit::limited_test(rest),
         "seed" => seed::seed(rest),
         "remote-testbed" => remote_testbed::remote_testbed(rest),
         _ => Err(USAGE.into()),

@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use crate::kept::Debugging;
 use crate::model::session::{Caps, Frame, Origin, Session};
 use crate::model::variables::{Node, Path};
+use crate::persisted::Debugging;
 
 use super::*;
 

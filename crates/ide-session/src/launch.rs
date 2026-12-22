@@ -158,7 +158,7 @@ pub struct Launch {
     pub choices: UserChoices,
     /// How the client names the paths of a remote workspace whose session runs on that machine itself, in its server
     /// (E291, E214); `None` takes the map of `ide_remote::registry`, which a stand-in's session follows.
-    pub there: Option<ide_core::path_map::PathMap>,
+    pub there: Option<ide_remote::path_map::PathMap>,
     /// Whether the session's traffic with the agent is recorded in the log folder of the machine it runs on (E300);
     /// only Claude's is so far.
     pub record_traffic: bool,

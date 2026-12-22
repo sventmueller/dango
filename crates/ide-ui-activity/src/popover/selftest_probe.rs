@@ -5,12 +5,12 @@ use std::sync::atomic::AtomicUsize;
 use super::*;
 
 /// The lines of the open popover, each with its buttons; none while it is closed.
-pub fn lines() -> Option<Vec<String>> {
+pub(crate) fn lines() -> Option<Vec<String>> {
     of().filter(|a| a.is_shown()).map(|activity| activity.listed())
 }
 
 /// Opens the popover with what runs in `workspace`, as its toolbar item does: its lines and the item's tooltip.
-pub fn inspect(workspace: WorkspaceId) -> (Vec<String>, String) {
+pub(crate) fn inspect(workspace: WorkspaceId) -> (Vec<String>, String) {
     let Some(activity) = of() else {
         return (Vec::new(), String::new());
     };
@@ -25,14 +25,14 @@ pub fn inspect(workspace: WorkspaceId) -> (Vec<String>, String) {
 }
 
 /// Closes the popover, for the self-test's later pictures.
-pub fn close() {
+pub(crate) fn close() {
     if let Some(activity) = of() {
         activity.close();
     }
 }
 
 /// Clicks the first button of the open popover titled `title`; whether there was one.
-pub fn press(title: &str) -> bool {
+pub(crate) fn press(title: &str) -> bool {
     let Some(activity) = of().filter(|a| a.is_shown()) else {
         return false;
     };
@@ -51,13 +51,13 @@ pub fn press(title: &str) -> bool {
 }
 
 /// The content of the open popover, for a picture.
-pub fn view() -> Option<Retained<NSView>> {
+pub(crate) fn view() -> Option<Retained<NSView>> {
     of().filter(|a| a.is_shown())?;
     content()
 }
 
 /// The content the popover has or had when it last showed.
-pub fn content() -> Option<Retained<NSView>> {
+pub(crate) fn content() -> Option<Retained<NSView>> {
     let popover = of()?.ivars().popover.borrow().clone()?;
     Some(popover.contentViewController()?.view())
 }
@@ -65,7 +65,7 @@ pub fn content() -> Option<Retained<NSView>> {
 /// How often the popover changed the texts of its rows in place.
 pub(super) static UPDATED: AtomicUsize = AtomicUsize::new(0);
 
-pub fn updated_in_place() -> usize {
+pub(crate) fn updated_in_place() -> usize {
     UPDATED.load(Ordering::Relaxed)
 }
 

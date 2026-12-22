@@ -9,9 +9,9 @@ use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_ui_kit::{UIBarButtonItem, UIColor, UIListContentConfiguration, UIViewController};
 use splat_i18n::{t, tf};
 
+use crate::appearance::ns;
 use crate::code::CodeController;
 use crate::list::{ListController, Row, Screen, Section};
-use crate::look::ns;
 use crate::screen::{self, split_path};
 
 #[derive(Clone)]
@@ -68,7 +68,7 @@ impl Git {
         if let Some(reason) = &view.reason {
             list.navigationItem().setRightBarButtonItem(None);
             list.set_tools(Vec::new());
-            return list.nothing(crate::look::GIT_SYMBOL, reason, None);
+            return list.nothing(crate::appearance::GIT_SYMBOL, reason, None);
         }
         list.show(vec![self.branch(mtm, view), self.files(mtm, view)]);
         let commit = self.clone();

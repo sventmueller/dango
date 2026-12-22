@@ -6,6 +6,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSTextView;
 use objc2_foundation::NSRange;
 
+use super::helpers::text_of as held;
 use super::{check, finish, give_up, helpers};
 use crate::editor::{self, EditorTextView};
 use crate::window;
@@ -53,10 +54,6 @@ fn shown(view: &EditorTextView) -> String {
     view.string().to_string()
 }
 
-fn held(view: &EditorTextView) -> String {
-    view.document().text().to_string()
-}
-
 pub(crate) fn run() {
     helpers::open_project(SCENARIO, PROJECT, &[(FILE, START)], |_| {
         let root = helpers::root(PROJECT);
@@ -91,7 +88,7 @@ fn replace(view: &EditorTextView, mut random: Random, mut texts: Vec<String>, do
     let new: String = (0..random.next(4)).map(|_| PIECES[random.next(PIECES.len())]).collect();
     if !(range.is_empty() && new.is_empty()) {
         view.setSelectedRange(NSRange::new(range.start, range.len()));
-        editor::type_text(view, &new);
+        ide_ui_editor::probe::type_text(view, &new);
         // Typing on where the last edit ended would continue its undo step, as AppKit means it to.
         let text_view: &NSTextView = view;
         text_view.breakUndoCoalescing();

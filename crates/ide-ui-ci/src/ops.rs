@@ -411,7 +411,7 @@ pub fn draft(job: &str, run: &str, place: &str) -> String {
 pub fn open_agent(window: Workspace) -> Option<Rc<ide_ui_agent::AgentTab>> {
     #[cfg(feature = "selftest")]
     if std::env::var_os("IDE_SELFTEST").is_some() {
-        return ide_ui_agent::open_replay(&window);
+        return ide_ui_agent::probe::open_replay(&window);
     }
     ide_ui_agent::open_tab(&window, None)
 }

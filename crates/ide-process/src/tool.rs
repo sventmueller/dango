@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use ide_core::Cancel;
+pub use ide_core::program::is_executable;
 
 use crate::pipes::{Pipes, Stream};
 use crate::supervisor::{Ending, Kind, ProcessId, Supervisor};
@@ -303,12 +304,6 @@ fn found(name: &str, path: Option<&str>, allowed: impl Fn(&Path) -> bool) -> Opt
         .find(|candidate| is_executable(candidate))
 }
 
-/// Whether `path` is a file someone may execute.
-pub fn is_executable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-}
-
 /// The value of `name` in `env` as a child started with it sees it: the last entry of the name, since
 /// [`Command::envs`] sets the entries in order, so an entry added to the login shell's list overrides it.
 pub fn var<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {
@@ -404,11 +399,17 @@ mod tests {
             timeout: Duration::from_secs(30),
             ..slow
         };
+        ide_core::testing::eventually(Duration::from_secs(5), "the slow tool left the list", || {
+            supervisor.running().is_empty()
+        });
         let started = Instant::now();
         let canceller = {
             let cancel = cancel.clone();
+            let watched = supervisor.clone();
             std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(200));
+                ide_core::testing::eventually(Duration::from_secs(10), "the tool started", || {
+                    !watched.running().is_empty()
+                });
                 cancel.cancel();
             })
         };

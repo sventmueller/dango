@@ -15,12 +15,12 @@ use objc2_ui_kit::{
 };
 use splat_i18n::{t, tf};
 
-use crate::look::ns;
+use crate::appearance::ns;
 use crate::outbox::Entry;
 use crate::outbox::deliver;
 use crate::outbox::send;
 use crate::sessions::SessionsController;
-use crate::{remote, tap, writing};
+use crate::{remote, ui_helpers, write_sheet};
 
 /// The agents offered when the workspace's Mac does not list its own yet.
 const AGENTS: [(&str, &str); 2] = [("claude", "Claude"), ("codex", "Codex")];
@@ -241,7 +241,7 @@ fn send(
             Err(why) => why,
         };
         from.not_opened(&row);
-        tap::alert(
+        ui_helpers::alert(
             from.as_super().as_super(),
             t("Thread nicht geöffnet"),
             &why.into_reason(),
@@ -279,7 +279,7 @@ fn keep(from: &SessionsController, entry: Entry, row: String, replaces: Option<(
         };
         let Some(from) = from else { return };
         from.not_opened(&row);
-        let name = crate::look::agent_name(&agent);
+        let name = crate::appearance::agent_name(&agent);
         let draft = Draft {
             text: prompt,
             images,
@@ -297,7 +297,7 @@ fn keep(from: &SessionsController, entry: Entry, row: String, replaces: Option<(
 fn ask_order(from: &SessionsController, workspace: &str, demo: bool, draft: String) {
     let workspace = workspace.to_owned();
     let weak = Weak::from(from);
-    writing::present_draft(
+    write_sheet::present_draft(
         from.as_super().as_super(),
         (
             t("Neuer Auftrag"),
@@ -382,12 +382,12 @@ fn ask_terminal(from: &SessionsController, workspace: &str, remote: Option<Strin
                             navigation.pushViewController_animated(&screen, true);
                         }
                     }
-                    Ok(_) => tap::alert(
+                    Ok(_) => ui_helpers::alert(
                         from.as_super().as_super(),
                         t("Terminal nicht geöffnet"),
                         t("Die Antwort des Macs ließ sich nicht lesen."),
                     ),
-                    Err(why) => tap::alert(from.as_super().as_super(), t("Terminal nicht geöffnet"), &why),
+                    Err(why) => ui_helpers::alert(from.as_super().as_super(), t("Terminal nicht geöffnet"), &why),
                 }
             });
         },

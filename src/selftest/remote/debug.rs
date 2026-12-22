@@ -21,7 +21,7 @@ use super::{CONNECT, SCENARIO};
 use crate::debug::probe::{self as debug, Command};
 use crate::selftest::helpers::wait_within;
 use crate::selftest::{check, give_up, give_up_saying};
-use crate::window::{self, Panel, WindowController};
+use crate::window::{Panel, WindowController};
 
 /// Long enough to fetch js-debug onto this Mac, or to build a Go or Rust program there on a slow machine.
 const SLOW: Duration = Duration::from_secs(300);
@@ -145,7 +145,7 @@ echo ok"#
 /// The tools folder there as the debugger takes it, a shell word.
 fn tools() -> String {
     match std::env::var("IDE_REMOTE_TOOLS") {
-        Ok(tools) => format!("'{}'", tools.replace('\'', r"'\''")),
+        Ok(tools) => ide_core::shell_quote::quote(&tools),
         Err(_) => format!("\"${{XDG_CACHE_HOME:-$HOME/.cache}}\"/{}/debug", ide_product::BUNDLE_ID),
     }
 }
@@ -171,7 +171,7 @@ impl Part {
 
 /// The debugger of `remote`'s workspace, which `controller` shows, on its server, then `then`.
 pub(super) fn run(controller: Retained<WindowController>, remote: Rc<Remote>, then: impl FnOnce() + 'static) {
-    let symbols = window::enabled_symbols(&controller);
+    let symbols = crate::probe::enabled_symbols(&controller);
     check(
         "the debugger is offered in a remote workspace",
         symbols.contains(&Panel::Debug),

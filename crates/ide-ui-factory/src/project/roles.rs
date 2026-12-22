@@ -7,14 +7,14 @@ use std::cell::{Cell, OnceCell};
 
 use ide_factory::routing::RankEntry;
 use ide_factory::station::Role;
+use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{guarded, label, ns, set_action};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSColor, NSComboBox, NSControlSize, NSControlTextEditingDelegate, NSImage, NSMenu,
-    NSScrollView, NSSegmentStyle, NSSegmentSwitchTracking, NSSegmentedControl, NSStackView, NSTableColumn, NSTableView,
-    NSTableViewDataSource, NSTableViewDelegate, NSTextField, NSView,
+    NSAccessibility, NSButton, NSColor, NSComboBox, NSControlSize, NSImage, NSMenu, NSScrollView, NSSegmentStyle,
+    NSSegmentSwitchTracking, NSSegmentedControl, NSStackView, NSTableColumn, NSTableView, NSTextField, NSView,
 };
 use objc2_foundation::{NSArray, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 use splat_i18n::t;
@@ -69,22 +69,6 @@ define_class!(
     pub(crate) struct RolesEditor;
 
     unsafe impl NSObjectProtocol for RolesEditor {}
-
-    unsafe impl NSControlTextEditingDelegate for RolesEditor {}
-
-    unsafe impl NSTableViewDataSource for RolesEditor {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn row_count(&self, _table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.list().len()).unwrap_or(0))
-        }
-    }
-
-    unsafe impl NSTableViewDelegate for RolesEditor {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(&self, _table: &NSTableView, column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
-            guarded(None, || self.cell(&column?.identifier().to_string(), row))
-        }
-    }
 
     impl RolesEditor {
         #[unsafe(method(ideFactoryRolesRole:))]
@@ -260,7 +244,11 @@ impl RolesEditor {
         }
         table.setRowHeight(26.0);
         table.setAccessibilityLabel(Some(&ns(t("Rangliste"))));
-        ide_ui_common::util::set_table_source(&table, self);
+        let rows = TableRows::new(
+            |me: &Self, _| me.list().len(),
+            |me, _, column, row| me.cell(&column?.identifier().to_string(), row.cast_signed()),
+        );
+        TableSource::attach(&table, self, rows);
         let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
         scroll.setHasVerticalScroller(true);
         scroll.setAutohidesScrollers(true);

@@ -33,7 +33,7 @@ const LSOF_TIME: Duration = Duration::from_secs(3);
 /// Finds the program that listens on TCP `port` of this Mac with `lsof` on the work lane and hands it to `answer` on
 /// the main thread, for the terminal's suggestion after a command found the port taken (E348).
 pub(crate) fn port_holder(port: u16, answer: Box<dyn FnOnce(Option<PortHolder>)>) {
-    let Some(mtm) = objc2::MainThreadMarker::new() else {
+    let Some(mtm) = ide_core::main_thread::marker() else {
         return answer(None);
     };
     let answer = dispatch2::MainThreadBound::new(answer, mtm);

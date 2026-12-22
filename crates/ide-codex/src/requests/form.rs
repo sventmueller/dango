@@ -1,11 +1,12 @@
 //! An MCP server's form with fields the user has to fill in: asked through the question card, one question per
 //! field, and answered as the form's content in the types its schema names.
 
+use ide_agent_core::json::{Each, read};
 use ide_thread::{Answer, QuestionItem, QuestionOption};
 use serde_json::{Map, Number, Value};
 use splat_i18n::t;
 
-use crate::protocol::text;
+use super::params::{Elicitation, FieldSchema, Titled};
 
 pub(super) use ide_thread::DECLINED_ANSWER as DECLINED;
 
@@ -144,11 +145,11 @@ fn chosen(choices: &[Choice], answer: &str) -> Option<Vec<String>> {
     Some(values)
 }
 
-fn titled(options: &[Value]) -> Vec<Choice> {
+fn titled(options: &[Titled]) -> Vec<Choice> {
     (options.iter())
         .filter_map(|o| {
-            let value = text(o, "const")?;
-            let label = text(o, "title").filter(|l| !l.trim().is_empty()).unwrap_or(value);
+            let value = o.value.as_deref()?;
+            let label = (o.title.as_deref()).filter(|l| !l.trim().is_empty()).unwrap_or(value);
             Some(Choice {
                 label: label.to_string(),
                 value: value.to_string(),
@@ -157,12 +158,11 @@ fn titled(options: &[Value]) -> Vec<Choice> {
         .collect()
 }
 
-fn listed(values: Option<&Value>, names: Option<&Value>) -> Vec<Choice> {
-    let names = names.and_then(Value::as_array);
-    (values.and_then(Value::as_array).into_iter().flatten().enumerate())
+fn listed(values: &Each<String>, names: &Each<String>) -> Vec<Choice> {
+    (values.0.iter().enumerate())
         .filter_map(|(n, v)| {
-            let value = v.as_str()?;
-            let label = names.and_then(|names| names.get(n)?.as_str()).unwrap_or(value);
+            let value = v.as_deref()?;
+            let label = names.0.get(n).and_then(Option::as_deref).unwrap_or(value);
             Some(Choice {
                 label: label.to_string(),
                 value: value.to_string(),
@@ -171,26 +171,22 @@ fn listed(values: Option<&Value>, names: Option<&Value>) -> Vec<Choice> {
         .collect()
 }
 
-fn shape(field: &Value) -> Shape {
-    let one = if field.get("enum").is_some() {
-        listed(field.get("enum"), field.get("enumNames"))
-    } else {
-        titled(field.get("oneOf").and_then(Value::as_array).map_or(&[], Vec::as_slice))
+fn shape(field: &FieldSchema) -> Shape {
+    let one = match &field.values {
+        Some(values) => listed(values, &field.enum_names),
+        None => titled(&field.one_of),
     };
     if !one.is_empty() {
         return Shape::One(one);
     }
-    match text(field, "type") {
+    match field.kind.as_deref() {
         Some("boolean") => Shape::Boolean,
         Some("number") => Shape::Number,
         Some("integer") => Shape::Integer,
-        Some("array") => {
-            let items = field.get("items").unwrap_or(&Value::Null);
-            Shape::Many(match items.get("anyOf").and_then(Value::as_array) {
-                Some(any) => titled(any),
-                None => listed(items.get("enum"), None),
-            })
-        }
+        Some("array") => Shape::Many(match &field.items.any_of {
+            Some(any) => titled(any),
+            None => listed(&field.items.values, &Each::default()),
+        }),
         _ => Shape::Text,
     }
 }
@@ -198,21 +194,20 @@ fn shape(field: &Value) -> Shape {
 /// The questions of the form in `params` and its fields in the same order; the first question carries the
 /// server's message, and a required field the schema does not describe is asked in words.
 pub(crate) fn form(params: &Value) -> (Vec<QuestionItem>, Vec<Field>) {
-    let schema = params.get("requestedSchema").unwrap_or(&Value::Null);
-    let required: Vec<&str> = (schema.get("required").and_then(Value::as_array).into_iter().flatten())
-        .filter_map(Value::as_str)
-        .collect();
-    let empty = Map::new();
-    let properties = schema.get("properties").and_then(Value::as_object).unwrap_or(&empty);
-    let described = properties.iter().map(|(key, field)| (key.as_str(), field));
+    let params: Elicitation = read(params);
+    let schema = &params.requested_schema;
+    let required: Vec<&str> = schema.required.valid().map(String::as_str).collect();
+    let properties = &schema.properties;
+    let undescribed_schema = FieldSchema::default();
+    let described = properties.0.iter().map(|(key, field)| (key.as_str(), field));
     let undescribed = (required.iter())
-        .filter(|key| !properties.contains_key(**key))
-        .map(|key| (*key, &Value::Null));
+        .filter(|key| properties.get(key).is_none())
+        .map(|key| (*key, &undescribed_schema));
     let mut fields: Vec<Field> = described
         .chain(undescribed)
         .map(|(key, field)| Field {
             key: key.to_string(),
-            question: [text(field, "description"), text(field, "title")]
+            question: [field.description.as_deref(), field.title.as_deref()]
                 .into_iter()
                 .flatten()
                 .find(|t| !t.trim().is_empty())
@@ -220,10 +215,10 @@ pub(crate) fn form(params: &Value) -> (Vec<QuestionItem>, Vec<Field>) {
                 .to_string(),
             shape: shape(field),
             required: required.contains(&key),
-            default: field.get("default").filter(|d| !d.is_null()).cloned(),
+            default: field.default.clone(),
         })
         .collect();
-    if let (Some(first), Some(message)) = (fields.first_mut(), text(params, "message"))
+    if let (Some(first), Some(message)) = (fields.first_mut(), params.message.as_deref())
         && !message.trim().is_empty()
     {
         first.question = format!("{message}\n\n{}", first.question);

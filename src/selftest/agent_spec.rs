@@ -17,7 +17,8 @@ use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
 use super::{check, give_up, helpers};
-use ide_ui_agent::plan::{self, Spec, SpecAnswer, SpecButton, SpecNoteAction};
+use ide_ui_agent::plan::{Spec, SpecAnswer};
+use ide_ui_agent::probe::plan::{self, SpecButton, SpecNoteAction};
 
 const NAME: &str = "agent";
 const SPEC: &str = "# Greeting\n\nWrite a greeting into the file of the order.\n\n## Criteria\n\n- the file says hello\n\
@@ -109,7 +110,7 @@ fn window(mtm: MainThreadMarker) -> Retained<NSWindow> {
 
 /// `spec` on view in `window`, its answers kept in `answers`.
 fn show(mtm: MainThreadMarker, window: Retained<NSWindow>, spec: Spec, answers: Answers) -> Rc<Open> {
-    let view = plan::spec_view(mtm, spec);
+    let view = ide_ui_agent::plan::spec_view(mtm, spec);
     window.setContentView(Some(&view));
     window.makeKeyAndOrderFront(None);
     Rc::new(Open { window, view, answers })

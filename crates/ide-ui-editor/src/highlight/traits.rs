@@ -13,7 +13,7 @@ use objc2_app_kit::{NSFont, NSFontAttributeName, NSStrikethroughStyleAttributeNa
 use objc2_foundation::{NSMutableAttributedString, NSNumber, NSObjectProtocol, NSRange};
 
 use super::{line_range, part};
-use crate::style::styled_code_font;
+use crate::style::{Emphasis, styled_code_font};
 use crate::util::{constant, with_editing};
 use crate::view::EditorTextView;
 
@@ -83,7 +83,7 @@ fn stretches(line: NSRange, styles: &[Styled]) -> Option<Vec<(NSRange, Traits)>>
 fn shown(storage: &NSTextStorage, line: NSRange, styles: &[Styled], size: f64) -> bool {
     stretches(line, styles).is_some_and(|stretches| {
         stretches.into_iter().all(|(range, (bold, italic, strike))| {
-            let font = styled_code_font(size, bold, italic);
+            let font = styled_code_font(size, Emphasis { bold, italic });
             let wanted: &AnyObject = &font;
             let font_shown = uniform(storage, constant!(NSFontAttributeName), range).is_some_and(|shown| {
                 shown
@@ -123,7 +123,7 @@ pub(super) fn plain(string: &NSMutableAttributedString, range: NSRange, size: f6
     );
     // SAFETY: AppKit's font and strike-through keys, with a font as the value of the first.
     unsafe {
-        string.addAttribute_value_range(font, &styled_code_font(size, false, false), range);
+        string.addAttribute_value_range(font, &styled_code_font(size, Emphasis::PLAIN), range);
         string.removeAttribute_range(strike, range);
     }
 }
@@ -143,7 +143,17 @@ pub(super) fn set(string: &NSMutableAttributedString, line: NSRange, styles: &[S
         // SAFETY: AppKit's font and strike-through keys, with a font and a number as their values.
         unsafe {
             if style.bold || style.italic {
-                string.addAttribute_value_range(font, &styled_code_font(size, style.bold, style.italic), range);
+                string.addAttribute_value_range(
+                    font,
+                    &styled_code_font(
+                        size,
+                        Emphasis {
+                            bold: style.bold,
+                            italic: style.italic,
+                        },
+                    ),
+                    range,
+                );
             }
             if style.strike {
                 string.addAttribute_value_range(strike, &NSNumber::new_isize(1), range);

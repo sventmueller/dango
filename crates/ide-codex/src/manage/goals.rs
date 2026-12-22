@@ -84,9 +84,9 @@ impl GoalUpdate {
 }
 
 pub(crate) fn goal(result: Value) -> Result<Option<Goal>, crate::SessionError> {
-    match result.get("goal") {
-        None | Some(Value::Null) => Ok(None),
-        Some(goal) => crate::session::typed(goal.clone()).map(Some),
+    match ide_agent_core::json::read::<crate::protocol::GoalAnswer>(&result).goal {
+        None => Ok(None),
+        Some(goal) => crate::session::typed(goal).map(Some),
     }
 }
 

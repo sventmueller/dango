@@ -1,7 +1,8 @@
 use std::io::Write;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use ide_core::testing::eventually;
 use ide_leitstand::wire;
 use ide_wire::{Call, ClientKind, Endpoint, Event, Reply};
 use serde_json::{Value, json};
@@ -34,13 +35,6 @@ impl Factory for Echo {
 
     fn running(&self, answer: Box<dyn FnOnce(Vec<String>) + Send>) {
         answer(vec!["order".into()]);
-    }
-}
-
-fn until(what: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !what() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -99,7 +93,9 @@ fn the_factory_answers_calls_and_hears_of_clients_leaving() {
     let expected = json!({"method": "has", "params": {"folder": "/w/app"}});
     assert_eq!(answer, expected, "as a value, not as text (E483)");
     drop(client);
-    until(|| !echo.left.lock().unwrap().is_empty());
+    eventually(Duration::from_secs(5), "the client left", || {
+        !echo.left.lock().unwrap().is_empty()
+    });
     assert_eq!(echo.left.lock().unwrap().len(), 1, "the factory heard the client leave");
 }
 
@@ -116,7 +112,7 @@ fn the_factory_asks_a_mac_client_and_takes_no_answer_without_one() {
             client.answer(&question, Some(question.call.clone()));
         }
     });
-    until(|| hub.has_mac_client());
+    eventually(Duration::from_secs(5), "a Mac client", || hub.has_mac_client());
     let answer = hub.ask_factory(&ask).expect("the client answers");
     assert_eq!(answer.read::<wire::Ask>().unwrap(), ask, "the question as it was");
 }
@@ -132,10 +128,12 @@ fn the_factorys_events_reach_every_client() {
             into.lock().unwrap().push((addon, event.read::<wire::Event>().unwrap()));
         }
     });
-    until(|| hub.has_mac_client());
+    eventually(Duration::from_secs(5), "a Mac client", || hub.has_mac_client());
     let changed = wire::Event::Changed("/w/app".into());
     hub.factory_event(&changed);
-    until(|| !heard.lock().unwrap().is_empty());
+    eventually(Duration::from_secs(5), "the event", || {
+        !heard.lock().unwrap().is_empty()
+    });
     assert_eq!(*heard.lock().unwrap(), vec![(ORDERS.to_owned(), changed)]);
 }
 

@@ -182,15 +182,18 @@ fn stops(mirror: &Mirror, root: &Path, connection: &Connection, user: &str) {
         ending.is_some_and(|ending| ending != Ending::Code(0)),
         "{user}: {ending:?}"
     );
-    std::thread::sleep(Duration::from_millis(500));
-    assert_eq!(
+    let left = || {
         there(
             connection,
-            "for p in $(cat pids); do kill -0 $p 2>/dev/null && echo $p; done; rm -f pids"
-        ),
-        "",
-        "{user}: nothing of the program runs there"
+            "for p in $(cat pids); do kill -0 $p 2>/dev/null && echo $p; done",
+        )
+    };
+    ide_core::testing::eventually(
+        Duration::from_secs(10),
+        &format!("{user}: nothing of the program runs there"),
+        || left().is_empty(),
     );
+    there(connection, "rm -f pids");
 }
 
 /// Whether this Mac's `address` answers on `port` with the marker page.
@@ -274,7 +277,7 @@ fn tools_run_on_a_linux_server_through_bash_fish_and_ash() {
     let port: u16 = docker(&["port", &container.0, "22"])
         .and_then(|mapped| mapped.lines().next()?.rsplit(':').next()?.parse().ok())
         .expect("a port");
-    std::thread::sleep(Duration::from_secs(1));
+    ide_core::testing::greeted(port, b"SSH-", Duration::from_secs(30));
     std::fs::write(
         dir.join("config"),
         format!(

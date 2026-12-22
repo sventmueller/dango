@@ -9,8 +9,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ide_core::explain::Explained;
-use ide_core::path_map::PathMap;
 use ide_leitstand::wire::{Call, Event as FactoryEvent};
+use ide_remote::path_map::PathMap;
 use ide_server::Client;
 use ide_session::SessionId;
 use ide_ui_agent::Unreached;

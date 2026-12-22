@@ -10,7 +10,7 @@
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ide_lsp::lsp_types::{Diagnostic, Position, Uri};
 use ide_lsp::{Cancel, Event, Http, Install, Installer, Language, Registry, Server, Source, Status, root, uri, wait};
@@ -63,14 +63,7 @@ fn start(registry: &Registry, supervisor: &Supervisor, language: Language, root:
 
 /// Asks until `f` gives something: servers answer empty while they index.
 fn eventually<T>(what: &str, f: impl Fn() -> Option<T>) -> T {
-    let deadline = Instant::now() + PATIENCE;
-    loop {
-        if let Some(value) = f() {
-            return value;
-        }
-        assert!(Instant::now() < deadline, "no {what} in time");
-        std::thread::sleep(Duration::from_millis(500));
-    }
+    ide_core::testing::eventually_ok(PATIENCE, || f().ok_or_else(|| format!("no {what} yet")))
 }
 
 fn open(server: &Server, path: &Path, language_id: &str) -> Uri {

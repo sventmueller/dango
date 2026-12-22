@@ -220,11 +220,11 @@ fn start_child(inner: &Arc<Inner>, arguments: &Value, responder: Responder) {
         let adapter = inner.lock().adapter;
         move || adapter.is_none_or(|id| supervisor.wait(id, std::time::Duration::ZERO).is_none())
     };
-    let streams: std::io::Result<super::there::Streams> = match &reach {
+    let streams: std::io::Result<super::remote::Streams> = match &reach {
         Reach::Port(port) => {
             start::dial(*port, alive).and_then(|s| Ok((Box::new(s.try_clone()?) as _, Box::new(s) as _)))
         }
-        Reach::There(socket) => super::there::dial(inner, socket),
+        Reach::There(socket) => super::remote::dial(inner, socket),
         Reach::Single => return responder.fail(Refusal::SingleConnection),
     };
     let stream = match streams {

@@ -1,13 +1,11 @@
-//! The Objective-C side of an agent tab: the timeline's data source and delegate, and the target of every control in
-//! the tab but the compose field's. Each call finds the tab by its key and hands over.
+//! The Objective-C side of an agent tab: the rows of the timeline, and the target of every control in the tab but the
+//! compose field's. Each call finds the tab by its key and hands over.
 
+use ide_ui_common::source::TableRows;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
-use objc2_app_kit::{
-    NSControl, NSControlTextEditingDelegate, NSMenuItem, NSTableColumn, NSTableRowView, NSTableView,
-    NSTableViewDataSource, NSTableViewDelegate, NSView,
-};
+use objc2_app_kit::{NSControlTextEditingDelegate, NSView};
 use objc2_foundation::NSObjectProtocol;
 use objc2_quartz_core::CADisplayLink;
 
@@ -22,18 +20,7 @@ pub(crate) struct TargetIvars {
     agents: std::rc::Weak<crate::State>,
 }
 
-/// The tag of the control or menu item that sent an action.
-pub(crate) fn tag(sender: Option<&AnyObject>) -> isize {
-    let Some(sender) = sender else { return -1 };
-    if let Some(item) = sender.downcast_ref::<NSMenuItem>() {
-        return item.tag();
-    }
-    sender.downcast_ref::<NSControl>().map_or(-1, |control| control.tag())
-}
-
-fn row(row: isize) -> usize {
-    usize::try_from(row).unwrap_or(usize::MAX)
-}
+pub(crate) use crate::ui::tag;
 
 define_class!(
     // SAFETY: NSObject has no subclassing requirements and `AgentTarget` does not implement Drop.
@@ -47,38 +34,12 @@ define_class!(
 
     unsafe impl NSControlTextEditingDelegate for AgentTarget {}
 
-    unsafe impl NSTableViewDataSource for AgentTarget {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn rows(&self, _table: &NSTableView) -> isize {
-            guarded(0, || {
-                self.tab().map_or(0, |tab| isize::try_from(tab.timeline().table_rows()).unwrap_or(0))
-            })
-        }
-    }
-
-    unsafe impl NSTableViewDelegate for AgentTarget {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(&self, _table: &NSTableView, _column: Option<&NSTableColumn>, index: isize) -> Option<Retained<NSView>> {
-            guarded(None, || self.tab()?.timeline().cell(row(index)))
-        }
-
-        #[unsafe(method(tableView:heightOfRow:))]
-        fn height_of(&self, _table: &NSTableView, index: isize) -> f64 {
-            guarded(20.0, || self.tab().map_or(20.0, |tab| tab.timeline().row_height(row(index))))
-        }
-
-        #[unsafe(method_id(tableView:rowViewForRow:))]
-        fn row_view(&self, _table: &NSTableView, index: isize) -> Option<Retained<NSTableRowView>> {
-            guarded(None, || Some(self.tab()?.timeline().row_view(row(index))))
-        }
-    }
-
     impl AgentTarget {
         #[unsafe(method(ideAgentGlide:))]
         fn glide(&self, link: &CADisplayLink) {
             guarded((), || {
                 if let Some(tab) = self.tab() {
-                    tab.timeline().glide_frame(link);
+                    tab.conversation().glide_frame(link);
                 }
             });
         }
@@ -87,7 +48,7 @@ define_class!(
         fn toggle(&self, sender: Option<&AnyObject>) {
             self.on_entry(sender, |tab, id, what| {
                 if let Some(part) = Part::from_tag(what) {
-                    tab.timeline().toggle(id, part);
+                    tab.conversation().toggle(id, part);
                 }
             });
         }
@@ -396,6 +357,16 @@ impl AgentTarget {
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), init] }
+    }
+
+    /// The rows of the timeline of the tab the target serves, each with its own height and row view.
+    pub(crate) fn timeline_rows() -> TableRows<AgentTarget> {
+        TableRows::new(
+            |target: &AgentTarget, _| target.tab().map_or(0, |tab| tab.conversation().table_rows()),
+            |target, _, _, row| target.tab()?.conversation().cell(row),
+        )
+        .heights(|target, _, row| target.tab().map_or(20.0, |tab| tab.conversation().row_height(row)))
+        .row_views(|target, _, row| Some(target.tab()?.conversation().row_view(row)))
     }
 
     /// The state of the AI tabs and the tab the target serves, while that is open.

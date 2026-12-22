@@ -75,7 +75,7 @@ fn outside() {
         return super::give_up_saying(SCENARIO, "the file is written from outside", error.to_string());
     }
     wait_until(
-        || editor_view().is_some_and(|v| text_of(&v) == OUTSIDE && editor::history_versions(&v) >= 2),
+        || editor_view().is_some_and(|v| text_of(&v) == OUTSIDE && ide_ui_editor::probe::history_versions(&v) >= 2),
         |ok| {
             let Some(view) = editor_view() else {
                 return give_up(SCENARIO, "the file's editor is open");
@@ -83,13 +83,17 @@ fn outside() {
             check(
                 "the clean editor takes the change from outside, and the history keeps both saves",
                 ok,
-                format!("{:?}, {} versions", text_of(&view), editor::history_versions(&view)),
+                format!(
+                    "{:?}, {} versions",
+                    text_of(&view),
+                    ide_ui_editor::probe::history_versions(&view)
+                ),
             );
             send(&view, objc2::sel!(ideLocalHistory:));
             wait_until(
                 || {
                     editor_view()
-                        .and_then(|v| editor::history_sheet(&v))
+                        .and_then(|v| ide_ui_editor::probe::history_sheet(&v))
                         .is_some_and(|seen| seen.shown == Some(0) && seen.restorable)
                 },
                 sheet,
@@ -103,7 +107,7 @@ fn sheet(shown: bool) {
     let Some(view) = editor_view() else {
         return give_up(SCENARIO, "the file's editor is open");
     };
-    let seen = editor::history_sheet(&view);
+    let seen = ide_ui_editor::probe::history_sheet(&view);
     check(
         "\"Lokaler Verlauf …\" shows a sheet with the versions and the differences of the newest to the editor's text",
         shown
@@ -115,18 +119,18 @@ fn sheet(shown: bool) {
         format!("{seen:?}"),
     );
     let oldest = seen.map_or(0, |seen| seen.titles.len().saturating_sub(1));
-    editor::pick_history_version(&view, oldest);
+    ide_ui_editor::probe::pick_history_version(&view, oldest);
     wait_until(
         move || {
             editor_view()
-                .and_then(|v| editor::history_sheet(&v))
+                .and_then(|v| ide_ui_editor::probe::history_sheet(&v))
                 .is_some_and(|seen| seen.shown == Some(oldest) && seen.restorable)
         },
         move |picked| {
             let Some(view) = editor_view() else {
                 return give_up(SCENARIO, "the file's editor is open");
             };
-            let seen = editor::history_sheet(&view);
+            let seen = ide_ui_editor::probe::history_sheet(&view);
             check(
                 "picking the oldest version shows its differences",
                 picked
@@ -138,7 +142,7 @@ fn sheet(shown: bool) {
             if let Some(window) = view.window() {
                 snapshot(&window, "local-history-sheet");
             }
-            editor::restore_history_version(&view);
+            ide_ui_editor::probe::restore_history_version(&view);
             wait_until(|| editor_view().is_some_and(|v| text_of(&v) == FIRST), restored);
         },
     );
@@ -151,7 +155,7 @@ fn restored(ok: bool) {
     };
     check(
         "\"Wiederherstellen\" makes the first version the editor's text, unsaved, and closes the sheet",
-        ok && view.document().is_dirty() && editor::history_sheet(&view).is_none(),
+        ok && view.document().is_dirty() && ide_ui_editor::probe::history_sheet(&view).is_none(),
         text_of(&view),
     );
     let Some(undo) = view.undoManager() else {
@@ -163,7 +167,7 @@ fn restored(ok: bool) {
         text_of(&view) == OUTSIDE,
         text_of(&view),
     );
-    let saved = editor::save_all();
+    let saved = ide_ui_editor::probe::save_all();
     check("every editor is saved before quitting", saved, "");
     finish(SCENARIO);
 }

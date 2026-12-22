@@ -125,8 +125,13 @@ impl FieldText {
             .map(|s| s.to_string())
             .unwrap_or_default();
         let at_end = self.caret() >= self.string().length();
+        let caret = if at_end {
+            menu::Caret::AtEnd
+        } else {
+            menu::Caret::Inside
+        };
         let (field, menu) = (&view.ivars().field, &view.ivars().menu);
-        if let Some(handled) = menu.key(&view, event.keyCode(), shift, at_end) {
+        if let Some(handled) = menu.key(&view, event.keyCode(), shift, caret) {
             return handled;
         }
         match (event.keyCode(), key.as_str()) {
@@ -198,6 +203,13 @@ impl FieldText {
         let after: String = String::from_utf16_lossy(&text.encode_utf16().skip(caret).collect::<Vec<_>>());
         !after.contains('\n')
     }
+}
+
+/// Whether a field that shows takes the keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Focus {
+    Take,
+    Leave,
 }
 
 /// The field of one session view.
@@ -375,11 +387,11 @@ impl InputField {
         self.place_ghost();
     }
 
-    /// Shows or hides the field; a shown field takes the keyboard when `focus`.
-    pub(crate) fn set_visible(&self, visible: bool, focus: bool) {
+    /// Shows or hides the field; a shown field takes the keyboard as `focus` says.
+    pub(crate) fn set_visible(&self, visible: bool, focus: Focus) {
         self.root.setHidden(!visible);
         if visible
-            && focus
+            && focus == Focus::Take
             && let Some(window) = self.root.window()
         {
             window.makeFirstResponder(Some(&self.text));

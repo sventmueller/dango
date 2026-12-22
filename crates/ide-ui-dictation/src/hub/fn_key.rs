@@ -169,7 +169,9 @@ pub fn fn_state() -> FnState {
 
 /// Starts the event tap when fn should dictate and stops it when not.
 fn arm(state: &super::State) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let wanted = !in_selftest()
         && setting(state)
         && NSApplication::sharedApplication(mtm).isActive()
@@ -237,7 +239,9 @@ fn obey(state: &super::State, command: Command) {
 
 /// fn went down: a dictation into the field with the focus; elsewhere, such as in a terminal, fn does nothing.
 fn start(state: &super::State) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let started = super::focused(state, mtm).filter(|target| super::begin_with_fn(state, *target));
     let mut f = state.fn_key.borrow_mut();
     f.recording = started;

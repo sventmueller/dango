@@ -316,7 +316,7 @@ mod tests {
                 if !matches!(call, Call::Hello(_)) && tell.send(call).is_err() {
                     return;
                 }
-                let sent = std::io::Write::write_all(&mut output, &Message::Reply { id, reply }.to_frame());
+                let sent = std::io::Write::write_all(&mut output, &Message::Reply { id, reply }.to_frame().unwrap());
                 if sent.is_err() {
                     return;
                 }

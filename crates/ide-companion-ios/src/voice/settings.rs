@@ -25,9 +25,9 @@ use objc2_ui_kit::{
 use splat_i18n::{t, tf};
 
 use super::key;
+use crate::appearance::{cell, guarded, ns};
 use crate::cost;
-use crate::kit::activate;
-use crate::look::{cell, guarded, ns};
+use crate::view_kit::activate;
 
 pub(crate) struct Ivars {
     field: Retained<UITextField>,

@@ -84,7 +84,7 @@ mod tests {
             ..UserMessage::default()
         };
 
-        for error in [SessionError::Congested, SessionError::Closed] {
+        for error in [SessionError::Own(crate::ClaudeError::Congested), SessionError::Closed] {
             assert!(state.submit(message.clone(), "refused", || Err(error)).is_err());
             assert_eq!(state.thread.status(), Status::Idle);
             assert!(state.thread.title().is_empty());

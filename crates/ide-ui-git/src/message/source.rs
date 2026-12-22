@@ -281,11 +281,9 @@ mod tests {
             eprintln!("gitleaks is not installed here; without it nothing is ever sent");
             return;
         };
-        let root = std::env::temp_dir().join(format!("ide-commit-message-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = ide_core::testing::scratch("commit-message");
         std::fs::create_dir_all(root.join("home")).unwrap();
         std::fs::create_dir_all(root.join("r")).unwrap();
-        let root = root.canonicalize().unwrap();
         let environment = vec![
             ("PATH".into(), format!("{dir}:/usr/bin:/bin")),
             ("HOME".into(), root.join("home").display().to_string()),
@@ -327,6 +325,5 @@ mod tests {
         assert_eq!(messages[0]["content"], SYSTEM);
         assert_eq!(messages[1]["content"], checked.text());
         assert!(seen[0].body.contains("checked line") && !seen[0].body.contains("changed after"));
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

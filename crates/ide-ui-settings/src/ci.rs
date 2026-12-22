@@ -6,14 +6,15 @@ use std::cell::{OnceCell, RefCell};
 use ide_ci::Kind;
 use ide_core::settings::Settings;
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::source::TableRows;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSControlTextEditingDelegate, NSLayoutAttribute, NSPopUpButton, NSStackView, NSTableColumn, NSTableView,
-    NSTableViewDataSource, NSTableViewDelegate, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSButton, NSLayoutAttribute, NSPopUpButton, NSStackView, NSTableView, NSTextField,
+    NSUserInterfaceLayoutOrientation, NSView,
 };
-use objc2_foundation::{NSNotification, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
 use super::{form, list_bar};
@@ -32,11 +33,7 @@ pub enum List {
     Apps,
 }
 
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
-pub struct CiIvars {
+pub(crate) struct CiIvars {
     hosts: RefCell<Vec<String>>,
     apps: RefCell<Vec<String>>,
     views: OnceCell<Views>,
@@ -56,34 +53,9 @@ define_class!(
     #[thread_kind = MainThreadOnly]
     #[name = "IDECiSettings"]
     #[ivars = CiIvars]
-    pub struct CiSettings;
+    pub(crate) struct CiSettings;
 
     unsafe impl NSObjectProtocol for CiSettings {}
-
-    unsafe impl NSControlTextEditingDelegate for CiSettings {}
-
-    unsafe impl NSTableViewDataSource for CiSettings {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn row_count(&self, table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.rows(self.list_of(table)).len()).unwrap_or(0))
-        }
-    }
-
-    unsafe impl NSTableViewDelegate for CiSettings {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(&self, table: &NSTableView, column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let index: usize = column?.identifier().to_string().parse().ok()?;
-                let row = self.rows(self.list_of(table)).into_iter().nth(usize::try_from(row).ok()?)?;
-                Some(form::cell(self.mtm(), row.get(index)?))
-            })
-        }
-
-        #[unsafe(method(tableViewSelectionDidChange:))]
-        fn selection_changed(&self, _notification: &NSNotification) {
-            guarded((), || self.update_buttons());
-        }
-    }
 
     impl CiSettings {
         #[unsafe(method(ideAddCiHost:))]
@@ -247,10 +219,21 @@ impl CiSettings {
             });
     }
 
+    /// The rows of either table, which tells which it is.
+    fn table_rows() -> TableRows<Self> {
+        form::text_rows(
+            |me: &Self, table| me.rows(me.list_of(table)).len(),
+            |me, table, row, column| me.rows(me.list_of(table)).into_iter().nth(row)?.get(column).cloned(),
+        )
+        .on_selection(Self::update_buttons)
+    }
+
     pub(crate) fn view(&self) -> Retained<NSView> {
         let mtm = self.mtm();
-        let (hosts, hosts_scroll) = form::table(mtm, self, &[(t("Host"), 320.0), (t("Dienst"), 0.0)], TABLE_HEIGHT);
-        let (apps, apps_scroll) = form::table(mtm, self, &[(t("Host"), 320.0), (t("App-ID"), 0.0)], TABLE_HEIGHT);
+        let hosts_columns = [(t("Host"), 320.0), (t("Dienst"), 0.0)];
+        let (hosts, hosts_scroll) = form::table(mtm, self, Self::table_rows(), &hosts_columns, TABLE_HEIGHT);
+        let apps_columns = [(t("Host"), 320.0), (t("App-ID"), 0.0)];
+        let (apps, apps_scroll) = form::table(mtm, self, Self::table_rows(), &apps_columns, TABLE_HEIGHT);
         let add_host = list_bar::button(mtm, true, t("CI-Host hinzufügen"), self, sel!(ideAddCiHost:));
         let remove_host = list_bar::button(mtm, false, t("CI-Host entfernen"), self, sel!(ideRemoveCiHost:));
         let remove_app = list_bar::button(mtm, false, t("OAuth-App entfernen"), self, sel!(ideRemoveCiApp:));
@@ -292,4 +275,4 @@ impl CiSettings {
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub(crate) use selftest_probe::*;

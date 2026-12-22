@@ -20,9 +20,9 @@ use ide_ui_factory::model::words;
 use objc2::rc::Retained;
 use splat_i18n::{t, tf};
 
-use super::super::git::{append, fixture_git};
 use super::super::helpers::{self, wait_for_window, wait_within};
 use super::super::{check, finish, give_up, give_up_saying, snapshot};
+use super::order::commit;
 use crate::leitstand::Command;
 use crate::util::main_soon;
 use crate::window::WindowController;
@@ -39,17 +39,17 @@ const STATIONS: Duration = Duration::from_secs(120);
 
 pub(crate) fn run() {
     let cx = crate::context::app();
-    cx.leitstand().use_script(Some(script()));
-    cx.leitstand().use_agents(Some(BTreeMap::from([(
-        Agent::Claude,
-        AgentStatus::ready(&Agent::Claude),
-    )])));
+    ide_leitstand::probe::use_script(cx.leitstand(), Some(script()));
+    ide_leitstand::probe::use_agents(
+        cx.leitstand(),
+        Some(BTreeMap::from([(Agent::Claude, AgentStatus::ready(&Agent::Claude))])),
+    );
     let files = [("README.md", "# Metrics\n"), (".dango/factory.toml", WORKFLOW)];
     let root = match helpers::make_project(PROJECT, &files) {
         Ok(root) => root.canonicalize().unwrap_or(root),
         Err(error) => return give_up_saying(SCENARIO, "the scenario's folder is made", error.to_string()),
     };
-    if let Err(error) = cx.leitstand().seed_logs(&root, &history()) {
+    if let Err(error) = ide_leitstand::probe::seed_logs(cx.leitstand(), &root, &history()) {
         return give_up_saying(SCENARIO, "the earlier orders' logs are written", error.to_string());
     }
     std::thread::spawn(move || {
@@ -73,19 +73,6 @@ fn script() -> Script {
         ],
         End::Succeed,
     )])
-}
-
-fn commit(root: &Path) -> Result<(), String> {
-    let git = fixture_git()?;
-    let repo = git.init(root, ide_git::Policy::Trusted).map_err(|e| e.to_string())?;
-    append(
-        &repo.git_dir().join("config"),
-        "[user]\n\tname = Selftest\n\temail = selftest@example.invalid\n[commit]\n\tgpgsign = false\n",
-    )?;
-    repo.stage_all().map_err(|e| e.to_string())?;
-    repo.commit("First state", ide_git::CommitOptions::default())
-        .map_err(|e| e.to_string())
-        .map(|_| ())
 }
 
 /// The ten earlier orders' logs: `EACH` on `model-a` back from the review once, `EACH` on `model-b` through at once.
@@ -181,7 +168,8 @@ fn opened(root: PathBuf) {
         STATIONS,
         move || {
             let cx = crate::context::app();
-            cx.leitstand().has_gates(&probe) && cx.leitstand().metrics(&probe).is_some_and(|m| m.orders() == 2 * EACH)
+            ide_leitstand::probe::has_gates(cx.leitstand(), &probe)
+                && cx.leitstand().metrics(&probe).is_some_and(|m| m.orders() == 2 * EACH)
         },
         move |ready| {
             if !ready {
@@ -204,18 +192,18 @@ fn opened(root: PathBuf) {
 fn show_tab(root: PathBuf, controller: &Retained<WindowController>) {
     let state = controller.context().factory_ui();
     let shown = ide_ui_factory::show_leitstand(controller.handle(), state)
-        && ide_ui_factory::selftest::open_metrics(controller.handle(), state);
+        && ide_ui_factory::probe::open_metrics(controller.handle(), state);
     let probe = controller.clone();
     let controller = controller.clone();
     wait_within(
         STATIONS,
         move || {
-            ide_ui_factory::selftest::board(probe.handle(), probe.context().factory_ui())
+            ide_ui_factory::probe::board(probe.handle(), probe.context().factory_ui())
                 .is_some_and(|seen| seen.metrics.rows == 2)
         },
         move |found| {
             if !shown || !found {
-                let seen = ide_ui_factory::selftest::board(controller.handle(), controller.context().factory_ui());
+                let seen = ide_ui_factory::probe::board(controller.handle(), controller.context().factory_ui());
                 return give_up_saying(SCENARIO, "the Leitstand tab shows the figures", format!("{seen:?}"));
             }
             figures(&root, &controller);
@@ -225,7 +213,7 @@ fn show_tab(root: PathBuf, controller: &Retained<WindowController>) {
 
 /// The section's lines and rows: ten orders, all of them eligible, and the two builders' rates and rounds.
 fn figures(root: &Path, controller: &Retained<WindowController>) {
-    let Some(seen) = ide_ui_factory::selftest::board(controller.handle(), controller.context().factory_ui()) else {
+    let Some(seen) = ide_ui_factory::probe::board(controller.handle(), controller.context().factory_ui()) else {
         return give_up(SCENARIO, "the Leitstand tab is there");
     };
     let metrics = &seen.metrics;
@@ -343,7 +331,7 @@ fn routed(root: &Path, id: &OrderId) {
         format!("{words:?}"),
     );
     cx.leitstand().command(&*cx, root, Command::Abort(id.clone()));
-    cx.leitstand().use_script(None);
-    cx.leitstand().use_agents(None);
+    ide_leitstand::probe::use_script(cx.leitstand(), None);
+    ide_leitstand::probe::use_agents(cx.leitstand(), None);
     finish(SCENARIO);
 }

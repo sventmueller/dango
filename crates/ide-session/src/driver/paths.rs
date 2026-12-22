@@ -18,7 +18,7 @@ impl Driver {
     /// The own agent's session, for its profile, approval mode, sandbox, model and effort; `None` on the other paths.
     #[cfg(feature = "own-agent")]
     pub fn own(&self) -> Option<&ide_agent::Session> {
-        self.backend.get::<crate::own::Own>().map(|own| &own.0)
+        self.backend.get::<crate::own_agent::Own>().map(|own| &own.0)
     }
 
     /// The session's handle for what only some paths offer; `None` for the scripted session and a played recording.

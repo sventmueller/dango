@@ -22,4 +22,5 @@ toml_edit = { version = "0.25.21", features = ["parse", "display", "serde"] }
 ide-workspace-hack.workspace = true
 
 [dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }
 proptest = "1.12.0"

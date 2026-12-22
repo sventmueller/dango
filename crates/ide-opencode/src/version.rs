@@ -6,6 +6,7 @@ use std::path::Path;
 
 use ide_process::Supervisor;
 
+use crate::OpenCodeError;
 use crate::session::SessionError;
 pub use ide_agent_core::Version;
 
@@ -27,7 +28,7 @@ pub const NEWEST_CHECKED: Version = Version {
 pub fn check(found: Option<Version>) -> Result<Version, SessionError> {
     match found {
         Some(version) if version >= TESTED => Ok(version),
-        found => Err(SessionError::Unsupported { found, tested: TESTED }),
+        found => Err(SessionError::Own(OpenCodeError::Unsupported { found, tested: TESTED })),
     }
 }
 
@@ -54,10 +55,10 @@ mod tests {
         assert!(NEWEST_CHECKED >= TESTED);
         assert_eq!(
             check(Version::parse("opencode v2.2.5")),
-            Err(SessionError::Unsupported {
+            Err(SessionError::Own(OpenCodeError::Unsupported {
                 found: Version::parse("2.2.5"),
                 tested: TESTED
-            })
+            }))
         );
     }
 }

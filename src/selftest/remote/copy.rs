@@ -14,9 +14,10 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSMenuItem;
 
 use super::{CONNECT, SCENARIO};
+use crate::probe::search;
 use crate::selftest::helpers::{wait_until, wait_within};
 use crate::selftest::{check, finish, give_up};
-use crate::window::{self, Panel, WindowController, search_selftest as search};
+use crate::window::{Panel, WindowController};
 
 /// How long the search and Open Quickly may take over the copy.
 const FIND: Duration = Duration::from_secs(20);
@@ -42,12 +43,12 @@ pub(super) fn run(controller: Retained<WindowController>, remote: Rc<Remote>) {
             controller.sidebar().activate_panel(Panel::Files);
             let tree = controller.clone();
             wait_until(
-                move || crate::window::tree_rows(&tree) > 0,
+                move || crate::probe::tree_rows(&tree) > 0,
                 move |shown| {
                     check(
                         "the file list shows the copy",
                         shown,
-                        crate::window::tree_rows(&controller).to_string(),
+                        crate::probe::tree_rows(&controller).to_string(),
                     );
                     opened(controller, remote, files);
                 },
@@ -58,7 +59,7 @@ pub(super) fn run(controller: Retained<WindowController>, remote: Rc<Remote>) {
 
 /// The panels and commands a remote workspace offers on its copy, and those it still greys.
 fn offered(controller: &WindowController) {
-    let symbols = window::enabled_symbols(controller);
+    let symbols = crate::probe::enabled_symbols(controller);
     let wanted = [
         Panel::Workspaces,
         Panel::Files,
@@ -88,8 +89,8 @@ fn read_only(path: &Path) {
     let mode = std::fs::metadata(path).map(|meta| meta.permissions().mode() & 0o777);
     check(
         "a file of the copy is read-only and not executable here, its mode there kept beside it",
-        mode.as_ref().is_ok_and(|mode| *mode == 0o444) && ide_core::copy_mark::mode(path).is_some(),
-        format!("{mode:?}, there {:?}", ide_core::copy_mark::mode(path)),
+        mode.as_ref().is_ok_and(|mode| *mode == 0o444) && ide_mirror::copy_mark::mode(path).is_some(),
+        format!("{mode:?}, there {:?}", ide_mirror::copy_mark::mode(path)),
     );
     let written = std::fs::OpenOptions::new().append(true).open(path);
     check(
@@ -108,7 +109,7 @@ fn opened(controller: Retained<WindowController>, remote: Rc<Remote>, files: Vec
         move || editor_of(&probe, &wanted).is_some(),
         move |shown| {
             let reason = editor_of(&controller, &first).and_then(|editor| editor.document().read_only());
-            let writable_there = ide_core::copy_mark::writable_there(&first);
+            let writable_there = ide_mirror::copy_mark::writable_there(&first);
             check(
                 "the editor opens a file of the copy for changing, read-only only where the file there is",
                 shown
@@ -125,7 +126,7 @@ fn opened(controller: Retained<WindowController>, remote: Rc<Remote>, files: Vec
 
 /// The project search finds a word of the first of `files` in the copy, and offers replacing there.
 fn searched(controller: Retained<WindowController>, remote: Rc<Remote>, files: Vec<PathBuf>) {
-    let Some(panel) = crate::window::search_panel(&controller) else {
+    let Some(panel) = crate::probe::search_panel(&controller) else {
         return give_up(SCENARIO, "the remote workspace has a search panel");
     };
     let word = std::fs::read_to_string(&files[0]).ok().and_then(|text| word_of(&text));
@@ -168,23 +169,23 @@ fn quick(controller: Retained<WindowController>, remote: Rc<Remote>, files: Vec<
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    crate::window::quick_open_with(&controller, &name);
+    crate::probe::quick_open_with(&controller, &name);
     let (probe, wanted) = (controller.clone(), name.clone());
     wait_within(
         FIND,
         move || {
-            crate::window::quick_open_hits(&probe)
+            crate::probe::quick_open_hits(&probe)
                 .iter()
                 .any(|hit| hit.contains(&wanted))
         },
         move |found| {
-            let hits = crate::window::quick_open_hits(&controller);
+            let hits = crate::probe::quick_open_hits(&controller);
             check(
                 "Open Quickly finds a file of the copy",
                 found,
                 format!("{name}: {hits:?}"),
             );
-            crate::window::close_quick_open(&controller);
+            crate::probe::close_quick_open(&controller);
             previewed(controller, remote, files);
         },
     );
@@ -240,7 +241,7 @@ fn ended(remote: &Remote) {
 
 /// The editor of the window that shows `path`.
 pub(super) fn editor_of(controller: &WindowController, path: &Path) -> Option<Retained<crate::editor::EditorTextView>> {
-    crate::editor::editors_of(controller)
+    ide_ui_editor::probe::editors_of(controller)
         .into_iter()
         .map(|(_, view)| view)
         .find(|view| view.document().path() == Some(path))

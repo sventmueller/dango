@@ -40,13 +40,15 @@ pub(crate) fn run() {
         {
             return give_up(NAME, "the stand-in is executable");
         }
-        ide_ui_agent::set_test_claude(program);
+        ide_ui_agent::probe::set_test_claude(program);
         let Some(tab) = ide_ui_agent::open_agent(&*controller, Agent::Claude, None) else {
             return give_up(NAME, "a Claude tab opens");
         };
         let key = tab.key;
         helpers::wait_until(
-            move || tab_of(key).is_some_and(|tab| tab.probe().is_live() && tab.session_id().is_some()),
+            move || {
+                tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).is_live() && tab.session_id().is_some())
+            },
             move |ready| {
                 if !ready {
                     return super::give_up_saying(NAME, "Claude initialized", super::helpers::tabs_said());
@@ -77,9 +79,12 @@ fn park(root: PathBuf, key: AgentKey) {
     };
     let before = physical_footprint(pid);
     controller.open_file(&root.join("editor.txt"));
-    tab.probe().check_parking_for_selftest();
+    ide_ui_agent::probe::tab(&tab).check_parking_for_selftest();
     helpers::wait_until(
-        move || !ide_core::system::exists(pid) && tab_of(key).is_some_and(|tab| tab.probe().is_parked_for_selftest()),
+        move || {
+            !ide_core::system::exists(pid)
+                && tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).is_parked_for_selftest())
+        },
         move |parked| {
             check(
                 "hidden idle Claude releases its process",
@@ -201,7 +206,7 @@ fn background(root: PathBuf, key: AgentKey) {
                         asked,
                         "",
                     );
-                    let live = tab_of(key).is_some_and(|tab| tab.probe().is_live());
+                    let live = tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).is_live());
                     check(
                         "declined, the session and its command run on",
                         live && starts(&root) == started,
@@ -226,7 +231,7 @@ fn agreed(root: PathBuf, key: AgentKey, started: usize) {
     tab.toggle_sandbox();
     let probe = root.clone();
     helpers::wait_until(
-        move || starts(&probe) > started && tab_of(key).is_some_and(|tab| tab.probe().is_live()),
+        move || starts(&probe) > started && tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).is_live()),
         move |again| {
             check(
                 "agreed, the session starts again with the sandbox",
@@ -247,15 +252,15 @@ fn rest(root: PathBuf, key: AgentKey) {
     let started = starts(&root);
     let shown = tab.view_snapshot().entries(&ide_thread::Lane::Main).len();
     controller.open_file(&root.join("editor.txt"));
-    let rests = crate::server_agents::rest_on_the_only_session(controller.context(), tab.view_snapshot());
+    let rests = crate::probe::rest_on_the_only_session(controller.context(), tab.view_snapshot());
     let kept = tab.view_snapshot().entries(&ide_thread::Lane::Main).len();
     check(
         "a tab out of view rests on its sleeping session and keeps showing the conversation",
-        rests == Ok(true) && !tab.probe().is_live() && shown > 0 && kept == shown,
+        rests == Ok(true) && !ide_ui_agent::probe::tab(&tab).is_live() && shown > 0 && kept == shown,
         format!("{rests:?}, {shown} entries, now {kept}"),
     );
     helpers::wait_until(
-        move || tab_of(key).is_some_and(|tab| tab.probe().is_live()),
+        move || tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).is_live()),
         move |joined| {
             check(
                 "it joins the session again once something else woke it, without a second agent",

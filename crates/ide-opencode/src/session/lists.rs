@@ -9,7 +9,7 @@ use crate::http::encode;
 use crate::manage::{self, Plugin, SavedPermission, Skill};
 
 fn commands(result: Value) -> Result<Vec<Command>, SessionError> {
-    Ok(capabilities::list(&result, Command::from_json))
+    Ok(capabilities::commands(&result))
 }
 
 impl Session {

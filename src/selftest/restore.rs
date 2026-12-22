@@ -89,17 +89,17 @@ fn arrange(a: PathBuf, b: PathBuf) {
     crate::terminal::open_tab(&first, Some(&a));
     let replayed = crate::selftest::replay_agent(&first, SESSION);
     if let Some(tab) = ide_ui_agent::of_workspace(&first).first() {
-        tab.probe().pick_all(PICKS.0, PICKS.1, PICKS.2);
+        ide_ui_agent::probe::tab(tab).pick_all(PICKS.0, PICKS.1, PICKS.2);
     }
     first.sidebar().activate_panel(Panel::Git);
-    crate::window::set_sidebar_width(&first, SIDEBAR);
+    crate::probe::set_sidebar_width(&first, SIDEBAR);
     if let Some(window) = first.window() {
         let visible = objc2_app_kit::NSScreen::mainScreen(window.mtm()).map_or(NSRect::ZERO, |s| s.visibleFrame());
         let origin = NSPoint::new(visible.origin.x + FRAME.origin.x, visible.origin.y + FRAME.origin.y);
         window.setFrame_display(NSRect::new(origin, FRAME.size), true);
     }
     second.open_file(&b.join("lib.rs"));
-    crate::window::toggle_sidebar(&second);
+    crate::probe::toggle_sidebar(&second);
     check("the AI thread plays its recording before the quit", replayed, "");
     let probe = (a.clone(), b.clone());
     wait_until(
@@ -107,9 +107,9 @@ fn arrange(a: PathBuf, b: PathBuf) {
             let (Some(first), Some(second)) = (window_of(&probe.0), window_of(&probe.1)) else {
                 return false;
             };
-            crate::window::window_tabs(&first).len() >= 4
-                && (crate::window::inspect(&first).sidebar_width - SIDEBAR).abs() < 2.0
-                && crate::window::sidebar_folded(&second)
+            crate::probe::window_tabs(&first).len() >= 4
+                && (crate::probe::inspect(&first).sidebar_width - SIDEBAR).abs() < 2.0
+                && crate::probe::sidebar_folded(&second)
         },
         move |_| quit(&a, &b),
     );
@@ -125,20 +125,20 @@ fn quit(a: &Path, b: &Path) {
         }
     }
     let before = Before {
-        first: crate::window::window_tabs(&first),
-        second: crate::window::window_tabs(&second),
+        first: crate::probe::window_tabs(&first),
+        second: crate::probe::window_tabs(&second),
         frame: first.window().map_or([0.0; 4], |w| rect(w.frame())),
         second_frame: second.window().map_or([0.0; 4], |w| rect(w.frame())),
-        sidebar: crate::window::inspect(&first).sidebar_width,
+        sidebar: crate::probe::inspect(&first).sidebar_width,
     };
     check(
         "the first window has its documents, frame and sidebar before the quit, the second its sidebar folded",
-        before.first.len() >= 4 && (before.sidebar - SIDEBAR).abs() < 2.0 && crate::window::sidebar_folded(&second),
+        before.first.len() >= 4 && (before.sidebar - SIDEBAR).abs() < 2.0 && crate::probe::sidebar_folded(&second),
         format!(
             "{:?}, sidebar {}, folded {}",
             before.first,
             before.sidebar,
-            crate::window::sidebar_folded(&second)
+            crate::probe::sidebar_folded(&second)
         ),
     );
     if let Ok(json) = serde_json::to_string(&before) {
@@ -151,7 +151,7 @@ fn quit(a: &Path, b: &Path) {
             check(
                 "the record of open windows holds both folders, the first with all its documents",
                 recorded,
-                format!("{:?}", crate::session::recorded()),
+                format!("{:?}", crate::probe::recorded_windows()),
             );
             finish(SCENARIO);
         },
@@ -161,7 +161,7 @@ fn quit(a: &Path, b: &Path) {
 /// Whether the record of open windows holds a window of each of `folders`, the first with both its documents; only
 /// the welcome tab and editors are recorded, the rest comes back through its own state.
 fn recorded_both(folders: &[PathBuf; 2]) -> bool {
-    let records = crate::session::recorded();
+    let records = crate::probe::recorded_windows();
     let canonical = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let of = |folder: &Path| {
         let folder = canonical(folder);
@@ -187,9 +187,9 @@ fn came_back_whole(a: &Path, b: &Path) -> bool {
         .and_then(|bytes| serde_json::from_slice(&bytes).ok());
     match (before, window_of(a), window_of(b)) {
         (Some(before), Some(first), Some(second)) => {
-            crate::window::window_tabs(&first) == before.first
-                && crate::window::window_tabs(&second) == before.second
-                && crate::window::sidebar_folded(&second)
+            crate::probe::window_tabs(&first) == before.first
+                && crate::probe::window_tabs(&second) == before.second
+                && crate::probe::sidebar_folded(&second)
         }
         _ => false,
     }
@@ -227,7 +227,7 @@ fn came_back(a: PathBuf, b: PathBuf, c: PathBuf, saved: Option<[f64; 4]>) {
     let tabs = move || {
         window_of(&at)
             .zip(window_of(&bt))
-            .map(|(f, s)| (crate::window::window_tabs(&f), crate::window::window_tabs(&s)))
+            .map(|(f, s)| (crate::probe::window_tabs(&f), crate::probe::window_tabs(&s)))
     };
     let shown = tabs.clone();
     wait_until(
@@ -257,7 +257,7 @@ fn whole(a: PathBuf, b: PathBuf, c: PathBuf, saved: Option<[f64; 4]>, before: &B
             && frame.is_some_and(|frame| frame.iter().zip(before.frame).all(|(now, was)| (now - was).abs() < 4.0)),
         format!("{frame:?}, saved {saved:?}, set {:?}", before.frame),
     );
-    let seen = crate::window::inspect(&first);
+    let seen = crate::probe::inspect(&first);
     check(
         "the sidebar comes back as wide, with the Git panel",
         (seen.sidebar_width - before.sidebar).abs() < 2.0 && seen.panel == Some(Panel::Git),
@@ -265,11 +265,11 @@ fn whole(a: PathBuf, b: PathBuf, c: PathBuf, saved: Option<[f64; 4]>, before: &B
     );
     check(
         "a sidebar folded away stays folded",
-        crate::window::sidebar_folded(&second) && !crate::window::sidebar_folded(&first),
+        crate::probe::sidebar_folded(&second) && !crate::probe::sidebar_folded(&first),
         format!(
             "{} / {}",
-            crate::window::sidebar_folded(&second),
-            crate::window::sidebar_folded(&first)
+            crate::probe::sidebar_folded(&second),
+            crate::probe::sidebar_folded(&first)
         ),
     );
     newcomer(&c, before);
@@ -310,8 +310,8 @@ fn ai_sessions(first: &crate::window::WindowController, a: &Path) {
     let restored = ide_ui_agent::of_workspace(first)
         .iter()
         .find(|tab| tab.session_id().as_deref() == Some(SESSION))
-        .map(|tab| tab.probe().picks());
-    let fresh = ide_ui_agent::open_replay(first).map(|tab| tab.probe().picks());
+        .map(|tab| ide_ui_agent::probe::tab(tab).picks());
+    let fresh = ide_ui_agent::probe::open_replay(first).map(|tab| ide_ui_agent::probe::tab(&tab).picks());
     check(
         "the AI thread that came back and a new one start with the model, effort and mode picked last",
         restored.as_ref() == Some(&wanted) && fresh.as_ref() == Some(&wanted),
@@ -322,7 +322,7 @@ fn ai_sessions(first: &crate::window::WindowController, a: &Path) {
         .find(|tab| tab.session_id().as_deref() == Some(SESSION))
         .map(|tab| {
             tab.select();
-            tab.probe().composer_clicks()
+            ide_ui_agent::probe::tab(tab).composer_clicks()
         });
     check(
         "a click on the composer of the AI thread that came back, also on its placeholder, focuses its text",
@@ -337,7 +337,7 @@ fn continued_once(
     controller: &crate::window::WindowController,
     folder: &Path,
 ) -> Option<Vec<(&'static str, bool, String)>> {
-    let project = ide_ui_agent::agent_panel::claude_config_dir()
+    let project = ide_ui_agent::probe::panel::claude_config_dir()
         .join("projects")
         .join(ide_claude::history::project_folder(folder));
     std::fs::create_dir_all(&project).ok()?;
@@ -360,9 +360,9 @@ fn continued_once(
     for id in &saved {
         let _ = index.remove(id);
     }
-    let shown = crate::window::inspect(controller).panel;
+    let shown = crate::probe::inspect(controller).panel;
     controller.sidebar().activate_panel(Panel::Agents);
-    let rows = ide_ui_agent::agent_panel::inspect(controller).map(|seen| seen.rows);
+    let rows = ide_ui_agent::probe::panel::inspect(controller).map(|seen| seen.rows);
     if let Some(panel) = shown {
         controller.sidebar().activate_panel(panel);
     }

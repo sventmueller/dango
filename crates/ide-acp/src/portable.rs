@@ -150,7 +150,7 @@ mod tests {
     #[test]
     fn a_launch_on_another_machine_stays() {
         let mut launch = opencode();
-        launch.there = Some(ide_core::path_map::PathMap::new("/w", "/srv/w"));
+        launch.there = Some(ide_remote::path_map::PathMap::new("/w", "/srv/w"));
         assert!(launch.portable().is_none());
     }
 

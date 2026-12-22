@@ -1,6 +1,6 @@
 //! What the self-test reads from and does with an agent tab's overlay, kept out of its production code.
 
-use crate::tab_probe::Probe;
+use crate::probe::TabProbe;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSButton, NSTextField, NSView};
 
@@ -84,7 +84,7 @@ fn controls_in(view: &NSView, into: &mut Vec<String>) {
     }
 }
 
-impl Probe<'_> {
+impl TabProbe<'_> {
     /// The controls of the open overlay in order, without their values, to compare overlays of one function across
     /// agents; none while none is open.
     pub fn dialog_controls(&self) -> Option<Vec<String>> {
@@ -154,41 +154,15 @@ impl Probe<'_> {
     }
 }
 
-impl Probe<'_> {
+impl TabProbe<'_> {
     /// Closes the open overlay, as its close button does.
     pub fn dismiss_dialog(&self) {
         self.tab().overlays.close(self.tab());
     }
 
-    /// Opens the overlay `typed` stands for in this tab, such as `/review focus on auth`, without the composer;
-    /// whether it stands for one.
-    pub fn open_overlay(&self, typed: &str) -> bool {
-        let super::Typed::Dialog(dialog, rest) = crate::commands::resolve_typed(self.tab(), typed) else {
-            return false;
-        };
-        self.tab().overlays.open_with(self.tab(), dialog, &rest);
-        true
-    }
-
     /// The command of the open overlay, such as `goal`; none while none is open.
     pub fn open_overlay_command(&self) -> Option<&'static str> {
         self.tab().overlays.current().map(|open| open.dialog.command())
-    }
-
-    /// What `typed` becomes in this tab, in words: `dialog goal: ship it`, `action Compact: `, `command init: x`
-    /// or `text`.
-    pub fn typed_becomes(&self, typed: &str) -> String {
-        match crate::commands::resolve_typed(self.tab(), typed) {
-            super::Typed::Dialog(dialog, rest) => format!("dialog {}: {rest}", dialog.command()),
-            super::Typed::Action(action, rest) => format!("action {action:?}: {rest}"),
-            super::Typed::Command { name, text } => format!("command {name}: {text}"),
-            super::Typed::Text => "text".to_string(),
-        }
-    }
-
-    /// Tells the tab its goal changed, as the agent's notification does, so an open `/goal` shows it anew.
-    pub fn tell_goal_changed(&self) {
-        super::goal_changed(self.tab());
     }
 }
 
@@ -203,7 +177,7 @@ fn find_in<T: objc2::Message + objc2::DowncastTarget>(view: &NSView, pick: &dyn 
     view.subviews().iter().find_map(|sub| find_in(&sub, pick))
 }
 
-impl Probe<'_> {
+impl TabProbe<'_> {
     /// Flips the overlay's switch VoiceOver calls `label`, as a click does; whether there is one.
     pub fn press_dialog_switch(&self, label: &str) -> bool {
         use objc2_app_kit::NSAccessibility;

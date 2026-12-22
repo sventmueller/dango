@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::kept::Breakpoint;
+use crate::persisted::Breakpoint;
 use ide_document::Change;
 
 /// How a breakpoint shows in the gutter (E101: never by colour alone).

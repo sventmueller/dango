@@ -11,6 +11,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem, NSStandardKeyBindingResponding};
 use objc2_foundation::{NSPoint, NSRange};
 
+use super::helpers::utf16_offset_of as offset_of;
 use super::{check, finish, give_up, give_up_saying, helpers, snapshot};
 use crate::editor::insets::{self, Layer};
 use crate::editor::{self, EditorTextView};
@@ -56,14 +57,8 @@ fn view(root: &Path, file: &str) -> Option<Retained<EditorTextView>> {
     editor::editor_for(&controller, &root.join(file))
 }
 
-fn offset_of(view: &EditorTextView, needle: &str, into: usize) -> Option<usize> {
-    let text = view.document().text().to_string();
-    let byte = text.find(needle)?;
-    Some(text[..byte].encode_utf16().count() + into)
-}
-
 fn hints(view: &EditorTextView) -> Vec<(usize, String, bool)> {
-    crate::editor::insets::inlay_shown(view)
+    ide_ui_editor::probe::insets::inlay_shown(view)
 }
 
 fn has_hint(
@@ -160,11 +155,11 @@ fn rust_hints(ok: bool, waited: Duration) {
     let Some(view) = view(&root, "src/main.rs") else {
         return give_up(SCENARIO, "src/main.rs opens in an editor");
     };
-    if !ok && ide_ui_lsp::server_running(&*view).is_err() {
+    if !ok && ide_ui_lsp::probe::server_running(&*view).is_err() {
         check(
             "skipped: rust-analyzer missing",
             true,
-            format!("{:?}", ide_ui_lsp::server_running(&*view)),
+            format!("{:?}", ide_ui_lsp::probe::server_running(&*view)),
         );
         return go();
     }
@@ -201,12 +196,16 @@ fn rust_drawn(root: &Path) {
     check(
         "the hint shows in a gap after its name, smaller and apart from the text",
         in_gap(&view)
-            && insets::kerns(&view)
+            && ide_ui_editor::probe::insets::kerns(&view)
                 .iter()
                 .any(|(range, width)| Some(range.end) == total && *width > 10.0),
-        format!("{} drawn, kerns {:?}", drawn.len(), insets::kerns(&view)),
+        format!(
+            "{} drawn, kerns {:?}",
+            drawn.len(),
+            ide_ui_editor::probe::insets::kerns(&view)
+        ),
     );
-    let rotor = insets::rotor_items(&view);
+    let rotor = ide_ui_editor::probe::insets::rotor_items(&view);
     check(
         "VoiceOver's rotor \"Hinweise\" lists the hints with their line",
         rotor
@@ -264,7 +263,7 @@ fn jump(view: &EditorTextView) {
         target.rect.origin.y + target.rect.size.height / 2.0,
     );
     let before = window::for_project(&root)
-        .map(|c| crate::window::tab_titles(&c))
+        .map(|c| crate::probe::tab_titles(&c))
         .unwrap_or_default();
     let hit = insets::hits(view, point);
     let label = insets::of(view, Layer::Inlay).get(target.index).map(|i| i.text.clone());
@@ -272,12 +271,12 @@ fn jump(view: &EditorTextView) {
     super::insets::click_at(view, point);
     let moved = move || {
         let opened =
-            window::for_project(&rust_root()).is_some_and(|c| crate::window::tab_titles(&c).len() > before.len());
+            window::for_project(&rust_root()).is_some_and(|c| crate::probe::tab_titles(&c).len() > before.len());
         opened || self::view(&rust_root(), "src/main.rs").is_some_and(|v| v.selectedRange().location > 0)
     };
     poll(Duration::from_secs(20), None, moved, move |ok, _| {
         let titles = window::for_project(&rust_root())
-            .map(|c| crate::window::tab_titles(&c))
+            .map(|c| crate::probe::tab_titles(&c))
             .unwrap_or_default();
         let selection = self::view(&rust_root(), "src/main.rs").map(|v| v.selectedRange().location);
         check(
@@ -363,12 +362,12 @@ fn switches() {
     );
     ide_ui_lsp::inlay::toggle();
     ide_ui_settings::show(crate::context::app().settings(), mtm);
-    let settings = ide_ui_settings::selftest::editor_switches();
+    let settings = ide_ui_settings::probe::editor_switches();
     let off = menu_state(&view, objc2::sel!(ideToggleInlayHints:));
     check(
         "switched off in the View menu, the hints and their gaps go, and the settings show it",
         hints(&view).is_empty()
-            && insets::kerns(&view).is_empty()
+            && ide_ui_editor::probe::insets::kerns(&view).is_empty()
             && off.is_some_and(|(_, ticked, _)| !ticked)
             && settings.as_ref().is_some_and(|(hints, _, _)| !hints),
         format!("{:?}, settings {settings:?}", hints(&view)),
@@ -376,7 +375,7 @@ fn switches() {
     ide_ui_lsp::inlay::toggle();
     ide_ui_lsp::inlay::toggle_language("Rust");
     ide_ui_settings::show(crate::context::app().settings(), mtm);
-    let settings = ide_ui_settings::selftest::editor_switches();
+    let settings = ide_ui_settings::probe::editor_switches();
     let language = menu_state(&view, objc2::sel!(ideToggleInlayHintsLanguage:));
     check(
         "switched off for Rust, a Rust editor shows none and the settings leave Rust unticked",
@@ -388,7 +387,7 @@ fn switches() {
         format!("{settings:?}"),
     );
     ide_ui_lsp::inlay::toggle_language("Rust");
-    if let Some(window) = ide_ui_settings::selftest::window() {
+    if let Some(window) = ide_ui_settings::probe::window() {
         window.orderOut(None);
     }
     poll(
@@ -464,7 +463,7 @@ fn scroll_away() {
                 objc2_foundation::NSPoint::new(0.0, top),
                 objc2_foundation::NSSize::new(big.bounds().size.width, (bottom - top).max(1.0)),
             );
-            let drawn = editor::insets::drawn_in(&big, off_screen);
+            let drawn = ide_ui_editor::probe::insets::drawn_in(&big, off_screen);
             check(
                 "asked to draw lines off screen that have hints, the overlay draws them",
                 drawn > 0,
@@ -586,13 +585,13 @@ fn go_hints(ok: bool, waited: Duration) {
     let Some(view) = view(&root, "main.go") else {
         return give_up(SCENARIO, "main.go opens in an editor");
     };
-    if ok || ide_ui_lsp::server_running(&*view).is_ok() {
+    if ok || ide_ui_lsp::probe::server_running(&*view).is_ok() {
         return go_drawn(root, &view, ok, waited);
     }
     check(
         "skipped: gopls missing",
         true,
-        format!("{:?}", ide_ui_lsp::server_running(&*view)),
+        format!("{:?}", ide_ui_lsp::probe::server_running(&*view)),
     );
     done();
 }
@@ -613,7 +612,7 @@ fn go_drawn(root: PathBuf, view: &EditorTextView, ok: bool, waited: Duration) {
         move || self::view(&probe, "main.go").is_some_and(|v| in_gap(&v)),
         move |shown| {
             let kerns = self::view(&root, "main.go")
-                .map(|v| insets::kerns(&v))
+                .map(|v| ide_ui_editor::probe::insets::kerns(&v))
                 .unwrap_or_default();
             check("gopls's hints show in gaps", shown, format!("{kerns:?}"));
             picture(&root, "inlay-go");
@@ -623,7 +622,7 @@ fn go_drawn(root: PathBuf, view: &EditorTextView, ok: bool, waited: Duration) {
 }
 
 fn done() {
-    let saved = editor::save_all();
+    let saved = ide_ui_editor::probe::save_all();
     check("every editor is saved before quitting", saved, "");
     finish(SCENARIO);
 }
@@ -662,8 +661,12 @@ fn go_edit(root: PathBuf, step: usize, mut seen: Vec<Step>) {
         if let (Some(name), Some(view)) = (name, self::view(&root, "main.go")) {
             redraw(&view);
             seen.push((
-                format!("{name}: hints {:?} kerns {:?}", hints(&view), insets::kerns(&view)),
-                insets::overlaps(&view),
+                format!(
+                    "{name}: hints {:?} kerns {:?}",
+                    hints(&view),
+                    ide_ui_editor::probe::insets::kerns(&view)
+                ),
+                ide_ui_editor::probe::insets::overlaps(&view),
             ));
         }
         go_edit(root, step + 1, seen);
@@ -692,13 +695,17 @@ fn note_final(root: &Path, view: &EditorTextView, ok: bool, waited: Duration, mu
     redraw(view);
     seen.push((
         format!("the server answered again ({ok}, {:.1} s)", waited.as_secs_f64()),
-        insets::overlaps(view),
+        ide_ui_editor::probe::insets::overlaps(view),
     ));
     let clean = seen.iter().all(|(_, overlaps)| overlaps.is_empty());
     check(
         "gopls: while typing where the hints sit, no hint is drawn over the code",
         clean,
-        format!("{seen:?}, kerns {:?}, hints {:?}", insets::kerns(view), hints(view)),
+        format!(
+            "{seen:?}, kerns {:?}, hints {:?}",
+            ide_ui_editor::probe::insets::kerns(view),
+            hints(view)
+        ),
     );
     picture(root, "inlay-go-edited");
     done();

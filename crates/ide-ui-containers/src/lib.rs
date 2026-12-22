@@ -23,7 +23,7 @@ use model::Command;
 
 pub use host::{Host, OpenHost, SidebarHost, State, TrustHost, install};
 pub use model::Reach;
-pub use panel::ContainersPanel;
+use panel::ContainersPanel;
 
 /// Runs `f` with the panel `id`, if its window is still open.
 pub(crate) fn with_panel(id: u64, f: impl FnOnce(&ContainersPanel)) {
@@ -268,6 +268,4 @@ fn prune(window: Workspace, panel: &ContainersPanel) {
 mod testing;
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub mod probe;

@@ -300,7 +300,9 @@ pub(crate) fn navigator(navigation: &Navigation, mtm: MainThreadMarker) -> Retai
 }
 
 fn front(f: impl FnOnce(&WindowController)) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     if let Some(controller) = crate::window::frontmost(mtm) {
         f(&controller);
     }

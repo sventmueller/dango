@@ -39,7 +39,7 @@ fn opened(scenario: &'static str, root: PathBuf, then: impl FnOnce(PathBuf) + 's
     let probe = root.clone();
     wait_within(
         READ,
-        move || crate::context::app().leitstand().has_gates(&probe),
+        move || ide_leitstand::probe::has_gates(crate::context::app().leitstand(), &probe),
         move |read| {
             let cx = crate::context::app();
             let Some((hash, _)) = cx.leitstand().gates(&root).filter(|_| read) else {

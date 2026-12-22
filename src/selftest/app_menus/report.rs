@@ -23,10 +23,10 @@ pub(super) fn offered(cx: Rc<AppContext>, then: impl FnOnce() + 'static) {
             shown && pasted().as_deref() == Some(REPORT),
             format!("shown {shown}, pasted {:?}", pasted()),
         );
-        let before = crate::feedback::opened(&cx).len();
+        let before = crate::probe::feedback_pages(&cx).len();
         NSPasteboard::generalPasteboard().clearContents();
         answer(Rc::clone(&cx), NSAlertFirstButtonReturn, move |shown| {
-            let opened = crate::feedback::opened(&cx);
+            let opened = crate::probe::feedback_pages(&cx);
             let form = opened.last().filter(|_| opened.len() == before + 1);
             check(
                 "Issue öffnen copies the report and takes it into the problem form",
@@ -41,7 +41,7 @@ pub(super) fn offered(cx: Rc<AppContext>, then: impl FnOnce() + 'static) {
                     "Schließen neither copies the report nor opens a form",
                     shown
                         && pasted().is_none_or(|text| text.is_empty())
-                        && crate::feedback::opened(&cx).len() == before + 1,
+                        && crate::probe::feedback_pages(&cx).len() == before + 1,
                     format!("shown {shown}, pasted {:?}", pasted()),
                 );
                 then();
@@ -62,10 +62,10 @@ fn answer(cx: Rc<AppContext>, response: NSModalResponse, then: impl FnOnce(bool)
             &[&ide_core::identity().name],
         );
         let answered = helpers::answer_alert_saying(message, response);
-        crate::health::offer_report(&cx, REPORT.to_string());
+        crate::probe::offer_health_report(&cx, REPORT.to_string());
         return then(answered.get());
     };
-    crate::health::offer_report(&cx, REPORT.to_string());
+    crate::probe::offer_health_report(&cx, REPORT.to_string());
     let shown = window.clone();
     helpers::wait_until(
         move || shown.attachedSheet().is_some(),

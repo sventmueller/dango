@@ -1,110 +1,25 @@
 //! The Software Factory's place in the hub (docs/phase-22.md, stage 4, E289): the server installs the [`runtime`] as
 //! a [`Factory`], the hub hands it the clients' factory calls and carries its events and its questions
 //! to the Mac clients. A server without one, as a Linux server without a working sandbox (E303), knows no factory call.
+//! The factory itself lives in `ide-server-factory`.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use ide_companion::{Detail, OrderAct, Session};
 use ide_core::LockIgnoringPoison;
-use ide_core::actor::Actor;
-use ide_session::{Command, HandleCall};
+pub use ide_server_factory::*;
 use ide_wire::capability::ORDERS;
 use ide_wire::{Content, Refusal, refusal};
 
 use crate::hub::Hub;
-
-pub mod here;
-pub mod host_services;
-pub mod order_core;
-pub mod runtime;
 
 /// How long one Mac client may take to answer the factory's question.
 const WAIT: Duration = Duration::from_secs(2);
 
 /// How long the iPhone's bridge waits for the factory's answer about orders.
 const ORDERS_WAIT: Duration = Duration::from_secs(10);
-
-/// What the iPhone asks of the orders of one folder (E254), in its own ids: an order's session id is
-/// `<workspace>-order-<order>`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum OrderCall {
-    /// The folder's orders as sessions of workspace `workspace`; answers [`OrderAnswer::Sessions`].
-    Sessions { workspace: String },
-    /// Order `session` of workspace `workspace` as the iPhone shows it; answers [`OrderAnswer::Detail`].
-    View { workspace: String, session: String },
-    /// The diff of file `file` of order `session`; answers [`OrderAnswer::Detail`].
-    Diff {
-        workspace: String,
-        session: String,
-        file: String,
-    },
-    /// Does `act` with order `session`; answers [`OrderAnswer::Done`].
-    Act {
-        workspace: String,
-        session: String,
-        act: OrderAct,
-    },
-    /// Starts an order from `text`, its first line the title; answers [`OrderAnswer::Done`].
-    New(String),
-}
-
-/// The factory's answer to an [`OrderCall`].
-#[derive(Debug, Clone, PartialEq)]
-pub enum OrderAnswer {
-    Sessions(Vec<Session>),
-    Detail(Box<Detail>),
-    Done,
-    /// Not carried out, with why in one sentence.
-    Refused(String),
-    /// The factory did not answer in time, so it may still carry the call out.
-    Late,
-}
-
-/// What a client asks of a session of the factory's registry, as of every other session.
-#[derive(Debug, Clone)]
-pub enum OnSession {
-    /// Of that client; answers its `ide_session::Reply`.
-    Command(Box<Command>, Actor),
-    /// Answers its `ide_session::HandleReply`, as late as the agent does.
-    Handle(Box<HandleCall>),
-    /// Ends the user's session; an order's goes with its order. Answers nothing.
-    End,
-}
-
-/// Who hears the factory's answer to a client's call, `None` when it has none.
-pub type Answer = Box<dyn FnOnce(Option<Content>) + Send>;
-
-/// The Software Factory as the hub reaches it, from the connections' threads.
-pub trait Factory: Send + Sync {
-    /// Answers the factory call `call` by calling `answer` once, `None` when it has no answer.
-    fn call(&self, call: ide_leitstand::wire::Call, answer: Answer);
-    /// Answers what client `client` asks of session `id`, numbered after [`ide_wire::FACTORY_SESSIONS`], by calling
-    /// `answer` once, `None` when the factory runs no such session.
-    fn session(&self, client: u64, id: u64, call: OnSession, answer: Answer) {
-        let _ = (client, id, call);
-        answer(None);
-    }
-    /// Client `client` went away; what it followed goes, its orders run on.
-    fn client_left(&self, client: u64);
-    /// Answers the iPhone's `call` about the orders of the trusted folder `root` by calling `answer` once, `None`
-    /// while the factory does not run for that folder.
-    fn orders(&self, root: PathBuf, call: OrderCall, answer: Box<dyn FnOnce(Option<OrderAnswer>) + Send>) {
-        let _ = (root, call);
-        answer(None);
-    }
-    /// Calls `answer` once with the names of the running orders, which a restart would stop.
-    fn running(&self, answer: Box<dyn FnOnce(Vec<String>) + Send>) {
-        answer(Vec::new());
-    }
-    /// Calls `answer` once with the names of the running orders of the folder `root`.
-    fn running_in(&self, root: PathBuf, answer: Box<dyn FnOnce(Vec<String>) + Send>) {
-        let _ = root;
-        answer(Vec::new());
-    }
-}
 
 /// The factory the server installed, if any, why it has none where it cannot run one, and whether one still starts.
 #[derive(Default)]
@@ -250,6 +165,48 @@ impl Hub {
         if let Some(factory) = self.factory_slot().get() {
             factory.client_left(client);
         }
+    }
+}
+
+impl Host for Hub {
+    fn set_factory(&self, factory: Arc<dyn Factory>) {
+        Hub::set_factory(self, factory);
+    }
+
+    fn factory_starts(&self) {
+        Hub::factory_starts(self);
+    }
+
+    fn factory_off(&self, why: &'static str) {
+        Hub::factory_off(self, why);
+    }
+
+    fn factory_event(&self, event: &ide_leitstand::wire::Event) {
+        Hub::factory_event(self, event);
+    }
+
+    fn broadcast(&self, event: &ide_wire::Event) {
+        Hub::broadcast(self, event);
+    }
+
+    fn has_mac_client(&self) -> bool {
+        Hub::has_mac_client(self)
+    }
+
+    fn order_folders(&self) -> Vec<PathBuf> {
+        Hub::order_folders(self)
+    }
+
+    fn wake_companion(&self) {
+        crate::bridge::wake(self);
+    }
+
+    fn login_environment(&self) -> Vec<(String, String)> {
+        self.agents().login_environment()
+    }
+
+    fn post_notice(&self, notice: &ide_agent_host::notify::Notice) {
+        self.agents().post_notice(notice);
     }
 }
 

@@ -1,11 +1,12 @@
 //! The `snappy-*` scenarios: the inputs that must feel instant while the app works, each measured with the stall
 //! detector, which no main thread step of the measured part may reach.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use ide_ui_common::util::stall;
 
+use super::helpers::tree_rows_of as tree_rows;
 use super::{check, finish, give_up, helpers};
 use crate::window::{self, Panel};
 
@@ -76,10 +77,6 @@ pub(super) fn measured_within(name: &'static str, what: &str, bound: Duration) {
     );
 }
 
-fn tree_rows(root: &Path) -> isize {
-    window::for_project(root).map_or(0, |c| crate::window::tree_rows(&c))
-}
-
 const TREE: &str = "snappy-tree";
 const TREE_PROJECT: &str = "snappy-tree-project";
 /// The entries of the wide folder.
@@ -105,7 +102,7 @@ fn tree_opens(root: PathBuf) {
         return give_up(TREE, "the folder's window is open");
     };
     measure();
-    crate::window::click_in_tree(&controller, &root.join("wide"), false);
+    crate::probe::click_in_tree(&controller, &root.join("wide"), false);
     let probe = root.clone();
     helpers::wait_within(
         LISTING,
@@ -114,14 +111,14 @@ fn tree_opens(root: PathBuf) {
             let rows = tree_rows(&root);
             check("a folder of 5 000 entries opens", listed, format!("{rows} rows"));
             if let Some(controller) = window::for_project(&root) {
-                if let Some(outline) = crate::window::file_tree_outline(&controller) {
+                if let Some(outline) = crate::probe::file_tree_outline(&controller) {
                     outline.scrollRowToVisible(rows - 1);
                     outline.scrollRowToVisible(0);
                 }
                 if let Some(window) = controller.window() {
                     window.displayIfNeeded();
                 }
-                crate::window::click_in_tree(&controller, &root.join("wide"), false);
+                crate::probe::click_in_tree(&controller, &root.join("wide"), false);
             }
             check(
                 "the folder closes again",

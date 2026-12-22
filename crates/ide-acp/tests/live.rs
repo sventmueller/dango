@@ -16,7 +16,7 @@
 use ide_core::testing::scratch;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ide_acp::launch::Origin;
 use ide_acp::register::PRESETS;
@@ -204,19 +204,19 @@ fn answer(thread: &Thread) -> Option<String> {
 
 /// Waits until `done`; why not when the agent wants a sign-in, fails, ends or takes too long.
 fn wait(session: &Session, events: &Mutex<Vec<Event>>, done: impl Fn() -> bool) -> Result<(), String> {
-    let deadline = Instant::now() + PATIENCE;
-    while !done() {
+    ide_core::testing::eventually_ok(PATIENCE, || {
+        if done() {
+            return Ok(Ok(()));
+        }
         for event in events.lock().unwrap().drain(..) {
             match event {
-                Event::Failed(SessionError::SignIn) => return Err("asks for a sign-in".into()),
+                Event::Failed(SessionError::SignIn(_)) => return Ok(Err("asks for a sign-in".to_string())),
                 Event::Failed(error) => panic!("the session failed: {error}"),
                 Event::Ended { stderr } => panic!("the agent ended: {stderr}"),
                 _ => {}
             }
         }
         assert!(!session.is_ended(), "the session ended");
-        assert!(Instant::now() < deadline, "no answer within {} s", PATIENCE.as_secs());
-        std::thread::sleep(Duration::from_millis(200));
-    }
-    Ok(())
+        Err("no answer yet")
+    })
 }

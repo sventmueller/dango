@@ -11,11 +11,14 @@ use objc2::{MainThreadOnly, sel};
 use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType, NSStandardKeyBindingResponding, NSTextInputClient};
 use objc2_foundation::{NSNotFound, NSPoint, NSRange};
 
+use super::helpers::text_of as text;
+use super::helpers::type_chars as type_str;
 use super::helpers::{self, utf16_len};
 use super::{check, finish, give_up, snapshot};
-use crate::editor::{self, EditorTextView, selftest as edit};
+use crate::editor::{self, EditorTextView};
 use crate::util::ns;
 use crate::window::{self, WindowController};
+use ide_ui_editor::probe::folds as edit;
 
 const SCENARIO: &str = "multi-cursor";
 const PROJECT: &str = "multi-cursor-project";
@@ -49,10 +52,6 @@ fn open(file: &str) -> Option<Retained<EditorTextView>> {
     editor::editor_for(&controller, &path)
 }
 
-fn text(view: &EditorTextView) -> String {
-    view.document().text().to_string()
-}
-
 /// The UTF-16 offset of the first `needle` in `haystack`.
 fn offset(haystack: &str, needle: &str) -> usize {
     haystack.find(needle).map_or(0, |at| utf16_len(&haystack[..at]))
@@ -62,12 +61,6 @@ fn command(view: &EditorTextView, command: objc2::runtime::Sel) {
     let text_view: &objc2_app_kit::NSTextView = view;
     // SAFETY: A command of the standard key bindings, which the text view answers.
     unsafe { NSStandardKeyBindingResponding::doCommandBySelector(text_view, command) };
-}
-
-fn type_str(view: &EditorTextView, s: &str) {
-    for c in s.chars() {
-        editor::type_text(view, &c.to_string());
-    }
 }
 
 /// Undoes as the Edit menu does, through the view, which first closes what was typed at several carets.
@@ -209,8 +202,8 @@ fn wrapped_line() {
     let Some(view) = open("wrapped.txt") else {
         return give_up(SCENARIO, "wrapped.txt opens in an editor");
     };
-    if !editor::wraps(&view) {
-        editor::toggle_wrap(&view);
+    if !ide_ui_editor::probe::wraps(&view) {
+        ide_ui_editor::probe::toggle_wrap(&view);
     }
     let original = wrapped();
     let long = offset(&original, "lorem");
@@ -220,7 +213,7 @@ fn wrapped_line() {
     let below = edit::carets(&view);
     check(
         "a caret added below a wrapped line's first row lands on its next row",
-        editor::wraps(&view) && below.len() == 2 && below[1].start > long + 10 && below[1].end < line_end,
+        ide_ui_editor::probe::wraps(&view) && below.len() == 2 && below[1].start > long + 10 && below[1].end < line_end,
         format!("{below:?}, the line from {long} to {line_end}"),
     );
     let (short, tail) = (2, offset(&original, "tail") + 2);
@@ -271,7 +264,7 @@ fn accents() {
     // SAFETY: Marked text as an NSString, one of the two types the method takes, as the input method sends it.
     unsafe { view.setMarkedText_selectedRange_replacementRange(&ns("´"), NSRange::new(1, 0), not_found) };
     let composing = edit::carets(&view).len();
-    editor::type_text(&view, "é");
+    ide_ui_editor::probe::type_text(&view, "é");
     check(
         "a dead key leaves the other carets, and the accented letter goes in at every one",
         composing == 3 && text(&view) == "ée1\née2\née3\n" && !view.hasMarkedText(),
@@ -285,6 +278,6 @@ fn accents() {
         text(&held) == "é1\né2\né3\n",
         format!("{:?}", text(&held)),
     );
-    editor::save_all();
+    ide_ui_editor::probe::save_all();
     finish(SCENARIO);
 }

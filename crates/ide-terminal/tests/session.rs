@@ -642,24 +642,19 @@ fn the_reader_thread_builds_frames_for_the_renderer_and_the_next_once_one_is_tak
         sink.0.load(std::sync::atomic::Ordering::SeqCst) >= 1,
         "a first frame at once"
     );
-    let deadline = Instant::now() + common::PATIENCE;
-    let mut seen = String::new();
-    while !seen.contains("one") && Instant::now() < deadline {
-        if let Some(frame) = source.take() {
-            seen = frame.rows.iter().flatten().map(|cell| cell.ch).collect();
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    assert!(seen.contains("one"), "{seen:?}");
+    let shows = |text: &str| {
+        let mut seen = String::new();
+        ide_core::testing::eventually(common::PATIENCE, &format!("a frame with {text}"), || {
+            if let Some(frame) = source.take() {
+                seen = frame.rows.iter().flatten().map(|cell| cell.ch).collect();
+            }
+            seen.contains(text)
+        });
+    };
+    shows("one");
     assert!(source.take().is_none(), "a frame is taken once");
     harness.session.write("\n");
-    while !seen.contains("two") && Instant::now() < deadline {
-        if let Some(frame) = source.take() {
-            seen = frame.rows.iter().flatten().map(|cell| cell.ch).collect();
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    assert!(seen.contains("two"), "{seen:?}");
+    shows("two");
     assert!(harness.session.latest().is_some());
     let _ = &mut harness;
 }

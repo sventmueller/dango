@@ -49,7 +49,15 @@ pub(crate) fn fill(tab: &OrderTab, body: &NSStackView, detail: &Detail) -> Vec<R
     }
     if !detail.publication().is_empty() {
         section(mtm, body, t("Merge Request"));
-        lines(mtm, body, detail.publication(), false, true);
+        lines(
+            mtm,
+            body,
+            detail.publication(),
+            Shown {
+                code: false,
+                none: true,
+            },
+        );
         divide(mtm, body);
     }
     now(mtm, body, detail);
@@ -209,14 +217,22 @@ fn section(mtm: MainThreadMarker, body: &NSStackView, words: &str) {
     body.setCustomSpacing_afterView(space::XS, &heading);
 }
 
-/// Each of `items` on a line of its own; `code` keeps them monospaced and left to right, `none` says "keine" when
-/// there are none.
-fn lines(mtm: MainThreadMarker, body: &NSStackView, items: &[String], code: bool, none: bool) {
-    if items.is_empty() && none {
+/// How [`lines`] shows its items.
+#[derive(Debug, Clone, Copy)]
+struct Shown {
+    /// Monospaced and left to right.
+    code: bool,
+    /// "keine" when there are none.
+    none: bool,
+}
+
+/// Each of `items` on a line of its own, as `shown` says.
+fn lines(mtm: MainThreadMarker, body: &NSStackView, items: &[String], shown: Shown) {
+    if items.is_empty() && shown.none {
         body.addArrangedSubview(&ui::note(mtm, t("keine"), WIDTH));
     }
     for item in items {
-        let field = if code {
+        let field = if shown.code {
             ui::code(mtm, item, WIDTH)
         } else {
             ui::text(mtm, item, WIDTH)
@@ -265,7 +281,15 @@ fn report(tab: &OrderTab, body: &NSStackView, detail: &Detail) {
     if let Some(checks) = report.checks() {
         body.addArrangedSubview(&ui::text(mtm, &checks, WIDTH));
     }
-    lines(mtm, body, report.costs(), false, false);
+    lines(
+        mtm,
+        body,
+        report.costs(),
+        Shown {
+            code: false,
+            none: false,
+        },
+    );
     if !report.deviations().is_empty() {
         body.addArrangedSubview(&ui::subheading(mtm, t("Abweichungen")));
         let warning = NSColor::systemOrangeColor();
@@ -289,7 +313,15 @@ fn report(tab: &OrderTab, body: &NSStackView, detail: &Detail) {
     if !open {
         return;
     }
-    lines(mtm, body, report.details(), true, false);
+    lines(
+        mtm,
+        body,
+        report.details(),
+        Shown {
+            code: true,
+            none: false,
+        },
+    );
     for (title, items, code) in [
         (t("Prüfschritte"), report.gates(), true),
         (t("Prüfrunden"), report.rounds(), false),
@@ -299,7 +331,7 @@ fn report(tab: &OrderTab, body: &NSStackView, detail: &Detail) {
             continue;
         }
         body.addArrangedSubview(&ui::subheading(mtm, title));
-        lines(mtm, body, items, code, false);
+        lines(mtm, body, items, Shown { code, none: false });
     }
 }
 

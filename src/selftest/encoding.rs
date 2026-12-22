@@ -37,7 +37,7 @@ fn editor_view() -> Option<Retained<EditorTextView>> {
 }
 
 fn bar() -> Option<(String, Vec<String>)> {
-    editor_view().and_then(|view| editor::conflict_bar(&view))
+    editor_view().and_then(|view| ide_ui_editor::probe::conflict_bar(&view))
 }
 
 fn disk() -> Vec<u8> {
@@ -79,7 +79,7 @@ fn offered(shown: bool) {
     if let Some(window) = view.window() {
         snapshot(&window, "encoding-bar");
     }
-    editor::open_with_encoding(&view, Charset::Latin1);
+    ide_ui_editor::probe::open_with_encoding(&view, Charset::Latin1);
     wait_until(
         || editor_view().is_some_and(|view| view.document().read_only().is_none() && text_of(&view) == "Grüße\n"),
         reread,
@@ -93,8 +93,13 @@ fn reread(ok: bool) {
     };
     check(
         "chosen as ISO 8859-1, the file shows \"Grüße\", takes typing and the bar goes",
-        ok && bar().is_none() && editor::encoding_label(&view) == Some(Charset::Latin1.label()),
-        format!("{:?}, {:?}, {:?}", text_of(&view), bar(), editor::encoding_label(&view)),
+        ok && bar().is_none() && ide_ui_editor::probe::encoding_label(&view) == Some(Charset::Latin1.label()),
+        format!(
+            "{:?}, {:?}, {:?}",
+            text_of(&view),
+            bar(),
+            ide_ui_editor::probe::encoding_label(&view)
+        ),
     );
     type_at(&view, NSRange::new(0, 0), "ä");
     let app = NSApplication::sharedApplication(view.mtm());
@@ -124,7 +129,7 @@ fn mismatch() {
         return give_up(SCENARIO, "the Latin-1 file opens in an editor");
     };
     let answered = helpers::answer_alert_when_shown(None, NSAlertFirstButtonReturn);
-    editor::open_with_encoding(&view, Charset::Utf16Le);
+    ide_ui_editor::probe::open_with_encoding(&view, Charset::Utf16Le);
     let seen = Rc::clone(&answered);
     wait_until(
         move || seen.get(),
@@ -134,8 +139,14 @@ fn mismatch() {
             };
             check(
                 "chosen in an encoding its bytes do not fit, the file warns and keeps its text and encoding",
-                warned && text_of(&view) == CONVERTED && editor::encoding_label(&view) == Some(Charset::Latin1.label()),
-                format!("{warned}, {:?}, {:?}", text_of(&view), editor::encoding_label(&view)),
+                warned
+                    && text_of(&view) == CONVERTED
+                    && ide_ui_editor::probe::encoding_label(&view) == Some(Charset::Latin1.label()),
+                format!(
+                    "{warned}, {:?}, {:?}",
+                    text_of(&view),
+                    ide_ui_editor::probe::encoding_label(&view)
+                ),
             );
             convert(&view);
         },
@@ -174,8 +185,8 @@ fn convert(view: &EditorTextView) {
     unsafe { app.sendAction_to_from(sel!(ideConvertToUtf8:), Some(view), None) };
     check(
         "converting to UTF-8 drops the chosen encoding and leaves the text unsaved",
-        view.document().is_dirty() && editor::encoding_label(view).is_none(),
-        format!("{:?}", editor::encoding_label(view)),
+        view.document().is_dirty() && ide_ui_editor::probe::encoding_label(view).is_none(),
+        format!("{:?}", ide_ui_editor::probe::encoding_label(view)),
     );
     // SAFETY: An action the editor answers, sent to it with no sender, as ⌘S sends it.
     unsafe { app.sendAction_to_from(sel!(ideSave:), Some(view), None) };

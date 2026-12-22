@@ -47,12 +47,12 @@ mod navigate;
 mod occurrences;
 mod outline;
 mod prettier;
+#[cfg(feature = "selftest")]
+pub mod probe;
 pub use outline::{
     parsed_differ as parsed_symbols_differ, scopes as symbol_scopes, take_parsed as take_parsed_symbols,
 };
 pub use prettier::FormatThere;
-#[cfg(feature = "selftest")]
-pub use status::note_of as status_note;
 mod project_symbols;
 mod reported;
 pub use reported::{Reported, show_reported};
@@ -698,8 +698,6 @@ pub(crate) use install::server_status;
 pub use install::status_action;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;
 
 /// Shows `failures`, lines from 1 with their messages, as errors in `view` from `source`, beside the servers' own
 /// diagnostics; the Tests panel marks failed tests in the editor this way (E111).

@@ -638,14 +638,8 @@ fn row_menus(root: PathBuf) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     let file = root.join("src/main.rs");
-    let menu = debug::breakpoint_row(&controller, &file, 3).and_then(|r| debug::context_menu(&controller, false, r));
-    let titles: Vec<String> = menu.map_or_else(Vec::new, |m| {
-        m.itemArray()
-            .iter()
-            .filter(|i| !i.isSeparatorItem())
-            .map(|i| i.title().to_string())
-            .collect()
-    });
+    let titles = debug::breakpoint_row(&controller, &file, 3)
+        .map_or_else(Vec::new, |r| debug::context_menu_titles(&controller, false, r));
     check(
         "a breakpoint row's context menu offers to switch, condition and remove it",
         titles.first().map(String::as_str) == Some(t("Haltepunkt ausschalten"))
@@ -790,19 +784,17 @@ fn typed(root: PathBuf, ok: bool) {
             && reset.as_deref() == Some(""),
         format!("{watches:?}, {text:?}, ↑ {back:?} {further:?}, ↓ {forward:?} {reset:?}"),
     );
-    let menu = debug::watch_row(&controller, 0).and_then(|r| debug::context_menu(&controller, true, r));
-    let index = menu.as_ref().map_or(-1, |m| {
-        m.indexOfItemWithTitle(&crate::util::ns(t("Ausdruck entfernen")))
-    });
-    if let Some(menu) = menu.as_ref().filter(|_| index >= 0) {
-        menu.performActionForItemAtIndex(index);
-    }
+    let chosen = debug::watch_row(&controller, 0)
+        .is_some_and(|r| debug::choose_in_context_menu(&controller, true, r, t("Ausdruck entfernen")));
     let left = seen(&root).watches;
     let deleted = debug::watch_row(&controller, 0).is_some_and(|r| debug::delete_row(&controller, true, r));
     check(
         "a watch goes through its row's context menu, and another by Delete",
-        index >= 0 && left.len() == 1 && left[0].0 == "line" && deleted && seen(&root).watches.is_empty(),
-        format!("menu entry {index}, then {left:?}, then {:?}", seen(&root).watches),
+        chosen && left.len() == 1 && left[0].0 == "line" && deleted && seen(&root).watches.is_empty(),
+        format!(
+            "menu entry chosen {chosen}, then {left:?}, then {:?}",
+            seen(&root).watches
+        ),
     );
     commands(root);
 }
@@ -856,7 +848,7 @@ fn restarted(root: PathBuf, ok: bool) {
     let front_tab = controller
         .selected_tab()
         .and_then(|id| controller.tab_ids().iter().position(|t| *t == id))
-        .and_then(|index| crate::window::tab_titles(&controller).get(index).cloned());
+        .and_then(|index| crate::probe::tab_titles(&controller).get(index).cloned());
     check(
         "the Debug menu brings the console to the front",
         shown && front_tab == Some(splat_i18n::tf("Debug-Konsole: {}", &["main.rs"])),
@@ -864,7 +856,7 @@ fn restarted(root: PathBuf, ok: bool) {
     );
     let listed = ide_ui_debug::activity(controller.context().debug(), controller.handle());
     ide_ui_debug::show(controller.handle());
-    let panel = crate::window::inspect(&controller).panel;
+    let panel = crate::probe::inspect(&controller).panel;
     if let Some((id, _, _)) = listed.first() {
         ide_ui_debug::stop(controller.context().debug(), controller.handle(), *id);
     }
@@ -896,7 +888,7 @@ fn terminal(root: PathBuf) {
     let program = root.join("run.sh");
     let _ = std::fs::write(&program, "#!/bin/sh\necho scripted program in a terminal\n");
     let _ = std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755));
-    let tabs = crate::window::tab_titles(&controller).len();
+    let tabs = crate::probe::tab_titles(&controller).len();
     let scripted = ide_dap::fake::Script {
         path: program,
         lines: vec![1, 2],
@@ -907,11 +899,11 @@ fn terminal(root: PathBuf) {
     let probe = root.clone();
     wait_until(
         move || {
-            front(&probe).is_some_and(|c| crate::window::tab_titles(&c).len() > tabs)
+            front(&probe).is_some_and(|c| crate::probe::tab_titles(&c).len() > tabs)
                 && console(&probe, "run.sh").is_some_and(|(_, input)| !input)
         },
         move |ok| {
-            let titles = front(&root).map(|c| crate::window::tab_titles(&c)).unwrap_or_default();
+            let titles = front(&root).map(|c| crate::probe::tab_titles(&c)).unwrap_or_default();
             check(
                 "a program the adapter wants in a terminal runs in a new tab, and the session ends after it",
                 ok,

@@ -6,15 +6,15 @@
 #![forbid(unsafe_code)]
 
 mod accounts;
-mod born;
 mod changed_lines;
 mod control;
 pub mod deliver;
 mod demo;
 mod fetch;
-pub mod follow;
+pub mod followed_thread;
 mod grant;
 mod lenient;
+mod opened_by;
 pub mod outbox;
 mod overview;
 mod preview;
@@ -28,7 +28,6 @@ mod widget;
 pub mod wire;
 
 pub use accounts::{ACCOUNTS_TARGET, AccountShown, Accounts, AgentAccounts, UsageShown};
-pub use born::Born;
 pub use control::{
     ALIVE_EVERY_MS, ALIVE_FRESH_MS, ALIVE_PREFIX, ANSWERS_CHOICE, ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY,
     ASK_TOKEN, ASK_TYPE, Action, Asked, CANCEL_CHOICE, COMMAND_AHEAD_MS, COMMAND_FIELD, COMMAND_LIFETIME_MS,
@@ -51,6 +50,7 @@ pub use grant::{
     GRANT_DEVICE, GRANT_FIELD, GRANT_TYPE, Grant, GrantKey, GrantedPhone, KeyGrant, PHONE_KEY_LIFE, PhoneKey,
     RefusedPhone, grant_record, granted_fingerprint, is_tailnet, key_mark, phone_of_record, phone_record, tailnet_only,
 };
+pub use opened_by::Born;
 pub use overview::{Activity, Attention, activity, attention, working};
 pub use preview::{FilePreview, MAX_PREVIEW_BYTES, previewable};
 pub use report::{Answered, Backing, Forwarded, Report, ReportedTab, ReportedWorkspace};

@@ -86,7 +86,12 @@ impl Repository {
 /// Applies the hunks of `diff` at `hunks` with `call`, a `git apply` that says where; backwards when `reverse`.
 pub(crate) fn apply_hunks(git: &Git, call: Call<'_>, diff: &FileDiff, hunks: &[usize], reverse: bool) -> Result<()> {
     let (patch, zero_context) = hunk_patch(diff, hunks, reverse)?;
-    apply_patch(git, call, patch, zero_context, reverse)
+    let direction = if reverse {
+        Direction::Backwards
+    } else {
+        Direction::Forwards
+    };
+    apply_patch(git, call, patch, zero_context, direction)
 }
 
 /// The patch of the hunks of `diff` at `hunks`, numbered for applying it backwards when `reverse`, and whether a hunk
@@ -109,11 +114,25 @@ pub(crate) fn hunk_patch(diff: &FileDiff, hunks: &[usize], reverse: bool) -> Res
     Ok((patch(diff, &selected, reverse)?, zero_context))
 }
 
-/// Applies `patch` with `call`, a `git apply` that says where, backwards when `reverse`; a patch that no longer
-/// fits is `Error::PatchDoesNotApply`.
-pub(crate) fn apply_patch(git: &Git, call: Call<'_>, patch: Vec<u8>, zero_context: bool, reverse: bool) -> Result<()> {
+/// Which way a patch applies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Direction {
+    Forwards,
+    /// Taking the patch's changes back.
+    Backwards,
+}
+
+/// Applies `patch` with `call`, a `git apply` that says where, in `direction`; a patch that no longer fits is
+/// `Error::PatchDoesNotApply`.
+pub(crate) fn apply_patch(
+    git: &Git,
+    call: Call<'_>,
+    patch: Vec<u8>,
+    zero_context: bool,
+    direction: Direction,
+) -> Result<()> {
     let mut call = call.args(["--whitespace=nowarn"]);
-    if reverse {
+    if direction == Direction::Backwards {
         call = call.args(["--reverse"]);
     }
     if zero_context {

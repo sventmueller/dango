@@ -4,16 +4,16 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use ide_core::actor::Actor;
 use ide_session::{Command, HandleCall, PathKind, PortableLaunch, Reply as SessionReply, SessionId, SubscriberId};
 use ide_thread::Attachment;
+use ide_thread::actor::Actor;
 use ide_wire::capability::{ORDERS, TERMINALS};
 use ide_wire::session::{self, Verb};
 use ide_wire::{Content, Earlier, Event, Refusal, Reply, SessionEntry, SessionList, refusal};
 
-use super::once::{Begun, Clock, Once, TAB_OPENED, TAB_STARTED};
+use super::prompt_handover::Keyed;
 use super::queue::Kind;
-use super::waiting::Keyed;
+use super::run_once::{Begun, Clock, Once, TAB_OPENED, TAB_STARTED};
 use super::{Agents, Answer, Book, Caller, answer_of};
 
 /// The refusal of a call about a session the server does not run.
@@ -180,10 +180,10 @@ impl Agents {
         };
         let table = Arc::clone(&self.once);
         self.answered(Kind::Request(0), answer, move |book, answer| {
-            let unclear = super::kept::lock(&book.kept).is_unclear_as(&asked.key, &prompted.print);
+            let unclear = super::kept_prompts::lock(&book.kept).is_unclear_as(&asked.key, &prompted.print);
             let waits = unclear == Some(false);
             let now = (prompted.session.and_then(|id| book.registry.get(SessionId::new(id))))
-                .map(|driver| super::kept::count_noted(driver.thread(), &prompted.print));
+                .map(|driver| super::kept_prompts::count_noted(driver.thread(), &prompted.print));
             if waits || unclear.is_none() && now == Some(prompted.before + 1) {
                 let taken = taken();
                 table.end(&asked.key, &taken);
@@ -289,7 +289,7 @@ struct Asked {
 /// Records how call `key` ended and gives the answer its client hears.
 fn ended(table: &Once, key: &str, reply: Reply) -> Reply {
     match reply {
-        Reply::Refused(why) if !why.is(refusal::UNCLEAR) || super::once::settles_itself(key) => {
+        Reply::Refused(why) if !why.is(refusal::UNCLEAR) || super::run_once::settles_itself(key) => {
             table.drop_it(key);
             Reply::Refused(why)
         }
@@ -369,15 +369,15 @@ impl FeedCall {
             book.followers.entry(client).or_default().insert(feed);
             if let FeedCall::Opens(key) = &self {
                 take_over(&mut book.followers, client, feed);
-                super::kept::lock(&book.kept).follows_as(key, client, session.get());
+                super::kept_prompts::lock(&book.kept).follows_as(key, client, session.get());
             }
         }
-        super::waiting::told(book, (client, session), reply);
+        super::prompt_handover::told(book, (client, session), reply);
         if let FeedCall::Closes(subscriber, _) = self {
             if let Some(held) = book.followers.get_mut(&client) {
                 held.remove(&(session, subscriber));
             }
-            super::waiting::left(book, client, session);
+            super::prompt_handover::left(book, client, session);
         }
     }
 }

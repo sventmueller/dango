@@ -6,7 +6,7 @@ use objc2::rc::Retained;
 use objc2_ui_kit::{UIColor, UIListContentConfiguration, UITableView, UITableViewCell, UIViewController};
 use splat_i18n::{t, tf};
 
-use crate::look::{cell, ns, symbol};
+use crate::appearance::{cell, ns, symbol};
 use crate::screen::ci_symbol;
 use crate::{ci, files, git};
 
@@ -45,7 +45,7 @@ pub(crate) fn rows(workspace: &Workspace) -> Vec<Row> {
         place: Place::Git,
         title: t("Git"),
         subtitle: workspace.git.as_ref().map(git_line),
-        symbol: crate::look::GIT_SYMBOL,
+        symbol: crate::appearance::GIT_SYMBOL,
         tint: UIColor::systemOrangeColor(),
         subtitle_tint: None,
     }];

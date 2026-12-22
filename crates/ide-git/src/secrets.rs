@@ -7,9 +7,9 @@ use serde::Deserialize;
 
 use crate::error::{Error, Result};
 use crate::id::CommitId;
-use crate::neutral::Policy;
 use crate::repo::Repository;
 use crate::run::{Call, Git};
+use crate::untrusted::Policy;
 
 /// The exit code gitleaks is told to use for findings, so that 1 still means it failed.
 const LEAKS_FOUND: i32 = 3;

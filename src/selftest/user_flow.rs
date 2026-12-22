@@ -18,7 +18,7 @@ use super::{check, finish, give_up, give_up_saying, helpers, skip, snapshot};
 use crate::editor::{self, EditorTextView};
 use crate::util::main_soon;
 use crate::window::{self, Panel, WindowController};
-use ide_ui_git::selftest as git_panel;
+use ide_ui_git::probe as git_panel;
 
 const SCENARIO: &str = "user-flow";
 const PROJECT: &str = "user-flow-project";
@@ -61,7 +61,7 @@ fn view() -> Option<Retained<EditorTextView>> {
 }
 
 fn marks() -> Vec<(std::ops::Range<usize>, String)> {
-    view().map(|v| ide_ui_lsp::marks_of(&*v)).unwrap_or_default()
+    view().map(|v| ide_ui_lsp::probe::marks_of(&*v)).unwrap_or_default()
 }
 
 fn has_error() -> bool {
@@ -129,7 +129,7 @@ fn open(folder: &Path) {
             WAIT,
             // An editor gets its server's slot a moment after it opens, later under coverage.
             || {
-                view().is_some_and(|v| match ide_ui_lsp::server_running(&*v) {
+                view().is_some_and(|v| match ide_ui_lsp::probe::server_running(&*v) {
                     Ok(running) => running,
                     Err(why) => why != "no server for the document",
                 })
@@ -143,7 +143,7 @@ fn started(_: bool, waited: String) {
     let Some(view) = view() else {
         return give_up(SCENARIO, "lib.rs opens in an editor");
     };
-    match ide_ui_lsp::server_running(&*view) {
+    match ide_ui_lsp::probe::server_running(&*view) {
         Err(why) if why == "missing" => skip(
             SCENARIO,
             "rust-analyzer is there",
@@ -215,10 +215,7 @@ fn fixed_and_saved(ok: bool, waited: String) {
 }
 
 fn test_rows() -> Vec<(usize, String, ide_test::State)> {
-    controller()
-        .and_then(|c| crate::tests_panel::panel_of(&c))
-        .map(|p| p.shown())
-        .unwrap_or_default()
+    controller().map(|c| ide_ui_tests::probe::rows(&*c)).unwrap_or_default()
 }
 
 fn test_state() -> Option<ide_test::State> {

@@ -227,7 +227,7 @@ fn protection(path: &Path, meta: &Metadata) -> (Option<ReadOnly>, bool) {
     if meta.permissions().mode() & 0o222 != 0 {
         return (None, false);
     }
-    match ide_core::copy_mark::writable_there(path) {
+    match ide_mirror::copy_mark::writable_there(path) {
         Some(true) => (None, true),
         Some(false) => (Some(ReadOnly::ProtectedThere), true),
         None => (Some(ReadOnly::Protected), false),

@@ -172,7 +172,7 @@ impl Cloud {
         done: impl FnOnce(Result<(), CloudError>) + Send + 'static,
     ) {
         let record = new_record(kind, name);
-        seal::set_private(&record, key, text, true, true);
+        seal::set_private(&record, key, text, seal::Twin::Sealed);
         let operation = saving(&NSArray::from_retained_slice(&[record]));
         promptly(&operation);
         let (cloud, done) = (self.clone(), Once::new(done));

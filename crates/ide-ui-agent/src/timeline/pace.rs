@@ -19,6 +19,15 @@ pub(super) enum Ask {
     Later(Option<Duration>),
 }
 
+/// What a row that changed needs once it is brought up to date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Bring {
+    /// Its card takes the entry's latest state.
+    Update,
+    /// Its card is built again.
+    Rebuild,
+}
+
 /// When each row was last brought up to date, and the rows that wait for it, with when and whether their cards have
 /// to be built again.
 #[derive(Default)]
@@ -30,9 +39,10 @@ pub(super) struct Pacer {
 }
 
 impl Pacer {
-    /// Whether the row of `id`, which changed at `now`, may be brought up to date now, `every` after it last was;
-    /// `build` where its card has to be built again for it.
-    pub(super) fn ask(&mut self, id: EntryId, every: Duration, build: bool, now: Instant) -> Ask {
+    /// Whether the row of `id`, which changed at `now`, may be brought up to date now, `every` after it last was, as
+    /// `bring` says.
+    pub(super) fn ask(&mut self, id: EntryId, every: Duration, bring: Bring, now: Instant) -> Ask {
+        let build = bring == Bring::Rebuild;
         let last = self.last.get(&id).copied();
         if !self.due.contains_key(&id) && last.is_none_or(|last| now.duration_since(last) >= every) {
             self.last.insert(id, now);
@@ -131,7 +141,7 @@ mod tests {
         for n in 0..changes {
             let now = start + gap * u32::try_from(n).unwrap();
             fire(&mut pacer, &mut timer, Some(now));
-            match pacer.ask(rows[n % rows.len()], every, false, now) {
+            match pacer.ask(rows[n % rows.len()], every, Bring::Update, now) {
                 Ask::Now => now_count += 1,
                 Ask::Later(Some(after)) => timer = Some(timer.map_or(now + after, |at| at.min(now + after))),
                 Ask::Later(None) => {}
@@ -163,14 +173,14 @@ mod tests {
         let row = ids(1)[0];
         let mut pacer = Pacer::default();
         let start = Instant::now();
-        assert_eq!(pacer.ask(row, STREAMING, false, start), Ask::Now);
+        assert_eq!(pacer.ask(row, STREAMING, Bring::Update, start), Ask::Now);
         let late = start + Duration::from_millis(10);
         assert_eq!(
-            pacer.ask(row, STREAMING, false, late),
+            pacer.ask(row, STREAMING, Bring::Update, late),
             Ask::Later(Some(Duration::from_millis(140)))
         );
         assert_eq!(
-            pacer.ask(row, SUBAGENT, true, late),
+            pacer.ask(row, SUBAGENT, Bring::Rebuild, late),
             Ask::Later(None),
             "the timer is out already"
         );
@@ -182,7 +192,7 @@ mod tests {
             "built again, as one of the changes asked"
         );
         assert_eq!(
-            pacer.ask(row, STREAMING, false, due),
+            pacer.ask(row, STREAMING, Bring::Update, due),
             Ask::Later(Some(STREAMING)),
             "it was brought up just now"
         );

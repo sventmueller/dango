@@ -15,9 +15,9 @@ use objc2_ui_kit::{
 use splat_i18n::t;
 
 use super::{OrderController, action_title};
-use crate::kit::{Text, activate, label, stack, symbol as image_view};
-use crate::look::{cell, ns, status_colour, status_text, symbol};
-use crate::tap::action;
+use crate::appearance::{cell, ns, status_colour, status_text, symbol};
+use crate::ui_helpers::action;
+use crate::view_kit::{Text, activate, label, stack, symbol as image_view};
 
 pub(crate) fn status_symbol(status: Status) -> &'static str {
     match status {
@@ -37,7 +37,7 @@ pub(super) fn state(table: &UITableView, view: &OrderView, mtm: MainThreadMarker
     };
     content.setText(Some(&ns(words)));
     if view.state.is_empty() {
-        content.setSecondaryText(Some(&ns(&crate::look::status_word(view.status))));
+        content.setSecondaryText(Some(&ns(&crate::appearance::status_word(view.status))));
     }
     content.secondaryTextProperties().setColor(&status_colour(view.status));
     symbol(&content, status_symbol(view.status), &status_colour(view.status));
@@ -171,15 +171,24 @@ pub(super) fn primary(owner: &OrderController, act: OrderAction, enabled: bool) 
     cell
 }
 
-fn small(mtm: MainThreadMarker, title: &str, filled: bool, red: bool) -> Retained<UIButtonConfiguration> {
-    let config = if filled {
-        UIButtonConfiguration::filledButtonConfiguration(mtm)
-    } else {
-        UIButtonConfiguration::grayButtonConfiguration(mtm)
+/// How a small button looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Small {
+    /// Filled, for what the user most likely does.
+    Primary,
+    /// Gray with a red title, for a refusal.
+    Refusal,
+}
+
+fn small(mtm: MainThreadMarker, title: &str, look: Small) -> Retained<UIButtonConfiguration> {
+    let config = match look {
+        Small::Primary => UIButtonConfiguration::filledButtonConfiguration(mtm),
+        Small::Refusal => {
+            let config = UIButtonConfiguration::grayButtonConfiguration(mtm);
+            config.setBaseForegroundColor(Some(&UIColor::systemRedColor()));
+            config
+        }
     };
-    if red {
-        config.setBaseForegroundColor(Some(&UIColor::systemRedColor()));
-    }
     config.setTitle(Some(&ns(title)));
     config.setButtonSize(UIButtonConfigurationSize::Medium);
     config.setCornerStyle(UIButtonConfigurationCornerStyle::Capsule);
@@ -246,7 +255,7 @@ fn decline(owner: &OrderController, id: &str, busy: bool) -> Retained<UIButton> 
     close.addAction_forControlEvents(&tap, UIControlEvents::PrimaryActionTriggered);
     close.setAccessibilityLabel(Some(&ns(t("Abbrechen"))), mtm);
     close.setEnabled(!busy);
-    crate::kit::hug(&close);
+    crate::view_kit::hug(&close);
     close
 }
 
@@ -257,7 +266,8 @@ fn permission(owner: &OrderController, id: &str, busy: bool) -> Retained<UIStack
         .map(|(title, allow)| {
             let id = id.to_owned();
             let tap = action(owner, move |owner: &OrderController| owner.decide(&id, allow));
-            let button = UIButton::buttonWithConfiguration_primaryAction(&small(mtm, title, allow, !allow), Some(&tap));
+            let look = if allow { Small::Primary } else { Small::Refusal };
+            let button = UIButton::buttonWithConfiguration_primaryAction(&small(mtm, title, look), Some(&tap));
             button.setEnabled(!busy);
             button
         })
@@ -299,9 +309,10 @@ fn question(owner: &OrderController, id: &str, draft: &str, busy: bool) -> Retai
             owner.answer(&request, &text);
         }
     });
-    let button = UIButton::buttonWithConfiguration_primaryAction(&small(mtm, t("Antworten"), true, false), Some(&send));
+    let button =
+        UIButton::buttonWithConfiguration_primaryAction(&small(mtm, t("Antworten"), Small::Primary), Some(&send));
     button.setEnabled(!busy);
-    crate::kit::hug(&button);
+    crate::view_kit::hug(&button);
     stack(
         mtm,
         &[&field, &button],

@@ -14,6 +14,23 @@ use crate::cards;
 use crate::row::TimelineRow;
 use ide_ui_common::util::{live, main_after};
 
+/// Which cards a timeline out of view lets go of as rows change.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Held {
+    /// Those of the changed rows.
+    Changed,
+    /// Every card in view too, as after rows were inserted or the thread cleared.
+    All,
+}
+
+/// How [`Timeline::refresh_rows`] brings a row whose entry still changes up to date.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Pacing {
+    /// At most once per [`pace::STREAMING`].
+    Paced,
+    AtOnce,
+}
+
 impl Timeline {
     /// Takes in a new state; content-only changes keep the row index and untouched cards.
     pub(crate) fn apply(&self, thread: Arc<Thread>, changes: &[Change]) {
@@ -31,8 +48,12 @@ impl Timeline {
             return;
         }
         if !self.is_visible() {
-            let all = !appended || changes.contains(&Change::Cleared);
-            self.hold_back(reload.into_iter().chain(owners), following, all);
+            let held = if !appended || changes.contains(&Change::Cleared) {
+                Held::All
+            } else {
+                Held::Changed
+            };
+            self.hold_back(reload.into_iter().chain(owners), following, held);
             return;
         }
         if self.is_parked() {
@@ -64,7 +85,7 @@ impl Timeline {
                 .into_iter()
                 .filter(|i| *i < old_len && !reload.contains(i))
                 .collect();
-            self.refresh_rows(reload.into_iter().filter(|i| *i < old_len), true);
+            self.refresh_rows(reload.into_iter().filter(|i| *i < old_len), Pacing::Paced);
             self.pace_owners(owners.into_iter());
         }
         self.correct_now();
@@ -172,10 +193,10 @@ impl Timeline {
     }
 
     /// Notes `rows` as changed while the table does not show them, so showing it builds them again; every card in
-    /// view where `all`.
-    fn hold_back(&self, rows: impl Iterator<Item = usize>, following: bool, all: bool) {
+    /// view too where `held` says so.
+    fn hold_back(&self, rows: impl Iterator<Item = usize>, following: bool, held: Held) {
         self.backlog.hold(following);
-        if all {
+        if held == Held::All {
             self.backlog.lose_rows();
         }
         for row in rows {
@@ -238,7 +259,7 @@ impl Timeline {
             rows.extend(self.loaded_rows());
             self.reload_rows(rows.into_iter());
         } else {
-            self.refresh_rows(changed, false);
+            self.refresh_rows(changed, Pacing::AtOnce);
         }
         self.correct_now();
         if self.backlog.follows() {
@@ -276,8 +297,8 @@ impl Timeline {
     }
 
     /// Brings the cards of `rows` up to the state of their entries, in place where only their text changed; where
-    /// `paced`, an entry that still changes at most once per [`pace::STREAMING`].
-    pub(super) fn refresh_rows(&self, rows: impl Iterator<Item = usize>, paced: bool) {
+    /// [`Pacing::Paced`], an entry that still changes at most once per [`pace::STREAMING`].
+    pub(super) fn refresh_rows(&self, rows: impl Iterator<Item = usize>, pacing: Pacing) {
         let now = Instant::now();
         let mut reload = Vec::new();
         for row in rows {
@@ -285,8 +306,8 @@ impl Timeline {
                 continue;
             }
             let Some(entry) = self.entry(row) else { continue };
-            if paced && still_changing(&entry) {
-                if !self.pace(entry.id, pace::STREAMING, false, now) {
+            if pacing == Pacing::Paced && still_changing(&entry) {
+                if !self.pace(entry.id, pace::STREAMING, pace::Bring::Update, now) {
                     continue;
                 }
             } else {
@@ -306,16 +327,16 @@ impl Timeline {
         let due: Vec<usize> = rows
             .filter(|row| {
                 self.entry(*row)
-                    .is_some_and(|entry| self.pace(entry.id, pace::SUBAGENT, true, now))
+                    .is_some_and(|entry| self.pace(entry.id, pace::SUBAGENT, pace::Bring::Rebuild, now))
             })
             .collect();
         self.reload_rows(due.into_iter());
     }
 
     /// Whether the row of `id` may be brought up to date now, `every` after it last was; otherwise a timer does it
-    /// later, building its card again where `build`.
-    fn pace(&self, id: ide_thread::EntryId, every: Duration, build: bool, now: Instant) -> bool {
-        let ask = self.pacer.borrow_mut().ask(id, every, build, now);
+    /// later as `bring` says.
+    fn pace(&self, id: ide_thread::EntryId, every: Duration, bring: pace::Bring, now: Instant) -> bool {
+        let ask = self.pacer.borrow_mut().ask(id, every, bring, now);
         match ask {
             pace::Ask::Now => true,
             pace::Ask::Later(arm) => {
@@ -331,7 +352,7 @@ impl Timeline {
         let key = self.key;
         main_after(after, move || {
             if let Some(tab) = crate::get(key) {
-                tab.timeline().paced_due();
+                tab.conversation().paced_due();
             }
         });
     }
@@ -357,9 +378,9 @@ impl Timeline {
         }
         let following = self.follows();
         if !self.is_visible() || self.is_parked() || self.backlog.is_waiting() {
-            return self.hold_back(refresh.into_iter().chain(build), following, false);
+            return self.hold_back(refresh.into_iter().chain(build), following, Held::Changed);
         }
-        self.refresh_rows(refresh.into_iter(), false);
+        self.refresh_rows(refresh.into_iter(), Pacing::AtOnce);
         self.reload_rows(build.into_iter());
         self.correct_now();
         self.refresh_marks();
@@ -489,8 +510,8 @@ impl Timeline {
                 let key = self.key;
                 live::after_drag(move || {
                     if let Some(tab) = crate::get(key) {
-                        tab.timeline().after_drag.set(false);
-                        tab.timeline().width_changed();
+                        tab.conversation().after_drag.set(false);
+                        tab.conversation().width_changed();
                     }
                 });
             }

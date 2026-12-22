@@ -11,11 +11,8 @@ use ide_ui_common::alert::Alert;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{
-    NSAccessibility, NSButton, NSControlTextEditingDelegate, NSTableColumn, NSTableView,
-    NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSView,
-};
-use objc2_foundation::{NSNotification, NSObjectProtocol};
+use objc2_app_kit::{NSAccessibility, NSButton, NSTableView, NSTableViewColumnAutoresizingStyle, NSView};
+use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
 use super::{form, list_bar};
@@ -102,11 +99,7 @@ fn row_cells(row: &Row) -> [String; 3] {
     ]
 }
 
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
-pub struct StoredRulesIvars {
+pub(crate) struct StoredRulesIvars {
     rows: RefCell<Vec<Row>>,
     table: OnceCell<Retained<NSTableView>>,
     remove: OnceCell<Retained<NSButton>>,
@@ -121,34 +114,9 @@ define_class!(
     #[thread_kind = MainThreadOnly]
     #[name = "IDEStoredRules"]
     #[ivars = StoredRulesIvars]
-    pub struct StoredRules;
+    pub(crate) struct StoredRules;
 
     unsafe impl NSObjectProtocol for StoredRules {}
-
-    unsafe impl NSControlTextEditingDelegate for StoredRules {}
-
-    unsafe impl NSTableViewDataSource for StoredRules {
-        #[unsafe(method(numberOfRowsInTableView:))]
-        fn row_count(&self, _table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.ivars().rows.borrow().len()).unwrap_or(0))
-        }
-    }
-
-    unsafe impl NSTableViewDelegate for StoredRules {
-        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
-        fn view_for(&self, _table: &NSTableView, column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let index: usize = column?.identifier().to_string().parse().ok()?;
-                let text = self.cell(usize::try_from(row).ok()?, index)?;
-                Some(form::cell(self.mtm(), &text))
-            })
-        }
-
-        #[unsafe(method(tableViewSelectionDidChange:))]
-        fn selection_changed(&self, _notification: &NSNotification) {
-            guarded((), || self.update_button());
-        }
-    }
 
     impl StoredRules {
         #[unsafe(method(ideRemoveStoredRule:))]
@@ -179,6 +147,11 @@ impl StoredRules {
         let (table, scroll) = form::table(
             mtm,
             self,
+            form::text_rows(
+                |me: &Self, _| me.ivars().rows.borrow().len(),
+                |me, _, row, column| me.cell(row, column),
+            )
+            .on_selection(Self::update_button),
             &[
                 (t("Projekt"), project),
                 (t("Regel"), RULE_WIDTH),

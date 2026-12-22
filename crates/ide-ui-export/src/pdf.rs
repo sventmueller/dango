@@ -10,8 +10,8 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use block2::StackBlock;
+use objc2::AnyThread;
 use objc2::rc::Retained;
-use objc2::{AnyThread, MainThreadMarker};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceNameAqua, NSGraphicsContext, NSLayoutManager, NSPrintInfo, NSTextContainer, NSTextStorage,
 };
@@ -152,7 +152,9 @@ fn wait_for_pictures(number: u64, until: Instant) {
 /// Sets the next few blocks as text; once all are set, the pages are drawn on the export's thread.
 fn set_text(number: u64) {
     let Some(run) = find(&state(), number) else { return };
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
     let done = {
         let work = run.pdf.borrow();
         let Some(work) = work.as_ref() else { return };

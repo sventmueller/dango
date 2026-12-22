@@ -345,6 +345,4 @@ fn created(answer: Result<Reply, crate::server_workspaces::Failure>) -> Option<W
 mod tests;
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::*;
+pub(crate) mod selftest_probe;

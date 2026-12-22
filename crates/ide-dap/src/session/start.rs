@@ -51,7 +51,7 @@ pub(super) fn connect(inner: &Arc<Inner>, adapter: Adapter) -> io::Result<()> {
             Connection::start(reader, writer, handler, &name, record, inner.there.clone())?
         }
         Transport::There { command, listens } => {
-            let (process, (reader, writer), socket) = super::there::spawn(inner, command, listens)?;
+            let (process, (reader, writer), socket) = super::remote::spawn(inner, command, listens)?;
             {
                 let mut shared = inner.lock();
                 shared.adapter = Some(process);

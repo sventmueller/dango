@@ -355,19 +355,6 @@ pub(super) fn agent_of(launch: &PortableLaunch) -> &'static str {
     }
 }
 
-/// The agent's ids of the server's sessions, for the self-test's report.
-#[cfg(feature = "selftest")]
-pub(crate) fn kept(cx: &crate::context::AppContext) -> Vec<(u64, Option<String>)> {
-    let Some(client) = cx.server().client() else {
-        return Vec::new();
-    };
-    let list = client.session_list(ASK);
-    list.map_or_else(|_| Vec::new(), |list| list.sessions)
-        .into_iter()
-        .map(|entry| (entry.id, entry.resume))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

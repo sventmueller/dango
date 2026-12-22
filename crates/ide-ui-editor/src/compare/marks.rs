@@ -3,8 +3,8 @@
 use std::ops::Range;
 use std::time::Instant;
 
-use ide_core::inline_diff::{self, Kind};
 use ide_document::merge::{ComparedLine, LineChange};
+use ide_inline_diff::{self as inline_diff, Kind};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSBackgroundColorAttributeName, NSColor, NSToolTipAttributeName, NSWorkspace};

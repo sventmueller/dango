@@ -93,7 +93,10 @@ pub(crate) fn click_replace(panel: &SearchPanel, relative: &str, line: Option<u6
         return false;
     };
     let view = views.outline.viewAtColumn_row_makeIfNecessary(0, row, true);
-    let Some(button) = view.as_deref().and_then(crate::window::search::rows::button_of) else {
+    let Some(button) = view
+        .as_deref()
+        .and_then(crate::window::search::rows::selftest_probe::button_of)
+    else {
         return false;
     };
     let hidden = button.isHidden();
@@ -169,7 +172,7 @@ pub(crate) fn escape(panel: &SearchPanel) {
 /// The rows of the hierarchy on show, each with its level and name; empty while the text search shows.
 pub(crate) fn hierarchy_rows(panel: &SearchPanel) -> Vec<(isize, String)> {
     match panel.ivars().hierarchy.get() {
-        Some(h) if h.showing() => crate::window::search::hierarchy::selftest::rows(h),
+        Some(h) if h.showing() => crate::window::search::hierarchy::selftest_probe::selftest::rows(h),
         _ => vec![],
     }
 }
@@ -177,21 +180,21 @@ pub(crate) fn hierarchy_rows(panel: &SearchPanel) -> Vec<(isize, String)> {
 /// Opens row `row` of the hierarchy as its disclosure triangle does.
 pub(crate) fn hierarchy_expand(panel: &SearchPanel, row: isize) {
     if let Some(h) = panel.ivars().hierarchy.get() {
-        crate::window::search::hierarchy::selftest::expand(h, row);
+        crate::window::search::hierarchy::selftest_probe::selftest::expand(h, row);
     }
 }
 
 /// Clicks row `row` of the hierarchy.
 pub(crate) fn hierarchy_click(panel: &SearchPanel, row: isize) {
     if let Some(h) = panel.ivars().hierarchy.get() {
-        crate::window::search::hierarchy::selftest::click(h, row);
+        crate::window::search::hierarchy::selftest_probe::selftest::click(h, row);
     }
 }
 
 /// Clicks segment `segment` of the hierarchy's direction switch.
 pub(crate) fn hierarchy_direction(panel: &SearchPanel, segment: isize) {
     if let Some(h) = panel.ivars().hierarchy.get() {
-        crate::window::search::hierarchy::selftest::choose_direction(h, segment);
+        crate::window::search::hierarchy::selftest_probe::selftest::choose_direction(h, segment);
     }
 }
 
@@ -201,14 +204,14 @@ pub(crate) fn hierarchy_history(panel: &SearchPanel) -> Vec<String> {
         .ivars()
         .hierarchy
         .get()
-        .map(|h| crate::window::search::hierarchy::selftest::history(h))
+        .map(|h| crate::window::search::hierarchy::selftest_probe::selftest::history(h))
         .unwrap_or_default()
 }
 
 /// Chooses item `index` of the hierarchy's menu of earlier searches; 0 is the text search.
 pub(crate) fn hierarchy_choose(panel: &SearchPanel, index: isize) {
     if let Some(h) = panel.ivars().hierarchy.get() {
-        crate::window::search::hierarchy::selftest::choose_history(h, index);
+        crate::window::search::hierarchy::selftest_probe::selftest::choose_history(h, index);
     }
 }
 
@@ -216,5 +219,5 @@ pub(crate) fn hierarchy_choose(panel: &SearchPanel, index: isize) {
 pub(crate) fn row_label(panel: &SearchPanel, row: isize) -> Option<String> {
     let views = panel.ivars().views.get()?;
     let view = views.outline.viewAtColumn_row_makeIfNecessary(0, row, true)?;
-    crate::window::search::rows::spoken(&view)
+    crate::window::search::rows::selftest_probe::spoken(&view)
 }
