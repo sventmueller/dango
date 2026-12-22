@@ -297,6 +297,16 @@ pub(crate) fn host_client(cx: &AppContext, bin: &Path) -> Option<Arc<Client>> {
     }
 }
 
+/// The open connections to the servers of remote machines.
+pub(crate) fn host_clients(cx: &AppContext) -> Vec<Arc<Client>> {
+    (cx.server_agents().hosts.hosts.borrow().values())
+        .filter_map(|host| match host {
+            Host::Connected { client, .. } if client.is_open() => Some(Arc::clone(client)),
+            _ => None,
+        })
+        .collect()
+}
+
 impl Start {
     /// Connects to the machine's server off the main thread, then starts there.
     fn connect(self) {
@@ -392,6 +402,7 @@ pub(crate) fn connect_pinned(
 ) -> Result<(Client, Option<String>), Option<Explained>> {
     let forward = ide_remote::Forward::of(bin).ok_or(None)?;
     let (client, route) = direct::reach(&forward, store, &|| bridge(&forward)).map_err(NoWay::words)?;
+    crate::ci_rules::tell(&client);
     let pinned = match (route, store) {
         (Route::Direct(_), Some(store)) => direct::pinned(&forward, store.as_ref()),
         _ => None,

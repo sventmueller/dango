@@ -518,3 +518,27 @@ fn a_change_before_the_bridge_started_does_not_keep_its_first_wake_back() {
         "a bridge started again hears the next change"
     );
 }
+
+#[test]
+fn a_server_without_a_factory_takes_the_users_ci_host_rules_from_a_mac_only() {
+    let dir = ide_core::testing::Scratch::new("bridge-ci-rules");
+    let endpoint = ide_wire::Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
+    let hub = Hub::new("9.9.9", |_| {});
+    crate::serve(endpoint.listen().unwrap(), Arc::clone(&hub)).unwrap();
+    let rules = |revision, entry: &str| ide_ci::wire::Call::HostRules {
+        revision,
+        entries: vec![entry.to_owned()],
+    };
+    let mac = crate::Client::connect(&endpoint, ide_wire::ClientKind::Mac, "1").unwrap();
+    assert!(!mac.can(ide_wire::capability::ORDERS));
+    let sent = mac.addon(CI, &rules(2, "forgejo=forgejo@code.example.com"), WAIT);
+    assert_eq!(sent, Ok(None));
+    let phone = crate::Client::connect(&endpoint, ide_wire::ClientKind::Phone, "1").unwrap();
+    assert!(
+        phone
+            .addon(CI, &rules(3, "forgejo=forgejo@elsewhere.example"), WAIT)
+            .is_err()
+    );
+    let known: Vec<String> = hub.ci_hosts().rules().iter().map(ide_ci::HostRule::entry).collect();
+    assert_eq!(known, ["forgejo=forgejo@code.example.com"]);
+}

@@ -1018,6 +1018,8 @@
 "CI-Host entfernen" = "Ta bort CI-värd";
 "CI-Host hinzufügen" = "Lägg till CI-värd";
 "Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“." = "Värden, med port och sökväg där tjänsten behöver dem, t.ex. ”code.example.com:8443/gitlab”.";
+"API-Host" = "API-värd";
+"Nennen deine Remotes einen SSH-Alias, gib als API-Host den echten Namen an; sonst bleibt das Feld leer." = "Om dina remotes använder ett SSH-alias anger du det riktiga namnet som API-värd; annars lämnar du fältet tomt.";
 "Dienst" = "Tjänst";
 "Für Hosts, deren Name nicht verrät, welcher Dienst dort läuft. Nur du legst sie fest: ein Projekt könnte sonst einen Token an einen fremden Host schicken." = "För värdar vars namn inte avslöjar vilken tjänst som körs där. Bara du anger dem: annars skulle ett projekt kunna skicka en token till en främmande värd.";
 "Hinzufügen" = "Lägg till";

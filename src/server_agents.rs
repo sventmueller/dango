@@ -54,7 +54,9 @@ pub(crate) use apart::{Joined, terminal as terminal_apart};
 pub(crate) use health::{Backoff, follow as follow_health, watch as watch_health};
 #[cfg(test)]
 pub(crate) use remote::connected_in_test;
-pub(crate) use remote::{connect as connect_host, connect_pinned as connect_host_pinned, host_client, with_host};
+pub(crate) use remote::{
+    connect as connect_host, connect_pinned as connect_host_pinned, host_client, host_clients, with_host,
+};
 pub(crate) use served::Served;
 pub(crate) use tabbed::{Answered, TerminalAsk, terminal as terminal_tab};
 pub(crate) use way::Way;

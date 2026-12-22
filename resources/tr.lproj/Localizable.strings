@@ -1018,6 +1018,8 @@
 "CI-Host entfernen" = "CI Sunucusunu Kaldır";
 "CI-Host hinzufügen" = "CI Sunucusu Ekle";
 "Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“." = "Hizmetin gerektirdiği yerde bağlantı noktası ve yol ile birlikte sunucu, örneğin “code.example.com:8443/gitlab”.";
+"API-Host" = "API sunucusu";
+"Nennen deine Remotes einen SSH-Alias, gib als API-Host den echten Namen an; sonst bleibt das Feld leer." = "Uzak depolarınız bir SSH takma adı kullanıyorsa API sunucusu olarak gerçek adı girin; aksi takdirde alanı boş bırakın.";
 "Dienst" = "Hizmet";
 "Für Hosts, deren Name nicht verrät, welcher Dienst dort läuft. Nur du legst sie fest: ein Projekt könnte sonst einen Token an einen fremden Host schicken." = "Adından orada hangi hizmetin çalıştığı anlaşılmayan sunucular için. Bunları yalnızca siz belirlersiniz: Aksi halde bir proje, token’ı yabancı bir sunucuya gönderebilirdi.";
 "Hinzufügen" = "Ekle";

@@ -1018,6 +1018,8 @@
 "CI-Host entfernen" = "Fjern CI-vert";
 "CI-Host hinzufügen" = "Legg til CI-vert";
 "Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“." = "Verten, med port og bane der tjenesten trenger dem, for eksempel «code.example.com:8443/gitlab».";
+"API-Host" = "API-vert";
+"Nennen deine Remotes einen SSH-Alias, gib als API-Host den echten Namen an; sonst bleibt das Feld leer." = "Hvis remotene dine bruker et SSH-alias, oppgir du det egentlige navnet som API-vert; ellers lar du feltet stå tomt.";
 "Dienst" = "Tjeneste";
 "Für Hosts, deren Name nicht verrät, welcher Dienst dort läuft. Nur du legst sie fest: ein Projekt könnte sonst einen Token an einen fremden Host schicken." = "For verter der navnet ikke avslører hvilken tjeneste som kjører. Bare du angir dem: Ellers kunne et prosjekt sende et token til en fremmed vert.";
 "Hinzufügen" = "Legg til";

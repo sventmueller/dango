@@ -34,6 +34,7 @@ pub struct Hub {
     network: crate::net::Network,
     cloud: Mutex<Option<CloudReport>>,
     factory: crate::factory::Slot,
+    ci_hosts: crate::ci_hosts::CiHosts,
     tabs: crate::tabs::Tabs,
     companion: crate::bridge::Companion,
     gate: crate::restart_gate::Gate,
@@ -61,6 +62,7 @@ impl Hub {
             network: crate::net::Network::new(),
             cloud: Mutex::new(None),
             factory: crate::factory::Slot::default(),
+            ci_hosts: crate::ci_hosts::CiHosts::default(),
             tabs: crate::tabs::Tabs::default(),
             companion: crate::bridge::Companion::default(),
             gate: crate::restart_gate::Gate::default(),
@@ -183,7 +185,7 @@ impl Hub {
 
     /// What the server offers its clients now (E481).
     pub(crate) fn offers(&self) -> Capabilities {
-        let mut offers = Capabilities::core().with(&[capability::PHONE, capability::WINDOW]);
+        let mut offers = Capabilities::core().with(&[capability::PHONE, capability::WINDOW, capability::CI]);
         if self.may_have_factory() {
             offers = offers.with(&[capability::ORDERS]);
         }
@@ -206,14 +208,20 @@ impl Hub {
         &self.factory
     }
 
+    /// The user's CI host rules.
+    pub(crate) fn ci_hosts(&self) -> &crate::ci_hosts::CiHosts {
+        &self.ci_hosts
+    }
+
     /// Keeps the workspaces and tabs Mac clients report in `file`, the server's own state (E294), starting with what
-    /// it holds, and beside it the commands the iPhone sent (E416).
+    /// it holds, and beside it the commands the iPhone sent (E416) and the user's CI host rules.
     pub fn keep_tabs(&self, file: std::path::PathBuf) {
         let commands = file.with_file_name("server-commands.json");
         self.companion.once().keep_in(commands, crate::cloud::bridge::now_ms());
         let calls = file.with_file_name("server-session-calls.json");
         self.agents.keep_once_in(calls, crate::cloud::bridge::now_ms());
         let prompts = file.with_file_name("server-prompts");
+        self.ci_hosts.keep_in(file.with_file_name("server-ci-hosts.json"));
         self.tabs.keep_in(file);
         self.agents.keep_prompts_in(prompts, &self.gate);
     }

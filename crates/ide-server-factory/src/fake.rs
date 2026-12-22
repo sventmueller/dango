@@ -13,6 +13,7 @@ use crate::{Factory, Host};
 pub(crate) struct Hub {
     pub(crate) mac: AtomicBool,
     pub(crate) env: Vec<(String, String)>,
+    pub(crate) rules: Vec<ide_ci::HostRule>,
     pub(crate) installed: Mutex<Option<Arc<dyn Factory>>>,
     pub(crate) off: Mutex<Option<&'static str>>,
     pub(crate) events: Mutex<Vec<ide_leitstand::wire::Event>>,
@@ -60,6 +61,10 @@ impl Host for Hub {
 
     fn login_environment(&self) -> Vec<(String, String)> {
         self.env.clone()
+    }
+
+    fn ci_host_rules(&self) -> Vec<ide_ci::HostRule> {
+        self.rules.clone()
     }
 
     fn post_notice(&self, notice: &Notice) {

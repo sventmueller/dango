@@ -6,7 +6,7 @@ use ide_core::{LockIgnoringPoison, LockRepairing};
 use ide_rpc::{Place, Receiver, RequestId, SendError, Transport};
 use ide_server_common::seats::Seat;
 use ide_session::{Command, HandleCall};
-use ide_wire::capability::{self, ORDERS, PHONE, TERMINALS, WINDOW};
+use ide_wire::capability::{self, CI, ORDERS, PHONE, TERMINALS, WINDOW};
 use ide_wire::session::{Kind, Verb};
 use ide_wire::{
     Answered, Call, Capabilities, ClientInfo, Content, Event, Expected, FACTORY_SESSIONS, Incoming, Limits, Message,
@@ -440,7 +440,7 @@ impl Connection {
                 self.answer_factory(hub, &call, answer);
                 None
             }
-            Call::Addon { addon, .. } if addon != PHONE && addon != WINDOW => {
+            Call::Addon { addon, .. } if ![PHONE, WINDOW, CI].contains(&addon.as_str()) => {
                 self.refuse(id, refusal::UNKNOWN, format!("the server has no `{addon}`"));
                 None
             }

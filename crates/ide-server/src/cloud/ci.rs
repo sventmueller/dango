@@ -101,7 +101,7 @@ fn open(hub: &Hub, repo: &Repository) -> Result<FolderCi, Explained> {
     let auth = auth(hub.agents().login_environment());
     FolderCi::open(
         &auth,
-        &[],
+        &hub.ci_hosts().rules(),
         Arc::new(Network::new()),
         &url,
         branch.as_deref(),

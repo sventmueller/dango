@@ -191,14 +191,14 @@ pub fn press_add_ci_host() {
     }
 }
 
-/// Types `place` into the CI host sheet and picks the service at `service`; the services its menu offers.
-pub fn fill_add_ci_host(place: &str, service: isize) -> Vec<String> {
-    hooks::ci_tab().map_or_else(Vec::new, |owner| ci::selftest::fill_add(&owner, place, service))
+/// Types `place` and the API's host `api` into the CI host sheet and picks the service at `service`; the services its menu offers.
+pub fn fill_add_ci_host((place, api): (&str, &str), service: isize) -> Vec<String> {
+    hooks::ci_tab().map_or_else(Vec::new, |owner| ci::selftest::fill_add(&owner, (place, api), service))
 }
 
 /// Fills the CI host sheet as [`fill_add_ci_host`] does and ends it with `response`; whether the sheet was there.
-pub fn answer_add_ci_host(place: &str, service: isize, response: NSModalResponse) -> bool {
-    hooks::ci_tab().is_some_and(|owner| ci::selftest::answer_add(&owner, place, service, response))
+pub fn answer_add_ci_host((place, api): (&str, &str), service: isize, response: NSModalResponse) -> bool {
+    hooks::ci_tab().is_some_and(|owner| ci::selftest::answer_add(&owner, (place, api), service, response))
 }
 
 /// The problem the CI tab shows, if any.

@@ -1018,6 +1018,8 @@
 "CI-Host entfernen" = "إزالة مضيف CI";
 "CI-Host hinzufügen" = "إضافة مضيف CI";
 "Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“." = "المضيف، مع المنفذ والمسار حيث تحتاجهما الخدمة، مثل “code.example.com:8443/gitlab”.";
+"API-Host" = "مضيف API";
+"Nennen deine Remotes einen SSH-Alias, gib als API-Host den echten Namen an; sonst bleibt das Feld leer." = "إذا كانت المستودعات البعيدة تستخدم اسمًا مستعارًا لـ SSH، فأدخل الاسم الحقيقي كمضيف API؛ وإلا فاترك الحقل فارغًا.";
 "Dienst" = "الخدمة";
 "Für Hosts, deren Name nicht verrät, welcher Dienst dort läuft. Nur du legst sie fest: ein Projekt könnte sonst einen Token an einen fremden Host schicken." = "للمضيفات التي لا يكشف اسمها عن الخدمة التي تعمل عليها. أنت وحدك من يحددها: وإلا فقد يرسل مشروع ما رمزًا مميزًا إلى مضيف غريب.";
 "Hinzufügen" = "إضافة";

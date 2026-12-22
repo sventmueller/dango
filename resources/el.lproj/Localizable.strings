@@ -1018,6 +1018,8 @@
 "CI-Host entfernen" = "Αφαίρεση host CI";
 "CI-Host hinzufügen" = "Προσθήκη host CI";
 "Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“." = "Ο host, με θύρα και διαδρομή όπου τα χρειάζεται η υπηρεσία, π.χ. «code.example.com:8443/gitlab».";
+"API-Host" = "Host API";
+"Nennen deine Remotes einen SSH-Alias, gib als API-Host den echten Namen an; sonst bleibt das Feld leer." = "Αν τα remotes σας χρησιμοποιούν ψευδώνυμο SSH, εισαγάγετε το πραγματικό όνομα ως host API· διαφορετικά αφήστε το πεδίο κενό.";
 "Dienst" = "Υπηρεσία";
 "Für Hosts, deren Name nicht verrät, welcher Dienst dort läuft. Nur du legst sie fest: ein Projekt könnte sonst einen Token an einen fremden Host schicken." = "Για host των οποίων το όνομα δεν δείχνει ποια υπηρεσία εκτελείται εκεί. Μόνο εσείς τους ορίζετε, γιατί διαφορετικά ένα έργο θα μπορούσε να στείλει ένα token σε ξένο host.";
 "Hinzufügen" = "Προσθήκη";

@@ -47,6 +47,17 @@ fn gitlab_links_also_self_hosted_under_a_path_and_by_rule() {
 }
 
 #[test]
+fn links_of_a_remote_behind_an_ssh_alias_lead_to_the_host_the_rule_names() {
+    let rules = [HostRule::parse("forgejo=forgejo@code.example.com/git").unwrap()];
+    let repo = WebRepo::of("forgejo:acme/widget.git", &rules).unwrap();
+    assert_eq!(repo.service, Service::Gitea);
+    assert_eq!(
+        repo.commit(SHA),
+        format!("https://code.example.com/git/acme/widget/commit/{SHA}")
+    );
+}
+
+#[test]
 fn bitbucket_links_lines_and_commits() {
     let repo = of("git@bitbucket.org:team/repo.git");
     assert_eq!(

@@ -6,14 +6,10 @@ use std::time::Duration;
 
 use ide_ci::{Auth, HostRule, Memory, Network, SecretStore, Supervised, Transport};
 use ide_core::lane::Lane;
-use ide_core::settings::{Key, Settings};
+use ide_core::settings::Settings;
 use ide_process::Supervisor;
 
 use ide_ui_common::util::main_soon;
-
-/// Hosts whose name does not say which service runs there, as `host[:port][/prefix]=service`. Only the user
-/// sets them: a project could otherwise send a token elsewhere.
-pub const CI_HOSTS: Key<Vec<String>> = Key::user("ciHosts", ide_core::settings::Sharing::Shared, Vec::new);
 
 /// How long `gh` or `glab` may take to say their token.
 const TOOL_TIMEOUT: Duration = Duration::from_secs(8);
@@ -60,11 +56,7 @@ fn store() -> Arc<dyn SecretStore> {
 
 /// The host rules of the user's settings.
 pub(crate) fn host_rules() -> Vec<HostRule> {
-    Settings::load_user()
-        .get(&CI_HOSTS)
-        .iter()
-        .filter_map(|rule| HostRule::parse(rule))
-        .collect()
+    HostRule::read(&Settings::load_user().get(&ide_ci::CI_HOSTS))
 }
 
 /// Runs `work`, which may wait for minutes, on a thread of its own and hands its result to `done` on the main thread,

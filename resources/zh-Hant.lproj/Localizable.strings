@@ -1018,6 +1018,8 @@
 "CI-Host entfernen" = "移除 CI 主機";
 "CI-Host hinzufügen" = "加入 CI 主機";
 "Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“." = "主機，以及服務所需的連接埠和路徑，例如「code.example.com:8443/gitlab」。";
+"API-Host" = "API 主機";
+"Nennen deine Remotes einen SSH-Alias, gib als API-Host den echten Namen an; sonst bleibt das Feld leer." = "如果遠端儲存庫使用 SSH 別名，請將真實名稱填寫為 API 主機；否則請將此欄位留空。";
 "Dienst" = "服務";
 "Für Hosts, deren Name nicht verrät, welcher Dienst dort läuft. Nur du legst sie fest: ein Projekt könnte sonst einen Token an einen fremden Host schicken." = "用於從名稱無法看出執行何種服務的主機。只有你能設定這些主機：否則專案可能會將 Token 傳送到陌生的主機。";
 "Hinzufügen" = "加入";

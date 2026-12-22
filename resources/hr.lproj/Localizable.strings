@@ -1018,6 +1018,8 @@
 "CI-Host entfernen" = "Ukloni CI host";
 "CI-Host hinzufügen" = "Dodaj CI host";
 "Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“." = "Host, s portom i putanjom ako ih usluga treba, npr. “code.example.com:8443/gitlab”.";
+"API-Host" = "API host";
+"Nennen deine Remotes einen SSH-Alias, gib als API-Host den echten Namen an; sonst bleibt das Feld leer." = "Ako vaši udaljeni repozitoriji koriste SSH alias, kao API host unesite pravi naziv; inače ostavite polje prazno.";
 "Dienst" = "Usluga";
 "Für Hosts, deren Name nicht verrät, welcher Dienst dort läuft. Nur du legst sie fest: ein Projekt könnte sonst einen Token an einen fremden Host schicken." = "Za hostove čiji naziv ne otkriva koja usluga na njima radi. Određujete ih samo vi: projekt bi inače mogao poslati token na nepoznati host.";
 "Hinzufügen" = "Dodaj";

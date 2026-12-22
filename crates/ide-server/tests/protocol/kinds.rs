@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use ide_wire::capability::{CLOUD, ORDERS, PHONE, SESSIONS, WINDOW};
+use ide_wire::capability::{CI, CLOUD, ORDERS, PHONE, SESSIONS, WINDOW};
 use ide_wire::session::{Kind, Verb};
 use ide_wire::{Answered, Call, Content, Event, Incoming, Message, Reply};
 use serde::de::DeserializeOwned;
@@ -80,6 +80,7 @@ pub(crate) const KINDS: &[(&str, Read)] = &[
         content::<ide_leitstand::wire::Forge>(text, ORDERS)
     }),
     ("orders_infos", |text| content::<ide_wire::OrdersInfo>(text, ORDERS)),
+    ("ci_calls", |text| content::<ide_ci::wire::Call>(text, CI)),
     ("cloud_infos", |text| content::<ide_wire::CloudInfo>(text, CLOUD)),
 ];
 

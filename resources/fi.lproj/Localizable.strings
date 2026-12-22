@@ -1018,6 +1018,8 @@
 "CI-Host entfernen" = "Poista CI-palvelin";
 "CI-Host hinzufügen" = "Lisää CI-palvelin";
 "Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“." = "Palvelin sekä portti ja polku, jos palvelu tarvitsee niitä, esimerkiksi ”code.example.com:8443/gitlab”.";
+"API-Host" = "API-palvelin";
+"Nennen deine Remotes einen SSH-Alias, gib als API-Host den echten Namen an; sonst bleibt das Feld leer." = "Jos etävarastosi käyttävät SSH-aliasta, anna API-palvelimeksi oikea nimi; muuten jätä kenttä tyhjäksi.";
 "Dienst" = "Palvelu";
 "Für Hosts, deren Name nicht verrät, welcher Dienst dort läuft. Nur du legst sie fest: ein Projekt könnte sonst einen Token an einen fremden Host schicken." = "Palvelimille, joiden nimestä ei näe, mikä palvelu niillä toimii. Vain sinä määrität ne: muuten projekti voisi lähettää tokenin vieraalle palvelimelle.";
 "Hinzufügen" = "Lisää";

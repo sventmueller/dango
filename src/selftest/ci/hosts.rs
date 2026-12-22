@@ -1,6 +1,6 @@
 //! The `ci-settings` scenario: the CI tab of the settings lists the host rules and OAuth apps; removing the GitLab
 //! stub's rule makes its host unknown to the open panel, adding it back through the sheet, given as a URL, makes it
-//! known again, a host added as a Forgejo asks for a token only, a host the app cannot use is refused, and removing an OAuth app forgets it.
+//! known again, a host added as a Forgejo asks for a token only, an API host the app cannot use is refused, and removing an OAuth app forgets it.
 
 use std::path::PathBuf;
 
@@ -97,7 +97,7 @@ fn add_forgejo(root: PathBuf) {
             if probe::ci_rows(CiList::Hosts).is_none() {
                 return give_up(SCENARIO, "the settings show the CI page");
             }
-            let offered = probe::fill_add_ci_host(&gitlab_place(), FORGEJO);
+            let offered = probe::fill_add_ci_host(("forgejo", "forgejo.example.com"), FORGEJO);
             check(
                 "the sheet offers every service",
                 offered == ["GitHub", "GitLab", "Forgejo", "Gitea"],
@@ -107,7 +107,7 @@ fn add_forgejo(root: PathBuf) {
                 if let Some(sheet) = probe::window().and_then(|w| w.attachedSheet()) {
                     drawn_snapshot(&sheet, "settings-ci-add");
                 }
-                probe::answer_add_ci_host(&gitlab_place(), FORGEJO, NSAlertFirstButtonReturn);
+                probe::answer_add_ci_host((&gitlab_place(), ""), FORGEJO, NSAlertFirstButtonReturn);
                 wait_for(root, |c| phase(c) == "SignIn", forgejo_added);
             });
         },
@@ -137,8 +137,12 @@ fn add_host(root: PathBuf) {
         root,
         |_| settings_sheet(),
         |root, ok| {
-            let answered =
-                ok && probe::answer_add_ci_host(&format!(" http://{}/ ", gitlab_place()), 1, NSAlertFirstButtonReturn);
+            let answered = ok
+                && probe::answer_add_ci_host(
+                    (&format!(" http://{}/ ", gitlab_place()), ""),
+                    1,
+                    NSAlertFirstButtonReturn,
+                );
             check("the add button asks for a host in a sheet", answered, "");
             wait_for(root, |c| phase(c) == "SignIn", host_added);
         },
@@ -161,10 +165,10 @@ fn host_added(root: PathBuf, ok: bool) {
         root,
         |_| settings_sheet(),
         |_root, ok| {
-            let answered = ok && probe::answer_add_ci_host("bad host!", 0, NSAlertFirstButtonReturn);
+            let answered = ok && probe::answer_add_ci_host(("alias", "bad host!"), 0, NSAlertFirstButtonReturn);
             let problem = probe::ci_problem();
             check(
-                "a host the app cannot use is refused with a reason",
+                "an API host the app cannot use is refused with a reason",
                 answered && problem.as_deref().is_some_and(|p| p.contains("bad host!")) && rules().len() == 2,
                 format!("{problem:?}"),
             );

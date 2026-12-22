@@ -8,6 +8,7 @@ mod agent_tab;
 mod app;
 mod browser;
 mod ci_panel;
+mod ci_rules;
 mod command_line;
 mod companion;
 mod companion_probe;

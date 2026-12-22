@@ -1018,6 +1018,8 @@
 "CI-Host entfernen" = "移除 CI 主机";
 "CI-Host hinzufügen" = "添加 CI 主机";
 "Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“." = "主机，在服务需要时附带端口和路径，例如“code.example.com:8443/gitlab”。";
+"API-Host" = "API 主机";
+"Nennen deine Remotes einen SSH-Alias, gib als API-Host den echten Namen an; sonst bleibt das Feld leer." = "如果远程仓库使用 SSH 别名，请将真实名称填写为 API 主机；否则请将此栏留空。";
 "Dienst" = "服务";
 "Für Hosts, deren Name nicht verrät, welcher Dienst dort läuft. Nur du legst sie fest: ein Projekt könnte sonst einen Token an einen fremden Host schicken." = "用于无法从名称看出其上运行哪种服务的主机。只有你可以设置这些主机：否则项目可能会把 Token 发送到陌生的主机。";
 "Hinzufügen" = "添加";

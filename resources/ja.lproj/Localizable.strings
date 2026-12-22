@@ -1018,6 +1018,8 @@
 "CI-Host entfernen" = "CIホストを削除";
 "CI-Host hinzufügen" = "CIホストを追加";
 "Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“." = "ホスト（サービスで必要な場合はポートとパスも含む）。例: “code.example.com:8443/gitlab”。";
+"API-Host" = "APIホスト";
+"Nennen deine Remotes einen SSH-Alias, gib als API-Host den echten Namen an; sonst bleibt das Feld leer." = "リモートがSSHエイリアスを使っている場合は、APIホストに実際の名前を入力してください。それ以外の場合は空のままにします。";
 "Dienst" = "サービス";
 "Für Hosts, deren Name nicht verrät, welcher Dienst dort läuft. Nur du legst sie fest: ein Projekt könnte sonst einen Token an einen fremden Host schicken." = "名前から実行中のサービスがわからないホスト用です。これを指定できるのはユーザだけです。そうでないと、プロジェクトが無関係なホストにトークンを送信する可能性があります。";
 "Hinzufügen" = "追加";

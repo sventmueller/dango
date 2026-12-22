@@ -1,7 +1,7 @@
 //! Links to lines of a file or to a commit on the web page of a repository's remote (E364): GitHub and GitLab, also
 //! self-hosted under the user's host rules, Bitbucket, Gitea and Forgejo with Codeberg, Azure DevOps and sourcehut.
 
-use crate::forge::{HostRule, Kind, RemoteUrl, under};
+use crate::forge::{HostRule, Kind, RemoteUrl};
 
 /// The service a repository's pages are on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,17 +33,18 @@ impl WebRepo {
         if let Some(azure) = azure(&name, &remote.path) {
             return Some(azure);
         }
-        let ruled = rules
-            .iter()
-            .find(|rule| rule.host == remote.host && under(&remote.path, &rule.prefix))
-            .map(|rule| match rule.kind {
+        let ruled = rules.iter().find_map(|rule| Some((rule.kind, rule.applied(&remote)?)));
+        if let Some((kind, (place, project))) = ruled {
+            let service = match kind {
                 Kind::GitHub => Service::GitHub,
                 Kind::GitLab => Service::GitLab,
                 Kind::Forgejo | Kind::Gitea => Service::Gitea,
-            });
-        let service = ruled.or_else(|| by_name(&name))?;
+            };
+            let page = format!("{}://{place}/{project}", remote.scheme);
+            return Some(WebRepo { service, page });
+        }
         Some(WebRepo {
-            service,
+            service: by_name(&name)?,
             page: format!("{}://{}/{}", remote.scheme, remote.host, remote.path),
         })
     }

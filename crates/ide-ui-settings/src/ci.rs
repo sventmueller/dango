@@ -11,17 +11,21 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSLayoutAttribute, NSPopUpButton, NSStackView, NSTableView, NSTextField,
-    NSUserInterfaceLayoutOrientation, NSView,
+    NSButton, NSControl, NSGridCellPlacement, NSGridRowAlignment, NSGridView, NSPopUpButton, NSTableView, NSTextField,
+    NSUserInterfaceItemIdentification, NSView,
 };
-use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSArray, NSObjectProtocol, NSPoint, NSRect};
 use splat_i18n::t;
 
 use super::{form, list_bar};
 use crate::model::ci::{app_rows, host_rows, with_rule};
-use ide_ui_common::util::{guarded, ns};
+use ide_ui_common::style::space;
+use ide_ui_common::util::{guarded, label, ns, set_title_element};
 
 const TABLE_HEIGHT: f64 = 110.0;
+const FIELD_WIDTH: f64 = 240.0;
+/// Names the field for the API's host in the sheet that adds a rule.
+const API_FIELD: &str = "settings.ci.api";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(
@@ -165,9 +169,10 @@ impl CiSettings {
         }
     }
 
-    /// Keeps the rule `place` is run by `kind`, in place of one for the same place; else says why not.
-    fn add_rule(&self, place: &str, kind: Kind) {
-        let entries = with_rule(&self.ivars().hosts.borrow(), place, kind);
+    /// Keeps the rule `place` is run by `kind`, with its API at `api` unless that is empty, in place of one for the same
+    /// place; else says why not.
+    fn add_rule(&self, place: &str, kind: Kind, api: &str) {
+        let entries = with_rule(&self.ivars().hosts.borrow(), place, kind, api);
         match entries {
             Ok(entries) => {
                 self.set_problem(None);
@@ -183,25 +188,31 @@ impl CiSettings {
             return;
         };
         let mtm = self.mtm();
-        let field = NSTextField::textFieldWithString(&ns(""), mtm);
-        field.setPlaceholderString(Some(&ns("git.example.com")));
+        let text_field = |placeholder: &str| {
+            let field = NSTextField::textFieldWithString(&ns(""), mtm);
+            field.setPlaceholderString(Some(&ns(placeholder)));
+            field
+                .widthAnchor()
+                .constraintEqualToConstant(FIELD_WIDTH)
+                .setActive(true);
+            field
+        };
+        let field = text_field("git.example.com");
+        let api = text_field("");
+        api.setIdentifier(Some(&ns(API_FIELD)));
         let service = NSPopUpButton::new(mtm);
         for kind in Kind::ALL {
             service.addItemWithTitle(&ns(kind.name()));
         }
         service.selectItemAtIndex(1);
-        let accessory = NSStackView::new(mtm);
-        accessory.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        accessory.setAlignment(NSLayoutAttribute::Leading);
-        accessory.setSpacing(ide_ui_common::style::space::M);
-        accessory.addArrangedSubview(&field);
-        accessory.addArrangedSubview(&service);
-        field.widthAnchor().constraintEqualToConstant(300.0).setActive(true);
-        accessory.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(300.0, 56.0)));
+        let rows: [(&str, &NSControl); 3] = [(t("Host"), &field), (t("Dienst"), &service), (t("API-Host"), &api)];
+        let accessory = titled_controls(mtm, &rows);
         let this = self.retain();
         Alert::new(mtm, t("CI-Host hinzufügen"))
-            .informative(t(
-                "Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“.",
+            .informative(&format!(
+                "{}\n\n{}",
+                t("Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“."),
+                t("Nennen deine Remotes einen SSH-Alias, gib als API-Host den echten Namen an; sonst bleibt das Feld leer."),
             ))
             .button(t("Hinzufügen"), Role::Plain)
             .button(t("Abbrechen"), Role::Plain)
@@ -215,7 +226,7 @@ impl CiSettings {
                 let Some(kind) = chosen.and_then(|index| Kind::ALL.get(index)) else {
                     return;
                 };
-                this.add_rule(&field.stringValue().to_string(), *kind);
+                this.add_rule(&field.stringValue().to_string(), *kind, &api.stringValue().to_string());
             });
     }
 
@@ -270,6 +281,23 @@ impl CiSettings {
         self.update_buttons();
         form::page(mtm, &stack)
     }
+}
+
+/// `rows` of a title and its control, one under the other, sized to fit.
+fn titled_controls(mtm: MainThreadMarker, rows: &[(&str, &NSControl)]) -> Retained<NSGridView> {
+    let grid = NSGridView::gridViewWithNumberOfColumns_rows(2, 0, mtm);
+    grid.setRowSpacing(space::M);
+    grid.setColumnSpacing(space::M);
+    grid.setRowAlignment(NSGridRowAlignment::FirstBaseline);
+    grid.columnAtIndex(0).setXPlacement(NSGridCellPlacement::Trailing);
+    for (title, control) in rows {
+        let title = label(mtm, title);
+        set_title_element(control, &title);
+        let cells: [&NSView; 2] = [&title, control];
+        grid.addRowWithViews(&NSArray::from_slice(&cells));
+    }
+    grid.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), grid.fittingSize()));
+    grid
 }
 
 #[cfg(feature = "selftest")]

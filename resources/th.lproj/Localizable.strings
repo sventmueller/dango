@@ -1018,6 +1018,8 @@
 "CI-Host entfernen" = "เอาโฮสต์ CI ออก";
 "CI-Host hinzufügen" = "เพิ่มโฮสต์ CI";
 "Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“." = "โฮสต์ พร้อมพอร์ตและพาธหากบริการต้องการ เช่น “code.example.com:8443/gitlab”";
+"API-Host" = "โฮสต์ API";
+"Nennen deine Remotes einen SSH-Alias, gib als API-Host den echten Namen an; sonst bleibt das Feld leer." = "หากรีโมทของคุณใช้นามแฝง SSH ให้ป้อนชื่อจริงเป็นโฮสต์ API มิฉะนั้นให้เว้นช่องนี้ว่างไว้";
 "Dienst" = "บริการ";
 "Für Hosts, deren Name nicht verrät, welcher Dienst dort läuft. Nur du legst sie fest: ein Projekt könnte sonst einen Token an einen fremden Host schicken." = "สำหรับโฮสต์ที่ชื่อไม่ได้บอกว่ามีบริการใดทำงานอยู่ มีเพียงคุณเท่านั้นที่กำหนดได้: มิฉะนั้นโปรเจ็กต์อาจส่งโทเค็นไปยังโฮสต์แปลกปลอม";
 "Hinzufügen" = "เพิ่ม";

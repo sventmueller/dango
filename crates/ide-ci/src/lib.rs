@@ -39,6 +39,7 @@ pub mod log;
 mod model;
 pub mod oauth;
 pub mod panel;
+pub mod wire;
 mod write;
 
 pub use auth::{
@@ -48,7 +49,12 @@ pub use auth::{
 pub use client::{Client, locate};
 pub use error::{Error, Result};
 pub use folder::{FolderCi, LogTail, Unavailable};
-pub use forge::{Forge, HostRule, Kind, RemoteUrl, candidates};
+pub use forge::{Forge, HostRule, Kind, Place, RemoteUrl, candidates};
 pub use http::{Method, Network, Recorded, Request, Response, Transport, now};
 pub use ide_git::{forge, permalink};
 pub use model::{Issue, Item, Job, Run, Stage, State, Step, Workflow, manual_workflows, seconds, stages};
+
+/// The user's [`HostRule`]s as [`HostRule::entry`] writes them. Only the user sets them: a project could otherwise
+/// send a token elsewhere.
+pub const CI_HOSTS: ide_core::settings::Key<Vec<String>> =
+    ide_core::settings::Key::user("ciHosts", ide_core::settings::Sharing::Shared, Vec::new);

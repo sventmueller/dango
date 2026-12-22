@@ -41,6 +41,8 @@ pub const ORDERS: &str = "orders";
 pub const PHONE: &str = "phone";
 /// The add-on of the windows of a desktop client: what they show, and what only they know.
 pub const WINDOW: &str = "window";
+/// The add-on of the CI services of the server's folders, which takes the user's rules for them.
+pub const CI: &str = "ci";
 /// The server may reach the phone over the cloud as well.
 pub const CLOUD: &str = "cloud";
 
@@ -111,7 +113,7 @@ mod tests {
     #[test]
     fn the_names_of_the_core_have_no_dot_as_those_of_others_do() {
         let own = Capabilities::core()
-            .with(&[EVENTS, ORDERS, PHONE, WINDOW, CLOUD])
+            .with(&[EVENTS, ORDERS, PHONE, WINDOW, CI, CLOUD])
             .with(&ALWAYS);
         for name in own.names() {
             assert!(

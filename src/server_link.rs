@@ -440,6 +440,7 @@ fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
             dropped(cx);
         }
     });
+    crate::ci_rules::tell_aside(Arc::clone(&client));
     *cx.server().client.borrow_mut() = Some(client);
     *cx.server().failure.borrow_mut() = None;
     cx.server().older.set(false);

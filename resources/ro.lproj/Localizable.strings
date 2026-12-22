@@ -1018,6 +1018,8 @@
 "CI-Host entfernen" = "Eliminați gazda CI";
 "CI-Host hinzufügen" = "Adăugați o gazdă CI";
 "Der Host, mit Port und Pfad, wo der Dienst sie braucht, etwa „code.example.com:8443/gitlab“." = "Gazda, cu portul și calea acolo unde serviciul le necesită, de exemplu „code.example.com:8443/gitlab”.";
+"API-Host" = "Gazdă API";
+"Nennen deine Remotes einen SSH-Alias, gib als API-Host den echten Namen an; sonst bleibt das Feld leer." = "Dacă depozitele la distanță folosesc un alias SSH, introdu numele real ca gazdă API; altfel, lasă câmpul gol.";
 "Dienst" = "Serviciu";
 "Für Hosts, deren Name nicht verrät, welcher Dienst dort läuft. Nur du legst sie fest: ein Projekt könnte sonst einen Token an einen fremden Host schicken." = "Pentru gazdele al căror nume nu arată ce serviciu rulează acolo. Doar dvs. le stabiliți: altfel, un proiect ar putea trimite un token către o gazdă străină.";
 "Hinzufügen" = "Adăugați";
