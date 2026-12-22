@@ -263,6 +263,12 @@ fn the_order_comes_from_the_server_unless_the_mac_moved_a_tab() {
         ])],
         "the iPhone moved one"
     );
+    let steps = plan_in(&tabs(&["t3", "t1", "t2"]), &shown(&["a", "b", "c"]), &mut kept);
+    assert!(
+        matches!(&steps[..], [Step::Reorder(_)]),
+        "a window that could not take the order yet is asked again, not the server: {steps:?}"
+    );
+    kept.ordered(&tabs(&["t3", "t1", "t2"]));
     let steps = plan_in(&tabs(&["t3", "t1", "t2"]), &shown(&["a", "c", "b"]), &mut kept);
     assert_eq!(steps, [Step::Move("t1".into(), 0, 7)], "the Mac moved them");
 }

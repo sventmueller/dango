@@ -2,7 +2,7 @@
 
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
-use objc2_app_kit::NSView;
+use objc2_app_kit::{NSAccessibility, NSView};
 use splat_i18n::t;
 
 use super::{Panel, TabId, WindowController, new_tab_button, tabs};
@@ -202,6 +202,32 @@ pub(crate) fn open_new_tab_menu(controller: &WindowController) {
 /// Brings the next tab to the front, as ⇧⌘] does.
 pub(crate) fn select_next_tab(controller: &WindowController) {
     controller.select_relative(true);
+}
+
+/// The titles the tab bar of `controller`'s window shows from left to right, without their icons; AppKit can leave them
+/// in another order than the windows of the tab group.
+pub(crate) fn tab_bar_titles(controller: &WindowController) -> Vec<String> {
+    fn buttons(view: &NSView, into: &mut Vec<(f64, String)>) {
+        if view.class().name().to_bytes().ends_with(b"NSTabButton") {
+            let title = view.accessibilityTitle().map(|title| title.to_string());
+            let at = view.convertRect_toView(view.bounds(), None).origin.x;
+            into.push((at, title.unwrap_or_default()));
+        }
+        for child in view.subviews() {
+            buttons(&child, into);
+        }
+    }
+    let Some(window) = controller.window() else {
+        return Vec::new();
+    };
+    let mut shown = Vec::new();
+    // SAFETY: Asking for the superview only reads; the frame view holds the content view while the window shows.
+    if let Some(frame) = window.contentView().and_then(|content| unsafe { content.superview() }) {
+        buttons(&frame, &mut shown);
+    }
+    shown.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let text = |title: String| title.trim_start_matches(['\u{fffc}', '\u{2002}']).to_owned();
+    shown.into_iter().map(|(_, title)| text(title)).collect()
 }
 
 /// Moves the window tab in front to place `index` of its tab bar, as dragging its tab there does.

@@ -156,7 +156,7 @@ impl World {
             (steps, running)
         };
         for step in steps {
-            self.carry(client, &list.workspace, step);
+            self.carry(client, list, step);
         }
         for win in &self.mac.windows {
             let runs = running.iter().find(|(local, _)| *local == win.local);
@@ -168,11 +168,11 @@ impl World {
         }
     }
 
-    /// Carries out `step` of the plan of `workspace`'s list, as `apply::carry` does.
-    fn carry(&mut self, client: &ide_server::Client, workspace: &str, step: Step) {
+    /// Carries out `step` of the plan of `list`, as `apply::carry` does.
+    fn carry(&mut self, client: &ide_server::Client, list: &TabList, step: Step) {
         match step {
             Step::Bind(..) => {}
-            Step::Open(entry) => self.open_entry(workspace, &entry),
+            Step::Open(entry) => self.open_entry(&list.workspace, &entry),
             Step::Close(local) => {
                 if let Some(at) = self.mac.windows.iter().position(|win| win.local == local) {
                     let win = self.mac.windows.remove(at);
@@ -203,6 +203,7 @@ impl World {
                     .partition(|win| locals.contains(&win.local));
                 ours.sort_by_key(|win| locals.iter().position(|local| *local == win.local));
                 self.mac.windows = others.into_iter().chain(ours).collect();
+                self.mac.tabs.kept().ordered(list);
             }
         }
     }

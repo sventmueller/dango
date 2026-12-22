@@ -6,6 +6,7 @@ use std::sync::Arc;
 use ide_server::{Client, TabChange};
 use ide_ui_common::workspace_host::TabId;
 use ide_wire::{TabEntry, TabKind, TabList};
+use objc2_app_kit::NSEvent;
 
 use super::plan::{self, Local, Shown, Step};
 use super::{ASK, read, window_of};
@@ -88,7 +89,7 @@ pub(super) fn follow(cx: &Rc<AppContext>, controller: &WindowController, list: &
             .collect();
         (steps, running)
     };
-    carry(cx, controller, &shown, steps, source);
+    carry(cx, controller, &shown, steps, list, source);
     for agent in ide_ui_agent::of_workspace(controller) {
         let local = Local::Agent(agent.thread_id().to_string());
         match running.iter().find(|(running, _)| *running == local) {
@@ -147,8 +148,19 @@ fn carry(
     controller: &WindowController,
     shown: &[(Shown, TabId)],
     steps: Vec<Step>,
+    list: &TabList,
     source: &Source,
 ) {
+    // The button may be dragging a tab, whose place is not settled and whose tab bar must not change under it.
+    let held = NSEvent::pressedMouseButtons() & 1 != 0;
+    let places = |step: &Step| matches!(step, Step::Move(..) | Step::Reorder(_));
+    let (later, steps): (Vec<Step>, Vec<Step>) = steps.into_iter().partition(|step| held && places(step));
+    if !later.is_empty() {
+        let (back, bin) = (cx.back(), source.bin.clone());
+        ide_ui_common::util::live::after_drag(move || {
+            back.with(|cx| read_again(cx, bin.as_deref()));
+        });
+    }
     let front = controller.selected_tab();
     let document = |local: &Local| shown.iter().find(|(tab, _)| tab.local == *local).map(|(_, id)| *id);
     let mut opened = false;
@@ -186,7 +198,9 @@ fn carry(
             Step::Register(local, known) => register(cx, source, local, known),
             Step::Reorder(locals) => {
                 let ids: Vec<TabId> = locals.iter().filter_map(document).collect();
-                crate::window::order_documents(controller, &ids);
+                if ids.len() == locals.len() && crate::window::order_documents(controller, &ids) {
+                    cx.server_tabs().kept.borrow_mut().ordered(list);
+                }
             }
         }
     }
@@ -239,6 +253,14 @@ fn open(cx: &AppContext, controller: &WindowController, entry: &TabEntry, source
     }
 }
 
+/// Reads the lists of the server with the stand-ins folder `bin`, or of the app's, and follows them.
+fn read_again(cx: &AppContext, bin: Option<&std::path::Path>) {
+    match bin {
+        Some(bin) => super::follow_there(cx, bin),
+        None => read(cx),
+    }
+}
+
 /// Sends a change of a title or a place; one the server's tabs moved past is read again and planned anew.
 fn change(
     cx: &AppContext,
@@ -249,10 +271,7 @@ fn change(
     let back = cx.back();
     let then = crate::server_agents::on_main(move |stale: bool| {
         if stale {
-            back.with(|cx| match &bin {
-                Some(bin) => super::follow_there(cx, bin),
-                None => read(cx),
-            });
+            back.with(|cx| read_again(cx, bin.as_deref()));
         }
     });
     crate::server_link::off_main(move || {

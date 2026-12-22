@@ -92,7 +92,8 @@ pub(crate) struct Kept {
     pub(crate) bound: HashMap<String, Local>,
     /// The title of each agent tab both sides agreed on last.
     pub(crate) titles: HashMap<String, String>,
-    /// The order of each workspace's tabs as the server gave it last.
+    /// The order of each workspace's tabs as the server gave it last, or as the Mac has them while it could not take
+    /// the server's.
     pub(crate) orders: HashMap<String, Vec<String>>,
     /// The tabs the Mac closed, which it does not open again while their server still lists them.
     pub(crate) closing: HashSet<Closing>,
@@ -171,6 +172,12 @@ impl Kept {
         (self.orders.iter())
             .find(|(_, ids)| ids.iter().any(|listed| listed == id))
             .map(|(workspace, _)| workspace.clone())
+    }
+
+    /// The Mac's tabs stand as `list` orders them.
+    pub(crate) fn ordered(&mut self, list: &TabList) {
+        let ids = list.tabs.iter().map(|entry| entry.id.clone()).collect();
+        self.orders.insert(list.workspace.clone(), ids);
     }
 
     /// Takes in that `server` keeps its state under `epoch` now; whether that is a new generation after one known
@@ -352,9 +359,8 @@ fn order(list: &TabList, shown: &[Shown], kept: &mut Kept, steps: &mut Vec<Step>
         .map(|(id, _)| id.as_str())
         .filter(|id| server.contains(id))
         .collect();
-    let before = kept
-        .orders
-        .insert(list.workspace.clone(), list.tabs.iter().map(|e| e.id.clone()).collect());
+    let ids = |entries: &[TabEntry]| entries.iter().map(|entry| entry.id.clone()).collect();
+    let before = kept.orders.insert(list.workspace.clone(), ids(&list.tabs));
     if server == mac {
         return;
     }
@@ -371,6 +377,13 @@ fn order(list: &TabList, shown: &[Shown], kept: &mut Kept, steps: &mut Vec<Step>
     if mac_kept {
         let locals = (server.iter()).filter_map(|id| kept.bound.get(*id).cloned()).collect();
         steps.push(Step::Reorder(locals));
+        // Until the window took the order, the Mac's own must not read as one the user made, which would go back to
+        // the server.
+        let others = (list.tabs.iter())
+            .map(|entry| entry.id.as_str())
+            .filter(|id| !mac.contains(id));
+        let own = mac.iter().copied().chain(others).map(str::to_owned).collect();
+        kept.orders.insert(list.workspace.clone(), own);
         return;
     }
     let Some(at) = (0..mac.len()).find(|at| mac.get(*at) != server.get(*at)) else {
