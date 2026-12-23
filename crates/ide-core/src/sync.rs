@@ -3,19 +3,9 @@
 //! replaced at once; data kept consistent across several steps, such as a map with its counter or an index beside its
 //! entries, takes [`LockRepairing`], whose repair restores that consistency after a panic halfway through.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard};
 
-/// A mutex taken whether or not an earlier holder panicked.
-pub trait LockIgnoringPoison<T: ?Sized> {
-    /// The guard, poisoned or not.
-    fn lock_ignoring_poison(&self) -> MutexGuard<'_, T>;
-}
-
-impl<T: ?Sized> LockIgnoringPoison<T> for Mutex<T> {
-    fn lock_ignoring_poison(&self) -> MutexGuard<'_, T> {
-        self.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
+pub use crate::poison::{IgnoringPoison, LockIgnoringPoison};
 
 /// A mutex whose data has an invariant that a panic halfway through a change can break: the first lock after the
 /// panic repairs the data, clears the poison and reports it, and later locks find sound data.
@@ -42,19 +32,6 @@ impl<T: ?Sized> LockRepairing<T> for Mutex<T> {
             crate::diag::report(what, "repaired after a panic halfway through a change");
             guard
         })
-    }
-}
-
-/// The value of any other poisonable result — a condition variable's wait, a read or write lock, a mutex taken
-/// apart — whether or not it is poisoned.
-pub trait IgnoringPoison<T> {
-    /// The value, poisoned or not.
-    fn ignoring_poison(self) -> T;
-}
-
-impl<T> IgnoringPoison<T> for Result<T, PoisonError<T>> {
-    fn ignoring_poison(self) -> T {
-        self.unwrap_or_else(PoisonError::into_inner)
     }
 }
 

@@ -36,7 +36,7 @@ mod types;
 use std::path::{Path, PathBuf};
 
 pub use reading::Reading;
-pub use types::{Command, DebugTarget, Location, Report, Scope, State, Test, TestId, Tool};
+pub use types::{Command, DebugTarget, Location, NoList, Report, Scope, State, Test, TestId, Tool};
 pub(crate) use types::{command, escaped, place};
 
 /// How deep below the project's folder a tool's own folder is looked for, as in `backend/` or `tools/gg/`.
@@ -206,17 +206,26 @@ impl Tool {
         }
     }
 
-    /// The tests the listing `output` names; for pytest the contents of the results file.
+    /// The tests the listing `output` names, as [`Tool::listed`] reads them; none, with a report, where it is no list.
     pub fn tests(self, root: &Path, output: &str) -> Vec<Test> {
-        match self {
+        self.listed(root, output).unwrap_or_else(|why| {
+            ide_core::diag::report("reading a list of tests", format!("{}: {why}", self.name()));
+            Vec::new()
+        })
+    }
+
+    /// The tests the listing `output` names, for pytest the contents of the results file, or why it is no list of the
+    /// tool's.
+    pub fn listed(self, root: &Path, output: &str) -> Result<Vec<Test>, NoList> {
+        Ok(match self {
             Tool::Cargo => cargo::tests(output),
             Tool::Nextest => nextest::tests(output),
             Tool::Go => go::tests(root, output),
             Tool::Pytest => pytest::tests(root, output),
-            Tool::Vitest => js::vitest_tests(output),
+            Tool::Vitest => js::vitest_tests(output)?,
             Tool::Jest => js::jest_tests(output),
             Tool::Bun => bun::tests(root, output),
-        }
+        })
     }
 
     /// The command that runs `scope` of the project at `root`; `scratch` is a folder for files the command needs.

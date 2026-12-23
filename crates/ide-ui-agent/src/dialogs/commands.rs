@@ -4,7 +4,11 @@
 
 use splat_i18n::t;
 
+use ide_session::PathKind;
+use ide_session::agents::Agent;
+
 use super::Dialog;
+use crate::tab::AgentTab;
 
 /// How a tab's agent runs, which decides what its `/` commands do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +26,27 @@ pub(crate) enum Route {
         expect(dead_code, reason = "only an app with the own agent takes this route")
     )]
     Own,
+}
+
+/// The route `tab`'s agent runs over. A tab of Codex or OpenCode whose session does not run yet takes the route of
+/// their own servers, which it starts where it can.
+pub(crate) fn route(tab: &AgentTab) -> Route {
+    let path = tab.state.borrow().source().handle().map(|handle| handle.kind());
+    let served = match path {
+        Some(PathKind::Codex) => Some(Route::Codex),
+        Some(PathKind::OpenCode) => Some(Route::OpenCode),
+        Some(PathKind::Acp) => Some(Route::Acp),
+        None | Some(PathKind::Claude | PathKind::Own | PathKind::Scripted | PathKind::Replay) => None,
+    };
+    match (tab.identity.agent(), served) {
+        (Agent::Claude, _) => Route::Claude,
+        #[cfg(feature = "own-agent")]
+        (Agent::Own, _) => Route::Own,
+        (_, Some(route)) => route,
+        (Agent::Codex, None) => Route::Codex,
+        (Agent::OpenCode, None) => Route::OpenCode,
+        _ => Route::Acp,
+    }
 }
 
 /// A command that acts on the session at once.
@@ -363,6 +388,17 @@ mod tests {
         let mcp: Vec<_> = entries.iter().filter(|(name, _)| name == "mcp").collect();
         assert_eq!(mcp.len(), 1);
         assert_eq!(mcp[0].1, description("mcp", Route::Claude));
+    }
+
+    #[test]
+    fn over_claude_the_menu_offers_every_overlay_and_the_tasks_after_the_clis_own_commands() {
+        let names: Vec<String> = menu(Route::Claude, None, listed(&["compact", "mcp"]))
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        let offered = "compact mcp status export permissions hooks memory config output-style skills plugins logout bug \
+                       btw resume tasks";
+        assert_eq!(names.join(" "), offered);
     }
 
     #[test]

@@ -6,12 +6,16 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ide_factory::Asked;
+use ide_factory::budget::UsageReport;
+use ide_factory::event::Phase;
 use ide_factory::quota::{QuotaKey, QuotaStatus};
 use ide_session::{End, Script, ScriptTurn, Step};
 use ide_thread::LimitStatus;
 
 use super::usage::window_seconds;
 use super::*;
+use crate::session_links::Stop;
+use crate::session_start::starting;
 
 const WAIT: Duration = Duration::from_secs(20);
 
@@ -687,4 +691,16 @@ fn without_a_registry_nothing_works_and_nothing_is_answered_or_stopped() {
     assert!(!sessions.works_in(Path::new("/w")));
     assert!(sessions.driver(&key).is_none());
     sessions.stop_all();
+}
+
+#[test]
+fn an_answer_that_does_not_reach_the_agent_leaves_its_reason_in_the_log() {
+    let (tell, told) = std::sync::mpsc::channel();
+    ide_core::diag::install(Box::new(move |what, detail| {
+        eprintln!("{what}: {detail}");
+        let _ = tell.send(detail.to_string());
+    }));
+    assert!(reached::<String>(&Ok(())));
+    assert!(!reached(&Err("the session is gone")));
+    assert!(told.try_iter().any(|detail| detail.starts_with("the session is gone")));
 }

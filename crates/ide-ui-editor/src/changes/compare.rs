@@ -2,21 +2,11 @@
 //! index (E365), and the comparison by lines from the document's rope, again only around the lines edited since the
 //! last one where it can (E367).
 
+use crate::held::changes::{Head, Index};
 use std::path::Path;
 
 use ide_document::line_diff::{self, LineHunk, Touched};
-use ide_document::{Change, Revision, Snapshot, Text};
-
-/// The file in the last commit, as the marks compare against it.
-#[derive(Clone)]
-pub(super) struct Head {
-    pub(super) commit: String,
-    pub(super) text: Text,
-    /// The bytes `text` holds beside the document: none where it is the text the file held, as it mostly is.
-    pub(super) apart: usize,
-    /// Whether `text` is byte for byte what git holds, so that a patch from it applies: UTF-8 without a byte order mark.
-    pub(super) exact: bool,
-}
+use ide_document::{Revision, Snapshot, Text};
 
 impl Head {
     /// `decoded` committed as `commit`, sharing `saved`, the text the file held when the document read it, where the
@@ -38,18 +28,6 @@ impl Head {
         head.exact = exact;
         Some(head)
     }
-}
-
-/// The file as staged, which the marks of a folder the user trusts compare the text with (E365).
-#[derive(Clone)]
-pub(super) struct Index {
-    pub(super) text: Text,
-    pub(super) apart: usize,
-    /// Where the index differs from the last commit, in lines of the index.
-    pub(super) staged: Vec<LineHunk>,
-    pub(super) lines: usize,
-    /// Whether `text` is byte for byte what the index holds, as [`Head::exact`] says it of the commit.
-    pub(super) exact: bool,
 }
 
 impl Index {
@@ -153,42 +131,6 @@ fn read_head_here(path: &Path, known: Option<Head>, saved: Option<&Text>) -> Opt
     }
     let bytes = repository.head_version(path).ok()??;
     Head::read(commit, bytes, saved)
-}
-
-/// The edits of a document since a comparison, one revision after the other; `lost` once one was missed, after which
-/// only a whole comparison holds.
-#[derive(Clone)]
-pub(super) struct Since {
-    pub(super) touched: Touched,
-    pub(super) at: Revision,
-    pub(super) lost: bool,
-}
-
-impl Since {
-    pub(super) fn new(revision: Revision) -> Since {
-        Since {
-            touched: Touched::default(),
-            at: revision,
-            lost: false,
-        }
-    }
-
-    pub(super) fn note(&mut self, change: &Change) {
-        if self.lost {
-            return;
-        }
-        if change.revision.get() == self.at.get() + 1 {
-            self.touched.note(change);
-            self.at = change.revision;
-        } else {
-            self.lost = true;
-        }
-    }
-
-    /// The edits that lead from the comparison to `revision`, if all are known.
-    pub(super) fn reaching(&self, revision: Revision) -> Option<&Touched> {
-        (!self.lost && self.at == revision).then_some(&self.touched)
-    }
 }
 
 /// What a comparison found: the hunks of `base` against the text, its lines, and the revision it is of.

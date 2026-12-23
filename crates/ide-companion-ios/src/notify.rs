@@ -1,5 +1,5 @@
 //! The visible notifications: permission to show them, the buttons that allow or refuse an agent's request from the
-//! notification itself (E251), and the screen a tap on one opens.
+//! notification itself (E251), and what a tapped one is about.
 
 use block2::RcBlock;
 use dispatch2::{DispatchQueue, MainThreadBound};
@@ -9,7 +9,6 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::{Bool, ProtocolObject};
 use objc2_foundation::{NSArray, NSError, NSSet, NSString};
-use objc2_ui_kit::{UIApplication, UINavigationController, UIWindowScene};
 use objc2_user_notifications::{
     UNAuthorizationOptions, UNMutableNotificationContent, UNNotification, UNNotificationAction,
     UNNotificationActionOptions, UNNotificationCategory, UNNotificationCategoryOptions, UNNotificationRequest,
@@ -17,9 +16,8 @@ use objc2_user_notifications::{
 };
 use splat_i18n::{t, tf};
 
-use crate::app::with_cloud;
 use crate::appearance::{guarded, ns};
-use crate::workspaces::WorkspacesController;
+use crate::context::with_cloud;
 use crate::{link, notice};
 
 /// The identifier of the button that allows a request once.
@@ -119,7 +117,7 @@ pub(crate) fn answer(mtm: MainThreadMarker, response: &UNNotificationResponse, d
 /// Writes `action` for the Mac, telling the user when it does not arrive for request `title`; `finish` runs after.
 fn send(mtm: MainThreadMarker, action: Action, title: String, finish: MainThreadBound<RcBlock<dyn Fn()>>) {
     let mut pending = Some((title, finish));
-    let here = crate::app::sender(mtm);
+    let here = crate::context::sender(mtm);
     with_cloud(mtm, |cloud| {
         let Some((title, finish)) = pending.take() else { return };
         link::send(cloud, here, action, Vec::new(), move |stored| {
@@ -153,7 +151,7 @@ fn not_arrived(title: &str) {
         &[title],
     )));
     let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
-        &ns(&format!("not-arrived-{}", link::now())),
+        &ns(&format!("not-arrived-{}", crate::clock::local())),
         &content,
         None,
     );
@@ -182,27 +180,4 @@ pub(crate) fn withdraw(open: Vec<(String, Vec<String>)>) {
         }
     });
     UNUserNotificationCenter::currentNotificationCenter().getDeliveredNotificationsWithCompletionHandler(&found);
-}
-
-/// Shows what `notice` is about over the workspace list; `false` while no window is there to show it in.
-pub(crate) fn open(mtm: MainThreadMarker, notice: Notice) -> bool {
-    let Some(navigation) = navigation(mtm) else {
-        return false;
-    };
-    let root = navigation.viewControllers().firstObject();
-    let Some(list) = root.as_deref().and_then(|r| r.downcast_ref::<WorkspacesController>()) else {
-        return false;
-    };
-    list.open_notice(notice);
-    true
-}
-
-fn navigation(mtm: MainThreadMarker) -> Option<Retained<UINavigationController>> {
-    let scenes = UIApplication::sharedApplication(mtm).connectedScenes();
-    scenes
-        .iter()
-        .filter_map(|scene| scene.downcast::<UIWindowScene>().ok())
-        .flat_map(|scene| scene.windows().to_vec())
-        .filter_map(|window| window.rootViewController())
-        .find_map(|root| root.downcast::<UINavigationController>().ok())
 }

@@ -79,7 +79,7 @@ fn pressed(event: &NSEvent) -> bool {
     if point.y < window.contentLayoutRect().size.height {
         return false;
     }
-    let Some(controller) = controller_of(&crate::context::AppContext::get(mtm), &window) else {
+    let Some(controller) = controller_of(&crate::window::AppContext::get(mtm), &window) else {
         return false;
     };
     let Some(button) = plus_button(&window) else {
@@ -155,7 +155,7 @@ pub(super) fn aim(menu: &NSMenu, controller: &WindowController) {
 }
 
 /// The controller of the open window that has `window` among its tabs.
-fn controller_of(cx: &crate::context::AppContext, window: &NSWindow) -> Option<Retained<WindowController>> {
+fn controller_of(cx: &crate::window::AppContext, window: &NSWindow) -> Option<Retained<WindowController>> {
     cx.windows()
         .find(|controller| controller.tabs().of_window(window).is_some())
 }

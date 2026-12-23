@@ -156,7 +156,7 @@ fn ticks_of(root: &Path, name: &str) -> String {
 fn drags(controller: &WindowController, id: Option<TabId>, then: impl FnOnce(Vec<Duration>) + 'static) {
     let window = controller.id();
     let with = move |f: &dyn Fn(&WindowController)| {
-        if let Some(controller) = crate::host::window(window) {
+        if let Some(controller) = crate::window::by_id(window) {
             f(&controller);
         }
     };
@@ -176,7 +176,7 @@ fn drags(controller: &WindowController, id: Option<TabId>, then: impl FnOnce(Vec
             });
         },
         move |times| {
-            if let Some(controller) = crate::host::window(window) {
+            if let Some(controller) = crate::window::by_id(window) {
                 controller.inspector().show(false);
             }
             then(times);
@@ -221,7 +221,7 @@ fn switch_tabs(root: PathBuf) {
     };
     let window = controller.id();
     let with = move |f: &dyn Fn(&WindowController)| {
-        if let Some(controller) = crate::host::window(window) {
+        if let Some(controller) = crate::window::by_id(window) {
             f(&controller);
         }
     };
@@ -230,7 +230,7 @@ fn switch_tabs(root: PathBuf) {
         TAB_COUNT,
         move |_| with(&|c| crate::probe::select_next_tab(c)),
         move |_| {
-            let before = crate::host::window(window)
+            let before = crate::window::by_id(window)
                 .map(|c| crate::probe::window_tab_ids(&c))
                 .unwrap_or_default();
             measure();
@@ -251,7 +251,7 @@ fn switch_tabs(root: PathBuf) {
                         &spread(&times),
                         appkit_budget(),
                     );
-                    let after = crate::host::window(window)
+                    let after = crate::window::by_id(window)
                         .map(|c| crate::probe::window_tab_ids(&c))
                         .unwrap_or_default();
                     let (mut old, mut new) = (before.concat(), after.concat());

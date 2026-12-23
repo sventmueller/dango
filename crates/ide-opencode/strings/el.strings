@@ -7,3 +7,4 @@
 "Standard" = "Προεπιλογή";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Δεν είναι σαφές αν ο πράκτορας δέχτηκε το μήνυμα. Ελέγξτε τη συνομιλία προτού το στείλετε ξανά.";
 "Der Agent ist nicht erreichbar." = "Ο πράκτορας δεν είναι προσβάσιμος.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Δεν ήταν δυνατό να διαπιστωθεί σε ποιον υποπράκτορα ανήκει μια ερώτηση. ({})";

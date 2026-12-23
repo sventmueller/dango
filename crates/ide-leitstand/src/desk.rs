@@ -10,12 +10,11 @@ use std::time::Duration;
 
 use ide_core::explain::Explain;
 use ide_core::{Cancel, LockRepairing};
-use ide_factory::effect::{SandboxRun, ScanRange};
+use ide_factory::effect::SandboxRun;
 use ide_factory::gates::{CommandOutcome, judge_command};
-use ide_factory::{Effect, OrderId};
 
-use super::gates::{self, Job, Place};
-use super::{Folders, store};
+use super::job::{Job, Place};
+use super::{gates, store, threads};
 
 /// How often a request is looked for while a builder's turn runs.
 const LOOK: Duration = Duration::from_millis(300);
@@ -94,7 +93,7 @@ exit 75
 pub(super) type Checks = Vec<(String, SandboxRun)>;
 
 /// What the prompt of a builder says about its checks; for the model, so not translated.
-fn note(desk: &Path, checks: &Checks) -> String {
+pub(super) fn note(desk: &Path, checks: &Checks) -> String {
     let script = quoted(&answers(desk).join(SCRIPT));
     let names: Vec<String> = checks.iter().map(|(name, _)| format!("`{name}`")).collect();
     format!(
@@ -125,19 +124,19 @@ struct Shared {
 #[derive(Clone)]
 pub(super) struct Desk {
     shared: Arc<Shared>,
-    folder: PathBuf,
+    pub(super) folder: PathBuf,
 }
 
 impl Desk {
     /// Takes requests for the checks of `place`, whose folder is the desk's, on a thread of its own; none without that
     /// thread, so no prompt offers checks nobody runs.
-    fn start(place: Place, login: Vec<(String, String)>, title: String) -> Option<Desk> {
+    pub(super) fn start(place: Place, login: Vec<(String, String)>, title: String) -> Option<Desk> {
         let desk = Desk {
             shared: Arc::default(),
             folder: place.folder.clone(),
         };
         let serving = desk.clone();
-        if let Err(why) = crate::spawn("order-checks", move || serving.serve(&place, &login, &title)) {
+        if let Err(why) = threads::spawn("order-checks", move || serving.serve(&place, &login, &title)) {
             ide_core::diag::report("taking a builder's checks", why);
             return None;
         }
@@ -152,7 +151,7 @@ impl Desk {
     }
 
     /// A turn begins, whose requests are for `checks`.
-    fn open(&self, checks: Checks) {
+    pub(super) fn open(&self, checks: Checks) {
         let _ = std::fs::remove_file(asks(&self.folder).join(PENDING));
         let _ = std::fs::remove_dir(asks(&self.folder).join("lock"));
         self.state().checks = Some(checks);
@@ -172,7 +171,7 @@ impl Desk {
     }
 
     /// No turn follows: the thread ends.
-    fn end(&self) {
+    pub(super) fn end(&self) {
         self.state().ended = true;
         self.close();
         self.shared.changed.notify_all();
@@ -328,88 +327,6 @@ fn told(name: &str, outcome: &CommandOutcome) -> (bool, String) {
                 outcome.excerpt
             ),
         ),
-    }
-}
-
-impl Folders {
-    /// The folder where the builder of `order` asks for checks, once the user confirmed the project's check commands.
-    pub(super) fn desk_folder(&self, root: &Path, order: &OrderId) -> Option<PathBuf> {
-        let folders = self.borrow();
-        let folder = folders.get(root)?;
-        let rules = folder.factory.rules();
-        (rules.has_gates() && rules.gates_confirmed()).then(|| store::desk(&folder.project, order))
-    }
-
-    /// A builder session of `order` started, which asks at `place`.
-    pub(super) fn open_desk(&self, order: &OrderId, place: Place, login: Vec<(String, String)>, title: &str) {
-        let mut folders = self.borrow_mut();
-        let Some(folder) = folders.get_mut(&place.root) else {
-            return;
-        };
-        let earlier = folder.work.desks.remove(order);
-        if let Some(desk) = Desk::start(place, login, title.to_string()) {
-            folder.work.desks.insert(order.clone(), desk);
-        }
-        if let Some(earlier) = earlier {
-            earlier.end();
-        }
-    }
-
-    /// A turn of the builder of `order` begins: its desk takes requests for the current checks, and its prompt ends with
-    /// what this returns.
-    pub(super) fn take_checks(&self, root: &Path, order: &OrderId) -> Option<String> {
-        let folders = self.borrow();
-        let folder = folders.get(root)?;
-        let desk = folder.work.desks.get(order)?;
-        let rules = folder.factory.rules();
-        let checks: Checks = rules
-            .gates_for(folder.factory.order(order)?.risk())
-            .iter()
-            .map(|gate| (gate.name.clone(), rules.gate_run(&gate.run)))
-            .collect();
-        if checks.is_empty() || !rules.gates_confirmed() {
-            return None;
-        }
-        let note = note(&desk.folder, &checks);
-        desk.open(checks);
-        Some(note)
-    }
-
-    pub(super) fn desk(&self, root: &Path, order: &OrderId) -> Option<Desk> {
-        self.borrow().get(root)?.work.desks.get(order).cloned()
-    }
-
-    /// Closes the desk of an order whose turn is over or stops with `effect`, and ends it with the order's worktree.
-    pub(super) fn close_desk(&self, root: &Path, effect: &Effect) {
-        let Some(order) = effect.order() else { return };
-        match effect {
-            Effect::ScanSecrets {
-                range: ScanRange::Pending,
-                ..
-            }
-            | Effect::CompareRefs { .. }
-            | Effect::StopTurn { .. }
-            | Effect::EndSession { .. } => {
-                if let Some(desk) = self.desk(root, order) {
-                    desk.close();
-                }
-            }
-            Effect::RemoveWorktree { .. } | Effect::DeleteOrder { .. } => {
-                if let Some(desk) = self.desk(root, order) {
-                    desk.end();
-                }
-            }
-            _ => {}
-        }
-    }
-
-    /// The app quits: every desk ends, and with it the checks that run.
-    pub(super) fn end_desks(&self) {
-        for folder in self.borrow().values() {
-            for desk in folder.work.desks.values() {
-                desk.end();
-            }
-        }
     }
 }
 

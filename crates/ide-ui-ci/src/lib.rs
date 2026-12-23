@@ -4,17 +4,20 @@
 //! remote decides where the app connects; tokens come from `ide_ci::Auth`, per host. The crate knows a window only as
 //! a workspace by its id and reaches the app through its `Host` (E99).
 
+mod actions;
 mod clock;
 mod host;
 mod list;
 mod load;
 mod log_tab;
 mod login;
+mod logs;
 mod model;
 mod ops;
 mod panel;
 mod refresh;
 mod rows;
+mod sign_in;
 mod ui;
 mod work;
 
@@ -26,8 +29,8 @@ use ide_ui_common::workspace_host::Workspace;
 pub use host::{BrowserHost, Host, OrdersHost, SettingsHost, SidebarHost, State, install};
 pub use ide_ci::CI_HOSTS;
 pub use load::{access, client, default_branch, remote_client};
-pub use log_tab::came_to_front;
 pub use login::CI_OAUTH_CLIENTS;
+pub use logs::came_to_front;
 pub use model::problem;
 pub use ops::{draft as agent_draft, open_agent, open_url};
 pub use work::run as on_lane;
@@ -78,14 +81,14 @@ pub fn window_closed(state: &State, window: Workspace) {
 /// The user changed the CI settings, so every panel reads again.
 pub fn settings_changed(state: &State) {
     for panel in state.panels.live() {
-        panel.refresh(true);
+        panel.start_over();
     }
 }
 
 /// The user trusts `root` now, so the panel may talk to its service.
 pub fn trust_changed(state: &State, root: &Path) {
     for panel in state.panels.for_root(root) {
-        panel.refresh(true);
+        panel.start_over();
     }
 }
 

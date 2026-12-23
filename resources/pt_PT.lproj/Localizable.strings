@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} não arranca: {}";
 "{} startet …" = "{} está a arrancar…";
 "Abmelden" = "Terminar sessão";
+"Abmelden fehlgeschlagen" = "Falha ao terminar a sessão";
 "An Agent senden" = "Enviar para o agente";
 "Angemeldet als {} ({})" = "Sessão iniciada como {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "A CI só consulta execuções depois de confiar nesta pasta: o respetivo remoto decide a que a aplicação se liga.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "O programa terminou ao iniciar: {}";
 "Konnte keinen Thread starten: {}" = "Não foi possível iniciar um thread: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "Não foi possível executar a alteração no espaço de trabalho.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "Não foi possível alterar em conjunto os outros ficheiros da alteração: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "“{}” é uma biblioteca sem programa, e este ficheiro não tem testes. Depure um ficheiro com main ou testes, ou defina em .vscode/launch.json qual o programa que inicia.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Se o macOS não pedir palavra‑passe, permita os depuradores uma vez no Terminal com “sudo DevToolsSecurity -enable”, ou cancele com Parar. Após dez minutos, o início desiste por si.";
 "Haltepunkt, nicht gesetzt" = "Ponto de interrupção, não definido";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Volume do Docker";
 "Volumes" = "Volumes";
 "„{}“ löschen?" = "Apagar “{}”?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Apagar “{}” no contexto do Docker “{}”?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "O contexto do Docker da janela mudou entretanto, pelo que nada foi executado.";
 "Agent-Befehl" = "Comando do agente";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json não é válido: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "Não foi possível ler .vscode/launch.json: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "Não é possível ler as datas das ordens de trabalho recorrentes. Nenhuma começa até a app ser aberta de novo.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "As confirmações desta pasta estavam danificadas e estão agora de lado como “{}”. Confirme de novo os comandos de verificação e as flexibilizações.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "Não é possível ler as confirmações desta pasta. Confirme de novo os comandos de verificação e as flexibilizações.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Não é possível ler todos os rascunhos desta pasta. O que falta permanece inalterado no disco.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "O estado dos branches antes do turno não é conhecido.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "A verificação de segredos falhou: {}";
 "Der Diff ließ sich nicht lesen: {}" = "Não foi possível ler o diff: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "Não foi possível ler o ficheiro ou a imagem.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "Não foi possível ler os resultados dos testes: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "Não foi possível carregar os modelos do fornecedor.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Não foi possível determinar a que subagente pertence uma pergunta. ({})";

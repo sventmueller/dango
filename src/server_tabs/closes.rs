@@ -12,23 +12,23 @@ use ide_ui_common::workspace_host::{TabId, WindowId};
 use ide_wire::TabList;
 use splat_i18n::{t, tf};
 
+use super::flow::edited_since;
 use super::plan::Closing;
 use super::{ASK, Local, local_of};
-use crate::context::AppContext;
+use crate::window::AppContext;
 use crate::window::WindowController;
 
 /// Lets a close proceed now if nothing needs to be recorded. Otherwise, waits off the main thread and calls `then`
 /// once the requests are on disk. A failure leaves the documents open.
-pub(crate) fn keep_before<'a>(
+pub(crate) fn keep_before(
     controller: &WindowController,
-    documents: impl IntoIterator<Item = (&'a WindowController, TabId)>,
+    documents: &[(&WindowController, TabId)],
     then: impl FnOnce(&WindowController) + 'static,
 ) -> bool {
     let cx = controller.context();
-    if crate::session::is_quitting(cx) {
+    if cx.session().is_quitting() {
         return true;
     }
-    let documents: Vec<_> = documents.into_iter().collect();
     let to_close: Vec<_> = documents
         .iter()
         .filter_map(|&(window, tab)| {
@@ -54,7 +54,7 @@ pub(crate) fn keep_before<'a>(
                 for request in recorded {
                     send(cx, request);
                 }
-                let changed = edited_since(cx, &windows, &revisions);
+                let changed = edited_since(&revisions, &edits(cx, &windows));
                 if changed > 0 {
                     // Finish the recorded server closes themselves and keep any newly edited documents open.
                     keep_copies(cx, &windows);
@@ -109,13 +109,6 @@ fn edits(cx: &AppContext, windows: &HashSet<WindowId>) -> Revisions {
     revisions
 }
 
-fn edited_since(cx: &AppContext, windows: &HashSet<WindowId>, before: &Revisions) -> usize {
-    edits(cx, windows)
-        .iter()
-        .filter(|(serial, revision)| before.get(serial) != Some(*revision))
-        .count()
-}
-
 fn keep_copies(cx: &AppContext, windows: &HashSet<WindowId>) {
     for window in windows.iter().filter_map(|id| cx.windows().get(id.get())) {
         crate::editor::store_copies(&*window);
@@ -132,7 +125,7 @@ fn failed(cx: &AppContext, window: WindowId, error: &io::Error) {
 /// Records a close from a document teardown, or one whose server id only arrived after the document was gone.
 pub(crate) fn closing(controller: &WindowController, tab: TabId) {
     let cx = controller.context();
-    if !crate::session::is_quitting(cx)
+    if !cx.session().is_quitting()
         && let Some(local) = local_of(controller, tab)
     {
         close_kept(cx, &local);

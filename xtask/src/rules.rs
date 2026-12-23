@@ -3,7 +3,8 @@
 //! handed along rather than looked up (E143), no leaked objects, system callbacks inside `guarded`, sizes from
 //! `style.rs`, no thread whose failure to start goes unnoticed (E142), errors the user reads in their own words (E141),
 //! self-test scenarios that end early only through `give_up` or `skip`, no more calls that may wait on the main thread
-//! (E197), no more fixed pauses in the self-test, no write into a remote workspace's copy past `ide-mirror` (E207),
+//! (E197), no more fixed pauses in the self-test, no write into a remote workspace's copy past `ide-mirror` (E207), no
+//! write over a file past the safe writers (E527), no more errors dropped unseen in any of four forms (E508, E530),
 //! self-test hooks only in `selftest_probe` modules, a doc comment on every crate and public module, citations in the
 //! docs that hold (E342), no more polls and sleeps in test code (E354), no test in a module only iOS builds (E522), no copy of a helper `ide-core` holds, no
 //! catch-all over the paths of the agents' sessions (E512), comments that stand on their own (E515) and no reference to where Phase 24's ideas came from (C1 in
@@ -18,6 +19,7 @@ mod comments;
 #[cfg(test)]
 mod controls;
 mod copy_writes;
+mod direct_writes;
 mod disk_asks;
 mod docs;
 mod endings;
@@ -43,6 +45,8 @@ use std::collections::BTreeSet;
 use crate::root;
 use crate::source::{Hooks, Source, Workspace, walk};
 use crate::thread_locals::{INVENTORY, Inventory, STATICS_HEADING, Static, inventory};
+
+use swallowed::Form;
 
 /// The self-test's own harness, which is not app state and may block, leak and wait as a test does.
 const SELFTEST: &str = "src/selftest";
@@ -84,18 +88,18 @@ const APP_UI_CRATES: [&str; 29] = [
 /// The folders the rule about discarded threads covers.
 const WORKSPACE: [&str; 3] = ["src", "crates", "xtask"];
 
-/// How many times the app's production code may look the app context up through `context::app()`, `try_app()`,
+/// How many times the app's production code may look the app context up through `window::shell::app()`, `try_app()`,
 /// `AppContext::get` or `AppContext::of_delegate`, or call a function that does, instead of being handed it or a
 /// window id (E97, E143); a ratchet: lower it whenever the count drops, it never rises.
 const APP_LOOKUPS: usize = 31;
 
 /// How many times the UI crates' production code may look their state up through their host's `state()` or call a
 /// function that does, instead of being handed it, a ratchet like `APP_LOOKUPS` (E143).
-const STATE_LOOKUPS: usize = 226;
+const STATE_LOOKUPS: usize = 223;
 
 /// How many calls into `std::fs` the app's production code may make, which wait on the disk wherever they run, a
 /// ratchet like `APP_LOOKUPS` (E197).
-const FS_CALLS: usize = 41;
+const FS_CALLS: usize = 37;
 
 /// How many calls of the app's production code may ask the disk about a path on the main thread, such as whether it
 /// exists, a ratchet like `APP_LOOKUPS` (E513). What is left looks into the app's bundle, its data and cache folder and
@@ -112,19 +116,26 @@ const SELFTEST_PAUSES: usize = 32;
 
 /// How many calls of `lock_ignoring_poison` production code may make, each on data every step leaves whole; data kept
 /// consistent across several fields takes `lock_repairing` (E336), a ratchet like `APP_LOOKUPS`.
-const IGNORED_POISON: usize = 382;
+const IGNORED_POISON: usize = 381;
 /// How many `Result<_, String>` the production code of `crates/` and `src/` may name, whose error loses its cause on
 /// the way up; a ratchet like `APP_LOOKUPS` (E335).
 const STRING_ERRORS: usize = 42;
 /// How many times the production code of `crates/` and `src/` may drop the error of a call unseen with
 /// `unwrap_or_default`, `unwrap_or` or `ok`, so that a failure reads as "nothing there"; a ratchet like `APP_LOOKUPS`
 /// (E508).
-const SWALLOWED_ERRORS: usize = 246;
+const SWALLOWED_ERRORS: usize = 242;
+/// How many times that code may take only the `Ok` of such a call with `let .. else`, `if let`, `while let` or a
+/// `match` whose other branch tells nobody; a ratchet like `APP_LOOKUPS` (E530), as are the next two.
+const SILENT_BRANCHES: usize = 95;
+/// How many times it may ask such a call only whether it went well, with `is_ok`, `is_err` or `is_ok_and`.
+const REASONLESS_TESTS: usize = 42;
+/// How many times it may throw the `Result` of such a call away with `let _ =`.
+const DISCARDED_RESULTS: usize = 36;
 /// How many polls (`eventually`, `eventually_ok`), `thread::sleep` calls, receives with a deadline in a loop and calls
 /// of test helpers that wait test code may make, which wait for another thread some time instead of reaching the state
 /// in order with `ide_core::testing`'s clock and run queue; a ratchet like `APP_LOOKUPS` (E354). One of them asks real Forgejo and Gitea servers in Docker, which report nothing by
 /// themselves (`ide-ci/tests/live_gitea.rs`).
-const TEST_WAITS: usize = 584;
+const TEST_WAITS: usize = 578;
 /// How many exceptions from the panic lints production code may make on a whole function, `impl`, module or file
 /// instead of on the one statement that needs it; a ratchet like `APP_LOOKUPS`.
 const PANIC_EXCEPTIONS: usize = 0;
@@ -195,6 +206,7 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
         disk_asks.extend(hooked(source, ws, disk_asks::DiskAsks::default()).found);
     }
     problems.extend(endings::problems(ws));
+    problems.extend(direct_writes::problems(ws));
     problems.extend(unlisted(&inventory.statics, &found));
     let lookups = lookups::count(ws);
     problems.extend(ratchet(
@@ -223,7 +235,7 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
         return Err(problems.join("\n"));
     }
     Ok(format!(
-        "{} Rust files: {} stateful statics, all listed in {INVENTORY}; callbacks guarded, no leaks, sizes from style.rs, no thread that may fail unseen, no scenario that ends early unseen, no catch-all over the agents' paths, no test only iOS builds; {} lookups of the app context ({}) and {} of the \
+        "{} Rust files: {} stateful statics, all listed in {INVENTORY}; callbacks guarded, no leaks, sizes from style.rs, no thread that may fail unseen, no scenario that ends early unseen, no catch-all over the agents' paths, no test only iOS builds, no direct write over a file; {} lookups of the app context ({}) and {} of the \
          UI crates' state ({}); {} calls into std::fs, {} questions to the disk on the main thread and {} .recv() calls; {} fixed pauses in the self-test; {} polls and sleeps in \
          test code; {errors_said}; {soundness_said}; crates and public modules documented",
         ws.files.len(),
@@ -281,20 +293,58 @@ fn error_ratchets(ws: &Workspace) -> (Vec<String>, String) {
         &format!("errors as a bare String ({})", split(&string_errors)),
         "give the error a type with a variant per cause that keeps its source (E335)",
     );
-    let swallowed = swallowed::count(ws);
-    let swallowed_total: usize = swallowed.values().sum();
-    let unseen = ratchet(
-        swallowed_total,
-        SWALLOWED_ERRORS,
-        "SWALLOWED_ERRORS",
-        &format!("errors dropped unseen ({})", split(&swallowed)),
-        "match on the error: show the user that it could not be read, log it with inspect_err(..) where a default is \
-         harmless, and let only NotFound mean that there is nothing (E508)",
-    );
-    (
-        bare.into_iter().chain(unseen).collect(),
-        format!("{string_errors_total} errors as a bare String; {swallowed_total} errors dropped unseen"),
-    )
+    let mut problems: Vec<String> = bare.into_iter().collect();
+    let mut said = vec![format!("{string_errors_total} errors as a bare String")];
+    let swallowed = swallowed::find(ws);
+    for (form, limit, name, what) in [
+        (
+            Form::Default,
+            SWALLOWED_ERRORS,
+            "SWALLOWED_ERRORS",
+            "errors dropped unseen",
+        ),
+        (
+            Form::Branch,
+            SILENT_BRANCHES,
+            "SILENT_BRANCHES",
+            "branches on a failure that tell nobody",
+        ),
+        (
+            Form::Test,
+            REASONLESS_TESTS,
+            "REASONLESS_TESTS",
+            "questions that keep only whether a call went well",
+        ),
+        (
+            Form::Discard,
+            DISCARDED_RESULTS,
+            "DISCARDED_RESULTS",
+            "results thrown away",
+        ),
+    ] {
+        let count = swallowed::count(&swallowed, form);
+        let total: usize = count.values().sum();
+        problems.extend(ratchet(
+            total,
+            limit,
+            name,
+            &format!("{what} ({})", split(&count)),
+            "match on the error: show the user that it could not be read, log it with inspect_err(..) where a default is \
+             harmless, and let only NotFound mean that there is nothing (E508); cargo xtask rules --swallowed lists them",
+        ));
+        said.push(format!("{total} {what}"));
+    }
+    (problems, said.join("; "))
+}
+
+/// Prints every dropped error the ratchets of `error_ratchets` count, by form, file and line.
+pub(crate) fn print_swallowed() -> Result<(), String> {
+    let mut places = swallowed::find(&Workspace::load(&root(), &WORKSPACE)?);
+    places.sort_by(|a, b| (a.form, &a.file, a.line).cmp(&(b.form, &b.file, b.line)));
+    for place in places {
+        println!("{:?} {}:{}", place.form, place.file, place.line);
+    }
+    Ok(())
 }
 
 /// The ratchets on exceptions from the panic lints that cover whole bodies and on `unsafe` blocks outside the UI
@@ -456,11 +506,16 @@ mod tests {
                 "src/a.rs",
                 "static S: Mutex<u8> = Mutex::new(0);\nfn f() {\n    std::mem::forget(x);\n    let b = \
                  RcBlock::new(|| go());\n    let _ = Builder::new().spawn(g);\n    std::thread::spawn(h);\n    \
-                 let c = crate::context::app();\n}\nfn e() -> Result<(), String> { Ok(()) }\n\
+                 let c = crate::window::shell::app();\n}\nfn e() -> Result<(), String> { Ok(()) }\n\
                  #[cfg(feature = \"selftest\")]\nmod selftest {}\n#[cfg(test)]\nmod tests {\n    fn t() { \
                  std::thread::sleep(d); }\n}\n",
             ),
-            ("src/b.rs", "fn now_ms() -> u64 {\n    0\n}\nfn g() { p.exists(); }\n"),
+            (
+                "src/b.rs",
+                "fn now_ms() -> u64 {\n    0\n}\nfn g() { p.exists(); }\nfn h() { let _ = std::fs::write(p, b); }\n\
+                 fn i() { if let Ok(b) = std::fs::read_link(p) { go(b); } }\n\
+                 fn j() -> bool { std::fs::read_link(p).is_ok() }\n",
+            ),
             (
                 "crates/ide-ui-export/src/lib.rs",
                 "#[cfg(target_os = \"ios\")]\nmod a {\n    #[test]\n    fn t() {}\n}\n",
@@ -476,12 +531,17 @@ mod tests {
             "src/a.rs: static S keeps state",
             "1 lookups of the app context (app 1), fewer than",
             "0 lookups of a UI crate's state (none), fewer than",
-            "0 calls into std::fs, fewer than",
+            "3 calls into std::fs, fewer than",
             "1 questions to the disk on the main thread (src/b.rs:4: exists), fewer than",
             "0 .recv() calls, fewer than",
             "0 calls of lock_ignoring_poison, fewer than",
             "1 polls and sleeps in test code, fewer than",
             "1 errors as a bare String (src 1), fewer than",
+            "0 errors dropped unseen (none), fewer than",
+            "1 branches on a failure that tell nobody (src 1), fewer than",
+            "1 questions that keep only whether a call went well (src 1), fewer than",
+            "1 results thrown away (src 1), fewer than",
+            "src/b.rs:5: std::fs::write in h writes over a file directly",
             "src/a.rs:11: a self-test module outside selftest_probe",
             "src/b.rs:1: fn now_ms copies the helper",
             "crates/ide-ui-export/src/lib.rs: the crate root has no //!",

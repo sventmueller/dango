@@ -1,7 +1,6 @@
 //! A read-only tab with the differences between a file's version on disk and an editor's unsaved text, as a unified
 //! diff with both line numbers.
 
-use std::cell::RefCell;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -31,12 +30,6 @@ const MARK_AT_ONCE_TIME: Duration = Duration::from_millis(20);
 /// How long marking a longer comparison may take on its own thread.
 const MARK_BUDGET: Duration = Duration::from_millis(200);
 
-/// The text views of the open comparison tabs, by tab key.
-#[derive(Default)]
-pub(crate) struct Comparisons {
-    shown: RefCell<Vec<(String, Weak<NSTextView>)>>,
-}
-
 /// One comparison of a tab: the names of its two sides and their texts.
 struct Part<'a> {
     old_label: &'a str,
@@ -47,8 +40,8 @@ struct Part<'a> {
 
 /// Shows the differences between `disk`, the file's version, and `buffer`, the editor's text, in a tab of
 /// `workspace`, the one it showed before for `path` if there is one.
-pub(crate) fn show(cx: &crate::State, workspace: &Workspace, path: &Path, disk: &str, buffer: &str) {
-    let name = super::display_name(path);
+pub(crate) fn show(cx: &crate::view::State, workspace: &Workspace, path: &Path, disk: &str, buffer: &str) {
+    let name = crate::display_name(path);
     let part = Part {
         old_label: t("auf der Platte"),
         new_label: t("in diesem Editor"),
@@ -67,8 +60,15 @@ pub(crate) fn show(cx: &crate::State, workspace: &Workspace, path: &Path, disk: 
 
 /// Shows the lines `base` both sides of a git conflict in `path` started from against `ours` and against `theirs`, in
 /// a tab of `workspace` (E345).
-pub(crate) fn show_base(cx: &crate::State, workspace: &Workspace, path: &Path, base: &str, ours: &str, theirs: &str) {
-    let name = super::display_name(path);
+pub(crate) fn show_base(
+    cx: &crate::view::State,
+    workspace: &Workspace,
+    path: &Path,
+    base: &str,
+    ours: &str,
+    theirs: &str,
+) {
+    let name = crate::display_name(path);
     let parts = [
         Part {
             old_label: t("Basis"),
@@ -95,7 +95,14 @@ pub(crate) fn show_base(cx: &crate::State, workspace: &Workspace, path: &Path, b
 
 /// Shows `parts` one below the other in a read-only tab titled `title` under `key`, replacing the one it showed
 /// before.
-fn show_parts(cx: &crate::State, workspace: &Workspace, key: String, title: &str, label: &str, parts: &[Part<'_>]) {
+fn show_parts(
+    cx: &crate::view::State,
+    workspace: &Workspace,
+    key: String,
+    title: &str,
+    label: &str,
+    parts: &[Part<'_>],
+) {
     let mtm = workspace.mtm();
     if let Some(id) = workspace.tab_with_key(&key) {
         workspace.close_tab(id);

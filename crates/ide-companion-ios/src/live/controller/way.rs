@@ -19,7 +19,7 @@ use super::LiveController;
 use crate::appearance::{guarded, ns};
 use crate::direct::attach::{self, NoStream};
 use crate::direct::route::Route;
-use crate::{direct, remote, screen};
+use crate::{direct, screen};
 
 /// How long the first connection may take before the terminal's lines show in the meantime.
 const PATIENCE: Duration = Duration::from_secs(2);
@@ -68,7 +68,7 @@ impl LiveController {
         self.join();
         let round = ivars.round.get();
         let weak = Weak::from(self);
-        remote::after(self.mtm(), PATIENCE, move |_| {
+        crate::later::after(self.mtm(), PATIENCE, move |_| {
             if let Some(this) = weak.load()
                 && this.ivars().round.get() == round
                 && this.ivars().way.get() == Way::Joining
@@ -207,7 +207,7 @@ impl LiveController {
         let round = ivars.round.get();
         let weak = Weak::from(self);
         let pause = Duration::from_secs(u64::from(tries.min(5)));
-        remote::after(self.mtm(), pause, move |_| {
+        crate::later::after(self.mtm(), pause, move |_| {
             if let Some(this) = weak.load()
                 && this.ivars().round.get() == round
                 && this.watched()

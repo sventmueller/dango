@@ -13,7 +13,6 @@ use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
-use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema as acp;
 use agent_client_protocol::{Agent, Builder, ByteStreams, Client, ConnectionTo, JsonRpcRequest};
 use futures::channel::oneshot;
@@ -23,7 +22,7 @@ use ide_agent_core::{
 use ide_core::LockIgnoringPoison;
 use ide_process::framing::{self, Line};
 use ide_process::{ProcessId, Supervisor};
-use ide_thread::{ErrorKind, Status, Thread, Update, UserMessage};
+use ide_thread::{ErrorKind, Thread, Update, UserMessage};
 
 use crate::capabilities::{Capabilities, Learn};
 use crate::launch::Launch;
@@ -33,24 +32,23 @@ use crate::usage::{Prompt, PromptAnswer};
 
 mod acceptance;
 mod aside;
+mod conversation;
 mod ending;
 mod error;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub mod fuzzing;
 mod handover;
+mod open;
 mod permission;
+#[cfg(test)]
+mod property_tests;
 mod sign_out;
+#[cfg(test)]
+mod stub;
 
 /// How long the agent's output may stay open after its process is gone; what it wrote last is still read meanwhile.
 const EXIT_GRACE: Duration = Duration::from_secs(1);
-
-/// How long the agent may take to answer `initialize`.
-const INITIALIZE: Duration = Duration::from_secs(60);
-
-/// How long the agent may take to open a session; loading one replays the whole conversation, so it gets longer.
-const NEW_SESSION: Duration = Duration::from_secs(60);
-const LOAD_SESSION: Duration = Duration::from_secs(180);
 
 /// How long the agent may take to switch a mode or an option.
 const SETTING: Duration = Duration::from_secs(30);
@@ -113,13 +111,15 @@ pub type Event = ide_agent_core::Event<SessionError>;
 pub use error::{AcpError, SessionError};
 pub use ide_agent_core::Choice;
 
+use conversation::{Conversation, Whose};
+use open::{initialize, open};
 use permission::Ask;
 
 struct State {
     mapper: Mapper,
     thread: Arc<Thread>,
     caps: Capabilities,
-    session: Option<acp::SessionId>,
+    conversation: Conversation,
     asks: Asks<Ask>,
     /// The fork answering a question beside the conversation, while it does.
     side: Option<aside::Side>,
@@ -127,6 +127,18 @@ struct State {
 }
 
 ide_agent_core::session_state!(State);
+
+impl State {
+    /// The conversation that takes prompts and settings; one the agent is still opening is busy, so whoever asks may
+    /// ask again.
+    fn open_session(&self) -> Result<acp::SessionId, SessionError> {
+        match self.conversation.id() {
+            Some(session) => Ok(session.clone()),
+            None if self.conversation.is_opening() => Err(SessionError::Busy),
+            None => Err(SessionError::Closed),
+        }
+    }
+}
 
 struct Shared {
     core: Core<State, SessionError>,
@@ -164,6 +176,9 @@ impl Shared {
                 side.take(&notification.update);
                 return (Vec::new(), (false, false));
             }
+            if state.conversation.whose(&notification.session_id) != Whose::Ours {
+                return (Vec::new(), (false, false));
+            }
             let taken = acceptance::is_of_turn(&notification.update) && state.works_on_prompt();
             let State { mapper, caps, .. } = state;
             let (updates, learned) = mapper.update(&notification.update, caps, SystemTime::now());
@@ -179,6 +194,30 @@ impl Shared {
 }
 
 impl Shared {
+    /// Begins the turn of `message`, whose request goes out next; its key.
+    fn hand_over(&self, message: &UserMessage) -> Result<String, SessionError> {
+        self.core.try_change(|state| {
+            // Asked under the lock, as the end of the session settles the turn under it once it is noted.
+            if self.core.is_ended() {
+                return Err(SessionError::Closed);
+            }
+            let begun = state.mapper.begin_turn(message, SystemTime::now());
+            let (key, updates) = begun.ok_or(SessionError::Busy)?;
+            state.prompts.hand(&key);
+            Ok((updates, key))
+        })
+    }
+
+    /// The user stops the turn: the open requests are withdrawn; whether the agent is told only once the prompt is out.
+    fn stop_turn(&self) -> bool {
+        self.core.change(|state| {
+            state.mapper.turn.stop_once_begun();
+            let mut updates = state.withdraw_asks();
+            updates.extend(state.asks.resumed(state.thread.status(), state.mapper.turn.rests()));
+            (updates, state.mapper.turn.awaited().stop)
+        })
+    }
+
     fn send_cancel(&self, connection: &ConnectionTo<Agent>, session: acp::SessionId) {
         if let Err(error) = connection.send_notification(acp::CancelNotification::new(session)) {
             let error = SessionError::Own(AcpError::Agent(error.message));
@@ -310,7 +349,7 @@ impl Session {
             mapper: Mapper::new(),
             thread: Arc::new(thread),
             caps: Capabilities::default(),
-            session: None,
+            conversation: Conversation::default(),
             asks: Asks::default(),
             side: None,
             prompts: Prompts::default(),
@@ -355,37 +394,30 @@ impl Session {
 
     /// The agent's id for the session, once it opened one.
     pub fn session_id(&self) -> Option<String> {
-        self.shared.core.state().session.as_ref().map(|s| s.0.to_string())
+        self.shared.core.state().conversation.id().map(|s| s.0.to_string())
     }
 
     fn ready(&self) -> Result<(ConnectionTo<Agent>, acp::SessionId), SessionError> {
         let connection = self.shared.connection().ok_or(SessionError::Closed)?;
-        let session = self.shared.core.state().session.clone().ok_or(SessionError::Closed)?;
+        let session = self.shared.core.state().open_session()?;
         Ok((connection, session))
     }
 
     /// Sends `message` as a prompt; the turn runs until the agent answers it, and until then no other one starts.
     pub fn send(&self, message: UserMessage) -> Result<(), SessionError> {
-        let (connection, session) = self.ready()?;
-        let caps = {
+        let connection = self.shared.connection().ok_or(SessionError::Closed)?;
+        let (session, caps) = {
             let mut state = self.shared.core.state();
+            let session = state.open_session()?;
             if !state.mapper.turn.reserve() {
                 return Err(SessionError::Busy);
             }
-            state.caps.clone()
+            (session, state.caps.clone())
         };
         let reserved = Reserved { shared: &self.shared };
         // Attached files are read here, so the state stays unlocked for the agent's updates meanwhile.
         let blocks = prompt::blocks(&message, &caps, &self.shared.launch);
-        if self.is_ended() {
-            return Err(SessionError::Closed);
-        }
-        let key = self.shared.core.try_change(|state| {
-            let begun = state.mapper.begin_turn(&message, SystemTime::now());
-            let (key, updates) = begun.ok_or(SessionError::Busy)?;
-            state.prompts.hand(&key);
-            Ok::<_, SessionError>((updates, key))
-        })?;
+        let key = self.shared.hand_over(&message)?;
         drop(reserved);
         let (shared, prompt) = (self.shared.clone(), key.clone());
         let request = Prompt(acp::PromptRequest::new(session.clone(), blocks));
@@ -492,7 +524,7 @@ impl AgentSession for Session {
     ide_agent_core::core_calls!(shared.core);
 
     fn is_ready(&self) -> bool {
-        !self.is_ended() && self.shared.core.state().session.is_some()
+        !self.is_ended() && self.shared.core.state().conversation.id().is_some()
     }
 
     fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError> {
@@ -504,11 +536,7 @@ impl AgentSession for Session {
         let Ok((connection, session)) = self.ready() else {
             return;
         };
-        let later = self.shared.core.change(|state| {
-            state.mapper.turn.stop_once_begun();
-            (state.withdraw_asks(), state.mapper.turn.awaited().stop)
-        });
-        if !later {
+        if !self.shared.stop_turn() {
             self.shared.send_cancel(&connection, session);
         }
     }
@@ -601,7 +629,7 @@ fn connect(shared: Arc<Shared>, stdin: ChildStdin, stdout: ChildStdout, closed: 
             )
             .on_receive_request(
                 async move |request: acp::RequestPermissionRequest, responder, _cx| {
-                    asks.on_permission(request, responder);
+                    asks.on_permission(request, permission::through(responder));
                     Ok(())
                 },
                 agent_client_protocol::on_receive_request!(),
@@ -610,10 +638,11 @@ fn connect(shared: Arc<Shared>, stdin: ChildStdin, stdout: ChildStdout, closed: 
                 *main.connection.lock_ignoring_poison() = Some(connection.clone());
                 let serve = async {
                     match initialize(&main, &connection).await {
-                        Ok(()) => match open(&main, &connection).await {
-                            Ok(()) | Err(SessionError::SignIn(_)) => {}
-                            Err(error) => main.core.fail(error),
-                        },
+                        Ok(()) => {
+                            if let Err(error) = open(&main, &connection).await {
+                                main.core.fail(error);
+                            }
+                        }
                         Err(error) => main.core.fail(error),
                     }
                     // A clean end of the agent's output does not end this future by itself (agent-client-protocol 5.4).
@@ -624,95 +653,6 @@ fn connect(shared: Arc<Shared>, stdin: ChildStdin, stdout: ChildStdout, closed: 
             }),
     );
     shared.finish(result);
-}
-
-async fn initialize(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), SessionError> {
-    let request = acp::InitializeRequest::new(ProtocolVersion::V1).client_info(acp::Implementation::new(
-        &ide_core::identity::identity().name,
-        &ide_core::identity::identity().version,
-    ));
-    let response = within(INITIALIZE, connection.send_request(request).block_task())
-        .await
-        .ok_or(SessionError::Own(AcpError::Timeout("initialize")))?
-        .map_err(|e| SessionError::Own(AcpError::Agent(e.message)))?;
-    let version = response.protocol_version.as_u16();
-    shared.core.state().caps.learn_initialize(&response);
-    shared.core.emit(Event::Capabilities);
-    if version != ProtocolVersion::V1.as_u16() {
-        return Err(SessionError::Own(AcpError::Version(version)));
-    }
-    Ok(())
-}
-
-/// Opens the session: loads the one to continue where the agent can, else starts a new one.
-async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), SessionError> {
-    let launch = &shared.launch;
-    let meta = launch.session_meta.as_ref().and_then(|m| m.as_object().cloned());
-    let (can_load, servers) = {
-        let state = shared.core.state();
-        let servers = handover::handover(launch.handed_servers(), &state.caps, &launch.env, &launch.cwd);
-        (state.caps.load_session, servers)
-    };
-    let opened = match launch.resume.clone().filter(|_| can_load) {
-        Some(id) => {
-            let request = acp::LoadSessionRequest::new(id.clone(), launch.folder())
-                .mcp_servers(servers)
-                .meta(meta);
-            let session = acp::SessionId::new(id);
-            // The agent replays the whole conversation while it loads, so what the thread showed goes first.
-            shared.core.update(|state| {
-                state.session = Some(session.clone());
-                vec![Update::Clear]
-            });
-            within(LOAD_SESSION, connection.send_request(request).block_task())
-                .await
-                .map(|answer| answer.map(|r| (session, r.modes, r.config_options)))
-                .ok_or("session/load")
-        }
-        None => {
-            let request = acp::NewSessionRequest::new(launch.folder())
-                .mcp_servers(servers)
-                .meta(meta);
-            within(NEW_SESSION, connection.send_request(request).block_task())
-                .await
-                .map(|answer| answer.map(|r| (r.session_id, r.modes, r.config_options)))
-                .ok_or("session/new")
-        }
-    };
-    let opened = match opened {
-        Ok(answer) => answer,
-        Err(method) => {
-            shared.core.state().session = None;
-            return Err(SessionError::Own(AcpError::Timeout(method)));
-        }
-    };
-    let (session, modes, options) = match opened {
-        Ok(opened) => opened,
-        Err(error) => {
-            shared.core.state().session = None;
-            if error.code == acp::ErrorCode::AuthRequired {
-                shared.core.fail(SessionError::SignIn(None));
-                return Err(SessionError::SignIn(None));
-            }
-            return Err(SessionError::Own(AcpError::Agent(error.message)));
-        }
-    };
-    shared.core.update(|state| {
-        let State { mapper, caps, .. } = state;
-        caps.learn_modes(modes.as_ref());
-        caps.learn_options(options.as_deref().unwrap_or_default());
-        let mut updates = mapper.settle(SystemTime::now());
-        updates.push(Update::Session(session.0.to_string()));
-        if let Some(mode) = &caps.mode {
-            updates.push(Update::Mode(mode.clone()));
-        }
-        updates.extend(mapper.options_changed(caps));
-        updates.push(Update::Status(Status::Idle));
-        state.session = Some(session);
-        updates
-    });
-    shared.core.emit(Event::Capabilities);
-    Ok(())
 }
 
 #[cfg(test)]

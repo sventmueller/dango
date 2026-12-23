@@ -20,19 +20,16 @@ use super::lists::{List, Lists, RowKey, row_key};
 use super::model::Model;
 use super::model::rows::Key;
 use super::model::variables::Row;
+use super::picking::Picking;
 use super::redraw::Redraw;
 use super::running::Running;
-use super::sheets::Picking;
 use super::start::Start;
 use super::ui::Ui;
 use ide_ui_common::panel::RowItem;
 use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::ui_size;
 use ide_ui_common::util::guarded;
-use ide_ui_common::{
-    workbench::{Inspector, Panels},
-    workspace_host::Workspace,
-};
+use ide_ui_common::workspace_host::Workspace;
 
 pub struct PanelIvars {
     id: u64,
@@ -46,7 +43,7 @@ pub struct PanelIvars {
     start: Start,
     pub(crate) consoles: Consoles,
     pub(crate) configurations: Configurations,
-    pub(crate) picking: Picking,
+    pub(crate) picking: Picking<DebugPanel>,
 }
 
 define_class!(
@@ -94,11 +91,11 @@ define_class!(
                     return false;
                 };
                 if selector == sel!(moveUp:) {
-                    super::consoles::key(self, field, true)
+                    self.console_key(field, true)
                 } else if selector == sel!(moveDown:) {
-                    super::consoles::key(self, field, false)
+                    self.console_key(field, false)
                 } else if selector == sel!(insertTab:) || selector == sel!(complete:) {
-                    super::values::console_complete(self, field, text)
+                    self.console_complete(field, text)
                 } else {
                     false
                 }
@@ -175,12 +172,12 @@ define_class!(
 
         #[unsafe(method(ideDebugStart:))]
         fn start_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || super::configurations::start_chosen(self));
+            guarded((), || self.start_chosen());
         }
 
         #[unsafe(method(ideDebugChoose:))]
         fn choose_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || super::configurations::chosen(self));
+            guarded((), || self.chosen());
         }
 
         #[unsafe(method(ideDebugFilter:))]
@@ -223,30 +220,25 @@ define_class!(
 
         #[unsafe(method(ideDebugEditValue:))]
         fn edit_value_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || super::values::edit_clicked_value(self));
+            guarded((), || self.edit_clicked_value());
         }
 
         #[unsafe(method(ideDebugCompletion:))]
         fn completion_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || super::values::completion_chosen(self, sender));
+            guarded((), || self.completion_chosen(sender));
         }
 
         #[unsafe(method(ideDebugEvaluate:))]
         fn evaluate_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || super::consoles::typed(self, sender));
+            guarded((), || self.console_typed(sender));
         }
 
         #[unsafe(method(ideDebugTrust:))]
         fn trust_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || crate::there::Place::of(self).ask_to_allow());
+            guarded((), || self.ask_to_allow());
         }
     }
 );
-
-/// Runs `f` with the panel `id`, if its window is still open.
-pub(crate) fn with_panel(id: u64, f: impl FnOnce(&DebugPanel)) {
-    crate::host::state().panels.with(id, f);
-}
 
 impl WorkspacePart for DebugPanel {
     fn workspace(&self) -> Option<Workspace> {
@@ -259,24 +251,7 @@ impl WorkspacePart for DebugPanel {
 }
 
 impl DebugPanel {
-    /// The debugger of `controller`'s window for the folder `root`, with what the project kept of debugging.
-    pub(crate) fn attach(state: &crate::State, controller: &Workspace, root: PathBuf) -> Retained<DebugPanel> {
-        let mtm = controller.mtm();
-        let panels = &state.panels;
-        if let Some(old) = panels.of(*controller) {
-            old.end_all();
-        }
-        panels.detach(*controller);
-        let panel = DebugPanel::new(mtm, controller, root, panels.next_id());
-        panels.insert(panel.id(), panel.clone());
-        controller.set_panel_page(ide_ui_common::workbench::Panel::Debug, &panel.ui().page);
-        controller.set_panel_accessory(ide_ui_common::workbench::Panel::Debug, &panel.ui().header);
-        controller.set_inspector_content(&panel.ui().inspector.page);
-        panel.refresh();
-        panel
-    }
-
-    fn new(mtm: MainThreadMarker, controller: &Workspace, root: PathBuf, id: u64) -> Retained<DebugPanel> {
+    pub(crate) fn new(mtm: MainThreadMarker, controller: &Workspace, root: PathBuf, id: u64) -> Retained<DebugPanel> {
         let mut model = Model::new(ide_dap::persisted::load(&root));
         model.fit_filters(ide_dap::Languages::of(&root));
         let ivars = PanelIvars {
@@ -295,7 +270,7 @@ impl DebugPanel {
         };
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         let panel: Retained<DebugPanel> = unsafe { msg_send![super(DebugPanel::alloc(mtm).set_ivars(ivars)), init] };
-        let _ = panel.ivars().ui.set(Ui::new(mtm, &panel));
+        let _ = panel.ivars().ui.set(panel.build_ui(mtm));
         panel
     }
 

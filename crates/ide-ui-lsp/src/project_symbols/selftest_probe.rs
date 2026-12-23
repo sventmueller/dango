@@ -20,7 +20,7 @@ pub fn held(folder: &Path) -> Vec<(String, bool, usize)> {
             (
                 slot.language.name().to_string(),
                 running,
-                super::super::views_of(folder, slot.id).len(),
+                crate::servers::views_of(folder, slot.id).len(),
             )
         })
         .collect()

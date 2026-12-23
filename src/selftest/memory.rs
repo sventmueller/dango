@@ -45,7 +45,7 @@ pub(super) fn run() {
             let name = format!("memory-{n}");
             let root =
                 helpers::make_project(&name, &[("main.rs", "fn main() {}\n")]).unwrap_or_else(|_| helpers::root(&name));
-            crate::project::trust(&root);
+            crate::trust::trust(&root);
             root.canonicalize().unwrap_or(root)
         })
         .collect();
@@ -58,7 +58,7 @@ fn add(folders: Rc<Vec<PathBuf>>, n: usize, readings: Readings) {
         return panel(folders, 0, readings);
     };
     if let Some(mtm) = MainThreadMarker::new() {
-        crate::app::open_project(&crate::context::app(), mtm, folder.clone());
+        crate::app::open_project(&crate::window::app(), mtm, folder.clone());
     }
     let probe = folder.clone();
     helpers::wait_until(
@@ -283,7 +283,7 @@ fn heap() -> f64 {
 /// Puts `HIDDEN` workspaces behind the one left, as a launch does, and reads what they take.
 fn hidden(readings: Readings, closed: bool) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let first = helpers::root("memory-0");
     let Some(front) = helpers::window_of(&first.canonicalize().unwrap_or(first)) else {
         return give_up(NAME, "the first workspace is still open");
@@ -294,7 +294,7 @@ fn hidden(readings: Readings, closed: bool) {
             let root =
                 helpers::make_project(&name, &[("main.rs", "fn main() {}\n")]).unwrap_or_else(|_| helpers::root(&name));
             let _ = super::workspaces_welcome::git(&root, &["init", "--quiet", "--initial-branch=main"]);
-            crate::project::trust(&root);
+            crate::trust::trust(&root);
             root.canonicalize().unwrap_or(root)
         })
         .collect();
@@ -352,7 +352,7 @@ fn show_hidden(front: Window, hidden: Window, readings: Readings, closed: bool) 
             );
             crate::window::workspaces::show(&front);
             let before = heap();
-            crate::memory::relieve(&crate::context::app(), std::time::Duration::ZERO);
+            crate::memory::relieve(&crate::window::app(), std::time::Duration::ZERO);
             let left = built(&hidden);
             settled(move || {
                 check(

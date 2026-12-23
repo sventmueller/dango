@@ -17,8 +17,10 @@ use crate::store::Checksum;
 mod exchange;
 mod write;
 
-pub(crate) use exchange::{Expected, WriteError};
-pub(crate) use write::{write, write_over};
+#[cfg(test)]
+pub(crate) use exchange::Moment;
+pub(crate) use exchange::{Expected, Pause, WriteError};
+pub(crate) use write::{write, write_over, write_with};
 
 /// The largest file a document opens.
 pub(crate) const MAX_FILE_BYTES: u64 = 512 << 20;
@@ -240,6 +242,12 @@ fn protection(path: &Path, meta: &Metadata) -> (Option<ReadOnly>, bool) {
         Some(false) => (Some(ReadOnly::ProtectedThere), true),
         None => (Some(ReadOnly::Protected), false),
     }
+}
+
+/// Why the file at `path` may not be written here, if it may not; an error where there is none.
+pub(crate) fn write_protection(path: &Path) -> io::Result<Option<ReadOnly>> {
+    let (protected, copy) = protection(path, &fs::metadata(path)?);
+    Ok(protected.or(copy.then_some(ReadOnly::Copy)))
 }
 
 /// What tells two paths to one file apart from two files: on a volume that ignores case, through symbolic or hard

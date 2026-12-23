@@ -31,7 +31,7 @@ pub(super) fn run(flow: Flow, id: OrderId) {
         SHORT,
         move || {
             probe.as_ref().is_some_and(|second| {
-                ide_leitstand::probe::order_ids(crate::context::app().leitstand(), &root).contains(second)
+                ide_leitstand::probe::order_ids(crate::window::app().leitstand(), &root).contains(second)
             })
         },
         move |came| {
@@ -130,7 +130,7 @@ fn restored_tabs(flow: Flow, id: OrderId, second: Option<OrderId>) {
         format!("{} {}", issue.is_some(), manual.is_some()),
     );
     host.open_session(window, &flow.root, &id);
-    let worktree = crate::context::app().leitstand().worktree(&flow.root, &id);
+    let worktree = crate::window::app().leitstand().worktree(&flow.root, &id);
     let panel = crate::probe::inspect(&controller).panel;
     check(
         "an order without a session shows its worktree in the Git panel once it has one",
@@ -149,7 +149,7 @@ fn restored_tabs(flow: Flow, id: OrderId, second: Option<OrderId>) {
 
 /// Aborts `orders`, which ends their setup commands, and ends the scenario.
 fn abort(flow: Flow, orders: Vec<OrderId>) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     for id in &orders {
         cx.leitstand().command(&*cx, &flow.root, Command::Abort(id.clone()));
     }
@@ -159,7 +159,7 @@ fn abort(flow: Flow, orders: Vec<OrderId>) {
         move || {
             probe.1.iter().all(|id| {
                 !setup_runs(id)
-                    && crate::context::app()
+                    && crate::window::app()
                         .leitstand()
                         .with_order(&probe.0, id, |o| *o.condition() == Condition::Aborted)
                         .unwrap_or(false)
@@ -171,7 +171,7 @@ fn abort(flow: Flow, orders: Vec<OrderId>) {
                 ended && orders.len() == 2,
                 format!("{orders:?}"),
             );
-            let cx = crate::context::app();
+            let cx = crate::window::app();
             ide_leitstand::probe::use_script(cx.leitstand(), None);
             ide_leitstand::probe::use_agents(cx.leitstand(), None);
             finish(SCENARIO);

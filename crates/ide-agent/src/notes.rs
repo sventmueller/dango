@@ -29,6 +29,8 @@ pub enum Note {
     CompactionFailed(ProviderError),
     /// There was nothing to compact yet.
     NothingToCompact,
+    /// The attached file with this path, as the user reads it, could not be read as text.
+    Unreadable(String),
     /// An error in the agent itself, such as a panic, ended what it was doing.
     Crashed,
 }

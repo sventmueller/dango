@@ -69,12 +69,23 @@ impl Editors for Mock {
     }
 
     fn moved(&mut self, from: &Path, to: &Path) {
-        if let Some(shown) = self.shown.remove(from) {
-            self.shown.insert(to.to_path_buf(), shown);
-        }
+        self.shown = std::mem::take(&mut self.shown)
+            .into_iter()
+            .map(|(path, shown)| {
+                let path = if path.starts_with(from) {
+                    rebased(&path, from, to)
+                } else {
+                    path
+                };
+                (path, shown)
+            })
+            .collect();
     }
 
     fn trash(&mut self, path: &Path) -> Result<(), StepError> {
+        if path.is_dir() {
+            return std::fs::remove_dir_all(path).map_err(|error| io(path, error));
+        }
         std::fs::remove_file(path).map_err(|error| StepError::Io {
             path: path.to_path_buf(),
             error,
@@ -581,4 +592,124 @@ fn a_file_typed_into_after_the_checks_keeps_its_text_and_the_edit_ends_there() {
     assert!(failure.message.contains("inzwischen geändert"), "{failure:?}");
     assert_eq!(editors.0.text(&open), "typed\n");
     assert_eq!(read(&closed), "old\n", "nothing runs after it");
+}
+
+fn delete(path: &Path) -> DocumentChangeOperation {
+    DocumentChangeOperation::Op(ResourceOp::Delete(lsp_types::DeleteFile {
+        uri: uri(path),
+        options: None,
+    }))
+}
+
+#[test]
+fn a_file_in_a_folder_renamed_before_is_edited_under_its_new_name() {
+    let dir = scratch("folder-rename");
+    let (from, to) = (dir.join("a"), dir.join("b"));
+    std::fs::create_dir(&from).unwrap();
+    std::fs::write(from.join("closed.rs"), "old\n").unwrap();
+    std::fs::write(from.join("open.rs"), "old\n").unwrap();
+    let mut editors = Mock::default();
+    editors.show(&from.join("open.rs"), "old\n", 3);
+    let edit = operations(vec![
+        change(&from.join("closed.rs"), None, vec![replace(0, 0, "very ")]),
+        rename(&from, &to),
+        change(&to.join("closed.rs"), None, vec![replace(0, 0, "a ")]),
+        change(&to.join("open.rs"), Some(3), vec![replace(0, 3, "new")]),
+    ]);
+    assert_eq!(apply(&dir, &edit, &mut editors), Ok(()));
+    assert_eq!(read(&to.join("closed.rs")), "a very old\n");
+    assert_eq!(editors.text(&to.join("open.rs")), "new\n");
+
+    let under_the_old_name = operations(vec![
+        rename(&to, &from),
+        change(&to.join("closed.rs"), None, vec![replace(0, 0, "x")]),
+    ]);
+    let failure = apply(&dir, &under_the_old_name, &mut editors).unwrap_err();
+    assert!(failure.message.contains("gibt es nicht"), "{failure:?}");
+    assert!(to.is_dir(), "nothing ran");
+}
+
+#[test]
+fn a_file_of_a_deleted_folder_may_be_made_anew() {
+    let dir = scratch("folder-delete");
+    let folder = dir.join("gen");
+    std::fs::create_dir(&folder).unwrap();
+    for name in ["x.rs", "y.rs"] {
+        std::fs::write(folder.join(name), "old\n").unwrap();
+    }
+    let edit = operations(vec![
+        delete(&folder),
+        create(&folder.join("x.rs")),
+        change(&folder.join("x.rs"), None, vec![replace(0, 0, "new\n")]),
+    ]);
+    assert_eq!(apply(&dir, &edit, &mut Mock::default()), Ok(()));
+    assert_eq!(read(&folder.join("x.rs")), "new\n");
+    assert!(!folder.join("y.rs").exists());
+}
+
+#[test]
+fn a_link_in_a_renamed_folder_still_leads_no_edit_out_of_the_folder() {
+    let dir = scratch("folder-link");
+    let outside = scratch("folder-link-outside");
+    std::fs::write(outside.join("target.rs"), "outside\n").unwrap();
+    std::fs::create_dir(dir.join("a")).unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.join("a/away")).unwrap();
+    let edit = operations(vec![
+        rename(&dir.join("a"), &dir.join("b")),
+        change(&dir.join("b/away/target.rs"), None, vec![replace(0, 0, "x")]),
+    ]);
+    let failure = apply(&dir, &edit, &mut Mock::default()).unwrap_err();
+    assert!(failure.message.contains("außerhalb des Ordners"), "{failure:?}");
+    assert_eq!(read(&outside.join("target.rs")), "outside\n");
+    assert!(dir.join("a").is_dir(), "nothing ran");
+}
+
+#[test]
+fn rewriting_keeps_links_and_permissions_and_replaces_each_file_whole() {
+    use std::os::unix::fs::MetadataExt;
+    let dir = scratch("rewrite");
+    let (real, link) = (dir.join("real.sh"), dir.join("link.sh"));
+    std::fs::write(&real, b"\xFFold").unwrap();
+    std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o750)).unwrap();
+    std::os::unix::fs::symlink("real.sh", &link).unwrap();
+    let before = real.metadata().unwrap().ino();
+    assert_eq!(rewrite(&[&link], |_, _| Some(b"\xFFnew".to_vec())), Ok(()));
+    assert_eq!(std::fs::read(&real).unwrap(), b"\xFFnew");
+    let after = real.metadata().unwrap();
+    assert_ne!(after.ino(), before, "a new file took the old one's place");
+    assert_eq!(after.permissions().mode() & 0o777, 0o750);
+    assert!(link.symlink_metadata().unwrap().file_type().is_symlink());
+}
+
+#[test]
+fn a_rewrite_that_fails_at_one_file_takes_the_others_back_and_says_why() {
+    let dir = scratch("rewrite-back");
+    let (first, second) = (dir.join("first.rs"), dir.join("second.rs"));
+    std::fs::write(&first, "old\n").unwrap();
+    std::fs::write(&second, "old\n").unwrap();
+    std::fs::set_permissions(&second, std::fs::Permissions::from_mode(0o444)).unwrap();
+    let failure = rewrite(&[&first, &second], |_, _| Some(b"new\n".to_vec())).unwrap_err();
+    assert_eq!(failure.index, Some(1));
+    assert!(failure.message.contains("second.rs"), "{failure:?}");
+    assert!(failure.message.contains("schreibgeschützt"), "{failure:?}");
+    assert!(!failure.message.contains("first.rs"), "{failure:?}");
+    assert_eq!((read(&first).as_str(), read(&second).as_str()), ("old\n", "old\n"));
+}
+
+#[test]
+fn a_write_of_another_program_amid_a_rewrite_stays_and_the_rest_goes_back() {
+    let dir = scratch("rewrite-race");
+    let (first, second) = (dir.join("first.rs"), dir.join("second.rs"));
+    std::fs::write(&first, "old\n").unwrap();
+    std::fs::write(&second, "old\n").unwrap();
+    let failure = rewrite(&[&first, &second], |index, _| {
+        if index == 1 {
+            std::fs::write(&second, "from another program\n").unwrap();
+        }
+        Some(b"new\n".to_vec())
+    })
+    .unwrap_err();
+    assert!(failure.message.contains("second.rs"), "{failure:?}");
+    assert_eq!(read(&first), "old\n");
+    assert_eq!(read(&second), "from another program\n");
 }

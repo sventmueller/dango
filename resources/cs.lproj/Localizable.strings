@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} se nespustí: {}";
 "{} startet …" = "{} se spouští…";
 "Abmelden" = "Odhlásit se";
+"Abmelden fehlgeschlagen" = "Odhlášení se nezdařilo";
 "An Agent senden" = "Odeslat agentovi";
 "Angemeldet als {} ({})" = "Přihlášeno jako {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CI se na běhy dotáže, až této složce budete důvěřovat: její vzdálený repozitář určuje, kam se aplikace připojí.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "Program se ukončil při spouštění: {}";
 "Konnte keinen Thread starten: {}" = "Nepodařilo se spustit vlákno: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "Změnu pracovního prostoru se nepodařilo provést.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "Ostatní soubory této změny nebylo možné změnit zároveň: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "„{}“ je knihovna bez programu a tento soubor nemá testy. Laďte soubor s main nebo testy, nebo v .vscode/launch.json určete, který program se spustí.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Pokud macOS nežádá heslo, povolte ladicí programy jednou v Terminálu příkazem „sudo DevToolsSecurity -enable“, nebo zrušte tlačítkem Zastavit. Po deseti minutách spuštění samo skončí.";
 "Haltepunkt, nicht gesetzt" = "Zarážka, nenastavená";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Svazek Dockeru";
 "Volumes" = "Svazky";
 "„{}“ löschen?" = "Smazat „{}“?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Smazat „{}“ v kontextu Dockeru „{}“?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "Kontext Dockeru okna se mezitím změnil, proto se nic neprovedlo.";
 "Agent-Befehl" = "Příkaz agenta";
 ".vscode/launch.json ist ungültig: {}" = "Soubor .vscode/launch.json je neplatný: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "Soubor .vscode/launch.json se nepodařilo přečíst: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "Termíny opakovaných zakázek nelze přečíst. Do příštího spuštění aplikace se žádná z nich nespustí.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "Potvrzení této složky byla poškozená a jsou teď odložená jako „{}“. Potvrďte kontrolní příkazy a výjimky znovu.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "Potvrzení této složky nelze přečíst. Potvrďte kontrolní příkazy a výjimky znovu.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Některé koncepty této složky nelze přečíst. Co chybí, zůstává beze změny na disku.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "Stav větví před kolem není znám.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "Kontrola tajných údajů selhala: {}";
 "Der Diff ließ sich nicht lesen: {}" = "Rozdíly se nepodařilo přečíst: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "Soubor nebo obrázek se nepodařilo přečíst.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "Výsledky testů se nepodařilo přečíst: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "Modely poskytovatele se nepodařilo načíst.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Nepodařilo se zjistit, kterému subagentovi patří dotaz. ({})";

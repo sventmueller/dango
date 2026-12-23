@@ -83,14 +83,14 @@ fn sandbox(env: &[(String, String)]) -> Result<(), &'static str> {
             "Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu.",
         ));
     };
-    let mut probe = ide_process::sandbox::probe(&launcher);
+    let refused = t("Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus.");
+    let mut probe = ide_process::sandbox::probe(&launcher).map_err(|_| refused)?;
     probe
         .env_clear()
         .envs(env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    let refused = t("Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus.");
     let supervisor = Supervisor::global();
     let spawned = supervisor
         .spawn_awaited(probe, Kind::Tool, "bwrap")

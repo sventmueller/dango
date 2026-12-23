@@ -12,8 +12,7 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::rc::Rc;
 
-use ide_layout::{Editor, Layout, Node, Tab, Untitled, Welcome, WindowTab};
-use ide_ui_common::disk;
+use ide_layout::{Editor, Layout, Tab, Untitled, Welcome, WindowTab};
 use ide_window_model::record::joined;
 use ide_window_model::waiting;
 
@@ -21,7 +20,8 @@ use objc2::DefinedClass;
 use objc2_foundation::NSRect;
 
 use super::tabs::TabWindow;
-use super::{Panel, TabId, TabKind, WindowController};
+use super::{TabId, TabKind, WindowController};
+use ide_window_model::launch::at_once;
 
 mod editors;
 mod later;
@@ -35,7 +35,7 @@ pub(super) struct State {
     waiting: waiting::Waiting<TabId, NSRect>,
     editors: editors::Editors,
     /// What the last run's window showed, until its folder is read and its tabs come back.
-    expected: RefCell<Option<crate::session::WindowRecord>>,
+    expected: RefCell<Option<ide_window_model::record::WindowRecord>>,
 }
 
 /// The restore of a window's layout with the state it owns.
@@ -100,20 +100,6 @@ fn reopenable(controller: &WindowController, id: TabId, kind: TabKind, key: Opti
             }),
         },
         TabKind::Welcome => Tab::new(&Welcome {}),
-        TabKind::Terminal => crate::terminal::folder_of_tab(controller, id).and_then(|folder| {
-            Tab::new(&crate::terminal::KeptTerminal {
-                folder,
-                server: crate::terminal::server_terminal_of_tab(controller, id),
-            })
-        }),
-        TabKind::Browser => {
-            crate::browser::url_of_tab(controller, id).and_then(|url| {
-                match crate::site_preview::page_of(controller.context(), &url) {
-                    Some(path) => Tab::new(&crate::site_preview::KeptSite { path }),
-                    None => Tab::new(&crate::browser::KeptPage { url }),
-                }
-            })
-        }
         TabKind::Agent => {
             let key = key?;
             ide_ui_agent::of_workspace(controller)
@@ -122,24 +108,7 @@ fn reopenable(controller: &WindowController, id: TabId, kind: TabKind, key: Opti
                 .and_then(|tab| tab.session_id())
                 .and_then(|session| Tab::new(&crate::agent_tab::KeptAgent(ide_ui_agent::KeptSession { session })))
         }
-        TabKind::Console => crate::debug::console_of_tab(controller, id)
-            .and_then(|(title, history)| Tab::new(&crate::debug::KeptConsole { title, history })),
-        TabKind::Leitstand => Tab::new(&ide_ui_factory::KeptLeitstand {}),
-        TabKind::Order => {
-            let key = key?;
-            match ide_ui_factory::draft_of_tab_key(key) {
-                Some(draft) => Tab::new(&ide_ui_factory::KeptDraft {
-                    draft: draft.to_string(),
-                }),
-                None => ide_ui_factory::order_of_tab_key(key).and_then(|order| {
-                    Tab::new(&ide_ui_factory::KeptOrder {
-                        order: order.to_string(),
-                    })
-                }),
-            }
-        }
-        TabKind::Preview => key.and_then(crate::preview::kept),
-        TabKind::Diff | TabKind::Log | TabKind::Plan | TabKind::File => None,
+        _ => controller.context().beyond().documents.kept(controller, id, kind, key),
     }
 }
 
@@ -220,8 +189,7 @@ fn restore_front(
     layout: &Layout,
     now: &dyn Fn(&WindowTab) -> bool,
 ) -> Front {
-    let front = layout.selected.unwrap_or(0);
-    let split = layout.tabs.iter().any(|tab| matches!(tab.root, Node::Split { .. }));
+    let at_once = at_once(layout, now);
     let mut firsts = vec![None; layout.tabs.len()];
     let mut opened = Vec::new();
     let mut waiting = VecDeque::new();
@@ -236,7 +204,7 @@ fn restore_front(
         }
     };
     for (index, window_tab) in layout.tabs.iter().enumerate() {
-        if split || index == front || now(window_tab) {
+        if at_once[index] {
             open(index, window_tab, &mut opened);
         } else {
             waiting.push_back((index, window_tab.clone()));
@@ -287,7 +255,7 @@ fn restore_tab(
     {
         controller.restoring().allow_restored_preview(id);
         if let Some(view) = crate::editor::editor_of_tab(controller, id) {
-            crate::markdown::opened(&view);
+            crate::window::markdown::opened(&view);
         }
     }
     first
@@ -314,58 +282,11 @@ impl Documents<'_, '_> {
         if let Some(Untitled { recovery }) = tab.read() {
             return (self.editor.borrow_mut())(controller, Document::Untitled(&recovery));
         }
-        if let Some(crate::browser::KeptPage { url }) = tab.read() {
-            crate::browser::open_tab(controller, Some(&url));
-            return true;
-        }
-        if let Some(opened) = crate::preview::reopen(controller, tab) {
-            return opened;
-        }
-        // The Leitstand's tabs only show what the factory knows; orders come back paused on their own (E167).
-        if tab.is::<ide_ui_factory::KeptLeitstand>() {
-            controller.folder().attach_panel(Panel::Leitstand);
-            return crate::leitstand_ui::reopen_leitstand(controller);
-        }
-        if let Some(ide_ui_factory::KeptOrder { order }) = tab.read() {
-            controller.folder().attach_panel(Panel::Leitstand);
-            return crate::leitstand_ui::reopen_order(controller, &order);
-        }
-        if let Some(ide_ui_factory::KeptDraft { draft }) = tab.read() {
-            controller.folder().attach_panel(Panel::Leitstand);
-            return crate::leitstand_ui::reopen_draft(controller, &draft);
-        }
-        // Only the history comes back; no session starts or attaches (Review C18).
-        if let Some(crate::debug::KeptConsole { title, history }) = tab.read() {
-            controller.folder().attach_panel(Panel::Debug);
-            return crate::debug::reopen_console(controller, &title, history);
-        }
-        trusted && self.open_trusted(controller, root, tab)
-    }
-
-    /// Opens `tab` of a kind that runs what the folder configures; whether it opened.
-    fn open_trusted(&self, controller: &WindowController, root: &Path, tab: &Tab) -> bool {
-        if let Some(crate::terminal::KeptTerminal { folder, server }) = tab.read() {
-            crate::terminal::reopen_tab(
-                controller,
-                Some(folder.as_path()).filter(|f| !disk::folder_gone(f)),
-                server,
-            );
-            return true;
-        }
-        if let Some(crate::site_preview::KeptSite { path }) = tab.read()
-            && !disk::file_gone(&path)
-        {
-            crate::site_preview::open(controller, &path);
-            return true;
-        }
         if let Some(crate::agent_tab::KeptAgent(ide_ui_agent::KeptSession { session })) = tab.read() {
-            return resume_agent(controller, root, &session);
+            return trusted && resume_agent(controller, root, &session);
         }
-        if tab.read::<crate::terminal::KeptCli>().is_some() {
-            crate::terminal::open_tab(controller, Some(root));
-            return true;
-        }
-        false
+        let beyond = controller.context().beyond();
+        beyond.documents.reopen(controller, tab, root, trusted).unwrap_or(false)
     }
 }
 
@@ -404,17 +325,17 @@ impl Restoring<'_> {
 
     /// Keeps what the last run's window showed until its tabs come back, so that a record written before that still
     /// names them; `None` once they do.
-    pub(crate) fn expect(&self, record: Option<crate::session::WindowRecord>) {
+    pub(crate) fn expect(&self, record: Option<ide_window_model::record::WindowRecord>) {
         self.state.expected.replace(record);
     }
 }
 
 /// What the window shows, for the next launch: its folder, its editors and welcome pages in every tab and which
 /// one is in front. The tabs of the other documents are the layout's, which `layout::restore` opens again.
-pub(crate) fn record(controller: &WindowController) -> crate::session::WindowRecord {
-    use crate::session::TabRecord;
+pub(crate) fn record(controller: &WindowController) -> ide_window_model::record::WindowRecord {
+    use ide_window_model::record::TabRecord;
     let selected = controller.tabs().selected();
-    let mut record = crate::session::WindowRecord {
+    let mut record = ide_window_model::record::WindowRecord {
         project: controller.folder().project(),
         remote: crate::window::remote_of(controller).map(|remote| remote.target()),
         ..Default::default()

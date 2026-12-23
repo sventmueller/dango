@@ -2,7 +2,6 @@
 //! published for the line, and replaces what the same agent listed before; applying one resolves its edit where the
 //! server computes it only then, applies it, and runs its server command only when the agent was cleared to.
 
-use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
 use ide_agent_core::language::{self as agent, Cancellation, Changed, LanguageError, Reply};
@@ -12,27 +11,13 @@ use ide_lsp::lsp_types::{CodeAction, CodeActionOrCommand, Command, Diagnostic};
 use ide_ui_common::util::main_soon;
 use objc2::MainThreadMarker;
 
-use super::{Found, Inner, failed};
+use super::{Inner, failed};
 use crate::LspState;
+use crate::held::agent_actions::{Entry, Found};
+use crate::servers::next_id;
 
 /// The most code actions kept for all agents together; the oldest go first.
 const KEPT: usize = 256;
-
-/// The code actions the own agents listed last, in the crate's state.
-#[derive(Default)]
-pub(crate) struct Listed {
-    entries: RefCell<Vec<Entry>>,
-}
-
-#[derive(Clone)]
-struct Entry {
-    owner: u64,
-    id: u64,
-    /// The server that offered it.
-    server: Server,
-    found: Arc<Found>,
-    action: CodeActionOrCommand,
-}
 
 /// The servers' answers to one listing so far.
 struct Gathered {
@@ -130,7 +115,7 @@ fn keep(
     let listed = ordered
         .into_iter()
         .map(|(server, action)| {
-            let id = crate::next_id(state);
+            let id = next_id(state);
             let summary = summary(id, &action);
             entries.push(Entry {
                 owner,

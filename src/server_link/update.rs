@@ -11,8 +11,8 @@ use ide_ui_common::alert::{self, Alert, Role};
 use ide_wire::{Call, ClientKind, Reply, Status, refusal};
 use splat_i18n::{t, tf};
 
-use crate::context::AppContext;
-use crate::leitstand::Back;
+use crate::window::AppContext;
+use crate::window::Back;
 
 /// How often the app asks whether the work the user waits for is done.
 const POLL: Duration = Duration::from_secs(30);

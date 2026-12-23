@@ -8,13 +8,14 @@ use std::path::{Path, PathBuf};
 use crate::model::draft::KeptFile;
 use crate::model::draft::{Draft, DraftFile};
 use ide_core::explain::Explain;
-use ide_factory::OrderId;
 use ide_factory::options::{Attachment, OptionProblem};
 use ide_factory::order_files::{self, Source};
+use ide_factory::{OrderId, RestoreProblem};
 use sha2::{Digest, Sha256};
 
+use super::delivery::{Delivery, Frozen};
 use super::owed::Owed;
-use super::{Delivery, Leitstand, store};
+use super::{Leitstand, store};
 use crate::Host;
 
 const DRAFT_FILE: &str = "draft.json";
@@ -23,18 +24,22 @@ fn folder(project: &Path, id: &str) -> PathBuf {
     store::drafts(project).join(id)
 }
 
-/// Every draft of the project, oldest first; a draft whose file cannot be read is left where it is.
-pub(super) fn read(project: &Path) -> Vec<Draft> {
-    let mut drafts: Vec<Draft> = order_files::read_each(&store::drafts(project), DRAFT_FILE)
-        .into_iter()
-        .filter_map(|bytes| {
-            serde_json::from_slice::<Draft>(&bytes)
-                .map_err(|error| ide_core::diag::report("reading a draft", error))
-                .ok()
-        })
-        .collect();
+/// Every draft of the project, oldest first, and the problem where one cannot be read, which is left where it is.
+pub(super) fn read(project: &Path) -> (Vec<Draft>, Option<RestoreProblem>) {
+    let files = order_files::read_each(&store::drafts(project), DRAFT_FILE).unwrap_or_else(|error| vec![Err(error)]);
+    let mut drafts = Vec::new();
+    let mut problem = None;
+    for file in files {
+        match file.and_then(|bytes| Ok(serde_json::from_slice::<Draft>(&bytes)?)) {
+            Ok(draft) => drafts.push(draft),
+            Err(error) => {
+                ide_core::diag::report("reading a draft", error);
+                problem.get_or_insert_with(store::unread_drafts);
+            }
+        }
+    }
     drafts.sort_by(|a, b| (a.created(), a.id()).cmp(&(b.created(), b.id())));
-    drafts
+    (drafts, problem)
 }
 
 fn write(project: &Path, draft: &Draft) -> std::io::Result<()> {
@@ -272,9 +277,6 @@ pub fn draft_context(leitstand: &Leitstand, root: &Path) -> crate::model::draft:
     let setup = folders.contains_key(root) && !rules.gates_confirmed();
     crate::model::draft::DraftContext::new(stage, rules, false, agents).with_setup(setup)
 }
-
-/// The frozen files of a draft, or what keeps it from starting, in words.
-pub(super) type Frozen = Result<Vec<Attachment>, Vec<String>>;
 
 #[cfg(test)]
 #[path = "drafts_tests.rs"]

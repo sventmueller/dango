@@ -1,6 +1,5 @@
 //! AppKit window closes and their persisted server-tab requests.
 
-use std::cell::Cell;
 use std::rc::Rc;
 
 use objc2::rc::{Retained, Weak};
@@ -9,40 +8,14 @@ use objc2_app_kit::NSWindow;
 
 use super::tabs::TabWindow;
 use super::{Document, WindowController, WindowId, documents, frame, layout, workspaces};
-use crate::util::{FlagGuard, main_soon};
-
-/// How far a window is in closing.
-#[derive(Default)]
-pub(super) struct State {
-    /// Whether the window closed; it stays among the open ones until the main queue gets to it, but has nothing left
-    /// to write down.
-    closed: Cell<bool>,
-    /// Whether several of the window's tabs close at once, whose layout was kept before the first went.
-    tabs_close: Cell<bool>,
-}
-
-impl State {
-    pub(super) fn is_closed(&self) -> bool {
-        self.closed.get()
-    }
-
-    /// Whether the layout is still the one to keep: not once the first of several tabs went.
-    pub(super) fn keeps_layout(&self) -> bool {
-        !self.tabs_close.get()
-    }
-
-    /// Counts the tabs as closing at once until the guard drops.
-    fn tabs_close(&self) -> FlagGuard<'_> {
-        FlagGuard::raise(&self.tabs_close)
-    }
-}
+use crate::util::main_soon;
 
 impl WindowController {
     /// The window's last tab closes: its layout is kept, and what runs for its folder ends.
     pub(super) fn window_closes(&self) {
         layout::save(self);
         frame::save(self);
-        self.ivars().closing.closed.set(true);
+        self.ivars().closing.close();
         self.folder().closes();
         // A remote workspace that closes while the app runs on is gone, with its connection and its folders here.
         if let Some(remote) = crate::window::remote_of(self)
@@ -91,7 +64,7 @@ impl WindowController {
         let close: documents::Close = Rc::new(move |controller: &WindowController| {
             close_together(controller, &weak, &others);
         });
-        if !crate::leitstand::may_close(self.context(), self, self.mtm())
+        if !self.context().beyond().orders.may_close(self, self.mtm())
             || !self.tabs().may_close(&documents::ids_of(&documents), Rc::clone(&close))
         {
             return;
@@ -118,16 +91,16 @@ pub(super) fn keep_layout_before(controller: &WindowController) {
     let state = &controller.ivars().closing;
     if state.keeps_layout() {
         layout::save(controller);
-        state.tabs_close.set(true);
-        controller.later(|controller| controller.ivars().closing.tabs_close.set(false));
+        state.set_tabs_close(true);
+        controller.later(|controller| controller.ivars().closing.set_tabs_close(false));
     }
 }
 
 /// Drops the window controller with `id` from the open windows once AppKit is done closing its window.
 fn main_soon_unregister(id: WindowId) {
     main_soon(move || {
-        crate::context::app().windows().remove(id.get());
-        crate::session::changed();
+        crate::window::app().windows().remove(id.get());
+        crate::window::record::changed();
     });
 }
 
@@ -142,7 +115,11 @@ pub(super) fn tab_may_close(controller: &WindowController, window: &NSWindow, ta
         }
     });
     let may = (!controller.tabs().is_last()
-        || crate::leitstand::may_close(controller.context(), controller, controller.mtm()))
+        || controller
+            .context()
+            .beyond()
+            .orders
+            .may_close(controller, controller.mtm()))
         && controller.tabs().may_close(&documents::ids_of(&tab.documents()), close);
     if !may {
         let titles: Vec<String> = tab.documents().iter().map(|document| document.title()).collect();
@@ -154,17 +131,18 @@ pub(super) fn tab_may_close(controller: &WindowController, window: &NSWindow, ta
 fn native_tab_close_ready(controller: &WindowController, window: &NSWindow, tab: &TabWindow) -> bool {
     let weak = Weak::from(window);
     let ids = documents::ids_of(&tab.documents());
-    crate::server_tabs::keep_before(
+    let documents: Vec<_> = ids.into_iter().map(|id| (controller, id)).collect();
+    controller.context().beyond().server_tabs.may_go(
         controller,
-        ids.into_iter().map(|id| (controller, id)),
-        move |controller| {
+        &documents,
+        Box::new(move |controller| {
             if let Some(window) = weak.load()
                 && let Some(tab) = controller.tabs().of_window(&window)
                 && native_tab_close_ready(controller, &window, &tab)
             {
                 window.close();
             }
-        },
+        }),
     )
 }
 
@@ -179,30 +157,16 @@ fn close_together(controller: &WindowController, windows: &[Weak<NSWindow>], oth
         .iter()
         .flat_map(|controller| controller.tabs().ids().into_iter().map(|id| (&**controller, id)));
     let (again_windows, again_others) = (windows.to_vec(), others.to_vec());
-    let kept = crate::server_tabs::keep_before(controller, here.chain(away), move |controller| {
-        close_together(controller, &again_windows, &again_others);
-    });
+    let documents: Vec<_> = here.chain(away).collect();
+    let kept = controller.context().beyond().server_tabs.may_go(
+        controller,
+        &documents,
+        Box::new(move |controller| close_together(controller, &again_windows, &again_others)),
+    );
     if kept {
         for other in others {
             other.workspace().close_quietly();
         }
         controller.close_windows(windows);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_layout_stays_as_it_was_before_the_first_of_several_tabs_closed() {
-        let state = State::default();
-        assert!(state.keeps_layout() && !state.is_closed());
-        {
-            let _outer = state.tabs_close();
-            drop(state.tabs_close());
-            assert!(!state.keeps_layout());
-        }
-        assert!(state.keeps_layout());
     }
 }

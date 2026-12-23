@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 
 use crate::error::Error;
 use crate::file_watch::Glob;
-use crate::server::{Server, State, Ticket};
+use crate::server::{Server, Ticket};
+use crate::state::State;
 use crate::uri;
 
 /// A file operation a server can ask to hear about.

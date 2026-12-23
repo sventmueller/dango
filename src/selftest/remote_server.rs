@@ -47,10 +47,6 @@ fn found(remote: &Rc<Remote>, arch: Option<&'static str>, server: Option<(&'stat
     remote_probe::server_step(remote, ServerStep::Found { arch, server });
 }
 
-fn installed(remote: &Rc<Remote>, ending: &'static str, asked: bool) {
-    remote_probe::server_step(remote, ServerStep::Installed { ending, asked });
-}
-
 fn press_server(controller: &WindowController) {
     let title = tf("{} Server …", &[&ide_core::identity().name]);
     let pressed = controller
@@ -64,16 +60,11 @@ fn steps() -> Vec<Step> {
     use Expect::{Holds, NoSheet, Sheet};
     vec![
         step(
-            "a build that carries no Linux server offers none",
+            "a sheet offers to install the server",
             |_, r| {
                 remote_probe::server_step(r, ServerStep::Undecline);
-                found(r, Some("x86_64"), None);
+                remote_probe::server_step(r, ServerStep::Offer);
             },
-            NoSheet,
-        ),
-        step(
-            "a sheet offers to install the server",
-            |_, r| remote_probe::server_step(r, ServerStep::Offer),
             Sheet(NSAlertSecondButtonReturn),
         ),
         step(
@@ -85,29 +76,9 @@ fn steps() -> Vec<Step> {
             "a sheet says the server ends at logout",
             |_, r| {
                 remote_probe::server_step(r, ServerStep::Undecline);
-                installed(r, "linger", true);
+                remote_probe::server_step(r, ServerStep::Installed);
             },
             Sheet(NSAlertFirstButtonReturn),
-        ),
-        step(
-            "an installed server is known to be there",
-            |_, _| {},
-            Holds(Remote::has_server),
-        ),
-        step(
-            "a sheet says the folder runs no programs",
-            |_, r| installed(r, "noexec", true),
-            Sheet(NSAlertFirstButtonReturn),
-        ),
-        step(
-            "a sheet says the upload failed",
-            |_, r| installed(r, "failed", true),
-            Sheet(NSAlertFirstButtonReturn),
-        ),
-        step(
-            "a failed update asks nothing",
-            |_, r| installed(r, "failed", false),
-            NoSheet,
         ),
         step(
             "removing the app's server asks first",

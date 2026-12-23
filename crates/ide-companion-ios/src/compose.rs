@@ -9,17 +9,17 @@ use block2::RcBlock;
 use ide_companion::{Action, Detail, TextTail, Workspace, jpegs};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::ProtocolObject;
-use objc2::{ClassType, MainThreadMarker, MainThreadOnly};
+use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_ui_kit::{
     UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlertControllerStyle, UIBarButtonItem, UITextField,
+    UIViewController,
 };
 use splat_i18n::{t, tf};
 
 use crate::appearance::ns;
+use crate::deliver;
 use crate::outbox::Entry;
-use crate::outbox::deliver;
-use crate::outbox::send;
-use crate::sessions::SessionsController;
+use crate::prompts;
 use crate::{remote, ui_helpers, write_sheet};
 
 /// The agents offered when the workspace's Mac does not list its own yet.
@@ -37,9 +37,25 @@ pub(crate) struct Draft {
     pub(crate) replaces: Option<(String, String)>,
 }
 
+/// The screen that new threads, orders and terminals are asked for from, which lists them.
+pub(crate) trait SessionList: Message + AsRef<UIViewController> + 'static {
+    /// A thread of `agent` titled `title` was asked for; gives the id of the row that stands for it.
+    fn opening(&self, title: &str, agent: &str) -> String;
+    /// Row `id`'s thread is opened by command `command`, which goes out now.
+    fn opening_sent(&self, id: &str, command: &str);
+    /// Row `id`'s command was carried out.
+    fn opened(&self, id: &str);
+    /// Row `id` goes, as its thread was not opened.
+    fn not_opened(&self, id: &str);
+    /// Shows terminal `session`, titled `title`.
+    fn show_terminal(&self, session: &str, title: &str, animated: bool);
+    /// Whether the server of `workspace` trusts its folder when the iPhone asks.
+    fn can_trust(&self, workspace: &str) -> bool;
+}
+
 /// Offers the agents of `workspace` for a new thread in a sheet from `item`; `demo` sends nothing.
-pub(crate) fn offer(from: &SessionsController, item: &UIBarButtonItem, workspace: &Workspace, demo: bool) {
-    let mtm = from.mtm();
+pub(crate) fn offer<C: SessionList>(from: &C, item: &UIBarButtonItem, workspace: &Workspace, demo: bool) {
+    let mtm = from.as_ref().mtm();
     let sheet = UIAlertController::alertControllerWithTitle_message_preferredStyle(
         None,
         None,
@@ -65,7 +81,7 @@ pub(crate) fn offer(from: &SessionsController, item: &UIBarButtonItem, workspace
         let title = name.clone();
         let pick = RcBlock::new(move |_: NonNull<UIAlertAction>| {
             if let Some(from) = weak.load() {
-                ask_prompt(&from, (&workspace, &id, &name), demo, Draft::default());
+                ask_prompt(&*from, (&workspace, &id, &name), demo, Draft::default());
             }
         });
         sheet.addAction(&UIAlertAction::actionWithTitle_style_handler(
@@ -79,7 +95,7 @@ pub(crate) fn offer(from: &SessionsController, item: &UIBarButtonItem, workspace
     let workspace_id = workspace.id.clone();
     let order = RcBlock::new(move |_: NonNull<UIAlertAction>| {
         if let Some(from) = weak.load() {
-            ask_order(&from, &workspace_id, demo, String::new());
+            ask_order(&*from, &workspace_id, demo, String::new());
         }
     });
     let new_order = UIAlertAction::actionWithTitle_style_handler(
@@ -95,13 +111,7 @@ pub(crate) fn offer(from: &SessionsController, item: &UIBarButtonItem, workspace
     let remote = crate::direct::server_of(workspace);
     let terminal = RcBlock::new(move |_: NonNull<UIAlertAction>| {
         if let Some(from) = weak.load() {
-            ask_terminal(
-                &from,
-                from.as_super().as_super(),
-                &workspace_id,
-                remote.as_deref(),
-                demo,
-            );
+            ask_terminal(&*from, from.as_ref(), &workspace_id, remote.as_deref(), demo);
         }
     });
     let new_terminal = UIAlertAction::actionWithTitle_style_handler(
@@ -124,7 +134,7 @@ pub(crate) fn offer(from: &SessionsController, item: &UIBarButtonItem, workspace
         let (weak, shown) = (Weak::from(from), workspace.clone());
         let trust = RcBlock::new(move |_: NonNull<UIAlertAction>| {
             if let Some(from) = weak.load() {
-                crate::workspaces::manage::ask_trust(from.as_super().as_super(), &shown, demo);
+                crate::create::ask_trust(from.as_ref(), &shown, demo);
             }
         });
         sheet.addAction(&UIAlertAction::actionWithTitle_style_handler(
@@ -138,7 +148,8 @@ pub(crate) fn offer(from: &SessionsController, item: &UIBarButtonItem, workspace
     if let Some(popover) = sheet.popoverPresentationController() {
         popover.setSourceItem(Some(ProtocolObject::from_ref(item)));
     }
-    from.presentViewController_animated_completion(&sheet, true, None);
+    from.as_ref()
+        .presentViewController_animated_completion(&sheet, true, None);
 }
 
 fn cancel(mtm: MainThreadMarker) -> Retained<UIAlertAction> {
@@ -147,13 +158,13 @@ fn cancel(mtm: MainThreadMarker) -> Retained<UIAlertAction> {
 
 /// Asks for the first message to agent `agent`, called `name`, in `workspace`, starting from `draft`, then sends the
 /// command and shows the thread as being opened.
-pub(crate) fn ask_prompt(
-    from: &SessionsController,
+pub(crate) fn ask_prompt<C: SessionList>(
+    from: &C,
     (workspace, agent, name): (&str, &str, &str),
     demo: bool,
     draft: Draft,
 ) {
-    let mtm = from.mtm();
+    let mtm = from.as_ref().mtm();
     let alert = UIAlertController::alertControllerWithTitle_message_preferredStyle(
         Some(&ns(t("Neuer AI-Thread"))),
         Some(&ns(&match draft.images.len() {
@@ -196,11 +207,11 @@ pub(crate) fn ask_prompt(
             prompt: prompt.clone(),
         };
         let Some(from) = weak_from.load() else { return };
-        let title = crate::sessions::title(prompt.as_deref().unwrap_or_default(), &agent);
+        let title = title(prompt.as_deref().unwrap_or_default(), &agent);
         let row = from.opening(&title, &agent);
         if !demo {
             let files = images.iter().map(|(path, _)| path.clone()).collect();
-            send(&from, (action, files), row, replaces.clone());
+            send(&*from, (action, files), row, replaces.clone());
         }
     });
     let confirm = UIAlertAction::actionWithTitle_style_handler(
@@ -212,13 +223,14 @@ pub(crate) fn ask_prompt(
     alert.addAction(&cancel(mtm));
     alert.addAction(&confirm);
     alert.setPreferredAction(Some(&confirm));
-    from.presentViewController_animated_completion(&alert, true, None);
+    from.as_ref()
+        .presentViewController_animated_completion(&alert, true, None);
 }
 
 /// Has the Mac open the thread under a command the row hangs on (E417); a thread it did not open loses its row, and
 /// the iPhone tells why. One with a first prompt goes through the outbox (F8).
-fn send(
-    from: &SessionsController,
+fn send<C: SessionList>(
+    from: &C,
     (action, images): (Action, Vec<PathBuf>),
     row: String,
     replaces: Option<(String, String)>,
@@ -228,37 +240,33 @@ fn send(
     from.opening_sent(&row, &command.id);
     crate::diag::note(&command.id, "new-thread");
     // A server that keeps its tabs lists the new one before it answered (E442), so the list is read again soon.
-    remote::after(from.mtm(), LIST_AGAIN, |_| crate::link::refresh_macs());
+    crate::later::after(from.as_ref().mtm(), LIST_AGAIN, |_| crate::signals::refresh_macs());
     if matches!(&command.action, Action::NewThread { prompt: Some(_), .. }) {
         return keep(from, Entry::new(command, images), row, replaces);
     }
     if let Some((old, shown)) = replaces {
         crate::diag::note(&old, "its text was removed by the user");
-        send::settle(&[old]);
+        prompts::settle(&[old]);
         from.not_opened(&shown);
     }
-    remote::deliver(from.mtm(), command, Vec::new(), move |_, done| {
+    remote::deliver(from.as_ref().mtm(), command, Vec::new(), move |_, done| {
         let Some(from) = back.load() else { return };
         let why = match done {
             Ok(()) => {
                 from.opened(&row);
-                return crate::link::refresh_macs();
+                return crate::signals::refresh_macs();
             }
             Err(why) => why,
         };
         from.not_opened(&row);
-        ui_helpers::alert(
-            from.as_super().as_super(),
-            t("Thread nicht geöffnet"),
-            &why.into_reason(),
-        );
+        ui_helpers::alert(from.as_ref(), t("Thread nicht geöffnet"), &why.into_reason());
     });
 }
 
 /// Keeps `entry`, a new thread with its first prompt, in the outbox, whose deliverer sends it under its id until the
 /// server answered; the screen hears the answer. It takes the place of the prompt it `replaces`, if any, in one write. Where
 /// it cannot be kept, row `row` goes and the prompt returns as a draft.
-fn keep(from: &SessionsController, entry: Entry, row: String, replaces: Option<(String, String)>) {
+fn keep<C: SessionList>(from: &C, entry: Entry, row: String, replaces: Option<(String, String)>) {
     let Action::NewThread {
         workspace,
         agent,
@@ -272,7 +280,7 @@ fn keep(from: &SessionsController, entry: Entry, row: String, replaces: Option<(
     let images: Vec<(PathBuf, Option<String>)> = entry.images.iter().cloned().zip(names).collect();
     let back = Weak::from(from);
     let old = replaces.as_ref().map(|(old, _)| old.clone());
-    send::keep_instead(from.mtm(), old, entry, move |mtm, kept| {
+    prompts::keep_instead(from.as_ref().mtm(), old, entry, move |mtm, kept| {
         let from = back.load();
         let unkept = match kept {
             Ok(()) => {
@@ -291,20 +299,20 @@ fn keep(from: &SessionsController, entry: Entry, row: String, replaces: Option<(
             images,
             replaces,
         };
-        let again = Box::new(move |from: &SessionsController| {
+        let again = Box::new(move |from: &C| {
             ask_prompt(from, (&workspace, &agent, &name), false, draft.clone());
         });
-        crate::sessions::not_kept(&from, unkept.reason(), again);
+        not_kept(&*from, unkept.reason(), again);
     });
 }
 
 /// Asks for what a new order in `workspace` should do, starting from `draft`, its first line the title, and starts it
 /// on the Mac.
-fn ask_order(from: &SessionsController, workspace: &str, demo: bool, draft: String) {
+fn ask_order<C: SessionList>(from: &C, workspace: &str, demo: bool, draft: String) {
     let workspace = workspace.to_owned();
     let weak = Weak::from(from);
     write_sheet::present_draft(
-        from.as_super().as_super(),
+        from.as_ref(),
         (
             t("Neuer Auftrag"),
             t("Was soll die Software Factory bauen? Die erste Zeile wird der Titel."),
@@ -318,9 +326,9 @@ fn ask_order(from: &SessionsController, workspace: &str, demo: bool, draft: Stri
                 text: text.clone(),
             };
             let back = Weak::from(&*from);
-            remote::act(from.mtm(), action, demo, move |_, done| {
+            remote::act(from.as_ref().mtm(), action, demo, move |_, done| {
                 if let (Some(from), Err(why)) = (back.load(), done) {
-                    refused(&from, workspace, demo, text, &why);
+                    refused(&*from, workspace, demo, text, &why);
                 }
             });
         },
@@ -328,8 +336,8 @@ fn ask_order(from: &SessionsController, workspace: &str, demo: bool, draft: Stri
 }
 
 /// Tells why the Mac did not start the order `text`, which the user may edit and send again.
-fn refused(from: &SessionsController, workspace: String, demo: bool, text: String, why: &str) {
-    let mtm = from.mtm();
+fn refused<C: SessionList>(from: &C, workspace: String, demo: bool, text: String, why: &str) {
+    let mtm = from.as_ref().mtm();
     let alert = UIAlertController::alertControllerWithTitle_message_preferredStyle(
         Some(&ns(t("Auftrag nicht gestartet"))),
         Some(&ns(why)),
@@ -339,7 +347,7 @@ fn refused(from: &SessionsController, workspace: String, demo: bool, text: Strin
     let weak = Weak::from(from);
     let again = RcBlock::new(move |_: NonNull<UIAlertAction>| {
         if let Some(from) = weak.load() {
-            ask_order(&from, &workspace, demo, text.clone());
+            ask_order(&*from, &workspace, demo, text.clone());
         }
     });
     alert.addAction(&cancel(mtm));
@@ -349,13 +357,14 @@ fn refused(from: &SessionsController, workspace: String, demo: bool, text: Strin
         Some(&again),
         mtm,
     ));
-    from.presentViewController_animated_completion(&alert, true, None);
+    from.as_ref()
+        .presentViewController_animated_completion(&alert, true, None);
 }
 
 /// Asks on `front` for a command for a new terminal in `workspace`, which may stay empty, opens the terminal on the Mac, or on
 /// the server `remote` it runs on, and then shows it (E259).
-pub(crate) fn ask_terminal(
-    from: &SessionsController,
+pub(crate) fn ask_terminal<C: SessionList>(
+    from: &C,
     front: &objc2_ui_kit::UIViewController,
     workspace: &str,
     remote: Option<&str>,
@@ -363,7 +372,7 @@ pub(crate) fn ask_terminal(
 ) {
     let (weak, front_weak) = (Weak::from(from), Weak::from(front));
     let workspace = workspace.to_owned();
-    crate::screen::ask_line(
+    crate::ui_helpers::ask_line(
         front,
         t("Neues Terminal"),
         &match remote {
@@ -380,7 +389,7 @@ pub(crate) fn ask_terminal(
                 command,
             };
             let (back, front) = (Weak::from(&*from), front_weak.clone());
-            remote::ask(from.mtm(), action, demo, move |_, answer| {
+            remote::ask(from.as_ref().mtm(), action, demo, move |_, answer| {
                 let (Some(from), Some(front)) = (back.load(), front.load()) else {
                     return;
                 };
@@ -402,4 +411,46 @@ pub(crate) fn ask_terminal(
             });
         },
     );
+}
+
+/// The title of a row for a new thread of `agent` whose first prompt is `text`, which images alone leave empty.
+pub(crate) fn title(text: &str, agent: &str) -> String {
+    match text.lines().next().filter(|line| !line.is_empty()) {
+        Some(line) => line.to_owned(),
+        None => tf("Neuer Thread mit {}", &[&crate::appearance::agent_name(agent)]),
+    }
+}
+
+/// Says on `from` that a new thread was not opened, as its prompt could not be kept for reason `why`, and offers to
+/// edit the prompt with `again` or discard it.
+fn not_kept<C: SessionList>(from: &C, why: &str, again: Box<dyn Fn(&C)>) {
+    let mtm = from.as_ref().mtm();
+    let alert = UIAlertController::alertControllerWithTitle_message_preferredStyle(
+        Some(&ns(t("Thread nicht geöffnet"))),
+        Some(&ns(why)),
+        UIAlertControllerStyle::Alert,
+        mtm,
+    );
+    alert.addAction(&UIAlertAction::actionWithTitle_style_handler(
+        Some(&ns(t("Verwerfen"))),
+        UIAlertActionStyle::Destructive,
+        None,
+        mtm,
+    ));
+    let weak = Weak::from(from);
+    let edit = RcBlock::new(move |_: NonNull<UIAlertAction>| {
+        if let Some(from) = weak.load() {
+            again(&from);
+        }
+    });
+    let edit = UIAlertAction::actionWithTitle_style_handler(
+        Some(&ns(t("Bearbeiten"))),
+        UIAlertActionStyle::Default,
+        Some(&edit),
+        mtm,
+    );
+    alert.addAction(&edit);
+    alert.setPreferredAction(Some(&edit));
+    from.as_ref()
+        .presentViewController_animated_completion(&alert, true, None);
 }

@@ -1,6 +1,7 @@
 //! The activity view: a popover that lists what runs, each entry with Stop and a way to its tab, opened from the
 //! toolbar with everything or from an agent tab with its session's work.
 
+mod activity;
 mod host;
 pub mod model;
 mod popover;

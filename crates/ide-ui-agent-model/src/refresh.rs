@@ -181,6 +181,22 @@ mod tests {
     }
 
     #[test]
+    fn a_session_waits_while_it_requires_action_and_works_while_its_turn_runs() {
+        let state = |status| {
+            let mut thread = Thread::new(ThreadId::from("t"), "test", "/tmp");
+            thread.apply(Update::Status(status));
+            let choice = crate::AgentChoice::default();
+            let idle = std::sync::Arc::new(Thread::new(ThreadId::from("t"), "test", "/tmp"));
+            let mut state = State::new(&crate::Agent::Claude, crate::source::Source::Idle, idle, choice);
+            state.absorbed(std::sync::Arc::new(thread));
+            state
+        };
+        assert_eq!(mark(&state(Status::RequiresAction), true), AgentStatus::Waiting);
+        assert_eq!(mark(&state(Status::Running), true), AgentStatus::Running);
+        assert_eq!(mark(&state(Status::Idle), false), AgentStatus::Idle);
+    }
+
+    #[test]
     fn a_resting_session_shows_its_problem_before_the_turn_the_user_has_not_seen() {
         use crate::source::{Problem, Source};
         let thread = std::sync::Arc::new(Thread::new(ThreadId::from("t"), "test", "/tmp"));

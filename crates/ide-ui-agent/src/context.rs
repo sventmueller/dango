@@ -2,8 +2,6 @@
 //! the page of a browser tab. Each becomes an attachment of the message; the terminal's and the page's are outside
 //! text, which may carry prompt injection (E22).
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::ptr::NonNull;
 use std::time::Duration;
 
@@ -51,32 +49,6 @@ fn web_views(view: &NSView, found: &mut Vec<Retained<WKWebView>>) {
     }
 }
 
-/// What runs once a page said what is selected on it.
-type Waiting = Box<dyn FnOnce(Option<String>)>;
-
-/// The answers awaited from pages about what is selected on them, by id.
-pub(crate) struct PageSelections {
-    waiting: RefCell<HashMap<u64, Waiting>>,
-    next: std::cell::Cell<u64>,
-}
-
-impl Default for PageSelections {
-    fn default() -> Self {
-        PageSelections {
-            waiting: RefCell::new(HashMap::new()),
-            next: std::cell::Cell::new(1),
-        }
-    }
-}
-
-/// Hands `selection` to what waits for the answer `key`, once.
-fn settle(state: &crate::State, key: u64, selection: Option<String>) {
-    let done = state.page_selections.waiting.borrow_mut().remove(&key);
-    if let Some(done) = done {
-        done(selection);
-    }
-}
-
 /// The page of the browser tab in view in `controller`'s window, else of any: its address, title and selected text,
 /// handed to `done` once the page answered or did not in time; `state` keeps what waits for the page.
 pub(crate) fn browser(
@@ -105,14 +77,8 @@ pub(crate) fn browser(
         .map(|s| s.to_string())
         .unwrap_or_default();
     let title = title.map(|t| t.to_string()).unwrap_or_default();
-    let selections = &state.page_selections;
-    let key = selections.next.get();
-    selections.next.set(key + 1);
-    let page = (url, title);
-    selections.waiting.borrow_mut().insert(
-        key,
-        Box::new(move |selection: Option<String>| done(Some(page_attachment(&page.0, &page.1, selection)))),
-    );
+    let key = (state.page_selections)
+        .wait(move |selection: Option<String>| done(Some(page_attachment(&url, &title, selection))));
     let waits = std::rc::Rc::downgrade(state);
     let answered = RcBlock::new(move |result: *mut AnyObject, _error: *mut NSError| {
         ide_ui_common::util::guarded((), || {
@@ -121,7 +87,7 @@ pub(crate) fn browser(
             let text = NonNull::new(result)
                 .and_then(|r| unsafe { r.as_ref() }.downcast_ref::<NSString>().map(|s| s.to_string()));
             if let Some(state) = waits.upgrade() {
-                settle(&state, key, text.filter(|t| !t.trim().is_empty()));
+                state.page_selections.settle(key, text.filter(|t| !t.trim().is_empty()));
             }
         })
     });
@@ -129,7 +95,9 @@ pub(crate) fn browser(
     unsafe {
         web.evaluateJavaScript_completionHandler(&ns("window.getSelection().toString()"), Some(&answered));
     }
-    main_after(BROWSER_WAIT, move || settle(&crate::host::state(), key, None));
+    main_after(BROWSER_WAIT, move || {
+        crate::host::state().page_selections.settle(key, None)
+    });
 }
 
 fn page_attachment(url: &str, title: &str, selection: Option<String>) -> Attachment {

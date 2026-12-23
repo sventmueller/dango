@@ -11,8 +11,8 @@ use ide_wire::{Call, NewWorkspace, Reply, WorkspaceEntry};
 use objc2::rc::{Retained, Weak};
 use splat_i18n::t;
 
-use crate::context::AppContext;
 use crate::server_workspaces::Failure;
+use crate::window::AppContext;
 use crate::window::WindowController;
 
 /// Shows workspace `entry` of server `key` in `front`'s group, its copy made the first time.

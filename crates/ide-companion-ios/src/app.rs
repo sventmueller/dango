@@ -1,21 +1,19 @@
 //! The app's start: the application delegate, and the scene delegate that opens the window on the workspace list.
 
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{OnceCell, RefCell};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use dispatch2::{DispatchQueue, DispatchTime};
-use ide_cloud::Cloud;
 use ide_companion::Notice;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
 use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_foundation::{NSData, NSDictionary, NSError, NSObjectProtocol, NSSet, NSString, NSURL};
 use objc2_ui_kit::{
-    UIApplication, UIApplicationDelegate, UIApplicationLaunchOptionsKey, UIApplicationState, UIBackgroundFetchResult,
-    UIBlurEffect, UIBlurEffectStyle, UIDevice, UINavigationController, UIOpenURLContext, UIResponder, UIScene,
-    UISceneConnectionOptions, UISceneDelegate, UISceneSession, UIView, UIViewAutoresizing, UIVisualEffect,
-    UIVisualEffectView, UIWindow, UIWindowScene, UIWindowSceneDelegate,
+    UIApplication, UIApplicationDelegate, UIApplicationLaunchOptionsKey, UIBackgroundFetchResult, UIBlurEffect,
+    UIBlurEffectStyle, UINavigationController, UIOpenURLContext, UIResponder, UIScene, UISceneConnectionOptions,
+    UISceneDelegate, UISceneSession, UIView, UIViewAutoresizing, UIVisualEffect, UIVisualEffectView, UIWindow,
+    UIWindowScene, UIWindowSceneDelegate,
 };
 use objc2_user_notifications::{
     UNNotification, UNNotificationPresentationOptions, UNNotificationResponse, UNUserNotificationCenter,
@@ -23,23 +21,15 @@ use objc2_user_notifications::{
 };
 
 use crate::appearance::{guarded, install_texts};
-use crate::link::PushWait;
-use crate::watched_threads::{Presence, Watching};
+use crate::context::{Context, Keeper, launched_with, with_cloud};
+use crate::push_wait::PushWait;
 use crate::workspaces::WorkspacesController;
-use crate::{link, notify};
+use crate::{later, link, notify, presence, signals};
 
-pub(crate) struct Delegate {
-    cloud: OnceCell<Cloud>,
+#[derive(Default)]
+struct Delegate {
     /// What a tapped notification is about, when it arrived before the window was there to show it.
     opening: RefCell<Option<Notice>>,
-    /// Counts the times the app came to the front or left it, so that only the latest round writes the presence.
-    rounds: Cell<u64>,
-    reach: crate::mac_reach::Reach,
-    /// The background push being handled, whose reads [`push_hold`] joins while its notifications are posted.
-    push: RefCell<Option<Arc<PushWait>>>,
-    abilities: RefCell<ide_companion::Abilities>,
-    watching: RefCell<Watching>,
-    outbox: crate::outbox::send::Store,
 }
 
 /// How long a background push may wait for its reads; iOS ends the app after about 30 seconds.
@@ -50,8 +40,8 @@ const STALE: Duration = Duration::from_secs(24 * 60 * 60);
 const TEMPORARY: [&str; 3] = ["ckasset-", "prompt-", "preview-"];
 
 define_class!(
-    // SAFETY: UIResponder has no subclassing requirements and `AppDelegate` does not implement Drop.
-    #[unsafe(super(UIResponder, NSObject))]
+    // SAFETY: `Keeper` has no subclassing requirements and `AppDelegate` does not implement Drop.
+    #[unsafe(super(Keeper, UIResponder, NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "IDECompanionAppDelegate"]
     #[ivars = Delegate]
@@ -60,20 +50,11 @@ define_class!(
     unsafe impl NSObjectProtocol for AppDelegate {}
 
     impl AppDelegate {
-        /// UIKit makes the delegate itself, so the link's slot is set here rather than by a constructor.
+        /// UIKit makes the delegate itself, so its ivars are set here rather than by a constructor.
         #[unsafe(method_id(init))]
         fn init(this: Allocated<Self>) -> Retained<Self> {
-            let this = this.set_ivars(Delegate {
-                cloud: OnceCell::new(),
-                opening: RefCell::new(None),
-                rounds: Cell::new(0),
-                reach: crate::mac_reach::Reach::default(),
-                push: RefCell::new(None),
-                abilities: RefCell::default(),
-                watching: RefCell::default(),
-                outbox: crate::outbox::send::Store::default(),
-            });
-            // SAFETY: `init` is UIResponder's designated initializer and the ivars are set.
+            let this = this.set_ivars(Delegate::default());
+            // SAFETY: `init` is the designated initializer `Keeper` overrides and the ivars are set.
             unsafe { msg_send![super(this), init] }
         }
     }
@@ -87,7 +68,7 @@ define_class!(
         ) -> bool {
             guarded(true, || {
                 sweep_temporary();
-                let _ = self.ivars().cloud.set(link::open());
+                let _ = self.kept().cloud.set(crate::subscriptions::open());
                 // The sample data neither receives notices nor should a permission alert cover its pictures.
                 if !launched_with("-demo") {
                     notify::ask(ProtocolObject::from_ref(self));
@@ -115,17 +96,17 @@ define_class!(
             done: &block2::DynBlock<dyn Fn(UIBackgroundFetchResult)>,
         ) {
             let wait = Arc::new(PushWait::new(self.mtm(), done.copy()));
-            *self.ivars().push.borrow_mut() = Some(Arc::clone(&wait));
+            *self.kept().push.borrow_mut() = Some(Arc::clone(&wait));
             guarded((), || {
-                if let Some(cloud) = self.ivars().cloud.get() {
+                if let Some(cloud) = self.kept().cloud.get() {
                     link::answer(cloud, user_info);
                 }
-                link::pushed(user_info);
+                signals::pushed(user_info);
             });
-            self.ivars().push.borrow_mut().take();
+            self.kept().push.borrow_mut().take();
             let late = Arc::downgrade(&wait);
             drop(wait);
-            crate::remote::after(self.mtm(), PUSH_PATIENCE, move |_| {
+            later::after(self.mtm(), PUSH_PATIENCE, move |_| {
                 if let Some(wait) = late.upgrade() {
                     wait.finish(UIBackgroundFetchResult::NewData);
                 }
@@ -164,7 +145,7 @@ define_class!(
                     return true;
                 }
                 if let Some(notice) = notify::notice_of(response)
-                    && !notify::open(mtm, notice.clone())
+                    && !show_notice(mtm, notice.clone())
                 {
                     *self.ivars().opening.borrow_mut() = Some(notice);
                 }
@@ -221,17 +202,13 @@ define_class!(
             guarded((), || {
                 self.uncover();
                 crate::direct::pool::set_front(true);
-                link::announce();
-                link::became_active();
+                signals::announce();
+                signals::became_active();
+                with_cloud(self.mtm(), crate::deliver::check_account);
                 if !launched_with("-demo") {
-                    let round = next_round(self.mtm());
-                    with_delegate(self.mtm(), |d| {
-                        d.ivars().watching.borrow_mut().front();
-                        Some(())
-                    });
-                    present(self.mtm(), round);
-                    crate::mac_reach::start(self.mtm(), round, is_current);
-                    crate::outbox::deliver::foreground(self.mtm());
+                    let round = presence::front(self.mtm());
+                    crate::mac_reach::start(self.mtm(), round, presence::is_current);
+                    crate::deliver::foreground(self.mtm());
                     crate::sent_images::sweep_soon();
                 }
             });
@@ -240,7 +217,7 @@ define_class!(
         #[unsafe(method(sceneWillResignActive:))]
         fn will_resign_active(&self, _scene: &UIScene) {
             guarded((), || {
-                next_round(self.mtm());
+                presence::next_round(self.mtm());
                 self.cover();
             });
         }
@@ -257,6 +234,12 @@ define_class!(
 
     unsafe impl UIWindowSceneDelegate for SceneDelegate {}
 );
+
+impl AppDelegate {
+    fn kept(&self) -> &Context {
+        self.as_super().ivars()
+    }
+}
 
 /// The scene's window and the blur that hides it in the app switcher.
 #[derive(Default)]
@@ -307,7 +290,7 @@ impl SceneDelegate {
             list.open(&path);
         }
         if let Some(notice) = take_opening(mtm) {
-            notify::open(mtm, notice);
+            show_notice(mtm, notice);
         }
     }
 }
@@ -344,53 +327,11 @@ fn widget_path(url: &NSURL) -> Option<String> {
     Some(path.trim_start_matches('/').to_owned()).filter(|path| !path.is_empty())
 }
 
-/// The app was launched with argument `flag`.
-pub(crate) fn launched_with(flag: &str) -> bool {
-    std::env::args().any(|a| a == flag)
-}
-
 fn with_delegate<T>(mtm: MainThreadMarker, f: impl FnOnce(&AppDelegate) -> Option<T>) -> Option<T> {
     // SAFETY: the delegate is read on the main thread, which `mtm` proves.
     let delegate = unsafe { UIApplication::sharedApplication(mtm).delegate() }?;
     let delegate: &AnyObject = delegate.as_ref();
     f(delegate.downcast_ref::<AppDelegate>()?)
-}
-
-/// The container's database, once the app has finished launching.
-pub(crate) fn with_cloud(mtm: MainThreadMarker, f: impl FnOnce(&Cloud)) {
-    with_delegate(mtm, |d| d.ivars().cloud.get().map(f));
-}
-
-/// What is known about the Macs' reachability.
-pub(crate) fn with_reach<T>(mtm: MainThreadMarker, f: impl FnOnce(&crate::mac_reach::Reach) -> T) -> Option<T> {
-    with_delegate(mtm, |d| Some(f(&d.ivars().reach)))
-}
-
-/// The outbox and its deliverer.
-pub(crate) fn with_outbox<T>(mtm: MainThreadMarker, f: impl FnOnce(&crate::outbox::send::Store) -> T) -> Option<T> {
-    with_delegate(mtm, |d| Some(f(&d.ivars().outbox)))
-}
-
-/// Whether round `round` of presence still lasts.
-fn is_current(mtm: MainThreadMarker, round: u64) -> bool {
-    with_delegate(mtm, |d| Some(d.ivars().rounds.get() == round)).unwrap_or(false)
-}
-
-/// Starts a new round of presence, ending the one before; its number.
-fn next_round(mtm: MainThreadMarker) -> u64 {
-    with_delegate(mtm, |d| {
-        let round = d.ivars().rounds.get() + 1;
-        d.ivars().rounds.set(round);
-        Some(round)
-    })
-    .unwrap_or_default()
-}
-
-/// The background push being handled, which the read or write about to start keeps from reporting done; `None`
-/// outside a push.
-pub(crate) fn push_hold() -> Option<Arc<PushWait>> {
-    let mtm = MainThreadMarker::new()?;
-    with_delegate(mtm, |d| d.ivars().push.borrow().clone()).inspect(|wait| wait.joined())
 }
 
 /// Removes the temporary files of earlier runs that are older than [`STALE`], off the main thread.
@@ -430,75 +371,32 @@ fn sweep_temporary() {
     }
 }
 
-/// Notes what the active Macs can.
-pub(crate) fn set_abilities(mtm: MainThreadMarker, abilities: ide_companion::Abilities) {
-    with_delegate(mtm, |d| {
-        *d.ivars().abilities.borrow_mut() = abilities;
-        Some(())
-    });
-}
-
-/// Notes that the thread of session `session` came on screen, or left it when not `on`, and tells the Macs at once
-/// when that changes the sessions watched.
-pub(crate) fn shown(mtm: MainThreadMarker, session: &str, on: bool) {
-    with_delegate(mtm, |d| {
-        d.ivars().watching.borrow_mut().shown(session, on);
-        Some(())
-    });
-    let active = UIApplication::sharedApplication(mtm).applicationState() == UIApplicationState::Active;
-    if active && !launched_with("-demo") {
-        write_presence(mtm, Watching::changed);
-    }
-}
-
-/// Who sends a command from this iPhone: its presence record and what the Macs read.
-pub(crate) fn sender(mtm: MainThreadMarker) -> link::Sender {
-    link::Sender {
-        device: device(mtm),
-        abilities: with_delegate(mtm, |d| Some(d.ivars().abilities.borrow().clone())).unwrap_or_default(),
-    }
-}
-
-/// This iPhone's id for the app's vendor, which names its presence record.
-pub(crate) fn device(mtm: MainThreadMarker) -> Option<String> {
-    UIDevice::currentDevice(mtm)
-        .identifierForVendor()
-        .map(|device| device.UUIDString().to_string())
-}
-
-/// Tells the Macs the app is in front, again every minute and every ten seconds while it shows a thread, as long as
-/// round `round` lasts.
-fn present(mtm: MainThreadMarker, round: u64) {
-    if !is_current(mtm, round) {
-        return;
-    }
-    write_presence(mtm, Watching::tick);
-    let every = Duration::from_secs_f64(ide_companion::WATCH_EVERY_MS / 1000.0);
-    let when = DispatchTime::try_from(every).unwrap_or(DispatchTime::NOW);
-    let _ = DispatchQueue::main().after(when, move || {
-        if let Some(mtm) = MainThreadMarker::new() {
-            present(mtm, round);
-        }
-    });
-}
-
-/// Writes the presence record if `due` says what it is to say at the time given, as Macs that take `Watch` or not.
-fn write_presence(mtm: MainThreadMarker, due: fn(&mut Watching, f64, bool) -> Option<Presence>) {
-    let from = sender(mtm);
-    let Some(device) = from.device.clone() else { return };
-    let watch = from.abilities.watch();
-    let Some(presence) = with_delegate(mtm, |d| due(&mut d.ivars().watching.borrow_mut(), link::now(), watch)) else {
-        return;
-    };
-    with_cloud(mtm, |cloud| match presence {
-        Presence::Here => link::here(cloud, &device),
-        Presence::Watch(sessions) => link::watch(cloud, from, sessions),
-    });
-}
-
 /// What a tapped notification is about, still waiting for the window.
 fn take_opening(mtm: MainThreadMarker) -> Option<Notice> {
     with_delegate(mtm, |d| d.ivars().opening.borrow_mut().take())
+}
+
+/// Shows what `notice` is about over the workspace list; `false` while no window is there to show it in.
+fn show_notice(mtm: MainThreadMarker, notice: Notice) -> bool {
+    let Some(navigation) = navigation(mtm) else {
+        return false;
+    };
+    let root = navigation.viewControllers().firstObject();
+    let Some(list) = root.as_deref().and_then(|r| r.downcast_ref::<WorkspacesController>()) else {
+        return false;
+    };
+    list.open_notice(notice);
+    true
+}
+
+fn navigation(mtm: MainThreadMarker) -> Option<Retained<UINavigationController>> {
+    let scenes = UIApplication::sharedApplication(mtm).connectedScenes();
+    scenes
+        .iter()
+        .filter_map(|scene| scene.downcast::<UIWindowScene>().ok())
+        .flat_map(|scene| scene.windows().to_vec())
+        .filter_map(|window| window.rootViewController())
+        .find_map(|root| root.downcast::<UINavigationController>().ok())
 }
 
 /// The screen `-open <workspace>[/<session>]` asks to start on, as `cargo xtask companion --open` passes it.

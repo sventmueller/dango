@@ -1,93 +1,27 @@
 //! What a session view does for its input field (E7): following the shell's marks, sending what the user typed,
 //! stepping through the history, and handing the keyboard back and forth.
 
-use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
 
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::NSFont;
 
-use super::model::{CONTINUATION_WAIT, Field, Phase};
-use super::toggle::{FieldToggle, Look};
-use super::{Focus, InputField};
 use crate::TerminalView;
-
-/// The input field of a session view, its state and what the history suggests for its text.
-///
-/// The field is built once and kept, so it is reached without a borrow; the state is never borrowed across a call into
-/// AppKit, which may call back into the view.
-pub(crate) struct FieldPart {
-    input: OnceCell<InputField>,
-    state: RefCell<Field>,
-    toggle: FieldToggle,
-    /// What the history suggests for the field's text now.
-    suggestion: RefCell<Option<String>>,
-    /// The suggestion is the one line meant, from the history, the next command or the only candidate, so Tab takes
-    /// it; one candidate of several is left to the menu.
-    sure: Cell<bool>,
-    /// An `update` waits for the main thread's next turn.
-    queued: Cell<bool>,
-    /// The branch last read for the shell's folder, and whether a read runs.
-    branch: RefCell<Option<(PathBuf, Option<String>)>>,
-    asking: Cell<bool>,
-}
+use crate::held::field::model::{CONTINUATION_WAIT, Field, Phase};
+use crate::held::field::toggle::Look;
+use crate::held::field::{FieldPart, Focus, InputField};
 
 impl FieldPart {
-    pub(crate) fn new(view: u64, enabled: bool) -> FieldPart {
-        FieldPart {
-            input: OnceCell::new(),
-            state: RefCell::new(Field::new(enabled)),
-            toggle: FieldToggle::new(view),
-            suggestion: RefCell::new(None),
-            sure: Cell::new(false),
-            queued: Cell::new(false),
-            branch: RefCell::new(None),
-            asking: Cell::new(false),
-        }
-    }
-
-    pub(crate) fn input(&self) -> Option<&InputField> {
-        self.input.get()
-    }
-
-    /// Runs `f` with the field's state, which must not call into AppKit.
-    pub(crate) fn with_state<R>(&self, f: impl FnOnce(&mut Field) -> R) -> R {
-        f(&mut self.state.borrow_mut())
-    }
-
-    pub(crate) fn try_state<R>(&self, f: impl FnOnce(&Field) -> R) -> Option<R> {
-        self.state.try_borrow().ok().map(|state| f(&state))
-    }
-
-    pub(crate) fn set_suggestion(&self, line: Option<String>, sure: bool) {
-        *self.suggestion.borrow_mut() = line;
-        self.sure.set(sure);
-    }
-
-    /// What the input field's switch shows for this session.
-    pub(crate) fn look(&self) -> Look {
-        self.toggle.shown().unwrap_or(Look::NoIntegration)
-    }
-
     /// Builds the field and puts it below the view, once.
     fn build(&self, view: &TerminalView) {
         if self.input.get().is_some() {
             return;
         }
-        let field = InputField::new(view.mtm(), view.id());
+        let field = super::input(view.mtm(), view.id());
         view.ivars().pane.add(view, field.view(), crate::pane::Place::Bottom);
         let _ = self.input.set(field);
         self.style(view);
-    }
-
-    /// The shell's marks move the field's phase, which `update_soon` then shows: `mark` is `'A'`, `'B'` or `'C'`.
-    pub(crate) fn phase(&self, mark: char) {
-        self.with_state(|state| match mark {
-            'A' => state.prompt(),
-            'B' => state.input(),
-            _ => state.command_started(),
-        });
     }
 
     /// `update` once for all marks that come before the main thread's next turn, as each would hand the keyboard
@@ -122,7 +56,11 @@ impl FieldPart {
             let integration = state.phase != Phase::Unknown;
             (Look::of(state.enabled, integration, full_screen), state.visible())
         });
-        self.toggle.show(look);
+        if self.toggle.show(look) {
+            // The app hears of it once the field's state is no longer borrowed.
+            let id = view.id();
+            ide_ui_common::util::main_soon(move || crate::host::events_host().changed(id, crate::Change::Field));
+        }
         if visible {
             self.build(view);
         }
@@ -176,7 +114,7 @@ impl FieldPart {
             .as_ref()
             .filter(|(folder, _)| *folder == cwd)
             .and_then(|(_, branch)| branch.clone());
-        let (folder, branch) = super::chips::texts(&cwd, &ide_core::home(), known);
+        let (folder, branch) = crate::held::field::chips::texts(&cwd, &ide_core::home(), known);
         if let Some(field) = self.input() {
             field.show_context(&folder, branch.as_deref());
         }
@@ -217,11 +155,6 @@ impl FieldPart {
         if now != was {
             self.update(view);
         }
-    }
-
-    /// Whether the field shows now.
-    pub(crate) fn shown(&self) -> bool {
-        self.input().is_some_and(InputField::is_visible)
     }
 
     /// The field's text changed. The history's suggestion for it shows in grey (E8): the rest of a command that starts
@@ -267,7 +200,7 @@ impl FieldPart {
         let Some(rest) = line.strip_prefix(text.as_str()) else {
             return false;
         };
-        let taken = format!("{text}{}", super::raw::next_word(rest));
+        let taken = format!("{text}{}", crate::held::raw::model::next_word(rest));
         view.ivars().menu.close_quietly();
         field.set_text(&taken);
         true
@@ -426,5 +359,10 @@ impl TerminalView {
         field.set_text(text);
         part.submit(self);
         true
+    }
+
+    /// What the input field's switch shows for this session.
+    pub fn field_look(&self) -> Look {
+        self.ivars().field.look()
     }
 }

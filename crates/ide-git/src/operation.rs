@@ -34,11 +34,11 @@ impl Repository {
     pub fn operation(&self) -> Result<Option<Operation>> {
         let dir = self.git_dir();
         let files = self.git().files();
-        if files.is_dir(&dir.join("rebase-merge")) {
+        if files.is_dir(&dir.join("rebase-merge"))? {
             return Ok(Some(Operation::Rebase));
         }
-        if files.is_dir(&dir.join("rebase-apply")) {
-            let am = files.exists(&dir.join("rebase-apply/applying"));
+        if files.is_dir(&dir.join("rebase-apply"))? {
+            let am = files.exists(&dir.join("rebase-apply/applying"))?;
             return Ok((!am).then_some(Operation::Rebase));
         }
         for (head, operation) in [

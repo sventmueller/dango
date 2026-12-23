@@ -1,8 +1,8 @@
 //! Alerts, built in one place: the message, its explanation, the buttons in their order with what each one does, and
 //! whether the alert runs on its own or as a sheet on a window (E101).
 
-use objc2::MainThreadMarker;
 use objc2::rc::Retained;
+use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSApplication, NSButton, NSModalResponse,
     NSUserInterfaceItemIdentification, NSView, NSWindow,
@@ -153,4 +153,19 @@ pub fn confirm(mtm: MainThreadMarker, message: &str, detail: &str, action: &str)
             .button(splat_i18n::t("Abbrechen"), Role::Plain)
             .run_modal(),
     )
+}
+
+/// Asks in a sheet on `window` before something is deleted for good; the destructive button is not the default, Return
+/// cancels (E101). `then` runs when the user chose `action`.
+pub fn confirm_delete(window: &NSWindow, message: &str, info: &str, action: &str, then: impl FnOnce() + 'static) {
+    Alert::new(window.mtm(), message)
+        .warning()
+        .informative(info)
+        .button(action, Role::Destructive)
+        .button(splat_i18n::t("Abbrechen"), Role::CancelOnReturn)
+        .sheet(window, move |response| {
+            if first(response) {
+                then();
+            }
+        });
 }

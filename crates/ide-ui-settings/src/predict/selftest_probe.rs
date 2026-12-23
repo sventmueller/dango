@@ -3,9 +3,15 @@
 use super::*;
 use crate::probe::LocalShown;
 
+/// The tab, once the settings window was built.
+fn tab() -> Option<Retained<PredictionSettings>> {
+    let shown = crate::selftest_probe::shown()?;
+    shown.built().prediction.shown.borrow().clone()
+}
+
 /// What the tab shows, for the self-test: the provider's title, the Copilot line and the consent line.
 pub(crate) fn shown() -> Option<(String, String, String, bool)> {
-    let this = crate::host::host().state().prediction.shown.borrow().clone()?;
+    let this = tab()?;
     let views = this.ivars().views.get()?;
     Some((
         views.provider.titleOfSelectedItem()?.to_string(),
@@ -17,7 +23,7 @@ pub(crate) fn shown() -> Option<(String, String, String, bool)> {
 
 /// What the tab shows of the local server, for the self-test.
 pub(crate) fn local_shown() -> Option<LocalShown> {
-    let this = crate::host::host().state().prediction.shown.borrow().clone()?;
+    let this = tab()?;
     let views = this.ivars().views.get()?;
     let offered = (0..views.model.numberOfItems())
         .filter_map(|index| {

@@ -7,3 +7,4 @@
 "Standard" = "默认";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "不清楚智能体是否已接受该消息。重新发送前，请先查看对话内容。";
 "Der Agent ist nicht erreichbar." = "无法连接到智能体。";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "无法确定提问属于哪个子智能体。（{}）";

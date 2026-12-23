@@ -1,11 +1,25 @@
 //! The app on AppKit: its windows with their editors, panels and tabs, and the start that installs the hosts of the
 //! feature crates.
+//!
+//! Its modules stand in layers, and each names only those before it; `cargo xtask structure` refuses a cycle:
+//! 1. `util`, `project`, `environment` and other leaves, which know no app state; `state`, what each part keeps, and
+//!    `context`, which holds it all and is generic over the windows.
+//! 2. `trust`, `defer`, `agent_accounts`: services over the context.
+//! 3. `window`: the windows, and `AppContext`, the context with them. What a window needs of a later layer it asks
+//!    through the traits of `window::beyond`.
+//! 4. `app_host` and the parts of the app over the windows. The connection comes first, `server_agents` and
+//!    `server_link`, then `leitstand`, the panels, `terminal`, `server_tabs`, `companion`, `session`,
+//!    `server_workspaces`, `servers`; the connection tells them of itself through `state::servers::HearsServer`.
+//! 5. `menu`, `settings_sync`, `data_watch`, `settings`.
+//! 6. `host`: answers those traits and the `Host` of every UI crate from the parts.
+//! 7. `app`, the delegate that installs the hosts, launches and quits, and this file.
 
 mod about;
 mod activity;
 mod agent_accounts;
 mod agent_tab;
 mod app;
+mod app_host;
 mod browser;
 mod ci_panel;
 mod ci_rules;
@@ -32,10 +46,12 @@ mod markdown;
 mod memory;
 mod menu;
 mod navigation;
+mod palette;
 mod preview;
 #[cfg(feature = "selftest")]
 mod probe;
 mod problems;
+mod problems_view;
 mod project;
 mod quit;
 mod remote;
@@ -51,8 +67,10 @@ mod session;
 mod settings;
 mod settings_sync;
 mod site_preview;
+mod state;
 mod tasks;
 mod terminal;
+mod terminal_views;
 mod tests_panel;
 mod trust;
 mod updates;
@@ -130,12 +148,12 @@ fn main() {
     selftest::application::install(mtm);
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
-    let delegate = app::AppDelegate::new(mtm);
+    let delegate = app::AppDelegate::new(mtm, after_launch);
     health::watch_main_thread(&delegate.context(), stall_threshold());
     app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
     #[cfg(feature = "dictation")]
     ide_ui_dictation::prepare();
-    menu::install(&app, &delegate, mtm);
+    menu::install(&app, &delegate.context(), ProtocolObject::from_ref(&*delegate), mtm);
     ide_process::leftovers::record(
         ide_process::Supervisor::global(),
         &ide_core::paths::data_dir().join("processes"),
@@ -145,6 +163,13 @@ fn main() {
     companion_probe::start();
     app.run();
 }
+
+#[cfg(feature = "selftest")]
+use selftest::after_launch;
+
+/// Nothing waits for the end of the launch outside the self-test.
+#[cfg(not(feature = "selftest"))]
+fn after_launch(_mtm: MainThreadMarker) {}
 
 /// The main thread step from which the stall detector reports.
 fn stall_threshold() -> std::time::Duration {

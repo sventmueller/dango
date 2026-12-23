@@ -8,10 +8,10 @@ mod common;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{Project, config, entries, event, idle, notices, says, send, sent_results, start, tool, wait_for};
+use common::{Project, config, entries, event, idle, next_request, notices, says, send, sent_results, start, tool};
 use ide_agent::stub::{Answer, Stub};
 use ide_agent::{Approval, Choice, Event, Profile, SessionError};
-use ide_thread::{EntryKind, Notice, PermissionOption, ToolStatus, UserMessage};
+use ide_thread::{EntryKind, InfoLevel, Notice, PermissionOption, ToolStatus, UserMessage};
 use serde_json::{Value, json};
 
 /// An Anthropic stream of `blocks`, each a content block and its deltas, that stops for `stop` with `category`.
@@ -124,15 +124,21 @@ fn attachments_and_changed_settings_reach_the_next_request() {
         !tools.contains(&"write_file"),
         "the read profile offers no writing tool: {tools:?}"
     );
+    let missing = std::fs::read_to_string(project.root().join("missing.rs")).unwrap_err();
     let content = body["messages"][0]["content"].as_array().unwrap();
     let text = content[0]["text"].as_str().unwrap();
     assert_eq!(
         text,
         format!(
-            "Look at these\n\n<file path=\"src/main.rs\">\n    println!(\"hello\");\n</file>\n\n<selection path=\"src/main.rs\" lines=\"1-1\">\nfn main() {{\n</selection>\n\n{}",
+            "Look at these\n\n<file path=\"src/main.rs\">\n    println!(\"hello\");\n</file>\n\n<file path=\"missing.rs\">\nThe app could not read this attached file as text: {missing}\n</file>\n\n<selection path=\"src/main.rs\" lines=\"1-1\">\nfn main() {{\n</selection>\n\n{}",
             ide_thread::external_text("the output of the terminal \"zsh\"", "ok")
         ),
-        "a missing file is left out"
+        "the model learns of the file it does not get"
+    );
+    let said = notices(&thread);
+    assert!(
+        matches!(said.as_slice(), [Notice::Info { level: InfoLevel::Warning, text }] if text.contains("missing.rs")),
+        "{said:?}"
     );
     assert_eq!(content[1]["type"], "image");
     assert_eq!(content[1]["source"]["data"], "iVBORw==");
@@ -345,19 +351,16 @@ fn a_destructive_command_that_widens_the_sandbox_names_both_and_is_allowed_once_
     .unwrap();
     let run = start(config(&stub, &project, Approval::All, true, None));
     send(&run, "Clear");
-    let thread = wait_for(&run, "a permission request", |t| !t.pending_requests().is_empty());
-    let EntryKind::PermissionRequest(asked) = &thread.pending_requests()[0].kind else {
-        panic!()
-    };
-    let (request, options, risky) = (asked.request_id.clone(), asked.options.clone(), asked.default_to_no);
-    assert!(risky);
+    let asked = next_request(&run);
+    let options = asked.options;
+    assert!(asked.default_to_no);
     assert!(
         !options
             .iter()
             .any(|o| matches!(o, PermissionOption::AllowAlways { .. })),
         "{options:?}"
     );
-    let reason = asked.reason.clone().unwrap_or_default();
+    let reason = asked.reason.unwrap_or_default();
     assert!(
         reason.contains("StashClear") && reason.contains("network: true"),
         "{reason}"
@@ -366,7 +369,7 @@ fn a_destructive_command_that_widens_the_sandbox_names_both_and_is_allowed_once_
         .iter()
         .position(|o| matches!(o, PermissionOption::Deny))
         .unwrap();
-    run.session.answer(&request, Choice::Option(deny)).unwrap();
+    run.session.answer(&asked.request_id, Choice::Option(deny)).unwrap();
     idle(&run);
     assert!(run.session.policy().grants.is_empty());
 }

@@ -11,8 +11,9 @@ use super::super::model::{
     Permissions, PluginCaps, PluginChange, PluginStep, Plugins, ReviewTarget, Scope, Settings, Skill, StatusSection,
 };
 use super::super::{Done, Manage, Unavailable};
-use super::{Carried, Facts, ManageCall, PlaceSpec};
+use super::facts_of;
 use crate::handle::{HandleCall, HandleReply, Remote};
+use crate::overlay::{Carried, Facts, ManageCall, PlaceSpec};
 
 pub(super) struct Forward {
     remote: Remote,
@@ -58,7 +59,7 @@ impl Forward {
         }
         match self.wait::<Box<Facts>>(ManageCall::Abilities) {
             Some(facts) => self.facts.get_or_init(|| *facts),
-            None => self.unknown.get_or_init(|| Facts::of(&Unavailable)),
+            None => self.unknown.get_or_init(|| facts_of(&Unavailable)),
         }
     }
 }

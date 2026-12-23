@@ -2,7 +2,7 @@
 //! pretend device flow and proposes completions and next edits from the text it holds.
 //!
 //! Environment: `FAKE_SIGNED_IN=1` starts signed in, `FAKE_NO_SUBSCRIPTION=1` reports an account without Copilot,
-//! `FAKE_LOG` names a file it appends every method it receives to. A document containing `SLOW` is never answered.
+//! `FAKE_KEEPS_SIGN_IN=1` refuses to sign out, `FAKE_LOG` names a file it appends every method it receives to. A document containing `SLOW` is never answered.
 
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Write};
@@ -104,6 +104,14 @@ impl Fake {
                 "interval": 5,
                 "command": {"command": "github.copilot.finishDeviceFlow", "arguments": [], "title": "Sign in"},
             }),
+            "signOut" if std::env::var_os("FAKE_KEEPS_SIGN_IN").is_some() => {
+                send(&json!({
+                    "jsonrpc": "2.0",
+                    "id": message["id"],
+                    "error": {"code": 1000, "message": "the keychain is locked"},
+                }));
+                return false;
+            }
             "signOut" => {
                 self.signed_in = false;
                 json!({"status": "NotSignedIn"})

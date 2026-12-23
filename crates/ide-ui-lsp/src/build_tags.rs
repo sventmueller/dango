@@ -14,7 +14,8 @@ use ide_lsp::Language;
 use ide_ui_common::util::main_soon;
 use objc2::MainThreadMarker;
 
-use super::{State, Workspace, host};
+use crate::held::servers::{State, Workspace};
+use crate::host;
 
 /// The build tags the project at `folder` sets, as written; reads its settings file.
 pub(crate) fn of(folder: &Path) -> String {

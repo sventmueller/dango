@@ -26,9 +26,9 @@ use objc2::{DefinedClass, MainThreadMarker};
 
 use super::model::{Due, Only};
 use super::panel::SearchPanel;
-use crate::context::AppContext;
 use crate::editor::EditorTextView;
 use crate::util::main_soon;
+use crate::window::AppContext;
 
 /// What a replacement did.
 #[derive(Debug, Default)]
@@ -448,6 +448,15 @@ mod tests {
         let count = in_file(&path, &SearchOptions::new("cat"), "dog", &Only::All, None).unwrap();
         assert_eq!(count, 3);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "dog\r\ndog dog\r\n");
+    }
+
+    #[test]
+    fn a_closed_file_keeps_its_byte_order_mark_and_line_endings() {
+        let scratch = Scratch::new("replace-crlf");
+        let path = file(&scratch, "\u{FEFF}a needle\r\nsecond line\r\n");
+        let count = in_file(&path, &SearchOptions::new("needle"), "pin", &Only::All, None).unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(std::fs::read(&path).unwrap(), b"\xEF\xBB\xBFa pin\r\nsecond line\r\n");
     }
 
     #[test]

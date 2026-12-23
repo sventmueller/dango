@@ -7,9 +7,7 @@
 //! folders, never for files on the exclusion list, and off per language from the status bar.
 
 pub use ide_predict::guard;
-pub mod model;
 pub mod provider;
-mod question;
 mod shown;
 
 use ide_ui_common::workspace_host::Trust;
@@ -26,13 +24,13 @@ use objc2_foundation::NSRange;
 use splat_i18n::{t, tf};
 
 use super::EditorTextView;
-use crate::State;
-use crate::followers::{Follower, Turn};
+use crate::followers::Turn;
+use crate::prediction::model::{Kind, Proposal};
+use crate::prediction::{Blocked, question};
 use crate::util::{OnDrop, main_soon, ns};
-use model::{Kind, Proposal};
-use provider::Blocked;
+use crate::view::{Follower, State};
 
-pub use provider::Predictions;
+pub use crate::prediction::{Predictions, model};
 pub use shown::{ask_consent, sign_in_sheet};
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
@@ -46,24 +44,6 @@ const TAKE_WORD: isize = 2;
 const DROP: isize = 3;
 const LANGUAGE: isize = 4;
 const STATUS: isize = 5;
-
-/// What edit prediction knows about one editor.
-#[derive(Default)]
-pub(crate) struct ViewState {
-    /// The proposal on view, with the provider that made it.
-    shown: Option<(Proposal, Arc<dyn Provider>)>,
-    /// The question under way, if any.
-    questions: question::Questions,
-    /// Set while the editor itself moves the caret or edits for a proposal, which then neither drops nor asks.
-    quiet: bool,
-    /// What the provider last said instead of proposals, for the status bar.
-    note: Option<String>,
-    /// What the secrets check said once, shown until the next edit.
-    warning: Option<String>,
-    /// The provider outside the Mac requests wait for while gitleaks is missing, as the status bar last said.
-    held: Option<&'static str>,
-    parts: shown::Parts,
-}
 
 /// Where edit prediction stands for an editor.
 enum Gate {
@@ -168,7 +148,7 @@ pub(crate) fn changed(cx: &State, view: &EditorTextView) {
         }
         Ok(_) => return,
         Err(_) => {
-            view.once_free(|view| changed(view.cx(), view));
+            crate::editors::once_free(view, |view| changed(view.cx(), view));
             return;
         }
     };
@@ -214,7 +194,7 @@ pub(crate) fn before_command(view: &EditorTextView, command: Sel) {
 pub(crate) fn moved(view: &EditorTextView) {
     let stale = {
         let Ok(state) = view.ivars().predict.try_borrow() else {
-            view.once_free(moved);
+            crate::editors::once_free(view, moved);
             return;
         };
         !state.quiet
@@ -314,7 +294,7 @@ fn request_in(cx: &State, view: &EditorTextView) {
 /// the user chose to send `unchecked`, shows in the status bar, as a failed check does; a finding pauses the file there.
 /// A check of an earlier `revision` than the document's adds no warning.
 fn checked(serial: ide_ui_common::text_view::EditorSerial, revision: u64, verdict: &guard::Verdict, unchecked: bool) {
-    let cx = crate::state();
+    let cx = crate::host::state();
     let Some(view) = super::find_editor_in(&cx, serial) else {
         return;
     };
@@ -343,7 +323,7 @@ fn arrived(
     provider: Arc<dyn Provider>,
     prepared: Result<Option<Proposal>, Error>,
 ) {
-    let cx = crate::state();
+    let cx = crate::host::state();
     let Some(view) = super::find_editor_in(&cx, serial) else {
         return;
     };
@@ -422,7 +402,7 @@ pub(crate) fn command(view: &EditorTextView, command: Sel) -> bool {
 /// puts the caret after it in view, as typing does.
 fn replace(view: &EditorTextView, range: Range<usize>, text: &str) {
     let Some(storage) = view.storage() else { return };
-    super::undo_step(view, || {
+    crate::util::undo_step(view, || {
         let range = NSRange::new(range.start, range.end - range.start);
         let text = ns(text);
         if view.shouldChangeTextInRange_replacementString(range, Some(&text)) {

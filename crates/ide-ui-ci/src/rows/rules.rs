@@ -6,7 +6,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use ide_ci::{Item, Job, Run, State};
 use splat_i18n::t;
 
-use crate::model::{Key, PanelState, Tab};
+use crate::model::{Key, PanelState, Tab, runs_workflows};
 
 pub(crate) fn run(state: &PanelState, id: u64) -> Option<&Run> {
     state.runs.iter().find(|r| r.run.id == id).map(|r| &r.run)
@@ -19,11 +19,6 @@ pub(crate) fn job(state: &PanelState, run: u64, id: u64) -> Option<&Job> {
 
 pub(crate) fn item(state: &PanelState, number: u64) -> Option<&Item> {
     state.items.iter().find(|i| i.number == number)
-}
-
-/// Whether the service runs workflow files and calls its changes pull requests, unlike GitLab.
-pub(crate) fn runs_workflows(state: &PanelState) -> bool {
-    state.forge.as_ref().is_some_and(|f| f.kind.runs_workflows())
 }
 
 /// The run an action on `keys` means: the one of the first row that belongs to one, else the first run in `fallback`
@@ -340,6 +335,77 @@ mod tests {
         assert_eq!(offers(&failed, Command::RerunAll), Some(true));
         let gitlab = state_on("https://gitlab.com/a/b.git");
         assert_eq!(offers(&menu(&gitlab, Key::Run(3), false), Command::RerunAll), None);
+    }
+
+    fn lines(state: &PanelState, key: Key) -> Vec<(&'static str, bool)> {
+        menu(state, key, false)
+            .into_iter()
+            .filter_map(|entry| match entry {
+                Entry::Command { title, enabled, .. } => Some((title, enabled)),
+                Entry::Separator => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_run_can_be_started_again_as_a_whole_only_where_workflows_run() {
+        assert_eq!(
+            lines(&state(), Key::Run(3)),
+            [
+                ("Fehlgeschlagene Jobs neu starten", true),
+                ("Alle Jobs neu starten", true),
+                ("Lauf abbrechen …", false),
+                ("Im Browser öffnen", true),
+            ]
+        );
+        assert_eq!(
+            lines(&state_on("https://gitlab.com/a/b.git"), Key::Run(2)),
+            [
+                ("Fehlgeschlagene Jobs neu starten", false),
+                ("Lauf abbrechen …", true),
+                ("Im Browser öffnen", true),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_finished_job_starts_again_and_only_a_waiting_one_is_approved_or_started() {
+        let mut github = state();
+        github.runs[2].jobs = github.runs[1].jobs.clone();
+        assert_eq!(
+            lines(&github, Key::Job(3, 21)),
+            [
+                ("Log öffnen", true),
+                ("An Agent senden", true),
+                ("Job neu starten", true),
+                ("Deployment freigeben", false),
+                ("Im Browser öffnen", true),
+            ]
+        );
+        github.runs[1].jobs[0].state = State::Manual;
+        assert!(lines(&github, Key::Job(2, 20)).contains(&("Deployment freigeben", true)));
+        let mut gitlab = state_on("https://gitlab.com/a/b.git");
+        gitlab.runs[1].jobs[0].state = State::Manual;
+        assert_eq!(
+            lines(&gitlab, Key::Job(2, 20)),
+            [
+                ("Log öffnen", true),
+                ("An Agent senden", false),
+                ("Job neu starten", false),
+                ("Job starten", true),
+                ("Im Browser öffnen", true),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_pull_requests_menu_opens_it_or_copies_its_link() {
+        let mut state = state();
+        state.tab = Tab::Changes;
+        assert_eq!(
+            lines(&state, Key::Item(31)),
+            [("Im Browser öffnen", true), ("Link kopieren", true)]
+        );
     }
 
     #[test]

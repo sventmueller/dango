@@ -7,7 +7,7 @@ use std::fmt::Display;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use crate::sync::LockIgnoringPoison;
+use crate::poison::LockIgnoringPoison;
 
 /// Where reports go: what failed, then the detail.
 pub(crate) type Hook = Box<dyn Fn(&str, &str) + Send + Sync>;

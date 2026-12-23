@@ -4,7 +4,7 @@
 use ide_core::settings::{Key, Settings, keys};
 use ide_terminal_config::Config;
 
-use crate::context::AppContext;
+use crate::window::AppContext;
 
 /// Tapa's switches by their path in Tapa's settings file, each with the setting that holds it here.
 const SWITCHES: [(&[&str], Key<bool>); 9] = [

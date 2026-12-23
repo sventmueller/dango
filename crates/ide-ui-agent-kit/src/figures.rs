@@ -1,7 +1,7 @@
 //! Formulas and diagrams in agent answers, drawn by the hidden renderer the Markdown preview uses (E1): an answer shows
 //! them as code until they are drawn, then its card is built again.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -12,27 +12,15 @@ use splat_file_state::Stamp;
 use splat_markdown::palette::Appearance;
 use splat_render::Viewer;
 use splat_render::images::ImageFile;
-use splat_render::js::{self, Key, Owner};
+use splat_render::js::{self, Key};
 
 use ide_ui_common::util::main_soon;
 
+use crate::state::Asked;
+pub use crate::state::Figures;
+
 /// The most figures the answers keep asked for; the oldest give way.
 const KEPT: usize = 400;
-
-struct Asked {
-    viewer: Rc<dyn Viewer>,
-    owner: Option<Owner>,
-    keys: Vec<Key>,
-    ready: HashSet<Key>,
-}
-
-/// The figures the AI tabs asked the renderer for.
-#[derive(Default)]
-pub struct Figures {
-    asked: RefCell<Option<Asked>>,
-    asking: Cell<bool>,
-    collect: RefCell<Option<Vec<Key>>>,
-}
 
 /// Records the figures a card uses, including those it finds in the renderer's cache.
 pub fn collect<R>(figures: &Figures, build: impl FnOnce() -> R) -> (R, Vec<Key>) {

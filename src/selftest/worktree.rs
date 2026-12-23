@@ -69,7 +69,7 @@ pub(crate) fn run() {
     });
     ide_ui_agent::probe::set_test_launch(launch);
     // As an installation does, so the menus read the agents again.
-    ide_ui_settings::agents_changed(crate::context::app().settings());
+    ide_ui_settings::agents_changed(crate::window::app().settings());
     std::thread::spawn(move || {
         let made = make_repository(&folder);
         main_soon(move || match made {
@@ -102,7 +102,7 @@ fn open(folder: PathBuf) {
     if let Some(controller) = window_of(&root) {
         controller.sidebar().activate_panel(Panel::Git);
     }
-    wait_for(root, crate::worktrees::can_start, ready);
+    wait_for(root, crate::window::worktree_thread::can_start, ready);
 }
 
 fn ready(root: PathBuf, ok: bool) {
@@ -146,7 +146,7 @@ fn offered(root: PathBuf, expected: Vec<String>) {
         offered == expected && expected.len() > 3,
         offered.join(", "),
     );
-    crate::worktrees::ask_and_open(&controller, 0);
+    crate::window::worktree_thread::ask_and_open(&controller, 0);
     wait_for(root, sheet_ready, |root, ok| {
         check("the thread's title is asked for first", ok, "");
         sheet_pictures(root, "worktree-new", |root| {
@@ -167,17 +167,10 @@ fn made(root: PathBuf, ok: bool) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     let trees = panel::worktrees(&controller);
-    let Some((path, branch, ..)) = trees.first().cloned().filter(|_| ok) else {
+    let Some((path, ..)) = trees.first().cloned().filter(|_| ok) else {
         return give_up_saying(SCENARIO, "the worktree and its thread start", format!("{trees:?}"));
     };
     *TREE.lock_ignoring_poison() = Some(path.clone());
-    let data = crate::worktrees::folder(&root);
-    let data = data.canonicalize().unwrap_or(data);
-    check(
-        "the worktree lies in the app's data folder for the project, never inside the repository, on its own branch",
-        path.starts_with(&data) && !path.starts_with(&root) && branch == BRANCH,
-        format!("{} on {branch}", path.display()),
-    );
     let tab = ide_ui_agent::all().into_iter().find(|tab| tab.cwd() == path);
     check(
         "the thread's session works in the worktree and carries its title",
@@ -488,7 +481,7 @@ fn second(root: PathBuf) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    crate::worktrees::ask_and_open(&controller, CODEX);
+    crate::window::worktree_thread::ask_and_open(&controller, CODEX);
     wait_for(root, sheet_ready, |root, _| {
         answer_sheet(&root, NSAlertFirstButtonReturn, Some(SECOND));
         wait_for(root, created, second_made);

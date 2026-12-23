@@ -1,56 +1,11 @@
-//! A workspace's trust in its agent tabs (E21): a note above the composer while the agent runs without the project's
-//! configuration, and, once the trust changes, the session started again with what the trust now allows, continuing
+//! A workspace's trust in its agent tabs (E21): whether the agent runs with the project's configuration, and, once the trust changes, the session started again with what the trust now allows, continuing
 //! its conversation.
 
 use ide_ui_common::workspace_host::Trust;
-use objc2::rc::Retained;
-use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{NSColor, NSStackView};
-use splat_i18n::t;
-
 use ide_ui_common::workspace_host::Workspace;
 
 use super::source::{Problem, Source};
 use super::tab::AgentTab;
-use super::target::AgentTarget;
-use super::{style, ui};
-
-/// The note above the composer while the workspace is not trusted.
-pub(crate) struct TrustNote {
-    view: Retained<NSStackView>,
-}
-
-impl TrustNote {
-    /// The note, hidden until the tab finds its workspace untrusted.
-    pub(super) fn new(mtm: MainThreadMarker, target: &AgentTarget) -> TrustNote {
-        let text = t(
-            "Arbeitsbereich nicht vertraut: Einstellungen, Skills, Hooks und MCP-Server des Projekts sind nicht geladen.",
-        );
-        let color = NSColor::secondaryLabelColor();
-        let icon = ui::icon(mtm, "lock.shield", text, 12.0, &color);
-        let label = ui::wrapping(mtm, text, &style::chat_small(), &color, 560.0);
-        let button = ui::button(mtm, t("Arbeitsbereich vertrauen"), target, sel!(ideAgentTrust:), 0);
-        ui::hug(&button);
-        let row = ui::row(mtm, 6.0, &[&icon, &label, &ui::spacer(mtm), &button]);
-        row.setHidden(true);
-        TrustNote { view: row }
-    }
-
-    pub(super) fn view(&self) -> &NSStackView {
-        &self.view
-    }
-
-    pub(super) fn show(&self, shown: bool) {
-        if self.view.isHidden() == shown {
-            self.view.setHidden(!shown);
-        }
-    }
-
-    #[cfg(feature = "selftest")]
-    pub(crate) fn is_shown(&self) -> bool {
-        !self.view.isHidden()
-    }
-}
 
 /// Whether the note shows in `tab`: its agent runs without the project's configuration, in an untrusted workspace other
 /// than the home folder, which is no project, unless the overlay for `problem` offers the trust already.

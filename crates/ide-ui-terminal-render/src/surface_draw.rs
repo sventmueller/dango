@@ -13,12 +13,10 @@ use objc2_core_graphics::{
     CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGContext, CGDataProvider, CGImage, CGImageAlphaInfo,
     CGImageByteOrderInfo, kCGColorSpaceSRGB,
 };
-use objc2_foundation::NSString;
 use objc2_metal::{
-    MTLBuffer, MTLClearColor, MTLCommandBuffer, MTLCompareFunction, MTLDepthStencilDescriptor, MTLDevice, MTLIndexType,
-    MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
-    MTLRenderPipelineDescriptor, MTLResourceOptions, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
-    MTLTextureUsage,
+    MTLBuffer, MTLClearColor, MTLCommandBuffer, MTLDevice, MTLIndexType, MTLLoadAction, MTLPixelFormat,
+    MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLResourceOptions, MTLStorageMode,
+    MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
 };
 
 use crate::surface;
@@ -168,29 +166,6 @@ impl SurfaceLayer {
     }
 }
 
-/// The pipeline that lays a frame's picture on the surface, on `device`; none where Metal refused it.
-pub(crate) fn pipeline(
-    device: &ProtocolObject<dyn MTLDevice>,
-    archive: Option<&crate::archive::Archive>,
-) -> Option<crate::gpu::DepthPipeline> {
-    let names = ["surface_vertex", "surface_fragment"];
-    let library = crate::archive::library(device, archive, crate::objects::SHADER, &names).ok()?;
-    let function = |name: &str| library.newFunctionWithName(&NSString::from_str(name));
-    let descriptor = MTLRenderPipelineDescriptor::new();
-    descriptor.setVertexFunction(Some(&*function("surface_vertex")?));
-    descriptor.setFragmentFunction(Some(&*function("surface_fragment")?));
-    descriptor.setDepthAttachmentPixelFormat(MTLPixelFormat::Depth32Float);
-    // SAFETY: Every pipeline descriptor has colour attachment 0.
-    let attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
-    attachment.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
-    let pipeline = crate::archive::pipeline(device, archive, &descriptor).ok()?;
-    let depth = MTLDepthStencilDescriptor::new();
-    depth.setDepthCompareFunction(MTLCompareFunction::Less);
-    depth.setDepthWriteEnabled(true);
-    let state = device.newDepthStencilStateWithDescriptor(&depth)?;
-    Some((pipeline, state))
-}
-
 fn texture(
     device: &ProtocolObject<dyn MTLDevice>,
     format: MTLPixelFormat,
@@ -236,36 +211,6 @@ fn upload(device: &ProtocolObject<dyn MTLDevice>, kind: CameraKind, (width, heig
     })
 }
 
-/// Draws `screen` in 3D into `ctx`, a flipped context in points: the frame as it shows flat, laid on the surface.
-pub(crate) fn draw_3d(
-    ctx: &CGContext,
-    (fonts, theme): (&crate::render::Fonts, &crate::palette::Theme),
-    screen: &ide_terminal::Snapshot,
-    overlay: &crate::render::Overlay,
-    dirty: CGRect,
-) {
-    crate::render::fill(ctx, screen.background, dirty);
-    let m = fonts.metrics;
-    let bounds = crate::render::rect(
-        0.0,
-        0.0,
-        2.0 * crate::render::INSET_X + screen.columns as f64 * m.cell_width,
-        2.0 * crate::render::INSET_Y + screen.lines as f64 * m.cell_height,
-    );
-    let size = (
-        crate::render::clamp_to(bounds.size.width * m.scale, 8192),
-        crate::render::clamp_to(bounds.size.height * m.scale, 8192),
-    );
-    let mut flat = screen.clone();
-    flat.camera = ide_terminal::snapshot::Viewpoint::default();
-    let Some(pixels) = crate::sprites::bitmap(size.0, size.1, m.scale, (0.0, 0.0), &|c| {
-        crate::render::draw(c, fonts, theme, &flat, overlay, bounds);
-    }) else {
-        return;
-    };
-    draw_with_core_graphics(ctx, pixels, size, bounds, &screen.camera.0, screen.background);
-}
-
 /// Draws `pixels`, the BGRA picture of a frame `size` pixels large and `bounds` points large, on the surface of
 /// `camera` into `ctx`, a flipped context in points, over `clear`.
 pub(crate) fn draw_with_core_graphics(
@@ -277,7 +222,7 @@ pub(crate) fn draw_with_core_graphics(
     clear: Rgb,
 ) {
     let c = Some(ctx);
-    crate::render::fill(ctx, clear, bounds);
+    crate::drawing::fill(ctx, clear, bounds);
     let Some(picture) = image(pixels, size) else { return };
     #[expect(clippy::cast_possible_truncation, reason = "points of a view, far within f32")]
     let (width, height) = (bounds.size.width as f32, bounds.size.height as f32);
@@ -554,74 +499,5 @@ mod tests {
         .unwrap();
         assert_eq!((m.a, m.b, m.c, m.d), (0.0, 20.0, -20.0, 0.0), "turned a quarter");
         assert_eq!((m.tx, m.ty), (10.0, -10.0));
-    }
-
-    #[test]
-    fn a_frame_in_3d_shows_its_cells_in_the_middle_and_its_background_around_them() {
-        use ide_terminal::{Cell, CellFlags, Cursor, CursorShape, InputModes, Point, Snapshot};
-        let fonts = crate::render::Fonts::new(13.0, 1.0);
-        let theme = crate::palette::theme(true, false);
-        let (green, red_ground) = (Rgb::new(0, 220, 0), Rgb::new(220, 0, 0));
-        let cell = Cell {
-            ch: ' ',
-            zero_width: vec![],
-            fg: theme.palette.foreground,
-            bg: green,
-            underline_color: None,
-            flags: CellFlags::default(),
-            hyperlink: None,
-        };
-        let screen = Snapshot {
-            columns: 6,
-            lines: 3,
-            rows: vec![vec![cell; 6].into(); 3],
-            cursor: Cursor {
-                point: Point { line: 0, column: 0 },
-                shape: CursorShape::Block,
-                visible: false,
-                blinking: false,
-                wide: false,
-            },
-            selection: None,
-            display_offset: 0,
-            history: 0,
-            background: red_ground,
-            modes: InputModes::default(),
-            images: Default::default(),
-            glyphs: Default::default(),
-            objects: Default::default(),
-            camera: ide_terminal::snapshot::Viewpoint(camera(CameraKind::Ortho, [0.0; 3])),
-        };
-        let overlay = crate::render::Overlay {
-            focused: false,
-            cursor_on: false,
-            hide_cursor: true,
-            marked: "",
-            ghost: None,
-            tint: None,
-            final_line: None,
-            flash: false,
-        };
-        let m = fonts.metrics;
-        let bounds = crate::render::rect(
-            0.0,
-            0.0,
-            2.0 * crate::render::INSET_X + 6.0 * m.cell_width,
-            2.0 * crate::render::INSET_Y + 3.0 * m.cell_height,
-        );
-        let width = crate::render::clamp_to(bounds.size.width, 4096);
-        let height = crate::render::clamp_to(bounds.size.height, 4096);
-        let pixels = crate::sprites::bitmap(width, height, 1.0, (0.0, 0.0), &|ctx| {
-            draw_3d(ctx, (&fonts, &theme), &screen, &overlay, bounds);
-        })
-        .unwrap();
-        let at = |x: usize, y: usize| {
-            let i = (y * width + x) * 4;
-            [pixels[i + 2], pixels[i + 1], pixels[i]]
-        };
-        let middle = at(width / 2, height / 2);
-        assert!(middle[1] > 180 && middle[0] < 60, "a cell: {middle:?}");
-        let corner = at(0, 0);
-        assert!(corner[0] > 180 && corner[1] < 60, "the background: {corner:?}");
     }
 }

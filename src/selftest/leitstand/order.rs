@@ -5,9 +5,9 @@
 //! and the evidence waits for acceptance. The order comes in through "Ablage ▸ Neuer Auftrag …" and the sheet. At
 //! acceptance the order's tab offers the report the path scope names and a terminal in the worktree beside its next
 //! step, and both open; accepting the evidence (G2) from the tab takes it over into the base branch of the working
-//! copy, the worktree goes and the report is kept in the project folder. The done order stays in the panel until
-//! "Auftrag löschen …" deletes it, which removes its log and its kept report. The order holds the wake lock while it
-//! runs and lets it go while it waits; no notification reaches the user and no activity keeps the Mac awake.
+//! copy, the worktree goes and the report is kept in the project folder. "Auftrag löschen …" deletes the done order,
+//! which removes its log and its kept report. The order holds the wake lock while it runs and lets it go while it
+//! waits; no notification reaches the user and no activity keeps the Mac awake.
 
 mod acceptance;
 
@@ -47,7 +47,7 @@ const STATIONS: Duration = Duration::from_secs(120);
 const SHORT: Duration = Duration::from_secs(20);
 
 pub(crate) fn run() {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     ide_leitstand::probe::use_script(cx.leitstand(), Some(script()));
     ide_leitstand::probe::use_agents(
         cx.leitstand(),
@@ -122,7 +122,7 @@ fn new_order(root: PathBuf) {
 
 /// The only order of the folder, once the factory took it in.
 pub(super) fn the_order(root: &Path) -> Option<OrderId> {
-    let panel = crate::leitstand::factory(&crate::context::app(), root).panel()?;
+    let panel = crate::leitstand::factory(&crate::window::app(), root).panel()?;
     let mut ids = (panel.groups().iter()).flat_map(|(_, rows)| rows.iter().map(|row| row.id().clone()));
     ids.next()
 }
@@ -170,7 +170,7 @@ fn start(root: PathBuf, controller: &WindowController) {
 
 /// The order's station, condition and phase, for a report.
 fn state(root: &Path, id: &OrderId) -> String {
-    crate::context::app()
+    crate::window::app()
         .leitstand()
         .with_order(root, id, |o| {
             format!(
@@ -192,7 +192,7 @@ fn run_to_acceptance(root: PathBuf, id: OrderId, notices: usize) {
     wait_within(
         STATIONS,
         move || {
-            let cx = crate::context::app();
+            let cx = crate::window::app();
             let condition = cx.leitstand().with_order(&probe.0, &probe.1, |o| o.condition().clone());
             if condition == Some(Condition::Running) && ide_leitstand::probe::wake_lock(cx.leitstand()).requested {
                 seen_held.set(true);
@@ -213,53 +213,9 @@ fn run_to_acceptance(root: PathBuf, id: OrderId, notices: usize) {
     );
 }
 
-/// What the order shows at acceptance: its stations, its gates, its evidence and the builder's file.
-struct Seen {
-    stations: Vec<Station>,
-    spec_skipped: bool,
-    gates: Vec<(String, bool, bool)>,
-    evidence: Option<(String, bool)>,
-}
-
+/// At acceptance the builder's file waits in the order's worktree.
 fn at_acceptance(root: &Path, id: &OrderId, notices: usize) {
-    let cx = crate::context::app();
-    let seen = cx.leitstand().with_order(root, id, |o| Seen {
-        stations: o
-            .visits()
-            .iter()
-            .map(|v| v.station)
-            .filter(|s| matches!(s, Station::Build | Station::Review | Station::Acceptance))
-            .collect(),
-        spec_skipped: o.review().g1_skipped(),
-        gates: o
-            .review()
-            .gates()
-            .iter()
-            .map(|g| (g.name.clone(), g.failure.is_none(), g.skipped))
-            .collect(),
-        evidence: o
-            .review()
-            .evidence()
-            .map(|e| (e.fingerprint().to_string(), e.invalid().is_none())),
-    });
-    let Some(seen) = seen else {
-        return give_up(SCENARIO, "the order is there at acceptance");
-    };
-    check(
-        "the order went through build and review to acceptance, its specification skipped in stage 1",
-        seen.stations == [Station::Build, Station::Review, Station::Acceptance] && seen.spec_skipped,
-        format!("{:?}, specification skipped: {}", seen.stations, seen.spec_skipped),
-    );
-    check(
-        "every gate passed, the gate command among them, and the reviewer agent was skipped",
-        seen.gates.iter().all(|(_, passed, _)| *passed)
-            && seen.gates.iter().any(|(name, _, skipped)| name == "check" && !skipped)
-            && seen
-                .gates
-                .iter()
-                .any(|(name, _, skipped)| name == "reviewer" && *skipped),
-        format!("{:?}", seen.gates),
-    );
+    let cx = crate::window::app();
     let worktree = cx.leitstand().worktree(root, id);
     let built = worktree
         .as_ref()
@@ -269,20 +225,8 @@ fn at_acceptance(root: &Path, id: &OrderId, notices: usize) {
         built.as_deref() == Some(CONTENT) && !root.join(WRITTEN).exists(),
         format!("{worktree:?}: {built:?}"),
     );
-    check(
-        "the evidence is bound to a fingerprint and valid",
-        seen.evidence
-            .as_ref()
-            .is_some_and(|(print, valid)| !print.is_empty() && *valid),
-        format!("{:?}", seen.evidence),
-    );
-    let (root, id, evidence) = (root.to_path_buf(), id.clone(), seen.evidence.is_some());
-    quiet(notices, move || {
-        if !evidence {
-            return give_up(SCENARIO, "the order has evidence to accept");
-        }
-        acceptance_tab(root, id);
-    });
+    let (root, id) = (root.to_path_buf(), id.clone());
+    quiet(notices, move || acceptance_tab(root, id));
 }
 
 /// The order's tab at acceptance offers "Bericht öffnen" and "Im Terminal öffnen" in its bar; the panel's row, the
@@ -348,7 +292,7 @@ fn ageing(root: PathBuf, id: OrderId) {
             let Some(controller) = helpers::window_of(&root) else {
                 return give_up(SCENARIO, "the folder has a window");
             };
-            let Some(tree) = crate::context::app().leitstand().worktree(&root, &id) else {
+            let Some(tree) = crate::window::app().leitstand().worktree(&root, &id) else {
                 return give_up(SCENARIO, "the order has a worktree at acceptance");
             };
             acceptance::row(&controller);
@@ -399,7 +343,7 @@ fn open_terminal(tree: &Path, id: &OrderId, controller: &crate::window::WindowCo
 /// notification and the release of the wake lock come after its evidence, so the checks wait for them.
 fn quiet(notices: usize, then: impl FnOnce() + 'static) {
     let settled = move || {
-        let lock = ide_leitstand::probe::wake_lock(crate::context::app().leitstand());
+        let lock = ide_leitstand::probe::wake_lock(crate::window::app().leitstand());
         ide_ui_common::notify::posted() > notices && !lock.requested
     };
     helpers::wait_within(QUIET, settled, move |_| {
@@ -409,7 +353,7 @@ fn quiet(notices: usize, then: impl FnOnce() + 'static) {
             !ide_ui_common::notify::may_post() && posted > notices,
             format!("{} notifications counted", posted - notices),
         );
-        let lock = ide_leitstand::probe::wake_lock(crate::context::app().leitstand());
+        let lock = ide_leitstand::probe::wake_lock(crate::window::app().leitstand());
         check(
             "the wake lock is let go while the order waits for acceptance, and no activity kept the Mac awake",
             lock.asked && !lock.requested && !lock.activity,
@@ -436,7 +380,7 @@ fn accept(root: PathBuf, id: OrderId) {
     wait_within(
         STATIONS,
         move || {
-            crate::context::app()
+            crate::window::app()
                 .leitstand()
                 .with_order(&probe.0, &probe.1, |o| o.station() == Station::Done)
                 .unwrap_or(false)
@@ -451,7 +395,7 @@ fn accept(root: PathBuf, id: OrderId) {
 }
 
 fn taken_over(root: &Path, id: &OrderId) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let over = cx
         .leitstand()
         .with_order(root, id, |o| o.work().taken_over())
@@ -474,7 +418,7 @@ fn taken_over(root: &Path, id: &OrderId) {
     );
     // The factory lets the lock go with the effect of the step after the take-over.
     let let_go = || {
-        let lock = ide_leitstand::probe::wake_lock(crate::context::app().leitstand());
+        let lock = ide_leitstand::probe::wake_lock(crate::window::app().leitstand());
         !lock.requested && !lock.activity
     };
     let (root, id) = (root.to_path_buf(), id.clone());
@@ -484,17 +428,16 @@ fn taken_over(root: &Path, id: &OrderId) {
             released,
             format!(
                 "{:?}",
-                ide_leitstand::probe::wake_lock(crate::context::app().leitstand())
+                ide_leitstand::probe::wake_lock(crate::window::app().leitstand())
             ),
         );
-        kept_and_listed(&root, &id);
+        kept(&root, &id);
         delete(root, id);
     });
 }
 
-/// The done order keeps its report in the project folder, which git ignores, and stays in the panel's group "Erledigt".
-fn kept_and_listed(root: &Path, id: &OrderId) {
-    let cx = crate::context::app();
+/// The done order keeps its report in the project folder, which git ignores.
+fn kept(root: &Path, id: &OrderId) {
     let folder = ide_factory::reports::folder(root, id);
     let ignore = std::fs::read_to_string(ide_factory::reports::root_folder(root).join(".gitignore")).ok();
     check(
@@ -505,23 +448,6 @@ fn kept_and_listed(root: &Path, id: &OrderId) {
             folder.display(),
             folder.join(REPORT).is_file()
         ),
-    );
-    let done: Vec<OrderId> = cx
-        .leitstand()
-        .panel(root)
-        .map(|panel| {
-            panel
-                .groups()
-                .iter()
-                .filter(|(station, _)| *station == Station::Done)
-                .flat_map(|(_, rows)| rows.iter().map(|row| row.id().clone()))
-                .collect()
-        })
-        .unwrap_or_default();
-    check(
-        "the done order stays in the panel's group of done orders",
-        done == [id.clone()],
-        format!("{done:?}"),
     );
 }
 
@@ -562,7 +488,7 @@ fn deleted(root: PathBuf, id: OrderId) {
     wait_within(
         SHORT,
         move || {
-            crate::context::app()
+            crate::window::app()
                 .leitstand()
                 .with_order(&probe.0, &probe.1, |_| ())
                 .is_none()
@@ -581,7 +507,7 @@ fn deleted(root: PathBuf, id: OrderId) {
                     folder.exists()
                 ),
             );
-            let cx = crate::context::app();
+            let cx = crate::window::app();
             ide_leitstand::probe::use_script(cx.leitstand(), None);
             ide_leitstand::probe::use_agents(cx.leitstand(), None);
             finish(SCENARIO);

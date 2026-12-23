@@ -1,11 +1,7 @@
-- Sichern überschreibt nicht mehr, was ein anderes Programm, etwa ein Agent, im selben Moment in dieselbe Datei geschrieben hat. Änderungen von außen werden im Hintergrund abgeglichen, große offene Dateien bringen den Editor dadurch nicht mehr ins Stocken.
-- Dango versteht Shell-Befehle genauer, bevor es sie für einen Agenten ausführt: Optionen, die einen zerstörerischen Befehl verdecken, werden erkannt, das Schreiben auf ein Laufwerk wird abgelehnt, und was Dango nicht versteht, fragt erst nach. Bei seltenen Optionen fragt es deshalb öfter als bisher.
-- Freigabeanfragen, die sich nicht vollständig lesen lassen, sagen das und bieten keine dauerhafte Erlaubnis an. Anfragen von Codex für Netzwerkzugriffe nennen die Adresse.
-- Die Software Factory unterscheidet einen Fehler von einem leeren Ergebnis: Aufträge halten mit dem Grund an, statt weiterzulaufen, kurze Git-Störungen werden wiederholt, und Projekte warten nicht mehr aufeinander. Wiederkehrende Aufträge starten nicht mehr alle auf einmal, wenn ihre Termindatei beschädigt ist.
-- Aufträge, die eine neuere Version von Dango geschrieben hat, zeigt eine ältere nur an und ändert oder kürzt sie nie.
-- Das Sichern der Software-Factory-Einstellungen eines entfernten Projekts friert die App nicht mehr ein und fragt nach, bevor es Änderungen ersetzt, die inzwischen jemand anders gemacht hat.
-- Der Entwurf eines neuen Auftrags in der Software Factory schließt sich nicht mehr von selbst, und ein älterer Stand ersetzt nicht mehr, was du gerade getippt hast.
-- Ein gescheiterter Agent heißt „Fehlgeschlagen“ statt „Wartet auf dich“, und ein abgestürzter Agent lässt seinen Tab nicht mehr beschäftigt zurück.
-- Ein Terminal, das nicht zeichnen kann, hält die anderen nicht mehr auf.
-- Die Anmeldung bei GitLab bleibt erhalten, wenn mehrere Teile von Dango sie gleichzeitig erneuern, und das Verbinden direkt nach dem Trennen eines entfernten Arbeitsbereichs funktioniert.
-- Ein neuer Ordner für den Abgleich der Einstellungen gilt sofort, eine unlesbare Datei mit Tastenkürzeln wird nie überschrieben, und Einstellungen, die sich nicht sichern ließen, sagen es.
+- Das Menü mit den Schnellkorrekturen öffnet sich auch, wenn du es direkt nach einem Klick verlangst oder der Sprachserver noch Probleme meldet. Vorher erschien nichts.
+- Startet die Sitzung eines Agenten neu, werden ihre offenen Freigaben und Fragen auf dem Mac und dem iPhone zurückgezogen. Vorher blieben die Karten stehen und nahmen keine Antwort an.
+- Ein Wechsel des Docker-Kontexts leert das Container-Panel, bis der neue gelesen ist. Eine Aktion trifft immer den Kontext, aus dem ihre Zeile stammt, und die Rückfrage vor dem Entfernen nennt ihn.
+- Hooks aus einer Git-Konfiguration laufen nicht mehr in Ordnern, denen du nicht vertraust, und nicht mehr bei Aufträgen der Software Factory.
+- Einstellungen, Exporte und der Terminal-Befehl schreiben in die Datei hinter einem symbolischen Link, statt den Link zu ersetzen.
+- Anlegen, Umbenennen und Löschen in einem entfernten Arbeitsbereich melden einen Fehler, wenn die Verbindung abbricht und sich das Ergebnis nicht bestätigen lässt. Einen Auftrag mit hohem Risiko, dessen Änderungen nur aus binären oder zurückgehaltenen Dateien bestehen, nimmst du nur auf dem Mac an.
+- Stopp im Tests-Panel beendet auch Läufe, die gerade erst starten, und eine beschädigte .mcp.json, unlesbare Anhänge und unlesbare Entwürfe werden jetzt gemeldet.

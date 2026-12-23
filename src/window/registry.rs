@@ -9,15 +9,21 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSWindow;
 
 use super::{Panel, WindowController, activity_bar, frame, layout};
-use crate::context::AppContext;
 use crate::util::main_soon;
+use crate::window::AppContext;
 use ide_ui_files::Listing;
+
+/// The window controller with `id` until it is dropped from the open windows, which happens once AppKit is done
+/// closing its window, as a weak reference to it would load until then.
+pub(crate) fn by_id(id: WindowId) -> Option<Retained<WindowController>> {
+    crate::window::try_app()?.windows().get(id.get())
+}
 
 /// Runs `f` with the controller of the window with `id` once the main queue gets to it, unless the window closed
 /// in the meantime; the way back for answers from other threads (Review C11).
 pub(crate) fn deliver(id: WindowId, f: impl FnOnce(&WindowController) + Send + 'static) {
     main_soon(move || {
-        if let Some(controller) = crate::context::app().windows().get(id.get()) {
+        if let Some(controller) = crate::window::app().windows().get(id.get()) {
             f(&controller);
         }
     });
@@ -25,7 +31,7 @@ pub(crate) fn deliver(id: WindowId, f: impl FnOnce(&WindowController) + Send + '
 
 /// Shows the folders the tree of `root` read in the windows that have it open.
 pub(crate) fn tree_listed(root: &Path, listings: &[Listing]) {
-    for window in crate::context::app().windows().all() {
+    for window in crate::window::app().windows().all() {
         window.folder().tree_listed(root, listings);
     }
 }
@@ -51,7 +57,7 @@ pub(crate) fn toggle_activity_symbol(cx: &AppContext, panel: Panel) {
     for window in cx.windows().all() {
         window.sidebar().leave_out_symbols(&hidden);
         if !hidden.contains(&Panel::Ci) {
-            crate::ci_panel::shown(&window);
+            window.folder().came_into_view(Panel::Ci);
         }
     }
 }
@@ -65,7 +71,7 @@ pub(crate) fn show_ignored_files(cx: &AppContext, on: bool) {
 
 /// Hands quick-open hits to the window whose folder is `root`.
 pub(super) fn quick_open_answered(root: &Path, asked: u64, hits: Vec<ide_project::Hit>) {
-    for window in crate::context::app().windows().all() {
+    for window in crate::window::app().windows().all() {
         if let Some(panel) = window.folder().quick_open_panel()
             && panel.root() == root
         {
@@ -108,14 +114,14 @@ pub(crate) fn frontmost_in(cx: &AppContext, mtm: MainThreadMarker) -> Option<Ret
 }
 
 pub(crate) fn for_project(root: &Path) -> Option<Retained<WindowController>> {
-    crate::context::app()
+    crate::window::app()
         .windows()
         .find(|w| w.folder().project_root().as_deref() == Some(root))
 }
 
 /// What each open window shows, in the order they opened, for the next launch; the workspaces of a group follow one
 /// another in its order, each with its group's place among the groups (E202).
-pub(crate) fn records(cx: &AppContext) -> Vec<crate::session::WindowRecord> {
+pub(crate) fn records(cx: &AppContext) -> Vec<ide_window_model::record::WindowRecord> {
     let open: Vec<Retained<WindowController>> = cx.windows().all().into_iter().filter(|w| !w.is_closed()).collect();
     let groups = cx.workspaces().all();
     let mut placed: Vec<u64> = Vec::with_capacity(open.len());

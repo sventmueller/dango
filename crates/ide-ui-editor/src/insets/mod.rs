@@ -10,24 +10,24 @@ mod measure;
 mod rotor;
 
 use std::ops::Range;
-use std::rc::Rc;
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{AnyThread, DefinedClass, define_class, msg_send, sel};
+use objc2::{AnyThread, DefinedClass, sel};
 use objc2_app_kit::{
     NSColor, NSFontAttributeName, NSForegroundColorAttributeName, NSKernAttributeName, NSTextInputClient, NSTextStorage,
 };
-use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSObjectProtocol, NSRange, NSRect, NSString, NSValue};
+use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSRange, NSString, NSValue};
 
 use super::view::EditorTextView;
-use crate::followers::{Follower, Turn};
+use crate::followers::Turn;
 use crate::util::{constant, with_editing};
+use crate::view::Follower;
+pub use crate::view::insets::{Action, Inset, Layer, Place, Shown};
+use crate::view::insets::{Insets, Kerned};
 #[cfg(feature = "selftest")]
 use draw::fill;
-use rotor::Rotor;
 
-pub(crate) use draw::line_fragments;
 pub(crate) use draw::{click, click_gap, draw_fragment, offers, retarget, width_after_text};
 pub use draw::{draw, hits, shown, tooltip};
 use follow::follow;
@@ -37,125 +37,6 @@ pub(crate) use rotor::attach;
 pub(crate) mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::*;
-
-/// The part of the app an inset belongs to; each sets and clears its own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Layer {
-    /// What edit prediction proposes to write at the caret, and where a proposal elsewhere waits (E92); first in a gap
-    /// and at a line's end, right where the caret is.
-    Prediction,
-    /// The language server's inlay hints (E83).
-    Inlay,
-    /// The values of the paused frame's variables at the ends of the lines that use them (E94).
-    Debug,
-    /// The most serious diagnostic of a line (E130).
-    Diagnostics,
-    /// Who changed the cursor's line last (E86); at a line's end the first to give way when room runs out.
-    Blame,
-}
-
-/// Where an inset wants to show.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Place {
-    /// Before the character at its offset, in a gap of the line; at the line's end where no character precedes it.
-    Inline,
-    /// After the end of its offset's line.
-    LineEnd,
-}
-
-/// What a click on an inset does.
-pub type Action = Rc<dyn Fn(&EditorTextView)>;
-
-/// One text that is not in the file.
-#[derive(Clone)]
-pub struct Inset {
-    /// The UTF-16 offset it belongs to.
-    pub at: usize,
-    pub text: String,
-    pub place: Place,
-    /// What the mouse resting on it shows.
-    pub tooltip: Option<String>,
-    /// What a click on it does; without one a click goes on to the text.
-    pub action: Option<Action>,
-    /// Room for a space before it, as the language server asks.
-    pub pad_left: bool,
-    /// Room for a space after it.
-    pub pad_right: bool,
-    /// Ghost text: drawn as code would be, italic in the secondary colour and without a box, with the caret before it;
-    /// at a line's end it follows the text without a space.
-    pub ghost: bool,
-    /// How serious it is, shown with a symbol before the text in the severity's colour.
-    pub severity: Option<crate::lsp::Severity>,
-    /// Its width on screen, with its margins, measured when it is set.
-    width: f64,
-}
-
-impl Inset {
-    /// `text` at the UTF-16 offset `at`, without a tooltip or an action.
-    pub fn new(at: usize, text: impl Into<String>, place: Place) -> Inset {
-        Inset {
-            at,
-            text: text.into(),
-            place,
-            tooltip: None,
-            action: None,
-            pad_left: false,
-            pad_right: false,
-            ghost: false,
-            severity: None,
-            width: 0.0,
-        }
-    }
-}
-
-impl std::fmt::Debug for Inset {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Inset")
-            .field("at", &self.at)
-            .field("text", &self.text)
-            .field("place", &self.place)
-            .field("clickable", &self.action.is_some())
-            .finish_non_exhaustive()
-    }
-}
-
-/// A kern attribute this module put on a code point, with its value.
-#[derive(Debug, Clone, PartialEq)]
-struct Kerned {
-    range: Range<usize>,
-    width: f64,
-    /// Whether the caret after the kerned code point stands at the gap's left edge, before ghost text.
-    left: bool,
-}
-
-/// Where an inset was drawn last, in the editor's coordinates.
-#[derive(Debug, Clone)]
-pub struct Shown {
-    pub rect: NSRect,
-    pub layer: Layer,
-    /// Its place among the insets of its layer.
-    pub index: usize,
-    /// Whether it sits in a gap of its line rather than after the line's end.
-    pub in_gap: bool,
-    /// For a gap, the offset after the character it follows, where the caret stands right of the gap.
-    pub gap_end: Option<usize>,
-}
-
-/// What an editor shows that is not in its text.
-#[derive(Default)]
-pub(crate) struct Insets {
-    layers: Vec<(Layer, Vec<Inset>)>,
-    kerned: Vec<Kerned>,
-    /// Text an edit put in since the last settling, which may have taken a kern attribute from its neighbour.
-    sweep: Option<Range<usize>>,
-    /// A layer changed since the last settling, so every gap is looked at again, not only those near an edit.
-    full: bool,
-    shown: Vec<Shown>,
-    rotor: Option<Retained<Rotor>>,
-    /// The text layout's delegate that makes the fragments that draw the insets; the layout holds it weakly.
-    layout: Option<Retained<super::inset_fragment::InsetLayout>>,
-    widths: measure::Widths,
-}
 
 /// Room around an inset's text inside its box.
 const MARGIN: f64 = 4.0;
@@ -265,7 +146,7 @@ pub fn set(view: &EditorTextView, layer: Layer, mut insets: Vec<Inset>) {
         redraw_text(view, span);
     }
     renew_paragraphs(view, &line_ends);
-    super::overlay::redraw(view);
+    view.ivars().around.overlay.redraw();
 }
 
 /// Has the text storage hand TextKit the paragraphs at `offsets` anew, one by one so that the lines between stay: TextKit
@@ -555,7 +436,7 @@ pub fn settle(view: &EditorTextView) {
     publish(view, &kerned);
     insets.borrow_mut().kerned = kerned;
     strip_typing(view);
-    super::overlay::redraw(view);
+    view.ivars().around.overlay.redraw();
 }
 
 /// Takes the kern from `remove` and puts it on what `wanted` has that `old` lacks or `remove` touched.
@@ -599,7 +480,7 @@ fn start_over(view: &EditorTextView) {
 fn reset(view: &EditorTextView) {
     {
         let Ok(mut state) = view.ivars().added.insets.try_borrow_mut() else {
-            view.once_free(reset);
+            crate::editors::once_free(view, reset);
             return;
         };
         state.kerned.clear();
@@ -646,7 +527,7 @@ fn publish(view: &EditorTextView, kerned: &[Kerned]) {
     let Some(layout) = view.textLayoutManager() else {
         return;
     };
-    if let Ok(gaps) = layout.downcast::<GapLayoutManager>() {
+    if let Ok(gaps) = layout.downcast::<crate::gaps::GapLayoutManager>() {
         *gaps.ivars().gaps.borrow_mut() = kerned
             .iter()
             .map(|k| (k.range.end, k.width, k.left))
@@ -663,7 +544,7 @@ pub(crate) fn beside_gaps(
 ) -> Option<Retained<NSArray<NSValue>>> {
     let gaps = view
         .textLayoutManager()?
-        .downcast::<GapLayoutManager>()
+        .downcast::<crate::gaps::GapLayoutManager>()
         .ok()?
         .ivars()
         .gaps
@@ -678,131 +559,12 @@ pub(crate) fn beside_gaps(
         .map(|(index, rect)| {
             let from = if index == 0 { from } else { -1 };
             let to = if index == last { to } else { from };
-            (rect.get_rect()).map_or(rect, |rect| NSValue::new(caret_right_of_gap(&gaps, rect, from, to)))
+            (rect.get_rect()).map_or(rect, |rect| {
+                NSValue::new(crate::gaps::caret_right_of_gap(&gaps, rect, from, to))
+            })
         })
         .collect();
     Some(NSArray::from_retained_slice(&moved))
-}
-
-pub(crate) struct GapIvars {
-    /// The offset after each gap's character, the gap's width and whether the caret stands at its left edge, ordered
-    /// by offset.
-    gaps: std::cell::RefCell<Rc<[(usize, f64, bool)]>>,
-}
-
-define_class!(
-    // SAFETY: NSTextLayoutManager may be subclassed; `GapLayoutManager` overrides one method, calls the superclass's
-    // implementation from it, and does not implement Drop.
-    #[unsafe(super(objc2_app_kit::NSTextLayoutManager))]
-    #[name = "IDEGapLayoutManager"]
-    #[ivars = GapIvars]
-    pub(crate) struct GapLayoutManager;
-
-    unsafe impl NSObjectProtocol for GapLayoutManager {}
-
-    impl GapLayoutManager {
-        #[unsafe(method(enumerateTextSegmentsInRange:type:options:usingBlock:))]
-        fn enumerate_segments(
-            &self,
-            range: &objc2_app_kit::NSTextRange,
-            kind: objc2_app_kit::NSTextLayoutManagerSegmentType,
-            options: objc2_app_kit::NSTextLayoutManagerSegmentOptions,
-            block: &block2::DynBlock<SegmentFn<'_>>,
-        ) {
-            let moved = crate::util::guarded(None, || self.moved_segments(block));
-            let block = moved.as_deref().unwrap_or(block);
-            // SAFETY: The superclass's implementation of this method, passed the caller's arguments and a block of the
-            // caller's block type.
-            let _: () = unsafe {
-                msg_send![super(self), enumerateTextSegmentsInRange: range, type: kind, options: options, usingBlock: block]
-            };
-        }
-    }
-);
-
-/// TextKit 2 puts the caret after a kerned character in the middle of the kern: a segment that starts there starts at
-/// the gap's right edge instead, and one that ends there ends at its left edge. A caret before ghost text stands at the
-/// gap's left edge, so the proposal follows it.
-fn caret_right_of_gap(gaps: &[(usize, f64, bool)], mut rect: NSRect, from: isize, to: isize) -> NSRect {
-    let gap_at = |offset: isize| {
-        let offset = usize::try_from(offset).ok()?;
-        let index = gaps.partition_point(|(end, _, _)| *end < offset);
-        gaps.get(index)
-            .filter(|(end, _, _)| *end == offset)
-            .map(|(_, w, left)| (*w / 2.0, *left))
-    };
-    match gap_at(from) {
-        Some((half, true)) if to == from => rect.origin.x -= half,
-        Some((half, _)) => {
-            rect.origin.x += half;
-            rect.size.width = (rect.size.width - half).max(0.0);
-        }
-        None => {}
-    }
-    if to > from
-        && let Some((half, _)) = gap_at(to)
-    {
-        rect.size.width = (rect.size.width - half).max(0.0);
-    }
-    rect
-}
-
-/// The block TextKit hands each text segment to: the segment's range, its rect, baseline and text container.
-type SegmentFn<'a> = dyn Fn(
-        *mut objc2_app_kit::NSTextRange,
-        NSRect,
-        f64,
-        std::ptr::NonNull<objc2_app_kit::NSTextContainer>,
-    ) -> objc2::runtime::Bool
-    + 'a;
-
-impl GapLayoutManager {
-    /// `block` behind a block that moves each segment off the gaps' kerns, or `None` while there are no gaps to move it
-    /// off; the gaps are only read on the main thread, which is the one that writes them.
-    fn moved_segments<'a>(&self, block: &'a block2::DynBlock<SegmentFn<'a>>) -> Option<block2::RcBlock<SegmentFn<'a>>> {
-        objc2::MainThreadMarker::new()?;
-        let gaps = self.ivars().gaps.try_borrow().ok()?.clone();
-        if gaps.is_empty() {
-            return None;
-        }
-        let content = self.textContentManager()?;
-        let start = objc2_app_kit::NSTextElementProvider::documentRange(&*content).location();
-        Some(block2::RcBlock::new(
-            move |segment: *mut objc2_app_kit::NSTextRange,
-                  rect: NSRect,
-                  baseline: f64,
-                  container: std::ptr::NonNull<objc2_app_kit::NSTextContainer>| {
-                crate::util::guarded(objc2::runtime::Bool::NO, || {
-                    // SAFETY: TextKit passes a valid text range or none, alive for the call.
-                    let segment = unsafe { segment.as_ref() };
-                    let rect = match segment {
-                        Some(segment) => {
-                            let offset =
-                                |location: &objc2::runtime::ProtocolObject<dyn objc2_app_kit::NSTextLocation>| {
-                                    objc2_app_kit::NSTextElementProvider::offsetFromLocation_toLocation(
-                                        &*content, &start, location,
-                                    )
-                                };
-                            let (from, to) = (offset(&segment.location()), offset(&segment.endLocation()));
-                            caret_right_of_gap(&gaps, rect, from, to)
-                        }
-                        None => rect,
-                    };
-                    let segment = segment.map_or(std::ptr::null_mut(), |s| std::ptr::from_ref(s).cast_mut());
-                    block.call((segment, rect, baseline, container))
-                })
-            },
-        ))
-    }
-
-    /// A layout manager that knows no gaps yet.
-    pub(crate) fn new() -> Retained<GapLayoutManager> {
-        let this = Self::alloc().set_ivars(GapIvars {
-            gaps: std::cell::RefCell::new(Rc::new([])),
-        });
-        // SAFETY: NSTextLayoutManager's initializer, called once on the newly allocated object.
-        unsafe { msg_send![super(this), init] }
-    }
 }
 
 #[cfg(test)]
@@ -869,25 +631,5 @@ mod tests {
             "a lone emoji is one code point, both halves kerned"
         );
         assert_eq!(anchor_in("😀y", 1), Some((0..2, 2)));
-    }
-
-    #[test]
-    fn the_caret_stands_right_of_an_inlay_gap_and_left_of_ghost_text() {
-        let rect = |x: f64, width: f64| {
-            NSRect::new(
-                objc2_foundation::NSPoint::new(x, 0.0),
-                objc2_foundation::NSSize::new(width, 10.0),
-            )
-        };
-        let hint = [(5, 20.0, false)];
-        assert_eq!(caret_right_of_gap(&hint, rect(50.0, 0.0), 5, 5).origin.x, 60.0);
-        let ghost = [(5, 20.0, true)];
-        assert_eq!(caret_right_of_gap(&ghost, rect(50.0, 0.0), 5, 5).origin.x, 40.0);
-        let selected = caret_right_of_gap(&ghost, rect(50.0, 30.0), 5, 8);
-        assert_eq!(
-            (selected.origin.x, selected.size.width),
-            (60.0, 20.0),
-            "a selection after it starts past the gap"
-        );
     }
 }

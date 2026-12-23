@@ -3,14 +3,15 @@
 //! take what was read last, before the first read nothing but a note that the agents are looked for; each opening of
 //! the "+" menu and each change of the agents reads again for the next.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
 use ide_ui_agent::Agent;
 
-use crate::context::AppContext;
 use crate::util::main_soon;
+use crate::window::AppContext;
+use ide_ui_common::reading::{Ended, Reading};
 
 /// How long a read waits for the login shell's environment, which names the PATH the agents are looked for on.
 const ENVIRONMENT: Duration = Duration::from_secs(15);
@@ -34,7 +35,7 @@ pub(crate) struct AgentChoices {
 
 impl AgentChoices {
     fn read() -> AgentChoices {
-        let worktree = crate::worktrees::agents()
+        let worktree = crate::window::worktree_thread::agents()
             .into_iter()
             .map(|(agent, usable)| {
                 let installed = ide_ui_agent::installed(&agent);
@@ -52,13 +53,11 @@ impl AgentChoices {
     }
 }
 
-/// The agents as read last, and whether a read runs.
+/// The agents as read last, and the read that runs.
 #[derive(Default)]
 pub(crate) struct AgentChoicesCache {
     last: RefCell<Option<Rc<AgentChoices>>>,
-    reading: Cell<bool>,
-    /// The agents changed while a read ran, so another follows it.
-    again: Cell<bool>,
+    reading: RefCell<Reading<()>>,
 }
 
 /// What the menus offer now: what was read last, or, before the first read came, no agent while one starts.
@@ -66,7 +65,7 @@ pub(crate) fn now(context: &AppContext) -> Rc<AgentChoices> {
     if let Some(last) = context.agent_choices().last.borrow().as_ref() {
         return last.clone();
     }
-    if !context.agent_choices().reading.get() {
+    if !context.agent_choices().reading.borrow().is_running() {
         refresh(context);
     }
     Rc::new(AgentChoices {
@@ -120,11 +119,9 @@ fn there(choices: &AgentChoices, installed: &[ide_ui_agent::Agent]) -> AgentChoi
 /// Reads the agents again on a thread of its own, for the menus' next opening.
 pub(crate) fn refresh(context: &AppContext) {
     let cache = &context.agent_choices();
-    if cache.reading.replace(true) {
-        cache.again.set(true);
-        return;
-    }
-    let started = crate::util::spawn("agent-choices", || {
+    let ticket = cache.reading.borrow_mut().begin();
+    let Some(ticket) = ticket else { return };
+    let started = crate::util::spawn("agent-choices", move || {
         crate::environment::wait(ENVIRONMENT);
         let read = AgentChoices::read();
         main_soon(move || {
@@ -134,14 +131,14 @@ pub(crate) fn refresh(context: &AppContext) {
             let context = AppContext::get(mtm);
             let cache = &context.agent_choices();
             *cache.last.borrow_mut() = Some(Rc::new(read));
-            cache.reading.set(false);
-            if cache.again.replace(false) {
+            let ended = cache.reading.borrow_mut().end(&ticket);
+            if ended == (Ended::Current { again: true }) {
                 refresh(&context);
             }
         });
     });
     if let Err(why) = started {
-        cache.reading.set(false);
+        cache.reading.borrow_mut().abandon();
         crate::diag::report("reading the agents", why);
     }
 }

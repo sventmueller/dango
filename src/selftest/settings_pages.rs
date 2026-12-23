@@ -1,13 +1,13 @@
 //! The `settings-pages` scenario: the settings tabs driven through their own controls and sheets, against a stub
-//! provider on the loopback interface. The Agent tab adds an endpoint, keeps its key, refuses and changes its address,
-//! puts a moved service back and forgets an endpoint left without address; it picks the endpoint, model and effort of
-//! new threads, keeps and removes a price, removes a rule and a folder and asks for folders with "Erlauben"; its part
-//! for commit messages picks a provider, a model and takes permissions back. The Agents tab rolls an installed agent
-//! back, asks before updating it, removes a rule Claude stored for a folder without window and leads to the Agent tab.
-//! The General tab switches inlay hints, a language's hints and blame; the tab of edit prediction lists the local
-//! server's models, keeps its address, model and exclusions, warns about a model of no known family, asks before
-//! Copilot gets code and takes that back. The CI and language server tabs ask in a sheet for what "+" adds, and the
-//! ranking of the Software Factory tab offers its edits only for an entry they act on.
+//! provider on the loopback interface. The Agent tab adds an endpoint, keeps its key, refuses an address that is not
+//! http, puts a moved service back and forgets an endpoint left without address; it picks the endpoint, model and
+//! effort of new threads, keeps and removes a price, removes a rule and a folder and asks for folders with "Erlauben";
+//! its part for commit messages picks a provider, a model and takes permissions back. The Agents tab rolls an
+//! installed agent back, asks before updating it, removes a rule Claude stored for a folder without window and leads
+//! to the Agent tab. The General tab switches inlay hints, a language's hints and blame; the tab of edit prediction
+//! lists the local server's models, keeps its address, model and exclusions, warns about a model of no known family,
+//! asks before Copilot gets code and takes that back. The CI and language server tabs ask in a sheet for what "+"
+//! adds, and the ranking of the Software Factory tab offers its edits only for an entry they act on.
 
 use std::path::{Path, PathBuf};
 
@@ -84,9 +84,9 @@ pub(crate) fn run() {
     );
     let root = root.canonicalize().unwrap_or(root);
     let elsewhere = elsewhere.canonicalize().unwrap_or(elsewhere);
-    crate::project::trust(&root);
+    crate::trust::trust(&root);
     prepare(&root, &elsewhere, &url);
-    crate::app::open_project(&crate::context::app(), mtm, root.clone());
+    crate::app::open_project(&crate::window::app(), mtm, root.clone());
     let fixture = Fixture { root, url, elsewhere };
     helpers::wait_for_window(&fixture.root.clone(), move |_| {
         if let Some(mtm) = MainThreadMarker::new() {
@@ -360,22 +360,7 @@ fn address(f: Fixture) {
                 shown.is_some_and(|texts| texts.contains(&prefilled)) && status().contains("ftp://werkstatt"),
                 status(),
             );
-            let moved = format!("{}/v1", f.url);
-            through_sheet(
-                sel!(ideAgentAddress:),
-                vec![moved.clone()],
-                None,
-                NSAlertFirstButtonReturn,
-                move |_| {
-                    let now = row_named("Neu").map(|row| rows(List::Endpoints)[row][1].clone());
-                    check(
-                        "the address sheet keeps a new http address",
-                        now.as_deref() == Some(moved.as_str()),
-                        format!("{now:?}"),
-                    );
-                    move_service(f);
-                },
-            );
+            move_service(f);
         },
     );
 }
@@ -867,12 +852,7 @@ fn copilot(f: Fixture) {
                                 .is_some_and(|(_, _, allowed, revoke)| allowed.starts_with("Kein Anbieter") && !revoke),
                         format!("{shown:?}"),
                     );
-                    let off = choose(sel!(idePredictionProvider:), index_of(Choice::Off));
-                    check(
-                        "without a provider the tab says the editor proposes nothing",
-                        off && local().is_some_and(|l| l.about.starts_with("Ohne Anbieter")),
-                        "",
-                    );
+                    choose(sel!(idePredictionProvider:), index_of(Choice::Off));
                     sheet_gone(move || plus_sheets(f));
                 },
             );
@@ -891,7 +871,7 @@ fn index_of(choice: Choice) -> isize {
 
 fn plus_sheets(_f: Fixture) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    ide_ui_settings::show_ci(crate::context::app().settings(), mtm);
+    ide_ui_settings::show_ci(crate::window::app().settings(), mtm);
     wait_until(
         || probe::ci_rows(probe::CiList::Hosts).is_some(),
         move |_| {

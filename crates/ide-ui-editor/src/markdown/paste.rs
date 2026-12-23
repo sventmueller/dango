@@ -14,8 +14,8 @@ use splat_import::{Converted, ImageSource, Pasted, Placement, paste_as_markdown}
 use splat_markdown::commands::{self, Edit, link_destination};
 
 use super::{apply, doc_dir, text_and_selection};
-use crate::EditorTextView;
 use crate::util::constant;
+use crate::view::EditorTextView;
 
 /// Pastes the rich text on `pasteboard` into `view` as Markdown; whether there was rich text to paste.
 #[cfg_attr(

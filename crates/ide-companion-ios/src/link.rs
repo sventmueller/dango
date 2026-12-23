@@ -1,135 +1,25 @@
-//! The link to the Macs through the shared CloudKit container: the app reads every Mac's snapshot, subscribes to their
-//! changes, and answers a Mac's pings with a pong that carries when the push arrived, so the Mac can time the way.
+//! The link to the Macs through the shared CloudKit container: the app reads every Mac's snapshot, writes
+//! its commands, and answers a Mac's pings with a pong that carries when the push arrived, so the Mac can time the way.
 
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use block2::RcBlock;
-use dispatch2::{DispatchQueue, MainThreadBound};
+use dispatch2::DispatchQueue;
 
-use ide_cloud::{Cloud, CloudError, DatedRecord, Push, Value, record_of_push};
+use ide_cloud::{Cloud, CloudError, DatedRecord, Value, record_of_push};
 use ide_companion::{
-    ASK_ALLOW, ASK_CATEGORY, ASK_ENTRY, ASK_TYPE, Action, COMMAND_FIELD, COMMAND_TYPE, Command, DETAIL_AT,
-    DETAIL_FIELD, Detail, FIELD, GRANT_FIELD, GRANT_TYPE, HERE_PREFIX, Publication, RECORD_TYPE, SEEN_FIELD, Snapshots,
-    THREAD_FIELD, Taken, ThreadCopy, ThreadRead, ThreadView, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE,
-    live_record, tail_record, thread_record, to_json,
+    Action, COMMAND_FIELD, COMMAND_TYPE, Command, DETAIL_AT, DETAIL_FIELD, Detail, FIELD, GRANT_FIELD, GRANT_TYPE,
+    HERE_PREFIX, Publication, RECORD_TYPE, SEEN_FIELD, Snapshots, THREAD_FIELD, Taken, ThreadCopy, ThreadRead,
+    ThreadView, live_record, tail_record, thread_record, to_json,
 };
-use ide_product::ICLOUD_CONTAINER;
 use objc2::MainThreadMarker;
-use objc2_foundation::{NSDictionary, NSNotificationCenter, NSString};
-use objc2_ui_kit::UIBackgroundFetchResult;
+use objc2_foundation::NSDictionary;
 
+use crate::clock::local;
+use crate::context::Sender;
 use crate::direct::route::{Failed, Route, Unread, Way};
 use crate::records;
-
-/// The notification the screens reload on: a push, or the app coming to the front.
-pub(crate) const CHANGED: &str = "IDECompanionChanged";
-/// The scene came to the front, after which screens restart the polls they stopped while it was away.
-pub(crate) const BECAME_ACTIVE: &str = "IDECompanionBecameActive";
-/// A refresh of just the workspace list: periodic, or a push about a Mac's snapshot.
-pub(crate) const REFRESH_MACS: &str = "IDECompanionRefreshMacs";
-/// A push about a Mac's snapshot, whose record name is the notification's object.
-pub(crate) const MAC_PUSHED: &str = "IDECompanionMacPushed";
-/// A push about a thread record, whose name is the notification's object.
-pub(crate) const THREAD_PUSHED: &str = "IDECompanionThreadPushed";
-const PINGS: &str = "pings";
-const MACS: &str = "macs";
-const THREADS: &str = "threads";
-const WAITS: &str = "waits";
-const ASKS: &str = "asks";
-
-/// Milliseconds since 1970, on the clock the simulator shares with its Mac.
-pub(crate) fn now() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
-}
-
-/// Opens the container and makes sure the subscriptions exist: silent ones to the Macs' snapshots and pings, and
-/// visible ones to the notices that an agent waits or asks for permission. Threads have none, as an open thread reads
-/// itself every second (E279), so the one earlier versions made is removed.
-pub(crate) fn open() -> Cloud {
-    let cloud = Cloud::new(ICLOUD_CONTAINER);
-    cloud.account(|account| eprintln!("companion: iCloud account {account:?}"));
-    crate::icloud_account::check(&cloud);
-    let wait = Push::Alert {
-        title: WAIT_TITLE,
-        body: WAIT_TEXT,
-        category: None,
-        keys: &[],
-    };
-    let ask = Push::Alert {
-        title: WAIT_TITLE,
-        body: WAIT_TEXT,
-        category: Some(ASK_CATEGORY),
-        // CloudKit carries at most three keys; the refusal's choice is read from the record when it is pressed.
-        keys: &[WAIT_SESSION, ASK_ENTRY, ASK_ALLOW],
-    };
-    for (id, kind, push) in [
-        (MACS, RECORD_TYPE, Push::Silent),
-        (PINGS, "Ping", Push::Silent),
-        (WAITS, WAIT_TYPE, wait),
-        (ASKS, ASK_TYPE, ask),
-    ] {
-        cloud.subscribe(id, kind, push, move |done| {
-            eprintln!("companion: subscription to {id} {done:?}");
-        });
-    }
-    cloud.unsubscribe(THREADS, |done| {
-        if let Err(why) = done {
-            eprintln!("companion: subscription to {THREADS} not removed: {why}");
-        }
-    });
-    cloud
-}
-
-/// Tells the screens to reload.
-pub(crate) fn announce() {
-    post(CHANGED);
-}
-
-/// Tells the screens the app came to the front, and looks whether the iCloud account changed while it was away.
-pub(crate) fn became_active() {
-    post(BECAME_ACTIVE);
-    if let Some(mtm) = MainThreadMarker::new() {
-        crate::app::with_cloud(mtm, crate::icloud_account::check);
-    }
-}
-
-pub(crate) fn refresh_macs() {
-    post(REFRESH_MACS);
-}
-
-/// Tells the screens what push `user_info` is about, so each reads only what changed: a Mac's snapshot the list, by
-/// its name, a thread record its screen; the notices and pings have their own ways, and a push of no record reloads
-/// all.
-pub(crate) fn pushed(user_info: &NSDictionary) {
-    match record_of_push(user_info) {
-        Some(record) if record.starts_with("mac-") => post_record(MAC_PUSHED, &record),
-        Some(record) if record.starts_with("thread-") || record.starts_with("tail-") => {
-            post_record(THREAD_PUSHED, &record);
-        }
-        Some(_) => {}
-        None => announce(),
-    }
-}
-
-fn post_record(name: &str, record: &str) {
-    let record = NSString::from_str(record);
-    // SAFETY: posting a named notification with a string object and without user info has no further requirements.
-    unsafe {
-        NSNotificationCenter::defaultCenter().postNotificationName_object(&NSString::from_str(name), Some(&record));
-    }
-}
-
-fn post(name: &str) {
-    // SAFETY: posting a named notification without object or user info has no further requirements.
-    unsafe { NSNotificationCenter::defaultCenter().postNotificationName_object(&NSString::from_str(name), None) };
-}
 
 /// Writes that the app on device `device` is in front now, which has the Macs read its commands every few seconds:
 /// macOS holds a silent push back to a few an hour, so a command's push alone often comes late. When due, the time
@@ -163,14 +53,14 @@ pub(crate) fn snapshots(cloud: &Cloud, done: impl FnOnce(Option<Snapshots>) + Se
         done(
             records
                 .ok()
-                .map(|records| Snapshots::active(&records, now() / 1000.0, ide_product::NAME)),
+                .map(|records| Snapshots::active(&records, local() / 1000.0, ide_product::NAME)),
         );
     });
 }
 
 /// Reads each instance's snapshot and the time CloudKit received its last update.
 pub(crate) fn publications(cloud: &Cloud, done: impl FnOnce(Result<Vec<Publication>, CloudError>) + Send + 'static) {
-    let hold = crate::app::push_hold();
+    let hold = crate::context::push_hold();
     cloud.query_modified(RECORD_TYPE, &[FIELD], move |found| {
         let _hold = hold;
         match found {
@@ -214,7 +104,7 @@ pub(crate) fn publication(
     record: &str,
     done: impl FnOnce(Option<Option<Publication>>) + Send + 'static,
 ) {
-    let hold = crate::app::push_hold();
+    let hold = crate::context::push_hold();
     cloud.fetch_modified(&[record.to_owned()], &[FIELD], move |found| {
         let _hold = hold;
         match found {
@@ -247,7 +137,7 @@ pub(crate) fn live(cloud: &Cloud, session: &str, done: impl FnOnce(Option<(f64, 
         Way::Listed(_) => return done(None),
         Way::Direct(server) => {
             let session = session.to_owned();
-            return in_background(move || done(crate::direct::live(&server, ide_product::VERSION, &session, now())));
+            return in_background(move || done(crate::direct::live(&server, ide_product::VERSION, &session, local())));
         }
         Way::ICloud => {}
     }
@@ -265,7 +155,7 @@ pub(crate) fn live(cloud: &Cloud, session: &str, done: impl FnOnce(Option<(f64, 
 
 /// Answers the ping a push is about, if it is about one.
 pub(crate) fn answer(cloud: &Cloud, user_info: &NSDictionary) {
-    let received = now();
+    let received = local();
     let Some(ping) = record_of_push(user_info).filter(|name| name.starts_with("ping-")) else {
         return;
     };
@@ -274,18 +164,11 @@ pub(crate) fn answer(cloud: &Cloud, user_info: &NSDictionary) {
         ("ping", Value::Text(ping.clone())),
         ("received", Value::Number(received)),
     ];
-    let hold = crate::app::push_hold();
+    let hold = crate::context::push_hold();
     cloud.save("Pong", &format!("pong-{ping}"), &fields, move |done| {
         eprintln!("companion: pong for {ping} {done:?}");
         drop(hold);
     });
-}
-
-/// Who sends a command: the iPhone's presence record, when known, and what the active Macs can.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Sender {
-    pub(crate) device: Option<String>,
-    pub(crate) abilities: ide_companion::Abilities,
 }
 
 /// Why a command did not reach its Mac.
@@ -497,7 +380,7 @@ fn stored_after_all(id: String, why: NotSent, done: impl FnOnce(Result<String, N
         let Some(mtm) = MainThreadMarker::new() else { return };
         let names = [ide_companion::command_record(&id), ide_companion::receipt_record(&id)];
         let mut pending = Some((done, why));
-        crate::app::with_cloud(mtm, |cloud| {
+        crate::context::with_cloud(mtm, |cloud| {
             let Some((done, why)) = pending.take() else { return };
             cloud.fetch_all(&names, &[COMMAND_FIELD], move |found| match found {
                 Ok(records) if !records.is_empty() => done(Ok(id)),
@@ -564,7 +447,7 @@ fn thread_read_icloud(
     if whole {
         names.push(thread.clone());
     }
-    let hold = crate::app::push_hold();
+    let hold = crate::context::push_hold();
     cloud.fetch_all(&names, &[THREAD_FIELD], move |found| {
         let _hold = hold;
         let records = match found {
@@ -576,50 +459,4 @@ fn thread_read_icloud(
         };
         done(Ok(records::thread(&records, &tail, &thread, whole)));
     });
-}
-
-/// What iOS gives a background push to report with.
-type FetchDone = RcBlock<dyn Fn(UIBackgroundFetchResult)>;
-
-/// A background push's wait for the reads and writes it started: iOS hears it is done once the last of them ended, or
-/// when the app gives up on them.
-pub(crate) struct PushWait {
-    done: Mutex<Option<MainThreadBound<FetchDone>>>,
-    /// A read or write joined the wait.
-    joined: AtomicBool,
-}
-
-impl PushWait {
-    pub(crate) fn new(mtm: MainThreadMarker, done: FetchDone) -> PushWait {
-        PushWait {
-            done: Mutex::new(Some(MainThreadBound::new(done, mtm))),
-            joined: AtomicBool::new(false),
-        }
-    }
-
-    pub(crate) fn joined(&self) {
-        self.joined.store(true, Ordering::Relaxed);
-    }
-
-    /// Tells iOS the push was handled with `result`; only the first call counts.
-    pub(crate) fn finish(&self, result: UIBackgroundFetchResult) {
-        let Some(done) = self.done.lock().unwrap_or_else(PoisonError::into_inner).take() else {
-            return;
-        };
-        DispatchQueue::main().exec_async(move || {
-            if let Some(mtm) = MainThreadMarker::new() {
-                done.into_inner(mtm).call((result,));
-            }
-        });
-    }
-}
-
-impl Drop for PushWait {
-    fn drop(&mut self) {
-        self.finish(if self.joined.load(Ordering::Relaxed) {
-            UIBackgroundFetchResult::NewData
-        } else {
-            UIBackgroundFetchResult::NoData
-        });
-    }
 }

@@ -68,7 +68,7 @@ pub fn answers(view: &dyn Editor, answers: &[&[&str]]) {
 
 /// Starts filling in a snippet whose tab stops still to visit are `stops`, in UTF-16 code units.
 pub fn snippet(view: &dyn Editor, stops: Vec<std::ops::Range<usize>>) {
-    view.lsp().borrow_mut().snippet = Some(crate::complete::Session { stops });
+    view.lsp().borrow_mut().snippet = Some(crate::held::completion::Session { stops });
 }
 
 /// The completion panel, for a picture.

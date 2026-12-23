@@ -3,9 +3,9 @@
 
 use serde::Deserialize;
 
-use crate::client::{Client, encode};
+use crate::api::{Client, encode};
 use crate::error::Result;
-use crate::http::{self, Response};
+use crate::http;
 use crate::model::{Issue, Item, Job, Run, State, seconds};
 
 #[derive(Deserialize)]
@@ -227,16 +227,4 @@ pub(crate) fn labelled_issues(client: &Client, label: &str) -> Result<Vec<Issue>
 
 pub(crate) fn cancel_url(client: &Client, run: &Run) -> String {
     format!("{}/pipelines/{}/cancel", project_url(client), run.id)
-}
-
-/// The next page by GitLab's `x-next-page` header, for a list that sends no `Link`.
-pub(crate) fn next_page(url: &str, response: &Response) -> Option<String> {
-    let page: u32 = response.header("x-next-page")?.trim().parse().ok()?;
-    let mut parts: Vec<String> = Vec::new();
-    let (base, query) = url.split_once('?').unwrap_or((url, ""));
-    for part in query.split('&').filter(|p| !p.is_empty() && !p.starts_with("page=")) {
-        parts.push(part.to_string());
-    }
-    parts.push(format!("page={page}"));
-    Some(format!("{base}?{}", parts.join("&")))
 }

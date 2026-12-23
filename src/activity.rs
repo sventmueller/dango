@@ -114,7 +114,7 @@ fn order_lines(controller: &WindowController) -> Vec<Line> {
             let id = format!("stop-order:{key:?}");
             let root = root.clone();
             let stop = move || {
-                if let Some(c) = crate::host::window(ide_ui_common::workbench::window_of(workspace.id())) {
+                if let Some(c) = crate::window::by_id(ide_ui_common::workbench::window_of(workspace.id())) {
                     crate::leitstand::factory(c.context(), &root).stop_turn(&key);
                 }
             };

@@ -33,6 +33,10 @@ pub fn restore_problem(problem: &RestoreProblem) -> String {
 
 /// What became of a file beside the logs that could not be read (E519).
 fn kept_file(file: &UnreadFile) -> String {
+    if file.drafts() {
+        return t("Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte.")
+            .into();
+    }
     match (file.dates(), &file.aside) {
         (true, Some(aside)) => tf(
             "Die Termine der wiederkehrenden Aufträge waren beschädigt und liegen jetzt als „{}“ beiseite. Keiner startet sofort; jeder kommt wieder nach seinem Abstand.",
@@ -86,6 +90,7 @@ mod tests {
             restore_problem(&kept(UnreadFile::DATES, None)),
             restore_problem(&kept(UnreadFile::CONFIRMATIONS, Some("aside.json"))),
             restore_problem(&kept(UnreadFile::CONFIRMATIONS, None)),
+            restore_problem(&kept(UnreadFile::DRAFTS, None)),
         ];
         let different: std::collections::BTreeSet<_> = words.iter().collect();
         assert_eq!(different.len(), words.len(), "{words:?}");

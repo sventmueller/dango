@@ -52,6 +52,20 @@ fn a_host_with_systemd_gets_an_enabled_unit_and_tells_about_linger() {
 }
 
 #[test]
+fn setting_up_again_replaces_the_unit_and_keeps_its_permissions() {
+    let dir = ide_core::testing::Scratch::new("service-again");
+    let system = host(dir.path(), true, "no");
+    setup_in(&system).unwrap();
+    let unit = system.unit();
+    let first = std::fs::read_to_string(&unit).unwrap();
+    std::fs::write(&unit, "[Unit]\n").unwrap();
+    std::fs::set_permissions(&unit, std::fs::Permissions::from_mode(0o600)).unwrap();
+    setup_in(&system).unwrap();
+    assert_eq!(std::fs::read_to_string(&unit).unwrap(), first);
+    assert_eq!(unit.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+}
+
+#[test]
 fn a_host_without_systemd_keeps_the_detached_start() {
     let dir = ide_core::testing::Scratch::new("service-none");
     let system = host(dir.path(), false, "yes");

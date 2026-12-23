@@ -10,7 +10,8 @@ use ide_ui_terminal::TerminalView;
 use objc2::rc::Retained;
 use splat_i18n::t;
 
-use crate::{Answer, State};
+use crate::answer::Answer;
+use crate::state::State;
 
 /// Where a remote workspace's folder lies (E25).
 pub struct Remote {

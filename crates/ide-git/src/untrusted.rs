@@ -3,7 +3,7 @@
 //! and more. Under [`Policy::Untrusted`] every command gets settings of the command-line scope, which win over the
 //! repository's own:
 //!
-//! - always: no hooks (`core.hooksPath=/dev/null`), no fsmonitor, no `ext::` or local-path remotes, editors that
+//! - always: no hooks (`core.hooksPath=/dev/null` and those of [`crate::config_hooks`]), no fsmonitor, no `ext::` or local-path remotes, editors that
 //!   accept at once, no signing or signature checks, no automatic `gc` or maintenance, no bare repository found by
 //!   walking up (`safe.bareRepository=explicit`), and `GIT_ATTR_NOSYSTEM=1`;
 //! - for every key that names a program in the repository's `config`, `config.worktree`, the configuration of every
@@ -20,13 +20,14 @@
 
 use std::ffi::{OsStr, OsString};
 use std::io::{ErrorKind, Read};
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use ide_git_files::config::{self, Entry};
 use ide_git_files::{self as git_files, Found};
 
+use crate::config_hooks::{self, Setting};
 use crate::error::{Error, Result};
 
 /// How git may treat a workspace's repositories; the caller decides per workspace.
@@ -38,9 +39,8 @@ pub enum Policy {
     Untrusted,
 }
 
-/// The settings every command gets under [`Policy::Untrusted`], keyed as git keys them.
-const FIXED: [(&str, &str); 13] = [
-    ("core.hookspath", "/dev/null"),
+/// The settings every command gets under [`Policy::Untrusted`] besides those against hooks, keyed as git keys them.
+const FIXED: [(&str, &str); 12] = [
     ("core.fsmonitor", "false"),
     ("protocol.ext.allow", "never"),
     // A local repository as remote runs its own hooks on a push, and git clears these settings for it.
@@ -104,6 +104,8 @@ pub(crate) fn reset(entry: &Entry) -> Option<Reset> {
         (b"remote", true, b"uploadpack") => Reset::UserOr("git-upload-pack"),
         (b"remote", true, b"receivepack") => Reset::UserOr("git-receive-pack"),
         (b"uploadpack", false, b"packobjectshook") => Reset::To(""),
+        // An empty event clears those before it, and a hook without an event never runs.
+        (b"hook", true, b"event") => Reset::To(""),
         _ => return None,
     })
 }
@@ -133,6 +135,14 @@ impl UserConfig {
         UserConfig { entries }
     }
 
+    /// The settings that switch off the hooks configured here.
+    fn hooks_off(&self) -> Vec<Setting> {
+        self.entries
+            .iter()
+            .filter_map(|(key, _)| config_hooks::name_off(key))
+            .collect()
+    }
+
     fn values<'a>(&'a self, name: &'a [u8]) -> impl Iterator<Item = &'a [u8]> + 'a {
         self.entries
             .iter()
@@ -146,11 +156,11 @@ pub(crate) fn fixed_environment() -> Vec<(OsString, OsString)> {
     encoded(&fixed())
 }
 
-fn fixed() -> Vec<(Vec<u8>, Vec<u8>)> {
-    FIXED
+fn fixed() -> Vec<Setting> {
+    let others = FIXED
         .iter()
-        .map(|(key, value)| (key.as_bytes().to_vec(), value.as_bytes().to_vec()))
-        .collect()
+        .map(|(key, value)| (key.as_bytes().to_vec(), value.as_bytes().to_vec()));
+    config_hooks::off().chain(others).collect()
 }
 
 /// The environment for a git started in `dir` under [`Policy::Untrusted`]. `environment` is what the git gets
@@ -230,21 +240,9 @@ pub(crate) fn configured(
 }
 
 /// `settings` as git's environment of command-line configuration.
-fn encoded(settings: &[(Vec<u8>, Vec<u8>)]) -> Vec<(OsString, OsString)> {
-    let mut env = vec![
-        ("GIT_ATTR_NOSYSTEM".into(), "1".into()),
-        ("GIT_CONFIG_COUNT".into(), settings.len().to_string().into()),
-    ];
-    for (index, (key, value)) in settings.iter().enumerate() {
-        env.push((
-            format!("GIT_CONFIG_KEY_{index}").into(),
-            OsString::from_vec(key.clone()),
-        ));
-        env.push((
-            format!("GIT_CONFIG_VALUE_{index}").into(),
-            OsString::from_vec(value.clone()),
-        ));
-    }
+fn encoded(settings: &[Setting]) -> Vec<(OsString, OsString)> {
+    let mut env = vec![("GIT_ATTR_NOSYSTEM".into(), "1".into())];
+    config_hooks::add_settings(&mut env, settings.iter().cloned());
     env
 }
 

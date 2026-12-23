@@ -8,8 +8,8 @@ use ide_factory::routing::Agent;
 use ide_factory::{OrderId, SessionKey};
 use ide_session::{AgentPath, Launch, Script};
 
-use super::super::Link;
 use super::*;
+use crate::session_links::Link;
 
 /// Starts a builder's session of the order `order` titled `title` in `folder`, the order's worktree, that plays
 /// `script`; its id.

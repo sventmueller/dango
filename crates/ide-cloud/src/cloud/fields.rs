@@ -6,6 +6,7 @@ use objc2::{AnyThread, Message};
 use objc2_cloud_kit::{CKAsset, CKRecord, CKRecordID, CKRecordKeyValueSetting, CKRecordValue};
 use objc2_foundation::{NSArray, NSNumber, NSString, NSURL};
 
+use crate::keyed::{encrypted, get, put};
 use crate::seal;
 use crate::{Fields, SEALED, Value, copy_out};
 
@@ -26,28 +27,6 @@ pub(super) fn new_record(kind: &str, name: &str) -> Retained<CKRecord> {
 /// The server modification time of `record` in seconds since 1970, if known.
 pub(super) fn modified(record: &CKRecord) -> Option<f64> {
     record.modificationDate().map(|date| date.timeIntervalSince1970())
-}
-
-/// The encrypted values of `record`, which take the same fields as the record itself.
-pub(crate) fn encrypted(record: &CKRecord) -> Retained<ProtocolObject<dyn CKRecordKeyValueSetting>> {
-    record.encryptedValues()
-}
-
-/// The field `key` of a record or of its encrypted values.
-pub(crate) fn get(
-    fields: &(impl CKRecordKeyValueSetting + Message),
-    key: &NSString,
-) -> Option<Retained<ProtocolObject<dyn CKRecordValue>>> {
-    fields.objectForKey(key)
-}
-
-/// Sets the field `key` of a record or of its encrypted values to `value`, removing it for `None`.
-pub(crate) fn put(
-    fields: &(impl CKRecordKeyValueSetting + Message),
-    key: &NSString,
-    value: Option<&ProtocolObject<dyn CKRecordValue>>,
-) {
-    fields.setObject_forKey(value, key)
 }
 
 /// The names of the fields set in a record or in its encrypted values.

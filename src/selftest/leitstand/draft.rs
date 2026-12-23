@@ -32,7 +32,7 @@ const STATIONS: Duration = Duration::from_secs(120);
 const SHORT: Duration = Duration::from_secs(20);
 
 pub(crate) fn run() {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     ide_leitstand::probe::use_agents(
         cx.leitstand(),
         Some(BTreeMap::from([(Agent::Claude, AgentStatus::ready(&Agent::Claude))])),
@@ -118,9 +118,7 @@ fn opened(root: PathBuf) {
     let probe = root.clone();
     wait_within(
         SHORT,
-        move || {
-            window_of(&probe).is_some_and(|c| crate::context::app().leitstand().has(&probe) && c.window().is_some())
-        },
+        move || window_of(&probe).is_some_and(|c| crate::window::app().leitstand().has(&probe) && c.window().is_some()),
         move |shown| {
             let Some(controller) = window_of(&root).filter(|_| shown) else {
                 return give_up(SCENARIO, "the folder's window opens with its Leitstand");
@@ -245,7 +243,7 @@ fn second_launch() {
             wait_within(
                 SHORT,
                 move || {
-                    let listed = ide_leitstand::drafts(crate::context::app().leitstand(), &probe);
+                    let listed = ide_leitstand::drafts(crate::window::app().leitstand(), &probe);
                     let tab = window_of(&probe).and_then(|c| seen(&c));
                     listed.len() == 1 && tab.is_some_and(|tab| tab.start)
                 },
@@ -279,7 +277,7 @@ fn came_back(root: &Path, found: bool) {
     wait_within(
         STATIONS,
         move || {
-            let cx = crate::context::app();
+            let cx = crate::window::app();
             let leitstand = cx.leitstand();
             let ids = ide_leitstand::probe::order_ids(leitstand, &probe);
             ids.first()
@@ -291,7 +289,7 @@ fn came_back(root: &Path, found: bool) {
 
 /// The draft is gone, and the builder's prompt names the copy of the brief instead of its text.
 fn started(root: &Path, prompted: bool) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let leitstand = cx.leitstand();
     let id = ide_leitstand::probe::order_ids(leitstand, root).into_iter().next();
     let prompt = id
@@ -318,7 +316,7 @@ fn started(root: &Path, prompted: bool) {
     wait_within(
         SHORT,
         move || {
-            crate::context::app()
+            crate::window::app()
                 .leitstand()
                 .detail(&probe, &order)
                 .is_some_and(|d| d.now().len() >= 3)
@@ -329,7 +327,7 @@ fn started(root: &Path, prompted: bool) {
 
 /// The order's "Jetzt" follows the builder's last steps and its head line names the builder at work (E223).
 fn now(root: &Path, id: &ide_factory::OrderId) {
-    let detail = crate::context::app().leitstand().detail(root, id);
+    let detail = crate::window::app().leitstand().detail(root, id);
     let steps: Vec<String> = detail
         .as_ref()
         .map(|d| {

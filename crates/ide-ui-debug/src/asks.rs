@@ -6,9 +6,10 @@ use ide_dap::persisted::ConsoleKind;
 use ide_dap::{EvaluateContext, FrameId, ThreadId, VariablesRef};
 use objc2::DefinedClass;
 
+use super::host::with_panel;
 use super::model::session::Frame;
 use super::model::variables::{Node, Path};
-use super::panel::{DebugPanel, with_panel};
+use super::panel::DebugPanel;
 use ide_ui_common::util::main_soon;
 
 /// What the adapter of session `id` answered; a failure goes to the session's console, as an empty list would claim

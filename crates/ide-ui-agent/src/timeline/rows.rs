@@ -108,17 +108,14 @@ impl Timeline {
         if !self.deferred.ask() {
             return;
         }
-        let key = self.key;
-        main_soon(move || {
-            if let Some(tab) = crate::get(key) {
-                let timeline = tab.conversation();
-                timeline.deferred.came();
-                timeline.flush_corrections();
-                if timeline.deferred.take_ahead() {
-                    ide_ui_common::util::after_frame(move || tab.conversation().build_ahead());
-                }
+        main_soon(self.table.later(|owner| {
+            let timeline = owner.timeline();
+            timeline.deferred.came();
+            timeline.flush_corrections();
+            if timeline.deferred.take_ahead() {
+                ide_ui_common::util::after_frame(move || owner.timeline().build_ahead());
             }
-        });
+        }));
     }
 
     /// Asks for the cards next to the screen to be built ahead.

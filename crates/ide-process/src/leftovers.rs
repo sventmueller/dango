@@ -302,10 +302,19 @@ fn end_left_by_others(folder: &Path, me: Known, (going, grace): (Duration, Durat
             continue;
         }
         let path = entry.path();
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            left.extend(parse(&text));
+        // A list that cannot be read stays, so a later start still ends what it names.
+        let taken = std::fs::read(&path).and_then(|bytes| {
+            left.extend(parse(&String::from_utf8_lossy(&bytes)));
+            ide_core::atomic_write::remove(&path)
+        });
+        if let Err(error) = taken
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            ide_core::diag::report(
+                "reading the processes left from an earlier run",
+                format!("{}: {error}", path.display()),
+            );
         }
-        let _ = ide_core::atomic_write::remove(&path);
     }
     end_left(&left, grace);
 }
@@ -444,6 +453,8 @@ mod tests {
         let crashed_app = Known { pid: 2, started: 1 };
         let crashed_file = dir.join(crashed_app.file_name());
         std::fs::write(&crashed_file, format_leaders([known(&crashed_server)].iter())).unwrap();
+        let unreadable = dir.join(Known { pid: 3, started: 1 }.file_name());
+        std::fs::create_dir(&unreadable).unwrap();
         let me = Known {
             pid: std::process::id(),
             started: 0,
@@ -451,6 +462,10 @@ mod tests {
         end_left_by_others(&dir, me, (Duration::ZERO, Duration::from_millis(100)));
         assert!(crashed_server.wait().unwrap().signal().is_some());
         assert!(!crashed_file.exists());
+        assert!(
+            unreadable.exists(),
+            "a list that cannot be read stays for a later start"
+        );
         assert!(
             its_server.try_wait().unwrap().is_none(),
             "the running app's server stays"

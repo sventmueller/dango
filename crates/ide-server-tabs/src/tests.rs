@@ -1,4 +1,6 @@
-use ide_companion::ReportedWorkspace;
+use std::path::{Path, PathBuf};
+
+use ide_companion::{Backing, Kind, Report, ReportedTab, ReportedWorkspace, Status};
 
 use super::*;
 

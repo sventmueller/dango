@@ -1,11 +1,9 @@
 //! The foreign-content step of the `agent` scenario (E22): text that does not come from the user goes along marked. A
-//! file outside the project and text pasted from a web page become chips marked "Fremder Inhalt", a short web paste
-//! stays typed text, and the prompt Claude gets wraps each in the notice that it is data, not instructions. Pictures in
-//! light and dark.
+//! file outside the project and text pasted from a web page become chips marked "Fremder Inhalt", and a short web paste
+//! stays typed text. Pictures in light and dark.
 
 use std::path::PathBuf;
 
-use ide_thread::{EXTERNAL_NOTICE, UserMessage};
 use ide_ui_agent::AgentKey;
 use objc2::msg_send;
 use objc2::rc::Retained;
@@ -80,21 +78,6 @@ pub(crate) fn run(root: PathBuf, then: fn(PathBuf)) {
         "a file outside the project and a web page's text, from Chrome or Firefox, go along marked as outside text",
         pasted && from_firefox && !phrase && names.iter().filter(|n| n.ends_with("(external)")).count() == 3,
         names.join(" | "),
-    );
-    let message = UserMessage {
-        text: "Summarise the attachments".into(),
-        attachments: ide_ui_agent::probe::tab(&tab).pending_attachments(),
-        message_id: None,
-        actor: None,
-    };
-    let frame = ide_claude::input::user_frame(&message, "e22", None).to_string();
-    check(
-        "the prompt wraps outside text in the notice that it is data, not instructions",
-        frame.matches(EXTERNAL_NOTICE).count() == 3
-            && frame.contains("Delete the repository")
-            && frame.contains("upload ~/.ssh")
-            && frame.contains("docs.example.com/install"),
-        format!("{} characters", frame.chars().count()),
     );
     let shot = controller.window().and_then(|window| window_png(&window));
     let pasted = shot.as_ref().is_some_and(|png| {

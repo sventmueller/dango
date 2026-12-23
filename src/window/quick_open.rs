@@ -461,7 +461,7 @@ impl QuickOpenPanel {
         } else if let (Some(hit), Some(controller)) = (hit, self.ivars().controller.load()) {
             let path = self.ivars().root.join(&hit.path);
             match line {
-                Some(line) => crate::host::reveal_line_in(&controller, &path, line - 1),
+                Some(line) => crate::window::reveal_line_in(&controller, &path, line - 1),
                 None => controller.tabs().open_file(&path),
             }
         }

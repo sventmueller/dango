@@ -5,15 +5,7 @@ use objc2::DefinedClass;
 use objc2_app_kit::{NSApplication, NSView};
 
 use super::*;
-
-/// A notification a terminal's program asked for while the terminal was not in front.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Heard {
-    pub(crate) view: u64,
-    pub(crate) message: ide_ui_common::notify::Message,
-    /// Whether it went to macOS, as it does while the terminal has allowance left; the tab's red dot shows it either way.
-    pub(crate) posted: bool,
-}
+pub(crate) use crate::state::heard::Heard;
 
 impl Terminals {
     pub(crate) fn note_heard(&self, heard: Heard) {

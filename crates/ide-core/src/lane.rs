@@ -5,6 +5,7 @@ use std::sync::mpsc::{SyncSender, TrySendError};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+pub use crate::panic::contained;
 use crate::sync::{IgnoringPoison, LockIgnoringPoison};
 
 mod in_order;
@@ -272,11 +273,6 @@ fn spawn(name: String, worker: Job) -> io::Result<()> {
 }
 
 fn nothing() {}
-
-/// Runs `f`; `None` if it panicked.
-pub fn contained<T>(f: impl FnOnce() -> T) -> Option<T> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
-}
 
 /// Writing the user's files, and the reads that must stay in order with those writes: a network volume that stops
 /// answering may hold it for minutes. Previews and upkeep stay off it, so that they never hold up an explicit save.

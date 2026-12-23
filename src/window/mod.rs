@@ -7,15 +7,23 @@
 pub(crate) mod account_menu;
 mod activity_bar;
 mod agent_choices;
+pub(crate) mod beyond;
 mod closing;
 mod document_area;
 mod documents;
 mod editor_commands;
+mod editors;
 pub(crate) mod file_outline;
-mod files;
-pub(crate) use files::FilesHost;
+mod flow;
+pub(crate) mod markdown;
+mod open_project;
+pub(crate) mod record;
+pub(crate) mod remote;
+pub(crate) mod worktree_thread;
+use beyond::{TerminalCommand, TestCommand};
+pub(crate) use open_project::{open_project, open_project_from};
 mod folder;
-pub(crate) use folder::lifecycle::trust_changed;
+pub(crate) use folder::lifecycle::{Part, trust_changed};
 pub(crate) use folder::{folder_name, remote_of, rescan_folder, trust_folder};
 mod frame;
 mod full_screen;
@@ -29,9 +37,11 @@ pub(crate) mod panes;
 mod progress_ring;
 mod quick_open;
 mod registry;
+mod reveal;
 mod search;
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
+mod shell;
 mod sidebar;
 mod stale_press;
 pub(crate) mod tab_status;
@@ -53,21 +63,22 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSArray, NSNotification, NSObjectProtocol};
 
-use crate::context::AppContext;
 use crate::util::guarded;
 pub(crate) use agent_choices::{AgentChoicesCache, refresh as refresh_agent_choices};
 pub(crate) use documents::open_palette;
+pub(crate) use editors::EditorWindow;
 pub(crate) use ide_ui_common::workspace_host::TabId;
 use ide_ui_common::workspace_host::WindowId;
 pub(crate) use new_tab_button::NewTabMenu;
-pub(crate) use progress_ring::tone_color;
 pub(crate) use registry::{
-    deliver, for_project, frontmost, frontmost_in, open_projects, records, save_layouts, show_ignored_files,
+    by_id, deliver, for_project, frontmost, frontmost_in, open_projects, records, save_layouts, show_ignored_files,
     toggle_activity_symbol, tree_listed,
 };
+pub(crate) use reveal::reveal_line_in;
 pub(crate) use search::SearchPanel;
 pub(crate) use search::{HierarchyPanels, SearchPanels};
 pub(crate) use search::{buffer_edited, files_changed as files_changed_on_disk};
+pub(crate) use shell::{AppContext, Back, ContextHolder, app, try_app};
 pub(crate) use sidebar::symbol_hidden;
 use tabs::Document;
 pub(crate) use tabs::TabKind;
@@ -85,7 +96,7 @@ pub(crate) struct Ivars {
     documents: documents::State,
     layout: layout::State,
     notice: notice::Notice,
-    closing: closing::State,
+    closing: ide_window_model::closing::Closing,
     ticks: ticks::Ticks,
     workspace: workspaces::State,
     welcome: welcome::State,
@@ -122,7 +133,7 @@ define_class!(
                     self.sidebar().follow_toolbar();
                 }
                 documents::documents_came_forward(self);
-                crate::remote::sync(self, ide_ui_remote::Trigger::Focus);
+                crate::window::remote::sync(self, ide_ui_remote::Trigger::Focus);
             });
         }
 
@@ -254,47 +265,47 @@ define_class!(
 
         #[unsafe(method(ideTestRunAtCursor:))]
         fn test_run_at_cursor(&self, _sender: Option<&AnyObject>) {
-            guarded((), || crate::tests_panel::run_at_cursor(self));
+            guarded((), || self.run_tests(TestCommand::RunAtCursor));
         }
 
         #[unsafe(method(ideTestDebugAtCursor:))]
         fn test_debug_at_cursor(&self, _sender: Option<&AnyObject>) {
-            guarded((), || crate::tests_panel::debug_at_cursor(self));
+            guarded((), || self.run_tests(TestCommand::DebugAtCursor));
         }
 
         #[unsafe(method(ideTestRerun:))]
         fn test_rerun(&self, _sender: Option<&AnyObject>) {
-            guarded((), || crate::tests_panel::rerun(self));
+            guarded((), || self.run_tests(TestCommand::Rerun));
         }
 
         #[unsafe(method(ideContainerCommand:))]
         fn container_command(&self, sender: Option<&AnyObject>) {
-            guarded((), || crate::containers_panel::perform(self, tag_of(sender)));
+            guarded((), || self.context().beyond().tools.container_command(self, tag_of(sender)));
         }
 
         #[unsafe(method(ideTerminalCommand:))]
         fn terminal_command(&self, sender: Option<&AnyObject>) {
-            guarded((), || crate::terminal::perform(self, tag_of(sender)));
+            guarded((), || self.command_terminal(TerminalCommand::Menu, sender));
         }
 
         #[unsafe(method(ideTerminalContextCommand:))]
         fn terminal_context_command(&self, sender: Option<&AnyObject>) {
-            guarded((), || crate::terminal::perform_on_view(self, tag_of(sender)));
+            guarded((), || self.command_terminal(TerminalCommand::ContextMenu, sender));
         }
 
         #[unsafe(method(performTextFinderAction:))]
         fn text_finder_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || crate::terminal::text_finder(self, tag_of(sender)));
+            guarded((), || self.command_terminal(TerminalCommand::TextFinder, sender));
         }
 
         #[unsafe(method(termClear:))]
         fn clear_terminal_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || crate::terminal::clear(self));
+            guarded((), || self.command_terminal(TerminalCommand::Clear, None));
         }
 
         #[unsafe(method(ideTestRunAll:))]
         fn test_run_all(&self, _sender: Option<&AnyObject>) {
-            guarded((), || crate::tests_panel::run_all(self));
+            guarded((), || self.run_tests(TestCommand::RunAll));
         }
 
         #[unsafe(method(ideShowPanel:))]
@@ -439,22 +450,22 @@ define_class!(
 
         #[unsafe(method(ideBrowserFocusAddress:))]
         fn browser_focus_address(&self, _sender: Option<&AnyObject>) {
-            guarded((), || crate::browser::perform(self, sel!(ideBrowserFocusAddress:)));
+            guarded((), || ide_ui_browser::perform(self.handle().id(), sel!(ideBrowserFocusAddress:)));
         }
 
         #[unsafe(method(ideBrowserReload:))]
         fn browser_reload(&self, _sender: Option<&AnyObject>) {
-            guarded((), || crate::browser::perform(self, sel!(ideBrowserReload:)));
+            guarded((), || ide_ui_browser::perform(self.handle().id(), sel!(ideBrowserReload:)));
         }
 
         #[unsafe(method(ideBrowserBack:))]
         fn browser_back(&self, _sender: Option<&AnyObject>) {
-            guarded((), || crate::browser::perform(self, sel!(ideBrowserBack:)));
+            guarded((), || ide_ui_browser::perform(self.handle().id(), sel!(ideBrowserBack:)));
         }
 
         #[unsafe(method(ideBrowserForward:))]
         fn browser_forward(&self, _sender: Option<&AnyObject>) {
-            guarded((), || crate::browser::perform(self, sel!(ideBrowserForward:)));
+            guarded((), || ide_ui_browser::perform(self.handle().id(), sel!(ideBrowserForward:)));
         }
 
         #[unsafe(method(ideQuickOpen:))]
@@ -466,7 +477,7 @@ define_class!(
         fn command_palette_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(tab) = self.tabs().current() {
-                    crate::menu::palette::open(&tab.window(), tab.content());
+                    crate::palette::open(&tab.window(), tab.content());
                 }
             });
         }
@@ -499,13 +510,13 @@ define_class!(
         fn new_terminal_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 self.folder()
-                    .when_ready(|this| this.tabs().at_end(|| crate::terminal::open_tab(this, None)));
+                    .when_ready(|this| this.tabs().at_end(|| this.context().beyond().terminals.open(this, None)));
             });
         }
 
         #[unsafe(method(ideNewBrowser:))]
         fn new_browser_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.tabs().at_end(|| crate::browser::open_tab(self, None)));
+            guarded((), || self.tabs().at_end(|| self.open_browser()));
         }
 
         #[unsafe(method(ideNewAgent:))]
@@ -537,7 +548,7 @@ define_class!(
         fn open_welcome_recent_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(folder) = sender.and_then(|s| s.downcast_ref()).and_then(welcome::folder_of) {
-                    crate::app::open_project_from(
+                    crate::window::open_project_from(
                         self.context(),
                         folder,
                         Some(objc2::Message::retain(self)),
@@ -628,7 +639,7 @@ define_class!(
             guarded((), || {
                 let index = usize::try_from(tag_of(sender)).unwrap_or(usize::MAX);
                 self.folder()
-                    .when_ready(move |this| crate::worktrees::ask_and_open(this, index));
+                    .when_ready(move |this| crate::window::worktree_thread::ask_and_open(this, index));
             });
         }
 
@@ -655,6 +666,18 @@ define_class!(
 );
 
 impl WindowController {
+    fn run_tests(&self, command: TestCommand) {
+        self.context().beyond().tools.run_tests(self, command);
+    }
+
+    fn command_terminal(&self, command: TerminalCommand, sender: Option<&AnyObject>) {
+        self.context().beyond().terminals.perform(self, command, tag_of(sender));
+    }
+
+    fn open_browser(&self) {
+        let _ = ide_ui_browser::open_tab(self.mtm(), self.handle().id(), None);
+    }
+
     /// Runs `f` with this window's controller once the main queue gets to it, if the window is still open.
     fn later(&self, f: impl FnOnce(&WindowController) + Send + 'static) {
         deliver(self.id(), f);

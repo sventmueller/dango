@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::server::ServerConfig;
+use crate::state::ServerConfig;
 
 /// gopls's settings, answered to `workspace/configuration` under `gopls` and sent as `initializationOptions`.
 pub(crate) fn gopls() -> Value {

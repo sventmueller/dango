@@ -20,7 +20,6 @@ use splat_i18n::t;
 
 use super::{ThreadController, unclear};
 use crate::feed::{Row, Sending};
-use crate::link;
 
 const PHOTO_COMMAND: &str = "demo-photo";
 const ROWS: &str = "-rows";
@@ -65,7 +64,7 @@ pub(super) fn view(thread: &ThreadController) -> Option<ThreadView> {
 fn show_pictures(thread: &ThreadController) {
     let Some(open) = argument(PICTURES) else { return };
     let weak = Weak::from(thread);
-    crate::remote::after(thread.mtm(), SETTLES, move |mtm| {
+    crate::later::after(thread.mtm(), SETTLES, move |mtm| {
         let Some(thread) = weak.load() else { return };
         let Some(history) = thread.ivars().history.get() else {
             return;
@@ -81,7 +80,7 @@ fn show_pictures(thread: &ThreadController) {
             .table
             .scrollToRowAtIndexPath_atScrollPosition_animated(&path, UITableViewScrollPosition::Middle, false);
         if open.as_deref() == Some("open") {
-            crate::remote::after(mtm, SETTLES, move |_| {
+            crate::later::after(mtm, SETTLES, move |_| {
                 if let Some(thread) = weak.load().filter(|thread| thread.presentedViewController().is_none()) {
                     thread.ivars().strips.tapped(&thread, first);
                 }
@@ -96,7 +95,7 @@ fn show_rows(thread: &ThreadController) {
     if thread.ivars().feed.borrow().sent("demo-sending").is_some() {
         return;
     }
-    let now = link::now();
+    let now = crate::clock::local();
     let states = [
         (
             "demo-expired",

@@ -314,11 +314,7 @@ impl Stub {
                 (200, fixture!("gitlab/trace-3002.txt").into(), Vec::new())
             }
             ("POST", t) if t == format!("{base}/pipelines/501/retry") => (201, "{}".into(), Vec::new()),
-            ("POST", t)
-                if t == format!("{base}/jobs/3002/retry")
-                    || t == format!("{base}/jobs/3004/play")
-                    || t.starts_with(&format!("{base}/pipeline?ref=")) =>
-            {
+            ("POST", t) if t == format!("{base}/jobs/3004/play") || t.starts_with(&format!("{base}/pipeline?ref=")) => {
                 (201, "{}".into(), Vec::new())
             }
             ("GET", t)

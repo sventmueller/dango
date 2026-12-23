@@ -16,7 +16,6 @@ use objc2_ui_kit::{
 use splat_i18n::{t, tf};
 
 use super::{Age, age};
-use crate::link;
 use crate::view_kit::{Text, label, later};
 
 /// Set once the user pulled a list or thread to read it afresh.
@@ -55,7 +54,7 @@ impl Footer {
         holder.addSubview(&label);
         let stale = demo && std::env::args().any(|a| a == "-stale");
         Footer {
-            read: Cell::new(stale.then(|| link::now() - 42_000.0)),
+            read: Cell::new(stale.then(|| crate::clock::local() - 42_000.0)),
             holder,
             label,
             shown: RefCell::new(None),
@@ -66,7 +65,7 @@ impl Footer {
 
     /// Notes a successful read from iCloud now.
     pub(crate) fn read(&self) {
-        self.read.set(Some(link::now()));
+        self.read.set(Some(crate::clock::local()));
     }
 
     /// Notes why the last read did not confirm what shows, `None` once one did.
@@ -78,7 +77,7 @@ impl Footer {
     /// changed its height.
     pub(crate) fn update(&self, table: &UITableView) -> bool {
         let text = (self.read.get())
-            .and_then(|read| age(read, link::now()))
+            .and_then(|read| age(read, crate::clock::local()))
             .map(|age| line(age, self.reason.borrow().as_deref(), !pulled_once()));
         let Some(text) = text else {
             return self.clear(table);

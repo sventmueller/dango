@@ -192,6 +192,10 @@ pub struct Terminal {
     notifications: notify::Notifications,
     records: status::Records,
     graphics: crate::graphics::Graphics,
+    /// A transmission of kitty's protocol in chunks that is not complete yet.
+    transmission: Option<kitty::Loading>,
+    /// An iTerm2 file whose parts are still coming.
+    file_parts: Option<iterm::Parts>,
     anchors: images::Anchors,
     loads: loads::Loads,
     glyphs: glyphs::Glyphs,
@@ -265,6 +269,8 @@ impl Terminal {
             notifications: notify::Notifications::default(),
             records: status::Records::default(),
             graphics: crate::graphics::Graphics::new(),
+            transmission: None,
+            file_parts: None,
             anchors: images::Anchors::default(),
             loads: loads::Loads::default(),
             glyphs: glyphs::Glyphs::default(),

@@ -1,9 +1,6 @@
 //! The visible terminal has a Metal surface. One out of view, in a hidden tab or a window covered by others or on
 //! another Space, keeps it warm for a while and parks it after (`warm`).
 
-mod warm;
-
-use std::cell::{Cell, RefCell};
 use std::time::Instant;
 
 use ide_terminal::Session;
@@ -12,55 +9,11 @@ use ide_ui_terminal_render::thread::Renderer;
 use objc2::DefinedClass;
 use objc2::rc::Retained;
 use objc2_app_kit::NSWindowOcclusionState;
-use objc2_quartz_core::CAMetalLayer;
 
+use crate::held::metal::{Metal, Surface, warm};
 use crate::view::TerminalView;
 
-/// The warm-up of Metal kept for the hidden terminal views.
-pub(crate) type Hidden = warm::Hidden;
-
-/// The GPU surface of a terminal view, while it has one.
-pub(crate) struct Metal {
-    supported: bool,
-    surface: RefCell<Option<Surface>>,
-    hidden_since: Cell<Option<Instant>>,
-    /// Output came while the surface was out of view, which the view takes up once it shows.
-    missed: Cell<bool>,
-    /// How many frames of output the view took up on the main thread, for the self-test.
-    #[cfg(feature = "selftest")]
-    taken: Cell<u64>,
-}
-
-struct Surface {
-    renderer: Renderer,
-    layer: Retained<CAMetalLayer>,
-}
-
 impl Metal {
-    pub(crate) fn new() -> Self {
-        Self {
-            supported: ide_ui_terminal_render::gpu::shared().is_some(),
-            surface: RefCell::new(None),
-            hidden_since: Cell::new(None),
-            missed: Cell::new(false),
-            #[cfg(feature = "selftest")]
-            taken: Cell::new(0),
-        }
-    }
-
-    /// Whether the Mac has a GPU the view draws with.
-    pub(crate) fn supported(&self) -> bool {
-        self.supported
-    }
-
-    pub(crate) fn with_renderer<R>(&self, f: impl FnOnce(&Renderer) -> R) -> Option<R> {
-        self.surface.borrow().as_ref().map(|surface| f(&surface.renderer))
-    }
-
-    pub(crate) fn has_renderer(&self) -> bool {
-        self.surface.borrow().is_some()
-    }
-
     /// Whether the terminal shows: in the selected tab of a window that is on screen and not covered entirely.
     pub(crate) fn in_front(view: &TerminalView) -> bool {
         !view.isHiddenOrHasHiddenAncestor()
@@ -102,27 +55,11 @@ impl Metal {
         }
     }
 
-    /// Whether the terminal keeps its surface out of view, where the render thread takes the frames on its own and the
-    /// view does nothing on the main thread per frame of output until it shows again.
-    pub(crate) fn warm_out_of_view(&self) -> bool {
-        self.hidden_since.get().is_some()
-    }
-
-    /// Output came while the terminal was out of view; its frame waits until it shows.
-    pub(crate) fn miss_frame(&self) {
-        self.missed.set(true);
-    }
-
     /// The terminal shows again: it takes up the frame that waited, which also re-arms the session's redraw event.
     fn take_missed(&self, view: &TerminalView) {
         if self.missed.replace(false) {
             view.ivars().screen.frame_published(view);
         }
-    }
-
-    #[cfg(feature = "selftest")]
-    pub(crate) fn count_taken(&self) {
-        self.taken.set(self.taken.get() + 1);
     }
 
     fn start_surface(&self, view: &TerminalView) {

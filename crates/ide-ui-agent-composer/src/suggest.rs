@@ -4,11 +4,11 @@ use std::cell::{Cell, RefCell};
 use std::ops::Range;
 
 use objc2::rc::Retained;
+use objc2::runtime::NSObject;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{NSAccessibility, NSBox, NSButton, NSCellImagePosition, NSColor, NSStackView, NSView};
 use splat_i18n::t;
 
-use super::field::FieldTarget;
 use super::style;
 use super::ui;
 use ide_ui_common::util::{ns, set_action, symbol};
@@ -28,7 +28,8 @@ pub struct Item {
 pub struct Suggestions {
     pub view: Retained<NSBox>,
     column: Retained<NSStackView>,
-    target: Retained<FieldTarget>,
+    /// Answers `ideFieldSuggest:` for the row clicked.
+    target: Retained<NSObject>,
     items: RefCell<Vec<Item>>,
     /// The rows in the list, with the item each shows and whether it shows it chosen.
     rows: RefCell<Vec<(Item, bool, Retained<NSBox>)>>,
@@ -40,7 +41,7 @@ pub struct Suggestions {
 }
 
 impl Suggestions {
-    pub fn new(mtm: MainThreadMarker, target: &FieldTarget) -> Suggestions {
+    pub fn new(mtm: MainThreadMarker, target: &NSObject) -> Suggestions {
         let column = ui::column(mtm, 0.0, &[]);
         let view = ui::framed(
             mtm,

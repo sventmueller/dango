@@ -11,7 +11,7 @@ use ide_grant::remote::{folder_there, is_unsent, keep_given, place_of};
 use ide_ui_remote::Remote;
 use ide_wire::{Call, NewWorkspace, Reply};
 
-use crate::context::AppContext;
+use crate::window::AppContext;
 
 /// How long the host's server may take for a call.
 const ASK: Duration = Duration::from_secs(20);
@@ -39,8 +39,13 @@ pub(crate) fn connected(cx: &AppContext, remote: &Rc<Remote>) {
     let called = target.account();
     let back = cx.back();
     ide_core::thread::detach_or_run("listing a remote workspace on its server", move || {
-        let Ok((client, pinned)) = crate::server_agents::connect_host_pinned(&bin, store.as_ref()) else {
-            return;
+        let (client, pinned) = match crate::server_agents::connect_host_pinned(&bin, store.as_ref()) {
+            Ok(reached) => reached,
+            Err(why) => {
+                let why = why.map_or_else(|| "no answer".to_string(), |why| why.0);
+                ide_core::diag::report("reaching a remote workspace's server", why);
+                return;
+            }
         };
         let certificate = super::grant::Own::certificate(&client, pinned.as_deref()).unwrap_or_default();
         new.trust = is_unsent(runs, given.as_deref(), &certificate);

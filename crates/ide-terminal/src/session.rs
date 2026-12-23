@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ide_core::LockIgnoringPoison;
@@ -15,13 +15,13 @@ use polling::Poller;
 
 use crate::event::Event;
 use crate::foreground::{self, Foreground};
+use crate::frames::FrameSink;
 use crate::input::{
     InputModes, Key, KeyCode, Modifiers, MouseEvent, Wheel, encode_focus, encode_key, encode_mouse, encode_paste,
     encode_wheel,
 };
 use crate::paste::{self, PasteAction, QuoteStyle};
 use crate::pty;
-use crate::screen_lock::FairMutex;
 use crate::snapshot::{Palette, Point, Snapshot};
 use crate::{integration, io as reader, sys};
 
@@ -34,11 +34,16 @@ mod restored;
 mod search;
 #[cfg(test)]
 mod waits;
-pub use blocks::{Block, BlockPart, BlockState, BlocksView, FinishedBlock, ShownBlock, TypedLine};
 pub use copy::{RowsText, RowsView};
-pub use format::{Look, StyledRun, StyledText};
 pub use marks::{ScrollMark, ScrollMarks};
-pub use search::Found;
+
+pub use crate::options::{Options, Program, Size};
+use crate::shared::{FrameSource, Input, Shared, ViewUpdate};
+pub use crate::shown::{
+    Block, BlockPart, BlockState, BlocksView, CellSide, FinishedBlock, Found, Scroll, SelectionKind, ShownBlock,
+    TypedLine,
+};
+pub use crate::styled::{Look, StyledRun, StyledText};
 
 /// The most history lines a session keeps, whatever the settings say.
 pub(crate) const MAX_SCROLLBACK: usize = 100_000;
@@ -46,259 +51,6 @@ pub(crate) const MAX_SCROLLBACK: usize = 100_000;
 /// The most bytes a session's history takes besides its lines, so that rows of many styles, links or combining marks
 /// cannot grow it without bound; packed plain text of `MAX_SCROLLBACK` rows at 200 columns takes about a fifth.
 pub(crate) const MAX_SCROLLBACK_BYTES: usize = 128 << 20;
-
-/// What runs in the terminal.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Program {
-    /// The user's shell as a login shell, with shell integration for zsh, bash and fish.
-    LoginShell(PathBuf),
-    /// A program with its arguments, run as it is.
-    Command { program: PathBuf, args: Vec<String> },
-    /// `ssh` with its arguments, taking the shell integration to the other host where both integrations are on (F89).
-    Ssh(Vec<String>),
-}
-
-/// The size of the terminal in cells and of one cell in pixels.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Size {
-    pub columns: u16,
-    pub lines: u16,
-    /// Width of a cell in pixels.
-    pub cell_width: u16,
-    /// Height of a cell in pixels.
-    pub cell_height: u16,
-}
-
-impl Default for Size {
-    fn default() -> Size {
-        Size {
-            columns: 80,
-            lines: 24,
-            cell_width: 8,
-            cell_height: 16,
-        }
-    }
-}
-
-impl Size {
-    fn grid(self) -> ide_vt::Size {
-        ide_vt::Size {
-            columns: usize::from(self.columns),
-            lines: usize::from(self.lines),
-        }
-    }
-
-    /// The size the PTY is told, whose pixel sizes must stay within 16 bits.
-    fn winsize(self) -> libc::winsize {
-        let columns = self.columns.max(2);
-        let lines = self.lines.max(1);
-        libc::winsize {
-            ws_row: lines,
-            ws_col: columns,
-            ws_xpixel: columns.saturating_mul(self.cell_width.min(u16::MAX / columns)),
-            ws_ypixel: lines.saturating_mul(self.cell_height.min(u16::MAX / lines)),
-        }
-    }
-
-    pub(crate) fn pixels(self) -> (u32, u32) {
-        (
-            u32::from(self.columns) * u32::from(self.cell_width),
-            u32::from(self.lines) * u32::from(self.cell_height),
-        )
-    }
-}
-
-/// How a session starts.
-#[derive(Debug, Clone)]
-pub struct Options {
-    pub program: Program,
-    pub cwd: PathBuf,
-    pub size: Size,
-    /// How many lines of history it keeps, at most `MAX_SCROLLBACK`.
-    pub scrollback: usize,
-    /// Where the shell integration scripts are written; `None` turns shell integration off.
-    pub shell_integration: Option<PathBuf>,
-    /// The shell integration's `ssh` takes it to the shell on the other host (F89).
-    pub ssh_integration: bool,
-    pub palette: Palette,
-    /// Programs may read the pasteboard (OSC 52); off by default because any program, also one on a remote host, could
-    /// read whatever was copied.
-    pub allow_clipboard_read: bool,
-    /// Programs may switch on the kitty keyboard protocol.
-    pub kitty_keyboard: bool,
-    /// How long closing waits at each step before it escalates: hang-up, SIGTERM, SIGKILL.
-    pub close_grace: Duration,
-    /// The text of an earlier session in this place, shown above the program's first output (F71).
-    pub restored: Vec<String>,
-    /// Hears the program's raw output.
-    pub tap: Option<crate::tap::Tap>,
-    /// Where the program runs in the server, what is known of it there.
-    pub relayed: Option<crate::tap::Relayed>,
-}
-
-impl Options {
-    /// The user's login shell in `cwd`, with shell integration and the defaults.
-    pub fn new(cwd: impl Into<PathBuf>) -> Options {
-        Options {
-            program: Program::LoginShell(ide_core::shell_env::user_shell()),
-            cwd: cwd.into(),
-            size: Size::default(),
-            scrollback: 10_000,
-            shell_integration: Some(integration::default_dir()),
-            ssh_integration: true,
-            palette: Palette::default(),
-            allow_clipboard_read: false,
-            kitty_keyboard: true,
-            close_grace: Duration::from_secs(2),
-            restored: Vec::new(),
-            tap: None,
-            relayed: None,
-        }
-    }
-}
-
-/// How to scroll through the history.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Scroll {
-    /// By lines; positive towards older output.
-    Lines(i32),
-    /// One screen towards older output.
-    PageUp,
-    /// One screen towards newer output.
-    PageDown,
-    /// To the oldest line.
-    Top,
-    /// Back to the live screen.
-    Bottom,
-}
-
-/// How a selection grows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SelectionKind {
-    /// Cell by cell.
-    Simple,
-    /// A rectangle.
-    Block,
-    /// Whole words, as after a double click.
-    Word,
-    /// Whole lines, as after a triple click.
-    Line,
-}
-
-/// Which half of a cell the pointer is in, which decides whether the cell belongs to a selection.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum CellSide {
-    Left,
-    Right,
-}
-
-type Listener = Box<dyn Fn(Event) + Send + Sync>;
-pub(crate) type ClipboardReply = Arc<dyn Fn(&str) -> String + Send + Sync>;
-
-#[derive(Default)]
-pub(crate) struct ViewUpdate {
-    pub(crate) resize: Option<Size>,
-    pub(crate) frame: bool,
-    /// Lines to scroll the view through the history, towards older output where positive.
-    pub(crate) scroll: i32,
-}
-
-/// Bytes for the program; `typed` by the user, which brings the view back to the live screen.
-pub(crate) struct Input {
-    pub(crate) bytes: Vec<u8>,
-    pub(crate) typed: bool,
-}
-
-/// What the session and its reader thread share.
-///
-/// Lock order: `own` (its lease before its data) before `size`; every other mutex here, `publisher`'s included, is
-/// taken while no other of them is held.
-pub(crate) struct Shared {
-    /// The screen, behind the lock the reader thread and the owner share.
-    pub(crate) own: FairMutex<crate::screen::Own>,
-    pub(crate) palette: Mutex<Palette>,
-    pub(crate) size: Mutex<Size>,
-    pub(crate) view_update: Mutex<ViewUpdate>,
-    pub(crate) clipboard_reply: Mutex<Option<ClipboardReply>>,
-    redraw_pending: AtomicBool,
-    /// The input modes as of the last change to the screen, which keys and the mouse read without its lock.
-    modes: AtomicU32,
-    pub(crate) running: AtomicBool,
-    closed: AtomicBool,
-    /// The emulator answers the program's queries; off while an attached client's emulator answers them instead.
-    pub(crate) answers: AtomicBool,
-    pub(crate) tap: Option<crate::tap::Tap>,
-    listener: Listener,
-    pub(crate) publisher: crate::frames::Publisher,
-}
-
-impl Shared {
-    pub(crate) fn resize(&self, size: Size, master: &File) {
-        let mut own = self.own.lock();
-        own.terminal.resize(size.grid());
-        own.resizes += 1;
-        own.terminal
-            .set_cell_pixels(u32::from(size.cell_width), u32::from(size.cell_height));
-        *self.size.lock_ignoring_poison() = size;
-        drop(own);
-        let _ = sys::set_window_size(master, &size.winsize());
-    }
-
-    /// Makes the input modes of `own`, the locked screen, those keys and the mouse read.
-    pub(crate) fn publish_modes(&self, own: &crate::screen::Own) {
-        self.modes.store(own.input_modes().to_bits(), Ordering::Release);
-    }
-
-    fn input_modes(&self) -> InputModes {
-        InputModes::from_bits(self.modes.load(Ordering::Acquire))
-    }
-
-    /// Scrolls through the history; whether the view moved.
-    pub(crate) fn scroll(&self, scroll: Scroll) -> bool {
-        let mut own = self.own.lock();
-        let before = own.terminal.grid().display_offset();
-        own.scroll(scroll);
-        before != own.terminal.grid().display_offset()
-    }
-
-    /// Brings the view of the locked screen `own` back to the live screen; whether it was scrolled back.
-    pub(crate) fn show_live_screen(&self, own: &mut crate::screen::Own) -> bool {
-        let grid = own.terminal.grid_mut();
-        let scrolled = grid.display_offset() != 0;
-        grid.set_display_offset(0);
-        scrolled
-    }
-
-    /// A frame of the screen as it is now, with its place in the order of the screen's states: the main thread and
-    /// the reader thread both build frames, and the later state must win however their stores interleave.
-    pub(crate) fn build_snapshot(&self) -> (Snapshot, u64) {
-        let palette = self.palette.lock_ignoring_poison().clone();
-        let mut own = self.own.lock();
-        (own.snapshot(&palette), self.publisher.next_order())
-    }
-
-    /// Hands `event` to the owner unless the session was closed.
-    pub(crate) fn emit(&self, event: Event) {
-        if self.closed.load(Ordering::Acquire) {
-            return;
-        }
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (self.listener)(event)));
-    }
-
-    /// Output or a change of the screen's state: a new frame for the renderer, and a redraw for the owner unless one
-    /// is already pending.
-    pub(crate) fn wake(&self) {
-        self.publisher.changed(self);
-        self.redraw();
-    }
-
-    /// A redraw for the owner unless one is already pending, so its copy of the screen follows the newest frame.
-    pub(crate) fn redraw(&self) {
-        if !self.redraw_pending.swap(true, Ordering::AcqRel) {
-            self.emit(Event::Redraw);
-        }
-    }
-}
 
 /// A program running in a terminal. Dropping the session closes it.
 pub struct Session {
@@ -388,21 +140,7 @@ impl Session {
         terminal.set_base_colors(&options.palette.base_colors());
         terminal.set_cell_pixels(u32::from(options.size.cell_width), u32::from(options.size.cell_height));
         terminal.defer_loads(true);
-        let shared = Arc::new(Shared {
-            own: FairMutex::new(crate::screen::Own::new(terminal)),
-            palette: Mutex::new(options.palette.clone()),
-            size: Mutex::new(options.size),
-            view_update: Mutex::default(),
-            clipboard_reply: Mutex::new(None),
-            redraw_pending: AtomicBool::new(false),
-            modes: AtomicU32::new(0),
-            running: AtomicBool::new(true),
-            closed: AtomicBool::new(false),
-            answers: AtomicBool::new(true),
-            tap: options.tap.clone(),
-            listener: Box::new(listener),
-            publisher: crate::frames::Publisher::default(),
-        });
+        let shared = Arc::new(Shared::new(terminal, &options, Box::new(listener)));
         let relayed_front = options.relayed.clone();
         let name =
             (relayed_front.as_ref().and_then(|front| front.0.label())).unwrap_or_else(|| label(&options.program));
@@ -565,14 +303,14 @@ impl Session {
 
     /// Has the renderer on another thread draw the session's frames (E5): `sink` hears on the reader thread when a
     /// new one waits in the returned source. The reader thread builds a first frame at once.
-    pub fn render_to(&self, sink: Arc<dyn crate::frames::FrameSink>) -> crate::frames::FrameSource {
+    pub fn render_to(&self, sink: Arc<dyn FrameSink>) -> FrameSource {
         let source = self.attach_renderer(sink);
-        self.shared.publisher.publish(&self.shared);
+        self.shared.publish();
         source
     }
 
     /// Attaches a renderer and asks the reader for its first frame, or publishes it here if the reader has stopped.
-    pub fn render_to_when_ready(&self, sink: Arc<dyn crate::frames::FrameSink>) -> crate::frames::FrameSource {
+    pub fn render_to_when_ready(&self, sink: Arc<dyn FrameSink>) -> FrameSource {
         let source = self.attach_renderer(sink);
         self.rearm();
         if !self.request_frame() {
@@ -581,9 +319,9 @@ impl Session {
         source
     }
 
-    fn attach_renderer(&self, sink: Arc<dyn crate::frames::FrameSink>) -> crate::frames::FrameSource {
+    fn attach_renderer(&self, sink: Arc<dyn FrameSink>) -> FrameSource {
         let generation = self.shared.publisher.set_sink(Some(sink));
-        crate::frames::FrameSource {
+        FrameSource {
             shared: Arc::clone(&self.shared),
             poller: Arc::clone(&self.poller),
             generation,
@@ -611,7 +349,7 @@ impl Session {
     /// recoloured.
     pub fn republish(&self) {
         if self.shared.publisher.has_sink() {
-            self.shared.publisher.publish(&self.shared);
+            self.shared.publish();
         }
     }
 
@@ -868,26 +606,6 @@ fn hang_up(master: &File, shell: i32, grace: Duration) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn pixel_sizes_stay_within_what_the_pty_can_hold() {
-        let huge = Size {
-            columns: 1000,
-            lines: 500,
-            cell_width: 200,
-            cell_height: 300,
-        };
-        let window = huge.winsize();
-        assert_eq!((window.ws_col, window.ws_row), (1000, 500));
-        assert_eq!((window.ws_xpixel, window.ws_ypixel), (1000 * 65, 500 * 131));
-        let tiny = Size {
-            columns: 0,
-            lines: 0,
-            cell_width: 8,
-            cell_height: 16,
-        };
-        assert_eq!((tiny.winsize().ws_col, tiny.winsize().ws_row), (2, 1));
-    }
 
     #[test]
     fn the_program_gets_the_terminals_variables_on_top_of_the_users() {

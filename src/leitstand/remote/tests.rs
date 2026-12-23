@@ -11,10 +11,10 @@ use super::*;
 /// How long a test's call may take.
 const WAIT: Duration = Duration::from_secs(10);
 
-fn services() -> crate::host::LeitstandServices {
-    crate::host::LeitstandServices {
+fn services() -> crate::leitstand::services::LeitstandServices {
+    crate::leitstand::services::LeitstandServices {
         secrets: Arc::new(ide_secrets::Memory::default()),
-        back: crate::leitstand::Back::unbound(),
+        back: crate::window::Back::unbound(),
     }
 }
 
@@ -170,7 +170,7 @@ fn without_a_server_app_the_app_keeps_the_orders_and_no_server_comes_or_goes() {
 #[test]
 fn a_remote_workspace_without_the_server_there_says_why_its_orders_cannot_run() {
     let dir = ide_core::testing::Scratch::new("lr-why-not");
-    let workspace = crate::remote::testing::Workspace::new(dir.path(), "/srv/app");
+    let workspace = ide_remote_testing::Workspace::new(dir.path(), "/srv/app");
     assert!(why_not(&workspace.remote.base).is_some_and(|why| !why.is_empty()));
     assert_eq!(why_not(Path::new("/work/app")), None, "a folder of this Mac");
     assert!(!is_remote(Path::new("/work/app")));

@@ -44,5 +44,16 @@ objc2-core-foundation.workspace = true
 objc2-foundation.workspace = true
 
 [dev-dependencies]
+# Itself with the scripted sessions, for the integration tests.
+ide-leitstand = { path = ".", features = ["selftest"] }
 ide-core = { workspace = true, features = ["testing"] }
 ide-session = { workspace = true, features = ["selftest"] }
+
+# The runtime lives on the main thread, which the test harness never runs a test on.
+[[test]]
+name = "queue"
+harness = false
+
+[[test]]
+name = "hunks"
+harness = false

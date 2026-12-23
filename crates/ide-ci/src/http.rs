@@ -278,6 +278,18 @@ pub(crate) fn next_page(response: &Response) -> Option<String> {
     })
 }
 
+/// The next page by GitLab's `x-next-page` header, for a list that sends no `Link`.
+pub(crate) fn next_numbered_page(url: &str, response: &Response) -> Option<String> {
+    let page: u32 = response.header("x-next-page")?.trim().parse().ok()?;
+    let mut parts: Vec<String> = Vec::new();
+    let (base, query) = url.split_once('?').unwrap_or((url, ""));
+    for part in query.split('&').filter(|p| !p.is_empty() && !p.starts_with("page=")) {
+        parts.push(part.to_string());
+    }
+    parts.push(format!("page={page}"));
+    Some(format!("{base}?{}", parts.join("&")))
+}
+
 /// Seconds since 1970.
 pub fn now() -> i64 {
     std::time::SystemTime::now()

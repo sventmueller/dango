@@ -136,7 +136,7 @@ impl Tabs<'_> {
         let mut windows = grouped_with(&front);
         windows.extend(apart.iter().map(|tab| tab.window()));
         self.regroup_as(&front, &windows);
-        crate::session::changed();
+        crate::window::record::changed();
     }
 
     /// Puts the documents `ids`, each alone in a window tab of the same tab bar, into the places among them the tab
@@ -172,7 +172,7 @@ impl Tabs<'_> {
         // `insertWindow:atIndex:` moves a window within its group but leaves its tab where it was in the bar, and can
         // leave a second window of the group on screen.
         self.regroup_as(&front, &windows);
-        crate::session::changed();
+        crate::window::record::changed();
         true
     }
 }

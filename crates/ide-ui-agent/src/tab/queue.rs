@@ -3,11 +3,11 @@
 
 use ide_thread::UserMessage;
 use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{NSColor, NSStackView, NSView};
 use splat_i18n::{t, tf};
 
-use crate::target::AgentTarget;
 use crate::{format, style, ui};
 
 pub(crate) struct QueueRows {
@@ -24,7 +24,7 @@ pub(crate) fn listed(queue: &[UserMessage]) -> Vec<(usize, String)> {
 }
 
 impl QueueRows {
-    pub(super) fn new(mtm: MainThreadMarker) -> QueueRows {
+    pub(crate) fn new(mtm: MainThreadMarker) -> QueueRows {
         QueueRows {
             view: ui::column(mtm, 4.0, &[]),
         }
@@ -36,7 +36,7 @@ impl QueueRows {
 
     /// Shows a row for each message of `queue`, below one for the compaction while the agent is `compacting`; the
     /// buttons tell `target` the message's place.
-    pub(super) fn show(&self, target: &AgentTarget, compacting: bool, queue: &[(usize, String)]) {
+    pub(crate) fn show(&self, target: &AnyObject, compacting: bool, queue: &[(usize, String)]) {
         for view in self.view.arrangedSubviews().iter() {
             self.view.removeArrangedSubview(&view);
             view.removeFromSuperview();
@@ -64,7 +64,7 @@ fn compaction(mtm: MainThreadMarker) -> Retained<NSStackView> {
 }
 
 /// The row of the message `text` at `place` of the queue.
-fn waiting(mtm: MainThreadMarker, target: &AgentTarget, place: usize, text: &str) -> Retained<NSStackView> {
+fn waiting(mtm: MainThreadMarker, target: &AnyObject, place: usize, text: &str) -> Retained<NSStackView> {
     let color = NSColor::secondaryLabelColor();
     let icon = ui::icon(mtm, "clock", t("Wartet"), style::chat(11.0), &color);
     let label = ui::label(

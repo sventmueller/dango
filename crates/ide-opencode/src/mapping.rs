@@ -7,6 +7,7 @@
 mod cards;
 mod history;
 mod payload;
+mod rebuilt;
 mod usage;
 
 use std::collections::HashMap;
@@ -26,6 +27,7 @@ use crate::capabilities::{Capabilities, ModelRef};
 use payload::{Envelope, EventData, SessionInfo, StructuredError};
 
 pub(crate) use ide_agent_core::mapping::put;
+pub(crate) use rebuilt::{Live, newest, rebuilt};
 pub(crate) use usage::rate_limits;
 
 /// The most command output a card keeps while it streams; older output is dropped from the front.
@@ -220,10 +222,10 @@ impl Mapper {
         out
     }
 
-    /// The thread's state after its history was read again following a gap in the event stream: running when the
-    /// server's `Session.Info` says the session is busy or a message's request has no answer yet, else at rest, with
-    /// the totals `info` names.
-    pub(crate) fn resynced(&mut self, info: &Value, at: SystemTime) -> Vec<Update> {
+    /// Takes in what the server's `Session.Info`, read after a gap in the event stream, says of the turn: one runs
+    /// when the session is busy, and one whose end the gap swallowed is over. A message whose request has no answer
+    /// yet waits on, as does one the server has `untouched`.
+    pub(crate) fn turn_read(&mut self, info: &Value, untouched: bool) {
         let info: SessionInfo = read(info);
         let busy = match (info.time.busy, info.time.idle) {
             (Some(busy), Some(idle)) => busy > idle,
@@ -232,16 +234,30 @@ impl Mapper {
         };
         if busy {
             self.turn.started(());
-        } else {
+        } else if !(untouched && matches!(self.turn, Turn::Accepted { .. })) {
             self.turn.ended();
         }
-        let mut out = if busy || matches!(self.turn, Turn::Starting { .. }) {
-            vec![Update::Status(Status::Running)]
-        } else {
-            self.abandon(at)
-        };
-        out.extend(self.usage.totals(info.tokens.as_ref(), info.cost));
-        out
+    }
+
+    /// The thread's state after its history was read again: at work while a turn is on its way or runs, else at rest.
+    pub(crate) fn resumed(&mut self, at: SystemTime) -> Vec<Update> {
+        match self.turn {
+            Turn::Idle | Turn::Reserved { .. } => {
+                let turn = std::mem::take(&mut self.turn);
+                let rests = self.abandon(at);
+                self.turn = turn;
+                rests
+            }
+            Turn::Starting { .. } | Turn::Accepted { .. } | Turn::Running { .. } => {
+                vec![Update::Status(Status::Running)]
+            }
+        }
+    }
+
+    /// The session's totals as `info` names them.
+    pub(crate) fn totals_read(&mut self, info: &Value) -> Vec<Update> {
+        let info: SessionInfo = read(info);
+        self.usage.totals(info.tokens.as_ref(), info.cost)
     }
 
     /// A failure to show in the thread, such as a prompt the server refused.
@@ -395,7 +411,8 @@ impl Mapper {
         }
         self.failed = false;
         out.push(Update::Activity(None));
-        out.push(Update::Status(Status::Idle));
+        // An older turn's end leaves the one that is on its way.
+        out.extend(self.turn.rests().then_some(Update::Status(Status::Idle)));
         out
     }
 
@@ -640,13 +657,19 @@ mod tests {
         let (idle, busy) = (json!({"time": {"idle": 2}}), json!({"time": {"busy": 3, "idle": 2}}));
         let mut mapper = Mapper::new(1);
         let (key, _) = mapper.begin_turn(&UserMessage::default(), UNIX_EPOCH);
-        let waits = mapper.resynced(&idle, UNIX_EPOCH);
+        let read = |mapper: &mut Mapper, info: &Value, untouched: bool| {
+            mapper.turn_read(info, untouched);
+            mapper.resumed(UNIX_EPOCH)
+        };
+        let waits = read(&mut mapper, &idle, false);
         assert!(waits.contains(&Update::Status(Status::Running)), "{waits:?}");
         assert!(mapper.turn.answered(&key, ()));
-        let ended = mapper.resynced(&idle, UNIX_EPOCH);
+        let waits = read(&mut mapper, &idle, true);
+        assert!(waits.contains(&Update::Status(Status::Running)), "{waits:?}");
+        let ended = read(&mut mapper, &idle, false);
         assert!(ended.contains(&Update::Status(Status::Idle)), "{ended:?}");
         assert!(mapper.turn.is_idle());
-        mapper.resynced(&busy, UNIX_EPOCH);
+        read(&mut mapper, &busy, false);
         assert!(mapper.is_running());
     }
 
@@ -757,7 +780,7 @@ mod tests {
         assert_eq!(
             notices,
             [
-                (Some("text:a:h1".into()), ErrorKind::Other),
+                (Some("text:a:0".into()), ErrorKind::Other),
                 (Some("idle:i".into()), ErrorKind::Api)
             ]
         );

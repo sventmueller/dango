@@ -11,9 +11,9 @@ use ide_factory::models::Catalog;
 use ide_factory::routing::Agent;
 use ide_factory::workflow::UserDefaults;
 
-use crate::State;
 use crate::model::server::ServerView;
 use crate::model::sync::Status;
+use crate::state::State;
 
 /// The settings window's state in the running app.
 pub trait StateHost {

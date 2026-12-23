@@ -17,6 +17,7 @@ mod grammar;
 mod objects;
 mod outline;
 mod parse;
+mod position;
 mod selection;
 mod state;
 mod structure;

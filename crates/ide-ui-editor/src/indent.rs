@@ -5,126 +5,30 @@
 use std::ops::Range;
 use std::path::Path;
 
-use ide_document::spacing::{self, Indent};
-use ide_document::{Encoding, LineEnding};
-use ide_project::editorconfig::{self, Charset, EndOfLine, IndentStyle, Properties};
+use ide_document::LineEnding;
+use ide_document::spacing::{self};
+use ide_project::editorconfig::{self};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
     NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSFontAttributeName,
     NSForegroundColorAttributeName, NSMenu, NSMutableParagraphStyle, NSParagraphStyleAttributeName, NSStackView,
-    NSStackViewGravity, NSStringDrawing, NSTextField, NSView, NSWritingDirection,
+    NSStackViewGravity, NSStringDrawing, NSView, NSWritingDirection,
 };
 use objc2_foundation::{NSArray, NSDictionary, NSPoint, NSRange, NSString};
 use splat_i18n::{t, tf};
 
-use super::view::EditorTextView;
+use crate::held::indent::{Format, ending};
 use crate::util::{constant, label, ns, set_action, tagged, with_editing};
+use crate::view::EditorTextView;
 
-/// The level when neither the file nor its lines say.
-const DEFAULT_WIDTH: usize = 4;
 /// The widths the status bar's menu offers.
 const WIDTHS: [usize; 4] = [2, 3, 4, 8];
 /// The menu tags of the two styles; a width's tag is `WIDTH_TAG` plus the width.
 const TABS_TAG: isize = 1;
 const SPACES_TAG: isize = 2;
 const WIDTH_TAG: isize = 100;
-
-/// How one editor indents and what its saves tidy.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Format {
-    pub(crate) tabs: bool,
-    /// The columns of a level indented with spaces.
-    pub(crate) size: usize,
-    /// The columns a tab shows as.
-    pub(crate) tab_width: usize,
-    /// The break new lines get in a file that had none when it was opened.
-    pub(crate) newline: Option<LineEnding>,
-    pub(crate) trim_trailing: bool,
-    pub(crate) final_newline: bool,
-    /// The charset `.editorconfig` asks for when the file has another.
-    pub(crate) other_charset: Option<Charset>,
-}
-
-impl Default for Format {
-    fn default() -> Format {
-        Format {
-            tabs: false,
-            size: DEFAULT_WIDTH,
-            tab_width: DEFAULT_WIDTH,
-            newline: None,
-            trim_trailing: false,
-            final_newline: false,
-            other_charset: None,
-        }
-    }
-}
-
-impl Format {
-    /// The format of a file with `properties` from its `.editorconfig`, the lines `text`, read as `encoding` with or
-    /// without a byte order mark.
-    pub(crate) fn of(properties: &Properties, text: &str, encoding: Option<(Encoding, bool)>) -> Format {
-        let detected = spacing::detect_indent(text);
-        let tabs = match properties.indent_style {
-            Some(style) => style == IndentStyle::Tab,
-            None => detected == Some(Indent::Tabs),
-        };
-        let tab_width = properties.tab_columns().unwrap_or(DEFAULT_WIDTH);
-        let size = properties
-            .indent_columns()
-            .or(match detected {
-                Some(Indent::Spaces(n)) => Some(n),
-                _ => None,
-            })
-            .unwrap_or(if tabs { tab_width } else { DEFAULT_WIDTH });
-        let has_breaks = text.contains(['\n', '\r']);
-        Format {
-            tabs,
-            size,
-            tab_width,
-            newline: properties.end_of_line.filter(|_| !has_breaks).map(ending),
-            trim_trailing: properties.trim_trailing_whitespace == Some(true),
-            final_newline: properties.insert_final_newline == Some(true),
-            other_charset: properties
-                .charset
-                .filter(|&charset| encoding.is_some_and(|e| !fits(charset, e))),
-        }
-    }
-
-    /// One level of indentation.
-    pub(crate) fn unit(&self) -> String {
-        if self.tabs { "\t".into() } else { " ".repeat(self.size) }
-    }
-
-    /// What the status bar shows.
-    pub(crate) fn title(&self) -> String {
-        if self.tabs {
-            tf("Tabs: {}", &[&self.tab_width.to_string()])
-        } else {
-            tf("Leerzeichen: {}", &[&self.size.to_string()])
-        }
-    }
-}
-
-fn ending(end: EndOfLine) -> LineEnding {
-    match end {
-        EndOfLine::Lf => LineEnding::Lf,
-        EndOfLine::Crlf => LineEnding::Crlf,
-        EndOfLine::Cr => LineEnding::Cr,
-    }
-}
-
-/// Whether a file read as `encoding`, with a byte order mark or not, is in `charset`.
-fn fits(charset: Charset, (encoding, bom): (Encoding, bool)) -> bool {
-    match charset {
-        Charset::Utf8 => encoding == Encoding::Utf8 && !bom,
-        Charset::Utf8Bom => encoding == Encoding::Utf8 && bom,
-        Charset::Utf16Le => encoding == Encoding::Utf16Le,
-        Charset::Utf16Be => encoding == Encoding::Utf16Be,
-        Charset::Latin1 => false,
-    }
-}
 
 /// The edits that tidy `text` for a save with `format`: whitespace at line ends, a missing last line break, which
 /// is `last`, and every break made `convert` for a file saved the first time.
@@ -154,14 +58,6 @@ pub(crate) fn tidy_edits(
         edits.push((end..end, last.as_str().to_string()));
     }
     edits
-}
-
-/// The state of one editor: its format and the status bar's controls.
-#[derive(Default)]
-pub(crate) struct State {
-    pub(crate) format: Format,
-    button: Option<Retained<NSButton>>,
-    warning: Option<Retained<NSTextField>>,
 }
 
 /// Reads the `.editorconfig` of `view`'s file and its lines, and sets the indentation and tab width from them.
@@ -196,7 +92,7 @@ fn apply(view: &EditorTextView, format: Format) {
 
 /// Shows tabs `columns` spaces wide, in the text there is and the text typed.
 fn set_tab_width(view: &EditorTextView, columns: usize) {
-    let font = super::code_font(view.ivars().font_size.get());
+    let font = crate::code_font(view.ivars().font_size.get());
     let attributes = NSDictionary::<NSString, AnyObject>::from_retained_objects(
         &[constant!(NSFontAttributeName)],
         &[font.clone().into()],
@@ -437,7 +333,7 @@ pub(crate) fn reindent_lines(view: &EditorTextView, lines: std::ops::Range<usize
         .line_start(lines.end)
         .unwrap_or_else(|| view.document().text().len_utf16());
     let ide_document::typing::Step::Replace { range, text: indented } =
-        ide_document::typing::reindent(&text, start..end, &unit, &super::editing::blocks(view))
+        ide_document::typing::reindent(&text, start..end, &unit, &blocks(view))
     else {
         return;
     };
@@ -456,49 +352,25 @@ pub(crate) fn reindent_lines(view: &EditorTextView, lines: std::ops::Range<usize
     }
 }
 
+/// The block words of the view's language, or of its file's extension for a language splat does not colour, such as
+/// Lua.
+pub(crate) fn blocks(view: &EditorTextView) -> ide_document::typing::Blocks {
+    let document = view.document();
+    let name = document
+        .language()
+        .map(|language| language.name().to_string())
+        .or_else(|| Some(document.path()?.extension()?.to_str()?.to_ascii_lowercase()));
+    name.map_or_else(ide_document::typing::Blocks::default, |name| {
+        ide_document::typing::Blocks::named(&name)
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    use ide_document::Encoding;
+    use ide_project::editorconfig::{Charset, EndOfLine, Properties};
+
     use super::*;
-    use ide_project::editorconfig::IndentSize;
-
-    #[test]
-    fn a_charset_fits_only_the_encoding_and_mark_it_names() {
-        let cases = [
-            (Charset::Utf8, (Encoding::Utf8, false), true),
-            (Charset::Utf8, (Encoding::Utf8, true), false),
-            (Charset::Utf8Bom, (Encoding::Utf8, true), true),
-            (Charset::Utf8Bom, (Encoding::Utf8, false), false),
-            (Charset::Utf16Le, (Encoding::Utf16Le, true), true),
-            (Charset::Utf16Be, (Encoding::Utf16Le, true), false),
-            (Charset::Utf16Be, (Encoding::Utf16Be, false), true),
-            (Charset::Latin1, (Encoding::Utf8, false), false),
-        ];
-        for (charset, read, wanted) in cases {
-            assert_eq!(fits(charset, read), wanted, "{charset:?} for {read:?}");
-        }
-        assert_eq!(
-            [EndOfLine::Lf, EndOfLine::Crlf, EndOfLine::Cr].map(ending),
-            [LineEnding::Lf, LineEnding::Crlf, LineEnding::Cr]
-        );
-    }
-
-    #[test]
-    fn editorconfig_wins_over_the_lines_and_the_lines_over_the_default() {
-        let tabbed = "a\n\tb\n";
-        let none = Format::of(&Properties::default(), tabbed, None);
-        assert!(none.tabs);
-        assert_eq!(none.title(), tf("Tabs: {}", &["4"]));
-        let spaces = Properties {
-            indent_style: Some(IndentStyle::Space),
-            indent_size: Some(IndentSize::Columns(3)),
-            ..Properties::default()
-        };
-        let configured = Format::of(&spaces, tabbed, None);
-        assert!(!configured.tabs);
-        assert_eq!(configured.unit(), "   ");
-        assert_eq!(Format::of(&Properties::default(), "a\n  b\n", None).size, 2);
-        assert_eq!(Format::of(&Properties::default(), "plain\n", None), Format::default());
-    }
 
     #[test]
     fn a_line_break_is_chosen_only_for_a_file_without_one() {

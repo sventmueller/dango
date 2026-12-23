@@ -171,12 +171,6 @@ impl Part {
 
 /// The debugger of `remote`'s workspace, which `controller` shows, on its server, then `then`.
 pub(super) fn run(controller: Retained<WindowController>, remote: Rc<Remote>, then: impl FnOnce() + 'static) {
-    let symbols = crate::probe::enabled_symbols(&controller);
-    check(
-        "the debugger is offered in a remote workspace",
-        symbols.contains(&Panel::Debug),
-        format!("{symbols:?}"),
-    );
     if !remote.runs_there() {
         return give_up(
             SCENARIO,

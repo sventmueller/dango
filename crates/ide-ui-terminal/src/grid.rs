@@ -1,8 +1,5 @@
 //! How a terminal view's grid fits the view, and the grid's size in its middle while its window is resized (F218).
 
-mod model;
-
-use std::cell::OnceCell;
 use std::time::Instant;
 
 use ide_terminal::Size;
@@ -11,22 +8,13 @@ use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::{NSColor, NSTextField};
 
-use self::model::{Fit, GridSize};
 use crate::TerminalView;
-use crate::pace::Latest;
+use crate::held::grid::Grid;
+use crate::held::grid::model::{self, Fit};
 use ide_ui_common::{
     util::live,
     util::{main_after, ns},
 };
-
-/// The grid's size and the label that shows it.
-#[derive(Default)]
-pub(crate) struct Grid {
-    size: GridSize,
-    label: OnceCell<Retained<NSTextField>>,
-    /// Counts the times the label showed, so that only the last one hides it.
-    shown: Latest,
-}
 
 impl Grid {
     /// The grid that fits `view`; after the program ended, one line less, for the line that says so.
@@ -44,11 +32,6 @@ impl Grid {
             cell_width: m.pixels(m.cell_width),
             cell_height: m.pixels(m.cell_height),
         })
-    }
-
-    /// The size the program was told last.
-    pub(crate) fn size(&self) -> Option<Size> {
-        self.size.get()
     }
 
     /// Takes the size that fits `view` for a program that starts in it.

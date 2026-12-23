@@ -7,10 +7,10 @@ use objc2::sel;
 use objc2_app_kit::{NSMenu, NSView};
 use splat_i18n::{t, tf};
 
-use super::acp::Agent;
-use super::actions::pop_up;
 use super::cards::pack;
 use super::tab::AgentTab;
+use crate::Agent;
+use crate::popup::pop_up;
 use ide_ui_common::util::{main_soon, ns};
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
@@ -36,7 +36,7 @@ pub(crate) fn rewind_items(tab: &AgentTab, entry: &Entry, uuid: Option<&str>) ->
     menu.setAutoenablesItems(false);
     let resting = !tab.state.borrow().running();
     for (title, what, possible) in crate::rewind_actions::rewind_choices(tab, entry, uuid) {
-        let item = crate::menus::menu_item(tab, &menu, title, sel!(ideAgentRewindPick:), pack(entry.id, what));
+        let item = crate::tab_menu::menu_item(tab, &menu, title, sel!(ideAgentRewindPick:), pack(entry.id, what));
         item.setEnabled(possible && resting);
         if !resting {
             item.setToolTip(Some(&ns(&tf(
@@ -127,7 +127,7 @@ pub(crate) fn rewind_with_cli(tab: &AgentTab, uuid: &str) {
             let Some(mtm) = ide_core::main_thread::marker() else {
                 return;
             };
-            if super::get(key).is_none() {
+            if crate::tabs::get(key).is_none() {
                 return;
             }
             let alert = match result {
@@ -138,18 +138,4 @@ pub(crate) fn rewind_with_cli(tab: &AgentTab, uuid: &str) {
             alert.run_modal();
         });
     });
-}
-
-/// Shows `alert` and waits for the answer; in the self-test, the answer it set up in `state`, if any.
-#[cfg(feature = "checkpoints")]
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unused_variables, reason = "only the self-test answers from the state")
-)]
-pub(crate) fn run_alert(state: &crate::State, alert: Alert) -> objc2_app_kit::NSModalResponse {
-    #[cfg(feature = "selftest")]
-    if let Some(answer) = selftest_probe::answer_from(&state.rewind_alerts, &alert) {
-        return answer;
-    }
-    alert.run_modal()
 }

@@ -12,8 +12,8 @@ use objc2_app_kit::{
 use objc2_core_graphics::CGContext;
 use objc2_foundation::{NSObjectProtocol, NSRect};
 
-use super::view::EditorTextView;
 use crate::util::guarded;
+use crate::view::EditorTextView;
 
 pub(crate) struct FragmentIvars {
     editor: Weak<EditorTextView>,
@@ -38,8 +38,8 @@ define_class!(
                 if MainThreadMarker::new().is_some()
                     && let Some(editor) = self.ivars().editor.load()
                 {
-                    super::insets::draw_fragment(&editor, self, point, context);
-                    super::lenses::draw_fragment(&editor, self, point, context);
+                    crate::insets::draw_fragment(&editor, self, point, context);
+                    crate::lenses::draw_fragment(&editor, self, point, context);
                 }
             });
         }
@@ -55,12 +55,12 @@ define_class!(
                 let editor = self.ivars().editor.load();
                 let extra = editor
                     .as_ref()
-                    .map_or(0.0, |editor| super::insets::width_after_text(editor, self));
+                    .map_or(0.0, |editor| crate::insets::width_after_text(editor, self));
                 let wide = NSRect::new(
                     bounds.origin,
                     objc2_foundation::NSSize::new(bounds.size.width + extra, bounds.size.height),
                 );
-                match editor.and_then(|editor| super::lenses::reach(&editor, self)) {
+                match editor.and_then(|editor| crate::lenses::reach(&editor, self)) {
                     Some((top, right)) => with_lenses(wide, top, right),
                     None => wide,
                 }
@@ -114,15 +114,18 @@ define_class!(
     }
 );
 
-/// Has the text layout of `editor` make its fragments as `InsetFragment`s. The layout manager holds its delegate
-/// weakly, so the delegate is returned for the editor to keep.
-pub(crate) fn attach(editor: &EditorTextView) -> Option<Retained<InsetLayout>> {
-    let layout = editor.textLayoutManager()?;
+/// Has the text layout of `editor` make its fragments as `InsetFragment`s.
+pub(crate) fn attach(editor: &EditorTextView) {
+    let Some(layout) = editor.textLayoutManager() else {
+        return;
+    };
     let delegate = InsetLayout::alloc(editor.mtm()).set_ivars(LayoutIvars {
         editor: Weak::from(editor),
     });
     // SAFETY: NSObject's initializer, called once on the newly allocated object.
     let delegate: Retained<InsetLayout> = unsafe { msg_send![super(delegate), init] };
     layout.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
-    Some(delegate)
+    editor.ivars().added.insets.borrow_mut().layout = Some(Retained::into_super(delegate));
+    // Fragments laid out before the delegate came are plain ones.
+    layout.invalidateLayoutForRange(&objc2_app_kit::NSTextSelectionDataSource::documentRange(&*layout));
 }

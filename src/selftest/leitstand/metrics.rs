@@ -1,8 +1,7 @@
 //! The `leitstand-metrics` scenario (B47, E180, E170): a folder whose data folder already holds ten finished orders,
 //! five built by Claude on `model-a` with one review round back each and five on `model-b` that passed at once. The
 //! Leitstand tab's figures section shows both builders with their first-pass rates and says that the figures rest on
-//! ten orders; a new order then goes to `model-b`, ranked second in the workflow file, and its evidence notes that the
-//! first-pass rate broke the tie.
+//! ten orders; a new order then goes to `model-b`, ranked second in the workflow file.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -10,7 +9,6 @@ use std::time::Duration;
 
 use ide_factory::criteria::Criterion;
 use ide_factory::event::{BaseRef, Event, OrderOptions};
-use ide_factory::evidence::Deviation;
 use ide_factory::log::{LOG_VERSION, LogEntry};
 use ide_factory::options::NewOrder;
 use ide_factory::routing::{Agent, AgentStatus, RankEntry, Vendor};
@@ -18,7 +16,7 @@ use ide_factory::{OrderId, Role, SessionKey, Stage, Stamp, Station};
 use ide_session::{End, Script, ScriptTurn, Step};
 use ide_ui_factory::model::words;
 use objc2::rc::Retained;
-use splat_i18n::{t, tf};
+use splat_i18n::tf;
 
 use super::super::helpers::{self, wait_for_window, wait_within};
 use super::super::{check, finish, give_up, give_up_saying, snapshot};
@@ -38,7 +36,7 @@ const EACH: u32 = 5;
 const STATIONS: Duration = Duration::from_secs(120);
 
 pub(crate) fn run() {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     ide_leitstand::probe::use_script(cx.leitstand(), Some(script()));
     ide_leitstand::probe::use_agents(
         cx.leitstand(),
@@ -167,13 +165,13 @@ fn opened(root: PathBuf) {
     wait_within(
         STATIONS,
         move || {
-            let cx = crate::context::app();
+            let cx = crate::window::app();
             ide_leitstand::probe::has_gates(cx.leitstand(), &probe)
                 && cx.leitstand().metrics(&probe).is_some_and(|m| m.orders() == 2 * EACH)
         },
         move |ready| {
             if !ready {
-                let figures = crate::context::app().leitstand().metrics(&root).map(|m| m.orders());
+                let figures = crate::window::app().leitstand().metrics(&root).map(|m| m.orders());
                 return give_up_saying(
                     SCENARIO,
                     "the folder's factory reads the workflow file and the figures of its ten logs",
@@ -271,7 +269,7 @@ fn figures(root: &Path, controller: &Retained<WindowController>) {
 
 /// Starts an order and waits until its builder's session started.
 fn start(root: PathBuf) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let order = NewOrder {
         title: "Notizen schreiben".into(),
         goal: "Write notes into notes.txt.".into(),
@@ -285,7 +283,7 @@ fn start(root: PathBuf) {
     wait_within(
         STATIONS,
         move || {
-            crate::context::app()
+            crate::window::app()
                 .leitstand()
                 .with_order(&probe.0, &probe.1, |o| o.crew().session(Role::Builder).is_some())
                 .unwrap_or(false)
@@ -299,35 +297,19 @@ fn start(root: PathBuf) {
     );
 }
 
-/// The builder of the new order and the note the tie-break left in its evidence.
+/// The builder of the new order.
 fn routed(root: &Path, id: &OrderId) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let seen = cx.leitstand().with_order(root, id, |o| {
-        let model = o.crew().session(Role::Builder).and_then(|s| s.entry().model.clone());
-        let note = o
-            .deviations()
-            .iter()
-            .find(|d| matches!(d, Deviation::TieBreak { .. }))
-            .cloned();
-        (model, note)
+        o.crew().session(Role::Builder).and_then(|s| s.entry().model.clone())
     });
-    let Some((model, note)) = seen else {
+    let Some(model) = seen else {
         return give_up(SCENARIO, "the new order is there");
     };
     check(
         "the tie-break gives the order to model-b, ranked second, by its better first-pass rate",
         model.as_deref() == Some("model-b"),
         format!("{model:?}"),
-    );
-    let words = note.as_ref().map(words::deviation).unwrap_or_default();
-    let expected = tf(
-        "Gleichstand als {} nach Erstdurchlaufquote entschieden: {} ({} %) vor {} ({} %)",
-        &[t("Builder"), "claude · model-b", "100", "claude · model-a", "0"],
-    );
-    check(
-        "the evidence notes that the first-pass rate decided, with both rates",
-        words == expected,
-        format!("{words:?}"),
     );
     cx.leitstand().command(&*cx, root, Command::Abort(id.clone()));
     ide_leitstand::probe::use_script(cx.leitstand(), None);

@@ -6,19 +6,17 @@
 //! step. ⌃-keys go to Vim before the menu bar while the editor has the focus. The caret is a block outside Insert mode,
 //! drawn by the overlay.
 
-use std::cell::Cell;
-
-use ide_document::{Edit, EditError, Revision, Unit};
+use ide_document::{Edit, EditError, Unit};
 use ide_vim::{Effect, Mode, Note, Outcome, Vim};
-use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
-use objc2_app_kit::{NSColor, NSEvent, NSEventModifierFlags, NSMenuItem, NSTextField};
+use objc2_app_kit::{NSColor, NSEvent, NSEventModifierFlags, NSMenuItem};
 use objc2_foundation::{NSRange, NSString};
 
-use super::view::EditorTextView;
-use crate::followers::{Follower, Turn};
+use crate::followers::Turn;
+use crate::held::vim::Closing;
 use crate::util::OnDrop;
+use crate::view::{EditorTextView, Follower};
 
 mod closing;
 mod keyboard;
@@ -27,57 +25,17 @@ mod words;
 
 use words::{mode_name, say};
 
-/// Whether editors use Vim's keys, as the user last chose; read from the settings once.
-#[derive(Default)]
-pub(crate) struct Enabled(Cell<Option<bool>>);
-
-impl Enabled {
-    /// Reads the setting again on next use.
-    pub(crate) fn forget(&self) {
-        self.0.set(None);
-    }
-
-    /// Whether editors use Vim's keys, read from the settings on first use.
-    fn get(&self) -> bool {
-        self.0.get().unwrap_or_else(|| {
-            let value = crate::host::settings().vim_mode;
-            self.0.set(Some(value));
-            value
-        })
-    }
-}
-
-/// What Vim holds for one editor.
-#[derive(Default)]
-pub(crate) struct State {
-    vim: Option<Vim>,
-    /// The document's revision whose text Vim's copy holds, but for what is typed in Insert mode since.
-    seen: Option<Revision>,
-    /// Vim's own edits are being applied, which its copy already has.
-    applying: bool,
-    /// An undo group of an insert pass is open.
-    grouping: bool,
-    /// The mode shown last, to announce a change.
-    shown: Option<Mode>,
-    /// The mode in the status bar.
-    label: Option<Retained<NSTextField>>,
-    /// The system clipboard's change count Vim's registers last took.
-    clipboard: isize,
-    /// The document's lines end in CRLF, as its whole text showed when Vim last took it.
-    crlf: bool,
-    /// How the document closes once the key that typed `:q`, `:q!`, `:wq` or `:x` is handled.
-    closing: Option<closing::Closing>,
-    /// The UTF-16 range of the last search's match, marked until `:noh`.
-    marked: Option<std::ops::Range<usize>>,
-}
-
 pub(crate) use closing::due as close_due;
 
+/// Whether editors use Vim's keys.
+fn enabled(cx: &crate::view::State) -> bool {
+    cx.editor().vim.get_or_read(|| crate::host::settings().vim_mode)
+}
+
 /// Turns the Vim mode on or off in every editor and remembers the choice.
-pub(crate) fn toggle(cx: &crate::State) {
-    let enabled = &cx.editor().vim;
-    let value = !enabled.get();
-    enabled.0.set(Some(value));
+pub(crate) fn toggle(cx: &crate::view::State) {
+    let value = !enabled(cx);
+    cx.editor().vim.set(value);
     crate::host::settings_host().set_vim_mode(value);
     for view in cx.editors().live() {
         attach(&view);
@@ -85,11 +43,11 @@ pub(crate) fn toggle(cx: &crate::State) {
 }
 
 /// Whether `item` is the menu item of the Vim mode, which then gets its check mark.
-pub(crate) fn validate(cx: &crate::State, item: &NSMenuItem) -> Option<bool> {
+pub(crate) fn validate(cx: &crate::view::State, item: &NSMenuItem) -> Option<bool> {
     if item.action() != Some(sel!(ideToggleVimMode:)) {
         return None;
     }
-    item.setState(if cx.editor().vim.get() {
+    item.setState(if enabled(cx) {
         objc2_app_kit::NSControlStateValueOn
     } else {
         objc2_app_kit::NSControlStateValueOff
@@ -100,7 +58,7 @@ pub(crate) fn validate(cx: &crate::State, item: &NSMenuItem) -> Option<bool> {
 /// Gives `view` Vim's state while the mode is on, in Normal mode at its caret, or takes it away.
 pub(crate) fn attach(view: &EditorTextView) {
     close_group(view);
-    let vim = view.cx().editor().vim.get().then(|| {
+    let vim = enabled(view.cx()).then(|| {
         let text = view.document().text().to_string();
         let mut vim = Vim::new(&text);
         let (line, column) = line_column(view, view.selectedRange().location);
@@ -415,7 +373,7 @@ fn apply(view: &EditorTextView, outcome: &Outcome) {
         let lines = r.text.matches('\n').count();
         (r.start.0, r.end.0, r.start.0 + lines)
     });
-    if !crate::excerpt::allows_lines(view, edits) {
+    if !crate::bounds::allows_lines(view, edits) {
         objc2_app_kit::NSBeep();
         take_text(view);
         return;
@@ -476,10 +434,10 @@ fn perform(view: &EditorTextView, effect: Effect) {
             // Vim puts the cursor where the undone change began, AppKit after it.
             take_text(view);
         }
-        Effect::Save => crate::lsp::save_soon(view),
-        Effect::Close => closing::soon(view, closing::Closing::Ask),
-        Effect::Discard => closing::soon(view, closing::Closing::Discard),
-        Effect::SaveAndClose(always) => closing::soon(view, closing::Closing::Save(always)),
+        Effect::Save => crate::saving::save_formatted(view),
+        Effect::Close => closing::soon(view, Closing::Ask),
+        Effect::Discard => closing::soon(view, Closing::Discard),
+        Effect::SaveAndClose(always) => closing::soon(view, Closing::Save(always)),
         Effect::Note(note) => crate::lsp::status::note(view, &say(&note)),
         Effect::Copy(text) => {
             let pasteboard = objc2_app_kit::NSPasteboard::generalPasteboard();
@@ -491,12 +449,12 @@ fn perform(view: &EditorTextView, effect: Effect) {
         }
         Effect::Highlight(found) => mark::show(view, found),
         Effect::Indent(ref lines, _) | Effect::Reindent(ref lines)
-            if !crate::excerpt::allows_lines(view, lines.clone().map(|line| (line, line, line))) =>
+            if !crate::bounds::allows_lines(view, lines.clone().map(|line| (line, line, line))) =>
         {
             objc2_app_kit::NSBeep();
         }
-        Effect::Indent(lines, levels) => super::indent::shift_lines(view, lines, levels),
-        Effect::Reindent(lines) => super::indent::reindent_lines(view, lines),
+        Effect::Indent(lines, levels) => crate::indent::shift_lines(view, lines, levels),
+        Effect::Reindent(lines) => crate::indent::reindent_lines(view, lines),
     }
 }
 
@@ -544,7 +502,7 @@ fn show(view: &EditorTextView) {
     if changed && let Some(mode) = mode {
         ide_ui_common::panel::announce(view.mtm(), mode_name(mode));
     }
-    super::overlay::redraw(view);
+    view.ivars().around.overlay.redraw();
 }
 
 /// Adds the mode's label to the editor's status bar `stack`, hidden while the Vim mode is off.
@@ -739,6 +697,8 @@ mod tests {
         assert_eq!(names.len(), modes.len());
         assert!(!names.contains(""));
         assert_eq!(mode_name(Mode::Prompt), "");
+        assert_eq!(mode_name(Mode::VisualLine), splat_i18n::t("VISUELL ZEILE"));
+        assert_eq!(mode_name(Mode::VisualBlock), splat_i18n::t("VISUELL BLOCK"));
     }
 
     #[test]

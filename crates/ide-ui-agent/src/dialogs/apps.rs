@@ -5,10 +5,10 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSView};
 use splat_i18n::t;
 
-use super::listing::Item;
 use super::manage::Manage;
 use super::model::App;
 use super::{Open, answer, rows};
+use crate::dialog::listing::Item;
 use crate::tab::AgentTab;
 use ide_core::explain::Explained;
 

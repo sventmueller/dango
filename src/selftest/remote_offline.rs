@@ -25,9 +25,9 @@ const MACHINE: [&str; 5] = ["server.invalid", "", "dev", "", "/srv/app"];
 pub(super) fn run() {
     let root = helpers::make_project("remote-offline", &[("main.rs", "fn main() {}\n")])
         .unwrap_or_else(|_| helpers::root("remote-offline"));
-    crate::project::trust(&root);
+    crate::trust::trust(&root);
     if let Some(mtm) = MainThreadMarker::new() {
-        crate::app::open_project(&crate::context::app(), mtm, root.clone());
+        crate::app::open_project(&crate::window::app(), mtm, root.clone());
     }
     let probe = root.clone();
     wait_until(move || window_of(&probe).is_some(), move |_| ask(&root));
@@ -40,7 +40,7 @@ fn ask(root: &Path) {
     };
     local.sidebar().activate_panel(Panel::Workspaces);
     workspaces::ask_for_machine(&local);
-    let filled = ide_ui_remote::probe::fill_shown(crate::context::app().remotes(), Some(&MACHINE));
+    let filled = ide_ui_remote::probe::fill_shown(crate::window::app().remotes(), Some(&MACHINE));
     check("a sheet asks for the machine", filled, MACHINE[0]);
     wait_until(
         move || remote_window().is_some(),
@@ -111,7 +111,7 @@ fn edit(controller: &WindowController, remote: &Rc<Remote>) {
     let before = remote.target();
     ide_ui_workspaces::probe::press_context_item(&panel, 1, t("Verbindung bearbeiten …"));
     let elsewhere = ["server.invalid", "2222", "dev", "", "/srv/other"];
-    let filled = ide_ui_remote::probe::fill_shown(crate::context::app().remotes(), Some(&elsewhere));
+    let filled = ide_ui_remote::probe::fill_shown(crate::window::app().remotes(), Some(&elsewhere));
     check(
         "editing the connection asks where it goes and keeps the answer",
         filled && remote.target() != before,
@@ -131,7 +131,7 @@ fn edit(controller: &WindowController, remote: &Rc<Remote>) {
 
 /// With workspaces off, the File menu opens a remote folder in a window of its own, since no panel offers it then.
 fn alone() {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     workspaces::set_enabled(&cx, false);
     let title = t("Ordner auf entferntem Rechner öffnen …");
     let file = MainThreadMarker::new()
@@ -161,9 +161,9 @@ fn alone() {
             };
             check(
                 "with workspaces off it opens in a window of its own, in no group",
-                crate::context::app().workspaces().all().is_empty()
+                crate::window::app().workspaces().all().is_empty()
                     && controller.window().is_some_and(|w| w.isVisible()),
-                format!("{} groups", crate::context::app().workspaces().all().len()),
+                format!("{} groups", crate::window::app().workspaces().all().len()),
             );
             let Some(remote) = remote_of(&controller) else {
                 return give_up(SCENARIO, "the window works on the remote machine");

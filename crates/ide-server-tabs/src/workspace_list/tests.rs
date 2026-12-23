@@ -1,6 +1,7 @@
 use std::sync::Mutex;
 
 use ide_companion::{Backing, Kind, Report, ReportedWorkspace};
+use ide_core::LockIgnoringPoison;
 
 use super::*;
 use crate::Tab;

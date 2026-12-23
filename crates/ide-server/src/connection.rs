@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use ide_core::{LockIgnoringPoison, LockRepairing};
 use ide_rpc::{Place, Receiver, RequestId, SendError, Transport};
-use ide_server_common::seats::Seat;
+use ide_server_common::seats::{Seat, Seats};
 use ide_wire::capability::{self, WINDOW};
 use ide_wire::{
     Answered, Call, Capabilities, ClientInfo, Content, Event, Expected, Incoming, Limits, Message, Refusal, Reply,
@@ -52,6 +52,9 @@ impl Asked {
 /// call every 20 seconds (`ide-server-sessions/src/health.rs`, `ide-companion-ios`, `direct/pool.rs`).
 const SILENCE: Duration = Duration::from_secs(90);
 
+/// How many slow calls of one client run at once, more than an app sends that starts all its tabs again.
+const ASIDE: usize = 64;
+
 /// The name `serve.rs` knows the connection's calls by.
 pub(crate) type NoCall = Asked;
 
@@ -73,6 +76,8 @@ pub(crate) struct Connection {
     alive: AtomicBool,
     /// Its place among the connections its listener serves, given back as it ends.
     seat: Mutex<Option<Seat>>,
+    /// The threads its slow calls run on.
+    aside: Seats,
 }
 
 impl Connection {
@@ -89,6 +94,7 @@ impl Connection {
             clock: OnceLock::new(),
             alive: AtomicBool::new(false),
             seat: Mutex::new(None),
+            aside: Seats::new(ASIDE),
         })
     }
 

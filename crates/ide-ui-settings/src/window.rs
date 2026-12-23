@@ -17,26 +17,92 @@ use splat_i18n::t;
 
 use crate::form::{MARGIN, WIDTH};
 use crate::general::{self, SettingsController};
-use crate::{State, predict};
+use crate::predict::{self, PredictionShown};
+use crate::state::{Changed, Shown, State};
+use crate::{commit_message, editor};
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::ui_size::{self, Aspect};
 use ide_ui_common::util::{Observation, activate, fixed_size, label, ns};
 
-/// The settings window, its controller and its sidebar, built with every page, and the watches that keep what the pages
-/// build later at the interface size.
-pub(crate) fn build(
-    state: &Rc<State>,
-    mtm: MainThreadMarker,
-) -> (
-    Retained<NSWindow>,
-    Retained<SettingsController>,
-    Retained<Sidebar>,
-    Vec<Observation>,
-) {
+/// The settings window with its controller, its sidebar and the tab of edit prediction.
+pub(crate) struct SettingsWindow {
+    window: Retained<NSWindow>,
+    pub(crate) controller: Retained<SettingsController>,
+    pub(crate) sidebar: Retained<Sidebar>,
+    pub(crate) prediction: PredictionShown,
+    /// The watches that keep what the pages build later at the interface size.
+    _watches: Vec<Observation>,
+}
+
+impl SettingsWindow {
+    /// Shows on every page but the one of edit prediction what the settings hold now.
+    fn reload_pages(&self, state: &State) {
+        let controller = &self.controller;
+        controller.reload();
+        controller.ivars().server.reload();
+        controller.ivars().terminal.reload();
+        controller.ivars().ci.reload();
+        controller.ivars().agents.reload(state);
+        controller.ivars().orders.reload();
+        controller.ivars().agent.reload();
+        controller.ivars().servers.reload();
+        #[cfg(feature = "dictation")]
+        controller.ivars().dictation.reload();
+        editor::reload(&controller.ivars().editor);
+    }
+}
+
+impl Shown for SettingsWindow {
+    fn window(&self) -> &NSWindow {
+        &self.window
+    }
+
+    fn show(&self, state: &State) {
+        self.reload_pages(state);
+        self.window.makeKeyAndOrderFront(None);
+        self.sidebar.follow_pages();
+        self.sidebar.align();
+    }
+
+    fn select(&self, index: isize) {
+        self.sidebar.select(index);
+    }
+
+    fn reload(&self, state: &State, changed: Changed) {
+        let controller = &self.controller;
+        match changed {
+            Changed::Everything => {
+                self.reload_pages(state);
+                commit_message::reload(&controller.ivars().agent.ivars().commit_message);
+                predict::reload(&self.prediction);
+            }
+            Changed::General => {
+                controller.reload();
+                editor::reload(&controller.ivars().editor);
+            }
+            Changed::Agents => controller.ivars().agents.reload(state),
+            Changed::Ci => controller.ivars().ci.reload(),
+            Changed::Prediction => predict::reload(&self.prediction),
+        }
+    }
+
+    fn servers_found(&self, lines: Vec<(String, String)>) {
+        self.controller.ivars().servers.found(lines);
+    }
+
+    #[cfg(feature = "selftest")]
+    fn built(&self) -> &SettingsWindow {
+        self
+    }
+}
+
+/// The settings window built with every page.
+pub(crate) fn build(state: &Rc<State>, mtm: MainThreadMarker) -> SettingsWindow {
+    let prediction = PredictionShown::default();
     let controller = SettingsController::new(state, mtm);
     let ivars = controller.ivars();
     let mut pages = vec![
-        Page::of(general::view(state, mtm, &controller), t("Allgemein"), "gearshape"),
+        Page::of(general::view(mtm, &controller), t("Allgemein"), "gearshape"),
         Page::of(ivars.server.view(), t("Server"), "server.rack"),
         Page::of(ivars.terminal.view(), t("Terminal"), "terminal"),
         Page::of(ivars.ci.view(), t("CI"), "checkmark.seal"),
@@ -46,12 +112,16 @@ pub(crate) fn build(
             t("Software Factory"),
             ide_ui_common::util::FACTORY_SYMBOL,
         ),
-        Page::of(ivars.agent.view(state), t("Eigener Agent"), "sparkles"),
+        Page::of(ivars.agent.view(), t("Eigener Agent"), "sparkles"),
         Page::of(ivars.servers.view(), t("Sprachserver"), "curlybraces"),
     ];
     #[cfg(feature = "dictation")]
     pages.push(Page::of(ivars.dictation.view(), t("Diktat"), "mic"));
-    pages.push(Page::of(predict::view(state, mtm), t("Vorhersage"), "text.cursor"));
+    pages.push(Page::of(
+        predict::view(state, &prediction, mtm),
+        t("Vorhersage"),
+        "text.cursor",
+    ));
     for page in &pages {
         ide_ui_common::scale::follow(&page.view);
     }
@@ -100,7 +170,13 @@ pub(crate) fn build(
     sidebar.select(0);
     ui_size::keep(&*sidebar, Aspect::Layout, |sidebar| sidebar.align());
     window.center();
-    (window, controller, sidebar, watches)
+    SettingsWindow {
+        window,
+        controller,
+        sidebar,
+        prediction,
+        _watches: watches,
+    }
 }
 
 /// The window's width with the sidebar showing `titles` whole and a page beside it, at the interface size.

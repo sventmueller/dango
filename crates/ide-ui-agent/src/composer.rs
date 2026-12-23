@@ -4,6 +4,7 @@
 use std::rc::Rc;
 
 use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
     NSBezelStyle, NSBox, NSButton, NSCellImagePosition, NSColor, NSControlBorderShape, NSEvent, NSTintProminence,
@@ -14,7 +15,6 @@ use splat_i18n::{t, tf};
 
 use super::field::{ComposeField, Shape};
 use super::style;
-use super::target::AgentTarget;
 use super::ui;
 use ide_ui_common::constant;
 use ide_ui_common::util::{ns, symbol};
@@ -78,7 +78,7 @@ fn card(mtm: MainThreadMarker, column: &NSView) -> Retained<NSBox> {
 }
 
 /// A borderless button with a title and a chevron, as the pills of the composer read.
-fn pill(mtm: MainThreadMarker, target: &AgentTarget, action: objc2::runtime::Sel, label: &str) -> Retained<NSButton> {
+fn pill(mtm: MainThreadMarker, target: &AnyObject, action: objc2::runtime::Sel, label: &str) -> Retained<NSButton> {
     // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
     let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
     ide_ui_common::util::set_action(&button, target, action);
@@ -94,7 +94,7 @@ fn pill(mtm: MainThreadMarker, target: &AgentTarget, action: objc2::runtime::Sel
 
 impl Composer {
     /// The composer around `field`, whose parts it lays out itself.
-    pub(crate) fn new(mtm: MainThreadMarker, field: Rc<ComposeField>, target: &AgentTarget) -> Composer {
+    pub(crate) fn new(mtm: MainThreadMarker, field: Rc<ComposeField>, target: &AnyObject) -> Composer {
         let parts = Footer::new(mtm, target);
         let spacer = ui::spacer(mtm);
         let footer = ui::row(
@@ -249,7 +249,7 @@ struct Footer {
 }
 
 impl Footer {
-    fn new(mtm: MainThreadMarker, target: &AgentTarget) -> Footer {
+    fn new(mtm: MainThreadMarker, target: &AnyObject) -> Footer {
         let attach = ui::symbol_button(
             mtm,
             "plus",
@@ -291,7 +291,7 @@ fn send_symbols(glass: bool) -> (&'static str, &'static str) {
 }
 
 /// The round send button: a glass button tinted in the accent colour, or a filled circle symbol before macOS 26.
-fn send_button(mtm: MainThreadMarker, target: &AgentTarget) -> Retained<NSButton> {
+fn send_button(mtm: MainThreadMarker, target: &AnyObject) -> Retained<NSButton> {
     let send = ui::symbol_button(mtm, "arrow.up", t("Senden"), 12.0, target, sel!(ideAgentSend:), 0);
     let glass = has_glass(&send);
     send.setImage(symbol(send_symbols(glass).0, t("Senden")).as_deref());

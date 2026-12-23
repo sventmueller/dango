@@ -12,7 +12,7 @@ use ide_ui_companion::{Answer, no_workspace, not_trusted, workspace_id};
 
 use super::find_controller;
 use super::order_core::{self, gone};
-use crate::context::AppContext;
+use crate::window::AppContext;
 
 /// The folder and workspace id of the order or draft the iPhone knows as `session`, in a trusted window.
 fn folder(cx: &AppContext, prefix: &str, session: &str) -> Result<(PathBuf, String), Explained> {

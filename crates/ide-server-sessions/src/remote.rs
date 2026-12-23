@@ -8,167 +8,36 @@
 //! with the machine, else through the bridge, and the sessions on it are joined again with a whole snapshot; their tabs
 //! show meanwhile that the app connects again or is disconnected (E425).
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Instant;
 
-use ide_agent_host::reach::{Then, Unreached};
+use ide_agent_host::reach::Then;
 use ide_core::explain::Explained;
-use ide_core::{LockIgnoringPoison, LockRepairing};
 use ide_server_client::Client;
 use ide_server_net::Route;
 use ide_session::{Launch, LaunchError, SessionId};
 use ide_thread::ThreadId;
-use ide_wire::{Event, SERVER_SESSIONS};
+use ide_wire::Event;
 
-use super::health::Backoff;
+use super::backoff::Backoff;
+use super::hop::on_main;
+use super::hosts::{Hosts, Ids, Machine, NoWay, fed_app};
 use crate::{Back, Greeting, Host};
 
 mod direct;
 mod reaching;
 
-use reaching::{NoWay, dropped, reach};
-
-/// The app numbers the sessions of remote machines' servers after this, apart from its own server's.
-const REMOTE_SESSIONS: u64 = SERVER_SESSIONS << 1;
-
-/// How long a machine without `ide-server` is not asked again.
-const MISSING_FOR: Duration = Duration::from_secs(300);
-
-/// The app's id of each session of a machine's server by the id there, which its events name.
-type Ids = Arc<Mutex<HashMap<u64, u64>>>;
-
-/// What runs on the machine there: its server answers, its connection was lost and is built again, or it has none,
-/// as found at that time.
-enum Machine {
-    /// Connected since `since`, with the pauses before reconnecting as they grew before.
-    Connected {
-        client: Arc<Client>,
-        ids: Ids,
-        since: Instant,
-        backoff: Backoff,
-    },
-    Lost {
-        ids: Ids,
-        backoff: Backoff,
-        /// The pause that ends in the next attempt, so one another connection overtook ends in nothing.
-        pause: u64,
-    },
-    Missing(Instant),
-}
-
-/// The remote machines' servers by their workspace's stand-ins folder, and their sessions by the app's id with the
-/// machine's folder and their number there.
-#[derive(Default)]
-pub(super) struct Hosts {
-    hosts: RefCell<HashMap<PathBuf, Machine>>,
-    sessions: RefCell<HashMap<SessionId, (PathBuf, u64)>>,
-    next: std::cell::Cell<u64>,
-    reaching: reaching::Reaching,
-}
-
-/// Whether `session` runs in a remote machine's server.
-pub(super) fn is_remote(session: SessionId) -> bool {
-    session.get() > REMOTE_SESSIONS
-}
+use reaching::{dropped, reach};
 
 /// What starts a session in the app's registry, through the stand-ins, where the machine's server does not take it.
 pub(super) type Here = Box<dyn FnOnce(Launch, Then<Result<SessionId, LaunchError>>)>;
 
 impl Hosts {
-    /// The way to the session there and its id there; a server whose connection is being built again is out of
-    /// reach.
-    pub(super) fn link(&self, session: SessionId) -> Result<(Arc<Client>, u64), Unreached> {
-        let sessions = self.sessions.borrow();
-        let (bin, there) = sessions.get(&session).ok_or(Unreached::Gone)?;
-        match self.hosts.borrow().get(bin) {
-            Some(Machine::Connected { client, .. }) if client.is_open() => Ok((Arc::clone(client), *there)),
-            _ => Err(Unreached::Unreachable),
-        }
-    }
-
-    /// The stand-ins folder of the machine whose server runs `session`; `None` for one of the app's own.
-    pub(super) fn bin(&self, session: SessionId) -> Option<PathBuf> {
-        self.sessions.borrow().get(&session).map(|(bin, _)| bin.clone())
-    }
-
-    /// Lets the session go.
-    pub(super) fn forget(&self, session: SessionId) {
-        let Some((bin, there)) = self.sessions.borrow_mut().remove(&session) else {
-            return;
-        };
-        if let Some(ids) = self.ids(&bin) {
-            ids.lock_ignoring_poison().remove(&there);
-        }
-    }
-
-    /// The machine's server numbers the session `there` now, as it started again.
-    pub(super) fn moved(&self, session: SessionId, there: u64) {
-        let mut sessions = self.sessions.borrow_mut();
-        let Some((bin, _)) = sessions.get(&session) else {
-            return;
-        };
-        let bin = bin.clone();
-        let known: Vec<(u64, u64)> = (sessions.iter())
-            .filter(|(other, (of, _))| *of == bin && **other != session)
-            .map(|(other, (_, number))| (*number, other.get()))
-            .chain([(there, session.get())])
-            .collect();
-        if let Some(ids) = self.ids(&bin) {
-            let mut ids = ids.lock_repairing("the numbers of a remote server's sessions", |ids| {
-                ids.clear();
-                ids.extend(known.iter().copied());
-            });
-            ids.retain(|_, app| *app != session.get());
-            ids.insert(there, session.get());
-        }
-        if let Some((_, before)) = sessions.get_mut(&session) {
-            *before = there;
-        }
-    }
-
-    fn ids(&self, bin: &Path) -> Option<Ids> {
-        match self.hosts.borrow().get(bin)? {
-            Machine::Connected { ids, .. } | Machine::Lost { ids, .. } => Some(Arc::clone(ids)),
-            Machine::Missing(_) => None,
-        }
-    }
-
-    /// The sessions on the machine whose stand-ins are in `bin`.
-    fn of(&self, bin: &Path) -> Vec<SessionId> {
-        (self.sessions.borrow().iter())
-            .filter(|(_, (of, _))| of == bin)
-            .map(|(session, _)| *session)
-            .collect()
-    }
-
-    /// The app's id of the session `there` names in the server whose ids are `ids`, numbered on when it is new.
-    fn app_id(&self, ids: &Ids, there: u64) -> u64 {
-        *ids.lock_ignoring_poison().entry(there).or_insert_with(|| {
-            self.next.set(self.next.get() + 1);
-            REMOTE_SESSIONS + self.next.get()
-        })
-    }
-
-    /// What is known of the server of the machine whose stand-ins are in `bin`: its open connection, or that it has
-    /// none since lately, unless the last look at the machine found one, as after the app installed it; `None` when it
-    /// is to be looked for.
-    fn known(&self, bin: &Path, installed: bool) -> Option<Option<(Arc<Client>, Ids)>> {
-        match self.hosts.borrow().get(bin) {
-            Some(Machine::Connected { client, ids, .. }) if client.is_open() => {
-                Some(Some((Arc::clone(client), Arc::clone(ids))))
-            }
-            Some(Machine::Missing(since)) if since.elapsed() < MISSING_FOR && !installed => Some(None),
-            _ => None,
-        }
-    }
-
     /// Takes `client`, the new connection to the server of the machine whose stand-ins are in `bin`, keeping the ids
     /// of the sessions there; its events reach the tabs, and its end builds it again.
     fn install(&self, back: &Back, bin: &Path, client: Client) -> (Arc<Client>, Ids) {
@@ -200,9 +69,9 @@ impl Hosts {
             let app = fed_app(&heard, event.as_ref());
             ide_core::main_thread::main_soon(move || {
                 back.with(|cx| {
-                    super::asleep::fed(cx, &Some(folder), id);
+                    super::resting::fed(cx, &Some(folder), id);
                     if let Some(app) = app {
-                        super::read(cx, SessionId::new(app));
+                        super::following::read(cx, SessionId::new(app));
                     }
                 });
             });
@@ -290,10 +159,7 @@ pub fn with_host(
 
 /// The open connection to the server of the machine whose stand-ins are in `bin`.
 pub fn host_client(cx: &dyn Host, bin: &Path) -> Option<Arc<Client>> {
-    match cx.server_agents().hosts.hosts.borrow().get(bin) {
-        Some(Machine::Connected { client, .. }) if client.is_open() => Some(Arc::clone(client)),
-        _ => None,
-    }
+    cx.server_agents().hosts.client(bin)
 }
 
 /// The open connections to the servers of remote machines.
@@ -331,12 +197,12 @@ impl Start {
             return (self.here)(self.launch, self.done);
         }
         let thread = self.launch.thread.as_ref().map(|thread| thread.id().to_string());
-        let agent = super::routed::agent_of(&self.portable);
+        let agent = super::starts::agent_of(&self.portable);
         let tab = (self.back)
             .with(|cx| cx.tab_start_there(&client, &self.bin, thread.as_deref(), agent))
             .flatten();
         let (back, bin) = (self.back.clone(), self.bin.clone());
-        let then = super::on_main(move |started: super::routed::Started| {
+        let then = on_main(move |started: super::starts::Started| {
             let Some(agents) = self.back.with(|cx| Rc::clone(cx.server_agents())) else {
                 return;
             };
@@ -349,11 +215,11 @@ impl Start {
                         .borrow_mut()
                         .insert(session, (self.bin.clone(), there));
                     (agents.mirrors).insert(session, super::mirror::Mirror::prepared(opened, kind, learned));
-                    let _ = self.back.with(|cx| super::catch_up(cx, session));
+                    let _ = self.back.with(|cx| super::following::catch_up(cx, session));
                     (self.done)(Ok(session));
                 }
                 (super::calls::Start::There(_) | super::calls::Start::Unclear, _) => {
-                    (self.done)(Err(super::routed::unclear_start()));
+                    (self.done)(Err(super::starts::unclear_start()));
                 }
                 (super::calls::Start::Refused(error), _) => (self.done)(Err(error)),
                 (super::calls::Start::NotTaken | super::calls::Start::Mismatch, _) => {
@@ -370,13 +236,13 @@ impl Start {
         let job: super::lane::Job = match tab {
             Some(tab) => {
                 let _ = back.with(|cx| cx.begin());
-                let then = super::on_main(move |(started, entry): super::tabbed::Tabbed| {
+                let then = on_main(move |(started, entry): super::tabbed::Tabbed| {
                     back.with(|cx| cx.began_there(&bin, thread, entry.as_ref()));
                     then(started);
                 });
                 Box::new(move || super::tabbed::start(client, portable, tab, &known, keys, then))
             }
-            None => Box::new(move || super::routed::start_there(client, portable, &known, keys, then)),
+            None => Box::new(move || super::starts::start_there(client, portable, &known, keys, then)),
         };
         if super::lane::alone(job).is_err() {
             ide_core::diag::report("remote server", "no thread could start a session there");
@@ -411,14 +277,6 @@ pub fn connect_pinned(
     Ok((client, pinned))
 }
 
-/// The app's id of the session a server's `event` says has news, when it is one of `ids`.
-fn fed_app(ids: &Ids, event: Option<&Event>) -> Option<u64> {
-    let Some(Event::SessionFed { id }) = event else {
-        return None;
-    };
-    ids.lock_ignoring_poison().get(id).copied()
-}
-
 /// `ide-server bridge` on the machine there through the master connection, with the app's end of its standard input
 /// and output, which the handshake then runs over; fails when the connection is not open.
 fn bridge(forward: &ide_remote::Forward) -> std::io::Result<UnixStream> {
@@ -450,131 +308,4 @@ pub fn connected_in_test(cx: &dyn Host, bin: &Path, client: Arc<Client>) {
         backoff: Backoff::default(),
     };
     (cx.server_agents().hosts.hosts.borrow_mut()).insert(bin.to_path_buf(), connected);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn connected(hosts: &Hosts, bin: &str, client: &Arc<Client>, ids: &Ids) {
-        hosts.hosts.borrow_mut().insert(
-            PathBuf::from(bin),
-            Machine::Connected {
-                client: Arc::clone(client),
-                ids: Arc::clone(ids),
-                since: Instant::now(),
-                backoff: Backoff::default(),
-            },
-        );
-    }
-
-    #[test]
-    fn only_the_numbers_after_the_own_servers_are_remote_sessions() {
-        assert!(!is_remote(SessionId::new(SERVER_SESSIONS + 1)));
-        assert!(!is_remote(SessionId::new(REMOTE_SESSIONS)));
-        assert!(is_remote(SessionId::new(REMOTE_SESSIONS + 1)));
-    }
-
-    #[test]
-    fn a_forgotten_session_leaves_its_hosts_ids_and_has_no_way_there_any_more() {
-        let (_dir, _hub, client) = crate::testing::served("remote-hosts");
-        let hosts = Hosts::default();
-        let ids: Ids = Arc::new(Mutex::new(HashMap::from([(3, REMOTE_SESSIONS + 1)])));
-        connected(&hosts, "/bin-there", &client, &ids);
-        let session = SessionId::new(REMOTE_SESSIONS + 1);
-        hosts
-            .sessions
-            .borrow_mut()
-            .insert(session, (PathBuf::from("/bin-there"), 3));
-        let (linked, there) = hosts.link(session).unwrap();
-        assert!(Arc::ptr_eq(&linked, &client));
-        assert_eq!(there, 3);
-        assert_eq!(hosts.of(Path::new("/bin-there")), vec![session]);
-        hosts.forget(session);
-        assert!(ids.lock_ignoring_poison().is_empty(), "its events name no tab any more");
-        assert_eq!(hosts.link(session).err(), Some(Unreached::Gone));
-    }
-
-    #[test]
-    fn a_session_on_a_lost_connection_is_out_of_reach_and_keeps_its_tab_when_the_server_numbers_it_anew() {
-        let hosts = Hosts::default();
-        let ids: Ids = Arc::new(Mutex::new(HashMap::from([(3, REMOTE_SESSIONS + 1)])));
-        hosts.hosts.borrow_mut().insert(
-            PathBuf::from("/lost"),
-            Machine::Lost {
-                ids: Arc::clone(&ids),
-                backoff: Backoff::default(),
-                pause: 0,
-            },
-        );
-        let session = SessionId::new(REMOTE_SESSIONS + 1);
-        hosts.sessions.borrow_mut().insert(session, (PathBuf::from("/lost"), 3));
-        assert_eq!(hosts.link(session).err(), Some(Unreached::Unreachable));
-        hosts.moved(session, 8);
-        assert_eq!(
-            fed_app(&ids, Some(&Event::SessionFed { id: 8 })),
-            Some(REMOTE_SESSIONS + 1),
-            "the news under its new number reach the same tab"
-        );
-        assert_eq!(fed_app(&ids, Some(&Event::SessionFed { id: 3 })), None);
-        assert!(hosts.known(Path::new("/lost"), false).is_none(), "looked for again");
-    }
-
-    #[test]
-    fn a_session_there_keeps_its_number_and_a_new_one_counts_on() {
-        let hosts = Hosts::default();
-        let (first, second): (Ids, Ids) = (Arc::default(), Arc::default());
-        assert_eq!(hosts.app_id(&first, 40), REMOTE_SESSIONS + 1);
-        assert_eq!(hosts.app_id(&first, 40), REMOTE_SESSIONS + 1, "joined again");
-        assert_eq!(hosts.app_id(&first, 41), REMOTE_SESSIONS + 2);
-        assert_eq!(
-            hosts.app_id(&second, 40),
-            REMOTE_SESSIONS + 3,
-            "another machine's session of the same number is another tab"
-        );
-        assert_eq!(first.lock_ignoring_poison().get(&41), Some(&(REMOTE_SESSIONS + 2)));
-    }
-
-    #[test]
-    fn only_news_of_a_known_session_reaches_its_tab() {
-        let ids: Ids = Arc::new(Mutex::new(HashMap::from([(3, REMOTE_SESSIONS + 1)])));
-        assert_eq!(
-            fed_app(&ids, Some(&Event::SessionFed { id: 3 })),
-            Some(REMOTE_SESSIONS + 1)
-        );
-        assert_eq!(fed_app(&ids, Some(&Event::SessionFed { id: 4 })), None);
-        assert_eq!(fed_app(&ids, Some(&Event::Ending)), None);
-        assert_eq!(fed_app(&ids, None), None);
-    }
-
-    #[test]
-    fn an_open_server_is_reused_and_a_missing_one_is_asked_again_only_after_a_while() {
-        let (_dir, _hub, client) = crate::testing::served("remote-known");
-        let hosts = Hosts::default();
-        let (open, recent, old) = (Path::new("/open"), Path::new("/recent"), Path::new("/old"));
-        let ids: Ids = Arc::default();
-        connected(&hosts, "/open", &client, &ids);
-        hosts
-            .hosts
-            .borrow_mut()
-            .insert(recent.to_path_buf(), Machine::Missing(Instant::now()));
-        let (reused, reused_ids) = hosts.known(open, false).flatten().expect("the open connection");
-        assert!(Arc::ptr_eq(&reused, &client) && Arc::ptr_eq(&reused_ids, &ids));
-        assert!(
-            matches!(hosts.known(recent, false), Some(None)),
-            "not asked again so soon"
-        );
-        assert!(
-            hosts.known(recent, true).is_none(),
-            "looked for again once the app installed one"
-        );
-        assert!(hosts.known(Path::new("/unknown"), false).is_none(), "never looked for");
-        if let Some(since) = Instant::now().checked_sub(MISSING_FOR + Duration::from_secs(1)) {
-            hosts
-                .hosts
-                .borrow_mut()
-                .insert(old.to_path_buf(), Machine::Missing(since));
-            assert!(hosts.known(old, false).is_none(), "looked for again");
-        }
-    }
 }

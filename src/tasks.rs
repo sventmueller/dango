@@ -3,7 +3,6 @@
 //! into a new terminal of the workspace, which in a remote workspace is a shell on its server; with the shell's marks
 //! it becomes a block of its own.
 
-use std::cell::{OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 
 use ide_project::tasks::{self, LineError, Origin, Problem, Task};
@@ -16,18 +15,9 @@ use objc2_app_kit::{NSMenuItem, NSMenuItemValidation};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
 
+use crate::state::panels::Tasks;
 use crate::util::{guarded, item, separator};
 use crate::window::WindowController;
-
-/// The tasks offered and run, by window.
-#[derive(Default)]
-pub(crate) struct Tasks {
-    target: OnceCell<Retained<TaskTarget>>,
-    /// The tasks the palette offers, with the window it was opened over.
-    offered: RefCell<Option<(u64, Vec<Task>)>>,
-    /// The task each window ran last.
-    last: RefCell<Vec<(u64, Task)>>,
-}
 
 define_class!(
     // SAFETY: NSObject has no subclassing requirements and `TaskTarget` does not implement Drop.
@@ -85,7 +75,8 @@ pub(crate) fn with_menu_items(
     };
     let target = tasks.target.get_or_init(|| {
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
-        unsafe { msg_send![TaskTarget::alloc(mtm), init] }
+        let target: Retained<TaskTarget> = unsafe { msg_send![TaskTarget::alloc(mtm), init] };
+        Retained::into_super(target)
     });
     menu.addItem(&separator(mtm));
     for (title, action) in [
@@ -130,7 +121,7 @@ fn ask<T: Send + 'static>(
         &ide_core::lane::READS,
         "reading a folder's tasks",
         move || {
-            let allowed = runs_there.unwrap_or_else(|| crate::project::is_trusted(&asked));
+            let allowed = runs_there.unwrap_or_else(|| crate::trust::is_trusted_on_disk(&asked));
             read(&asked, allowed)
         },
         move |answer| {

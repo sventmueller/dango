@@ -7,15 +7,15 @@ use std::rc::Rc;
 
 use ide_ui_common::registry::Registry;
 use objc2::rc::Retained;
+use objc2::runtime::NSObject;
 
-use crate::commands::DebugCommands;
 use crate::panel::DebugPanel;
 
 /// The debuggers of every window and the Debug menu's target.
 #[derive(Default)]
 pub struct State {
     pub(crate) panels: Registry<Retained<DebugPanel>>,
-    pub(crate) commands: OnceCell<Retained<DebugCommands>>,
+    pub(crate) commands: OnceCell<Retained<NSObject>>,
 }
 
 /// What the debugger needs of the app's editors and terminals; the rest of a window it reaches through
@@ -56,4 +56,9 @@ ide_ui_common::host_slot! {
 
 pub(crate) fn state() -> Rc<State> {
     host().state()
+}
+
+/// Runs `f` with the panel `id`, if its window is still open.
+pub(crate) fn with_panel(id: u64, f: impl FnOnce(&DebugPanel)) {
+    state().panels.with(id, f);
 }

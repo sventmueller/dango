@@ -17,10 +17,12 @@ use objc2_app_kit::{
 use objc2_foundation::NSArray;
 use splat_i18n::{t, tf};
 
+use super::cells::change_mark;
+use super::host::with_panel;
 use super::model::RowKey;
 use super::model::Task;
-use super::panel::{GitPanel, with_panel};
-use super::rows::{change_mark, custom_actions};
+use super::panel::GitPanel;
+use super::row_actions::custom_actions;
 use super::text::Problem;
 use super::{sheets, work};
 use crate::worktrees::{TakeOver, ThreadTree, TreeState};
@@ -126,7 +128,7 @@ pub(crate) fn file_cell(
         scaled(ide_ui_common::style::SMALL),
         ide_ui_common::constant!(objc2_app_kit::NSFontWeightBold),
     )));
-    letter.setTextColor(Some(&super::rows::mark_color(mark)));
+    letter.setTextColor(Some(&super::cells::mark_color(mark)));
     let name = label(
         mtm,
         &file
@@ -171,18 +173,121 @@ pub(crate) fn file_cell(
     cell.into_super()
 }
 
+impl GitPanel {
+    /// Asks how to take the thread's work over, then does it.
+    pub(crate) fn take_tree_over(&self, keys: &[RowKey]) {
+        let (Some(window), Some(state)) = (self.controller().and_then(|c| c.window()), thread_tree_of(self, keys))
+        else {
+            return;
+        };
+        let into = self.read().branch.head.clone().unwrap_or_else(|| "HEAD".into());
+        let id = self.id();
+        let informative = tf(
+            "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge.",
+            &[&state.tree.branch, &into],
+        );
+        Alert::new(self.mtm(), &tf("„{}“ übernehmen?", &[&state.tree.title]))
+            .informative(&informative)
+            .button(t("Zusammenführen"), Role::Plain)
+            .button(t("Commits einzeln übernehmen"), Role::Plain)
+            .button(t("Abbrechen"), Role::Plain)
+            .sheet(&window, move |response| {
+                let how = if response == NSAlertFirstButtonReturn {
+                    TakeOver::Merge
+                } else if response == NSAlertSecondButtonReturn {
+                    TakeOver::CherryPick
+                } else {
+                    return;
+                };
+                with_panel(id, |panel| checked(panel, state.tree, Step::TakeOver(how)));
+            });
+    }
+
+    /// Selects the thread that works in the worktree, or starts a new one there.
+    pub(crate) fn open_tree_thread(&self, keys: &[RowKey]) {
+        let (Some(controller), Some(state)) = (self.controller(), thread_tree_of(self, keys)) else {
+            return;
+        };
+        if crate::host::host().select_thread_in(&state.tree.path) {
+            return;
+        }
+        crate::host::host().open_thread(controller.id(), &state.tree);
+    }
+
+    /// Shows the work order that owns the row's worktree in the Leitstand.
+    pub(crate) fn show_tree_order(&self, keys: &[RowKey]) {
+        let Some(controller) = self.controller() else { return };
+        if let Some(order) = tree_of(self, keys).and_then(|state| state.tree.order) {
+            crate::host::host().show_order(controller.id(), &order);
+        }
+    }
+
+    /// Removes the worktree but keeps its branch, after committing what the thread left there.
+    pub(crate) fn keep_tree_branch(&self, keys: &[RowKey]) {
+        let Some(state) = thread_tree_of(self, keys) else {
+            return;
+        };
+        if refuse_while_open(self, &state.tree) {
+            return;
+        }
+        checked(self, state.tree, Step::Keep);
+    }
+
+    /// Asks before removing the worktree and perhaps its branch (E27), then does it.
+    pub(crate) fn remove_tree(&self, keys: &[RowKey]) {
+        let (Some(window), Some(state)) = (self.controller().and_then(|c| c.window()), thread_tree_of(self, keys))
+        else {
+            return;
+        };
+        if refuse_while_open(self, &state.tree) {
+            return;
+        }
+        // SAFETY: A checkbox without target and action only keeps its state, which the sheet reads at the end.
+        let branch = unsafe {
+            NSButton::checkboxWithTitle_target_action(
+                &ns(&tf("Auch den Branch {} löschen", &[&state.tree.branch])),
+                None,
+                None,
+                self.mtm(),
+            )
+        };
+        let merged = state.ahead == 0 && state.changed.is_empty();
+        branch.setState(if merged {
+            NSControlStateValueOn
+        } else {
+            NSControlStateValueOff
+        });
+        let id = self.id();
+        let informative = t(
+            "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen.",
+        );
+        Alert::new(self.mtm(), &tf("Worktree „{}“ entfernen?", &[&state.tree.title]))
+            .warning()
+            .informative(informative)
+            .button(t("Entfernen"), Role::Destructive)
+            .button(t("Abbrechen"), Role::Plain)
+            .accessory(&branch)
+            .sheet(&window, move |response| {
+                if first(response) {
+                    let delete = branch.state() == NSControlStateValueOn;
+                    with_panel(id, |panel| removal_confirmed(panel, state.tree, delete));
+                }
+            });
+    }
+}
+
 /// Runs the action `action` of a worktree's row on `keys`; whether it is one.
 pub(crate) fn run_action(panel: &GitPanel, action: Sel, keys: &[RowKey]) -> bool {
     if action == sel!(ideGitTakeOver:) {
-        take_over(panel, keys);
+        panel.take_tree_over(keys);
     } else if action == sel!(ideGitOpenThread:) {
-        open_thread(panel, keys);
+        panel.open_tree_thread(keys);
     } else if action == sel!(ideGitKeepBranch:) {
-        keep_branch(panel, keys);
+        panel.keep_tree_branch(keys);
     } else if action == sel!(ideGitShowOrder:) {
-        show_order(panel, keys);
+        panel.show_tree_order(keys);
     } else if action == sel!(ideGitRemoveTree:) {
-        remove(panel, keys);
+        panel.remove_tree(keys);
     } else {
         return false;
     }
@@ -192,14 +297,6 @@ pub(crate) fn run_action(panel: &GitPanel, action: Sel, keys: &[RowKey]) -> bool
 /// The worktree a row belongs to, unless a work order owns it, whose orchestrator alone changes it (F50).
 fn thread_tree_of(panel: &GitPanel, keys: &[RowKey]) -> Option<TreeState> {
     tree_of(panel, keys).filter(|state| state.tree.order.is_none())
-}
-
-/// Shows the work order that owns the row's worktree in the Leitstand.
-pub(crate) fn show_order(panel: &GitPanel, keys: &[RowKey]) {
-    let Some(controller) = panel.controller() else { return };
-    if let Some(order) = tree_of(panel, keys).and_then(|state| state.tree.order) {
-        crate::host::host().show_order(controller.id(), &order);
-    }
 }
 
 /// The thread worktree a row belongs to.
@@ -238,98 +335,7 @@ pub(crate) fn open_files(panel: &GitPanel, keys: &[RowKey]) {
         RowKey::WorktreeFile(tree, file) => Some(tree.join(file)),
         _ => None,
     });
-    crate::ops::open_there(controller, files.collect());
-}
-
-/// Selects the thread that works in the worktree, or starts a new one there.
-pub(crate) fn open_thread(panel: &GitPanel, keys: &[RowKey]) {
-    let (Some(controller), Some(state)) = (panel.controller(), thread_tree_of(panel, keys)) else {
-        return;
-    };
-    if crate::host::host().select_thread_in(&state.tree.path) {
-        return;
-    }
-    crate::host::host().open_thread(controller.id(), &state.tree);
-}
-
-/// Asks how to take the thread's work over, then does it.
-pub(crate) fn take_over(panel: &GitPanel, keys: &[RowKey]) {
-    let (Some(window), Some(state)) = (panel.controller().and_then(|c| c.window()), thread_tree_of(panel, keys)) else {
-        return;
-    };
-    let into = panel.read().branch.head.clone().unwrap_or_else(|| "HEAD".into());
-    let id = panel.id();
-    let informative = tf(
-        "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge.",
-        &[&state.tree.branch, &into],
-    );
-    Alert::new(panel.mtm(), &tf("„{}“ übernehmen?", &[&state.tree.title]))
-        .informative(&informative)
-        .button(t("Zusammenführen"), Role::Plain)
-        .button(t("Commits einzeln übernehmen"), Role::Plain)
-        .button(t("Abbrechen"), Role::Plain)
-        .sheet(&window, move |response| {
-            let how = if response == NSAlertFirstButtonReturn {
-                TakeOver::Merge
-            } else if response == NSAlertSecondButtonReturn {
-                TakeOver::CherryPick
-            } else {
-                return;
-            };
-            with_panel(id, |panel| checked(panel, state.tree, Step::TakeOver(how)));
-        });
-}
-
-/// Removes the worktree but keeps its branch, after committing what the thread left there.
-pub(crate) fn keep_branch(panel: &GitPanel, keys: &[RowKey]) {
-    let Some(state) = thread_tree_of(panel, keys) else {
-        return;
-    };
-    if refuse_while_open(panel, &state.tree) {
-        return;
-    }
-    checked(panel, state.tree, Step::Keep);
-}
-
-/// Asks before removing the worktree and perhaps its branch (E27), then does it.
-pub(crate) fn remove(panel: &GitPanel, keys: &[RowKey]) {
-    let (Some(window), Some(state)) = (panel.controller().and_then(|c| c.window()), thread_tree_of(panel, keys)) else {
-        return;
-    };
-    if refuse_while_open(panel, &state.tree) {
-        return;
-    }
-    // SAFETY: A checkbox without target and action only keeps its state, which the sheet reads at the end.
-    let branch = unsafe {
-        NSButton::checkboxWithTitle_target_action(
-            &ns(&tf("Auch den Branch {} löschen", &[&state.tree.branch])),
-            None,
-            None,
-            panel.mtm(),
-        )
-    };
-    let merged = state.ahead == 0 && state.changed.is_empty();
-    branch.setState(if merged {
-        NSControlStateValueOn
-    } else {
-        NSControlStateValueOff
-    });
-    let id = panel.id();
-    let informative = t(
-        "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen.",
-    );
-    Alert::new(panel.mtm(), &tf("Worktree „{}“ entfernen?", &[&state.tree.title]))
-        .warning()
-        .informative(informative)
-        .button(t("Entfernen"), Role::Destructive)
-        .button(t("Abbrechen"), Role::Plain)
-        .accessory(&branch)
-        .sheet(&window, move |response| {
-            if first(response) {
-                let delete = branch.state() == NSControlStateValueOn;
-                with_panel(id, |panel| removal_confirmed(panel, state.tree, delete));
-            }
-        });
+    crate::files::open_there(controller, files.collect());
 }
 
 /// Refuses to take a worktree away from a thread that still works there; once it is closed, the refusal goes.

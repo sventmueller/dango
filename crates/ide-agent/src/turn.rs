@@ -5,22 +5,20 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::sync::mpsc::channel;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ide_thread::{
-    AgentMessage, Decision, EntryKind, ErrorKind as ThreadError, Lane, ModelCost, Notice, PermissionOption,
-    PermissionRequest, RequestState, RuleScope, Status, Thought, Tokens, ToolCall, ToolOutput, ToolPatch, ToolStatus,
-    TurnUsage as ThreadTurn, Update, UsagePatch,
+    AgentMessage, EntryKind, ErrorKind as ThreadError, Lane, Notice, PermissionOption, PermissionRequest, RequestState,
+    RuleScope, Thought, ToolCall, ToolOutput, ToolPatch, ToolStatus, Update,
 };
 use serde_json::{Value, json};
 
-use crate::chat::{Cancel, Delta, ErrorKind, ProviderError, Reply, Request, Stop, TurnUsage};
+use crate::chat::{Cancel, Delta, ErrorKind, ProviderError, Reply, Request, Stop};
 use crate::conversation::{Block, Message, Role};
 use crate::notes::{Note, ToolNote};
 use crate::policy::{Action, Grant, Rule, Verdict, Widen};
-use crate::session::{Choice, Event, Shared, State};
-use crate::store::Totals;
+use crate::state::{Shared, State, Waiting, count, notice, put_notice, usage};
 use crate::tools::{self, Context, Outcome};
 
 /// Tries of one request before a passing failure counts.
@@ -70,9 +68,6 @@ pub(crate) fn run(shared: &Shared, cancel: &Cancel) {
                 _ => None,
             })
             .collect();
-        if !reply.message.content.is_empty() {
-            shared.lock().conversation.push(reply.message.clone());
-        }
         if !go_on(shared, &reply.stop, calls.is_empty()) {
             shared.save();
             break;
@@ -97,26 +92,6 @@ pub(crate) fn run(shared: &Shared, cancel: &Cancel) {
             notice(shared, Notice::Interrupted);
             break;
         }
-    }
-}
-
-/// What a turn took: the difference of the totals after it and before it.
-pub(crate) fn turn_usage(before: Totals, after: Totals, duration: Duration) -> ThreadTurn {
-    let spent = before.input + before.output + before.cache_read + before.cache_write > 0;
-    ThreadTurn {
-        message: None,
-        cost_usd: match (before.cost_usd, after.cost_usd) {
-            (Some(before), Some(after)) => Some((after - before).max(0.0)),
-            (None, Some(after)) if !spent => Some(after),
-            _ => None,
-        },
-        tokens: Some(Tokens {
-            input: after.input.saturating_sub(before.input),
-            output: after.output.saturating_sub(before.output),
-            cache_read: after.cache_read.saturating_sub(before.cache_read),
-            cache_write: after.cache_write.saturating_sub(before.cache_write),
-        }),
-        duration: Some(duration),
     }
 }
 
@@ -147,20 +122,6 @@ fn go_on(shared: &Shared, stop: &Stop, no_calls: bool) -> bool {
     }
 }
 
-pub(crate) fn notice(shared: &Shared, notice: Notice) {
-    shared.apply(vec![put_notice(shared.key("n"), notice)]);
-}
-
-/// The update that puts `notice` into the thread as the entry `key`.
-pub(crate) fn put_notice(key: String, notice: Notice) -> Update {
-    Update::Put {
-        lane: Lane::Main,
-        key: Some(key),
-        at: SystemTime::now(),
-        entry: EntryKind::Notice(notice),
-    }
-}
-
 fn info(shared: &Shared, note: &Note) {
     notice(
         shared,
@@ -176,7 +137,15 @@ fn info(shared: &Shared, note: &Note) {
 struct Streamed {
     message: Option<String>,
     thought: Option<String>,
-    tools: Vec<String>,
+    tools: Vec<Announced>,
+}
+
+/// A tool call the model has begun.
+struct Announced {
+    /// The provider's id for it, which an earlier call may have as well.
+    given: String,
+    /// Its own id, which is its card's key too.
+    id: String,
 }
 
 impl Streamed {
@@ -185,7 +154,7 @@ impl Streamed {
         let removed = [self.message, self.thought]
             .into_iter()
             .flatten()
-            .chain(self.tools)
+            .chain(self.tools.into_iter().map(|call| call.id))
             .map(|key| Update::Remove { key })
             .collect();
         shared.apply(removed);
@@ -201,8 +170,8 @@ fn request(shared: &Shared, cancel: &Cancel) -> Option<Reply> {
         attempt += 1;
         let mut streamed = Streamed::default();
         let error = match stream_once(shared, cancel, &mut streamed) {
-            Ok(reply) => {
-                finish(shared, &streamed, &reply);
+            Ok(mut reply) => {
+                finish(shared, streamed, &mut reply);
                 return Some(reply);
             }
             Err(error) => error,
@@ -318,170 +287,112 @@ fn on_delta(shared: &Shared, streamed: &mut Streamed, delta: Delta) {
         at: SystemTime::now(),
         entry,
     };
-    let mut updates = Vec::new();
-    match delta {
-        Delta::Text(text) => {
-            let key = streamed.message.get_or_insert_with(|| {
-                let key = shared.key("m");
+    shared.update(|state| {
+        let mut updates = Vec::new();
+        match delta {
+            Delta::Text(text) => {
+                let key = streamed.message.get_or_insert_with(|| {
+                    let key = state.next_key("m");
+                    updates.push(put(
+                        &key,
+                        EntryKind::AgentMessage(AgentMessage {
+                            markdown: ide_thread::Text::new(),
+                            streaming: true,
+                        }),
+                    ));
+                    key
+                });
+                updates.push(Update::Append { key: key.clone(), text });
+            }
+            Delta::Thinking(text) => {
+                let key = streamed.thought.get_or_insert_with(|| {
+                    let key = state.next_key("t");
+                    updates.push(put(
+                        &key,
+                        EntryKind::Thought(Thought {
+                            text: ide_thread::Text::new(),
+                            duration: None,
+                            streaming: true,
+                        }),
+                    ));
+                    key
+                });
+                updates.push(Update::Append { key: key.clone(), text });
+            }
+            Delta::ToolStarted { id, name } => {
+                let (kind, title, view) = tools::card(&name, &json!({}), &shared.workspace);
+                let own = state.call_id(&id);
+                let mut call = ToolCall::new(own.clone(), name, kind);
+                call.title = title;
+                call.view = view;
+                updates.push(put(&own, EntryKind::ToolCall(call)));
+                streamed.tools.push(Announced { given: id, id: own });
+            }
+            Delta::ToolInput { .. } => {}
+            Delta::Fallback { from, to } => {
+                updates.extend(streamed.tools.drain(..).map(|call| Update::Remove { key: call.id }));
                 updates.push(put(
-                    &key,
-                    EntryKind::AgentMessage(AgentMessage {
-                        markdown: ide_thread::Text::new(),
-                        streaming: true,
+                    &state.next_key("n"),
+                    EntryKind::Notice(Notice::Info {
+                        level: ide_thread::InfoLevel::Notice,
+                        text: shared.wording.note(&Note::Fallback { from, to }),
                     }),
                 ));
-                key
-            });
-            updates.push(Update::Append { key: key.clone(), text });
+            }
         }
-        Delta::Thinking(text) => {
-            let key = streamed.thought.get_or_insert_with(|| {
-                let key = shared.key("t");
-                updates.push(put(
-                    &key,
-                    EntryKind::Thought(Thought {
-                        text: ide_thread::Text::new(),
-                        duration: None,
-                        streaming: true,
-                    }),
-                ));
-                key
-            });
-            updates.push(Update::Append { key: key.clone(), text });
-        }
-        Delta::ToolStarted { id, name } => {
-            let (kind, title, view) = tools::card(&name, &json!({}), &shared.workspace);
-            let mut call = ToolCall::new(id.clone(), name, kind);
-            call.title = title;
-            call.view = view;
-            updates.push(put(&id, EntryKind::ToolCall(call)));
-            streamed.tools.push(id);
-        }
-        Delta::ToolInput { .. } => {}
-        Delta::Fallback { from, to } => {
-            updates.extend(streamed.tools.drain(..).map(|key| Update::Remove { key }));
-            updates.push(put(
-                &shared.key("n"),
-                EntryKind::Notice(Notice::Info {
-                    level: ide_thread::InfoLevel::Notice,
-                    text: shared.wording.note(&Note::Fallback { from, to }),
-                }),
+        updates
+    });
+}
+
+/// Ends the streaming of the reply's entries, counts its tokens and puts it into the conversation, its calls with the
+/// ids their cards have.
+fn finish(shared: &Shared, mut streamed: Streamed, reply: &mut Reply) {
+    let now = SystemTime::now();
+    let text = reply.message.text();
+    let ended = |key, text| Update::Finish { key, text, at: now };
+    shared.update(|state| {
+        let mut updates = Vec::new();
+        updates.extend(streamed.message.map(|key| ended(key, Some(text))));
+        updates.extend(streamed.thought.map(|key| ended(key, None)));
+        name_calls(state, &mut streamed.tools, &mut reply.message);
+        updates.extend(streamed.tools.into_iter().map(|call| Update::Remove { key: call.id }));
+        count(state, &shared.prices, &reply.usage);
+        let used = reply.usage.prompt() + reply.usage.output;
+        state.context_used = Some(used);
+        let mut patch = usage(state);
+        patch.context_used = Some(used);
+        updates.push(Update::Usage(patch));
+        if let Some(compacted) = state.compacted.take() {
+            updates.push(put_notice(
+                compacted.key,
+                Notice::Compaction {
+                    manual: compacted.manual,
+                    tokens_before: compacted.tokens_before,
+                    tokens_after: Some(reply.usage.prompt()),
+                },
             ));
         }
-    }
-    shared.apply(updates);
+        if !reply.message.content.is_empty() {
+            state.conversation.push(reply.message.clone());
+        }
+        updates
+    });
 }
 
-/// Ends the streaming of the reply's entries and counts its tokens.
-fn finish(shared: &Shared, streamed: &Streamed, reply: &Reply) {
-    let now = SystemTime::now();
-    let mut updates = Vec::new();
-    if let Some(key) = &streamed.message {
-        updates.push(Update::Finish {
-            key: key.clone(),
-            text: Some(reply.message.text()),
-            at: now,
-        });
-    }
-    if let Some(key) = &streamed.thought {
-        updates.push(Update::Finish {
-            key: key.clone(),
-            text: None,
-            at: now,
-        });
-    }
-    let kept: HashSet<&str> = reply.message.tool_uses().map(|(id, _, _)| id).collect();
-    updates.extend(
-        streamed
-            .tools
-            .iter()
-            .filter(|key| !kept.contains(key.as_str()))
-            .map(|key| Update::Remove { key: key.clone() }),
-    );
-    count(shared, &reply.usage);
-    let used = reply.usage.prompt() + reply.usage.output;
-    let compacted = {
-        let mut state = shared.lock();
-        state.context_used = Some(used);
-        state.compacted.take()
-    };
-    let mut patch = usage(&shared.lock());
-    patch.context_used = Some(used);
-    updates.push(Update::Usage(patch));
-    if let Some(compacted) = compacted {
-        updates.push(Update::Put {
-            lane: Lane::Main,
-            key: Some(compacted.key),
-            at: now,
-            entry: EntryKind::Notice(Notice::Compaction {
-                manual: compacted.manual,
-                tokens_before: compacted.tokens_before,
-                tokens_after: Some(reply.usage.prompt()),
-            }),
-        });
-    }
-    shared.apply(updates);
-}
-
-/// Adds what a request used to the thread's totals and its model's.
-pub(crate) fn count(shared: &Shared, usage: &TurnUsage) {
-    let mut state = shared.lock();
-    let price = shared
-        .prices
-        .price(state.provider.endpoint().kind, &state.model, state.listed_price);
-    let cost = crate::prices::cost(usage, price.as_ref());
-    let model = state.model.clone();
-    add(&mut state.totals, usage, cost);
-    add(state.by_model.entry(model).or_default(), usage, cost);
-}
-
-fn add(totals: &mut Totals, usage: &TurnUsage, cost: Option<f64>) {
-    let first = totals.input + totals.output + totals.cache_read + totals.cache_write == 0;
-    // A cost is shown only while every request had a price; a sum that leaves some out would read as complete.
-    totals.cost_usd = match (totals.cost_usd, cost) {
-        (Some(sum), Some(cost)) => Some(sum + cost),
-        (None, Some(cost)) if first => Some(cost),
-        _ => None,
-    };
-    totals.input += usage.input;
-    totals.output += usage.output;
-    totals.cache_read += usage.cache_read;
-    totals.cache_write += usage.cache_write;
-}
-
-/// The thread's usage as the totals have it; by model only while every model's cost is known.
-pub(crate) fn usage(state: &State) -> UsagePatch {
-    let totals = state.totals;
-    let mut models: Option<Vec<ModelCost>> = state
-        .by_model
-        .iter()
-        .map(|(model, totals)| {
-            Some(ModelCost {
-                model: model.clone(),
-                cost_usd: totals.cost_usd?,
-                tokens: Tokens {
-                    input: totals.input,
-                    output: totals.output,
-                    cache_read: totals.cache_read,
-                    cache_write: totals.cache_write,
-                },
-                context_window: state.context_size.filter(|_| *model == state.model),
-            })
-        })
-        .collect();
-    if let Some(models) = &mut models {
-        models.sort_by(|a, b| b.cost_usd.total_cmp(&a.cost_usd));
-    }
-    UsagePatch {
-        input_tokens: Some(totals.input + totals.cache_read + totals.cache_write),
-        output_tokens: Some(totals.output),
-        cache_read_tokens: Some(totals.cache_read),
-        cache_write_tokens: Some(totals.cache_write),
-        cost_usd: totals.cost_usd,
-        context_used: None,
-        context_size: state.context_size,
-        models: models.filter(|m| !m.is_empty()),
-        ..UsagePatch::default()
+/// Gives each call of `message` the id its card has, taking the call out of `announced`, or a free one when nothing
+/// announced it.
+fn name_calls(state: &State, announced: &mut Vec<Announced>, message: &mut Message) {
+    let mut named: HashSet<String> = HashSet::new();
+    for block in &mut message.content {
+        let Block::ToolUse { id, .. } = block else { continue };
+        let own = match announced.iter().position(|call| call.given == *id) {
+            Some(at) => announced.remove(at).id,
+            None => {
+                crate::conversation::free_id(&state.call_id(id), |id| named.contains(id) || state.call_id(id) != id)
+            }
+        };
+        named.insert(own.clone());
+        *id = own;
     }
 }
 
@@ -587,7 +498,7 @@ fn read_group(shared: &Shared, cancel: &Cancel, calls: &[Call]) -> Vec<Block> {
             if cancel.is_cancelled() {
                 Err(ToolNote::Cancelled)
             } else {
-                prepare(shared, cancel, id, name, input)
+                prepare(shared, id, name, input)
             }
         })
         .collect();
@@ -618,7 +529,7 @@ fn read_group(shared: &Shared, cancel: &Cancel, calls: &[Call]) -> Vec<Block> {
 
 /// One call: its card, the policy's verdict, the user's answer where needed, and running it.
 fn call(shared: &Shared, cancel: &Cancel, id: &str, name: &str, input: &Value) -> Outcome {
-    match prepare(shared, cancel, id, name, input) {
+    match prepare(shared, id, name, input) {
         Err(note) => rejected(shared, id, note),
         Ok(_) if cancel.is_cancelled() => rejected(shared, id, ToolNote::Cancelled),
         Ok(approved) => execute(shared, cancel, id, name, input, &approved),
@@ -634,28 +545,29 @@ struct Approved {
 }
 
 /// The call's card and the policy's verdict; `Ok` with what was judged.
-fn prepare(shared: &Shared, cancel: &Cancel, id: &str, name: &str, input: &Value) -> Result<Approved, ToolNote> {
+fn prepare(shared: &Shared, id: &str, name: &str, input: &Value) -> Result<Approved, ToolNote> {
     let (kind, title, view) = tools::card(name, input, &shared.workspace);
-    let known = shared.lock().thread.entry_by_key(id).is_some();
-    if !known {
-        let mut card = ToolCall::new(id, name, kind);
-        card.title = title.clone();
-        shared.apply(vec![Update::Put {
-            lane: Lane::Main,
-            key: Some(id.to_string()),
-            at: SystemTime::now(),
-            entry: EntryKind::ToolCall(card),
-        }]);
-    }
-    shared.apply(vec![Update::Tool {
-        key: id.to_string(),
-        patch: ToolPatch {
-            input: Some(input.clone()),
-            title: Some(title.clone()),
-            view: Some(view),
-            ..ToolPatch::default()
-        },
-    }]);
+    shared.update(|state| {
+        let mut updates = Vec::new();
+        if state.thread.entry_by_key(id).is_none() {
+            updates.push(Update::Put {
+                lane: Lane::Main,
+                key: Some(id.to_string()),
+                at: SystemTime::now(),
+                entry: EntryKind::ToolCall(ToolCall::new(id, name, kind)),
+            });
+        }
+        updates.push(Update::Tool {
+            key: id.to_string(),
+            patch: ToolPatch {
+                input: Some(input.clone()),
+                title: Some(title.clone()),
+                view: Some(view),
+                ..ToolPatch::default()
+            },
+        });
+        updates
+    });
     let (action, path) = tools::checked(name, input, &shared.workspace)?;
     let grant = match &action {
         Action::Widened { widen, .. } => Some(widen.grant.clone()),
@@ -669,7 +581,6 @@ fn prepare(shared: &Shared, cancel: &Cancel, id: &str, name: &str, input: &Value
         Verdict::Deny(refusal) => Err(ToolNote::Refused(refusal)),
         verdict @ Verdict::Ask { .. } => ask(
             shared,
-            cancel,
             &Asked {
                 id,
                 name,
@@ -683,15 +594,17 @@ fn prepare(shared: &Shared, cancel: &Cancel, id: &str, name: &str, input: &Value
 }
 
 fn execute(shared: &Shared, cancel: &Cancel, id: &str, name: &str, input: &Value, approved: &Approved) -> Outcome {
-    shared.apply(vec![Update::Tool {
-        key: id.to_string(),
-        patch: ToolPatch {
-            status: Some(ToolStatus::InProgress),
-            started: Some(SystemTime::now()),
-            ..ToolPatch::default()
-        },
-    }]);
-    let sandbox = shared.lock().policy.sandbox;
+    let sandbox = shared.change(|state| {
+        let runs = Update::Tool {
+            key: id.to_string(),
+            patch: ToolPatch {
+                status: Some(ToolStatus::InProgress),
+                started: Some(SystemTime::now()),
+                ..ToolPatch::default()
+            },
+        };
+        (vec![runs], state.policy.sandbox)
+    });
     let context = Context {
         workspace: &shared.workspace,
         sandbox,
@@ -757,7 +670,7 @@ fn offered(shared: &Shared, rule: Option<&Rule>, widen: Option<&Widen>) -> Vec<P
 }
 
 /// Asks the user about a call and waits for the answer; `Err` with why it may not run.
-fn ask(shared: &Shared, cancel: &Cancel, call: &Asked<'_>, verdict: Verdict) -> Result<(), ToolNote> {
+fn ask(shared: &Shared, call: &Asked<'_>, verdict: Verdict) -> Result<(), ToolNote> {
     let Verdict::Ask {
         rule,
         reason,
@@ -768,9 +681,9 @@ fn ask(shared: &Shared, cancel: &Cancel, call: &Asked<'_>, verdict: Verdict) -> 
     else {
         return Ok(());
     };
-    // Some providers number the calls of each answer anew, so a call's id may name an earlier request as well.
+    // The keys of a resumed thread are numbered anew, and an answer to a request of before must find none.
     let asked = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-    let request = shared.key(&format!("p{:x}-", asked.as_nanos()));
+    let prefix = format!("p{:x}-", asked.as_nanos());
     // A widening that asks for a reason of its own as well is allowed once at most.
     let grantable = reason.is_none();
     let options = offered(shared, rule.as_ref(), widen.as_ref().filter(|_| grantable));
@@ -788,74 +701,26 @@ fn ask(shared: &Shared, cancel: &Cancel, call: &Asked<'_>, verdict: Verdict) -> 
         shared.save();
     }
     let (sender, receiver) = channel();
-    shared.lock().await_answer(&request, sender);
-    shared.apply(vec![
-        Update::Put {
-            lane: Lane::Main,
-            key: Some(request.clone()),
-            at: SystemTime::now(),
-            entry: EntryKind::PermissionRequest(PermissionRequest {
-                request_id: request.clone(),
-                tool_call: Some(call.id.to_string()),
-                tool_name: call.name.to_string(),
-                title: None,
-                description: Some(call.title.to_string()).filter(|t| t != call.name),
-                reason,
-                blocked_path,
-                input: call.input.clone(),
-                options: options.clone(),
-                default_to_no: risky,
-                state: RequestState::Pending,
-                answered_by: None,
-            }),
-        },
-        Update::Status(Status::RequiresAction),
-    ]);
-    let choice = loop {
-        match receiver.recv_timeout(Duration::from_millis(100)) {
-            Ok(choice) => break Some(choice),
-            Err(RecvTimeoutError::Timeout) if !cancel.is_cancelled() => {}
-            Err(_) => break None,
-        }
+    let waiting = Waiting {
+        sender,
+        options: options.clone(),
+        rule,
+        widen: widen.filter(|_| grantable),
     };
-    shared.lock().take_request(&request);
-    let picked = match choice {
-        Some(Choice::Option(n)) => options.get(n).cloned(),
-        Some(Choice::Dismiss) | None => None,
-    };
-    let (state, verdict) = match (&picked, choice) {
-        (_, None) => (RequestState::Withdrawn, Err(ToolNote::Withdrawn)),
-        (Some(PermissionOption::AllowOnce), _) => (
-            RequestState::Decided(Decision::Allowed {
-                always: false,
-                edited: false,
-            }),
-            Ok(()),
-        ),
-        (Some(PermissionOption::AllowAlways { .. }), _) => {
-            if let Some(widen) = widen.filter(|_| grantable) {
-                shared.lock().policy.grants.push(widen.grant);
-            }
-            if let Some(rule) = rule {
-                shared.lock().policy.rules.push(rule.clone());
-                shared.tell(Event::RuleAdded(rule));
-            }
-            (
-                RequestState::Decided(Decision::Allowed {
-                    always: true,
-                    edited: false,
-                }),
-                Ok(()),
-            )
-        }
-        _ => (
-            RequestState::Decided(Decision::Denied { message: None }),
-            Err(ToolNote::Declined),
-        ),
-    };
-    shared.apply(vec![
-        Update::Resolve { key: request, state },
-        Update::Status(Status::Running),
-    ]);
-    verdict
+    shared.request(&prefix, waiting, |request_id| PermissionRequest {
+        request_id,
+        tool_call: Some(call.id.to_string()),
+        tool_name: call.name.to_string(),
+        title: None,
+        description: Some(call.title.to_string()).filter(|t| t != call.name),
+        reason,
+        blocked_path,
+        input: call.input.clone(),
+        options,
+        default_to_no: risky,
+        state: RequestState::Pending,
+        answered_by: None,
+    });
+    // Stopping the turn drops the sender.
+    receiver.recv().unwrap_or(Err(ToolNote::Withdrawn))
 }

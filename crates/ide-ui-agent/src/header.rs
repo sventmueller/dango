@@ -2,6 +2,7 @@
 //! background processes, bookmark, history and a new session.
 
 use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
     NSButton, NSClickGestureRecognizer, NSColor, NSImageSymbolConfiguration, NSLayoutConstraint, NSStackView,
@@ -13,7 +14,6 @@ use splat_i18n::{t, tf};
 use crate::work::{Part, Tally};
 
 use super::style;
-use super::target::AgentTarget;
 use super::ui;
 use ide_ui_common::util::{ns, symbol};
 use model::{Tint, WorkLook, WorkTip};
@@ -28,7 +28,7 @@ const SUBAGENTS: &str = "person.2";
 const BACKGROUND: &str = "terminal";
 
 /// The button that opens the list of `part`, unavailable until the session has some.
-fn work_button(mtm: MainThreadMarker, target: &AgentTarget, part: Part) -> Retained<NSButton> {
+fn work_button(mtm: MainThreadMarker, target: &AnyObject, part: Part) -> Retained<NSButton> {
     let (name, action) = match part {
         Part::Subagents | Part::All => (SUBAGENTS, sel!(ideAgentSubagentList:)),
         Part::Background => (BACKGROUND, sel!(ideAgentBackgroundList:)),
@@ -47,7 +47,7 @@ fn work_button(mtm: MainThreadMarker, target: &AgentTarget, part: Part) -> Retai
 }
 
 /// The session's title, which a double click renames.
-fn title(mtm: MainThreadMarker, target: &AgentTarget) -> Retained<NSTextField> {
+fn title(mtm: MainThreadMarker, target: &AnyObject) -> Retained<NSTextField> {
     let title = ui::label(
         mtm,
         t("Neue Sitzung"),
@@ -167,7 +167,7 @@ pub(crate) struct Header {
 }
 
 impl Header {
-    pub(crate) fn new(mtm: MainThreadMarker, target: &AgentTarget) -> Header {
+    pub(crate) fn new(mtm: MainThreadMarker, target: &AnyObject) -> Header {
         let title = title(mtm, target);
         let badge = ui::label(mtm, "", &style::small(), &NSColor::systemOrangeColor());
         badge.setHidden(true);

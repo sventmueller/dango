@@ -1,10 +1,9 @@
 //! How an agent tab's session runs: starting it, the events that come from it, and what changes of its status set
 //! off.
 
+use crate::parts::launcher::Launcher;
 use crate::tab_ref::TabRef;
-use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
-use std::rc::Rc;
 
 use std::time::Duration;
 
@@ -21,39 +20,7 @@ use ide_ui_common::util::main_soon;
 /// with `defaults write`.
 const RECORD_TRAFFIC: &str = "RecordAgentTraffic";
 
-/// How the tab starts its session: in the app's registry, on its agent's path, and again once its turn ended where
-/// something the session only takes at its start changed meanwhile.
-pub(crate) struct Launcher {
-    sessions: Option<Rc<dyn crate::Sessions>>,
-    /// The Claude account the session that started last runs with.
-    account: RefCell<String>,
-    /// Whether the session starts again as the running turn ends.
-    after_turn: Cell<bool>,
-}
-
 impl Launcher {
-    pub(crate) fn new(sessions: Option<Rc<dyn crate::Sessions>>) -> Launcher {
-        Launcher {
-            sessions,
-            account: RefCell::new(ide_session::accounts::OWN.into()),
-            after_turn: Cell::new(false),
-        }
-    }
-
-    /// The Claude account the tab's session runs with.
-    pub(crate) fn account(&self) -> String {
-        self.account.borrow().clone()
-    }
-
-    pub(crate) fn sessions(&self) -> Option<&Rc<dyn crate::Sessions>> {
-        self.sessions.as_ref()
-    }
-
-    /// Has the session start again once the running turn ended.
-    pub(crate) fn restart_after_turn(&self) {
-        self.after_turn.set(true);
-    }
-
     /// The turn of `tab` ended: its session starts again where that waited for it; whether it did.
     pub(crate) fn turn_ended(&self, tab: &AgentTab) -> bool {
         let again = self.after_turn.take();
@@ -91,7 +58,7 @@ impl Launcher {
         }
         if tab.identity.agent().is_acp() {
             // The agent may just have been installed from this tab, which the menus of new tabs then offer.
-            crate::agents_changed();
+            crate::agent_search::agents_changed();
             let thread = tab.state.borrow().thread().as_ref().clone();
             tab.launcher.start_acp(tab, thread, cancel);
             return;
@@ -113,7 +80,7 @@ impl Launcher {
         let mut thread = tab.snapshot();
         thread.apply_all(super::waiting::hidden(tab.state.borrow().queue()));
         if let Err(why) = ide_ui_common::util::spawn("claude-start", move || {
-            let mut env = crate::session_environment(&cwd, Duration::from_secs(15), &cancel);
+            let mut env = crate::environment::session_environment(&cwd, Duration::from_secs(15), &cancel);
             if cancel.is_cancelled() {
                 return;
             }
@@ -179,7 +146,7 @@ impl Launcher {
                 Ok((driven, first)) => {
                     tab.launcher.run(&tab, driven.clone());
                     if let Some(first) = first {
-                        crate::tab_driven::take_first(&tab, &driven, first);
+                        crate::feed::take_first(&tab, &driven, first);
                     }
                     tab.show_link();
                     crate::sending::send_queued(&tab);

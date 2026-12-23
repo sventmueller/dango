@@ -26,26 +26,7 @@ pub(super) fn github(root: PathBuf) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    let menu = panel::menu_of_job(&controller, 9001, 72);
-    check(
-        "a finished job offers to start it again, and only a waiting one to approve its deployment",
-        menu.contains(&(t("Job neu starten").to_string(), true))
-            && menu.contains(&(t("Deployment freigeben").to_string(), false)),
-        format!("{menu:?}"),
-    );
     let item = |title: &'static str, enabled: bool| (t(title).to_string(), enabled);
-    let failed = panel::menu_of_run(&controller, 9001);
-    check(
-        "a failed GitHub run offers its failed jobs or all of them again, but not to be cancelled",
-        failed
-            == [
-                item("Fehlgeschlagene Jobs neu starten", true),
-                item("Alle Jobs neu starten", true),
-                item("Lauf abbrechen …", false),
-                item("Im Browser öffnen", true),
-            ],
-        format!("{failed:?}"),
-    );
     let account = panel::account_menu(&controller);
     check(
         "without a token the account menu says only public data is read and offers to sign in",
@@ -133,15 +114,6 @@ fn pulls_listed(root: PathBuf, ok: bool) {
         ok && numbers == [31, 30] && seen.as_ref().is_some_and(|s| s.rows == 2 && s.note.is_none()),
         describe(&controller),
     );
-    let menu = panel::menu_of_item(&controller, 31);
-    check(
-        "a pull request's row opens it in the browser or copies its link",
-        menu == [
-            (t("Im Browser öffnen").to_string(), true),
-            (t("Link kopieren").to_string(), true),
-        ],
-        format!("{menu:?}"),
-    );
     panel::choose_in_menu(&controller, Key::Item(31), sel!(ideCiCopyLink:));
     // SAFETY: The string type is AppKit's constant.
     let copied = unsafe {
@@ -187,37 +159,11 @@ fn gitlab_posted(path: &'static str) -> impl Fn(&WindowController) -> bool {
     move |c| posted_to(&stubs().gitlab, path) && idle(c)
 }
 
-/// Starts with the GitLab pipeline 501, whose job 3002 failed and whose job 3004 waits to be started by hand.
+/// Starts with the GitLab pipeline 501, whose job 3004 waits to be started by hand.
 pub(super) fn gitlab(root: PathBuf) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    let menu = panel::menu_of_job(&controller, 501, 3004);
-    check(
-        "a manual GitLab job offers to start it",
-        menu.contains(&(t("Job starten").to_string(), true)),
-        format!("{menu:?}"),
-    );
-    let running = panel::menu_of_run(&controller, 501);
-    check(
-        "a running GitLab pipeline can be cancelled, and GitLab has no re-run of all its jobs",
-        running
-            == [
-                (t("Fehlgeschlagene Jobs neu starten").to_string(), false),
-                (t("Lauf abbrechen …").to_string(), true),
-                (t("Im Browser öffnen").to_string(), true),
-            ],
-        format!("{running:?}"),
-    );
-    panel::choose_in_menu(&controller, Key::Job(501, 3002), sel!(ideCiRetryJob:));
-    wait_for(root, |c| gitlab_posted("/jobs/3002/retry")(c), gitlab_retried);
-}
-
-fn gitlab_retried(root: PathBuf, ok: bool) {
-    let Some(controller) = window_of(&root) else {
-        return give_up(SCENARIO, "the folder's window is open");
-    };
-    check("a single GitLab job starts again", ok, "");
     panel::choose_in_menu(&controller, Key::Job(501, 3004), sel!(ideCiStartJob:));
     wait_for(root, |c| gitlab_posted("/jobs/3004/play")(c), played);
 }

@@ -8,70 +8,34 @@
 //! left unchanged, a closed file's part is a [`Delta`].
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
-use std::sync::Arc;
 
 use block2::RcBlock;
 use dispatch2::MainThreadBound;
-use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::util::{guarded, main_soon};
+use ide_ui_common::workspace_host::{Notices, Workspace};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::NSTextView;
 use objc2_foundation::{NSNumber, NSObjectProtocol, NSString, NSUndoManager};
+use splat_i18n::tf;
 
-use ide_core::memory::held::{Kind, Part};
+use ide_core::explain::Explained;
+use ide_core::memory::held::Part;
 use ide_document::Text;
 
 use crate::editor::Editor;
+use crate::held::joint::{Joint, Joints, Open, delta};
 use crate::host as editor;
 
-mod delta;
-pub(crate) use delta::Delta;
-
-/// An open editor's part of the edit.
-struct Open {
-    serial: EditorSerial,
-    path: PathBuf,
-    before: Text,
-    after: Text,
-    /// Whether its step is undone.
-    back: Cell<bool>,
-}
-
-/// A file no editor showed, as the edit wrote it.
-struct Closed {
-    path: PathBuf,
-    delta: Arc<Delta>,
-}
+/// What a take-back came to: all of it went back, or not, with the reason where there is one to tell.
+pub(crate) type TakenBack = Result<(), Option<Explained>>;
 
 /// Who waits for a take-back to end, until it is told.
-type Waiting = Rc<RefCell<Option<Box<dyn FnOnce(bool)>>>>;
-
-/// What a workspace edit changed, for undoing it as a whole.
-pub(crate) struct Joint {
-    open: RefCell<Vec<Open>>,
-    closed: RefCell<Vec<Closed>>,
-    /// Whether the files no editor showed hold their bytes from before the edit again.
-    closed_back: Cell<bool>,
-    /// Whether the edit may go back as a whole: it ran in full, changed text only, in at least two files, each read.
-    whole: Cell<bool>,
-    /// Whether nothing rules the whole out while the edit runs.
-    possible: Cell<bool>,
-    /// Set while the other steps are undone or redone along with the one the user undid or redid.
-    following: Cell<bool>,
-    /// Set while the files no editor shows are written back.
-    writing: Cell<bool>,
-    /// The step undone, or redone when not undoing, while they were written or before the edit ran out, which goes on
-    /// once they are.
-    queued: Cell<Option<(usize, bool)>>,
-    /// Whether the edit ran out; an undo before that waits for it.
-    settled: Cell<bool>,
-}
+type Waiting = Rc<RefCell<Option<Box<dyn FnOnce(TakenBack)>>>>;
 
 fn mark_key() -> Retained<NSString> {
     NSString::from_str("ide-workspace-edit")
@@ -83,21 +47,6 @@ fn marks(manager: &NSUndoManager) -> bool {
 }
 
 impl Joint {
-    /// The record of an edit about to run; `possible` is false for an edit that also creates, renames or deletes files.
-    pub(crate) fn new(possible: bool) -> Rc<Joint> {
-        Rc::new(Joint {
-            open: RefCell::default(),
-            closed: RefCell::default(),
-            closed_back: Cell::new(false),
-            whole: Cell::new(false),
-            possible: Cell::new(possible),
-            following: Cell::new(false),
-            writing: Cell::new(false),
-            queued: Cell::new(None),
-            settled: Cell::new(false),
-        })
-    }
-
     fn mark(self: &Rc<Self>) -> Retained<NSNumber> {
         NSNumber::new_usize(Rc::as_ptr(self) as usize)
     }
@@ -126,55 +75,6 @@ impl Joint {
         let index = open.len() - 1;
         drop(open);
         self.register(&manager, view, index);
-    }
-
-    /// A file no editor showed was written as `delta` says, `None` when its bytes could not be read.
-    pub(crate) fn written(&self, path: &Path, delta: Option<Delta>) {
-        match delta {
-            Some(delta) => self.closed.borrow_mut().push(Closed {
-                path: path.to_path_buf(),
-                delta: Arc::new(delta),
-            }),
-            None => self.possible.set(false),
-        }
-    }
-
-    /// The editor `serial` closed: when it took part, the edit can no longer go back as a whole, so the texts and
-    /// changes kept for that go.
-    fn closed_editor(&self, serial: EditorSerial) {
-        let took_part = self.open.borrow().iter().any(|step| step.serial == serial);
-        if !took_part {
-            return;
-        }
-        self.whole.set(false);
-        self.possible.set(false);
-        for step in self.open.borrow_mut().iter_mut() {
-            step.before = Text::default();
-            step.after = Text::default();
-        }
-        self.closed.borrow_mut().clear();
-    }
-
-    /// What the record holds beyond the documents' texts, measured where the reading is taken: the closed files'
-    /// changes, and the parts of each open file's snapshots shared neither with each other nor with `now`, the text its
-    /// editor shows now, absent for an editor that closed.
-    fn held(&self, now: impl Fn(EditorSerial) -> Option<Text>) -> Part {
-        let closed: usize = self.closed.borrow().iter().map(|file| file.delta.held()).sum();
-        let open: Vec<(Text, Text, Option<Text>)> = self
-            .open
-            .borrow()
-            .iter()
-            .map(|step| (step.before.clone(), step.after.clone(), now(step.serial)))
-            .collect();
-        Part::later(Kind::Editors, move || {
-            let snapshots: usize = open
-                .iter()
-                .map(|(before, after, now)| {
-                    unshared(before, &[after]) + now.as_ref().map_or(0, |now| unshared(after, &[before, now]))
-                })
-                .sum();
-            (closed + snapshots) as u64
-        })
     }
 
     /// The edit ran out, in full when `ran` is true.
@@ -257,9 +157,13 @@ impl Joint {
                     };
                     let joint = joint.get(mtm);
                     joint.writing.set(false);
-                    if written == Some(true) {
-                        joint.closed_back.set(undoing);
-                        joint.follow_soon(index, undoing);
+                    match written {
+                        Some(Ok(())) => {
+                            joint.closed_back.set(undoing);
+                            joint.follow_soon(index, undoing);
+                        }
+                        Some(Err(why)) => joint.tell_left(index, &why),
+                        None => joint.tell_left(index, &Explained::of(&ide_document::store::refused())),
                     }
                     if let Some((index, undoing)) = joint.queued.take() {
                         joint.go_whole(mtm, index, undoing);
@@ -270,27 +174,35 @@ impl Joint {
         if queued.is_err() {
             self.writing.set(false);
             self.queued.set(None);
+            self.tell_left(index, &Explained::of(&ide_document::store::refused()));
         }
     }
 
-    fn closed_files(&self) -> Vec<(PathBuf, Arc<Delta>)> {
-        self.closed
-            .borrow()
-            .iter()
-            .map(|file| (file.path.clone(), file.delta.clone()))
-            .collect()
+    /// Tells the user, where step `index` went back or forward alone, why the edit's other files did not.
+    fn tell_left(&self, index: usize, why: &Explained) {
+        let serial = self.open.borrow().get(index).map(|step| step.serial);
+        let workspace = serial
+            .and_then(editor::find_editor)
+            .and_then(|view| view.workspace_id());
+        if let Some(workspace) = workspace {
+            Workspace::new(workspace).show_notice(&tf(
+                "Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}",
+                &[&why.0],
+            ));
+        }
     }
 
     /// Takes the whole edit back, as when what it was made for failed after it ran: each editor's step is undone and
     /// the files no editor shows are written back, each only while it is as the edit left it; `then` hears whether
     /// all of it went back.
-    pub(crate) fn take_back(self: &Rc<Self>, mtm: MainThreadMarker, then: impl FnOnce(bool) + 'static) {
+    pub(crate) fn take_back(self: &Rc<Self>, mtm: MainThreadMarker, then: impl FnOnce(TakenBack) + 'static) {
         if !self.possible.get() || self.writing.get() {
-            return then(false);
+            return then(Err(None));
         }
         // Each step's undo stays apart from now on, as redoing the edit alone would name what is not there.
         self.whole.set(false);
         let open_back = (0..self.open.borrow().len()).all(|index| self.undo_step(index));
+        let open_back = if open_back { Ok(()) } else { Err(None) };
         let files = self.closed_files();
         if files.is_empty() {
             return then(open_back);
@@ -308,12 +220,12 @@ impl Joint {
                     };
                     let (joint, waiting) = after.into_inner(mtm);
                     joint.writing.set(false);
-                    let written = written == Some(true);
-                    if written {
+                    let written = written.unwrap_or_else(|| Err(Explained::of(&ide_document::store::refused())));
+                    if written.is_ok() {
                         joint.closed_back.set(true);
                     }
                     if let Some(then) = waiting.borrow_mut().take() {
-                        then(open_back && written);
+                        then(written.map_err(Some).and(open_back));
                     }
                 });
             },
@@ -321,7 +233,7 @@ impl Joint {
         if queued.is_err() {
             self.writing.set(false);
             if let Some(then) = waiting.borrow_mut().take() {
-                then(false);
+                then(Err(Some(Explained::of(&ide_document::store::refused()))));
             }
         }
     }
@@ -455,39 +367,7 @@ fn dirty_paths() -> Vec<PathBuf> {
         .collect()
 }
 
-/// The bytes of `text` in pieces none of `others` shares: a rope snapshot shares the leaves an edit left alone.
-fn unshared(text: &Text, others: &[&Text]) -> usize {
-    let shared: HashSet<*const u8> = others
-        .iter()
-        .flat_map(|other| other.rope().chunks().map(str::as_ptr))
-        .collect();
-    text.rope()
-        .chunks()
-        .filter(|chunk| !shared.contains(&chunk.as_ptr()))
-        .map(str::len)
-        .sum()
-}
-
-/// The workspace edits whose undo may still go back as a whole, for letting go of what an edit keeps once an editor
-/// it changed closes, and for the app's account of its memory (E315).
-#[derive(Default)]
-pub(crate) struct Joints(RefCell<Vec<Weak<Joint>>>);
-
 impl Joints {
-    /// Follows `joint` while its undo steps keep it.
-    pub(crate) fn add(&self, joint: &Rc<Joint>) {
-        let mut all = self.0.borrow_mut();
-        all.retain(|joint| joint.strong_count() > 0);
-        all.push(Rc::downgrade(joint));
-    }
-
-    pub(crate) fn closed(&self, serial: EditorSerial) {
-        let live: Vec<Rc<Joint>> = self.0.borrow().iter().filter_map(Weak::upgrade).collect();
-        for joint in live {
-            joint.closed_editor(serial);
-        }
-    }
-
     /// What the workspace edits' records hold, one part each.
     pub(crate) fn held(&self) -> Vec<Part> {
         let live: Vec<Rc<Joint>> = self.0.borrow().iter().filter_map(Weak::upgrade).collect();
@@ -499,50 +379,4 @@ impl Joints {
 /// What the records of workspace edits whose undo may go back as a whole hold, for the app's account of its memory.
 pub fn held(state: &crate::LspState) -> Vec<Part> {
     state.joints.held()
-}
-
-#[cfg(test)]
-mod tests {
-    use ide_document::{Document, Edit};
-
-    use super::{Delta, Joint, delta, unshared};
-
-    #[test]
-    fn the_files_no_editor_showed_go_back_as_the_record_has_them() {
-        let scratch = ide_core::testing::scratch("joint-take-back");
-        let (a, b) = (scratch.join("a.ts"), scratch.join("b.ts"));
-        let joint = Joint::new(true);
-        for (path, before, after) in [(&a, "import './old';\n", "import './new';\n"), (&b, "x\n", "y\n")] {
-            std::fs::write(path, after).unwrap();
-            joint.written(path, Some(Delta::between(before.as_bytes(), after.as_bytes())));
-        }
-        assert!(delta::write_back(&joint.closed_files(), true, &[]));
-        assert_eq!(std::fs::read_to_string(&a).unwrap(), "import './old';\n");
-        assert_eq!(std::fs::read_to_string(&b).unwrap(), "x\n");
-    }
-
-    #[test]
-    fn the_snapshots_of_an_open_file_hold_little_beyond_its_text() {
-        let line = "let value = compute(input, other_input);\n";
-        let mut document = Document::untitled(&line.repeat(25_000));
-        let full = document.text().to_string().len();
-        let before = document.text().clone();
-        for at in [40, 500_000, 990_000] {
-            let edit = Edit {
-                range_utf16: at..at + 5,
-                text: "renamed".into(),
-            };
-            document.apply(edit).unwrap();
-        }
-        let after = document.text().clone();
-        assert_eq!(after.to_string().len(), full + 6);
-        let kept = unshared(&before, &[&after]);
-        assert!(kept < 16 * 1024, "{kept} of {full} bytes kept apart");
-        assert_eq!(
-            unshared(&after, &[&before, &after]),
-            0,
-            "the document shares the text after"
-        );
-        assert_eq!(unshared(&before, &[]), full);
-    }
 }

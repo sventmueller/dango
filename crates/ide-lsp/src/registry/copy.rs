@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use super::{HELPER_TIMEOUT, Install, NotFound, Registry, Source, VTSLS, node_bin, tools_bin};
 use crate::language::Language;
-use crate::server::ServerConfig;
+use crate::state::ServerConfig;
 use ide_process::Supervisor;
 use ide_process::tool::{self, Helper};
 

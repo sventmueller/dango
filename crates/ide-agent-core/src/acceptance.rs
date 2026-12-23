@@ -61,6 +61,11 @@ impl Prompts {
         self.newest.as_deref()
     }
 
+    /// Whether the session remembers the prompt `key`.
+    pub fn knows(&self, key: &str) -> bool {
+        self.known.iter().any(|(known, _)| known == key)
+    }
+
     /// Where the prompt `key` stands; one the session does not remember showed nothing.
     pub fn get(&self, key: &str) -> Acceptance {
         (self.known.iter())
@@ -87,6 +92,7 @@ mod tests {
         assert_eq!(prompts.get("a"), Acceptance::Taken);
         assert_eq!(prompts.get("b"), Acceptance::Open);
         assert_eq!(prompts.get("other"), Acceptance::Open);
+        assert!(prompts.knows("a") && !prompts.knows("other"));
         assert!(!prompts.settle("other", Acceptance::Taken));
         prompts.hand("a");
         assert_eq!(prompts.get("a"), Acceptance::Open);

@@ -124,7 +124,7 @@ pub fn after(delay: Duration, fire: impl FnOnce() + Send + 'static) {
             timers.schedule.take_all()
         };
         for fire in fired {
-            crate::lane::contained(fire);
+            crate::panic::contained(fire);
         }
     }
 }
@@ -141,7 +141,7 @@ fn run(clock: &dyn Clock) {
         if !fired.is_empty() {
             drop(timers);
             for fire in fired {
-                crate::lane::contained(fire);
+                crate::panic::contained(fire);
             }
             timers = shared.timers(true);
             continue;

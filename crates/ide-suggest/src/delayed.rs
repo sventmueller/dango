@@ -13,7 +13,7 @@ use ide_core::lane::Lane;
 use crate::complete::{self, Candidate, Completion};
 use crate::next_command::{self, Next};
 use crate::rank::Context;
-use crate::sources::Source;
+use crate::rules::Source;
 
 /// How long the delayed stage may take before what it found is dropped.
 pub const TIME_LIMIT: Duration = Duration::from_millis(500);

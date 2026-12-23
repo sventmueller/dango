@@ -13,8 +13,9 @@ use ide_ui_debug::DebugPanel;
 use ide_ui_debug::model::breakpoints::Look;
 use objc2_app_kit::NSMenu;
 
+use crate::editor::EditorTextView;
 use crate::editor::insets::{self, Inset, Layer, Place};
-use crate::editor::{EditorTextView, EditorWindow};
+use crate::window::EditorWindow;
 use crate::window::WindowController;
 
 /// How many lines above the paused one get the values of the variables they use.

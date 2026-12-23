@@ -73,7 +73,7 @@ pub(super) fn reconcile(cx: &State, prefix: &str, record: String, command: Comma
         Reconciled::Arrived => Ok(()),
         Reconciled::Unknown => Err(Failed::Unclear(ran::unknown())),
     };
-    super::ended(cx, &command.id, &result);
+    crate::taken::ended(cx, &command.id, &result);
     Answer::new(&command.id).finish(result);
     delete(cx, &record);
 }

@@ -4,8 +4,6 @@
 //! revision. A job whose document changed meanwhile is dropped rather than rebased, so what the user typed, the
 //! cursor and the selection stay exactly as they are.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::ops::Range;
 
 use ide_document::{Change, Document, EditError, Reformat, ReformatError, Revision, Text};
@@ -13,66 +11,20 @@ use ide_lsp::lsp_types::TextEdit;
 use splat_i18n::t;
 
 use crate::EditorSerial;
-use crate::editor::Editor;
+use crate::editor::{Editor, state_of};
+use crate::held::formatting::Waiting;
 use crate::host as editor;
 
 /// What runs after formatting, such as saving.
 pub(crate) type Then = Box<dyn FnOnce(&dyn Editor)>;
 
-/// A running formatting job of one editor.
-struct Job {
-    id: u64,
-    revision: Revision,
-    then: Option<Then>,
-}
-
-/// A job that ended: the revision it formats and what waited for it.
-pub(crate) struct Ended {
-    pub(crate) revision: Revision,
-    pub(crate) then: Option<Then>,
-}
-
-/// The formatting jobs that run, by editor: a server's formatting, Prettier's, or ESLint's fixes before a save.
-#[derive(Default)]
-pub(crate) struct Formatting {
-    jobs: RefCell<HashMap<EditorSerial, Job>>,
-}
-
-impl Formatting {
-    /// Starts job `id` of the editor `serial` for its text at `revision`, in place of the job that ran: what waited
-    /// for that one now waits for this one, before `then`. Whether anything waits for the job.
-    pub(crate) fn start(&self, serial: EditorSerial, id: u64, revision: Revision, then: Option<Then>) -> bool {
-        let mut jobs = self.jobs.borrow_mut();
-        let earlier = jobs.remove(&serial).and_then(|job| job.then);
-        let then: Option<Then> = match (earlier, then) {
-            (Some(earlier), Some(then)) => Some(Box::new(move |view: &dyn Editor| {
-                earlier(view);
-                then(view);
-            })),
-            (earlier, then) => earlier.or(then),
-        };
-        let waits = then.is_some();
-        jobs.insert(serial, Job { id, revision, then });
-        waits
-    }
-
-    /// Ends job `id` of the editor `serial`; `None` once a later job took its place, its editor closed or it ended.
-    pub(crate) fn finish(&self, serial: EditorSerial, id: u64) -> Option<Ended> {
-        let mut jobs = self.jobs.borrow_mut();
-        if !jobs.get(&serial).is_some_and(|job| job.id == id) {
-            return None;
+/// `then` as a job keeps it, which finds the editor again when it runs.
+pub(crate) fn waiting(then: Then) -> Waiting {
+    Box::new(move |serial| {
+        if let Some(view) = editor::find_editor(serial) {
+            then(&*view);
         }
-        jobs.remove(&serial).map(|job| Ended {
-            revision: job.revision,
-            then: job.then,
-        })
-    }
-
-    /// The editor `serial` closed: its job ends unanswered, and what waited for it, which needs the editor, goes.
-    pub(crate) fn forget(&self, serial: EditorSerial) {
-        let job = self.jobs.borrow_mut().remove(&serial);
-        drop(job);
-    }
+    })
 }
 
 /// Who formats, for what the status bar and the log say.
@@ -253,7 +205,7 @@ pub(crate) fn settle(serial: EditorSerial, id: u64, by: By, prepared: Prepared) 
     let Some(view) = editor::find_editor(serial) else {
         return;
     };
-    let Some(ended) = crate::state_of(&*view).formatting.finish(serial, id) else {
+    let Some(ended) = state_of(&*view).formatting.finish(serial, id) else {
         return;
     };
     let concluded = conclude(&mut view.document_mut(), prepared);
@@ -269,7 +221,7 @@ pub(crate) fn settle(serial: EditorSerial, id: u64, by: By, prepared: Prepared) 
         Concluded::Refused(error) => ide_ui_common::diag::report(by.applying(), error),
     }
     if let Some(then) = ended.then {
-        then(&*view);
+        then(serial);
     }
 }
 

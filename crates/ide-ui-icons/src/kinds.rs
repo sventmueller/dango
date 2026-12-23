@@ -242,6 +242,15 @@ const EXTENSIONS: &[(&[&str], Icon)] = &[
     (&["txt", "text", "rtf", "log"], TEXT),
 ];
 
+/// Every icon a file name can get, for the test that each one has a picture.
+#[cfg(test)]
+pub(crate) fn all() -> impl Iterator<Item = Icon> {
+    let whole = NAMES.iter().chain(STEMS).map(|(_, icon)| *icon);
+    let ends = PATTERNS.iter().map(|(.., icon)| *icon);
+    let extensions = EXTENSIONS.iter().map(|(_, icon)| *icon);
+    whole.chain(ends).chain(extensions).chain([DOCUMENT])
+}
+
 /// The icon of a file called `name`: by its whole name, then by the name before its first dot, then by how it begins
 /// and ends, then by its extensions from the longest, else a plain document.
 pub(crate) fn icon_of(name: &str) -> Icon {

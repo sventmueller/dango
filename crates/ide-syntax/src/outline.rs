@@ -6,7 +6,7 @@ use ide_document::Text;
 use tree_sitter::{Node, Tree};
 
 use crate::grammar::Grammar;
-use crate::structure::{last_line, line_at, text_of, utf16};
+use crate::position::{last_line, line_at, text_of, utf16};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {

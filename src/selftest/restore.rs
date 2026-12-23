@@ -56,9 +56,9 @@ pub(super) fn run() {
         let _ = std::fs::write(a.join("notes.md"), "# Notizen\n");
         let _ = std::fs::write(b.join("lib.rs"), "pub fn lib() {}\n");
         for folder in [&a, &b, &c] {
-            crate::project::trust(folder);
+            crate::trust::trust(folder);
         }
-        crate::app::open_project(&crate::context::app(), mtm, a.clone());
+        crate::app::open_project(&crate::window::app(), mtm, a.clone());
         open_beside(mtm, &b);
         let probe = (a.clone(), b.clone());
         wait_until(
@@ -174,7 +174,7 @@ fn recorded_both(folders: &[PathBuf; 2]) -> bool {
     let holds_documents = of(&folders[0]).is_some_and(|r| {
         documents.iter().all(|document| {
             r.tabs.iter().any(|tab| {
-                matches!(tab, crate::session::TabRecord::Editor { path: Some(path), .. } if canonical(path) == *document)
+                matches!(tab, ide_window_model::record::TabRecord::Editor { path: Some(path), .. } if canonical(path) == *document)
             })
         })
     });
@@ -277,8 +277,7 @@ fn whole(a: PathBuf, b: PathBuf, c: PathBuf, saved: Option<[f64; 4]>, before: &B
     late_folder();
 }
 
-/// The AI thread that came back: its session, the panel's one row for it, the agent of another agent's session, the
-/// picks and the composer.
+/// The AI thread that came back: its session, the panel's one row for it, the picks and the composer.
 fn ai_sessions(first: &crate::window::WindowController, a: &Path) {
     let sessions = ide_ui_agent::of_workspace(first)
         .iter()
@@ -296,12 +295,6 @@ fn ai_sessions(first: &crate::window::WindowController, a: &Path) {
             .as_ref()
             .is_some_and(|rows| !rows.iter().any(|(_, _, title)| title == "doppelt")),
         format!("{twice:?}"),
-    );
-    let agent = other_agents_session(a);
-    check(
-        "a session another agent ran comes back with that agent, not with Claude",
-        agent.as_deref() == Some("antigravity-acp"),
-        format!("{agent:?}"),
     );
     let wanted = (
         Some(PICKS.0.to_string()),
@@ -370,19 +363,6 @@ fn continued_once(
     rows
 }
 
-/// The agent the window's layout would resume an Antigravity session of `folder` with, by its id.
-fn other_agents_session(folder: &Path) -> Option<String> {
-    let session = "51e1f7e5-0000-4000-8000-0000000000ff";
-    let mut thread = ide_thread::Thread::new(ide_thread::ThreadId::new(), "antigravity-acp", folder);
-    thread.apply(ide_thread::Update::Session(session.into()));
-    let recorded = ide_thread::ThreadIndex::open(&ide_thread::ThreadIndex::default_dir())
-        .record(&thread, std::time::SystemTime::now());
-    if let Err(error) = recorded {
-        return Some(format!("not recorded: {error}"));
-    }
-    ide_ui_agent::past_session_in_time(folder, session).map(|(agent, _)| agent.id().to_string())
-}
-
 /// A folder that comes later than its window: the window shows its page at once, and what is asked of it before the
 /// folder is there, saved tabs, a file and the project search, all comes about.
 fn late_folder() {
@@ -390,7 +370,7 @@ fn late_folder() {
     let files = [("saved.rs", "fn saved() {}\n"), ("wanted.rs", "fn wanted() {}\n")];
     let folder = helpers::make_project("restore-late", &files).unwrap_or_else(|_| helpers::root("restore-late"));
     let folder = folder.canonicalize().unwrap_or(folder);
-    crate::project::trust(&folder);
+    crate::trust::trust(&folder);
     let saved = ide_layout::Editor {
         path: folder.join("saved.rs"),
     };

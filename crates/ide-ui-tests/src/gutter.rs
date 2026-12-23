@@ -1,8 +1,11 @@
 //! The tests in an editor's gutter: a symbol at each test with its state, a click that runs or debugs it, and the
-//! marks of failed asserts; the tests of a file are found in its text, read once per revision.
+//! marks of failed asserts; the tests of a file are found in its text, read once per revision. Beside them the lines the
+//! last run with coverage ran (E350), grey once the file changed since the run, and nothing while the user hides them.
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
+use ide_test::coverage::Lines;
 use ide_test::{Scope, State};
 use ide_ui_common::workbench::Panels;
 use ide_ui_common::workspace_host::Workspace;
@@ -12,8 +15,12 @@ use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::NSMenuItem;
 use splat_i18n::t;
 
+use crate::flow::Event;
+use crate::host::{of, with_panel};
 use crate::panel::TestsPanel;
-use crate::{SOURCE, of, with_panel};
+
+/// The source of the marks failed asserts leave, beside the language servers' own (E111).
+pub const SOURCE: u64 = u64::MAX;
 
 /// The line of the caret of `editor`, from 1.
 pub(crate) fn caret_line(editor: &EditorTextView) -> u32 {
@@ -113,7 +120,7 @@ fn located(
         return;
     }
     if !found.is_empty() {
-        panel.needed();
+        panel.tell(Event::Needed);
     }
     if place(panel, path, found)
         && let Some(editor) = editor
@@ -128,13 +135,13 @@ fn place(panel: &TestsPanel, path: &Path, found: &[(String, u32)]) -> bool {
     if found.is_empty() {
         return false;
     }
-    let known = !panel.ivars().board.borrow().tests_in(path).is_empty();
-    let before = panel.ivars().board.borrow().revision();
-    panel.ivars().board.borrow_mut().place(path, found);
+    let known = !panel.board().tests_in(path).is_empty();
+    let before = panel.board().revision();
+    panel.board_mut().place(path, found);
     if !known {
         panel.show();
     }
-    panel.ivars().board.borrow().revision() != before
+    panel.board().revision() != before
 }
 
 /// The panel's tests or failures changed: the editors of its folder show their marks again.
@@ -146,25 +153,25 @@ pub(crate) fn marks_changed(panel: &TestsPanel) {
         if !path.starts_with(panel.root()) {
             continue;
         }
-        let failures = panel.ivars().board.borrow().failures_in(&path);
+        let failures = panel.board().failures_in(&path);
         ide_ui_lsp::show_failures(&*editor, SOURCE, &failures);
         ide_ui_editor::redraw_gutter(&editor);
     }
 }
 
 /// The panel of the window `editor` is in.
-fn panel_of(state: &crate::State, editor: &EditorTextView) -> Option<Retained<TestsPanel>> {
+fn panel_of(state: &crate::host::State, editor: &EditorTextView) -> Option<Retained<TestsPanel>> {
     of(state, Workspace::open(editor.workspace_id())?)
 }
 
 /// The state of the test whose source starts at `line` of `editor`, from 0, for the gutter's symbol.
-pub fn gutter_mark(state: &crate::State, editor: &EditorTextView, line: usize) -> Option<State> {
+pub fn gutter_mark(state: &crate::host::State, editor: &EditorTextView, line: usize) -> Option<State> {
     let panel = panel_of(state, editor)?;
     let (path, document) = {
         let document = editor.document();
         (document.path()?.to_path_buf(), document.revision())
     };
-    let board = panel.ivars().board.borrow().revision();
+    let board = panel.board().revision();
     let fresh = panel
         .ivars()
         .marks
@@ -173,12 +180,12 @@ pub fn gutter_mark(state: &crate::State, editor: &EditorTextView, line: usize) -
         .is_some_and(|m| m.fresh(board, document));
     if !fresh {
         if ide_test::named_as_test(&path) {
-            panel.needed();
+            panel.tell(Event::Needed);
         }
-        if panel.ivars().board.borrow().tests_in(&path).is_empty() {
+        if panel.board().tests_in(&path).is_empty() {
             locate_soon(&panel, editor);
         }
-        let board = panel.ivars().board.borrow();
+        let board = panel.board();
         let mut marks = panel.ivars().marks.borrow_mut();
         marks.entry(path.clone()).or_default().show(&board, &path, document);
     }
@@ -188,7 +195,7 @@ pub fn gutter_mark(state: &crate::State, editor: &EditorTextView, line: usize) -
 }
 
 /// Whether the gutter of `editor` shows a test's symbol at any line, as far as it drew it; it lists no tests for it.
-pub fn has_marks(state: &crate::State, editor: &EditorTextView) -> bool {
+pub fn has_marks(state: &crate::host::State, editor: &EditorTextView) -> bool {
     let (Some(panel), Some(path)) = (panel_of(state, editor), editor.document().path().map(Path::to_path_buf)) else {
         return false;
     };
@@ -202,7 +209,7 @@ pub fn has_marks(state: &crate::State, editor: &EditorTextView) -> bool {
 
 /// A click on the gutter's test symbol at `line` of `editor`, from 0: runs the test, or debugs it with ⌥; whether
 /// there was one.
-pub fn gutter_click(state: &crate::State, editor: &EditorTextView, line: usize, debugging: bool) -> bool {
+pub fn gutter_click(state: &crate::host::State, editor: &EditorTextView, line: usize, debugging: bool) -> bool {
     let Some(window) = Workspace::open(editor.workspace_id()) else {
         return false;
     };
@@ -213,7 +220,7 @@ pub fn gutter_click(state: &crate::State, editor: &EditorTextView, line: usize, 
     };
     let line = u32::try_from(line + 1).unwrap_or(u32::MAX);
     let found = {
-        let board = panel.ivars().board.borrow();
+        let board = panel.board();
         board
             .tests_in(&path)
             .into_iter()
@@ -222,15 +229,15 @@ pub fn gutter_click(state: &crate::State, editor: &EditorTextView, line: usize, 
     };
     let Some((tool, id)) = found else { return false };
     if debugging {
-        crate::debug(&panel, tool, &id);
+        panel.debug(tool, &id);
     } else {
-        panel.run(tool, Scope::Test(id));
+        panel.tell(Event::Run(tool, Scope::Test(id)));
     }
     true
 }
 
 /// The items of the gutter's context menu at a test's line: run and debug it.
-pub fn gutter_items(state: &crate::State, editor: &EditorTextView, line: usize) -> Vec<Retained<NSMenuItem>> {
+pub fn gutter_items(state: &crate::host::State, editor: &EditorTextView, line: usize) -> Vec<Retained<NSMenuItem>> {
     if gutter_mark(state, editor, line).is_none() {
         return Vec::new();
     }
@@ -242,4 +249,54 @@ pub fn gutter_items(state: &crate::State, editor: &EditorTextView, line: usize) 
     run.setTag(tag);
     debug.setTag(tag);
     vec![run, debug]
+}
+
+/// The lines of one editor's file, as the column draws them.
+struct CoveredLines {
+    lines: Rc<Lines>,
+    stale: bool,
+}
+
+impl ide_ui_editor::LineCoverage for CoveredLines {
+    fn at(&self, line: usize) -> Option<bool> {
+        self.lines.at(u32::try_from(line + 1).ok()?)
+    }
+
+    fn stale(&self) -> bool {
+        self.stale
+    }
+}
+
+/// The lines the last run with coverage of the panel of `editor`'s window ran in its file, unless the user hid them.
+pub fn coverage_marks(
+    state: &crate::host::State,
+    editor: &EditorTextView,
+) -> Option<Box<dyn ide_ui_editor::LineCoverage>> {
+    let panel = panel_of(state, editor)?;
+    let (path, revision, dirty) = {
+        let document = editor.document();
+        (document.path()?.to_path_buf(), document.revision(), document.is_dirty())
+    };
+    let (lines, stale, turned) = {
+        let shown = &mut panel.flow_mut().coverage;
+        let written = shown.written(&path);
+        shown.lines_of(&path, revision, dirty, || written)?
+    };
+    if turned {
+        ide_ui_editor::redraw_gutter(editor);
+    }
+    Some(Box::new(CoveredLines { lines, stale }))
+}
+
+/// The panel's coverage changed or was hidden: the editors of its folder draw their column again.
+pub(crate) fn coverage_changed(panel: &TestsPanel) {
+    for editor in ide_ui_editor::all_editors() {
+        let inside = editor
+            .document()
+            .path()
+            .is_some_and(|path: &Path| path.starts_with(panel.root()));
+        if inside {
+            ide_ui_editor::redraw_gutter(&editor);
+        }
+    }
 }

@@ -305,7 +305,10 @@ impl Shared {
                 let _ = self.respond(ask.id, crate::requests::response(&ask.offer.kind, None));
                 withdrawn(ask.offer.key)
             });
-            dismissed.collect()
+            let mut updates: Vec<Update> = dismissed.collect();
+            let over = state.mapper.turn_state().is_idle();
+            updates.extend(state.asks.resumed(state.thread.status(), over));
+            updates
         });
     }
 

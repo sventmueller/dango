@@ -3,9 +3,9 @@
 
 use ide_document::{Document, Edit};
 
-use super::blocks::BLOCK;
-use super::blocks::generated::{Dice, any, apart, document, edit, painted};
 use super::*;
+use crate::held::blocks::BLOCK;
+use crate::held::blocks::generated::{Dice, any, apart, document, edit, painted};
 
 /// The tokens, marks and edited stretch as the per-item shifting kept them.
 #[derive(Default)]
@@ -114,7 +114,7 @@ fn diagnostics_converted_meanwhile_follow_the_edits_as_one_by_one() {
             marks: marks.clone(),
             ..Reference::default()
         };
-        let mut blocks = blocks::Blocks::from(marks);
+        let mut blocks = Blocks::from(marks);
         for _ in 0..50 {
             let change = edit(&mut document, &mut dice);
             shift_marks(&mut blocks, &change);

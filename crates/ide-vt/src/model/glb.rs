@@ -9,7 +9,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use super::{MOST_TRIANGLES, MOST_VERTICES, Mesh, Refusal};
-use crate::graphics::{Loader, Pixels};
+use crate::loader::{Loader, Pixels};
 
 /// The most nodes walked, and how deep.
 const MOST_NODES: usize = 4096;

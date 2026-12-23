@@ -1,11 +1,7 @@
-- Arkivering overskriver ikke lenger det et annet program, for eksempel en agent, har skrevet til den samme filen i samme øyeblikk. Endringer utenfra sammenlignes i bakgrunnen, så store åpne filer får ikke lenger editoren til å hakke.
-- Dango forstår shell-kommandoer mer presist før de kjøres for en agent: valg som skjuler en ødeleggende kommando, gjenkjennes, skriving til en diskenhet avvises, og det som ikke forstås, spørres det om først. Ved sjeldne valg spør Dango derfor oftere enn før.
-- Godkjenningsforespørsler som ikke kan leses fullstendig, sier fra om det og tilbyr ingen varig tillatelse. Forespørsler fra Codex om nettverkstilgang oppgir adressen.
-- Software Factory skiller mellom en feil og et tomt resultat: arbeidsordrer stopper med årsaken i stedet for å fortsette, korte Git-feil prøves på nytt, og prosjekter venter ikke lenger på hverandre. Gjentakende arbeidsordrer starter ikke lenger samtidig når tidsplanfilen er skadet.
-- Arbeidsordrer skrevet av en nyere versjon av Dango vises, men endres eller kortes aldri ned av en eldre.
-- Å arkivere Software Factory-innstillingene for et eksternt prosjekt fryser ikke lenger appen, og den spør før den erstatter endringer noen andre har gjort i mellomtiden.
-- Utkastet til en ny arbeidsordre i Software Factory lukkes ikke lenger av seg selv, og en eldre versjon erstatter ikke lenger det du nettopp skrev.
-- En agent som har feilet, viser «Mislyktes» i stedet for «Venter på deg», og en agent som krasjer, etterlater ikke lenger fanen opptatt.
-- En terminal som ikke kan tegne, holder ikke lenger de andre tilbake.
-- Påloggingen til GitLab overlever at flere deler av Dango fornyer den samtidig, og det virker å koble til igjen rett etter at et eksternt arbeidsområde er koblet fra.
-- Bytte av mappe for synkronisering av innstillinger trer i kraft umiddelbart, en snarveisfil som ikke kan leses, overskrives aldri, og innstillinger som ikke kunne arkiveres, sier fra om det.
+- Menyen med hurtigrettinger åpnes også når du ber om den rett etter et klikk, eller mens språktjeneren fortsatt melder om problemer. Før skjedde det ingenting.
+- Når økten til en agent starter på nytt, trekkes de åpne godkjenningene og spørsmålene tilbake på Mac og iPhone. Før ble kortene stående og tok ikke imot svar.
+- Når du bytter Docker-kontekst, tømmes containerpanelet til den nye er lest. En handling treffer alltid konteksten raden kom fra, og spørsmålet før noe fjernes, nevner den.
+- Hooks fra en Git-konfigurasjon kjøres ikke lenger i mapper du ikke stoler på, og heller ikke for arbeidsordrer i Software Factory.
+- Innstillinger, eksporter og terminalkommandoen skriver til filen bak en symbolsk lenke i stedet for å erstatte lenken.
+- Oppretting, endring av navn og sletting i et eksternt arbeidsområde melder om en feil når forbindelsen brytes og resultatet ikke kan bekreftes. En arbeidsordre med høy risiko der endringene bare er binære eller tilbakeholdte filer, kan bare godtas på Mac.
+- Stopp i testpanelet avslutter også kjøringer som akkurat er i ferd med å starte, og en skadet .mcp.json, uleselige vedlegg og uleselige utkast blir nå meldt.

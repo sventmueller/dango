@@ -136,7 +136,7 @@ impl Terminal {
         if command.id != 0 && command.number != 0 {
             return command.answer(Err("EINVAL:i and I given together"), &mut self.events);
         }
-        if let Some(loading) = self.graphics.loading.as_mut()
+        if let Some(loading) = self.transmission.as_mut()
             && command.action != b'd'
         {
             let chunk = super::perform::base64(payload);
@@ -159,13 +159,13 @@ impl Terminal {
                 loading.command.quiet = command.quiet;
             }
             if !command.more
-                && let Some(loading) = self.graphics.loading.take()
+                && let Some(loading) = self.transmission.take()
             {
                 self.graphics_complete(loading);
             }
             return;
         }
-        self.graphics.loading = None;
+        self.transmission = None;
         match command.action {
             b't' | b'T' | b'q' | b'f' => {
                 let data = super::perform::base64(payload);
@@ -186,7 +186,7 @@ impl Terminal {
                     command,
                 };
                 if loading.command.more && loading.command.action != b'q' {
-                    self.graphics.loading = Some(loading);
+                    self.transmission = Some(loading);
                 } else {
                     self.graphics_complete(loading);
                 }

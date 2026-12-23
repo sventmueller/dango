@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::{Forward, SSH};
+use crate::SSH;
+use crate::forward::{Forward, shared};
 
 /// The most masters of one workspace.
 pub(crate) const MASTERS: usize = 4;
@@ -21,21 +22,6 @@ const PATIENCE: Duration = Duration::from_secs(120);
 const REFUSED: &str = "Session open refused by peer";
 /// The exit status of ssh's own errors.
 const SSH_ERROR: i32 = 255;
-
-/// The options that keep a client on the master at `control`: it neither becomes a master nor opens a connection of
-/// its own, and says why it was refused whatever `LogLevel` the user's configuration sets.
-pub(crate) fn shared(control: &Path) -> Vec<String> {
-    vec![
-        "-S".into(),
-        control.to_string_lossy().into_owned(),
-        "-o".into(),
-        "ControlMaster=no".into(),
-        "-o".into(),
-        "ProxyCommand=/usr/bin/false".into(),
-        "-o".into(),
-        "LogLevel=ERROR".into(),
-    ]
-}
 
 /// The control socket of the workspace's master `n`, counted from 0, whose first one has `control`.
 pub(crate) fn socket(control: &Path, n: usize) -> PathBuf {

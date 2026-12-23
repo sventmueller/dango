@@ -2,13 +2,13 @@
 //! that opens from the status line's gauge; and the cost texts of the status line and the session list. The
 //! breakdown is experimental with Claude (E21): while the CLI has given none, the gauge opens nothing.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::time::SystemTime;
 
 use ide_thread::{ContextBreakdown, ContextGroup, ContextKind, ContextPart, ContextRow, Usage};
 use objc2::rc::{Retained, Weak};
-use objc2::runtime::{AnyObject, NSObject};
+use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSBezierPath, NSButton, NSColor, NSLayoutConstraintOrientation, NSPopover, NSPopoverBehavior,
@@ -20,6 +20,7 @@ use splat_i18n::{t, tf};
 use super::format::{dollars, elapsed, percent, tokens};
 use super::{style, ui};
 use crate::AgentKey;
+use crate::usage::Usage as PlanUsage;
 use ide_ui_common::util::{activate, guarded, ns, pin_inset, set_action};
 use model::{SMALLEST, Shade};
 mod model;
@@ -30,10 +31,6 @@ pub(crate) mod selftest_probe;
 const WIDTH: f64 = 340.0;
 /// The tallest the popover grows before its content scrolls.
 const MAX_HEIGHT: f64 = 460.0;
-
-thread_local! {
-    static OPENER: OnceCell<Retained<Opener>> = const { OnceCell::new() };
-}
 
 /// The context gauges of the agent tabs and the breakdown on view.
 #[derive(Default)]
@@ -51,39 +48,8 @@ struct Shown {
     answered: (SystemTime, bool),
 }
 
-define_class!(
-    // SAFETY: NSObject has no subclassing requirements and `Opener` does not implement Drop.
-    #[unsafe(super(NSObject))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "IDEAgentContextOpener"]
-    pub(crate) struct Opener;
-
-    unsafe impl NSObjectProtocol for Opener {}
-
-    impl Opener {
-        #[unsafe(method(ideAgentContext:))]
-        fn open(&self, sender: Option<&AnyObject>) {
-            guarded((), || {
-                if let Some(button) = sender.and_then(|s| s.downcast_ref::<NSButton>()) {
-                    show(key_of(button), button);
-                }
-            });
-        }
-    }
-);
-
-fn opener(mtm: MainThreadMarker) -> Retained<Opener> {
-    OPENER.with(|cell| {
-        cell.get_or_init(|| {
-            // SAFETY: NSObject's initializer, called once on the newly allocated object.
-            unsafe { msg_send![Opener::alloc(mtm), init] }
-        })
-        .clone()
-    })
-}
-
-/// A button without a look of its own over the gauge, from `ring` to `text` in the status line `row`, that opens the
-/// breakdown of the tab with `key`; hidden until there is one, and kept among the tabs' `gauges`.
+/// A button without a look of its own over the gauge, from `ring` to `text` in the status line `row`, that has
+/// `target` open the breakdown of the tab with `key`; hidden until there is one, and kept among the tabs' `gauges`.
 pub(crate) fn gauge(
     gauges: &ContextGauges,
     mtm: MainThreadMarker,
@@ -91,13 +57,14 @@ pub(crate) fn gauge(
     row: &NSStackView,
     ring: &NSView,
     text: &NSView,
+    target: &AnyObject,
 ) -> Retained<NSButton> {
-    // SAFETY: A nil target until `set_action` below, which checks that the opener answers the action.
+    // SAFETY: A nil target until `set_action` below, which checks that `target` answers the action.
     let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
     button.setBordered(false);
     button.setTransparent(true);
     button.setTag(isize::try_from(key.get()).unwrap_or(0));
-    set_action(&button, &opener(mtm), sel!(ideAgentContext:));
+    set_action(&button, target, sel!(ideAgentContext:));
     ide_ui_common::util::set_label(&button, Some(t("Kontext aufschlüsseln")));
     button.setToolTip(Some(&ns(t("Was den Kontext füllt"))));
     button.setHidden(true);
@@ -115,7 +82,7 @@ pub(crate) fn gauge(
 
 /// The agent tab `gauge` belongs to, from its tag.
 fn key_of(gauge: &NSButton) -> AgentKey {
-    AgentKey(u64::try_from(gauge.tag()).unwrap_or(0))
+    AgentKey::new(u64::try_from(gauge.tag()).unwrap_or(0))
 }
 
 /// Lets `gauge` open the breakdown once `usage` has one, and shows a new one in the popover among the `gauges` if it
@@ -142,15 +109,9 @@ pub(crate) fn follow(gauges: &ContextGauges, gauge: &NSButton, usage: &Usage) {
     }
 }
 
-/// Opens the breakdown of the tab with `key` at `anchor`, and has the CLI count every row exactly.
-fn show(key: AgentKey, anchor: &NSView) {
-    let state = crate::host::state();
-    let Some(tab) = state.tab(key) else { return };
-    let thread = tab.snapshot();
-    let Some(breakdown) = &thread.usage().breakdown else {
-        return;
-    };
-    let shown = &state.context_gauges.shown;
+/// Opens `breakdown` of the tab with `key` at `anchor`, in place of the one on view among the `gauges`.
+pub(crate) fn show(gauges: &ContextGauges, key: AgentKey, breakdown: &ContextBreakdown, anchor: &NSView) {
+    let shown = &gauges.shown;
     let before = shown.borrow_mut().take();
     if let Some(before) = before {
         before.popover.close();
@@ -171,11 +132,6 @@ fn show(key: AgentKey, anchor: &NSView) {
         controller,
         answered: (breakdown.at, breakdown.exact),
     });
-    if !breakdown.exact
-        && let Some(session) = tab.session()
-    {
-        session.refresh_context();
-    }
 }
 
 /// The popover's content: the totals, a bar of the window, the rows and what some rows consist of.
@@ -519,11 +475,7 @@ impl Swatch {
 
 /// The agent's last token report for the left of the status line, where other agents show the context, with its
 /// breakdown as a tooltip; `None` without a report.
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
-pub fn token_text(usage: &Usage) -> Option<(String, String)> {
+pub(crate) fn token_text(usage: &Usage) -> Option<(String, String)> {
     let report = usage.reported_tokens.as_ref()?;
     let count = tf("{} Tokens", &[&tokens(report.total)]);
     let mut tip = vec![
@@ -585,14 +537,14 @@ pub fn cost_text(usage: &Usage) -> (String, Option<String>) {
     (text, Some(tip.join("\n")))
 }
 
-/// What the status line says about spending: on a subscription the plan's usage windows `cx` knows instead of
+/// What the status line says about spending: on a subscription the usage windows `plan` knows instead of
 /// dollars, else the cost; `account` is the Claude account the thread's session runs with.
-pub(crate) fn spend_text(cx: &crate::State, thread: &ide_thread::Thread, account: &str) -> (String, Option<String>) {
+pub(crate) fn spend_text(plan: &PlanUsage, thread: &ide_thread::Thread, account: &str) -> (String, Option<String>) {
     let usage = thread.usage();
     if !usage.subscription {
         return cost_text(usage);
     }
-    let windows = super::usage::windows(cx, thread, account);
+    let windows = plan.windows(thread, account);
     let mut text = vec![t("Abo").to_string()];
     text.extend(
         windows

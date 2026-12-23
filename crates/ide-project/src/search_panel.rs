@@ -41,6 +41,15 @@ pub enum Outcome {
     Failed(SearchError),
 }
 
+impl From<Result<Summary, SearchError>> for Outcome {
+    fn from(result: Result<Summary, SearchError>) -> Outcome {
+        match result {
+            Ok(summary) => Outcome::Done(summary),
+            Err(error) => Outcome::Failed(error),
+        }
+    }
+}
+
 /// The matches of one file.
 pub struct Group {
     pub path: PathBuf,

@@ -11,7 +11,6 @@ mod ask;
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
 
-use std::cell::{Cell, RefCell};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
@@ -20,30 +19,16 @@ use ide_companion::{GRANT_FIELD, GRANT_TYPE};
 use ide_core::settings::{Settings, State};
 pub(super) use ide_grant::Own;
 pub(crate) use ide_grant::PHONES;
-use ide_grant::{Asked, Found, LOOK_UP, Outcome, Phones, REMOVED, Way, change_removed, hand_on, held, settled};
+use ide_grant::{Found, LOOK_UP, Outcome, Phones, REMOVED, Way, change_removed, hand_on, held, settled};
 use ide_remote::Connection;
 use ide_server::Client;
 
-use crate::context::AppContext;
-use crate::leitstand::Back;
+use crate::window::AppContext;
+use crate::window::Back;
+use ide_ui_common::reading::{Ended, Ticket};
 
 /// How often the Mac looks for iPhones that came, as nothing tells it when one leaves its key.
 const LOOK: Duration = Duration::from_secs(2 * 60);
-
-/// The servers this Mac is connected to and the look at what the iPhones lack there.
-#[derive(Default)]
-pub(crate) struct Looks {
-    ways: RefCell<Vec<Way>>,
-    running: Cell<bool>,
-    /// Something changed while a look ran, so another one follows.
-    again: Cell<bool>,
-    /// The next look by the clock is due.
-    timed: Cell<bool>,
-    /// The user is being asked about an iPhone.
-    asking: Cell<bool>,
-    /// The iPhones the user is still to be asked about, one after the other.
-    pending: RefCell<Vec<Asked>>,
-}
 
 /// Hands the iPhones this Mac's own server, reached through `client`, known by the computer's name `name`.
 pub(super) fn local(cx: &AppContext, client: &Arc<Client>, name: String) {
@@ -93,10 +78,8 @@ pub(super) fn look(cx: &AppContext) {
     if !settings.get(&super::ENABLED) || !settings.problems().is_empty() {
         return;
     }
-    if looks.running.replace(true) {
-        looks.again.set(true);
-        return;
-    }
+    let ticket = looks.looking.borrow_mut().begin();
+    let Some(ticket) = ticket else { return };
     let (ways, phones, back) = (looks.ways.borrow().clone(), settings.get(&PHONES), cx.back());
     let removed = State::load_user().get(&REMOVED);
     let cloud = Cloud::new(ide_product::ICLOUD_CONTAINER).at(Priority::Control);
@@ -107,7 +90,7 @@ pub(super) fn look(cx: &AppContext) {
             Ok(records) => Found::of(records, now),
             Err(why) => {
                 ide_core::diag::report("reading what the iPhone may reach directly", why);
-                return ended(&back, None);
+                return ended(&back, ticket, None);
             }
         };
         ide_core::thread::detach_or_run("making a device for the iPhone", move || {
@@ -136,7 +119,7 @@ pub(super) fn look(cx: &AppContext) {
                 |record, done| then.delete(record, done),
             );
             let removed = outcome.done_with(removed, &deleted);
-            ended(&back, Some((outcome, removed)));
+            ended(&back, ticket, Some((outcome, removed)));
         });
     });
 }
@@ -158,19 +141,18 @@ fn published(cloud: &Cloud, records: &[String]) -> Option<Vec<String>> {
 
 /// Takes in what a look came to and the removed servers whose records went, `None` when it could not read iCloud, and
 /// asks about an iPhone nobody here knows.
-fn ended(back: &Back, outcome: Option<(Outcome, Vec<String>)>) {
+fn ended(back: &Back, ticket: Ticket<()>, outcome: Option<(Outcome, Vec<String>)>) {
     let back = back.clone();
     ide_core::main_thread::main_soon(move || {
         back.with(|cx| {
-            let looks = cx.iphones();
-            looks.running.set(false);
+            let ended = cx.iphones().looking.borrow_mut().end(&ticket);
             if let Some((outcome, removed)) = outcome {
                 change_removed(&mut State::load_user(), |names| {
                     names.retain(|name| !removed.contains(name))
                 });
                 take_in(cx, outcome);
             }
-            if looks.again.replace(false) {
+            if ended == (Ended::Current { again: true }) {
                 look(cx);
             }
         });
@@ -249,6 +231,8 @@ fn seconds() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use ide_grant::Asked;
+
     use super::*;
 
     #[test]

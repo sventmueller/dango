@@ -4,16 +4,15 @@
 //! first line stays and ends in a placeholder that unfolds it. Editing inside a fold unfolds it.
 
 use std::ops::Range;
-use std::rc::Rc;
 
 use ide_document::Change;
 use objc2::DefinedClass;
-use objc2_app_kit::{NSTextContentManager, NSTextElement, NSTextElementProvider, NSView};
+use objc2_app_kit::{NSTextElementProvider, NSView};
 use objc2_foundation::{NSPoint, NSRange, NSRect, NSSize};
 
-use super::view::EditorTextView;
-use crate::followers::{Follower, Turn};
-mod indents;
+use crate::followers::Turn;
+use crate::held::folds::Lines;
+use crate::view::{EditorTextView, Follower};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
@@ -22,28 +21,11 @@ pub use selftest_probe::*;
 /// The width of a fold's placeholder after its first line.
 pub(crate) const PLACEHOLDER_WIDTH: f64 = 26.0;
 
-/// Blocks of lines as their first line and their last line, ordered by first line.
-pub(crate) type Lines = Rc<[(usize, usize)]>;
-
-/// What a view knows about folds.
-#[derive(Debug, Default)]
-pub(crate) struct Folds {
-    /// The ranges the language server offers, as the first line and the last hidden line.
-    server: Option<Lines>,
-    /// The indentation's ranges for a revision of the document.
-    indented: Option<(ide_document::Revision, Lines)>,
-    /// The folded ranges: UTF-16 code units from the start of the second line to the start of the line after the last
-    /// hidden one, or the end of the text; sorted by start.
-    hidden: Vec<Range<usize>>,
-    /// Each line's indentation as far as it was looked at.
-    indents: indents::Indents,
-}
-
 /// The ranges that can fold by the code's structure, as first line and last hidden line: the server's if it sent
 /// some, else those of the parse; `None` for a language without either, which folds by indentation.
 pub(crate) fn structured_ranges(view: &EditorTextView) -> Option<Lines> {
     let server = view.ivars().folds.borrow().server.clone();
-    server.or_else(|| super::structure::folds(view))
+    server.or_else(|| crate::structure::folds(view))
 }
 
 /// The first lines of the folds by indentation that hold line `line`, outermost first.
@@ -103,7 +85,7 @@ fn usable(mut ranges: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
 #[cfg(feature = "lsp")]
 pub(crate) fn set_server_ranges(view: &EditorTextView, ranges: Option<Vec<(usize, usize)>>) {
     view.ivars().folds.borrow_mut().server = ranges.map(usable).filter(|ranges| !ranges.is_empty()).map(Into::into);
-    super::redraw_gutter(view);
+    crate::columns::redraw_gutter(view);
 }
 
 /// The UTF-16 offset where line `line` starts, or the end of the text past its last line.
@@ -181,16 +163,16 @@ fn unfold_where(view: &EditorTextView, remove: impl Fn(&Range<usize>) -> bool) -
 
 /// Lays out the text again, so folded lines go or come back.
 pub(crate) fn relayout(view: &EditorTextView) {
-    super::viewport::forget(view);
+    crate::viewport::forget(view);
     if let (Some(layout), Some(content)) = (view.textLayoutManager(), view.textContentStorage()) {
         layout.invalidateLayoutForRange(&content.documentRange());
         layout.textViewportLayoutController().layoutViewport();
     }
     view.setNeedsDisplay(true);
     redraw_fragments(view);
-    super::redraw_gutter(view);
-    super::overlay::redraw(view);
-    super::whitespace::redraw(view);
+    crate::columns::redraw_gutter(view);
+    view.ivars().around.overlay.redraw();
+    crate::whitespace::redraw(view);
     crate::lsp::paint(view);
 }
 
@@ -290,24 +272,6 @@ fn reaches_into(edited: &Range<usize>, hidden: &Range<usize>) -> bool {
     edited.start > hidden.start && edited.start < hidden.end || edited.end > hidden.start && edited.start < hidden.end
 }
 
-/// Whether TextKit should lay out `element`: not when a fold hides it. A view that is busy shows everything.
-pub(crate) fn shows(view: &EditorTextView, manager: &NSTextContentManager, element: &NSTextElement) -> bool {
-    let Ok(folds) = view.ivars().folds.try_borrow() else {
-        return true;
-    };
-    if folds.hidden.is_empty() {
-        return true;
-    }
-    let Some(range) = element.elementRange() else {
-        return true;
-    };
-    let offset = manager.offsetFromLocation_toLocation(&manager.documentRange().location(), &range.location());
-    let Ok(offset) = usize::try_from(offset) else {
-        return true;
-    };
-    !folds.hidden.iter().any(|r| r.contains(&offset))
-}
-
 /// The UTF-16 ranges the folds hide, sorted by start.
 #[cfg(feature = "minimap")]
 pub(crate) fn hidden_ranges(view: &EditorTextView) -> Vec<Range<usize>> {
@@ -344,7 +308,7 @@ fn outermost_of(hidden: &[Range<usize>]) -> Vec<Range<usize>> {
     expect(unreachable_pub, reason = "the self-test re-exports it")
 )]
 pub fn placeholders(view: &EditorTextView) -> Vec<(NSRect, Range<usize>)> {
-    let visible = super::visible_utf16(view);
+    let visible = crate::place::visible_utf16(view);
     outermost(view)
         .into_iter()
         .filter(|r| r.start >= visible.start.saturating_sub(1) && r.start <= visible.end)

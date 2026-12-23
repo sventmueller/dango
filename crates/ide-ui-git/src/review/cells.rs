@@ -14,7 +14,7 @@ use splat_i18n::{t, tf};
 
 use super::ReviewDiff;
 use super::model::{ReviewFile, counts, shown_path};
-use crate::rows::{change_mark, letter_label};
+use crate::cells::{change_mark, letter_label};
 use ide_ui_common::style::space;
 use ide_ui_common::util::{label, ns, set_action, set_label, symbol};
 

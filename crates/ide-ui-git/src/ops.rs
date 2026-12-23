@@ -1,18 +1,16 @@
 //! What the Git panel does with a row, a merge or rebase that waits, and a folder without a repository; and what every
 //! git command of the panel shares: one runs at a time, and a problem it meets shows above the list.
 
-use std::path::PathBuf;
-
 use ide_git::Repository;
-use ide_ui_common::workspace_host::{Files, Workspace};
 use objc2::runtime::Sel;
 use objc2::sel;
 use splat_i18n::t;
 
+use super::host::with_panel;
 use super::model::{FileRow, Phase, RowKey, Section, Task};
-use super::panel::{GitPanel, with_panel};
+use super::panel::GitPanel;
 use super::text::Problem;
-use super::{sheets, staging, work};
+use super::{access, files, sheets, work};
 
 impl GitPanel {
     /// Runs `operation` on the git lane, then reads the repository again.
@@ -53,167 +51,146 @@ impl GitPanel {
         self.state().busy = None;
         self.update_busy();
     }
-}
 
-/// Runs the row action `action` on `keys`, as its button or menu item would.
-pub(crate) fn run_row_action(panel: &GitPanel, action: Sel, keys: Vec<RowKey>) {
-    #[cfg(feature = "worktrees")]
-    if super::trees::run_action(panel, action, &keys) {
-        return;
+    pub(crate) fn open(&self, keys: Vec<RowKey>) {
+        #[cfg(feature = "worktrees")]
+        super::trees::open_files(self, &keys);
+        self.history().open_files(self, &keys);
+        let (Some(controller), Some(repo)) = (self.controller(), self.repo()) else {
+            return;
+        };
+        let paths = keys.iter().filter_map(|key| match key {
+            RowKey::File(_, path) => Some(repo.root().join(path)),
+            _ => None,
+        });
+        files::open_there(controller, paths.collect());
     }
-    if action == sel!(ideGitStage:) {
-        staging::stage(panel, &keys);
-    } else if action == sel!(ideGitUnstage:) {
-        staging::unstage(panel, &keys);
-    } else if action == sel!(ideGitDiscard:) {
-        staging::discard(panel, &keys);
-    } else if action == sel!(ideGitOpen:) {
-        open(panel, keys);
-    } else if action == sel!(ideGitResolve:) {
-        staging::resolve(panel, &keys);
-    } else if action == sel!(ideGitDiff:)
-        && let Some(key) = keys.first()
-    {
-        show_diff(panel, key, false);
-    } else if action == sel!(ideGitApplyStash:) {
-        panel.stashes().apply(panel, &keys, ide_git::Unstash::Apply);
-    } else if action == sel!(ideGitPopStash:) {
-        panel.stashes().apply(panel, &keys, ide_git::Unstash::Pop);
-    } else if action == sel!(ideGitDropStash:) {
-        panel.stashes().delete(panel, &keys);
-    } else {
-        panel.history().run_action(panel, action, &keys);
-    }
-}
 
-pub(crate) fn open(panel: &GitPanel, keys: Vec<RowKey>) {
-    #[cfg(feature = "worktrees")]
-    super::trees::open_files(panel, &keys);
-    panel.history().open_files(panel, &keys);
-    let (Some(controller), Some(repo)) = (panel.controller(), panel.repo()) else {
-        return;
-    };
-    let files = keys.iter().filter_map(|key| match key {
-        RowKey::File(_, path) => Some(repo.root().join(path)),
-        _ => None,
-    });
-    open_there(controller, files.collect());
-}
-
-pub(crate) fn show_diff(panel: &GitPanel, key: &RowKey, preview: bool) {
-    #[cfg(feature = "worktrees")]
-    if let RowKey::WorktreeFile(tree, file) = key {
-        return super::trees::show_diff(panel, tree, file, preview);
+    pub(crate) fn show_diff(&self, key: &RowKey, preview: bool) {
+        #[cfg(feature = "worktrees")]
+        if let RowKey::WorktreeFile(tree, file) = key {
+            return super::trees::show_diff(self, tree, file, preview);
+        }
+        if let RowKey::CommitFile(hash, file) = key {
+            return self.history().show_diff(self, hash, file, preview);
+        }
+        if let RowKey::StashFile(hash, file) = key {
+            return self.stashes().show_diff(self, hash, file, preview);
+        }
+        let (Some(controller), Some(repo), RowKey::File(section, path)) = (self.controller(), self.repo(), key) else {
+            return;
+        };
+        let Some(shared) = self.shared() else { return };
+        if self.read().model.file(*section, path).is_some_and(FileRow::is_folder) {
+            return;
+        }
+        super::diff::show(
+            &shared,
+            &controller,
+            repo.root(),
+            path,
+            *section == Section::Staged,
+            preview,
+        );
     }
-    if let RowKey::CommitFile(hash, file) = key {
-        return panel.history().show_diff(panel, hash, file, preview);
-    }
-    if let RowKey::StashFile(hash, file) = key {
-        return panel.stashes().show_diff(panel, hash, file, preview);
-    }
-    let (Some(controller), Some(repo), RowKey::File(section, path)) = (panel.controller(), panel.repo(), key) else {
-        return;
-    };
-    let Some(shared) = panel.shared() else { return };
-    if panel.read().model.file(*section, path).is_some_and(FileRow::is_folder) {
-        return;
-    }
-    super::diff::show(
-        &shared,
-        &controller,
-        repo.root(),
-        path,
-        *section == Section::Staged,
-        preview,
-    );
-}
 
-/// Carries on the merge or rebase once its conflicts are resolved.
-pub(crate) fn continue_operation(panel: &GitPanel) {
-    let Some(repo) = panel.repo() else { return };
-    if !panel.begin(Task::Continue, None) {
-        return;
+    /// Carries on the merge or rebase once its conflicts are resolved.
+    pub(crate) fn continue_operation(&self) {
+        let Some(repo) = self.repo() else { return };
+        if !self.begin(Task::Continue, None) {
+            return;
+        }
+        let id = self.id();
+        work::long(
+            move || repo.continue_operation(),
+            move |result| with_panel(id, |panel| panel.remote().done(panel, result)),
+        );
     }
-    let id = panel.id();
-    work::long(
-        move || repo.continue_operation(),
-        move |result| with_panel(id, |panel| panel.remote().done(panel, result)),
-    );
-}
 
-/// Asks, then abandons the merge or rebase and puts back the state before it.
-pub(crate) fn abort_operation(panel: &GitPanel) {
-    let operation = panel.read().operation;
-    let (Some(operation), Some(window)) = (operation, panel.controller().and_then(|c| c.window())) else {
-        return;
-    };
-    let id = panel.id();
-    sheets::confirm(
-        &window,
-        super::progress::abort_question(operation),
-        t("Git stellt den Stand von vorher wieder her; deine bisherigen Konfliktlösungen gehen verloren."),
-        t("Vorgang abbrechen"),
-        move || {
-            with_panel(id, |panel| {
-                let Some(repo) = panel.repo() else { return };
-                if !panel.begin(Task::Abort, None) {
-                    return;
-                }
-                work::long(
-                    move || repo.destructive().abort_operation(),
-                    move |result| with_panel(id, |panel| panel.remote().done(panel, result)),
-                );
-            });
-        },
-    );
-}
-
-pub(crate) fn init_repository(panel: &GitPanel) {
-    let root = panel.root().to_path_buf();
-    let at = work::At::of(panel.policy(), &root);
-    let id = panel.id();
-    work::long(
-        move || at.git(&root)?.init(&root, at.policy).map(drop),
-        move |result| {
-            with_panel(id, |panel| {
-                if let Some(Err(error)) = &result {
-                    panel.state().phase = Phase::Failed(super::text::problem(error).message);
-                    panel.show_phase();
-                }
-                panel.start_refresh();
-            });
-        },
-    );
-}
-
-/// Shows git's or a hook's output of the problem on view.
-pub(crate) fn show_problem_output(panel: &GitPanel) {
-    let Some(problem) = panel.read().notice.shown().cloned() else {
-        return;
-    };
-    let (Some(output), Some(window)) = (problem.output, panel.controller().and_then(|c| c.window())) else {
-        return;
-    };
-    sheets::output(&window, &problem.message, &output);
-}
-
-/// Opens those of `files` in `workspace` that are still there.
-pub(crate) fn open_there(workspace: Workspace, files: Vec<PathBuf>) {
-    if files.is_empty() {
-        return;
+    /// Asks, then abandons the merge or rebase and puts back the state before it.
+    pub(crate) fn abort_operation(&self) {
+        let operation = self.read().operation;
+        let (Some(operation), Some(window)) = (operation, self.controller().and_then(|c| c.window())) else {
+            return;
+        };
+        let id = self.id();
+        sheets::confirm(
+            &window,
+            super::progress::abort_question(operation),
+            t("Git stellt den Stand von vorher wieder her; deine bisherigen Konfliktlösungen gehen verloren."),
+            t("Vorgang abbrechen"),
+            move || {
+                with_panel(id, |panel| {
+                    let Some(repo) = panel.repo() else { return };
+                    if !panel.begin(Task::Abort, None) {
+                        return;
+                    }
+                    work::long(
+                        move || repo.destructive().abort_operation(),
+                        move |result| with_panel(id, |panel| panel.remote().done(panel, result)),
+                    );
+                });
+            },
+        );
     }
-    let window = workspace.id();
-    ide_ui_common::disk::asked(
-        &ide_core::lane::READS,
-        "looking for the files to open",
-        move || files.into_iter().filter(|file| file.is_file()).collect(),
-        move |there: Vec<PathBuf>| {
-            let Some(workspace) = Workspace::open(window) else {
-                return;
-            };
-            for file in there {
-                workspace.open_file(&file);
-            }
-        },
-    );
+
+    pub(crate) fn init_repository(&self) {
+        let root = self.root().to_path_buf();
+        let at = access::at(self.policy(), &root);
+        let id = self.id();
+        work::long(
+            move || at.git(&root)?.init(&root, at.policy).map(drop),
+            move |result| {
+                with_panel(id, |panel| {
+                    if let Some(Err(error)) = &result {
+                        panel.state().phase = Phase::Failed(super::text::problem(error).message);
+                        panel.show_phase();
+                    }
+                    panel.start_refresh();
+                });
+            },
+        );
+    }
+
+    /// Shows git's or a hook's output of the problem on view.
+    pub(crate) fn show_problem_output(&self) {
+        let Some(problem) = self.read().notice.shown().cloned() else {
+            return;
+        };
+        let (Some(output), Some(window)) = (problem.output, self.controller().and_then(|c| c.window())) else {
+            return;
+        };
+        sheets::output(&window, &problem.message, &output);
+    }
+
+    /// Runs the row action `action` on `keys`, as its button or menu item would.
+    pub(crate) fn run_row_action(&self, action: Sel, keys: Vec<RowKey>) {
+        #[cfg(feature = "worktrees")]
+        if super::trees::run_action(self, action, &keys) {
+            return;
+        }
+        if action == sel!(ideGitStage:) {
+            self.stage(&keys);
+        } else if action == sel!(ideGitUnstage:) {
+            self.unstage(&keys);
+        } else if action == sel!(ideGitDiscard:) {
+            self.discard(&keys);
+        } else if action == sel!(ideGitOpen:) {
+            self.open(keys);
+        } else if action == sel!(ideGitResolve:) {
+            self.resolve(&keys);
+        } else if action == sel!(ideGitDiff:)
+            && let Some(key) = keys.first()
+        {
+            self.show_diff(key, false);
+        } else if action == sel!(ideGitApplyStash:) {
+            self.stashes().apply(self, &keys, ide_git::Unstash::Apply);
+        } else if action == sel!(ideGitPopStash:) {
+            self.stashes().apply(self, &keys, ide_git::Unstash::Pop);
+        } else if action == sel!(ideGitDropStash:) {
+            self.stashes().delete(self, &keys);
+        } else {
+            self.history().run_action(self, action, &keys);
+        }
+    }
 }

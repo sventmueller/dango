@@ -1,10 +1,8 @@
-//! The agent accounts this Mac offers the iPhone (E238), and the commands that switch them and read their usage.
+//! The agent accounts this Mac offers the iPhone (E238).
 
 use ide_companion::{AccountShown, Accounts, AgentAccounts, UsageShown};
 use ide_session::accounts::{Account, Kind};
-use splat_i18n::t;
 
-use crate::Answer;
 use crate::host::{KeptAccounts, accounts_host};
 
 /// The accounts as the snapshot carries them, their commands named by `prefix`; none while the app offers none.
@@ -65,29 +63,6 @@ fn usage_of(
 )]
 fn percent(share: f64) -> u8 {
     (share * 100.0).round().clamp(0.0, 100.0) as u8
-}
-
-/// Makes account `account` of agent `agent` the one its new sessions run with, refused for one the app no longer has.
-pub(crate) fn use_account(agent: &str, account: &str, answer: Answer) {
-    let known = (accounts_host().accounts().into_iter())
-        .find(|kept| kept.harness.id() == agent)
-        .filter(|kept| kept.all.iter().any(|a| a.id == account));
-    let Some(kept) = known else {
-        return answer.refuse(t("Das Konto gibt es auf dem Mac nicht mehr."));
-    };
-    accounts_host().use_account(kept.harness, account);
-    crate::changed();
-    answer.done(Ok(()));
-}
-
-/// Reads the usage of every login whose report is old; each answer renews the snapshot through the app.
-pub(crate) fn read_usage(answer: Answer) {
-    for kept in accounts_host().accounts() {
-        for account in kept.all.iter().filter(|a| a.kind == Kind::Login) {
-            accounts_host().read_usage(account);
-        }
-    }
-    answer.done(Ok(()));
 }
 
 #[cfg(test)]

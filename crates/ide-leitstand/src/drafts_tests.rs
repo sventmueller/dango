@@ -40,7 +40,15 @@ fn a_draft_comes_back_from_its_folder_with_its_copies() {
     draft.set_texts("Export", "Export the table.");
     draft.set_files(vec![DraftFile::Copy { path: copy }, DraftFile::Copy { path: picture }]);
     write(&project, &draft).unwrap_or_default();
-    assert_eq!(read(&project), vec![draft]);
+    assert_eq!(read(&project), (vec![draft.clone()], None));
+    std::fs::create_dir_all(project.join("drafts/d-9")).unwrap();
+    std::fs::write(project.join("drafts/d-9/draft.json"), b"{").unwrap();
+    let (drafts, problem) = read(&project);
+    assert_eq!(drafts, [draft]);
+    assert!(
+        problem.is_some_and(|p| p.file.is_some_and(|f| f.drafts())),
+        "the user learns that one is missing"
+    );
 }
 
 #[test]

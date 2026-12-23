@@ -106,6 +106,19 @@ fn an_order_commits_without_hooks_and_a_restart_finds_its_commit_and_worktree() 
         verify(&repos, &root, &order, &action, &ready).unwrap(),
         Some(OpResult::Prepared { setup: Some(_), .. })
     ));
+    let mut old = std::fs::File::open(prepared_mark(&repos, &tree.path).unwrap()).unwrap();
+    let again = OpResult::Prepared {
+        path: String::new(),
+        tree: String::new(),
+        setup: None,
+        copied: Vec::new(),
+    };
+    mark_prepared(&repos, &tree.path, &again).unwrap();
+    assert_eq!(
+        serde_json::from_reader::<_, OpResult>(&mut old).unwrap(),
+        prepared(),
+        "a new mark takes the old one's place whole"
+    );
     let names = diff_names(&repos, &parent, &made).unwrap();
     assert_eq!(names.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), ["b.txt"]);
 
@@ -434,7 +447,7 @@ fn git_inside_a_gate_reads_a_private_copy_of_the_repository_and_none_of_its_conf
                   echo url=$(git config --get remote.origin.url); \
                   git update-ref refs/heads/x HEAD && echo updated=yes; \
                   git commit --quiet -am gate && echo committed=yes";
-    let job = crate::gates::Job {
+    let job = crate::job::Job {
         run: ide_factory::effect::SandboxRun {
             command: script.into(),
             env: std::collections::BTreeMap::new(),
@@ -505,7 +518,7 @@ fn git_inside_a_gate_reads_a_repository_without_credentials_itself_and_a_tests_o
                   echo url=$(git config --get remote.origin.url); echo dir=${GIT_DIR:-none}; \
                   cd \"$TMPDIR\" && git init --quiet own && cd own && echo x > f && git add f && \
                   git commit --quiet -m own && echo own=$(git log -1 --format=%s)";
-    let job = crate::gates::Job {
+    let job = crate::job::Job {
         run: ide_factory::effect::SandboxRun {
             command: script.into(),
             env: std::collections::BTreeMap::new(),

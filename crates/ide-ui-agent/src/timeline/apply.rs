@@ -256,12 +256,7 @@ impl Timeline {
     }
 
     fn arm_pacer(&self, after: Duration) {
-        let key = self.key;
-        main_after(after, move || {
-            if let Some(tab) = crate::get(key) {
-                tab.conversation().paced_due();
-            }
-        });
+        main_after(after, self.table.later(|owner| owner.timeline().paced_due()));
     }
 
     /// Brings the rows up to date whose time came, with the latest state of their entries.
@@ -428,13 +423,10 @@ impl Timeline {
         // The column follows the table by itself, so the rows in view take the width and only the heights wait.
         if live::dragging(&self.table) {
             if !self.after_drag.replace(true) {
-                let key = self.key;
-                live::after_drag(move || {
-                    if let Some(tab) = crate::get(key) {
-                        tab.conversation().after_drag.set(false);
-                        tab.conversation().width_changed();
-                    }
-                });
+                live::after_drag(self.table.later(|owner| {
+                    owner.timeline().after_drag.set(false);
+                    owner.timeline().width_changed();
+                }));
             }
             return;
         }

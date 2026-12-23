@@ -295,7 +295,7 @@ fn key_button(mtm: MainThreadMarker, key: BarKey, press: &Press) -> Retained<UIB
 
 /// Presses `key` again after `pause` and from then on, while touch `round` lasts.
 fn repeat(mtm: MainThreadMarker, pause: Duration, (touch, round): (Rc<Cell<u64>>, u64), (send, key): (Press, BarKey)) {
-    crate::remote::after(mtm, pause, move |mtm| {
+    crate::later::after(mtm, pause, move |mtm| {
         if touch.get() == round {
             send(Pressed::Key(key));
             repeat(mtm, REPEAT, (touch, round), (send, key));

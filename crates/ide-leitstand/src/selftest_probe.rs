@@ -11,7 +11,7 @@ use ide_factory::routing::{Agent, AgentStatus};
 use ide_factory::{OrderId, Role};
 use ide_session::Script;
 
-use super::{Host, Leitstand, desk, store};
+use super::{Host, Leitstand, desk, diff_reads, store};
 
 /// What the self-test set, and what it reads.
 #[derive(Default)]
@@ -151,6 +151,14 @@ pub fn order_ids(leitstand: &Leitstand, root: &Path) -> Vec<OrderId> {
         .get(root)
         .map(|f| f.factory.orders().map(|o| o.id().clone()).collect())
         .unwrap_or_default()
+}
+
+/// How many hunks the tab of `order` offers, once they were read for the diff the order holds now.
+pub fn hunks_read(leitstand: &Leitstand, root: &Path, order: &OrderId) -> Option<usize> {
+    let key = leitstand.with_order(root, order, diff_reads::key)?;
+    let folders = leitstand.folders.borrow();
+    let diff = folders.get(root)?.diffs.of(order, &key)?;
+    diff.read.as_ref().map(|(sections, _)| sections.len())
 }
 
 /// The entries of the log of `order` of `root` as they are on disk now.

@@ -17,46 +17,10 @@ use serde_json::{Value, json};
 use crate::capabilities;
 use crate::error::Error;
 use crate::semantic::{self, Legend, SemanticTokens};
-use crate::server::{Event, Mapper, Server, State, Status, Ticket};
+use crate::server::{Server, Ticket};
 use crate::snippet::{self, Snippet};
+use crate::state::{Event, Mapper, State, Status};
 use crate::uri;
-
-/// The requests this module sends, for error messages.
-pub(crate) const METHODS: &[&str] = &[
-    "textDocument/hover",
-    "textDocument/completion",
-    "completionItem/resolve",
-    "textDocument/signatureHelp",
-    "textDocument/definition",
-    "textDocument/references",
-    "textDocument/prepareRename",
-    "textDocument/rename",
-    "textDocument/formatting",
-    "textDocument/rangeFormatting",
-    "textDocument/codeAction",
-    "codeAction/resolve",
-    "workspace/executeCommand",
-    "textDocument/semanticTokens/full",
-    "textDocument/foldingRange",
-    "textDocument/documentSymbol",
-    "textDocument/diagnostic",
-    "textDocument/inlayHint",
-    "textDocument/implementation",
-    "textDocument/typeDefinition",
-    "textDocument/declaration",
-    "workspace/symbol",
-    "workspaceSymbol/resolve",
-    "textDocument/prepareCallHierarchy",
-    "callHierarchy/incomingCalls",
-    "callHierarchy/outgoingCalls",
-    "textDocument/prepareTypeHierarchy",
-    "typeHierarchy/supertypes",
-    "typeHierarchy/subtypes",
-    "textDocument/documentHighlight",
-    "textDocument/codeLens",
-    "codeLens/resolve",
-    "workspace/willRenameFiles",
-];
 
 /// Hover text as Markdown, with the range it is about.
 #[derive(Debug, Clone, PartialEq, Eq)]

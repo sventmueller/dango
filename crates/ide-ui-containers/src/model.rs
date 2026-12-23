@@ -1,15 +1,35 @@
 //! What the Containers panel decides without AppKit (E98): whether Docker answers, which command applies to a row, the
 //! tags of the Containers menu and the tree of the rows.
 
+use std::rc::Rc;
+
 use ide_core::explain::Explained;
 use ide_docker::board::{Board, Node, Row, Section};
 use ide_ui_common::panel::Levels;
-use splat_i18n::t;
+use splat_i18n::{t, tf};
+
+/// The Docker a row was read from.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct Origin {
+    pub(crate) server: Option<String>,
+    pub(crate) context: String,
+}
+
+impl Origin {
+    /// What a question names it: the context, on a server with the server's name.
+    pub(crate) fn name(&self) -> String {
+        match &self.server {
+            Some(server) => format!("{} ({server})", self.context),
+            None => self.context.clone(),
+        }
+    }
+}
 
 /// Whether Docker can be used, as the panel shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Reach {
     /// Not looked yet.
+    #[default]
     Unknown,
     /// No `docker` on the login shell's PATH.
     Missing,
@@ -122,6 +142,57 @@ pub(crate) fn name_of(board: &Board, id: &str) -> String {
     board.container(id).map_or_else(|| id.to_string(), |c| c.name.clone())
 }
 
+/// What the user confirms before something of Docker goes for good, and the command that then runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Question {
+    pub(crate) message: String,
+    pub(crate) info: &'static str,
+    pub(crate) action: &'static str,
+    pub(crate) command: ide_docker::Command,
+}
+
+/// The question before the container, image or volume `node` of `origin` is deleted, `board` naming the container; none
+/// for what cannot be deleted.
+pub(crate) fn removal(origin: &Origin, board: &Board, node: &Node) -> Option<Question> {
+    let context = &origin.context;
+    let (name, info, command) = match node {
+        Node::Container(id) => (
+            name_of(board, id),
+            t("Der Container wird entfernt; was er außerhalb von Volumes gespeichert hat, geht verloren."),
+            ide_docker::container(context, ide_docker::Action::Remove, id),
+        ),
+        Node::Image(reference) => (
+            reference.clone(),
+            t("Das Image wird von diesem Docker entfernt; es lässt sich wieder holen oder bauen."),
+            ide_docker::remove_image(context, reference),
+        ),
+        Node::Volume(name) => (
+            name.clone(),
+            t("Das Volume und alle Daten darin werden gelöscht. Das lässt sich nicht rückgängig machen."),
+            ide_docker::remove_volume(context, name),
+        ),
+        Node::Section(_) | Node::Project(..) => return None,
+    };
+    Some(Question {
+        message: tf("„{}“ im Docker-Kontext „{}“ löschen?", &[&name, &origin.name()]),
+        info,
+        action: t("Löschen"),
+        command,
+    })
+}
+
+/// The question before `docker system prune` runs in the context of `origin`.
+pub(crate) fn pruning(origin: &Origin) -> Question {
+    Question {
+        message: tf("Ungenutzte Docker-Daten in „{}“ aufräumen?", &[&origin.name()]),
+        info: t(
+            "Gelöscht werden gestoppte Container, ungenutzte Netzwerke, Images ohne Namen und der Build-Cache. Volumes bleiben.",
+        ),
+        action: t("Aufräumen"),
+        command: ide_docker::prune(&origin.context),
+    }
+}
+
 /// Why parts of the last read of Docker gave nothing; the board keeps what it had of them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Unread {
@@ -171,13 +242,14 @@ impl Unread {
         lines.extend(
             reasons
                 .iter()
-                .map(|(reason, named)| splat_i18n::tf("{}: {}", &[&named.join(", "), reason])),
+                .map(|(reason, named)| tf("{}: {}", &[&named.join(", "), reason])),
         );
         lines.join("\n")
     }
 }
 
 /// The three lists of a read of Docker, each with what it printed or why it gave nothing.
+#[derive(Debug, Clone)]
 pub(crate) struct Lists {
     pub(crate) containers: Result<String, Explained>,
     pub(crate) images: Result<String, Explained>,
@@ -214,7 +286,7 @@ pub(crate) fn note(reach: &Reach, unread: &Unread) -> String {
         Reach::Unknown | Reach::Ready => unread.note(),
         Reach::Missing => t("Docker ist nicht installiert. Installiere Docker Desktop oder die docker-Befehlszeile, dann zeigt dieses Panel Container, Images und Volumes.").to_string(),
         Reach::NotRunning(_) => t("Docker läuft nicht. Starte Docker; das Panel versucht es von selbst wieder.").to_string(),
-        Reach::TooOld(version) => splat_i18n::tf("Docker {} ist zu alt; das Panel braucht 24.0.6 oder neuer.", &[version]),
+        Reach::TooOld(version) => tf("Docker {} ist zu alt; das Panel braucht 24.0.6 oder neuer.", &[version]),
         Reach::WaitsForServer => t("Docker läuft auf dem Server, sobald du das erlaubst.").to_string(),
     }
 }
@@ -228,21 +300,47 @@ pub(crate) fn section_title(section: Section) -> &'static str {
     }
 }
 
+/// A row of the tree by what it stands for and the Docker it was read from, so that a row of one context never passes for
+/// the same name in another.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct RowKey {
+    pub(crate) origin: Rc<Origin>,
+    pub(crate) node: Node,
+}
+
 /// The rows of the panel's tree, a section or project before its rows.
 #[derive(Default)]
 pub(crate) struct Listing {
     rows: Vec<Row>,
-    levels: Levels<Node>,
+    origin: Option<Rc<Origin>>,
+    levels: Levels<RowKey>,
 }
 
 impl Listing {
-    /// Takes `rows`; whether they differ from the ones before.
-    pub(crate) fn show(&mut self, rows: Vec<Row>) -> bool {
-        let changed = self.rows != rows;
+    /// Takes the rows read from an origin, or none; whether they differ from the ones before.
+    pub(crate) fn show(&mut self, read: Option<(&Rc<Origin>, Vec<Row>)>) -> bool {
+        let (origin, rows) = match read {
+            Some((origin, rows)) => (Some(origin.clone()), rows),
+            None => (None, Vec::new()),
+        };
+        let changed = self.rows != rows || (self.origin != origin && !rows.is_empty());
         if changed {
-            self.levels = Levels::of(rows.iter().map(|row| (row.level, &row.node)));
+            let keys: Vec<(usize, RowKey)> = origin
+                .iter()
+                .flat_map(|origin| {
+                    rows.iter().map(|row| {
+                        let key = RowKey {
+                            origin: origin.clone(),
+                            node: row.node.clone(),
+                        };
+                        (row.level, key)
+                    })
+                })
+                .collect();
+            self.levels = Levels::of(keys.iter().map(|(level, key)| (*level, key)));
             self.rows = rows;
         }
+        self.origin = origin;
         changed
     }
 
@@ -251,13 +349,23 @@ impl Listing {
         &self.rows
     }
 
-    /// The row of `node`, the first one if the list has it twice.
-    pub(crate) fn row(&self, node: &Node) -> Option<&Row> {
-        self.rows.get(self.levels.position(node)?)
+    /// The key of the first row labelled `label`.
+    #[cfg(feature = "selftest")]
+    pub(crate) fn labelled(&self, label: &str) -> Option<RowKey> {
+        let row = self.rows.iter().find(|row| row.label == label)?;
+        Some(RowKey {
+            origin: self.origin.clone()?,
+            node: row.node.clone(),
+        })
     }
 
-    /// The nodes one level under `parent`, or the sections for none.
-    pub(crate) fn children(&self, parent: Option<&Node>) -> &[Node] {
+    /// The row of `key`, the first one if the list has it twice.
+    pub(crate) fn row(&self, key: &RowKey) -> Option<&Row> {
+        self.rows.get(self.levels.position(key)?)
+    }
+
+    /// The rows one level under `parent`, or the sections for none.
+    pub(crate) fn children(&self, parent: Option<&RowKey>) -> &[RowKey] {
         self.levels.children(parent)
     }
 }
@@ -467,6 +575,17 @@ mod tests {
             look: Look::Plain,
             node,
         };
+        let origin = |context: &str| {
+            Rc::new(Origin {
+                server: None,
+                context: context.into(),
+            })
+        };
+        let (here, there) = (origin("desktop"), origin("production"));
+        let key = |origin: &Rc<Origin>, node: Node| RowKey {
+            origin: origin.clone(),
+            node,
+        };
         let project = Node::Project("p".into(), None);
         let container = Node::Container("a".into());
         let rows = |age: &str| {
@@ -477,14 +596,62 @@ mod tests {
             ]
         };
         let mut listing = Listing::default();
-        assert!(listing.show(rows("1 minute")));
-        assert!(!listing.show(rows("1 minute")));
-        assert!(listing.show(rows("2 minutes")));
-        assert_eq!(listing.row(&container).map(|r| r.detail.as_str()), Some("2 minutes"));
-        assert_eq!(listing.children(None), [Node::Section(Section::Compose)]);
-        assert_eq!(listing.children(Some(&project)), std::slice::from_ref(&container));
-        assert!(listing.show(Vec::new()));
-        assert!(listing.row(&container).is_none());
+        assert!(listing.show(Some((&here, rows("1 minute")))));
+        assert!(!listing.show(Some((&here, rows("1 minute")))));
+        assert!(listing.show(Some((&here, rows("2 minutes")))));
+        let ours = key(&here, container.clone());
+        assert_eq!(listing.row(&ours).map(|r| r.detail.as_str()), Some("2 minutes"));
+        assert_eq!(listing.children(None), [key(&here, Node::Section(Section::Compose))]);
+        assert_eq!(
+            listing.children(Some(&key(&here, project.clone()))),
+            std::slice::from_ref(&ours)
+        );
+        assert!(
+            listing.show(Some((&there, rows("2 minutes")))),
+            "the same rows of another context are other rows"
+        );
+        assert!(listing.row(&ours).is_none());
+        assert!(listing.row(&key(&there, container)).is_some());
+        assert!(listing.show(None));
+        assert!(listing.children(None).is_empty());
+    }
+
+    #[test]
+    fn a_question_names_the_context_and_the_server_it_is_on() {
+        let here = Origin {
+            server: None,
+            context: "production".into(),
+        };
+        assert_eq!(here.name(), "production");
+        let there = Origin {
+            server: Some("dev@build".into()),
+            ..here
+        };
+        assert_eq!(there.name(), "production (dev@build)");
+    }
+
+    #[test]
+    fn deleting_names_the_context_the_row_came_from_and_runs_there() {
+        let origin = Origin {
+            server: None,
+            context: "production".into(),
+        };
+        let board = board(ide_docker::ContainerState::Running, false);
+        let asked = |node: &Node| removal(&origin, &board, node);
+        let volume = asked(&Node::Volume("data".into())).unwrap();
+        assert!(volume.message.contains("data") && volume.message.contains("production"));
+        assert_eq!(volume.command.args, ["--context", "production", "volume", "rm", "data"]);
+        let container = asked(&Node::Container("c1".into())).unwrap();
+        assert!(container.message.contains("web"), "a container goes by its name");
+        assert_eq!(
+            container.command.args,
+            ["--context", "production", "rm", "--force", "c1"]
+        );
+        assert!(asked(&Node::Image("nginx:1".into())).is_some());
+        assert_eq!(asked(&Node::Section(Section::Volumes)), None);
+        let prune = pruning(&origin);
+        assert!(prune.message.contains("production"));
+        assert_eq!(prune.command.args[..2], ["--context", "production"]);
     }
 
     #[test]

@@ -15,7 +15,8 @@ use ide_process::{Kind, Supervisor};
 use serde_json::Value;
 use splat_i18n::{t, tf};
 
-use super::source::{Failure, SYSTEM};
+use super::source::SYSTEM;
+use crate::draft::Failure;
 
 /// The small model `claude` knows by this alias.
 pub const MODEL: &str = "haiku";

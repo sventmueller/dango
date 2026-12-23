@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use ide_core::{Cancel, LockRepairing};
 use ignore::IncrementalIgnore;
 
+use crate::changes::{FileChange, WatchEvent};
 use crate::rules;
-use crate::watch::{FileChange, WatchEvent};
 
 /// The most entries, files and folders, one walk visits; what lies beyond them is not found.
 pub const MOST_ENTRIES: usize = 200_000;
@@ -51,7 +51,7 @@ fn kept() -> MutexGuard<'static, Kept> {
 /// one that cannot be found. Blocks; run it on a worker thread.
 pub fn files(root: &Path, cancel: &Cancel) -> Option<Files> {
     let root = root.canonicalize().ok()?;
-    if crate::watch::is_too_wide(&root) {
+    if is_too_wide(&root) {
         return None;
     }
     let walk = {
@@ -122,7 +122,7 @@ pub(crate) fn saw(watched: &Path, event: &WatchEvent, rules: &mut Option<Increme
         return;
     }
     let changes = match event {
-        WatchEvent::Changed(changes) if !changes.rules_changed && changes.files.len() < crate::watch::MAX_FILES => {
+        WatchEvent::Changed(changes) if !changes.rules_changed && changes.files.len() < crate::changes::MAX_FILES => {
             changes
         }
         _ => {
@@ -179,13 +179,20 @@ impl Kept {
     }
 }
 
+/// Whether `root`, with links resolved, is `/` or the home folder.
+pub(crate) fn is_too_wide(root: &Path) -> bool {
+    let home = ide_core::home();
+    let home = home.canonicalize().unwrap_or(home);
+    root.parent().is_none() || root == home
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
+    use crate::changes::Changes;
     use crate::testing::{scratch, write};
-    use crate::watch::Changes;
 
     /// Held by the tests that keep a walk, as the repair after a panic drops every kept walk.
     static ALONE: Mutex<()> = Mutex::new(());

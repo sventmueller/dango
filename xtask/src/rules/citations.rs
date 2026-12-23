@@ -39,14 +39,12 @@ impl Cited {
 type Failure = (String, String);
 
 pub(super) fn check(root: &Path) -> Result<String, Vec<String>> {
-    let docs = documents(root);
+    let docs = documents(root).map_err(|why| vec![why])?;
     let mut failures = BTreeSet::new();
     let mut reasons = Vec::new();
     let mut checked = 0;
     for doc in &docs {
-        let Ok(text) = std::fs::read_to_string(root.join(doc)) else {
-            continue;
-        };
+        let text = crate::files::read_to_string(root.join(doc)).map_err(|why| vec![why])?;
         for cited in citations(&text) {
             checked += 1;
             if let Some(why) = broken(root, doc, &cited)
@@ -72,25 +70,22 @@ pub(super) fn check(root: &Path) -> Result<String, Vec<String>> {
 }
 
 /// The documents the rule reads, relative to the workspace; those missing in this checkout are left out.
-fn documents(root: &Path) -> Vec<String> {
+fn documents(root: &Path) -> Result<Vec<String>, String> {
     let mut docs = Vec::new();
     if root.join("CLAUDE.md").is_file() {
         docs.push("CLAUDE.md".to_string());
     }
     for folder in ["docs", "xtask"] {
-        let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
-            continue;
-        };
-        let mut names: Vec<String> = entries
-            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        let names = crate::files::entries(&root.join(folder))?;
+        let names = names
+            .iter()
+            .filter_map(|path| path.file_name()?.to_str())
             .filter(|name| name.ends_with(".md"))
             .map(|name| format!("{folder}/{name}"))
-            .filter(|path| path != GLOSSARY)
-            .collect();
-        names.sort();
+            .filter(|path| path != GLOSSARY);
         docs.extend(names);
     }
-    docs
+    Ok(docs)
 }
 
 /// The entries of the list `text`, skipping blank lines and `#` comments.

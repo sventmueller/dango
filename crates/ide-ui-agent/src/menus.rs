@@ -1,40 +1,29 @@
 //! The tab's pop-up menus: the slash commands, the model and its effort, the mode, the past sessions and Remote
 //! Control, and what each offered, so that the picked item's tag reads back.
 
+use crate::parts::menus::Menus;
 use crate::tab_ref::TabRef;
-use std::cell::RefCell;
-use std::time::{Duration, Instant};
 
 use ide_session::{Handle, RemoteControl};
 use objc2::rc::Retained;
-use objc2::runtime::Sel;
 use objc2::sel;
 use objc2_app_kit::{NSMenu, NSView, NSWorkspace};
 use objc2_foundation::NSURL;
 use splat_i18n::{t, tf};
 
-use super::acp::Agent;
-use super::actions::{REMOTE_COPY, REMOTE_END, REMOTE_OPEN, copy_text, index_tag, pop_up};
 use super::format;
-use super::model::settings::{ANSWER_WITHIN, Setting};
+use super::model::settings::Setting;
 use super::model::{effort_name, model_name, modes};
 use super::tab::AgentTab;
+use crate::Agent;
+use crate::popup::{copy_text, index_tag, pop_up};
+use crate::tab_menu::{asked, menu_item};
 use ide_thread::OptionValue;
-use ide_ui_common::util::{item, main_after, ns, set_target};
+use ide_ui_common::util::ns;
 
-/// Notes that the session was asked to run with `wire` for `setting`, which the user's choice keeps as `keep`, and has
-/// the tab show the value in effect again when the session leaves the change unanswered (E431).
-pub(crate) fn asked(tab: &AgentTab, setting: Setting, wire: &str, keep: &str) {
-    tab.state.borrow_mut().ask(setting, wire, keep, Instant::now());
-    let back = TabRef::of(tab);
-    main_after(ANSWER_WITHIN + Duration::from_millis(100), move || {
-        if let Some(tab) = back.get()
-            && tab.state.borrow_mut().expire_asks(Instant::now())
-        {
-            tab.refresh_composer();
-        }
-    });
-}
+pub(crate) const REMOTE_OPEN: isize = 0;
+pub(crate) const REMOTE_COPY: isize = 1;
+pub(crate) const REMOTE_END: isize = 2;
 
 /// Keeps for the agent's next sessions the changes of model, effort and mode its session confirmed (E431).
 pub(crate) fn keep_confirmed(tab: &AgentTab) {
@@ -55,60 +44,6 @@ pub(crate) fn keep_confirmed(tab: &AgentTab) {
     });
 }
 
-/// What the menus offered, so the picked item's tag can be read.
-#[derive(Debug, Default)]
-pub(crate) struct Offered {
-    pub(crate) commands: Vec<String>,
-    pub(crate) models: Vec<String>,
-    pub(crate) efforts: Vec<String>,
-    pub(crate) modes: Vec<String>,
-    pub(crate) past: Vec<crate::Resume>,
-}
-
-/// The tab's menus and what they offered last.
-#[derive(Default)]
-pub(crate) struct Menus {
-    offered: RefCell<Offered>,
-}
-
-impl Menus {
-    /// What the menus offer, to be set as one of them is built.
-    #[cfg(feature = "own-agent")]
-    pub(crate) fn offered_mut(&self) -> std::cell::RefMut<'_, Offered> {
-        self.offered.borrow_mut()
-    }
-
-    pub(crate) fn offered(&self) -> std::cell::Ref<'_, Offered> {
-        self.offered.borrow()
-    }
-}
-
-#[cfg(feature = "selftest")]
-impl Menus {
-    /// Has the menus offered `models`, `efforts` and `modes`, as if they had shown.
-    pub(crate) fn offer(&self, models: Vec<String>, efforts: Vec<String>, modes: Vec<String>) {
-        let mut offered = self.offered.borrow_mut();
-        offered.models = models;
-        offered.efforts = efforts;
-        offered.modes = modes;
-    }
-}
-
-/// An item of `menu` titled `title` that sends `action` with `tag` to `tab`.
-pub(crate) fn menu_item(
-    tab: &AgentTab,
-    menu: &NSMenu,
-    title: &str,
-    action: Sel,
-    tag: isize,
-) -> Retained<objc2_app_kit::NSMenuItem> {
-    let entry = item(tab.mtm, title, Some(action), "");
-    entry.setTag(tag);
-    set_target(&entry, tab.views.target());
-    menu.addItem(&entry);
-    entry
-}
-
 impl Menus {
     /// `/`: the agent's slash commands.
     pub(crate) fn slash(&self, tab: &AgentTab, view: &NSView) {
@@ -118,7 +53,7 @@ impl Menus {
     /// The slash commands the agent offers and the overlays' commands, with their descriptions.
     pub(super) fn known_commands(&self, tab: &AgentTab) -> Vec<(String, String)> {
         let caps = tab.state.borrow().acp_caps().cloned();
-        super::dialogs::menu(super::commands::route(tab), caps.as_ref(), self.agent_commands(tab))
+        super::dialogs::menu(super::dialogs::route(tab), caps.as_ref(), self.agent_commands(tab))
     }
 
     /// The slash commands the agent offers itself.
@@ -427,7 +362,7 @@ impl Menus {
         };
         if let Some(controller) = tab.controller() {
             let agent = resume.agent.as_deref().map_or(Agent::Claude, Agent::of_thread);
-            super::open_agent(&controller, agent, Some(resume));
+            tab.opener.open(&controller, agent, Some(resume));
         }
     }
 

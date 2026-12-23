@@ -3,15 +3,14 @@
 //! files touched are added as they are; the last turns stay as they were. `/compact` does it on the user's word.
 
 use std::collections::BTreeSet;
-use std::time::SystemTime;
 
-use ide_thread::{Activity, EntryKind, ErrorKind as ThreadError, Lane, Notice, Todo, TodoStatus, Update};
+use ide_thread::{Activity, ErrorKind as ThreadError, Notice, Todo, TodoStatus, Update};
 use serde_json::Value;
 
-use crate::chat::{Cancel, Request, Stop};
+use crate::chat::{Cancel, Request, Stop, TurnUsage};
 use crate::conversation::{Block, Message, Role};
 use crate::notes::Note;
-use crate::session::{Compacted, Shared};
+use crate::state::{Compacted, Shared};
 
 /// The share of the context window, in percent, from which the conversation is compacted.
 const THRESHOLD: u64 = 85;
@@ -60,7 +59,7 @@ pub(crate) fn run(shared: &Shared, cancel: &Cancel, manual: bool, focus: Option<
     let older = &messages[..cut];
     if !older.iter().any(|m| m.role == Role::Assistant) {
         if manual {
-            crate::turn::notice(
+            crate::state::notice(
                 shared,
                 Notice::Info {
                     level: ide_thread::InfoLevel::Notice,
@@ -93,7 +92,7 @@ pub(crate) fn run(shared: &Shared, cancel: &Cancel, manual: bool, focus: Option<
         Ok(reply) if reply.stop != Stop::Cancelled && !reply.message.text().trim().is_empty() => reply,
         Ok(_) => return false,
         Err(error) => {
-            crate::turn::notice(
+            crate::state::notice(
                 shared,
                 Notice::Error {
                     kind: ThreadError::Compaction,
@@ -103,7 +102,6 @@ pub(crate) fn run(shared: &Shared, cancel: &Cancel, manual: bool, focus: Option<
             return false;
         }
     };
-    crate::turn::count(shared, &reply.usage);
     let continues = cut == messages.len() && !manual;
     let summary = summary(&reply.message.text(), older, &todos, (manual, before), continues);
     let mut kept = messages[cut..].to_vec();
@@ -111,16 +109,16 @@ pub(crate) fn run(shared: &Shared, cancel: &Cancel, manual: bool, focus: Option<
         Some(first) => first.content.insert(0, Block::text(&summary)),
         None => kept.push(Message::user(&summary)),
     }
-    replace(shared, kept, manual, before);
+    replace(shared, kept, &reply.usage, manual, before);
     true
 }
 
-/// Puts the compacted conversation in place, with its notice.
-fn replace(shared: &Shared, kept: Vec<Message>, manual: bool, before: u64) {
-    let key = shared.key("n");
+/// Puts the compacted conversation in place, with its notice and what the summary `took`.
+fn replace(shared: &Shared, kept: Vec<Message>, took: &TurnUsage, manual: bool, before: u64) {
     let after = estimate(&kept);
-    {
-        let mut state = shared.lock();
+    shared.update(|state| {
+        crate::state::count(state, &shared.prices, took);
+        let key = state.next_key("n");
         state.conversation = kept;
         state.context_used = None;
         state.compacted = Some(Compacted {
@@ -128,22 +126,15 @@ fn replace(shared: &Shared, kept: Vec<Message>, manual: bool, before: u64) {
             manual,
             tokens_before: before,
         });
-    }
-    let mut usage = crate::turn::usage(&shared.lock());
-    usage.context_used = Some(after);
-    shared.apply(vec![
-        Update::Put {
-            lane: Lane::Main,
-            key: Some(key),
-            at: SystemTime::now(),
-            entry: EntryKind::Notice(Notice::Compaction {
-                manual,
-                tokens_before: before,
-                tokens_after: None,
-            }),
-        },
-        Update::Usage(usage),
-    ]);
+        let mut usage = crate::state::usage(state);
+        usage.context_used = Some(after);
+        let notice = Notice::Compaction {
+            manual,
+            tokens_before: before,
+            tokens_after: None,
+        };
+        vec![crate::state::put_notice(key, notice), Update::Usage(usage)]
+    });
     shared.save();
 }
 

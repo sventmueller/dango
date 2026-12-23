@@ -12,8 +12,8 @@ use ide_ui_companion::Reporter;
 use ide_wire::capability::{PHONE, WINDOW};
 use ide_wire::{Content, Event};
 
-use crate::context::AppContext;
 use crate::server_link::Connection;
+use crate::window::AppContext;
 
 /// How long the server may take to answer a report or to say whether it runs the bridge.
 const ASK: Duration = Duration::from_secs(2);

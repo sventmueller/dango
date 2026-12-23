@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} nu pornește: {}";
 "{} startet …" = "{} pornește…";
 "Abmelden" = "Deconectați-vă";
+"Abmelden fehlgeschlagen" = "Deconectarea a eșuat";
 "An Agent senden" = "Trimiteți agentului";
 "Angemeldet als {} ({})" = "Autentificat ca {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CI solicită rulările doar dacă aveți încredere în acest dosar: remote-ul său determină unde se conectează aplicația.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "Programul s-a oprit la pornire: {}";
 "Konnte keinen Thread starten: {}" = "Nu s-a putut porni un fir de execuție: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "Modificarea spațiului de lucru nu a putut fi efectuată.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "Celelalte fișiere ale modificării nu au putut fi modificate împreună cu aceasta: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "„{}” este o bibliotecă fără program, iar acest fișier nu are teste. Depanați un fișier cu main sau teste ori stabiliți în .vscode/launch.json ce program pornește.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Dacă macOS nu cere nicio parolă, permiteți o dată depanatoarele în Terminal cu „sudo DevToolsSecurity -enable” sau anulați cu Opriți. După zece minute, pornirea renunță de la sine.";
 "Haltepunkt, nicht gesetzt" = "Punct de întrerupere, nesetat";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Volum Docker";
 "Volumes" = "Volume";
 "„{}“ löschen?" = "Ștergeți „{}”?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Ștergeți „{}” din contextul Docker „{}”?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "Contextul Docker al ferestrei s-a schimbat între timp, așa că nu s-a executat nimic.";
 "Agent-Befehl" = "Comanda agentului";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json nu este valid: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = ".vscode/launch.json nu a putut fi citit: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "Datele ordinelor de lucru recurente nu pot fi citite. Niciunul nu pornește până la următoarea pornire a aplicației.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "Confirmările acestui dosar erau deteriorate și sunt acum puse deoparte ca „{}”. Confirmați din nou comenzile de control și relaxările.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "Confirmările acestui dosar nu pot fi citite. Confirmați din nou comenzile de control și relaxările.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Nu toate ciornele acestui dosar pot fi citite. Ce lipsește rămâne neschimbat pe disc.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "Starea ramurilor dinaintea rundei nu este cunoscută.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "Verificarea secretelor a eșuat: {}";
 "Der Diff ließ sich nicht lesen: {}" = "Diff-ul nu a putut fi citit: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "Fișierul sau imaginea nu a putut fi citită.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "Rezultatele testelor nu au putut fi citite: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "Modelele furnizorului nu au putut fi încărcate.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Nu s-a putut stabili cărui subagent îi aparține o întrebare. ({})";

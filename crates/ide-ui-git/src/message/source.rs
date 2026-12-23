@@ -8,6 +8,7 @@ use ide_agent::{ApiKey, Cancel, Delta, Endpoint, Http, Message, Provider, Reques
 use ide_core::settings::{Key, Settings};
 use splat_i18n::t;
 
+use crate::draft::Failure;
 use ide_agent::ModelChoice;
 
 /// The model the user chose for commit messages; `claude -p` when none is chosen.
@@ -34,14 +35,6 @@ pub(crate) enum Source {
     },
     /// `claude -p` at this path.
     Claude(PathBuf),
-}
-
-/// Why a request ends without a message.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Failure {
-    Cancelled,
-    /// What went wrong, in the user's words.
-    Failed(String),
 }
 
 impl Source {
@@ -280,7 +273,7 @@ mod tests {
             eprintln!("gitleaks is not installed here; without it nothing is ever sent");
             return;
         };
-        let root = ide_core::testing::scratch("commit-message");
+        let root = ide_core::testing::scratch("checked-message");
         std::fs::create_dir_all(root.join("home")).unwrap();
         std::fs::create_dir_all(root.join("r")).unwrap();
         let environment = vec![

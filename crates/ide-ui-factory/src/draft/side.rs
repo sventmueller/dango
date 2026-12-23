@@ -13,7 +13,7 @@ use objc2_app_kit::{
 };
 use splat_i18n::{t, tf};
 
-use super::{NARROWEST, message_color, selected, state};
+use super::{NARROWEST, message_color, selected};
 use crate::model::draft::{Draft, DraftContext, RISKS, risk_title};
 use crate::project::form::Form;
 use crate::ui;
@@ -187,7 +187,7 @@ impl Side {
             .selectItemAtIndex(isize::try_from(draft.risk_index()).unwrap_or(0));
         self.scope.setStringValue(&ns(draft.scope()));
         self.budget.setStringValue(&ns(draft.budget()));
-        self.skip.setState(state(draft.skip()));
+        self.skip.setState(ui::state(draft.skip()));
     }
 
     pub(super) fn read(&self, draft: &mut Draft) {
@@ -204,8 +204,8 @@ impl Side {
     pub(super) fn show(&self, draft: &Draft, cx: &DraftContext, lines: &[String], ok: bool, error: bool) {
         let flow = draft.flow(cx);
         self.planned.setEnabled(cx.can_plan());
-        self.planned.setState(state(flow == Flow::Planned));
-        self.direct.setState(state(flow == Flow::Direct));
+        self.planned.setState(ui::state(flow == Flow::Planned));
+        self.direct.setState(ui::state(flow == Flow::Direct));
         let why = cx.why_no_planning();
         self.why.setStringValue(&ns(why.as_deref().unwrap_or("")));
         self.why.setHidden(why.is_none());

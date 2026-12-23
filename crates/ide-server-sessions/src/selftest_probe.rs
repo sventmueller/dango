@@ -1,6 +1,7 @@
 //! The self-test's hooks of the crate's root.
 
-use super::{ASK, Host};
+use super::Host;
+use super::calls::ASK;
 
 /// The agent's ids of the server's sessions, for the self-test's report.
 pub fn server_session_ids(cx: &dyn Host) -> Vec<(u64, Option<String>)> {

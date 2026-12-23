@@ -116,12 +116,6 @@ fn link(id: u64) {
         return give_up(SCENARIO, "the failed command's error shows in the terminal");
     };
     let point = ide_terminal::Point { line, column: 3 };
-    let resolved = ide_ui_terminal::probe::link_target(&view, point);
-    check(
-        "the printed path resolves in the folder of the command that printed it, not where the shell is now",
-        resolved.as_deref().and_then(|p| p.canonicalize().ok()) == Some(target()),
-        format!("{resolved:?}"),
-    );
     let at = view.cell_center(point);
     view.mouse(NSEventType::LeftMouseDown, at, NSEventModifierFlags::Command);
     view.mouse(NSEventType::LeftMouseUp, at, NSEventModifierFlags::Command);

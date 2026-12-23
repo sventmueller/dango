@@ -2,7 +2,7 @@
 //! server may have changed (saving, an agent's tool, the end of a terminal command, a Git command, the window coming
 //! to the front; never on a timer), and a trigger during a round makes one more round after it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -12,6 +12,7 @@ use ide_core::LockIgnoringPoison;
 
 use crate::Transport;
 use crate::channel::Channel;
+use crate::list::Stat;
 use crate::manifest::{Identity, Manifest};
 use crate::scripts::{Flavour, Listing};
 use crate::select::Budget;
@@ -109,6 +110,9 @@ struct Inner {
     writing: Mutex<()>,
     /// What changed there through this Mac since the round that runs began, which knows only what was there before.
     touched: Mutex<Touched>,
+    /// The links there that lead out of the copy, as they were when it refused them; fetching one again changes nothing
+    /// before it does.
+    refused: Mutex<BTreeMap<String, Stat>>,
 }
 
 #[derive(Default)]
@@ -219,6 +223,7 @@ impl Mirror {
                 }),
                 writing: Mutex::new(()),
                 touched: Mutex::default(),
+                refused: Mutex::default(),
             }),
         }
     }
@@ -478,6 +483,7 @@ impl Inner {
             }
             Err(error) => ide_core::diag::report("emptying a remote copy", error),
         }
+        self.refused().clear();
         manifest.files.clear();
         manifest.asked.clear();
         manifest.runs_there = None;
@@ -489,3 +495,7 @@ impl Inner {
 #[cfg(test)]
 #[path = "mirror/scheduled_tests.rs"]
 mod scheduled;
+
+#[cfg(test)]
+#[path = "mirror/order_tests.rs"]
+mod orders;

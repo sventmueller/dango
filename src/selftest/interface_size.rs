@@ -51,7 +51,7 @@ fn store(interface: f64, editor: f64) {
         ide_ui_common::ui_size::INTERFACE_FONT_SIZE.declared().name.to_string(),
         keys::FONT_SIZE.declared().name.to_string(),
     ];
-    crate::editor::settings_changed(&crate::context::app(), &names);
+    crate::host::editor_settings_changed(&crate::window::app(), &names);
     crate::app::interface_size_changed(&names);
 }
 

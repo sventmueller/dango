@@ -12,7 +12,7 @@ const FOLDERS: [&str; 3] = ["crates", "src", "xtask/src"];
 pub(super) fn check(root: &Path) -> Result<String, Vec<String>> {
     let mut files = Vec::new();
     for folder in FOLDERS {
-        super::origin::collect(&root.join(folder), &mut files);
+        super::origin::collect(&root.join(folder), &mut files).map_err(|why| vec![why])?;
     }
     files.retain(|file| file.extension().is_some_and(|extension| extension == "rs"));
     files.sort();

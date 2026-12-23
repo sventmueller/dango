@@ -1,8 +1,6 @@
 //! The VoiceOver rotor "Haltepunkte" of an editor (E101): its file's breakpoints and the paused line, each with its
 //! line, stepped through both ways.
 
-use std::cell::RefCell;
-
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::ProtocolObject;
 use objc2::{AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send};
@@ -15,6 +13,7 @@ use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSRange};
 use splat_i18n::t;
 
 use crate::editor::EditorTextView;
+use crate::state::panels::Rotors;
 use crate::util::{guarded, ns};
 
 pub(crate) struct RotorIvars {
@@ -42,12 +41,6 @@ define_class!(
         }
     }
 );
-
-/// The rotors' delegates, which the rotors hold only weakly, until their editor is gone.
-#[derive(Default)]
-pub(crate) struct Rotors {
-    delegates: RefCell<Vec<Retained<BreakpointRotor>>>,
-}
 
 /// The marked lines of `editor`, each with the UTF-16 offset of its start and what VoiceOver reads.
 pub(crate) fn items(editor: &EditorTextView) -> Vec<(usize, String)> {
@@ -123,6 +116,6 @@ pub(crate) fn attach(editor: &EditorTextView, state: &Rotors) {
     rotors.push(rotor);
     editor.setAccessibilityCustomRotors(&NSArray::from_retained_slice(&rotors));
     let mut delegates = state.delegates.borrow_mut();
-    delegates.retain(|d| d.ivars().editor.load().is_some());
-    delegates.push(delegate);
+    delegates.retain(|(editor, _)| editor.load().is_some());
+    delegates.push((Weak::from(editor), Retained::into_super(delegate)));
 }

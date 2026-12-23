@@ -68,21 +68,8 @@ impl Session {
         if self.is_ended() {
             return Err(SessionError::Closed);
         }
-        let (sent, key) = self.shared.core.try_change(|state| {
-            let ours = std::mem::take(&mut reserved.held);
-            let now = SystemTime::now();
-            let (sent, (key, updates)) = match &state.mapper.turn {
-                Turn::Accepted { .. } | Turn::Running { .. } => (Sent::Steer, state.mapper.steered(&message, now)),
-                Turn::Starting { .. } => return Err(SessionError::Busy),
-                Turn::Reserved { .. } if !ours => return Err(SessionError::Busy),
-                Turn::Reserved { .. } | Turn::Idle => {
-                    state.command = None;
-                    (Sent::Start, begin(state, &message))
-                }
-            };
-            state.prompts.hand(&key);
-            Ok((updates, (sent, key)))
-        })?;
+        let (sent, key) =
+            (self.shared.core).try_change(|state| hand_over(state, &message, std::mem::take(&mut reserved.held)))?;
         if sent == Sent::Steer {
             body["delivery"] = json!("steer");
         }
@@ -90,6 +77,25 @@ impl Session {
         drop(self.shared.call("POST", path, Some(body), Some(after), unit));
         Ok(())
     }
+}
+
+/// Takes `message` for the turn it starts or for the one under way; `ours` says that the turn was kept for it.
+pub(super) fn hand_over(
+    state: &mut State,
+    message: &UserMessage,
+    ours: bool,
+) -> Result<(Vec<Update>, (Sent, String)), SessionError> {
+    let (sent, (key, updates)) = match &state.mapper.turn {
+        Turn::Accepted { .. } | Turn::Running { .. } => (Sent::Steer, state.mapper.steered(message, SystemTime::now())),
+        Turn::Starting { .. } => return Err(SessionError::Busy),
+        Turn::Reserved { .. } if !ours => return Err(SessionError::Busy),
+        Turn::Reserved { .. } | Turn::Idle => {
+            state.command = None;
+            (Sent::Start, begin(state, message))
+        }
+    };
+    state.prompts.hand(&key);
+    Ok((updates, (sent, key)))
 }
 
 /// Starts a turn with the user's `message`, which also names a thread without a title; the message's key comes first.
@@ -107,12 +113,17 @@ pub(super) fn turn_after(sent: Sent, key: String) -> After {
             let settled = state.prompts.settle(&key, sign(result));
             let updates = match result {
                 Ok(answer) => {
-                    if sent != Sent::Steer {
-                        state.mapper.turn.answered(&key, ());
-                    }
                     let prompted: crate::json::Data<payload::Prompted> = ide_agent_core::json::read(answer);
                     let id = prompted.data.id.filter(|_| sent != Sent::Command);
-                    id.map(|id| crate::mapping::chain(key, &id)).into_iter().collect()
+                    let over = id.as_ref().is_some_and(|id| state.worked.contains(id));
+                    let mut updates = Vec::new();
+                    if over && state.mapper.turn.refused(&key) {
+                        updates.extend(state.mapper.abandon(SystemTime::now()));
+                    } else if sent != Sent::Steer {
+                        state.mapper.turn.answered(&key, ());
+                    }
+                    updates.extend(id.map(|id| named(state, key, &id)));
+                    updates
                 }
                 Err(error) => refused(state, sent, &key, error),
             };
@@ -122,6 +133,15 @@ pub(super) fn turn_after(sent: Sent, key: String) -> After {
             shared.core.emit(Event::Changed(Vec::new()));
         }
     })
+}
+
+/// Names OpenCode's message `id` for the entry `key`; where the messages read again meanwhile show it already, the
+/// entry goes, so that it shows once.
+fn named(state: &State, key: String, id: &str) -> Update {
+    if state.thread.entry_by_key(&format!("user:{id}")).is_some() {
+        return Update::Remove { key };
+    }
+    crate::mapping::chain(key, id)
 }
 
 /// Shows that the request of the entry `key` failed with `error`, and ends the turn it did not start.

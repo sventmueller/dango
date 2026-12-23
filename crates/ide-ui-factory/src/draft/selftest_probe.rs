@@ -36,7 +36,7 @@ impl DraftTab {
             messages,
             start: side.start.isEnabled(),
             can_plan: side.planned.isEnabled(),
-            planned: side.planned.state() == NSControlStateValueOn,
+            planned: side.planned.state() == objc2_app_kit::NSControlStateValueOn,
             chain: side.chain.stringValue().to_string(),
             skip: side.skip.isEnabled(),
             setup: self.setup_seen(),

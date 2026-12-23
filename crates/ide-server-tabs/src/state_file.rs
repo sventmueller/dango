@@ -8,25 +8,24 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::workspace_list::{VERSION, migrate, new_id};
-use super::{Kept, Tab, Workspace};
+use crate::kept::{Kept, Tab, VERSION, Workspace, folder_name, new_id, resolved};
 
 /// What a start read of the state.
-pub(super) struct Loaded {
-    pub(super) kept: Kept,
+pub(crate) struct Loaded {
+    pub(crate) kept: Kept,
     /// Whether the state may be written to the file; not where the file exists but could not be read, which a later
     /// start may still read.
-    pub(super) writable: bool,
+    pub(crate) writable: bool,
 }
 
 /// The file the last good state is copied to after each save.
-pub(super) fn backup_of(file: &Path) -> PathBuf {
+pub(crate) fn backup_of(file: &Path) -> PathBuf {
     file.with_extension("json.bak")
 }
 
 /// The lowest number the server may give an agent session in this run: past every number of an earlier run, even
 /// one whose state was lost, as numbers count up from the time of the start.
-pub(super) fn session_floor() -> u64 {
+pub(crate) fn session_floor() -> u64 {
     let millis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX >> 16));
@@ -35,7 +34,7 @@ pub(super) fn session_floor() -> u64 {
 
 /// Reads the server's file: a damaged one is put aside and the backup taken, one that cannot be read is left alone;
 /// one of an older version is migrated, keeping a copy (E388).
-pub(super) fn read(file: &Path) -> Loaded {
+pub(crate) fn read(file: &Path) -> Loaded {
     let (mut kept, renewed, writable) = match std::fs::read(file) {
         Ok(bytes) if ide_core::atomic_write::is_torn(&bytes) => (from_backup(file), true, true),
         Ok(bytes) => match parse(&bytes) {
@@ -141,6 +140,56 @@ fn keep_older(file: &Path, kept: &Kept, bytes: &[u8]) {
     }
 }
 
+/// Brings a file of an older version up to [`VERSION`].
+pub(crate) fn migrate(kept: &mut Kept) {
+    if kept.version < 2 {
+        give_ids(kept);
+    }
+    keep_pending_tabs(kept);
+    kept.version = VERSION;
+    kept.revision += 1;
+}
+
+/// Makes the tabs an older server opened for the iPhone its own; one whose agent never named its session cannot be
+/// resumed and goes.
+fn keep_pending_tabs(kept: &mut Kept) {
+    for workspace in &mut kept.workspaces {
+        workspace
+            .tabs
+            .retain(|tab| tab.kept() || !(tab.pending && tab.backing == ide_companion::Backing::Agent(String::new())));
+        for tab in workspace.tabs.iter_mut().filter(|tab| tab.pending && !tab.kept()) {
+            tab.id = new_id();
+        }
+    }
+}
+
+/// Gives every workspace of this machine an id, once per folder; remote workspaces a Mac showed from other servers stay
+/// passing entries.
+fn give_ids(kept: &mut Kept) {
+    let mut folders: Vec<PathBuf> = Vec::new();
+    for workspace in kept.workspaces.iter_mut().filter(|w| w.remote.is_none() && !w.owned()) {
+        let folder = resolved(&workspace.folder);
+        if folders.contains(&folder) {
+            continue;
+        }
+        folders.push(folder.clone());
+        workspace.folder = folder;
+        workspace.id = new_id();
+        if workspace.name.is_empty() {
+            workspace.name = folder_name(&workspace.folder);
+        }
+    }
+    let mut seen: Vec<PathBuf> = Vec::new();
+    kept.workspaces.retain(|w| {
+        if !w.owned() {
+            return true;
+        }
+        let first = !seen.contains(&w.folder);
+        seen.push(w.folder.clone());
+        first
+    });
+}
+
 fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -148,7 +197,7 @@ fn now() -> u64 {
 }
 
 /// Writes `kept` to `file` and then to its backup, each replaced whole.
-pub(super) fn write(file: &Path, kept: &Kept) -> std::io::Result<()> {
+pub(crate) fn write(file: &Path, kept: &Kept) -> std::io::Result<()> {
     ide_core::atomic_write::write_json(file, kept)?;
     if let Err(error) = ide_core::atomic_write::write_json(&backup_of(file), kept) {
         ide_core::diag::report("server", format!("the backup of the state was not refreshed: {error}"));

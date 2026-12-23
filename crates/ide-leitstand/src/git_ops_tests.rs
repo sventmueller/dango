@@ -46,7 +46,7 @@ fn a_worktree_is_not_made_from_a_missing_base_nor_on_a_branch_another_has() {
         taken.map(|t| t.branch),
         Err(Box::new(stopped(Stopped::BranchTaken("custom".into()))))
     );
-    assert!(tree_of(&root, &OrderId("o-9".into())).is_none());
+    assert!(tree_of(&root, &OrderId("o-9".into())).unwrap().is_none());
 }
 
 #[test]

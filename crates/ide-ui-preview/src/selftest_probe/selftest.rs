@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use ide_ui_common::text_view::EditorSerial;
 
-use crate::markdown::Preview;
-use crate::{allow_web_pictures, state, sync};
+use crate::preview::Preview;
+use crate::{state, sync};
 
 /// Which Markdown preview the self-test means.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,7 +84,7 @@ pub fn offers_web_pictures(which: impl Into<Which>) -> Option<bool> {
 /// Presses the button of the offer.
 pub fn load_web_pictures(which: impl Into<Which>) {
     if let Some(preview) = find(which) {
-        allow_web_pictures(preview.key);
+        preview.allow_web_pictures();
     }
 }
 

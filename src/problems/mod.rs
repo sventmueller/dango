@@ -2,36 +2,25 @@
 //! failed commands printed in a terminal (E349), read again shortly after either changes, at once while the panel
 //! shows and otherwise when it comes into view.
 
-mod rows;
-mod view;
-
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use ide_ui_common::workbench::Panel;
+use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 
-use crate::context::AppContext;
+use crate::problems_view::ProblemsPanel;
+#[cfg(feature = "selftest")]
+pub(crate) use crate::problems_view::selftest_probe;
+use crate::window::AppContext;
 use crate::window::WindowController;
 use ide_ui_common::workspace_host::WindowId;
 use ide_window_model::problems::{Filter, Problems};
-use view::ProblemsPanel;
-#[cfg(feature = "selftest")]
-pub(crate) use view::selftest_probe;
 
 /// How long changes gather before the panels read them, as servers publish file after file.
 const SETTLE: Duration = Duration::from_millis(250);
-
-/// The Problems panels of every window.
-#[derive(Default)]
-pub(crate) struct ProblemsPanels {
-    panels: RefCell<Vec<(WindowId, Retained<ProblemsPanel>)>>,
-    /// Whether the language servers tell the panels of what they publish.
-    listening: Cell<bool>,
-}
 
 /// The window shows a folder: its panel takes the place of the placeholder.
 pub(crate) fn attach(controller: &WindowController) {
@@ -40,7 +29,7 @@ pub(crate) fn attach(controller: &WindowController) {
     };
     let cx = controller.context();
     listen(cx);
-    let panel = ProblemsPanel::new(controller, root);
+    let panel = ProblemsPanel::new(controller.mtm(), controller.handle(), root);
     if let Some(page) = panel.page() {
         controller.sidebar().set_panel_page(Panel::Problems, page);
     }
@@ -95,7 +84,7 @@ fn count(cx: &AppContext, window: WindowId, problems: &Problems) {
     }
 }
 
-fn panel_of(cx: &AppContext, window: WindowId) -> Option<Retained<ProblemsPanel>> {
+pub(crate) fn panel_of(cx: &AppContext, window: WindowId) -> Option<Retained<ProblemsPanel>> {
     cx.problems()
         .panels
         .borrow()

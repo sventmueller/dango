@@ -6,7 +6,7 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -25,7 +25,8 @@ pub fn remove(path: &Path) -> io::Result<()> {
 /// Writes `bytes` as the file at `path`, creating its folder: into a new file beside it that is flushed to the disk
 /// and then takes its place, after which the folder is flushed, so the new name survives a power loss too. Every
 /// write has a scratch file of its own, so two writers of one file at once leave one of the two whole. It returns once
-/// the file is on the disk, which is too long a wait for the main thread.
+/// the file is on the disk, which is too long a wait for the main thread. A symbolic link at `path` stays, and the
+/// file it leads to is replaced, as [`link_target`] says.
 pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     replace(path, bytes, None, true)
 }
@@ -43,7 +44,54 @@ pub fn write_keeping_permissions(path: &Path, bytes: &[u8]) -> io::Result<()> {
     replace(path, bytes, Some(permissions), true)
 }
 
+/// Writes `bytes` to the file at `path` as [`write_keeping_permissions`] does where there is one, else as a new file:
+/// for a file the user chose, which may exist. Its folder has to: one that went away meanwhile is an error the user
+/// hears of, not a folder made anew.
+pub fn write_chosen(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(folder) = path.parent().filter(|folder| !folder.as_os_str().is_empty()) {
+        fs::metadata(folder)?;
+    }
+    write_installed(path, bytes)
+}
+
+/// Writes `bytes` to the file at `path` as [`write_chosen`] does, but creating its folder: for a file the app puts in
+/// a place of its own choice, such as a command or a service.
+pub fn write_installed(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    match write_keeping_permissions(path, bytes) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => write(path, bytes),
+        done => done,
+    }
+}
+
+/// Writes the script `text` as [`write_cache`] does, executable from the moment it is there, so whoever starts it runs
+/// the old one or the new one.
+pub fn write_script(path: &Path, text: &str) -> io::Result<()> {
+    replace(path, text.as_bytes(), Some(fs::Permissions::from_mode(0o755)), false)
+}
+
+/// The file a write to `path` replaces: where a symbolic link there leads, such as into the user's dotfiles, else
+/// `path` itself. An error for a link that leads nowhere or in a circle, whose file may only be out of reach, as on a
+/// volume not mounted now; such a link is never replaced by a file.
+pub fn link_target(path: &Path) -> io::Result<PathBuf> {
+    if is_link(path) {
+        fs::canonicalize(path)
+    } else {
+        Ok(path.to_path_buf())
+    }
+}
+
+/// Whether `path` is a symbolic link itself, wherever it leads.
+pub(crate) fn is_link(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
+}
+
 fn replace(path: &Path, bytes: &[u8], permissions: Option<fs::Permissions>, durable: bool) -> io::Result<()> {
+    let target = link_target(path)?;
+    let permissions = match permissions {
+        None if target != path => Some(fs::metadata(&target)?.permissions()),
+        given => given,
+    };
+    let path = target.as_path();
     let dir = match path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
         _ => Path::new("."),
@@ -202,6 +250,16 @@ pub fn keep_bad(path: &Path) -> io::Result<PathBuf> {
     }
 }
 
+/// The bytes a file's name may have on the file systems of macOS and Linux.
+const LONGEST_NAME: usize = 255;
+
+/// The hidden name `.<name>.<suffix>` of a file beside the one called `name`, which is cut short at the end of a
+/// character where the whole would be longer than a name may be.
+pub fn scratch_name(name: &str, suffix: &str) -> String {
+    let room = LONGEST_NAME.saturating_sub(suffix.len() + 2);
+    format!(".{}.{suffix}", &name[..name.floor_char_boundary(room)])
+}
+
 /// A new, empty file beside the one called `name` in `dir`, named after it, the process and a counter; in the data
 /// folder one only the user may read (E479).
 fn create_beside(dir: &Path, name: &str) -> io::Result<(PathBuf, File)> {
@@ -219,7 +277,7 @@ fn create_beside_in(dir: &Path, name: &str, data: &Path) -> io::Result<(PathBuf,
     let mode = new_file_mode(dir, data);
     loop {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = dir.join(format!(".{name}.{}-{n}.tmp", std::process::id()));
+        let path = dir.join(scratch_name(name, &format!("{}-{n}.tmp", std::process::id())));
         match OpenOptions::new().write(true).create_new(true).mode(mode).open(&path) {
             Ok(file) => return Ok((path, file)),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
@@ -241,6 +299,19 @@ mod tests {
         write(&path, b"second").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"second");
         assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_scratch_name_is_cut_at_a_character_where_it_would_be_too_long() {
+        assert_eq!(scratch_name("a.txt", "1-2.tmp"), ".a.txt.1-2.tmp");
+        let cut = scratch_name(&"ü".repeat(127), "1-2.tmp");
+        assert_eq!(cut, format!(".{}.1-2.tmp", "ü".repeat(123)));
+        let dir = scratch("atomic-write-long-name");
+        let path = dir.join("ü".repeat(127));
+        write(&path, b"one").unwrap();
+        write(&path, b"two").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"two");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]
@@ -278,6 +349,72 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), b"#!/bin/sh\necho ok\n");
         assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o755);
         assert!(write_keeping_permissions(&dir.join("missing.sh"), b"x").is_err());
+    }
+
+    #[test]
+    fn a_chosen_file_keeps_its_permissions_and_may_be_new() {
+        let dir = scratch("atomic-write-chosen");
+        let path = dir.join("out.txt");
+        write_chosen(&path, b"first").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        write_chosen(&path, b"second").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"second");
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o640);
+        std::os::unix::fs::symlink("nowhere", dir.join("link")).unwrap();
+        assert!(
+            write_chosen(&dir.join("link"), b"x").is_err(),
+            "a link that leads nowhere stays"
+        );
+        let gone = dir.join("gone");
+        let error = write_chosen(&gone.join("out.txt"), b"x").unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert!(!gone.exists(), "the folder is not made anew");
+        write_installed(&gone.join("out.txt"), b"x").unwrap();
+        assert_eq!(fs::read(gone.join("out.txt")).unwrap(), b"x");
+    }
+
+    #[test]
+    fn a_script_is_executable_whether_it_was_there_or_not() {
+        let dir = scratch("atomic-write-script");
+        let path = dir.join("run");
+        for text in ["#!/bin/sh\nexit 1\n", "#!/bin/sh\n"] {
+            write_script(&path, text).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), text);
+            assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o755);
+        }
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_link_stays_and_the_file_it_leads_to_is_replaced_with_its_permissions() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let dir = scratch("atomic-write-link");
+        fs::create_dir(dir.join("dotfiles")).unwrap();
+        let (link, real) = (dir.join("settings.json"), dir.join("dotfiles/settings.json"));
+        fs::write(&real, "old").unwrap();
+        fs::set_permissions(&real, fs::Permissions::from_mode(0o640)).unwrap();
+        symlink("dotfiles/settings.json", dir.join("between")).unwrap();
+        symlink("between", &link).unwrap();
+        write(&link, b"new").unwrap();
+        write_keeping_permissions(&link, b"newer").unwrap();
+        assert!(is_link(&link) && is_link(&dir.join("between")) && !is_link(&real));
+        assert_eq!(fs::read(&real).unwrap(), b"newer");
+        assert_eq!(fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o640);
+        assert_eq!(fs::read_dir(dir.join("dotfiles")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_link_that_leads_nowhere_or_in_a_circle_is_refused_and_stays() {
+        use std::os::unix::fs::symlink;
+        let dir = scratch("atomic-write-dangling");
+        let (dangling, circle) = (dir.join("dangling"), dir.join("circle"));
+        symlink("missing/settings.json", &dangling).unwrap();
+        symlink("circle", &circle).unwrap();
+        for link in [&dangling, &circle] {
+            assert!(write(link, b"new").is_err());
+            assert!(is_link(link));
+        }
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
     }
 
     #[test]

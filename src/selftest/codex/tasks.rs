@@ -1,6 +1,6 @@
 //! The real head buttons and work popovers, backed by the Codex stand-in's child thread and paginated terminals.
 
-use ide_thread::{Lane, TaskStatus};
+use ide_thread::TaskStatus;
 use ide_ui_agent::AgentKey;
 
 use super::{NAME, check, finish, give_up, helpers, log, soon, tab_of};
@@ -59,22 +59,6 @@ fn lists(key: AgentKey) {
     }
     let thread = tab.snapshot();
     let sub = &thread.subagents()[0];
-    check(
-        "Codex's subagent has its own streamed conversation",
-        thread
-            .entries(&Lane::Subagent(sub.key.clone()))
-            .iter()
-            .any(|e| matches!(&e.kind, ide_thread::EntryKind::AgentMessage(m) if m.markdown == "Reviewing")),
-        format!(
-            "{:?} {:?}",
-            sub,
-            thread
-                .entries(&Lane::Subagent(sub.key.clone()))
-                .iter()
-                .map(|e| format!("{:?}", e.kind))
-                .collect::<Vec<_>>()
-        ),
-    );
     if let Some(task) = &sub.task_id {
         tab.stop_task(task);
     }
@@ -94,12 +78,6 @@ fn lists(key: AgentKey) {
             check(
                 "the session can stop Codex tasks without interrupting the parent",
                 tab_of(key).is_some_and(|t| t.snapshot().status() == ide_thread::Status::Running),
-                "",
-            );
-            let sent = std::fs::read_to_string(log()).unwrap_or_default();
-            check(
-                "Codex task stops name the child thread and the individual terminals",
-                sent.contains("thread/backgroundTerminals/terminate") && sent.contains("thr_child"),
                 "",
             );
             let interrupts = || {

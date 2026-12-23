@@ -14,7 +14,7 @@ use objc2_web_kit::{WKNavigationAction, WKNavigationActionPolicy, WKWebpagePrefe
 
 use super::BrowserView;
 use crate::failure::Failure;
-use crate::{host, tabs, web};
+use crate::web;
 use ide_browser::address::{self, Address};
 
 type Answer = dyn Fn(WKNavigationActionPolicy, NonNull<WKWebpagePreferences>);
@@ -49,10 +49,11 @@ impl Undecided {
             let Some(view) = self.view.load() else {
                 return WKNavigationActionPolicy::Cancel;
             };
+            let around = view.around();
             match decision {
-                web::Decision::NewTab(url) => tabs::open_tab_beside(&view, url),
-                web::Decision::LoadFile(path) => tabs::go_later(&view, Address::File(path.clone())),
-                _ if host::host().limits().scripts_need_trust => {
+                web::Decision::NewTab(url) => around.open_tab_beside(&view, url),
+                web::Decision::LoadFile(path) => around.go_later(&view, Address::File(path.clone())),
+                _ if around.limits().scripts_need_trust => {
                     web::limit_scripts(&self.action, &self.preferences, view.is_trusted());
                 }
                 _ => {}
@@ -81,7 +82,7 @@ impl BrowserView {
         if !target.leads_to_file() {
             return undecided.decide(&target.decide(None, None));
         }
-        let (root, limits) = (self.project_root(), host::host().limits());
+        let (root, limits) = (self.project_root(), self.around().limits());
         let page = self
             .page_state()
             .and_then(|page| page.url)
@@ -104,7 +105,7 @@ impl BrowserView {
         let Some(root) = self.project_root() else {
             return self.show_failure(Failure::OutsideProject, self.asked_url());
         };
-        let (view, limits) = (Weak::from(self), host::host().limits());
+        let (view, limits) = (Weak::from(self), self.around().limits());
         let (file, wanted) = (path.to_path_buf(), Address::File(path.to_path_buf()));
         asked_here(
             MainThreadMarker::from(self),

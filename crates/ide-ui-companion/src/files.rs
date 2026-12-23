@@ -3,17 +3,16 @@
 
 use std::path::{Path, PathBuf};
 
-pub(super) use ide_agent_host::files::in_git;
 use ide_agent_host::files::{file_text, listing, prepared, write_new, write_over};
+use ide_agent_host::files::{in_git, outside};
 use ide_agent_host::git::Here;
 use ide_companion::{Detail, MAX_FILE_BYTES, relative_path};
 use ide_core::explain::Explained;
 use splat_i18n::t;
 
-use super::answer::{Answer, Off};
-use super::commands::{find_workspace, no_workspace, not_trusted};
-use super::git::outside;
-use crate::State;
+use crate::answer::{Answer, Off};
+use crate::finding::{find_workspace, no_workspace, not_trusted};
+use crate::state::State;
 use ide_ui_common::workspace_host::Trust;
 
 /// The project folder of workspace `workspace` and the path the iPhone named in it, made safe.

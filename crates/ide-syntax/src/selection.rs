@@ -5,7 +5,7 @@ use std::ops::Range;
 use ide_document::Text;
 use tree_sitter::Tree;
 
-use crate::structure::utf16;
+use crate::position::utf16;
 
 /// The smallest node of `tree`, a parse of `text`, that holds the UTF-16 range `selection` and is larger, as a UTF-16
 /// range; `None` when the whole text is selected or the range names no place in it.

@@ -7,10 +7,11 @@ use ide_test::{Scope, State, Tool};
 use ide_ui_common::workspace_host::AsWorkspace;
 use objc2::rc::Retained;
 
-use crate::TestsPanel;
+use crate::flow::Event;
+use crate::panel::TestsPanel;
 
 fn panel(window: &(impl AsWorkspace + ?Sized)) -> Option<Retained<TestsPanel>> {
-    crate::of(&crate::host::host().state(), window.as_workspace())
+    crate::host::of(&crate::host::host().state(), window.as_workspace())
 }
 
 /// Whether the window has a Tests panel.
@@ -51,14 +52,14 @@ pub fn coverage_rows(window: &(impl AsWorkspace + ?Sized)) -> Option<Vec<(String
 /// Lists the folder's tests, of every tool with `all`, as the panel does once it shows.
 pub fn list(window: &(impl AsWorkspace + ?Sized), all: bool) {
     if let Some(panel) = panel(window) {
-        panel.list(all);
+        panel.tell(Event::List { all });
     }
 }
 
 /// Runs the tests of `tool` in `scope`, as the panel's commands do.
 pub fn run(window: &(impl AsWorkspace + ?Sized), tool: Tool, scope: Scope) {
     if let Some(panel) = panel(window) {
-        panel.run(tool, scope);
+        panel.tell(Event::Run(tool, scope));
     }
 }
 

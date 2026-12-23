@@ -64,7 +64,7 @@ impl Space {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
-        Call::new(&self.root, args, self.policy).envs(&self.env)
+        Call::new(&self.root, args, self.policy).envs(&self.env).without_hooks()
     }
 
     fn indexed<'a, I, S>(&'a self, index: &TemporaryIndex, args: I) -> Call<'a>

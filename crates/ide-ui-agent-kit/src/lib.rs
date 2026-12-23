@@ -5,6 +5,7 @@
 //! through its `Host`, which the agent tabs install.
 
 pub mod attrs;
+mod decoded;
 pub mod enlarge;
 pub mod figures;
 pub mod format;
@@ -15,25 +16,11 @@ pub mod markdown;
 pub mod outside;
 #[cfg(feature = "selftest")]
 pub mod probe;
+mod state;
 pub mod stop;
 pub mod style;
 pub mod text_size;
 pub mod ui;
 
-use std::rc::Rc;
-
 pub use host::install;
-
-/// The state of the kit in the running app: the picture shown large and the figures the answers asked for.
-#[derive(Default)]
-pub struct State {
-    enlarged_picture: enlarge::EnlargedPicture,
-    figures: Rc<figures::Figures>,
-}
-
-impl State {
-    /// The figures the answers asked for, which a timeline shares.
-    pub fn figures(&self) -> Rc<figures::Figures> {
-        self.figures.clone()
-    }
-}
+pub use state::State;

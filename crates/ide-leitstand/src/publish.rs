@@ -18,25 +18,17 @@ use ide_factory::publish::ChangeRef;
 use ide_factory::{Effect, InputKind, OperationId, OrderId, RunId};
 
 use super::delivery::{Delivery, RepositoryNews};
+use super::forge::{Forge, on_lane};
 use super::not_run::NotRun;
 use super::owed::Owed;
-use super::{Bridge, Leitstand, freeze};
+use super::state::{Bridge, Leitstand};
+use super::{freeze, threads};
+use crate::Services;
 use crate::model::detail::ForgeAccess;
 use crate::model::faults::{self, Stopped};
-use crate::{ForgeHost, Services};
 
 /// How long what the app found of a folder's service holds before the order tab reads it again.
 const FORGE_EVERY: Duration = Duration::from_secs(60);
-
-/// What the app last found of a folder's service for publishing.
-#[derive(Default)]
-pub(super) struct Forge {
-    access: ForgeAccess,
-    /// The branch the remote's HEAD points at.
-    default_branch: Option<String>,
-    read: Option<Instant>,
-    reading: bool,
-}
 
 /// Whether `effect` is publishing's, which [`Leitstand::publish_effect`] carries out.
 pub(super) fn handles(effect: &Effect) -> bool {
@@ -168,10 +160,10 @@ impl Bridge {
     pub(super) fn push(&self, root: &Path, order: OrderId, op: OperationId, branch: String, commit: String) {
         let (folder, services) = (root.to_path_buf(), self.services());
         let owed = {
-            let (folder, lost) = (folder.clone(), super::effects::lost(&order, &op));
+            let (folder, lost) = (folder.clone(), super::owed::lost(&order, &op));
             Owed::new(self.back(), move |why| Delivery::Input(folder, Box::new(lost(why))))
         };
-        let started = crate::spawn("order-push", move || {
+        let started = threads::spawn("order-push", move || {
             let result = pushed(&*services, &folder, &branch, &commit);
             owed.answer(Delivery::Input(folder, Box::new(InputKind::Done { order, op, result })));
         });
@@ -261,19 +253,6 @@ impl Bridge {
             ));
         }
     }
-}
-
-/// Runs `work` on the CI lane and hands its result to `done` on the main thread, `None` if it panicked; false when
-/// the lane is full.
-pub(super) fn on_lane<T: Send + 'static>(
-    forge: &dyn ForgeHost,
-    work: impl FnOnce() -> T + Send + 'static,
-    done: impl FnOnce(Option<T>) + Send + 'static,
-) -> bool {
-    forge.on_lane(Box::new(move || {
-        let result = ide_core::lane::contained(work);
-        ide_core::main_thread::main_soon(move || done(result));
-    }))
 }
 
 /// The scan of the outgoing text as the factory takes it.

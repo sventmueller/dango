@@ -10,8 +10,8 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::NSMenuItem;
 
-use crate::context::AppContext;
-use crate::host::AppHost;
+use crate::app_host::AppHost;
+use crate::window::AppContext;
 use crate::window::WindowController;
 
 impl ide_ui_containers::TrustHost for AppHost {
@@ -27,20 +27,6 @@ impl ide_ui_containers::SidebarHost for AppHost {
 
     fn symbol_hidden(&self, panel: Panel) -> bool {
         crate::window::symbol_hidden(panel)
-    }
-}
-
-impl ide_ui_containers::OpenHost for AppHost {
-    fn open_passing(&self, workspace: WorkspaceId, cwd: &Path, title: &str, line: String) {
-        if let Some(c) = self.window(workspace) {
-            crate::terminal::open_passing(&c, cwd, title, line);
-        }
-    }
-
-    fn open_page(&self, workspace: WorkspaceId, url: &str) {
-        if let Some(c) = self.window(workspace) {
-            crate::remote::open_page(&c, url);
-        }
     }
 }
 

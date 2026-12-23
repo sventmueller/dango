@@ -1,14 +1,13 @@
 //! The column of a session's pane: the view, and the parts above and below it, each added the first time it is needed
 //! rather than with every session.
 
-use std::cell::OnceCell;
-
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker};
 use objc2_app_kit::{
     NSLayoutConstraintOrientation, NSStackView, NSStackViewDistribution, NSUserInterfaceLayoutOrientation, NSView,
 };
 
+use crate::held::pane::Pane;
 use crate::view::TerminalView;
 use ide_ui_common::util::pin_sides;
 
@@ -20,12 +19,6 @@ pub(crate) enum Place {
     AboveView,
     /// Below the view, as the input field.
     Bottom,
-}
-
-#[derive(Default)]
-pub(crate) struct Pane {
-    /// Held weakly, as the column holds the view.
-    column: OnceCell<Weak<NSStackView>>,
 }
 
 impl Pane {

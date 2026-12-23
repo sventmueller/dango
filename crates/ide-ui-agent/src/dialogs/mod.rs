@@ -11,10 +11,8 @@ mod config;
 mod export;
 mod features;
 mod feedback;
-mod frame;
 mod goal;
 mod hooks;
-mod listing;
 mod manage;
 mod mcp;
 mod memory;
@@ -29,212 +27,54 @@ mod skills;
 mod status;
 
 use std::cell::{Cell, RefCell};
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 
 use dispatch2::MainThreadBound;
 use ide_ui_common::util::main_soon;
 use objc2::MainThreadMarker;
 use splat_i18n::{t, tf};
 
+use crate::dialog::frame::{Covered, Frame};
 use crate::tab::AgentTab;
-pub(crate) use commands::{Action as CommandAction, Route, Typed, menu, resolve};
-use frame::Frame;
+pub(crate) use commands::{Action as CommandAction, Route, Typed, menu, resolve, route};
 pub(crate) use ide_session::manage::model;
 pub use manage::remove_claude_rule;
 pub(crate) use manage::{Actions, Done, actions_of};
-pub(crate) use rows::{confirm, confirm_showing};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Dialog {
-    /// `/status`.
-    Status,
-    /// `/export`.
-    Export,
-    /// `/mcp`.
-    Mcp,
-    /// `/permissions`.
-    Permissions,
-    /// `/hooks`.
-    Hooks,
-    /// `/memory`.
-    Memory,
-    /// `/config`, `/settings` and `/output-style`.
-    Config,
-    /// `/skills`.
-    Skills,
-    /// `/plugins` and `/plugin`.
-    Plugins,
-    /// `/logout` and `/login`.
-    Account,
-    /// `/bug` and `/feedback`.
-    Feedback,
-    /// `/btw`, with the question typed after it.
-    Aside(String),
-    /// `/resume`.
-    Resume,
-    /// `/review`.
-    Review,
-    /// `/goal`.
-    Goal,
-    /// `/apps`.
-    Apps,
-    /// `/experimental`.
-    Features,
-}
+pub(crate) use crate::dialog::Dialog;
+use crate::dialog::Overlays;
 
-impl Dialog {
-    /// The command that opens it, without the slash.
-    fn command(&self) -> &'static str {
-        match self {
-            Dialog::Status => "status",
-            Dialog::Export => "export",
-            Dialog::Mcp => "mcp",
-            Dialog::Permissions => "permissions",
-            Dialog::Hooks => "hooks",
-            Dialog::Memory => "memory",
-            Dialog::Config => "config",
-            Dialog::Skills => "skills",
-            Dialog::Plugins => "plugins",
-            Dialog::Account => "logout",
-            Dialog::Feedback => "bug",
-            Dialog::Aside(_) => "btw",
-            Dialog::Resume => "resume",
-            Dialog::Review => "review",
-            Dialog::Goal => "goal",
-            Dialog::Apps => "apps",
-            Dialog::Features => "experimental",
+pub(crate) type Open = crate::dialog::Open<AgentTab>;
+
+impl Covered for AgentTab {
+    fn holds_input(&self) -> bool {
+        self.overlays.current().is_some_and(|open| open.holds_input())
+    }
+
+    fn close_overlay(&self) {
+        self.overlays.close(self);
+    }
+
+    fn reveal_search(&self) {
+        if let Some(open) = self.overlays.current() {
+            open.frame.reveal_search();
         }
     }
 
-    fn title(&self) -> &'static str {
-        match self {
-            Dialog::Status => t("Status"),
-            Dialog::Export => t("Unterhaltung exportieren"),
-            Dialog::Mcp => t("MCP-Server"),
-            Dialog::Permissions => t("Berechtigungen"),
-            Dialog::Hooks => t("Hooks"),
-            Dialog::Memory => t("Gedächtnis und Anweisungen"),
-            Dialog::Config => t("Einstellungen des Agenten"),
-            Dialog::Skills => t("Skills"),
-            Dialog::Plugins => t("Plugins"),
-            Dialog::Account => t("Konto"),
-            Dialog::Feedback => t("Fehler melden"),
-            Dialog::Aside(_) => t("Frage nebenbei"),
-            Dialog::Resume => t("Sitzung fortsetzen"),
-            Dialog::Review => t("Review"),
-            Dialog::Goal => t("Ziel"),
-            Dialog::Apps => t("Apps"),
-            Dialog::Features => t("Experimentelle Funktionen"),
+    fn search_changed(&self) {
+        if let Some(open) = self.overlays.current() {
+            open.frame.search_changed();
         }
     }
 
-    /// The symbol before its title.
-    fn symbol(&self) -> &'static str {
-        match self {
-            Dialog::Status => "info.circle",
-            Dialog::Export => "square.and.arrow.up",
-            Dialog::Mcp => "server.rack",
-            Dialog::Permissions => "lock.shield",
-            Dialog::Hooks => "link",
-            Dialog::Memory => "brain",
-            Dialog::Config => "gearshape",
-            Dialog::Skills => "wand.and.stars",
-            Dialog::Plugins => "puzzlepiece.extension",
-            Dialog::Account => "person.crop.circle",
-            Dialog::Feedback => "ladybug",
-            Dialog::Aside(_) => "bubble.left.and.text.bubble.right",
-            Dialog::Resume => "clock.arrow.circlepath",
-            Dialog::Review => "checkmark.bubble",
-            Dialog::Goal => "target",
-            Dialog::Apps => "square.grid.2x2",
-            Dialog::Features => "flask",
-        }
-    }
-}
-
-/// What a button of an overlay does.
-type Action = Rc<dyn Fn(&AgentTab)>;
-
-/// A field of a form.
-struct Field {
-    key: &'static str,
-    control: objc2::rc::Retained<objc2_app_kit::NSControl>,
-    /// What it held before the user typed.
-    initial: String,
-}
-
-/// An open overlay of a tab.
-pub(crate) struct Open {
-    pub(crate) dialog: Dialog,
-    pub(crate) frame: Frame,
-    /// Tells answers for this overlay from answers for one closed before.
-    pub(crate) generation: Cell<u64>,
-    pub(crate) tab: Weak<AgentTab>,
-    /// Whether it waits for the session to start, to fill itself then.
-    waiting: Cell<bool>,
-    /// What each button does, by its tag.
-    actions: RefCell<Vec<Action>>,
-    /// The form's fields.
-    fields: RefCell<Vec<Field>>,
-}
-
-impl Open {
-    /// Keeps `control`, with what it holds now, as the form's field `key`.
-    pub(crate) fn keep_field(&self, key: &'static str, control: &objc2_app_kit::NSControl) {
-        self.fields.borrow_mut().push(Field {
-            key,
-            control: objc2::Message::retain(control),
-            initial: control.stringValue().to_string(),
-        });
-    }
-
-    /// Whether the user typed something into a field that closing the overlay would lose.
-    pub(crate) fn holds_input(&self) -> bool {
-        self.fields.borrow().iter().any(|field| {
-            let object: &objc2::runtime::AnyObject = &field.control;
-            object.downcast_ref::<objc2_app_kit::NSTextField>().is_some()
-                && field.control.stringValue().to_string() != field.initial
-        })
-    }
-
-    /// The text of the form's field `key`, trimmed; empty when there is none.
-    pub(crate) fn text(&self, key: &str) -> String {
-        self.fields
-            .borrow()
-            .iter()
-            .find(|field| field.key == key)
-            .map(|field| field.control.stringValue().to_string().trim().to_string())
-            .unwrap_or_default()
-    }
-
-    /// Moves the keyboard focus to the form's field `key`.
-    pub(crate) fn focus(&self, key: &str) {
-        let fields = self.fields.borrow();
-        let field = fields.iter().find(|field| field.key == key);
-        if let Some((control, window)) = field.and_then(|f| Some((&f.control, f.control.window()?))) {
-            window.makeFirstResponder(Some(control));
+    fn show_more(&self) {
+        if let Some(open) = self.overlays.current() {
+            open.frame.show_more();
         }
     }
 
-    /// The index chosen in the form's pop-up `key`.
-    pub(crate) fn chosen(&self, key: &str) -> Option<usize> {
-        let fields = self.fields.borrow();
-        let field = fields.iter().find(|field| field.key == key)?;
-        let object: &objc2::runtime::AnyObject = &field.control;
-        let popup = object.downcast_ref::<objc2_app_kit::NSPopUpButton>()?;
-        usize::try_from(popup.indexOfSelectedItem()).ok()
-    }
-
-    /// Forgets the form's fields, before the overlay shows other rows.
-    pub(crate) fn clear_fields(&self) {
-        self.fields.borrow_mut().clear();
-    }
-
-    /// Keeps `act` for a button; the tag to give it.
-    pub(crate) fn action(&self, act: impl Fn(&AgentTab) + 'static) -> isize {
-        let mut actions = self.actions.borrow_mut();
-        actions.push(Rc::new(act));
-        isize::try_from(actions.len() - 1).unwrap_or(-1)
+    fn run_action(&self, tag: isize) {
+        run_action(self, tag);
     }
 }
 
@@ -272,30 +112,7 @@ pub(crate) fn answer<T: Send + 'static>(
     }
 }
 
-/// A tab's overlays: the one open over it, how many it opened, which tells an answer for the open one from one for an
-/// earlier, and the questions asked beside the conversation with `/btw`, which the next one builds on.
-#[derive(Default)]
-pub(crate) struct Overlays {
-    open: RefCell<Option<Rc<Open>>>,
-    opened: Cell<u64>,
-    asides: RefCell<Vec<model::Aside>>,
-}
-
-impl Overlays {
-    pub(crate) fn current(&self) -> Option<Rc<Open>> {
-        self.open.borrow().clone()
-    }
-
-    /// The questions asked beside the conversation so far, with their answers.
-    pub(crate) fn asides(&self) -> Vec<model::Aside> {
-        self.asides.borrow().clone()
-    }
-
-    /// Keeps `aside` for the next question beside the conversation.
-    pub(crate) fn add_aside(&self, aside: model::Aside) {
-        self.asides.borrow_mut().push(aside);
-    }
-
+impl Overlays<AgentTab> {
     /// Opens `dialog` over `tab` with `rest`, what was typed after its command: the instructions of a review, which
     /// starts at once, or a goal's objective, which is set at once. The overlay fills itself again without it.
     pub(crate) fn open_with(&self, tab: &AgentTab, dialog: Dialog, rest: &str) {
@@ -505,7 +322,7 @@ fn sign_in_words(name: &str, outcome: Result<(), Option<String>>) -> String {
 /// The CLI of `tab`'s agent, which shows in a terminal what this version of it shows only there; none for an agent
 /// without one.
 pub(crate) fn cli_of(tab: &AgentTab) -> Option<&'static str> {
-    match crate::commands::route(tab) {
+    match route(tab) {
         Route::Claude => Some("claude"),
         Route::Codex => Some("codex"),
         Route::OpenCode => Some("opencode"),

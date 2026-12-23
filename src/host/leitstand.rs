@@ -1,32 +1,26 @@
-//! The app as the Leitstand's runtime reaches it (E99): the app context as its `Host` on the main thread, and the
-//! services it may call from any thread.
+//! The app as the Leitstand's runtime reaches it (E99): the app context as its `Host` on the main thread;
+//! what it may call from any thread is `crate::leitstand::services`'.
 
 use std::any::Any;
 use std::path::Path;
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use block2::RcBlock;
-use ide_agent::{Config, Diagnostics, Endpoint, ModelChoice};
-use ide_core::explain::Explained;
 use ide_factory::OrderId;
 use ide_factory_client::{Calls, OWN, Route};
 use ide_session::SessionId;
-use ide_thread::ThreadId;
-use ide_ui_agent::own_agent;
 use ide_ui_common::notify::{self, Message};
-use ide_ui_factory::model::detail::ForgeAccess;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{NSWorkspace, NSWorkspaceDidWakeNotification, NSWorkspaceWillSleepNotification};
 use objc2_foundation::{NSNotification, NSObjectProtocol, NSOperationQueue};
 use splat_i18n::t;
 
-use crate::context::AppContext;
-use crate::leitstand::{Back, remote};
+use crate::leitstand::remote;
 use crate::util::guarded;
+use crate::window::{AppContext, Back};
 
 impl ide_leitstand::Host for AppContext {
     fn leitstand(&self) -> &ide_leitstand::Leitstand {
@@ -52,7 +46,7 @@ impl ide_factory_client::Host for AppContext {
     }
 
     fn factory_back(&self) -> ide_factory_client::Back {
-        self.leitstand_runtime().factory_back()
+        crate::leitstand::factory_back(self)
     }
 
     fn factory_route(&self, root: &Path) -> Option<Route> {
@@ -172,76 +166,5 @@ impl Drop for SleepWatch {
             // SAFETY: The token came from this center's block-based `addObserverForName` and is removed only here.
             unsafe { center.removeObserver(observer.as_ref()) };
         }
-    }
-}
-
-/// What the Leitstand's runtime calls of the app from any thread.
-pub(crate) struct LeitstandServices {
-    /// The app's keychain, where API key accounts keep their keys.
-    pub(crate) secrets: std::sync::Arc<dyn ide_secrets::SecretStore>,
-    pub(crate) back: Back,
-}
-
-impl ide_leitstand::LoginHost for LeitstandServices {
-    fn login(&self) -> Option<&'static [(String, String)]> {
-        crate::environment::get()
-    }
-
-    fn wait_login(&self, timeout: Duration) -> Option<&'static [(String, String)]> {
-        crate::environment::wait(timeout)
-    }
-
-    fn git(&self) -> Option<ide_git::Git> {
-        ide_ui_git::git()
-    }
-
-    fn agent_account(&self, harness: ide_session::accounts::Harness) -> Option<ide_session::accounts::Chosen> {
-        crate::agent_accounts::chosen(&*self.secrets, harness)
-    }
-}
-
-impl ide_leitstand::TrustHost for LeitstandServices {
-    fn is_trusted(&self, root: &Path) -> bool {
-        crate::trust::is_trusted_from(&self.back, root)
-    }
-}
-
-impl ide_leitstand::ForgeHost for LeitstandServices {
-    fn on_lane(&self, job: Box<dyn FnOnce() + Send>) -> bool {
-        crate::ci_panel::on_lane(job, |_| {})
-    }
-
-    fn client(&self, root: &Path) -> Result<ide_ci::Client, ide_ci::Error> {
-        crate::ci_panel::client(root)
-    }
-
-    fn remote_client(&self, root: &Path) -> Result<(String, ide_ci::Client), ide_ci::Error> {
-        crate::ci_panel::remote_client(root)
-    }
-
-    fn access(&self, root: &Path) -> ForgeAccess {
-        crate::ci_panel::access(root)
-    }
-
-    fn default_branch(&self, root: &Path) -> Option<String> {
-        crate::ci_panel::default_branch(root)
-    }
-}
-
-impl ide_leitstand::OwnAgentHost for LeitstandServices {
-    fn own_choice(&self) -> Option<(ModelChoice, Endpoint)> {
-        let choice = own_agent::default_choice()?;
-        let endpoint = own_agent::endpoint(&choice.endpoint)?;
-        own_agent::usable(&endpoint).then_some((choice, endpoint))
-    }
-
-    fn own_config(
-        &self,
-        thread: ThreadId,
-        root: &Path,
-        choice: &ModelChoice,
-        diagnostics: Arc<dyn Diagnostics>,
-    ) -> Result<Config, Explained> {
-        own_agent::config(thread, root, choice, true, diagnostics, None)
     }
 }

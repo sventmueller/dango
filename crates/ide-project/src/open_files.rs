@@ -50,9 +50,18 @@ impl<K: Copy + Eq + Hash> OpenFiles<K> {
         self.by_file.get(file).and_then(|keys| keys.first().copied())
     }
 
-    /// Every document that shows `file`, as [`OpenFiles::find`] looks it up.
-    pub fn find_all(&self, file: &Path) -> &[K] {
-        self.by_file.get(file).map_or(&[], Vec::as_slice)
+    /// The documents that show `from`, or a file below it, each with the path to show once it is named `to`.
+    pub fn moved(&self, from: &Path, to: &Path) -> HashMap<K, PathBuf> {
+        let resolved = self
+            .by_file
+            .iter()
+            .flat_map(|(file, keys)| keys.iter().map(move |key| (*key, file)));
+        let shown = self.shown.iter().map(|(key, path)| (*key, path));
+        // The path a document shows comes last, so that it wins over the file a link there leads to.
+        resolved
+            .chain(shown)
+            .filter_map(|(key, path)| Some((key, rebased(path, from, to)?)))
+            .collect()
     }
 
     /// The first document that shows `path` once its links are resolved; reads the file system.
@@ -64,6 +73,16 @@ impl<K: Copy + Eq + Hash> OpenFiles<K> {
     pub fn shown(&self, key: K) -> Option<&Path> {
         self.shown.get(&key).map(PathBuf::as_path)
     }
+}
+
+/// `path` as it is named once `from`, which it is or lies below, is `to`; `None` for a path elsewhere.
+pub fn rebased(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
+    let rest = path.strip_prefix(from).ok()?;
+    Some(if rest.as_os_str().is_empty() {
+        to.to_path_buf()
+    } else {
+        to.join(rest)
+    })
 }
 
 /// `path` with its links resolved; of a file that is gone, as one just renamed away, its folder's; else as given.
@@ -101,7 +120,28 @@ mod tests {
         std::fs::write(real.join("a.rs"), "a").unwrap();
         let open = OpenFiles::resolve(vec![(7, real.join("a.rs")), (3, real.join("a.rs"))]);
         assert_eq!(open.find(&real.join("a.rs")), Some(7));
-        assert_eq!(open.find_all(&real.join("a.rs")), [7, 3]);
+        assert_eq!(open.moved(&real.join("a.rs"), &real.join("b.rs")).len(), 2);
+    }
+
+    #[test]
+    fn the_documents_below_a_moved_folder_follow_it() {
+        let root = scratch("open-files-moved");
+        let real = root.path().canonicalize().unwrap();
+        std::fs::create_dir_all(real.join("a/deep")).unwrap();
+        std::fs::write(real.join("a/deep/x.rs"), "").unwrap();
+        std::os::unix::fs::symlink("deep/x.rs", real.join("a/link.rs")).unwrap();
+        let open = OpenFiles::resolve(vec![
+            (1, real.join("a/deep/x.rs")),
+            (2, real.join("a/link.rs")),
+            (3, real.join("ab.rs")),
+        ]);
+        let moved = open.moved(&real.join("a"), &real.join("b"));
+        assert_eq!(
+            moved,
+            HashMap::from([(1, real.join("b/deep/x.rs")), (2, real.join("b/link.rs"))])
+        );
+        let file = open.moved(&real.join("a/deep/x.rs"), &real.join("y.rs"));
+        assert_eq!(file, HashMap::from([(1, real.join("y.rs")), (2, real.join("y.rs"))]));
     }
 
     #[test]

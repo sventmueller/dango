@@ -67,11 +67,7 @@ pub fn remove_allow_rule(project: &Path, scope: Scope, rule: &str) -> io::Result
     let Some(changed) = without_rule(&text, rule)? else {
         return Ok(false);
     };
-    // Replaced whole where the name leads, so a crash leaves the old rules and a linked file stays linked.
-    let target = std::fs::canonicalize(&path)?;
-    let permissions = std::fs::metadata(&target)?.permissions();
-    ide_core::atomic_write::write(&target, changed.as_bytes())?;
-    let _ = std::fs::set_permissions(&target, permissions);
+    ide_core::atomic_write::write_keeping_permissions(&path, changed.as_bytes())?;
     Ok(true)
 }
 

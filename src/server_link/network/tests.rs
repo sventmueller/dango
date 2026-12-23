@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use ide_wire::NetworkState;
+
 use super::*;
 
 /// A served hub whose network book lives in the scratch folder, and a Mac client of it.

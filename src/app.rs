@@ -1,5 +1,4 @@
-use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -7,10 +6,9 @@ use std::time::{Duration, Instant};
 use ide_core::lane::READS;
 use ide_core::settings::{State, remembered};
 use ide_process::Supervisor;
-use ide_workspaces::windows::{Front, Route, route};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, NSObject};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::runtime::AnyObject;
+use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSApplication, NSApplicationDelegate, NSApplicationTerminateReply, NSMenu, NSMenuDelegate, NSMenuItem,
     NSMenuItemValidation, NSModalResponseOK, NSOpenPanel,
@@ -19,13 +17,17 @@ use objc2_foundation::{
     NSArray, NSBundle, NSData, NSDictionary, NSError, NSNotification, NSObjectProtocol, NSString, NSURL,
 };
 
-use crate::context::AppContext;
 use crate::editor::Answer;
 use crate::feedback::Page;
 use crate::util::{guarded, item, main_soon, ns, set_target};
-use crate::window::{self, WindowController};
+use crate::window::{self, AppContext, ContextHolder, WindowController};
 use ide_ui_common::disk;
+use objc2::DefinedClass;
 use splat_i18n::t;
+
+pub(crate) use crate::window::{open_project, open_project_from};
+#[cfg(feature = "selftest")]
+pub(crate) use ide_ui_common::panel::display_path;
 
 /// How long the processes the app started get to end, per step, when it quits.
 const QUIT_GRACE: Duration = Duration::from_millis(700);
@@ -48,11 +50,11 @@ pub(crate) fn localized_strings() -> String {
 }
 
 define_class!(
-    // SAFETY: NSObject has no subclassing requirements and `AppDelegate` does not implement Drop.
-    #[unsafe(super(NSObject))]
+    // SAFETY: `ContextHolder` has no subclassing requirements and `AppDelegate` does not implement Drop.
+    #[unsafe(super(ContextHolder))]
     #[thread_kind = MainThreadOnly]
     #[name = "IDEAppDelegate"]
-    #[ivars = Rc<AppContext>]
+    #[ivars = fn(MainThreadMarker)]
     pub(crate) struct AppDelegate;
 
     unsafe impl NSObjectProtocol for AppDelegate {}
@@ -98,8 +100,7 @@ define_class!(
                 crate::util::after_frame(move || crate::updates::start(mtm));
                 #[cfg(feature = "dictation")]
                 ide_ui_dictation::launched();
-                #[cfg(feature = "selftest")]
-                crate::selftest::after_launch(mtm);
+                (self.ivars())(mtm);
             });
         }
 
@@ -122,7 +123,7 @@ define_class!(
         fn should_reopen(&self, _app: &NSApplication, visible: bool) -> bool {
             guarded(true, || {
                 let cx = self.context();
-                if crate::session::is_quitting(&cx) {
+                if cx.session().is_quitting() {
                     return false;
                 }
                 if !visible {
@@ -147,7 +148,7 @@ define_class!(
                 let cx = self.context();
                 // A Dock click or `open` right after ⌘Q reaches the instance that still writes, which would show a
                 // window only to take it away with it.
-                if crate::session::is_quitting(&cx) {
+                if cx.session().is_quitting() {
                     return;
                 }
                 // macOS hands over what a launch opens before the launch is done; the session comes back first.
@@ -340,18 +341,20 @@ impl AppDelegate {
         });
     }
 
-    pub(crate) fn new(mtm: MainThreadMarker) -> Retained<Self> {
+    /// The delegate with the app context and everything it needs installed; `after_launch` runs once the launch is done.
+    pub(crate) fn new(mtm: MainThreadMarker, after_launch: fn(MainThreadMarker)) -> Retained<Self> {
         let context = Rc::new(AppContext::default());
+        context.bind(mtm);
+        context.install_beyond(crate::host::BEYOND);
+        context.server().install(&crate::host::OnServer);
         crate::leitstand::bind(&context, mtm);
-        crate::host::AppHost::install(context.back());
-        context
-            .agent()
-            .install_sessions(crate::server_agents::tab_sessions(&context));
+        crate::host::install(context.back());
+        context.agent().install_sessions(crate::host::tab_sessions(&context));
         crate::leitstand_ui::Orders::install(context.back());
         crate::host::TerminalHost::install(context.back());
-        crate::window::FilesHost::install(context.back());
-        crate::preview::PreviewHost::install(context.back());
-        crate::editor::EditorHost::install(context.back());
+        crate::host::FilesHost::install(context.back());
+        crate::host::PreviewHost::install(context.back());
+        crate::host::EditorHost::install(context.back());
         crate::terminal::keys::watch(&context);
         crate::memory::start(&context);
         let views = context.factory_ui().clone();
@@ -366,19 +369,24 @@ impl AppDelegate {
         });
         ide_ui_agent::own_agent::use_secrets(context.secrets().store());
         crate::ci_panel::use_secrets(context.secrets().store());
-        crate::remote::RemoteHost::install(&context, context.back(), context.secrets().store());
-        let this = Self::alloc(mtm).set_ivars(context);
-        // SAFETY: NSObject's initializer, called once on the newly allocated object.
-        unsafe { msg_send![super(this), init] }
+        crate::host::RemoteHost::install(&context, context.back(), context.secrets().store());
+        let this = Self::alloc(mtm).set_ivars(after_launch);
+        // SAFETY: `ContextHolder`'s initializer, called once on the newly allocated object.
+        let delegate: Retained<Self> = unsafe { msg_send![super(this), init] };
+        delegate.hold(context);
+        delegate
     }
 
+    #[expect(clippy::expect_used, reason = "`new` hands the delegate its context")]
     pub(crate) fn context(&self) -> Rc<AppContext> {
-        self.ivars().clone()
+        (**self)
+            .context()
+            .expect("the delegate holds the context from `new` on")
     }
 }
 
 /// Has every part of the app follow the settings called `names`.
-fn settings_changed(back: &crate::leitstand::Back, names: &[String]) {
+fn settings_changed(back: &crate::window::Back, names: &[String]) {
     back.with(|cx| crate::terminal::settings_changed(cx, names));
     if names
         .iter()
@@ -386,7 +394,7 @@ fn settings_changed(back: &crate::leitstand::Back, names: &[String]) {
     {
         back.with(|cx| crate::window::workspaces::symbols_changed(cx));
     }
-    back.with(|cx| crate::editor::settings_changed(cx, names));
+    back.with(|cx| crate::host::editor_settings_changed(cx, names));
     back.with(|cx| ide_ui_settings::settings_changed(cx.settings()));
     interface_size_changed(names);
     crate::agent_tab::settings_changed(names);
@@ -557,97 +565,22 @@ impl Slow {
     }
 }
 
+/// Puts `folder` first in the recent folders.
+fn note_recent(folder: &Path) {
+    if let Err(error) = State::load_user().note_recent(folder) {
+        ide_core::diag::report("noting a recent folder", error);
+    }
+}
+
 fn remember_open_projects(cx: &AppContext) {
     let open: Vec<PathBuf> = window::open_projects(cx);
-    let _ = State::load_user().set(&remembered::OPEN_PROJECTS, &open);
-    crate::session::remember(cx);
+    if let Err(error) = State::load_user().set(&remembered::OPEN_PROJECTS, &open) {
+        ide_core::diag::report("remembering the open folders", error);
+    }
+    crate::window::record::remember(cx);
     crate::session::quitting(cx);
     // Hands the changes the agent panel holds back to the disk lane, which the quit's thread waits for.
     ide_ui_agent::agent_panel::wait_for_writes(Duration::ZERO);
-}
-
-/// Shows `folder` in its window if one has it open, else as a workspace of the window in front while workspaces are on
-/// (E202) or in place of its folder (E56), else in an empty window or a new one.
-pub(crate) fn open_project(cx: &Rc<AppContext>, mtm: MainThreadMarker, folder: PathBuf) {
-    open_project_from(cx, folder, window::frontmost(mtm));
-}
-
-/// `open_project` with `target` in place of the window in front, such as the window whose welcome tab was clicked.
-/// A folder the server does not list yet becomes a workspace there first, and its window opens once it is one (E378).
-pub(crate) fn open_project_from(cx: &Rc<AppContext>, folder: PathBuf, target: Option<Retained<WindowController>>) {
-    let (back, target) = (cx.back(), target.map(|target| target.id().get()));
-    disk::asked(
-        &READS,
-        "opening a folder",
-        move || real_folder(folder),
-        move |folder| {
-            back.with(|cx| {
-                if let (Some(folder), Some(mtm)) = (folder, MainThreadMarker::new()) {
-                    open_folder(cx, mtm, folder, target.and_then(|id| cx.windows().get(id)));
-                }
-            });
-        },
-    );
-}
-
-/// `folder` with its links resolved, if there is one.
-fn real_folder(folder: PathBuf) -> Option<PathBuf> {
-    ide_core::main_guard::blocking("opening a folder");
-    folder.is_dir().then(|| folder.canonicalize().unwrap_or(folder))
-}
-
-/// `open_project_from` for `folder`, which is there, its links resolved.
-fn open_folder(
-    cx: &Rc<AppContext>,
-    mtm: MainThreadMarker,
-    folder: PathBuf,
-    target: Option<Retained<WindowController>>,
-) {
-    let _ = State::load_user().note_recent(&folder);
-    if window::open_projects(cx).contains(&folder) {
-        show_project(cx, mtm, folder, target);
-        return;
-    }
-    let listed = folder.clone();
-    crate::server_workspaces::ensure(cx, &listed, move |cx| show_project(cx, mtm, folder, target));
-}
-
-/// Shows `folder`, a listed workspace's, as `open_project_from` decided.
-fn show_project(
-    cx: &Rc<AppContext>,
-    mtm: MainThreadMarker,
-    folder: PathBuf,
-    target: Option<Retained<WindowController>>,
-) {
-    let target = target.filter(|target| !target.is_closed());
-    let shown = window::open_projects(cx).contains(&folder);
-    let front = match &target {
-        None => Front::None,
-        Some(target) if target.folder().project().is_none() => Front::Empty,
-        Some(target) if target.window().is_some_and(|w| w.attachedSheet().is_some()) => Front::Asking,
-        Some(_) => Front::Folder,
-    };
-    match (route(window::workspaces::enabled(), front, shown), target) {
-        (Route::Replace, Some(target)) => target.folder().open_in_place(folder),
-        (Route::Join, Some(target)) => {
-            window::workspaces::join(&target, folder);
-        }
-        (Route::Window, _) if front == Front::Asking => {
-            WindowController::open_new(cx, mtm, Some(folder))
-                .restoring()
-                .open_layout();
-        }
-        _ => {
-            WindowController::open(cx, mtm, Some(folder));
-        }
-    }
-}
-
-/// What macOS handed over to open before the launch was done, opened once the session is back.
-#[derive(Default)]
-pub(crate) struct EarlyOpens {
-    launched: Cell<bool>,
-    paths: RefCell<Vec<PathBuf>>,
 }
 
 /// What the app was handed to open, as the disk knows it.
@@ -715,7 +648,7 @@ fn open_file_from(cx: &Rc<AppContext>, mtm: MainThreadMarker, file: PathBuf, fol
             .when_ready(move |controller| show_file(controller, &file));
         return;
     }
-    let _ = State::load_user().note_recent(&folder);
+    note_recent(&folder);
     let listed = folder.clone();
     crate::server_workspaces::ensure(cx, &listed, move |cx| {
         WindowController::open(cx, mtm, Some(folder))
@@ -762,8 +695,6 @@ fn fill_recent_menu(delegate: &AppDelegate, menu: &NSMenu) {
     set_target(&clear, delegate);
     menu.addItem(&clear);
 }
-
-pub(crate) use ide_ui_common::panel::display_path;
 
 /// Whether `url` is the server app's way to open the settings at the server page: `<scheme>://settings/server`, where a
 /// debug build's scheme carries its variant.

@@ -6,7 +6,6 @@
 mod actions;
 
 use std::collections::BTreeMap;
-use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -24,9 +23,11 @@ use ide_ui_common::disk::RealPaths;
 use ide_ui_common::util::main_soon;
 use objc2::MainThreadMarker;
 
-use crate::{LspState, State};
-
-pub(crate) use actions::Listed;
+use crate::LspState;
+use crate::held::agent_actions::{Found, Paths, fingerprint};
+use crate::held::servers::State;
+use crate::languages::language_of;
+use crate::servers::{next_id, serves};
 
 /// The largest file opened on a server for the agent, as for an editor (E235).
 const LARGEST: u64 = 16 << 20;
@@ -43,19 +44,11 @@ struct Inner {
     state: MainThreadBound<Rc<LspState>>,
 }
 
-/// The project's folder by the two names it goes by.
-struct Paths {
-    /// As the window names it, which its servers name it by.
-    root: PathBuf,
-    /// By its real path, which the agent names files by.
-    real_root: RealPaths,
-}
-
 /// The language tools of the project at `root`, for the own agent; on the main thread, with the crate's `state`.
 pub fn agent_language(state: &Rc<LspState>, root: &Path, mtm: MainThreadMarker) -> Arc<dyn LanguageTools> {
     Arc::new(Tools {
         inner: Arc::new(Inner {
-            owner: crate::next_id(state),
+            owner: next_id(state),
             paths: Arc::new(Paths {
                 root: root.to_path_buf(),
                 real_root: RealPaths::default(),
@@ -63,28 +56,6 @@ pub fn agent_language(state: &Rc<LspState>, root: &Path, mtm: MainThreadMarker) 
             state: MainThreadBound::new(state.clone(), mtm),
         }),
     })
-}
-
-impl Paths {
-    fn real_root(&self) -> PathBuf {
-        self.real_root.resolve(&self.root)
-    }
-
-    /// `real`, a real path, as the window and its servers name it.
-    fn to_window(&self, real: &Path) -> PathBuf {
-        match real.strip_prefix(self.real_root()) {
-            Ok(rest) => self.root.join(rest),
-            Err(_) => real.to_path_buf(),
-        }
-    }
-
-    /// `path`, as the servers name it, by its real path where it lies in the project.
-    fn to_real(&self, path: &Path) -> PathBuf {
-        match path.strip_prefix(&self.root) {
-            Ok(rest) => self.real_root().join(rest),
-            Err(_) => path.to_path_buf(),
-        }
-    }
 }
 
 impl Inner {
@@ -153,39 +124,14 @@ impl Inner {
     }
 }
 
-/// A request's file on the servers that serve it.
-struct Found {
-    paths: Arc<Paths>,
-    /// The running servers, the main one first.
-    servers: Vec<Server>,
-    /// The window's folder whose servers they are.
-    folder: PathBuf,
-    uri: Uri,
-    /// The file by its real path.
-    real: PathBuf,
-    /// The symbol, or the whole line.
-    range: Range,
-    /// The text the servers held when asked.
-    fingerprint: u64,
-}
-
-impl Found {
-    /// Whether the main server still holds the text it was asked about.
-    fn unchanged(&self) -> bool {
-        self.servers[0]
-            .text(&self.uri)
-            .is_some_and(|text| fingerprint(&text) == self.fingerprint)
-    }
-}
-
 /// The running servers of `path` in `state`, the main one first, the folder of their window and the document's
 /// language id; `None` where none runs or the folder is not trusted.
 fn servers_of(state: &LspState, path: &Path) -> Option<(Vec<Server>, PathBuf, String)> {
-    let (language, language_id) = crate::language_of(path)?;
+    let (language, language_id) = language_of(path)?;
     let workspaces = state.lsp_workspaces.workspaces.borrow();
     let workspace = workspaces
         .iter()
-        .filter(|w| path.starts_with(&w.root) && crate::serves(&w.root))
+        .filter(|w| path.starts_with(&w.root) && serves(&w.root))
         .max_by_key(|w| w.root.components().count())?;
     let companions = ide_lsp::companions(path, &workspace.root, false);
     let (language, companions) = (&language, &companions);
@@ -210,12 +156,6 @@ fn servers_of(state: &LspState, path: &Path) -> Option<(Vec<Server>, PathBuf, St
     let mut servers = running(true);
     servers.extend(running(false));
     (!servers.is_empty()).then(|| (servers, workspace.root.clone(), language_id))
-}
-
-fn fingerprint(text: &str) -> u64 {
-    let mut hasher = std::hash::DefaultHasher::new();
-    text.hash(&mut hasher);
-    hasher.finish()
 }
 
 /// Starts `start` on the first of `servers` that offers it; the error of the last when none does.

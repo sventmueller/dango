@@ -99,10 +99,6 @@ impl CommitTextView {
         container.setExclusionPaths(&NSArray::from_retained_slice(&[corner]));
     }
 
-    pub(crate) fn text(&self) -> String {
-        self.string().to_string()
-    }
-
     fn panel(&self) -> Option<Retained<GitPanel>> {
         let delegate = self.delegate()?;
         let object: Retained<AnyObject> = delegate.into();

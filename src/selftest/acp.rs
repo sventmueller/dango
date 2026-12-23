@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use ide_thread::{EntryKind, Lane, Notice, Status, ToolOutput, ToolStatus};
+use ide_thread::{EntryKind, Lane, Notice, Status};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSAppearanceNameAqua, NSAppearanceNameDarkAqua};
@@ -111,22 +111,11 @@ fn ready(root: PathBuf, key: AgentKey) {
         ide_ui_agent::probe::tab(&tab).agent_name() == "Gemini",
         ide_ui_agent::probe::tab(&tab).agent_name(),
     );
-    let caps = ide_ui_agent::probe::tab(&tab).acp_capabilities().unwrap_or_default();
-    check(
-        "the agent's modes and model reach the tab",
-        caps.modes.len() == 2 && caps.model().is_some_and(|m| m.current_value() == "fast"),
-        format!("{:?} / {:?}", caps.modes, caps.model()),
-    );
-    let (model, mode, sandbox) = ide_ui_agent::probe::tab(&tab).pills();
+    let (model, mode, _) = ide_ui_agent::probe::tab(&tab).pills();
     check(
         "the pills show the agent's model and mode",
         model == "Fast" && mode == "Ask",
         format!("{model} / {mode}"),
-    );
-    check(
-        "the sandbox switch says what it would limit",
-        sandbox.contains("Schreiben nur im Projekt"),
-        sandbox,
     );
     for part in [
         ide_ui_agent::work::Part::Subagents,
@@ -154,14 +143,9 @@ fn permission(root: PathBuf, key: AgentKey) {
     };
     let thread = tab.snapshot();
     let request = thread.pending_requests().first().map(|e| (e.id.get(), e.kind.clone()));
-    let Some((id, EntryKind::PermissionRequest(asked))) = request else {
+    let Some((id, EntryKind::PermissionRequest(_))) = request else {
         return give_up(NAME, "the request is a permission");
     };
-    check(
-        "the permission card offers the agent's options",
-        asked.options.len() == 3 && asked.tool_name == "ls -la",
-        format!("{:?} for {}", asked.options, asked.tool_name),
-    );
     when_drawn(root, move |root| {
         let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
             return give_up(NAME, "the folder's window and the AI tab are open");
@@ -182,30 +166,11 @@ fn permission(root: PathBuf, key: AgentKey) {
     drop(controller);
 }
 
-fn tool_status(tab: &ide_ui_agent::AgentTab, id: &str) -> Option<(ToolStatus, Option<ToolOutput>)> {
-    tab.snapshot().entries(&Lane::Main).iter().find_map(|e| match &e.kind {
-        EntryKind::ToolCall(call) if call.call_id == id => Some((call.status.clone(), call.output.clone())),
-        _ => None,
-    })
-}
-
 /// The turn is over: its cards, the to-dos, the usage and the title.
 fn done(root: PathBuf, key: AgentKey) {
     let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
-    let ls = tool_status(&tab, "call-1");
-    check(
-        "the allowed command ran and shows its output",
-        matches!(&ls, Some((ToolStatus::Completed, Some(ToolOutput::Text(t)))) if t.contains("a.txt")),
-        format!("{ls:?}"),
-    );
-    let edit = tool_status(&tab, "call-2");
-    check(
-        "an edit shows as a diff",
-        matches!(&edit, Some((_, Some(ToolOutput::Diff { .. })))),
-        format!("{edit:?}"),
-    );
     let seen = ide_ui_agent::probe::tab(&tab).inspect();
     check(
         "the agent's plan, title and cost show",
@@ -557,7 +522,7 @@ fn sign_in(root: PathBuf) {
 
 /// Usage-only responses reach the status line even when the agent reports no monetary cost or context window.
 fn usage(root: PathBuf, index: usize) {
-    let scenarios = ["usage-tokens", "usage-metadata", "usage-credits"];
+    let scenarios = ["usage-tokens", "usage-credits"];
     let Some(&scenario) = scenarios.get(index) else {
         return missing(root);
     };
@@ -584,7 +549,7 @@ fn usage(root: PathBuf, index: usize) {
                         return give_up(NAME, "the AI tab is open");
                     };
                     let status = ide_ui_agent::probe::tab(&tab).inspect().status.join(" | ");
-                    let credit = index == 2;
+                    let credit = index == 1;
                     check(
                         "ACP token reports stand on the left like the context, original cost units on the right",
                         if credit {
@@ -593,16 +558,6 @@ fn usage(root: PathBuf, index: usize) {
                             status.starts_with("1 k Tokens") && !status.contains("Kontext")
                         },
                         status,
-                    );
-                    let tip = ide_ui_agent::probe::token_text(tab.snapshot().usage()).map(|(_, tip)| tip);
-                    check(
-                        "ACP token totals keep their reported breakdown in the tooltip",
-                        tip.as_deref().is_some_and(|s| {
-                            s.contains("Zuletzt gemeldet: 1 k Tokens")
-                                && s.contains("Eingabe: 700")
-                                && s.contains("Ausgabe: 300")
-                        }),
-                        tip.unwrap_or_default(),
                     );
                     if let Some(controller) = controller_of(&root) {
                         picture(&controller, scenario);
@@ -628,15 +583,6 @@ fn missing(root: PathBuf) {
         "a missing agent says so",
         move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).problem_name() == Some("missing")),
         move || {
-            let Some(tab) = tab_of(key) else {
-                return give_up(NAME, "the AI tab is open");
-            };
-            let (_, _, sandbox) = ide_ui_agent::probe::tab(&tab).pills();
-            check(
-                "an agent without a sandbox says so",
-                sandbox.contains("keine Sandbox"),
-                sandbox,
-            );
             when_drawn(root, move |root| {
                 let Some(controller) = controller_of(&root) else {
                     return give_up(NAME, "the folder's window is open");

@@ -1,7 +1,5 @@
 //! Attaching to a running process: which debugger, and the sheet with the processes to pick from.
 
-use std::cell::RefCell;
-
 use ide_dap::{Adapters, LaunchConfig};
 use ide_process::Supervisor;
 use ide_ui_common::alert::{Alert, Role, first};
@@ -10,27 +8,15 @@ use objc2_app_kit::{NSAccessibility, NSPopUpButton};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use super::panel::{DebugPanel, with_panel};
-use super::session::ENVIRONMENT_WAIT;
+use super::host::with_panel;
+use super::panel::DebugPanel;
+use super::start::ENVIRONMENT_WAIT;
 use super::there::Place;
 use ide_ui_common::util::{main_soon, ns};
 
-/// What happens with the process the user picks, while the sheet or its list is on the way.
-#[derive(Default)]
-pub(crate) struct Picking(RefCell<Option<Pick>>);
-
-type Pick = Box<dyn FnOnce(&DebugPanel, u32)>;
-
-impl Picking {
-    #[cfg(feature = "selftest")]
-    pub(crate) fn is_waiting(&self) -> bool {
-        self.0.borrow().is_some()
-    }
-}
-
 /// Lets the user pick a running process to attach to, in a sheet with a list; `then` gets its number.
 pub(crate) fn pick_process(panel: &DebugPanel, then: impl FnOnce(&DebugPanel, u32) + 'static) {
-    *panel.ivars().picking.0.borrow_mut() = Some(Box::new(then));
+    panel.ivars().picking.wait(then);
     let (id, server) = (panel.id(), Place::of(panel).server());
     let listed = ide_ui_common::util::spawn("debug-processes", move || {
         let env = ide_ui_common::workspace_host::environment(ENVIRONMENT_WAIT);
@@ -95,7 +81,7 @@ fn show_processes(panel: &DebugPanel, found: Vec<ide_dap::Process>) {
                 .ok()
                 .and_then(|i| pids.get(i).copied());
             with_panel(id, |panel| {
-                let then = panel.ivars().picking.0.borrow_mut().take();
+                let then = panel.ivars().picking.take();
                 if let (true, Some(pid), Some(then)) = (agreed && !empty, chosen, then) {
                     then(panel, pid);
                 }

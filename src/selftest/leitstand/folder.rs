@@ -39,9 +39,9 @@ fn opened(scenario: &'static str, root: PathBuf, then: impl FnOnce(PathBuf) + 's
     let probe = root.clone();
     wait_within(
         READ,
-        move || ide_leitstand::probe::has_gates(crate::context::app().leitstand(), &probe),
+        move || ide_leitstand::probe::has_gates(crate::window::app().leitstand(), &probe),
         move |read| {
-            let cx = crate::context::app();
+            let cx = crate::window::app();
             let Some((hash, _)) = cx.leitstand().gates(&root).filter(|_| read) else {
                 return give_up(scenario, "the folder's factory reads the workflow file");
             };
@@ -50,7 +50,7 @@ fn opened(scenario: &'static str, root: PathBuf, then: impl FnOnce(PathBuf) + 's
             wait_within(
                 CONFIRM,
                 move || {
-                    crate::context::app()
+                    crate::window::app()
                         .leitstand()
                         .gates(&probe)
                         .is_some_and(|(_, confirmed)| confirmed)

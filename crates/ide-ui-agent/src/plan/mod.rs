@@ -2,8 +2,6 @@
 //! its document tab both mark the passages and list the comments; "Mit Kommentaren überarbeiten lassen" sends each
 //! comment under the passage it quotes. Approving sends none, as the agent takes no message with an approval.
 
-mod ask;
-mod doc;
 mod spec;
 
 use std::rc::Rc;
@@ -15,35 +13,10 @@ use splat_i18n::t;
 
 pub use super::cards::request::{PLAN_IN_CARD, PLAN_IN_DOC, PLAN_REJECT, PLAN_REVISE};
 use super::tab::AgentTab;
+use crate::plan_docs::{ask, doc, entry_tag, next_note};
 pub use ide_ui_agent_cards::plan::PlanNote;
-pub(crate) use ide_ui_agent_cards::plan::{feedback, locate, marked, note_list, sort};
+pub(crate) use ide_ui_agent_cards::plan::{feedback, locate, sort};
 use ide_ui_common::workspace_host::{AsWorkspace, Workspace};
-
-/// The plans' documents, comments and questions on view.
-#[derive(Default)]
-pub(crate) struct PlanState {
-    notes: PlanNotes,
-    docs: doc::PlanDocs,
-    ask: ask::PlanAsk,
-}
-
-/// The id the last comment on a plan got.
-#[derive(Default)]
-pub(crate) struct PlanNotes {
-    last_note: std::cell::Cell<u64>,
-}
-
-/// A new comment's id after the last one `notes` gave, which its controls carry as their tag.
-fn next_note(notes: &PlanNotes) -> u64 {
-    let last = &notes.last_note;
-    last.set(last.get() + 1);
-    last.get()
-}
-
-/// The tag of a control of plan `entry`'s card or document, with a number for what it does.
-fn entry_tag(entry: u64, what: u8) -> isize {
-    isize::try_from(entry << 8 | u64::from(what)).unwrap_or(-1)
-}
 
 /// Where `range` is in `view`; the visible part of `view` when it is not in a window.
 fn rect_of(view: &NSTextView, range: NSRange) -> NSRect {
@@ -76,10 +49,28 @@ pub(crate) fn plan_notes(tab: &AgentTab, id: u64) -> Vec<PlanNote> {
         .unwrap_or_default()
 }
 
+/// `tab` as the documents of its plans reach it.
+fn owner(tab: &AgentTab) -> doc::Owner<'_> {
+    doc::Owner {
+        mtm: tab.mtm,
+        key: tab.key,
+        agent: tab.identity.agent(),
+        target: tab.views.target(),
+    }
+}
+
+/// Closes the comment popover on view among those `state` holds, dropping what was typed.
+pub(crate) fn close_comment(state: &crate::State) {
+    ask::close(&state.plan.ask);
+}
+
 /// Opens plan `id` as a document in a tab of its own, or selects the one already open.
 pub(crate) fn open_plan(tab: &AgentTab, id: u64) {
-    if let Some(state) = tab.agents() {
-        doc::open(&state.plan.docs, tab, id);
+    if let Some(state) = tab.agents()
+        && let (Some(controller), Some(plan)) = (tab.controller(), plan_of(tab, id))
+    {
+        let asked = (id, &plan, &plan_notes(tab, id)[..]);
+        doc::open(&state.plan.docs, &controller, &owner(tab), asked, &tab.title());
     }
 }
 
@@ -248,7 +239,13 @@ pub(crate) fn plan_feedback(tab: &AgentTab, id: u64) -> Option<String> {
 pub(crate) fn plan_changed(tab: &AgentTab, state: &crate::State, id: u64) {
     tab.conversation().reload_entry(id);
     if let Some(plan) = crate::plan::plan_of(tab, id) {
-        doc::show(&state.plan.docs, tab, id, &plan, &crate::plan::plan_notes(tab, id));
+        doc::show(
+            &state.plan.docs,
+            &owner(tab),
+            id,
+            &plan,
+            &crate::plan::plan_notes(tab, id),
+        );
     }
 }
 
@@ -257,7 +254,7 @@ pub(crate) fn refresh_plan_docs(tab: &AgentTab, state: &crate::State) {
     let docs = &state.plan.docs;
     for id in doc::open_entries(docs, tab.key) {
         if let Some(plan) = crate::plan::plan_of(tab, id) {
-            doc::show(docs, tab, id, &plan, &crate::plan::plan_notes(tab, id));
+            doc::show(docs, &owner(tab), id, &plan, &crate::plan::plan_notes(tab, id));
         }
     }
 }
@@ -319,8 +316,6 @@ pub fn comment_from_keyboard(state: &crate::State, controller: &(impl AsWorkspac
     }
 }
 
-pub(crate) use ask::close as close_comment;
-pub(crate) use doc::close_all as close_docs;
 pub use spec::{Spec, SpecAnswer, spec_view};
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;

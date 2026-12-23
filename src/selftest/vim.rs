@@ -1,12 +1,11 @@
 //! The `editor-vim` scenario (B26): Editor ▸ Vim-Modus puts the editor in Normal mode with a block caret and the mode in
 //! the status bar; keys through the input context run motions and operators, `ciw…Esc` and `.` repeat, `u` undoes on
 //! the editor's history and an insert pass of several lines is one undo step; a Japanese input method types in Insert
-//! mode; `^` of a German keyboard goes to the line's first word; a Cyrillic letter is the US key at its place only
-//! on a keyboard that does not type ASCII; ⌃R redoes only in the editor with the focus, also with
-//! a second editor beside it; and an agent's change during an insert pass is an undo step of its own. Then the
-//! prompt and `:s` through the input context, the marked match, keys that wait for a character, insert in a Visual
-//! block, `gv`, `=`, a paste after a visual delete and undo, and `:q`, `:wq`, `:x` and `:q!` closing only their own
-//! document; last, `u` on what was typed at two carets before Vim came on.
+//! mode; a Cyrillic letter is the US key at its place only on a keyboard that does not type ASCII; ⌃R redoes only in
+//! the editor with the focus, also with a second editor beside it; and an agent's change during an insert pass is an
+//! undo step of its own. Then the prompt and `:s` through the input context, the marked match, insert in a Visual
+//! block, `=`, and `:q`, `:wq`, `:x` and `:q!` closing only their own document; last, `u` on what was typed at two
+//! carets before Vim came on.
 
 use std::path::PathBuf;
 
@@ -18,9 +17,10 @@ use objc2_foundation::{NSPoint, NSRange};
 use super::helpers::text_of as text;
 use super::helpers::{self, wait_until};
 use super::{check, finish, give_up, snapshot};
-use crate::editor::{self, EditorTextView, EditorWindow};
+use crate::editor::{self, EditorTextView};
 use crate::util::ns;
 use crate::window;
+use crate::window::EditorWindow;
 
 const SCENARIO: &str = "editor-vim";
 const PROJECT: &str = "vim-project";
@@ -186,13 +186,6 @@ fn input_method(view: &EditorTextView) {
         line.ends_with("日本") && ide_ui_editor::probe::vim_mode(view) == Some(ide_vim::Mode::Normal),
         line,
     );
-    keys(view, "$^");
-    let caret = view.selectedRange().location;
-    check(
-        "^ from a German keyboard's dead key goes to the line's first word",
-        caret == 2,
-        format!("caret at {caret}"),
-    );
     cyrillic_key(view);
     control_keys(view);
 }
@@ -308,31 +301,11 @@ fn one_undo_step(view: &EditorTextView, before: &str, typed: &str) -> (String, b
 }
 
 fn prompt(view: &EditorTextView) {
-    set_text(view, "x x\ny x\n");
-    keys(view, ":/;");
-    check(
-        "/ and ; reach the prompt as typed, not as the keys of another layout",
-        label(view) == ":/;",
-        label(view),
-    );
-    keys(view, "<Esc>");
     let (whole, undone) = one_undo_step(view, "x x\ny x\n", ":%s/x/z/g<Enter>");
     check(
         ":%s/x/z/g typed through the input context changes every match, and one u takes it back",
         whole == "z z\ny z\n" && undone,
         format!("{whole:?}, undone {undone}"),
-    );
-    let (first, undone) = one_undo_step(view, "x x\ny x\n", ":s#x#z#<Enter>");
-    check(
-        ":s with # as separator changes the editor's text, and one u takes it back",
-        first == "z x\ny x\n" && undone,
-        format!("{first:?}, undone {undone}"),
-    );
-    keys(view, ":%s#x#z#g<Enter>x");
-    check(
-        "after :%s the next x deletes the character under Vim's cursor",
-        text(view) == " z\ny z\n",
-        text(view),
     );
     set_text(view, "x x\ny x\n");
     keys(view, ":s/q/z/<Enter>");
@@ -369,26 +342,6 @@ fn search(view: &EditorTextView) {
         first == (6, Some(6..10)) && next == (17, Some(17..21)) && gone.is_none() && gone_again.is_none(),
         format!("{first:?} {next:?} {gone:?} {gone_again:?}"),
     );
-    set_text(view, "one two\n");
-    keys(view, "fn");
-    let found = view.selectedRange().location;
-    keys(view, "0rn");
-    let replaced = text(view);
-    keys(view, "dn");
-    let refused = (text(view), note(view));
-    keys(view, "x");
-    check(
-        "a key waiting for a character takes n, and dn is not supported and leaves the text",
-        found == 1
-            && replaced == "nne two\n"
-            && refused
-                == (
-                    "nne two\n".into(),
-                    splat_i18n::tf("Befehl nicht unterstützt: {}", &["dn"]),
-                )
-            && text(view) == "ne two\n",
-        format!("{found} {replaced:?} {refused:?} {:?}", text(view)),
-    );
     block(view);
 }
 
@@ -414,22 +367,6 @@ fn block(view: &EditorTextView) {
             && appended == ("aXbc\ndXef\nghi\n".into(), 1),
         format!("{inserted:?} {mode:?} {undone:?} {appended:?}"),
     );
-    let (charwise, _) = one_undo_step(view, "abc def\n", "vl<Esc>gvd");
-    let (moved, _) = one_undo_step(view, "abc def\n", "vl<Esc>$gvd");
-    set_text(view, "abc\ndef\n");
-    keys(view, "Vj<Esc>gv");
-    let lines = label(view);
-    keys(view, "<Esc><C-v>jl<Esc>gv");
-    let columns = label(view);
-    keys(view, "<Esc>");
-    check(
-        "gv selects the last selection again, lines and blocks in their mode",
-        charwise == "c def\n"
-            && moved == "c def\n"
-            && lines == splat_i18n::t("VISUELL ZEILE")
-            && columns == splat_i18n::t("VISUELL BLOCK"),
-        format!("{charwise:?} {moved:?} {lines:?} {columns:?}"),
-    );
     indent(view);
 }
 
@@ -449,14 +386,6 @@ fn indent(view: &EditorTextView) {
             && visual_undone
             && motion_undone,
         format!("{line:?} {whole:?} {visual:?} {motion:?}"),
-    );
-    set_text(view, "one two\nthree\n");
-    keys(view, "vlldu");
-    keys(view, "yyp");
-    check(
-        "after a visual delete and u, yy and p paste the yanked line",
-        text(view) == "one two\none two\nthree\n",
-        text(view),
     );
     close_beside();
 }

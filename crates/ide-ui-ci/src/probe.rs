@@ -95,21 +95,6 @@ pub fn can_start_run(window: &(impl AsWorkspace + ?Sized)) -> bool {
     panel(window).is_some_and(|p| p.ui().buttons.start.isEnabled() && !p.ui().buttons.start.isHidden())
 }
 
-/// The titles of the context menu of `key`'s row and whether each can be chosen.
-pub fn menu_of_job(window: &(impl AsWorkspace + ?Sized), run: u64, job: u64) -> Vec<(String, bool)> {
-    panel(window).map_or_else(Vec::new, |p| p.menu_titles(crate::model::Key::Job(run, job)))
-}
-
-/// The titles of the context menu of `run`'s row and whether each can be chosen.
-pub fn menu_of_run(window: &(impl AsWorkspace + ?Sized), run: u64) -> Vec<(String, bool)> {
-    panel(window).map_or_else(Vec::new, |p| p.menu_titles(crate::model::Key::Run(run)))
-}
-
-/// The titles of the context menu of the row of the merge request or issue `number`.
-pub fn menu_of_item(window: &(impl AsWorkspace + ?Sized), number: u64) -> Vec<(String, bool)> {
-    panel(window).map_or_else(Vec::new, |p| p.menu_titles(crate::model::Key::Item(number)))
-}
-
 /// Chooses `action` in the context menu of `key`'s row, as a click on its item does.
 pub fn choose_in_menu(window: &(impl AsWorkspace + ?Sized), key: Key, action: objc2::runtime::Sel) {
     let (Some(panel), Some(mtm)) = (panel(window), objc2::MainThreadMarker::new()) else {
@@ -128,7 +113,7 @@ pub fn account_menu(window: &(impl AsWorkspace + ?Sized)) -> Vec<(String, bool)>
     let Some(panel) = panel(window) else {
         return Vec::new();
     };
-    let menu = panel.ui().account_menu(&panel);
+    let menu = panel.account_menu();
     menu.itemArray()
         .iter()
         .filter(|item| !item.isSeparatorItem())

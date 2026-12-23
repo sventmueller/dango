@@ -112,7 +112,7 @@ impl Tabs<'_> {
                     tab.insert(document, Place::Into(pane, index));
                     self.forget(&tab, old.id);
                     self.bring_forward(&tab);
-                    crate::session::changed();
+                    crate::window::record::changed();
                     return id;
                 }
                 _ => self.keep(old.id),
@@ -247,7 +247,7 @@ impl Tabs<'_> {
                 tab.mark_focused(anchor);
             }
             self.bring_forward(&tab);
-            crate::session::changed();
+            crate::window::record::changed();
             return;
         }
         let tab = match self.current() {
@@ -263,7 +263,7 @@ impl Tabs<'_> {
             }
         };
         self.bring_forward(&tab);
-        crate::session::changed();
+        crate::window::record::changed();
     }
 
     /// The tab and the place in it where the document about to open was asked to go, if both still exist, with the

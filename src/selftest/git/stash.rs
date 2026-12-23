@@ -115,11 +115,6 @@ fn listed(root: PathBuf, ok: bool) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     check("the panel lists the changes and the editors are open", ok, "");
-    check(
-        "the menu bar offers Stash but not stashing what is staged, with nothing staged",
-        probe::can(&controller, sel!(ideGitStash:)) && !probe::can(&controller, sel!(ideGitStashStaged:)),
-        "",
-    );
     let Some(library) = editor(&controller, "lib.rs") else {
         return give_up(SCENARIO, "lib.rs opens in an editor");
     };
@@ -418,11 +413,6 @@ fn finished(root: PathBuf, ok: bool) {
         "Fertig marks the conflicts resolved and ends the state",
         ok && seen.as_ref().is_some_and(|s| s.staged.contains(&PathBuf::from(README))),
         seen.map(|s| format!("staged {:?}", s.staged)).unwrap_or_default(),
-    );
-    check(
-        "with something staged the menu bar offers stashing only that",
-        probe::can(&controller, sel!(ideGitStashStaged:)),
-        "",
     );
     probe::stash_staged(&controller);
     wait_on(

@@ -3,7 +3,7 @@
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::hash::{Hash, Hasher};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use ide_ci::log::{LineKind, LogLine};
 use ide_ci::{Client, Job, State};
@@ -19,28 +19,28 @@ use objc2_app_kit::{
 use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSRange, NSSize};
 use splat_i18n::{t, tf};
 
-use super::{model, work};
+use super::model;
 use ide_ui_common::constant;
+use ide_ui_common::reading::Reading;
 use ide_ui_common::util::{guarded, label, ns, pin_edges, pin_sides, set_action, with_editing};
-use ide_ui_common::workspace_host::{TabKind, Tabs, Workspace, WorkspaceId};
+use ide_ui_common::workspace_host::{Workspace, WorkspaceId};
 
 pub(crate) struct LogIvars {
-    id: u64,
-    window: WorkspaceId,
-    /// The CI panels' state, which holds this tab.
-    shared: std::rc::Weak<crate::State>,
-    window_root: PathBuf,
-    client: Client,
-    job: RefCell<Job>,
+    pub(crate) id: u64,
+    pub(crate) window: WorkspaceId,
+    pub(crate) window_root: PathBuf,
+    pub(crate) client: Client,
+    pub(crate) job: RefCell<Job>,
     run: String,
     ui: OnceCell<LogUi>,
     #[cfg(feature = "selftest")]
     lines: RefCell<Vec<LogLine>>,
     /// What the text view shows of the log, `None` while it shows a message instead.
-    shown: Cell<Option<Shown>>,
+    pub(crate) shown: Cell<Option<Shown>>,
     /// Whether a read was left out while the tab was out of view, which it catches up on in view.
-    stale: Cell<bool>,
-    loading: Cell<bool>,
+    pub(crate) stale: Cell<bool>,
+    /// The reads of the log, whose job may end while one runs, so that another follows it.
+    pub(crate) reading: RefCell<Reading<()>>,
 }
 
 pub(crate) struct LogUi {
@@ -68,92 +68,20 @@ define_class!(
 
         #[unsafe(method(ideCiLogAgent:))]
         fn agent_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || {
-                let job = self.ivars().job.borrow().clone();
-                let shared = self.ivars().shared.upgrade();
-                let window = Workspace::open(self.ivars().window);
-                let panel = shared.zip(window).and_then(|(shared, w)| shared.panels.of(w));
-                if let Some(panel) = panel {
-                    panel.send_to_agent(Some(job));
-                }
-            });
+            guarded((), || self.send_to_agent());
         }
 
         #[unsafe(method(ideCiLogWeb:))]
         fn web_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || {
-                let url = self.ivars().job.borrow().url.clone();
-                super::ops::open_url(Workspace::open(self.ivars().window), &url);
-            });
+            guarded((), || self.open_web());
         }
     }
 );
 
-fn with_tab(id: u64, f: impl FnOnce(&LogTab)) {
-    crate::host::host().state().log_tabs.with(id, f);
-}
-
-/// The key of the log tab of `job` on `host`.
-pub(crate) fn key(host: &str, job: &Job) -> String {
-    format!("ci-log:{host}:{}", job.id)
-}
-
-/// Shows the log of `job` in its tab, opening one if there is none.
-pub(crate) fn show(
-    state: &std::rc::Rc<crate::State>,
-    window: Workspace,
-    window_root: &Path,
-    client: Client,
-    job: Job,
-    run: String,
-) {
-    let key = key(&client.forge().host, &job);
-    if window.select_tab(&key) {
-        came_to_front(state, window);
-        return;
-    }
-    let title = tf("Log: {}", &[&job.name]);
-    let tab = LogTab::new(state, window, window_root.to_path_buf(), client, job, run);
-    state.log_tabs.insert(tab.ivars().id, Weak::from(&*tab));
-    tab.reload();
-    let text = tab.ui().text.clone();
-    window.add_tab(TabKind::Log, Some(key), &title, tab.into_super());
-    if let Some(window) = text.window() {
-        window.makeFirstResponder(Some(&text));
-    }
-}
-
-/// Takes the jobs of a read of the window that shows `window_root`; a tab whose job runs reads its log again.
-pub(crate) fn refresh_for(state: &crate::State, window_root: &Path, runs: &[ide_ci::panel::RunRow]) {
-    for tab in state.log_tabs.live() {
-        if tab.ivars().window_root != window_root {
-            continue;
-        }
-        let id = tab.ivars().job.borrow().id;
-        let Some(job) = runs.iter().flat_map(|r| r.jobs.iter()).find(|j| j.id == id) else {
-            continue;
-        };
-        let was_active = tab.ivars().job.borrow().state.is_active();
-        *tab.ivars().job.borrow_mut() = job.clone();
-        tab.show_state();
-        if was_active || job.state.is_active() {
-            tab.reload_in_view();
-        }
-    }
-}
-
-/// A tab of `window` may have come to the front: the log tabs that left out a read and show now read.
-pub fn came_to_front(state: &crate::State, window: Workspace) {
-    for tab in state.log_tabs.live() {
-        if tab.ivars().window == window.id() {
-            tab.catch_up();
-        }
-    }
-}
-
 impl LogTab {
-    fn new(
-        state: &std::rc::Rc<crate::State>,
+    /// The tab `id` in `window` for the log of `job` of the run named `run`.
+    pub(crate) fn new(
+        id: u64,
         window: Workspace,
         window_root: PathBuf,
         client: Client,
@@ -162,9 +90,8 @@ impl LogTab {
     ) -> Retained<LogTab> {
         let mtm: MainThreadMarker = window.mtm();
         let ivars = LogIvars {
-            id: state.log_tabs.next_id(),
+            id,
             window: window.id(),
-            shared: std::rc::Rc::downgrade(state),
             window_root,
             client,
             job: RefCell::new(job),
@@ -174,7 +101,7 @@ impl LogTab {
             lines: RefCell::new(Vec::new()),
             shown: Cell::new(None),
             stale: Cell::new(false),
-            loading: Cell::new(false),
+            reading: RefCell::default(),
         };
         let frame = ide_ui_common::style::START_FRAME;
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
@@ -198,7 +125,7 @@ impl LogTab {
     }
 
     /// Reads the log again if the tab shows, else once it comes into view.
-    fn reload_in_view(&self) {
+    pub(crate) fn reload_in_view(&self) {
         if self.in_view() {
             self.reload();
         } else {
@@ -206,7 +133,7 @@ impl LogTab {
         }
     }
 
-    fn catch_up(&self) {
+    pub(crate) fn catch_up(&self) {
         if self.ivars().stale.get() && self.in_view() {
             self.reload();
         }
@@ -220,7 +147,7 @@ impl LogTab {
         self.ivars().ui.get().expect("the tab builds its views in `new`")
     }
 
-    fn show_state(&self) {
+    pub(crate) fn show_state(&self) {
         let job = self.ivars().job.borrow();
         let seconds = job.seconds(ide_ci::now()).map(model::took).unwrap_or_default();
         let line = [self.ivars().run.clone(), model::word(job.state).to_string(), seconds]
@@ -234,47 +161,12 @@ impl LogTab {
         ui.agent.setHidden(job.state != State::Failed);
     }
 
-    pub(crate) fn reload(&self) {
-        if self.ivars().loading.replace(true) {
-            return;
-        }
-        self.ivars().stale.set(false);
-        let client = self.ivars().client.clone();
-        let job = self.ivars().job.borrow().clone();
-        let id = self.ivars().id;
-        let before = self.ivars().shown.get();
-        let skipped = job.state == State::Skipped;
-        let queued = work::run(
-            move || {
-                client
-                    .log(&job)
-                    .map(|raw| (raw.is_empty(), Prepared::of(ide_ci::log::lines(&raw), before)))
-            },
-            move |result| {
-                with_tab(id, |tab| {
-                    tab.ivars().loading.set(false);
-                    match result {
-                        Some(Ok((true, _))) if skipped => {
-                            tab.show_message(t("Der Job wurde übersprungen und hat kein Log."));
-                        }
-                        Some(Ok((_, Some(prepared)))) => tab.show_lines(prepared),
-                        Some(Err(error)) => tab.show_message(&model::problem(&error)),
-                        Some(Ok((_, None))) | None => {}
-                    }
-                });
-            },
-        );
-        if !queued {
-            self.ivars().loading.set(false);
-        }
-    }
-
-    fn show_message(&self, message: &str) {
+    pub(crate) fn show_message(&self, message: &str) {
         self.ivars().shown.set(None);
         self.ui().text.setString(&ns(message));
     }
 
-    fn show_lines(&self, prepared: Prepared) {
+    pub(crate) fn show_lines(&self, prepared: Prepared) {
         let ui = self.ui();
         // SAFETY: The text view keeps its text storage for as long as it lives.
         let Some(storage) = (unsafe { ui.text.textStorage() }) else {
@@ -325,7 +217,7 @@ impl LogTab {
 
 /// What a log tab shows of a log, so the next read can tell whether it only grew.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Shown {
+pub(crate) struct Shown {
     bytes: usize,
     utf16: usize,
     hash: u64,
@@ -349,7 +241,7 @@ fn hash(text: &str) -> u64 {
 
 /// A log made ready on the CI lane, so the main thread only hands it to the view: the text from `from` on, where each
 /// marked line from `recolor` on starts and how long it is in UTF-16 code units with its kind, and its lines.
-struct Prepared {
+pub(crate) struct Prepared {
     /// The whole text when `from` is 0, else what follows the text shown.
     text: String,
     /// Where `text` goes, in UTF-16 code units: 0 puts it in place of all, else it follows what shows.
@@ -364,7 +256,7 @@ struct Prepared {
 
 impl Prepared {
     /// `lines` as the tab shows them after `before`; `None` when they show already.
-    fn of(lines: Vec<LogLine>, before: Option<Shown>) -> Option<Prepared> {
+    pub(crate) fn of(lines: Vec<LogLine>, before: Option<Shown>) -> Option<Prepared> {
         let text = ide_ci::log::text(&lines);
         let shown = Shown::of(&text);
         if before == Some(shown) {

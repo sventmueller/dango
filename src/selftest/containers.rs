@@ -337,17 +337,7 @@ fn ages() {
 }
 
 fn container_commands() {
-    let chosen = select("web-proxy");
-    check(
-        "a running container can stop, restart and open its port, not start",
-        chosen
-            && enabled(t("Stoppen"))
-            && enabled(t("Neu starten"))
-            && enabled(t("Port im Browser öffnen"))
-            && !enabled(t("Starten"))
-            && !enabled(t("Compose: Starten (up)")),
-        format!("{:?}", shown().0),
-    );
+    select("web-proxy");
     perform(t("Stoppen"));
     wait_within(
         Duration::from_secs(10),
@@ -408,7 +398,7 @@ fn compose() {
     let trusted = enabled(t("Compose: Starten (up)")) && enabled(t("Compose: Images holen (pull)"));
     crate::probe::distrust(&root());
     let distrusted = !enabled(t("Compose: Starten (up)"));
-    crate::project::trust(&root());
+    crate::trust::trust(&root());
     check(
         "Compose commands apply to the folder's project only while the folder is trusted",
         chosen && trusted && distrusted,

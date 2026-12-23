@@ -31,7 +31,7 @@ impl OrderTab {
                     .and_then(|i| isize::try_from(i.saturating_add(1)).ok())
                     .unwrap_or(0),
             );
-            part.strike.setState(crate::draft::state(choice.struck()));
+            part.strike.setState(ui::state(choice.struck()));
             part.comment.setStringValue(&ns(choice.comment()));
         }
         true

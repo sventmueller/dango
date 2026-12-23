@@ -126,6 +126,7 @@
 #![forbid(unsafe_code)]
 
 pub mod capabilities;
+mod error;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub mod fuzzing;
@@ -142,6 +143,7 @@ pub mod test_server;
 pub mod version;
 
 pub use capabilities::{Agent, AgentMode, Capabilities, Command, Model, ModelRef, Provider};
+pub use error::{OpenCodeError, ServerError, SessionError};
 pub use http::HttpError;
 pub use ide_agent_core::{AgentSession, OptionAnswers, PromptSigns, QuestionAnswers, Resyncing, SessionSettings};
 pub use launch::Launch;
@@ -150,7 +152,7 @@ pub use manage::{
     SavedPermission, ServerInfo, SessionPage, SessionQuery, SessionSummary, Skill,
 };
 pub use mapping::Mapper;
-pub use session::{Choice, Event, OpenCodeError, Reply, ServerError, Session, SessionError};
+pub use session::{Choice, Event, Reply, Session};
 pub use version::{TESTED, Version};
 
 /// The id of the HTTP connection on its threads; the ACP route's preset is `opencode`.

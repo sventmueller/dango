@@ -8,7 +8,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSStackView, NSView};
 
 use super::TimelineProbe;
-use crate::acp::Agent;
+use crate::Agent;
 use crate::composer::Composer;
 use crate::composer::selftest_probe::buttons;
 use crate::tab::AgentTab;
@@ -69,7 +69,7 @@ pub(crate) fn open_replay(controller: &Workspace, state: &Rc<crate::State>) -> O
 /// A tab that plays recordings in `cwd`, for the self-test, in the app's session registry.
 pub(crate) fn open_replay_in(controller: &Workspace, state: &Rc<crate::State>, cwd: PathBuf) -> Rc<AgentTab> {
     let thread = Thread::new(ThreadId::new(), ide_session::agents::CLAUDE, &cwd);
-    let tab = AgentTab::shared(AgentTab::build(
+    let tab = crate::opening::shared(crate::opening::build(
         controller,
         state,
         Agent::Claude,
@@ -85,7 +85,7 @@ pub(crate) fn open_replay_in(controller: &Workspace, state: &Rc<crate::State>, c
         let replaced = tab.state.borrow_mut().started(source);
         replaced.end();
     }
-    tab.add_to_window(state, controller);
+    crate::opening::add_to_window(&tab, state, controller);
     tab
 }
 
@@ -243,11 +243,6 @@ impl TabProbe<'_> {
         self.composer().field.attach_files(paths.to_vec());
     }
 
-    /// What the next message takes along.
-    pub fn pending_attachments(&self) -> Vec<ide_thread::Attachment> {
-        self.composer().field.attachments()
-    }
-
     /// The text of the next message's attachments from outside.
     pub fn outside_texts(&self) -> Vec<String> {
         self.composer()
@@ -379,7 +374,7 @@ impl TabProbe<'_> {
     /// Starts the session with `program` standing in for `claude`, as `start` does once it looked for the CLI; with
     /// `None` as when it found none.
     pub fn launch_with(&self, program: Option<PathBuf>) {
-        let env = crate::environment_for(self.tab.cwd(), std::time::Duration::ZERO);
+        let env = crate::environment::environment_for(self.tab.cwd(), std::time::Duration::ZERO);
         let thread = self.tab.snapshot();
         self.tab
             .launcher

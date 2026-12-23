@@ -1,10 +1,9 @@
-//! Underlines and strike lines (F30): the kinds of underline, which cells carry which, and how each is drawn.
+//! Underlines (F30): the kinds of underline and how each is drawn.
 
-use ide_terminal::{Cell, CellFlags, Point};
 use objc2_core_foundation::CGRect;
 use objc2_core_graphics::CGContext;
 
-use crate::render::{Canvas, INSET_Y, Metrics, rect};
+use crate::metrics::{Metrics, rect};
 
 /// The kinds of underline a cell can carry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -24,45 +23,6 @@ impl Stroke {
             Stroke::Dashed => Some(5.0 * width),
             Stroke::Single | Stroke::Double | Stroke::Curly => None,
         }
-    }
-}
-
-fn underline_of(flags: CellFlags) -> Option<Stroke> {
-    [
-        (CellFlags::UNDERCURL, Stroke::Curly),
-        (CellFlags::DOUBLE_UNDERLINE, Stroke::Double),
-        (CellFlags::DOTTED_UNDERLINE, Stroke::Dotted),
-        (CellFlags::DASHED_UNDERLINE, Stroke::Dashed),
-        (CellFlags::UNDERLINE, Stroke::Single),
-    ]
-    .into_iter()
-    .find(|(flag, _)| flags.contains(*flag))
-    .map(|(_, stroke)| stroke)
-}
-
-/// Underlines and strike lines, each run of cells that share one drawn at once.
-pub(crate) fn decorations(canvas: &mut impl Canvas, m: &Metrics, line: usize, row: &[Cell]) {
-    let top = INSET_Y + line as f64 * m.cell_height;
-    let baseline = top + m.baseline;
-    let mut column = 0;
-    while column < row.len() {
-        let cell = &row[column];
-        let underline = underline_of(cell.flags).map(|kind| (kind, cell.underline_color.unwrap_or(cell.fg)));
-        let strike = cell.flags.contains(CellFlags::STRIKETHROUGH).then_some(cell.fg);
-        let same = |other: &Cell| {
-            underline_of(other.flags).map(|kind| (kind, other.underline_color.unwrap_or(other.fg))) == underline
-                && other.flags.contains(CellFlags::STRIKETHROUGH).then_some(other.fg) == strike
-        };
-        let end = (column + 1..row.len()).find(|&i| !same(&row[i])).unwrap_or(row.len());
-        let area = m.cell_rect(Point { line, column }, end - column);
-        if let Some(color) = strike {
-            let y = m.snap(baseline - m.strike - m.stroke / 2.0);
-            canvas.fill(color, 1.0, rect(area.origin.x, y, area.size.width, m.stroke));
-        }
-        if let Some((kind, color)) = underline {
-            canvas.underline(kind, area, baseline + m.underline, color);
-        }
-        column = end;
     }
 }
 

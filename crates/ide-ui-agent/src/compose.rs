@@ -12,7 +12,6 @@ use super::suggest::Item;
 use super::tab::AgentTab;
 
 mod outbox;
-pub(crate) use outbox::OutboxFile;
 pub use outbox::{LastWrites, keep_for_next_start};
 
 /// The slash command typed at `caret`: the first word of the text when it starts with `/` and the caret is in it,
@@ -45,7 +44,7 @@ impl AgentTab {
         if self.views.composer().field.complete() || self.send_dictation() {
             return;
         }
-        crate::sending::submit_typed(self);
+        crate::submit::submit_typed(self);
     }
 
     /// Ends a dictation into the composer, which sends once its text is in; whether one ran.

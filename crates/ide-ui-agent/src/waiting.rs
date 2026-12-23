@@ -1,13 +1,13 @@
 //! Messages sent while the tab's Claude session starts: the timeline shows them at once, the queue row does not, and
 //! the session replaces each with its own entry as the message goes out.
 
-use crate::tab_session::Launcher;
+use crate::parts::launcher::Launcher;
 use std::time::SystemTime;
 
 use ide_thread::{EntryKind, Lane, ThreadId, Update, UserMessage, WAITING_ID};
 
-use super::acp::Agent;
 use super::tab::AgentTab;
+use crate::Agent;
 
 impl Launcher {
     /// Whether a message sent now waits for the session to start rather than for a turn to end.

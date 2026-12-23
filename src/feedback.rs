@@ -1,13 +1,11 @@
 //! The Help menu's way from the app to the project on GitHub, as in Splat.
 
-use std::cell::RefCell;
-
 use ide_product::REPOSITORY;
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSBundle, NSProcessInfo, NSString, NSURL};
 
-use crate::context::AppContext;
 use crate::util::ns;
+use crate::window::AppContext;
 
 /// A page of the project on GitHub.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,10 +14,6 @@ pub(crate) enum Page {
     Idea,
     Repository,
 }
-
-/// The pages the self-test asked for, which it records instead of starting a browser.
-#[derive(Default)]
-pub(crate) struct Opened(RefCell<Vec<String>>);
 
 /// Opens `page` in the user's browser, where they are signed in to GitHub, rather than in a browser tab.
 pub(crate) fn open(cx: &AppContext, page: Page) {

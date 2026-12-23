@@ -12,46 +12,23 @@ use ide_server_client::{AskError, Client, Front, SessionOutcome};
 use ide_session::{
     Command, FeedAsk, HandleCall, HandleReply, LaunchError, Marked, PortableLaunch, Reply, SessionState, SubscriberId,
 };
-use ide_wire::{Refusal, refusal};
 
-use super::Opening;
-use super::health::Backoff;
+use super::backoff::Backoff;
 use super::lane::Step;
-use super::mirror::{Asked, Opened, Read, Rejoined};
-use super::way::Way;
+use super::mirror::{Asked, Before, Opened, Opening, Read, Rejoined};
+use super::way::{Way, not_taken};
 
 /// How long a command may take before its outcome counts as unclear and it is asked after under its id.
 pub(super) const COMMAND: Duration = Duration::from_secs(10);
 /// How long a read may take.
 pub(super) const READ: Duration = Duration::from_secs(5);
+/// How long a call made for the server's own questions may take.
+pub(super) const ASK: Duration = Duration::from_secs(2);
 /// How often a command or a start still running in the server is asked after under its id before it counts as
 /// unclear, which the heartbeat then asks after (E424).
 pub(super) const ASKS: usize = 3;
 /// The pause before a command the server still runs is asked after again.
 const RUNNING: Duration = Duration::from_millis(300);
-
-/// What a call's failure means for the tab.
-pub(super) fn unreached(error: &AskError) -> Unreached {
-    match error {
-        AskError::NotSent => Unreached::Unreachable,
-        AskError::Closed | AskError::Expired => Unreached::Unanswered,
-        // It did not run now, which says nothing of the session (E473).
-        AskError::Refused(why) if why.passing => Unreached::Unreachable,
-        AskError::Refused(_) => Unreached::Gone,
-        AskError::Unsupported(why) => not_taken(why),
-        AskError::Unreadable(_) => Unreached::Mismatch,
-    }
-}
-
-/// What a call the server does not take for `why` means: one it does not know fails alone (E486), one it could not read
-/// says that the two do not understand each other.
-pub(super) fn not_taken(why: &Refusal) -> Unreached {
-    if why.is(refusal::UNKNOWN) {
-        Unreached::Unsupported
-    } else {
-        Unreached::Mismatch
-    }
-}
 
 /// What the failure of a call means without which the app cannot follow a session at all.
 fn needed(why: Unreached) -> Unreached {
@@ -216,6 +193,16 @@ pub(super) enum Start {
     Mismatch,
 }
 
+impl From<Unreached> for Start {
+    fn from(why: Unreached) -> Start {
+        match why {
+            Unreached::Unanswered | Unreached::Unknowable => Start::Unclear,
+            Unreached::Mismatch => Start::Mismatch,
+            _ => Start::NotTaken,
+        }
+    }
+}
+
 /// One ask of the start of `launch` in `client`'s server under `key`, made before the first; `None` while the server
 /// still starts it.
 pub(super) fn start(
@@ -311,14 +298,6 @@ pub(super) fn read(way: &dyn Way, id: u64, feeds: &[Asked]) -> Result<Read, Unre
     Ok(read)
 }
 
-/// What the app knows of a session it joins again: the agent's id, and each feed's key by the tab's subscriber.
-pub(super) struct Before {
-    pub(super) resume: Option<String>,
-    pub(super) keys: Vec<(SubscriberId, String)>,
-    /// Whether the session is on screen, as it is while the rejoin waits for its turn.
-    pub(super) front: Front,
-}
-
 /// A session joined again, or left asleep.
 pub(super) enum Joined {
     /// Its number there and what its feeds start with.
@@ -331,11 +310,19 @@ pub(super) enum Joined {
 /// there, it stays asleep, asked before any command that would wake it.
 pub(super) fn join_again(way: &dyn Way, id: u64, before: &Before, rest: bool) -> Result<Joined, Unreached> {
     if let Some(resume) = before.resume.as_deref().filter(|_| rest)
-        && let Some(there) = super::asleep::found(way, resume)?
+        && let Some(there) = found(way, resume)?
     {
         return Ok(Joined::Asleep(there, resume.to_owned()));
     }
     rejoin(way, id, before).map(|(there, rejoined)| Joined::Again(there, Box::new(rejoined)))
+}
+
+/// The session `resume` of `way` where it sleeps there, told without waking it.
+fn found(way: &dyn Way, resume: &str) -> Result<Option<u64>, Unreached> {
+    let entries = way.sessions(READ).ok_or(Unreached::Unanswered)?;
+    Ok((entries.iter())
+        .find(|entry| entry.parked && entry.resume.as_deref() == Some(resume))
+        .map(|entry| entry.id))
 }
 
 /// The session the app knew as `id` with `before` on the new connection `way`: under the same number, or found by the

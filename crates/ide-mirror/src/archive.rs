@@ -180,14 +180,18 @@ fn records(data: &[u8]) -> BTreeMap<String, String> {
     found
 }
 
-/// `path` relative to the copy's root, as the listing names it: no absolute path, no `..`, no empty or NUL part.
+/// `path` relative to the copy's root, as the listing names it: no absolute path, no `..`, no empty or NUL part and
+/// nothing of a `.git`.
 pub(crate) fn safe(path: &str) -> Option<String> {
     let path = crate::list::relative(path);
     if path.is_empty() || path.starts_with('/') || path.contains('\0') {
         return None;
     }
     let parts: Vec<&str> = path.split('/').filter(|part| *part != ".").collect();
-    if parts.iter().any(|part| part.is_empty() || *part == "..") {
+    if parts
+        .iter()
+        .any(|part| part.is_empty() || *part == ".." || crate::git_name::is_git_name(part))
+    {
         return None;
     }
     Some(parts.join("/"))
@@ -307,6 +311,36 @@ pub(crate) mod tests {
         assert!(!link_stays_inside("a/l", "../../x"));
         assert!(!link_stays_inside("l", "/etc"));
         assert!(!link_stays_inside("l", ""));
+    }
+
+    #[test]
+    fn nothing_a_volume_takes_for_git_is_safe() {
+        for bad in [
+            ".git",
+            ".git/config",
+            "vendor/sub/.git",
+            ".GIT/config",
+            ".g\u{200c}it/config",
+            "\u{feff}.Gi\u{206f}t/hooks/pre-commit",
+            ".git./config",
+            ".git . ",
+            "GIT~1/config",
+            ".git::$INDEX_ALLOCATION/config",
+            ".git\\config",
+        ] {
+            assert_eq!(safe(bad), None, "{bad:?}");
+        }
+        for good in [
+            ".gitignore",
+            ".gitmodules",
+            ".github/x.yml",
+            "git/a",
+            "a.git",
+            "x.git/config",
+            "git~2",
+        ] {
+            assert_eq!(safe(good).as_deref(), Some(good));
+        }
     }
 
     #[test]

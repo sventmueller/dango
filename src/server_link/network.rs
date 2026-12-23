@@ -2,17 +2,11 @@
 //! state, changed by the page's switch and buttons.
 
 use ide_server::Client;
-use ide_wire::{Call, DeviceInfo, Listen, NetworkSettings, NetworkState, Reply};
+use ide_wire::{Call, Listen, NetworkSettings, Reply};
 
 use super::connection;
-use crate::context::AppContext;
-
-/// The listener and the devices as the server reported them last.
-#[derive(Debug, Clone)]
-pub(crate) struct Network {
-    pub(crate) state: NetworkState,
-    pub(crate) devices: Vec<DeviceInfo>,
-}
+pub(crate) use crate::state::servers::Network;
+use crate::window::AppContext;
 
 /// Has the settings show the devices anew, as which iPhones may connect changed.
 pub(crate) fn show(_cx: &AppContext) {
@@ -48,9 +42,8 @@ pub(crate) fn open_pairing(cx: &AppContext) {
     ask(cx, Call::PairingCode);
 }
 
-/// Asks the server to forget the device `id`, and lets the iPhone it belongs to in nowhere new.
+/// Asks the server to forget the device `id`.
 pub(crate) fn revoke(cx: &AppContext, id: &str) {
-    crate::companion::grant::revoked(cx, id);
     ask(cx, Call::RevokeDevice { id: id.to_string() });
 }
 

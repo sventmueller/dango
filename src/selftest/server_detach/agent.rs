@@ -55,7 +55,7 @@ pub(super) fn prepare(root: &Path, first: bool) -> bool {
         if detach_turns(&stand_in, root, BEFORE, AFTER).is_err() {
             return false;
         }
-        crate::project::trust(root);
+        crate::trust::trust(root);
     }
     ide_ui_agent::probe::set_test_claude(dir.join("claude"));
     true
@@ -97,7 +97,7 @@ pub(super) fn second(root: PathBuf, then: impl FnOnce() + 'static) {
         return then();
     };
     let started = starts(&root);
-    let kept = ide_server_sessions::probe::server_session_ids(&*crate::context::app());
+    let kept = ide_server_sessions::probe::server_session_ids(&*crate::window::app());
     let resume = tab.session_id();
     check(
         "the server kept the AI tab's session",

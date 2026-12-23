@@ -1,21 +1,25 @@
 //! The app context (E97): the open objects, the work that runs and the app's state, which the app delegate creates and
-//! hands to the window controllers by `Rc`. xtask/thread-locals.md lists what stays outside it and why.
+//! hands to the window controllers by `Rc`. It is generic over `W`, the windows and what belongs to them, which `window`
+//! fills in, so that nothing here names a window or a part. xtask/thread-locals.md lists what stays outside it and why.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::cell::{OnceCell, RefCell};
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
+use dispatch2::MainThreadBound;
 use ide_agent::{Keychain, Memory, Remembered, SecretStore};
+use ide_leitstand::Leitstand;
 use ide_secrets::Once;
-
+use ide_ui_common::registry::Registry;
+use ide_ui_editor::EditorTextView;
 use objc2::MainThreadMarker;
-use objc2::rc::{Retained, Weak};
-use objc2::runtime::AnyObject;
-use objc2_app_kit::NSApplication;
 
-use crate::app::AppDelegate;
-use crate::editor::EditorTextView;
-use crate::window::WindowController;
+use crate::state::house::{self, Deferred, EarlyOpens, Health};
+use crate::state::leitstand::Runtime;
+use crate::state::panels::{Navigation, ProblemsPanels, Rotors, SitePreviews, Tasks};
+use crate::state::records::{DataWatch, Looks, Saving, SettingsSync};
+use crate::state::servers::{Asks, Browsing, Link, Lists, ServerTabs, Wake};
+use crate::state::terminals::Terminals;
 
 /// The file lists and the documents as they read.
 #[derive(Default)]
@@ -27,63 +31,63 @@ struct FileViews {
 /// Where the app writes down what its windows show: for the next launch, and for the iPhone.
 #[derive(Default)]
 struct Records {
-    session: crate::session::Saving,
+    session: Saving,
     companion: Rc<ide_ui_companion::State>,
-    iphones: crate::companion::grant::Looks,
+    iphones: Looks,
 }
 
 /// The stored secrets and the machines of the remote workspaces, which sign in with them.
 #[derive(Default)]
-struct Access {
+struct Access<W: 'static> {
     secrets: Secrets,
     remotes: ide_ui_remote::Remotes,
-    server: crate::server_link::Link,
-    server_agents: Rc<crate::server_agents::Agents>,
-    server_wake: crate::server_agents::Wake,
-    server_workspaces: crate::server_workspaces::Lists,
-    server_asks: crate::server_workspaces::Asks,
-    server_tabs: crate::server_tabs::ServerTabs,
-    servers: crate::servers::Servers,
-    server_browsing: crate::servers::Browsing,
-    trust: crate::trust::Questions,
+    server: Link<AppContext<W>>,
+    server_agents: Rc<ide_server_sessions::Agents>,
+    server_wake: Wake,
+    server_workspaces: Lists,
+    server_asks: Asks<AppContext<W>>,
+    server_tabs: ServerTabs,
+    servers: ide_servers::added::Servers,
+    server_browsing: Browsing,
+    trust: ide_window_model::trust::Questions,
 }
 
 /// What the app keeps beside its windows: the files asked to open before launch ended, the watch on its memory, the
 /// updates that wait for input to go first and the main thread's heartbeat with the verbose log (E355).
 #[derive(Default)]
 struct Housekeeping {
-    early_opens: crate::app::EarlyOpens,
-    memory: crate::memory::Memory,
-    deferred: crate::defer::Deferred,
-    health: crate::health::Health,
+    early_opens: EarlyOpens,
+    memory: house::Memory,
+    deferred: Deferred,
+    health: Health,
 }
 
 /// The panels of a folder's tests, problems, containers and CI runs, with the CI's log tabs, and the tasks it runs.
 #[derive(Default)]
 struct ToolPanels {
-    tasks: crate::tasks::Tasks,
+    tasks: Tasks,
     tests: Rc<ide_ui_tests::State>,
     containers: Rc<ide_ui_containers::State>,
     ci: Rc<ide_ui_ci::State>,
-    problems: crate::problems::ProblemsPanels,
+    problems: ProblemsPanels,
 }
 
 /// What follows the app's data folder: the settings sync and the watcher that reports outside changes.
 #[derive(Default)]
 struct DataFolder {
-    settings_sync: crate::settings_sync::SettingsSync,
-    data_watch: crate::data_watch::DataWatch,
+    settings_sync: SettingsSync,
+    data_watch: DataWatch,
 }
 
 /// The app's open objects, running work and state.
 #[derive(Default)]
-pub(crate) struct AppContext {
-    windows: Registry<Retained<WindowController>>,
-    workspaces: crate::window::workspaces::Groups,
+pub(crate) struct AppContext<W: 'static> {
+    /// The windows, with what they share.
+    windows: W,
+    /// The way back to this context, once the app bound it.
+    back: OnceCell<Back<W>>,
     records: Records,
-    navigation: crate::navigation::Navigation,
-    new_tab_menu: crate::window::NewTabMenu,
-    agent_choices: crate::window::AgentChoicesCache,
+    navigation: Navigation,
     activity: Rc<ide_ui_activity::State>,
     settings: Rc<ide_ui_settings::State>,
     /// The user's shortcuts as the menus were built with them.
@@ -91,53 +95,55 @@ pub(crate) struct AppContext {
     /// The editors of every window, with what they share.
     editor: Rc<ide_ui_editor::State>,
     file_views: FileViews,
-    site_previews: crate::site_preview::SitePreviews,
+    site_previews: SitePreviews,
     data_folder: DataFolder,
     tool_panels: ToolPanels,
     exports: Rc<ide_ui_export::State>,
-    search_panels: crate::window::SearchPanels,
-    hierarchy_panels: crate::window::HierarchyPanels,
-    terminals: crate::terminal::Terminals,
+    terminals: Terminals,
     lsp: Rc<ide_ui_lsp::LspState>,
     agent: Rc<ide_ui_agent::State>,
     git: Rc<ide_ui_git::State>,
     debug: Rc<ide_ui_debug::State>,
     factory_ui: Rc<ide_ui_factory::State>,
-    debug_rotors: crate::debug::Rotors,
+    debug_rotors: Rotors,
     browser: Rc<ide_ui_browser::State>,
-    access: Access,
-    leitstand: crate::leitstand::Runtime,
-    feedback: crate::feedback::Opened,
+    access: Access<W>,
+    leitstand: Runtime,
+    feedback: house::Opened,
     housekeeping: Housekeeping,
     #[cfg(feature = "dictation")]
     dictation: Rc<ide_ui_dictation::State>,
 }
 
-impl AppContext {
-    /// The context of the running app, for code that reaches the main thread without one at hand, such as an answer
-    /// from a worker thread, which carries only ids (Review C11).
-    #[expect(
-        clippy::expect_used,
-        reason = "the app delegate exists from launch on, before anything asks for the app context"
-    )]
-    pub(crate) fn get(mtm: MainThreadMarker) -> Rc<AppContext> {
-        Self::of_delegate(mtm).expect("the app delegate exists before anything asks for the app context")
-    }
-
-    fn of_delegate(mtm: MainThreadMarker) -> Option<Rc<AppContext>> {
-        let delegate = NSApplication::sharedApplication(mtm).delegate()?;
-        let object: &AnyObject = delegate.as_ref();
-        Some(object.downcast_ref::<AppDelegate>()?.context())
-    }
-    pub(crate) fn windows(&self) -> &Registry<Retained<WindowController>> {
+impl<W: 'static> AppContext<W> {
+    /// The windows of this context, with what they share.
+    pub(crate) fn shell(&self) -> &W {
         &self.windows
     }
 
-    pub(crate) fn workspaces(&self) -> &crate::window::workspaces::Groups {
-        &self.workspaces
+    /// The way back to this context for work that starts now (E143).
+    #[expect(
+        clippy::expect_used,
+        reason = "the app delegate binds the context at startup, before any window opens"
+    )]
+    pub(crate) fn back(&self) -> Back<W> {
+        self.bound()
+            .expect("the app delegate binds the context before any window opens")
     }
 
-    pub(crate) fn session(&self) -> &crate::session::Saving {
+    /// The way back to this context, or none before the app bound it.
+    pub(crate) fn bound(&self) -> Option<Back<W>> {
+        self.back.get().cloned()
+    }
+
+    /// Lets work find its way back to `self`, once, as the app starts.
+    pub(crate) fn bind(self: &Rc<Self>, mtm: MainThreadMarker) {
+        let _ = self
+            .back
+            .set(Back(Arc::new(MainThreadBound::new(Rc::downgrade(self), mtm))));
+    }
+
+    pub(crate) fn session(&self) -> &Saving {
         &self.records.session
     }
 
@@ -145,20 +151,12 @@ impl AppContext {
         &self.records.companion
     }
 
-    pub(crate) fn navigation(&self) -> &crate::navigation::Navigation {
+    pub(crate) fn navigation(&self) -> &Navigation {
         &self.navigation
     }
 
-    pub(crate) fn tasks(&self) -> &crate::tasks::Tasks {
+    pub(crate) fn tasks(&self) -> &Tasks {
         &self.tool_panels.tasks
-    }
-
-    pub(crate) fn new_tab_menu(&self) -> &crate::window::NewTabMenu {
-        &self.new_tab_menu
-    }
-
-    pub(crate) fn agent_choices(&self) -> &crate::window::AgentChoicesCache {
-        &self.agent_choices
     }
 
     pub(crate) fn activity(&self) -> &Rc<ide_ui_activity::State> {
@@ -173,7 +171,7 @@ impl AppContext {
         &self.keymap
     }
 
-    pub(crate) fn editors(&self) -> &Registry<Weak<EditorTextView>> {
+    pub(crate) fn editors(&self) -> &Registry<objc2::rc::Weak<EditorTextView>> {
         self.editor.editors()
     }
 
@@ -189,15 +187,15 @@ impl AppContext {
         &self.file_views.files
     }
 
-    pub(crate) fn site_previews(&self) -> &crate::site_preview::SitePreviews {
+    pub(crate) fn site_previews(&self) -> &SitePreviews {
         &self.site_previews
     }
 
-    pub(crate) fn settings_sync(&self) -> &crate::settings_sync::SettingsSync {
+    pub(crate) fn settings_sync(&self) -> &SettingsSync {
         &self.data_folder.settings_sync
     }
 
-    pub(crate) fn data_watch(&self) -> &crate::data_watch::DataWatch {
+    pub(crate) fn data_watch(&self) -> &DataWatch {
         &self.data_folder.data_watch
     }
 
@@ -205,7 +203,7 @@ impl AppContext {
         &self.tool_panels.tests
     }
 
-    pub(crate) fn problems(&self) -> &crate::problems::ProblemsPanels {
+    pub(crate) fn problems(&self) -> &ProblemsPanels {
         &self.tool_panels.problems
     }
 
@@ -217,15 +215,7 @@ impl AppContext {
         &self.exports
     }
 
-    pub(crate) fn search_panels(&self) -> &crate::window::SearchPanels {
-        &self.search_panels
-    }
-
-    pub(crate) fn hierarchy_panels(&self) -> &crate::window::HierarchyPanels {
-        &self.hierarchy_panels
-    }
-
-    pub(crate) fn terminals(&self) -> &crate::terminal::Terminals {
+    pub(crate) fn terminals(&self) -> &Terminals {
         &self.terminals
     }
 
@@ -253,7 +243,7 @@ impl AppContext {
         &self.factory_ui
     }
 
-    pub(crate) fn debug_rotors(&self) -> &crate::debug::Rotors {
+    pub(crate) fn debug_rotors(&self) -> &Rotors {
         &self.debug_rotors
     }
 
@@ -265,86 +255,81 @@ impl AppContext {
         &self.access.secrets
     }
 
-    pub(crate) fn leitstand(&self) -> &crate::leitstand::Leitstand {
-        self.leitstand.leitstand()
+    pub(crate) fn leitstand(&self) -> &Leitstand {
+        &self.leitstand.leitstand
     }
 
-    /// The Leitstand's runtime with the way back to this context, for binding them as the app starts.
-    pub(crate) fn leitstand_runtime(&self) -> &crate::leitstand::Runtime {
+    /// The Leitstand's runtime, with where its orders run in servers instead.
+    pub(crate) fn leitstand_runtime(&self) -> &Runtime {
         &self.leitstand
     }
 
-    pub(crate) fn server(&self) -> &crate::server_link::Link {
+    pub(crate) fn server(&self) -> &Link<AppContext<W>> {
         &self.access.server
     }
 
-    pub(crate) fn server_wake(&self) -> &crate::server_agents::Wake {
+    pub(crate) fn server_wake(&self) -> &Wake {
         &self.access.server_wake
     }
 
     /// What the app keeps of the agent sessions servers run for its tabs (E425, E426, E430).
-    pub(crate) fn server_agents(&self) -> &Rc<crate::server_agents::Agents> {
+    pub(crate) fn server_agents(&self) -> &Rc<ide_server_sessions::Agents> {
         &self.access.server_agents
     }
 
     /// The workspaces of this Mac's server, as the app read them last (E378).
-    pub(crate) fn server_workspaces(&self) -> &crate::server_workspaces::Lists {
+    pub(crate) fn server_workspaces(&self) -> &Lists {
         &self.access.server_workspaces
     }
 
     /// The agent and terminal tabs of this Mac's server as the windows show them (docs/phase-30.md, E439).
-    pub(crate) fn server_tabs(&self) -> &crate::server_tabs::ServerTabs {
+    pub(crate) fn server_tabs(&self) -> &ServerTabs {
         &self.access.server_tabs
     }
 
     /// The questions to the disk whether the user trusts a folder (E22).
-    pub(crate) fn trust(&self) -> &crate::trust::Questions {
+    pub(crate) fn trust(&self) -> &ide_window_model::trust::Questions {
         &self.access.trust
     }
 
     /// The servers on other machines the user added (E385).
-    pub(crate) fn server_asks(&self) -> &crate::server_workspaces::Asks {
+    pub(crate) fn server_asks(&self) -> &Asks<AppContext<W>> {
         &self.access.server_asks
     }
 
     /// The sheet that picks a new workspace's folder on an added server.
-    pub(crate) fn server_browsing(&self) -> &crate::servers::Browsing {
+    pub(crate) fn server_browsing(&self) -> &Browsing {
         &self.access.server_browsing
     }
 
-    pub(crate) fn servers(&self) -> &crate::servers::Servers {
+    pub(crate) fn servers(&self) -> &ide_servers::added::Servers {
         &self.access.servers
     }
 
     /// The looks at what the user's iPhones lack at the servers this Mac is connected to (E304).
-    pub(crate) fn iphones(&self) -> &crate::companion::grant::Looks {
+    pub(crate) fn iphones(&self) -> &Looks {
         &self.records.iphones
     }
 
-    /// The way back to this context for work that starts now (E143).
-    pub(crate) fn back(&self) -> crate::leitstand::Back {
-        self.leitstand.back()
-    }
-
-    pub(crate) fn feedback(&self) -> &crate::feedback::Opened {
+    pub(crate) fn feedback(&self) -> &house::Opened {
         &self.feedback
     }
 
-    pub(crate) fn early_opens(&self) -> &crate::app::EarlyOpens {
+    pub(crate) fn early_opens(&self) -> &EarlyOpens {
         &self.housekeeping.early_opens
     }
 
-    pub(crate) fn memory(&self) -> &crate::memory::Memory {
+    pub(crate) fn memory(&self) -> &house::Memory {
         &self.housekeeping.memory
     }
 
     /// The updates that may wait while the user gives input (E331).
-    pub(crate) fn deferred(&self) -> &crate::defer::Deferred {
+    pub(crate) fn deferred(&self) -> &Deferred {
         &self.housekeeping.deferred
     }
 
     /// The main thread's heartbeat and the verbose log (E355).
-    pub(crate) fn health(&self) -> &crate::health::Health {
+    pub(crate) fn health(&self) -> &Health {
         &self.housekeeping.health
     }
 
@@ -355,6 +340,51 @@ impl AppContext {
     #[cfg(feature = "dictation")]
     pub(crate) fn dictation(&self) -> &Rc<ide_ui_dictation::State> {
         &self.dictation
+    }
+}
+
+/// The way back from other threads to the app context on the main thread (E142, E143): work carries it instead of
+/// looking the context up when its answer arrives. The app context keeps one for as long as the app runs, so the last
+/// one never drops on another thread.
+pub(crate) struct Back<W: 'static>(Arc<MainThreadBound<Weak<AppContext<W>>>>);
+
+impl<W: 'static> Clone for Back<W> {
+    fn clone(&self) -> Back<W> {
+        Back(Arc::clone(&self.0))
+    }
+}
+
+impl<W: 'static> Back<W> {
+    /// Runs `f` with the app context, on the main thread and while the app runs; the views reach the app this way
+    /// without looking the context up (E143).
+    #[track_caller]
+    pub(crate) fn with<R>(&self, f: impl FnOnce(&Rc<AppContext<W>>) -> R) -> Option<R> {
+        let mtm = ide_core::main_thread::marker()?;
+        let cx = self.0.get(mtm).upgrade()?;
+        Some(f(&cx))
+    }
+}
+
+#[cfg(test)]
+impl<W: 'static> AppContext<W> {
+    /// Gives a test's context [`Back::unbound`], so work that carries the way back starts and its answers go nowhere.
+    pub(crate) fn unbind(&self)
+    where
+        W: 'static,
+    {
+        let _ = self.back.set(Back::unbound());
+    }
+}
+
+#[cfg(test)]
+impl<W: 'static> Back<W> {
+    /// A way back that leads nowhere, for a test of what needs no context.
+    pub(crate) fn unbound() -> Back<W> {
+        // SAFETY: off the main thread `with` never gets at the value, and the clone below keeps it from being dropped.
+        let mtm = unsafe { MainThreadMarker::new_unchecked() };
+        let back = Back(Arc::new(MainThreadBound::new(Weak::new(), mtm)));
+        let _: &Back<W> = Box::leak(Box::new(back.clone()));
+        back
     }
 }
 
@@ -392,19 +422,3 @@ impl Secrets {
         self.connections.clone()
     }
 }
-
-/// `AppContext::get` from code that runs on the main thread but holds no marker for it.
-#[expect(
-    clippy::expect_used,
-    reason = "callers run on the main thread, where the app context lives"
-)]
-pub(crate) fn app() -> Rc<AppContext> {
-    AppContext::get(MainThreadMarker::new().expect("the app context lives on the main thread"))
-}
-
-/// The app context unless the app has none (yet), for code such as `Drop` that must not fail.
-pub(crate) fn try_app() -> Option<Rc<AppContext>> {
-    AppContext::of_delegate(MainThreadMarker::new()?)
-}
-
-pub(crate) use ide_ui_common::registry::Registry;

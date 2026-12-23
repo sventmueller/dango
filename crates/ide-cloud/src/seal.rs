@@ -9,7 +9,7 @@ use objc2_cloud_kit::{CKRecord, CKRecordValue};
 use objc2_foundation::NSString;
 
 use crate::SEALED;
-use crate::cloud::fields::{encrypted, get, put};
+use crate::keyed::{encrypted, get, put};
 
 /// How long writes go plain after the container refused an encrypted twin.
 const PLAIN_FOR: Duration = Duration::from_secs(60 * 60);

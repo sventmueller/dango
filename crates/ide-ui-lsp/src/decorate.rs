@@ -12,115 +12,25 @@ use block2::RcBlock;
 
 use ide_document::{Change, Text, Unit};
 use ide_lsp::SemanticTokens;
-use ide_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString};
+use ide_lsp::lsp_types::{Diagnostic, NumberOrString};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSAccessibility, NSAffineTransformNSAppKitAdditions, NSBezierPath, NSColor, NSForegroundColorAttributeName,
-    NSTextContainer, NSTextLayoutManagerSegmentOptions, NSTextLayoutManagerSegmentType, NSTextRange, NSView,
-    NSWindowOrderingMode,
+    NSAccessibility, NSAffineTransformNSAppKitAdditions, NSBezierPath, NSForegroundColorAttributeName, NSTextContainer,
+    NSTextLayoutManagerSegmentOptions, NSTextLayoutManagerSegmentType, NSTextRange, NSView, NSWindowOrderingMode,
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect};
 use splat_markdown::highlight::Token;
 
-use self::blocks::{Blocks, Ranged};
-use super::ViewState;
 use crate::editor::Editor;
+use crate::held::blocks::Blocks;
+use crate::held::marks::{LineMarks, Mark, Severity, edited, follow};
+use crate::held::tokens::{Painted, Repaint, overlapping};
+use crate::state::ViewState;
 use ide_ui_common::constant;
 use ide_ui_common::text_view::text_range;
 use ide_ui_common::util::main_soon;
-
-/// How serious a diagnostic is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Severity {
-    Hint,
-    Info,
-    Warning,
-    Error,
-}
-
-impl Severity {
-    fn of(diagnostic: &Diagnostic) -> Severity {
-        match diagnostic.severity {
-            Some(DiagnosticSeverity::WARNING) => Severity::Warning,
-            Some(DiagnosticSeverity::INFORMATION) => Severity::Info,
-            Some(DiagnosticSeverity::HINT) => Severity::Hint,
-            _ => Severity::Error,
-        }
-    }
-
-    /// The symbol that tells the severity apart without its colour (E101).
-    pub fn symbol(self) -> &'static str {
-        match self {
-            Severity::Error => "✕",
-            Severity::Warning => "⚠",
-            Severity::Info => "ℹ",
-            Severity::Hint => "·",
-        }
-    }
-
-    /// The severity as VoiceOver says it.
-    pub fn name(self) -> &'static str {
-        match self {
-            Severity::Error => splat_i18n::t("Fehler"),
-            Severity::Warning => splat_i18n::t("Warnung"),
-            Severity::Info => splat_i18n::t("Information"),
-            Severity::Hint => splat_i18n::t("Hinweis"),
-        }
-    }
-
-    /// The system colour its marks and symbols show in.
-    pub fn color(self) -> Retained<NSColor> {
-        match self {
-            Severity::Error => NSColor::systemRedColor(),
-            Severity::Warning => NSColor::systemOrangeColor(),
-            Severity::Info => NSColor::systemBlueColor(),
-            Severity::Hint => NSColor::tertiaryLabelColor(),
-        }
-    }
-}
-
-/// A diagnostic where it is in the document now, in UTF-16 code units.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Mark {
-    pub(crate) range: Range<usize>,
-    pub(crate) severity: Severity,
-    pub(crate) message: String,
-    /// As the server sent it, for the code actions of its place.
-    pub(crate) diagnostic: Diagnostic,
-    /// The slot of the server that sent it, which replaces only its own (E140).
-    pub(crate) source: u64,
-}
-
-impl Ranged for Mark {
-    fn range(&self) -> &Range<usize> {
-        &self.range
-    }
-
-    fn each_range(&mut self, mut f: impl FnMut(&mut Range<usize>)) {
-        f(&mut self.range);
-    }
-}
-
-/// A stretch the server gave a colour of its own.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Painted {
-    /// The stretch, in UTF-16 offsets of the document.
-    pub range: Range<usize>,
-    /// The palette colour it shows in.
-    pub token: Token,
-}
-
-impl Ranged for Painted {
-    fn range(&self) -> &Range<usize> {
-        &self.range
-    }
-
-    fn each_range(&mut self, mut f: impl FnMut(&mut Range<usize>)) {
-        f(&mut self.range);
-    }
-}
 
 /// The palette colour of a semantic token type; variables, parameters and, where the editor's lexer colours the text
 /// (`lexed`), its keywords, strings, numbers and comments keep their look.
@@ -139,21 +49,6 @@ fn token_of(kind: &str, lexed: bool) -> Option<Token> {
     })
 }
 
-/// Moves `range` with an edit; `false` when the edit touched it.
-pub fn follow(range: &mut Range<usize>, change: &Change) -> bool {
-    change.carry(range)
-}
-
-/// What of the colours on screen edits and scrolling left stale since they were last painted.
-#[derive(Debug, Default)]
-pub(crate) struct Repaint {
-    /// The text the edits touched, with the tokens they took from it. TextKit 2 moves the rendering attributes around
-    /// it with the text, so the rest stays right.
-    edited: Option<Range<usize>>,
-    /// Other lines came on screen.
-    pub(crate) screen: bool,
-}
-
 /// `a` and `b` together, with what lies between them.
 fn union(a: Option<Range<usize>>, b: Range<usize>) -> Range<usize> {
     a.map_or_else(|| b.clone(), |a| a.start.min(b.start)..a.end.max(b.end))
@@ -163,7 +58,7 @@ fn union(a: Option<Range<usize>>, b: Range<usize>) -> Range<usize> {
 pub(crate) fn shift(state: &mut ViewState, change: &Change) {
     let old = &change.utf16;
     shift_marks(&mut state.marks, change);
-    arriving::edited(&mut state.arriving, change);
+    edited(&mut state.arriving, change);
     let moved = state.repaint.edited.take().map(|mut range| {
         follow(&mut range, change);
         range
@@ -200,16 +95,6 @@ pub(crate) fn painted_in(state: &ViewState, range: &Range<usize>) -> Vec<Painted
     overlapping(&state.tokens.near(range), range).to_vec()
 }
 
-/// The tokens of `tokens`, ordered by place and apart from each other, that reach into `range`.
-fn overlapping<'a>(tokens: &'a [Painted], range: &Range<usize>) -> &'a [Painted] {
-    let mut first = tokens.partition_point(|p| p.range.start < range.start);
-    while first > 0 && tokens[first - 1].range.end > range.start {
-        first -= 1;
-    }
-    let last = tokens.partition_point(|p| p.range.start < range.end).max(first);
-    &tokens[first..last]
-}
-
 /// Shows `diagnostics` of the server of slot `source` in `view`, in place of what that server sent before; the other
 /// servers' stay.
 pub(crate) fn set_diagnostics_from(view: &dyn Editor, source: u64, diagnostics: &[Diagnostic]) {
@@ -229,7 +114,7 @@ fn marks_of(text: &Text, source: u64, diagnostics: &[Diagnostic]) -> Vec<Mark> {
                 None => String::new(),
             };
             Mark {
-                range: super::text::range(text, d.range),
+                range: ide_lsp::offsets::range(text, d.range),
                 severity: Severity::of(d),
                 message: format!("{}{code}", d.message),
                 diagnostic: d.clone(),
@@ -268,8 +153,8 @@ fn show_marks(view: &dyn Editor, source: u64, marks: Vec<Mark>, lines: Option<Li
     redraw_squiggles(view);
     view.redraw_gutter();
     view.diagnostics_changed();
-    super::status::refresh(view);
-    super::actions::diagnostics_changed(view);
+    crate::status::refresh(view);
+    crate::actions::diagnostics_changed(view);
 }
 
 /// The stretches `tokens` colour in `text`, the text they were computed for, which the editor's lexer colours when
@@ -379,10 +264,6 @@ pub fn line_messages(view: &dyn Editor) -> BTreeMap<usize, (usize, Vec<(Severity
     }
     lines
 }
-
-/// The diagnostics of at least `Info` by the line they start on, with the most serious one's severity and every
-/// message.
-pub(crate) type LineMarks = BTreeMap<usize, (Severity, String)>;
 
 /// The diagnostics by the line they start on, the most serious first, for the line number column and the minimap;
 /// found once per revision of the document and set of diagnostics.
@@ -543,7 +424,7 @@ impl Squiggles {
         let this: Retained<Squiggles> = unsafe { msg_send![super(this), initWithFrame: editor.visibleRect()] };
         this.setAccessibilityElement(false);
         editor.addSubview_positioned_relativeTo(&this, NSWindowOrderingMode::Above, None);
-        editor.lsp().borrow_mut().squiggles = Some(Weak::from(&*this));
+        editor.lsp().borrow_mut().squiggles = Some(Weak::from(&**this));
     }
 
     fn draw(&self, dirty: NSRect) {
@@ -643,7 +524,6 @@ mod tests;
 mod equivalence;
 
 pub(crate) mod arriving;
-pub(crate) mod blocks;
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;

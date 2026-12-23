@@ -142,51 +142,6 @@ fn the_probe_finds_the_system_and_the_server_with_its_version() {
 }
 
 #[test]
-fn only_a_linux_host_the_app_carries_a_server_for_is_offered_one() {
-    let mut found = Found::default();
-    assert!(found.read_line("SYSTEM=Linux x86_64"));
-    assert_eq!(found.arch, Some("x86_64"));
-    assert!(found.wants_install() && !found.wants_update("1.1"));
-    found.read_line("SYSTEM=Linux arm64");
-    assert_eq!(found.arch, Some("aarch64"));
-    for other in [
-        "SYSTEM=Darwin arm64",
-        "SYSTEM=Linux armv7l",
-        "SYSTEM=",
-        "SYSTEM=FreeBSD amd64",
-    ] {
-        found.read_line(other);
-        assert_eq!(found.arch, None, "{other}");
-        assert!(!found.wants_install());
-    }
-    assert!(!found.read_line("HOME=/home/x"));
-}
-
-#[test]
-fn only_the_servers_the_app_installed_are_updated() {
-    let mut found = Found::default();
-    found.read_line("SYSTEM=Linux aarch64");
-    found.read_line("SERVER=/home/x/.local/bin/ide-server\t1.0");
-    assert!(!found.wants_install());
-    assert!(found.wants_update("1.1") && !found.wants_update("1.0"));
-    found.read_line("SERVER=/usr/local/bin/ide-server\t1.0");
-    assert!(!found.wants_update("1.1"), "someone else's");
-    found.read_line("SERVER=/home/x/.local/bin/ide-server");
-    assert_eq!(found.server.as_ref().map(|server| server.version.as_str()), Some(""));
-    assert!(found.wants_update("1.1"), "too old to say its version");
-}
-
-#[test]
-fn an_older_app_leaves_a_later_server_in_place() {
-    let mut found = Found::default();
-    found.read_line("SYSTEM=Linux x86_64");
-    found.read_line("SERVER=/home/x/.local/bin/ide-server\t1.0.35");
-    assert!(!found.wants_update("1.0.34"), "another Mac installed a later one");
-    assert!(found.wants_update("1.0.100"), "numbers, not text, decide");
-    assert!(!found.wants_update("1.0.35"));
-}
-
-#[test]
 fn the_running_server_tells_its_version_and_its_work() {
     let status = r#"{"instance": "1-2", "version": "1.0.35", "pid": 1, "running": ["claude"]}"#;
     let running = running_of(status).expect("a status");

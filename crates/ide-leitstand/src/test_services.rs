@@ -16,7 +16,8 @@ use ide_process::Supervisor;
 use ide_process::gate::{Gate, Limits, Outcome};
 use splat_i18n::{t, tf};
 
-use super::gates::Job;
+use super::job::{Job, docker_env};
+use super::{clean_output, environment, threads};
 
 /// How long a started container has until its service takes work.
 const READY: Duration = Duration::from_secs(120);
@@ -38,11 +39,6 @@ fn host_label() -> String {
 const DRIFT: u64 = 2_000_000;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
-
-/// The environment of the docker command: an order's, with what says which daemon the user works with.
-pub(super) fn docker_env(login: &[(String, String)]) -> Vec<(String, String)> {
-    ide_process::order_env::for_orders(login, &["DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG"])
-}
 
 struct Docker {
     program: PathBuf,
@@ -81,7 +77,7 @@ impl Docker {
         if outcome.passed() {
             Ok(outcome.stdout.trim().to_string())
         } else {
-            Err(Explained(super::gates::excerpt(outcome.stderr.trim())))
+            Err(Explained(clean_output::excerpt(outcome.stderr.trim())))
         }
     }
 }
@@ -152,7 +148,7 @@ pub(super) fn start(job: &Job, deadline: Instant) -> Result<Running, Explained> 
         let failed = |why: Explained| {
             Explained(tf(
                 "Der Testdienst „{}“ ist nicht gestartet: {}",
-                &[&service.name, &super::gates::service_error(why.0, job)],
+                &[&service.name, &clean_output::service_error(why.0, job)],
             ))
         };
         // Known before Docker answers, so a start that is stopped halfway is removed too.
@@ -251,8 +247,8 @@ fn gone(owner: &str) -> bool {
 
 /// Removes, on a thread of its own, the containers of apps on this host that are gone.
 pub(super) fn sweep_soon(services: Arc<dyn crate::Services>) {
-    let started = crate::spawn("test-services", move || {
-        let env = docker_env(&super::effects::login(&*services));
+    let started = threads::spawn("test-services", move || {
+        let env = docker_env(&environment::login(&*services));
         if let Some(docker) = Docker::find(&env, "docker") {
             sweep(&docker);
         }
@@ -361,7 +357,7 @@ exit 1
         run.services = vec![postgres()];
         let mut job = job(&scratch, run, &[]);
         job.env = vec![("PATH".into(), scratch.to_string_lossy().into_owned())];
-        let message = crate::gates::service_error("password=test, token=private-value".into(), &job);
+        let message = crate::clean_output::service_error("password=test, token=private-value".into(), &job);
         assert!(!message.contains("private-value") && !message.contains("password=test"));
     }
 

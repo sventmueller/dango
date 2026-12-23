@@ -212,7 +212,7 @@ fn dress(tile: &UIButton, held: Option<&Held<Thumb>>) {
 fn received(picture: &Picture) -> Option<(PathBuf, Shared)> {
     let name = format!("picture-{}", NSUUID::UUID().UUIDString());
     let file = save(picture, &std::env::temp_dir(), &name)?;
-    remote::protect(&file);
+    crate::protected::protect(&file);
     shown(&file).map(|thumb| (file, thumb))
 }
 

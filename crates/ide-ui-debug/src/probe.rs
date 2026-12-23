@@ -331,7 +331,7 @@ pub fn start_configuration(controller: &(impl AsWorkspace + ?Sized), title: &str
 /// The configuration the panel keeps as chosen, if its menu shows it once it is filled anew.
 pub fn chosen_configuration(controller: &(impl AsWorkspace + ?Sized)) -> Option<String> {
     let panel = of(controller)?;
-    crate::configurations::fill(&panel);
+    crate::chooser::fill(&panel);
     let kept = panel.read().configuration.clone()?;
     let shown = panel.ui().configurations.titleOfSelectedItem()?.to_string();
     (kept == shown).then_some(kept)

@@ -1,7 +1,7 @@
 use ide_vt::{Size, Terminal};
 
 use super::*;
-use crate::session::{CellSide, Scroll, SelectionKind};
+use crate::shown::{CellSide, Scroll, SelectionKind};
 use crate::snapshot::{Point, Rgb, Snapshot};
 
 fn own(columns: usize, lines: usize, history: usize) -> Own {

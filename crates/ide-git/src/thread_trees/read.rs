@@ -11,7 +11,7 @@ use std::time::SystemTime;
 
 use crate::{Branch, CommitId, Git, Policy, Repository, ThreadTree, TreeState, Worktree};
 
-use super::{forget, list};
+use super::forget;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
@@ -60,7 +60,7 @@ pub(super) fn evict(path: &Path) {
 /// The thread and order worktrees of the project at `root` as they are now; those git no longer knows or whose folder
 /// is gone are forgotten. `branches` are the repository's branches as the same refresh read them.
 pub fn read(git: &Git, repo: &Repository, root: &Path, branches: &[Branch]) -> crate::Result<Vec<TreeState>> {
-    let trees = list(root);
+    let trees = super::listed(root)?;
     if trees.is_empty() {
         return Ok(Vec::new());
     }

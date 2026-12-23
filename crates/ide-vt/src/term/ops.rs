@@ -631,6 +631,9 @@ impl Terminal {
         self.palette.clear();
         self.notifications.clear();
         self.records.reset(&mut self.events);
+        // Given up first, so that its bytes no longer count against the shared budget.
+        self.transmission = None;
+        self.file_parts = None;
         self.graphics.reset();
         self.glyphs.reset();
         self.ratty = super::ratty::Ratty::default();

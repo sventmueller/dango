@@ -5,11 +5,11 @@ use ide_core::main_thread::main_soon;
 use ide_ui_common::workspace_host::{AgentStatus, Workspace};
 use splat_i18n::t;
 
-use super::answer::{Answer, Off};
-use super::commands::find_tab;
-use super::diff;
-use super::git::{At, outside, stale};
-use crate::State;
+use crate::answer::{Answer, Off};
+use crate::diff;
+use crate::finding::find_tab;
+use crate::git::{At, outside, stale};
+use crate::state::State;
 
 /// How many of a thread's newest checkpoints the iPhone lists, each diffed against the folder now.
 const LISTED: usize = 20;

@@ -192,3 +192,19 @@ pub(crate) fn escaped(text: &str) -> String {
         })
         .collect()
 }
+
+/// Why an output is no list of tests.
+#[derive(Debug)]
+pub struct NoList(pub(crate) serde_json::Error);
+
+impl std::fmt::Display for NoList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl std::error::Error for NoList {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.0)
+    }
+}

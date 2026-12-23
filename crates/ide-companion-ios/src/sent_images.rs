@@ -12,9 +12,6 @@ const MOST_BYTES: u64 = 100 * 1024 * 1024;
 /// How long a kept photo stays.
 #[cfg(target_os = "ios")]
 const MOST_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
-/// The long side of a kept photo, in pixels.
-#[cfg(target_os = "ios")]
-const LONGEST: f64 = 512.0;
 
 /// Where the photos are kept.
 #[cfg(target_os = "ios")]
@@ -81,29 +78,6 @@ pub(crate) fn sweep() {
     for path in over(kept, SystemTime::now(), (MOST_BYTES, MOST_AGE)) {
         let _ = std::fs::remove_file(path);
     }
-}
-
-/// Keeps a small copy of each photo of `arrived`, by command id, and removes the files sent; off the main thread.
-#[cfg(target_os = "ios")]
-pub(crate) fn keep(arrived: Vec<(String, Vec<PathBuf>)>) {
-    if arrived.is_empty() {
-        return;
-    }
-    crate::worker::run("companion-photos", move || {
-        let folder = folder().filter(|folder| std::fs::create_dir_all(folder).is_ok());
-        for (command, images) in arrived {
-            for (at, image) in images.into_iter().enumerate() {
-                if let Some(folder) = &folder {
-                    let to = file(folder, &command, at);
-                    if crate::thread::shrink(&image, &to, LONGEST) {
-                        crate::remote::protect(&to);
-                    }
-                }
-                let _ = std::fs::remove_file(image);
-            }
-        }
-        sweep();
-    });
 }
 
 /// Removes the photos beyond the limits, off the main thread.

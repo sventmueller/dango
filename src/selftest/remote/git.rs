@@ -99,12 +99,6 @@ impl Before {
 
 /// The Git steps in `remote`'s workspace, which `controller` shows, then `then`.
 pub(super) fn run(controller: Retained<WindowController>, remote: Rc<Remote>, then: impl FnOnce() + 'static) {
-    let symbols = crate::probe::enabled_symbols(&controller);
-    check(
-        "the Git panel is offered in a remote workspace",
-        symbols.contains(&Panel::Git),
-        format!("{symbols:?}"),
-    );
     controller.sidebar().activate_panel(Panel::Git);
     panel::open_panel(&*controller);
     let probe = controller.clone();

@@ -12,8 +12,8 @@ use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSTextField};
 use objc2_foundation::{NSAttributedString, NSNotFound, NSPoint, NSRange, NSRect, NSSize, NSString};
 use splat_i18n::t;
 
-use super::view::EditorTextView;
 use crate::util::ns;
+use crate::view::EditorTextView;
 
 mod model;
 
@@ -125,9 +125,15 @@ pub(crate) fn newline(view: &EditorTextView) {
     let string = view.string();
     let line = string.lineRangeForRange(NSRange::new(selection.location, 0));
     let (start, piece) = piece(view, written_above(&string, line.location), selection.end() + 1);
-    let ending = super::indent::newline(view).as_str().to_string();
+    let ending = crate::indent::newline(view).as_str().to_string();
     let unit = view.ivars().indent.borrow().clone();
-    let step = typing::newline(&piece, within(selection, start), &ending, &unit, &blocks(view));
+    let step = typing::newline(
+        &piece,
+        within(selection, start),
+        &ending,
+        &unit,
+        &crate::indent::blocks(view),
+    );
     make(view, start, step);
 }
 
@@ -142,17 +148,6 @@ fn written_above(string: &NSString, line: usize) -> usize {
         }
     }
     from
-}
-
-/// The block words of the view's language, or of its file's extension for a language splat does not colour, such as
-/// Lua.
-pub(crate) fn blocks(view: &EditorTextView) -> typing::Blocks {
-    let document = view.document();
-    let name = document
-        .language()
-        .map(|language| language.name().to_string())
-        .or_else(|| Some(document.path()?.extension()?.to_str()?.to_ascii_lowercase()));
-    name.map_or_else(typing::Blocks::default, |name| typing::Blocks::named(&name))
 }
 
 /// Inserts one level of indentation, or indents every selected line.

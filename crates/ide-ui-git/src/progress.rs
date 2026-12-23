@@ -4,11 +4,11 @@
 use std::time::Instant;
 
 use ide_git::{Operation, Progress};
-use objc2_app_kit::{NSAccessibility, NSControlStateValueOn};
 use splat_i18n::{t, tf};
 
+use super::host::with_panel;
 use super::model::{State, Task};
-use super::panel::{GitPanel, with_panel};
+use super::panel::GitPanel;
 use super::ui::Ui;
 use ide_ui_common::util::{main_soon, ns};
 
@@ -162,19 +162,6 @@ impl Ui {
             .setPreferredMaxLayoutWidth(self.text_width(super::ui::BANNER_INSET));
         banner.view.setHidden(false);
         self.show_busy(state);
-    }
-
-    /// The placeholder shows while the message is empty and says what an empty message does when amending.
-    pub(crate) fn show_placeholder(&self) {
-        let amend = self.amend.state() == NSControlStateValueOn;
-        let text = if amend {
-            t("Nachricht (leer: bisherige behalten)")
-        } else {
-            t("Nachricht (⌘↩ zum Committen)")
-        };
-        self.placeholder.setStringValue(&ns(text));
-        self.placeholder.setHidden(!self.message.text().is_empty());
-        self.message.setAccessibilityPlaceholderValue(Some(&ns(text)));
     }
 }
 

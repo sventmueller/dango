@@ -6,7 +6,7 @@ use std::cell::Cell;
 use ide_ui_common::style::{BODY, EXPLANATION_WIDTH, small_system, space};
 use ide_ui_common::ui_size::{self, Aspect};
 use objc2::rc::{Retained, Weak};
-use objc2::runtime::Sel;
+use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
     NSAccessibility, NSButton, NSColor, NSControlSize, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation,
@@ -17,13 +17,9 @@ use objc2_app_kit::{
 use splat_i18n::{t, tf};
 
 use super::model;
-use super::model::{Abilities, Phase, Tab};
-use super::panel::CiPanel;
-use super::rows::rules::runs_workflows;
-use ide_ui_common::util::{
-    activate, borderless_button, context_menu, item, ns, pin_edges, pin_sides, set_action, set_double_action,
-    set_target,
-};
+use super::model::{Abilities, PanelState, Phase, Tab, runs_workflows};
+use super::sign_in::availability;
+use ide_ui_common::util::{activate, borderless_button, item, ns, pin_edges, pin_sides, set_action, set_target};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
@@ -33,6 +29,10 @@ const MARGIN: f64 = 8.0;
 const PROBLEM_ROOM: f64 = 40.0;
 /// How far above the page's middle an empty state sits, at the default interface size.
 const EMPTY_LIFT: f64 = 40.0;
+
+/// The login that waits for the browser, with the code to type if it has one.
+type Waiting = Option<Option<String>>;
+
 pub(crate) struct Ui {
     pub(crate) page: Retained<NSView>,
     empty: Retained<NSView>,
@@ -58,7 +58,13 @@ pub(crate) struct Buttons {
 }
 
 impl Ui {
-    pub(crate) fn new(mtm: MainThreadMarker, panel: &CiPanel) -> Ui {
+    /// The views, whose controls send their actions to `panel`; `list` is the scroll view of `outline`.
+    pub(crate) fn new(
+        mtm: MainThreadMarker,
+        panel: &AnyObject,
+        list: &NSScrollView,
+        outline: Retained<objc2_app_kit::NSOutlineView>,
+    ) -> Ui {
         let page = NSView::new(mtm);
         let empty = NSView::new(mtm);
         let content = NSStackView::new(mtm);
@@ -74,7 +80,6 @@ impl Ui {
         let tabs = tabs(mtm, panel);
         let (problem_row, problem_label) = problem_row(mtm, panel);
         follow_problem_width(&problem_label, &page);
-        let (list, outline) = outline(mtm, panel);
         let no_runs = NSTextField::wrappingLabelWithString(&ns(t("Für diesen Commit gibt es keine Läufe.")), mtm);
         no_runs.setTextColor(Some(&NSColor::secondaryLabelColor()));
         ui_size::set_font(&no_runs, &small_system());
@@ -82,7 +87,7 @@ impl Ui {
             (&*tabs as &NSView, MARGIN),
             (&problem_row, MARGIN),
             (&no_runs, MARGIN),
-            (&list, 0.0),
+            (list, 0.0),
         ] {
             content.addArrangedSubview(view);
             pin_sides(view, &content, inset);
@@ -108,8 +113,8 @@ impl Ui {
     }
 
     /// Shows the runs when the service answered, else why not and what helps.
-    pub(crate) fn show_phase(&self, panel: &CiPanel, phase: &Phase) {
-        let mtm = panel.mtm();
+    pub(crate) fn show_phase(&self, panel: &AnyObject, phase: &Phase, waiting: Waiting, problem: Option<&str>) {
+        let mtm = self.page.mtm();
         self.content.setHidden(*phase != Phase::Ready);
         self.header.setHidden(*phase != Phase::Ready);
         self.empty.setHidden(*phase == Phase::Ready);
@@ -167,7 +172,7 @@ impl Ui {
                 )
             }
             Phase::SignIn { forge, refused } => {
-                return self.show_sign_in(panel, forge, *refused);
+                return self.show_sign_in(panel, forge, *refused, waiting, problem);
             }
             Phase::Failed(message) => {
                 failed = message.clone();
@@ -183,9 +188,16 @@ impl Ui {
         self.place_empty(&state);
     }
 
-    fn show_sign_in(&self, panel: &CiPanel, forge: &ide_ci::Forge, refused: bool) {
-        let mtm = panel.mtm();
-        if let Some(code) = panel.sign_in_waiting().code() {
+    fn show_sign_in(
+        &self,
+        panel: &AnyObject,
+        forge: &ide_ci::Forge,
+        refused: bool,
+        waiting: Waiting,
+        problem: Option<&str>,
+    ) {
+        let mtm = self.page.mtm();
+        if let Some(code) = waiting {
             let detail = code.map_or_else(
                 || t("Melde dich im Browser an; die App wartet, bis er zurückkehrt.").to_string(),
                 |code| {
@@ -203,7 +215,7 @@ impl Ui {
                 &detail,
                 Some((t("Abbrechen"), sel!(ideCiCancelLogin:))),
             );
-            self.add_problem(mtm, &state, panel.read().problem.as_deref());
+            self.add_problem(mtm, &state, problem);
             return self.place_empty(&state);
         }
         let detail = if refused {
@@ -214,7 +226,7 @@ impl Ui {
                 &[&forge.to_string()],
             )
         };
-        let available = super::login::availability(forge);
+        let available = availability(forge);
         let (first, second) = if available.is_ok() {
             (
                 (t("Im Browser anmelden"), sel!(ideCiBrowserLogin:)),
@@ -245,7 +257,7 @@ impl Ui {
             }
         }
         self.browser.set(Some(available.is_ok()));
-        self.add_problem(mtm, &state, panel.read().problem.as_deref());
+        self.add_problem(mtm, &state, problem);
         self.place_empty(&state);
     }
 
@@ -289,27 +301,17 @@ impl Ui {
         ]);
     }
 
-    /// Which buttons apply, once the service answered.
-    pub(crate) fn show_ready(&self, panel: &CiPanel) {
-        self.show_tab(panel);
-    }
-
     /// The menu of the account button: the repository and the account, and signing in or out.
-    pub(crate) fn account_menu(&self, panel: &CiPanel) -> Retained<NSMenu> {
-        let mtm = panel.mtm();
-        let state = panel.read();
+    pub(crate) fn account_menu(&self, panel: &AnyObject, state: &PanelState, waiting: bool) -> Retained<NSMenu> {
+        let mtm = self.page.mtm();
         let keychain = state.source == Some(ide_ci::Source::Keychain);
-        let waiting = panel.sign_in_waiting().is_waiting();
         let account = match (waiting, &state.account, &state.source) {
             (true, _, _) => t("Warte auf die Anmeldung im Browser …").to_string(),
             (false, Some(name), Some(source)) => tf("Angemeldet als {} ({})", &[name, &model::source(source)]),
             (false, None, Some(source)) => tf("Mit Token aus {}", &[&model::source(source)]),
             _ => t("Ohne Anmeldung, nur öffentliche Daten").to_string(),
         };
-        let browser = state
-            .forge
-            .as_ref()
-            .is_some_and(|forge| super::login::availability(forge).is_ok());
+        let browser = state.forge.as_ref().is_some_and(|forge| availability(forge).is_ok());
         let action = match (waiting, keychain) {
             (true, _) => Some((t("Abbrechen"), sel!(ideCiCancelLogin:))),
             (false, true) => Some((t("Abmelden"), sel!(ideCiSignOut:))),
@@ -338,10 +340,9 @@ impl Ui {
     }
 
     /// The tab's titles and the buttons that act on what it lists.
-    fn show_tab(&self, panel: &CiPanel) {
-        let state = panel.read();
-        let pulls = runs_workflows(&state);
-        let can = Abilities::of(&state);
+    pub(crate) fn show_tab(&self, state: &PanelState) {
+        let pulls = runs_workflows(state);
+        let can = Abilities::of(state);
         let changes = if pulls { t("Pull Requests") } else { t("Merge Requests") };
         self.tabs.setLabel_forSegment(&ns(changes), 1);
         let index = Tab::ALL.iter().position(|t| *t == state.tab).unwrap_or(0);
@@ -372,9 +373,8 @@ impl Ui {
     }
 
     /// Says why the list is empty, or hides the note when it is not.
-    pub(crate) fn show_empty_list(&self, panel: &CiPanel) {
-        let note = model::empty_note(&panel.read());
-        self.no_runs.setStringValue(&ns(note.as_deref().unwrap_or("")));
+    pub(crate) fn show_empty_list(&self, note: Option<&str>) {
+        self.no_runs.setStringValue(&ns(note.unwrap_or("")));
         self.no_runs.setHidden(note.is_none());
     }
 
@@ -399,7 +399,7 @@ fn small_note(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
     note
 }
 
-fn header(mtm: MainThreadMarker, panel: &CiPanel) -> (Retained<NSStackView>, Buttons) {
+fn header(mtm: MainThreadMarker, panel: &AnyObject) -> (Retained<NSStackView>, Buttons) {
     let button = |name: &str, description: &str, action: Sel| {
         ide_ui_common::panel::header_button(mtm, name, description, Some(panel), action)
     };
@@ -428,7 +428,7 @@ fn header(mtm: MainThreadMarker, panel: &CiPanel) -> (Retained<NSStackView>, But
 }
 
 /// Runs, merge requests or pull requests, and issues.
-fn tabs(mtm: MainThreadMarker, panel: &CiPanel) -> Retained<NSSegmentedControl> {
+fn tabs(mtm: MainThreadMarker, panel: &AnyObject) -> Retained<NSSegmentedControl> {
     let control = NSSegmentedControl::new(mtm);
     control.setSegmentCount(3);
     for (index, title) in [t("Läufe"), t("Merge Requests"), t("Issues")].into_iter().enumerate() {
@@ -447,7 +447,7 @@ fn tabs(mtm: MainThreadMarker, panel: &CiPanel) -> Retained<NSSegmentedControl> 
     control
 }
 
-fn problem_row(mtm: MainThreadMarker, panel: &CiPanel) -> (Retained<NSStackView>, Retained<NSTextField>) {
+fn problem_row(mtm: MainThreadMarker, panel: &AnyObject) -> (Retained<NSStackView>, Retained<NSTextField>) {
     let icon = NSImageView::new(mtm);
     ui_size::follow_symbol_image(&icon, "exclamationmark.triangle.fill", t("Fehler"));
     icon.setContentTintColor(Some(&NSColor::systemOrangeColor()));
@@ -474,21 +474,10 @@ fn problem_row(mtm: MainThreadMarker, panel: &CiPanel) -> (Retained<NSStackView>
     (row, text)
 }
 
-fn outline(mtm: MainThreadMarker, panel: &CiPanel) -> (Retained<NSScrollView>, Retained<objc2_app_kit::NSOutlineView>) {
-    let view = super::rows::CiOutlineView::new(mtm, ide_ui_common::panel::LIST_FRAME);
-    let scroll = ide_ui_common::panel::source_list_outline(mtm, &view, "ci", t("CI-Läufe"));
-    // In place of the source list's own row height: the delegate gives each row its height.
-    ui_size::follow_row_heights(&view);
-    ide_ui_common::source::OutlineSource::attach(&view, panel, super::list::ci_rows());
-    set_double_action(&view, panel, sel!(ideCiDoubleClicked:));
-    context_menu(mtm, &view, panel);
-    (scroll, view.into_super())
-}
-
 /// `symbol_name`, `title`, `detail` and maybe a push button that sends its action to the panel, centred.
 fn empty_state(
     mtm: MainThreadMarker,
-    panel: &CiPanel,
+    panel: &AnyObject,
     symbol_name: &str,
     title: &str,
     detail: &str,

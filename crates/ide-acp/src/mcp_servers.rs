@@ -1,6 +1,5 @@
-//! The MCP servers the app hands an ACP agent when its session starts (E146): the project's `.mcp.json`, which the
-//! caller reads only in a trusted folder (E22), and the user's own list in the app's state, whose secret values live
-//! in the keychain under [`secret_account`] and never in the state file (R42).
+//! The user's own MCP servers for the ACP agents (E146), listed in the app's state, whose secret values live in the
+//! keychain under [`secret_account`] and never in the state file (R42), and the projects' servers the user switched off.
 
 use std::path::Path;
 
@@ -38,85 +37,6 @@ pub const SWITCHED_OFF: StateKey<Vec<String>> = StateKey::new("acpMcpServersOff"
 /// `{"env": {…}, "headers": {…}}`.
 pub fn secret_account(name: &str) -> String {
     format!("mcp:{name}")
-}
-
-/// The servers of `project`'s `.mcp.json`, with `${VAR}` and `${VAR:-default}` filled from `env`; none when it is
-/// missing or unreadable.
-pub fn project_servers(project: &Path, env: &[(String, String)]) -> Vec<McpServerSpec> {
-    let Ok(text) = std::fs::read_to_string(project.join(".mcp.json")) else {
-        return Vec::new();
-    };
-    let Ok(json) = serde_json::from_str::<Value>(&text) else {
-        return Vec::new();
-    };
-    json.get("mcpServers")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .map(|(name, server)| project_server(name, server, env))
-        .collect()
-}
-
-fn project_server(name: &str, server: &Value, env: &[(String, String)]) -> McpServerSpec {
-    let text = |key: &str| expand(server.get(key).and_then(Value::as_str).unwrap_or_default(), env);
-    let pairs = |key: &str| -> Vec<(String, String)> {
-        let mut pairs: Vec<(String, String)> = server
-            .get(key)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(k, v)| (k.clone(), expand(v.as_str().unwrap_or_default(), env)))
-            .collect();
-        pairs.sort();
-        pairs
-    };
-    let transport = match server.get("type").and_then(Value::as_str) {
-        Some("http") => McpTransport::Http,
-        Some("sse") => McpTransport::Sse,
-        _ if server.get("url").is_some() && server.get("command").is_none() => McpTransport::Http,
-        _ => McpTransport::Stdio,
-    };
-    McpServerSpec {
-        name: name.to_string(),
-        transport,
-        command: text("command"),
-        args: server
-            .get("args")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(|arg| expand(arg, env))
-            .collect(),
-        url: text("url"),
-        env: pairs("env"),
-        headers: pairs("headers"),
-        origin: McpOrigin::Project,
-        enabled: true,
-    }
-}
-
-/// `text` with `${VAR}` and `${VAR:-default}` filled from `env`, as Claude Code reads `.mcp.json`.
-fn expand(text: &str, env: &[(String, String)]) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(start) = rest.find("${") {
-        out.push_str(&rest[..start]);
-        let after = &rest[start + 2..];
-        let Some(end) = after.find('}') else {
-            out.push_str(&rest[start..]);
-            return out;
-        };
-        let inner = &after[..end];
-        let (name, default) = inner.split_once(":-").map_or((inner, None), |(n, d)| (n, Some(d)));
-        match env.iter().find(|(k, _)| k == name) {
-            Some((_, value)) => out.push_str(value),
-            None => out.push_str(default.unwrap_or_default()),
-        }
-        rest = &after[end + 1..];
-    }
-    out.push_str(rest);
-    out
 }
 
 /// The user's server `stored` with the secret values `secrets` (`{"env": {…}, "headers": {…}}`) filled in.
@@ -162,36 +82,6 @@ pub fn switch(off: &mut Vec<String>, project: &Path, name: &str, on: bool) {
 mod tests {
     use super::*;
     use serde_json::json;
-
-    #[test]
-    fn a_project_file_reads_with_its_variables_filled() {
-        let dir = std::env::temp_dir().join(format!("ide-core-mcp-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = json!({"mcpServers": {
-            "docs": {"command": "npx", "args": ["-y", "docs-${KIND}"], "env": {"TOKEN": "${TOKEN:-none}"}},
-            "web": {"type": "http", "url": "https://x.example/${KIND}", "headers": {"A": "b"}},
-            "plain": {"url": "https://y.example"}
-        }});
-        std::fs::write(dir.join(".mcp.json"), file.to_string()).unwrap();
-        let env = vec![("KIND".to_string(), "mcp".to_string())];
-        let servers = project_servers(&dir, &env);
-        let docs = servers.iter().find(|s| s.name == "docs").unwrap();
-        assert_eq!(
-            (docs.transport, docs.args.clone()),
-            (McpTransport::Stdio, vec!["-y".into(), "docs-mcp".into()])
-        );
-        assert_eq!(docs.env, vec![("TOKEN".into(), "none".into())]);
-        let web = servers.iter().find(|s| s.name == "web").unwrap();
-        assert_eq!(
-            (web.transport, web.url.as_str()),
-            (McpTransport::Http, "https://x.example/mcp")
-        );
-        assert_eq!(
-            servers.iter().find(|s| s.name == "plain").unwrap().transport,
-            McpTransport::Http
-        );
-        assert!(project_servers(&dir.join("missing"), &env).is_empty());
-    }
 
     #[test]
     fn a_user_server_takes_its_secrets_from_outside_the_state() {

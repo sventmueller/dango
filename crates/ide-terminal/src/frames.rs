@@ -8,9 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ide_core::LockIgnoringPoison;
-use polling::Poller;
 
-use crate::session::Shared;
 use crate::snapshot::Snapshot;
 
 /// Who draws a session's frames: told on the reader thread that a new one waits.
@@ -67,37 +65,26 @@ impl Publisher {
         self.frames.lock_ignoring_poison().latest.clone()
     }
 
-    /// Output changed the screen: builds a frame at once while the renderer has the one before, else waits for it.
-    pub(crate) fn changed(&self, shared: &Shared) {
+    /// Output changed the screen; whether a frame is to be built at once, as the renderer has the one before.
+    pub(crate) fn changed(&self) -> bool {
         self.dirty.store(true, Ordering::Release);
-        let waiting = {
-            let frames = self.frames.lock_ignoring_poison();
-            frames.sink.is_none() || (frames.latest.is_some() && !frames.taken)
-        };
-        if !waiting {
-            self.publish(shared);
-        }
+        let frames = self.frames.lock_ignoring_poison();
+        frames.sink.is_some() && (frames.latest.is_none() || frames.taken)
     }
 
-    /// Builds a frame from the screen as it is now and tells the sink.
-    pub(crate) fn publish(&self, shared: &Shared) {
-        let generation = {
-            let frames = self.frames.lock_ignoring_poison();
-            if frames.sink.is_none() {
-                return;
-            }
-            self.dirty.store(false, Ordering::Release);
-            frames.generation
-        };
-        let (snapshot, order) = shared.build_snapshot();
-        if let Some(sink) = self.store(snapshot, order, generation) {
-            sink.frame_ready();
-        }
+    /// A frame of the screen as it is now is about to be built: the generation of the sink it is for, none without one.
+    pub(crate) fn begin(&self) -> Option<u64> {
+        let frames = self.frames.lock_ignoring_poison();
+        frames.sink.as_ref()?;
+        self.dirty.store(false, Ordering::Release);
+        // What the renderer asked for before is this frame.
+        self.wanted.store(false, Ordering::Release);
+        Some(frames.generation)
     }
 
     /// Keeps `snapshot` as the latest frame unless the sink changed since it was built or a later state of the screen
     /// is kept already; the sink to tell, if kept.
-    fn store(&self, snapshot: Snapshot, order: u64, generation: u64) -> Option<Arc<dyn FrameSink>> {
+    pub(crate) fn store(&self, snapshot: Snapshot, order: u64, generation: u64) -> Option<Arc<dyn FrameSink>> {
         let mut frames = self.frames.lock_ignoring_poison();
         if frames.generation != generation || order < frames.latest_order {
             return None;
@@ -108,28 +95,13 @@ impl Publisher {
         frames.sink.clone()
     }
 
-    /// Whether the renderer asked for the next frame; once.
-    pub(crate) fn take_wanted(&self) -> bool {
-        self.wanted.swap(false, Ordering::AcqRel)
-    }
-}
-
-/// Where a renderer takes a session's frames from, on any thread.
-#[derive(Clone)]
-pub struct FrameSource {
-    pub(crate) shared: Arc<Shared>,
-    pub(crate) poller: Arc<Poller>,
-    pub(crate) generation: u64,
-}
-
-impl FrameSource {
-    /// The frame not taken yet, if any; asks the reader thread for the next one when output came after it.
-    pub fn take(&self) -> Option<Arc<Snapshot>> {
-        let publisher = &self.shared.publisher;
+    /// The frame the sink of `generation` has not taken yet, if any, and whether it now waits for the next one, as
+    /// output came after it.
+    pub(crate) fn take(&self, generation: u64) -> (Option<Arc<Snapshot>>, bool) {
         let frame = {
-            let mut frames = publisher.frames.lock_ignoring_poison();
-            if frames.generation != self.generation {
-                return None;
+            let mut frames = self.frames.lock_ignoring_poison();
+            if frames.generation != generation {
+                return (None, false);
             }
             if frames.taken {
                 None
@@ -138,27 +110,24 @@ impl FrameSource {
                 frames.latest.clone()
             }
         };
-        if publisher.dirty.load(Ordering::Acquire) {
-            publisher.wanted.store(true, Ordering::Release);
-            let _ = self.poller.notify();
+        let waits = self.dirty.load(Ordering::Acquire);
+        if waits {
+            self.wanted.store(true, Ordering::Release);
         }
-        frame
+        (frame, waits)
     }
 
-    /// The latest frame, taken or not, for drawing again what did not change.
-    pub fn latest(&self) -> Option<Arc<Snapshot>> {
-        let frames = self.shared.publisher.frames.lock_ignoring_poison();
-        if frames.generation == self.generation {
-            frames.latest.clone()
-        } else {
-            None
-        }
+    /// The latest frame for the sink of `generation`, taken or not.
+    pub(crate) fn latest_for(&self, generation: u64) -> Option<Arc<Snapshot>> {
+        let frames = self.frames.lock_ignoring_poison();
+        (frames.generation == generation)
+            .then(|| frames.latest.clone())
+            .flatten()
     }
-}
 
-impl std::fmt::Debug for FrameSource {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("FrameSource").finish_non_exhaustive()
+    /// Whether the renderer asked for the next frame; once.
+    pub(crate) fn take_wanted(&self) -> bool {
+        self.wanted.swap(false, Ordering::AcqRel)
     }
 }
 

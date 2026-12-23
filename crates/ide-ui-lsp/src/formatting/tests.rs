@@ -5,6 +5,7 @@ use std::time::Duration;
 use ide_lsp::lsp_types::{Position, Range as LspRange};
 
 use super::*;
+use crate::held::formatting::Formatting;
 
 /// The text as formatting built it before it stopped copying whole texts (E323), from a whole copy of `text` and a
 /// second one it was edited in, as the reference.
@@ -106,7 +107,7 @@ fn formatting_keeps_the_line_break_that_ends_the_text() {
 }
 
 /// What waits for a job, and a mark of whether it still lives.
-fn waiting() -> (Then, Rc<()>) {
+fn waiting() -> (Waiting, Rc<()>) {
     let alive = Rc::new(());
     let held = alive.clone();
     (Box::new(move |_| drop(held)), alive)

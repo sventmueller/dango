@@ -161,7 +161,7 @@ impl Folder {
     fn ask_name(&self, list: &ListController) {
         let me = self.clone();
         let weak = objc2::rc::Weak::from(list);
-        screen::ask_line(
+        crate::ui_helpers::ask_line(
             list.as_super().as_super(),
             t("Neue Datei"),
             t("Legt die Datei in diesem Ordner an."),

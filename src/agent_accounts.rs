@@ -54,8 +54,8 @@ pub(crate) fn chosen(secrets: &dyn SecretStore, harness: Harness) -> Option<Chos
 
 /// Adds an account of `harness` named `name` of `kind`, with `key` in the keychain for an API key account; the new
 /// account.
-pub(crate) fn add(
-    cx: &AppContext,
+pub(crate) fn add<W: 'static>(
+    cx: &AppContext<W>,
     harness: Harness,
     name: &str,
     kind: Kind,
@@ -92,7 +92,7 @@ fn key_left(error: &SecretError) {
 
 /// Forgets account `id` of `harness`: its key leaves the keychain and its configuration folder goes to the Trash; the
 /// own account stays, and so does all of it when the settings cannot be written.
-pub(crate) fn remove(cx: &AppContext, harness: Harness, id: &str) {
+pub(crate) fn remove<W: 'static>(cx: &AppContext<W>, harness: Harness, id: &str) {
     let removed = match ide_accounts::remove(&mut Settings::load_user(), harness, id) {
         Ok(Some(removed)) => removed,
         Ok(None) => return,

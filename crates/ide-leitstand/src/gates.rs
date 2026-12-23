@@ -7,8 +7,6 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use ide_core::Cancel;
-use ide_factory::effect::SandboxRun;
 use ide_factory::gates::{CommandOutcome, TestCount};
 use ide_factory::workflow::GateSandbox;
 use ide_process::Supervisor;
@@ -16,97 +14,13 @@ use ide_process::gate::{Gate, Limits, Stopped};
 use ide_process::sandbox::{Network, Profile};
 use ide_process::supervisor::Ending;
 
+use super::clean_output::{excerpt, without_secrets};
+use super::job::Job;
 use super::not_run::NotRun;
 use super::test_services;
 
-/// How many lines of the end of a gate's output the builder and the evidence get.
-const EXCERPT_LINES: usize = 200;
-
-/// What stands in a gate's output for a line with a secret; for the model and the evidence, so not translated.
-const REMOVED: &str = "[secret removed]";
-
 /// The variable that names the folder of a gate's pictures for the evidence (C69).
 pub(super) const IMAGES_VARIABLE: &str = "GATE_IMAGES_DIR";
-
-/// One run of a gate or setup command.
-pub(super) struct Job {
-    pub(super) run: SandboxRun,
-    pub(super) worktree: PathBuf,
-    /// The run's own folder, for its temporary files.
-    pub(super) folder: PathBuf,
-    /// Its folder for pictures, outside the worktree.
-    pub(super) images: Option<PathBuf>,
-    /// The repository's shared git folder, which git in a linked worktree reads.
-    pub(super) common_dir: Option<PathBuf>,
-    /// The folders of path dependencies beside the repository, which the build reads through the links beside the
-    /// worktree (E188).
-    pub(super) dependencies: Vec<PathBuf>,
-    /// The links beside the worktree that lead to them.
-    pub(super) links: Vec<PathBuf>,
-    /// The login shell's environment without credentials (E186).
-    pub(super) env: Vec<(String, String)>,
-    /// The environment of the docker command that runs its test services (E492).
-    pub(super) docker: Vec<(String, String)>,
-    /// The order's gitleaks rules, frozen from the main checkout (C52), which its output is cleaned with.
-    pub(super) rules: ide_git::FrozenRules,
-    /// The activity view's name for it.
-    pub(super) label: String,
-    pub(super) cancel: Cancel,
-}
-
-/// Where the commands of an order run.
-#[derive(Clone)]
-pub(super) struct Place {
-    /// The user's working copy.
-    pub(super) root: PathBuf,
-    pub(super) worktree: PathBuf,
-    pub(super) frozen: Option<PathBuf>,
-    /// The run's own folder.
-    pub(super) folder: PathBuf,
-}
-
-impl Job {
-    /// The job that runs `run` at `place`, with the worktree's repository, or why there is none; reads the disk.
-    pub(super) fn at(
-        place: Place,
-        run: SandboxRun,
-        images: Option<PathBuf>,
-        label: String,
-        cancel: Cancel,
-        login: &[(String, String)],
-    ) -> Result<(Job, ide_git::Repository), NotRun> {
-        let main = super::git::open(&place.root, login)?;
-        Job::within(&main, place, run, images, label, cancel, login)
-    }
-
-    /// [`Job::at`] for a repository that is open already.
-    pub(super) fn within(
-        main: &super::git::Repos,
-        place: Place,
-        run: SandboxRun,
-        images: Option<PathBuf>,
-        label: String,
-        cancel: Cancel,
-        login: &[(String, String)],
-    ) -> Result<(Job, ide_git::Repository), NotRun> {
-        let copy = super::git::open_in(main, &place.worktree)?;
-        let job = Job {
-            env: ide_process::order_env::for_orders(login, &[]),
-            docker: super::test_services::docker_env(login),
-            rules: rules(place.frozen.as_deref(), &place.root)?,
-            common_dir: Some(copy.common_dir().to_path_buf()),
-            dependencies: super::siblings::targets(&place.root),
-            links: super::siblings::links(&place.root, &place.worktree),
-            images,
-            worktree: place.worktree,
-            folder: place.folder,
-            run,
-            label,
-            cancel,
-        };
-        Ok((job, copy))
-    }
-}
 
 /// Runs `job` until it ended and nothing of its process group is left, and says what it did, or why it could not run or
 /// be judged: then the command neither passed nor failed.
@@ -276,12 +190,6 @@ fn environment(
     env
 }
 
-/// The last lines of `output`.
-pub(super) fn excerpt(output: &str) -> String {
-    let lines: Vec<&str> = output.lines().collect();
-    lines[lines.len().saturating_sub(EXCERPT_LINES)..].join("\n")
-}
-
 /// The files of the shared git folder `common_dir` that can hold a remote's address with its token: the record of the
 /// last fetch and the reflogs, whose entry for the clone names where it came from, and with `config` the
 /// configuration.
@@ -294,63 +202,6 @@ fn remote_records(common_dir: Option<&Path>, config: bool) -> Vec<PathBuf> {
     common_dir
         .map(|dir| names.iter().map(|name| dir.join(name)).collect())
         .unwrap_or_default()
-}
-
-/// The gitleaks rules a gate's output is cleaned with: the order's frozen ones in `frozen`, or before the order was
-/// frozen, those of the main checkout at `root`, which the builder cannot reach either.
-pub(super) fn rules(frozen: Option<&Path>, root: &Path) -> std::io::Result<ide_git::FrozenRules> {
-    super::freeze::frozen_rules(frozen.unwrap_or(root))
-}
-
-/// `text` with every line gitleaks finds a secret on replaced by [`REMOVED`], before it reaches the builder, its
-/// vendor and the evidence (C50), with the order's frozen `rules`, never a configuration in the worktree; withheld
-/// whole when the check fails, as it then cannot tell.
-fn without_secrets(text: String, env: &[(String, String)], rules: &ide_git::FrozenRules) -> String {
-    filtered(text, env, rules, false)
-}
-
-/// Container logs can contain credentials even when the host has no scanner.
-pub(super) fn service_error(mut text: String, job: &Job) -> String {
-    for value in job.run.services.iter().flat_map(|service| service.env.values()) {
-        if !value.is_empty() {
-            text = text.replace(value, REMOVED);
-        }
-    }
-    filtered(text, &job.env, &job.rules, true)
-}
-
-fn filtered(text: String, env: &[(String, String)], rules: &ide_git::FrozenRules, require_scan: bool) -> String {
-    if text.trim().is_empty() {
-        return text;
-    }
-    let git = ide_git::Git::new(Supervisor::global(), env.to_vec());
-    match git.scan_text_frozen(&text, rules) {
-        Ok(ide_git::SecretScan::Found(findings)) => removed(&text, &findings),
-        Ok(ide_git::SecretScan::NotInstalled) if require_scan => {
-            "[Docker output withheld: gitleaks unavailable]".into()
-        }
-        Ok(ide_git::SecretScan::Clean | ide_git::SecretScan::NotInstalled) => text,
-        Err(_) if require_scan => "[Docker output withheld: secrets check failed]".into(),
-        Err(error) => format!("[output withheld: the secrets check of it failed: {error}]"),
-    }
-}
-
-/// `text` with the lines of `findings`, counted from 1, replaced by [`REMOVED`].
-fn removed(text: &str, findings: &[ide_git::Finding]) -> String {
-    text.lines()
-        .zip(1u32..)
-        .map(|(line, number)| {
-            if findings
-                .iter()
-                .any(|f| (f.line..=f.end_line.max(f.line)).contains(&number))
-            {
-                REMOVED
-            } else {
-                line
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 /// What `git status` shows in the worktree after a gate, untracked files included and ignored ones not (F53), or why
@@ -497,68 +348,6 @@ mod tests {
         );
     }
 
-    fn finding(line: u32, end_line: u32) -> ide_git::Finding {
-        ide_git::Finding {
-            rule: "github-pat".into(),
-            description: String::new(),
-            file: PathBuf::new(),
-            line,
-            end_line,
-            commit: None,
-        }
-    }
-
-    #[test]
-    fn the_lines_of_a_finding_are_removed_and_the_rest_stays() {
-        let text = "compiling\nTOKEN=a\n-----BEGIN KEY\nb\n-----END KEY\ndone";
-        assert_eq!(
-            removed(text, &[finding(2, 2), finding(3, 5)]),
-            "compiling\n[secret removed]\n[secret removed]\n[secret removed]\n[secret removed]\ndone"
-        );
-        assert_eq!(removed(text, &[]), text);
-    }
-
-    #[test]
-    fn a_token_a_gate_printed_does_not_reach_the_builder() {
-        let Some(dir) = ["/opt/homebrew/bin", "/usr/local/bin"]
-            .into_iter()
-            .find(|d| Path::new(d).join("gitleaks").exists())
-        else {
-            eprintln!("gitleaks is not installed here; only the removal of found lines is checked");
-            return;
-        };
-        let env = vec![("PATH".to_string(), format!("{dir}:/usr/bin:/bin"))];
-        let token = ["ghp_", "1234567890abcdefghij", "ABCDEFGHIJ123456"].concat();
-        let own = ["ORDER", "_SECRET_", "424242"].concat();
-        let output = format!("running 1 test\nleaked = \"{token}\"\nalso {own}\ntest result: ok. 1 passed\n");
-        let frozen = ide_core::testing::scratch("gate-frozen-rules");
-        std::fs::write(
-            frozen.join(".gitleaks.toml"),
-            "[extend]\nuseDefault = true\n[[rules]]\nid = \"order-secret\"\nregex = '''ORDER_SECRET_[0-9]{6}'''\n",
-        )
-        .unwrap();
-        let rules = crate::freeze::frozen_rules(&frozen).unwrap();
-        let cleaned = without_secrets(output.clone(), &env, &rules);
-        assert_eq!(filtered(output.clone(), &env, &rules, true), cleaned);
-        assert!(!cleaned.contains(&token) && !cleaned.contains(&own), "{cleaned}");
-        assert!(
-            cleaned.contains(REMOVED) && cleaned.contains("test result: ok"),
-            "{cleaned}"
-        );
-        let by_default = without_secrets(output.clone(), &env, &ide_git::FrozenRules::default());
-        assert!(
-            by_default.contains(&own),
-            "the order's own rule comes only from its frozen rules: {by_default}"
-        );
-
-        std::fs::write(frozen.join(".gitleaks.toml"), "[[rules]\nnot toml").unwrap();
-        let withheld = without_secrets(output, &env, &rules);
-        assert!(
-            withheld.starts_with("[output withheld") && !withheld.contains(&token),
-            "{withheld}"
-        );
-    }
-
     #[test]
     fn the_shared_git_folders_records_of_remotes_stay_unreadable() {
         assert_eq!(
@@ -570,12 +359,5 @@ mod tests {
             ["/r/.git/FETCH_HEAD", "/r/.git/logs"].map(PathBuf::from)
         );
         assert!(remote_records(None, true).is_empty());
-    }
-
-    #[test]
-    fn the_excerpt_is_the_end_of_the_output() {
-        let long: String = (0..500).map(|n| format!("line {n}\n")).collect();
-        let cut = excerpt(&long);
-        assert!(cut.starts_with("line 300") && cut.ends_with("line 499"));
     }
 }

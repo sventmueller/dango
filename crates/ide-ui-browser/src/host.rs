@@ -6,6 +6,9 @@ use std::rc::Rc;
 
 use ide_browser::SearchEngine;
 
+use crate::rules::{Keys, Limits};
+use crate::view::State;
+
 /// What the browser asks of the app beside its workspaces.
 pub trait Host {
     /// The browser's state in the running app.
@@ -30,60 +33,6 @@ pub trait Host {
     }
 }
 
-/// The shortcuts of a browser tab, each such as `cmd+r`; `None` for a command without one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Keys {
-    pub focus_address: Option<String>,
-    pub reload: Option<String>,
-    pub back: Option<String>,
-    pub forward: Option<String>,
-}
-
-impl Default for Keys {
-    fn default() -> Keys {
-        let key = |text: &str| Some(text.to_string());
-        Keys {
-            focus_address: key("cmd+l"),
-            reload: key("cmd+r"),
-            back: key("cmd+["),
-            forward: key("cmd+]"),
-        }
-    }
-}
-
-/// The files a file page may read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FilesRead {
-    /// Those in the folder it sits in.
-    OwnFolder,
-    /// Those of the whole workspace.
-    Workspace,
-}
-
-/// What an app allows file pages and downloads.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Limits {
-    /// The files a file page may read; one beyond them loads anew as a page of its own.
-    pub files_read: FilesRead,
-    /// Whether file pages run scripts only in a workspace the user trusts.
-    pub scripts_need_trust: bool,
-    /// Whether only web pages and HTML files open in another app, rather than every file.
-    pub only_pages_open_outside: bool,
-    /// Whether a tab has one save panel open at most and drops the downloads its page starts meanwhile.
-    pub one_save_panel: bool,
-}
-
-impl Default for Limits {
-    fn default() -> Limits {
-        Limits {
-            files_read: FilesRead::OwnFolder,
-            scripts_need_trust: true,
-            only_pages_open_outside: true,
-            one_save_panel: true,
-        }
-    }
-}
-
 ide_ui_common::host_slot! {
     /// Makes `host` the app the browser tabs belong to; once, before the first tab opens.
     pub fn install(Host);
@@ -94,19 +43,10 @@ pub(super) fn state() -> Rc<State> {
     host().state()
 }
 
-/// The browser tabs of every workspace, the downloads that run and the certificates of development servers.
-#[derive(Default)]
-pub struct State {
-    pub(super) tabs: super::tabs::BrowserTabs,
-    pub(super) downloads: super::downloads::Downloading,
-    pub(super) certificates: super::trust::Certificates,
-    #[cfg(feature = "selftest")]
-    pub(super) dialogs: super::dialogs::Dialogs,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rules::FilesRead;
 
     /// An app that says nothing beyond what it must.
     struct Plain;

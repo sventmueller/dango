@@ -11,7 +11,7 @@ use splat_i18n::t;
 use ide_ui_companion::{Answer, At, Off, no_workspace, not_trusted};
 
 use super::{ci_end, ci_status, find_controller};
-use crate::context::AppContext;
+use crate::window::AppContext;
 
 /// How many runs of the branch the iPhone lists.
 const RUNS: usize = 10;

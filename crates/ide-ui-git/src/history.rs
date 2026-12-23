@@ -1,8 +1,6 @@
 //! The graph in the Git panel, as VS Code shows it: a row per commit with its dot, subject, author and the branches and
 //! tags at it; a commit opens to the files it changed, each with its diff; details on hover; a row that reads more.
 
-use std::cell::RefCell;
-use std::collections::HashSet;
 use std::path::Path;
 
 use ide_git::{Commit, CommitChanges, CommitId};
@@ -10,20 +8,22 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSColor, NSFont, NSLayoutConstraintOrientation, NSLineBreakMode, NSPasteboard,
-    NSPasteboardTypeString, NSStackView, NSTableCellView, NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSColor, NSFont, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSTableCellView,
+    NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::NSArray;
 use splat_i18n::{t, tf};
 
+use super::cells::{file_text, letter_label, pill_with};
 use super::graph::{GraphRow, GraphView};
+use super::host::with_panel;
 use super::hover::HoverCell;
 use super::model::RowKey;
 use super::model::{HISTORY_PAGE, State, Task};
-use super::panel::{GitPanel, with_panel};
-use super::rows::{custom_actions, file_text, letter_label, pill_with};
+use super::panel::GitPanel;
+use super::parts::History;
+use super::row_actions::custom_actions;
 use super::{sheets, work};
-use ide_ui_common::constant;
 use ide_ui_common::ui_size::{font_like, scaled, system};
 use ide_ui_common::util::{activate, center_y, label, ns};
 
@@ -277,7 +277,7 @@ pub(crate) fn commit_file_cell(
         .find(|f| f.path == path)?
         .change;
     drop(state);
-    let mark = super::rows::change_mark(change);
+    let mark = super::cells::change_mark(change);
     let cell = NSTableCellView::new(mtm);
     let graph_view = add_graph(mtm, &cell, lanes);
     let (text, name) = file_text(mtm, path, mark == super::model::Mark::Deleted);
@@ -321,14 +321,6 @@ pub(crate) fn more_cell(mtm: MainThreadMarker, lanes: GraphRow) -> Retained<NSVi
     // SAFETY: The label is a subview of the cell, which keeps it.
     unsafe { cell.setTextField(Some(&more)) };
     cell.into_super()
-}
-
-/// The panel's history beyond its rows: what commits changed, read once one opens or the pointer rests on it, the
-/// next page of the graph, and what the menu of a commit or of a file below one does.
-#[derive(Default)]
-pub(crate) struct History {
-    /// The commits whose changes are being read.
-    reading: RefCell<HashSet<CommitId>>,
 }
 
 impl History {
@@ -389,7 +381,7 @@ impl History {
             RowKey::CommitFile(_, path) => Some(repo.root().join(path)),
             _ => None,
         });
-        crate::ops::open_there(controller, files.collect());
+        crate::files::open_there(controller, files.collect());
     }
 
     /// Runs a menu action of the graph on `keys`.
@@ -401,7 +393,7 @@ impl History {
             return;
         };
         if action == sel!(ideGitCopyHash:) {
-            copy(hash.as_str());
+            crate::link::put_on_clipboard(hash.as_str());
         } else if action == sel!(ideGitCopyMessage:) {
             let message = panel.read().model.commit(&hash).map(|c| {
                 if c.body.is_empty() {
@@ -411,7 +403,7 @@ impl History {
                 }
             });
             if let Some(message) = message {
-                copy(&message);
+                crate::link::put_on_clipboard(&message);
             }
         } else if action == sel!(ideGitCopyLink:) {
             if let (Some(workspace), Some(repo)) = (panel.controller(), panel.repo()) {
@@ -453,13 +445,6 @@ fn branch_made(panel: &GitPanel, result: Option<ide_git::Result<()>>) {
         panel.report(&error);
     }
     panel.start_refresh();
-}
-
-/// Puts `text` on the clipboard.
-pub(crate) fn copy(text: &str) {
-    let pasteboard = NSPasteboard::generalPasteboard();
-    pasteboard.clearContents();
-    pasteboard.setString_forType(&ns(text), constant!(NSPasteboardTypeString));
 }
 
 #[cfg(test)]

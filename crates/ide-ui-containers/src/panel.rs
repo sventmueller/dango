@@ -7,16 +7,14 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::rc::Rc;
 
-use ide_core::explain::{Explain, Explained};
-use ide_docker::board::{Board, Look, Node, Row};
-use ide_docker::{Action, Compose};
-use ide_ui_common::panel::{Fold, HeldReload, KeyedTree, Nesting, PanelOutline, TreeOwner, tree_rows};
+use ide_docker::board::{Look, Node, Row};
+use ide_ui_common::panel::{Fold, HeldReload, KeyedTree, Nesting, PanelFolder, TreeOwner};
 use ide_ui_common::registry::WorkspacePart;
-use ide_ui_common::source::OutlineSource;
 use ide_ui_common::ui_size;
 use ide_ui_common::workspace_host::{WindowId, Workspace};
+use ide_ui_remote::Remote;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -26,54 +24,29 @@ use objc2_app_kit::{
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
-use crate::docker;
-use crate::model::{Listing, Lists, Reach, Unread, section_title};
-use ide_ui_common::util::{guarded, label, main_after, main_soon, ns, set_action};
-
-/// How long a read waits for the login shell's environment, which the app reads once at launch.
-const ENVIRONMENT_WAIT: Duration = Duration::from_secs(30);
-
-/// How long changes gather before the panel reads Docker again.
-const SETTLE: Duration = Duration::from_millis(400);
-
-/// How often the panel reads its containers again while it shows: Docker words their state with an age, such as
-/// "Up 5 minutes", that no event updates.
-const AGES: Duration = Duration::from_secs(60);
+use crate::flow::{Event, Flow};
+use crate::model::{Listing, Origin, Reach, RowKey, section_title};
+use ide_ui_common::util::{guarded, label, ns, set_action};
 
 pub(crate) struct PanelIvars {
-    id: u64,
-    window: WindowId,
-    root: PathBuf,
-    /// The remote workspace whose copy `root` is; its `docker` runs on its server (E216).
-    remote: Option<std::rc::Rc<ide_ui_remote::Remote>>,
-    context: RefCell<String>,
-    contexts: RefCell<Vec<String>>,
-    pub(crate) board: RefCell<Board>,
-    listing: RefCell<Listing>,
-    tree: KeyedTree<Node>,
+    /// The panel's window and folder; the `docker` of a remote workspace runs on its server (E216).
+    pub(crate) folder: PanelFolder<Remote>,
+    pub(crate) flow: RefCell<Flow>,
+    pub(crate) listing: RefCell<Listing>,
+    tree: KeyedTree<RowKey>,
     /// The sections and projects the user closed; all others show open.
     closed: RefCell<HashSet<Node>>,
-    pub(crate) reach: RefCell<Reach>,
-    unread: RefCell<Unread>,
-    table: RefCell<Option<Retained<NSOutlineView>>>,
-    held: HeldReload,
+    pub(crate) table: RefCell<Option<Retained<NSOutlineView>>>,
+    pub(crate) held: HeldReload,
     note: RefCell<Option<Retained<NSTextField>>>,
     /// The row that keeps the note off the sidebar's edges, hidden while there is no note.
     note_row: RefCell<Option<Retained<NSStackView>>>,
     picker: RefCell<Option<Retained<NSPopUpButton>>>,
-    events: Cell<Option<ide_process::ProcessId>>,
-    /// Counts the starts of `docker events`, so the end of one stopped meanwhile is told from the end of the one now.
-    watches: Cell<u64>,
-    failures: Cell<u32>,
-    asked: Cell<u64>,
-    started: Cell<bool>,
-    /// A retry came while the panel was hidden and waits for it to show.
-    waiting: Cell<bool>,
-    /// Whether a read of the containers' ages is due after `AGES`.
-    aging: Cell<bool>,
+    /// The process of `docker events`, with the number of its watch.
+    pub(crate) events: Cell<Option<(u64, ide_process::ProcessId)>>,
     /// The PATH the self-test gives in place of the login shell's, to a stand-in `docker` or none.
     #[cfg(feature = "selftest")]
-    path: RefCell<Option<String>>,
+    pub(crate) path: RefCell<Option<String>>,
 }
 
 define_class!(
@@ -90,14 +63,14 @@ define_class!(
     unsafe impl NSMenuDelegate for ContainersPanel {
         #[unsafe(method(menuNeedsUpdate:))]
         fn menu_needs_update(&self, menu: &NSMenu) {
-            guarded((), || crate::fill_menu(self, menu));
+            guarded((), || self.fill_menu(menu));
         }
     }
 
     impl ContainersPanel {
         #[unsafe(method(ideContainersRefresh:))]
         fn refresh_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.refresh());
+            guarded((), || self.tell(Event::Refresh));
         }
 
         #[unsafe(method(ideContainersContext:))]
@@ -108,9 +81,7 @@ define_class!(
                     .and_then(|p| p.titleOfSelectedItem())
                     .map(|t| t.to_string());
                 if let Some(chosen) = chosen {
-                    *self.ivars().context.borrow_mut() = chosen;
-                    self.stop_watching();
-                    self.refresh();
+                    self.tell(Event::Chosen(chosen));
                 }
             });
         }
@@ -124,33 +95,25 @@ impl ContainersPanel {
         id: u64,
         window: WindowId,
         root: PathBuf,
-        remote: Option<std::rc::Rc<ide_ui_remote::Remote>>,
+        remote: Option<Rc<Remote>>,
     ) -> Retained<ContainersPanel> {
         let this = Self::alloc(mtm).set_ivars(PanelIvars {
-            id,
-            window,
-            root,
-            remote,
-            context: RefCell::new(String::new()),
-            contexts: RefCell::new(Vec::new()),
-            board: RefCell::new(Board::default()),
+            folder: PanelFolder {
+                id,
+                window,
+                root,
+                remote,
+            },
+            flow: RefCell::new(Flow::default()),
             listing: RefCell::new(Listing::default()),
             tree: KeyedTree::default(),
             closed: RefCell::new(HashSet::new()),
-            reach: RefCell::new(Reach::Unknown),
-            unread: RefCell::new(Unread::default()),
             table: RefCell::new(None),
             held: HeldReload::default(),
             note: RefCell::new(None),
             note_row: RefCell::new(None),
             picker: RefCell::new(None),
             events: Cell::new(None),
-            watches: Cell::new(0),
-            failures: Cell::new(0),
-            asked: Cell::new(0),
-            started: Cell::new(false),
-            waiting: Cell::new(false),
-            aging: Cell::new(false),
             #[cfg(feature = "selftest")]
             path: RefCell::new(None),
         });
@@ -159,31 +122,29 @@ impl ContainersPanel {
     }
 
     pub(crate) fn id(&self) -> u64 {
-        self.ivars().id
+        self.ivars().folder.id
     }
 
     pub(crate) fn window(&self) -> WindowId {
-        self.ivars().window
+        self.ivars().folder.window
     }
 
-    pub(crate) fn root(&self) -> &std::path::Path {
-        &self.ivars().root
+    pub(crate) fn root(&self) -> &Path {
+        self.ivars().folder.root()
     }
 
-    pub(crate) fn remote(&self) -> Option<&std::rc::Rc<ide_ui_remote::Remote>> {
-        self.ivars().remote.as_ref()
+    pub(crate) fn remote(&self) -> Option<&Rc<Remote>> {
+        self.ivars().folder.remote()
     }
 
-    /// The Docker context the panel shows.
-    pub(crate) fn context(&self) -> String {
-        self.ivars().context.borrow().clone()
+    pub(crate) fn flow(&self) -> std::cell::Ref<'_, Flow> {
+        self.ivars().flow.borrow()
     }
 
     /// The page and its header.
     pub(crate) fn build(&self) -> (Retained<NSView>, Retained<NSStackView>) {
         let mtm = self.mtm();
         let me: &AnyObject = self.as_ref();
-        let header = ide_ui_common::panel::header_row(mtm);
         let picker = NSPopUpButton::new(mtm);
         ide_ui_common::ui_size::follow_control_size(&picker, objc2_app_kit::NSControlSize::Small);
         if let Some(font) = picker.font() {
@@ -199,32 +160,14 @@ impl ContainersPanel {
             Some(me),
             sel!(ideContainersRefresh:),
         );
-        header.addArrangedSubview(&picker);
-        header.addArrangedSubview(&refresh);
-        let table: Retained<NSOutlineView> = PanelOutline::new(mtm, Nesting::UnderTitle).into_super();
-        let scroll = ide_ui_common::panel::source_list_outline(mtm, &table, "containers", t("Container"));
-        OutlineSource::attach(&table, self, tree_rows());
-        ide_ui_common::util::context_menu(mtm, &table, self);
-        let note = NSTextField::wrappingLabelWithString(&ns(""), mtm);
-        ui_size::set_system_font(&note, ide_ui_common::style::BODY);
-        note.setTextColor(Some(&NSColor::secondaryLabelColor()));
-        note.setContentCompressionResistancePriority_forOrientation(
-            objc2_app_kit::NSLayoutPriorityDefaultLow,
-            objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
-        );
+        let header = ide_ui_common::panel::header_of(mtm, &[&picker, &refresh]);
+        let (table, scroll) = ide_ui_common::panel::tree_list(self, Nesting::UnderTitle, "containers", t("Container"));
+        let note = ide_ui_common::panel::note_line(mtm, ide_ui_common::style::BODY);
         let page = ide_ui_common::panel::panel_page(mtm);
         let note_row = ide_ui_common::panel::padded(mtm, &note);
         page.addView_inGravity(&note_row, NSStackViewGravity::Top);
         page.addView_inGravity(&scroll, NSStackViewGravity::Top);
-        let id = self.id();
-        HeldReload::watch(&page, move || {
-            crate::with_panel(id, |panel| {
-                let table = panel.ivars().table.borrow().clone();
-                if table.is_some_and(|table| panel.ivars().held.catch_up(&table)) {
-                    panel.show();
-                }
-            });
-        });
+        self.follow_scrolling(&page);
         *self.ivars().table.borrow_mut() = Some(table);
         *self.ivars().note.borrow_mut() = Some(note);
         *self.ivars().note_row.borrow_mut() = Some(note_row);
@@ -232,255 +175,26 @@ impl ContainersPanel {
         (Retained::into_super(page), header)
     }
 
-    /// The panel shows: it reads Docker the first time, and again if a retry waited for it.
-    pub(crate) fn start(&self) {
-        if let Some(remote) = self.ivars().remote.as_ref().filter(|remote| !remote.runs_there()) {
-            remote.ask_run_there();
-        }
-        let first = !self.ivars().started.replace(true);
-        if first || self.ivars().waiting.take() {
-            self.refresh();
-        }
-    }
-
-    /// Reads Docker once while the panel is hidden, so it opens with its list; watching starts only when it shows.
-    pub(crate) fn preload(&self) {
-        if !self.ivars().started.get() && self.may_preload() {
-            self.refresh();
-        }
-    }
-
-    /// Whether its window shows the panel now.
-    fn shown_now(&self) -> bool {
-        let workspace = ide_ui_common::workbench::workspace_of(self.window());
-        crate::host::host().shown_panel(workspace) == Some(ide_ui_common::workbench::Panel::Containers)
-    }
-
-    /// Reads Docker again on a worker thread: contexts, version, containers, images and volumes; starts watching its
-    /// events when it answers.
-    pub(crate) fn refresh(&self) {
-        let context = self.context();
-        let id = self.id();
-        let asked = self.ivars().asked.get() + 1;
-        self.ivars().asked.set(asked);
-        let root = self.root().to_path_buf();
-        if self.waits_for_server() {
-            return;
-        }
-        let source = self.source();
-        let spawned = ide_ui_common::util::spawn("docker-read", move || {
-            ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
-            let read = read_all(&source.place(ENVIRONMENT_WAIT), &context, &root);
-            main_soon(move || {
-                crate::with_panel(id, |panel| panel.read_done(asked, read));
-            });
-        });
-        if let Err(error) = spawned {
-            *self.ivars().unread.borrow_mut() = Unread::everything(&error.explain());
-            self.show();
-        }
-    }
-
-    fn read_done(&self, asked: u64, read: Read) {
-        if self.ivars().asked.get() != asked {
-            return;
-        }
-        if !read.contexts.is_empty() {
-            *self.ivars().contexts.borrow_mut() = read.contexts.iter().map(|c| c.name.clone()).collect();
-            if self.ivars().context.borrow().is_empty() {
-                let current = read.contexts.iter().find(|c| c.current).or(read.contexts.first());
-                *self.ivars().context.borrow_mut() = current.map(|c| c.name.clone()).unwrap_or_default();
-            }
-        }
-        *self.ivars().reach.borrow_mut() = read.reach.clone();
-        self.ivars().board.borrow_mut().files = read.files;
-        let complete = {
-            let mut unread = self.ivars().unread.borrow_mut();
-            unread.contexts = read.unread_contexts;
-            if let Some(lists) = read.lists {
-                lists.put_on(&mut self.ivars().board.borrow_mut(), &mut unread);
-            }
-            unread.is_empty()
-        };
-        let started = self.ivars().started.get();
-        match read.reach {
-            Reach::Ready => {
-                if complete {
-                    self.ivars().failures.set(0);
-                }
-                if started {
-                    self.watch();
-                    self.keep_ages();
-                    if !complete {
-                        self.retry_later();
-                    }
-                }
-            }
-            Reach::NotRunning(_) if started => self.retry_later(),
-            Reach::NotRunning(_) | Reach::Unknown | Reach::Missing | Reach::TooOld(_) | Reach::WaitsForServer => {}
-        }
-        self.show();
-    }
-
-    /// Reads Docker again after a wait that grows with each failure in a row.
-    fn retry_later(&self) {
-        let attempt = self.ivars().failures.get();
-        self.ivars().failures.set(attempt + 1);
-        let asked = self.ivars().asked.get();
-        let id = self.id();
-        main_after(ide_docker::backoff(attempt), move || {
-            crate::with_panel(id, |panel| {
-                if panel.ivars().asked.get() != asked {
-                    return;
-                }
-                if panel.shown_now() {
-                    panel.refresh();
-                } else {
-                    panel.ivars().waiting.set(true);
-                }
-            });
-        });
-    }
-
-    /// Starts `docker events` for the context, unless it runs; a change reads Docker again once things settle, an end
-    /// with an error tries again after a growing wait.
-    fn watch(&self) {
-        if self.ivars().events.get().is_some() {
-            return;
-        }
-        let place = self.source().place(Duration::ZERO);
-        let id = self.id();
-        let watch = self.ivars().watches.get() + 1;
-        self.ivars().watches.set(watch);
-        let started = place.watch(
-            &ide_docker::watch_events(&self.context()),
-            move |line| {
-                if ide_docker::event(line).is_some_and(|e| e.changes_listing()) {
-                    main_soon(move || {
-                        crate::with_panel(id, ContainersPanel::changed);
-                    });
-                }
-            },
-            move |error| {
-                main_soon(move || {
-                    crate::with_panel(id, |panel| panel.watch_ended(watch, error));
-                });
-            },
-        );
-        match started {
-            Ok(id) => self.ivars().events.set(Some(id)),
-            Err(error) => {
-                *self.ivars().reach.borrow_mut() = Reach::NotRunning(error.explain());
-                self.retry_later();
-            }
-        }
-    }
-
-    /// Reads the containers again after `AGES`, unless such a read is due already.
-    fn keep_ages(&self) {
-        if self.ivars().aging.replace(true) {
-            return;
-        }
-        let id = self.id();
-        main_after(AGES, move || crate::with_panel(id, ContainersPanel::age));
-    }
-
-    /// Reads the containers again while the panel shows and Docker answers, and keeps doing so; a read of everything
-    /// starts it again after Docker stopped answering.
-    pub(crate) fn age(&self) {
-        self.ivars().aging.set(false);
-        if !matches!(*self.ivars().reach.borrow(), Reach::Ready) {
-            return;
-        }
-        if self.shown_now() && !self.waits_for_server() {
-            self.read_containers();
-        }
-        self.keep_ages();
-    }
-
-    /// Lists the containers again on a worker thread, as `docker ps` words them now, unless a read of everything
-    /// comes first.
-    fn read_containers(&self) {
-        let context = self.context();
-        let id = self.id();
-        let asked = self.ivars().asked.get();
-        let source = self.source();
-        let spawned = ide_ui_common::util::spawn("docker-ps", move || {
-            ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
-            let listed = source
-                .place(ENVIRONMENT_WAIT)
-                .run(&ide_docker::list_containers(&context))
-                .map_err(|error| Explained::of(&error));
-            main_soon(move || {
-                crate::with_panel(id, |panel| {
-                    if panel.ivars().asked.get() == asked {
-                        panel.ivars().unread.borrow_mut().containers = crate::model::take(
-                            listed,
-                            ide_docker::containers,
-                            &mut panel.ivars().board.borrow_mut().containers,
-                        );
-                        panel.show();
-                    }
-                });
-            });
-        });
-        if let Err(error) = spawned {
-            ide_ui_common::diag::report("reading Docker's containers", error);
-        }
-    }
-
-    fn changed(&self) {
-        let asked = self.ivars().asked.get();
-        let id = self.id();
-        main_after(SETTLE, move || {
-            crate::with_panel(id, |panel| {
-                if panel.ivars().asked.get() == asked {
-                    panel.refresh();
-                }
-            });
-        });
-    }
-
-    fn watch_ended(&self, watch: u64, error: String) {
-        if watch != self.ivars().watches.get() || self.ivars().events.take().is_none() {
-            return;
-        }
-        *self.ivars().reach.borrow_mut() = Reach::NotRunning(error);
-        self.show();
-        self.retry_later();
-    }
-
     #[cfg(not(feature = "selftest"))]
     #[expect(clippy::unused_self, reason = "the self-test's build reads the panel's PATH")]
-    fn path(&self) -> Option<String> {
+    pub(crate) fn path(&self) -> Option<String> {
         None
     }
 
     #[cfg(not(feature = "selftest"))]
     #[expect(clippy::unused_self, reason = "the self-test needs a stand-in docker")]
-    fn may_preload(&self) -> bool {
+    pub(crate) fn may_preload(&self) -> bool {
         true
-    }
-
-    pub(crate) fn stop_watching(&self) {
-        if let Some(id) = self.ivars().events.take() {
-            ide_process::Supervisor::global().stop(id, Duration::from_secs(1));
-        }
     }
 
     /// Shows the tree, or the empty state and the note.
     pub(crate) fn show(&self) {
-        let reach = self.ivars().reach.borrow().clone();
-        let rows = if reach == Reach::Ready || matches!(reach, Reach::NotRunning(_)) {
-            self.ivars().board.borrow().rows()
-        } else {
-            Vec::new()
-        };
-        let changed = self.ivars().listing.borrow_mut().show(rows);
-        let note = crate::model::note(&reach, &self.ivars().unread.borrow());
+        let flow = self.flow();
+        let changed = self.ivars().listing.borrow_mut().show(flow.rows());
+        let note = flow.note();
         if let Some(label) = self.ivars().note.borrow().as_ref() {
             label.setStringValue(&ns(&note));
-            let reason = match &reach {
+            let reason = match flow.reach() {
                 Reach::NotRunning(reason) if !reason.is_empty() => Some(ns(reason)),
                 _ => None,
             };
@@ -491,12 +205,13 @@ impl ContainersPanel {
         }
         if let Some(picker) = self.ivars().picker.borrow().as_ref() {
             picker.removeAllItems();
-            for name in self.ivars().contexts.borrow().iter() {
+            for name in flow.contexts() {
                 picker.addItemWithTitle(&ns(name));
             }
-            picker.selectItemWithTitle(&ns(&self.context()));
-            picker.setHidden(self.ivars().contexts.borrow().is_empty());
+            picker.selectItemWithTitle(&ns(flow.context().unwrap_or_default()));
+            picker.setHidden(flow.contexts().is_empty());
         }
+        drop(flow);
         let Some(table) = self.ivars().table.borrow().clone() else {
             return;
         };
@@ -509,50 +224,23 @@ impl ContainersPanel {
         tree.reload(&table);
         self.unfold(&table, None);
         let listing = self.ivars().listing.borrow();
-        tree.keep(|node| listing.row(node).is_some());
+        tree.keep(|key| listing.row(key).is_some());
         drop(listing);
         tree.select(&table, &selected);
     }
 
-    /// The row the menu or the selection is about.
-    pub(crate) fn chosen(&self) -> Option<Row> {
+    /// The row the menu or the selection is about, with the Docker it was read from.
+    pub(crate) fn chosen(&self) -> Option<(Rc<Origin>, Row)> {
         let table = self.ivars().table.borrow().clone()?;
-        let node = KeyedTree::<Node>::chosen(&table)?;
-        self.ivars().listing.borrow().row(&node).cloned()
-    }
-
-    /// Runs `command` and reads Docker again after it; an error shows in an alert.
-    pub(crate) fn run(&self, command: ide_docker::Command) {
-        let id = self.id();
-        let source = self.source();
-        let spawned = ide_ui_common::util::spawn("docker-action", move || {
-            let outcome = source.place(ENVIRONMENT_WAIT).run(&command);
-            main_soon(move || {
-                if let Err(error) = outcome
-                    && let Some(mtm) = MainThreadMarker::new()
-                {
-                    ide_ui_common::alert::warn(mtm, t("Docker-Befehl fehlgeschlagen"), &error.explain());
-                }
-                crate::with_panel(id, ContainersPanel::refresh);
-            });
-        });
-        if let Err(error) = spawned {
-            ide_ui_common::alert::warn(self.mtm(), t("Docker-Befehl fehlgeschlagen"), &error.explain());
-        }
-    }
-
-    pub(crate) fn act(&self, action: Action, id: &str) {
-        self.run(ide_docker::container(&self.context(), action, id));
-    }
-
-    pub(crate) fn compose(&self, action: Compose, file: &std::path::Path) {
-        self.run(ide_docker::compose(&self.context(), action, file));
+        let key = KeyedTree::<RowKey>::chosen(&table)?;
+        let row = self.ivars().listing.borrow().row(&key).cloned()?;
+        Some((key.origin, row))
     }
 }
 
 impl WorkspacePart for ContainersPanel {
     fn workspace(&self) -> Option<Workspace> {
-        Workspace::open(ide_ui_common::workbench::workspace_of(self.ivars().window))
+        self.ivars().folder.workspace()
     }
 
     fn root(&self) -> &Path {
@@ -560,144 +248,38 @@ impl WorkspacePart for ContainersPanel {
     }
 }
 
-/// The login shell's environment, waiting up to `wait` for it, with `path` as its PATH if given.
-fn environment(path: Option<String>, wait: Duration) -> Vec<(String, String)> {
-    let mut env = ide_ui_common::workspace_host::environment(wait);
-    if let Some(path) = path {
-        env.retain(|(k, _)| k != "PATH");
-        env.push(("PATH".into(), path));
-    }
-    env
-}
-
-/// Where `docker` runs, taken on the main thread and made a [`docker::Place`] on a worker.
-enum Source {
-    /// On this Mac, with this PATH in place of the login shell's where given.
-    Here(Option<String>),
-    There(docker::Place),
-}
-
-impl Source {
-    fn place(self, wait: Duration) -> docker::Place {
-        match self {
-            Source::Here(path) => docker::Place::Here(environment(path, wait)),
-            Source::There(place) => place,
-        }
-    }
-}
-
-impl ContainersPanel {
-    fn source(&self) -> Source {
-        match &self.ivars().remote {
-            Some(remote) => Source::There(docker::Place::There {
-                mirror: remote.mirror(),
-                root: self.root().to_path_buf(),
-                path: self.path(),
-            }),
-            None => Source::Here(self.path()),
-        }
-    }
-
-    /// Whether the panel waits until the user lets its remote workspace run programs on the server, which it shows.
-    fn waits_for_server(&self) -> bool {
-        let waits = self.ivars().remote.as_ref().is_some_and(|remote| !remote.runs_there());
-        if waits {
-            *self.ivars().reach.borrow_mut() = Reach::WaitsForServer;
-            self.show();
-        }
-        waits
-    }
-}
-
-/// What a read of Docker found.
-struct Read {
-    contexts: Vec<ide_docker::Context>,
-    unread_contexts: Option<String>,
-    reach: Reach,
-    lists: Option<Lists>,
-    /// The Compose files of the folder, whatever Docker answered.
-    files: Vec<PathBuf>,
-}
-
-fn read_all(place: &docker::Place, context: &str, root: &std::path::Path) -> Read {
-    let mut read = Read {
-        contexts: Vec::new(),
-        unread_contexts: None,
-        reach: Reach::Missing,
-        lists: None,
-        files: ide_docker::compose_files(root),
-    };
-    if !place.has_docker() {
-        return read;
-    }
-    let ask = |command: ide_docker::Command| place.run(&command).map_err(|error| Explained::of(&error));
-    read.unread_contexts = crate::model::take(
-        ask(ide_docker::list_contexts()),
-        ide_docker::contexts,
-        &mut read.contexts,
-    );
-    let context = if context.is_empty() {
-        read.contexts
-            .iter()
-            .find(|c| c.current)
-            .or(read.contexts.first())
-            .map(|c| c.name.clone())
-            .unwrap_or_else(|| "default".into())
-    } else {
-        context.to_string()
-    };
-    let version = match ask(ide_docker::server_version(&context)) {
-        Ok(version) => version.trim().to_string(),
-        Err(reason) => {
-            read.reach = Reach::NotRunning(reason.0);
-            return read;
-        }
-    };
-    if !ide_docker::supported(&version) {
-        read.reach = Reach::TooOld(version);
-        return read;
-    }
-    read.reach = Reach::Ready;
-    read.lists = Some(Lists {
-        containers: ask(ide_docker::list_containers(&context)),
-        images: ask(ide_docker::list_images(&context)),
-        volumes: ask(ide_docker::list_volumes(&context)),
-    });
-    read
-}
-
 impl TreeOwner for ContainersPanel {
-    type Key = Node;
+    type Key = RowKey;
 
-    fn tree(&self) -> &KeyedTree<Node> {
+    fn tree(&self) -> &KeyedTree<RowKey> {
         &self.ivars().tree
     }
 
-    fn with_children<R>(&self, parent: Option<&Node>, read: impl FnOnce(&[Node]) -> R) -> R {
+    fn with_children<R>(&self, parent: Option<&RowKey>, read: impl FnOnce(&[RowKey]) -> R) -> R {
         read(self.ivars().listing.borrow().children(parent))
     }
 
-    fn cell(&self, node: &Node) -> Option<Retained<NSView>> {
-        let look = look_of(self.ivars().listing.borrow().row(node)?);
-        self.ivars().tree.cell(node, &look, || {
-            Some(row_view(self.mtm(), self.ivars().listing.borrow().row(node)?))
+    fn cell(&self, key: &RowKey) -> Option<Retained<NSView>> {
+        let look = look_of(self.ivars().listing.borrow().row(key)?);
+        self.ivars().tree.cell(key, &look, || {
+            Some(row_view(self.mtm(), self.ivars().listing.borrow().row(key)?))
         })
     }
 
-    fn fold(&self, node: &Node, _place: usize) -> Fold {
-        if self.ivars().closed.borrow().contains(node) {
+    fn fold(&self, key: &RowKey, _place: usize) -> Fold {
+        if self.ivars().closed.borrow().contains(&key.node) {
             Fold::Kept
         } else {
             Fold::Open
         }
     }
 
-    fn user_toggled(&self, node: Node, open: bool) {
+    fn user_toggled(&self, key: RowKey, open: bool) {
         let mut closed = self.ivars().closed.borrow_mut();
         if open {
-            closed.remove(&node);
+            closed.remove(&key.node);
         } else {
-            closed.insert(node);
+            closed.insert(key.node);
         }
     }
 }

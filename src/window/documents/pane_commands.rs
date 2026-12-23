@@ -60,7 +60,7 @@ impl Panes<'_> {
         }
         if let Some(tab) = self.tabs.holding(id) {
             tab.activate(id);
-            crate::session::changed();
+            crate::window::record::changed();
         }
     }
 
@@ -79,7 +79,7 @@ impl Panes<'_> {
             if let Some(tab) = self.tabs.holding(id) {
                 tab.activate(id);
             }
-            crate::session::changed();
+            crate::window::record::changed();
         }
     }
 
@@ -109,7 +109,7 @@ impl Panes<'_> {
         if tab.panes.split_off(id, side) {
             self.tabs.settle_split();
             tab.activate(id);
-            crate::session::changed();
+            crate::window::record::changed();
         }
     }
 
@@ -127,7 +127,7 @@ impl Panes<'_> {
             Some(moved) => tab.activate(moved),
             None => tab.activate_pane(new),
         }
-        crate::session::changed();
+        crate::window::record::changed();
     }
 
     /// Closes the active pane of the tab in front, as `close_by_tag` does.
@@ -162,7 +162,7 @@ impl Panes<'_> {
             {
                 tab.activate(front);
             }
-            crate::session::changed();
+            crate::window::record::changed();
             return;
         }
         let ids = super::ids_of(&documents);

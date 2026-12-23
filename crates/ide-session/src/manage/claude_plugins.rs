@@ -68,9 +68,11 @@ pub(super) fn market(cli: &Cli, session: Option<&Session>, name: &str, change: M
 }
 
 fn reload(session: Option<&Session>) {
-    if let Some(session) = session {
-        // A plugin's commands and skills reach the session only once it reads its plugins again.
-        let _ = session.reload_plugins().wait();
+    // A plugin's commands and skills reach the session only once it reads its plugins again.
+    if let Some(session) = session
+        && let Err(error) = session.reload_plugins().wait()
+    {
+        ide_core::diag::report("reading a session's plugins again", format!("{error:?}"));
     }
 }
 

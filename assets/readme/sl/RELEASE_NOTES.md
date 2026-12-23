@@ -1,11 +1,7 @@
-- Shranjevanje ne prepiše več tega, kar je drug program, na primer agent, v istem trenutku zapisal v isto datoteko. Zunanje spremembe se primerjajo v ozadju, zato velike odprte datoteke ne povzročajo več zatikanja urejevalnika.
-- Dango ukaze lupine razume natančneje, preden jih zažene za agenta: prepozna možnosti, ki skrivajo uničujoč ukaz, zavrne pisanje na diskovno napravo, o tem, česar ne razume, pa najprej vpraša. Zato pri redkih možnostih zdaj vpraša pogosteje kot prej.
-- Zahteve za odobritev, ki jih ni mogoče v celoti prebrati, to povedo in ne ponujajo trajnega dovoljenja. Zahteve Codexa za dostop do omrežja navedejo naslov.
-- Software Factory loči napako od praznega rezultata: delovni nalogi se ustavijo z navedenim razlogom, namesto da bi se nadaljevali, kratke napake Gita se poskusijo znova, projekti pa ne čakajo več drug na drugega. Ponavljajoči se delovni nalogi se ne začnejo več vsi hkrati, kadar je datoteka z njihovim urnikom poškodovana.
-- Delovne naloge, ki jih je zapisala novejša različica Danga, starejša samo prikaže, nikoli pa jih ne spremeni ali skrajša.
-- Shranjevanje nastavitev Software Factory v oddaljenem projektu ne zamrzne več aplikacije, pred zamenjavo sprememb, ki jih je medtem naredil nekdo drug, pa se pojavi vprašanje.
-- Osnutek novega delovnega naloga v Software Factory se ne zapira več sam od sebe, starejša različica pa ne zamenja več tega, kar ste pravkar vnesli.
-- Agent, ki mu ni uspelo, kaže »Neuspešno« namesto »Čaka na vas«, sesut agent pa svojega zavihka ne pusti več zasedenega.
-- Terminal, ki ne more risati, ne zadržuje več drugih.
-- Prijava v GitLab se ohrani, ko jo več delov Danga obnavlja hkrati, vnovična povezava takoj po prekinitvi povezave z oddaljenim delovnim prostorom pa deluje.
-- Sprememba mape za sinhronizacijo nastavitev velja takoj, neberljiva datoteka z bližnjicami se nikoli ne prepiše, nastavitve, ki jih ni bilo mogoče shraniti, pa to sporočijo.
+- Meni s hitrimi popravki se odpre tudi, če ga zahtevate takoj po kliku ali ko jezikovni strežnik še javlja težave. Prej se ni prikazalo nič.
+- Ko se seja agenta znova zažene, se njene odprte odobritve in vprašanja umaknejo na Macu in iPhonu. Prej so kartice ostale in niso sprejele odgovora.
+- Preklop konteksta Docker izprazni ploščo vsebnikov, dokler novi ni prebran. Dejanje vedno zadene kontekst, iz katerega izvira njegova vrstica, vprašanje pred odstranitvijo pa ga navede.
+- Hooki, nastavljeni v konfiguraciji Git, se ne izvajajo več v mapah, ki jim ne zaupate, niti pri delovnih nalogih Software Factory.
+- Nastavitve, izvozi in ukaz za terminal pišejo v datoteko za simbolno povezavo, namesto da bi povezavo zamenjali.
+- Ustvarjanje, preimenovanje in brisanje v oddaljenem delovnem prostoru javijo napako, ko se povezava prekine in izida ni mogoče potrditi. Delovni nalog z visokim tveganjem, katerega spremembe so samo binarne ali zadržane datoteke, je mogoče sprejeti samo na Macu.
+- Ustavi na plošči testov konča tudi zagone, ki se šele začenjajo, poškodovana datoteka .mcp.json ter neberljive priloge in osnutki pa se zdaj javijo.

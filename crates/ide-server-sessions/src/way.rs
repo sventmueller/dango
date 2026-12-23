@@ -4,9 +4,9 @@
 use std::time::Duration;
 
 use ide_agent_host::reach::Unreached;
-use ide_server_client::{Client, Expected, Front, SessionOutcome, Turn};
+use ide_server_client::{AskError, Client, Expected, Front, SessionOutcome, Turn};
 use ide_session::{Command, HandleCall, HandleReply, Reply};
-use ide_wire::{Call, Content, Reply as WireReply, SessionEntry};
+use ide_wire::{Call, Content, Refusal, Reply as WireReply, SessionEntry, refusal};
 
 /// How a session's calls reach the process that runs it; blocks, so never on the main thread.
 pub trait Way: Send + Sync {
@@ -66,6 +66,29 @@ pub trait Way: Send + Sync {
     }
 }
 
+/// What a call's failure means for the tab.
+pub(super) fn unreached(error: &AskError) -> Unreached {
+    match error {
+        AskError::NotSent => Unreached::Unreachable,
+        AskError::Closed | AskError::Expired => Unreached::Unanswered,
+        // It did not run now, which says nothing of the session (E473).
+        AskError::Refused(why) if why.passing => Unreached::Unreachable,
+        AskError::Refused(_) => Unreached::Gone,
+        AskError::Unsupported(why) => not_taken(why),
+        AskError::Unreadable(_) => Unreached::Mismatch,
+    }
+}
+
+/// What a call the server does not take for `why` means: one it does not know fails alone (E486), one it could not read
+/// says that the two do not understand each other.
+pub(super) fn not_taken(why: &Refusal) -> Unreached {
+    if why.is(refusal::UNKNOWN) {
+        Unreached::Unsupported
+    } else {
+        Unreached::Mismatch
+    }
+}
+
 impl Way for Client {
     fn plain(&self, id: u64, command: &Command, wait: Duration) -> Result<Reply, Unreached> {
         let command = Content::of(command).map_err(|_| Unreached::Mismatch)?;
@@ -79,7 +102,7 @@ impl Way for Client {
         ) {
             Ok(WireReply::Answer(Some(answer))) => answer.read().map_err(|_| Unreached::Mismatch),
             Ok(_) => Err(Unreached::Gone),
-            Err(error) => Err(super::calls::unreached(&error)),
+            Err(error) => Err(unreached(&error)),
         }
     }
 

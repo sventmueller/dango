@@ -1,27 +1,18 @@
 //! The search of a terminal view: its find bar, built the first time it opens, and the search under way, whose answer
 //! shows only while no other search came after it.
 
-use std::cell::OnceCell;
 use std::time::Duration;
 
 use ide_terminal::Found;
 use objc2::{DefinedClass, MainThreadOnly};
 
-use super::FindBar;
-use crate::pace::Latest;
+use crate::held::search::{FindBar, Search};
 use crate::pane::Place;
 use crate::view::TerminalView;
 use ide_ui_common::util::{main_after, main_soon};
 
 /// How long a search runs before the find bar says so, long enough that a quick one only shows its count.
 const SEARCH_NOTICE: Duration = Duration::from_millis(250);
-
-#[derive(Default)]
-pub(crate) struct Search {
-    bar: OnceCell<FindBar>,
-    /// Counts the searches begun and ended.
-    searches: Latest,
-}
 
 impl Search {
     /// Opens the find bar, or puts the keyboard back into it.
@@ -84,11 +75,6 @@ impl Search {
         let bar = FindBar::new(view.mtm(), view.id());
         view.ivars().pane.add(view, bar.view(), Place::Top);
         self.bar.get_or_init(|| bar)
-    }
-
-    /// The open find bar, if search `asked` is still the last.
-    fn waiting_bar(&self, asked: u64) -> Option<&FindBar> {
-        self.bar.get().filter(|bar| bar.is_open() && self.searches.is(asked))
     }
 }
 

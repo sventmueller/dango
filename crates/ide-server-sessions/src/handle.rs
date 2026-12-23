@@ -2,7 +2,6 @@
 //! reads, such as whether the agent is ready or its Remote Control, comes from what the last call off the main thread
 //! found, and what changes something goes off the main thread, so the main thread never waits for the server (E430).
 
-use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -14,24 +13,15 @@ use ide_session::{HandleCall, HandleLink, HandleReply, RemoteControl};
 use objc2::MainThreadMarker;
 
 use super::calls;
+use super::hop::off_main;
+use super::kept::{FRESH, Kept};
 use super::lane;
 use super::way::Way;
 
-/// How long a read the handle kept stands before the next read asks the server again.
-const FRESH: Duration = Duration::from_secs(1);
 /// How long a call off the main thread may take that waits for its answer.
 const ASK: Duration = Duration::from_secs(10);
 /// How long an agent may take for what it answers later, such as rewinding files.
 const LATER: Duration = Duration::from_secs(120);
-
-/// What the handle's reads found last, by the call, and which are being asked again.
-#[derive(Default)]
-pub(super) struct Kept {
-    replies: HashMap<String, (HandleReply, Instant)>,
-    asking: HashSet<String>,
-    /// The changes whose outcome stayed unclear, by the id they went out under, for the next heartbeat (E424).
-    unclear: Vec<(String, HandleCall, Instant)>,
-}
 
 /// The way from a handle to the session in the other process.
 pub(super) struct ServerHandle {
@@ -57,60 +47,6 @@ fn reads(call: &HandleCall) -> bool {
         | HandleCall::Commands => true,
         HandleCall::Manage { call, .. } => matches!(**call, ManageCall::Abilities),
         _ => false,
-    }
-}
-
-impl Kept {
-    /// The answer kept for `key`, and whether to ask the server again, which is then noted as under way.
-    fn look(&mut self, key: &str, now: Instant) -> (Option<HandleReply>, bool) {
-        let kept = self.replies.get(key);
-        let stale = kept.is_none_or(|(_, at)| now.duration_since(*at) >= FRESH);
-        let ask = stale && self.asking.insert(key.to_owned());
-        (kept.map(|(reply, _)| reply.clone()), ask)
-    }
-
-    /// Takes in what the server answered for `key`; whether it differs from what was kept.
-    fn answered(&mut self, key: &str, reply: Option<HandleReply>, now: Instant) -> bool {
-        self.asking.remove(key);
-        let Some(reply) = reply else { return false };
-        let new = self.replies.get(key).is_none_or(|(kept, _)| *kept != reply);
-        self.replies.insert(key.to_owned(), (reply, now));
-        new
-    }
-
-    /// Takes the changes to ask after again by `now`, letting go of those asked after for as long as `within`, while the
-    /// server remembers their ids (F12).
-    fn take_unclear(&mut self, now: Instant, within: Duration) -> Vec<(String, HandleCall, Instant)> {
-        let mut unclear = std::mem::take(&mut self.unclear);
-        unclear.retain(|(_, _, since)| now.duration_since(*since) < within);
-        unclear
-    }
-
-    /// Ages the answers kept of `kept`'s reads, so the next read of each still gets one but asks the server again, as
-    /// after the agent said it is ready or its offer changed, which its Remote Control may have done too.
-    pub(super) fn forget_reads(kept: &Mutex<Kept>) {
-        let Some(old) = Instant::now().checked_sub(FRESH) else {
-            return;
-        };
-        for (_, at) in ServerHandle::lock(kept).replies.values_mut() {
-            *at = old;
-        }
-    }
-
-    /// Whether a change waits for the next heartbeat to ask after it (E424).
-    pub(super) fn holds_unclear(kept: &Mutex<Kept>) -> bool {
-        !ServerHandle::lock(kept).unclear.is_empty()
-    }
-
-    /// After a panic halfway through a change no read is under way any more, so each is asked again.
-    fn repair(&mut self) {
-        self.asking.clear();
-    }
-}
-
-impl ServerHandle {
-    fn lock(kept: &Mutex<Kept>) -> std::sync::MutexGuard<'_, Kept> {
-        kept.lock_repairing("the kept reads of a server session's handle", Kept::repair)
     }
 }
 
@@ -147,7 +83,7 @@ impl ServerHandle {
                 move || calls::handle(&*way, id, &asking.0, &asking.1, wait),
                 move |reply| {
                     if matches!(reply, Err(Unreached::Unanswered)) {
-                        Self::lock(&kept).unclear.push((once, call, since));
+                        Kept::lock(&kept).unclear.push((once, call, since));
                     }
                     if let Some(done) = take(&done) {
                         done(reply.ok());
@@ -160,7 +96,7 @@ impl ServerHandle {
 
     /// Asks again under its id each call whose outcome stayed unclear, on the session's lane (E424).
     pub(super) fn ask_after_unclear(&self) {
-        let unclear = Self::lock(&self.kept).take_unclear(Instant::now(), self.way.asks_within());
+        let unclear = Kept::lock(&self.kept).take_unclear(Instant::now(), self.way.asks_within());
         for asked in unclear {
             self.send_once(&self.lane, asked, LATER, Box::new(drop));
         }
@@ -225,14 +161,14 @@ impl HandleLink for ServerHandle {
             return None;
         }
         let key = serde_json::to_string(&call).ok()?;
-        let (kept, ask) = Self::lock(&self.kept).look(&key, Instant::now());
+        let (kept, ask) = Kept::lock(&self.kept).look(&key, Instant::now());
         if ask {
             let (way, id, store) = (Arc::clone(&self.way), self.id, Arc::clone(&self.kept));
             let tabs = self.tabs.clone();
-            crate::off_main(move || {
+            off_main(move || {
                 let reply = way.handle(id, &call, calls::READ);
                 let underway = matches!(reply, Some(HandleReply::RemoteControl(RemoteControl::Connecting)));
-                let new = Self::lock(&store).answered(&key, reply, Instant::now());
+                let new = Kept::lock(&store).answered(&key, reply, Instant::now());
                 if new {
                     refresh(tabs.clone(), Duration::ZERO);
                 }
@@ -261,7 +197,7 @@ impl HandleLink for ServerHandle {
         let done = Arc::new(Mutex::new(Some(done)));
         let answered = Arc::clone(&done);
         let read = move || {
-            crate::off_main(move || {
+            off_main(move || {
                 if let Some(done) = take(&answered) {
                     done(way.handle(id, &call, LATER));
                 }
@@ -286,44 +222,6 @@ impl HandleLink for ServerHandle {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_change_left_unclear_is_asked_after_only_while_the_server_remembers_its_id() {
-        let mut kept = Kept::default();
-        let (start, within) = (Instant::now(), Duration::from_secs(60));
-        kept.unclear.push(("h-1".into(), HandleCall::Release, start));
-        assert_eq!(kept.take_unclear(start + within / 2, within).len(), 1);
-        assert!(
-            kept.unclear.is_empty(),
-            "taken to be asked, put back only while still unclear"
-        );
-        kept.unclear.push(("h-1".into(), HandleCall::Release, start));
-        assert!(
-            kept.take_unclear(start + within, within).is_empty(),
-            "then let go (F12)"
-        );
-    }
-
-    #[test]
-    fn a_read_is_asked_again_once_at_a_time_and_only_when_what_was_kept_is_old() {
-        let mut kept = Kept::default();
-        let now = Instant::now();
-        assert_eq!(kept.look("ready", now), (None, true), "nothing kept: ask");
-        assert_eq!(kept.look("ready", now), (None, false), "already asking");
-        kept.answered("ready", Some(HandleReply::Flag(true)), now);
-        assert_eq!(kept.look("ready", now), (Some(HandleReply::Flag(true)), false));
-        let later = now + FRESH;
-        assert_eq!(kept.look("ready", later), (Some(HandleReply::Flag(true)), true));
-        kept.answered("ready", None, later);
-        assert_eq!(
-            kept.look("ready", later).0,
-            Some(HandleReply::Flag(true)),
-            "a failed read keeps the last answer"
-        );
-        kept.look("usage", later);
-        kept.repair();
-        assert!(kept.look("usage", later).1, "asked again after the repair");
-    }
 
     #[test]
     fn only_what_reads_is_served_from_what_was_kept() {

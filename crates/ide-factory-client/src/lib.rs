@@ -19,8 +19,8 @@ mod testing;
 pub mod workflow_file;
 
 pub use backend::{Backend, Commands, Drafts, FolderNotices, Lifecycle, OrderTab, Orders, Sessions, SetupSteps, Then};
-pub use calls::{Calls, tell_on};
-pub use host::{Back, Host, Return, Route};
+pub use calls::tell_on;
+pub use host::{Back, Calls, Host, Return, Route};
 pub use link::{asked, incoming, moved, new_id, outgoing};
 pub use local::Local;
 pub use server::Server;

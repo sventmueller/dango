@@ -11,7 +11,6 @@ use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
 use super::form::{self, Row};
-use crate::State;
 use ide_ui_common::util::{guarded, ns};
 
 pub(crate) struct EditorIvars {
@@ -116,8 +115,8 @@ impl EditorSettings {
     }
 }
 
-/// The rows of the General tab for the editor's switches.
-pub(crate) fn rows(state: &State, mtm: MainThreadMarker) -> Vec<Row> {
+/// The rows of the General tab for the editor's switches; `shown` holds the object they send their actions to.
+pub(crate) fn rows(shown: &EditorSettingsShown, mtm: MainThreadMarker) -> Vec<Row> {
     let target = EditorSettings::new(mtm);
     let hints = form::switch(mtm, &target, sel!(ideToggleInlayHints:), false);
     let languages = NSPopUpButton::new(mtm);
@@ -153,13 +152,13 @@ pub(crate) fn rows(state: &State, mtm: MainThreadMarker) -> Vec<Row> {
         blame: blame.clone(),
     });
     target.reload();
-    *state.editor_settings.tab.borrow_mut() = Some(target);
+    *shown.tab.borrow_mut() = Some(target);
     rows
 }
 
 /// Shows the editor's switches as the settings are now, when the window comes to the front.
-pub(crate) fn reload(state: &State) {
-    if let Some(tab) = state.editor_settings.tab.borrow().as_ref() {
+pub(crate) fn reload(shown: &EditorSettingsShown) {
+    if let Some(tab) = shown.tab.borrow().as_ref() {
         tab.reload();
     }
 }

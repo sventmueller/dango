@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::launch::Bounds;
+use crate::bounds::Bounds;
 
 /// Git commands that reach beyond an order's worktree: refs and branches the main repository shares with it, its
 /// stash and configuration, other worktrees, other repositories and remotes. Each becomes a `Bash(…:*)` deny rule.

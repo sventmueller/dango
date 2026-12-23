@@ -5,6 +5,8 @@ use std::cell::RefCell;
 
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{guarded, label, set_double_action};
+use ide_ui_common::workbench::workspace_of;
+use ide_ui_common::workspace_host::{WindowId, Workspace};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -18,8 +20,8 @@ use super::shown::FileRow;
 const HEIGHT: f64 = 160.0;
 
 pub(crate) struct ListIvars {
-    /// The panel the list belongs to.
-    panel: u64,
+    /// The window of the list's panel.
+    window: WindowId,
     rows: RefCell<Vec<FileRow>>,
     table: RefCell<Option<Retained<NSTableView>>>,
     section: RefCell<Option<Retained<NSStackView>>>,
@@ -44,9 +46,9 @@ define_class!(
 );
 
 impl CoverageList {
-    pub(crate) fn new(mtm: MainThreadMarker, panel: u64) -> Retained<CoverageList> {
+    pub(crate) fn new(mtm: MainThreadMarker, window: WindowId) -> Retained<CoverageList> {
         let this = Self::alloc(mtm).set_ivars(ListIvars {
-            panel,
+            window,
             rows: RefCell::new(Vec::new()),
             table: RefCell::new(None),
             section: RefCell::new(None),
@@ -109,11 +111,9 @@ impl CoverageList {
         else {
             return;
         };
-        crate::with_panel(self.ivars().panel, |panel| {
-            if let Some(window) = ide_ui_common::registry::WorkspacePart::workspace(panel) {
-                ide_ui_editor::reveal_position(&window, &path, 1, 1);
-            }
-        });
+        if let Some(window) = Workspace::open(workspace_of(self.ivars().window)) {
+            ide_ui_editor::reveal_position(&window, &path, 1, 1);
+        }
     }
 }
 

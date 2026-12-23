@@ -70,6 +70,82 @@ fn a_message_only_the_shell_knows_is_no_unknown_subcommand() {
     assert!(!Reading::of("git -c a={b,push} status").is_known());
 }
 
+#[test]
+fn an_alias_of_the_command_line_is_read_as_what_it_runs() {
+    for (command, why) in [
+        ("git -c alias.x='reset --hard' x", Some(Destructive::ResetHard)),
+        ("git -c ALIAS.X='reset --hard' x", Some(Destructive::ResetHard)),
+        ("git -c alias.x=reset x --hard", Some(Destructive::ResetHard)),
+        ("git -c alias.x='!git push -f' x", Some(Destructive::ForcePush)),
+        ("git -c alias.x='!git push' x -f", Some(Destructive::ForcePush)),
+        (
+            "git -c alias.x=y -c alias.y='stash clear' x",
+            Some(Destructive::StashClear),
+        ),
+        ("sudo -u me git -c alias.x='clean -fd' x", Some(Destructive::Clean)),
+        ("sh -c \"git -c alias.x='clean -fd' x\"", Some(Destructive::Clean)),
+        (
+            "git -c clean.requireForce=false -c alias.x=clean x",
+            Some(Destructive::Clean),
+        ),
+        ("git -c alias.x='reset --soft' x", None),
+        ("git -c alias.x='!git status' x 'a b'", None),
+    ] {
+        let reading = Reading::of(command);
+        assert_eq!(reading.destructive(), why, "{command}");
+        assert!(reading.is_understood(), "{command}");
+    }
+}
+
+#[test]
+fn what_may_define_an_alias_unseen_is_not_understood() {
+    for command in [
+        "git -c alias.x=\"$RUN\" x",
+        "git -c \"$SETTING\" x",
+        "git -c alias.x='reset --ha\\rd' x",
+        "git -c alias.x='reset --hard' submodule foreach 'git x'",
+        "git -c alias.x='!git y' -c alias.y='reset --hard' x",
+        "git -c alias.x.command='reset --hard' x",
+        "git -c include.path=/tmp/aliases x",
+        "git --config-env=alias.x=RUN x",
+        "git --config-env alias.x=RUN x",
+        "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.x GIT_CONFIG_VALUE_0='reset --hard' git x",
+        "env GIT_CONFIG_PARAMETERS=\"'alias.x=reset --hard'\" git x",
+        "export GIT_CONFIG_PARAMETERS=\"'alias.x'='reset --hard'\"; git x",
+        "GIT_CONFIG_GLOBAL=/tmp/aliases git x",
+        "git config alias.x 'reset --hard' && git x",
+        "git config --global alias.x reset",
+        "git config set alias.x '!f() { git reset; }; f'",
+    ] {
+        let reading = Reading::of(command);
+        assert!(!reading.is_understood(), "{command}");
+        assert!(reading.always_asks().is_some(), "{command}");
+    }
+    let chain: String = (0..500).map(|n| format!(" -c alias.a{n}=a{}", n + 1)).collect();
+    assert!(!Reading::of(&format!("git{chain} a0")).is_understood());
+}
+
+#[test]
+fn settings_and_aliases_of_the_user_ask_no_more_than_before() {
+    for command in [
+        "git co main",
+        "git -c user.name=\"$NAME\" commit -m x",
+        "git -c core.pager=cat -c color.ui=false log",
+        "git --config-env=http.extraHeader=TOKEN fetch",
+        "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*' git status",
+        "GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git init",
+        "git config --get alias.x",
+        "git config get alias.x",
+        "git config alias.x",
+        "git config --unset alias.x",
+        "git config user.name x",
+    ] {
+        let reading = Reading::of(command);
+        assert_eq!(reading.always_asks(), None, "{command}");
+        assert!(reading.is_known(), "{command}");
+    }
+}
+
 /// Runs git in `dir` without the settings of the user or the system.
 fn git(dir: &Path, arguments: &[&str]) -> String {
     let output = Command::new("git")

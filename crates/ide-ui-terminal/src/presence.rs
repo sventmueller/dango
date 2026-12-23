@@ -1,37 +1,16 @@
 //! Where a terminal view stands in its window: whether it has the keyboard focus, and what follows once it gets or
 //! loses it, moves into another window or shows again.
 
-mod model;
-
-use std::cell::RefCell;
-
 use objc2::DefinedClass;
 use objc2::rc::Weak;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::NSView;
 
-use self::model::Focus;
+use crate::held::presence::Presence;
 use crate::view::TerminalView;
-use ide_ui_common::util::{Observation, main_soon, observe_window_visibility};
-
-/// The focus of a terminal view and what watches its window.
-#[derive(Default)]
-pub(crate) struct Presence {
-    focus: Focus,
-    observers: RefCell<Vec<Observation>>,
-}
+use ide_ui_common::util::{main_soon, observe_window_visibility};
 
 impl Presence {
-    /// Whether keys typed now reach the view: it is the first responder of the key window.
-    pub(crate) fn focused(&self) -> bool {
-        self.focus.focused()
-    }
-
-    /// Stops watching the window, as the view goes.
-    pub(crate) fn stop(&self) {
-        self.observers.borrow_mut().clear();
-    }
-
     pub(crate) fn became_first_responder(&self, view: &TerminalView) {
         self.focus.responds(true);
         self.follow_focus(view);

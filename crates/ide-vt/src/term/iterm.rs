@@ -37,20 +37,20 @@ impl Terminal {
             };
             self.iterm_file(&String::from_utf8_lossy(arguments), data);
         } else if let Some(arguments) = joined.strip_prefix(b"MultipartFile=") {
-            self.graphics.iterm = Some(Parts {
+            self.file_parts = Some(Parts {
                 arguments: String::from_utf8_lossy(arguments).into_owned(),
                 data: Vec::new(),
             });
         } else if let Some(data) = joined.strip_prefix(b"FilePart=") {
-            if let Some(parts) = &mut self.graphics.iterm {
+            if let Some(parts) = &mut self.file_parts {
                 if parts.data.len() + data.len() <= MOST_ENCODED {
                     parts.data.extend_from_slice(data);
                 } else {
-                    self.graphics.iterm = None;
+                    self.file_parts = None;
                 }
             }
         } else if joined == b"FileEnd"
-            && let Some(parts) = self.graphics.iterm.take()
+            && let Some(parts) = self.file_parts.take()
         {
             self.iterm_file(&parts.arguments, &parts.data);
         }

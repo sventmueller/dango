@@ -16,7 +16,7 @@ use objc2_app_kit::{
 use objc2_foundation::NSRange;
 use splat_i18n::{t, tf};
 
-use super::{DraftTab, NARROWEST, message_color, selected, state};
+use super::{DraftTab, NARROWEST, message_color, selected};
 use crate::model::settings::gate_sandbox_words;
 use crate::model::setup::{Setup, Trial};
 use crate::ui;
@@ -176,7 +176,7 @@ impl SetupView {
                     mtm,
                 )
             };
-            check.setState(state(choice.chosen()));
+            check.setState(ui::state(choice.chosen()));
             self.copies.addArrangedSubview(&check);
         }
         *self.shape.borrow_mut() = shape;

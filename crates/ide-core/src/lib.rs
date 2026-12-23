@@ -22,6 +22,7 @@ pub mod explain;
 pub mod file_attributes;
 pub mod identity;
 pub mod lane;
+mod locked;
 pub mod main_guard;
 #[cfg(not(target_vendor = "apple"))]
 #[path = "main_lane.rs"]
@@ -35,6 +36,7 @@ pub mod panic;
 pub mod paths;
 #[cfg(any(test, feature = "testing"))]
 pub mod perf;
+mod poison;
 #[cfg_attr(
     target_vendor = "apple",
     expect(unsafe_code, reason = "sets a thread's QoS class through libc")
@@ -43,6 +45,7 @@ pub mod priority;
 pub mod program;
 pub mod redact;
 pub mod settings;
+mod settings_listeners;
 #[expect(unsafe_code, reason = "reads the user database through libc")]
 pub mod shell_env;
 pub mod shell_quote;

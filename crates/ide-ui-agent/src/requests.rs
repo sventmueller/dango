@@ -11,13 +11,13 @@ use objc2::sel;
 use objc2_app_kit::{NSMenu, NSView};
 use splat_i18n::{t, tf};
 
-use super::actions::pop_up;
 use super::cards::pack;
 use super::cards::request::{
     ALLOW_ALWAYS, ALLOW_ONCE, DENY, DENY_ALWAYS, PLAN_APPROVE, PLAN_REJECT, edited_input, scope_name,
 };
-use super::steer::Refused;
 use super::tab::AgentTab;
+use crate::popup::pop_up;
+use crate::reply::{Refused, hears_reasons, option_of};
 
 /// What the model is told when the user refuses a tool; for the model, so not translated.
 const DENIED: &str = "The user denied this tool call.";
@@ -151,7 +151,7 @@ impl RequestCard<'_> {
         let menu = NSMenu::new(self.tab.mtm);
         for (suggestion, rule, scope) in rules {
             let tag = pack(id, u8::try_from(*suggestion).unwrap_or(0));
-            crate::menus::menu_item(
+            crate::tab_menu::menu_item(
                 self.tab,
                 &menu,
                 &tf("{} · {}", &[rule, &scope_name(scope)]),
@@ -288,7 +288,7 @@ impl RequestCard<'_> {
         if !entry.kind.waits_for_answer() {
             return Err(Refused::NotWaiting);
         }
-        if !crate::steer::declinable(self.tab, &entry.kind) {
+        if !crate::reply::declinable(self.tab, &entry.kind) {
             return Err(Refused::NotDeclinable);
         }
         match &entry.kind {
@@ -519,23 +519,6 @@ fn acp_option(options: &[PermissionOption], what: u8, rule: Option<usize>) -> Op
             .position(|o| matches!(o, PermissionOption::AllowAlways { .. })),
         (what, None) => option_of(options, what),
     }
-}
-
-/// The option of `options` the button tagged `what` stands for, but allowing always with a rule.
-pub(crate) fn option_of(options: &[PermissionOption], what: u8) -> Option<usize> {
-    let wanted = match what {
-        ALLOW_ONCE => PermissionOption::AllowOnce,
-        DENY => PermissionOption::Deny,
-        DENY_ALWAYS => PermissionOption::DenyAlways,
-        _ => return None,
-    };
-    options.iter().position(|o| *o == wanted)
-}
-
-/// Whether the agent of `tab` hears why the user refused a tool: Claude does, an ACP agent and the own one only
-/// get the refusal.
-pub fn hears_reasons(tab: &AgentTab) -> bool {
-    !tab.identity.agent().is_acp() && !tab.identity.agent().is_own()
 }
 
 #[cfg(test)]

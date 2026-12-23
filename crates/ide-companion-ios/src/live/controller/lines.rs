@@ -13,8 +13,8 @@ use super::super::frames::Front;
 use super::super::keys::BarKey;
 use super::LiveController;
 use super::way::Way;
-use crate::app::with_cloud;
-use crate::{link, remote, screen, view_kit};
+use crate::context::with_cloud;
+use crate::{link, screen, view_kit};
 
 /// How often the live record is read while a program runs.
 const LIVE: Duration = Duration::from_secs(1);
@@ -29,7 +29,10 @@ const AFTER_TYPING: Duration = Duration::from_millis(1000);
 impl LiveController {
     /// Whether the terminal's Mac takes keys as commands.
     pub(super) fn takes_keys(&self) -> bool {
-        self.ivars().demo || crate::app::sender(self.mtm()).abilities.types(&self.ivars().session)
+        self.ivars().demo
+            || crate::context::sender(self.mtm())
+                .abilities
+                .types(&self.ivars().session)
     }
 
     /// Begins a new look at the lines, which ends the one before.
@@ -110,7 +113,7 @@ impl LiveController {
         let round = self.look_anew();
         let idle = ivars.lines.running.borrow().is_none();
         let weak = Weak::from(self);
-        remote::after(self.mtm(), if idle { FOLLOW } else { LIVE }, move |_| {
+        crate::later::after(self.mtm(), if idle { FOLLOW } else { LIVE }, move |_| {
             let Some(this) = weak.load() else { return };
             if !this.looks(round) || !this.watched() {
                 return;
@@ -196,7 +199,7 @@ impl LiveController {
         screen::perform(self, action, self.ivars().demo, move |this: &Self, done| {
             then(this, done);
             let weak = Weak::from(this);
-            remote::after(this.mtm(), AFTER_TYPING, move |_| {
+            crate::later::after(this.mtm(), AFTER_TYPING, move |_| {
                 if let Some(this) = weak.load()
                     && this.ivars().way.get() == Way::Lines
                     && !this.ivars().demo

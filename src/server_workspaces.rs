@@ -11,32 +11,19 @@ pub(crate) mod selftest_probe;
 #[cfg(test)]
 mod tests;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 
 use ide_servers::listed::Taken;
 use ide_wire::{Call, Event, NewWorkspace, Reply, WorkspaceEntry, WorkspaceList};
 use splat_i18n::t;
 
-use crate::context::AppContext;
 use crate::server_link::Connection;
+use crate::window::AppContext;
 
-pub(crate) use asks::{Asks, ask_on};
-pub(crate) use change::{listed_as, move_to, remove_closed, remove_listed, remove_on, rename, revoke, trust};
+pub(crate) use asks::ask_on;
+pub(crate) use change::{move_to, remove_closed, remove_on, rename, revoke, trust};
 pub(crate) use ide_servers::failure::Failure;
-
-/// The list of this Mac's server, whose folders the disk resolves off the main thread.
-pub(crate) type Lists = ide_servers::listed::Lists<Disk>;
-
-/// Resolves the links of folders on a lane of its own.
-#[derive(Default)]
-pub(crate) struct Disk(ide_ui_common::disk::RealPaths);
-
-impl ide_servers::listed::Resolve for Disk {
-    fn resolve(&self, folder: &Path) -> PathBuf {
-        self.0.resolve(folder)
-    }
-}
 
 /// Reads the list the server gave last, for the launch before the server answers.
 pub(crate) fn load(cx: &AppContext) {
@@ -93,6 +80,23 @@ pub(crate) fn read(cx: &AppContext) {
     });
 }
 
+/// Reads the list of the added server `key` anew.
+pub(crate) fn read_added(cx: &AppContext, key: &str) {
+    let Some(client) = cx.servers().client(key) else { return };
+    let (back, key) = (cx.back(), key.to_owned());
+    crate::server_link::off_main(move || {
+        let list = ide_servers::connect::listed(&client);
+        ide_core::main_thread::main_soon(move || {
+            back.with(|cx| {
+                if let Some(list) = list {
+                    cx.servers().took(&key, list);
+                    refresh_panels(cx);
+                }
+            });
+        });
+    });
+}
+
 /// The server gave `list`: the app keeps it, closes the windows of workspaces another client removed, and lists the
 /// others anew.
 fn took(cx: &Rc<AppContext>, list: WorkspaceList) {
@@ -144,15 +148,6 @@ pub(crate) fn refresh_panels(cx: &AppContext) {
     }
 }
 
-/// The listed workspaces without a window, which the main group's panel lists until one is shown.
-pub(crate) fn unopened(cx: &AppContext, coming: &[PathBuf]) -> Vec<WorkspaceEntry> {
-    let windows = cx.windows().all();
-    let open = (windows.iter())
-        .filter(|w| !w.is_closed() && crate::window::remote_of(w).is_none())
-        .filter_map(|w| w.folder().project());
-    cx.server_workspaces().others(open.chain(coming.iter().cloned()))
-}
-
 /// Runs `then` once `folder` is a workspace on the server: at once when the list holds it, else on the main thread's
 /// next turn after the server made it, waiting a while for a server that does not answer yet (E384); the main thread
 /// never waits for the server (E197). A failure is shown, and `then` does not run. At once as well where the server keeps
@@ -198,7 +193,7 @@ pub(crate) fn create(
 
 /// `failed`, but while the app quits only into the log: the dialog would hold up the quit, which waits for it.
 pub(crate) fn failed_in(cx: &AppContext, what: &str, failure: &Failure) {
-    if crate::session::is_quitting(cx) {
+    if cx.session().is_quitting() {
         ide_core::diag::report("server workspaces", format!("{what}: {failure}"));
     } else {
         failed(what, failure);

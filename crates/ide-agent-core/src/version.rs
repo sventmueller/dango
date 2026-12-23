@@ -9,8 +9,7 @@ use std::time::Duration;
 
 use ide_process::{Kind, Supervisor};
 
-use crate::core::StartError;
-use crate::session_error::Cause;
+use crate::session_error::{Cause, StartError};
 
 /// How long `--version`, or another command run as briefly, may take.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);

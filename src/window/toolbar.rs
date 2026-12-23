@@ -19,6 +19,8 @@ use super::WindowController;
 use super::agent_choices::AgentChoices;
 use crate::util::{constant, ns};
 
+/// The toolbar item of the back and forward buttons.
+pub(crate) const NAVIGATION: &str = "ide.navigation";
 pub(crate) const ACTIVITY: &str = "ide.activity";
 const QUICK_OPEN: &str = "ide.quickOpen";
 pub(crate) const SPLIT: &str = "ide.split";
@@ -54,7 +56,7 @@ fn identifiers(accounts: bool) -> Retained<NSArray<NSToolbarItemIdentifier>> {
     let ids = [
         constant!(NSToolbarToggleSidebarItemIdentifier).to_owned(),
         constant!(NSToolbarSidebarTrackingSeparatorItemIdentifier).to_owned(),
-        ns(crate::navigation::TOOLBAR_ID),
+        ns(NAVIGATION),
         ns(BRANCH),
         constant!(NSToolbarFlexibleSpaceItemIdentifier).to_owned(),
         ns(QUICK_OPEN),
@@ -78,7 +80,7 @@ fn identifiers(accounts: bool) -> Retained<NSArray<NSToolbarItemIdentifier>> {
 
 pub(crate) fn make(controller: &WindowController, id: &str) -> Option<Retained<NSToolbarItem>> {
     let item = match id {
-        ACTIVITY => crate::activity::toolbar_item(controller),
+        ACTIVITY | NAVIGATION => controller.context().beyond().tools.toolbar_item(controller, id)?,
         super::account_menu::ACCOUNT => {
             super::account_menu::toolbar_item(&controller.ivars().accounts, controller.mtm())
         }
@@ -114,7 +116,6 @@ pub(crate) fn make(controller: &WindowController, id: &str) -> Option<Retained<N
         ),
         NEW_AGENT => agent_button(controller),
         NEW_BROWSER => button(controller, id, "globe", t("Neuer Browser-Tab"), sel!(ideNewBrowser:)),
-        _ if id == crate::navigation::TOOLBAR_ID => crate::navigation::toolbar_item(controller),
         _ => return None,
     };
     Some(item)
@@ -166,7 +167,11 @@ pub(crate) fn show_field(controller: &WindowController) {
 /// Turns the input field of the terminal in front of the window tab whose toolbar holds `item` on or off.
 pub(crate) fn toggle_field(controller: &WindowController, item: &NSToolbarItem) {
     if let Some(view) = terminal_of(controller, item) {
-        crate::terminal::toggle_input_field(controller, &view);
+        controller
+            .context()
+            .beyond()
+            .terminals
+            .toggle_input_field(controller, &view);
     }
 }
 
@@ -178,7 +183,11 @@ fn terminal_of(controller: &WindowController, item: &NSToolbarItem) -> Option<Re
         .all()
         .into_iter()
         .find(|tab| tab.window().toolbar().is_some_and(|own| std::ptr::eq(&*own, &*toolbar)))?;
-    crate::terminal::of_document(controller, tab.focused()?.id)
+    controller
+        .context()
+        .beyond()
+        .terminals
+        .of_document(controller, tab.focused()?.id)
 }
 
 fn show_look(item: &NSToolbarItem, look: Option<FieldLook>) {

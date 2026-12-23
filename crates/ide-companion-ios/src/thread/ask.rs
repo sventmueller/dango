@@ -303,7 +303,7 @@ impl AskController {
         field.setPlaceholder(Some(&ns(t("Andere Antwort …"))));
         field.setFont(Some(&Text::Body.font()));
         field.setAdjustsFontForContentSizeCategory(true);
-        crate::screen::set_traits(&*field, &[(objc2::sel!(setReturnKeyType:), UIReturnKeyType::Done.0)]);
+        crate::ui_helpers::set_traits(&*field, &[(objc2::sel!(setReturnKeyType:), UIReturnKeyType::Done.0)]);
         field.addAction_forControlEvents(&self.action(move |this| this.typed(n)), UIControlEvents::EditingChanged);
         let done = Weak::from(&*field);
         let leave = RcBlock::new(move |_: NonNull<UIAction>| {

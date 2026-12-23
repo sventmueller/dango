@@ -6,29 +6,18 @@ mod report;
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
 
-use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ide_core::LockRepairing;
 use ide_core::settings::Settings;
-use ide_health::liveness::Heartbeat;
 use ide_health::unclean_exit::{self, Run, Sources};
-use ide_process::{Ending, Event, Kind, ProcessId, ProcessInfo, Subscription, Supervisor};
+use ide_process::{Ending, Event, Kind, ProcessId, ProcessInfo, Supervisor};
 use ide_ui_settings::keys;
 
-use crate::context::AppContext;
-
-/// What the app context keeps of the app's health.
-#[derive(Default)]
-pub(crate) struct Health {
-    heartbeat: Arc<Heartbeat>,
-    /// Whether the verbose log is on, as the settings say; the supervisor's listener reads it on other threads.
-    verbose: Arc<AtomicBool>,
-    lifecycle: RefCell<Option<Subscription>>,
-}
+use crate::window::AppContext;
 
 /// Records the main thread's steps and callbacks and starts the watchdog; once, on the main thread.
 pub(crate) fn watch_main_thread(cx: &AppContext, stall: Duration) {

@@ -17,18 +17,20 @@ use splat_file_state::Stamp;
 use splat_preview::layout::{Atom, Layout, RunMap, TopBlock, layout};
 use splat_preview::map::Index;
 use splat_render::Viewer;
-use splat_render::images::{self, ImageFile, ImageStore};
-use splat_render::js::{self, Key, Owner, Ready, Wanted};
+use splat_render::images::{self, ImageFile};
+use splat_render::js::{self, Key, Ready, Wanted};
 use splat_render::picture::Rendered;
 use splat_render::remote;
 use splat_render::render::{Drawn, RenderCtx};
 
 use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::util::{main_after, main_soon};
-use ide_ui_common::workspace_host::{TabId, Trust, Workspace, WorkspaceId};
+use ide_ui_common::workspace_host::{Trust, Workspace, WorkspaceId};
 
-use super::host::host;
-use super::page::Views;
+use super::host::{host, with};
+use super::names::display_name;
+use super::page::{PageEvents, Views};
+use super::preview::{Following, Look, Preview, Shown};
 
 /// The pause in typing after which the preview lays the text out again.
 const LAYOUT_PAUSE: Duration = Duration::from_millis(120);
@@ -39,71 +41,6 @@ const REQUEST_PAUSE: Duration = Duration::from_millis(350);
 /// The pause after a layout before the disk is asked where its links lead, so typing a link does not ask per letter.
 const LINK_PAUSE: Duration = Duration::from_millis(300);
 
-/// What the preview shows now.
-#[derive(Default)]
-pub(crate) struct Shown {
-    pub(crate) layout: Option<Layout>,
-    pub(crate) index: Index,
-    keys: Vec<Key>,
-    macros: Arc<str>,
-    dark: bool,
-    /// The addresses of the pictures from the web the document names.
-    web: Vec<String>,
-}
-
-/// What a block renders with besides itself: a block of the same key renders alike while this stays the same.
-struct Look {
-    dark: bool,
-    macros: Arc<str>,
-    width: f64,
-    web: bool,
-    zoom: f64,
-}
-
-impl PartialEq for Look {
-    /// A width that changed less than the page lays pictures out anew for, as when a scroller shows, is the same.
-    fn eq(&self, other: &Look) -> bool {
-        self.dark == other.dark
-            && self.macros == other.macros
-            && (self.width - other.width).abs() < super::page::WIDTH_STEP
-            && self.web == other.web
-            && self.zoom.to_bits() == other.zoom.to_bits()
-    }
-}
-
-pub(crate) struct Preview {
-    pub(crate) key: u64,
-    mtm: MainThreadMarker,
-    workspace: WorkspaceId,
-    editor: Cell<EditorSerial>,
-    path: PathBuf,
-    pub(crate) views: Views,
-    /// The tab it has to itself, if the app gave it one.
-    tab: Cell<Option<TabId>>,
-    text: RefCell<ide_document::Text>,
-    images: RefCell<ImageStore>,
-    viewer: OnceCell<Rc<dyn Viewer>>,
-    owner: Cell<Option<Owner>>,
-    pub(crate) shown: RefCell<Shown>,
-    /// What the whole text was last rendered with, which the blocks set since were rendered with too.
-    painted: RefCell<Option<Look>>,
-    /// Counts the changes of the text; a layout of an older one does not replace that of a newer one.
-    edits: Cell<u64>,
-    laid_out: Cell<u64>,
-    last_edit: Cell<Instant>,
-    requested: RefCell<Option<Vec<Key>>>,
-    render_due: Cell<bool>,
-    /// The user asked for the pictures from the web of this document although its folder is not trusted.
-    web_allowed: Cell<bool>,
-    /// How much larger than splat's own size the text shows: as much as its editor's text is than the default.
-    zoom: Cell<f64>,
-    closed: Cell<bool>,
-    /// It opened with its document and closes with its editor.
-    automatic: bool,
-    pub(crate) sync: super::sync::State,
-    links: super::links::LinkTargets,
-}
-
 impl Preview {
     pub(crate) fn new(
         mtm: MainThreadMarker,
@@ -113,8 +50,8 @@ impl Preview {
         key: u64,
         automatic: bool,
     ) -> Rc<Preview> {
-        let name = super::display_name(path);
-        let views = Views::new(mtm, key, &splat_i18n::tf("Vorschau: {}", &[&name]));
+        let name = display_name(path);
+        let views = Views::new(mtm, key, &Hearing, &splat_i18n::tf("Vorschau: {}", &[&name]));
         Rc::new(Preview {
             key,
             mtm,
@@ -138,44 +75,15 @@ impl Preview {
             zoom: Cell::new(zoom_for(host().font_size(editor))),
             closed: Cell::new(false),
             automatic,
-            sync: super::sync::State::default(),
+            sync: Following::default(),
             links: super::links::LinkTargets::default(),
         })
-    }
-
-    pub(crate) fn automatic(&self) -> bool {
-        self.automatic
-    }
-
-    pub(crate) fn tab(&self) -> Option<TabId> {
-        self.tab.get()
-    }
-
-    pub(crate) fn set_tab(&self, id: Option<TabId>) {
-        self.tab.set(id);
-    }
-
-    pub(crate) fn workspace(&self) -> WorkspaceId {
-        self.workspace
-    }
-
-    /// The editor it follows, which may be gone.
-    pub(crate) fn editor(&self) -> EditorSerial {
-        self.editor.get()
     }
 
     /// Whether it follows `editor`, or shows the file `editor` has open now that its own editor is gone.
     pub(crate) fn follows(&self, editor: EditorSerial) -> bool {
         self.editor() == editor
             || (host().text_view(self.editor()).is_none() && host().path(editor).as_deref() == Some(&*self.path))
-    }
-
-    pub(crate) fn follow(&self, editor: EditorSerial) {
-        self.editor.set(editor);
-    }
-
-    pub(crate) fn images(&self) -> &RefCell<ImageStore> {
-        &self.images
     }
 
     pub(crate) fn is_closed(&self) -> bool {
@@ -214,7 +122,7 @@ impl Preview {
         self.last_edit.set(Instant::now());
         let key = self.key;
         main_after(LAYOUT_PAUSE, move || {
-            super::with(key, |preview| {
+            with(key, |preview| {
                 if preview.edits.get() == edits {
                     preview.lay_out();
                 }
@@ -241,7 +149,7 @@ impl Preview {
             };
             let laid = layout(&doc, &ready, None);
             let links = super::links::wanted(&laid, &doc, &text, doc_dir.as_deref());
-            main_soon(move || super::with(key, move |preview| preview.laid_out(edits, laid, wanted, dark, links)));
+            main_soon(move || with(key, move |preview| preview.laid_out(edits, laid, wanted, dark, links)));
         });
     }
 
@@ -265,7 +173,7 @@ impl Preview {
         self.render_changes(old.as_ref());
         self.ask_when_quiet();
         main_after(LINK_PAUSE, move || {
-            super::with(key, |preview| {
+            with(key, |preview| {
                 if preview.edits.get() == edits {
                     preview.mark_links();
                     preview.ask_where_links_lead(false);
@@ -290,7 +198,7 @@ impl Preview {
             move || super::links::look(wanted),
             move |found| {
                 let found = found.unwrap_or_default();
-                main_soon(move || super::with(key, move |preview| preview.disk_answered(found)));
+                main_soon(move || with(key, move |preview| preview.disk_answered(found)));
             },
         );
         if asked.is_err() {
@@ -335,7 +243,7 @@ impl Preview {
         if quiet < REQUEST_PAUSE {
             let (key, edits) = (self.key, self.edits.get());
             main_after(REQUEST_PAUSE - quiet, move || {
-                super::with(key, |preview| {
+                with(key, |preview| {
                     if preview.edits.get() == edits {
                         preview.ask_when_quiet();
                     }
@@ -366,7 +274,7 @@ impl Preview {
         }
         let key = self.key;
         main_soon(move || {
-            super::with(key, |preview| {
+            with(key, |preview| {
                 preview.render_due.set(false);
                 preview.render_pictures();
             });
@@ -647,6 +555,27 @@ impl Drawn for Pictures<'_> {
     }
 }
 
+/// What the views of the open previews tell.
+struct Hearing;
+
+impl PageEvents for Hearing {
+    fn allow_web_pictures(&self, key: u64) {
+        with(key, |preview| preview.allow_web_pictures());
+    }
+
+    fn appearance_changed(&self, key: u64) {
+        with(key, |preview| preview.lay_out());
+    }
+
+    fn width_changed(&self, key: u64) {
+        with(key, |preview| preview.render_soon());
+    }
+
+    fn drag_ended(&self, key: u64) {
+        with(key, |preview| preview.views.page.drag_ended());
+    }
+}
+
 /// The preview as the render path reaches it, which does not keep it alive.
 struct Hears(Weak<Preview>);
 
@@ -654,7 +583,7 @@ impl Viewer for Hears {
     fn renders_arrived(&self) {
         if let Some(preview) = self.0.upgrade() {
             let key = preview.key;
-            main_soon(move || super::with(key, |preview| preview.lay_out()));
+            main_soon(move || with(key, |preview| preview.lay_out()));
         }
     }
 

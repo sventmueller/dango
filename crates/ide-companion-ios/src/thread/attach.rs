@@ -26,8 +26,12 @@ use splat_i18n::t;
 
 use super::ThreadController;
 use crate::appearance::{guarded, ns};
+use crate::sent_images;
 use crate::thread_model::draft::Picked;
 use crate::view_kit::{activate, later, round};
+
+/// The long side of a kept photo, in pixels.
+const KEPT_LONGEST: f64 = 512.0;
 
 /// The side of the "+" button as drawn, the same as the microphone's.
 const SIDE: CGFloat = 36.0;
@@ -295,7 +299,7 @@ fn encode(image: &UIImage) -> Option<PathBuf> {
     let data = jpeg(image, LONGEST)?;
     let path = kept_file()?;
     std::fs::write(&path, data).ok()?;
-    crate::remote::protect(&path);
+    crate::protected::protect(&path);
     Some(path)
 }
 
@@ -348,7 +352,7 @@ fn kept_file() -> Option<PathBuf> {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
-    crate::outbox::send::image_file(&format!(
+    crate::prompts::image_file(&format!(
         "prompt-{nanos:x}-{}.jpg",
         FILES.fetch_add(1, Ordering::Relaxed)
     ))
@@ -388,4 +392,26 @@ pub(super) fn tile(mtm: MainThreadMarker, image: &UIImage) -> Retained<UIView> {
         view.heightAnchor().constraintEqualToConstant(TILE),
     ]);
     view.into_super()
+}
+
+/// Keeps a small copy of each photo of `arrived`, by command id, and removes the files sent; off the main thread.
+pub(super) fn keep_photos(arrived: Vec<(String, Vec<PathBuf>)>) {
+    if arrived.is_empty() {
+        return;
+    }
+    crate::worker::run("companion-photos", move || {
+        let folder = sent_images::folder().filter(|folder| std::fs::create_dir_all(folder).is_ok());
+        for (command, images) in arrived {
+            for (at, image) in images.into_iter().enumerate() {
+                if let Some(folder) = &folder {
+                    let to = sent_images::file(folder, &command, at);
+                    if shrink(&image, &to, KEPT_LONGEST) {
+                        crate::protected::protect(&to);
+                    }
+                }
+                let _ = std::fs::remove_file(image);
+            }
+        }
+        sent_images::sweep();
+    });
 }

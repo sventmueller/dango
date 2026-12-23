@@ -11,10 +11,13 @@ use std::time::Duration;
 use std::time::SystemTime;
 
 use ide_agent_core::asks::withdrawn;
-use ide_thread::{Decision, RequestState, Update};
+use ide_core::explain::Explain;
+use ide_thread::{Decision, ErrorKind, RequestState, Status, Update};
 use serde_json::Value;
+use splat_i18n::tf;
 
 use super::children::{self, Origin};
+use super::open::Waiting;
 use super::payload::EventFields;
 use super::{Event, ServerError, SessionError, Shared, lock};
 use crate::OpenCodeError;
@@ -23,7 +26,7 @@ use crate::mapping::text;
 use crate::requests::{self, Offer, Pick};
 
 /// The events that end a session's turn, after which none of its requests waits.
-const TURN_ENDS: [&str; 4] = [
+pub(super) const TURN_ENDS: [&str; 4] = [
     "session.execution.succeeded",
     "session.execution.failed",
     "session.execution.interrupted",
@@ -43,9 +46,11 @@ fn connect(shared: &Shared) -> Result<Events, SessionError> {
         .map_err(|error| SessionError::Own(OpenCodeError::Http(error)))?
     {
         Ok(events) => {
-            if let Ok(closer) = events.closer() {
-                *lock(&shared.stream) = Some(closer);
-            }
+            // Without it nothing could end the thread that reads the stream.
+            let closer = events
+                .closer()
+                .map_err(|error| SessionError::Own(OpenCodeError::Http(error.into())))?;
+            *lock(&shared.stream) = Some(closer);
             Ok(events)
         }
         Err(response) => Err(SessionError::Own(OpenCodeError::Server(ServerError::from_response(
@@ -78,8 +83,9 @@ fn read(shared: &Arc<Shared>, mut events: Events) {
     loop {
         while let Some(event) = events.next_event() {
             left = RECONNECTS;
-            if let Ok(value) = serde_json::from_str::<Value>(&event.data) {
-                on_event(shared, &value);
+            match serde_json::from_str::<Value>(&event.data) {
+                Ok(value) => on_event(shared, &value),
+                Err(error) => ide_core::diag::report("opencode: an event that does not parse", error),
             }
         }
         if shared.core.is_ended() || shared.core.is_stopping() {
@@ -174,6 +180,10 @@ pub(super) fn on_event(shared: &Arc<Shared>, event: &Value) {
         let asked = mapper.turn.awaited().stop;
         let (mut updates, learned) = mapper.event(event, caps, SystemTime::now());
         let stop = asked && mapper.is_running();
+        if let Some(mut reading) = state.reading.take() {
+            reading.hear(kind, session, own, &updates, state);
+            state.reading = Some(reading);
+        }
         if TURN_ENDS.contains(&kind) {
             updates.extend(orphans(state, session));
         }
@@ -193,42 +203,71 @@ fn asked(shared: &Arc<Shared>, data: &Value, form: bool) {
     let Some(session) = text(data, "sessionID") else {
         return;
     };
-    match children::origin(shared, session) {
-        Origin::Unknown => {
-            let (shared, data, session) = (shared.clone(), data.clone(), session.to_string());
-            let spawned = std::thread::Builder::new()
-                .name("opencode-subagent".into())
-                .spawn(move || {
-                    let origin = children::learn(&shared, &session);
-                    if origin != Origin::Unknown {
-                        ask(&shared, &data, form, &origin);
-                    }
-                });
-            drop(spawned);
-        }
-        origin => ask(shared, data, form, &origin),
+    if let Some(origin) = children::origin(shared, session) {
+        return ask(shared, &Waiting::new(data, form, Ok(origin)));
     }
+    let Some(id) = text(data, "id") else { return };
+    (shared.core.state().unplaced).insert(id.to_owned(), session.to_owned());
+    let asking = (data.clone(), session.to_owned());
+    ide_core::thread::detach_answering(
+        "opencode-subagent",
+        asking,
+        {
+            let shared = shared.clone();
+            move |(data, session)| {
+                let origin = children::place(&shared, &session, &children::AGAIN);
+                placed(&shared, &Waiting::new(&data, form, origin));
+            }
+        },
+        |(data, _), error| {
+            let error = SessionError::NotStarted(ide_agent_core::Cause::new(error));
+            placed(shared, &Waiting::new(&data, form, Err(error)));
+        },
+    );
 }
 
-/// Shows the request `data` asked by `origin` and keeps its offer; one that waits already keeps the offer it has,
-/// which may carry an answer on its way, and its entry is shown again, as after a rebuilt history.
-pub(super) fn ask(shared: &Shared, data: &Value, form: bool, origin: &Origin) {
+/// Shows the request `asked`, unless it was settled while its session was asked for.
+pub(super) fn placed(shared: &Shared, asked: &Waiting) {
     shared.core.update(|state| {
-        let made = if form {
-            state.mapper.form(data, SystemTime::now())
-        } else {
-            state.mapper.permission(data, SystemTime::now())
-        };
-        let Some(mut made) = made else {
-            return Vec::new();
-        };
-        if let Origin::Child(session, name) = origin {
-            requests::from_child(&mut made, session, name);
-        }
-        let (id, offer, updates) = made;
-        state.asks.keep(id, offer);
-        updates
+        let waits = asked.id().is_some_and(|id| state.unplaced.remove(id).is_some());
+        if waits { show(state, asked) } else { Vec::new() }
     });
+}
+
+fn ask(shared: &Shared, asked: &Waiting) {
+    shared.core.update(|state| show(state, asked));
+}
+
+/// What shows the request `asked` and keeps its offer; one that waits already keeps the offer it has, which may carry
+/// an answer on its way, and its entry is shown again, as after a rebuilt history. One nobody could say the session of
+/// is shown by that session's id, with the reason.
+pub(super) fn show(state: &mut super::State, asked: &Waiting) -> Vec<Update> {
+    let now = SystemTime::now();
+    let made = match (&asked.origin, asked.form) {
+        (Ok(Origin::Foreign), _) => None,
+        (_, true) => state.mapper.form(&asked.data, now),
+        (_, false) => state.mapper.permission(&asked.data, now),
+    };
+    let Some(mut made) = made else {
+        return Vec::new();
+    };
+    let mut failed = Vec::new();
+    match &asked.origin {
+        Ok(Origin::Child(session, name)) => requests::from_child(&mut made, session, name),
+        Ok(Origin::Own | Origin::Foreign) => {}
+        Err(error) => {
+            requests::from_child(&mut made, asked.session(), asked.session());
+            let words = tf(
+                "Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})",
+                &[&error.explain()],
+            );
+            failed = state.mapper.error(ErrorKind::Other, words, now);
+        }
+    }
+    let (id, offer, updates) = made;
+    state.unplaced.remove(&id);
+    state.asks.keep(id, offer);
+    failed.into_iter().chain(updates).collect()
 }
 
 /// The turn of `session` ended: what it asked and no answer is on its way to no longer waits, and what the thread
@@ -238,6 +277,7 @@ fn orphans(state: &mut super::State, session: Option<&str>) -> Vec<Update> {
         return Vec::new();
     };
     let own = state.session_id.as_deref() == Some(session);
+    state.unplaced.retain(|_, asking| asking != session);
     let mut updates = (state.asks).withdraw(|offer| {
         let of_session = offer.session.as_deref().map_or(own, |child| child == session);
         offer.sending.is_none() && of_session
@@ -245,6 +285,10 @@ fn orphans(state: &mut super::State, session: Option<&str>) -> Vec<Update> {
     if own {
         updates.push(Update::WithdrawPreviews { lane: None });
     }
+    if own && !state.asks.is_empty() {
+        updates.push(Update::Status(Status::RequiresAction));
+    }
+    updates.extend(state.goes_on());
     updates
 }
 
@@ -263,8 +307,13 @@ fn enqueued(shared: &Shared, data: &EventFields) {
 
 /// A request that was answered or withdrawn elsewhere, such as by OpenCode when its turn ended.
 fn settled(shared: &Shared, id: Option<&str>, outcome: RequestState) {
+    let Some(id) = id else { return };
     shared.core.update(|state| {
-        let Some(mut offer) = id.and_then(|id| state.asks.take(id)) else {
+        state.unplaced.remove(id);
+        if let Some(reading) = &mut state.reading {
+            reading.settle(id);
+        }
+        let Some(mut offer) = state.asks.take(id) else {
             return Vec::new();
         };
         let mut updates = match settled_as(&mut offer, outcome) {
@@ -272,7 +321,7 @@ fn settled(shared: &Shared, id: Option<&str>, outcome: RequestState) {
             _ => vec![withdrawn(offer.key)],
         };
         // A turn that ended set the status already; only one that waited goes on.
-        updates.extend(state.asks.resumed(state.thread.status(), false));
+        updates.extend(state.goes_on());
         updates
     });
 }
@@ -293,14 +342,34 @@ fn refresh(shared: &Arc<Shared>) {
     let again = shared.clone();
     let spawned = std::thread::Builder::new()
         .name("opencode-refresh".into())
-        .spawn(move || {
-            if super::open::learn_offers(&again).is_ok() {
-                again.core.emit(Event::Capabilities);
-            }
+        .spawn(move || match super::open::learn_offers(&again) {
+            Ok(()) => again.core.emit(Event::Capabilities),
+            Err(error) => again.core.fail_unless_ending(error),
         });
     if let Err(error) = spawned {
         shared
             .core
             .fail(SessionError::NotStarted(ide_agent_core::Cause::new(error)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::super::stub;
+    use super::*;
+
+    #[test]
+    fn agents_and_models_that_cannot_be_read_anew_are_told() {
+        let (told, heard) = std::sync::mpsc::channel();
+        let (session, supervisor, _dir) = stub::heard("opencode-refresh", move |event| {
+            if let Event::Failed(error) = event {
+                let _ = told.send(error);
+            }
+        });
+        on_event(&session.shared, &json!({"type": "model.updated", "data": {}}));
+        assert_eq!(heard.recv_timeout(Duration::from_secs(10)), Ok(SessionError::Closed));
+        supervisor.stop(session.process(), Duration::ZERO);
     }
 }

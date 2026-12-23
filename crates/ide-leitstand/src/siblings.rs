@@ -103,7 +103,8 @@ fn link_one(link: &Path, folder: &Path) -> io::Result<()> {
             io::ErrorKind::AlreadyExists,
             format!("{} is taken", link.display()),
         )),
-        Err(_) => std::os::unix::fs::symlink(folder, link),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => std::os::unix::fs::symlink(folder, link),
+        Err(error) => Err(error),
     }
 }
 
@@ -148,5 +149,13 @@ mod tests {
             "a folder of that name is not replaced"
         );
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_place_that_cannot_be_looked_at_says_why() {
+        let base = ide_core::testing::scratch("leitstand-siblings-unread");
+        std::fs::write(base.join("file"), "").unwrap();
+        let error = link_one(&base.join("file/splat"), &base).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotADirectory);
     }
 }

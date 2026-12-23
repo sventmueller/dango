@@ -155,7 +155,7 @@ pub(super) fn save(controller: &WindowController) {
 }
 
 /// The top left corners of the app's windows in front but `window`.
-pub(super) fn corners_beside(cx: &crate::context::AppContext, window: &NSWindow) -> Vec<NSPoint> {
+pub(super) fn corners_beside(cx: &crate::window::AppContext, window: &NSWindow) -> Vec<NSPoint> {
     cx.windows()
         .all()
         .iter()

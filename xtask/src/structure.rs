@@ -1,6 +1,8 @@
 //! The checks that keep the code's shape (E98): no Rust file over a thousand lines, fewer and fewer over eight hundred,
-//! models of panels and tabs that know nothing of AppKit and keep their fields to themselves, and a self-test whose
-//! code only shrinks. The models are read as syntax trees (`crate::source`), so comments, strings and unit tests do not
+//! models and state machines of panels and tabs that know nothing of AppKit, models that keep their fields to
+//! themselves, and a self-test whose code only shrinks. A model is a `model.rs` or lies in a `model` folder, a state
+//! machine is a `flow.rs` or lies in a `flow` folder (E525); the machine's states and events are plain data, so only the
+//! models' public fields count. Both are read as syntax trees (`crate::source`), so comments, strings and unit tests do not
 //! count. It also runs the ratchets on the shape of types (`crate::shape`) and on unused dependencies (`crate::deps`),
 //! and the gate of the shared crates (`crate::shared`).
 
@@ -16,7 +18,7 @@ pub(crate) const MAX_LINES: usize = 1000;
 const SOFT_MAX_LINES: usize = 800;
 
 /// How many Rust files have more than `SOFT_MAX_LINES`, a ratchet held exactly like `MODEL_PUB_FIELDS`.
-const LONG_FILES: usize = 47;
+const LONG_FILES: usize = 39;
 
 /// The public fields the models hold, a ratchet held exactly: a state whose fields anyone may set keeps its rules only
 /// as long as every caller follows them, so models hand out methods for their changes instead.
@@ -25,7 +27,7 @@ const MODEL_PUB_FIELDS: usize = 392;
 /// The lines of the self-test's code: the app's scenarios under `src/selftest`, their surface `src/probe.rs` and every
 /// `selftest_probe` module of the app and the crates, a ratchet held exactly like `MODEL_PUB_FIELDS`. A check of logic
 /// alone belongs in a unit test beside the code, which runs in a fraction of the time and needs no window.
-const SELFTEST_LINES: usize = 78939;
+const SELFTEST_LINES: usize = 77226;
 
 pub(crate) fn check() -> Result<(), String> {
     let root = root();
@@ -40,8 +42,7 @@ pub(crate) fn check() -> Result<(), String> {
                 .any(|top| s.relative.starts_with(top))
         })
         .collect();
-    let (cyclic, cycles) = crate::cycles::check(&ws);
-    problems.extend(cycles);
+    problems.extend(crate::cycles::check(&ws));
     let (wide, shape) = crate::shape::check(&files);
     problems.extend(shape);
     let metadata = crate::deps::metadata()?;
@@ -51,7 +52,7 @@ pub(crate) fn check() -> Result<(), String> {
     problems.extend(gate);
     if problems.is_empty() {
         println!(
-            "{summary}; {cyclic} modules in cycles, {wide} types over {} methods or {} fields and {unused} unused dependencies, all known; \
+            "{summary}; no modules in cycles, {wide} types over {} methods or {} fields and {unused} unused dependencies, all known; \
              {shared} shared crates free of the product",
             crate::shape::MOST_METHODS,
             crate::shape::MOST_FIELDS
@@ -77,18 +78,21 @@ fn review(ws: &Workspace) -> (String, Vec<String>) {
         if is_selftest(&source.relative) {
             selftest += lines;
         }
-        if is_model(&source.relative) {
+        let counts_fields = is_named(&source.relative, "model");
+        if counts_fields || is_named(&source.relative, "flow") {
             let mut model = Model::default();
             walk(source, None, &mut model);
             problems.extend(model.objc2);
-            pub_fields += model.pub_fields;
+            if counts_fields {
+                pub_fields += model.pub_fields;
+            }
         }
     }
     problems.extend(ratchet(pub_fields, MODEL_PUB_FIELDS));
     problems.extend(long_files(long, LONG_FILES));
     problems.extend(selftest_lines(selftest, SELFTEST_LINES));
     let summary = format!(
-        "{} Rust files, none over {MAX_LINES} lines and {long} over {SOFT_MAX_LINES}; no model that uses objc2, \
+        "{} Rust files, none over {MAX_LINES} lines and {long} over {SOFT_MAX_LINES}; no model or flow that uses objc2, \
          {pub_fields} public fields in the models; {selftest} lines of self-test code",
         ws.files.len()
     );
@@ -160,7 +164,7 @@ fn too_long(source: &Source) -> Option<String> {
     })
 }
 
-/// What a model file holds that the rules count.
+/// What a model or flow file holds that the rules count.
 #[derive(Default)]
 struct Model {
     objc2: Vec<String>,
@@ -170,7 +174,7 @@ struct Model {
 impl Model {
     fn uses_objc2(&mut self, cx: &Cx, at: usize) {
         let problem = format!(
-            "{}:{at}: a model uses objc2; AppKit belongs in the panel's view or controller",
+            "{}:{at}: a model or flow uses objc2; AppKit belongs in the panel's view or controller",
             cx.source.relative
         );
         if !self.objc2.contains(&problem) {
@@ -242,11 +246,11 @@ fn objc2_in_tokens(tokens: TokenStream) -> Option<usize> {
     })
 }
 
-/// Whether the file at `relative` is a model: a `model.rs` or a file in a `model` folder.
-fn is_model(relative: &str) -> bool {
+/// Whether the file at `relative` is the module `name`: `<name>.rs` or a file in a folder of that name.
+fn is_named(relative: &str, name: &str) -> bool {
     let mut parts = relative.rsplit('/');
-    let name = parts.next().unwrap_or_default();
-    name == "model.rs" || parts.any(|folder| folder == "model")
+    let file = parts.next().unwrap_or_default();
+    file.strip_suffix(".rs") == Some(name) || parts.any(|folder| folder == name)
 }
 
 #[cfg(test)]
@@ -293,6 +297,21 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    #[test]
+    fn objc2_in_a_panels_state_machine_fails_while_its_public_fields_do_not_count() {
+        let code = "use objc2_app_kit::NSView;\npub struct Asked { pub id: u64 }\n";
+        assert_eq!(problems("crates/ide-ui-x/src/panel/flow.rs", code).len(), 1);
+        assert_eq!(problems("crates/ide-ui-x/src/panel/flow/steps.rs", code).len(), 1);
+        assert!(problems("crates/ide-ui-x/src/panel/workflow.rs", code).is_empty());
+        let fields = |path: &str| {
+            review(&snippets(&[(path, code)]))
+                .0
+                .contains("1 public fields in the models")
+        };
+        assert!(fields("src/panel/model.rs"));
+        assert!(!fields("src/panel/flow.rs"));
     }
 
     #[test]

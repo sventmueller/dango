@@ -111,7 +111,7 @@ define_class!(
             guarded((), || {
                 if let Some(index) = self.selected() {
                     let role = self.role();
-                    self.change(|form| form.edit_list(role, |list| ranks::remove(list, index)));
+                    self.change_entries(|form| form.edit_list(role, |list| ranks::remove(list, index)));
                 }
             });
         }
@@ -122,7 +122,7 @@ define_class!(
                 let up = sender.and_then(|s| s.downcast_ref::<NSButton>()).is_some_and(|b| b.tag() == 0);
                 if let Some(index) = self.selected() {
                     let (role, mut to) = (self.role(), index);
-                    self.change(|form| to = form.shift(role, index, up));
+                    self.change_entries(|form| to = form.shift(role, index, up));
                     self.select(to);
                 }
             });
@@ -134,7 +134,7 @@ define_class!(
                 if let Some(index) = self.selected() {
                     let role = self.role();
                     let model = self.ui().model.stringValue().to_string();
-                    self.change(|form| form.edit_list(role, |list| ranks::set_model(list, index, &model)));
+                    self.change_entries(|form| form.edit_list(role, |list| ranks::set_model(list, index, &model)));
                     self.select(index);
                 }
             });
@@ -146,7 +146,7 @@ define_class!(
                 if let Some(index) = self.selected() {
                     let role = self.role();
                     let effort = self.ui().effort.stringValue().to_string();
-                    self.change(|form| form.set_effort(role, index, &effort));
+                    self.change_entries(|form| form.set_effort(role, index, &effort));
                     self.select(index);
                 }
             });
@@ -197,7 +197,7 @@ define_class!(
 impl OrdersSettings {
     pub(crate) fn new(mtm: MainThreadMarker) -> Retained<OrdersSettings> {
         let this = Self::alloc(mtm).set_ivars(OrdersIvars {
-            form: RefCell::new(DefaultsForm::new(crate::host::host().order_defaults())),
+            form: RefCell::new(stored()),
             catalogs: RefCell::new(catalogs()),
             role: Cell::new(Role::Builder),
             ui: OnceCell::new(),
@@ -252,7 +252,7 @@ impl OrdersSettings {
 
     /// Reads the stored defaults again, as when the settings window comes to the front.
     pub(crate) fn reload(&self) {
-        *self.ivars().form.borrow_mut() = DefaultsForm::new(crate::host::host().order_defaults());
+        *self.ivars().form.borrow_mut() = stored();
         *self.ivars().catalogs.borrow_mut() = catalogs();
         self.show();
     }
@@ -471,10 +471,26 @@ impl OrdersSettings {
         self.ui().table.selectRowIndexes_byExtendingSelection(&rows, false);
     }
 
-    /// Changes the form with `edit`, stores the defaults and shows them.
+    /// Changes the stored defaults with `edit` and shows them.
     fn change(&self, edit: impl FnOnce(&mut DefaultsForm)) {
-        edit(&mut self.ivars().form.borrow_mut());
-        crate::host::host().set_order_defaults(self.ivars().form.borrow().defaults());
+        let mut form = stored();
+        edit(&mut form);
+        self.store(&form);
+    }
+
+    /// Changes the list of the role on view with `edit`, which names an entry by its place; a list that was changed
+    /// elsewhere since is shown instead.
+    fn change_entries(&self, edit: impl FnOnce(&mut DefaultsForm)) {
+        let edited = edited(&self.ivars().form.borrow(), stored(), self.role(), edit);
+        match edited {
+            Some(form) => self.store(&form),
+            None => self.reload(),
+        }
+    }
+
+    fn store(&self, form: &DefaultsForm) {
+        crate::host::host().set_order_defaults(form.defaults());
+        *self.ivars().form.borrow_mut() = stored();
         let selected = self.selected();
         self.show();
         if let Some(index) = selected {
@@ -486,9 +502,8 @@ impl OrdersSettings {
         let text = field.stringValue().to_string();
         let tag = field.tag();
         self.ui().problem.setHidden(true);
-        let typed = typed(&self.ivars().form.borrow(), tag, &text);
-        match typed {
-            Ok(Some(changed)) => self.change(|form| *form = changed),
+        match typed(&stored(), tag, &text) {
+            Ok(Some(changed)) => self.store(&changed),
             Ok(None) => {}
             Err(words) => self.problem(words),
         }
@@ -501,6 +516,26 @@ impl OrdersSettings {
         form::show(problem, true);
         self.show();
     }
+}
+
+/// The defaults as they are stored now, which may differ from those shown.
+fn stored() -> DefaultsForm {
+    DefaultsForm::new(crate::host::host().order_defaults())
+}
+
+/// `stored` changed by `edit`, which names an entry of `role`'s list by its place in `shown`; `None` where the two
+/// lists differ, so that the place may be another entry's.
+fn edited(
+    shown: &DefaultsForm,
+    mut stored: DefaultsForm,
+    role: Role,
+    edit: impl FnOnce(&mut DefaultsForm),
+) -> Option<DefaultsForm> {
+    if shown.list(role) != stored.list(role) {
+        return None;
+    }
+    edit(&mut stored);
+    Some(stored)
 }
 
 /// `form` with `text` typed into the field tagged `tag`; `None` where the tag names no field of the tab, and the

@@ -1,22 +1,29 @@
-//! Opening documents on their servers, watching changes, and releasing idle servers.
+//! Opening documents on their servers, telling them of changes and letting go of them.
 
-use super::{
-    Editor, LspState, REFRESH_DELAY, Slot, State, Workspace, actions, build_tags, complete, decorate, events, host,
-    hover, language_of, lease, navigate, next_id, outline, project_symbols, registry, servers_of, serving_root,
-    signature, slot, state_of, status, text, version, workspace, workspace_or_new,
-};
-use ide_core::settings::Settings;
-use ide_document::Change;
-use ide_lsp::lsp_types::TextDocumentContentChangeEvent;
-use ide_lsp::{Event, Language, NotFound, Server, ServerConfig, uri};
-use ide_process::Supervisor;
-use ide_ui_common::util::{main_after, main_soon};
-use objc2::sel;
-use splat_i18n::tf;
-use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+
+use ide_core::settings::Settings;
+use ide_document::Change;
+use ide_lsp::lsp_types::TextDocumentContentChangeEvent;
+use ide_lsp::{Language, offsets as text, uri};
+use ide_ui_common::util::main_soon;
+use objc2::sel;
+
+use crate::LspState;
+use crate::editor::{Editor, state_of};
+use crate::events::Events;
+use crate::held::servers::{Slot, State, Workspace};
+use crate::host;
+use crate::languages::language_of;
+use crate::refreshing::REFRESH_DELAY;
+use crate::running::{end, end_later, slot_at};
+use crate::servers::{servers_of, serving_root, slot, version, workspace, workspace_or_new};
+use crate::{
+    actions, build_tags, complete, decorate, hover, kept, navigate, occurrences, outline, project_symbols, signature,
+    status,
+};
 
 /// An editor opened, or its file got a new name: it is opened on the server of its language.
 pub fn opened(view: &dyn Editor) {
@@ -80,7 +87,7 @@ fn open_companions(state: &LspState, view: &dyn Editor, workspace: &Rc<Workspace
         .filter(|companion| !copy || ide_lsp::runs_in_copy(companion))
     {
         let root = ide_lsp::root(&companion, path, &workspace.root);
-        let (slot, _) = slot_at(state, workspace, &companion, root);
+        let (slot, _) = slot_at(state, workspace, &companion, root, &Events);
         view.lsp()
             .borrow_mut()
             .companions
@@ -109,139 +116,7 @@ fn slot_for(state: &LspState, workspace: &Rc<Workspace>, language: &Language, pa
             .cloned();
     }
     let root = ide_lsp::root(language, path, &workspace.root);
-    Some(slot_at(state, workspace, language, root).0)
-}
-
-/// The slot of `language` for the project root `root`, and whether it is new: started then, unless it was there.
-pub(super) fn slot_at(
-    state: &LspState,
-    workspace: &Rc<Workspace>,
-    language: &Language,
-    root: PathBuf,
-) -> (Rc<Slot>, bool) {
-    if let Some(found) = workspace
-        .slots
-        .borrow()
-        .iter()
-        .find(|s| s.language == *language && s.root == root)
-    {
-        return (found.clone(), false);
-    }
-    let slot = Rc::new(Slot {
-        id: next_id(state),
-        language: language.clone(),
-        root,
-        state: RefCell::new(State::Finding(ide_lsp::Cancel::new())),
-        progress: RefCell::new(BTreeMap::new()),
-        #[cfg(feature = "selftest")]
-        progress_at: std::cell::Cell::new(None),
-        message: RefCell::new(None),
-        hold: Cell::new(lease::Hold::default()),
-        timer: Cell::new(false),
-    });
-    workspace.slots.borrow_mut().push(slot.clone());
-    find(&workspace.root, &slot);
-    (slot, true)
-}
-
-/// Looks for the slot's server off the main thread and starts it when found; in a remote workspace's copy only one of
-/// the app's tools folder, whose program alone the supervisor then lets through the copy's fence (E213, E215).
-pub(super) fn find(folder: &Path, slot: &Slot) {
-    let (folder, id, language, root) = (folder.to_path_buf(), slot.id, slot.language.clone(), slot.root.clone());
-    let copy = host::copy_of(&folder);
-    let cancel = ide_lsp::Cancel::new();
-    *slot.state.borrow_mut() = State::Finding(cancel.clone());
-    if let Err(why) = ide_ui_common::util::spawn("lsp-find", move || {
-        let registry = registry();
-        let found = match &copy {
-            Some(copy) => registry.in_copy(&language, &root, copy).inspect(|config| {
-                Supervisor::global().let_server_through(&copy.folder, config.program());
-            }),
-            None => registry.find(&language, &root, &folder).map(|launch| {
-                let env =
-                    ide_ui_common::workspace_host::environment_in(&folder, std::time::Duration::ZERO, Some(&cancel));
-                let mut config = if env.is_empty() {
-                    registry.config(&launch, &root)
-                } else {
-                    registry.config_in(&launch, &root, env)
-                };
-                if language == Language::Go {
-                    config.set_go_build_tags(&build_tags::of(&folder));
-                }
-                config
-            }),
-        };
-        main_soon(move || found_server(&folder, id, found));
-    }) {
-        *slot.state.borrow_mut() = State::Failed(why.0);
-    }
-}
-
-/// The search for the server of slot `id` of the window of `folder` ended: the slot starts what was `found`, or keeps
-/// what is missing, and its editors open on a running server.
-fn found_server(folder: &Path, id: u64, found: Result<ServerConfig, NotFound>) {
-    let lsp = host::state();
-    let Some(slot) = slot(&lsp, folder, id) else { return };
-    let state = match found {
-        Err(missing) => State::Missing(missing),
-        Ok(mut config) => {
-            config.client_watches_files = true;
-            let label = config.label.clone();
-            let root = folder.to_path_buf();
-            let sink = move |event: Event| {
-                let root = root.clone();
-                main_soon(move || events::deliver(root, id, event));
-            };
-            match Server::start(Supervisor::global(), config, sink) {
-                Ok(server) => State::Running(server),
-                Err(error) => State::Failed(tf("{} startet nicht: {}", &[&label, &error.to_string()])),
-            }
-        }
-    };
-    *slot.state.borrow_mut() = state;
-    if let State::Running(server) = &*slot.state.borrow() {
-        lsp.lsp_diagnostics.started(&slot.root, slot.language.clone());
-        for view in views_of(folder, id) {
-            let Some(uri) = view.lsp().borrow().uri.clone() else {
-                continue;
-            };
-            let companion = view
-                .lsp()
-                .borrow()
-                .companions
-                .iter()
-                .find(|(slot, _)| *slot == id)
-                .map(|(_, language_id)| language_id.clone());
-            let Some(language_id) =
-                companion.or_else(|| view.document().path().and_then(language_of).map(|(_, id)| id))
-            else {
-                continue;
-            };
-            let text = view.document().text().clone();
-            server.open(&uri, &language_id, version(&*view), text);
-        }
-    }
-    refresh_slot(&lsp, folder, id);
-}
-
-/// The open editors of the window of `folder` that belong to slot `id`.
-pub(super) fn views_of(folder: &Path, id: u64) -> Vec<Box<dyn Editor>> {
-    host::all_editors()
-        .into_iter()
-        .filter(|v| {
-            let state = v.lsp().borrow();
-            state.slot == Some(id) || state.companions.iter().any(|(slot, _)| *slot == id)
-        })
-        .filter(|v| v.project_root().as_deref() == Some(folder))
-        .collect()
-}
-
-/// The status bars of the editors of slot `id` in the window of `folder` follow it, and the symbol search there.
-pub(super) fn refresh_slot(state: &LspState, folder: &Path, id: u64) {
-    for view in views_of(folder, id) {
-        status::refresh_in(state, &*view);
-    }
-    project_symbols::pump(state, folder);
+    Some(slot_at(state, workspace, language, root, &Events).0)
 }
 
 /// An edit of `view`'s document: passed on to its server at once, as the protocol's incremental change.
@@ -252,7 +127,7 @@ pub fn changed(view: &dyn Editor, change: &Change) {
         complete::shift(&mut state, change);
         outline::shift(&mut state, change);
     }
-    crate::occurrences::edited(view, change);
+    occurrences::edited(view, change);
     let state = state_of(view);
     navigate::forget(&state, view);
     let servers = servers_of(&state, view);
@@ -286,7 +161,7 @@ pub fn files_changed(
         return;
     };
     build_tags::files_changed(&workspace, folder, files);
-    super::kept::refresh(&workspace, files);
+    kept::refresh(&workspace, files);
     for slot in workspace.slots.borrow().iter() {
         if let State::Running(server) = &*slot.state.borrow() {
             match server.files_changed(files.clone()) {
@@ -360,18 +235,6 @@ pub fn window_closed(root: &Path) {
     project_symbols::forget(&state.server_leases, root);
 }
 
-/// Stops the slot's server, whose diagnostics then leave `state`, or ends its installation.
-fn end(state: &LspState, slot: &Slot) {
-    match &*slot.state.borrow() {
-        State::Running(server) => {
-            server.stop();
-            state.lsp_diagnostics.stopped(&slot.root, &slot.language);
-        }
-        State::Installing(cancel, _) | State::Finding(cancel) => cancel.cancel(),
-        _ => {}
-    }
-}
-
 /// `view` no longer uses its slot: the slot goes once no editor has used it for `IDLE_STOP` and no lease holds it.
 fn release(state: &LspState, view: &dyn Editor) {
     let Some(root) = view.project_root() else {
@@ -392,35 +255,4 @@ fn release(state: &LspState, view: &dyn Editor) {
         slot.hold.set(hold);
         end_later(&root, &slot);
     }
-}
-
-/// Looks, once the lease and the grace after the last editor run out, whether the slot should end.
-pub(super) fn end_later(folder: &Path, slot: &Slot) {
-    if slot.timer.replace(true) {
-        return;
-    }
-    let now = std::time::Instant::now();
-    let wait = slot.hold.get().next_check(now).saturating_duration_since(now);
-    let (folder, id) = (folder.to_path_buf(), slot.id);
-    main_after(wait, move || end_if_unused(&folder, id));
-}
-
-/// Ends slot `id` of the window of `folder` unless an editor or a lease holds it, or it installs.
-fn end_if_unused(folder: &Path, id: u64) {
-    let state = host::state();
-    let (Some(workspace), Some(slot)) = (workspace(&state, folder), slot(&state, folder, id)) else {
-        return;
-    };
-    slot.timer.set(false);
-    let installing = matches!(&*slot.state.borrow(), State::Installing(..));
-    let editors = views_of(folder, id).len();
-    if installing || editors > 0 {
-        return;
-    }
-    if !slot.hold.get().due(std::time::Instant::now(), editors) {
-        end_later(folder, &slot);
-        return;
-    }
-    end(&state, &slot);
-    workspace.slots.borrow_mut().retain(|s| s.id != id);
 }

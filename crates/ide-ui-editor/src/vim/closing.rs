@@ -7,17 +7,7 @@ use objc2::rc::Weak;
 use ide_ui_common::workspace_host::Tabs;
 
 use super::EditorTextView;
-
-/// How the editor's document closes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Closing {
-    /// Asking about unsaved changes, as ⌘W does.
-    Ask,
-    /// Giving unsaved changes up, with their copy against a crash.
-    Discard,
-    /// Once the file is written; with `false` only when there are unsaved changes, else as it is.
-    Save(bool),
-}
+use crate::held::vim::Closing;
 
 /// Closes `view`'s document as `how` says once the key that asked is handled, which runs inside the editor's own
 /// handling of the key.
@@ -52,7 +42,7 @@ pub(crate) fn due(view: &EditorTextView) {
 /// Writes `view`'s document, formatted already, then closes it once the file is written: a write that failed shows
 /// its error as ⌘S does and keeps the document open, as does an untitled one whose file the user did not pick.
 fn written(view: &EditorTextView) {
-    crate::save_then(
+    crate::saving::save_then(
         view,
         false,
         Box::new(|view, outcome| {
@@ -71,7 +61,7 @@ fn close(view: &EditorTextView, ask: bool) {
     if ask {
         workspace.close_tab(tab);
     } else {
-        crate::closing::give_up(view.cx(), view);
+        crate::unsaved::give_up(view.cx(), view);
         workspace.close_tab(tab);
     }
 }

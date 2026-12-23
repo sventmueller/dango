@@ -69,6 +69,17 @@ fn a_session_without_checkpoints_says_so_with_the_head_it_sees() {
 }
 
 #[test]
+fn checkpoints_that_cannot_be_read_are_not_told_as_missing() {
+    let dir = ide_core::testing::Scratch::new("changes-unread");
+    let hub = Hub::new("9.9.9", |_| {});
+    let id = start_claude(&hub, dir.path());
+    std::fs::remove_dir_all(dir.path()).expect("the folder goes");
+    let told = diff(&hub, id, "1", "a.txt");
+    assert!(matches!(told, Handled::Refused(_)), "{told:?}");
+    assert_ne!(told, no_checkpoint());
+}
+
+#[test]
 fn a_checkpoint_in_git_is_listed_diffed_and_restored_only_from_the_head_seen() {
     let dir = ide_core::testing::Scratch::new("changes-one");
     repository(dir.path());

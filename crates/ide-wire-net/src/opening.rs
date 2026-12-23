@@ -1,12 +1,12 @@
 //! The frames before the conversation: a device proves its key, or pairs with a code.
 
 use pake_cpace::{CPace, ChannelIdentifier, NoAD, SESSION_ID_BYTES, SessionID, UnverifiedNegotiation};
-use ring::hmac;
-use ring::rand::{SecureRandom as _, SystemRandom};
 use serde::{Deserialize, Serialize};
 
 use crate::Fingerprint;
 use crate::keys::{KeyPair, PublicKey, RENEWAL, Secret};
+use crate::shared_key::random;
+pub use crate::shared_key::{Key, proof, proof_holds};
 
 /// The exporter label of a device's proof.
 pub const PROOF_LABEL: &str = "EXPORTER-dango-device-proof";
@@ -18,31 +18,6 @@ pub const CODE_DIGITS: usize = 6;
 pub(crate) const UNPAIRED: &str = "this device is not paired with the server";
 /// Why a server without an open pairing code pairs nobody; like [`UNPAIRED`], a device tells it by these words.
 pub(crate) const NO_CODE: &str = "the server has no pairing code open";
-
-/// A device's long-lived secret, which only it and the server know; a server of protocol 6 replaces it by a
-/// [`KeyPair`].
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct Key(pub [u8; 32]);
-
-impl std::fmt::Debug for Key {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Key(…)")
-    }
-}
-
-impl Key {
-    pub fn new() -> std::io::Result<Key> {
-        Ok(Key(random()?))
-    }
-
-    pub fn from_hex(text: &str) -> Option<Key> {
-        crate::unhex(text)?.try_into().ok().map(Key)
-    }
-
-    pub fn to_hex(self) -> String {
-        crate::hex(&self.0)
-    }
-}
 
 /// What a paired client keeps to reach its server again: who it is, its key, and the certificate it pins.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,29 +148,6 @@ impl Answer {
     }
 }
 
-/// The device's proof for the session whose exporter is `binding`.
-pub fn proof(key: &Key, binding: &[u8; 32]) -> String {
-    let key = hmac::Key::new(hmac::HMAC_SHA256, &key.0);
-    crate::hex(hmac::sign(&key, &proof_message(binding)).as_ref())
-}
-
-/// Whether `proof` is the device's proof for this session, compared in constant time.
-pub fn proof_holds(key: &Key, binding: &[u8; 32], proof: &str) -> bool {
-    let Some(tag) = crate::unhex(proof) else { return false };
-    hmac::verify(
-        &hmac::Key::new(hmac::HMAC_SHA256, &key.0),
-        &proof_message(binding),
-        &tag,
-    )
-    .is_ok()
-}
-
-fn proof_message(binding: &[u8; 32]) -> Vec<u8> {
-    let mut message = b"dango device proof 1\0".to_vec();
-    message.extend_from_slice(binding);
-    message
-}
-
 /// Who pairs, by the names both sides put into what they compute.
 const PARTIES: (&[u8], &[u8]) = (b"dango-device", b"dango-server");
 
@@ -290,14 +242,6 @@ pub fn new_device_id() -> std::io::Result<String> {
     Ok(crate::hex(&random::<16>()?))
 }
 
-pub(crate) fn random<const N: usize>() -> std::io::Result<[u8; N]> {
-    let mut bytes = [0u8; N];
-    SystemRandom::new()
-        .fill(&mut bytes)
-        .map_err(|_| std::io::Error::other("the system has no randomness"))?;
-    Ok(bytes)
-}
-
 mod fingerprint_hex {
     use serde::{Deserialize as _, Deserializer, Serializer};
 
@@ -357,16 +301,6 @@ mod tests {
         for message in ["", "zz", "00", &"00".repeat(32), &"ff".repeat(32), &"00".repeat(33)] {
             assert!(start().0.finish(message).is_none(), "{message}");
         }
-    }
-
-    #[test]
-    fn a_proof_holds_for_its_key_and_session_only() {
-        let key = Key::new().unwrap();
-        let proof = proof(&key, &BINDING);
-        assert!(proof_holds(&key, &BINDING, &proof));
-        assert!(!proof_holds(&key, &[8; 32], &proof));
-        assert!(!proof_holds(&Key::new().unwrap(), &BINDING, &proof));
-        assert!(!proof_holds(&key, &BINDING, "zz"));
     }
 
     #[test]

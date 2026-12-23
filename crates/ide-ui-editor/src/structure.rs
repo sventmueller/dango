@@ -8,27 +8,19 @@ use std::ops::Range;
 use dispatch2::MainThreadBound;
 use ide_document::Change;
 use ide_lsp::lsp_types::SymbolKind;
-use ide_syntax::{Answer, Grammar, Kind, ObjectKind, Syntax, TextObject};
+use ide_syntax::{Answer, Grammar, Kind, ObjectKind, TextObject};
 use objc2::rc::Weak;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::NSMenuItem;
 use objc2_foundation::NSRange;
 
-use crate::EditorTextView;
-use crate::fold::Lines;
-use crate::followers::{Follower, Turn};
+use crate::followers::Turn;
+use crate::held::folds::Lines;
+use crate::view::{EditorTextView, Follower};
 
 /// The largest text parsed, in bytes: a larger one folds by indentation and takes its symbols from the server only, as
 /// other editors turn their syntax features off for large files.
 const LARGEST_PARSED: usize = 2 << 20;
-
-/// An editor's parse, with its folds as the fold module reads them.
-#[derive(Debug, Default)]
-pub(crate) struct Parse {
-    pub(crate) syntax: Syntax,
-    /// The folds of the latest structure.
-    folds: Option<Lines>,
-}
 
 /// The parse so far moves with the text.
 pub(crate) const EDITED: Follower =
@@ -116,7 +108,7 @@ fn answered(view: &EditorTextView, answer: Option<Answer>) {
         schedule(view);
         return;
     };
-    crate::vim::objects_found(view);
+    view.parts().objects_found(view);
     // Typing moves the symbols shown along with the text, so a parse after it mostly finds them where they are.
     let symbols = structure
         .outline
@@ -135,7 +127,7 @@ fn answered(view: &EditorTextView, answer: Option<Answer>) {
     if folds_moved {
         crate::redraw_gutter(view);
     } else if outline_moved {
-        crate::sticky::schedule(view, true);
+        view.parts().outline_moved(view);
     }
 }
 

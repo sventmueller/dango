@@ -21,8 +21,6 @@ mod rows;
 pub(crate) mod selftest_probe;
 mod views;
 
-#[cfg(feature = "selftest")]
-pub(crate) use model::LIMIT;
 pub(crate) use model::Toggle;
 use panel::SearchOutlineView;
 pub(crate) use panel::SearchPanel;
@@ -58,7 +56,7 @@ impl Default for SearchPanels {
 /// Files below `root` changed on disk, with `only_ignored` all of them where git ignores them: the searches of its
 /// folder that show matches and could find them run again.
 pub(crate) fn files_changed(root: &Path, only_ignored: bool) {
-    for panel in open(crate::context::app().search_panels()) {
+    for panel in open(crate::window::app().search_panels()) {
         let wanted = {
             let read = panel.read();
             read.root() == root && (!only_ignored || read.searches_ignored())
@@ -71,7 +69,7 @@ pub(crate) fn files_changed(root: &Path, only_ignored: bool) {
 
 /// The unsaved text of `path` changed: the searches that show matches below its folder run again.
 pub(crate) fn buffer_edited(path: &Path) {
-    for panel in open(crate::context::app().search_panels()) {
+    for panel in open(crate::window::app().search_panels()) {
         if path.starts_with(panel.read().root()) {
             panel.refresh_soon();
         }

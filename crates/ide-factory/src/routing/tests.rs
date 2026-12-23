@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use crate::metrics::{MIN_ORDERS, Rate};
 use crate::quota::{QuotaKey, QuotaObservation, QuotaStatus};
+use crate::rate::{MIN_ORDERS, Rate};
 
 #[test]
 fn vendors_come_from_the_program_or_the_model_prefix() {

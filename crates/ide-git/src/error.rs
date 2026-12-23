@@ -4,7 +4,7 @@ use std::fmt;
 use std::io;
 use std::path::PathBuf;
 
-use crate::remote::PushedRef;
+use crate::pushed::PushedRef;
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -161,7 +161,7 @@ mod tests {
     use std::error::Error as _;
 
     use super::*;
-    use crate::remote::PushFlag;
+    use crate::pushed::PushFlag;
 
     #[test]
     fn each_failure_of_the_repository_or_the_remote_names_what_it_concerns() {

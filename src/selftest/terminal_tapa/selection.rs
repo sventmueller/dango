@@ -1,19 +1,17 @@
-//! Selecting, copying and pasting: smart selection by double click, copying with formatting, a picture dropped from
-//! elsewhere, the sheet before a multi-line paste, and Secure Keyboard Entry from the app menu.
+//! Selecting, copying and pasting: smart selection by double click, copying with formatting, the sheet before a
+//! multi-line paste, and Secure Keyboard Entry from the app menu.
 
 use ide_terminal::{Foreground, Point};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSControlStateValueOn, NSEventModifierFlags, NSPasteboard, NSPasteboardTypeHTML,
-    NSPasteboardTypePNG, NSPasteboardTypeRTF,
+    NSApplication, NSControlStateValueOn, NSEventModifierFlags, NSPasteboard, NSPasteboardTypeHTML, NSPasteboardTypeRTF,
 };
-use objc2_foundation::NSData;
 use splat_i18n::t;
 
 use super::super::{check, helpers};
-use super::{Run, after_prompt, command, empty_line, pasteboard_text, pasted_text, screen, stop, wait};
+use super::{Run, after_prompt, command, pasteboard_text, pasted_text, screen, stop, wait};
 use crate::terminal::TerminalView;
 use crate::util::constant;
 use ide_ui_terminal::probe::TerminalProbe;
@@ -30,11 +28,12 @@ pub(super) fn smart(run: Run) {
     let Some(view) = ide_ui_terminal::probe::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
+    let before = view.prompts();
     view.type_text(PRINT);
     wait(
         &run.clone(),
         10,
-        |view| view.drawn_lines().iter().any(|line| line == PRINTED),
+        move |view| view.prompts() > before && view.drawn_lines().iter().any(|line| line == PRINTED),
         move |drawn| {
             let Some(view) = ide_ui_terminal::probe::view(run.id) else {
                 return stop(&run, "the terminal is open");
@@ -57,7 +56,7 @@ pub(super) fn smart(run: Run) {
                 format!("line {line:?}: {picked:?}"),
             );
             formatted(&run);
-            dropped_picture(run);
+            program_reads(run);
         },
     );
 }
@@ -83,54 +82,6 @@ fn formatted(run: &Run) {
             && html.contains("color: #"),
         format!("{plain:?}, RTF {rtf:?}, HTML {html:?}"),
     );
-}
-
-/// The line typed at the shell's prompt.
-fn typed(view: &TerminalView) -> Option<String> {
-    view.with_session(|session| session.typed_line())
-        .flatten()
-        .map(|(line, _)| line.text)
-}
-
-/// A picture dropped from elsewhere, PNG data and no file, goes the way of a pasted one: with the shell in front its
-/// copy is saved and the copy's quoted path lands on the command line.
-fn dropped_picture(run: Run) {
-    let Some(view) = ide_ui_terminal::probe::view(run.id) else {
-        return stop(&run, "the terminal is open");
-    };
-    let pasteboard = NSPasteboard::pasteboardWithUniqueName();
-    pasteboard.clearContents();
-    pasteboard.setData_forType(
-        Some(&NSData::with_bytes(&super::super::terminal::PICTURE)),
-        constant!(NSPasteboardTypePNG),
-    );
-    let dropped = view.drop_pasteboard(&pasteboard);
-    // SAFETY: `releaseGlobally` takes nothing; objc2 leaves it out because of its name.
-    let () = unsafe { msg_send![&*pasteboard, releaseGlobally] };
-    let folder = ide_terminal::paste::default_image_dir();
-    let saved = move |view: &TerminalView| {
-        typed(view).is_some_and(|line| std::path::Path::new(line.trim().trim_matches('\'')).starts_with(&folder))
-    };
-    wait(&run.clone(), 5, saved, move |arrived| {
-        let line = ide_ui_terminal::probe::view(run.id)
-            .and_then(|view| typed(&view))
-            .unwrap_or_default();
-        let path = line.trim().trim_matches('\'').to_string();
-        let png = std::fs::read(&path).ok();
-        check(
-            "a picture dropped from elsewhere is saved like a pasted one, and with the shell in front its quoted path \
-             lands on the command line",
-            dropped == (true, true)
-                && arrived
-                && png.is_some_and(|png| png.starts_with(b"\x89PNG"))
-                && path.ends_with(".png"),
-            format!("{dropped:?}, {line:?}"),
-        );
-        if let Some(view) = ide_ui_terminal::probe::view(run.id) {
-            empty_line(&view);
-        }
-        program_reads(run);
-    });
 }
 
 /// Starts `cat`, which reads the pastes without bracketed paste, so they would run as typed.

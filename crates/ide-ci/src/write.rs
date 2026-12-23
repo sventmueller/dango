@@ -4,7 +4,7 @@
 
 use serde::Deserialize;
 
-use crate::client::{Client, encode};
+use crate::api::{Client, encode};
 use crate::error::{Error, Result};
 use crate::forge::Kind;
 use crate::http;

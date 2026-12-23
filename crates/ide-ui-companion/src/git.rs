@@ -9,9 +9,9 @@ use ide_core::explain::Explained;
 use ide_git::{Policy, Repository};
 use splat_i18n::t;
 
-use super::answer::{Answer, Off};
-use super::commands::{find_workspace, no_workspace, not_trusted};
-use crate::State;
+use crate::answer::{Answer, Off};
+use crate::finding::{find_workspace, no_workspace, not_trusted};
+use crate::state::State;
 use ide_ui_common::workspace_host::Trust;
 
 /// Where git reaches a workspace's repository, read on the main thread.
@@ -97,7 +97,8 @@ fn read_status(at: &At) -> GitView {
 }
 
 pub(super) fn diff(cx: &State, prefix: &str, workspace: &str, file: &str, answer: Answer) {
-    let Some(path) = relative_path(file).filter(|p| !p.is_empty() && !super::files::in_git(Path::new(p))) else {
+    let Some(path) = relative_path(file).filter(|p| !p.is_empty() && !ide_agent_host::files::in_git(Path::new(p)))
+    else {
         return answer.refuse(outside());
     };
     let at = match At::of(cx, prefix, workspace) {

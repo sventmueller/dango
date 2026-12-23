@@ -5,7 +5,7 @@ use super::*;
 /// The diff tab showing `key` in `controller`'s workspace.
 pub(crate) fn find(controller: &(impl AsWorkspace + ?Sized), key: &str) -> Option<Retained<DiffTab>> {
     let controller = &controller.as_workspace();
-    crate::host::state().diff_tabs.live().into_iter().find(|tab| {
+    crate::host::state().shared.diff_tabs.live().into_iter().find(|tab| {
         let ivars = tab.ivars();
         let own = match &ivars.commit {
             Some(Fixed::Commit(hash)) => commit_key(hash, &ivars.path),
@@ -35,7 +35,7 @@ impl DiffTab {
                 .and_then(|view| view.downcast::<objc2_app_kit::NSTextField>().ok())
         };
         (0..table.numberOfRows())
-            .filter(|row| matches!(self.row(*row), Some(Row::Line(..))))
+            .filter(|row| matches!(self.row(*row), Some(crate::diff_view::Row::Line(..))))
             .filter_map(|row| {
                 let (marker, shown) = (field(mark, row)?, field(text, row)?);
                 Some(crate::probe::DiffLine {

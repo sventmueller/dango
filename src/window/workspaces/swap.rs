@@ -13,7 +13,7 @@ use objc2_app_kit::{NSWindow, NSWindowOrderingMode};
 use objc2_foundation::NSRect;
 
 use super::Workspace;
-use crate::context::AppContext;
+use crate::window::AppContext;
 use crate::window::documents::Order;
 use crate::window::sidebar::first_shown;
 use crate::window::tabs::TabWindow;

@@ -15,27 +15,12 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSNotFound, NSPoint, NSRange, NSRect, NSStringCompareOptions};
 
-use super::view::EditorTextView;
-use crate::followers::{Follower, Turn};
+use crate::followers::Turn;
+use crate::held::carets::Carets;
 use crate::util::{OnDrop, constant, ns};
+use crate::view::{EditorTextView, Follower};
 
 mod model;
-
-/// The carets and selections beyond NSTextView's own.
-#[derive(Debug, Default)]
-pub(crate) struct Carets {
-    /// In UTF-16 code units, sorted, apart from the view's selection.
-    extra: Vec<Range<usize>>,
-    /// While an operation runs at every caret: where each caret ended so far, by its place in document order.
-    done: Vec<(usize, Range<usize>)>,
-    replaying: bool,
-    /// Set while this module moves the view's selection, which then does not count as the user's.
-    selecting: bool,
-    /// Set while the marked text is committed at the view's caret alone, before the typed text goes in at each.
-    committing: bool,
-    /// Set while what is typed at every caret gathers in one undo group of its own.
-    typing: bool,
-}
 
 fn range_of(r: NSRange) -> Range<usize> {
     r.location..r.location + r.length
@@ -68,7 +53,7 @@ pub(crate) fn clear(view: &EditorTextView) {
     let had = !view.ivars().carets.borrow().extra.is_empty();
     view.ivars().carets.borrow_mut().extra.clear();
     if had {
-        super::overlay::redraw(view);
+        view.ivars().around.overlay.redraw();
     }
 }
 
@@ -84,9 +69,9 @@ pub(crate) fn shift(view: &EditorTextView, change: &Change) {
 fn follow(view: &EditorTextView, change: Option<&Change>) {
     let ivars = view.ivars();
     if !ivars.due.carets.follow(&ivars.carets, change, follow_change) {
-        view.once_free(|view| {
+        crate::editors::once_free(view, |view| {
             follow(view, None);
-            super::overlay::redraw(view);
+            view.ivars().around.overlay.redraw();
         });
     }
 }
@@ -111,7 +96,7 @@ pub(crate) fn selection_changed(view: &EditorTextView) {
     if !ours {
         clear(view);
     }
-    super::overlay::redraw(view);
+    view.ivars().around.overlay.redraw();
 }
 
 fn select(view: &EditorTextView, range: &Range<usize>) {
@@ -157,7 +142,7 @@ fn at_every_caret(view: &EditorTextView, op: impl Fn(&EditorTextView, usize)) {
         carets.done.clear();
     }
     let replaying = OnDrop::new(|| view.ivars().carets.borrow_mut().replaying = false);
-    super::undo_step(view, || {
+    crate::util::undo_step(view, || {
         for (index, range) in ranges.iter().enumerate().rev() {
             let before = view.string().length();
             view.setSelectedRange(ns_range(range));
@@ -189,7 +174,7 @@ fn normalize(view: &EditorTextView) {
     if let Some(primary) = primary {
         select(view, &primary);
     }
-    super::overlay::redraw(view);
+    view.ivars().around.overlay.redraw();
 }
 
 fn insert_text(view: &EditorTextView, text: &AnyObject) {
@@ -249,7 +234,7 @@ fn begin_typing(view: &EditorTextView) {
 /// Closes the undo group of what was typed at every caret.
 pub(crate) fn end_typing(view: &EditorTextView) {
     let Ok(mut carets) = view.ivars().carets.try_borrow_mut() else {
-        view.once_free(end_typing);
+        crate::editors::once_free(view, end_typing);
         return;
     };
     if !std::mem::take(&mut carets.typing) {
@@ -473,8 +458,8 @@ pub fn add_next_occurrence(view: &EditorTextView) {
 )]
 pub fn column(view: &EditorTextView, from: NSPoint, to: NSPoint) {
     let (Some(first), Some(last)) = (
-        super::highlight::line_at(view, from),
-        super::highlight::line_at(view, to),
+        crate::highlight::line_at(view, from),
+        crate::highlight::line_at(view, to),
     ) else {
         return;
     };

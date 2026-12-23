@@ -26,18 +26,22 @@ pub mod admit;
 #[cfg(any(feature = "server", test))]
 mod deadline;
 pub mod dial;
+mod fingerprint;
 mod frame;
 pub mod keys;
 pub mod opening;
 mod pump;
+mod shared_key;
 mod tls;
 
+pub use fingerprint::Fingerprint;
 pub use frame::{read_frame, write_frame};
 pub use keys::{DeviceKey, DeviceKeys, KeyPair, PublicKey, Secret};
-pub use opening::{Credentials, Key};
+pub use opening::Credentials;
 pub use pump::pump;
 pub use rustls;
-pub use tls::{Fingerprint, Pin, PinVerifier, exporter};
+pub use shared_key::Key;
+pub use tls::{Pin, PinVerifier, exporter};
 #[cfg(any(feature = "server", test))]
 pub use tls::{ServerIdentity, server_config, write_private};
 

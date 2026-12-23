@@ -12,19 +12,11 @@ use objc2::rc::Weak;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
 use splat_i18n::t;
 
-use super::compare::{Head, Index, decode};
-use super::popover::{Shown, dismiss, with_breaks};
+use super::compare::decode;
+use super::popover::{dismiss, with_breaks};
+use crate::held::changes::{Head, Index, Patch, Shown};
 use crate::util::main_soon;
 use crate::view::EditorTextView;
-
-/// A hunk as `git apply --cached` takes it, with the commit and the index it was found against.
-#[derive(Clone)]
-pub(super) struct Patch {
-    /// The hunk without context and without the file's path, which the repository gives.
-    diff: FileDiff,
-    commit: String,
-    index: Text,
-}
 
 impl Patch {
     /// The hunk `hunk` from the lines of `old` to those of `new`; `None` where a text has a lone CR, which git does not

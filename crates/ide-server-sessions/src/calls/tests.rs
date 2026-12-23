@@ -1,4 +1,7 @@
+use ide_wire::{Refusal, refusal};
+
 use super::*;
+use crate::way::unreached;
 
 #[test]
 fn a_call_tells_apart_what_did_not_go_out_what_got_no_answer_and_what_was_not_understood() {

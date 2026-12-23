@@ -15,7 +15,7 @@ use objc2_foundation::NSLocale;
 
 use ide_ui_common::util::{activate, label, ns, set_action};
 
-pub(crate) use list::{LIST, cell, plain_cell, table, text_rows};
+pub(crate) use list::{cell, plain_cell, table, text_rows};
 
 /// The room between a page's content and the edges of the area it shows in.
 pub(crate) const MARGIN: f64 = 20.0;
@@ -510,6 +510,11 @@ pub(crate) fn dollars(value: f64) -> String {
 fn dollars_with(value: f64, separator: &str) -> String {
     let text = format!("{value:.2}");
     if separator == "," { text.replace('.', ",") } else { text }
+}
+
+/// A section's heading and the note under it.
+pub(crate) fn section(mtm: MainThreadMarker, title: &str, text: &str) -> Vec<Retained<NSView>> {
+    vec![heading(mtm, title), note(mtm, text)]
 }
 
 #[cfg(test)]

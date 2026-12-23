@@ -1,38 +1,17 @@
 //! The app as the Leitstand's views reach it: the factory of a folder, the diff of an order, the user's
 //! defaults and the project's workflow file, and notifications (E99).
 
-use std::cell::{OnceCell, RefCell};
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub use ide_factory_client::{Backend, FolderNotices, Then};
 pub use ide_factory_client::{template_file, workflow_file};
 
 use ide_factory::OrderId;
 use ide_factory::workflow::UserDefaults;
-use ide_ui_common::registry::Registry;
 use ide_ui_common::workspace_host::WorkspaceId;
-use objc2::rc::{Retained, Weak};
+use objc2::rc::Retained;
 
-use crate::model::notices::Notices;
 use crate::model::settings::ProjectFile;
-
-/// The Leitstand's panels, tabs and menu target of every window, and what it last told the user per folder.
-#[derive(Default)]
-pub struct State {
-    pub(crate) panels: Registry<Retained<crate::panel::FactoryPanel>>,
-    pub(crate) boards: Registry<Weak<crate::board::BoardTab>>,
-    pub(crate) orders: Registry<Weak<crate::order::OrderTab>>,
-    pub(crate) drafts: Registry<Weak<crate::draft::DraftTab>>,
-    pub(crate) projects: Registry<Weak<crate::project::ProjectSheet>>,
-    pub(crate) commands: OnceCell<Retained<crate::commands::OrderCommands>>,
-    pub(crate) notices: RefCell<HashMap<PathBuf, Notices>>,
-    /// The drafts, by folder, whose tabs came back with a window's layout before the folder's drafts were read (E64,
-    /// E219).
-    pub(crate) waiting_drafts: RefCell<Vec<(PathBuf, String)>>,
-    /// How many of the user's commands to the factory of each folder have no outcome yet, which the views show.
-    pub(crate) under_way: RefCell<HashMap<PathBuf, usize>>,
-}
 
 /// A notification about an order (E175), which the app posts as its other notifications (I9), never as a Dock
 /// count (E72).

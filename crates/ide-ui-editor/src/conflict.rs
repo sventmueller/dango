@@ -14,16 +14,17 @@ use objc2::runtime::Sel;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
     NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSBezelStyle, NSBox, NSBoxType, NSButton, NSColor,
-    NSControlSize, NSImageView, NSLayoutConstraint, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView,
-    NSStackViewGravity, NSTextField, NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
+    NSControlSize, NSImageView, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSStackViewGravity,
+    NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSEdgeInsets, NSPoint, NSRange, NSSize};
 use splat_i18n::{t, tf};
 
-use super::view::EditorTextView;
-use super::{display_name, update_dirty};
-use crate::followers::{Follower, Turn};
-use crate::util::{label, ns, set_action, symbol};
+use crate::file::update_dirty;
+use crate::followers::Turn;
+use crate::held::conflict::{Bar, State};
+use crate::util::{display_name, label, ns, set_action, symbol};
+use crate::view::{EditorTextView, Follower};
 use model::Notice;
 
 mod git;
@@ -36,25 +37,6 @@ pub(crate) use selftest_probe::*;
 
 pub(crate) use git::{caret_moved, choose as choose_git, delete_file, mark_resolved, show_base, start as start_git};
 pub(crate) use merging::merge;
-
-/// What the bar is about.
-pub(crate) enum State {
-    /// The file holds this version, which differs from the one the editor's text started from.
-    Changed(FileContent),
-    /// A merge marked this many places where both sides changed the same lines.
-    Marked(usize),
-    /// git left the file with conflicts, which the user resolves place by place (E345).
-    Git(Box<git::Resolving>),
-    Removed,
-}
-
-/// The views of the bar, which takes no room while it is hidden.
-pub(crate) struct Bar {
-    view: Retained<NSBox>,
-    message: Retained<NSTextField>,
-    buttons: Retained<NSStackView>,
-    collapsed: Retained<NSLayoutConstraint>,
-}
 
 impl Bar {
     pub(crate) fn new(mtm: MainThreadMarker) -> Bar {
@@ -212,9 +194,9 @@ impl Held {
         let shown = view
             .enclosingScrollView()
             .map(|scroll| scroll.contentView().bounds().origin.y);
-        let top = super::top_byte(view).zip(shown).and_then(|(byte, shown)| {
+        let top = crate::top_byte(view).zip(shown).and_then(|(byte, shown)| {
             let at = view.document().text().byte_to_utf16(byte).ok()?;
-            Some((at, super::byte_y_near(view, byte)?, shown))
+            Some((at, crate::byte_y_near(view, byte)?, shown))
         });
         Held {
             selection: selected.location..selected.location + selected.length,
@@ -232,7 +214,7 @@ impl Held {
         let top = model::carried(top..top, changes).start;
         let byte = view.document().text().utf16_to_byte(top).ok();
         let (Some(is), Some(scroll)) = (
-            byte.and_then(|byte| super::place::byte_y_below_changes(view, byte)),
+            byte.and_then(|byte| crate::place::byte_y_below_changes(view, byte)),
             view.enclosingScrollView(),
         ) else {
             return;
@@ -268,7 +250,7 @@ pub(crate) fn refresh(view: &EditorTextView) {
     let shown = notice.map(|notice| match notice {
         Notice::ReadOnly => (
             view.document().read_only().map(|why| why.explain()).unwrap_or_default(),
-            crate::encoding::bar_buttons(view),
+            bar_buttons(view),
         ),
         Notice::Changed => (
             tf("„{}“ wurde außerhalb geändert.", &[&name]),
@@ -345,7 +327,7 @@ pub(crate) fn show_differences(view: &EditorTextView) {
     let state = view.ivars().file.conflict.borrow();
     let Some(State::Changed(disk)) = &*state else { return };
     let buffer = view.document().text().to_string();
-    super::compare::show(view.cx(), &workspace, &path, &disk.text, &buffer);
+    crate::compare::show(view.cx(), &workspace, &path, &disk.text, &buffer);
 }
 
 /// Makes the editor's text the file's version, as one undo step.
@@ -366,7 +348,7 @@ pub(crate) fn keep(view: &EditorTextView) {
 
 /// Writes the text of a gone file anew.
 pub(crate) fn save(view: &EditorTextView) {
-    super::save_soon(view, false);
+    crate::saving::save_soon(view, false);
 }
 
 /// Closes the editor of a gone file once the user agreed.
@@ -383,18 +365,18 @@ pub(crate) fn is_gone(view: &EditorTextView) -> bool {
 /// Whether `view`, an editor of `cx` whose file is gone, may close, asked every time, saved or not, since its text may
 /// be the file's last copy: the user let the text go, or saved it, after which `again` hears whether it was written.
 pub(crate) fn may_close(
-    cx: &crate::State,
+    cx: &crate::view::State,
     view: &EditorTextView,
-    again: &super::closing::Again,
-) -> super::closing::Answer {
+    again: &crate::unsaved::Again,
+) -> crate::unsaved::Answer {
     let answer = discard_question(view).run_modal();
     if answer == NSAlertFirstButtonReturn {
-        super::closing::save_for(view, again)
+        crate::unsaved::save_for(view, again)
     } else if answer == NSAlertSecondButtonReturn {
-        super::closing::give_up(cx, view);
-        super::closing::Answer::Yes
+        crate::unsaved::give_up(cx, view);
+        crate::unsaved::Answer::Yes
     } else {
-        super::closing::Answer::No
+        crate::unsaved::Answer::No
     }
 }
 
@@ -402,17 +384,7 @@ pub(crate) fn may_close(
 /// undone.
 fn discard_question(view: &EditorTextView) -> Alert {
     let name = view.document().path().map(display_name).unwrap_or_default();
-    let (message, informative) = if view.document().has_own_changes() {
-        (
-            tf("Ungesicherte Änderungen an „{}“ verwerfen?", &[&name]),
-            t("Ohne Sichern gehen deine Änderungen verloren."),
-        )
-    } else {
-        (
-            tf("„{}“ wurde gelöscht. Inhalt verwerfen?", &[&name]),
-            t("Dieser Editor hält die letzte Kopie der Datei. „Sichern“ stellt sie wieder her."),
-        )
-    };
+    let (message, informative) = model::discard_texts(&name, view.document().has_own_changes());
     Alert::new(view.mtm(), &message)
         .warning()
         .informative(informative)
@@ -477,5 +449,19 @@ pub(crate) fn go_to_conflict(view: &EditorTextView, forward: bool) {
     view.scrollRangeToVisible(range);
     if let Some(window) = view.window() {
         window.makeFirstResponder(Some(view));
+    }
+}
+
+/// The buttons of the bar about why the document of `view` takes no typing: the choice of an encoding where its file
+/// could not be read as text.
+fn bar_buttons(view: &EditorTextView) -> Vec<(&'static str, Sel)> {
+    let lossy = matches!(
+        view.document().read_only(),
+        Some(ReadOnly::Binary | ReadOnly::Undecodable)
+    );
+    if lossy && view.document().path().is_some() {
+        vec![(t("Mit Kodierung öffnen …"), sel!(ideChooseEncoding:))]
+    } else {
+        Vec::new()
     }
 }

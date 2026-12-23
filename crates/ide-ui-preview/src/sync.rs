@@ -1,15 +1,13 @@
 //! Editor and preview scroll together: the line at the top of one is at the top of the other, matched through
 //! `splat_preview::map`, by paragraph.
 
-use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
 use std::rc::Rc;
 
 use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{NSScrollView, NSTextView, NSViewBoundsDidChangeNotification};
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol, NSPoint, NSRange};
+use objc2_foundation::{NSNotification, NSNotificationCenter, NSPoint, NSRange};
 use splat_markdown::text::Byte;
 use splat_preview::layout::Layout;
 use splat_preview::map::{Index, ParaPos, Shown, preview_offset};
@@ -18,22 +16,9 @@ use ide_ui_common::constant;
 use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::util::{guarded, main_soon};
 
-use super::host::host;
-use super::markdown::Preview;
+use super::host::{host, with};
 use super::page::Views;
-
-#[derive(Default)]
-pub(crate) struct State {
-    /// The source offset at the top of the preview, which a new text keeps in place when the editor is not on screen.
-    top: Cell<Option<usize>>,
-    /// Set while one side scrolls the other, so the other's answer does not scroll back.
-    moving: Cell<bool>,
-    observers: RefCell<Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
-    /// The editor whose scrolling the preview follows.
-    follows: Cell<Option<EditorSerial>>,
-    /// Which side scrolled since the other last followed: the editor, the preview.
-    due: Cell<(bool, bool)>,
-}
+use super::preview::Preview;
 
 /// Lets the preview and `editor` follow each other's scrolling.
 pub(crate) fn attach(preview: &Rc<Preview>, editor: EditorSerial) {
@@ -44,10 +29,10 @@ pub(crate) fn attach(preview: &Rc<Preview>, editor: EditorSerial) {
     preview.sync.follows.set(Some(editor));
     let key = preview.key;
     if let Some(scroll) = host().text_view(editor).and_then(|view| view.enclosingScrollView()) {
-        observe(preview, &scroll, move || super::with(key, |p| scrolled(p, true)));
+        observe(preview, &scroll, move || with(key, |p| scrolled(p, true)));
     }
     observe(preview, &preview.views.scroll, move || {
-        super::with(key, |p| scrolled(p, false))
+        with(key, |p| scrolled(p, false))
     });
 }
 
@@ -63,7 +48,7 @@ fn scrolled(preview: &Preview, editor: bool) {
         return;
     }
     let key = preview.key;
-    main_soon(move || super::with(key, |p| follow_due(p)));
+    main_soon(move || with(key, |p| follow_due(p)));
 }
 
 /// Lets the other side follow what scrolled since the last time.
@@ -255,7 +240,7 @@ impl<'a> Anchors<'a> {
         serial: EditorSerial,
         editor: &'a NSTextView,
         views: &'a Views,
-        shown: &'a super::markdown::Shown,
+        shown: &'a super::preview::Shown,
         editor_follows: bool,
     ) -> Option<Self> {
         let laid = shown.layout.as_ref()?;

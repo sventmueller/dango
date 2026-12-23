@@ -1,5 +1,5 @@
 //! The registry the harness's tabs reach the server's sessions through: what `Served` and `Routed` do in the app,
-//! over the same mirrors, lanes, calls and starts (`mirror`, `lane`, `calls`, `tabbed`, `routed::start_there`), with
+//! over the same mirrors, lanes, calls and starts (`mirror`, `lane`, `calls`, `tabbed`, `starts::start_there`), with
 //! the answers handed back on the test's thread by the [`Pump`] instead of the main thread; an agent tab of a
 //! workspace the server keeps starts as the server's tab (E437), under the key its thread makes (F4).
 
@@ -15,7 +15,7 @@ use ide_thread::ThreadId;
 
 use super::super::lane::{self, Step};
 use super::super::mirror::Mirror;
-use super::super::routed::{self, Started};
+use super::super::starts::{self, Started};
 use super::super::way::Way;
 use super::super::{Agents, calls, handle, tabbed};
 use super::net::Net;
@@ -278,7 +278,7 @@ impl ide_agent_host::reach::Sessions for Registry {
                 let then = self
                     .pump
                     .hop(move |started: Started| started_there(&agents, &net, started, done));
-                Box::new(move || routed::start_there(client, portable, &known, keys, then))
+                Box::new(move || starts::start_there(client, portable, &known, keys, then))
             }
         };
         if lane::alone(job).is_err() {
@@ -315,7 +315,7 @@ fn started_there(agents: &Agents, net: &Net, started: Started, done: Then<Result
             agents.mirrors.insert(session, Mirror::prepared(opened, kind, learned));
             done(Ok(session));
         }
-        (calls::Start::There(_), _) | (calls::Start::Unclear, _) => done(Err(routed::unclear_start())),
+        (calls::Start::There(_), _) | (calls::Start::Unclear, _) => done(Err(starts::unclear_start())),
         (calls::Start::Refused(error), _) => done(Err(error)),
         (calls::Start::NotTaken | calls::Start::Mismatch, _) => {
             done(Err(LaunchError::Start("no server took the start".into())));

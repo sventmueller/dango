@@ -32,7 +32,7 @@ const POLL: Duration = Duration::from_millis(100);
 const STOPPING: Duration = Duration::from_secs(3);
 
 /// The program that runs the command line: the login shell, inside the sandbox when it is on.
-fn command(context: &Context<'_>, line: &str) -> Command {
+fn command(context: &Context<'_>, line: &str) -> std::io::Result<Command> {
     let shell = context
         .workspace
         .environment()
@@ -40,7 +40,7 @@ fn command(context: &Context<'_>, line: &str) -> Command {
         .find(|(name, _)| name == "SHELL")
         .map_or_else(ide_process::shell_env::user_shell, |(_, value)| PathBuf::from(value));
     let mut command = if context.sandbox {
-        context.workspace.sandbox_profile(context.grant).command(&shell)
+        context.workspace.sandbox_profile(context.grant).command(&shell)?
     } else {
         Command::new(&shell)
     };
@@ -53,7 +53,7 @@ fn command(context: &Context<'_>, line: &str) -> Command {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    command
+    Ok(command)
 }
 
 /// What a call asks for beyond the sandbox (E359): the network, and the folders it names outside the project and the
@@ -86,8 +86,8 @@ pub(super) fn run(input: &Value, context: &Context<'_>) -> Result<Outcome, ToolN
         .min(MAX_TIMEOUT);
     let supervisor = context.workspace.supervisor();
     let label: String = line.chars().take(60).collect();
-    let spawned = supervisor
-        .spawn(command(context, line), Kind::AgentCommand, label)
+    let spawned = command(context, line)
+        .and_then(|command| supervisor.spawn(command, Kind::AgentCommand, label))
         .map_err(|e| ToolNote::NotStarted(e.to_string()))?;
     let pipes = Pipes::new(None, None, spawned.stdout, spawned.stderr).ok();
     let (mut out, mut err) = (Tail::new(KEPT), Tail::new(KEPT));

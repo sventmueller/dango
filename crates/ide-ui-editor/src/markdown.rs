@@ -23,9 +23,9 @@ use splat_i18n::t;
 use splat_markdown::commands::Edit;
 use splat_markdown::text::Byte;
 
-use crate::EditorTextView;
+pub use crate::held::format_bar::FormatBar;
 use crate::util::{ns, separator, submenu, tagged};
-pub use bar::FormatBar;
+use crate::view::EditorTextView;
 #[cfg(feature = "export")]
 use ide_ui_export as export;
 pub use splat_app::open_in_splat_item;
@@ -308,7 +308,11 @@ pub(crate) fn paste(view: &EditorTextView) -> bool {
 pub(crate) fn refresh_bar(view: &EditorTextView) {
     let bar = view.ivars().around.format.borrow();
     let Some(bar) = bar.as_ref() else { return };
-    let title = view.document().path().map(crate::display_name).unwrap_or_default();
+    let title = view
+        .document()
+        .path()
+        .map(crate::util::display_name)
+        .unwrap_or_default();
     bar.show(is_markdown(view).then_some(view), &title);
 }
 
@@ -353,7 +357,7 @@ fn apply(view: &EditorTextView, edit: &Edit, name: &str) {
     let range = NSRange::new(start, utf16(&text, edit.range.end) - start);
     let replacement = ns(&edit.replacement);
     let replaced = std::cell::Cell::new(false);
-    crate::undo_step(view, || {
+    crate::util::undo_step(view, || {
         if view.shouldChangeTextInRange_replacementString(range, Some(&replacement)) {
             if let Some(storage) = view.storage() {
                 storage.replaceCharactersInRange_withString(range, &replacement);

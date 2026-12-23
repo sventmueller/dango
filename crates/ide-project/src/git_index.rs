@@ -252,6 +252,19 @@ mod tests {
             index.contains("kept.log"),
             "a change beside a covered tracked file keeps it"
         );
+        assert!(
+            index.contains("docs/plan.md") && !index.contains("docs/local.md"),
+            "and one beside a covered folder keeps the tracked file in it"
+        );
+        fs::rename(root.path().join("docs"), root.path().join("src/away")).unwrap();
+        index.apply(&changed(&[""], false), &cancel).unwrap();
+        assert!(!index.contains("docs/plan.md"), "it goes with its folder");
+        fs::rename(root.path().join("src/away"), root.path().join("docs")).unwrap();
+        index.apply(&changed(&[""], false), &cancel).unwrap();
+        assert!(
+            index.contains("docs/plan.md") && !index.contains("docs/local.md"),
+            "and comes back with it"
+        );
         fs::remove_file(root.path().join("docs/plan.md")).unwrap();
         index.apply(&changed(&["docs"], false), &cancel).unwrap();
         assert!(!index.contains("docs/plan.md"));

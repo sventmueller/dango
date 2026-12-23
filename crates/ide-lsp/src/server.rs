@@ -1,36 +1,28 @@
 //! One language server for one project root: started through the supervisor, initialized, kept in step with the
 //! open documents, restarted after a crash and stopped with `shutdown` and `exit`.
 
-mod config;
-mod event;
 mod lifecycle;
-mod positions;
-mod sync;
 
-use ide_core::{IgnoringPoison, LockRepairing};
+use ide_core::IgnoringPoison;
 use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use ide_process::tail::Tail;
 use ide_process::{ProcessId, Supervisor};
 use ide_project::FileChange;
-use lsp_types::{Diagnostic, Range, ServerCapabilities, TextDocumentContentChangeEvent, Uri};
+use lsp_types::{Range, ServerCapabilities, TextDocumentContentChangeEvent, Uri};
 use serde_json::{Value, json};
 
 use crate::encoding::Encoding;
 use crate::error::Error;
+use crate::methods::static_name;
 use crate::rpc::Connection;
-use crate::semantic::Previous;
+use crate::state::{Doc, Event, Inner, SaveSync, ServerConfig, State, Status, Told, held_text};
 use crate::text::Text;
 use crate::uri;
-use sync::SaveSync;
-
-pub use config::{RestartPolicy, ServerConfig};
-pub use event::{Event, Refresh, Reply, Status};
-pub(crate) use positions::Mapper;
 
 /// How much of a server's standard error is kept for the crash report.
 const STDERR_KEPT: usize = 64 * 1024;
@@ -60,55 +52,6 @@ pub fn wait<T: Send + 'static>(
         let _ = tx.send(answer);
     }))?;
     rx.recv().unwrap_or(Err(Error::ServerGone))
-}
-
-type Sink = Arc<dyn Fn(Event) + Send + Sync>;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Told {
-    /// The server knows the document as the client does.
-    Synced,
-    /// The server has not been told the document is open.
-    NeedsOpen,
-    /// A change could not be sent; the next one sends the whole text.
-    NeedsFullText,
-}
-
-pub(crate) struct Doc {
-    pub(crate) language: String,
-    pub(crate) version: i32,
-    pub(crate) text: Text,
-    pub(crate) sync: Told,
-    pub(crate) tokens: Option<Previous>,
-    pub(crate) pulled: Option<(String, Vec<Diagnostic>)>,
-    /// Opened by `open_borrowed`, and not by an editor since.
-    pub(crate) borrowed: bool,
-}
-
-pub(crate) struct State {
-    pub(crate) status: Status,
-    /// Counts processes, so that news from an earlier one is ignored.
-    generation: u64,
-    process: Option<ProcessId>,
-    pub(crate) connection: Option<Arc<Connection>>,
-    stderr: Arc<Mutex<Tail>>,
-    pub(crate) capabilities: Option<Arc<ServerCapabilities>>,
-    /// The capabilities as sent, to look up what lsp-types does not model.
-    pub(crate) raw: Value,
-    pub(crate) encoding: Encoding,
-    pub(crate) documents: HashMap<Uri, Doc>,
-    pub(crate) registrations: HashMap<String, (String, Value)>,
-    settings: Value,
-    crashes: u32,
-    running_since: Option<Instant>,
-}
-
-pub(crate) struct Inner {
-    pub(crate) config: ServerConfig,
-    supervisor: Supervisor,
-    sink: Sink,
-    state: Mutex<State>,
-    changed: Condvar,
 }
 
 /// The external handle; when the last one goes, the server is stopped.
@@ -383,7 +326,7 @@ impl Server {
             let text = doc.text.clone();
             state.notify_document_with(
                 "textDocument/didSave",
-                sync::held_text(&uri, &text),
+                held_text(&uri, &text),
                 move || json!({"textDocument": {"uri": uri}, "text": text.text()}),
             );
         } else {
@@ -511,28 +454,10 @@ impl Server {
     }
 }
 
-impl Inner {
-    pub(crate) fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock_repairing("language server state", State::repair)
-    }
-
-    pub(crate) fn emit(&self, event: Event) {
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (self.sink)(event)));
-    }
-}
-
-/// The method names the crate asks for; an error names one without allocating.
-fn static_name(method: &str) -> &'static str {
-    crate::features::METHODS
-        .iter()
-        .find(|m| **m == method)
-        .copied()
-        .unwrap_or("this request")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::semantic::Previous;
 
     fn send<T: Send>() {}
     fn shared<T: Send + Sync>() {}

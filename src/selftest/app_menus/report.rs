@@ -11,7 +11,7 @@ use objc2_app_kit::{
 use splat_i18n::tf;
 
 use super::{NAME, check, give_up, helpers};
-use crate::context::AppContext;
+use crate::window::AppContext;
 
 const REPORT: &str = "thread 'main' panicked at src/main.rs:1:1\nthe self-test's report";
 

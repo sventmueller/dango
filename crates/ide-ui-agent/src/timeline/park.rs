@@ -1,36 +1,34 @@
 //! A timeline out of view for a while lets go of the cards it built; their heights stay, so coming back builds only
 //! the cards in view, at the place it showed. A window covered by others or on another Space is out of view too.
 
-use std::rc::Rc;
+use std::rc::Weak;
 use std::time::Duration;
 
 use ide_core::memory::held::{Kind, Part, json_bytes};
 
-use super::Timeline;
-use crate::tab::AgentTab;
+use super::{Timeline, TimelineOwner};
 
 /// How long a timeline stays out of view before it lets go of its cards.
 const PARK_AFTER: Duration = Duration::from_secs(30);
 
 impl Timeline {
-    /// Lets the timeline of `tab` let go of its cards once it stayed out of view, and build them again when it shows,
+    /// Lets the timeline of `owner` let go of its cards once it stayed out of view, and build them again when it shows,
     /// which also starts a restored session that waited for it.
-    pub(crate) fn watch(tab: &Rc<AgentTab>) {
-        let (came, away) = (Rc::downgrade(tab), Rc::downgrade(tab));
+    pub(crate) fn watch(&self, owner: Weak<dyn TimelineOwner>) {
+        let (came, away) = (owner.clone(), owner);
         crate::in_view::watch_view(
-            tab.conversation().view(),
+            self.view(),
             move || {
-                if let Some(tab) = came.upgrade() {
-                    tab.conversation().unpark();
-                    tab.parking.wake_deferred(&tab);
-                    tab.attention.start_ticking(&tab);
+                if let Some(owner) = came.upgrade() {
+                    owner.timeline().unpark();
+                    owner.came_into_view();
                 }
             },
             Some((
                 PARK_AFTER,
                 Box::new(move || {
-                    if let Some(tab) = away.upgrade() {
-                        tab.conversation().park();
+                    if let Some(owner) = away.upgrade() {
+                        owner.timeline().park();
                     }
                 }),
             )),

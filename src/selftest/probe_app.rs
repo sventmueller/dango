@@ -9,7 +9,7 @@ use super::*;
 
 /// Settings, texts, opening a folder and the login shell's environment, which ends the run.
 pub(super) fn run(mtm: MainThreadMarker) {
-    ide_ui_settings::show(crate::context::app().settings(), mtm);
+    ide_ui_settings::show(crate::window::app().settings(), mtm);
     let visible = ide_ui_settings::probe::window().is_some_and(|w| w.isVisible());
     check("the settings window opens", visible, "");
     // A window just shown still moves its toolbar's items into place, which a picture taken at once catches midway, so
@@ -70,13 +70,13 @@ fn probe_texts_and_folder(mtm: MainThreadMarker) {
         let _ = std::fs::create_dir_all(file.parent().unwrap_or(&folder));
         let _ = std::fs::write(file, text);
     }
-    crate::probe::list_workspace_at_once(&crate::context::app(), &folder);
-    crate::app::open_project(&crate::context::app(), mtm, folder.clone());
+    crate::probe::list_workspace_at_once(&crate::window::app(), &folder);
+    crate::app::open_project(&crate::window::app(), mtm, folder.clone());
     let canonical = folder.canonicalize().unwrap_or(folder);
     check(
         "an opened folder gets its window",
-        window::open_projects(&crate::context::app()).contains(&canonical),
-        format!("{:?}", window::open_projects(&crate::context::app())),
+        window::open_projects(&crate::window::app()).contains(&canonical),
+        format!("{:?}", window::open_projects(&crate::window::app())),
     );
     if !crate::probe::open_windows()
         .iter()
@@ -131,8 +131,8 @@ pub(super) fn probe_markdown() {
     let root = helpers::make_project("markdown-project", &[("NOTES.md", MARKDOWN)])
         .unwrap_or_else(|_| helpers::root("markdown-project"));
     let file = root.join("NOTES.md");
-    crate::project::trust(&root);
-    crate::app::open_project(&crate::context::app(), mtm, root.clone());
+    crate::trust::trust(&root);
+    crate::app::open_project(&crate::window::app(), mtm, root.clone());
     helpers::wait_for_editor(&root.clone(), &file, move |editor| {
         let styled = move || {
             editor.as_ref().is_some_and(|editor| {

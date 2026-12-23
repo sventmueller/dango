@@ -12,8 +12,8 @@ use objc2_app_kit::{
 use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSRange, NSString};
 use splat_i18n::{t, tf};
 
-use crate::EditorTextView;
 use crate::util::{guarded, ns};
+use crate::view::EditorTextView;
 
 pub(crate) struct RotorIvars {
     editor: Weak<EditorTextView>,
@@ -158,13 +158,7 @@ pub(crate) fn attach(view: &EditorTextView) {
     let mut rotors: Vec<Retained<NSAccessibilityCustomRotor>> = own.map(|r| r.to_vec()).unwrap_or_default();
     rotors.push(rotor);
     view.setAccessibilityCustomRotors(&NSArray::from_retained_slice(&rotors));
-    view.ivars().added.insets.borrow_mut().rotor = Some(delegate);
-    let layout = crate::inset_fragment::attach(view);
-    view.ivars().added.insets.borrow_mut().layout = layout;
-    if let Some(manager) = view.textLayoutManager() {
-        // Fragments laid out before the delegate came are plain ones.
-        manager.invalidateLayoutForRange(&objc2_app_kit::NSTextSelectionDataSource::documentRange(&*manager));
-    }
+    view.ivars().added.insets.borrow_mut().rotor = Some(Retained::into_super(delegate));
 }
 
 #[cfg(test)]

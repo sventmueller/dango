@@ -1,12 +1,11 @@
 //! The face, size and colours a terminal view draws with: the fonts at its window's scale, which the render thread
 //! takes up too, and the theme the settings name for the system's appearance.
 
-use std::cell::{Cell, Ref, RefCell};
 use std::rc::Rc;
 
 use ide_ui_terminal_render::constant;
-use ide_ui_terminal_render::palette::{self, Theme};
-use ide_ui_terminal_render::render::Fonts;
+use ide_ui_terminal_render::palette::Theme;
+use ide_ui_terminal_render::render::{self, Fonts};
 use ide_ui_terminal_render::shape::Typography;
 use ide_ui_terminal_render::thread::Face;
 use objc2::DefinedClass;
@@ -16,46 +15,14 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSArray, NSString};
 
+use crate::held::appearance::Appearance;
 use crate::view::TerminalView;
 
-/// What a terminal view draws its text with.
-pub(crate) struct Appearance {
-    size: Cell<f64>,
-    fonts: RefCell<Option<Rc<Fonts>>>,
-    theme: RefCell<Theme>,
-}
-
 impl Appearance {
-    /// Fonts of `size` points, in the light theme until the view learns its appearance.
-    pub(crate) fn new(size: f64) -> Appearance {
-        Appearance {
-            size: Cell::new(size),
-            fonts: RefCell::new(None),
-            theme: RefCell::new(palette::theme(false, false)),
-        }
-    }
-
-    pub(crate) fn size(&self) -> f64 {
-        self.size.get()
-    }
-
-    /// Draws with fonts of `size` points from now on; whether that changed the size.
-    pub(crate) fn set_size(&self, size: f64) -> bool {
-        if (self.size.replace(size) - size).abs() < f64::EPSILON {
-            return false;
-        }
-        self.fonts.borrow_mut().take();
-        true
-    }
-
     /// Takes up the settings' face and size again.
     pub(crate) fn reload(&self) {
         self.fonts.borrow_mut().take();
         self.size.set(crate::host::settings_host().config().face().size);
-    }
-
-    pub(crate) fn theme(&self) -> Ref<'_, Theme> {
-        self.theme.borrow()
     }
 
     pub(crate) fn fonts(&self, view: &TerminalView) -> Rc<Fonts> {
@@ -109,5 +76,12 @@ impl Appearance {
         *self.theme.borrow_mut() = theme;
         view.ivars().field.style(view);
         view.ivars().screen.refresh(view, true);
+    }
+}
+
+impl TerminalView {
+    /// The cell metrics, for turning positions into cells.
+    pub(crate) fn metrics(&self) -> render::Metrics {
+        self.ivars().appearance.fonts(self).metrics
     }
 }

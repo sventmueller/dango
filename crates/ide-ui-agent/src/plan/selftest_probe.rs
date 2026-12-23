@@ -17,10 +17,10 @@ pub fn select(tab: &AgentTab, id: u64, place: u8, needle: &str) -> bool {
     true
 }
 
-pub use super::ask::selftest_probe::{type_comment, view as comment_view};
+pub use crate::plan_docs::ask::selftest_probe::{type_comment, view as comment_view};
 
-pub use super::doc::DocSeen;
-pub use super::doc::selftest_probe::{inspect, text_of};
+pub use crate::plan_docs::doc::DocSeen;
+pub use crate::plan_docs::doc::selftest_probe::{inspect, text_of};
 
 pub use super::spec::selftest_probe::{
     SpecButton, SpecNoteAction, SpecSeen, spec_answer_popover, spec_note, spec_press, spec_seen, spec_select, spec_type,
@@ -52,7 +52,7 @@ pub fn latest(tab: &AgentTab) -> Option<u64> {
 }
 
 /// How many passages `text` marks, for the self-test.
-pub(in crate::plan) fn count_marks(text: &NSAttributedString) -> usize {
+pub(crate) fn count_marks(text: &NSAttributedString) -> usize {
     let key = ide_ui_common::constant!(objc2_app_kit::NSToolTipAttributeName);
     let mut marks = 0;
     let mut at = 0;

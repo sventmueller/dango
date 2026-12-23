@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} ne démarre pas : {}";
 "{} startet …" = "{} démarre…";
 "Abmelden" = "Se déconnecter";
+"Abmelden fehlgeschlagen" = "Échec de la déconnexion";
 "An Agent senden" = "Envoyer à l’agent";
 "Angemeldet als {} ({})" = "Connecté en tant que {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "La CI ne demande les exécutions qu’une fois que vous faites confiance à ce dossier : son dépôt distant détermine à quel serveur l’app se connecte.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "Le programme s’est arrêté au démarrage : {}";
 "Konnte keinen Thread starten: {}" = "Impossible de démarrer un fil d’exécution : {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "La modification de l’espace de travail n’a pas pu être effectuée.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "Les autres fichiers de la modification n’ont pas pu être modifiés en même temps : {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "« {} » est une bibliothèque sans programme, et ce fichier n’a pas de tests. Déboguez un fichier avec main ou des tests, ou indiquez dans .vscode/launch.json quel programme démarre.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Si macOS ne demande aucun mot de passe, autorisez une fois les débogueurs dans Terminal avec « sudo DevToolsSecurity -enable », ou annulez avec Arrêter. Au bout de dix minutes, le démarrage abandonne de lui-même.";
 "Haltepunkt, nicht gesetzt" = "Point d’arrêt, non défini";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Volume Docker";
 "Volumes" = "Volumes";
 "„{}“ löschen?" = "Supprimer « {} » ?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Supprimer « {} » dans le contexte Docker « {} » ?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "Le contexte Docker de la fenêtre a changé entre-temps ; rien n’a donc été exécuté.";
 "Agent-Befehl" = "Commande de l’agent";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json n’est pas valide : {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "Impossible de lire .vscode/launch.json : {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "Impossible de lire les dates des ordres de travail récurrents. Aucun ne démarrera avant le prochain lancement de l’app.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "Les confirmations de ce dossier étaient endommagées et sont maintenant mises de côté sous « {} ». Confirmez de nouveau les commandes de contrôle et les assouplissements.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "Impossible de lire les confirmations de ce dossier. Confirmez de nouveau les commandes de contrôle et les assouplissements.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Impossible de lire tous les brouillons de ce dossier. Ce qui manque reste inchangé sur le disque.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "L’état des branches avant le tour n’est pas connu.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "La recherche de secrets a échoué : {}";
 "Der Diff ließ sich nicht lesen: {}" = "Impossible de lire le diff : {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "Impossible de lire le fichier ou l’image.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "Impossible de lire les résultats des tests : {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "Impossible de charger les modèles du fournisseur.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Impossible de déterminer à quel sous-agent appartient une question. ({})";

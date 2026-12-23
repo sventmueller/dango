@@ -139,6 +139,9 @@ fn path_attribute(attrs: &[syn::Attribute]) -> Option<String> {
     })
 }
 
+/// How the name of a crate ends that only other crates' tests build, such as `ide-remote-testing`.
+const SUPPORT: &str = "-testing";
+
 /// The crate roots among `files` with what they are built into.
 fn roots(files: &[Source], manifests: &[(String, String)]) -> Vec<(String, Build)> {
     let mut packages: BTreeSet<String> = manifests.iter().map(|(path, _)| parent(path)).collect();
@@ -161,7 +164,9 @@ fn roots(files: &[Source], manifests: &[(String, String)]) -> Vec<(String, Build
         let test = ["tests", "benches", "examples"]
             .iter()
             .any(|kind| (last(&folder) == *kind && package(&grand)) || (name == "main.rs" && last(&grand) == *kind));
-        if product {
+        if product && last(&parent(&folder)).ends_with(SUPPORT) {
+            roots.push((file.to_string(), Build::Test));
+        } else if product {
             roots.push((file.to_string(), Build::Production));
         } else if test {
             roots.push((file.to_string(), Build::Test));

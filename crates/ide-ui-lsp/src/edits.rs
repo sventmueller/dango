@@ -10,15 +10,16 @@ use std::sync::{Arc, Mutex};
 use dispatch2::MainThreadBound;
 use ide_lsp::Reply;
 use ide_lsp::lsp_types::{DocumentChangeOperation, DocumentChanges, MessageActionItem, TextEdit, WorkspaceEdit};
+use ide_lsp::workspace_edit::{self, Failure};
 use ide_ui_common::alert::{Alert, Role};
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::NSAlertFirstButtonReturn;
 use splat_i18n::t;
 
-use super::apply::Failure;
 use crate::LspState;
 use crate::editor::Editor;
-use crate::joint::Joint;
+use crate::held::joint::Joint;
+use crate::servers::workspace;
 use ide_ui_common::workspace_host::Workspace;
 
 mod lane;
@@ -35,7 +36,7 @@ pub(crate) fn ranges(view: &dyn Editor, edits: &[TextEdit]) -> Vec<(Range<usize>
     let document = view.document();
     edits
         .iter()
-        .map(|e| (super::text::range(document.text(), e.range), e.new_text.clone()))
+        .map(|e| (ide_lsp::offsets::range(document.text(), e.range), e.new_text.clone()))
         .collect()
 }
 
@@ -83,8 +84,7 @@ pub(crate) fn apply_kept(
         )
     });
     let (recorded, settled) = joint.unzip();
-    let servers =
-        MainThreadMarker::new().and_then(|mtm| Some(MainThreadBound::new(super::workspace(state, folder)?, mtm)));
+    let servers = MainThreadMarker::new().and_then(|mtm| Some(MainThreadBound::new(workspace(state, folder)?, mtm)));
     let wrote = Arc::new(Mutex::new(vec![]));
     let lane_wrote = wrote.clone();
     let (folder, edit) = (folder.to_path_buf(), edit.clone());
@@ -93,7 +93,7 @@ pub(crate) fn apply_kept(
     let queued = lane::EDITS.ask(
         move || {
             let mut editors = lane::FromLane::new(folder.clone(), needs_trust, recorded, lane_wrote);
-            super::apply::apply(&folder, &edit, &mut editors)
+            workspace_edit::apply(&folder, &edit, &mut editors)
         },
         move |result| {
             let result = result.unwrap_or_else(|| Err(not_run()));
@@ -105,7 +105,7 @@ pub(crate) fn apply_kept(
                     joint.settle(result.is_ok());
                 }
                 if let (Some(mtm), Some(servers)) = (MainThreadMarker::new(), &servers) {
-                    super::kept::keep(servers.get(mtm), &wrote.lock_ignoring_poison());
+                    crate::kept::keep(servers.get(mtm), &wrote.lock_ignoring_poison());
                 }
                 if let Some(done) = answer.lock_ignoring_poison().take() {
                     done(result, joint);

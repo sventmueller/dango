@@ -2,8 +2,8 @@
 //! the hunk (E365).
 
 use dispatch2::MainThreadBound;
+use ide_document::Bias;
 use ide_document::line_diff::{self, LineHunk};
-use ide_document::{Anchor, Bias};
 use objc2::Message;
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
@@ -15,6 +15,7 @@ use objc2_foundation::{NSEdgeInsets, NSPoint, NSRect, NSRectEdge, NSSize};
 use splat_i18n::t;
 
 use super::{Marked, Marks, Since, Stage, lines_of, marked_in};
+use crate::held::changes::{Patch, Shown};
 use crate::util::{fixed_size, label, main_soon, ns, pin_inset, set_action};
 use crate::view::EditorTextView;
 
@@ -27,17 +28,6 @@ const PADDING: NSEdgeInsets = NSEdgeInsets {
     bottom: 10.0,
     right: 12.0,
 };
-
-/// The hunk a popover shows and what its buttons need.
-pub(super) struct Shown {
-    pub(super) marked: Marked,
-    /// The lines the hunk replaced, in the commit or the index.
-    pub(super) base_lines: String,
-    /// The hunk's lines in the text, which a revert replaces and a stage takes; none for a staged hunk.
-    pub(super) range: Option<(Anchor, Anchor)>,
-    /// What staging or unstaging the hunk applies to the index, where git may run.
-    pub(super) patch: Option<super::stage::Patch>,
-}
 
 /// The column was clicked on `line`, counted from 0, at `at` in `column`: shows the lines its hunk replaced, once the
 /// marks caught up with the text where they lag behind it.
@@ -127,7 +117,7 @@ fn shown(view: &EditorTextView, marks: &Marks, marked: Marked, hunk: &LineHunk) 
     };
     let patch = match (marked.stage, &marks.index, &marks.head) {
         (Stage::Unstaged, Some(index), Some(head)) => super::stage::staging(text, hunk, head, index),
-        (Stage::Staged, Some(index), Some(head)) => super::stage::Patch::of(&head.text, &index.text, hunk, head, index),
+        (Stage::Staged, Some(index), Some(head)) => Patch::of(&head.text, &index.text, hunk, head, index),
         _ => None,
     };
     Some(Shown {

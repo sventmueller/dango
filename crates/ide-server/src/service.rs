@@ -126,11 +126,9 @@ fn setup_in(system: &System) -> Result<Setup, CliError> {
         });
     }
     let unit = system.unit();
-    if let Some(folder) = unit.parent() {
-        std::fs::create_dir_all(folder)?;
-    }
     let text = unit_text(&exec_of(&system.program, &system.home));
-    std::fs::write(&unit, text).map_err(|error| CliError::File(unit.clone(), error))?;
+    ide_core::atomic_write::write_installed(&unit, text.as_bytes())
+        .map_err(|error| CliError::File(unit.clone(), error))?;
     if !system.systemctl(&["daemon-reload"]) || !system.systemctl(&["enable", UNIT]) {
         return Err(CliError::NotEnabled);
     }

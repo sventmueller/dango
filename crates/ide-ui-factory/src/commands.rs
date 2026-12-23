@@ -17,9 +17,10 @@ use objc2_app_kit::NSMenuItem;
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
-use crate::actions::Target;
-use crate::host::{State, host};
+use crate::host::host;
 use crate::model::detail::Command;
+use crate::state::State;
+use crate::target::Target;
 
 define_class!(
     // SAFETY: NSObject has no subclassing requirements and `OrderCommands` does not implement Drop.
@@ -45,7 +46,7 @@ define_class!(
         fn open(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some((target, id)) = self.front_order() {
-                    crate::order::open(&target, &id);
+                    target.open_order(&id);
                 }
             });
         }
@@ -66,7 +67,7 @@ define_class!(
         fn board(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(target) = self.front() {
-                    crate::board::show(&target);
+                    target.show_board();
                 }
             });
         }
@@ -75,7 +76,7 @@ define_class!(
         fn settings(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(target) = self.front() {
-                    crate::project::show(&target);
+                    target.show_project();
                 }
             });
         }
@@ -150,7 +151,7 @@ impl OrderCommands {
 pub(crate) fn items(
     mtm: MainThreadMarker,
     key: &dyn Fn(&str) -> String,
-    target: &OrderCommands,
+    target: &NSObject,
 ) -> Vec<Retained<NSMenuItem>> {
     let entry = |title: &str, action: objc2::runtime::Sel, command: &str| {
         let entry = item(mtm, title, Some(action), &key(command));

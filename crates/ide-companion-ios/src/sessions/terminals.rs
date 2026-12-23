@@ -19,7 +19,7 @@ impl SessionsController {
     }
 
     /// Shows terminal `session`, titled `title`, in place of the one that shows, if one does.
-    pub(crate) fn show_terminal(&self, session: &str, title: &str, animated: bool) {
+    pub(super) fn show_terminal(&self, session: &str, title: &str, animated: bool) {
         let Some(navigation) = self.navigationController() else {
             return;
         };

@@ -14,7 +14,8 @@ use ide_server_net::{Kept, Reached, Route};
 use ide_wire::{Call, ClientKind, Reply};
 use serde::{Deserialize, Serialize};
 
-use super::NoWay;
+use crate::hop::spawn;
+use crate::hosts::NoWay;
 
 /// How long an address may take to accept a TCP connection before the next way is tried; the main thread waits.
 const KNOCK: Duration = Duration::from_millis(600);
@@ -92,7 +93,7 @@ pub(super) fn pair_for_later(client: Arc<Client>, forward: &Forward, store: Arc<
     let server = forward.target.account();
     let shared = forward.target.destination();
     let host = forward.target.host.clone();
-    let spawned = crate::spawn("remote-pair", move || {
+    let spawned = spawn("remote-pair", move || {
         if let Err(error) = take_over(&client, &shared, &server, store.as_ref()) {
             ide_core::diag::report(
                 "remote server",

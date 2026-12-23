@@ -12,22 +12,13 @@ use ide_lsp::Lens;
 use ide_lsp::lsp_types::{Command, Location};
 use splat_i18n::tf;
 
-use super::{LspState, server_by_id, servers_of};
-use crate::EditorSerial;
-use crate::editor::{Editor, LensLine, LensPart};
+use crate::editor::{Editor, LensLine, LensPart, state_of};
+use crate::servers::{server_by_id, servers_of};
+use crate::{EditorSerial, LspState};
 use ide_ui_common::util::main_soon;
 
 /// The most lenses resolved for one answer; a server that sends more shows only those it completed itself beyond.
 const RESOLVED_AT_MOST: usize = 400;
-
-/// What the code lenses of one editor are doing.
-#[derive(Default)]
-pub(crate) struct State {
-    /// Counts questions, so that an answer to an older one is dropped.
-    asked: u64,
-    /// Whether the editor shows any.
-    shown: bool,
-}
 
 /// Whether editors show code lenses, as the user last chose.
 pub fn enabled() -> bool {
@@ -70,7 +61,7 @@ fn clear(view: &dyn Editor) {
 /// Asks the first server of `view` that offers lenses for those of its document, or takes them away where they are
 /// off or no server offers them.
 pub(crate) fn request(view: &dyn Editor) {
-    let state = crate::state_of(view);
+    let state = state_of(view);
     request_in(&state, view);
 }
 
@@ -216,7 +207,7 @@ fn run(serial: EditorSerial, slot: u64, command: &Command) {
     if command.command == ide_lsp::SHOW_REFERENCES {
         return show_references(&*view, command);
     }
-    let Some((server, _)) = server_by_id(&crate::state_of(&*view), &*view, slot) else {
+    let Some((server, _)) = server_by_id(&state_of(&*view), &*view, slot) else {
         return;
     };
     let offered = server

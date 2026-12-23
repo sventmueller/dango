@@ -3,7 +3,6 @@
 //! done, and closing and quitting go on from the answer, since what follows depends on it. A file of a remote
 //! workspace's copy is written on its server, on that workspace's own queue and never on the main thread (E211).
 
-use ide_ui_common::workspace_host::Tabs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -17,24 +16,19 @@ use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::{NSModalResponseOK, NSSavePanel};
 use splat_i18n::{t, tf};
 
-use super::{EditorTextView, display_name, indent};
-use crate::State;
-use crate::util::{later_in_modal_too, main_after, main_in_modal_too, main_on_run_loop, ns};
+use crate::indent;
+use crate::util::{display_name, later_in_modal_too, main_after, main_in_modal_too, main_on_run_loop, ns};
+use crate::view::EditorTextView;
+use crate::view::Saved as Then;
 
-mod outcome;
-mod writes;
-
-use outcome::Refusals;
-pub(crate) use outcome::{Failure, Outcome};
-pub(crate) use writes::{SaveId, Waiting, Writes};
+use crate::held::outcome::Refusals;
+pub(crate) use crate::held::outcome::{Failure, Outcome};
+pub(crate) use crate::held::writes::{SaveId, Waiting};
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
-
-/// What runs on the main thread once a save is over, told how it ended.
-pub(crate) type Then = Box<dyn FnOnce(&EditorTextView, Outcome)>;
 
 /// Saves `view` on the disk lane, behind a write of it that still runs, and calls `then` once the file is written or
 /// the save is over; `save_as` always asks for a file, at once.
@@ -51,6 +45,14 @@ pub(crate) fn save_soon(view: &EditorTextView, save_as: bool) {
         return;
     }
     save_then(view, save_as, Box::new(|_, _| {}));
+}
+
+/// Saves `view` as ⌘S does, formatted before where its language server does that.
+pub(crate) fn save_formatted(view: &EditorTextView) {
+    #[cfg(feature = "lsp")]
+    crate::lsp::save(view, Box::new(|view| view.save_soon()));
+    #[cfg(not(feature = "lsp"))]
+    save_soon(view, false);
 }
 
 /// The editor `view` closes: whoever still waits for a save of it hears that it was aborted.
@@ -167,8 +169,8 @@ fn retry(view: &EditorTextView, id: SaveId, job: Box<SaveJob>, target: Option<Pa
 /// Takes `happened` to the write `id` of the editor `serial` to `target`; nothing if the editor closed, whose callers
 /// heard of it then, or if another write of it runs by now.
 fn step(serial: EditorSerial, id: SaveId, target: Option<PathBuf>, happened: Step) {
-    let cx = crate::state();
-    let Some(view) = super::find_editor_in(&cx, serial) else {
+    let cx = crate::host::state();
+    let Some(view) = crate::view::find_editor_in(&cx, serial) else {
         return;
     };
     if !view.ivars().file.writes.borrow().is_running(id) {
@@ -176,7 +178,7 @@ fn step(serial: EditorSerial, id: SaveId, target: Option<PathBuf>, happened: Ste
         return;
     }
     match happened {
-        Step::Written(written, remote) => written_now(&cx, &view, id, target, written, remote),
+        Step::Written(written, remote) => written_now(&view, id, target, written, remote),
         Step::Retry(job, refusals) => {
             if let Err((job, why)) = queue_write(serial, id, *job, target.clone()) {
                 retry(&view, id, job, target, refusals.again(why));
@@ -201,9 +203,8 @@ fn gave_up(view: &EditorTextView, id: SaveId, failure: Failure) {
     });
 }
 
-/// The write `id` of `view`, an editor of `cx`, is done.
+/// The write `id` of `view` is done.
 fn written_now(
-    cx: &State,
     view: &EditorTextView,
     id: SaveId,
     target: Option<PathBuf>,
@@ -213,7 +214,7 @@ fn written_now(
     let Some(again) = view.ivars().file.writes.borrow_mut().finish(id) else {
         return;
     };
-    let Some(outcome) = finish(cx, view, target, written, remote) else {
+    let Some(outcome) = finish(view, target, written, remote) else {
         if again {
             view.ivars().file.writes.borrow_mut().again();
         }
@@ -243,13 +244,12 @@ fn ended(view: &EditorTextView, outcome: Outcome) {
     for then in thens {
         answer(view, then, outcome);
     }
-    crate::on_disk::written(view.cx(), view);
+    view.parts().writes_ended(view);
 }
 
-/// Takes what the write of `view`, an editor of `cx`, to `target` brought, on the server where `remote`: how the save
+/// Takes what the write of `view` to `target` brought, on the server where `remote`: how the save
 /// ended, or `None` when it goes on with a write that overwrites a file changed on disk.
 fn finish(
-    cx: &State,
     view: &EditorTextView,
     target: Option<PathBuf>,
     written: Option<Result<Saved, SaveError>>,
@@ -262,12 +262,12 @@ fn finish(
             if taken {
                 crate::local_history::record(version);
             }
-            saved(cx, view, target.as_deref());
+            view.parts().saved(view, target.as_deref());
             Some(Outcome::Written)
         }
         Some(Err(SaveError::ChangedOnDisk)) if remote => {
             // The copy holds the file there by now, which the conflict bar offers as it does a change on disk (E211).
-            crate::on_disk::look(cx, view, crate::on_disk::Look::Changed);
+            view.parts().changed_on_disk(view);
             Some(Outcome::Failed(Failure::Stale))
         }
         Some(Err(SaveError::ChangedOnDisk)) => {
@@ -306,32 +306,6 @@ fn finish(
 
 fn failed(view: &EditorTextView, error: &SaveError) {
     warn(view.mtm(), t("Sichern fehlgeschlagen"), &error.explain());
-}
-
-fn saved(cx: &State, view: &EditorTextView, new_path: Option<&Path>) {
-    super::update_dirty(view);
-    super::recovery::saved(cx, view);
-    super::conflict::saved(view);
-    crate::encoding::saved(view);
-    if let (Some(path), Some(workspace)) = (new_path, view.workspace()) {
-        if let Some(tab) = view.ivars().tab.get() {
-            workspace.set_tab_title(tab, &super::tab_title(path));
-            workspace.rekey_tab(tab, Some(super::tab_key(path)));
-        }
-        let language = ide_document::syntax::Language::detect(Some(path), "");
-        view.document_mut().set_language(language);
-        super::highlight::recolor_all(view);
-        crate::structure::schedule(view);
-        crate::lsp::opened(view);
-        indent::configure(view);
-        super::changes::reload(view, true);
-        crate::markdown::refresh_bar(view);
-    }
-    crate::lsp::saved(view);
-    crate::excerpt::saved(view);
-    if let (Some(path), Some(workspace)) = (view.document().path().map(Path::to_path_buf), view.workspace()) {
-        crate::host::events_host().saved(workspace.id(), &path, new_path.is_some());
-    }
 }
 
 /// Asks for the file to save to, offering the document's own name and folder, else the project's folder.

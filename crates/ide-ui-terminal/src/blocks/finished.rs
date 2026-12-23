@@ -12,34 +12,13 @@ use objc2::DefinedClass;
 use objc2_app_kit::NSBeep;
 use splat_i18n::tf;
 
-use super::Blocks;
+use crate::held::blocks::{Blocks, Offer};
 use crate::host::{FileProblem, Finished, PortHolder};
 use crate::view::TerminalView;
 use ide_ui_common::util::main_soon;
 
 /// How many commands that finished at once are read; more come only from output replayed in bulk.
 const MOST_BLOCKS: usize = 4;
-
-/// A command the view offers at a failed block, to be typed into the input.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Offer {
-    /// The block whose command failed.
-    pub(crate) block: u64,
-    pub(crate) command: String,
-    /// What the offer says before the command, such as the program that holds a port.
-    pub(crate) reason: Option<String>,
-}
-
-impl Offer {
-    /// What the offer's button says.
-    pub(crate) fn title(&self) -> String {
-        let offer = tf("Stattdessen eintippen: {}", &[&self.command]);
-        match &self.reason {
-            Some(reason) => format!("{reason} · {offer}"),
-            None => offer,
-        }
-    }
-}
 
 impl Blocks {
     /// Reads the commands that finished since the last time, each by its block: the app hears of each, and the newest

@@ -54,7 +54,7 @@ pub(crate) struct Listed {
     pub(crate) complete: bool,
     /// The files and links by their path relative to the folder.
     pub(crate) entries: BTreeMap<String, Stat>,
-    /// Names the copy cannot keep: with a line break or not in UTF-8.
+    /// Names the copy cannot keep: with a line break, not in UTF-8, or one this Mac may take for `.git`.
     pub(crate) unnamed: Vec<String>,
 }
 
@@ -100,7 +100,7 @@ pub(crate) fn parse(out: &[u8], flavour: Flavour) -> Result<Listed, String> {
     let mut repeated = BTreeSet::new();
     for name in names.split(|b| *b == 0).filter(|name| !name.is_empty()) {
         match std::str::from_utf8(name) {
-            Ok(name) if !name.contains('\n') => {
+            Ok(name) if !name.contains('\n') && !name.split('/').any(crate::git_name::is_git_name) => {
                 let name = relative(name).to_string();
                 if known.contains(&name) {
                     repeated.insert(name);
@@ -188,6 +188,18 @@ mod tests {
         assert!(file.is_file() && file.size == 5 && file.mode & 0o777 == 0o644);
         assert!(listed.entries["link"].is_link());
         assert_eq!(listed.unnamed.len(), 2);
+    }
+
+    #[test]
+    fn a_git_folder_the_server_lists_all_the_same_is_none_of_the_entries() {
+        let out = output(
+            "",
+            &[b"./.git/config", b"./sub/.GIT", b"./.gitignore"],
+            "1 1 1 81a4 ./.git/config\n2 1 1 81a4 ./sub/.GIT\n3 1 1 81a4 ./.gitignore\n",
+        );
+        let listed = parse(&out, Flavour::Gnu).unwrap();
+        assert_eq!(listed.entries.keys().collect::<Vec<_>>(), [".gitignore"]);
+        assert_eq!(listed.unnamed, ["./.git/config", "./sub/.GIT"]);
     }
 
     #[test]

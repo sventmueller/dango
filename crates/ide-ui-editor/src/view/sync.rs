@@ -11,10 +11,9 @@ use objc2_app_kit::NSTextStorage;
 use objc2_foundation::NSRange;
 
 use super::EditorTextView;
-use crate::followers::{self, FOLLOWERS};
+use crate::followers;
 use crate::resync::Step;
-use crate::util::{FlagGuard, OnDrop, ns};
-use crate::{fold, multi, undo_step, vim};
+use crate::util::{FlagGuard, OnDrop, ns, undo_step};
 
 /// How an editor's view stands to its document.
 pub(crate) struct Sync {
@@ -37,7 +36,7 @@ impl Sync {
 impl EditorTextView {
     /// What an AppKit callback of the editor does, with `fallback` if a bug in it panics; the editor then puts itself
     /// back in step on the next turn of the run loop.
-    pub(super) fn guarded<R>(&self, fallback: R, f: impl FnOnce() -> R) -> R {
+    pub(crate) fn guarded<R>(&self, fallback: R, f: impl FnOnce() -> R) -> R {
         self.ivars().sync.recovery.guarded(fallback, f, || self.ask_resync())
     }
 
@@ -48,12 +47,12 @@ impl EditorTextView {
     /// Puts the view, its document and everything that follows them back in step, if a panic asked for it.
     pub(super) fn resync_due(&self) {
         let cx = self.cx();
-        if crate::find_editor_in(cx, self.ivars().serial).is_none() {
+        if super::find_editor_in(cx, self.ivars().serial).is_none() {
             return;
         }
         let failed = self.ivars().sync.recovery.resync(
             || self.string().to_string() != self.document().text().to_string(),
-            followers::restarting(FOLLOWERS),
+            followers::restarting(self.parts().followers()),
             |step| match step {
                 Step::ShowDocument => self.show_document(),
                 Step::Restart(follower) => follower.restart(self),
@@ -66,8 +65,7 @@ impl EditorTextView {
 
     /// Puts the document's whole text into the view, without the folds and further carets that sat on the old one.
     fn show_document(&self) {
-        multi::clear(self);
-        fold::unfold_all(self);
+        self.parts().text_replaced(self);
         let text = self.document().text().to_string();
         let _applying = FlagGuard::raise(&self.ivars().applying);
         self.setString(&ns(&text));
@@ -105,7 +103,7 @@ impl EditorTextView {
         match change {
             Ok(change) => {
                 self.ivars().sync.shown.set(change.revision);
-                followers::follow(FOLLOWERS, self, std::slice::from_ref(&change));
+                followers::follow(self.parts().followers(), self, std::slice::from_ref(&change));
                 if !self.in_step() {
                     self.drifted("the lengths differ after an edit");
                 }
@@ -116,7 +114,7 @@ impl EditorTextView {
 
     /// Makes `changes` of the model in the view, as one undoable step.
     pub fn apply_model_changes(&self, changes: &[Change]) {
-        vim::before_model_change(self);
+        self.parts().model_changes(self);
         self.apply_changes(changes);
     }
 
@@ -130,7 +128,7 @@ impl EditorTextView {
         if follows(self.ivars().sync.shown.get(), changes) && self.make(changes) {
             self.ivars().sync.shown.set(last.revision);
         }
-        followers::follow(FOLLOWERS, self, changes);
+        followers::follow(self.parts().followers(), self, changes);
         if !self.in_step() {
             self.drifted("the view did not take the document's changes");
         }

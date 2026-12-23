@@ -3,23 +3,19 @@
 //! opened, and what a session reports, which the app shows in its tabs and sidebar.
 
 use ide_ui_common::workspace_host::WindowId;
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use ide_core::{Ending, Spawner};
-use ide_terminal::Event;
 use ide_terminal_config::Config;
 use ide_terminal_config::theme::Themes;
-use objc2::DefinedClass;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::Sel;
 
-use super::view::TerminalView;
-use ide_ui_common::util::main_soon;
+use crate::state::State;
+use crate::view::TerminalView;
 
 /// Something the user opened from a terminal, which the app shows where it belongs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -258,45 +254,6 @@ pub(crate) fn ports_host() -> &'static dyn PortsHost {
     host()
 }
 
-/// The terminal views of every window by id.
-#[derive(Default)]
-pub struct State {
-    views: RefCell<HashMap<u64, Weak<TerminalView>>>,
-    /// The command palette while it shows.
-    pub(crate) palette: RefCell<Option<crate::palette::Palette>>,
-    pub(crate) hidden: RefCell<crate::metal::Hidden>,
-    images: ide_terminal::graphics::ImageBudget,
-}
-
-impl State {
-    /// The one limit on the pixels of every terminal's images, which a host hands out as `Host::image_budget`.
-    pub fn image_budget(&self) -> &ide_terminal::graphics::ImageBudget {
-        &self.images
-    }
-
-    /// What the terminals hold, for the app's account of its memory (E315): each history, read off the main thread,
-    /// copy mode's copy of it while that is on, and the images and transmissions under way of all terminals together.
-    /// A hidden terminal's surface and atlas need no relief under pressure, since it parks them within
-    /// `metal::warm::KEEP_WARM` anyway.
-    pub fn held(&self) -> Vec<ide_core::memory::held::Part> {
-        use ide_core::memory::held::{Kind, Part};
-        let views: Vec<Retained<TerminalView>> = self.views.borrow().values().filter_map(Weak::load).collect();
-        let mut parts: Vec<Part> = views
-            .iter()
-            .filter_map(|view| view.with_session(ide_terminal::Session::history_bytes))
-            .map(|bytes| Part::later(Kind::TerminalHistory, move || bytes() as u64))
-            .collect();
-        parts.extend(
-            views
-                .iter()
-                .map(|view| Part::own(Kind::TerminalHistory, view.ivars().copy.held())),
-        );
-        parts.push(Part::own(Kind::Images, self.images.used()));
-        parts.push(Part::own(Kind::Transfers, self.images.loading()));
-        parts
-    }
-}
-
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 /// Whether ⌥ sends Meta for every key in all terminals, or only where it types no character; from the settings.
@@ -307,7 +264,7 @@ pub fn set_option_as_meta(on: bool) {
     OPTION_AS_META.store(on, Ordering::Relaxed);
 }
 
-pub(super) fn option_as_meta() -> bool {
+pub(crate) fn option_as_meta() -> bool {
     OPTION_AS_META.load(Ordering::Relaxed)
 }
 
@@ -316,15 +273,15 @@ pub(crate) fn state() -> Rc<State> {
     host().state()
 }
 
-pub(super) fn next_id() -> u64 {
+pub(crate) fn next_id() -> u64 {
     NEXT_ID.fetch_add(1, Ordering::Relaxed)
 }
 
-pub(super) fn register(view: &TerminalView) {
+pub(crate) fn register(view: &TerminalView) {
     state().views.borrow_mut().insert(view.id(), Weak::from(view));
 }
 
-pub(super) fn forget(id: u64) {
+pub(crate) fn forget(id: u64) {
     if let Some(state) = HOST.get().and_then(|host| host.try_state()) {
         state.views.borrow_mut().remove(&id);
     }
@@ -338,26 +295,6 @@ pub fn find(id: u64) -> Option<Retained<TerminalView>> {
 /// The terminals open now, in every window.
 pub fn all_views() -> Vec<Retained<TerminalView>> {
     state().views.borrow().values().filter_map(Weak::load).collect()
-}
-
-/// Hands the session's events, which arrive on its reader thread, to the view on the main thread; the new screen of a
-/// view without the keyboard focus may wait while the user gives input elsewhere (E331).
-pub(super) fn listener(id: u64) -> impl Fn(Event) + Send + Sync + 'static {
-    move |event| {
-        main_soon(move || {
-            let Some(view) = find(id) else { return };
-            if event == Event::Redraw && !view.ivars().presence.focused() {
-                let view = Weak::from(&*view);
-                let redraw = move || {
-                    if let Some(view) = view.load() {
-                        view.ivars().process.handle(&view, Event::Redraw);
-                    }
-                };
-                return host().defer(ide_ui_common::defer::Key::Terminal(id), Box::new(redraw));
-            }
-            view.ivars().process.handle(&view, event);
-        });
-    }
 }
 
 #[cfg(feature = "selftest")]

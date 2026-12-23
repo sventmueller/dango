@@ -1,0 +1,195 @@
+//! Opening the conversation: the handshake, then `session/load` or `session/new`. Until the agent answered, the
+//! conversation takes no prompt, while what the agent replays of one it loads fills the thread already.
+
+use std::time::{Duration, SystemTime};
+
+use agent_client_protocol::schema::ProtocolVersion;
+use agent_client_protocol::v1::schema as acp;
+use agent_client_protocol::{Agent, ConnectionTo};
+use ide_thread::{Status, Update};
+
+use super::{AcpError, Event, SessionError, Shared, State, handover, within};
+use crate::capabilities::Learn;
+
+/// How long the agent may take to answer `initialize`.
+const INITIALIZE: Duration = Duration::from_secs(60);
+
+/// How long the agent may take to open a session; loading one replays the whole conversation, so it gets longer.
+const NEW_SESSION: Duration = Duration::from_secs(60);
+const LOAD_SESSION: Duration = Duration::from_secs(180);
+
+pub(super) async fn initialize(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), SessionError> {
+    let request = acp::InitializeRequest::new(ProtocolVersion::V1).client_info(acp::Implementation::new(
+        &ide_core::identity::identity().name,
+        &ide_core::identity::identity().version,
+    ));
+    let response = within(INITIALIZE, connection.send_request(request).block_task())
+        .await
+        .ok_or(SessionError::Own(AcpError::Timeout("initialize")))?
+        .map_err(|e| SessionError::Own(AcpError::Agent(e.message)))?;
+    let version = response.protocol_version.as_u16();
+    shared.core.state().caps.learn_initialize(&response);
+    shared.core.emit(Event::Capabilities);
+    if version != ProtocolVersion::V1.as_u16() {
+        return Err(SessionError::Own(AcpError::Version(version)));
+    }
+    Ok(())
+}
+
+/// The session the agent opened, with its modes and options.
+pub(super) type Opened = (
+    acp::SessionId,
+    Option<acp::SessionModeState>,
+    Option<Vec<acp::SessionConfigOption>>,
+);
+
+impl State {
+    /// Begins to open a conversation, the one `load` names or a new one; false where one is being opened already or a
+    /// turn is on its way in the one that is open. The agent replays the whole conversation while it loads, so what
+    /// the thread showed goes first.
+    pub(super) fn begin_opening(&mut self, load: Option<&acp::SessionId>) -> (Vec<Update>, bool) {
+        if !self.mapper.turn.is_idle() || !self.conversation.begin(load.cloned()) {
+            return (Vec::new(), false);
+        }
+        // Before the cards go, as a request that waits without one could never be answered.
+        let mut updates = self.withdraw_asks();
+        updates.extend(load.map(|_| Update::Clear));
+        (updates, true)
+    }
+
+    /// The agent did not open the conversation, so none takes prompts.
+    pub(super) fn fail_opening(&mut self) -> Vec<Update> {
+        self.conversation.close();
+        let mut updates = self.withdraw_asks();
+        updates.extend(self.mapper.settle(SystemTime::now()));
+        updates.push(Update::Status(Status::Idle));
+        updates
+    }
+
+    /// The conversation is open as the agent answered and takes prompts.
+    pub(super) fn finish_opening(&mut self, (session, modes, options): Opened) -> Vec<Update> {
+        let State { mapper, caps, .. } = self;
+        caps.learn_modes(modes.as_ref());
+        caps.learn_options(options.as_deref().unwrap_or_default());
+        let mut updates = mapper.settle(SystemTime::now());
+        updates.push(Update::Session(session.0.to_string()));
+        if let Some(mode) = &caps.mode {
+            updates.push(Update::Mode(mode.clone()));
+        }
+        updates.extend(mapper.options_changed(caps));
+        if self.asks.is_empty() {
+            updates.push(Update::Status(Status::Idle));
+        }
+        self.conversation.opened(session);
+        updates
+    }
+}
+
+/// Opens the conversation: loads the one to continue where the agent can, else starts a new one.
+pub(super) async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), SessionError> {
+    let launch = &shared.launch;
+    let meta = launch.session_meta.as_ref().and_then(|m| m.as_object().cloned());
+    let (load, servers) = {
+        let state = shared.core.state();
+        let servers = handover::handover(launch.handed_servers(), &state.caps, &launch.env, &launch.cwd);
+        let load = (launch.resume.clone()).filter(|_| state.caps.load_session);
+        (load.map(acp::SessionId::new), servers)
+    };
+    if !shared.core.change(|state| state.begin_opening(load.as_ref())) {
+        return Ok(());
+    }
+    let answer = match load {
+        Some(session) => {
+            let request = acp::LoadSessionRequest::new(session.clone(), launch.folder())
+                .mcp_servers(servers)
+                .meta(meta);
+            within(LOAD_SESSION, connection.send_request(request).block_task())
+                .await
+                .map(|answer| answer.map(|r| (session, r.modes, r.config_options)))
+                .ok_or("session/load")
+        }
+        None => {
+            let request = acp::NewSessionRequest::new(launch.folder())
+                .mcp_servers(servers)
+                .meta(meta);
+            within(NEW_SESSION, connection.send_request(request).block_task())
+                .await
+                .map(|answer| answer.map(|r| (r.session_id, r.modes, r.config_options)))
+                .ok_or("session/new")
+        }
+    };
+    let failed = match answer {
+        Ok(Ok(opened)) => {
+            shared.core.update(|state| state.finish_opening(opened));
+            shared.core.emit(Event::Capabilities);
+            return Ok(());
+        }
+        Ok(Err(error)) if error.code == acp::ErrorCode::AuthRequired => SessionError::SignIn(None),
+        Ok(Err(error)) => SessionError::Own(AcpError::Agent(error.message)),
+        Err(method) => SessionError::Own(AcpError::Timeout(method)),
+    };
+    shared.core.update(State::fail_opening);
+    Err(failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_agent_core::AgentSession;
+    use ide_thread::{EntryKind, Lane, UserMessage};
+
+    use super::super::stub::{says, silent};
+    use super::*;
+
+    fn texts(session: &super::super::Session) -> Vec<String> {
+        session.with_thread(|thread| {
+            let entries = thread.entries(&Lane::Main).iter();
+            entries
+                .filter_map(|entry| match &entry.kind {
+                    EntryKind::UserMessage(m) => Some(format!("user {}", m.text)),
+                    EntryKind::AgentMessage(m) => Some(format!("agent {}", m.markdown)),
+                    _ => None,
+                })
+                .collect()
+        })
+    }
+
+    #[test]
+    fn a_conversation_takes_no_prompt_while_the_agent_still_replays_it() {
+        let (session, _supervisor, _dir) = silent("acp-load");
+        let shared = &session.shared;
+        let id = acp::SessionId::new("earlier");
+        assert!(shared.core.change(|state| state.begin_opening(Some(&id))));
+        assert!(!session.is_ready());
+        assert_eq!(shared.core.state().open_session(), Err(SessionError::Busy));
+        let asked = acp::ContentChunk::new(acp::ContentBlock::from("question"));
+        let asked = acp::SessionUpdate::UserMessageChunk(asked);
+        shared.on_update(acp::SessionNotification::new("earlier", asked));
+        shared.on_update(says("earlier", "answer"));
+        assert_eq!(texts(&session), ["user question", "agent answer"]);
+        shared
+            .core
+            .update(|state| state.finish_opening((id.clone(), None, None)));
+        assert!(session.is_ready());
+        assert_eq!(shared.core.state().open_session(), Ok(id));
+    }
+
+    #[test]
+    fn a_conversation_with_a_turn_on_its_way_is_not_opened_again() {
+        let (session, _supervisor, _dir) = silent("acp-reopen");
+        let shared = &session.shared;
+        let id = acp::SessionId::new("s");
+        shared
+            .core
+            .update(|state| state.finish_opening((id.clone(), None, None)));
+        let begun = shared.core.change(|state| {
+            let (_, updates) = state
+                .mapper
+                .begin_turn(&UserMessage::default(), SystemTime::now())
+                .unwrap();
+            (updates, state.begin_opening(Some(&id)).1)
+        });
+        assert!(!begun);
+        assert!(session.is_ready());
+        assert_eq!(session.with_thread(ide_thread::Thread::status), Status::Running);
+    }
+}

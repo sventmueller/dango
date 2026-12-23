@@ -4,11 +4,11 @@ use std::rc::Rc;
 
 /// The terminal views' host (E99, E199): it holds the way back to the app context, so the views look nothing up
 /// (E143).
-pub(crate) struct TerminalHost(crate::leitstand::Back);
+pub(crate) struct TerminalHost(crate::window::Back);
 
 impl TerminalHost {
     /// Installs the terminal views' host once the app context exists, before any window opens.
-    pub(crate) fn install(back: crate::leitstand::Back) {
+    pub(crate) fn install(back: crate::window::Back) {
         ide_ui_terminal::install(Box::leak(Box::new(TerminalHost(back))));
     }
 }

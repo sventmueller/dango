@@ -54,7 +54,7 @@ fn field(mtm: MainThreadMarker, text: &str) -> Retained<NSScrollView> {
     view.setVerticallyResizable(true);
     view.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable);
     view.setEditable(false);
-    view.setFont(Some(&super::code_font(11.0)));
+    view.setFont(Some(&crate::code_font(11.0)));
     view.setString(&ns(text));
     view.setSelectedRange(NSRange::new(0, 0));
     scroll.setDocumentView(Some(&view));

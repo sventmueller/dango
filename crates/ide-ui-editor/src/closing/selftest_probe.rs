@@ -12,7 +12,7 @@ const SAVE_WAIT: Duration = Duration::from_secs(10);
 
 /// How many open editors have unsaved changes, those of gone files aside, which get a question of their own.
 pub fn dirty_count() -> usize {
-    unsaved(&crate::state()).len()
+    unsaved(&crate::host::state()).len()
 }
 
 /// Saves every editor with unsaved changes, those of gone files aside, and waits for the writes; whether all of them
@@ -21,7 +21,7 @@ pub fn save_all() -> bool {
     let over = Rc::new(Cell::new(false));
     let heard = Rc::clone(&over);
     let then: Again = Rc::new(move |_| heard.set(true));
-    if save_each(unsaved(&crate::state()), then) == Answer::Later {
+    if save_each(unsaved(&crate::host::state()), then) == Answer::Later {
         crate::saving::run_until(|| over.get(), SAVE_WAIT);
     }
     dirty_count() == 0
@@ -38,7 +38,7 @@ pub fn save_below_now(root: &Path) -> bool {
 
 /// Lets the editors of `path` go without a question, as when the user discards the text of a file that is gone.
 pub fn give_up_on(path: &Path) {
-    let cx = &crate::state();
+    let cx = &crate::host::state();
     for view in cx
         .editors()
         .live()

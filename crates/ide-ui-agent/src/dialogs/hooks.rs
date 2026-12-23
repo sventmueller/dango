@@ -87,7 +87,7 @@ fn hook_row(tab: &AgentTab, open: &Open, hook: &Hook, events: &[HookEvent], bloc
     let removed = hook.clone();
     let remove = rows::button(mtm, open, t("Entfernen"), move |tab| {
         let (question, removed) = (tf("Hook „{}“ entfernen?", &[&removed.text]), removed.clone());
-        rows::confirm(tab, &question, t("Entfernen"), move |tab| {
+        crate::confirm::confirm(tab, &question, t("Entfernen"), move |tab| {
             super::change(tab, move |backend, done| backend.hook_remove(&removed, done));
         });
     });

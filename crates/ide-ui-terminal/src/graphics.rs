@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use ide_terminal::graphics::{Loader, Medium, Pixels};
 use objc2::DefinedClass;
 
-use crate::session::Process;
+use crate::held::process::Process;
 use crate::view::TerminalView;
 
 /// The most bytes read from a file or shared memory object.

@@ -11,6 +11,7 @@
 pub mod capabilities;
 mod diff;
 pub mod install;
+mod installs;
 pub mod launch;
 pub mod mapping;
 pub mod mcp;

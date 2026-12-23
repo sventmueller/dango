@@ -7,3 +7,4 @@
 "Standard" = "ברירת המחדל";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "לא ברור אם הסוכן קיבל את ההודעה. יש לעיין בשיחה לפני ששולחים אותה שוב.";
 "Der Agent ist nicht erreichbar." = "לא ניתן להגיע לסוכן.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "לא ניתן היה לקבוע לאיזה סוכן משנה שייכת שאלה. ({})";

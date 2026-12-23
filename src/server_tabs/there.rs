@@ -11,25 +11,15 @@ use std::sync::Arc;
 
 use ide_remote::Target;
 use ide_server::Client;
-use ide_server_sessions::tabs::{Came, ListReads};
+use ide_server_sessions::tabs::Came;
 use ide_wire::{TabEntry, TabList};
 
 use super::apply::{self, Source};
 use super::plan::{self, Step};
 use super::{ASK, Local, Opening, SERVED, TabStart};
-use crate::context::AppContext;
+use crate::state::servers::There;
+use crate::window::AppContext;
 use crate::window::WindowController;
-
-/// A remote workspace on its machine's server.
-pub(super) struct There {
-    /// Its id there.
-    workspace: String,
-    /// The machine, for a window opened behind the others.
-    target: Target,
-    /// Its copy on this Mac.
-    base: PathBuf,
-    reads: RefCell<ListReads>,
-}
 
 /// The remote workspace on `target` whose copy is `base` is workspace `workspace` on its machine's server: the Mac
 /// follows its tabs there from now on.
@@ -221,7 +211,7 @@ mod tests {
         let (dir, hub, client) = ide_server_sessions::testing::served(name);
         let cx = Rc::new(AppContext::default());
         cx.server_tabs().closes_loaded.set(true);
-        cx.leitstand_runtime().unbind();
+        cx.unbind();
         let target = Target {
             host: "server.invalid".into(),
             port: None,

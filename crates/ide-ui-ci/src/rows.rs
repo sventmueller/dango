@@ -1,32 +1,28 @@
 //! The rows of the CI list as AppKit shows them: runs with their number and age, GitLab's stages, jobs with how long
-//! they took, steps; the context menu, and handing what a row's action acts on to the panel.
+//! they took, steps, and merge requests or issues.
 
 pub(crate) mod rules;
 
-use ide_ci::{Item, Job, Run, State};
+use ide_ci::{Item, State};
 use ide_ui_common::style::{BODY, small_system, space};
 use ide_ui_common::ui_size::{self, Aspect};
+use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, Sel};
-use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSColor, NSEvent, NSFont, NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute,
-    NSLayoutConstraintOrientation, NSLineBreakMode, NSMenu, NSMenuItem, NSOutlineView, NSStackView, NSTableCellView,
-    NSUserInterfaceItemIdentification, NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSColor, NSFont, NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute,
+    NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSTableCellView, NSUserInterfaceItemIdentification,
+    NSUserInterfaceLayoutOrientation, NSView,
 };
-use objc2_foundation::{NSObjectProtocol, NSRect};
 use splat_i18n::{t, tf};
 
 use super::model;
 use super::model::{Key, PanelState, Tab};
-use super::panel::CiPanel;
-use ide_ui_common::panel::KeyedTree;
-use ide_ui_common::util::{activate, item, label, ns, separator, set_target, symbol};
+use ide_ui_common::util::{activate, label, ns, symbol};
 
-use rules::{Command, Entry};
-
-/// Return and the keypad's Enter.
-const RETURN_KEYS: [u16; 2] = [36, 76];
+/// The identifier of a cell's second line.
+pub(super) const DETAIL: &str = "ideCiDetail";
+/// The identifier of the value at a cell's end.
+pub(super) const VALUE: &str = "ideCiValue";
 
 const RUN_HEIGHT: f64 = 36.0;
 pub(crate) const JOB_HEIGHT: f64 = 24.0;
@@ -35,85 +31,6 @@ const SYMBOL_POINTS: f64 = 12.0;
 /// The room between a row's text and the value at its end.
 const VALUE_GAP: f64 = 6.0;
 
-/// How far AppKit's source list sets its disclosure triangles in past the panel's title.
-const OUTDENT: f64 = 6.0;
-
-define_class!(
-    // SAFETY: NSOutlineView has no subclassing requirements and `CiOutlineView` does not implement Drop.
-    /// Return opens a job's log or folds a run open, as a double click does.
-    #[unsafe(super(NSOutlineView))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "IDECiOutlineView"]
-    pub(crate) struct CiOutlineView;
-
-    unsafe impl NSObjectProtocol for CiOutlineView {}
-
-    impl CiOutlineView {
-        /// The disclosure triangle where the panel's title begins, not in the source list's margin.
-        /// AppKit makes no disclosure button, whose observers would keep it for good; the row's own chevron stands
-        /// where it would be.
-        #[unsafe(method(frameOfOutlineCellAtRow:))]
-        fn no_outline_cell(&self, _row: isize) -> NSRect {
-            NSRect::ZERO
-        }
-
-        #[unsafe(method(didAddRowView:forRow:))]
-        fn did_add_row_view(&self, row_view: &objc2_app_kit::NSTableRowView, row: isize) {
-            // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
-            let _: () = unsafe { msg_send![super(self), didAddRowView: row_view, forRow: row] };
-            ide_ui_common::util::guarded((), || {
-                // SAFETY: This class's own method, with its signature.
-                let frame: NSRect = unsafe { msg_send![self, ideDisclosureFrameAtRow: row] };
-                ide_ui_common::panel::chevron::place(self, row_view, frame);
-            });
-        }
-
-        #[unsafe(method(ideDisclosureFrameAtRow:))]
-        fn outline_cell_frame(&self, row: isize) -> NSRect {
-            // SAFETY: The superclass's implementation, with this method's signature.
-            let frame: NSRect = unsafe { msg_send![super(self), frameOfOutlineCellAtRow: row] };
-            ide_ui_common::util::guarded(frame, || ide_ui_common::panel::outdent(self, frame, OUTDENT, false))
-        }
-
-        /// The rows moved along with the triangle.
-        #[unsafe(method(frameOfCellAtColumn:row:))]
-        fn cell_frame(&self, column: isize, row: isize) -> NSRect {
-            // SAFETY: The superclass's implementation, with this method's signature.
-            let frame: NSRect = unsafe { msg_send![super(self), frameOfCellAtColumn: column, row: row] };
-            if column != 0 {
-                return frame;
-            }
-            ide_ui_common::util::guarded(frame, || ide_ui_common::panel::outdent(self, frame, OUTDENT, true))
-        }
-
-        #[unsafe(method(keyDown:))]
-        fn key_down(&self, event: &NSEvent) {
-            let handled = ide_ui_common::util::guarded(false, || {
-                let Some(panel) = self.panel().filter(|_| RETURN_KEYS.contains(&event.keyCode())) else {
-                    return false;
-                };
-                panel.activate_row(self.selectedRow());
-                true
-            });
-            if !handled {
-                // SAFETY: The superclass's implementation, with this method's signature.
-                let _: () = unsafe { msg_send![super(self), keyDown: event] };
-            }
-        }
-    }
-);
-
-impl CiOutlineView {
-    pub(crate) fn new(mtm: MainThreadMarker, frame: NSRect) -> Retained<CiOutlineView> {
-        // SAFETY: NSOutlineView's designated initializer, called once on the newly allocated object.
-        unsafe { msg_send![CiOutlineView::alloc(mtm), initWithFrame: frame] }
-    }
-
-    fn panel(&self) -> Option<Retained<CiPanel>> {
-        ide_ui_common::source::OutlineSource::owner::<CiPanel>(self)
-    }
-}
-
 /// The height of the row of `key` at the interface size.
 pub(crate) fn height(key: Option<&Key>) -> f64 {
     ui_size::scaled(match key {
@@ -121,102 +38,6 @@ pub(crate) fn height(key: Option<&Key>) -> f64 {
         Some(Key::Step(..)) => STEP_HEIGHT,
         _ => JOB_HEIGHT,
     })
-}
-
-impl CiPanel {
-    pub(crate) fn find_run(&self, id: u64) -> Option<Run> {
-        rules::run(&self.read(), id).cloned()
-    }
-
-    pub(crate) fn find_job(&self, run: u64, job: u64) -> Option<Job> {
-        rules::job(&self.read(), run, job).cloned()
-    }
-
-    /// What an action acts on: the context menu's row, else the selection.
-    fn keys_for(&self, sender: Option<&AnyObject>) -> Vec<Key> {
-        if sender.is_some_and(|s| s.downcast_ref::<NSMenuItem>().is_some()) {
-            return self.read().menu_keys.clone();
-        }
-        KeyedTree::selected(&self.ui().outline)
-    }
-
-    /// The run an action means: the one of the row it came from, else the first run in `state` or still running.
-    pub(crate) fn run_for(&self, sender: Option<&AnyObject>, state: State) -> Option<Run> {
-        rules::run_meant(&self.read(), &self.keys_for(sender), state)
-    }
-
-    /// The job an action means: the one of the row it came from.
-    pub(crate) fn job_for(&self, sender: Option<&AnyObject>) -> Option<Job> {
-        rules::job_meant(&self.read(), &self.keys_for(sender))
-    }
-
-    /// The merge request or issue an action means: the one of the row it came from.
-    pub(crate) fn item_for_action(&self, sender: Option<&AnyObject>) -> Option<Item> {
-        rules::item_meant(&self.read(), &self.keys_for(sender))
-    }
-
-    /// Return or a double click: a job or step opens its log, a run or stage opens or closes.
-    pub(crate) fn activate_row(&self, row: isize) {
-        let outline = &self.ui().outline;
-        match KeyedTree::key_at(outline, row) {
-            Some(Key::Job(run, job) | Key::Step(run, job, _)) => self.open_log(self.find_job(run, job)),
-            Some(Key::Item(number)) => {
-                let url = rules::item(&self.read(), number).map(|item| item.url.clone());
-                if let Some(url) = url {
-                    self.open_url(&url);
-                }
-            }
-            Some(Key::Run(_) | Key::Stage(..)) => KeyedTree::<Key>::toggle(outline, row),
-            None => {}
-        }
-    }
-
-    /// The context menu of the clicked row.
-    pub(crate) fn fill_menu(&self, menu: &NSMenu) {
-        menu.removeAllItems();
-        menu.setAutoenablesItems(false);
-        let outline = &self.ui().outline;
-        let Some(key) = KeyedTree::key_at(outline, outline.clickedRow()) else {
-            return;
-        };
-        self.state().menu_keys = vec![key];
-        let mtm = self.mtm();
-        for line in self.menu_entries(key) {
-            let Entry::Command {
-                title,
-                command,
-                enabled,
-            } = line
-            else {
-                menu.addItem(&separator(mtm));
-                continue;
-            };
-            let entry = item(mtm, title, Some(action(command)), "");
-            set_target(&entry, self);
-            entry.setEnabled(enabled);
-            menu.addItem(&entry);
-        }
-    }
-
-    fn menu_entries(&self, key: Key) -> Vec<Entry> {
-        let takes_orders = matches!(key, Key::Item(_)) && self.has_leitstand();
-        rules::menu(&self.read(), key, takes_orders)
-    }
-}
-
-fn action(command: Command) -> Sel {
-    match command {
-        Command::Rerun => sel!(ideCiRerun:),
-        Command::RerunAll => sel!(ideCiRerunAll:),
-        Command::Cancel => sel!(ideCiCancel:),
-        Command::OpenWeb => sel!(ideCiOpenWeb:),
-        Command::CopyLink => sel!(ideCiCopyLink:),
-        Command::TakeAsOrder => sel!(ideCiTakeAsOrder:),
-        Command::OpenLog => sel!(ideCiOpenLog:),
-        Command::SendToAgent => sel!(ideCiSendToAgent:),
-        Command::RetryJob => sel!(ideCiRetryJob:),
-        Command::StartJob => sel!(ideCiStartJob:),
-    }
 }
 
 /// What the row of `key` shows.
@@ -244,7 +65,7 @@ pub(crate) fn texts(state: &PanelState, key: &Key) -> Option<Texts> {
         Key::Item(number) => item_texts(
             rules::item(state, number)?,
             state.tab == Tab::Changes,
-            rules::runs_workflows(state),
+            model::runs_workflows(state),
         ),
         Key::Step(run, job, number) => {
             let steps = &rules::job(state, run, job)?.steps;
@@ -361,7 +182,7 @@ pub(crate) fn styled_cell(mtm: MainThreadMarker, texts: &Texts) -> Retained<NSVi
         second.setTextColor(Some(&NSColor::secondaryLabelColor()));
         second.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
         second.setContentCompressionResistancePriority_forOrientation(250.0, NSLayoutConstraintOrientation::Horizontal);
-        second.setIdentifier(Some(&ns(super::clock::DETAIL)));
+        second.setIdentifier(Some(&ns(DETAIL)));
         lines.addArrangedSubview(&second);
     }
     let row = NSStackView::new(mtm);
@@ -386,7 +207,7 @@ pub(crate) fn styled_cell(mtm: MainThreadMarker, texts: &Texts) -> Retained<NSVi
         );
         end.setTextColor(Some(&NSColor::secondaryLabelColor()));
         end.setContentCompressionResistancePriority_forOrientation(1000.0, NSLayoutConstraintOrientation::Horizontal);
-        end.setIdentifier(Some(&ns(super::clock::VALUE)));
+        end.setIdentifier(Some(&ns(VALUE)));
         cell.addSubview(&end);
         end.setTranslatesAutoresizingMaskIntoConstraints(false);
         activate([
@@ -408,9 +229,6 @@ pub(crate) fn styled_cell(mtm: MainThreadMarker, texts: &Texts) -> Retained<NSVi
     unsafe { cell.setTextField(Some(&name)) };
     cell.into_super()
 }
-
-#[cfg(feature = "selftest")]
-mod selftest_probe;
 
 #[cfg(test)]
 mod tests {

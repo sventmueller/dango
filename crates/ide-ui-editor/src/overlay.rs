@@ -12,8 +12,8 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSDictionary, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 
-use super::view::EditorTextView;
 use crate::util::{constant, guarded, ns};
+use crate::view::EditorTextView;
 
 pub(crate) struct OverlayIvars {
     editor: Weak<EditorTextView>,
@@ -47,7 +47,7 @@ define_class!(
         ) -> Retained<NSString> {
             let text = guarded(None, || {
                 let editor = self.ivars().editor.load()?;
-                super::insets::tooltip(&editor, self.convertPoint_toView(point, Some(&editor)))
+                crate::insets::tooltip(&editor, self.convertPoint_toView(point, Some(&editor)))
             });
             NSString::from_str(&text.unwrap_or_default())
         }
@@ -65,7 +65,7 @@ define_class!(
                 self.ivars()
                     .editor
                     .load()
-                    .is_some_and(|editor| super::insets::hits(&editor, point))
+                    .is_some_and(|editor| crate::insets::hits(&editor, point))
             });
             hit.then(|| self.retain().into_super())
         }
@@ -75,7 +75,7 @@ define_class!(
             guarded((), || {
                 if let Some(editor) = self.ivars().editor.load() {
                     let point = editor.convertPoint_fromView(event.locationInWindow(), None);
-                    super::insets::click(&editor, point);
+                    crate::insets::click(&editor, point);
                 }
             });
         }
@@ -123,7 +123,7 @@ pub(crate) fn attach(editor: &EditorTextView) {
     this.setWantsLayer(true);
     this.setAccessibilityElement(false);
     editor.addSubview_positioned_relativeTo(&this, NSWindowOrderingMode::Above, None);
-    *editor.ivars().around.overlay.borrow_mut() = Some(Weak::from(&*this));
+    editor.ivars().around.overlay.put(&this);
 }
 
 /// How often TextKit told an editor it laid out the lines on screen, for the self-test.
@@ -135,7 +135,7 @@ pub static LAID_OUT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicU
 pub(crate) fn laid_out(editor: &EditorTextView) {
     #[cfg(feature = "selftest")]
     LAID_OUT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    if let Some(overlay) = editor.ivars().around.overlay.borrow().as_ref().and_then(Weak::load) {
+    if let Some(overlay) = editor.ivars().around.overlay.find::<Overlay>() {
         let subviews = editor.subviews();
         let on_top = subviews
             .lastObject()
@@ -155,19 +155,13 @@ pub(crate) fn laid_out(editor: &EditorTextView) {
 /// Moves the overlay of `editor` and that of its diagnostics over the part on screen and draws it there.
 pub fn follow(editor: &EditorTextView) {
     crate::lsp::follow_squiggles(editor);
-    if let Some(overlay) = editor.ivars().around.overlay.borrow().as_ref().and_then(Weak::load) {
+    if let Some(overlay) = editor.ivars().around.overlay.find::<Overlay>() {
         let seen = editor.visibleRect();
         if overlay.frame() != seen {
             overlay.setFrame(seen);
             overlay.setBoundsOrigin(seen.origin);
             overlay.point_again_soon();
         }
-        overlay.setNeedsDisplay(true);
-    }
-}
-
-pub(crate) fn redraw(editor: &EditorTextView) {
-    if let Some(overlay) = editor.ivars().around.overlay.borrow().as_ref().and_then(Weak::load) {
         overlay.setNeedsDisplay(true);
     }
 }
@@ -186,9 +180,9 @@ impl Overlay {
         }
         crate::host::tools().draw_paused_line(&editor);
         self.draw_placeholders(&editor);
-        super::insets::draw(&editor, self.convertRect_toView(dirty, Some(&editor)));
+        crate::insets::draw(&editor, self.convertRect_toView(dirty, Some(&editor)));
         self.draw_carets(&editor);
-        super::vim::draw_block(&editor);
+        crate::vim::draw_block(&editor);
         self.offer_tooltips(&editor);
     }
 
@@ -242,7 +236,7 @@ impl Overlay {
     /// Gives every inset with a tooltip a tooltip area, which the overlay answers from the inset under the mouse; only
     /// when the insets or their places in the text changed since the last drawing, not when it merely scrolled.
     fn offer_tooltips(&self, editor: &EditorTextView) {
-        let offers = super::insets::offers(editor);
+        let offers = crate::insets::offers(editor);
         if *self.ivars().offered.borrow() == offers {
             return;
         }
@@ -297,8 +291,8 @@ impl Overlay {
 
     /// The selections beyond the first as tinted areas, and their carets as lines.
     fn draw_carets(&self, editor: &EditorTextView) {
-        let mut carets = super::multi::extra(editor);
-        carets.retain(|range| !super::fold::hidden_by_fold(editor, range.end));
+        let mut carets = crate::multi::extra(editor);
+        carets.retain(|range| !crate::fold::hidden_by_fold(editor, range.end));
         if carets.is_empty() {
             return;
         }

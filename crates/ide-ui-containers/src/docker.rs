@@ -16,6 +16,9 @@ use ide_process::tail::Tail;
 use ide_process::{Ending, Kind, Supervisor};
 use splat_i18n::t;
 
+use crate::flow::{Read as Everything, context_of};
+use crate::model::{Lists, Reach};
+
 /// How long a single call may take.
 const LIMIT: Duration = Duration::from_secs(120);
 
@@ -24,6 +27,37 @@ const OUTPUT: usize = 64 * 1024 * 1024;
 
 /// The most of what docker printed that a message about its failure keeps.
 const SAID: usize = 64 * 1024;
+
+/// Reads everything the panel shows of `context`, or of the current one where none is `chosen`, on the calling thread; the
+/// Compose files are those below `root`.
+pub(crate) fn read_all(place: &Place, chosen: Option<&str>, root: &std::path::Path) -> Everything {
+    let ask = |command: ide_docker::Command| place.run(&command).map_err(|error| Explained::of(&error));
+    let installed = place.has_docker();
+    let mut contexts = Vec::new();
+    let unread_contexts = installed
+        .then(|| crate::model::take(ask(ide_docker::list_contexts()), ide_docker::contexts, &mut contexts))
+        .flatten();
+    let context = context_of(chosen, &contexts);
+    let reach = match installed.then(|| ask(ide_docker::server_version(&context))) {
+        None => Reach::Missing,
+        Some(Err(reason)) => Reach::NotRunning(reason.0),
+        Some(Ok(version)) if ide_docker::supported(&version) => Reach::Ready,
+        Some(Ok(version)) => Reach::TooOld(version.trim().to_string()),
+    };
+    let lists = (reach == Reach::Ready).then(|| Lists {
+        containers: ask(ide_docker::list_containers(&context)),
+        images: ask(ide_docker::list_images(&context)),
+        volumes: ask(ide_docker::list_volumes(&context)),
+    });
+    Everything {
+        contexts,
+        unread_contexts,
+        context,
+        reach,
+        lists,
+        files: ide_docker::compose_files(root),
+    }
+}
 
 /// The `docker` program on the login shell's PATH.
 pub(crate) fn program(env: &[(String, String)]) -> Option<std::path::PathBuf> {

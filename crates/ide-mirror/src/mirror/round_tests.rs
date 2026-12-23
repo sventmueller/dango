@@ -558,3 +558,58 @@ fn a_malicious_archive_writes_nothing_outside_and_nothing_unasked() {
     assert!(!Path::new("/etc/evil").exists());
     crate::copy::remove(&dir.join("w")).unwrap();
 }
+
+/// A server whose archives note each time it packs one.
+fn counting_archives(bench: &Bench, dir: &Path) -> PathBuf {
+    std::fs::create_dir_all(dir).unwrap();
+    let path = std::env::var("PATH").unwrap();
+    let real = std::env::split_paths(&path)
+        .map(|folder| folder.join("tar"))
+        .find(|tar| tar.is_file())
+        .unwrap();
+    let packed = dir.join("packed");
+    std::fs::write(&packed, "").unwrap();
+    ide_core::testing::script(
+        dir,
+        "tar",
+        &format!(
+            "#!/bin/sh\necho x >>'{}'\nexec {} \"$@\"",
+            packed.display(),
+            real.display()
+        ),
+    );
+    *bench.local.env.lock_ignoring_poison() = vec![("PATH".into(), format!("{}:{path}", dir.display()))];
+    packed
+}
+
+#[test]
+fn a_link_that_leads_out_is_fetched_once_until_it_changes_and_takes_the_file_before_it_along() {
+    let bench = Bench::new("mirror-absolute-link");
+    let packed = counting_archives(&bench, &bench._dir.join("bin"));
+    let archives = || std::fs::read_to_string(&packed).unwrap().lines().count();
+    bench.write("l", "a file\n");
+    bench.sync(Trigger::Connected);
+    assert_eq!(bench.copy("l").as_deref(), Some("a file\n"));
+    std::fs::remove_file(bench.server.join("l")).unwrap();
+    std::os::unix::fs::symlink("/etc/hosts", bench.server.join("l")).unwrap();
+    let before = archives();
+    bench.sync(Trigger::Focus);
+    assert_eq!(archives(), before + 1);
+    assert!(
+        std::fs::symlink_metadata(bench.root.join("l")).is_err(),
+        "the file is gone there"
+    );
+    assert!(!bench.mirror.holds(&bench.root.join("l")));
+    bench.sync(Trigger::Focus);
+    assert_eq!(archives(), before + 1, "the refusal holds");
+
+    bench.write("target", "t\n");
+    std::fs::remove_file(bench.server.join("l")).unwrap();
+    std::os::unix::fs::symlink("target", bench.server.join("l")).unwrap();
+    bench.sync(Trigger::Focus);
+    assert_eq!(
+        bench.copy("l").as_deref(),
+        Some("t\n"),
+        "a changed link is looked at again"
+    );
+}

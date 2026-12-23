@@ -14,20 +14,19 @@ use std::time::SystemTime;
 
 use ide_thread::{Entry, EntryKind, Thread};
 use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{NSScrollView, NSTextView};
 use objc2_foundation::NSIndexSet;
 use objc2_quartz_core::CADisplayLink;
 
 use super::cards::{Inputs, Part};
-use super::target::AgentTarget;
-use crate::AgentKey;
 use ahead::Deferred;
 use entries::Entries;
 use follow::Screen;
 use heights::Heights;
 use stock::Stock;
-pub(crate) use table::TimelineTable;
+pub(crate) use table::{TimelineOwner, TimelineTable};
 
 /// Room on the leading side for the line and its dots.
 const LEADING: f64 = 30.0;
@@ -55,7 +54,7 @@ pub(crate) struct Abilities {
 impl Abilities {
     /// What `agent` can do in a tab, whose session is `driven` when the tab only shows one it did not start.
     pub(crate) fn of(agent: &crate::acp::Agent, driven: bool) -> Abilities {
-        let claude = matches!(agent, crate::acp::Agent::Claude);
+        let claude = matches!(agent, crate::Agent::Claude);
         Abilities {
             // Only Claude Code moves a running call to the background, and only for the tab's own session.
             backgrounds: claude && !driven,
@@ -66,9 +65,8 @@ impl Abilities {
 
 pub(crate) struct Timeline {
     mtm: MainThreadMarker,
-    key: AgentKey,
     pub(super) table: Retained<TimelineTable>,
-    target: Retained<AgentTarget>,
+    target: Retained<AnyObject>,
     session: Session,
     screen: Screen,
     entries: RefCell<Entries>,
@@ -87,14 +85,13 @@ pub(crate) struct Timeline {
 impl Timeline {
     pub(crate) fn new(
         mtm: MainThreadMarker,
-        key: AgentKey,
-        target: &AgentTarget,
+        target: &AnyObject,
         thread: Arc<Thread>,
         cwd: PathBuf,
         abilities: Abilities,
         answers: Rc<crate::figures::Figures>,
     ) -> Timeline {
-        let table = TimelineTable::new(mtm, key, target);
+        let table = TimelineTable::new(mtm);
         let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), ide_ui_common::style::START_FRAME);
         scroll.setHasVerticalScroller(true);
         scroll.setAutohidesScrollers(true);
@@ -105,7 +102,6 @@ impl Timeline {
         let screen = Screen::new(scroll, &table, target);
         Timeline {
             mtm,
-            key,
             table,
             target: target.retain(),
             session: Session { cwd, abilities },

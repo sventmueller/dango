@@ -1,7 +1,8 @@
 //! Changes on the server (E211): a file written, made, renamed or deleted there through the short channel, after
 //! which the copy follows at once and a round looks at the rest (`Trigger::Save`). Only the server decides: a write
-//! names the checksum of what the document read and is refused where the file there holds something else, and a
-//! write whose answer was lost counts as done where the file there holds the new bytes.
+//! names the checksum of what the document read and is refused where the file there holds something else. A change
+//! whose answer was lost counts as done only where what lies there proves it: the new bytes, an empty folder, or the
+//! very file or folder that was to move.
 
 use std::io;
 use std::path::Path;
@@ -137,11 +138,15 @@ impl Mirror {
         let flavour = inner.ready()?;
         let script = scripts::create(&inner.folder, &rel, bytes.is_none(), flavour);
         let limit = answer_limit(bytes.map_or(0, <[u8]>::len));
-        let (out, again) = inner.change(&script, bytes, limit)?;
-        match out.code {
-            0 => {}
-            scripts::EXISTS if again => {}
-            _ => return Err(refusal(&out)),
+        let (mut out, lost) = inner.change(&script, &script, bytes, limit)?;
+        if out.code == scripts::EXISTS && lost.is_some() {
+            match inner.made(&rel, bytes, flavour) {
+                Some(made) => out = made,
+                None => self.sync(Trigger::Save),
+            }
+        }
+        if out.code != 0 {
+            return Err(refusal(&out));
         }
         match bytes {
             Some(bytes) => inner.keep_file(&Done::parse(&out.stdout, flavour), bytes),
@@ -163,12 +168,26 @@ impl Mirror {
     pub fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
         let inner = &self.inner;
         let (from, to) = (inner.rel(from)?, inner.rel(to)?);
-        inner.ready()?;
-        let (out, again) = inner.change(&scripts::rename(&inner.folder, &from, &to), None, CHANGE_LIMIT)?;
-        match out.code {
-            0 => {}
-            scripts::GONE if again => {}
-            _ => return Err(refusal(&out)),
+        let flavour = inner.ready()?;
+        let Some(identity) = inner.identity(&from, flavour)? else {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        };
+        let first = scripts::rename(&inner.folder, &from, &to, None, flavour);
+        let again = scripts::rename(&inner.folder, &from, &to, Some(&identity), flavour);
+        let (out, lost) = inner.change(&first, &again, None, CHANGE_LIMIT)?;
+        if out.code != 0 {
+            let Some(lost) = lost else {
+                return Err(refusal(&out));
+            };
+            let moved = inner.identity(&to, flavour);
+            if !moved.is_ok_and(|there| there.as_ref() == Some(&identity)) {
+                self.sync(Trigger::Save);
+                return Err(if out.code == scripts::OTHER {
+                    lost
+                } else {
+                    refusal(&out)
+                });
+            }
         }
         inner.moved(&from, &to);
         self.sync(Trigger::Save);
@@ -180,10 +199,19 @@ impl Mirror {
     pub fn delete(&self, path: &Path) -> io::Result<()> {
         let inner = &self.inner;
         let rel = inner.rel(path)?;
-        inner.ready()?;
-        let (out, _) = inner.change(&scripts::delete(&inner.folder, &rel), None, CHANGE_LIMIT)?;
-        if out.code != 0 {
-            return Err(refusal(&out));
+        let flavour = inner.ready()?;
+        if let Some(identity) = inner.identity(&rel, flavour)? {
+            let first = scripts::delete(&inner.folder, &rel, None, flavour);
+            let again = scripts::delete(&inner.folder, &rel, Some(&identity), flavour);
+            let (out, lost) = inner.change(&first, &again, None, CHANGE_LIMIT)?;
+            match (out.code, lost) {
+                (0, _) => {}
+                (scripts::OTHER, Some(lost)) => {
+                    self.sync(Trigger::Save);
+                    return Err(lost);
+                }
+                _ => return Err(refusal(&out)),
+            }
         }
         inner.deleted(&rel);
         self.sync(Trigger::Save);
@@ -252,13 +280,43 @@ impl Inner {
             .flavour)
     }
 
-    /// Runs the change `script` on the short channel, once more where its answer was lost; whether it ran again, as a
-    /// change the first run made may then be found done.
-    fn change(&self, script: &str, input: Option<&[u8]>, limit: Duration) -> io::Result<(Output, bool)> {
-        match self.short.run(script, input, limit, &self.long) {
-            Ok(out) => Ok((out, false)),
-            Err(_) => Ok((self.short.run(script, input, limit, &self.long)?, true)),
+    /// Runs the change `first` on the short channel, and `again` where its answer was lost; what lost it comes along
+    /// then, as the first run may have made the change or never have arrived.
+    fn change(
+        &self,
+        first: &str,
+        again: &str,
+        input: Option<&[u8]>,
+        limit: Duration,
+    ) -> io::Result<(Output, Option<io::Error>)> {
+        match self.short.run(first, input, limit, &self.long) {
+            Ok(out) => Ok((out, None)),
+            Err(lost) => Ok((self.short.run(again, input, limit, &self.long)?, Some(lost))),
         }
+    }
+
+    /// What tells the file or folder `rel` there from any other, wherever it moves; `None` where nothing is there.
+    fn identity(&self, rel: &str, flavour: Flavour) -> io::Result<Option<String>> {
+        let script = scripts::identify(&self.folder, rel, flavour);
+        let (out, _) = self.change(&script, &script, None, CHECK_LIMIT)?;
+        match out.code {
+            0 => Ok(Some(String::from_utf8_lossy(&out.stdout).trim().to_string())),
+            scripts::GONE => Ok(None),
+            _ => Err(refusal(&out)),
+        }
+    }
+
+    /// What is there of `rel` where it is what making it with `bytes`, or as a folder, leaves; `None` for anything else.
+    fn made(&self, rel: &str, bytes: Option<&[u8]>, flavour: Flavour) -> Option<Output> {
+        let script = match bytes {
+            Some(_) => scripts::check(&self.folder, rel, flavour),
+            None => scripts::is_empty_folder(&self.folder, rel),
+        };
+        let looked = self.short.run(&script, None, CHECK_LIMIT, &self.long);
+        looked.ok().filter(|out| {
+            let holds = |bytes| Done::parse(&out.stdout, flavour).said == format!("sum {}", checksum(bytes));
+            out.code == 0 && bytes.is_none_or(holds)
+        })
     }
 
     /// The copy takes `bytes` as the file a change there `done` with, which its links led to; one outside the folder
@@ -325,11 +383,12 @@ impl Inner {
             }
             round.rename(from, to)
         });
+        if let Err(error) = renamed {
+            // The next round sets the copy right, which needs the manifest to say what the copy still holds.
+            return ide_core::diag::report("renaming in a remote copy", error);
+        }
         for link in leading {
             manifest.files.remove(link);
-        }
-        if let Err(error) = renamed {
-            ide_core::diag::report("renaming in a remote copy", error);
         }
         for old in moving {
             let new = new_place(&old);
@@ -350,7 +409,8 @@ impl Inner {
         self.touched().add(rel);
         let removed = Round::new(&self.root, &self.beside.join(STAGING)).and_then(|mut round| round.delete_all(rel));
         if let Err(error) = removed {
-            ide_core::diag::report("deleting from a remote copy", error);
+            // The next round deletes what the manifest still names.
+            return ide_core::diag::report("deleting from a remote copy", error);
         }
         let mut manifest = self.manifest.lock_ignoring_poison();
         manifest.files.retain(|path, _| !below(path, rel));
@@ -360,7 +420,7 @@ impl Inner {
 }
 
 /// Whether `path` is `folder` or lies inside it.
-fn below(path: &str, folder: &str) -> bool {
+pub(super) fn below(path: &str, folder: &str) -> bool {
     path == folder || path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
 }
 
@@ -386,6 +446,7 @@ fn refusal(out: &Output) -> io::Error {
         scripts::NO_FOLDER | scripts::GONE => io::ErrorKind::NotFound,
         scripts::EXISTS => io::ErrorKind::AlreadyExists,
         scripts::NOT_A_FILE => io::ErrorKind::IsADirectory,
+        scripts::OTHER => io::ErrorKind::ResourceBusy,
         scripts::LINK_LOOP => io::ErrorKind::InvalidInput,
         _ if said.contains("ermission denied") => io::ErrorKind::PermissionDenied,
         _ if said.contains("No space") => io::ErrorKind::StorageFull,

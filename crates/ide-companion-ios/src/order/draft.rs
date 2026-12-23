@@ -318,7 +318,7 @@ fn field(owner: &OrderController, text: &str, placeholder: &str, busy: bool) -> 
     field.setClearButtonMode(UITextFieldViewMode::WhileEditing);
     field.setEnabled(!busy);
     field.setTag(FIELD);
-    screen::set_traits(&*field, &[(objc2::sel!(setReturnKeyType:), UIReturnKeyType::Done.0)]);
+    crate::ui_helpers::set_traits(&*field, &[(objc2::sel!(setReturnKeyType:), UIReturnKeyType::Done.0)]);
     field.addAction_forControlEvents(
         &action(owner, |_: &OrderController| {}),
         UIControlEvents::EditingDidEndOnExit,

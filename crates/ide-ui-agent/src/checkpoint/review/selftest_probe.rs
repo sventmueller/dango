@@ -15,7 +15,7 @@ pub fn open_turn_review(tab: &AgentTab) {
 
 /// The window of the open review of `tab`'s last turn.
 fn review_window(tab: &AgentTab) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
-    tab.turn_bar.sheet.borrow().as_ref().map(super::sheet::Sheet::window)
+    tab.turn_bar.sheet.borrow().as_ref().map(crate::turn_bar::Sheet::window)
 }
 
 /// Whether the review of `tab`'s last turn is open.

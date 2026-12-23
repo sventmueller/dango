@@ -16,16 +16,15 @@ use dispatch2::MainThreadBound;
 use ide_document::line_diff::LineHunk;
 use ide_document::{Change, Revision};
 use ide_ui_common::workspace_host::Trust;
-use objc2::rc::{Retained, Weak};
+use objc2::rc::Weak;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
-use objc2_app_kit::{NSColor, NSPopover};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
-use splat_i18n::t;
 
-use super::view::EditorTextView;
-use crate::followers::{Follower, Turn};
+use crate::followers::Turn;
+use crate::held::changes::{Head, Index, Mark, Marked, Marks, Request, Since, Stage};
 use crate::util::main_soon;
-use compare::{Head, Index, Since, Source};
+use crate::view::{EditorTextView, Follower};
+use compare::Source;
 
 mod compare;
 mod popover;
@@ -41,118 +40,6 @@ pub(crate) use stage::{revert, stage, unstage};
 const DELAY: f64 = 0.3;
 /// How long the repository settles after a change in `.git` before its commit is read again.
 const HEAD_DELAY: f64 = 0.4;
-
-/// What an editor knows about its file's last commit, its index and where its text differs.
-#[derive(Default)]
-pub(crate) struct Marks {
-    head: Option<Head>,
-    /// The file as staged, where the marks compare with it rather than with the commit.
-    index: Option<Index>,
-    /// Where the text differs from the index, or from the commit without one.
-    hunks: Vec<LineHunk>,
-    /// The lines of the text the hunks were found in, to place a removal behind the last line.
-    lines: usize,
-    /// The document's revision the hunks were found in.
-    revision: Option<Revision>,
-    /// The edits since `revision`, whose lines are stale until the next comparison.
-    since: Option<Since>,
-    /// The edits since the text the running comparison looks at.
-    following: Option<Since>,
-    /// Counts questions, so that the answer to an older one is dropped.
-    asked: u64,
-    running: Option<Request>,
-    pending: Option<Request>,
-    popover: Option<Retained<NSPopover>>,
-    /// The hunk the popover shows.
-    shown: Option<popover::Shown>,
-}
-
-impl Marks {
-    /// The running comparison ends unseen, as its editor has no window; it runs again with the next one asked for.
-    fn set_aside(&mut self) {
-        if let Some(running) = self.running.take() {
-            self.pending = Some(self.pending.map_or(running, |pending| pending.max(running)));
-        }
-        self.following = None;
-    }
-
-    /// The text the hunks compare with.
-    fn base(&self) -> Option<&ide_document::Text> {
-        match (&self.index, &self.head) {
-            (Some(index), _) => Some(&index.text),
-            (None, Some(head)) => Some(&head.text),
-            (None, None) => None,
-        }
-    }
-}
-
-/// How a line is marked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
-pub enum Mark {
-    Added,
-    Modified,
-    /// Lines were removed in front of this one.
-    RemovedAbove,
-    /// Lines were removed behind this one, the last.
-    RemovedBelow,
-}
-
-impl Mark {
-    pub(crate) fn color(self) -> Retained<NSColor> {
-        match self {
-            Mark::Added => NSColor::systemGreenColor(),
-            Mark::Modified => NSColor::systemBlueColor(),
-            Mark::RemovedAbove | Mark::RemovedBelow => NSColor::systemRedColor(),
-        }
-    }
-
-    fn description(self) -> &'static str {
-        match self {
-            Mark::Added => t("Seit dem letzten Commit hinzugefügt"),
-            Mark::Modified => t("Seit dem letzten Commit geändert"),
-            Mark::RemovedAbove | Mark::RemovedBelow => t("Seit dem letzten Commit gelöscht"),
-        }
-    }
-}
-
-/// Against what a mark compares.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Stage {
-    /// The last commit, in a folder the user does not trust.
-    Head,
-    /// The index: a change not staged yet.
-    Unstaged,
-    /// The last commit against the index: a staged change.
-    Staged,
-}
-
-/// How a line is marked and in which tone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Marked {
-    pub(crate) mark: Mark,
-    pub(crate) stage: Stage,
-    /// An edit since the last comparison touched it.
-    pub(crate) stale: bool,
-}
-
-impl Marked {
-    pub(crate) fn description(self) -> &'static str {
-        let removed = matches!(self.mark, Mark::RemovedAbove | Mark::RemovedBelow);
-        match (self.stage, self.mark) {
-            (Stage::Head, mark) => mark.description(),
-            (Stage::Unstaged, Mark::Added) => t("Hinzugefügt, nicht vorgemerkt"),
-            (Stage::Unstaged, _) if removed => t("Gelöscht, nicht vorgemerkt"),
-            (Stage::Unstaged, _) => t("Geändert, nicht vorgemerkt"),
-            (Stage::Staged, Mark::Added) => t("Hinzugefügt und vorgemerkt"),
-            (Stage::Staged, _) if removed => t("Gelöscht und vorgemerkt"),
-            (Stage::Staged, _) => t("Geändert und vorgemerkt"),
-        }
-    }
-}
 
 /// How `hunk` marks the lines it has.
 fn kind(hunk: &LineHunk) -> Mark {
@@ -216,13 +103,6 @@ pub(crate) fn schedule_head(view: &EditorTextView) {
 /// Compares the text as it is now with the commit known.
 pub(crate) fn compare(view: &EditorTextView) {
     request(view, Request::Compare);
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Request {
-    Compare,
-    Reload,
-    Force,
 }
 
 fn request(view: &EditorTextView, request: Request) {
@@ -340,8 +220,8 @@ fn deliver(view: &EditorTextView, asked: u64, answer: Option<Option<Answer>>) {
         }
     };
     if changed {
-        super::redraw_gutter(view);
-        super::blame::marks_changed(view);
+        crate::columns::redraw_gutter(view);
+        view.parts().marks_changed(view);
     }
     start(view);
 }
@@ -378,7 +258,7 @@ fn clear(view: &EditorTextView) {
         marks.pending = None;
         forget(&mut marks);
     }
-    super::redraw_gutter(view);
+    crate::columns::redraw_gutter(view);
 }
 
 /// The hunk that `line`, counted from 0, belongs to, with how it is marked there.

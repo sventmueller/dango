@@ -60,3 +60,4 @@ ide-core = { path = "../ide-core", features = ["testing"] }
 ide-git = { path = "../ide-git", features = ["orders"] }
 # The planner's prompt and the reading of its answer, for the live check of A29.
 ide-factory = { path = "../ide-factory" }
+proptest = "1.12.0"

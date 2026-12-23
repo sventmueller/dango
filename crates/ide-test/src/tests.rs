@@ -209,6 +209,10 @@ fn pytest_reads_collection_starts_and_results_from_dangos_plugin_with_pytest_9_2
 #[test]
 fn vitest_lists_tests_with_their_place_and_reads_dangos_reporter_with_5_1() {
     let root = sample("vitest");
+    assert!(
+        Tool::Vitest.listed(&root, "npm warn: no list").is_err(),
+        "not a project without tests"
+    );
     let tests = Tool::Vitest.tests(&root, &fixture("vitest", "list-5.1.json"));
     let adds = tests.iter().find(|t| t.id.name == "math > adds").unwrap();
     assert_eq!(adds.location.as_ref().map(|l| l.line), Some(2));

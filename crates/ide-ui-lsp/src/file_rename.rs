@@ -11,6 +11,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use dispatch2::MainThreadBound;
+use ide_core::explain::Explained;
 use ide_core::lane::READS;
 use ide_lsp::lsp_types::{
     DocumentChangeOperation, DocumentChanges, OneOf, OptionalVersionedTextDocumentIdentifier, TextDocumentEdit, Uri,
@@ -21,7 +22,10 @@ use ide_ui_common::util::{main_after, main_soon};
 use objc2::MainThreadMarker;
 use splat_i18n::tf;
 
-use crate::{LspState, State, host};
+use crate::held::joint::Joint;
+use crate::held::servers::State;
+use crate::servers::workspace;
+use crate::{LspState, host};
 
 /// How long the servers have to answer before the rename goes ahead with the edits that came.
 const WAIT: Duration = Duration::from_secs(3);
@@ -119,7 +123,7 @@ fn rename_with_edits(state: &Rc<LspState>, root: &Path, renamed: Vec<Renamed>, r
 
 /// The running servers of the window folder `root`.
 fn running(state: &LspState, root: &Path) -> Vec<Server> {
-    let Some(workspace) = crate::workspace(state, root) else {
+    let Some(workspace) = workspace(state, root) else {
         return Vec::new();
     };
     let slots = workspace.slots.borrow();
@@ -231,20 +235,20 @@ fn edit_then_rename(
 
 /// The rename failed with `error` after the servers' edits, recorded in `joint`, changed `edited`: the edits go back,
 /// and `done` hears the error, naming the files when they stay changed.
-fn take_back(joint: Option<Rc<crate::joint::Joint>>, error: io::Error, edited: String, done: Done) {
-    let still_changed = move |error: io::Error| {
+fn take_back(joint: Option<Rc<Joint>>, error: io::Error, edited: String, done: Done) {
+    let still_changed = move |error: io::Error, why: Option<Explained>| {
         let note = tf("Die Sprachserver haben diese Dateien schon angepasst: {}", &[&edited]);
-        io::Error::new(error.kind(), format!("{error} {note}"))
+        let why = why.map(|why| format!("\n{why}")).unwrap_or_default();
+        io::Error::new(error.kind(), format!("{error} {note}{why}"))
     };
     let (Some(joint), Some(mtm)) = (joint, MainThreadMarker::new()) else {
-        return done(Err(still_changed(error)));
+        return done(Err(still_changed(error, None)));
     };
     joint.take_back(mtm, move |back| {
-        if back {
-            done(Err(error));
-        } else {
-            done(Err(still_changed(error)));
-        }
+        done(Err(match back {
+            Ok(()) => error,
+            Err(why) => still_changed(error, why),
+        }));
     });
 }
 

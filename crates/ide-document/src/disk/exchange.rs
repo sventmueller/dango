@@ -72,9 +72,14 @@ impl From<io::Error> for PlaceError {
     }
 }
 
-/// The moments of a write at which the tests let another program in.
+/// What happens at the moments of a write; an error ends the write there as one of the system's would.
+pub(crate) type Pause<'a> = &'a dyn Fn(Moment) -> io::Result<()>;
+
+/// The moments of a write at which the tests let another program in or the system fail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Moment {
+pub(crate) enum Moment {
+    /// Half of the bytes are written.
+    Half,
     /// The target was looked at for the last time.
     Checked,
     /// The new file is in place.
@@ -110,7 +115,7 @@ pub(super) fn place(
     file: &File,
     target: &Path,
     expected: &Expected,
-    pause: &dyn Fn(Moment),
+    pause: Pause<'_>,
 ) -> Result<(), PlaceError> {
     let ours = Version::of(&file.metadata()?);
     for _ in 0..TRIES {
@@ -125,7 +130,7 @@ pub(super) fn place(
         if !expected.holds(target)? {
             return Err(PlaceError::Failed(WriteError::Changed));
         }
-        pause(Moment::Checked);
+        pause(Moment::Checked)?;
         match swap(new, target) {
             Ok(()) => return look_at_old(new, target, ours, expected),
             Err(Errno::NOENT) => {}
@@ -228,7 +233,7 @@ mod tests {
     fn the_new_file_takes_the_place_of_the_expected_one_and_the_old_one_goes() {
         let dir = scratch("exchange");
         let (new, file, target) = files(&dir, "base");
-        place(&new, &file, &target, &expected(&target), &|_| ()).unwrap();
+        place(&new, &file, &target, &expected(&target), &|_| Ok(())).unwrap();
         assert_eq!(read(&target), "ours");
         assert!(!new.exists());
     }
@@ -247,6 +252,7 @@ mod tests {
                     fs::write(&other, "from another program").unwrap();
                     fs::rename(&other, &target).unwrap();
                 }
+                Ok(())
             };
             let refused = place(&new, &file, &target, &known, &foreign);
             assert!(
@@ -273,6 +279,7 @@ mod tests {
                 fs::rename(&target, &moved).unwrap();
                 symlink("moved.txt", &target).unwrap();
             }
+            Ok(())
         };
         assert!(place(&new, &file, &target, &known, &link).is_err());
         assert!(fs::symlink_metadata(&target).unwrap().is_symlink());
@@ -284,11 +291,11 @@ mod tests {
         let dir = scratch("exchange-gone");
         let (new, file, target) = files(&dir, "base");
         let known = expected(&target);
-        place(&new, &file, &target, &known, &|_| fs::remove_file(&target).unwrap()).unwrap();
+        place(&new, &file, &target, &known, &|_| fs::remove_file(&target)).unwrap();
         assert_eq!(read(&target), "ours", "a file removed meanwhile is written anew");
 
         let (new, file, target) = files(&dir, "somebody else's");
-        let refused = place(&new, &file, &target, &known, &|_| ());
+        let refused = place(&new, &file, &target, &known, &|_| Ok(()));
         assert!(matches!(refused, Err(PlaceError::Failed(WriteError::Changed))));
     }
 

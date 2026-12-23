@@ -209,16 +209,5 @@ fn breakpoint_row(model: &Model, path: &std::path::Path, line: usize) -> Option<
     })
 }
 
-/// How a breakpoint looks, said for VoiceOver.
-pub(crate) fn look_words(look: Look) -> &'static str {
-    match look {
-        Look::Enabled => t("Haltepunkt"),
-        Look::Disabled => t("Haltepunkt, ausgeschaltet"),
-        Look::Log => t("Logpunkt"),
-        Look::Conditional => t("Haltepunkt mit Bedingung"),
-        Look::Unverified => t("Haltepunkt, nicht gesetzt"),
-    }
-}
-
 #[cfg(test)]
 mod tests;

@@ -4,7 +4,6 @@
 //! the same order logs (R119). A build without the server app, and the self-tests whose scripts drive the runtime
 //! in the app, keep the local runtime. The server's questions for keys and tokens (R126) are answered here.
 
-use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -13,7 +12,8 @@ use ide_leitstand::wire::{Account, Ask, Call, Event, Forge};
 use ide_leitstand::{OwnAgentHost, WindowsHost};
 use ide_wire::{Content, capability};
 
-use crate::context::AppContext;
+use crate::state::leitstand::{Hosts, Remote};
+use crate::window::AppContext;
 
 mod hosts;
 mod sessions;
@@ -21,20 +21,11 @@ mod sessions;
 pub(crate) use hosts::is_remote;
 #[cfg(test)]
 use hosts::runs_orders;
-pub(crate) use ide_server_sessions::numbers::is_factory;
 pub(crate) use sessions::{factory_sessions, factory_way, host_factory_sessions};
-
-/// Whether the factory runs in the server, decided once per launch.
-#[derive(Default)]
-pub(crate) struct Remote {
-    served: Cell<Option<bool>>,
-    hosts: hosts::Hosts,
-    calls: Calls,
-}
 
 impl Remote {
     /// The servers of the remote workspaces' machines, which run their orders (E305).
-    pub(crate) fn hosts(&self) -> &hosts::Hosts {
+    pub(crate) fn hosts(&self) -> &Hosts {
         &self.hosts
     }
 
@@ -177,12 +168,12 @@ fn settings_call() -> Call {
     let revision = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX));
-    let defaults = crate::leitstand_ui::defaults();
+    let defaults = crate::leitstand::defaults();
     Call::Settings { revision, defaults }
 }
 
 /// Takes the factory's events off the connection's thread to the main thread; false for every other event.
-pub(crate) fn on_event(back: &crate::leitstand::Back, event: Option<&ide_wire::Event>) -> bool {
+pub(crate) fn on_event(back: &crate::window::Back, event: Option<&ide_wire::Event>) -> bool {
     let Some(ide_wire::Event::Addon { addon, event }) = event else {
         return false;
     };
@@ -227,7 +218,7 @@ pub(crate) fn asked(cx: &AppContext, question: ide_server::Question) {
     let Some(client) = cx.server().client() else {
         return;
     };
-    let services = crate::host::LeitstandServices {
+    let services = super::services::LeitstandServices {
         secrets: cx.secrets().store(),
         back: cx.back(),
     };
@@ -237,7 +228,7 @@ pub(crate) fn asked(cx: &AppContext, question: ide_server::Question) {
     });
 }
 
-fn answer(services: &crate::host::LeitstandServices, ask: Ask) -> Option<Content> {
+fn answer(services: &super::services::LeitstandServices, ask: Ask) -> Option<Content> {
     let answer = match ask {
         Ask::Account(harness) => {
             let harness = ide_session::accounts::Harness::ALL

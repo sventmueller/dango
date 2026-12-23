@@ -4,9 +4,7 @@ use ide_companion::{Action, CAN_REMOVE, CAN_TRUST, Detail, Device, Host, Workspa
 use objc2::rc::{Retained, Weak};
 use objc2::{ClassType, DefinedClass, MainThreadOnly};
 use objc2_foundation::{NSIndexPath, NSInteger};
-use objc2_ui_kit::{
-    NSIndexPathUIKitAdditions, UIContentUnavailableConfiguration, UIContextMenuConfiguration, UIViewController,
-};
+use objc2_ui_kit::{NSIndexPathUIKitAdditions, UIContentUnavailableConfiguration, UIContextMenuConfiguration};
 use splat_i18n::{t, tf};
 
 use super::WorkspacesController;
@@ -34,7 +32,7 @@ impl WorkspacesController {
                 && match self.device(section) {
                     // A Linux server writes nothing to iCloud; whether it answers is whether its last direct read reached it.
                     Device::Linux => Route::of_prefix(prefix).silent(),
-                    Device::Mac => matches!(crate::mac_reach::reachable(self.mtm(), prefix), Some((false, _))),
+                    Device::Mac => matches!(crate::context::reachable(self.mtm(), prefix), Some((false, _))),
                 }
         });
         match self.device(section) {
@@ -100,7 +98,7 @@ impl WorkspacesController {
                 Some("checkmark.shield"),
                 move || {
                     if let Some(this) = weak.load() {
-                        ask_trust(this.as_super().as_super(), &shown, this.ivars().demo);
+                        crate::create::ask_trust(this.as_super().as_super(), &shown, this.ivars().demo);
                     }
                 },
             ));
@@ -122,14 +120,14 @@ impl WorkspacesController {
     }
 
     /// Whether the server of `workspace` trusts its folder when the iPhone asks, as the list's menu offers.
-    pub(crate) fn can_trust(&self, workspace: &str) -> bool {
+    pub(super) fn can_trust(&self, workspace: &str) -> bool {
         let groups = self.ivars().groups.borrow();
         let shown = (groups.iter().flat_map(|(_, shown)| shown)).find(|w| w.id == workspace);
         shown.is_some_and(|w| !w.runs() && w.remote.is_none()) && self.server_can(workspace, CAN_TRUST)
     }
 
     /// Whether the server of `workspace` says it can `what`, one of [`ide_companion::SERVER_CAN`].
-    pub(crate) fn server_can(&self, workspace: &str, what: &str) -> bool {
+    pub(super) fn server_can(&self, workspace: &str, what: &str) -> bool {
         let groups = self.ivars().groups.borrow();
         let at = (groups.iter()).position(|(_, shown)| shown.iter().any(|w| w.id == workspace));
         at.is_some_and(|at| self.ivars().hosts.borrow().get(at).is_some_and(|host| host.can(what)))
@@ -172,7 +170,7 @@ impl WorkspacesController {
                 let Some(this) = weak.load() else { return };
                 match done {
                     Ok(Some(Detail::Busy(running))) => this.ask_stop(&shown, &running),
-                    Ok(_) => crate::link::announce(),
+                    Ok(_) => crate::signals::announce(),
                     Err(why) => screen::alert(this.as_super().as_super(), t("Nicht ausgeführt"), &why),
                 }
             }),
@@ -199,33 +197,4 @@ impl WorkspacesController {
             },
         );
     }
-}
-
-/// Asks whether to trust `workspace`'s folder and has the owner confirm it, then has its server trust it.
-pub(crate) fn ask_trust(from: &UIViewController, workspace: &Workspace, demo: bool) {
-    let shown = workspace.clone();
-    let weak = Weak::from(from);
-    let alert_title = tf("„{}“ vertrauen?", &[&workspace.name]);
-    screen::confirm(
-        from,
-        &alert_title,
-        crate::create::trust_text(),
-        t("Vertrauen"),
-        false,
-        move || {
-            let Some(from) = weak.load() else { return };
-            let shown = shown.clone();
-            crate::create::confirm_owner(&*from, demo, move |from| {
-                let action = Action::TrustWorkspace {
-                    workspace: shown.id.clone(),
-                    trusted: true,
-                };
-                screen::perform(from, action, demo, |_, done| {
-                    if done {
-                        crate::link::announce();
-                    }
-                });
-            });
-        },
-    );
 }

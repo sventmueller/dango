@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "A(z) {} nem indul el: {}";
 "{} startet …" = "A(z) {} indul…";
 "Abmelden" = "Kijelentkezés";
+"Abmelden fehlgeschlagen" = "A kijelentkezés nem sikerült";
 "An Agent senden" = "Küldés az ügynöknek";
 "Angemeldet als {} ({})" = "Bejelentkezve mint {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "A CI csak akkor kérdezi le a futásokat, ha megbízik ebben a mappában: a távoli tárolója határozza meg, hová kapcsolódik az app.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "A program indítás közben leállt: {}";
 "Konnte keinen Thread starten: {}" = "Nem sikerült szálat indítani: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "A munkaterület módosítását nem sikerült végrehajtani.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "A módosítás többi fájlját nem sikerült vele együtt módosítani: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "A(z) „{}” program nélküli könyvtár, és ebben a fájlban nincsenek tesztek. Hibakeressen main függvényt vagy teszteket tartalmazó fájlt, vagy adja meg a .vscode/launch.json fájlban, melyik program induljon.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Ha a macOS nem kér jelszót, engedélyezze egyszer a hibakeresőket a Terminálban a „sudo DevToolsSecurity -enable” paranccsal, vagy szakítsa meg a Leállítás gombbal. Tíz perc után az indítás magától feladja.";
 "Haltepunkt, nicht gesetzt" = "Töréspont, nincs beállítva";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Docker-kötet";
 "Volumes" = "Kötetek";
 "„{}“ löschen?" = "Törli ezt: „{}”?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Törli ezt: „{}” ebből a Docker-kontextusból: „{}”?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "Az ablak Docker-kontextusa időközben megváltozott, ezért semmi sem lett végrehajtva.";
 "Agent-Befehl" = "Ügynökparancs";
 ".vscode/launch.json ist ungültig: {}" = "A .vscode/launch.json érvénytelen: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "A .vscode/launch.json nem olvasható be: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "Az ismétlődő munkarendelések időpontjai nem olvashatók. Az app következő indításáig egyik sem indul el.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "A mappa megerősítései sérültek voltak, és most „{}” néven félre vannak téve. Erősítse meg újra az ellenőrző parancsokat és a lazításokat.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "A mappa megerősítései nem olvashatók. Erősítse meg újra az ellenőrző parancsokat és a lazításokat.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "A mappa nem minden piszkozata olvasható. Ami hiányzik, változatlanul megvan a lemezen.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "Az ágak kör előtti állapota nem ismert.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "A titkos adatok ellenőrzése sikertelen: {}";
 "Der Diff ließ sich nicht lesen: {}" = "A különbségek nem olvashatók: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "A fájl vagy a kép nem olvasható.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "A tesztek eredményei nem olvashatók: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "A szolgáltató modelljeinek betöltése nem sikerült.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Nem sikerült megállapítani, melyik alügynökhöz tartozik egy kérdés. ({})";

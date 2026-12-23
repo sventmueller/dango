@@ -3,8 +3,6 @@
 //! stash action first offers to save open documents with unsaved changes, since git sees only the files on disk.
 //! An apply that meets conflicts shows as "Stash-Konflikt" until the user finishes or abandons it.
 
-use std::cell::RefCell;
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use ide_git::{Applied, CommitId, Stash, StashOptions};
@@ -18,11 +16,14 @@ use objc2_app_kit::{
 use objc2_foundation::NSArray;
 use splat_i18n::{t, tf};
 
+use super::cells::{file_text, letter_label};
+use super::host::with_panel;
 use super::hover::HoverCell;
 use super::model::RowKey;
 use super::model::Task;
-use super::panel::{GitPanel, with_panel};
-use super::rows::{custom_actions, file_text, letter_label};
+use super::panel::GitPanel;
+use super::parts::Stashes;
+use super::row_actions::custom_actions;
 use super::text::Problem;
 use super::{sheets, work};
 use ide_ui_common::ui_size::{self, font_like, scaled, system};
@@ -152,7 +153,7 @@ pub(crate) fn file_cell(
         .iter()
         .find(|f| f.path == path)?
         .change;
-    let mark = super::rows::change_mark(change);
+    let mark = super::cells::change_mark(change);
     let cell = NSTableCellView::new(mtm);
     let (text, name) = file_text(mtm, path, mark == super::model::Mark::Deleted);
     let letter = letter_label(mtm, mark);
@@ -175,15 +176,6 @@ pub(crate) fn file_cell(
     // SAFETY: The label is a subview of the cell, which keeps it.
     unsafe { cell.setTextField(Some(&name)) };
     Some(cell.into_super())
-}
-
-/// The panel's stash: what its entries changed, read once one opens or the pointer rests on it; parking changes, and
-/// applying, removing and deleting entries, each after saving the open documents; finishing or abandoning an apply
-/// that met conflicts.
-#[derive(Default)]
-pub(crate) struct Stashes {
-    /// The stash entries whose changes are being read.
-    reading: RefCell<HashSet<CommitId>>,
 }
 
 impl Stashes {
@@ -300,7 +292,7 @@ impl Stashes {
         };
         let (words, _) = title_of(&stash);
         let id = panel.id();
-        sheets::confirm_delete(
+        ide_ui_common::alert::confirm_delete(
             &window,
             &tf("Stash „{}“ löschen?", &[&words]),
             t("Seine Änderungen gehen verloren. Das lässt sich nicht widerrufen."),
@@ -326,7 +318,7 @@ impl Stashes {
             return;
         };
         let id = panel.id();
-        sheets::confirm_delete(
+        ide_ui_common::alert::confirm_delete(
             &window,
             t("Anwenden des Stashs abbrechen?"),
             t(

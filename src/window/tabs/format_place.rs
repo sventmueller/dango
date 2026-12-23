@@ -10,7 +10,9 @@ use crate::window::panes::format_slot;
 
 /// The documents' area of a window tab, below the title bar and the tab bar, which the content reaches under, so the
 /// panes' bars and badges show: the format bar over all panes on top, and the view the panes fill under it.
-pub(super) fn content_views(mtm: MainThreadMarker) -> (Retained<NSView>, crate::markdown::FormatBar, Retained<NSView>) {
+pub(super) fn content_views(
+    mtm: MainThreadMarker,
+) -> (Retained<NSView>, crate::window::markdown::FormatBar, Retained<NSView>) {
     let content = NSView::new(mtm);
     let area = NSView::new(mtm);
     content.addSubview(&area);
@@ -31,7 +33,7 @@ pub(super) fn content_views(mtm: MainThreadMarker) -> (Retained<NSView>, crate::
         documents.topAnchor().constraintEqualToAnchor(&slot.bottomAnchor()),
         documents.bottomAnchor().constraintEqualToAnchor(&area.bottomAnchor()),
     ]);
-    let format_bar = crate::markdown::FormatBar::new(mtm);
+    let format_bar = crate::window::markdown::FormatBar::new(mtm);
     slot.addSubview(&format_bar.view);
     pin_edges(&format_bar.view, &slot);
     (content, format_bar, documents)

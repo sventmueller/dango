@@ -272,6 +272,23 @@ mod tests {
     }
 
     #[test]
+    fn a_tie_break_names_both_builders_with_their_first_pass_rates() {
+        use ide_factory::routing::{Agent, RankEntry};
+        let entry = |model: &str| RankEntry::new(Agent::Claude).model(model);
+        let words = words::deviation(&ide_factory::evidence::Deviation::TieBreak {
+            role: ide_factory::Role::Builder,
+            chosen: entry("model-b"),
+            over: entry("model-a"),
+            percent: 100,
+            over_percent: 0,
+        });
+        assert_eq!(
+            words,
+            "Gleichstand als Builder nach Erstdurchlaufquote entschieden: claude · model-b (100 %) vor claude · model-a (0 %)"
+        );
+    }
+
+    #[test]
     fn shares_read_in_whole_percent() {
         assert_eq!((percent(0.0), percent(0.666), percent(1.0)), (0, 67, 100));
     }

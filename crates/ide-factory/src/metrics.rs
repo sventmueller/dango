@@ -13,9 +13,7 @@ use crate::order::Order;
 use crate::routing::Agent;
 use crate::station::{RiskClass, Role, Station};
 
-/// How many orders a first-pass rate must rest on before routing's tie-break uses it, and how many orders a folder
-/// needs before a scout proposes rules (B47).
-pub const MIN_ORDERS: u32 = 5;
+pub use crate::rate::{MIN_ORDERS, Rate};
 
 /// What the figures are grouped by.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, serde::Deserialize)]
@@ -92,22 +90,6 @@ impl Figures {
     /// How long its turns ran.
     pub fn runtime_ms(&self) -> u64 {
         self.runtime_ms
-    }
-}
-
-/// A first-pass rate with the number of orders it rests on.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, serde::Deserialize)]
-pub struct Rate {
-    /// The share from 0 to 1.
-    pub rate: f64,
-    /// The eligible orders.
-    pub orders: u32,
-}
-
-impl Rate {
-    /// Whether it rests on at least [`MIN_ORDERS`] orders.
-    pub fn sound(&self) -> bool {
-        self.orders >= MIN_ORDERS
     }
 }
 

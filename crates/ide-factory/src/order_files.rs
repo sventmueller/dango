@@ -13,23 +13,24 @@ pub enum Source<'a> {
     Bytes(&'a [u8]),
 }
 
-/// The bytes of `file` in each folder within `dir`; a folder without a readable one is skipped.
-pub fn read_each(dir: &Path, file: &str) -> Vec<Vec<u8>> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
+/// The bytes of `file` in each folder within `dir`, or why they cannot be read; a folder without one is skipped, and
+/// there is none where `dir` is missing.
+pub fn read_each(dir: &Path, file: &str) -> io::Result<Vec<io::Result<Vec<u8>>>> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
     };
-    entries
-        .flatten()
-        .filter_map(|entry| std::fs::read(entry.path().join(file)).ok())
-        .collect()
+    let missing = |error: &io::Error| matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory);
+    Ok(entries
+        .map(|entry| std::fs::read(entry?.path().join(file)))
+        .filter(|read| !read.as_ref().is_err_and(missing))
+        .collect())
 }
 
-/// Writes `bytes` to `file` in `dir`, which it makes first, through a temporary file, so a reader never sees half.
+/// Replaces `file` in `dir`, which it makes first, by `bytes` as [`ide_core::atomic_write::write`] does.
 pub fn write_in(dir: &Path, file: &str, bytes: &[u8]) -> io::Result<()> {
-    std::fs::create_dir_all(dir)?;
-    let temporary = dir.join(format!(".{file}.tmp"));
-    std::fs::write(&temporary, bytes)?;
-    std::fs::rename(&temporary, dir.join(file))
+    ide_core::atomic_write::write(&dir.join(file), bytes)
 }
 
 /// Puts `source` into `dir`, which it makes first, under `name` or, where that is taken, with a number before its
@@ -52,14 +53,6 @@ pub fn read(path: &Path) -> io::Result<Vec<u8>> {
 /// The text of the file at `path`, if there is a readable one.
 pub fn read_text(path: &Path) -> Option<String> {
     std::fs::read_to_string(path).ok()
-}
-
-/// Writes `text` to the file at `path`, making its folder first.
-pub fn write_text(path: &Path, text: &str) -> io::Result<()> {
-    if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder)?;
-    }
-    std::fs::write(path, text)
 }
 
 /// Removes the folder `dir` with what it holds; a folder that is gone already is no error.
@@ -113,7 +106,16 @@ mod tests {
         assert_eq!(second, dir.join("notes 2.md"));
         assert_eq!(read(&second).unwrap(), b"a");
         write_in(&dir.join("d-1"), "draft.json", b"{}").unwrap();
-        assert_eq!(read_each(&dir, "draft.json"), vec![b"{}".to_vec()]);
+        std::fs::create_dir_all(dir.join("d-2/draft.json")).unwrap();
+        std::fs::create_dir_all(dir.join("d-3")).unwrap();
+        let (read, failed): (Vec<_>, Vec<_>) = read_each(&dir, "draft.json")
+            .unwrap()
+            .into_iter()
+            .partition(Result::is_ok);
+        assert_eq!(read.into_iter().map(Result::unwrap).collect::<Vec<_>>(), [b"{}"]);
+        assert_eq!(failed.len(), 1, "one that is there and cannot be read is told");
+        assert!(read_each(&dir.join("none"), "draft.json").unwrap().is_empty());
+        assert!(read_each(&first, "draft.json").is_err(), "no folder");
         remove_dir(&dir).unwrap();
         remove_dir(&dir).unwrap();
         remove_file(&dir.join("none")).unwrap();

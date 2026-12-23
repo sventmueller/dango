@@ -7,9 +7,9 @@ impl BrowserView {
         self.parts().controls.field.clone()
     }
 
-    pub(crate) fn seen(&self) -> tabs::Seen {
+    pub(crate) fn seen(&self) -> crate::tabs::Seen {
         let parts = self.parts();
-        tabs::Seen {
+        crate::tabs::Seen {
             url: self.current_url(),
             address: parts.controls.field.stringValue().to_string(),
             editing: parts.controls.field.currentEditor().is_some(),

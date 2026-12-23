@@ -2,55 +2,26 @@
 //! steady typing at the latest, and removed once the text is saved or given up. The app says where they go and how they
 //! are sealed; without an answer no copy is written, and while the key has not come the copies wait for it.
 
-use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::BTreeSet;
+use std::cell::OnceCell;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-use ide_core::lane::{Lane, Refused};
-use ide_document::recovery::{Debounce, Recovery, RecoveryId};
+use ide_core::lane::Refused;
+use ide_document::recovery::{Recovery, RecoveryId};
 use objc2::DefinedClass;
 
-use super::view::EditorTextView;
-use crate::State;
-use crate::followers::{Follower, Turn};
+use crate::followers::Turn;
+use crate::held::order::{Act, Content};
+use crate::held::recovery::RecoveryCopies;
 use crate::host::NoCopies;
 use crate::util::main_after;
+use crate::view::{EditorTextView, Follower, State};
 
-mod order;
 #[cfg(test)]
 mod tests;
 
-use order::{Act, Content, Order};
-
-/// Writes the copies into the app's own data folder, apart from the disk lane, where a volume that stopped answering
-/// may hold up every job behind it for minutes.
-static COPIES: Lane = Lane::with_start("ide-recovery", 1, 64, ide_core::priority::background);
-
-/// How long typing rests before a copy is written.
-const QUIET: Duration = Duration::from_secs(2);
-/// How long steady typing goes on before a copy is written all the same.
-const LONGEST: Duration = Duration::from_secs(10);
 /// How long a removal the copies' lane refused waits before it asks again.
 const RETRY: Duration = Duration::from_millis(500);
-
-/// A job for the copies' lane.
-type Job = Box<dyn FnOnce() + Send>;
-
-/// The copies of unsaved text that are due and when the timer that writes them fires.
-pub(crate) struct RecoveryCopies {
-    due: RefCell<Debounce>,
-    /// When the timer that writes the copies due fires, if one is set.
-    timer: Cell<Option<Instant>>,
-    /// Where the copies go once the host said so, `None` once it had no answer for the session.
-    place: OnceCell<Option<Recovery>>,
-    /// Whether a copy waiting for the key was reported.
-    waiting_told: Cell<bool>,
-    order: Arc<Order>,
-    /// The copies whose removal the lane refused, asked again from the timer rather than done on the main thread.
-    removals: RefCell<BTreeSet<RecoveryId>>,
-    lane: Box<dyn Fn(Job) -> Result<(), Refused>>,
-}
 
 /// Why no copy can be written now.
 #[derive(Debug, PartialEq, Eq)]
@@ -93,27 +64,6 @@ fn settle(
             );
             let _ = place.set(None);
             Err(Unsealed::Never)
-        }
-    }
-}
-
-impl Default for RecoveryCopies {
-    fn default() -> Self {
-        RecoveryCopies::on(Box::new(|job| COPIES.try_run(job)))
-    }
-}
-
-impl RecoveryCopies {
-    /// Copies whose jobs go to `lane`.
-    fn on(lane: Box<dyn Fn(Job) -> Result<(), Refused>>) -> RecoveryCopies {
-        RecoveryCopies {
-            due: RefCell::new(Debounce::new(QUIET, LONGEST)),
-            timer: Cell::new(None),
-            place: OnceCell::new(),
-            waiting_told: Cell::new(false),
-            order: Arc::default(),
-            removals: RefCell::default(),
-            lane,
         }
     }
 }
@@ -163,7 +113,7 @@ fn arm(copies: &RecoveryCopies) {
 }
 
 fn fire() {
-    let cx = crate::state();
+    let cx = crate::host::state();
     let copies = &cx.editor().recovery_copies;
     copies.timer.set(None);
     let removals = std::mem::take(&mut *copies.removals.borrow_mut());

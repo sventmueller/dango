@@ -5,6 +5,7 @@ use std::sync::Arc;
 use ide_companion::wire::{PhoneCall, UNKNOWN_COMMAND, WindowCall};
 use ide_companion::{Action, Report};
 use ide_rpc::Place;
+use ide_server_common::seats::Seats;
 use ide_session::{Command, HandleCall};
 use ide_thread::actor::{self, Actor};
 use ide_wire::capability::{CI, ORDERS, PHONE, TERMINALS, WINDOW};
@@ -173,7 +174,11 @@ impl Connection {
     /// id finds the first still running, and nobody can name the terminal before its answer went out.
     fn open_terminal(&self, hub: &Arc<Hub>, (spec, once): (TerminalSpec, &str), answer: Told) {
         let served = Arc::clone(hub);
-        let open = move |answer| aside("server-terminal", answer, move || open_terminal(&served, spec));
+        let open = move |answer| {
+            aside(&self.aside, "server-terminal", answer, move || {
+                open_terminal(&served, spec)
+            });
+        };
         let once = (TERMINALS, once, self.clock());
         (hub.agents()).elsewhere_once(self.origin.actor(), once, &|_| true, answer, open);
     }
@@ -181,7 +186,7 @@ impl Connection {
     fn answer_workspace(&self, hub: &Arc<Hub>, call: WorkspaceCall, answer: Told) {
         let (served, connection, slow) = (Arc::clone(hub), self.id(), call.is_slow());
         let work = move || workspaces::answer(served.work(), served.factory(), call, &asker(&served, connection));
-        aside_if(slow, answer, work);
+        aside_if(&self.aside, slow, answer, work);
     }
 
     /// Answers a call about the tabs, at most once where it makes a tab under an id of the client.
@@ -189,7 +194,7 @@ impl Connection {
         let (served, connection, once) = (Arc::clone(hub), self.id(), call.once());
         let run = move |answer| {
             let slow = call.is_slow();
-            aside_if(slow, answer, move || {
+            aside_if(&self.aside, slow, answer, move || {
                 tab_calls::answer(served.work(), call, &asker(&served, connection).actor)
             });
         };
@@ -210,7 +215,7 @@ impl Connection {
                 // Every other call waits for the agents or a client, whose answers the reader takes.
                 let slow = call.method().is_none_or(|name| name != "bridge");
                 let answer = self.answering(Place::control(), id, false, admitted);
-                return aside_if(slow, answer, move || {
+                return aside_if(&self.aside, slow, answer, move || {
                     reply_of(phone(&served, connection, &call).map(Some))
                 });
             }
@@ -275,9 +280,17 @@ fn reply_of(answered: Result<Option<Content>, Refusal>) -> Reply {
 }
 
 /// Answers with `work` on a thread of its own named `name`, so the connection's reader takes the answers it may wait
-/// for.
-fn aside(name: &'static str, answer: Told, work: impl FnOnce() -> Reply + Send + 'static) {
-    let run = move |answer: Told| answer(work());
+/// for; without a free one of `threads` the call is put off, which every client knows by [`Refusal::passing`].
+fn aside(threads: &Seats, name: &'static str, answer: Told, work: impl FnOnce() -> Reply + Send + 'static) {
+    let Some(seat) = threads.take() else {
+        let why = "too many calls of this client still run; the call did not run";
+        return answer(Reply::refused_as(refusal::BUSY, why));
+    };
+    let run = move |answer: Told| {
+        let reply = work();
+        drop(seat);
+        answer(reply);
+    };
     ide_core::thread::detach_answering(name, answer, run, |answer, error| {
         ide_core::diag::report("server", format!("no thread for a client's call: {error}"));
         let why = "the server has no thread for the call; it did not run";
@@ -286,9 +299,9 @@ fn aside(name: &'static str, answer: Told, work: impl FnOnce() -> Reply + Send +
 }
 
 /// [`aside`] where the call is `slow`, else at once.
-fn aside_if(slow: bool, answer: Told, work: impl FnOnce() -> Reply + Send + 'static) {
+fn aside_if(threads: &Seats, slow: bool, answer: Told, work: impl FnOnce() -> Reply + Send + 'static) {
     if slow {
-        aside("server-companion", answer, work);
+        aside(threads, "server-companion", answer, work);
     } else {
         answer(work());
     }

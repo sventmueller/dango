@@ -28,6 +28,7 @@ use objc2_metal::{MTLCommandBuffer, MTLDevice, MTLDrawable, MTLTexture};
 use objc2_quartz_core::{CADisplayLink, CAMetalDrawable, CAMetalLayer};
 
 use crate::atlases::Atlas;
+pub use crate::atlases::Face;
 use crate::drawables::{Drawables, Next};
 use crate::palette::Theme;
 use crate::render::Overlay;
@@ -119,17 +120,6 @@ pub struct OverlayState {
     pub flash: bool,
     /// How the window shows the terminal where it overrides the program's camera (F224).
     pub view: Option<ide_terminal::snapshot::Viewpoint>,
-}
-
-/// The face the frames are drawn in.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Face {
-    /// The family, as the settings name it.
-    pub family: String,
-    /// The size in points.
-    pub size: f64,
-    /// Ligatures, features and axes (F13).
-    pub typography: Typography,
 }
 
 /// Where the layer is and how many pixels a point has.

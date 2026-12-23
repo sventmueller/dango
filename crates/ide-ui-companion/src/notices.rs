@@ -2,27 +2,18 @@
 //! pipeline of the current branch failed. Each comes from comparing two snapshots and goes as a `Wait` record of its
 //! own, which the Mac removes after ten minutes.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ide_agent_host::notices::{Cycle, between};
+use ide_agent_host::notices::between;
 use ide_cloud::Value;
 use ide_companion::{Snapshot, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE};
 use ide_core::main_thread::main_after;
 
-use crate::{Link, State};
+use crate::back::Back;
+use crate::state::{Link, State};
 
 /// How long a notice's record stays.
 const LIFETIME: Duration = Duration::from_secs(10 * 60);
-
-/// What the notices remember between two snapshots.
-#[derive(Default)]
-pub(super) struct Notices {
-    before: RefCell<Option<Snapshot>>,
-    /// How long each agent session works in the cycle that its next finish ends.
-    running: RefCell<HashMap<String, Cycle>>,
-}
 
 fn millis_now() -> u64 {
     SystemTime::now()
@@ -58,7 +49,7 @@ pub(super) fn publish(cx: &State, link: &Link, snapshot: &Snapshot) {
                 ide_core::diag::report("writing a notice for the iPhone", why);
             }
         });
-        let back = crate::Back;
+        let back = Back;
         main_after(LIFETIME, move || {
             back.with(|cx| {
                 if let Some(link) = cx.link() {

@@ -77,7 +77,7 @@ fn buttons(tab: &AgentTab, open: &Open, goal: Option<&Goal>) -> Vec<Retained<NSV
         buttons.push(ui::view(&button));
     }
     let clear = rows::button(mtm, open, t("Ziel löschen"), |tab| {
-        rows::confirm(tab, t("Ziel löschen?"), t("Löschen"), |tab| {
+        crate::confirm::confirm(tab, t("Ziel löschen?"), t("Löschen"), |tab| {
             super::change(tab, |backend, done| backend.clear_goal(done));
         });
     });

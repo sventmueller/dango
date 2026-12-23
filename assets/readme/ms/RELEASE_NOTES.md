@@ -1,11 +1,7 @@
-- Menyimpan tidak lagi menimpa apa yang ditulis program lain, seperti ejen, ke fail yang sama pada saat yang sama. Perubahan dari luar dibandingkan di latar belakang, jadi fail besar yang terbuka tidak lagi menyebabkan editor tersekat-sekat.
-- Dango memahami arahan shell dengan lebih tepat sebelum menjalankannya untuk ejen: pilihan yang menyembunyikan arahan pemusnah dikenal pasti, penulisan ke peranti cakera ditolak, dan apa yang tidak difahaminya akan ditanya dahulu. Oleh itu, bagi pilihan yang jarang digunakan, ia kini lebih kerap bertanya berbanding sebelum ini.
-- Permintaan kelulusan yang tidak dapat dibaca sepenuhnya menyatakannya dan tidak menawarkan kebenaran kekal. Permintaan Codex untuk akses rangkaian menyatakan alamatnya.
-- Software Factory membezakan ralat daripada hasil kosong: pesanan kerja berhenti dengan sebabnya dan tidak diteruskan, gangguan Git yang singkat dicuba semula, dan projek tidak lagi saling menunggu. Pesanan kerja berulang tidak lagi bermula serentak apabila fail jadualnya rosak.
-- Pesanan kerja yang ditulis oleh versi Dango yang lebih baharu dipaparkan, tetapi tidak sekali-kali diubah atau dipotong oleh versi yang lebih lama.
-- Menyimpan tetapan Software Factory bagi projek jauh tidak lagi membekukan app, dan anda ditanya sebelum perubahan yang dibuat orang lain sementara itu digantikan.
-- Draf pesanan kerja baharu dalam Software Factory tidak lagi tertutup sendiri, dan versi lama tidak lagi menggantikan teks yang baru anda taip.
-- Ejen yang gagal memaparkan “Gagal” dan bukannya “Menunggu anda”, dan ejen yang ranap tidak lagi meninggalkan tabnya sibuk.
-- Terminal yang tidak dapat melukis tidak lagi menghalang terminal lain.
-- Daftar masuk ke GitLab kekal apabila beberapa bahagian Dango memperbaharuinya serentak, dan menyambung semula sejurus selepas memutuskan ruang kerja jauh kini berfungsi.
-- Perubahan folder penyegerakan tetapan berkuat kuasa serta-merta, fail pintasan yang tidak dapat dibaca tidak sekali-kali ditimpa, dan tetapan yang tidak dapat disimpan akan memaklumkannya.
+- Menu pembetulan pantas terbuka walaupun anda memintanya sejurus selepas klik atau semasa pelayan bahasa masih melaporkan masalah. Sebelum ini tiada apa-apa muncul.
+- Apabila sesi ejen dimulakan semula, kelulusan dan soalannya yang masih terbuka ditarik balik pada Mac dan iPhone. Sebelum ini kadnya kekal dan tidak menerima jawapan.
+- Menukar konteks Docker mengosongkan panel container sehingga konteks baharu dibaca. Tindakan sentiasa mengenai konteks asal barisnya, dan soalan sebelum membuang menyatakannya.
+- Hook yang ditetapkan dalam konfigurasi Git tidak lagi dijalankan dalam folder yang anda tidak percayai, mahupun untuk pesanan kerja Software Factory.
+- Tetapan, eksport dan perintah terminal menulis ke fail di sebalik pautan simbolik dan bukannya menggantikan pautan itu.
+- Mencipta, menamakan semula atau memadam dalam ruang kerja jauh melaporkan ralat apabila sambungan terputus dan hasilnya tidak dapat disahkan. Pesanan kerja berisiko tinggi yang perubahannya hanya fail binari atau fail yang ditahan hanya boleh diterima pada Mac.
+- Henti dalam panel ujian turut menamatkan larian yang baru bermula, dan .mcp.json yang rosak serta lampiran dan draf yang tidak dapat dibaca kini dilaporkan.

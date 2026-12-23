@@ -1,24 +1,16 @@
 //! The cycles between the top-level modules of each crate (E523): modules that need each other can only be read, tested
 //! and moved together, however few methods their types have. The graph comes from the syntax trees (`deps`), its
-//! strongly connected components from `graph`; how many modules are caught in one is a ratchet over all crates.
+//! strongly connected components from `graph`. No crate may have one (E529).
 
 mod deps;
 mod graph;
 
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use crate::root;
 use crate::source::{Source, Workspace};
 use deps::Places;
-
-/// How many top-level modules are caught in cycles over all crates, a ratchet held exactly: `cargo xtask structure`
-/// names the count when it differs, `cargo xtask structure --cycles` prints it with every cycle.
-const CYCLIC_MODULES: usize = 522;
-
-/// The crates that may have no cycle at all (E521).
-const FREE_OF_CYCLES: &[&str] = &["ide-server"];
 
 /// How many of the edges to cut a problem names.
 const NAMED_CUTS: usize = 3;
@@ -39,10 +31,9 @@ struct Cycle {
     shortest: Vec<String>,
 }
 
-/// How many modules of `ws` are caught in cycles, and what is wrong with that.
-pub(crate) fn check(ws: &Workspace) -> (usize, Vec<String>) {
-    let cycles = find(ws);
-    (caught(&cycles), review(&cycles, CYCLIC_MODULES, FREE_OF_CYCLES))
+/// The cycles between the modules of each crate in `ws`, a line each.
+pub(crate) fn check(ws: &Workspace) -> Vec<String> {
+    review(&find(ws))
 }
 
 /// Prints every cycle with its modules, edges and cuts.
@@ -105,29 +96,17 @@ fn caught(cycles: &[Cycle]) -> usize {
     cycles.iter().map(|cycle| cycle.modules.len()).sum()
 }
 
-/// What is wrong with `cycles`: any in a crate of `free`, or another count of modules than `limit`.
-fn review(cycles: &[Cycle], limit: usize, free: &[&str]) -> Vec<String> {
-    let mut problems: Vec<String> = cycles
+/// What is wrong with `cycles`: each of them.
+fn review(cycles: &[Cycle]) -> Vec<String> {
+    cycles
         .iter()
-        .filter(|cycle| free.iter().any(|krate| cycle.krate.split(' ').next() == Some(krate)))
-        .map(|cycle| format!("{}; this crate may have no cycle between its modules", described(cycle)))
-        .collect();
-    let count = caught(cycles);
-    match count.cmp(&limit) {
-        Ordering::Greater => {
-            problems.push(format!(
-                "{count} modules are caught in cycles, more than {limit}; break the new one among these by moving what \
-                 an edge names to where it belongs:"
-            ));
-            problems.extend(cycles.iter().map(|cycle| format!("  {}", described(cycle))));
-        }
-        Ordering::Less => problems.push(format!(
-            "{count} modules are caught in cycles, fewer than {limit}: lower CYCLIC_MODULES in xtask/src/cycles.rs to \
-             {count}, so the count cannot rise again"
-        )),
-        Ordering::Equal => {}
-    }
-    problems
+        .map(|cycle| {
+            format!(
+                "{}; break it by moving what an edge names to where it belongs",
+                described(cycle)
+            )
+        })
+        .collect()
 }
 
 /// One line on `cycle`: how large it is, its shortest way round and the lightest edges to cut.
@@ -203,32 +182,26 @@ mod tests {
     }
 
     #[test]
-    fn the_ratchet_fails_both_ways_and_names_the_cycle_and_its_cut() {
+    fn a_cycle_in_any_crate_is_refused_with_its_way_round_and_its_cut() {
         let cycles = ring("ide-x");
         assert_eq!(caught(&cycles), 2);
-        assert!(review(&cycles, 2, &[]).is_empty());
-        let rose = review(&cycles, 0, &[]);
-        assert!(
-            rose[0].starts_with("2 modules are caught in cycles, more than 0"),
-            "{rose:?}"
-        );
         assert_eq!(
-            rose[1],
-            "  ide-x: 2 modules in a cycle, such as b -> a -> b; cut b -> a (1, crates/ide-x/src/b.rs:2 crate::a::g)"
-        );
-        let fell = review(&cycles, 3, &[]);
-        assert!(
-            fell[0].contains("lower CYCLIC_MODULES in xtask/src/cycles.rs to 2"),
-            "{fell:?}"
+            review(&cycles),
+            [
+                "ide-x: 2 modules in a cycle, such as b -> a -> b; cut b -> a (1, crates/ide-x/src/b.rs:2 crate::a::g); \
+                 break it by moving what an edge names to where it belongs"
+            ]
         );
     }
 
     #[test]
-    fn a_crate_that_may_have_no_cycle_fails_whatever_the_ratchet_holds() {
-        let found = review(&ring("ide-server"), 2, &["ide-server"]);
-        assert_eq!(found.len(), 1);
-        assert!(found[0].starts_with("ide-server: 2 modules in a cycle"), "{found:?}");
-        assert!(review(&ring("ide-server-net"), 2, &["ide-server"]).is_empty());
+    fn modules_that_only_build_on_each_other_pass() {
+        let cycles = find(&snippets(&[
+            ("crates/ide-x/src/lib.rs", "mod a;\nmod b;\n"),
+            ("crates/ide-x/src/a.rs", "use crate::b::T;\nfn f(_: T) {}\n"),
+            ("crates/ide-x/src/b.rs", "pub struct T;\n"),
+        ]));
+        assert!(review(&cycles).is_empty());
     }
 
     #[test]

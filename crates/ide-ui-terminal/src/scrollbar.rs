@@ -5,161 +5,22 @@
 //! live screen it hides, so that it neither covers the last column nor takes its clicks. With "Show scroll bars:
 //! Always" in the system settings it stays while there is history.
 
-use std::cell::{Cell, OnceCell, RefCell};
 use std::time::{Duration, Instant};
 
 use ide_terminal::Scroll;
 use ide_terminal::session::{ScrollMark, ScrollMarks};
-use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{
-    NSAutoresizingMaskOptions, NSBezierPath, NSColor, NSControlSize, NSScroller, NSScrollerKnobStyle, NSScrollerPart,
-    NSScrollerStyle, NSView,
-};
-use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2::{DefinedClass, MainThreadOnly};
+use objc2_app_kit::{NSControlSize, NSScroller, NSScrollerKnobStyle, NSScrollerPart, NSScrollerStyle, NSView};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
 
-use super::view::TerminalView;
-use ide_ui_common::util::{guarded, main_after};
+use crate::held::scroller::{MARK_HEIGHT, ScrollBar, Scroller};
+use crate::view::TerminalView;
+use ide_ui_common::util::main_after;
 
 /// How long the scrollbar stays after the view moved while it is back at the live screen.
 const LINGER: Duration = Duration::from_millis(1500);
 /// How often the marks are read again while the scrollbar shows, for prompts and matches that came meanwhile.
 const MARKS_EVERY: Duration = Duration::from_millis(500);
-/// A mark's height in points.
-const MARK_HEIGHT: f64 = 2.0;
-
-/// What the scrollbar keeps.
-pub(crate) struct Bar {
-    /// The id of its terminal view.
-    view: u64,
-    /// Each mark's place from the slot's top, 0 to 1, in drawing order.
-    marks: RefCell<Vec<(f64, ScrollMark)>>,
-    /// The marks are to be read again.
-    stale: Cell<bool>,
-    read: Cell<Option<Instant>>,
-    /// The view's distance from the live screen in lines when the scrollbar last looked.
-    offset: Cell<Option<usize>>,
-    linger_until: Cell<Option<Instant>>,
-    /// A look after `linger_until` is due.
-    pending: Cell<bool>,
-}
-
-define_class!(
-    // SAFETY: NSScroller has no subclassing requirements and `ScrollBar` does not implement Drop.
-    /// The terminal view's scrollbar, which draws the marks over the slot and scrolls the session it shows.
-    #[unsafe(super(NSScroller))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "TermTerminalScroller"]
-    #[ivars = Bar]
-    pub(crate) struct ScrollBar;
-
-    unsafe impl NSObjectProtocol for ScrollBar {}
-
-    impl ScrollBar {
-        #[unsafe(method(drawRect:))]
-        fn draw_rect(&self, dirty: NSRect) {
-            // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
-            let () = unsafe { msg_send![super(self), drawRect: dirty] };
-            guarded((), || self.draw_marks());
-        }
-
-        #[unsafe(method(termScrolled:))]
-        fn scrolled(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.follow());
-        }
-    }
-);
-
-impl ScrollBar {
-    fn new(mtm: MainThreadMarker, view: u64, frame: NSRect) -> Retained<ScrollBar> {
-        let this = Self::alloc(mtm).set_ivars(Bar {
-            view,
-            marks: RefCell::new(vec![]),
-            stale: Cell::new(true),
-            read: Cell::new(None),
-            offset: Cell::new(None),
-            linger_until: Cell::new(None),
-            pending: Cell::new(false),
-        });
-        // SAFETY: NSScroller's designated initializer, called once on the newly allocated object.
-        let this: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
-        this.setScrollerStyle(NSScrollerStyle::Overlay);
-        this.setAutoresizingMask(
-            NSAutoresizingMaskOptions::ViewMinXMargin | NSAutoresizingMaskOptions::ViewHeightSizable,
-        );
-        this.setEnabled(true);
-        this.setHidden(true);
-        let target: &AnyObject = &this;
-        // SAFETY: A control holds its target weakly; the target is the scroller itself, whose class has the action.
-        unsafe {
-            this.setTarget(Some(target));
-            this.setAction(Some(sel!(termScrolled:)));
-        }
-        this
-    }
-
-    /// Scrolls the session to where the knob was dragged, or a page for a click beside it.
-    fn follow(&self) {
-        let Some(view) = crate::find(self.ivars().view) else {
-            return;
-        };
-        let part = self.hitPart();
-        let value = self.doubleValue();
-        let moved = view.with_session(|session| {
-            if part == NSScrollerPart::DecrementPage {
-                return session.scroll_changed(Scroll::PageUp);
-            }
-            if part == NSScrollerPart::IncrementPage {
-                return session.scroll_changed(Scroll::PageDown);
-            }
-            let rows = session.rows_view();
-            let history = rows.rows.saturating_sub(rows.lines);
-            let target = top_for(value, history);
-            let lines = i64::try_from(rows.top).unwrap_or(0) - i64::try_from(target).unwrap_or(0);
-            lines != 0 && session.scroll_changed(Scroll::Lines(i32::try_from(lines).unwrap_or(0)))
-        });
-        if moved == Some(true) {
-            view.ivars().screen.refresh_interactive(&view);
-        }
-    }
-
-    fn draw_marks(&self) {
-        let marks = self.ivars().marks.borrow();
-        if marks.is_empty() {
-            return;
-        }
-        let slot = self.rectForPart(NSScrollerPart::KnobSlot);
-        let slot = if slot.size.height > 0.0 { slot } else { self.bounds() };
-        let flipped = self.isFlipped();
-        let inset = (slot.size.width * 0.2).round();
-        let mut colour = None;
-        for &(fraction, mark) in marks.iter() {
-            if colour != Some(mark) {
-                colour = Some(mark);
-                colour_of(mark).setFill();
-            }
-            let along = fraction * (slot.size.height - MARK_HEIGHT);
-            let y = if flipped {
-                slot.origin.y + along
-            } else {
-                slot.origin.y + slot.size.height - MARK_HEIGHT - along
-            };
-            NSBezierPath::fillRect(NSRect::new(
-                NSPoint::new(slot.origin.x + inset, y.round()),
-                NSSize::new((slot.size.width - 2.0 * inset).max(1.0), MARK_HEIGHT),
-            ));
-        }
-    }
-}
-
-fn colour_of(mark: ScrollMark) -> Retained<NSColor> {
-    match mark {
-        ScrollMark::Prompt => NSColor::secondaryLabelColor(),
-        ScrollMark::Hit => NSColor::systemYellowColor(),
-        ScrollMark::Failed => NSColor::systemRedColor(),
-    }
-}
 
 /// The row at the view's top for a knob at `value`, 0 at the oldest row and 1 at the live screen.
 fn top_for(value: f64, history: usize) -> usize {
@@ -215,13 +76,30 @@ fn places(marks: &ScrollMarks, steps: usize) -> Vec<(f64, ScrollMark)> {
         .collect()
 }
 
-/// The scrollbar of a terminal view, built the first time the view has history.
-#[derive(Default)]
-pub(crate) struct Scroller {
-    bar: OnceCell<Retained<ScrollBar>>,
-}
-
 impl Scroller {
+    /// Scrolls the session to where the knob was dragged, or a page for a click beside it.
+    pub(crate) fn scrolled(&self, view: &TerminalView) {
+        let Some(bar) = self.bar.get() else { return };
+        let part = bar.hitPart();
+        let value = bar.doubleValue();
+        let moved = view.with_session(|session| {
+            if part == NSScrollerPart::DecrementPage {
+                return session.scroll_changed(Scroll::PageUp);
+            }
+            if part == NSScrollerPart::IncrementPage {
+                return session.scroll_changed(Scroll::PageDown);
+            }
+            let rows = session.rows_view();
+            let history = rows.rows.saturating_sub(rows.lines);
+            let target = top_for(value, history);
+            let lines = i64::try_from(rows.top).unwrap_or(0) - i64::try_from(target).unwrap_or(0);
+            lines != 0 && session.scroll_changed(Scroll::Lines(i32::try_from(lines).unwrap_or(0)))
+        });
+        if moved == Some(true) {
+            view.ivars().screen.refresh_interactive(view);
+        }
+    }
+
     fn make(&self, view: &TerminalView) -> &ScrollBar {
         if let Some(bar) = self.bar.get() {
             return bar;
@@ -237,7 +115,7 @@ impl Scroller {
             NSPoint::new(bounds.size.width - width, 0.0),
             NSSize::new(width, bounds.size.height),
         );
-        let bar = self.bar.get_or_init(|| ScrollBar::new(mtm, view.id(), frame));
+        let bar = self.bar.get_or_init(|| ScrollBar::new(mtm, view, frame));
         view.addSubview(bar);
         bar
     }

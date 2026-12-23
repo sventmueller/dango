@@ -27,7 +27,7 @@ const STATIONS: Duration = Duration::from_secs(120);
 const SHORT: Duration = Duration::from_secs(20);
 
 pub(crate) fn run() {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     ide_leitstand::probe::use_script(
         cx.leitstand(),
         Some(Script::new(vec![ScriptTurn::new(
@@ -56,7 +56,7 @@ pub(crate) fn run() {
 
 /// Whether `id` of `root` waits for acceptance, with the fingerprint of its test report.
 fn waiting(root: &Path, id: &OrderId) -> Option<String> {
-    crate::context::app()
+    crate::window::app()
         .leitstand()
         .with_order(root, id, |o| {
             (*o.condition() == Condition::Waiting(WaitReason::Acceptance)).then(|| {
@@ -76,7 +76,7 @@ fn review(root: &Path, id: &OrderId) -> Vec<ide_ui_git::review::ProbeFile> {
 }
 
 fn start(root: PathBuf) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let order = NewOrder {
         title: "Zwei Dateien".into(),
         goal: "Write kept.txt and dropped.txt.".into(),
@@ -208,7 +208,7 @@ fn looked_through(root: &Path, id: &OrderId, dropped: &str) {
 
 /// Whether `id` of `root` is taken over.
 fn done(root: &Path, id: &OrderId) -> bool {
-    crate::context::app()
+    crate::window::app()
         .leitstand()
         .with_order(root, id, |o| o.station() == ide_factory::Station::Done)
         .unwrap_or(false)

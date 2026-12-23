@@ -50,7 +50,7 @@ fn run(scenario: &'static str, builder: (&str, &str), reviewer: (&str, &str)) {
         let status = AgentStatus::ready(&agent);
         (agent, status)
     });
-    ide_leitstand::probe::use_agents(crate::context::app().leitstand(), Some(BTreeMap::from(ready)));
+    ide_leitstand::probe::use_agents(crate::window::app().leitstand(), Some(BTreeMap::from(ready)));
     let workflow = workflow(builder, reviewer);
     let files = [
         ("README.md", "# Live\n"),
@@ -61,7 +61,7 @@ fn run(scenario: &'static str, builder: (&str, &str), reviewer: (&str, &str)) {
 }
 
 fn start(scenario: &'static str, root: PathBuf) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let order = NewOrder {
         title: "Word from the database".into(),
         goal: "Write answer.txt with the word the project's check `database` wants. The word comes from the test \
@@ -84,14 +84,14 @@ fn start(scenario: &'static str, root: PathBuf) {
 
 /// Whether the order waits for the user or ended.
 fn settled(root: &Path, id: &OrderId) -> bool {
-    crate::context::app()
+    crate::window::app()
         .leitstand()
         .with_order(root, id, |o| *o.condition() != Condition::Running)
         .unwrap_or(false)
 }
 
 fn judge(scenario: &'static str, root: &Path, id: &OrderId) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let answers = ide_leitstand::probe::desk_answers(root, id);
     let seen = cx.leitstand().with_order(root, id, |o| {
         let stations: Vec<Station> = o.visits().iter().map(|v| v.station).collect();

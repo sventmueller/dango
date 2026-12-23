@@ -1,5 +1,5 @@
 //! The lifecycle of a window's folder: the parts that live as long as a window shows a folder are listed once in
-//! `PARTS`, and every path that opens, trusts, replaces or closes a folder goes through the functions here, so no part
+//! `crate::host`, and every path that opens, trusts, replaces or closes a folder goes through the functions here, so no part
 //! misses one of them.
 
 use std::cell::Cell;
@@ -9,36 +9,39 @@ use std::rc::Rc;
 use ide_ui_common::workbench::Panel;
 
 use super::Folder;
-use crate::context::AppContext;
+use crate::window::AppContext;
 use crate::window::{WindowController, WindowId};
 
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
 
 /// What a part of a window does when its folder opens, becomes trusted or closes.
-struct Part {
+pub(crate) struct Part {
     /// The panel it builds, if it builds one.
-    panel: Option<Panel>,
+    pub(crate) panel: Option<Panel>,
     /// The window shows a folder now, a new one or the first.
-    attached: Option<fn(&WindowController)>,
+    pub(crate) attached: Option<fn(&WindowController)>,
     /// Whether it attaches while the window is off screen as a workspace that does not show; the others wait until it
     /// comes forward.
-    behind: bool,
+    pub(crate) behind: bool,
+    /// Its panel came into view: one that reads its data only once shown reads it now.
+    pub(crate) shown: Option<fn(&WindowController)>,
     /// Lets go of a panel that attaches again without a loss once the window comes forward.
-    released: Option<fn(&WindowController)>,
+    pub(crate) released: Option<fn(&WindowController)>,
     /// The user trusts `root` now (E22).
-    trust_changed: fn(&Rc<AppContext>, &Path),
+    pub(crate) trust_changed: fn(&Rc<AppContext>, &Path),
     /// The window's folder closes, because the window closes or shows another folder; it still reports the old root.
-    closed: fn(&WindowController),
+    pub(crate) closed: fn(&WindowController),
     /// Whether it attaches to a remote workspace, which has no files on this Mac yet (E215).
-    remote: bool,
+    pub(crate) remote: bool,
 }
 
 impl Part {
-    const NONE: Part = Part {
+    pub(crate) const NONE: Part = Part {
         panel: None,
         attached: None,
         behind: false,
+        shown: None,
         released: None,
         trust_changed: |_, _| {},
         closed: |_| {},
@@ -46,146 +49,13 @@ impl Part {
     };
 }
 
-/// Builds the views of the window's Git panel and puts them in their place.
-fn attach_git_views(controller: &WindowController) {
-    if let Some(page) = ide_ui_git::panel_view(controller) {
-        controller.sidebar().set_panel_page(Panel::Git, &page);
-    }
-    if let Some(buttons) = ide_ui_git::panel_accessory(controller) {
-        controller.sidebar().set_panel_accessory(Panel::Git, &buttons);
-    }
-}
-
-const PARTS: &[Part] = &[
-    Part {
-        closed: |controller| ide_ui_files::detach(controller.context().files(), controller),
-        ..Part::NONE
-    },
-    // The iPhone and the welcome page show the branch and changes of workspaces off screen too.
-    Part {
-        panel: Some(Panel::Git),
-        attached: Some(|controller| {
-            ide_ui_git::detach(controller.context().git(), controller);
-            ide_ui_git::attach(controller.context().git(), controller);
-        }),
-        behind: true,
-        trust_changed: |_, root| ide_ui_git::trust_changed_in(root),
-        closed: |controller| ide_ui_git::detach(controller.context().git(), controller),
-        remote: true,
-        ..Part::NONE
-    },
-    Part {
-        panel: Some(Panel::Git),
-        attached: Some(attach_git_views),
-        released: Some(|controller| ide_ui_git::release_views(controller.context().git(), controller)),
-        remote: true,
-        ..Part::NONE
-    },
-    // The iPhone shows the runs of workspaces off screen too.
-    Part {
-        panel: Some(Panel::Ci),
-        attached: Some(crate::ci_panel::attach),
-        behind: true,
-        trust_changed: |cx, root| crate::ci_panel::trust_changed(cx, root),
-        closed: crate::ci_panel::window_closed,
-        remote: true,
-        ..Part::NONE
-    },
-    Part {
-        panel: Some(Panel::Agents),
-        attached: Some(ide_ui_agent::agent_panel::attach),
-        released: Some(|controller| ide_ui_agent::agent_panel::release(controller.context().agent(), controller)),
-        remote: true,
-        ..Part::NONE
-    },
-    Part {
-        trust_changed: |cx, root| {
-            for controller in cx
-                .windows()
-                .all()
-                .iter()
-                .filter(|w| w.folder().project_root().as_deref() == Some(root))
-            {
-                ide_ui_agent::trust_changed(&controller.handle());
-            }
-        },
-        closed: ide_ui_agent::workspace_closed,
-        remote: true,
-        ..Part::NONE
-    },
-    Part {
-        panel: Some(Panel::Tests),
-        attached: Some(crate::tests_panel::attach),
-        trust_changed: crate::tests_panel::trust_changed,
-        closed: crate::tests_panel::window_closed,
-        remote: true,
-        ..Part::NONE
-    },
-    Part {
-        panel: Some(Panel::Problems),
-        attached: Some(crate::problems::attach),
-        released: Some(crate::problems::window_closed),
-        closed: crate::problems::window_closed,
-        remote: true,
-        ..Part::NONE
-    },
-    Part {
-        panel: Some(Panel::Containers),
-        attached: Some(crate::containers_panel::attach),
-        released: Some(crate::containers_panel::window_closed),
-        closed: crate::containers_panel::window_closed,
-        remote: true,
-        ..Part::NONE
-    },
-    Part {
-        panel: Some(Panel::Leitstand),
-        attached: Some(crate::leitstand_ui::attach),
-        released: Some(crate::leitstand_ui::window_closed),
-        closed: crate::leitstand_ui::window_closed,
-        remote: true,
-        ..Part::NONE
-    },
-    Part {
-        attached: Some(|controller| crate::leitstand::attached(controller.context(), controller)),
-        behind: true,
-        trust_changed: |cx, root| crate::leitstand::trust_changed(cx, root),
-        closed: |controller| crate::leitstand::folder_closed(controller.context(), controller),
-        ..Part::NONE
-    },
-    Part {
-        panel: Some(Panel::Debug),
-        attached: Some(crate::debug::attach),
-        trust_changed: |cx, root| crate::debug::trust_changed(cx, root),
-        closed: crate::debug::window_closed,
-        remote: true,
-        ..Part::NONE
-    },
-    Part {
-        trust_changed: |cx, _| ide_ui_editor::predict::follow_settings(cx.editor()),
-        ..Part::NONE
-    },
-    Part {
-        trust_changed: |cx, root| crate::terminal::trust_changed(cx, root),
-        ..Part::NONE
-    },
-    Part {
-        trust_changed: |_, root| ide_ui_lsp::trust_changed(root),
-        closed: |controller| {
-            if let Some(root) = controller.folder().project_root() {
-                ide_ui_lsp::window_closed(&root);
-            }
-        },
-        ..Part::NONE
-    },
-];
-
-/// The parts, as bits by their place in [`PARTS`], that `chosen` picks.
-fn parts(chosen: impl Fn(&Part) -> bool) -> u32 {
+/// The parts, as bits by their place in the list of parts, that `chosen` picks.
+fn bits(parts: &[Part], chosen: impl Fn(&Part) -> bool) -> u32 {
     let bit = |(at, part): (usize, &Part)| if chosen(part) { 1 << at } else { 0 };
-    PARTS.iter().enumerate().map(bit).sum()
+    parts.iter().enumerate().map(bit).sum()
 }
 
-/// Which parts of a window still wait to attach to its folder, as bits by their place in [`PARTS`].
+/// Which parts of a window still wait to attach to its folder, as bits by their place in the list of parts.
 #[derive(Default)]
 pub(super) struct Attachments {
     waiting: Cell<u32>,
@@ -195,9 +65,9 @@ pub(super) struct Attachments {
 
 impl Attachments {
     /// The window took up another folder, which every part with something to attach waits for.
-    fn begin(&self) {
+    fn begin(&self, parts: &[Part]) {
         self.round.set(self.round.get() + 1);
-        self.waiting.set(parts(|part| part.attached.is_some()));
+        self.waiting.set(bits(parts, |part| part.attached.is_some()));
     }
 
     /// The folder closed: nothing waits for it any more.
@@ -225,12 +95,12 @@ impl Attachments {
 
     /// The part that attaches next, of a window that is `away` off screen or not; none when the window took up another
     /// folder since its `round`-th.
-    fn next(&self, round: u64, away: bool) -> Option<(usize, &'static Part)> {
+    fn next<'a>(&self, parts: &'a [Part], round: u64, away: bool) -> Option<(usize, &'a Part)> {
         if self.round.get() != round {
             return None;
         }
         let ready = |(at, part): &(usize, &Part)| self.waits(*at) && (part.behind || !away);
-        PARTS.iter().enumerate().find(ready)
+        parts.iter().enumerate().find(ready)
     }
 }
 
@@ -238,7 +108,7 @@ impl Folder<'_> {
     /// The window's folder opened; every part takes it up, one after the other once the window has drawn its first
     /// frame, Git first and the debugger last. While the window is off screen most wait until it comes forward.
     pub(in crate::window) fn folder_attached(&self) {
-        self.state.attachments.begin();
+        self.state.attachments.begin(self.parts());
         self.attach_soon();
     }
 
@@ -254,8 +124,8 @@ impl Folder<'_> {
     }
 
     /// Attaches what `panel` shows if it still waits, for the sidebar or a restored tab that needs it now.
-    pub(in crate::window) fn attach_panel(&self, panel: Panel) {
-        self.attach_now(parts(|part| part.panel == Some(panel)));
+    pub(crate) fn attach_panel(&self, panel: Panel) {
+        self.attach_now(bits(self.parts(), |part| part.panel == Some(panel)));
     }
 
     /// The window comes forward: the panel it shows attaches now, the other parts that waited for this one per frame.
@@ -269,9 +139,22 @@ impl Folder<'_> {
         self.attach_soon();
     }
 
+    fn parts(&self) -> &'static [Part] {
+        self.controller.context().beyond().parts
+    }
+
+    /// `panel` came into view, or its symbol did: what reads only then reads now.
+    pub(in crate::window) fn came_into_view(&self, panel: Panel) {
+        for part in self.parts().iter().filter(|part| part.panel == Some(panel)) {
+            if let Some(shown) = part.shown {
+                shown(self.controller);
+            }
+        }
+    }
+
     /// Attaches those of `wanted` that still wait.
     fn attach_now(&self, wanted: u32) {
-        for (at, part) in PARTS.iter().enumerate() {
+        for (at, part) in self.parts().iter().enumerate() {
             if wanted & (1 << at) != 0 && self.state.attachments.waits(at) {
                 self.attach_part(at, part);
             }
@@ -280,7 +163,7 @@ impl Folder<'_> {
 
     /// Lets go of the panels that attach again once the window, off screen now, comes forward.
     pub(crate) fn release_panels(&self) {
-        for (at, part) in PARTS.iter().enumerate() {
+        for (at, part) in self.parts().iter().enumerate() {
             let attached = !self.is_loading() && !self.state.attachments.waits(at);
             if let (true, Some(release), Some(panel)) = (attached, part.released, part.panel) {
                 release(self.controller);
@@ -298,12 +181,12 @@ impl Folder<'_> {
         if let Some(search) = self.state.search.borrow().as_ref() {
             search.stop();
         }
-        for part in PARTS {
+        for part in self.parts() {
             (part.closed)(self.controller);
         }
     }
 
-    /// Attaches the waiting `part`, the one at `at` in [`PARTS`].
+    /// Attaches the waiting `part`, the one at `at` in the list of parts.
     fn attach_part(&self, at: usize, part: &Part) {
         self.state.attachments.attached(at);
         if let Some(attach) = part.attached
@@ -313,14 +196,14 @@ impl Folder<'_> {
         }
         if self.state.attachments.waiting() == 0 {
             // Gutters drawn before the debugger and the tests panel attached lack their marks.
-            crate::debug::refresh_editors(self.controller);
+            self.controller.context().beyond().tools.draw_gutters(self.controller);
         }
     }
 }
 
 /// The user trusts `root` now; the parts of every window that shows it may start what they waited for.
 pub(crate) fn trust_changed(cx: &Rc<AppContext>, root: &Path) {
-    for part in PARTS {
+    for part in cx.beyond().parts {
         (part.trust_changed)(cx, root);
     }
 }
@@ -332,7 +215,8 @@ pub(super) fn came_late(controller: &WindowController, root: &Path, trusted: boo
     crate::editor::git_changed(root);
     if trusted {
         ide_ui_agent::trust_changed(&controller.handle());
-        crate::terminal::trust_changed(controller.context(), root);
+        let cx = controller.context();
+        cx.beyond().terminals.trust_changed(cx, root);
     }
 }
 
@@ -343,7 +227,10 @@ fn attach_next(cx: &Rc<AppContext>, window: WindowId, round: u64) {
         return;
     };
     let folder = controller.folder();
-    let next = folder.state.attachments.next(round, controller.workspace().is_away());
+    let next = folder
+        .state
+        .attachments
+        .next(folder.parts(), round, controller.workspace().is_away());
     if let Some((at, part)) = next {
         folder.attach_part(at, part);
         folder.attach_soon();
@@ -354,31 +241,47 @@ fn attach_next(cx: &Rc<AppContext>, window: WindowId, round: u64) {
 mod tests {
     use super::*;
 
+    /// Git on and off screen, a panel only a shown window attaches, and a part that attaches nothing.
+    const PARTS: &[Part] = &[
+        Part {
+            panel: Some(Panel::Git),
+            attached: Some(|_| {}),
+            behind: true,
+            ..Part::NONE
+        },
+        Part {
+            panel: Some(Panel::Git),
+            attached: Some(|_| {}),
+            ..Part::NONE
+        },
+        Part {
+            panel: Some(Panel::Tests),
+            attached: Some(|_| {}),
+            ..Part::NONE
+        },
+        Part::NONE,
+    ];
+
     #[test]
-    fn every_part_has_a_bit_and_only_panels_that_wait_for_the_window_are_released() {
-        assert!(PARTS.len() < u32::BITS as usize);
-        for part in PARTS {
-            assert!(part.panel.is_none() || part.attached.is_some());
-            assert!(part.released.is_none() || (part.panel.is_some() && !part.behind));
-        }
-        assert_eq!(parts(|_| true).count_ones() as usize, PARTS.len());
-        assert_eq!(parts(|part| part.panel == Some(Panel::Git)).count_ones(), 2);
+    fn a_panel_is_every_part_that_builds_it() {
+        assert_eq!(bits(PARTS, |_| true), 0b1111);
+        assert_eq!(bits(PARTS, |part| part.panel == Some(Panel::Git)), 0b0011);
     }
 
     #[test]
     fn a_window_off_screen_attaches_only_what_works_behind() {
         let attachments = Attachments::default();
-        attachments.begin();
+        attachments.begin(PARTS);
         let round = attachments.round.get();
-        while let Some((at, part)) = attachments.next(round, true) {
+        while let Some((at, part)) = attachments.next(PARTS, round, true) {
             assert!(part.behind);
             attachments.attached(at);
         }
         assert_eq!(
             attachments.waiting(),
-            parts(|part| part.attached.is_some() && !part.behind)
+            bits(PARTS, |part| part.attached.is_some() && !part.behind)
         );
-        while let Some((at, _)) = attachments.next(round, false) {
+        while let Some((at, _)) = attachments.next(PARTS, round, false) {
             attachments.attached(at);
         }
         assert_eq!(attachments.waiting(), 0);
@@ -387,13 +290,13 @@ mod tests {
     #[test]
     fn what_waits_for_an_earlier_folder_does_not_attach_to_the_next() {
         let attachments = Attachments::default();
-        attachments.begin();
+        attachments.begin(PARTS);
         let first = attachments.round.get();
-        attachments.begin();
-        assert!(attachments.next(first, false).is_none());
-        assert!(attachments.next(first + 1, false).is_some());
+        attachments.begin(PARTS);
+        assert!(attachments.next(PARTS, first, false).is_none());
+        assert!(attachments.next(PARTS, first + 1, false).is_some());
         attachments.end();
-        assert!(attachments.next(first + 1, false).is_none());
+        assert!(attachments.next(PARTS, first + 1, false).is_none());
     }
 
     #[test]

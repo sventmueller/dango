@@ -16,7 +16,7 @@ pub(crate) mod selftest_probe;
 mod swap;
 
 pub(crate) use companion::terminals;
-pub(crate) use listed::{entry_of as listed_entry, server_of};
+pub(crate) use listed::entry_of as listed_entry;
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -30,12 +30,14 @@ use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
 use splat_i18n::t;
 
+use super::flow::{Shown, Switch, switch};
 use super::{Panel, WindowController, activity_bar};
-use crate::context::AppContext;
 use crate::util::FlagGuard;
+use crate::window::AppContext;
 pub(crate) use closing::{closes_app_instead, closes_group_instead, quit};
 pub(crate) use coming::Coming;
 pub(crate) use ide_ui_workspaces::panel::Status;
+use ide_window_model::launch::front_of_group;
 pub(crate) use remote::{ask_for_machine, open_remote};
 pub(crate) use swap::open_behind;
 
@@ -152,7 +154,7 @@ fn member_row(controller: &WindowController, member: &WindowController) -> ide_u
             .folder()
             .project()
             .filter(|_| crate::window::remote_of(member).is_none()),
-        remote: crate::window::remote_of(member).map(|remote| crate::remote::row(&remote)),
+        remote: crate::window::remote_of(member).map(|remote| crate::window::remote::row(&remote)),
         status: member.workspace().status(),
         shown: selected.map_or(member.id() == controller.id(), |id| id == member.id().get()),
         trusted_on_phone: (crate::window::remote_of(member).is_none())
@@ -184,35 +186,38 @@ pub(crate) fn show(target: &WindowController) {
         .filter(|id| *id != target.id().get())
         .and_then(|id| cx.windows().get(id))
         .filter(|member| !member.workspace().is_away() && !member.is_closed());
-    if shown.as_ref().is_some_and(|shown| {
-        !target.workspace().is_on_screen() && shown.workspace().in_full_screen() && exchange::blocked(shown)
-    }) {
+    let state = shown.as_ref().map(|shown| Shown {
+        full_screen: shown.workspace().in_full_screen(),
+        asks: exchange::blocked(shown),
+    });
+    let switch = switch(
+        target.workspace().is_on_screen(),
+        target.workspace().is_away(),
+        state.as_ref(),
+    );
+    if switch == Switch::Refused {
         objc2_app_kit::NSBeep();
         return;
     }
     cx.workspaces()
         .update(target.id(), |group| group.select(target.id().get()));
-    match shown {
-        Some(shown) if !target.workspace().is_on_screen() => {
-            if shown.workspace().in_full_screen() {
-                exchange::exchange(&shown, target);
-            } else {
-                swap::swap(&shown, target);
+    match (switch, shown) {
+        (Switch::Exchange, Some(shown)) => exchange::exchange(&shown, target),
+        (Switch::Swap, Some(shown)) => swap::swap(&shown, target),
+        (Switch::ComeBack, _) => {
+            let place = target.window().map(|window| window.frame());
+            if let Some(place) = place {
+                target.workspace().come_back_at(place, None, None);
             }
         }
         _ => {
-            if target.workspace().is_away() {
-                let place = target.window().map(|window| window.frame());
-                if let Some(place) = place {
-                    target.workspace().come_back_at(place, None, None);
-                }
-            } else if let Some(window) = target.window() {
+            if let Some(window) = target.window() {
                 window.makeKeyAndOrderFront(None);
             }
         }
     }
     refresh(target);
-    crate::session::changed();
+    crate::window::record::changed();
 }
 
 /// Shows the workspace `step` places after the one of `controller`'s group that shows, around the end.
@@ -240,14 +245,14 @@ pub(crate) fn join(front: &WindowController, folder: PathBuf) -> Retained<Window
         .update(front.id(), |group| group.add(controller.id().get(), None));
     show(&controller);
     controller.restoring().open_layout();
-    crate::session::changed();
+    crate::window::record::changed();
     controller
 }
 
 /// Lets the user pick a folder and opens it as a workspace of `controller`'s group.
 pub(crate) fn ask_for_folder(controller: &WindowController) {
     if let Some(folder) = ide_ui_workspaces::panel::choose_folder(controller.mtm()) {
-        crate::app::open_project_from(controller.context(), folder, Some(objc2::Message::retain(controller)));
+        crate::window::open_project_from(controller.context(), folder, Some(objc2::Message::retain(controller)));
     }
 }
 
@@ -274,10 +279,10 @@ pub(crate) fn put_back(cx: &AppContext, restored: Vec<Restored>) {
         for member in &members {
             group.push(member.controller.id().get(), member.name.clone());
         }
-        let front = members
-            .iter()
-            .find(|member| member.shown && member.controller.workspace().is_on_screen())
-            .or_else(|| members.first());
+        let states: Vec<(bool, bool)> = (members.iter())
+            .map(|member| (member.shown, member.controller.workspace().is_on_screen()))
+            .collect();
+        let front = front_of_group(&states).and_then(|at| members.get(at));
         for member in &members {
             let is_front = front.is_some_and(|front| front.controller.id() == member.controller.id());
             if !is_front || !member.controller.workspace().is_on_screen() {
@@ -333,10 +338,14 @@ pub(crate) fn rename(controller: &WindowController, name: &str) {
         .workspaces()
         .update(controller.id(), |group| group.rename(controller.id().get(), name));
     if let Some(entry) = listed::entry_of(controller) {
-        crate::server_workspaces::rename(controller.context(), &entry.id, name);
+        controller
+            .context()
+            .beyond()
+            .workspaces
+            .rename(controller.context(), &entry.id, name);
     }
     refresh(controller);
-    crate::session::changed();
+    crate::window::record::changed();
 }
 
 /// Moves `controller`'s workspace to `index` among its group's, and on the server's list beside the same neighbours.
@@ -350,7 +359,7 @@ pub(crate) fn move_to(controller: &WindowController, index: usize) {
         .update(controller.id(), |group| group.move_to(controller.id().get(), index));
     listed::moved(controller);
     refresh(controller);
-    crate::session::changed();
+    crate::window::record::changed();
 }
 
 /// The name the user gave `controller`'s workspace: the server's for a listed one, unless that is the folder's.

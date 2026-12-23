@@ -10,7 +10,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::client::encode;
+use crate::api::encode;
 use crate::error::Error;
 use crate::http::{Method, Request, Response, Transport, now};
 

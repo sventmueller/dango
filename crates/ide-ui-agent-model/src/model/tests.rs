@@ -260,3 +260,31 @@ fn what_an_ended_session_ran_in_the_background_no_longer_counts_as_running() {
         "the next restart asks nothing"
     );
 }
+
+#[test]
+fn a_request_of_a_session_taken_off_the_tab_waits_no_more() {
+    let mut state = state();
+    let mut waiting = (*state.thread).clone();
+    waiting.apply_all([
+        ide_thread::Update::Put {
+            lane: ide_thread::Lane::Main,
+            key: Some("r1".into()),
+            at: std::time::SystemTime::UNIX_EPOCH,
+            entry: ide_thread::EntryKind::PlanApproval(ide_thread::PlanApproval {
+                request_id: Some("r1".into()),
+                tool_call: String::new(),
+                plan: "Plan".into(),
+                state: ide_thread::RequestState::Pending,
+                answered_by: None,
+            }),
+        },
+        ide_thread::Update::Status(Status::RequiresAction),
+    ]);
+    state.absorbed(Arc::new(waiting));
+    assert_eq!(state.thread().pending_requests().len(), 1);
+    let _ = state.end();
+    assert!(
+        state.thread().pending_requests().is_empty(),
+        "the next session could not take an answer to it"
+    );
+}

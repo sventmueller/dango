@@ -1,7 +1,7 @@
 //! `std::fs` with the path in every error.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn at<T>(path: &Path, result: std::io::Result<T>) -> Result<T, String> {
     result.map_err(|e| format!("{}: {e}", path.display()))
@@ -21,6 +21,18 @@ pub(crate) fn read_to_string(path: impl AsRef<Path>) -> Result<String, String> {
 
 pub(crate) fn read_dir(path: impl AsRef<Path>) -> Result<fs::ReadDir, String> {
     at(path.as_ref(), fs::read_dir(path.as_ref()))
+}
+
+/// What lies in the folder at `path`, sorted; nothing where it is missing. A folder that cannot be read is an error, as a
+/// check would pass over what it holds.
+pub(crate) fn entries(path: &Path) -> Result<Vec<PathBuf>, String> {
+    let listed = match fs::read_dir(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        listed => listed.and_then(|entries| entries.map(|entry| entry.map(|entry| entry.path())).collect()),
+    };
+    let mut paths: Vec<PathBuf> = at(path, listed)?;
+    paths.sort();
+    Ok(paths)
 }
 
 pub(crate) fn create_dir_all(path: impl AsRef<Path>) -> Result<(), String> {
@@ -65,4 +77,23 @@ pub(crate) fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_that_cannot_be_read_is_an_error_and_a_missing_one_is_empty() {
+        let folder = crate::shell::fake::scratch("entries");
+        fs::write(folder.join("b"), "").unwrap();
+        fs::write(folder.join("a"), "").unwrap();
+        assert_eq!(entries(&folder).unwrap(), [folder.join("a"), folder.join("b")]);
+        assert_eq!(entries(&folder.join("missing")).unwrap(), Vec::<PathBuf>::new());
+        assert!(
+            entries(&folder.join("a"))
+                .unwrap_err()
+                .starts_with(&folder.join("a").display().to_string())
+        );
+    }
 }

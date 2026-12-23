@@ -55,11 +55,13 @@
 #![forbid(unsafe_code)]
 
 mod flow;
+mod message;
 pub mod pieces;
 mod queue;
 mod responder;
 mod transport;
 
+pub use message::{RequestId, SendError};
 pub use queue::{Held, Place};
 pub use responder::Responder;
-pub use transport::{Call, Receiver, RequestId, SendError, Transport, contained};
+pub use transport::{Call, Receiver, Transport, contained};

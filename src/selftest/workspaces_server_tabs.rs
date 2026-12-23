@@ -22,7 +22,7 @@ const ASK: std::time::Duration = std::time::Duration::from_secs(10);
 
 fn folder(name: &str) -> PathBuf {
     let root = helpers::make_project(name, &[("README.md", "# Late\n")]).unwrap_or_else(|_| helpers::root(name));
-    crate::project::trust(&root);
+    crate::trust::trust(&root);
     root
 }
 
@@ -35,7 +35,7 @@ fn terminals(folder: &Path) -> Vec<Option<String>> {
     let Some(controller) = window_of(folder) else {
         return Vec::new();
     };
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     ide_ui_terminal::all_views()
         .into_iter()
         .filter(|view| view.window_id().get() == controller.id().get())
@@ -58,7 +58,7 @@ fn set_up(folders: Vec<PathBuf>, next: usize) {
         return phone_opens(folders);
     };
     if let Some(mtm) = MainThreadMarker::new() {
-        crate::app::open_project(&crate::context::app(), mtm, folder.clone());
+        crate::app::open_project(&crate::window::app(), mtm, folder.clone());
     }
     wait_until(
         move || window_of(&folder).is_some_and(|window| shown(&window)),
@@ -69,7 +69,7 @@ fn set_up(folders: Vec<PathBuf>, next: usize) {
 /// The iPhone opens a terminal tab in the last workspace, which the server keeps.
 fn phone_opens(folders: Vec<PathBuf>) {
     let last = folders[folders.len() - 1].clone();
-    let Some(workspace) = crate::context::app().server_workspaces().entry_of(&last) else {
+    let Some(workspace) = crate::window::app().server_workspaces().entry_of(&last) else {
         return give_up(SCENARIO, "the last folder is a workspace of the server");
     };
     let _opened = ask(move |client| {
@@ -84,7 +84,7 @@ fn phone_opens(folders: Vec<PathBuf>) {
                 return give_up(SCENARIO, "the first workspace is open");
             };
             workspaces::show(&first);
-            crate::probe::keep_server_on_quit(&crate::context::app());
+            crate::probe::keep_server_on_quit(&crate::window::app());
             let probe = first.clone();
             wait_until(move || shown(&probe), |_| finish(SCENARIO));
         },
@@ -99,7 +99,7 @@ fn comes_back(folders: Vec<PathBuf>) {
     let listed = ask(move |client| client.tabs(None, ASK).is_ok());
     wait_until(
         move || {
-            crate::server_tabs::follow(&crate::context::app());
+            crate::server_tabs::follow(&crate::window::app());
             if window_of(&probe).is_some_and(|window| shown(&window)) {
                 seen.set(true);
             }

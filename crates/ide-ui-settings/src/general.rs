@@ -17,7 +17,8 @@ use splat_i18n::{t, tf};
 
 use crate::form::{self, Row};
 use crate::model::general::{font_size_text, with_panel};
-use crate::{State, agent, agents, ci, editor, orders, server, servers, sync, terminal};
+use crate::state::State;
+use crate::{agent, agents, ci, editor, orders, server, servers, sync, terminal};
 use ide_ui_common::util::{guarded, label, ns, set_action};
 
 /// What the settings window's controller holds: the settings as last read, the General tab's controls and every
@@ -25,6 +26,10 @@ use ide_ui_common::util::{guarded, label, ns, set_action};
 pub(crate) struct Ivars {
     settings: RefCell<Settings>,
     controls: RefCell<Controls>,
+    /// The object the editor's switches in the General tab send their actions to.
+    pub(crate) editor: editor::EditorSettingsShown,
+    /// The object the sync's switch in the General tab sends its actions to.
+    sync_target: RefCell<Option<Retained<NSObject>>>,
     pub(crate) server: Retained<server::ServerSettings>,
     pub(crate) terminal: Retained<terminal::TerminalSettings>,
     pub(crate) ci: Retained<ci::CiSettings>,
@@ -223,6 +228,8 @@ impl SettingsController {
         let this = Self::alloc(mtm).set_ivars(Ivars {
             settings: RefCell::new(Settings::load_user()),
             controls: RefCell::default(),
+            editor: editor::EditorSettingsShown::default(),
+            sync_target: RefCell::new(None),
             server: server::ServerSettings::new(mtm),
             terminal: terminal::TerminalSettings::new(mtm),
             ci: ci::CiSettings::new(mtm),
@@ -272,7 +279,7 @@ impl SettingsController {
 
 /// The General tab: the windows' switches, the text sizes, the editor's switches, the browser's search engine and the
 /// sync.
-pub(crate) fn view(state: &State, mtm: MainThreadMarker, controller: &SettingsController) -> Retained<NSView> {
+pub(crate) fn view(mtm: MainThreadMarker, controller: &SettingsController) -> Retained<NSView> {
     let settings = controller.ivars().settings.borrow();
     let mut switches = Vec::new();
     let mut toggle = |title: &'static str, action: objc2::runtime::Sel, read: Read<bool>| {
@@ -329,7 +336,7 @@ pub(crate) fn view(state: &State, mtm: MainThreadMarker, controller: &SettingsCo
         t("Schreibt Start und Ende von Sprachservern, Agenten und anderen Prozessen in app.log im Protokollordner. Es bleibt auf diesem Mac."),
     )];
     let mut editor = editor_switches(mtm, &mut toggle);
-    editor.extend(editor::rows(state, mtm));
+    editor.extend(editor::rows(&controller.ivars().editor, mtm));
     let iphone = iphone_row(controller, &settings, &mut switches);
     let engine = search_engine_popup(mtm, controller, settings.get(&SEARCH_ENGINE));
     let sizes = size_rows(controller, &settings);
@@ -349,7 +356,7 @@ pub(crate) fn view(state: &State, mtm: MainThreadMarker, controller: &SettingsCo
         form::heading(mtm, t("Browser")),
         form::grid(mtm, &[Row::new(mtm, t("Suchmaschine:"), &engine)]),
         form::heading(mtm, t("Abgleich:")),
-        form::grid(mtm, &sync::rows(mtm, &state.sync_target)),
+        form::grid(mtm, &sync::rows(mtm, &controller.ivars().sync_target)),
         form::heading(mtm, t("Fehlersuche")),
         form::grid(mtm, &troubleshooting),
     ]);

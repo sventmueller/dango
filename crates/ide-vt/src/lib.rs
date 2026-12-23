@@ -13,6 +13,7 @@ pub mod graphics;
 pub mod grid;
 pub mod history;
 mod host;
+mod loader;
 pub mod model;
 pub mod parser;
 pub mod reference;

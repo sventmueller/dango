@@ -1,0 +1,84 @@
+//! What the app keeps for the settings window. It knows of the window only what [`Shown`] says, so that the host and
+//! every page can stand on it.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use objc2::rc::Retained;
+use objc2_app_kit::{NSPanel, NSWindow};
+
+/// Where the Server page sits in the sidebar.
+pub(crate) const SERVER_TAB: isize = 1;
+/// Where the CI page sits in the sidebar.
+pub(crate) const CI_TAB: isize = 3;
+/// Where the Agents page sits in the sidebar.
+pub(crate) const AGENTS_TAB: isize = 4;
+/// Where the own agent's page sits in the sidebar.
+pub(crate) const AGENT_TAB: isize = 6;
+/// Where the dictation page sits in the sidebar.
+#[cfg(all(feature = "dictation", feature = "selftest"))]
+pub(crate) const DICTATION_TAB: isize = 8;
+/// Where the page of edit prediction sits in the sidebar: the last.
+pub(crate) const PREDICTION_TAB: isize = if cfg!(feature = "dictation") { 9 } else { 8 };
+
+/// What changed, so the pages that show it read it again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Changed {
+    /// Every page, as after a change did not reach the disk.
+    Everything,
+    /// The settings of the General tab.
+    General,
+    Agents,
+    Ci,
+    Prediction,
+}
+
+/// The settings window as the state keeps it once it was built.
+pub(crate) trait Shown {
+    fn window(&self) -> &NSWindow;
+    /// Brings the window to the front, its pages showing what the settings hold now.
+    fn show(&self, state: &State);
+    /// Shows the page at `index` of the sidebar.
+    fn select(&self, index: isize);
+    /// Shows on the pages `changed` names what the settings hold now.
+    fn reload(&self, state: &State, changed: Changed);
+    /// Takes in where the built-in languages' servers are, as a survey found them.
+    fn servers_found(&self, lines: Vec<(String, String)>);
+    /// The window with its pages, for the self-test.
+    #[cfg(feature = "selftest")]
+    fn built(&self) -> &crate::window::SettingsWindow;
+}
+
+/// The settings window and what its pages keep beyond their views.
+#[derive(Default)]
+pub struct State {
+    pub(crate) shown: RefCell<Option<Rc<dyn Shown>>>,
+    pub(crate) agent_registry: AgentRegistryWindow,
+}
+
+impl State {
+    /// The settings window, if it was opened.
+    pub(crate) fn shown(&self) -> Option<Rc<dyn Shown>> {
+        self.shown.borrow().clone()
+    }
+
+    /// Brings the open settings window to the front with the page at `index`.
+    pub(crate) fn show_page(&self, index: isize) {
+        if let Some(shown) = self.shown() {
+            shown.show(self);
+            shown.select(index);
+        }
+    }
+}
+
+/// The agent registry window, what its installations have got to and what it lists.
+#[derive(Default)]
+pub(crate) struct AgentRegistryWindow {
+    /// What each installation running now has got to, by the agent's id; the registry's fetch under the empty id.
+    pub(crate) progress: RefCell<HashMap<String, String>>,
+    /// The registry window, kept while the app runs.
+    pub(crate) window: RefCell<Option<Retained<NSPanel>>>,
+    /// The registry's ids in the window's order, which its buttons' tags count.
+    pub(crate) shown: RefCell<Vec<String>>,
+}

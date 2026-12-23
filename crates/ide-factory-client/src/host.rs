@@ -1,15 +1,42 @@
 //! What the backends ask of the app that holds them, and the way back to it from other threads.
 
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use ide_agent_host::reach::Sessions;
+use ide_agent_host::reach::{Sessions, Unreached};
+use ide_core::lane::Serial;
 use ide_remote::path_map::PathMap;
 use ide_server_client::Client;
 use ide_session::SessionId;
+use serde_json::Value;
 
-use crate::Calls;
+use crate::kept::Answers;
+
+pub(crate) type Done = Box<dyn FnOnce(&dyn Host, Result<Value, Unreached>)>;
+
+/// The lanes, the calls that wait for their answer by number, and the answers kept for reads.
+#[derive(Default)]
+pub struct Calls {
+    pub(crate) lanes: RefCell<HashMap<u64, Serial>>,
+    pub(crate) waiting: RefCell<HashMap<u64, Done>>,
+    pub(crate) next: Cell<u64>,
+    pub(crate) kept: Answers,
+}
+
+impl Calls {
+    /// The factory said that its orders changed, which an answer under way may not know yet.
+    pub fn outdate(&self) {
+        self.kept.outdate();
+    }
+
+    /// Forgets the answers kept for reads, as when a server came or went.
+    pub fn forget(&self) {
+        self.kept.forget();
+    }
+}
 
 /// The app as the backends reach it, handed along on the main thread; its Leitstand runs the orders of the folders no
 /// server runs and tells every folder's views of changes.

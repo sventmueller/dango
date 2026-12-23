@@ -11,19 +11,29 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSColor, NSScrollView, NSStackView, NSTextField, NSTextStorage, NSTextView,
-    NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSBox, NSColor, NSScrollView, NSStackView, NSTextField, NSTextFieldDelegate, NSTextStorage,
+    NSTextView, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSAttributedString, NSDictionary, NSRange, NSSize, NSString};
 use splat_i18n::{t, tf};
 
 use super::model::console::Console;
-use super::panel::DebugPanel;
 use ide_ui_common::constant;
 use ide_ui_common::util::{label, ns, pin_sides, set_action, with_editing};
 use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+
+/// The panel as the consoles' fields know it: their delegate, which also answers what is typed into them.
+pub(crate) type FieldOwner = ProtocolObject<dyn NSTextFieldDelegate>;
+
+/// What the menu below a console's field offers, and the text and caret it was asked for.
+pub(crate) struct Offered {
+    pub(crate) text: String,
+    /// In UTF-16 code units from 0.
+    pub(crate) caret: usize,
+    pub(crate) completions: Vec<ide_dap::Completion>,
+}
 
 pub(crate) struct ConsoleTab {
     /// The tab's document number; none when its window had closed.
@@ -44,30 +54,30 @@ pub(crate) struct ConsoleTab {
     /// Counts the completions asked for, so only the answer to the last one is used.
     pub(crate) completing: Cell<u64>,
     /// The completions the menu below the field offers, with the text and caret they were asked for.
-    pub(crate) offered: RefCell<Option<crate::values::Offered>>,
+    pub(crate) offered: RefCell<Option<Offered>>,
 }
 
 impl ConsoleTab {
     /// Opens a console tab for the session `session` named `title`, beside nothing, in `controller`'s window.
-    pub(crate) fn open(panel: &DebugPanel, controller: &Workspace, session: u64, title: &str) -> Rc<ConsoleTab> {
-        let console = ConsoleTab::build(panel, controller, title, Console::default());
+    pub(crate) fn open(owner: &FieldOwner, controller: &Workspace, session: u64, title: &str) -> Rc<ConsoleTab> {
+        let console = ConsoleTab::build(owner, controller, title, Console::default());
         console.session.set(Some(session));
         console
     }
 
     /// Opens the finished console `title` with `history`, as a restart brings it back; no session starts.
     pub(crate) fn reopen(
-        panel: &DebugPanel,
+        owner: &FieldOwner,
         controller: &Workspace,
         title: &str,
         history: Vec<ConsoleLine>,
     ) -> Rc<ConsoleTab> {
-        ConsoleTab::build(panel, controller, title, Console::finished(history))
+        ConsoleTab::build(owner, controller, title, Console::finished(history))
     }
 
-    fn build(panel: &DebugPanel, controller: &Workspace, title: &str, model: Console) -> Rc<ConsoleTab> {
+    fn build(owner: &FieldOwner, controller: &Workspace, title: &str, model: Console) -> Rc<ConsoleTab> {
         let mtm = controller.mtm();
-        let (root, text, (input, input_frame), finished) = views(mtm, panel);
+        let (root, text, (input, input_frame), finished) = views(mtm, owner);
         let tab = controller.add_tab(TabKind::Console, None, &tf("Debug-Konsole: {}", &[title]), root);
         input.setTag(tab.map_or(-1, TabId::tag));
         let console = Rc::new(ConsoleTab {
@@ -286,7 +296,7 @@ type Input = (Retained<NSTextField>, Retained<NSBox>);
 /// The console's views: the history, the field below it, and the note that takes the field's place once it is over.
 fn views(
     mtm: MainThreadMarker,
-    panel: &DebugPanel,
+    owner: &FieldOwner,
 ) -> (Retained<NSView>, Retained<NSTextView>, Input, Retained<NSTextField>) {
     let frame = ide_ui_common::style::START_FRAME;
     let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
@@ -303,9 +313,9 @@ fn views(
     input.setPlaceholderString(Some(&ns(t("Ausdruck im angehaltenen Frame auswerten"))));
     input.setAccessibilityLabel(Some(&ns(t("Ausdruck auswerten"))));
     input.setFont(Some(&ide_ui_common::style::mono(12.0)));
-    set_action(&input, panel, sel!(ideDebugEvaluate:));
+    set_action(&input, owner.as_ref(), sel!(ideDebugEvaluate:));
     // SAFETY: The field holds its delegate weakly; the panel registry keeps the panel alive.
-    unsafe { input.setDelegate(Some(ProtocolObject::from_ref(panel))) };
+    unsafe { input.setDelegate(Some(owner)) };
     let finished = label(mtm, t("Beendet: nur der Verlauf, ohne laufende Sitzung."));
     finished.setTextColor(Some(&NSColor::secondaryLabelColor()));
     finished.setFont(Some(&ide_ui_common::style::small_system()));

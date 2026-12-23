@@ -85,7 +85,7 @@ Abnahme: `KEYSTROKE` (`src/selftest/insets.rs`) von 5 auf 3 ms, langsamstes Zeic
 
 ## Phase 5: Terminal, nach Befund
 
-- **SN-K2** Bildtakt über den Display-Link statt fester 8-ms-Timer (`crates/ide-ui-terminal/src/frame/model.rs`, `FRAME`), gezeichnet aus dessen Rückruf; ein Echo im Leerlauf zeichnet schon sofort. `waitUntilScheduled` beim Resize bleibt (vorgeschrieben zu `presentsWithTransaction`), die Drawable-Einstellungen bleiben auf den Standardwerten. *Geändert durch E199:* Seit E199 zeichnet Tapas `term-render`, auf einem eigenen Render-Thread mit einem `CADisplayLink` je Ansicht.
+- **SN-K2** Bildtakt über den Display-Link statt fester 8-ms-Timer (`crates/ide-ui-terminal/src/held/screen/model.rs`, `FRAME`), gezeichnet aus dessen Rückruf; ein Echo im Leerlauf zeichnet schon sofort. `waitUntilScheduled` beim Resize bleibt (vorgeschrieben zu `presentsWithTransaction`), die Drawable-Einstellungen bleiben auf den Standardwerten. *Geändert durch E199:* Seit E199 zeichnet Tapas `term-render`, auf einem eigenen Render-Thread mit einem `CADisplayLink` je Ansicht.
 - **SN-K3** Zuerst die Sperrzeiten von Lese-Thread und `snapshot` im Selbsttest `terminal` messen; dessen 250 ms sind eine Schranke, kein Messwert. Optimiert wird nur bei Befund, danach sinkt die Schranke auf Messwert plus Reserve.
 
 ## Phase 6: Start und Seitenleiste

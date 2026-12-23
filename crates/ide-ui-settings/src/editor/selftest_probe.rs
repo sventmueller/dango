@@ -5,8 +5,8 @@ use super::*;
 /// The editor's switches as the General tab shows them: inlay hints, the languages ticked in the pull-down, and
 /// blame at the line's end, for the self-test.
 pub(crate) fn shown() -> Option<(bool, Vec<String>, bool)> {
-    let state = crate::host::host().state();
-    let tab = state.editor_settings.tab.borrow();
+    let shown = crate::selftest_probe::shown()?;
+    let tab = shown.built().controller.ivars().editor.tab.borrow();
     let views = tab.as_ref()?.ivars().views.borrow();
     let views = views.as_ref()?;
     let ticked = views

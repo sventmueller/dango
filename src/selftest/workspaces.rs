@@ -38,7 +38,7 @@ struct Folders {
 fn folder(name: &str) -> PathBuf {
     let text = format!("// {name}\n");
     let root = helpers::make_project(name, &[("main.rs", &text)]).unwrap_or_else(|_| helpers::root(name));
-    crate::project::trust(&root);
+    crate::trust::trust(&root);
     root.canonicalize().unwrap_or(root)
 }
 
@@ -548,7 +548,7 @@ fn close_group(f: Folders) {
                 before == 2 && closed,
                 format!(
                     "{before} workspaces, open {:?}, the one clicked {clicked:?}, there now {:?}",
-                    window::open_projects(&crate::context::app()),
+                    window::open_projects(&crate::window::app()),
                     window_of(&f.a).map(|w| (w.id(), w.workspace().is_away(), crate::probe::tab_titles(&w))),
                 ),
             );
@@ -571,7 +571,7 @@ fn close_group(f: Folders) {
 
 /// Switched off, the group comes apart into two windows and the symbol and its line go; on again, they come back.
 fn switch_off(f: Folders) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     workspaces::set_enabled(&cx, false);
     let (Some(a), Some(b)) = (window_of(&f.a), window_of(&f.b)) else {
         return give_up(SCENARIO, "both folders have a window");

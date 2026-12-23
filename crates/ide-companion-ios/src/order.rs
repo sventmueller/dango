@@ -555,7 +555,7 @@ impl OrderController {
     }
 
     /// Shows the diff of changed file `file` of the order's branch; where the risk class asks for it, the Mac learns
-    /// that the diff was opened, which accepting needs.
+    /// that the diff was opened once it is on view, which accepting needs.
     pub(crate) fn open_diff(&self, file: &str) {
         let Some(navigation) = self.navigationController() else {
             return;
@@ -565,8 +565,13 @@ impl OrderController {
             file: file.to_owned(),
         };
         let screen = crate::code::CodeController::new(self.mtm(), file, want, self.ivars().demo, Vec::new());
+        let weak = Weak::from(self);
+        screen.when_on_view(move || {
+            if let Some(this) = weak.load() {
+                this.diff_seen();
+            }
+        });
         navigation.pushViewController_animated(&screen, true);
-        self.diff_seen();
     }
 
     fn diff_seen(&self) {

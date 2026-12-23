@@ -20,35 +20,35 @@ impl ContainersPanel {
 
     /// Gives the panel `path` in place of the login shell's PATH, for the self-test.
     pub(crate) fn set_path(&self, path: &std::path::Path) {
-        self.ivars().started.set(true);
-        self.stop_watching();
         *self.ivars().path.borrow_mut() = Some(format!("{}:/usr/bin:/bin", path.display()));
-        *self.ivars().reach.borrow_mut() = Reach::Unknown;
-        self.ivars().failures.set(0);
-        self.refresh();
+        let steps = self.ivars().flow.borrow_mut().begin_anew(&self.now());
+        self.carry_out(steps);
     }
 
     pub(crate) fn reach(&self) -> Reach {
-        self.ivars().reach.borrow().clone()
+        self.flow().reach().clone()
     }
 
     /// Whether a retry waits for the panel to show, for the self-test.
     pub(crate) fn waiting(&self) -> bool {
-        self.ivars().waiting.get()
+        self.flow().is_waiting()
     }
 
     /// Whether the panel read Docker at all, for the self-test.
     pub(crate) fn started(&self) -> bool {
-        self.ivars().started.get()
+        self.flow().is_started()
     }
 
     /// Reads the containers again as the timer for their ages does, for the self-test.
     pub(crate) fn age_now(&self) {
-        self.age();
+        let timer = self.flow().ages_timer();
+        if let Some(timer) = timer {
+            self.tell(Event::Due(timer));
+        }
     }
 
     pub(crate) fn watching(&self) -> bool {
-        self.ivars().events.get().is_some()
+        self.flow().is_watching()
     }
 
     /// The panel's rows as their level, label, detail and look, and the note, for the self-test.
@@ -73,13 +73,10 @@ impl ContainersPanel {
 
     /// Selects the row labelled `label`, for the self-test.
     pub(crate) fn select(&self, label: &str) -> bool {
-        let node = {
-            let listing = self.ivars().listing.borrow();
-            listing.rows().iter().find(|r| r.label == label).map(|r| r.node.clone())
-        };
-        match (node, self.ivars().table.borrow().as_ref()) {
-            (Some(node), Some(table)) => {
-                self.ivars().tree.select(table, &[node]);
+        let key = self.ivars().listing.borrow().labelled(label);
+        match (key, self.ivars().table.borrow().as_ref()) {
+            (Some(key), Some(table)) => {
+                self.ivars().tree.select(table, &[key]);
                 table.selectedRow() >= 0
             }
             _ => false,

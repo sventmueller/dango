@@ -22,8 +22,8 @@ pub(crate) fn run() {
         let root = helpers::root("quit-project");
         check(
             "with nothing running, quitting would stop nothing",
-            crate::quit::running(&crate::context::app()).is_empty(),
-            crate::quit::running(&crate::context::app()).join(", "),
+            crate::quit::running(&crate::window::app()).is_empty(),
+            crate::quit::running(&crate::window::app()).join(", "),
         );
         let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
             return give_up(NAME, "an AI tab opens");
@@ -33,8 +33,8 @@ pub(crate) fn run() {
         let title = tab.title();
         check(
             "a running turn is work that quitting stops",
-            crate::quit::running(&crate::context::app()).contains(&title),
-            crate::quit::running(&crate::context::app()).join(", "),
+            crate::quit::running(&crate::window::app()).contains(&title),
+            crate::quit::running(&crate::window::app()).join(", "),
         );
         main_on_run_loop(move || quit_while_running(root, title));
     });
@@ -91,12 +91,12 @@ fn after_the_turn(root: PathBuf) {
     }
     check(
         "a turn that ended is no work that quitting stops",
-        tab.is_some() && crate::quit::running(&crate::context::app()).is_empty(),
-        crate::quit::running(&crate::context::app()).join(", "),
+        tab.is_some() && crate::quit::running(&crate::window::app()).is_empty(),
+        crate::quit::running(&crate::window::app()).join(", "),
     );
     let seen = Rc::new(RefCell::new(Seen::default()));
     let asking = inspect_and_cancel(&seen);
-    let may_quit = crate::quit::agents_may_stop(&crate::context::app(), mtm);
+    let may_quit = crate::quit::agents_may_stop(&crate::window::app(), mtm);
     asking.stop();
     check(
         "without a running agent, quitting asks nothing",
@@ -108,7 +108,7 @@ fn after_the_turn(root: PathBuf) {
 
 /// A folder macOS hands over or a Dock click while the app quits opens no window in the instance that ends (B128).
 fn opened_while_quitting(root: &std::path::Path, mtm: MainThreadMarker) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let app = NSApplication::sharedApplication(mtm);
     let Some(delegate) = app.delegate() else {
         return give_up(NAME, "the app has its delegate");
@@ -124,13 +124,13 @@ fn opened_while_quitting(root: &std::path::Path, mtm: MainThreadMarker) {
     // SAFETY: `applicationShouldHandleReopen:hasVisibleWindows:` takes the application and a flag, as the Dock sends it.
     let reopens: bool =
         unsafe { objc2::msg_send![&*delegate, applicationShouldHandleReopen: &*app, hasVisibleWindows: false] };
-    let open = || crate::window::open_projects(&crate::context::app());
+    let open = || crate::window::open_projects(&crate::window::app());
     let handed = folder.clone();
     helpers::wait_within(
         std::time::Duration::from_secs(2),
         move || open().iter().any(|path| path.ends_with("handed-over")),
         move |opened| {
-            crate::probe::not_quitting(&crate::context::app());
+            crate::probe::not_quitting(&crate::window::app());
             check(
                 "a folder handed over or a Dock click while the app quits opens no window in the instance that ends",
                 !opened && !reopens,

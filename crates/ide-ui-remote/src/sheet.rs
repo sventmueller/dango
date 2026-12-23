@@ -15,7 +15,7 @@ use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
 use crate::host::windows_host;
-use crate::remote::Shared;
+use crate::workspace::Shared;
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;

@@ -15,6 +15,7 @@ const FILE: &str = "index.json";
 /// The file whose lock lets one index at a time read and write the index file.
 const LOCK: &str = "index.lock";
 const VERSION: u64 = 1;
+const READING: &str = "reading the list of threads";
 
 /// One thread as the session manager lists it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -74,7 +75,7 @@ pub struct Filter {
 }
 
 /// The index file in a folder; a file written by a newer version or not readable as an index is read as far as
-/// possible and never overwritten.
+/// possible and never overwritten, and one the disk does not give is read again before the next change.
 #[derive(Debug, Clone)]
 pub struct ThreadIndex {
     path: PathBuf,
@@ -91,11 +92,14 @@ impl ThreadIndex {
     /// The index in `dir`; empty if there is none yet.
     pub fn open(dir: &Path) -> ThreadIndex {
         let path = dir.join(FILE);
-        let (entries, read_only) = read(&path);
+        let held = read(&path).unwrap_or_else(|error| {
+            ide_core::diag::report(READING, format!("{}: {error}", path.display()));
+            Held::default()
+        });
         ThreadIndex {
             path,
-            entries,
-            read_only,
+            entries: held.entries,
+            read_only: held.read_only,
         }
     }
 
@@ -218,7 +222,11 @@ impl ThreadIndex {
             .write(true)
             .open(dir.join(LOCK))?;
         lock.lock()?;
-        let (mut entries, read_only) = read(&self.path);
+        let Held {
+            mut entries,
+            unknown,
+            read_only,
+        } = read(&self.path)?;
         if read_only {
             self.entries = entries;
             self.read_only = true;
@@ -227,7 +235,9 @@ impl ThreadIndex {
         let changed = change(&mut entries);
         let written = match changed {
             Ok(true) => {
-                let document = serde_json::json!({ "version": VERSION, "threads": entries });
+                let known = entries.iter().map(serde_json::to_value);
+                let threads: Vec<Value> = known.chain(unknown.into_iter().map(Ok)).collect::<Result<_, _>>()?;
+                let document = serde_json::json!({ "version": VERSION, "threads": threads });
                 ide_core::atomic_write::write_json(&self.path, &document)
             }
             Ok(false) => Ok(()),
@@ -252,25 +262,49 @@ fn put(entries: &mut Vec<IndexEntry>, entry: IndexEntry) {
     }
 }
 
-/// The entries of the index file at `path`, and whether it must not be overwritten: written by a newer version, or
-/// not readable as an index.
-fn read(path: &Path) -> (Vec<IndexEntry>, bool) {
-    match std::fs::read(path) {
-        Err(_) => (Vec::new(), false),
-        Ok(bytes) if ide_core::atomic_write::is_torn(&bytes) => (Vec::new(), false),
-        Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
-            Ok(Value::Object(map)) => {
-                let newer = map.get("version").and_then(Value::as_u64).is_some_and(|v| v > VERSION);
-                let entries = map
-                    .get("threads")
-                    .and_then(Value::as_array)
-                    .map(|list| list.iter().filter_map(|v| IndexEntry::deserialize(v).ok()).collect())
-                    .unwrap_or_default();
-                (entries, newer)
+/// What the index file holds.
+#[derive(Default)]
+struct Held {
+    entries: Vec<IndexEntry>,
+    /// The entries that do not read as one, which a change writes back as they are.
+    unknown: Vec<Value>,
+    /// Whether the file must not be overwritten: written by a newer version, or not readable as an index.
+    read_only: bool,
+}
+
+/// What the index file at `path` holds; nothing where there is none yet, and an error where the disk does not give it.
+fn read(path: &Path) -> io::Result<Held> {
+    let Some(bytes) = ide_core::atomic_write::read(path)? else {
+        return Ok(Held::default());
+    };
+    let damaged = |why: String| {
+        ide_core::diag::report(READING, format!("{} stays as it is: {why}", path.display()));
+        Held {
+            read_only: true,
+            ..Held::default()
+        }
+    };
+    let mut map = match serde_json::from_slice::<Value>(&bytes) {
+        Ok(Value::Object(map)) => map,
+        Ok(_) => return Ok(damaged("it holds no index".to_string())),
+        Err(error) => return Ok(damaged(error.to_string())),
+    };
+    let mut held = Held {
+        read_only: map.get("version").and_then(Value::as_u64).is_some_and(|v| v > VERSION),
+        ..Held::default()
+    };
+    if let Some(Value::Array(threads)) = map.remove("threads") {
+        for thread in threads {
+            match IndexEntry::deserialize(&thread) {
+                Ok(entry) => held.entries.push(entry),
+                Err(error) => {
+                    ide_core::diag::report(READING, format!("an entry of {}: {error}", path.display()));
+                    held.unknown.push(thread);
+                }
             }
-            _ => (Vec::new(), true),
-        },
+        }
     }
+    Ok(held)
 }
 
 #[cfg(test)]
@@ -488,8 +522,30 @@ mod tests {
         let text =
             r#"{"version": 1, "threads": [{"id": 3}, {"id": "ok", "title": "T", "agent": "a", "last_activity": 1}]}"#;
         std::fs::write(dir.join(FILE), text).unwrap();
-        let index = ThreadIndex::open(&dir);
+        let mut index = ThreadIndex::open(&dir);
         assert!(!index.is_read_only());
         assert_eq!(index.list(&Filter::default()).len(), 1);
+        index.rename(&ThreadId::from("ok"), "New").unwrap();
+        let kept = std::fs::read_to_string(dir.join(FILE)).unwrap();
+        let kept: Value = serde_json::from_str(&kept).unwrap();
+        assert_eq!(kept["threads"][1], serde_json::json!({"id": 3}), "a change keeps it");
+    }
+
+    #[test]
+    fn a_file_the_disk_does_not_give_is_not_written_over_and_read_once_it_does() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = scratch("unreadable");
+        let file = dir.join(FILE);
+        ThreadIndex::open(&dir).upsert(entry("a", "Kept", 1)).unwrap();
+        let before = std::fs::read(&file).unwrap();
+        let mode = |mode| std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
+        mode(0o000);
+        let mut index = ThreadIndex::open(&dir);
+        assert!(index.upsert(entry("b", "New", 2)).is_err());
+        mode(0o600);
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        index.upsert(entry("b", "New", 2)).unwrap();
+        assert_eq!(index.list(&Filter::default()).len(), 2);
     }
 }

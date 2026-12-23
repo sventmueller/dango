@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use dispatch2::MainThreadBound;
 use ide_core::explain::Explain;
 use ide_core::lane::READS;
-use ide_document::history::{Entry, History, Kept, Reason, Version};
+use ide_document::history::{Entry, Kept, Reason, Version};
 use ide_document::merge;
 use ide_ui_common::alert::warn;
 use objc2::rc::{Retained, Weak};
@@ -25,24 +25,12 @@ use objc2_foundation::{
 };
 use splat_i18n::{t, tf};
 
-use super::{EditorTextView, display_name, update_dirty};
-use crate::util::{guarded, label, main_soon, ns};
+use crate::file::update_dirty;
+use crate::util::{display_name, guarded, label, main_soon, ns};
+use crate::view::EditorTextView;
 
 /// Unchanged lines shown around each change.
 const CONTEXT: usize = 3;
-
-/// The history of the session, made once so that every save shares its order of writes.
-#[derive(Default)]
-pub(crate) struct Shared {
-    history: OnceCell<History>,
-}
-
-impl Shared {
-    /// The history, which `make` gives the first time.
-    pub(crate) fn get(&self, make: impl FnOnce() -> History) -> History {
-        self.history.get_or_init(make).clone()
-    }
-}
 
 /// Hands `version` to the history, which keeps it unless its file has none.
 pub(crate) fn record(version: Version) {
@@ -173,14 +161,14 @@ fn listed_now(view: &EditorTextView, path: PathBuf, entries: Option<io::Result<V
     }
     let Some(window) = view.window() else { return };
     let old = view.ivars().around.history.borrow_mut().take();
-    if let Some(old) = old {
-        end(&old);
+    if let Some(old) = old.as_ref().and_then(|old| old.downcast_ref::<HistorySheet>()) {
+        end(old);
     }
     let sheet = build(view, path, entries);
     if let Some(panel) = sheet.ivars().panel.get() {
         window.beginSheet_completionHandler(panel, None);
     }
-    *view.ivars().around.history.borrow_mut() = Some(sheet.clone());
+    *view.ivars().around.history.borrow_mut() = Some(Retained::into_super(sheet.clone()));
     load(&sheet, 0);
 }
 
@@ -413,12 +401,12 @@ fn loaded(sheet: &HistorySheet, index: usize, read: Option<io::Result<Read>>) {
         }
         None => return,
     };
-    let (styled, placed) = super::compare::styled_between(&hunks, t("in dieser Fassung"), t("in diesem Editor"));
+    let (styled, placed) = crate::compare::styled_between(&hunks, t("in dieser Fassung"), t("in diesem Editor"));
     if let Some(diff) = ivars.diff.get() {
         // SAFETY: The text view made by `scrollableTextView` owns its text system; asking for the storage keeps TextKit 2.
         if let Some(storage) = unsafe { diff.textStorage() } {
             storage.setAttributedString(&styled);
-            super::compare::mark(diff, &storage, hunks, placed);
+            crate::compare::mark(diff, &storage, hunks, placed);
         }
     }
     *ivars.shown.borrow_mut() = Some((index, kept.text));
@@ -448,7 +436,7 @@ fn restore(sheet: &HistorySheet) {
 fn close(sheet: &HistorySheet) {
     if let Some(view) = sheet.ivars().editor.load() {
         let mut shown = view.ivars().around.history.borrow_mut();
-        let taken = shown.take_if(|open| std::ptr::eq(&**open, sheet));
+        let taken = shown.take_if(|open| std::ptr::eq(Retained::as_ptr(open), &raw const **sheet));
         drop(shown);
         end(sheet);
         drop(taken);

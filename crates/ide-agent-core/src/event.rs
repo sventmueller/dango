@@ -5,6 +5,8 @@ use ide_core::unknown::reads_unknown_as;
 use ide_thread::Change;
 use serde::{Deserialize, Serialize};
 
+use crate::error_kind::ErrorKind;
+
 /// What a session tells the one who started it, on one of the session's threads. `E` is the path's error.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event<E> {
@@ -71,7 +73,7 @@ pub trait Failure: Explain {
     fn kind(&self) -> FailureKind;
 
     /// What kind of failure it is when a call of the session returns it.
-    fn error_kind(&self) -> crate::ErrorKind {
-        crate::ErrorKind::Failed
+    fn error_kind(&self) -> ErrorKind {
+        ErrorKind::Failed
     }
 }

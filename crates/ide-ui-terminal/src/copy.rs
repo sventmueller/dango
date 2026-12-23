@@ -2,10 +2,6 @@
 //! with `v`, `V` and ⌃V, searches with `/` and `?`, and `y` copies; the view scrolls along with the cursor. Keys go to
 //! copy mode instead of the program while it is on.
 
-mod model;
-
-use std::cell::RefCell;
-
 use ide_terminal::{NamedKey, Point, Scroll, SelectionKind, Session};
 use ide_vim::{Mode, Note};
 use objc2::rc::Retained;
@@ -14,27 +10,10 @@ use objc2_app_kit::{NSColor, NSEvent, NSEventModifierFlags, NSTextField, NSView}
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-pub(crate) use model::{CopyKey, CopyMode, Step};
-
-use super::view::TerminalView;
+use crate::held::copy::model::{self, CopyKey, CopyMode, Step};
+use crate::held::copy::{Copy, CopyState};
+use crate::view::TerminalView;
 use ide_ui_common::util::ns;
-
-/// Copy mode (F111) of a terminal view, while it is on.
-#[derive(Default)]
-pub(crate) struct CopyState {
-    on: RefCell<Option<Copy>>,
-}
-
-/// Copy mode of one view: its state and what it shows over the terminal.
-struct Copy {
-    mode: CopyMode,
-    cursor: Retained<NSView>,
-    /// The status's capsule, in the view's bottom right corner.
-    badge: Retained<NSView>,
-    status: Retained<NSTextField>,
-    /// The program wrote since copy mode last took the rows.
-    stale: bool,
-}
 
 /// The copy-mode key of a key press; none for one with ⌘, which belongs to the menus.
 fn key_of(event: &NSEvent) -> Option<CopyKey> {
@@ -160,15 +139,6 @@ impl CopyState {
         self.sync(view);
     }
 
-    fn is_on(&self) -> bool {
-        self.on.borrow().is_some()
-    }
-
-    /// About the bytes copy mode holds while it is on: its copy of the rows.
-    pub(crate) fn held(&self) -> usize {
-        self.on.borrow().as_ref().map_or(0, |copy| copy.mode.held())
-    }
-
     /// Hands a key press to copy mode while it is on; whether it took it.
     pub(crate) fn key(&self, view: &TerminalView, event: &NSEvent) -> bool {
         if !self.is_on() {
@@ -234,7 +204,7 @@ impl CopyState {
             session.selected_text()
         });
         if let Some(text) = text.flatten().filter(|text| !text.is_empty()) {
-            super::clip::store(&text);
+            crate::clip::store(&text);
         }
     }
 

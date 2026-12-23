@@ -1,11 +1,7 @@
-- Bewaren overschrijft niet meer wat een ander programma, zoals een agent, op hetzelfde moment in hetzelfde bestand heeft geschreven. Wijzigingen van buitenaf worden op de achtergrond vergeleken, zodat grote geopende bestanden de editor niet meer laten haperen.
-- Dango begrijpt shellopdrachten nauwkeuriger voordat het ze voor een agent uitvoert: opties die een destructieve opdracht verbergen, worden herkend, schrijven naar een schijfapparaat wordt geweigerd en bij wat het niet begrijpt, vraagt het eerst. Bij zeldzame opties vraagt het daarom vaker dan voorheen.
-- Goedkeuringsverzoeken die niet volledig te lezen zijn, melden dat en bieden geen blijvende toestemming aan. Verzoeken van Codex om netwerktoegang noemen het adres.
-- De Software Factory onderscheidt een fout van een leeg resultaat: werkorders stoppen met de reden in plaats van door te gaan, korte Git-storingen worden opnieuw geprobeerd en projecten wachten niet meer op elkaar. Terugkerende werkorders starten niet meer allemaal tegelijk als hun planningsbestand beschadigd is.
-- Werkorders die door een nieuwere versie van Dango zijn geschreven, worden door een oudere versie getoond, maar nooit gewijzigd of ingekort.
-- Het bewaren van de Software Factory-instellingen van een extern project laat de app niet meer vastlopen, en er wordt eerst gevraagd voordat wijzigingen worden vervangen die iemand anders intussen heeft gemaakt.
-- Het concept van een nieuwe werkorder in de Software Factory sluit niet meer vanzelf en een oudere versie vervangt niet meer wat je net hebt getypt.
-- Een mislukte agent toont ‘Mislukt’ in plaats van ‘Wacht op jou’, en een gecrashte agent laat zijn tabblad niet meer bezet achter.
-- Een terminal die niet kan tekenen, houdt de andere niet meer op.
-- Je blijft ingelogd bij GitLab wanneer meerdere onderdelen van Dango de aanmelding tegelijk vernieuwen, en direct opnieuw verbinden na het verbreken van een externe werkruimte werkt.
-- Een andere map voor de synchronisatie van instellingen geldt meteen, een onleesbaar bestand met toetscombinaties wordt nooit overschreven en instellingen die niet bewaard konden worden, melden dat.
+- Het menu met snelle oplossingen gaat ook open als je er direct na een klik om vraagt of terwijl de taalserver nog problemen meldt. Voorheen verscheen er niets.
+- Als de sessie van een agent opnieuw start, worden de openstaande goedkeuringen en vragen op de Mac en de iPhone ingetrokken. Voorheen bleven de kaarten staan en namen ze geen antwoord aan.
+- Wisselen van Docker-context maakt het containerpaneel leeg tot de nieuwe is gelezen. Een actie raakt altijd de context waaruit de rij afkomstig is, en de vraag vóór het verwijderen noemt die.
+- Hooks uit een Git-configuratie worden niet meer uitgevoerd in mappen die je niet vertrouwt en ook niet voor werkorders van de Software Factory.
+- Instellingen, exports en het terminalcommando schrijven naar het bestand achter een symbolische link in plaats van de link te vervangen.
+- Aanmaken, hernoemen en verwijderen in een externe werkruimte melden een fout als de verbinding wegvalt en het resultaat niet te bevestigen is. Een werkorder met hoog risico waarvan de wijzigingen alleen uit binaire of achtergehouden bestanden bestaan, kun je alleen op de Mac accepteren.
+- Stop in het testpaneel beëindigt ook runs die net starten, en een beschadigde .mcp.json, onleesbare bijlagen en onleesbare concepten worden nu gemeld.

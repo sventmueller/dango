@@ -24,9 +24,21 @@ const BAR_HEIGHT: f64 = 32.0;
 /// A change of width this large lays the pictures out anew, as they are no wider than the text.
 pub(crate) const WIDTH_STEP: f64 = 24.0;
 
+/// What the page of the preview `key` tells of itself.
+pub(crate) trait PageEvents: Sync {
+    /// The user asked for the pictures from the web.
+    fn allow_web_pictures(&self, key: u64);
+    fn appearance_changed(&self, key: u64);
+    /// The width changed by [`WIDTH_STEP`] or more.
+    fn width_changed(&self, key: u64);
+    /// The drag of the window's edge or a divider that changed the width ended.
+    fn drag_ended(&self, key: u64);
+}
+
 pub(crate) struct PageIvars {
     /// The preview it shows.
     key: Cell<u64>,
+    events: &'static dyn PageEvents,
     width: Cell<f64>,
     /// A drag of the window's edge or a divider changed the width; the pictures follow once it ends.
     drag_due: Cell<bool>,
@@ -45,14 +57,14 @@ define_class!(
     impl Page {
         #[unsafe(method(ideLoadWebPictures:))]
         fn load_web_pictures(&self, _sender: Option<&AnyObject>) {
-            guarded((), || super::allow_web_pictures(self.ivars().key.get()));
+            guarded((), || self.ivars().events.allow_web_pictures(self.ivars().key.get()));
         }
 
         #[unsafe(method(viewDidChangeEffectiveAppearance))]
         fn appearance_changed(&self) {
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let _: () = unsafe { msg_send![super(self), viewDidChangeEffectiveAppearance] };
-            guarded((), || super::appearance_changed(self.ivars().key.get()));
+            guarded((), || self.ivars().events.appearance_changed(self.ivars().key.get()));
         }
 
         #[unsafe(method(setFrameSize:))]
@@ -72,13 +84,13 @@ impl Page {
         }
         if live::dragging(self) {
             if !ivars.drag_due.replace(true) {
-                let key = ivars.key.get();
-                live::after_drag(move || super::drag_ended(key));
+                let (key, events) = (ivars.key.get(), ivars.events);
+                live::after_drag(move || events.drag_ended(key));
             }
             return;
         }
         ivars.width.set(width);
-        super::width_changed(ivars.key.get());
+        ivars.events.width_changed(ivars.key.get());
     }
 
     /// The drag that changed the width ended.
@@ -102,11 +114,12 @@ pub(crate) struct Views {
 }
 
 impl Views {
-    /// The views of the preview `key`, which VoiceOver calls `name`.
-    pub(crate) fn new(mtm: MainThreadMarker, key: u64, name: &str) -> Views {
+    /// The views of the preview `key`, which tell `events` and VoiceOver calls `name`.
+    pub(crate) fn new(mtm: MainThreadMarker, key: u64, events: &'static dyn PageEvents, name: &str) -> Views {
         let frame = ide_ui_common::style::START_FRAME;
         let page = Page::alloc(mtm).set_ivars(PageIvars {
             key: Cell::new(key),
+            events,
             width: Cell::new(frame.size.width),
             drag_due: Cell::new(false),
         });

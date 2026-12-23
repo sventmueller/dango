@@ -64,7 +64,7 @@ pub(crate) fn turn_ended(tab: &AgentTab) {
             let started = checkpoint.commit.clone();
             store_for(&state, tab.cwd()).finish(checkpoint, move |finished| {
                 ide_ui_common::util::main_soon(move || {
-                    if let Some(tab) = crate::get(key) {
+                    if let Some(tab) = crate::tabs::get(key) {
                         tab.state.borrow_mut().checkpoint_finished(&started, &finished);
                         review::turn_finished(&tab, &finished);
                     }
@@ -142,7 +142,7 @@ mod restoring {
                 .button(t("Deine Änderungen behalten"), Role::Plain)
                 .button(t("Trotzdem überschreiben"), Role::Plain)
                 .button(t("Abbrechen"), Role::Plain);
-                let response = crate::rewind_actions::run_alert(state, alert);
+                let response = crate::confirm::run_alert(state, alert);
                 if response == NSAlertFirstButtonReturn {
                     let options = RestoreOptions {
                         keep: files,
@@ -168,7 +168,7 @@ mod restoring {
             Err(error) => Alert::new(tab.mtm, t("Zurückspulen fehlgeschlagen"))
                 .informative(&ide_core::explain::Explain::explain(&error)),
         };
-        crate::rewind_actions::run_alert(state, alert);
+        crate::confirm::run_alert(state, alert);
     }
 
     /// What rewinding the code did, with `written` files brought back and `removed` ones deleted.

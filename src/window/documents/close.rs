@@ -2,8 +2,11 @@
 
 use std::rc::Rc;
 
+use ide_window_model::closing::{Left, Then};
+
 use super::{Tabs, documents_came_forward};
 use crate::editor::{Again, Answer};
+use crate::window::flow::all_agree;
 use crate::window::tabs::TabWindow;
 use crate::window::{TabId, WindowController};
 
@@ -12,42 +15,6 @@ pub(in crate::window) type Close = Rc<dyn Fn(&WindowController)>;
 
 pub(super) fn no_again() -> Again {
     Rc::new(|_| {})
-}
-
-/// What a window does once a document left one of its tabs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Then {
-    /// The workspace stays open with the welcome page in the tab.
-    Welcome,
-    CloseTab,
-    /// The tab in front shows its other documents.
-    ShowRest,
-    Nothing,
-}
-
-/// The tab a document left: whether it is empty now, the window's only one and in front, and whether the workspace
-/// stays open without its last document.
-struct Left {
-    empty: bool,
-    last: bool,
-    front: bool,
-    keeps: bool,
-}
-
-impl Left {
-    fn then(&self) -> Then {
-        match self {
-            Left {
-                empty: true,
-                last: true,
-                keeps: true,
-                ..
-            } => Then::Welcome,
-            Left { empty: true, .. } => Then::CloseTab,
-            Left { front: true, .. } => Then::ShowRest,
-            _ => Then::Nothing,
-        }
-    }
 }
 
 impl Tabs<'_> {
@@ -73,9 +40,11 @@ impl Tabs<'_> {
     /// window with its last tab.
     pub(crate) fn close_now(&self, id: TabId) {
         let Some(tab) = self.holding(id) else { return };
-        if !crate::server_tabs::keep_before(self.controller, [(self.controller, id)], move |controller| {
-            controller.tabs().close_now(id);
-        }) {
+        if !self.controller.context().beyond().server_tabs.may_go(
+            self.controller,
+            &[(self.controller, id)],
+            Box::new(move |controller| controller.tabs().close_now(id)),
+        ) {
             return;
         }
         let split = tab.panes.is_split();
@@ -106,7 +75,7 @@ impl Tabs<'_> {
             }
             Then::Nothing => {}
         }
-        crate::session::changed();
+        crate::window::record::changed();
     }
 
     /// Takes the document `id` out of `tab` and tells what showed it that it closes.
@@ -114,10 +83,8 @@ impl Tabs<'_> {
         let controller = self.controller;
         controller.restoring().forget_editor(id);
         crate::editor::closing(controller, id);
-        crate::preview::closing(controller, id);
-        crate::debug::closing(controller, id);
-        crate::server_tabs::closing(controller, id);
-        crate::terminal::closing(controller, id);
+        ide_ui_preview::tab_closing(controller.context().previews(), controller.handle().id(), id);
+        controller.context().beyond().documents.closing(controller, id);
         tab.remove(id);
     }
 
@@ -145,17 +112,11 @@ impl Tabs<'_> {
     /// back; when one saves first, they are asked again once it is written, and `close` runs if they all agree.
     pub(in crate::window) fn may_close(&self, ids: &[TabId], close: Close) -> bool {
         let again = self.close_again(ids.to_vec(), close);
-        for &id in ids {
-            match crate::editor::may_close(self.controller, id, &again) {
-                Answer::Yes => {}
-                Answer::No => {
-                    crate::editor::store_copies(self.controller);
-                    return false;
-                }
-                Answer::Later => return false,
-            }
+        let answer = all_agree(ids.iter(), |id| crate::editor::may_close(self.controller, *id, &again));
+        if answer == Answer::No {
+            crate::editor::store_copies(self.controller);
         }
-        true
+        answer == Answer::Yes
     }
 
     /// Closes the documents `ids` without asking further once all of them agree.
@@ -207,53 +168,6 @@ impl Tabs<'_> {
             }
         }
         self.retitle(None);
-        crate::session::changed();
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const EMPTY_LAST: Left = Left {
-        empty: true,
-        last: true,
-        front: true,
-        keeps: true,
-    };
-
-    #[test]
-    fn a_workspace_that_stays_shows_the_welcome_page_in_its_last_tab() {
-        assert_eq!(EMPTY_LAST.then(), Then::Welcome);
-    }
-
-    #[test]
-    fn an_empty_tab_closes_beside_others_or_with_its_window() {
-        assert_eq!(
-            Left {
-                last: false,
-                ..EMPTY_LAST
-            }
-            .then(),
-            Then::CloseTab
-        );
-        assert_eq!(
-            Left {
-                keeps: false,
-                ..EMPTY_LAST
-            }
-            .then(),
-            Then::CloseTab
-        );
-    }
-
-    #[test]
-    fn only_the_tab_in_front_shows_what_is_left_in_it() {
-        let rest = Left {
-            empty: false,
-            ..EMPTY_LAST
-        };
-        assert_eq!(rest.then(), Then::ShowRest);
-        assert_eq!(Left { front: false, ..rest }.then(), Then::Nothing);
+        crate::window::record::changed();
     }
 }

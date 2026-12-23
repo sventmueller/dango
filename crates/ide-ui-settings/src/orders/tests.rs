@@ -74,3 +74,25 @@ fn a_providers_budget_goes_to_its_billing_service() {
     assert_eq!(changed.provider_budget(&api_service(&PROVIDERS[0])), None);
     assert_eq!(changed.budgets(), form.budgets());
 }
+
+#[test]
+fn an_entry_is_changed_by_its_place_only_while_the_list_is_the_one_shown() {
+    let role = Role::Builder;
+    let mut shown = DefaultsForm::default();
+    shown.edit_list(role, Vec::clear);
+    shown.add(role, AGENTS[0].clone());
+    let mut elsewhere = shown.clone();
+    elsewhere.set_limit(LIMITS[0], 7);
+    let remove = |form: &mut DefaultsForm| form.edit_list(role, |list| ranks::remove(list, 0));
+    let changed = edited(&shown, elsewhere.clone(), role, remove).expect("the list is the same");
+    assert_eq!(changed.limit(LIMITS[0]), 7, "what was changed elsewhere stays");
+    assert!(changed.list(role).is_empty());
+
+    elsewhere.add(role, AGENTS[1].clone());
+    elsewhere.shift(role, 1, true);
+    assert_eq!(
+        edited(&shown, elsewhere, role, remove),
+        None,
+        "another entry has the place"
+    );
+}

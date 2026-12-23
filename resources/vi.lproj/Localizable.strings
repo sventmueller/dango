@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} không khởi động được: {}";
 "{} startet …" = "{} đang khởi động…";
 "Abmelden" = "Đăng xuất";
+"Abmelden fehlgeschlagen" = "Đăng xuất không thành công";
 "An Agent senden" = "Gửi cho tác nhân";
 "Angemeldet als {} ({})" = "Đã đăng nhập với tên {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CI chỉ truy vấn các lần chạy khi bạn tin cậy thư mục này: remote của thư mục quyết định ứng dụng kết nối đến đâu.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "Chương trình đã thoát khi khởi động: {}";
 "Konnte keinen Thread starten: {}" = "Không thể khởi động luồng: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "Không thể thực hiện thay đổi không gian làm việc.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "Không thể thay đổi cùng lúc các tệp khác của thay đổi này: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "“{}” là thư viện không có chương trình, và tệp này không có kiểm thử. Hãy gỡ lỗi tệp có main hoặc kiểm thử, hoặc xác định trong .vscode/launch.json chương trình nào khởi động.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Nếu macOS không hỏi mật khẩu, hãy cho phép trình gỡ lỗi một lần trong Terminal bằng “sudo DevToolsSecurity -enable”, hoặc hủy bằng Dừng. Sau mười phút, việc khởi động tự bỏ cuộc.";
 "Haltepunkt, nicht gesetzt" = "Điểm ngắt, chưa đặt";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Volume Docker";
 "Volumes" = "Volume";
 "„{}“ löschen?" = "Xóa “{}”?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Xóa “{}” trong ngữ cảnh Docker “{}”?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "Ngữ cảnh Docker của cửa sổ đã thay đổi trong lúc đó nên không có gì được chạy.";
 "Agent-Befehl" = "Lệnh của tác nhân";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json không hợp lệ: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "Không thể đọc .vscode/launch.json: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "Không thể đọc ngày của các phiếu công việc định kỳ. Không phiếu nào bắt đầu cho đến lần mở ứng dụng tiếp theo.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "Các xác nhận của thư mục này đã bị hỏng và nay được để riêng dưới tên “{}”. Hãy xác nhận lại các lệnh kiểm tra và các nới lỏng.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "Không thể đọc các xác nhận của thư mục này. Hãy xác nhận lại các lệnh kiểm tra và các nới lỏng.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Không thể đọc một số bản nháp của thư mục này. Những gì còn thiếu vẫn nằm nguyên trên ổ đĩa.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "Không rõ trạng thái của các nhánh trước lượt này.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "Kiểm tra thông tin bí mật thất bại: {}";
 "Der Diff ließ sich nicht lesen: {}" = "Không thể đọc khác biệt: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "Không thể đọc tệp hoặc hình ảnh.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "Không thể đọc kết quả kiểm thử: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "Không thể tải các mô hình của nhà cung cấp.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Không thể xác định câu hỏi thuộc về tác nhân phụ nào. ({})";

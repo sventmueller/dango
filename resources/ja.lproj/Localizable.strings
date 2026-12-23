@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{}を起動できません: {}";
 "{} startet …" = "{}を起動中…";
 "Abmelden" = "サインアウト";
+"Abmelden fehlgeschlagen" = "サインアウトできませんでした";
 "An Agent senden" = "エージェントに送信";
 "Angemeldet als {} ({})" = "{}（{}）としてサインイン中";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CIは、このフォルダを信頼するまで実行を問い合わせません。アプリの接続先はフォルダのリモートで決まります。";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "プログラムは起動中に終了しました: {}";
 "Konnte keinen Thread starten: {}" = "スレッドを開始できませんでした: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "ワークスペースの変更を実行できませんでした。";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "この変更に含まれるほかのファイルは一緒に変更できませんでした: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "「{}」はプログラムのないライブラリで、このファイルにはテストがありません。mainまたはテストのあるファイルをデバッグするか、.vscode/launch.jsonで起動するプログラムを指定してください。";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "macOSがパスワードを求めない場合は、ターミナルで「sudo DevToolsSecurity -enable」を一度実行してデバッガを許可するか、「停止」でキャンセルしてください。10分経つと開始は自動的に中止されます。";
 "Haltepunkt, nicht gesetzt" = "ブレークポイント、未設定";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Dockerボリューム";
 "Volumes" = "ボリューム";
 "„{}“ löschen?" = "“{}”を削除しますか?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "“{}”をDockerコンテキスト“{}”から削除しますか?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "その間にウインドウのDockerコンテキストが切り替わったため、何も実行されませんでした。";
 "Agent-Befehl" = "エージェントのコマンド";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.jsonが無効です: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = ".vscode/launch.jsonを読み込めませんでした: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "定期的な作業指示の日付を読み取れません。次にアプリを起動するまで、いずれも開始されません。";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "このフォルダの確認内容が破損していたため、“{}”として退避しました。チェックコマンドと緩和をもう一度確認してください。";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "このフォルダの確認内容を読み取れません。チェックコマンドと緩和をもう一度確認してください。";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "このフォルダの一部の下書きを読み取れません。表示されていないものは、変更されずにディスクに残っています。";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "ターン前のブランチの状態が不明です。";
 "Die Secrets-Prüfung ist gescheitert: {}" = "シークレットのチェックに失敗しました: {}";
 "Der Diff ließ sich nicht lesen: {}" = "差分を読み込めませんでした: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "ファイルまたは画像を読み込めませんでした。";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "テストの結果を読み込めませんでした: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "プロバイダのモデルを読み込めませんでした。";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "質問がどのサブエージェントのものか特定できませんでした。({})";

@@ -262,14 +262,13 @@ impl Explain for ReadError {
 /// to the file stays a link, and the file keeps its permissions. Fails for a link that leads nowhere. Only for entries
 /// that come from [`read_entries`], since they replace what the file holds.
 pub fn write_entries(path: &Path, entries: &Map<String, Value>) -> io::Result<()> {
-    match fs::canonicalize(path) {
-        Ok(target) => {
+    match fs::metadata(path) {
+        Err(error) if is_missing(path, &error) => atomic_write::write_json(path, entries),
+        _ => {
             let mut bytes = serde_json::to_vec_pretty(entries).map_err(io::Error::other)?;
             bytes.push(b'\n');
-            atomic_write::write_keeping_permissions(&target, &bytes)
+            atomic_write::write_keeping_permissions(path, &bytes)
         }
-        Err(error) if is_missing(path, &error) => atomic_write::write_json(path, entries),
-        Err(error) => Err(error),
     }
 }
 

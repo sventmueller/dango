@@ -1,7 +1,6 @@
-//! The Objective-C side of an agent tab: the rows of the timeline, and the target of every control in the tab but the
+//! The Objective-C side of an agent tab: the target of every control in the tab but the
 //! compose field's. Each call finds the tab by its key and hands over.
 
-use ide_ui_common::source::TableRows;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
@@ -302,6 +301,11 @@ define_class!(
             self.on_tab(|tab| tab.menus.remote_action(tab, tag(sender)));
         }
 
+        #[unsafe(method(ideAgentContext:))]
+        fn context(&self, sender: Option<&AnyObject>) {
+            self.on_menu(sender, crate::context_opening::show);
+        }
+
         #[unsafe(method(ideAgentFocusView:))]
         fn focus_view(&self, _sender: Option<&AnyObject>) {
             self.on_tab(AgentTab::toggle_focus_view);
@@ -359,16 +363,6 @@ impl AgentTarget {
         unsafe { msg_send![super(this), init] }
     }
 
-    /// The rows of the timeline of the tab the target serves, each with its own height and row view.
-    pub(crate) fn timeline_rows() -> TableRows<AgentTarget> {
-        TableRows::new(
-            |target: &AgentTarget, _| target.tab().map_or(0, |tab| tab.conversation().table_rows()),
-            |target, _, _, row| target.tab()?.conversation().cell(row),
-        )
-        .heights(|target, _, row| target.tab().map_or(20.0, |tab| tab.conversation().row_height(row)))
-        .row_views(|target, _, row| Some(target.tab()?.conversation().row_view(row)))
-    }
-
     /// The state of the AI tabs and the tab the target serves, while that is open.
     fn found(&self) -> Option<(std::rc::Rc<crate::State>, std::rc::Rc<AgentTab>)> {
         let state = self.ivars().agents.upgrade()?;
@@ -416,7 +410,7 @@ impl AgentTarget {
 }
 
 /// Beeps when an answer given in a card did not go out; why is reported or was told already.
-fn beep_unless(result: Result<(), crate::steer::Refused>) {
+fn beep_unless(result: Result<(), crate::reply::Refused>) {
     if result.is_err() {
         objc2_app_kit::NSBeep();
     }

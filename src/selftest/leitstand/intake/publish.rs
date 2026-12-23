@@ -144,7 +144,7 @@ fn all_asked(stub: &Stub) -> bool {
 
 pub(super) fn run(flow: Flow, id: OrderId) {
     answer(&flow.stub);
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     for effect in effects(&id) {
         ide_leitstand::probe::publish_now(cx.leitstand(), &flow.root, effect);
     }

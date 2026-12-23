@@ -6,7 +6,6 @@ pub use crate::markdown::bar::selftest_probe::bar_export;
 pub use crate::markdown::bar::selftest_probe::{bar_title, press_bar_button};
 #[cfg(feature = "export")]
 pub use crate::markdown::export::{Kind, Outcome, Source, start as export_to};
-pub use crate::markdown::format::link_with;
 pub use crate::markdown::paste::rich as paste_from;
 #[cfg(feature = "export")]
 pub use crate::markdown::source_of;

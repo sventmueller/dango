@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use super::health::Backoff;
+use super::backoff::Backoff;
 
 /// The rejoins of one session.
 #[derive(Default)]

@@ -7,8 +7,6 @@ pub fn visible(view: &EditorTextView) -> bool {
     view.ivars()
         .around
         .whitespace
-        .borrow()
-        .as_ref()
-        .and_then(Weak::load)
+        .find::<Overlay>()
         .is_some_and(|overlay| !overlay.isHidden())
 }

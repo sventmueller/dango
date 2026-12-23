@@ -312,7 +312,8 @@ fn own_folder(tools: &Path) -> std::io::Result<PathBuf> {
     }
 }
 
-/// Moves `new` to `target`, first moving what is there to `aside`, and moves that back when `new` cannot follow.
+/// Moves `new` to `target`, first moving what is there to `aside`, and moves that back when `new` cannot follow; the
+/// error names both failures where that fails too.
 fn swap_in(new: &Path, target: &Path, aside: &Path) -> std::io::Result<()> {
     let moved = match fs::rename(target, aside) {
         Ok(()) => true,
@@ -320,8 +321,9 @@ fn swap_in(new: &Path, target: &Path, aside: &Path) -> std::io::Result<()> {
         Err(error) => return Err(error),
     };
     if let Err(error) = fs::rename(new, target) {
-        if moved {
-            let _ = fs::rename(aside, target);
+        if moved && let Err(back) = fs::rename(aside, target) {
+            let both = format!("{error}; the earlier installation could not be put back: {back}");
+            return Err(std::io::Error::new(error.kind(), both));
         }
         return Err(error);
     }

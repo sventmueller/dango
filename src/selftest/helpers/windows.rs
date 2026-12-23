@@ -30,7 +30,7 @@ pub(crate) fn window_or_give_up(scenario: &'static str, root: &Path) -> Option<R
 /// Opens `folder` as the app does from Finder or the recent folders.
 pub(crate) fn open_folder(folder: &Path) {
     if let Some(mtm) = MainThreadMarker::new() {
-        crate::app::open_project(&crate::context::app(), mtm, folder.to_path_buf());
+        crate::app::open_project(&crate::window::app(), mtm, folder.to_path_buf());
     }
 }
 

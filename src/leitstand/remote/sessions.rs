@@ -22,9 +22,9 @@ use ide_wire::Content;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::context::AppContext;
-use crate::leitstand::Back;
 use crate::server_agents::{Served, Way};
+use crate::window::AppContext;
+use crate::window::Back;
 
 /// How long a call of the factory's session may take.
 const WAIT: Duration = Duration::from_secs(10);

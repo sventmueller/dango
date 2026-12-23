@@ -1,10 +1,7 @@
-//! The agents found for each base path. Looking for them reads the login shell's PATH and the folders there, which
-//! would hold up a menu that asks as it validates, so a search runs on a thread of its own. What is found before the
-//! login shell's environment is known stands in until a search that waited for it replaces it.
+//! Which agents a tab can run. Looking for them reads the login shell's PATH and the folders there, which would hold up
+//! a menu that asks as it validates, so a search runs on a thread of its own.
 
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -12,157 +9,166 @@ use dispatch2::MainThreadBound;
 use ide_ui_common::util::main_soon;
 use objc2::MainThreadMarker;
 
-use crate::Agent;
+use crate::{AcpAgent, Agent, State};
 
 /// How long a search waits for the login shell's environment, which names the PATH it looks along.
 const ENVIRONMENT: Duration = Duration::from_secs(15);
 
-struct Found {
-    agents: Vec<Agent>,
-    /// Found before the login shell's environment was known.
-    provisional: bool,
+/// The agents of the "+" menu's presets, Codex and OpenCode among them, in the order `open_preset` counts.
+pub(crate) fn preset_agents() -> Vec<(Agent, AcpAgent)> {
+    AcpAgent::menu()
 }
 
-/// The agents found for each base path, and the searches that run.
-#[derive(Default)]
-pub(crate) struct Offered {
-    found: RefCell<HashMap<PathBuf, Found>>,
-    /// The base paths a search runs for, with the generation it started in.
-    searching: RefCell<HashMap<PathBuf, u64>>,
-    /// Counts the changes of the agents; what a search of an earlier one found is out of date.
-    generation: Cell<u64>,
-}
-
-impl Offered {
-    /// What was found for `base`, and whether a search for it is to start: none ran yet, or what was found stands in.
-    pub(crate) fn lookup(&self, base: &Path) -> (Option<Vec<Agent>>, bool) {
-        let found = self.found.borrow();
-        match found.get(base) {
-            Some(found) => (
-                Some(found.agents.clone()),
-                found.provisional && !self.is_searching(base),
-            ),
-            None => (None, !self.is_searching(base)),
-        }
+/// Whether `agent` is installed and set up, as the menus of new tabs list only such agents: its program is there
+/// outside every project, or the own agent has a provider.
+pub fn installed(agent: &Agent) -> bool {
+    #[cfg(feature = "own-agent")]
+    if agent.is_own() {
+        return crate::own::set_up();
     }
+    let env = &ide_ui_common::workspace_host::environment(Duration::ZERO)[..];
+    agent.installed(env, &ide_core::home())
+}
 
-    /// Keeps `agents`, found for `base`; `known` tells whether the login shell's environment was known then.
-    pub(crate) fn keep(&self, base: &Path, agents: Vec<Agent>, known: bool) {
-        self.found.borrow_mut().insert(
-            base.to_path_buf(),
-            Found {
-                agents,
-                provisional: !known,
-            },
+/// The agents of the "+" menu's presets that are installed and offered, with their place among all presets.
+pub fn installed_presets() -> Vec<(usize, String)> {
+    preset_agents()
+        .into_iter()
+        .enumerate()
+        .filter(|(_, (agent, _))| agent.offered() && installed(agent))
+        .map(|(index, (agent, _))| (index, agent.name().to_string()))
+        .collect()
+}
+
+/// The agents of the "+" menu's presets in its order, each with whether it can be opened: it is there or can be
+/// installed.
+pub fn preset_menu_agents() -> Vec<(Agent, bool)> {
+    let env = &ide_ui_common::workspace_host::environment(Duration::ZERO)[..];
+    let cwd = &ide_core::home();
+    preset_agents()
+        .into_iter()
+        .map(|(agent, acp)| {
+            let usable = !matches!(
+                ide_session::install::availability(&acp, env, cwd),
+                ide_session::install::Availability::Unavailable(_)
+            );
+            (agent, usable)
+        })
+        .collect()
+}
+
+/// The agents of the "+" menu's presets, and whether each can be opened: it is there or can be installed.
+pub fn preset_menu() -> Vec<(String, bool)> {
+    let env = &ide_ui_common::workspace_host::environment(Duration::ZERO)[..];
+    let cwd = &ide_core::home();
+    preset_agents()
+        .into_iter()
+        .map(|(agent, acp)| {
+            let usable = !matches!(
+                ide_session::install::availability(&acp, env, cwd),
+                ide_session::install::Availability::Unavailable(_)
+            );
+            (agent.name().to_string(), usable)
+        })
+        .collect()
+}
+
+/// Claude's own program on the login shell's PATH in `env` or where its installer puts it.
+pub fn claude_program(env: &[(String, String)]) -> Option<std::path::PathBuf> {
+    ide_session::prepare::find_claude(env)
+}
+
+/// The agents a new tab in the workspace at `base` can run, in the order the menu lists them: Claude, Codex and
+/// OpenCode where their programs are on the login shell's PATH outside `base` or installed by the app, then the ACP
+/// agents found there, then those the app installed from the registry; each only while the settings offer it. Found
+/// once per base path until [`agents_changed`]; what is found before the login shell's environment is known stands in
+/// until a search on a thread of its own replaces it once it is.
+pub fn agents(base: &Path) -> Vec<Agent> {
+    let state = crate::host::state();
+    if let (Some(found), search) = state.offered.lookup(base) {
+        if search {
+            look_for(&state, base);
+        }
+        return found;
+    }
+    let found = find_agents(base);
+    let known = ide_ui_common::workspace_host::try_environment(Duration::ZERO).is_some();
+    state.offered.keep(base, found.clone(), known);
+    if !known {
+        look_for(&state, base);
+    }
+    found
+}
+
+/// [`agents`] without looking for the programs on this thread, as a menu that validates asks: what was found last, or
+/// `None` while a search on a thread of its own looks for them; `state` is the app's state of the agent tabs.
+pub fn agents_found(state: &Rc<State>, base: &Path) -> Option<Vec<Agent>> {
+    let (found, search) = state.offered.lookup(base);
+    if search {
+        look_for(state, base);
+    }
+    found
+}
+
+/// Has [`agents`] look for the programs again: the login shell's PATH became known, the settings or a remote
+/// workspace's connection changed, or an agent was installed, updated or rolled back, or the registry fetched.
+pub fn agents_changed() {
+    crate::host::state().offered.clear();
+}
+
+/// How often [`agents`] looked for the programs, for the self-test.
+#[cfg(feature = "selftest")]
+pub(crate) static SEARCHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn find_agents(base: &Path) -> Vec<Agent> {
+    #[cfg(feature = "selftest")]
+    SEARCHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let env = &crate::environment::environment_for(base, Duration::ZERO)[..];
+    let mut agents: Vec<Agent> = [Agent::Claude, Agent::Codex, Agent::OpenCode]
+        .into_iter()
+        .filter(|agent| agent.offered() && agent.installed(env, base))
+        .collect();
+    agents.extend(
+        AcpAgent::presets()
+            .into_iter()
+            .map(Agent::Acp)
+            .filter(|agent| agent.offered() && agent.installed(env, base)),
+    );
+    // The agents the app installed live on this Mac; a remote workspace has only those on the other machine.
+    if ide_remote::registry::bin_for(base).is_none() {
+        agents.extend(
+            AcpAgent::installed_entries()
+                .into_iter()
+                .map(Agent::Acp)
+                .filter(|agent| agent.offered() && agent.installed(env, base)),
         );
     }
-
-    /// Forgets what was found; a search that runs brings nothing.
-    pub(crate) fn clear(&self) {
-        self.found.borrow_mut().clear();
-        self.generation.set(self.generation.get() + 1);
-    }
-
-    fn is_searching(&self, base: &Path) -> bool {
-        self.searching.borrow().get(base) == Some(&self.generation.get())
-    }
-
-    /// Notes a search for `base` that starts; the generation it belongs to.
-    fn begin(&self, base: &Path) -> u64 {
-        let generation = self.generation.get();
-        self.searching.borrow_mut().insert(base.to_path_buf(), generation);
-        generation
-    }
-
-    /// Takes in what the search of `generation` for `base` found, or nothing where it did not run.
-    fn end(&self, base: &Path, generation: u64, found: Option<(Vec<Agent>, bool)>) {
-        let mut searching = self.searching.borrow_mut();
-        if searching.get(base) == Some(&generation) {
-            searching.remove(base);
-        }
-        drop(searching);
-        if let Some((agents, known)) = found
-            && generation == self.generation.get()
-        {
-            self.keep(base, agents, known);
-        }
-    }
+    agents
 }
 
 /// Looks for the agents of `base` on a thread of its own, once the login shell's environment is known or the wait for
 /// it ended, unless a search for it runs already; what it finds goes to the `offered` agents of `state`.
-pub(crate) fn search(state: &Rc<crate::State>, base: &Path) {
+fn look_for(state: &Rc<State>, base: &Path) {
     let offered = &state.offered;
     let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
-    if offered.is_searching(base) {
-        return;
-    }
-    let generation = offered.begin(base);
+    let Some(ticket) = offered.begin(base) else { return };
+    let searched = ticket.clone();
     let at = base.to_path_buf();
     let back = MainThreadBound::new(state.clone(), mtm);
     let started = ide_ui_common::util::spawn_with("agent-search", back, move |back| {
         let known = ide_ui_common::workspace_host::try_environment(ENVIRONMENT).is_some();
-        let agents = crate::find_agents(&at);
+        let agents = find_agents(&at);
         main_soon(move || {
             if let Some(mtm) = MainThreadMarker::new() {
                 let found = Some((agents, known));
-                back.into_inner(mtm).offered.end(&at, generation, found);
+                back.into_inner(mtm).offered.end(&at, &searched, found);
             }
         });
     });
     if let Err((_, why)) = started {
-        offered.end(base, generation, None);
+        offered.end(base, &ticket, None);
         ide_core::diag::report("looking for the agents", &why);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn what_was_found_before_the_environment_stands_in_until_a_search_replaces_it() {
-        let offered = Offered::default();
-        let base = Path::new("/w");
-        assert_eq!(offered.lookup(base), (None, true), "nothing found, so a search starts");
-        offered.keep(base, vec![Agent::Codex], false);
-        assert_eq!(offered.lookup(base), (Some(vec![Agent::Codex]), true));
-        let generation = offered.begin(base);
-        assert_eq!(
-            offered.lookup(base),
-            (Some(vec![Agent::Codex]), false),
-            "one search at a time"
-        );
-        offered.end(base, generation, Some((vec![Agent::Claude, Agent::Codex], true)));
-        assert_eq!(offered.lookup(base), (Some(vec![Agent::Claude, Agent::Codex]), false));
-    }
-
-    #[test]
-    fn a_search_from_before_a_change_brings_nothing_and_does_not_hold_up_the_next() {
-        let offered = Offered::default();
-        let base = Path::new("/w");
-        let stale = offered.begin(base);
-        offered.clear();
-        assert_eq!(offered.lookup(base), (None, true), "a new search may start at once");
-        let fresh = offered.begin(base);
-        offered.end(base, stale, Some((vec![Agent::Codex], true)));
-        assert_eq!(
-            offered.lookup(base),
-            (None, false),
-            "the stale search ended, the fresh one runs"
-        );
-        offered.end(base, fresh, Some((vec![Agent::Claude], true)));
-        assert_eq!(offered.lookup(base), (Some(vec![Agent::Claude]), false));
-    }
-
-    #[test]
-    fn a_search_that_found_nothing_lets_the_next_start() {
-        let offered = Offered::default();
-        let base = Path::new("/w");
-        let generation = offered.begin(base);
-        offered.end(base, generation, None);
-        assert_eq!(offered.lookup(base), (None, true));
     }
 }

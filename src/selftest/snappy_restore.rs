@@ -43,7 +43,7 @@ fn restore(controller: &WindowController, paths: &[PathBuf]) {
         show(window);
         check(
             "the selected file takes the first edit while background files still have placeholders",
-            crate::host::window(window)
+            crate::window::by_id(window)
                 .is_some_and(|controller| crate::editor::editor_for(&controller, &other).is_none()),
             format!(
                 "{} ms from restore to first displayed edit, before {before}, after {}",
@@ -59,7 +59,7 @@ fn restore(controller: &WindowController, paths: &[PathBuf]) {
 }
 
 fn switch_to(window: ide_ui_common::workspace_host::WindowId, path: PathBuf) {
-    let Some(controller) = crate::host::window(window) else {
+    let Some(controller) = crate::window::by_id(window) else {
         return give_up(NAME, "the restored window is open");
     };
     let started = Instant::now();
@@ -84,7 +84,7 @@ fn sample_input(window: ide_ui_common::workspace_host::WindowId, path: PathBuf) 
     snappy_input::steps(
         30,
         move |_| {
-            if let Some(view) = crate::host::window(window).and_then(|c| crate::editor::editor_for(&c, &path)) {
+            if let Some(view) = crate::window::by_id(window).and_then(|c| crate::editor::editor_for(&c, &path)) {
                 helpers::type_at(&view, NSRange::new(0, 0), "x");
             }
         },
@@ -101,7 +101,7 @@ fn sample_input(window: ide_ui_common::workspace_host::WindowId, path: PathBuf) 
 }
 
 fn show(window: ide_ui_common::workspace_host::WindowId) {
-    if let Some(window) = crate::host::window(window).and_then(|c| c.window()) {
+    if let Some(window) = crate::window::by_id(window).and_then(|c| c.window()) {
         window.displayIfNeeded();
     }
 }

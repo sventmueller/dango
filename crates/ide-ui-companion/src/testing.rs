@@ -17,8 +17,9 @@ use ide_ui_terminal::TerminalView;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSView, NSWindow};
 
+use crate::state::Link;
 use crate::store::fake::Fake;
-use crate::{Answer, Link, Remote, State, Terminal};
+use crate::{Answer, Remote, State, Terminal};
 
 /// A workspace of the test's app.
 pub(crate) struct Room {
@@ -138,7 +139,7 @@ impl Stage {
         let _ = cx.link.set(link);
         cx.enabled.set(true);
         let kept = slots.join(format!("ran-{prefix}-{}", ide_thread::ThreadId::new()));
-        crate::commands::keep_ran_in(&cx, crate::commands::read_ran(&kept, 1));
+        crate::commands::keep_ran_in(&cx, crate::taken::read_ran(&kept, 1));
         cx.commands.keeps_at_once.set(true);
         self.hand_out(&cx);
         (cx, fake)

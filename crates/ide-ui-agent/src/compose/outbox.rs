@@ -1,17 +1,16 @@
 //! The tab's outbox on the disk (E429): the prompts that have not gone out for sure and the composer's draft, written
 //! per thread off the main thread whenever they change and read back as the tab opens again.
 
-use std::cell::{Cell, RefCell};
 use std::convert::Infallible;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
-use ide_core::lane::InOrder;
 use ide_thread::UserMessage;
 use ide_ui_common::util::{main_after, main_soon};
 
-use crate::model::keeping::{Keeping, Kept};
+use crate::model::keeping::Kept;
 use crate::model::outbox::{self, Draft, Found, Saved};
+use crate::parts::outbox::OutboxFile;
 use crate::tab::AgentTab;
 use crate::tab_ref::TabRef;
 
@@ -21,27 +20,6 @@ const DRAFT_PAUSE: Duration = Duration::from_secs(2);
 const READ_AGAIN: Duration = Duration::from_millis(200);
 /// How often a file that cannot be read is read again, about 5 s, before it is put aside.
 const READS: u32 = 25;
-
-/// The tab's outbox file as the tab writes it.
-pub(crate) struct OutboxFile {
-    keeping: RefCell<Keeping>,
-    /// The writes, one after the other, and never refused: a prompt waits for its own.
-    writes: InOrder,
-    draft_due: Cell<bool>,
-    /// How often the file could not be read.
-    unread: Cell<u32>,
-}
-
-impl Default for OutboxFile {
-    fn default() -> OutboxFile {
-        OutboxFile {
-            keeping: RefCell::default(),
-            writes: InOrder::new(&ide_core::lane::UPKEEP),
-            draft_due: Cell::default(),
-            unread: Cell::default(),
-        }
-    }
-}
 
 impl OutboxFile {
     fn file(tab: &AgentTab) -> Option<std::path::PathBuf> {
@@ -93,13 +71,6 @@ impl OutboxFile {
                 }
             });
         });
-    }
-
-    fn wrote(&self, number: u64, kept: bool) {
-        let waited = self.keeping.borrow_mut().wrote(number, kept);
-        for done in waited {
-            done(kept);
-        }
     }
 
     /// The user typed or attached: the draft is written once typing rests.

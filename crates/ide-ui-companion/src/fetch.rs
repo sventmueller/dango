@@ -3,32 +3,32 @@
 use ide_companion::Want;
 use splat_i18n::t;
 
-use super::answer::{Answer, Off};
-use crate::State;
+use crate::answer::{Answer, Off};
+use crate::state::State;
 
 pub(super) fn fetch(cx: &State, prefix: &str, want: &Want, answer: Answer) {
     match want {
         #[cfg(feature = "checkpoints")]
-        Want::Changes { session } => super::changes::changes(cx, prefix, session, answer),
+        Want::Changes { session } => crate::changes::changes(cx, prefix, session, answer),
         #[cfg(feature = "checkpoints")]
         Want::CheckpointDiff {
             session,
             checkpoint,
             file,
-        } => super::changes::diff(cx, prefix, session, checkpoint, file, answer),
-        Want::Git { workspace } => super::git::status(cx, prefix, workspace, answer),
-        Want::WorkingDiff { workspace, file } => super::git::diff(cx, prefix, workspace, file, answer),
-        Want::Terminal { session } => super::terminal::tail(cx, prefix, session, answer),
-        Want::Folder { workspace, path } => super::files::folder(cx, prefix, workspace, path, answer),
-        Want::File { workspace, path } => super::files::file(cx, prefix, workspace, path, answer),
+        } => crate::changes::diff(cx, prefix, session, checkpoint, file, answer),
+        Want::Git { workspace } => crate::git::status(cx, prefix, workspace, answer),
+        Want::WorkingDiff { workspace, file } => crate::git::diff(cx, prefix, workspace, file, answer),
+        Want::Terminal { session } => crate::terminal::tail(cx, prefix, session, answer),
+        Want::Folder { workspace, path } => crate::files::folder(cx, prefix, workspace, path, answer),
+        Want::File { workspace, path } => crate::files::file(cx, prefix, workspace, path, answer),
         Want::Picture { session, entry, index } => picture(cx, prefix, session, (*entry, *index), answer),
-        Want::Preview { workspace, path } => super::files::preview(cx, prefix, workspace, path, answer),
+        Want::Preview { workspace, path } => crate::files::preview(cx, prefix, workspace, path, answer),
         other => crate::host::extras_host().fetch(prefix, other, answer),
     }
 }
 
 fn picture(cx: &State, prefix: &str, session: &str, (entry, index): (u64, usize), answer: Answer) {
-    let Some((_, tab)) = super::commands::find_tab(cx, prefix, session) else {
+    let Some((_, tab)) = crate::finding::find_tab(cx, prefix, session) else {
         return answer.refuse(t("Den Thread gibt es auf dem Mac nicht mehr."));
     };
     let thread = tab.view_snapshot();

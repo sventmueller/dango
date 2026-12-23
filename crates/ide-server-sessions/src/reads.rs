@@ -4,7 +4,7 @@
 
 use ide_session::SubscriberId;
 
-use super::health::Backoff;
+use super::backoff::Backoff;
 use super::rejoins::Follows;
 
 /// The reads of one session.

@@ -7,8 +7,6 @@ use std::path::PathBuf;
 
 use ide_factory::InputKind;
 
-use super::FlagGuard;
-
 /// Every folder's inputs in the order they came.
 #[derive(Default)]
 pub(super) struct Inbox {
@@ -30,6 +28,22 @@ impl Inbox {
             let Some((root, kind)) = next else { break };
             handle(root, kind);
         }
+    }
+}
+
+/// A flag that is up while the guard lives and back as it was once it drops, also when a panic unwinds past it.
+#[must_use = "the flag is restored as soon as the guard drops"]
+struct FlagGuard<'a>(&'a Cell<bool>, bool);
+
+impl<'a> FlagGuard<'a> {
+    fn raise(flag: &'a Cell<bool>) -> Self {
+        Self(flag, flag.replace(true))
+    }
+}
+
+impl Drop for FlagGuard<'_> {
+    fn drop(&mut self) {
+        self.0.set(self.1);
     }
 }
 

@@ -253,39 +253,23 @@ impl Copilot {
         self.core.finish_sign_in(cancel);
     }
 
-    /// Signs the user out of Copilot on this Mac.
-    pub fn sign_out(&self) {
-        self.core.sign_out();
+    /// Signs the user out of Copilot on this Mac; `reply` hears off the caller's thread whether that went well.
+    pub fn sign_out(&self, reply: impl FnOnce(Result<(), Error>) + Send + 'static) {
+        self.core.sign_out(reply);
     }
 }
 
 impl Core {
     fn sign_in(&self, reply: impl FnOnce(Result<SignIn, Error>) + Send + 'static) {
-        let reply = Arc::new(Mutex::new(Some(reply)));
-        let answer = reply.clone();
         let shared = self.shared.clone();
-        let down = self.is_down();
-        let sent = self.server.request_value("signIn", json!({}), move |result| {
-            let outcome = result
-                .map_err(|e| error_of(e, down))
-                .and_then(|value| account::sign_in(&value).ok_or_else(|| Error::Malformed(value.to_string())));
-            let outcome = outcome.map(|(sign_in, command)| {
-                match &sign_in {
-                    SignIn::Already { user } => shared.set(Account::SignedIn { user: user.clone() }),
-                    SignIn::Device(_) => *shared.finish.lock_ignoring_poison() = command,
-                }
-                sign_in
-            });
-            if let Some(reply) = answer.lock_ignoring_poison().take() {
-                reply(outcome);
+        self.ask("signIn", reply, move |value| {
+            let (sign_in, command) = account::sign_in(&value).ok_or_else(|| Error::Malformed(value.to_string()))?;
+            match &sign_in {
+                SignIn::Already { user } => shared.set(Account::SignedIn { user: user.clone() }),
+                SignIn::Device(_) => *shared.finish.lock_ignoring_poison() = command,
             }
+            Ok(sign_in)
         });
-        if let Err(error) = sent {
-            let error = error_of(error, self.is_down());
-            if let Some(reply) = reply.lock_ignoring_poison().take() {
-                on_own_thread(move || reply(Err(error)));
-            }
-        }
     }
 
     fn finish_sign_in(&self, cancel: Cancel) {
@@ -316,13 +300,36 @@ impl Core {
         }
     }
 
-    fn sign_out(&self) {
+    fn sign_out(&self, reply: impl FnOnce(Result<(), Error>) + Send + 'static) {
         let shared = self.shared.clone();
-        let _ = self.server.request_value("signOut", json!({}), move |answer| {
-            if answer.is_ok() {
-                shared.set(Account::NeedsSignIn);
+        self.ask("signOut", reply, move |_| {
+            shared.set(Account::NeedsSignIn);
+            Ok(())
+        });
+    }
+
+    /// Asks the server `method` and hands `reply` what `read` makes of the answer, or why there is none.
+    fn ask<R: Send + 'static>(
+        &self,
+        method: &str,
+        reply: impl FnOnce(Result<R, Error>) + Send + 'static,
+        read: impl FnOnce(Value) -> Result<R, Error> + Send + 'static,
+    ) {
+        let reply = Arc::new(Mutex::new(Some(reply)));
+        let answer = reply.clone();
+        let down = self.is_down();
+        let sent = self.server.request_value(method, json!({}), move |result| {
+            let outcome = result.map_err(|e| error_of(e, down)).and_then(read);
+            if let Some(reply) = answer.lock_ignoring_poison().take() {
+                reply(outcome);
             }
         });
+        if let Err(error) = sent {
+            let error = error_of(error, self.is_down());
+            if let Some(reply) = reply.lock_ignoring_poison().take() {
+                on_own_thread(move || reply(Err(error)));
+            }
+        }
     }
 
     fn is_down(&self) -> bool {
@@ -367,12 +374,15 @@ impl Drop for Copilot {
 }
 
 fn check(server: &Server, shared: &Arc<Shared>) {
+    const CHECKING: &str = "asking for the Copilot account";
     let shared = shared.clone();
-    let _ = server.request_value("checkStatus", json!({}), move |answer| {
-        if let Ok(value) = answer {
-            shared.set(account::status(&value));
-        }
+    let sent = server.request_value("checkStatus", json!({}), move |answer| match answer {
+        Ok(value) => shared.set(account::status(&value)),
+        Err(error) => ide_core::diag::report(CHECKING, error),
     });
+    if let Err(error) = sent {
+        ide_core::diag::report(CHECKING, error);
+    }
 }
 
 /// Asks for the account until the user signed in, the device code expired or the sign-in was cancelled.

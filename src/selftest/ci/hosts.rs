@@ -33,7 +33,7 @@ pub(super) fn start(root: PathBuf, ok: bool) {
         return give_up_saying(SCENARIO, "an OAuth app is set up", error.to_string());
     }
     let Some(mtm) = MainThreadMarker::new() else { return };
-    ide_ui_settings::show_ci(crate::context::app().settings(), mtm);
+    ide_ui_settings::show_ci(crate::window::app().settings(), mtm);
     helpers::wait_until(|| probe::ci_rows(CiList::Hosts).is_some(), move |_| listed(root));
 }
 

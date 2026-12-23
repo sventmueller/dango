@@ -11,10 +11,11 @@ use ide_thread::{EntryKind, Thread};
 use ide_ui_agent::{AgentTab, Refused};
 use splat_i18n::t;
 
-use super::find_tab;
 use crate::answer::{Answer, Failed};
+use crate::back::Back;
+use crate::finding::find_tab;
+use crate::state::State;
 use crate::view::{reply_of, token};
-use crate::{Back, State};
 
 /// How often the Mac looks whether the agent took an answer.
 const WATCH_EVERY: Duration = Duration::from_millis(250);

@@ -62,7 +62,7 @@ impl LiveController {
             self.say(Said::Input(ide_keys::encode_paste(&text, &modes)));
             keep(&key, "");
             let weak = Weak::from(self);
-            crate::remote::after(self.mtm(), BEFORE_ENTER, move |_| {
+            crate::later::after(self.mtm(), BEFORE_ENTER, move |_| {
                 if let Some(this) = weak.load() {
                     let modes = canvas_modes(&this);
                     this.say(Said::Input(BarKey::Enter.bytes(false, &modes)));

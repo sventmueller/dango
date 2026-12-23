@@ -94,6 +94,7 @@ splat-render = { path = "../splat/crates/splat-render" }
 # The terminal crates, moved here from Tapa with their history (E204); Tapa builds them from here.
 ide-terminal-config = { path = "crates/ide-terminal-config" }
 ide-remote = { path = "crates/ide-remote" }
+ide-remote-testing = { path = "crates/ide-remote-testing" }
 ide-mirror = { path = "crates/ide-mirror" }
 ide-wire = { path = "crates/ide-wire" }
 ide-wire-types = { path = "crates/ide-wire-types" }
@@ -307,7 +308,7 @@ ide-predict = { workspace = true, features = ["testing"] }
 ide-core = { workspace = true, features = ["testing"] }
 ide-wire = { workspace = true, features = ["testing"] }
 # A remote workspace's copy whose server is a shell of this Mac.
-ide-mirror.workspace = true
+ide-remote-testing.workspace = true
 # The scripted session (F61), which the Leitstand's tests drive instead of an agent's CLI.
 ide-session = { workspace = true, features = ["selftest"] }
 # A served hub with a client, and connections to servers that need no machine.

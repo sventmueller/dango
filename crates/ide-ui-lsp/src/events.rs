@@ -1,11 +1,44 @@
 //! What the language servers report: diagnostics, progress, messages and requests of their own, by slot.
 
-use super::*;
-use ide_lsp::Event;
+use std::path::{Path, PathBuf};
+
+use ide_lsp::lsp_types::{Diagnostic, MessageType, Uri, WorkDoneProgress};
+use ide_lsp::{Event, Language, NotFound, Refresh, ServerConfig, Status, uri};
+use splat_i18n::tf;
+
+use crate::held::servers::Follow;
+use crate::refreshing::refresh_in;
+use crate::running::found_server;
+use crate::servers::{slot, views_of};
+use crate::{LspState, actions, decorate, edits, host, inlay, lens, navigate, project_symbols, status};
+
+/// Follows the servers that run.
+pub(crate) struct Events;
+
+impl Follow for Events {
+    fn reported(&self, folder: PathBuf, id: u64, event: Event) {
+        deliver(folder, id, event);
+    }
+
+    fn found(&self, folder: &Path, id: u64, found: Result<ServerConfig, NotFound>) {
+        let state = host::state();
+        if found_server(&state, folder, id, found, &Events) {
+            refresh_slot(&state, folder, id);
+        }
+    }
+}
+
+/// The status bars of the editors of slot `id` in the window of `folder` follow it, and the symbol search there.
+pub(crate) fn refresh_slot(state: &LspState, folder: &Path, id: u64) {
+    for view in views_of(folder, id) {
+        status::refresh_in(state, &*view);
+    }
+    project_symbols::pump(state, folder);
+}
 
 /// `event_arrived`, where a set of diagnostics waits while the user gives input and a newer set of the same document
 /// replaces it before it shows, as the server's newest set is the whole truth for the document (E331).
-pub(super) fn deliver(folder: PathBuf, id: u64, event: Event) {
+fn deliver(folder: PathBuf, id: u64, event: Event) {
     let Event::Diagnostics { uri, .. } = &event else {
         return event_arrived(&folder, id, event);
     };
@@ -18,7 +51,7 @@ pub(super) fn deliver(folder: PathBuf, id: u64, event: Event) {
 }
 
 /// What the server of slot `id` of the window of `folder` reported, taken in on the main thread.
-pub(super) fn event_arrived(folder: &Path, id: u64, event: Event) {
+fn event_arrived(folder: &Path, id: u64, event: Event) {
     let state = host::state();
     let Some(slot) = slot(&state, folder, id) else { return };
     match event {
@@ -134,11 +167,29 @@ fn diagnostics_arrived(
     let _interval = ide_core::signpost::begin(ide_core::signpost::name!("diagnostics"));
     let Some(path) = uri::to_path(uri) else { return };
     state.lsp_diagnostics.publish_soon(&path, source, diagnostics.clone());
-    for view in super::host::all_editors() {
+    for view in host::all_editors() {
         if view.document().path() == Some(&path) && view.project_root().as_deref() == Some(folder) {
             decorate::arriving::arrived(&*view, source, diagnostics.clone());
         }
     }
+}
+
+/// A server's progress as the status bar shows it; the share only once, also when the server already wrote it.
+fn progress_text(title: &str, message: Option<&str>, percentage: Option<u32>) -> String {
+    let mut text = title.to_string();
+    if let Some(message) = message.filter(|m| !m.is_empty()) {
+        text.push_str(" – ");
+        text.push_str(message);
+    }
+    if let Some(percentage) = percentage {
+        let written = [format!("{percentage}%"), format!("{percentage} %")]
+            .iter()
+            .any(|share| text.contains(share.as_str()));
+        if !written {
+            text.push_str(&format!(" ({percentage} %)"));
+        }
+    }
+    text
 }
 
 /// What the status bar says for a server's own request `method`, such as ESLint missing in the project (E132).
@@ -148,5 +199,24 @@ fn notice_text(language: &Language, method: &str) -> String {
         "eslint/noConfig" => splat_i18n::t("ESLint findet keine Konfiguration").to_string(),
         "eslint/probeFailed" => splat_i18n::t("ESLint konnte das Projekt nicht prüfen").to_string(),
         _ => tf("{}: {}", &[language.name(), method]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::progress_text;
+
+    #[test]
+    fn progress_reads_as_title_message_and_share() {
+        assert_eq!(
+            progress_text("Indexing", Some("3/10"), Some(30)),
+            "Indexing – 3/10 (30 %)"
+        );
+        assert_eq!(progress_text("Fetching", Some(""), None), "Fetching");
+        assert_eq!(
+            progress_text("Indexing", Some("4/21 (core) 19%"), Some(19)),
+            "Indexing – 4/21 (core) 19%"
+        );
+        assert_eq!(progress_text("Loading 40 %", None, Some(40)), "Loading 40 %");
     }
 }

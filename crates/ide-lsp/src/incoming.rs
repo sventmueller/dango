@@ -12,7 +12,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::rpc::Responder;
-use crate::server::{Event, Inner, Refresh, Reply};
+use crate::state::{Event, Inner, Refresh, Reply};
 use crate::uri;
 
 /// JSON-RPC's code for a method the receiver does not know.

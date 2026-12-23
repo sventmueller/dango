@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} ไม่เริ่มทำงาน: {}";
 "{} startet …" = "{} กำลังเริ่ม…";
 "Abmelden" = "ลงชื่อออก";
+"Abmelden fehlgeschlagen" = "ลงชื่อออกไม่สำเร็จ";
 "An Agent senden" = "ส่งไปยังเอเจนต์";
 "Angemeldet als {} ({})" = "ลงชื่อเข้าเป็น {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CI จะขอข้อมูลการรันเมื่อคุณเชื่อถือโฟลเดอร์นี้เท่านั้น: Remote ของโฟลเดอร์เป็นตัวกำหนดว่าแอปจะเชื่อมต่อไปที่ใด";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "โปรแกรมสิ้นสุดการทำงานขณะเริ่มต้น: {}";
 "Konnte keinen Thread starten: {}" = "ไม่สามารถเริ่มเธรดได้: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "ไม่สามารถดำเนินการแก้ไขพื้นที่ทำงานได้";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "ไม่สามารถเปลี่ยนไฟล์อื่นของการเปลี่ยนแปลงนี้ไปพร้อมกันได้: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "“{}” เป็นไลบรารีที่ไม่มีโปรแกรม และไฟล์นี้ไม่มีการทดสอบ ให้ดีบั๊กไฟล์ที่มี main หรือการทดสอบ หรือกำหนดใน .vscode/launch.json ว่าโปรแกรมใดจะเริ่ม";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "หาก macOS ไม่ถามรหัสผ่าน ให้อนุญาตดีบั๊กเกอร์หนึ่งครั้งใน Terminal ด้วย “sudo DevToolsSecurity -enable” หรือยกเลิกด้วย หยุด หลังจากสิบนาที การเริ่มจะยกเลิกเอง";
 "Haltepunkt, nicht gesetzt" = "เบรกพอยต์ ยังไม่ได้ตั้ง";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "วอลุ่ม Docker";
 "Volumes" = "วอลุ่ม";
 "„{}“ löschen?" = "ลบ “{}” หรือไม่";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "ลบ “{}” ในบริบท Docker “{}” หรือไม่";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "บริบท Docker ของหน้าต่างเปลี่ยนไปแล้วในระหว่างนี้ จึงไม่มีการดำเนินการใดๆ";
 "Agent-Befehl" = "คำสั่งของเอเจนต์";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json ไม่ถูกต้อง: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "ไม่สามารถอ่าน .vscode/launch.json ได้: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "ไม่สามารถอ่านวันที่ของใบสั่งงานที่เกิดซ้ำได้ จะไม่มีใบใดเริ่มจนกว่าจะเปิดแอปอีกครั้ง";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "การยืนยันของโฟลเดอร์นี้เสียหาย และตอนนี้เก็บแยกไว้เป็น “{}” โปรดยืนยันคำสั่งตรวจสอบและการผ่อนปรนอีกครั้ง";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "ไม่สามารถอ่านการยืนยันของโฟลเดอร์นี้ได้ โปรดยืนยันคำสั่งตรวจสอบและการผ่อนปรนอีกครั้ง";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "ไม่สามารถอ่านฉบับร่างบางรายการของโฟลเดอร์นี้ได้ สิ่งที่ขาดไปยังคงอยู่บนดิสก์โดยไม่มีการเปลี่ยนแปลง";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "ไม่ทราบสถานะของ Branch ก่อนรอบนี้";
 "Die Secrets-Prüfung ist gescheitert: {}" = "การตรวจหาข้อมูลลับล้มเหลว: {}";
 "Der Diff ließ sich nicht lesen: {}" = "ไม่สามารถอ่านความแตกต่างได้: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "ไม่สามารถอ่านไฟล์หรือรูปภาพได้";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "ไม่สามารถอ่านผลการทดสอบได้: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "ไม่สามารถโหลดโมเดลของผู้ให้บริการได้";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "ไม่สามารถระบุได้ว่าคำถามเป็นของเอเจนต์ย่อยใด ({})";

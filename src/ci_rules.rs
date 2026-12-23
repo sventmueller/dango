@@ -9,7 +9,7 @@ use ide_server::Client;
 use ide_wire::capability::CI;
 
 use crate::ci_panel::CI_HOSTS;
-use crate::context::AppContext;
+use crate::window::AppContext;
 
 /// How long a server may take to answer.
 const ASK: Duration = Duration::from_secs(10);

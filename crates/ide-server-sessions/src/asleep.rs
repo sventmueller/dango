@@ -5,20 +5,18 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use ide_agent_host::reach::{Rested, Sleeper, Unreached};
-use ide_session::{Command, Reply, SessionId};
+use ide_session::{Command, Reply};
 use ide_thread::Thread;
 use ide_wire::SessionEntry;
 
+use super::backoff::Backoff;
 use super::calls::READ;
-use super::health::Backoff;
 use super::way::Way;
-use super::{Agents, on_main, remote};
-use crate::Host;
 
 /// The server a session sleeps in: the app's own, or a remote machine's by its workspace's stand-ins folder.
 pub(super) type Server = Option<PathBuf>;
@@ -139,7 +137,7 @@ impl Asleep {
 
     /// The look at `server` brought everything, or `missed` some: then the pause before the next one, with the look it
     /// follows.
-    fn went(&self, server: &Server, missed: bool) -> Option<(Duration, u64)> {
+    pub(super) fn went(&self, server: &Server, missed: bool) -> Option<(Duration, u64)> {
         let mut pauses = self.pauses.borrow_mut();
         let (backoff, looks) = pauses.entry(server.clone()).or_default();
         if !missed {
@@ -150,7 +148,7 @@ impl Asleep {
     }
 
     /// Whether no other look at `server` began since the one numbered `look`.
-    fn is_due(&self, server: &Server, look: u64) -> bool {
+    pub(super) fn is_due(&self, server: &Server, look: u64) -> bool {
         self.pauses
             .borrow()
             .get(server)
@@ -187,120 +185,6 @@ pub(super) fn ask(way: &dyn Way, resting: &HashSet<String>) -> Option<Look> {
         missed,
     })
 }
-
-/// Has tabs rest on the session `resume` where the server for `folder` keeps it asleep, and reads its conversation for
-/// them.
-pub(super) fn rest(cx: &dyn Host, folder: &Path, resume: &str) -> Option<Sleeper> {
-    let server = ide_remote::registry::bin_for(folder);
-    let sleeper = cx.server_agents().asleep.rest(server.clone(), resume)?;
-    look(cx, server);
-    Some(sleeper)
-}
-
-/// The app's `session` sleeps in its server as `there`: its tabs, which do not need it now, rest on it instead of
-/// following it.
-pub(super) fn fell_asleep(cx: &dyn Host, session: SessionId, there: u64, resume: String) {
-    let agents = cx.server_agents();
-    let server = agents.hosts.bin(session);
-    agents.let_go(session);
-    let sleeper = agents.asleep.rest_on(server.clone(), there, resume);
-    cx.session_rests(session, &sleeper);
-    look(cx, server);
-}
-
-/// The session `there` of `server` has news: one that tabs rest on may have been woken, which the server's list tells
-/// (R165).
-pub(super) fn fed(cx: &dyn Host, server: &Server, there: u64) {
-    if cx.server_agents().asleep.rests_in(server, Some(there)) {
-        look(cx, server.clone());
-    }
-}
-
-/// The app reached `server` again: what happened meanwhile to the sessions tabs rest on is read again.
-pub(super) fn connected(cx: &dyn Host, server: Server) {
-    cx.server_agents().asleep.forget(&server);
-    if cx.server_agents().asleep.rests_in(&server, None) {
-        look(cx, server);
-    }
-}
-
-/// The open connection to `server`.
-pub(super) fn client(cx: &dyn Host, server: &Server) -> Option<Arc<ide_server_client::Client>> {
-    match server {
-        None => cx.client(),
-        Some(bin) => remote::host_client(cx, bin),
-    }
-}
-
-/// Reads off the main thread what became of the sessions of `server` tabs rest on and tells the tabs.
-fn look(cx: &dyn Host, server: Server) {
-    let asleep = &cx.server_agents().asleep;
-    let Some(client) = client(cx, &server) else {
-        return;
-    };
-    if !asleep.begin(&server) {
-        return;
-    }
-    let (back, resting) = (cx.back(), asleep.of(&server));
-    let then = on_main(move |found: Option<Look>| {
-        back.with(|cx| looked(cx, server, found));
-    });
-    crate::off_main(move || then(ask(&*client, &resting)));
-}
-
-fn looked(cx: &dyn Host, server: Server, found: Option<Look>) {
-    let asleep = &cx.server_agents().asleep;
-    let again = asleep.went(&server, found.as_ref().is_none_or(|found| found.missed));
-    if let Some(found) = found {
-        for (sleeper, now) in asleep.took(&server, &found.entries) {
-            cx.session_rested(&sleeper, &now);
-        }
-        for (resume, thread) in found.threads {
-            let sleeper = Sleeper {
-                server: server.clone(),
-                resume,
-            };
-            if asleep.rests(&sleeper) {
-                cx.session_rested(&sleeper, &Rested::Sleeps(thread));
-            }
-        }
-    }
-    if asleep.over(&server) {
-        return look(cx, server);
-    }
-    let Some((pause, look)) = again else { return };
-    let back = cx.back();
-    ide_core::main_thread::main_after(pause, move || {
-        back.with(|cx| {
-            let asleep = &cx.server_agents().asleep;
-            if asleep.is_due(&server, look) && asleep.rests_in(&server, None) {
-                self::look(cx, server);
-            }
-        });
-    });
-}
-
-impl Agents {
-    /// Lets `session` go here while it stays as it is in its server, so a start joins it there again.
-    pub(super) fn let_go(&self, session: SessionId) {
-        self.mirrors.remove(session);
-        self.hosts.forget(session);
-        self.moved.borrow_mut().remove(&session);
-        self.known.borrow_mut().remove(&session);
-        self.lanes.close(session);
-    }
-}
-
-/// The session `resume` of `way` where it sleeps there, told without waking it.
-pub(super) fn found(way: &dyn Way, resume: &str) -> Result<Option<u64>, Unreached> {
-    let entries = way.sessions(READ).ok_or(Unreached::Unanswered)?;
-    Ok((entries.iter())
-        .find(|entry| entry.parked && entry.resume.as_deref() == Some(resume))
-        .map(|entry| entry.id))
-}
-
-#[cfg(feature = "selftest")]
-pub(crate) mod selftest_probe;
 
 #[cfg(test)]
 mod tests {

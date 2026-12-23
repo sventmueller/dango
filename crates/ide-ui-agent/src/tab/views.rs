@@ -8,26 +8,26 @@ use std::sync::Arc;
 use ide_thread::Thread;
 use ide_ui_common::util::{activate, auto_layout};
 use ide_ui_common::workspace_host::Workspace;
+use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2::runtime::ProtocolObject;
-use objc2::{MainThreadMarker, Message};
+use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2_app_kit::{NSLayoutConstraint, NSView, NSWindow};
 use objc2_foundation::{NSEdgeInsets, NSNotificationCenter, NSObjectProtocol};
 use splat_i18n::t;
 
+use super::State;
 use super::identity::Identity;
 use super::queue::QueueRows;
-use super::root::AgentRoot;
 use crate::composer::Composer;
 use crate::field::{ComposeField, ComposerSetup};
 use crate::header::Header;
 use crate::overlay::ProblemCard;
 use crate::source::Problem;
 use crate::status::StatusLine;
-use crate::tab_trust::TrustNote;
-use crate::target::AgentTarget;
 use crate::timeline::{Abilities, Timeline};
+use crate::trust_note::TrustNote;
 use crate::{AgentKey, ui};
+use ide_ui_agent_composer::DictatedField;
 
 /// The room on either side of the conversation, which takes the rest of the tab's width.
 #[cfg_attr(
@@ -53,8 +53,8 @@ const FILL_PRIORITY: f32 = 255.0;
 
 pub(crate) struct Views {
     /// Takes the actions of the tab's controls, which hold it weakly.
-    target: Retained<AgentTarget>,
-    root: Retained<AgentRoot>,
+    target: Retained<AnyObject>,
+    root: Retained<NSView>,
     header: Header,
     timeline: Timeline,
     problem: ProblemCard,
@@ -75,23 +75,34 @@ impl Drop for Views {
     }
 }
 
+/// What a tab is made with that finds the tab again by its key.
+pub(crate) struct Outside {
+    /// Takes the actions of the tab's controls.
+    pub(crate) target: Retained<AnyObject>,
+    /// The view the window shows as the tab, which the others stand in.
+    pub(crate) root: Retained<NSView>,
+    /// The composer as a dictation sees it.
+    pub(crate) dictated: Rc<dyn DictatedField>,
+}
+
 impl Views {
     /// The views of the tab `key` in `workspace` on `thread`, not laid out yet; `follows` says whether it shows a
     /// session it did not start.
-    pub(super) fn new(
+    pub(crate) fn new(
         workspace: &Workspace,
-        agents: &Rc<crate::State>,
+        agents: &State,
+        outside: Outside,
         key: AgentKey,
         identity: &Identity,
         thread: Arc<Thread>,
         follows: bool,
     ) -> Views {
         let mtm = workspace.mtm();
-        let target = AgentTarget::new(mtm, key, agents);
+        let Outside { target, root, dictated } = outside;
         let cwd = identity.cwd().to_path_buf();
         let abilities = Abilities::of(identity.agent(), follows);
         let figures = agents.kit.figures();
-        let timeline = Timeline::new(mtm, key, &target, thread, cwd.clone(), abilities, figures);
+        let timeline = Timeline::new(mtm, &target, thread, cwd.clone(), abilities, figures);
         let field = ComposeField::build(
             mtm,
             ComposerSetup {
@@ -104,17 +115,16 @@ impl Views {
             },
             crate::composer::GROWS,
             timeline.inputs().borrow().pictures.clone(),
-            crate::host::host().dictation(mtm),
+            ide_ui_agent_composer::host::host().dictation(mtm),
         );
         let composer = Composer::new(mtm, field, &target);
         let mic = composer.field.mic.as_ref();
-        let status = StatusLine::new(mtm, key, &agents.context_gauges, mic.map(|mic| &*mic.line));
+        let status = StatusLine::new(mtm, key, &agents.context_gauges, mic.map(|mic| &*mic.line), &target);
         if let Some(mic) = mic {
-            let dictated = crate::dictated::TabComposer::new(agents, key);
-            crate::host::host().dictate_into(mic, &composer.field.text_view, Rc::new(dictated));
+            ide_ui_agent_composer::host::host().dictate_into(mic, &composer.field.text_view, dictated);
         }
         Views {
-            root: AgentRoot::new(mtm, key, agents),
+            root,
             header: Header::new(mtm, &target),
             timeline,
             problem: ProblemCard::new(mtm),
@@ -127,7 +137,7 @@ impl Views {
         }
     }
 
-    pub(crate) fn target(&self) -> &AgentTarget {
+    pub(crate) fn target(&self) -> &AnyObject {
         &self.target
     }
 
@@ -163,8 +173,8 @@ impl Views {
     }
 
     /// The view the window shows as the tab.
-    pub(super) fn root(&self) -> Retained<NSView> {
-        Retained::into_super(self.root.retain())
+    pub(crate) fn root(&self) -> Retained<NSView> {
+        self.root.clone()
     }
 
     /// The window the tab stands in, unless it is out of every window.
@@ -173,31 +183,31 @@ impl Views {
     }
 
     /// Whether the tab is the one showing in its window.
-    pub(super) fn is_shown(&self) -> bool {
+    pub(crate) fn is_shown(&self) -> bool {
         self.root.window().is_some_and(|w| crate::in_view::in_front(&w)) && !self.root.isHiddenOrHasHiddenAncestor()
     }
 
     /// Moves the keyboard focus to the composer, remembering where it was.
-    pub(super) fn take_focus(&self) {
+    pub(crate) fn take_focus(&self) {
         if let Some(window) = self.root.window() {
             self.composer.take_focus(&window);
         }
     }
 
     /// Gives the keyboard focus back to where it was before the composer took it.
-    pub(super) fn give_back_focus(&self) {
+    pub(crate) fn give_back_focus(&self) {
         if let Some(window) = self.root.window() {
             self.composer.give_back_focus(&window);
         }
     }
 
     /// Calls `changed` whenever the user changes the text size, until the tab goes.
-    pub(super) fn follow_text_size(&self, changed: impl Fn() + 'static) {
+    pub(crate) fn follow_text_size(&self, changed: impl Fn() + 'static) {
         *self.text_size.borrow_mut() = Some(crate::text_size::follow(changed));
     }
 
     /// Shows the head, the timeline, the composer and the status line at the text size the user chose.
-    pub(super) fn text_size_changed(&self) {
+    pub(crate) fn text_size_changed(&self) {
         self.header.text_size_changed();
         self.timeline.text_size_changed();
         self.composer.text_size_changed();
@@ -207,7 +217,7 @@ impl Views {
     /// Shows what keeps the session of `agent` from running, `methods` its ways to sign in, or takes it away; `note`
     /// says whether the composer stands below the note about trust. Without an agent that could start here there is
     /// nothing to write to, so the composer goes.
-    pub(super) fn show_problem(&self, problem: Option<(&Problem, &[ide_thread::AuthMethod])>, agent: &str, note: bool) {
+    pub(crate) fn show_problem(&self, problem: Option<(&Problem, &[ide_thread::AuthMethod])>, agent: &str, note: bool) {
         self.problem.show(&self.target, problem, agent);
         self.trust_note.show(note);
         let blocked = matches!(problem, Some((Problem::Untrusted(_) | Problem::NotFound, _)));
@@ -225,7 +235,7 @@ impl Views {
     }
 
     /// Lays the views out, with `first` above all others at the foot.
-    pub(super) fn lay_out(&self, mtm: MainThreadMarker, first: Option<&NSView>) {
+    pub(crate) fn lay_out(&self, mtm: MainThreadMarker, first: Option<&NSView>) {
         let root: &NSView = &self.root;
         let line = ui::separator(mtm);
         let column = NSView::new(mtm);

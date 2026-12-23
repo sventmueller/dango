@@ -2,76 +2,22 @@
 //! over the text: the line numbers, the whitespace, the blame column, the minimap and Sticky Scroll (SN-S0). It also
 //! holds the one observer of the editor's scrolling that tells all of them.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::ops::Range;
 use std::ptr::NonNull;
 use std::rc::Rc;
 
 use block2::RcBlock;
-use objc2::rc::{Retained, Weak};
+use objc2::DefinedClass;
+use objc2::rc::Retained;
 use objc2::runtime::Bool;
-use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
-    NSScrollView, NSTextElementProvider, NSTextLayoutFragment, NSTextLayoutFragmentEnumerationOptions,
-    NSTextLayoutFragmentState, NSViewBoundsDidChangeNotification,
+    NSTextElementProvider, NSTextLayoutFragment, NSTextLayoutFragmentEnumerationOptions, NSTextLayoutFragmentState,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
-use super::view::EditorTextView;
-use crate::util::constant;
-
-/// Where a paragraph on screen lies.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Place {
-    /// Its first logical line, from 0.
-    pub(crate) line: usize,
-    /// Its frame in the view's coordinates.
-    pub(crate) rect: NSRect,
-    /// Whether it is the text's last paragraph.
-    pub(crate) ends_text: bool,
-}
-
-impl Place {
-    fn bottom(&self) -> f64 {
-        self.rect.origin.y + self.rect.size.height
-    }
-}
-
-/// What the layout looked like when the fragments were read; another key means they may lie elsewhere now.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Key {
-    revision: ide_document::Revision,
-    generation: u64,
-    width: u64,
-    container: u64,
-    font: u64,
-}
-
-/// The fragments of one layout pass, top to bottom.
-pub(crate) struct Seen {
-    key: Option<Key>,
-    /// The heights of the view in which every fragment is in `places`, open at the text's ends.
-    covered: Range<f64>,
-    places: Vec<Place>,
-    fragments: Vec<Retained<NSTextLayoutFragment>>,
-}
-
-impl Seen {
-    /// The fragments that reach into the heights `top..=bottom` of the view, top to bottom.
-    pub(crate) fn within(&self, top: f64, bottom: f64) -> impl Iterator<Item = (&Place, &NSTextLayoutFragment)> {
-        let range = within(&self.places, top, bottom);
-        self.places[range.clone()]
-            .iter()
-            .zip(self.fragments[range].iter().map(|f| &**f))
-    }
-}
-
-/// The indices of the places of `places` that reach into the heights `top..=bottom`.
-fn within(places: &[Place], top: f64, bottom: f64) -> Range<usize> {
-    let first = places.partition_point(|p| p.bottom() <= top);
-    let last = first + places[first..].partition_point(|p| p.rect.origin.y <= bottom);
-    first..last
-}
+use crate::held::viewport::{Key, Place, Seen, within};
+use crate::view::EditorTextView;
 
 /// The line of the place of `places` at height `y`, or `None` when they do not say, `covered` being where they hold.
 fn line_at(places: &[Place], covered: &Range<f64>, y: f64) -> Option<usize> {
@@ -97,30 +43,6 @@ fn covered(places: &[Place], starts_text: bool, ends_text: bool) -> Range<f64> {
 
 fn covers(covered: &Range<f64>, rect: NSRect) -> bool {
     covered.start <= rect.origin.y && rect.origin.y + rect.size.height < covered.end
-}
-
-/// The fragments read last and what makes them stale, in the view's ivars.
-#[derive(Default)]
-pub(crate) struct Cache {
-    seen: RefCell<Option<Rc<Seen>>>,
-    /// Raised by whatever lays the text out again without an edit.
-    generation: Cell<u64>,
-}
-
-impl Cache {
-    /// About the bytes of the view's own record of the fragments read last, leaving out TextKit's layout it keeps.
-    pub(crate) fn held(&self) -> usize {
-        self.seen.borrow().as_ref().map_or(0, |seen| {
-            seen.places.capacity() * size_of::<Place>()
-                + seen.fragments.capacity() * size_of::<Retained<NSTextLayoutFragment>>()
-        })
-    }
-
-    /// Lets go of the fragments read last, which the next layout pass reads again, as under memory pressure (E315).
-    pub(crate) fn forget(&self) {
-        self.seen.take();
-        self.generation.set(self.generation.get() + 1);
-    }
 }
 
 fn key(view: &EditorTextView) -> Option<Key> {
@@ -153,7 +75,7 @@ fn fresh(view: &EditorTextView) -> Option<Rc<Seen>> {
 /// Moves `y` and cuts `height`, a paragraph's place, past the room above its first line, such as a code lens's row
 /// (E372), which is no part of the line.
 pub(crate) fn skip_lead(fragment: &NSTextLayoutFragment, y: &mut f64, height: &mut f64) {
-    let lead = crate::insets::line_fragments(fragment)
+    let lead = crate::gaps::line_fragments(fragment)
         .and_then(|lines| lines.firstObject())
         .map_or(0.0, |first| first.typographicBounds().origin.y.clamp(0.0, *height));
     *y += lead;
@@ -197,10 +119,8 @@ fn remember(view: &EditorTextView, seen: Rc<Seen>) -> bool {
     if before.places == seen.places {
         return false;
     }
-    if moved(&before, &seen)
-        && let Some(gutter) = view.ivars().around.gutter.borrow().as_ref().and_then(Weak::load)
-    {
-        gutter.redraw();
+    if moved(&before, &seen) {
+        view.ivars().around.gutter.redraw();
     }
     true
 }
@@ -265,14 +185,14 @@ pub(crate) fn forget(view: &EditorTextView) {
     generation.set(generation.get().wrapping_add(1));
 }
 
-/// TextKit laid out the lines on screen: their fragments are read once for everyone, and what is drawn from them is
-/// drawn again where they moved.
-pub(crate) fn laid_out(view: &EditorTextView) {
+/// TextKit laid out the lines on screen: their fragments are read once for everyone; whether they moved, so that what is
+/// drawn from them is to be drawn again.
+pub(crate) fn laid_out(view: &EditorTextView) -> bool {
     let _interval = ide_core::signpost::begin(ide_core::signpost::name!("viewport"));
     // The callback comes once the viewport is laid out; asking for layout from inside it would lay it out again.
     // Scrolling moves the screen, not the fragments: while it stays within what was read, nothing is read again.
     if fresh(view).is_some() {
-        return;
+        return false;
     }
     let visible = view.visibleRect();
     let heights = visible.origin.y..visible.origin.y + visible.size.height;
@@ -292,18 +212,9 @@ pub(crate) fn laid_out(view: &EditorTextView) {
         .filter(|seen| covers(&seen.covered, visible))
         .or_else(|| read(view, heights, options))
     else {
-        return;
+        return false;
     };
-    if remember(view, Rc::new(seen)) {
-        redraw_beside(view);
-    }
-}
-
-/// Marks what draws from the fragments for drawing; AppKit draws each at most once per frame. The line numbers are
-/// not among them: they scroll what they drew and draw only what comes into view.
-fn redraw_beside(view: &EditorTextView) {
-    super::whitespace::redraw(view);
-    super::blame_column::redraw(view);
+    remember(view, Rc::new(seen))
 }
 
 /// Hands `visit` the fragments laid out from height `top` down, each found at the bottom of the one before, until it
@@ -482,31 +393,6 @@ fn read(view: &EditorTextView, heights: Range<f64>, options: NSTextLayoutFragmen
         places: found.places,
         fragments: found.fragments,
     })
-}
-
-/// Tells everything that follows `view`'s scrolling, with one observer for all of them, as `scroll` scrolls.
-pub(crate) fn follow(scroll: &NSScrollView, view: &EditorTextView) {
-    let clip = scroll.contentView();
-    clip.setPostsBoundsChangedNotifications(true);
-    let editor = Weak::from(view);
-    let name = constant!(NSViewBoundsDidChangeNotification);
-    let watch = crate::util::observe(view.mtm(), name, Some(&clip), move |_| {
-        if let Some(editor) = editor.load() {
-            scrolled(&editor);
-        }
-    });
-    view.ivars().watches.borrow_mut().push(watch);
-}
-
-fn scrolled(view: &EditorTextView) {
-    let _interval = ide_core::signpost::begin(ide_core::signpost::name!("scroll"));
-    if let Some(gutter) = view.ivars().around.gutter.borrow().as_ref().and_then(Weak::load) {
-        gutter.follow(view);
-    }
-    redraw_beside(view);
-    super::minimap::redraw(view);
-    super::sticky::scrolled(view);
-    crate::lsp::scrolled(view);
 }
 
 #[cfg(test)]

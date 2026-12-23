@@ -3,11 +3,11 @@
 //! from its own data.
 
 use std::cell::{Cell, RefCell};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use dispatch2::{DispatchQueue, DispatchTime, MainThreadBound};
+use dispatch2::{DispatchQueue, MainThreadBound};
 use ide_cloud::{Cloud, CloudError, Value};
 use ide_companion::{
     Action, Command, DETAIL_ASSET, DETAIL_FIELD, Demo, Detail, Kind, Outcome, RECEIPT_FIELD, Receipt, Source, Want,
@@ -15,14 +15,14 @@ use ide_companion::{
 };
 use objc2::rc::Weak;
 use objc2::{MainThreadMarker, Message};
-use objc2_foundation::{NSDictionary, NSFileManager, NSFileProtectionComplete, NSFileProtectionKey, NSString};
 use splat_i18n::{t, tf};
 
-use crate::app::with_cloud;
+use crate::account_check;
 use crate::appearance::guarded;
+use crate::context::with_cloud;
 use crate::direct::Server;
 use crate::direct::route::{Failed, Route, Way};
-use crate::link;
+use crate::{later, link, protected};
 
 /// How long the looks for the receipt wait, one after another; the last repeats.
 const POLLS: [Duration; 3] = [
@@ -85,7 +85,7 @@ pub(crate) fn fetch_while(
     let done: Done<Detail> = Box::new(done);
     if demo {
         let detail = Demo.detail(&want).ok_or_else(|| t("Nichts zu zeigen.").to_owned());
-        return after(mtm, DEMO_DELAY, move |mtm| done(mtm, detail));
+        return later::after(mtm, DEMO_DELAY, move |mtm| done(mtm, detail));
     }
     send(mtm, Action::Fetch(want), (true, alive), move |mtm, answered| {
         done(mtm, answered.map_err(Failure::into_reason).and_then(readable))
@@ -111,7 +111,7 @@ pub(crate) fn act_while(
     done: impl FnOnce(MainThreadMarker, Result<(), String>) + 'static,
 ) {
     if demo {
-        return after(mtm, DEMO_DELAY, move |mtm| done(mtm, Ok(())));
+        return later::after(mtm, DEMO_DELAY, move |mtm| done(mtm, Ok(())));
     }
     send(mtm, action, (false, alive), move |mtm, answered| {
         done(mtm, answered.map(|_| ()).map_err(Failure::into_reason))
@@ -140,7 +140,7 @@ pub(crate) fn ask_while(
     let done: Done<Detail> = Box::new(done);
     if demo {
         let detail = demo_answer(&action).ok_or_else(|| t("Nichts zu zeigen.").to_owned());
-        return after(mtm, DEMO_DELAY, move |mtm| done(mtm, detail));
+        return later::after(mtm, DEMO_DELAY, move |mtm| done(mtm, detail));
     }
     send(mtm, action, (true, alive), move |mtm, answered| {
         done(mtm, answered.map_err(Failure::into_reason).and_then(readable))
@@ -157,7 +157,7 @@ pub(crate) fn request_while(
     done: Done<Option<Detail>>,
 ) {
     if demo {
-        return after(mtm, DEMO_DELAY, move |mtm| done(mtm, Ok(None)));
+        return later::after(mtm, DEMO_DELAY, move |mtm| done(mtm, Ok(None)));
     }
     send(mtm, action, (true, alive), reasoned(done));
 }
@@ -230,7 +230,7 @@ fn send_command(
 /// Whether a prompt that waited may go to `target` now: directly, or over iCloud where a Mac reads it there and the
 /// account is the one the prompt was written for.
 pub(crate) fn has_way(mtm: MainThreadMarker, target: &str) -> bool {
-    Route::to(target).is_open(crate::icloud_account::is_known(mtm))
+    Route::to(target).is_open(account_check::is_known(mtm))
 }
 
 /// Writes `command` with the files of `assets` to iCloud, where [`link::store`] lets it, and waits for its receipt; one
@@ -242,12 +242,12 @@ fn send_icloud(
     done: Reply<Option<Detail>>,
 ) {
     let route = Route::to(command.action.target());
-    let taken = || crate::icloud_account::is_known(mtm) && route.icloud_leads_there();
-    if crate::outbox::send::get(mtm, &command.id).is_some() && !taken() {
+    let taken = || account_check::is_known(mtm) && route.icloud_leads_there();
+    if crate::prompts::get(mtm, &command.id).is_some() && !taken() {
         let words = route.why_silent().to_owned();
         return guarded((), || done(mtm, Err(Failure::Lost(words))));
     }
-    let here = crate::app::sender(mtm);
+    let here = crate::context::sender(mtm);
     let mut unsent = Some((done, alive));
     with_cloud(mtm, |cloud| {
         let Some(waits) = unsent.take() else { return };
@@ -313,7 +313,7 @@ fn send_direct(
                 }
             };
             if !route.answers() {
-                link::refresh_macs();
+                crate::signals::refresh_macs();
             }
             if lacks_file(&answered) && route.icloud_leads_there() {
                 return send_icloud(mtm, (command, assets), (detail, alive), done);
@@ -343,13 +343,17 @@ fn with_file(mut answered: ide_companion::Answered, id: &str) -> ide_companion::
     let Some(Detail::Preview(preview)) = &mut answered.detail else {
         return answered;
     };
-    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(asset) else {
-        return answered;
-    };
     let file = std::env::temp_dir().join(format!("received-{id}"));
-    if std::fs::write(&file, bytes).is_ok() {
-        protect(&file);
-        preview.local = Some(file);
+    let kept = base64::engine::general_purpose::STANDARD
+        .decode(asset)
+        .map_err(std::io::Error::other)
+        .and_then(|bytes| std::fs::write(&file, bytes));
+    match kept {
+        Ok(()) => {
+            protected::protect(&file);
+            preview.local = Some(file);
+        }
+        Err(why) => eprintln!("companion: the file of a preview was not kept: {why}"),
     }
     answered
 }
@@ -414,7 +418,7 @@ fn tick(mtm: MainThreadMarker, waiting: Rc<Waiting>) {
     let looks = waiting.looks.get();
     waiting.looks.set(looks + 1);
     let pause = POLLS[looks.min(POLLS.len() - 1)];
-    after(mtm, pause, move |mtm| tick(mtm, waiting));
+    later::after(mtm, pause, move |mtm| tick(mtm, waiting));
 }
 
 fn read(mtm: MainThreadMarker, waiting: Rc<Waiting>) {
@@ -473,24 +477,11 @@ fn discard(detail: Option<Detail>) {
     }
 }
 
-/// Keeps `file` encrypted while the iPhone is locked, where the device protects files.
-pub(crate) fn protect(file: &Path) {
-    // SAFETY: both are immutable constants Foundation exports.
-    let (key, complete) = unsafe { (NSFileProtectionKey, NSFileProtectionComplete) };
-    let attributes = NSDictionary::from_slices(&[key], &[complete.as_ref()]);
-    let path = NSString::from_str(&file.to_string_lossy());
-    // SAFETY: the dictionary maps a file attribute key to a value of the type that key takes.
-    if let Err(error) = unsafe { NSFileManager::defaultManager().setAttributes_ofItemAtPath_error(&attributes, &path) }
-    {
-        eprintln!("companion: file not protected: {}", error.localizedDescription());
-    }
-}
-
 /// Whether to stop waiting for an answer of the Mac of `prefix` to a command sent at `at`.
 fn gone(mtm: MainThreadMarker, (prefix, at): &(String, Instant)) -> bool {
     let waited = at.elapsed();
     waited >= PATIENCE
-        || (waited >= GIVE_UP && crate::mac_reach::reachable(mtm, prefix).is_some_and(|(answers, _)| !answers))
+        || (waited >= GIVE_UP && crate::context::reachable(mtm, prefix).is_some_and(|(answers, _)| !answers))
 }
 
 /// Reads command `id`'s receipt, and its detail when `detail` is set, in one request; `None` until the receipt is
@@ -547,7 +538,7 @@ fn with_asset(detail: Option<Detail>, asset: Option<PathBuf>) -> Option<Detail> 
     match (detail, asset) {
         (Some(Detail::Preview(mut preview)), asset) => {
             if let Some(file) = &asset {
-                protect(file);
+                protected::protect(file);
             }
             preview.local = asset;
             Some(Detail::Preview(preview))
@@ -561,16 +552,4 @@ fn with_asset(detail: Option<Detail>, asset: Option<PathBuf>) -> Option<Detail> 
             bytes.ok().and_then(|bytes| from_json(&String::from_utf8_lossy(&bytes)))
         }
     }
-}
-
-/// Runs `f` on the main thread after `delay`.
-pub(crate) fn after(mtm: MainThreadMarker, delay: Duration, f: impl FnOnce(MainThreadMarker) + 'static) {
-    let f = MainThreadBound::new(f, mtm);
-    let when = DispatchTime::try_from(delay).unwrap_or(DispatchTime::NOW);
-    let _ = DispatchQueue::main().after(when, move || {
-        if let Some(mtm) = MainThreadMarker::new() {
-            let f = f.into_inner(mtm);
-            guarded((), || f(mtm));
-        }
-    });
 }

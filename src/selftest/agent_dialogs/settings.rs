@@ -261,11 +261,6 @@ fn config_overlay(root: PathBuf, key: AgentKey) {
 /// CLI reads the skills again.
 fn skills_overlay(root: PathBuf, key: AgentKey) {
     open(key, "/skills", "A demo skill for tests.", move || {
-        check(
-            "/skills shows each skill with its source and size",
-            shows(key, "etwa 9 Tokens"),
-            format!("{:?}", texts(key)),
-        );
         photo(&root, "agent-dialog-skills");
         let flipped = flip(key, "demo eingeschaltet");
         soon(

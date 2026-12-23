@@ -17,3 +17,8 @@ pub(crate) fn fill_login(controller: &WindowController) {
 pub(crate) fn inspect(controller: &WindowController) -> Vec<Seen> {
     ide_ui_browser::probe::inspect(controller.handle().id())
 }
+
+/// Whether the browser command `action` of the menu bar applies to the tab in front.
+pub(crate) fn validate(controller: &WindowController, action: objc2::runtime::Sel) -> bool {
+    ide_ui_browser::validate(controller.context().browser(), controller.handle().id(), action)
+}

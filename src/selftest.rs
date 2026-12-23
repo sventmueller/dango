@@ -175,7 +175,6 @@ mod workspaces_restore;
 mod workspaces_server_tabs;
 mod workspaces_welcome;
 mod worktree;
-mod worktree_git;
 
 struct Check {
     name: &'static str,
@@ -296,7 +295,7 @@ pub(crate) fn after_launch(mtm: MainThreadMarker) {
     }
     // A scenario starts once the app found its server, which lists the folders it opens.
     main_after(LAUNCH_SETTLE, move || {
-        crate::server_link::when_settled(&crate::context::app(), move |_| match scenarios::named(&scenario) {
+        crate::server_link::when_settled(&crate::window::app(), move |_| match scenarios::named(&scenario) {
             Some(found) => (found.run)(),
             None => give_up_saying(&scenario, "the scenario exists", format!("unknown scenario {scenario}")),
         });
@@ -313,8 +312,8 @@ fn show() {
         folder.join("src/main.rs"),
         "fn main() {\n    let greeting = \"hello\"; // a comment\n    println!(\"{greeting}\");\n}\n",
     );
-    crate::project::trust(&folder);
-    crate::app::open_project(&crate::context::app(), mtm, folder.clone());
+    crate::trust::trust(&folder);
+    crate::window::open_project(&crate::window::app(), mtm, folder.clone());
     let canonical = folder.canonicalize().unwrap_or(folder);
     // The window opens once the server listed the folder as a workspace.
     helpers::wait_for_window(&canonical.clone(), move |controller| {
@@ -517,7 +516,7 @@ fn probe_symbol_menu(controller: &window::WindowController) {
         ticked.join(", "),
     );
     controller.sidebar().activate_panel(Panel::Git);
-    window::toggle_activity_symbol(&crate::context::app(), Panel::Git);
+    window::toggle_activity_symbol(&crate::window::app(), Panel::Git);
     let stored = ide_core::settings::Settings::load_user().get(&ide_ui_settings::keys::HIDDEN_PANELS);
     let after = crate::probe::inspect(controller).panel;
     check(
@@ -539,7 +538,7 @@ fn probe_symbol_menu(controller: &window::WindowController) {
         Panel::Containers,
         Panel::Leitstand,
     ] {
-        window::toggle_activity_symbol(&crate::context::app(), panel);
+        window::toggle_activity_symbol(&crate::window::app(), panel);
     }
     let (ticked, enabled) = symbol_menu_state(controller, Panel::Ci);
     // The workspaces' symbol switches workspaces and does not count among the panels' (E202).
@@ -567,7 +566,7 @@ fn probe_symbol_menu(controller: &window::WindowController) {
         Panel::Containers,
         Panel::Leitstand,
     ] {
-        window::toggle_activity_symbol(&crate::context::app(), panel);
+        window::toggle_activity_symbol(&crate::window::app(), panel);
     }
     controller.sidebar().activate_panel(Panel::Agents);
     check(
@@ -575,12 +574,12 @@ fn probe_symbol_menu(controller: &window::WindowController) {
         crate::probe::shown_symbols(controller) == crate::probe::choosable_panels().collect::<Vec<_>>(),
         format!("{:?}", crate::probe::shown_symbols(controller)),
     );
-    window::toggle_activity_symbol(&crate::context::app(), Panel::Workspaces);
+    window::toggle_activity_symbol(&crate::window::app(), Panel::Workspaces);
     let off = (
         crate::probe::shown_symbols(controller),
         crate::probe::workspaces_rule_shown(controller),
     );
-    window::toggle_activity_symbol(&crate::context::app(), Panel::Workspaces);
+    window::toggle_activity_symbol(&crate::window::app(), Panel::Workspaces);
     let on = (
         crate::probe::shown_symbols(controller),
         crate::probe::workspaces_rule_shown(controller),
@@ -605,13 +604,13 @@ fn probe_ignored(root: PathBuf) {
         rows == 3,
         format!("{rows} rows"),
     );
-    window::show_ignored_files(&crate::context::app(), true);
+    window::show_ignored_files(&crate::window::app(), true);
     let probe = root.clone();
     helpers::wait_until(
         move || rows_of(&probe) > rows,
         move |_| {
             let shown = rows_of(&root);
-            window::show_ignored_files(&crate::context::app(), false);
+            window::show_ignored_files(&crate::window::app(), false);
             let probe = root.clone();
             helpers::wait_until(
                 move || rows_of(&probe) == rows,

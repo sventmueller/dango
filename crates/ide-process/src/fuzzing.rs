@@ -48,14 +48,15 @@ fn lines(bytes: &[u8], step: usize, capacity: usize, limit: usize) {
     let mut line = Vec::new();
     let mut found: Vec<Option<Vec<u8>>> = Vec::new();
     loop {
-        match framing::read_line(&mut reader, &mut line, limit) {
+        let read = framing::read_line(&mut reader, &mut line, limit);
+        assert!(read.is_ok(), "a pipe that does not fail: {:?}", read.as_ref().err());
+        match read {
             Ok(Line::Read) => found.push(Some(line.clone())),
             Ok(Line::TooLong) => {
                 assert!(line.is_empty(), "a dropped line left {} bytes", line.len());
                 found.push(None);
             }
-            Ok(Line::End) => break,
-            Err(error) => panic!("a pipe that does not fail: {error}"),
+            Ok(Line::End) | Err(_) => break,
         }
     }
     let expected: Vec<Option<Vec<u8>>> = bytes

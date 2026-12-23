@@ -7,3 +7,4 @@
 "Standard" = "Implicit";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Nu este clar dacă agentul a acceptat mesajul. Verificați discuția înainte de a-l trimite din nou.";
 "Der Agent ist nicht erreichbar." = "Agentul nu poate fi accesat.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Nu s-a putut stabili cărui subagent îi aparține o întrebare. ({})";

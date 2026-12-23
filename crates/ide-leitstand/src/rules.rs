@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use ide_core::explain::Explain;
+use ide_core::settings::{Key, Sharing};
 use ide_factory::workflow::rules::{Confirmations, Rules};
 use ide_factory::workflow::{
     GateCommand, TEMPLATE_DIR, UserDefaults, WORKFLOW_FILE, WorkflowError, WorkflowErrorKind, parse,
@@ -15,8 +16,13 @@ use ide_factory::workflow::{
 use ide_factory::{InputKind, Stage};
 use ide_test::Tool;
 
+use super::delivery::{AppNews, Delivery};
 use super::not_run::NotRun;
-use super::{Delivery, Folders, Leitstand};
+use super::state::Folders;
+use super::{Back, Leitstand};
+
+/// The user's defaults for orders in every project (E183), kept on this Mac (E113).
+pub const DEFAULTS: Key<UserDefaults> = Key::user("factoryDefaults", Sharing::PerMac, UserDefaults::default);
 
 /// The highest stage of phase 13 this build ships; new orders of a folder run in it while ready paths of two vendors
 /// can fill builder and reviewer, else in stage 1 (`ide_factory::routing::stage_for`). Only from stage 3 on do orders
@@ -128,13 +134,22 @@ fn templates(root: &Path) -> Result<BTreeMap<String, String>, NotRun> {
     Ok(templates)
 }
 
+impl Back {
+    /// Tells the Leitstand that the user's settings `names` were written, from any thread.
+    pub fn settings_changed(&self, names: &[String]) {
+        if names.iter().any(|name| name == DEFAULTS.declared().name) {
+            self.deliver(Delivery::App(AppNews::Settings));
+        }
+    }
+}
+
 impl Leitstand {
     /// The user's defaults: as the client sent them last where it sends them (E294), else as the settings hold them.
     pub(super) fn defaults(&self) -> UserDefaults {
         if let Some(sent) = self.sent_defaults.borrow().as_ref() {
             return sent.clone();
         }
-        ide_core::settings::Settings::load_user().get(&super::DEFAULTS)
+        ide_core::settings::Settings::load_user().get(&DEFAULTS)
     }
 
     /// Takes `defaults` as the user's from now on, as a client sent them, and reads every folder's rules again with

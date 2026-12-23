@@ -12,8 +12,7 @@ use ide_thread::{Thread, ThreadIndex};
 
 use crate::agents::CODEX_PRESET;
 use crate::handle::{Handle, Inner};
-
-mod recorded;
+use crate::recorded::{self, transcript_in};
 
 pub use ide_claude::history::PastSession;
 
@@ -168,17 +167,6 @@ fn from_terminal(session: ide_claude::history::PastSession) -> Resume {
 /// Claude Code's configuration folder, as the login shell's `env` names it.
 pub fn config_dir(env: &[(String, String)]) -> PathBuf {
     ide_claude::history::config_dir(env)
-}
-
-fn transcript_in(config: &Path, cwd: &Path, session: &str) -> Option<PathBuf> {
-    if session.contains('/') {
-        return None;
-    }
-    let path = config
-        .join("projects")
-        .join(ide_claude::history::project_folder(cwd))
-        .join(format!("{session}.jsonl"));
-    path.is_file().then_some(path)
 }
 
 /// `thread` with the conversation of the Claude transcript at `path`.

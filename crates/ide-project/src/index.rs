@@ -3,7 +3,7 @@
 
 use ide_core::{IgnoringPoison, LockIgnoringPoison, LockRepairing};
 use std::cmp::Reverse;
-use std::collections::{BTreeSet, BinaryHeap, HashSet};
+use std::collections::{BTreeSet, BinaryHeap, HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::ops::Range;
@@ -184,14 +184,23 @@ impl FileIndex {
         edit.tracked = Some(now);
     }
 
-    /// Notes the tracked files covered by a rule in the folders `changes` name that came or went.
+    /// Notes the tracked files covered by a rule that came or went with what `changes` name: files directly in a
+    /// changed folder, and those in a folder of it that itself came or went.
     fn recheck_tracked(&self, changes: &Changes, edit: &mut Edit) {
-        let dirs: Vec<String> = changes.dirs.iter().filter_map(|d| self.relative(d)).collect();
+        let dirs: HashSet<String> = changes.dirs.iter().filter_map(|d| self.relative(d)).collect();
         let subtrees: Vec<String> = changes.subtrees.iter().filter_map(|d| self.relative(d)).collect();
+        let mut there: HashMap<&str, bool> = HashMap::new();
         for path in &self.tracked {
-            let parent = Path::new(&**path).parent().and_then(Path::to_str).unwrap_or("");
-            let touched =
-                dirs.iter().any(|dir| dir == parent) || subtrees.iter().any(|s| Path::new(&**path).starts_with(s));
+            let indexed = self.files.binary_search(path).is_ok();
+            let mut touched = subtrees.iter().any(|s| Path::new(&**path).starts_with(s));
+            let mut below: &str = path;
+            while !touched && !below.is_empty() {
+                let parent = below.rsplit_once('/').map_or("", |(parent, _)| parent);
+                touched = dirs.contains(parent)
+                    && (below == &**path
+                        || *there.entry(below).or_insert_with(|| self.root.join(below).is_dir()) != indexed);
+                below = parent;
+            }
             if !touched {
                 continue;
             }
@@ -245,14 +254,16 @@ impl FileIndex {
             };
             let Ok(file_type) = item.file_type() else { continue };
             let path = format!("{prefix}{name}");
-            if name == rules::GIT_DIR
-                || (matcher.matched(&path, file_type.is_dir()).is_ignore() && !self.is_tracked(&path))
-            {
+            if name == rules::GIT_DIR {
                 continue;
             }
+            let covered = matcher.matched(&path, file_type.is_dir()).is_ignore();
             if file_type.is_dir() {
-                disk_dirs.insert(name);
-            } else if is_indexed_file(&item.path(), file_type) {
+                // Of a covered folder only the tracked files are listed, which `recheck_tracked` looks after.
+                if !covered || (indexed_dirs.contains(name.as_str()) && self.tracks_below(&path)) {
+                    disk_dirs.insert(name);
+                }
+            } else if (!covered || self.is_tracked(&path)) && is_indexed_file(&item.path(), file_type) {
                 disk_files.insert(name);
             }
         }
@@ -307,6 +318,13 @@ impl FileIndex {
 
     fn is_tracked(&self, relative: &str) -> bool {
         self.tracked.binary_search_by(|f| (**f).cmp(relative)).is_ok()
+    }
+
+    /// Whether git tracks a file below the folder `relative` that the rules cover.
+    fn tracks_below(&self, relative: &str) -> bool {
+        let folder = format!("{relative}/");
+        let at = self.tracked.partition_point(|file| **file < *folder);
+        self.tracked.get(at).is_some_and(|file| file.starts_with(&folder))
     }
 
     /// The positions of the files whose paths start with `prefix`.
@@ -540,19 +558,7 @@ const MAX_PENDING_DIRS: usize = 10_000;
 impl QuickOpen {
     /// Starts indexing `root`; `on_indexed` runs on the index thread after every full walk.
     pub fn start(root: &Path, on_indexed: impl Fn(Indexed) + Send + 'static) -> io::Result<QuickOpen> {
-        let shared = Arc::new(Shared {
-            root: root.canonicalize()?,
-            index: RwLock::new(None),
-            ready: AtomicBool::new(false),
-            pending: Mutex::new(Pending {
-                rescan: true,
-                changes: Changes::default(),
-            }),
-            work: Condvar::new(),
-            asked: Mutex::new(None),
-            queries: Condvar::new(),
-            closed: Cancel::new(),
-        });
+        let shared = Arc::new(Shared::new(root)?);
         let indexer = shared.clone();
         std::thread::Builder::new().name("ide-index".into()).spawn(move || {
             ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
@@ -617,6 +623,22 @@ impl Drop for QuickOpen {
 }
 
 impl Shared {
+    fn new(root: &Path) -> io::Result<Shared> {
+        Ok(Shared {
+            root: root.canonicalize()?,
+            index: RwLock::new(None),
+            ready: AtomicBool::new(false),
+            pending: Mutex::new(Pending {
+                rescan: true,
+                changes: Changes::default(),
+            }),
+            work: Condvar::new(),
+            asked: Mutex::new(None),
+            queries: Condvar::new(),
+            closed: Cancel::new(),
+        })
+    }
+
     /// The changes not yet applied; after a panic halfway through adding some, the index is walked again instead.
     fn pending(&self) -> MutexGuard<'_, Pending> {
         self.pending
@@ -625,19 +647,30 @@ impl Shared {
 
     fn keep_index(&self, on_indexed: &dyn Fn(Indexed)) {
         while let Some(work) = self.next_work() {
-            let plan = match self.index.read().ignoring_poison().as_ref() {
-                Some(index) if !work.rescan => index.plan(&WatchEvent::Changed(work.changes), &self.closed),
-                _ => Ok(Plan::Rebuild),
-            };
-            match plan {
-                Ok(Plan::Rebuild) => self.rebuild(on_indexed),
-                Ok(Plan::Edit(edit)) => {
-                    if let Some(index) = self.index.write().ignoring_poison().as_mut() {
-                        index.commit(edit);
-                    }
+            self.apply(work, on_indexed);
+        }
+    }
+
+    fn apply(&self, work: Pending, on_indexed: &dyn Fn(Indexed)) {
+        let plan = match self.index.read().ignoring_poison().as_ref() {
+            Some(index) if !work.rescan => index.plan(&WatchEvent::Changed(work.changes), &self.closed),
+            _ => Ok(Plan::Rebuild),
+        };
+        match plan {
+            Ok(Plan::Rebuild) => self.rebuild(on_indexed),
+            Ok(Plan::Edit(edit)) => {
+                if let Some(index) = self.index.write().ignoring_poison().as_mut() {
+                    index.commit(edit);
                 }
-                Err(_) => {}
             }
+            Err(error) => self.failed(&error),
+        }
+    }
+
+    /// Reports why the project could not be walked, unless quick open is being dropped.
+    fn failed(&self, error: &io::Error) {
+        if !self.closed.is_cancelled() {
+            ide_core::diag::report("indexing a project", format!("{}: {error}", self.root.display()));
         }
     }
 
@@ -652,19 +685,28 @@ impl Shared {
 
     fn rebuild(&self, on_indexed: &dyn Fn(Indexed)) {
         let started = Instant::now();
-        let Ok(index) = FileIndex::build(&self.root, &self.closed) else {
-            return;
+        let index = match FileIndex::build(&self.root, &self.closed) {
+            Ok(index) => index,
+            Err(error) => {
+                self.failed(&error);
+                // Queries get what an earlier walk found or nothing, rather than wait for a walk that may never work.
+                return self.answer_from_now_on();
+            }
         };
         let indexed = Indexed {
             files: index.len(),
             took: started.elapsed(),
         };
         *self.index.write().ignoring_poison() = Some(index);
+        self.answer_from_now_on();
+        ide_core::lane::contained(|| on_indexed(indexed));
+    }
+
+    fn answer_from_now_on(&self) {
         self.ready.store(true, Ordering::Release);
         // Taking the lock first means the query thread is either before its check or waiting.
         drop(self.asked.lock_ignoring_poison());
         self.queries.notify_all();
-        ide_core::lane::contained(|| on_indexed(indexed));
     }
 
     fn answer_queries(&self) {
@@ -688,7 +730,7 @@ impl Shared {
             drop(asked);
             let hits = match self.index.read().ignoring_poison().as_ref() {
                 Some(index) => index.query(&query, limit, &cancel),
-                None => continue,
+                None => Vec::new(),
             };
             if !cancel.is_cancelled() {
                 ide_core::lane::contained(|| answer(hits));
@@ -698,287 +740,4 @@ impl Shared {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::mpsc::channel;
-
-    use super::*;
-    use crate::testing::{compute_factor, one, scratch, walk_factor, write};
-
-    /// `dirs` folders of `per_dir` files each, plus as many again below an ignored folder.
-    fn generate(name: &str, dirs: usize, per_dir: usize) -> ide_core::testing::Scratch {
-        let root = scratch(name);
-        write(&root, ".gitignore", "build/\n");
-        for d in 0..dirs {
-            for top in ["src", "build"] {
-                let dir = root.join(format!("{top}/module{d}"));
-                fs::create_dir_all(&dir).unwrap();
-                for f in 0..per_dir {
-                    fs::write(dir.join(format!("file{f}.rs")), "").unwrap();
-                }
-            }
-        }
-        root
-    }
-
-    /// Indexes `root` within `budget` and queries it within a tenth of that, with a query every file matches.
-    fn assert_within(files: usize, budget: Duration, root: &Path) {
-        let builds = if files > 100_000 { 3 } else { 5 };
-        let mut times = Vec::new();
-        let mut built = None;
-        for _ in 0..builds {
-            let started = Instant::now();
-            let index = FileIndex::build(root, &Cancel::new()).unwrap();
-            times.push(started.elapsed());
-            built = Some(index);
-        }
-        let index = built.unwrap();
-        ide_core::perf::durations(&format!("ide-project: indexing {files} files"), &times);
-        times.sort();
-        let took = times[times.len() / 2];
-        assert_eq!(index.len(), files + 1);
-        assert!(index.files().all(|f| !f.starts_with("build/")));
-        assert!(
-            took < budget * walk_factor(),
-            "{files} files took {took:?}, budget {budget:?}"
-        );
-        // The best of several runs, so other processes competing for the cores do not fail the bound.
-        let queried = (0..5)
-            .map(|_| {
-                let started = Instant::now();
-                let hits = index.query("srcfile", 50, &Cancel::new());
-                assert_eq!(hits.len(), 50);
-                started.elapsed()
-            })
-            .min()
-            .unwrap_or_default();
-        ide_core::perf::durations(&format!("ide-project: querying {files} files, best of 5"), &[queried]);
-        assert!(
-            queried < budget / 10 * compute_factor(),
-            "{files} files queried in {queried:?}"
-        );
-        eprintln!("{files} files: indexed in {took:?}, queried in {queried:?}");
-    }
-
-    #[test]
-    #[ignore = "a timing budget (E25), run by make perf on an idle Mac"]
-    fn twenty_thousand_files_index_within_a_tenth_of_the_budget_for_two_hundred_thousand() {
-        let root = generate("index-20k", 200, 100);
-        assert_within(20_000, Duration::from_millis(100), &root);
-    }
-
-    #[test]
-    #[ignore = "writes 400 000 files; run by make perf"]
-    fn two_hundred_thousand_files_index_within_a_second() {
-        let root = generate("index-200k", 2_000, 100);
-        assert_within(200_000, Duration::from_secs(1), &root);
-    }
-
-    #[test]
-    fn a_query_ranks_hits_and_reports_where_they_matched() {
-        let root = generate("index-query", 50, 20);
-        write(&root, "README.md", "");
-        let index = FileIndex::build(&root, &Cancel::new()).unwrap();
-        let hits = index.query("module7 file12", 5, &Cancel::new());
-        assert_eq!(hits[0].path, "src/module7/file12.rs");
-        assert_eq!(hits.len(), 5);
-        assert!(hits.windows(2).all(|w| w[0].score >= w[1].score));
-        let readme = index.query("readme", 1, &Cancel::new());
-        assert_eq!(
-            (readme[0].path.as_str(), readme[0].ranges.clone()),
-            ("README.md", one(0..6))
-        );
-        assert!(index.query("", 10, &Cancel::new()).is_empty());
-        let cancelled = Cancel::new();
-        cancelled.cancel();
-        assert!(index.query("file", 10, &cancelled).is_empty());
-        assert_eq!(
-            FileIndex::build(&root, &cancelled).unwrap_err().kind(),
-            io::ErrorKind::Interrupted
-        );
-    }
-
-    #[test]
-    fn changes_from_the_watcher_add_and_remove_files_and_whole_folders() {
-        let root = generate("index-patch", 3, 3);
-        let mut index = FileIndex::build(&root, &Cancel::new()).unwrap();
-        write(&root, "src/module0/new.rs", "");
-        fs::remove_file(root.join("src/module1/file0.rs")).unwrap();
-        fs::remove_dir_all(root.join("src/module2")).unwrap();
-        write(&root, "src/fresh/deep/x.rs", "");
-        write(&root, "build/module0/ignored.rs", "");
-        let changes = Changes {
-            dirs: [
-                root.join("src/module0"),
-                root.join("src/module1"),
-                root.join("src"),
-                root.join("build/module0"),
-            ]
-            .into(),
-            ..Changes::default()
-        };
-        index.apply(&WatchEvent::Changed(changes), &Cancel::new()).unwrap();
-        assert!(index.contains("src/module0/new.rs"));
-        assert!(!index.contains("src/module1/file0.rs"));
-        assert!(index.contains("src/module1/file1.rs"));
-        assert!(!index.files().any(|f| f.starts_with("src/module2/")));
-        assert!(index.contains("src/fresh/deep/x.rs"));
-        assert!(!index.files().any(|f| f.starts_with("build/")));
-        let mut sorted: Vec<&str> = index.files().collect();
-        sorted.sort_unstable();
-        assert_eq!(sorted, index.files().collect::<Vec<_>>());
-    }
-
-    #[test]
-    fn a_folder_moved_in_whole_and_a_changed_ignore_file_are_read_again() {
-        let root = generate("index-subtree", 2, 2);
-        let mut index = FileIndex::build(&root, &Cancel::new()).unwrap();
-        fs::remove_file(root.join("src/module0/file0.rs")).unwrap();
-        write(&root, "src/module0/replaced.rs", "");
-        let changes = Changes {
-            subtrees: [root.join("src/module0")].into(),
-            ..Changes::default()
-        };
-        index.apply(&WatchEvent::Changed(changes), &Cancel::new()).unwrap();
-        assert!(index.contains("src/module0/replaced.rs"));
-        assert!(!index.contains("src/module0/file0.rs"));
-
-        write(&root, ".gitignore", "build/\nsrc/module1/\n");
-        let changes = Changes {
-            rules_changed: true,
-            ..Changes::default()
-        };
-        index.apply(&WatchEvent::Changed(changes), &Cancel::new()).unwrap();
-        assert!(!index.files().any(|f| f.starts_with("src/module1/")));
-    }
-
-    #[test]
-    fn quick_open_answers_after_indexing_and_follows_the_watcher() {
-        let root = generate("index-service", 5, 5);
-        let (indexed, built) = channel();
-        let quick = QuickOpen::start(&root, move |i| indexed.send(i).unwrap()).unwrap();
-        let (sender, answers) = channel();
-        let first = sender.clone();
-        quick.query("module3 file4", 3, move |hits| first.send(hits).unwrap());
-        let hits = answers.recv_timeout(Duration::from_secs(10)).unwrap();
-        assert_eq!(hits[0].path, "src/module3/file4.rs");
-        assert_eq!(built.recv_timeout(Duration::from_secs(10)).unwrap().files, 26);
-
-        write(&root, "src/module3/brand_new.rs", "");
-        quick.changed(&WatchEvent::Changed(Changes {
-            dirs: [root.join("src/module3")].into(),
-            ..Changes::default()
-        }));
-        ide_core::testing::eventually(Duration::from_secs(10), "the new file showed up", || {
-            let again = sender.clone();
-            quick.query("brandnew", 1, move |hits| again.send(hits).unwrap());
-            let hits = answers.recv_timeout(Duration::from_secs(10)).unwrap();
-            hits.first().is_some_and(|h| h.path == "src/module3/brand_new.rs")
-        });
-    }
-
-    #[test]
-    fn changes_a_panic_cut_short_are_made_up_for_by_walking_again() {
-        let root = generate("index-repair", 2, 2);
-        let (indexed, built) = channel();
-        let quick = QuickOpen::start(&root, move |i| indexed.send(i).unwrap()).unwrap();
-        built.recv_timeout(Duration::from_secs(10)).unwrap();
-        write(&root, "src/module1/unheard.rs", "");
-        std::thread::scope(|scope| {
-            let halfway = scope.spawn(|| {
-                let _pending = quick.shared.pending.lock();
-                panic!("halfway through adding changes");
-            });
-            assert!(halfway.join().is_err());
-        });
-        quick.changed(&WatchEvent::Changed(Changes::default()));
-        built.recv_timeout(Duration::from_secs(10)).unwrap();
-        let (sender, answers) = channel();
-        quick.query("unheard", 1, move |hits| sender.send(hits).unwrap());
-        let hits = answers.recv_timeout(Duration::from_secs(10)).unwrap();
-        assert!(hits.first().is_some_and(|h| h.path == "src/module1/unheard.rs"));
-    }
-
-    #[test]
-    fn a_rescan_reads_everything_again_and_a_folder_gone_takes_its_files_along() {
-        let root = generate("index-rescan", 2, 2);
-        let mut index = FileIndex::build(&root, &Cancel::new()).unwrap();
-        assert_eq!(index.root(), root);
-        assert!(!index.is_empty());
-        assert!(index.query("file", 0, &Cancel::new()).is_empty(), "no room for any hit");
-
-        write(&root, "src/module1/later.rs", "");
-        index
-            .apply(&WatchEvent::Rescan(crate::RescanReason::Dropped), &Cancel::new())
-            .unwrap();
-        assert!(index.contains("src/module1/later.rs"));
-
-        fs::remove_dir_all(root.join("src/module0")).unwrap();
-        write(&root, "build/fresh/hidden.rs", "");
-        let changes = Changes {
-            dirs: [root.join("src/module0")].into(),
-            subtrees: [root.join("build/fresh")].into(),
-            ..Changes::default()
-        };
-        index.apply(&WatchEvent::Changed(changes), &Cancel::new()).unwrap();
-        assert!(
-            !index.files().any(|f| f.starts_with("src/module0/")),
-            "{:?}",
-            index.files().collect::<Vec<_>>()
-        );
-        assert!(
-            !index.contains("build/fresh/hidden.rs"),
-            "an ignored folder that appears stays out"
-        );
-        assert!(index.contains("src/module1/file0.rs"));
-
-        let empty = scratch("index-empty");
-        assert!(FileIndex::build(&empty, &Cancel::new()).unwrap().is_empty());
-    }
-
-    #[test]
-    fn a_cancelled_update_leaves_the_index_as_it_was() {
-        let root = generate("index-cancel", 2, 2);
-        let mut index = FileIndex::build(&root, &Cancel::new()).unwrap();
-        let before: Vec<String> = index.files().map(str::to_string).collect();
-        write(&root, "src/added/one.rs", "");
-        let cancelled = Cancel::new();
-        cancelled.cancel();
-        let changes = Changes {
-            subtrees: [root.join("src/added")].into(),
-            ..Changes::default()
-        };
-        let error = index.apply(&WatchEvent::Changed(changes), &cancelled).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
-        assert_eq!(index.files().collect::<Vec<_>>(), before);
-    }
-
-    #[test]
-    fn a_newer_query_replaces_one_not_yet_answered_and_a_rescan_reindexes() {
-        // Enough files that the walk is still running when both queries arrive.
-        let root = generate("index-replace", 40, 25);
-        let (indexed, built) = channel();
-        let quick = QuickOpen::start(&root, move |i| indexed.send(i).unwrap()).unwrap();
-        let (sender, answers) = channel();
-        let first = sender.clone();
-        quick.query("module0", 1, move |_| first.send("first").unwrap());
-        let second = sender.clone();
-        quick.query("module1", 1, move |_| second.send("second").unwrap());
-        assert_eq!(answers.recv_timeout(Duration::from_secs(10)).unwrap(), "second");
-        assert!(
-            answers.recv_timeout(Duration::from_millis(200)).is_err(),
-            "the replaced query got no answer"
-        );
-        assert_eq!(built.recv_timeout(Duration::from_secs(10)).unwrap().files, 1_001);
-
-        write(&root, "src/module2/rescanned.rs", "");
-        quick.changed(&WatchEvent::Rescan(crate::RescanReason::Overflow));
-        assert_eq!(
-            built.recv_timeout(Duration::from_secs(10)).unwrap().files,
-            1_002,
-            "a rescan walks the project again"
-        );
-        let last = sender.clone();
-        quick.query("never answered", 1, move |_| last.send("late").unwrap());
-        drop(quick);
-    }
-}
+mod tests;

@@ -4,7 +4,6 @@
 //! its own with each entry installable on the user's word.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::HashMap;
 use std::path::Path;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, SystemTime};
@@ -28,7 +27,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use crate::State;
+use crate::state::{AGENT_TAB, AgentRegistryWindow, State};
 use ide_ui_common::util::{activate, fixed_size, guarded, main_soon, ns, pin_inset, set_action};
 
 use super::form::{self, WIDTH};
@@ -52,17 +51,6 @@ const INSET: f64 = 9.0;
 
 /// The width of the dot before an agent's name.
 const MARK: f64 = 16.0;
-
-/// The agent registry window, what its installations have got to and what it lists.
-#[derive(Default)]
-pub(crate) struct AgentRegistryWindow {
-    /// What each installation running now has got to, by the agent's id; the registry's fetch under the empty id.
-    progress: RefCell<HashMap<String, String>>,
-    /// The registry window, kept while the app runs.
-    window: RefCell<Option<Retained<NSPanel>>>,
-    /// The registry's ids in the window's order, which its buttons' tags count.
-    shown: RefCell<Vec<String>>,
-}
 
 /// A button of a line: its title, its action and its tag.
 type Action = (String, Sel, isize);
@@ -116,7 +104,7 @@ define_class!(
                 if let Some(preset) = usize::try_from(tag(sender)).ok().and_then(|n| PRESETS.get(n))
                     && let Some(state) = self.state()
                 {
-                    install(&state, self.mtm(), preset.id, preset.name, Plan::of_preset(preset));
+                    install(&state, self, preset.id, preset.name, Plan::of_preset(preset));
                 }
             });
         }
@@ -131,7 +119,7 @@ define_class!(
                             .run_modal();
                     }
                     if let Some(state) = self.state() {
-                        super::agents_changed(&state);
+                        self.changed(&state);
                     }
                 }
             });
@@ -141,7 +129,7 @@ define_class!(
         fn fetch_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(state) = self.state() {
-                    fetch(&state, self.mtm());
+                    fetch(&state, self);
                 }
             });
         }
@@ -165,7 +153,7 @@ define_class!(
                 if let Some(entry) = entry
                     && let Ok(plan) = Plan::of_entry(&entry)
                 {
-                    install(&state, self.mtm(), &entry.id, &entry.name, plan);
+                    install(&state, self, &entry.id, &entry.name, plan);
                 }
             });
         }
@@ -174,7 +162,7 @@ define_class!(
         fn own_settings_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(state) = self.state() {
-                    super::show_agent(&state, self.mtm());
+                    state.show_page(AGENT_TAB);
                 }
             });
         }
@@ -236,7 +224,8 @@ fn mark_view(mtm: MainThreadMarker, mark: Mark) -> Retained<NSView> {
 }
 
 /// Installs `plan` after the user agreed, showing how far it got in the tab.
-fn install(state: &Rc<State>, mtm: MainThreadMarker, id: &str, name: &str, plan: Plan) {
+fn install(state: &Rc<State>, target: &AgentsSettings, id: &str, name: &str, plan: Plan) {
+    let mtm = target.mtm();
     let plan = ide_session::install::Plan::from(plan);
     let progress = &state.agent_registry.progress;
     if progress.borrow().contains_key(id) || !ide_ui_agent::confirm_install(mtm, name, &plan) {
@@ -246,16 +235,16 @@ fn install(state: &Rc<State>, mtm: MainThreadMarker, id: &str, name: &str, plan:
     progress
         .borrow_mut()
         .insert(id.clone(), tf("{} wird installiert …", &[&name]));
-    super::agents_changed(state);
+    target.changed(state);
     let step_id = id.clone();
-    let shared = Rc::downgrade(state);
+    let (tab, shared) = (target.retain(), Rc::downgrade(state));
     let went = move |text: String| {
         let Some(state) = shared.upgrade() else { return };
         state.agent_registry.progress.borrow_mut().insert(step_id.clone(), text);
-        super::agents_changed(&state);
+        tab.changed(&state);
     };
     let failed = name.clone();
-    let shared = Rc::downgrade(state);
+    let (tab, shared) = (target.retain(), Rc::downgrade(state));
     ide_ui_agent::install_plan(mtm, plan, &name, went, move |result| {
         let Some(state) = shared.upgrade() else { return };
         state.agent_registry.progress.borrow_mut().remove(&id);
@@ -267,35 +256,33 @@ fn install(state: &Rc<State>, mtm: MainThreadMarker, id: &str, name: &str, plan:
                 .run_modal();
         }
         ide_ui_agent::agents_changed();
-        super::agents_changed(&state);
-        refresh_register(&state);
+        tab.changed(&state);
+        refresh_register(&state, &tab);
     });
 }
 
 /// Fetches the registry on the user's request and keeps it.
-fn fetch(state: &Rc<State>, mtm: MainThreadMarker) {
+fn fetch(state: &Rc<State>, target: &AgentsSettings) {
     let progress = &state.agent_registry.progress;
     progress
         .borrow_mut()
         .insert(String::new(), t("Register wird geladen …").to_string());
-    super::agents_changed(state);
-    let shared = MainThreadBound::new(Rc::downgrade(state), mtm);
+    target.changed(state);
+    let shared = MainThreadBound::new((target.retain(), Rc::downgrade(state)), target.mtm());
     if let Err(why) = ide_ui_common::util::spawn("acp-register", move || {
         let result = Register::fetch(&Http::new("agent register")).map(|r| r.entries.len());
         main_soon(move || {
-            let Some(state) = MainThreadMarker::new().and_then(|mtm| shared.get(mtm).upgrade()) else {
-                return;
-            };
+            let Some(mtm) = MainThreadMarker::new() else { return };
+            let (tab, state) = shared.get(mtm);
+            let Some(state) = state.upgrade() else { return };
             state.agent_registry.progress.borrow_mut().remove("");
-            if let Err(error) = result
-                && let Some(mtm) = MainThreadMarker::new()
-            {
+            if let Err(error) = result {
                 Alert::new(mtm, t("Das Register wurde nicht geladen"))
                     .informative(&error.to_string())
                     .run_modal();
             }
-            super::agents_changed(&state);
-            refresh_register(&state);
+            tab.changed(&state);
+            refresh_register(&state, tab);
         });
     }) {
         progress.borrow_mut().remove("");
@@ -304,7 +291,7 @@ fn fetch(state: &Rc<State>, mtm: MainThreadMarker) {
                 .informative(&why.0)
                 .run_modal();
         }
-        super::agents_changed(state);
+        target.changed(state);
     }
 }
 
@@ -428,6 +415,13 @@ impl AgentsSettings {
         form::page(mtm, &content)
     }
 
+    /// The agents changed, such as an installation that finished; the windows offer them anew and the tab shows them
+    /// again.
+    fn changed(&self, state: &State) {
+        crate::host::host().agents_changed();
+        self.reload(state);
+    }
+
     /// Shows the agents again as the disk was found last, and once it was asked anew.
     pub(crate) fn reload(&self, state: &State) {
         self.ivars().rules.reload();
@@ -518,12 +512,14 @@ impl AgentsSettings {
         if self.ivars().waiting.replace(true) {
             return;
         }
-        let shared = MainThreadBound::new(self.ivars().state.clone(), self.mtm());
+        let shared = MainThreadBound::new(self.retain(), self.mtm());
         if let Err(why) = ide_ui_common::util::spawn("agents-environment", move || {
             crate::host::host().wait_for_environment(Duration::from_secs(30));
             main_soon(move || {
-                if let Some(state) = MainThreadMarker::new().and_then(|mtm| shared.get(mtm).upgrade()) {
-                    super::agents_changed(&state);
+                let Some(mtm) = MainThreadMarker::new() else { return };
+                let tab = shared.get(mtm);
+                if let Some(state) = tab.state() {
+                    tab.changed(&state);
                 }
             });
         }) {
@@ -749,14 +745,14 @@ fn show_register(state: &State, target: &AgentsSettings) {
 const REGISTER_WIDTH: f64 = 520.0;
 
 /// Redraws the registry window, if it is open, after an installation or a new fetch.
-fn refresh_register(state: &State) {
+fn refresh_register(state: &State, target: &AgentsSettings) {
     let open = state
         .agent_registry
         .window
         .borrow()
         .as_ref()
         .is_some_and(|p| p.isVisible());
-    if open && let Some(target) = super::agents_tab_now(state) {
-        show_register(state, &target);
+    if open {
+        show_register(state, target);
     }
 }

@@ -10,26 +10,30 @@ use std::rc::Rc;
 
 use ide_core::lane::{Answer, Lane};
 use ide_core::main_thread::marker;
+use ide_project::TrustStore;
 use ide_window_model::trust::{Next, WAIT};
 
-use crate::context::AppContext;
-use crate::leitstand::Back;
+use crate::context::{AppContext, Back};
 use crate::util::main_soon;
 
-pub(crate) use ide_window_model::trust::Questions;
+/// The windows of an app context, whose parts wait for the user's trust in their folders.
+pub(crate) trait HearsTrust: Sized + 'static {
+    /// The user trusts `folder` now.
+    fn trust_changed(cx: &Rc<AppContext<Self>>, folder: &Path);
+}
 
 /// The threads that ask whether a folder is trusted: one on a volume that hangs holds its thread for good.
 static TRUST: Lane = Lane::with_start("ide-trust", 8, 64, ide_core::priority::user_initiated);
 
 /// Whether the user trusts `folder` or a folder above it; not while the disk has not said so.
-pub(crate) fn is_trusted(cx: &AppContext, folder: &Path) -> bool {
+pub(crate) fn is_trusted<W: HearsTrust>(cx: &AppContext<W>, folder: &Path) -> bool {
     let questions = cx.trust();
     let wait = match questions.next(folder) {
         Next::Known(trusted) => return trusted,
         Next::Ask(wait) => wait,
     };
     let asked = folder.to_path_buf();
-    match TRUST.ask_within(wait, move || crate::project::is_trusted(&asked)) {
+    match TRUST.ask_within(wait, move || is_trusted_on_disk(&asked)) {
         Ok(Answer::Now(trusted)) => {
             questions.in_time(folder);
             trusted.unwrap_or(false)
@@ -51,32 +55,31 @@ pub(crate) fn is_trusted(cx: &AppContext, folder: &Path) -> bool {
     }
 }
 
-fn came(cx: &Rc<AppContext>, folder: &Path, trusted: bool) {
+fn came<W: HearsTrust>(cx: &Rc<AppContext<W>>, folder: &Path, trusted: bool) {
     if cx.trust().came(folder, trusted) {
-        cx.trust().telling(folder, || crate::window::trust_changed(cx, folder));
+        cx.trust().telling(folder, || W::trust_changed(cx, folder));
     }
 }
 
 /// As [`is_trusted`] for what may ask from any thread; a worker waits for the disk itself.
-pub(crate) fn is_trusted_from(back: &Back, folder: &Path) -> bool {
+pub(crate) fn is_trusted_from<W: HearsTrust>(back: &Back<W>, folder: &Path) -> bool {
     if marker().is_some() {
         return back.with(|cx| is_trusted(cx, folder)).unwrap_or(false);
     }
-    ide_core::main_guard::blocking("whether a folder is trusted");
-    crate::project::is_trusted(folder)
+    is_trusted_on_disk(folder)
 }
 
 /// Whether the app refuses to trust `folder` at all, as one too broad to be a project; also while the disk does not say.
 pub(crate) fn refuses(folder: &Path) -> bool {
     let asked = folder.to_path_buf();
-    match TRUST.ask_within(WAIT, move || crate::project::too_broad(&asked)) {
+    match TRUST.ask_within(WAIT, move || too_broad(&asked)) {
         Ok(Answer::Now(refused)) => refused.unwrap_or(true),
         Ok(Answer::Later(_)) | Err(_) => true,
     }
 }
 
 /// Trusts `folder` and everything below it, then runs `then` with the app context on the main thread.
-pub(crate) fn grant(cx: &AppContext, folder: &Path, then: impl FnOnce(&Rc<AppContext>) + 'static) {
+pub(crate) fn grant<W: 'static>(cx: &AppContext<W>, folder: &Path, then: impl FnOnce(&Rc<AppContext<W>>) + 'static) {
     let Some(mtm) = marker() else { return };
     let (back, folder) = (cx.back(), folder.to_path_buf());
     let granted = folder.clone();
@@ -84,7 +87,7 @@ pub(crate) fn grant(cx: &AppContext, folder: &Path, then: impl FnOnce(&Rc<AppCon
         mtm,
         &TRUST,
         "trusting a folder",
-        move || crate::project::trust(&folder),
+        move || trust(&folder),
         move |()| {
             back.with(|cx| {
                 cx.trust().granted(&granted);
@@ -92,4 +95,22 @@ pub(crate) fn grant(cx: &AppContext, folder: &Path, then: impl FnOnce(&Rc<AppCon
             });
         },
     );
+}
+
+/// Whether the user trusts `folder` or a folder above it, asking the disk; the main thread asks [`is_trusted`].
+pub(crate) fn is_trusted_on_disk(folder: &Path) -> bool {
+    ide_core::main_guard::blocking("whether a folder is trusted");
+    TrustStore::open().is_trusted(folder)
+}
+
+/// Whether `folder` holds too much to be trusted as a whole, like the home folder or Downloads (E22), asking the disk.
+pub(crate) fn too_broad(folder: &Path) -> bool {
+    ide_core::main_guard::blocking("whether a folder is too broad to trust");
+    TrustStore::open().refuses(folder)
+}
+
+pub(crate) fn trust(folder: &Path) {
+    if let Err(error) = TrustStore::open().trust(folder) {
+        crate::diag::report("trusting a folder", error);
+    }
 }

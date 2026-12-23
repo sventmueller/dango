@@ -4,33 +4,20 @@
 //! long, those out of view longest first. Each tab builds what is in view first once it shows again; history,
 //! scrollback, selection and unsaved text are never touched.
 
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use ide_core::memory::held::{Ledger, Part, Reading};
-use ide_core::memory::pressure::{self, Level, Unseen};
-use ide_ui_agent::AgentKey;
-use ide_ui_common::text_view::EditorSerial;
-use ide_ui_common::workspace_host::WindowId;
+use ide_core::memory::pressure::{self, Level};
 
-use crate::context::AppContext;
-use crate::leitstand::Back;
+use crate::state::house::Memory;
+use crate::window::AppContext;
+use crate::window::Back;
 
 /// How often the tabs out of view are looked at.
 const LOOK_EVERY: Duration = Duration::from_secs(60);
 /// Every how many looks the account is read, which measures every timeline entry on a worker.
 const READ_EVERY: u32 = 5;
-
-/// The account, the tabs out of view and the system's pressure source, in the app context.
-#[derive(Default)]
-pub(crate) struct Memory {
-    ledger: Cell<Ledger>,
-    editors: RefCell<Unseen<EditorSerial>>,
-    agents: RefCell<Unseen<AgentKey>>,
-    workspaces: RefCell<Unseen<WindowId>>,
-    watch: RefCell<Option<pressure::Watch>>,
-}
 
 impl Memory {
     /// The readings so far: the last, and each kind's peak.

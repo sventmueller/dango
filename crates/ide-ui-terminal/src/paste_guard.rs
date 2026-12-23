@@ -8,8 +8,8 @@ use objc2::{MainThreadOnly, Message};
 use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSModalResponse};
 use splat_i18n::{t, tf};
 
-use super::view::TerminalView;
-use crate::session::Process;
+use crate::held::process::Process;
+use crate::view::TerminalView;
 use ide_ui_common::util::{guarded, ns};
 
 /// How many lines of the text the sheet shows, and how many characters of each.

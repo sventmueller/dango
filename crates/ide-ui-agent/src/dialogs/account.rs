@@ -47,7 +47,7 @@ fn show(tab: &AgentTab, open: &Open, account: &Account) {
             "Claude Code"
         };
         let question = tf("Von {} abmelden? Laufende Sitzungen in allen Tabs enden.", &[name]);
-        rows::confirm(tab, &question, t("Abmelden"), sign_out);
+        crate::confirm::confirm(tab, &question, t("Abmelden"), sign_out);
     });
     rows::block(&leave, (!account.signed_in).then(|| t("Niemand ist angemeldet.")));
     open.frame.set_buttons(&[ui::view(&leave)]);

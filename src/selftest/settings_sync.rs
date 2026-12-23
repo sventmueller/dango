@@ -11,7 +11,7 @@ use serde_json::json;
 
 use super::helpers::wait_within;
 use super::{check, finish, give_up_saying};
-use crate::settings_sync::{self, Status};
+use crate::settings_sync::{self, SyncStatus};
 
 const SCENARIO: &str = "settings-sync";
 
@@ -48,8 +48,8 @@ pub(crate) fn run() {
     }
     let mut settings = Settings::load_user();
     let _ = settings.set(&keys::FONT_SIZE, &13.0);
-    settings_sync::use_folder(&crate::context::app(), mtm, &folder);
-    settings_sync::set_enabled(&crate::context::app(), mtm, true);
+    settings_sync::use_folder(&crate::window::app(), mtm, &folder);
+    settings_sync::set_enabled(&crate::window::app(), mtm, true);
     wait_within(
         Duration::from_secs(15),
         || own().is_some_and(|f| f.entries.contains_key("fontSize")),
@@ -81,18 +81,26 @@ fn arrives(folder: std::path::PathBuf) {
     if let Err(error) = std::fs::write(folder.join("zz-other-mac.json"), bytes) {
         return give_up_saying(SCENARIO, "another Mac's file is written", error.to_string());
     }
+    let seen = || {
+        let minimap = Settings::load_user().get(&ide_ui_editor::keys::MINIMAP);
+        let shortcuts = std::fs::read_to_string(ide_keymap::Keymap::user_path()).unwrap_or_default();
+        let shown = objc2::MainThreadMarker::new().is_some_and(|mtm| {
+            crate::window::AppContext::get(mtm).keymap().borrow().key("view.wrap") == Some("ctrl+alt+cmd+w")
+        });
+        (minimap, shortcuts, shown)
+    };
     wait_within(
         Duration::from_secs(15),
-        || Settings::load_user().get(&ide_ui_editor::keys::MINIMAP),
+        move || {
+            let (minimap, shortcuts, shown) = seen();
+            arrives_ok(minimap, &shortcuts, shown)
+        },
         move |arrived| {
-            let shortcuts = std::fs::read_to_string(ide_keymap::Keymap::user_path()).unwrap_or_default();
-            let shown = objc2::MainThreadMarker::new().is_some_and(|mtm| {
-                crate::context::AppContext::get(mtm).keymap().borrow().key("view.wrap") == Some("ctrl+alt+cmd+w")
-            });
+            let (minimap, shortcuts, shown) = seen();
             check(
                 "another Mac's newer change arrives on its own, the shortcut too, and the menus take it",
-                arrives_ok(arrived, &shortcuts, shown),
-                format!("minimap {arrived}, keybindings {shortcuts:?}, menu {shown}"),
+                arrived,
+                format!("minimap {minimap}, keybindings {shortcuts:?}, menu {shown}"),
             );
             shows_in_window(folder);
         },
@@ -104,7 +112,7 @@ fn shows_in_window(folder: std::path::PathBuf) {
     let Some(mtm) = objc2::MainThreadMarker::new() else {
         return;
     };
-    ide_ui_settings::show(crate::context::app().settings(), mtm);
+    ide_ui_settings::show(crate::window::app().settings(), mtm);
     let title = splat_i18n::t("Markdown-Vorschau automatisch daneben öffnen");
     let wanted = !Settings::load_user().get(&ide_ui_settings::keys::MARKDOWN_PREVIEW);
     let shown_before = ide_ui_settings::probe::general_switch(title);
@@ -179,7 +187,7 @@ fn paused(folder: std::path::PathBuf) {
         Duration::from_secs(15),
         || {
             objc2::MainThreadMarker::new()
-                .is_some_and(|mtm| settings_sync::status(&crate::context::AppContext::get(mtm)) == Status::Paused)
+                .is_some_and(|mtm| settings_sync::status(&crate::window::AppContext::get(mtm)) == SyncStatus::Paused)
         },
         |is_paused| {
             let size = Settings::load_user().get(&keys::FONT_SIZE);
@@ -189,7 +197,7 @@ fn paused(folder: std::path::PathBuf) {
                 format!("paused {is_paused}, font size {size}"),
             );
             if let Some(mtm) = objc2::MainThreadMarker::new() {
-                settings_sync::set_enabled(&crate::context::AppContext::get(mtm), mtm, false);
+                settings_sync::set_enabled(&crate::window::AppContext::get(mtm), mtm, false);
             }
             finish(SCENARIO);
         },

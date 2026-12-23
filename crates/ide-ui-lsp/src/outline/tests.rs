@@ -1,8 +1,8 @@
 use ide_document::{Document, Edit};
 
 use super::*;
-use crate::decorate::blocks::BLOCK;
-use crate::decorate::blocks::generated::{Dice, any, document, edit};
+use crate::held::blocks::BLOCK;
+use crate::held::blocks::generated::{Dice, any, document, edit};
 
 fn crumb(range: Range<usize>, name: String) -> Crumb {
     Crumb {
@@ -15,8 +15,8 @@ fn crumb(range: Range<usize>, name: String) -> Crumb {
 /// The symbols with each one shifted by itself, which the shift by blocks must match (E329).
 fn reference_shift(crumbs: &mut [Crumb], change: &Change) {
     for crumb in crumbs {
-        super::super::decorate::follow(&mut crumb.range, change);
-        super::super::decorate::follow(&mut crumb.head, change);
+        follow(&mut crumb.range, change);
+        follow(&mut crumb.head, change);
     }
 }
 

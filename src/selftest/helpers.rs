@@ -270,9 +270,9 @@ impl Deadline {
 
 /// Trusts `folder` and opens it as the user does; its root with links resolved.
 pub(crate) fn open_trusted(folder: &Path) -> PathBuf {
-    crate::project::trust(folder);
+    crate::trust::trust(folder);
     if let Some(mtm) = MainThreadMarker::new() {
-        let cx = crate::context::app();
+        let cx = crate::window::app();
         crate::probe::list_workspace_at_once(&cx, folder);
         crate::app::open_project(&cx, mtm, folder.to_path_buf());
     }
@@ -366,7 +366,7 @@ pub(crate) fn window_of(folder: &Path) -> Option<Retained<WindowController>> {
 /// side by side; opening it as the user does would replace the folder of the window in front (E56).
 pub(crate) fn open_beside(mtm: MainThreadMarker, folder: &Path) {
     let root = folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf());
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     crate::probe::list_workspace_at_once(&cx, &root);
     WindowController::open_new(&cx, mtm, Some(root))
         .restoring()

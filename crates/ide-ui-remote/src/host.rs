@@ -8,7 +8,7 @@ use ide_core::lane::Lane;
 use objc2::rc::Retained;
 use objc2_app_kit::NSWindow;
 
-use crate::Remote;
+use crate::workspace::Remote;
 use ide_remote::Target;
 
 /// What reading a password gave: it, none kept, or why the keychain refused.

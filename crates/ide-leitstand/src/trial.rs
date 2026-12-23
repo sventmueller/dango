@@ -16,8 +16,9 @@ use ide_git::thread_trees::order;
 use splat_i18n::{t, tf};
 
 use super::delivery::{Delivery, SetupNews};
+use super::job::{Job, Place};
 use super::owed::Owed;
-use super::{Leitstand, gates, git, siblings};
+use super::{Leitstand, environment, gates, git, siblings, threads};
 
 /// Paths the worktrees usually need besides what git holds, chosen at first when `true`.
 const OFFERED: [(&str, bool); 4] = [
@@ -166,7 +167,7 @@ fn commands_in(run: &Run, worktree: &Path, repos: &git::Repos, folders: &Path) -
     }
     let (mut took, mut tests) = (0, None::<u32>);
     for (index, command) in run.commands.iter().enumerate() {
-        let place = gates::Place {
+        let place = Place {
             root: run.root.clone(),
             worktree: worktree.to_path_buf(),
             frozen: None,
@@ -177,7 +178,7 @@ fn commands_in(run: &Run, worktree: &Path, repos: &git::Repos, folders: &Path) -
             ..run.run.clone()
         };
         let label = tf("Probelauf von „{}“", &[command.name()]);
-        let ran = gates::Job::within(repos, place, command_run, None, label, Cancel::new(), &run.login)
+        let ran = Job::within(repos, place, command_run, None, label, Cancel::new(), &run.login)
             .and_then(|(job, copy)| gates::run(&job, Some(&copy)));
         let outcome = match ran {
             Ok(outcome) => outcome,
@@ -302,8 +303,8 @@ pub fn try_setup(leitstand: &Leitstand, root: &Path) {
         };
         Delivery::Setup(folder, SetupNews::Tried(key, failed))
     });
-    let started = crate::spawn("factory-trial", move || {
-        run.login = super::effects::login(&*services);
+    let started = threads::spawn("factory-trial", move || {
+        run.login = environment::login(&*services);
         let trial = trial(&run);
         owed.answer(Delivery::Setup(run.root, SetupNews::Tried(key, trial)));
     });
@@ -411,13 +412,44 @@ fn write(
     if read()? != existing {
         return Err(changed());
     }
-    ide_factory::order_files::write_text(&file, &text).map_err(|error| Explained::of(&error))?;
+    replace(&file, &text).map_err(|error| Explained::of(&error))?;
     Ok(after.gate_hash().to_string())
+}
+
+/// Puts `text` in place of the user's file whole, where a link leads and with the permissions it had.
+fn replace(file: &Path, text: &str) -> std::io::Result<()> {
+    match file.canonicalize() {
+        Ok(real) => ide_core::atomic_write::write_keeping_permissions(&real, text.as_bytes()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            ide_core::atomic_write::write(file, text.as_bytes())
+        }
+        Err(error) => Err(error),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_projects_rules_are_replaced_whole_where_their_link_leads() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = ide_core::testing::scratch("trial-replace");
+        let (real, link) = (root.join("real.toml"), root.join("link.toml"));
+        replace(&real, "old").unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o640)).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let old = std::fs::File::open(&real).unwrap();
+        replace(&link, "new").unwrap();
+        assert_eq!(
+            std::io::read_to_string(old).unwrap(),
+            "old",
+            "a reader keeps the whole old file"
+        );
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "new");
+        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(real.metadata().unwrap().permissions().mode() & 0o777, 0o640);
+    }
 
     #[test]
     fn a_service_change_invalidates_a_running_trial_and_blocks_a_stale_write() {
@@ -428,7 +460,7 @@ mod tests {
         let defaults = UserDefaults::default();
         let confirmed = Confirmations::default();
         let load = || super::super::rules::load(&root, &defaults, &confirmed, None);
-        ide_factory::order_files::write_text(&file, text).unwrap();
+        replace(&file, text).unwrap();
         let before = load();
         let mut setup = ruled(&before);
         setup.started();
@@ -439,14 +471,14 @@ mod tests {
                 "variable" => text.replace("variable='PORT'", change),
                 _ => format!("{text}{change}\n"),
             };
-            ide_factory::order_files::write_text(&file, &next).unwrap();
+            replace(&file, &next).unwrap();
             let mut shown = reread(&setup, &before, &load()).unwrap();
             shown.tried(key, Trial::Passed { took: 1, tests: None });
             assert!(!shown.can_confirm());
             assert!(write(&root, &setup, &defaults, &confirmed, None).is_err());
             assert_eq!(std::fs::read_to_string(&file).unwrap(), next);
         }
-        ide_factory::order_files::write_text(&file, text).unwrap();
+        replace(&file, text).unwrap();
         assert_eq!(
             write(&root, &setup, &defaults, &confirmed, None).unwrap(),
             load().gate_hash()

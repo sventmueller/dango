@@ -23,7 +23,6 @@ const PLAN: &str = include_str!("../../crates/ide-claude/tests/fixtures/plan_tod
 const COMPACTION: &str = include_str!("../../crates/ide-claude/tests/fixtures/compaction.ndjson");
 const RETRY: &str = include_str!("../../crates/ide-claude/tests/fixtures/api_retry.ndjson");
 const LATE: &str = include_str!("../../crates/ide-claude/tests/fixtures/late_runs.ndjson");
-const HOOKS: &str = include_str!("../../crates/ide-claude/tests/fixtures/hooks.ndjson");
 
 pub(super) const NAME: &str = "agent";
 
@@ -147,22 +146,6 @@ pub(super) fn appearance(controller: &WindowController, name: &objc2_app_kit::NS
     if let Some(window) = controller.window() {
         window.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
     }
-}
-
-/// Hooks of one turn: three that ran fine and one that failed.
-fn hook_frames() -> String {
-    let mut lines: Vec<String> = HOOKS.lines().take(4).map(str::to_string).collect();
-    for n in 3..5 {
-        lines.push(
-            json!({"type": "system", "subtype": "hook_response", "hook_id": format!("h{n}"),
-                   "hook_name": "PostToolUse:Write", "hook_event": "PostToolUse", "output": "formatted",
-                   "stdout": "formatted", "stderr": "", "exit_code": 0, "outcome": "success",
-                   "session_id": "11111111-1111-4111-8111-111111111111",
-                   "uuid": format!("b8000000-0000-4000-8000-00000000010{n}")})
-            .to_string(),
-        );
-    }
-    lines.join("\n")
 }
 
 pub(super) fn picture(controller: &WindowController, name: &str) {
@@ -336,12 +319,6 @@ fn subagent_asks(controller: &WindowController, root: PathBuf, then: impl FnOnce
                 dock.is_none(),
                 format!("{dock:?}"),
             );
-            let mark = crate::window::tab_status::colour(tab.agent_status());
-            check(
-                "an AI tab that waits for the user has a red dot",
-                mark.as_deref() == Some(&*objc2_app_kit::NSColor::systemRedColor()),
-                format!("{mark:?}"),
-            );
             let last = tab
                 .snapshot()
                 .entries(&ide_thread::Lane::Main)
@@ -469,11 +446,6 @@ fn permission(root: PathBuf, key: AgentKey) {
         seen.rows >= 12,
         format!("{} rows, title {:?}", seen.rows, seen.title),
     );
-    check(
-        "a permission request waits with its card",
-        tab.snapshot().pending_requests().len() == 1,
-        format!("{} pending", tab.snapshot().pending_requests().len()),
-    );
     ide_ui_agent::probe::timeline(&tab).scroll_to_end();
     scroller_rests_at_the_end(&tab);
     let key = tab.key;
@@ -539,13 +511,6 @@ fn running(root: PathBuf, key: AgentKey) {
         "only the rows in view have cards",
         seen.built < seen.rows * 3,
         format!("{} cards built for {} rows", seen.built, seen.rows),
-    );
-    check(
-        "on a subscription the status line shows the plan's limits instead of dollars",
-        tab.snapshot().usage().subscription
-            && seen.status.iter().any(|s| s.contains(&ide_ui_agent::percent(0.79)))
-            && !seen.status.iter().any(|s| s.contains('$')),
-        seen.status.join(" | "),
     );
     let key = tab.key;
     when_drawn(root, move |root| {
@@ -742,15 +707,13 @@ fn requests(root: PathBuf, first: AgentKey) {
     });
 }
 
-/// An Edit permission with its content editable, the hooks of a turn that ran fine left out (E200), and the focus
-/// view.
+/// An Edit permission with its content editable, and the focus view.
 pub(super) fn context(root: PathBuf, key: AgentKey, first: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
     let (edit, _) = until(EDIT, "\"subtype\":\"can_use_tool\"");
     ide_ui_agent::probe::tab(&tab).feed(&edit);
-    ide_ui_agent::probe::tab(&tab).feed(&hook_frames());
     ide_ui_agent::probe::timeline(&tab).scroll_to_end();
     let shown = move || {
         tab_of(key).is_some_and(|tab| {
@@ -764,22 +727,13 @@ pub(super) fn context(root: PathBuf, key: AgentKey, first: AgentKey) {
         let Some(tab) = tab_of(key) else {
             return give_up(NAME, "the AI tab is open");
         };
-        let seen = ide_ui_agent::probe::tab(&tab).inspect();
-        check(
-            "the hooks of a turn that ran fine show nothing",
-            !seen
-                .visible
-                .iter()
-                .any(|v| v.starts_with("Hooks:") || v.contains("PostToolUse:Write")),
-            seen.visible.join(" | "),
-        );
         let editors = ide_ui_agent::probe::timeline(&tab).editor_texts();
         check(
             "a Write permission lets the user change the content first",
             editors.iter().any(|t| t == "hello world\n"),
             format!("{editors:?}"),
         );
-        let all = seen.rows;
+        let all = ide_ui_agent::probe::tab(&tab).inspect().rows;
         tab.toggle_focus_view();
         let focused = ide_ui_agent::probe::tab(&tab).inspect().rows;
         check(

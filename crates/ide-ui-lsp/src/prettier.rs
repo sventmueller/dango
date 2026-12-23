@@ -14,10 +14,11 @@ use ide_process::{Ending, Kind, Supervisor};
 use ide_project::prettier::{self, Formatter, Outcome};
 use splat_i18n::{t, tf};
 
-use super::LspState;
-use super::rename::Then;
+use crate::LspState;
 use crate::editor::Editor;
-use crate::formatting::{By, Owed, Prepared, settle};
+use crate::formatting::{By, Owed, Prepared, Then, settle, waiting};
+use crate::host::FormatThere;
+use crate::servers::next_id;
 
 /// How long Prettier may take before the document is saved without it.
 const WAIT: Duration = Duration::from_secs(5);
@@ -32,12 +33,6 @@ struct Run {
     file: PathBuf,
     /// The server that runs it for a file of a remote workspace's copy, in place of `program` here.
     there: Option<Arc<dyn FormatThere>>,
-}
-
-/// Prettier on the server of a remote workspace (E216).
-pub trait FormatThere: Send + Sync {
-    /// Formats `text` as the file `file` of the copy, waiting at most `limit`.
-    fn format(&self, file: &Path, text: &str, limit: Duration) -> Outcome;
 }
 
 /// The run of Prettier for `view` when Prettier formats its file, else `None` and the server does.
@@ -93,8 +88,8 @@ pub(crate) fn format(state: &LspState, view: &dyn Editor, then: Option<Then>) ->
     let serial = view.lsp().borrow().serial;
     let revision = view.document().revision();
     let text = view.document().text().clone();
-    let id = super::next_id(state);
-    state.formatting.start(serial, id, revision, then);
+    let id = next_id(state);
+    state.formatting.start(serial, id, revision, then.map(waiting));
     let owed = Owed::new(serial, id, By::Prettier, revision);
     let spawned = ide_ui_common::util::spawn("prettier", move || {
         let env = ide_ui_common::workspace_host::environment(Duration::from_secs(10));

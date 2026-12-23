@@ -6,38 +6,46 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use block2::DynBlock;
-use objc2::rc::{Retained, Weak};
+use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObject, ProtocolObject, Sel};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBox, NSBoxType, NSControl, NSControlTextEditingDelegate, NSEvent, NSMenu, NSMenuItem, NSMenuItemValidation,
-    NSTextFieldDelegate, NSTextView, NSView, NSWorkspace,
+    NSControl, NSControlTextEditingDelegate, NSEvent, NSMenu, NSMenuItem, NSMenuItemValidation, NSTextFieldDelegate,
+    NSTextView, NSView, NSWorkspace,
 };
 use objc2_foundation::{
-    NSArray, NSDictionary, NSError, NSKeyValueObservingOptions, NSObjectProtocol, NSRect, NSString, NSURL,
+    NSArray, NSDictionary, NSError, NSKeyValueObservingOptions, NSObjectProtocol, NSString, NSURL,
     NSURLAuthenticationChallenge, NSURLCredential, NSURLSessionAuthChallengeDisposition,
 };
 use objc2_web_kit::{
-    WKDownload, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction, WKNavigationDelegate,
-    WKNavigationResponse, WKNavigationResponsePolicy, WKOpenPanelParameters, WKPermissionDecision, WKSecurityOrigin,
-    WKUIDelegate, WKWebView, WKWebViewConfiguration, WKWebpagePreferences, WKWindowFeatures,
+    WKDownload, WKDownloadDelegate, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
+    WKNavigationDelegate, WKNavigationResponse, WKNavigationResponsePolicy, WKOpenPanelParameters,
+    WKPermissionDecision, WKSecurityOrigin, WKUIDelegate, WKWebView, WKWebViewConfiguration, WKWebpagePreferences,
+    WKWindowFeatures,
 };
 use splat_i18n::t;
 
 use super::controls::Controls;
 use super::failure::{Failure, FailurePage};
-use super::host::State;
 use super::notice::Notice;
-use super::{autofill, dialogs, downloads, host, tabs, trust, web};
+use super::rules::Rules;
+use super::{dialogs, downloads, trust, web};
 use ide_browser::address::{self, Address};
 use ide_ui_common::constant;
-use ide_ui_common::util::{activate, guarded, item, ns, pin_sides, set_target};
+use ide_ui_common::util::{guarded, ns};
 use ide_ui_common::workspace_host::{TabId, Tabs, Trust, Workspace, WorkspaceId};
 use navigation::{Handler, Undecided};
+
+pub(crate) use state::BrowserTabs;
+pub use state::State;
+
+mod building;
 mod discard;
+mod logins;
 mod navigation;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+mod state;
 
 /// The longest tab title, in characters.
 pub(crate) const TITLE_LIMIT: usize = 32;
@@ -72,9 +80,23 @@ pub(crate) enum Wake {
     Run(Box<dyn FnOnce(Loader)>),
 }
 
+/// The browser around a tab: the app's rules, and the other tabs.
+pub(crate) trait Around: Rules {
+    /// Opens `url` from a link of `opener`'s page in a new tab beside it.
+    fn open_tab_beside(&self, opener: &BrowserView, url: &str);
+    /// A tab for a page that `opener`'s page opens with `window.open` or `target=_blank`; WebKit loads it into the web
+    /// view this returns, which keeps the page's link to its opener.
+    fn open_popup(&self, opener: &BrowserView, configuration: &WKWebViewConfiguration) -> Option<Retained<WKWebView>>;
+    /// Closes the tab of `view` once WebKit is done with the call that asked for it.
+    fn close_later(&self, view: &BrowserView);
+    /// Shows `address` in `view` once WebKit is done with the navigation it cancelled for it.
+    fn go_later(&self, view: &BrowserView, address: Address);
+}
+
 pub(crate) struct Ivars {
     /// The browser's state, which lists the tab.
     browser: Rc<State>,
+    around: &'static dyn Around,
     workspace: WorkspaceId,
     key: String,
     tab: Cell<Option<TabId>>,
@@ -145,7 +167,7 @@ define_class!(
 
         #[unsafe(method(webView:navigationAction:didBecomeDownload:))]
         fn action_became_download(&self, _web: &WKWebView, _action: &WKNavigationAction, download: &WKDownload) {
-            guarded((), || web::adopt_download(download, &downloads::delegate(self.browser(), self.mtm())));
+            guarded((), || web::adopt_download(download, &self.downloads()));
         }
 
         #[unsafe(method(webView:navigationResponse:didBecomeDownload:))]
@@ -155,7 +177,7 @@ define_class!(
             _response: &WKNavigationResponse,
             download: &WKDownload,
         ) {
-            guarded((), || web::adopt_download(download, &downloads::delegate(self.browser(), self.mtm())));
+            guarded((), || web::adopt_download(download, &self.downloads()));
         }
 
         #[unsafe(method(webView:didCommitNavigation:))]
@@ -207,12 +229,12 @@ define_class!(
             _action: &WKNavigationAction,
             _features: &WKWindowFeatures,
         ) -> Option<Retained<WKWebView>> {
-            guarded(None, || tabs::open_popup(self, configuration))
+            guarded(None, || self.around().open_popup(self, configuration))
         }
 
         #[unsafe(method(webViewDidClose:))]
         fn did_close(&self, _web: &WKWebView) {
-            guarded((), || tabs::close_later(self));
+            guarded((), || self.around().close_later(self));
         }
 
         #[unsafe(method(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:))]
@@ -408,158 +430,6 @@ impl Drop for BrowserView {
 }
 
 impl BrowserView {
-    /// A tab's view in `workspace`, named `key` in the tab bar. A pop-up must use the configuration
-    /// WebKit hands over; other tabs get a new one.
-    pub(crate) fn new(
-        browser: &Rc<State>,
-        mtm: MainThreadMarker,
-        workspace: WorkspaceId,
-        configuration: Option<&WKWebViewConfiguration>,
-        key: String,
-    ) -> Retained<BrowserView> {
-        let this = Self::unbuilt(browser, mtm, workspace, key, None);
-        let own;
-        let configuration = match configuration {
-            Some(configuration) => configuration,
-            None => {
-                own = web::configuration(mtm);
-                &own
-            }
-        };
-        this.build(mtm, configuration);
-        this
-    }
-
-    /// A tab's view in `workspace` that shows `asked` and builds its page only once it first shows, then does `wake`.
-    pub(crate) fn waiting(
-        browser: &Rc<State>,
-        mtm: MainThreadMarker,
-        workspace: WorkspaceId,
-        key: String,
-        asked: Address,
-        wake: Wake,
-    ) -> Retained<BrowserView> {
-        let this = Self::unbuilt(browser, mtm, workspace, key, Some(asked));
-        *this.ivars().waiting.borrow_mut() = Some(wake);
-        let view = Weak::from(&*this);
-        ide_ui_common::panel::when_first_shown(&this, move || {
-            if let Some(view) = view.load() {
-                view.wake();
-            }
-        });
-        this
-    }
-
-    fn unbuilt(
-        browser: &Rc<State>,
-        mtm: MainThreadMarker,
-        workspace: WorkspaceId,
-        key: String,
-        asked: Option<Address>,
-    ) -> Retained<BrowserView> {
-        let this = Self::alloc(mtm).set_ivars(Ivars {
-            browser: browser.clone(),
-            workspace,
-            key,
-            tab: Cell::new(None),
-            parts: OnceCell::new(),
-            waiting: RefCell::new(None),
-            asked: RefCell::new(asked),
-            failure: RefCell::new(None),
-            title: RefCell::new(String::new()),
-            discard: discard::Discard::default(),
-        });
-        // SAFETY: NSView's designated initializer, called once on the newly allocated object.
-        unsafe { msg_send![super(this), initWithFrame: NSRect::ZERO] }
-    }
-
-    /// Builds the page of a tab that waited to show, and does what it waited for.
-    fn wake(&self) {
-        if self.ivars().parts.get().is_some() {
-            return;
-        }
-        let mtm = self.mtm();
-        self.build(mtm, &web::configuration(mtm));
-        let waiting = self.ivars().waiting.take();
-        match waiting {
-            Some(Wake::Go(address)) => self.go(address),
-            Some(Wake::Run(run)) => {
-                let view = Weak::from(self);
-                run(Box::new(move |url| {
-                    if let Some(view) = view.load() {
-                        view.go(Address::of_url(url));
-                    }
-                }));
-            }
-            None => self.refresh(),
-        }
-    }
-
-    fn build(&self, mtm: MainThreadMarker, configuration: &WKWebViewConfiguration) {
-        let web = web::new_view(mtm, configuration);
-        let controls = Controls::new(mtm, self);
-        let failure = FailurePage::new(mtm, self);
-        let notice = Notice::new(mtm, self);
-        self.lay_out(&controls.row, notice.view(), &[&web, failure.view()]);
-        self.attach_web(&web);
-        let shortcuts = self.shortcuts(mtm);
-        let _ = self.ivars().parts.set(Parts {
-            web: RefCell::new(Some(web)),
-            controls,
-            failure,
-            notice,
-            shortcuts,
-        });
-        discard::watch(self);
-    }
-
-    /// Stacks the navigation row, a separator and the notice bar, and gives the rest to the pages, which overlap.
-    fn lay_out(&self, row: &NSView, notice: &NSView, pages: &[&NSView]) {
-        let line = NSBox::new(self.mtm());
-        line.setBoxType(NSBoxType::Separator);
-        let mut above = None;
-        for view in [row, &line, notice] {
-            self.addSubview(view);
-            view.setTranslatesAutoresizingMaskIntoConstraints(false);
-            let top = match above {
-                Some(above) => view.topAnchor().constraintEqualToAnchor(&NSView::bottomAnchor(above)),
-                None => view.topAnchor().constraintEqualToAnchor(&self.topAnchor()),
-            };
-            top.setActive(true);
-            pin_sides(view, self, 0.0);
-            above = Some(view);
-        }
-        for page in pages {
-            self.addSubview(page);
-            page.setTranslatesAutoresizingMaskIntoConstraints(false);
-            activate([
-                page.topAnchor().constraintEqualToAnchor(&notice.bottomAnchor()),
-                page.leadingAnchor().constraintEqualToAnchor(&self.leadingAnchor()),
-                page.trailingAnchor().constraintEqualToAnchor(&self.trailingAnchor()),
-                page.bottomAnchor().constraintEqualToAnchor(&self.bottomAnchor()),
-            ]);
-        }
-    }
-
-    /// The tab's shortcuts, as items of a menu that `performKeyEquivalent:` asks, so they match keys
-    /// as the menu bar does, but only while the tab shows.
-    fn shortcuts(&self, mtm: MainThreadMarker) -> Retained<NSMenu> {
-        let keys = host::host().keys();
-        let menu = NSMenu::new(mtm);
-        for (key, title, action) in [
-            (keys.focus_address, t("Adresse"), sel!(ideBrowserFocusAddress:)),
-            (keys.reload, t("Neu laden"), sel!(ideBrowserReload:)),
-            (keys.back, t("Zurück"), sel!(ideBrowserBack:)),
-            (keys.forward, t("Vorwärts"), sel!(ideBrowserForward:)),
-        ] {
-            let Some(key) = key else { continue };
-            let entry = item(mtm, title, Some(action), &key);
-            set_target(&entry, self);
-            menu.addItem(&entry);
-        }
-        menu
-    }
-
     fn parts(&self) -> &Parts {
         if self.ivars().parts.get().is_none() {
             self.wake();
@@ -586,6 +456,17 @@ impl BrowserView {
 
     pub(crate) fn browser(&self) -> &Rc<State> {
         &self.ivars().browser
+    }
+
+    fn around(&self) -> &'static dyn Around {
+        self.ivars().around
+    }
+
+    /// The delegate of the downloads the tab's page starts.
+    fn downloads(&self) -> Retained<ProtocolObject<dyn WKDownloadDelegate>> {
+        let state = self.browser();
+        let tabs: std::rc::Weak<State> = Rc::downgrade(state);
+        downloads::delegate(&state.downloads, self.around(), tabs, self.mtm())
     }
 
     pub(crate) fn workspace_id(&self) -> WorkspaceId {
@@ -704,7 +585,7 @@ impl BrowserView {
     fn field_command(&self, command: Sel) -> bool {
         let field = &self.parts().controls.field;
         if command == sel!(insertNewline:) {
-            let engine = host::host().search_engine();
+            let engine = self.around().search_engine();
             if let Some(address) = address::resolve(&field.stringValue().to_string(), engine) {
                 self.go(address);
                 if let Some(window) = self.window() {
@@ -753,81 +634,8 @@ impl BrowserView {
             return;
         };
         let text = url.absoluteString().map(|s| s.to_string()).unwrap_or_default();
-        if address::opens_externally(&text, host::host().limits().only_pages_open_outside) {
+        if address::opens_externally(&text, self.around().limits().only_pages_open_outside) {
             NSWorkspace::sharedWorkspace().openURL(&url);
-        }
-    }
-
-    /// Asks for a login, which macOS AutoFill can offer, and writes it into the page's form; the page must still
-    /// show the same host when it arrives.
-    pub(super) fn fill_login(&self) {
-        let (Some(url), Some(window)) = (self.current_url(), self.window()) else {
-            return;
-        };
-        let scheme = address::scheme_of(&url);
-        let Some(page) = address::origin(&url)
-            .filter(|_| matches!(scheme.as_deref(), Some("http" | "https")))
-            .and_then(|origin| origin.split_once("://").map(|(_, authority)| authority.to_string()))
-        else {
-            return;
-        };
-        let host = address::host_of(&url).unwrap_or_else(|| page.clone());
-        let plain = scheme.as_deref() == Some("http") && !address::is_local(&url);
-        let protocol = format!("{}:", scheme.as_deref().unwrap_or_default());
-        let view = Weak::from(self);
-        dialogs::fill_login(&window, &host, plain, move |user, password| {
-            let Some(view) = view.load() else { return };
-            let weak = Weak::from(&*view);
-            autofill::fill(&view.web(), &protocol, &page, &user, &password, move |filled| {
-                if filled == 0
-                    && let Some(view) = weak.load()
-                {
-                    view.parts().notice.show_login(t(
-                        "Auf dieser Seite gibt es kein Anmeldeformular, oder sie hat inzwischen gewechselt.",
-                    ));
-                }
-            });
-        });
-    }
-
-    /// Answers an authentication challenge of the page's server through `done`, now or once the user did.
-    fn answer_challenge(
-        &self,
-        challenge: &NSURLAuthenticationChallenge,
-        done: block2::RcBlock<dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential)>,
-    ) {
-        let Some(challenge) = trust::unwrapped(challenge) else {
-            let default = NSURLSessionAuthChallengeDisposition::PerformDefaultHandling;
-            done.call((default, std::ptr::null_mut()));
-            return;
-        };
-        let method = challenge.protectionSpace().authenticationMethod();
-        let is = |known: &NSString| &*method == known;
-        if is(constant!(objc2_foundation::NSURLAuthenticationMethodServerTrust)) {
-            let (disposition, credential) = trust::answer(self.browser(), &challenge);
-            let pointer = credential
-                .as_ref()
-                .map_or(std::ptr::null_mut(), |c| Retained::as_ptr(c).cast_mut());
-            done.call((disposition, pointer));
-        } else if is(constant!(objc2_foundation::NSURLAuthenticationMethodHTTPBasic))
-            || is(constant!(objc2_foundation::NSURLAuthenticationMethodHTTPDigest))
-        {
-            dialogs::login(self.window().as_deref(), &challenge, done);
-        } else {
-            done.call((
-                NSURLSessionAuthChallengeDisposition::RejectProtectionSpace,
-                std::ptr::null_mut(),
-            ));
-        }
-    }
-
-    /// Accepts the certificate of the development server whose page failed, and asks for the page again.
-    pub(super) fn proceed(&self) {
-        if self
-            .current_url()
-            .is_some_and(|url| trust::accept(self.browser(), &url))
-        {
-            self.reload_page();
         }
     }
 
@@ -848,8 +656,10 @@ impl BrowserView {
     /// Shows the native page for `failure` at `url`, which "Try Again" then asks for.
     fn show_failure(&self, failure: Failure, url: Option<String>) {
         let parts = self.parts();
-        let proceed =
-            failure == Failure::Insecure && url.as_deref().is_some_and(|url| trust::can_accept(self.browser(), url));
+        let proceed = failure == Failure::Insecure
+            && url
+                .as_deref()
+                .is_some_and(|url| trust::can_accept(&self.browser().certificates, url));
         parts.failure.show(&failure, url.as_deref(), proceed);
         let web = self.live_web();
         let focused = web.as_ref().is_some_and(|web| holds_focus(web));
@@ -890,7 +700,7 @@ impl BrowserView {
         controls.forward.setEnabled(state.forward);
         controls.reload.setEnabled(state.loading || url.is_some());
         controls.set_loading(state.loading);
-        let pages_only = host::host().limits().only_pages_open_outside;
+        let pages_only = self.around().limits().only_pages_open_outside;
         let external = url
             .as_deref()
             .is_some_and(|url| address::opens_externally(url, pages_only));

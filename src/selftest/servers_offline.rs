@@ -15,8 +15,8 @@ use objc2::rc::Retained;
 use super::helpers::end_sheets;
 use super::helpers::{self, wait_for, wait_until, window_of};
 use super::{check, finish, give_up};
-use crate::servers::Reach;
 use crate::window::{Panel, WindowController, remote_of};
+use ide_servers::added::Reach;
 
 const SCENARIO: &str = "servers-offline";
 /// The sheet's values: host, port, user, password and folder; `.invalid` never resolves (RFC 6761).
@@ -27,16 +27,16 @@ const KEY: &str = "dev@server.invalid";
 pub(super) fn run() {
     let root =
         helpers::make_project(SCENARIO, &[("main.rs", "fn main() {}\n")]).unwrap_or_else(|_| helpers::root(SCENARIO));
-    crate::project::trust(&root);
+    crate::trust::trust(&root);
     if let Some(mtm) = MainThreadMarker::new() {
-        crate::app::open_project(&crate::context::app(), mtm, root.clone());
+        crate::app::open_project(&crate::window::app(), mtm, root.clone());
     }
     let probe = root.clone();
     wait_until(move || window_of(&probe).is_some(), move |_| add(&root));
 }
 
 fn reach() -> Option<Reach> {
-    (crate::context::app().servers().sections().into_iter())
+    (crate::window::app().servers().sections().into_iter())
         .find(|(key, _, _)| key == KEY)
         .map(|(_, reach, _)| reach)
 }
@@ -48,7 +48,7 @@ fn add(root: &Path) {
     };
     local.sidebar().activate_panel(Panel::Workspaces);
     crate::probe::panel_host(&local).add_server();
-    let filled = ide_ui_remote::probe::fill_shown(crate::context::app().remotes(), Some(&MACHINE));
+    let filled = ide_ui_remote::probe::fill_shown(crate::window::app().remotes(), Some(&MACHINE));
     check("a sheet asks for the server's machine", filled, MACHINE[0]);
     wait_until(
         || matches!(reach(), Some(Reach::Failed(_))),
@@ -78,7 +78,7 @@ fn unreachable(local: &Retained<WindowController>, ok: bool) {
         crate::probe::kept_server_keys() == [KEY],
         format!("{:?}", crate::probe::kept_server_keys()),
     );
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let again = Target {
         host: MACHINE[0].into(),
         port: None,
@@ -94,7 +94,7 @@ fn unreachable(local: &Retained<WindowController>, ok: bool) {
     unknown_rows(local);
     let local = local.clone();
     wait_for(
-        || crate::context::app().server().client(),
+        || crate::window::app().server().client(),
         move |client| connected(&local, client),
     );
 }
@@ -110,7 +110,7 @@ fn unknown_rows(local: &WindowController) {
     host.connection(gone, RemoteAction::Reconnect);
     check(
         "a row no longer listed has no name and changes nothing",
-        host.name(gone).is_none() && crate::context::app().servers().sections().len() == 1,
+        host.name(gone).is_none() && crate::window::app().servers().sections().len() == 1,
         format!("{:?}", host.name(gone)),
     );
 }
@@ -120,7 +120,7 @@ fn connected(local: &Retained<WindowController>, client: Option<Arc<ide_server::
     let Some(client) = client else {
         return give_up(SCENARIO, "the self-test's own server answers");
     };
-    crate::probe::connect_server_through(&crate::context::app(), KEY, client);
+    crate::probe::connect_server_through(&crate::window::app(), KEY, client);
     let local = local.clone();
     wait_until(
         || reach() == Some(Reach::Connected),
@@ -132,7 +132,7 @@ fn connected(local: &Retained<WindowController>, client: Option<Arc<ide_server::
             );
             crate::probe::panel_host(&local).create_on(KEY);
             wait_for(
-                || crate::probe::server_folder_browser(&crate::context::app()),
+                || crate::probe::server_folder_browser(&crate::window::app()),
                 move |browser| choose(&local, browser),
             );
         },
@@ -159,7 +159,7 @@ fn choose(local: &Retained<WindowController>, browser: Option<Retained<ide_ui_wo
 
 /// The remote workspace of the server's folder `home` and the list entry of it there.
 fn made(home: &Path) -> Option<Retained<WindowController>> {
-    let listed = (crate::context::app().servers().sections().into_iter())
+    let listed = (crate::window::app().servers().sections().into_iter())
         .any(|(key, _, entries)| key == KEY && entries.iter().any(|entry| entry.folder == home));
     let shown = crate::probe::open_windows()
         .into_iter()
@@ -174,7 +174,7 @@ fn opened(local: &Retained<WindowController>, home: &Path) {
     };
     check(
         "the folder sheet is gone once a folder is chosen",
-        crate::probe::server_folder_browser(&crate::context::app()).is_none(),
+        crate::probe::server_folder_browser(&crate::window::app()).is_none(),
         "",
     );
     crate::probe::panel_host(local).remove_server(KEY);

@@ -120,8 +120,8 @@ fn tokens(input: u64, output: u64, reasoning: u64, read: u64, write: u64) -> Val
     json!({"input": input, "output": output, "reasoning": reasoning, "cache": {"read": read, "write": write}})
 }
 
-/// The turn for a prompt of `text`.
-pub(super) fn turn(text: &str) -> VecDeque<Step> {
+/// The turn for a prompt of `text` with the message id `user`.
+pub(super) fn turn(text: &str, user: &str) -> VecDeque<Step> {
     let mut steps = vec![event("session.execution.started", json!({})), step_started("msg_a1")];
     if text.contains("crash") {
         steps.extend(streamed("text", "msg_a1", 0, &["Working"]));
@@ -136,7 +136,7 @@ pub(super) fn turn(text: &str) -> VecDeque<Step> {
     } else if text.contains("gap") {
         steps.extend(streamed("text", "msg_a1", 0, &["Working"]));
         steps.push(Step::Gap);
-        steps.extend(gap_ending(text));
+        steps.extend(gap_ending(text, user));
     } else if text.contains("ask") {
         steps.extend(question());
     } else if text.contains("fail") {
@@ -242,13 +242,13 @@ fn ending(message: &str, text: &str) -> Vec<Step> {
 }
 
 /// The end of the `gap` turn, which no client hears, and the messages the session keeps of the turn.
-fn gap_ending(prompt: &str) -> Vec<Step> {
+fn gap_ending(prompt: &str, user: &str) -> Vec<Step> {
     let mut steps = streamed("text", "msg_a1", 1, &[", and done."]);
     steps.push(step_ended("msg_a1", "stop", 0.02, tokens(300, 40, 0, 0, 0)));
     steps.push(event("session.execution.succeeded", json!({})));
     steps.push(event("session.idle", json!({})));
     steps.push(Step::Record(json!([
-        {"id": "msg_u1", "type": "user", "time": {"created": super::CLOCK}, "text": prompt},
+        {"id": user, "type": "user", "time": {"created": super::CLOCK}, "text": prompt},
         {"id": "msg_a1", "type": "assistant", "time": {"created": super::CLOCK + 100, "completed": super::CLOCK + 900},
          "agent": "build", "model": model(), "content": [{"type": "text", "text": super::GAP_ANSWER}]},
         {"id": "msg_i1", "type": "idle", "time": {"created": super::CLOCK + 1000}, "outcome": "succeeded"},

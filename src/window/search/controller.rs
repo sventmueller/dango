@@ -163,7 +163,7 @@ impl SearchPanel {
         }
         let id = self.ivars().id;
         main_after(DEBOUNCE, move || {
-            if let Some(panel) = panel(crate::context::app().search_panels(), id) {
+            if let Some(panel) = panel(crate::window::app().search_panels(), id) {
                 panel.start(pending);
             }
         });
@@ -226,7 +226,7 @@ impl SearchPanel {
         }
         let id = self.ivars().id;
         main_after(REFRESH_DELAY, move || {
-            if let Some(panel) = panel(crate::context::app().search_panels(), id) {
+            if let Some(panel) = panel(crate::window::app().search_panels(), id) {
                 panel.refresh(refresh);
             }
         });
@@ -418,7 +418,7 @@ impl SearchPanel {
             .button(t("Abbrechen"), Role::Plain)
             .sheet(&window, move |response| {
                 if first(response)
-                    && let Some(panel) = panel(crate::context::app().search_panels(), id)
+                    && let Some(panel) = panel(crate::window::app().search_panels(), id)
                 {
                     let files = panel.read().files();
                     panel.replace(files, super::model::Only::All);
@@ -455,7 +455,7 @@ impl SearchPanel {
             store,
         };
         replace::replace(controller.context(), self, files, how, move |done| {
-            if let Some(panel) = panel(crate::context::app().search_panels(), id) {
+            if let Some(panel) = panel(crate::window::app().search_panels(), id) {
                 panel.replaced(&done);
             }
         });
@@ -547,15 +547,11 @@ fn run(job: Job, cancel: Cancel) {
             flushed = Instant::now();
         }
     });
-    let outcome = match result {
-        Ok(summary) => Outcome::Done(summary),
-        Err(error) => Outcome::Failed(error),
-    };
-    main_soon(move || deliver(id, generation, batch, Some(outcome)));
+    main_soon(move || deliver(id, generation, batch, Some(Outcome::from(result))));
 }
 
 fn deliver(id: u64, generation: u64, files: Vec<FileResult>, outcome: Option<Outcome>) {
-    if let Some(panel) = panel(crate::context::app().search_panels(), id) {
+    if let Some(panel) = panel(crate::window::app().search_panels(), id) {
         panel.take(generation, files, outcome);
     }
 }

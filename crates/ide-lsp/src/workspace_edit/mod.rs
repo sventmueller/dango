@@ -4,14 +4,16 @@
 //! anything changes. Open files change as one undo step each, closed ones are written as saving writes them; a step
 //! that fails ends the edit and the message names the files already changed.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ide_core::explain::Explain;
-use ide_document::{Document, Edit, EditError, New, SaveError, Store, back_to_front};
+use ide_document::{Document, Edit, EditError, New, SaveError, Store, back_to_front, replace_bytes};
 use lsp_types::{DocumentChangeOperation, DocumentChanges, OneOf, ResourceOp, TextEdit, Uri, WorkspaceEdit};
 use splat_i18n::{t, tf};
+
+mod plan;
+use plan::{Plan, rebased};
 
 /// Why a workspace edit was not applied in full.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,19 +108,44 @@ pub trait Editors {
 }
 
 /// Rewrites each of `paths` with what `wanted` makes of its bytes, if every file can be read and `wanted` has an
-/// answer for each; whether all were written. Takes an edit back in the files no editor showed, or brings it back.
-pub fn rewrite(paths: &[&Path], wanted: impl Fn(usize, &[u8]) -> Option<Vec<u8>>) -> bool {
-    let wanted: Option<Vec<Vec<u8>>> = paths
-        .iter()
-        .enumerate()
-        .map(|(index, path)| wanted(index, &std::fs::read(path).ok()?))
-        .collect();
-    wanted.is_some_and(|wanted| {
-        paths
+/// answer for each: as saving writes a file, and only while it still holds the bytes `wanted` saw. When one is not
+/// written, those written before it go back; the failure says why, and names the files that did not. Takes an edit
+/// back in the files no editor showed, or brings it back.
+pub fn rewrite(paths: &[&Path], wanted: impl Fn(usize, &[u8]) -> Option<Vec<u8>>) -> Result<(), Failure> {
+    let failed = |index: usize, error: StepError, left: &[Changed]| {
+        Failure::at(index, partial(Path::new(""), &error.explain(), left))
+    };
+    let mut texts = Vec::with_capacity(paths.len());
+    for (index, path) in paths.iter().enumerate() {
+        let held = std::fs::read(path).map_err(|error| failed(index, io(path, error), &[]))?;
+        let bytes = wanted(index, &held).ok_or_else(|| failed(index, StepError::Changed(path.to_path_buf()), &[]))?;
+        texts.push((*path, held, bytes));
+    }
+    for (index, (path, held, bytes)) in texts.iter().enumerate() {
+        let Err(error) = replace_bytes(path, held, bytes) else {
+            continue;
+        };
+        let left: Vec<Changed> = texts[..index]
             .iter()
-            .zip(wanted)
-            .all(|(path, bytes)| std::fs::write(path, bytes).is_ok())
-    })
+            .filter(|(path, held, bytes)| {
+                replace_bytes(path, bytes, held)
+                    .inspect_err(|error| {
+                        ide_core::diag::report("putting a file of a failed edit back", format!("{error:?}"));
+                    })
+                    .is_err()
+            })
+            .map(|(path, ..)| Changed {
+                path: path.to_path_buf(),
+                open: false,
+            })
+            .collect();
+        let error = StepError::Save {
+            path: path.to_path_buf(),
+            error,
+        };
+        return Err(failed(index, error, &left));
+    }
+    Ok(())
 }
 
 /// One change of a workspace edit.
@@ -250,57 +277,16 @@ fn first_path(step: &Step) -> &Path {
     }
 }
 
-/// `path` with every symlink resolved; of a file that does not exist yet, the folder it would be in. `None` for a
-/// link that leads nowhere and for `..` in the part that does not exist, which could not be checked.
-fn resolve(path: &Path) -> Option<PathBuf> {
-    let mut existing = path;
-    let mut rest = vec![];
-    loop {
-        if let Ok(found) = existing.canonicalize() {
-            return Some(rest.iter().rev().fold(found, |path, part| path.join(part)));
-        }
-        if existing.symlink_metadata().is_ok() {
-            return None;
-        }
-        rest.push(existing.file_name()?.to_owned());
-        existing = existing.parent()?;
-    }
-}
-
-/// What the checks know of the files while they go through the steps, before any of them runs.
-#[derive(Default)]
-struct Plan {
-    /// Whether a path exists after the steps so far, where they changed it.
-    exists: HashMap<PathBuf, bool>,
-    /// Where the file now at a path was before the steps renamed it, for its editor's version.
-    origin: HashMap<PathBuf, PathBuf>,
-    /// Files the steps so far created.
-    created: Vec<PathBuf>,
-}
-
-impl Plan {
-    fn exists(&self, path: &Path) -> bool {
-        self.exists
-            .get(path)
-            .copied()
-            .unwrap_or_else(|| path.symlink_metadata().is_ok())
-    }
-
-    fn origin(&self, path: &Path) -> PathBuf {
-        self.origin.get(path).cloned().unwrap_or_else(|| path.to_path_buf())
-    }
-}
-
-fn inside(folder: &Path, path: &Path, index: usize) -> Result<PathBuf, Failure> {
-    resolve(path)
+fn inside(plan: &Plan, folder: &Path, path: &Path, index: usize) -> Result<PathBuf, Failure> {
+    plan.resolve(path)
         .filter(|resolved| resolved.starts_with(folder))
         .ok_or_else(|| outside(path, index))
 }
 
 /// `path` with its folder resolved but not the last part, so that renaming or deleting a symlink acts on the link.
-fn link_inside(folder: &Path, path: &Path, index: usize) -> Result<PathBuf, Failure> {
+fn link_inside(plan: &Plan, folder: &Path, path: &Path, index: usize) -> Result<PathBuf, Failure> {
     path.file_name()
-        .and_then(|name| Some(resolve(path.parent()?)?.join(name)))
+        .and_then(|name| Some(plan.resolve(path.parent()?)?.join(name)))
         .filter(|resolved| resolved.starts_with(folder))
         .ok_or_else(|| outside(path, index))
 }
@@ -328,21 +314,21 @@ fn check(folder: &Path, steps: Vec<Step>, editors: &impl Editors) -> Result<Vec<
     for (index, step) in steps.into_iter().enumerate() {
         let step = match step {
             Step::Edit { path, version, edits } => {
-                let path = inside(folder, &path, index)?;
-                let open = editors.version(&plan.origin(&path));
+                let path = inside(&plan, folder, &path, index)?;
+                let open = plan.origin(&path).and_then(|path| editors.version(&path));
+                if open.is_none() && !plan.exists(&path) {
+                    return Err(missing(&path, index));
+                }
                 let fresh = match (version, open) {
                     (Some(wanted), Some(open)) => wanted == open,
                     // gopls names version 0 for a file no editor opened, meaning the file as it is on disk.
                     (Some(0), None) => true,
-                    (Some(_), None) => plan.created.contains(&path),
+                    (Some(_), None) => plan.made(&path),
                     (None, _) => true,
                 };
                 if !fresh {
                     let message = format!("{}\n{}", t("Die Datei hat sich inzwischen geändert"), path.display());
                     return Err(Failure::at(index, message));
-                }
-                if open.is_none() && !plan.exists(&path) {
-                    return Err(missing(&path, index));
                 }
                 Step::Edit { path, version, edits }
             }
@@ -351,15 +337,14 @@ fn check(folder: &Path, steps: Vec<Step>, editors: &impl Editors) -> Result<Vec<
                 overwrite,
                 ignore,
             } => {
-                let path = inside(folder, &path, index)?;
+                let path = inside(&plan, folder, &path, index)?;
                 if plan.exists(&path) && !overwrite {
                     if ignore {
                         continue;
                     }
                     return Err(taken(&path, index));
                 }
-                plan.exists.insert(path.clone(), true);
-                plan.created.push(path.clone());
+                plan.make(&path);
                 Step::Create {
                     path,
                     overwrite,
@@ -372,7 +357,10 @@ fn check(folder: &Path, steps: Vec<Step>, editors: &impl Editors) -> Result<Vec<
                 overwrite,
                 ignore,
             } => {
-                let (from, to) = (link_inside(folder, &from, index)?, link_inside(folder, &to, index)?);
+                let (from, to) = (
+                    link_inside(&plan, folder, &from, index)?,
+                    link_inside(&plan, folder, &to, index)?,
+                );
                 if !plan.exists(&from) {
                     return Err(missing(&from, index));
                 }
@@ -382,10 +370,7 @@ fn check(folder: &Path, steps: Vec<Step>, editors: &impl Editors) -> Result<Vec<
                     }
                     return Err(taken(&to, index));
                 }
-                let origin = plan.origin(&from);
-                plan.exists.insert(from.clone(), false);
-                plan.exists.insert(to.clone(), true);
-                plan.origin.insert(to.clone(), origin);
+                plan.rename(&from, &to);
                 Step::Rename {
                     from,
                     to,
@@ -394,14 +379,14 @@ fn check(folder: &Path, steps: Vec<Step>, editors: &impl Editors) -> Result<Vec<
                 }
             }
             Step::Delete { path, ignore } => {
-                let path = link_inside(folder, &path, index)?;
+                let path = link_inside(&plan, folder, &path, index)?;
                 if !plan.exists(&path) {
                     if ignore {
                         continue;
                     }
                     return Err(missing(&path, index));
                 }
-                plan.exists.insert(path.clone(), false);
+                plan.remove(&path);
                 Step::Delete { path, ignore }
             }
         };
@@ -446,23 +431,33 @@ fn run(step: &Step, editors: &mut impl Editors, changed: &mut Vec<Changed>) -> R
                 Some(result) => result.map(|()| true)?,
                 None => {
                     let store = editors.store(path);
-                    let before = store.is_none().then(|| std::fs::read(path).ok()).flatten();
-                    edit_file(path, edits, store)?;
-                    let bytes = before.and_then(|before| Some((before, std::fs::read(path).ok()?)));
+                    let here = store.is_none();
+                    let bytes = edit_file(path, edits, store)?.filter(|_| here);
                     editors.written(path, bytes);
                     false
                 }
             };
             note(changed, path, open);
         }
-        Step::Create { path, .. } => {
+        Step::Create {
+            path,
+            overwrite,
+            ignore,
+        } => {
             match editors.store(path) {
                 Some(store) => create_there(&store, path)?,
                 None => {
                     if let Some(parent) = path.parent() {
                         std::fs::create_dir_all(parent).map_err(|error| io(parent, error))?;
                     }
-                    std::fs::write(path, "").map_err(|error| io(path, error))?;
+                    match create_empty(path, *overwrite) {
+                        Err(StepError::Io { error, .. })
+                            if *ignore && error.kind() == std::io::ErrorKind::AlreadyExists =>
+                        {
+                            return Ok(());
+                        }
+                        made => made?,
+                    }
                 }
             }
             note(changed, path, false);
@@ -484,10 +479,10 @@ fn run(step: &Step, editors: &mut impl Editors, changed: &mut Vec<Changed>) -> R
                 }
             }
             editors.moved(from, to);
-            match changed.iter_mut().find(|c| &c.path == from) {
-                Some(known) => to.clone_into(&mut known.path),
-                None => note(changed, to, false),
+            for known in changed.iter_mut().filter(|c| c.path.starts_with(from)) {
+                known.path = rebased(&known.path, from, to);
             }
+            note(changed, to, false);
         }
         Step::Delete { path, .. } => {
             match editors.store(path) {
@@ -501,6 +496,20 @@ fn run(step: &Step, editors: &mut impl Editors, changed: &mut Vec<Changed>) -> R
         }
     }
     Ok(())
+}
+
+/// Makes the empty file `path`; one that is there is emptied to `overwrite` it, and else an error.
+fn create_empty(path: &Path, overwrite: bool) -> Result<(), StepError> {
+    match std::fs::File::create_new(path) {
+        Err(error) if overwrite && error.kind() == std::io::ErrorKind::AlreadyExists => {
+            let held = std::fs::read(path).map_err(|error| io(path, error))?;
+            replace_bytes(path, &held, b"").map_err(|error| StepError::Save {
+                path: path.to_path_buf(),
+                error,
+            })
+        }
+        made => made.map(drop).map_err(|error| io(path, error)),
+    }
 }
 
 /// Runs `work` on the queue of `store` and waits for it.
@@ -572,9 +581,14 @@ fn partial(folder: &Path, error: &str, changed: &[Changed]) -> String {
     message
 }
 
-/// Edits a file no editor shows through the document model, which keeps its encoding and line breaks, and saves it.
-fn edit_file(path: &Path, edits: &[TextEdit], store: Option<Arc<dyn Store>>) -> Result<(), StepError> {
+/// A file's bytes before and after a change.
+type BeforeAfter = (Vec<u8>, Vec<u8>);
+
+/// Edits a file no editor shows through the document model, which keeps its encoding and line breaks, and saves it;
+/// its bytes before and after as the document read and wrote them, whatever another program does to it meanwhile.
+fn edit_file(path: &Path, edits: &[TextEdit], store: Option<Arc<dyn Store>>) -> Result<Option<BeforeAfter>, StepError> {
     let mut document = Document::open(path).map_err(|error| io(path, error))?;
+    let before = document.written_bytes();
     let ranges = edits
         .iter()
         .map(|e| (crate::offsets::range(document.text(), e.range), e.new_text.clone()))
@@ -593,7 +607,8 @@ fn edit_file(path: &Path, edits: &[TextEdit], store: Option<Arc<dyn Store>>) -> 
     document.save_through(store).map_err(|error| StepError::Save {
         path: path.to_path_buf(),
         error,
-    })
+    })?;
+    Ok(before.zip(document.written_bytes()))
 }
 
 #[cfg(test)]

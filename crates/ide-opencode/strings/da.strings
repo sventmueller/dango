@@ -7,3 +7,4 @@
 "Standard" = "Standard";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Det er uklart, om agenten modtog beskeden. Se efter i samtalen, før du sender den igen.";
 "Der Agent ist nicht erreichbar." = "Agenten kan ikke nås.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Det kunne ikke afgøres, hvilken subagent et spørgsmål kommer fra. ({})";

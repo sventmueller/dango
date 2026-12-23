@@ -21,24 +21,15 @@ use objc2_foundation::{NSFileManager, NSRange, NSURL};
 use splat_i18n::{t, tf};
 
 use super::{EditorTextView, State, refresh, set};
-use crate::saving::Outcome;
-use crate::update_dirty;
+use crate::file::update_dirty;
+use crate::held::conflict::Resolving;
+use crate::held::outcome::Outcome;
 use crate::util::{main_soon, ns};
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::*;
-
-/// A file with git conflicts being resolved in its editor.
-pub(crate) struct Resolving {
-    kind: Conflict,
-    model: GitConflict,
-    /// Conflict markers were still in the text when the user last marked the file resolved.
-    markers_left: bool,
-    /// The place whose choices the bar offers, the one at the caret when it was last looked at.
-    offered: Option<usize>,
-}
 
 /// Reads the versions git keeps of the file of `view` and shows the bar for its conflicts; nothing outside a trusted
 /// workspace, in a remote one, or for a file without conflicts.
@@ -81,8 +72,8 @@ fn read(path: &Path) -> Option<ConflictStages> {
     }
 }
 
-fn arrived(cx: &crate::State, serial: EditorSerial, path: &Path, stages: Option<ConflictStages>) {
-    let Some(view) = crate::find_editor_in(cx, serial) else {
+fn arrived(cx: &crate::view::State, serial: EditorSerial, path: &Path, stages: Option<ConflictStages>) {
+    let Some(view) = crate::view::find_editor_in(cx, serial) else {
         return;
     };
     let Some(stages) = stages.filter(|_| view.document().path() == Some(path)) else {
@@ -164,7 +155,7 @@ pub(crate) fn caret_moved(view: &EditorTextView) {
     let caret = view.selectedRange().location;
     let moved = {
         let Ok(mut state) = view.ivars().file.conflict.try_borrow_mut() else {
-            view.once_free(caret_moved);
+            crate::editors::once_free(view, caret_moved);
             return;
         };
         let Some(State::Git(resolving)) = state.as_mut() else {
@@ -337,7 +328,7 @@ pub(crate) fn delete_file(view: &EditorTextView) {
     }
     crate::host::events_host().stage_resolved(workspace.id(), &path, None);
     set(view, None);
-    crate::closing::give_up(view.cx(), view);
+    crate::unsaved::give_up(view.cx(), view);
     if let Some(tab) = view.ivars().tab.get() {
         workspace.close_tab(tab);
     }
@@ -345,7 +336,7 @@ pub(crate) fn delete_file(view: &EditorTextView) {
 
 /// The question before the file of a deletion conflict goes; Return cancels.
 fn delete_question(view: &EditorTextView, path: &Path) -> Alert {
-    let name = crate::display_name(path);
+    let name = crate::util::display_name(path);
     Alert::new(view.mtm(), &tf("„{}“ löschen?", &[&name]))
         .warning()
         .informative(t(

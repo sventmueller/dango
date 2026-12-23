@@ -421,6 +421,7 @@ fn informative(running: &Running) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::windows_asked;
 
     #[test]
     fn the_restart_question_names_the_work_it_ends() {
@@ -459,6 +460,42 @@ mod tests {
         remote.restart_due.set(true);
         remote.idle_restarted(Ok(IdleRestart::Restarted));
         assert!(!remote.restart_due.get());
+    }
+
+    #[test]
+    fn an_install_says_what_the_user_has_to_know_and_a_failed_update_nothing() {
+        let bench = crate::testing::Bench::new("remote-installed", "box", "app");
+        let remote = &bench.remote;
+        let says = |result, asked| {
+            windows_asked();
+            remote.installed(result, "1.0", asked);
+            windows_asked() == 1
+        };
+        let failed = || Failed::Other("the upload failed".into());
+        assert!(says(Err(Failed::CannotRun), true), "the folder there runs no programs");
+        assert!(says(Err(Failed::CannotRun), false), "also after an update");
+        assert!(says(Err(failed()), true));
+        assert!(!says(Err(failed()), false), "an update nobody asked for");
+        assert!(!remote.has_server());
+        let setup = |linger| Setup {
+            systemd: true,
+            linger: Some(linger),
+        };
+        assert!(!says(Ok(setup(true)), true));
+        assert!(says(Ok(setup(false)), true), "the server ends at logout");
+        assert!(remote.has_server());
+    }
+
+    #[test]
+    fn a_host_this_build_carries_no_server_for_is_offered_none() {
+        let bench = crate::testing::Bench::new("remote-none-carried", "box", "app");
+        windows_asked();
+        bench.remote.found_server(Found {
+            arch: Some("x86_64"),
+            server: None,
+        });
+        assert_eq!(windows_asked(), 0);
+        assert!(!bench.remote.has_server());
     }
 
     #[test]

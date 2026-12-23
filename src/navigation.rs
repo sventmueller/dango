@@ -1,12 +1,10 @@
 //! Back and forward through the places of a window's [`History`]: the toolbar's arrows, the menu items and the editors
 //! that tell where the user is.
 
-use std::cell::{OnceCell, RefCell};
-use std::path::PathBuf;
-
 use ide_core::lane::READS;
 use ide_document::Bias;
 use ide_ui_common::disk;
+use ide_ui_common::workspace_host::WindowId;
 use ide_window_model::history::{History, Place};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, Sel};
@@ -15,31 +13,24 @@ use objc2_app_kit::{NSImage, NSMenuItem, NSToolbarItem, NSToolbarItemGroup, NSTo
 use objc2_foundation::{NSArray, NSObjectProtocol, NSRange};
 use splat_i18n::t;
 
-use crate::editor::{EditorTextView, EditorWindow};
+use crate::editor::EditorTextView;
+use crate::state::panels::Navigation;
 use crate::util::{OnDrop, guarded, ns, symbol};
+use crate::window::EditorWindow;
 use crate::window::WindowController;
 
-/// The toolbar item of the two buttons.
-pub(crate) const TOOLBAR_ID: &str = "ide.navigation";
-
-/// The back and forward history of every window and the target of the toolbar's arrows.
-#[derive(Default)]
-pub(crate) struct Navigation {
-    histories: RefCell<Vec<(Weak<WindowController>, History)>>,
-    navigator: OnceCell<Retained<Navigator>>,
-    groups: RefCell<Vec<(Weak<NSToolbarItemGroup>, Weak<WindowController>)>>,
+/// Whether the window `owner` is open, or `controller`'s, which its toolbar asks for before it is among the open ones.
+fn lives(controller: &WindowController, owner: WindowId) -> bool {
+    owner == controller.id() || controller.context().windows().get(owner.get()).is_some()
 }
 
 fn with_history<R>(controller: &WindowController, f: impl FnOnce(&mut History) -> R) -> R {
     let mut all = controller.context().navigation().histories.borrow_mut();
-    all.retain(|(owner, _)| owner.load().is_some());
-    let index = match all
-        .iter()
-        .position(|(owner, _)| owner.load().is_some_and(|o| std::ptr::eq(&*o, controller)))
-    {
+    all.retain(|(owner, _)| lives(controller, *owner));
+    let index = match all.iter().position(|(owner, _)| *owner == controller.id()) {
         Some(index) => index,
         None => {
-            all.push((Weak::from(controller), History::default()));
+            all.push((controller.id(), History::default()));
             all.len() - 1
         }
     };
@@ -67,11 +58,6 @@ fn place_of(view: &EditorTextView) -> Option<Place> {
         line,
         anchor,
     })
-}
-
-/// The files the user looked at in `controller`'s window, the last one first, each once, at most `limit`.
-pub(crate) fn recent_files(controller: &WindowController, limit: usize) -> Vec<PathBuf> {
-    with_history(controller, |history| history.recent_files(limit))
 }
 
 /// Whether `controller` has a place to go back, or forward, to.
@@ -179,12 +165,13 @@ define_class!(
 );
 
 /// The object that menu items and the toolbar send back and forward to, made the first time it is asked for.
-pub(crate) fn navigator(navigation: &Navigation, mtm: MainThreadMarker) -> Retained<Navigator> {
+pub(crate) fn navigator(navigation: &Navigation, mtm: MainThreadMarker) -> Retained<NSObject> {
     navigation
         .navigator
         .get_or_init(|| {
             // SAFETY: NSObject's initializer, called once on the newly allocated object.
-            unsafe { msg_send![Navigator::alloc(mtm), init] }
+            let navigator: Retained<Navigator> = unsafe { msg_send![Navigator::alloc(mtm), init] };
+            Retained::into_super(navigator)
         })
         .clone()
 }
@@ -218,7 +205,7 @@ pub(crate) fn toolbar_item(controller: &WindowController) -> Retained<NSToolbarI
     // weakly and the navigator lives as long as the app.
     let group = unsafe {
         NSToolbarItemGroup::groupWithItemIdentifier_images_selectionMode_labels_target_action(
-            &ns(TOOLBAR_ID),
+            &ns(crate::window::toolbar::NAVIGATION),
             &NSArray::from_retained_slice(&images),
             NSToolbarItemGroupSelectionMode::Momentary,
             Some(&labels),
@@ -236,7 +223,7 @@ pub(crate) fn toolbar_item(controller: &WindowController) -> Retained<NSToolbarI
     navigation
         .groups
         .borrow_mut()
-        .push((Weak::from(&*group), Weak::from(controller)));
+        .push((Weak::from(&*group), controller.id()));
     refresh(controller);
     Retained::into_super(group)
 }
@@ -246,10 +233,10 @@ pub(crate) fn toolbar_item(controller: &WindowController) -> Retained<NSToolbarI
 fn refresh(controller: &WindowController) {
     let groups: Vec<Retained<NSToolbarItemGroup>> = {
         let mut groups = controller.context().navigation().groups.borrow_mut();
-        groups.retain(|(group, owner)| group.load().is_some() && owner.load().is_some());
+        groups.retain(|(group, owner)| group.load().is_some() && lives(controller, *owner));
         groups
             .iter()
-            .filter(|(_, owner)| owner.load().is_some_and(|owner| std::ptr::eq(&*owner, controller)))
+            .filter(|(_, owner)| *owner == controller.id())
             .filter_map(|(group, _)| group.load())
             .collect()
     };

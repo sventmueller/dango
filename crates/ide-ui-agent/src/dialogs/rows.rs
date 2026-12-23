@@ -10,23 +10,19 @@ use objc2_app_kit::{
 use splat_i18n::t;
 
 use super::Open;
+use crate::dialog::lines::HEADING;
+pub(crate) use crate::dialog::lines::{TEXT_WIDTH, text, waiting};
 use crate::tab::AgentTab;
 use crate::ui;
-use ide_ui_common::alert::{self, Alert, Role};
 
 /// The width of the name column of name-and-value rows.
 const NAME_WIDTH: f64 = 150.0;
-/// The width a wrapping text gets in the card.
-pub(crate) const TEXT_WIDTH: f64 = 500.0;
 /// How wide the text of a row with one button beside it wraps.
 pub(crate) const BESIDE_ONE: f64 = 380.0;
 /// How wide the text of a row with two buttons beside it wraps.
 pub(crate) const BESIDE_TWO: f64 = 290.0;
 /// How wide a value in the value column wraps.
 pub(crate) const VALUE_WIDTH: f64 = TEXT_WIDTH - NAME_WIDTH;
-
-/// The identifier of a head over rows, by which the search tells it from them.
-pub(super) const HEADING: &str = "IDEOverlayHeading";
 
 pub(crate) fn section(mtm: MainThreadMarker, title: &str) -> Retained<NSView> {
     set_apart(mtm, &ide_ui_common::util::section_label(mtm, title))
@@ -84,31 +80,12 @@ fn name_label(mtm: MainThreadMarker, name: &str) -> Retained<NSTextField> {
     view
 }
 
-/// A line of text in the secondary colour.
-pub(crate) fn text(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
-    let view = ui::wrapping(
-        mtm,
-        text,
-        &crate::style::body(),
-        &NSColor::secondaryLabelColor(),
-        TEXT_WIDTH,
-    );
-    crate::ui::view(&view)
-}
-
 /// An agent's answer, its Markdown rendered.
 pub(crate) fn answer(mtm: MainThreadMarker, markdown: &str) -> Retained<NSView> {
     let view = ui::wrapping(mtm, "", &crate::style::body(), &NSColor::labelColor(), TEXT_WIDTH);
     let tone = crate::markdown::Tone::Primary;
     view.setAttributedStringValue(&crate::markdown::render(mtm, markdown, crate::style::BODY, tone));
     crate::ui::view(&view)
-}
-
-/// A spinner and "Lädt …", while an answer is on its way.
-pub(crate) fn waiting(mtm: MainThreadMarker) -> Retained<NSView> {
-    let spinner = ui::spinner(mtm);
-    let label = ui::label(mtm, t("Lädt …"), &crate::style::body(), &NSColor::secondaryLabelColor());
-    crate::ui::view(&ui::row(mtm, 8.0, &[&spinner, &label]))
 }
 
 /// A button titled `title` that runs `act` on the tab.
@@ -302,36 +279,6 @@ pub(crate) fn dot(mtm: MainThreadMarker, colour: &NSColor, state: &str) -> Retai
         .setActive(true);
     ui::hug(&holder);
     holder
-}
-
-/// Asks on the window of `tab` whether to do what `question` says loses something, with `yes` and "Abbrechen"; `then`
-/// runs once the user chose `yes`.
-pub(crate) fn confirm(tab: &AgentTab, question: &str, yes: &str, then: impl FnOnce(&AgentTab) + 'static) {
-    ask(tab, Alert::new(tab.mtm, question).button(yes, Role::Destructive), then);
-}
-
-/// `confirm` for what loses nothing, with `detail` below the question.
-pub(crate) fn confirm_showing(
-    tab: &AgentTab,
-    question: &str,
-    detail: &str,
-    yes: &str,
-    then: impl FnOnce(&AgentTab) + 'static,
-) {
-    let alert = Alert::new(tab.mtm, question).informative(detail);
-    ask(tab, alert.button(yes, Role::Plain), then);
-}
-
-fn ask(tab: &AgentTab, alert: Alert, then: impl FnOnce(&AgentTab) + 'static) {
-    let Some(window) = tab.root().window() else { return };
-    let me = tab.identity.weak();
-    alert
-        .button(t("Abbrechen"), Role::Plain)
-        .sheet(&window, move |response| {
-            if let (true, Some(tab)) = (alert::first(response), me.upgrade()) {
-                then(&tab);
-            }
-        });
 }
 
 /// How many lines of a text a row of a list shows.

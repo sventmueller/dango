@@ -10,10 +10,12 @@ use std::time::{Duration, Instant};
 use model::{Reads, Shown};
 
 use dispatch2::MainThreadBound;
+use ide_session::Handle;
+use ide_thread::Thread;
 use ide_ui_common::constant;
 use ide_ui_common::disk;
 use ide_ui_common::util::{guarded, label, main_after, main_soon, ns, pin_edges, pin_sides, set_action, with_editing};
-use ide_ui_common::workspace_host::{Files, TabKind, Tabs};
+use ide_ui_common::workspace_host::{Files, TabKind, Tabs, Workspace};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -24,18 +26,30 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSSize};
 use splat_i18n::{t, tf};
+use std::sync::Arc;
 
 use super::cards::status_text;
-use super::tab::AgentTab;
 use super::task_output::{self, Change, Found};
+use crate::AgentKey;
 
 mod model;
 
 /// How often a shown tab reads the output of a running task again.
 const EVERY: Duration = Duration::from_secs(1);
 
+/// The agent tab whose background tasks the tabs show.
+pub(crate) trait TaskOwner {
+    fn key(&self) -> AgentKey;
+    /// The workspace, while it is open.
+    fn workspace(&self) -> Option<Workspace>;
+    fn thread(&self) -> Arc<Thread>;
+    fn cwd(&self) -> &Path;
+    /// The running session, if there is one.
+    fn session(&self) -> Option<Handle>;
+}
+
 pub(crate) struct OutputIvars {
-    agent: RcWeak<AgentTab>,
+    agent: RcWeak<dyn TaskOwner>,
     task: String,
     ui: OnceCell<OutputUi>,
     shown: RefCell<Shown>,
@@ -77,9 +91,9 @@ pub(crate) struct Outputs {
 
 impl Outputs {
     /// Shows the output of `task` of `agent` in its tab, opening one if there is none; at its end either way.
-    fn show(&self, agent: &AgentTab, task: &str) {
-        let Some(controller) = agent.controller() else { return };
-        let key = format!("task-output:{}:{task}", agent.key.get());
+    pub(crate) fn show(&self, agent: &dyn TaskOwner, me: RcWeak<dyn TaskOwner>, mtm: MainThreadMarker, task: &str) {
+        let Some(controller) = agent.workspace() else { return };
+        let key = format!("task-output:{}:{task}", agent.key().get());
         let open = self.open.borrow().get(task).and_then(Weak::load);
         if let Some(open) = open
             && controller.select_tab(&key)
@@ -89,11 +103,11 @@ impl Outputs {
             return;
         }
         let label = {
-            let state = agent.state.borrow();
-            let item = state.thread().background().iter().find(|b| b.id == task).cloned();
+            let thread = agent.thread();
+            let item = thread.background().iter().find(|b| b.id == task).cloned();
             item.map_or_else(|| task.to_string(), |b| b.label)
         };
-        let tab = OutputTab::new(agent, task, &label);
+        let tab = OutputTab::new(me, mtm, task, &label);
         self.open.borrow_mut().insert(task.to_string(), Weak::from(&*tab));
         let text = tab.ui().text.clone();
         let _ = controller.add_tab(TabKind::Log, Some(key), &label, Retained::into_super(tab.clone()));
@@ -101,13 +115,6 @@ impl Outputs {
             window.makeFirstResponder(Some(&text));
         }
         tab.tick();
-    }
-}
-
-impl AgentTab {
-    /// Shows the output of background task `task` in its tab, opening one if there is none; at its end either way.
-    pub fn show_background_output(&self, task: &str) {
-        self.outputs.show(self, task);
     }
 }
 
@@ -122,10 +129,9 @@ struct Look {
 }
 
 impl OutputTab {
-    fn new(agent: &AgentTab, task: &str, title: &str) -> Retained<OutputTab> {
-        let mtm = agent.mtm;
+    fn new(agent: RcWeak<dyn TaskOwner>, mtm: MainThreadMarker, task: &str, title: &str) -> Retained<OutputTab> {
         let ivars = OutputIvars {
-            agent: agent.identity.weak(),
+            agent,
             task: task.to_string(),
             ui: OnceCell::new(),
             shown: RefCell::new(Shown::default()),
@@ -159,7 +165,7 @@ impl OutputTab {
         }
         let waiting = self.ivars().reads.borrow().waiting(Instant::now());
         if !waiting && self.is_shown() {
-            self.read(&agent);
+            self.read(&*agent);
         }
         let me = MainThreadBound::new(Weak::from(self), MainThreadMarker::from(self));
         main_after(EVERY, move || {
@@ -174,9 +180,8 @@ impl OutputTab {
         self.window().is_some_and(|window| crate::in_view::in_front(&window)) && !self.isHiddenOrHasHiddenAncestor()
     }
 
-    fn look(&self, agent: &AgentTab) -> Look {
-        let state = agent.state.borrow();
-        let thread = state.thread();
+    fn look(&self, agent: &dyn TaskOwner) -> Look {
+        let thread = agent.thread();
         let item = thread.background().iter().find(|b| b.id == self.ivars().task);
         Look {
             status: item.map(|b| b.status),
@@ -186,7 +191,7 @@ impl OutputTab {
                 .map(|text| text.to_string())
                 .unwrap_or_default(),
             logs: item
-                .and_then(|b| task_output::command_line(thread, b))
+                .and_then(|b| task_output::command_line(&thread, b))
                 .map(|command| ide_thread::shell::output_files(&command, agent.cwd()))
                 .unwrap_or_default(),
             started: item.and_then(|b| b.started),
@@ -194,7 +199,7 @@ impl OutputTab {
         }
     }
 
-    fn read(&self, agent: &AgentTab) {
+    fn read(&self, agent: &dyn TaskOwner) {
         let look = self.look(agent);
         // The CLI lists a task it started only with its next list of background work.
         let ended = model::ended(look.status, agent.session().is_some());
@@ -303,7 +308,7 @@ impl OutputTab {
     /// folders changes unwatched.
     fn open_in_editor(&self) {
         let path = self.ivars().shown.borrow().file.as_ref().map(|(path, _)| path.clone());
-        let controller = self.ivars().agent.upgrade().and_then(|agent| agent.controller());
+        let controller = self.ivars().agent.upgrade().and_then(|agent| agent.workspace());
         if let (Some(path), Some(controller)) = (path, controller) {
             controller.open_file(&path);
         }
@@ -311,9 +316,8 @@ impl OutputTab {
 }
 
 /// What the tab says while the task has no output.
-fn notice(agent: &AgentTab, task: &str, ended: bool) -> String {
-    let state = agent.state.borrow();
-    let label = state
+fn notice(agent: &dyn TaskOwner, task: &str, ended: bool) -> String {
+    let label = agent
         .thread()
         .background()
         .iter()

@@ -28,13 +28,18 @@ const ALLOWED: [&str; 5] = [
 pub(super) fn check(root: &Path) -> Result<String, Vec<String>> {
     let mut files = Vec::new();
     for folder in FOLDERS {
-        collect(&root.join(folder), &mut files);
+        collect(&root.join(folder), &mut files).map_err(|why| vec![why])?;
     }
     files.sort();
     files.dedup();
     let mut hits = Vec::new();
     for file in &files {
-        let Ok(bytes) = std::fs::read(file) else { continue };
+        let bytes = match std::fs::read(file) {
+            Ok(bytes) => bytes,
+            // A link that leads nowhere holds no text.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(vec![format!("{}: {error}", file.display())]),
+        };
         // A file with a NUL byte is binary, as for ripgrep, where three letters may come together by chance.
         if bytes.contains(&0) {
             continue;
@@ -100,23 +105,21 @@ fn lines_naming(text: &str) -> Vec<usize> {
 }
 
 /// Every file below `folder`, without build output, copied crates and hidden entries.
-pub(super) fn collect(folder: &Path, files: &mut Vec<std::path::PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(folder) else { return };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
+pub(super) fn collect(folder: &Path, files: &mut Vec<std::path::PathBuf>) -> Result<(), String> {
+    for path in crate::files::entries(folder)? {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
         if name.starts_with('.') {
             continue;
         }
         if path.is_dir() {
             if name != "target" && name != "vendor" {
-                collect(&path, files);
+                collect(&path, files)?;
             }
         } else {
             files.push(path);
         }
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -155,7 +158,7 @@ mod tests {
         let root = crate::root();
         let mut files = Vec::new();
         for folder in FOLDERS {
-            collect(&root.join(folder), &mut files);
+            collect(&root.join(folder), &mut files).unwrap();
         }
         let main = root.join("src/main.rs");
         assert!(files.contains(&main), "the rule does not read src/main.rs");

@@ -1,6 +1,5 @@
-//! The registry the agent tabs run their sessions in: one per app, its processes under the app's supervisor, its
-//! flushes on the main thread, after the input waiting (E331), after which the tabs on the flushed session take in
-//! their feeds.
+//! The registry the agent tabs run their sessions in where the app hands over none: one per app, its processes under
+//! the app's supervisor.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -9,40 +8,30 @@ use std::sync::Arc;
 use ide_process::Supervisor;
 use ide_session::{Command, Driver, Launch, LaunchError, Registry, Reply, SessionId, UserRule};
 
-use ide_ui_common::util::main_soon;
-
 /// The app's registry as the agent tabs reach it.
 pub(crate) struct Local {
     registry: RefCell<Registry>,
 }
 
 impl Local {
-    /// An empty registry whose sessions start under the app's supervisor.
-    pub(crate) fn new() -> Rc<Local> {
-        let wake = |session: SessionId| {
-            main_soon(move || {
-                let key = ide_ui_common::defer::Key::Session(session.get());
-                crate::host::host().defer(key, Box::new(move || flush(session)));
-            });
-        };
+    /// An empty registry whose sessions start under the app's supervisor and which `wake` hears of once a session
+    /// reported something, on any thread.
+    pub(crate) fn new(wake: impl Fn(SessionId) + Send + Sync + 'static) -> Rc<Local> {
         Rc::new(Local {
             registry: RefCell::new(Registry::new(Supervisor::global().clone(), Arc::new(wake))),
         })
+    }
+
+    /// Hands the feeds of `session` what it reported.
+    pub(crate) fn flush(&self, session: SessionId) {
+        let fed = self.registry.borrow_mut().flush(session);
+        drop(fed);
     }
 
     /// Stops every session, as the app quits.
     pub(crate) fn stop_all(&self) {
         self.registry.borrow_mut().stop_all();
     }
-}
-
-/// Takes in what `session` reported and hands it to the tabs on it.
-fn flush(session: SessionId) {
-    let state = crate::host::state();
-    let Some(local) = state.registry() else { return };
-    let fed = local.registry.borrow_mut().flush(session);
-    drop(fed);
-    crate::tab_driven::session_fed(&state, session);
 }
 
 impl crate::Sessions for Local {
@@ -90,7 +79,7 @@ mod tests {
 
     #[test]
     fn a_session_runs_in_the_registry_until_it_ends() {
-        let local = Local::new();
+        let local = Local::new(|_| {});
         let session = local.start(scripted()).expect("the scripted session");
         let mut reached = false;
         assert!(local.with_local_driver(session, &mut |_| reached = true));
@@ -108,14 +97,12 @@ mod tests {
     }
 
     #[test]
-    fn quitting_stops_every_session_and_a_flush_without_the_apps_registry_hands_nothing_on() {
-        let local = Local::new();
+    fn quitting_stops_every_session_and_leaves_the_tabs_theirs() {
+        let local = Local::new(|_| {});
         let first = local.start(scripted()).expect("the scripted session");
         let second = local.start(scripted()).expect("the scripted session");
         assert_ne!(first, second);
         local.stop_all();
-        crate::host::tests::installed();
-        flush(first);
         assert!(
             local.registry.borrow().get(first).is_some(),
             "stopping leaves the tabs their sessions"

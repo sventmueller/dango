@@ -16,6 +16,7 @@ use super::known::{title, with_server};
 use super::route::Route;
 use super::{Connection, Server, keychain, pair};
 use crate::appearance::{guarded, ns};
+use crate::ui_helpers;
 
 /// The name the server lists the iPhone under.
 const DEVICE: &str = "iPhone";
@@ -89,7 +90,7 @@ fn explanation() -> String {
 }
 
 pub(crate) fn ask_address(from: &UIViewController) {
-    crate::screen::ask_line(
+    ui_helpers::ask_line(
         from,
         t("Server koppeln"),
         t("Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist."),
@@ -108,7 +109,7 @@ pub(crate) fn ask_address(from: &UIViewController) {
 
 fn ask_code(from: &UIViewController, address: String) {
     let weak = Weak::from(from);
-    crate::screen::ask_line(
+    ui_helpers::ask_line(
         from,
         t("Kopplungscode"),
         t(
@@ -131,11 +132,11 @@ fn ask_code(from: &UIViewController, address: String) {
                 },
                 |from, paired| match paired {
                     Ok((name, unfit)) => {
-                        crate::link::refresh_macs();
+                        crate::signals::refresh_macs();
                         let told = unfit.unwrap_or_else(|| tf("„{}“ ist jetzt direkt erreichbar.", &[&name]));
-                        crate::screen::alert(from, t("Gekoppelt"), &told);
+                        ui_helpers::alert(from, t("Gekoppelt"), &told);
                     }
-                    Err(why) => crate::screen::alert(from, t("Nicht gekoppelt"), &words(&why)),
+                    Err(why) => ui_helpers::alert(from, t("Nicht gekoppelt"), &words(&why)),
                 },
             );
         },
@@ -161,7 +162,7 @@ fn check(from: &UIViewController, server: Server, name: String) {
             Ok::<_, std::io::Error>((connection.address, status, snapshot))
         },
         move |from, found| match found {
-            Ok((address, status, snapshot)) => crate::screen::alert(
+            Ok((address, status, snapshot)) => ui_helpers::alert(
                 from,
                 &name,
                 &tf(
@@ -174,8 +175,8 @@ fn check(from: &UIViewController, server: Server, name: String) {
                     ],
                 ),
             ),
-            Err(why) if !in_icloud => crate::screen::alert(from, &name, &words(&why)),
-            Err(why) => crate::screen::alert(
+            Err(why) if !in_icloud => ui_helpers::alert(from, &name, &words(&why)),
+            Err(why) => ui_helpers::alert(
                 from,
                 &name,
                 &tf("Nicht direkt erreichbar, es bleibt iCloud: {}", &[&words(&why)]),

@@ -6,17 +6,21 @@
 //! trusted folder (E22). A new query cancels what the previous one still waits for. TypeScript's server knows only
 //! the projects of its open files, so the search opens a few of them on it and closes them when it ends.
 
-use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Instant;
 
 use ide_lsp::symbol_search::Planned;
-use ide_lsp::{Language, ProjectSymbol, Server, Status, Ticket, uri};
+use ide_lsp::{Language, ProjectSymbol, Server, Status, uri};
 
-use super::lease::IDLE_STOP;
-use super::{LspState, State, custom_servers, end_later, slot, slot_at, workspace, workspace_or_new};
+use crate::LspState;
+use crate::held::servers::{Follower, State};
+use crate::held::symbols::{FoundSymbol, Lease, Leases, Opened, Plan, SymbolAnswer};
+use crate::languages::{custom_servers, language_of};
+use crate::lease::IDLE_STOP;
+use crate::running::{end_later, slot_at};
+use crate::servers::{serves, slot, workspace, workspace_or_new};
 use ide_ui_common::util::main_soon;
 
 /// Servers that may start at the same time for a search.
@@ -28,63 +32,17 @@ const LIMIT: usize = 100;
 /// The protocol's error for an answer the server dropped because the document changed meanwhile.
 const CONTENT_MODIFIED: i64 = -32801;
 
-/// A symbol a search found, with the server that knows more about it.
-#[derive(Clone)]
-pub struct FoundSymbol {
-    pub symbol: ProjectSymbol,
-    pub path: PathBuf,
-    /// Whether it belongs to other people's code, such as a standard library or an installed package.
-    pub dependency: bool,
-    server: Server,
-}
-
-/// What a search has found so far.
-pub struct SymbolAnswer {
-    pub symbols: Vec<FoundSymbol>,
-    /// Whether a server still starts or indexes, so that finding nothing may change.
-    pub indexing: bool,
-    /// Whether the folder is not trusted, so no server runs for it.
-    pub untrusted: bool,
-}
-
-enum Plan {
-    Surveying,
-    Ready(Vec<Planned>),
-}
-
-/// The servers the search of one folder holds, and the query it waits on.
-struct Lease {
-    plan: Plan,
-    queue: VecDeque<(Language, PathBuf)>,
-    /// Slots that were new when the search made them and have not finished starting.
-    starting: Vec<u64>,
-    slots: Vec<u64>,
-    last: Instant,
-    generation: u64,
-    tickets: Vec<Ticket>,
-    waiting: usize,
-    found: Vec<FoundSymbol>,
-    query: String,
-    /// The language of the file the user works on, whose symbols come first among equal matches.
-    prefer: Option<Language>,
-    answer: Option<Rc<dyn Fn(SymbolAnswer)>>,
-    /// Files the search opened on a server, by slot, which it closes when it ends.
-    seeded: Vec<Opened>,
-    /// Slots whose files are being read to open them.
-    seeding: Vec<u64>,
-}
-
-/// The language servers lent to the project symbol search, by folder.
-#[derive(Default)]
-pub(crate) struct Leases {
-    leases: RefCell<HashMap<PathBuf, Lease>>,
-}
-
 /// Searches the symbols of the window folder `folder` for `query`, those in the language of `active` first among
 /// equal matches; `answer` hears what was found each time a server answers, on the main thread, until the next search
-/// of the folder.
-pub fn search_symbols(folder: &Path, query: &str, active: Option<&Path>, answer: impl Fn(SymbolAnswer) + 'static) {
-    if !super::serves(folder) {
+/// of the folder, and `follower` of the servers it starts.
+pub(crate) fn search(
+    folder: &Path,
+    query: &str,
+    active: Option<&Path>,
+    answer: impl Fn(SymbolAnswer) + 'static,
+    follower: Follower,
+) {
+    if !serves(folder) {
         answer(SymbolAnswer {
             symbols: vec![],
             indexing: false,
@@ -99,6 +57,7 @@ pub fn search_symbols(folder: &Path, query: &str, active: Option<&Path>, answer:
         let fresh = leases.get(folder).is_some_and(|lease| now < lease.last + IDLE_STOP);
         let lease = leases.entry(folder.to_path_buf()).or_insert_with(|| Lease {
             plan: Plan::Surveying,
+            follower,
             queue: VecDeque::new(),
             starting: vec![],
             slots: vec![],
@@ -121,7 +80,7 @@ pub fn search_symbols(folder: &Path, query: &str, active: Option<&Path>, answer:
         lease.waiting = 0;
         lease.found.clear();
         lease.query = query.trim().to_string();
-        lease.prefer = active.and_then(super::language_of).map(|(language, _)| language);
+        lease.prefer = active.and_then(language_of).map(|(language, _)| language);
         lease.answer = Some(Rc::new(answer));
         if fresh {
             false
@@ -246,7 +205,7 @@ pub(super) fn pump(state: &LspState, folder: &Path) {
         && let Some((language, root)) = lease.queue.pop_front()
     {
         let workspace = workspace_or_new(state, folder);
-        let (slot, new) = slot_at(state, &workspace, &language, root);
+        let (slot, new) = slot_at(state, &workspace, &language, root, lease.follower);
         let mut hold = slot.hold.get();
         hold.lease(lease.last);
         slot.hold.set(hold);
@@ -282,13 +241,6 @@ fn indexing(state: &LspState, lease: &Lease, folder: &Path) -> bool {
             starting(&slot.state.borrow())
                 || matches!(&*slot.state.borrow(), State::Running(_)) && !slot.progress.borrow().is_empty()
         })
-}
-
-/// Files a search opened on the server of slot `slot`.
-struct Opened {
-    slot: u64,
-    server: Server,
-    paths: Vec<PathBuf>,
 }
 
 /// Files to open on a server, each with its language id.
@@ -467,7 +419,7 @@ fn deliver(state: &LspState, folder: &Path) {
             let other_language = lease
                 .prefer
                 .as_ref()
-                .is_some_and(|prefer| super::language_of(&found.path).is_none_or(|(language, _)| language != *prefer));
+                .is_some_and(|prefer| language_of(&found.path).is_none_or(|(language, _)| language != *prefer));
             (
                 ide_lsp::symbol_search::rank(&found.symbol.name, &lease.query, &query),
                 found.dependency,
@@ -492,7 +444,7 @@ fn deliver(state: &LspState, folder: &Path) {
 /// Opens the place of `found` in the window of `folder`, asking its server for the range first when it left it out.
 pub fn open_symbol(folder: &Path, found: &FoundSymbol) {
     if let Some(range) = found.symbol.range {
-        super::navigate::show(folder, &found.path, Some(range));
+        crate::navigate::show(folder, &found.path, Some(range));
         return;
     }
     let (folder, path) = (folder.to_path_buf(), found.path.clone());
@@ -502,11 +454,11 @@ pub fn open_symbol(folder: &Path, found: &FoundSymbol) {
         .resolve_project_symbol(found.symbol.clone(), move |resolved| {
             let range = resolved.ok().and_then(|s| s.range);
             main_soon(move || {
-                super::navigate::show(&folder, &path, range);
+                crate::navigate::show(&folder, &path, range);
             });
         });
     if asked.is_err() {
-        super::navigate::show(&fallback.0, &fallback.1, None);
+        crate::navigate::show(&fallback.0, &fallback.1, None);
     }
 }
 

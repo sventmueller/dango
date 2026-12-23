@@ -2,14 +2,14 @@
 //! workspace's copy, through the store of its server (E211), and what the document takes from a finished save.
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use splat_file_state::{FileFormat, Fingerprint, Stamp};
 
 use super::{Document, OnDisk, Revision, agreeing, fresh_generation};
 use crate::charset::{Charset, Unmappable};
-use crate::disk::{self, Expected, ReadOnly, WriteError};
+use crate::disk::{self, Expected, Pause, ReadOnly, WriteError};
 use crate::store::{self, Checksum, Store, StoreError};
 use crate::text::Text;
 
@@ -123,6 +123,10 @@ impl SaveJob {
     /// Writes the file: in place of the old one, through symbolic links, with the old one's permissions, here or on
     /// the server. Refuses with `ChangedOnDisk` if another program changed the file since the document last looked.
     pub fn run(self) -> Result<Saved, SaveError> {
+        self.run_pausing(&|_| Ok(()))
+    }
+
+    fn run_pausing(self, pause: Pause<'_>) -> Result<Saved, SaveError> {
         let bytes =
             disk::encode_as(self.format, self.charset, &self.text.to_string()).map_err(SaveError::Unmappable)?;
         let stamp = match &self.store {
@@ -130,10 +134,10 @@ impl SaveJob {
                 store.write(&self.path, &bytes, self.known.and_then(|known| known.checksum))?;
                 disk::stamp(&self.path)
             }
-            None => match &self.known {
-                Some(known) => disk::write_over(&self.path, &bytes, &known.file)?,
-                None => disk::write(&self.path, &bytes).map_err(SaveError::Io)?,
-            },
+            None => {
+                let known = self.known.as_ref().map(|known| &known.file);
+                disk::write_with(&self.path, &bytes, known, pause)?
+            }
         };
         Ok(Saved {
             copy: self.store.is_some(),
@@ -169,6 +173,20 @@ pub struct Saved {
     fingerprint: Fingerprint,
     checksum: Checksum,
     pub(crate) copy: bool,
+}
+
+/// Puts `bytes` in the place of the file at `path` as a save does, if that still holds exactly `held` and may be
+/// written: through symbolic links, with its permissions, and so that a crash leaves one of the two whole.
+pub fn replace_bytes(path: &Path, held: &[u8], bytes: &[u8]) -> Result<(), SaveError> {
+    if let Some(why) = disk::write_protection(path).map_err(SaveError::Io)? {
+        return Err(SaveError::ReadOnly(why));
+    }
+    let known = Expected {
+        stamp: Stamp::UNREACHABLE,
+        fingerprint: Fingerprint::of(held),
+    };
+    disk::write_over(path, bytes, &known)?;
+    Ok(())
 }
 
 impl Document {
@@ -279,3 +297,6 @@ impl Document {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

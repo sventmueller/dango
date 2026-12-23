@@ -16,10 +16,11 @@ use ide_ui_common::alert::{Alert, Role, first};
 use ide_workspaces::closing::{self as rules, LastTabClosed};
 
 use super::{POLICY, Workspace, members};
-use crate::context::AppContext;
+use crate::window::AppContext;
 use crate::window::WindowController;
-use crate::window::folder::replace::Losses;
+use crate::window::folder::replace::losses_of;
 use crate::window::tabs::TabWindow;
+use ide_window_model::closing::Losses;
 
 /// Whether closing `window`, one of `controller`'s tabs, closes the whole group instead, which then asks first: it
 /// does for a click on the window's close button while the workspace that shows has others off screen, and the app
@@ -123,7 +124,7 @@ impl Workspace<'_> {
         }
         let mut losses = Losses::default();
         for other in &others {
-            losses.add(Losses::of(other));
+            losses.add(losses_of(other));
         }
         let Some(window) = self.controller.window() else {
             return true;
@@ -212,7 +213,7 @@ impl Workspace<'_> {
     /// Removes the workspace: its window closes alone with its own questions, and once it closed, the server takes
     /// it off its list (E378).
     pub(crate) fn remove(&self) {
-        *self.state.removing.borrow_mut() = crate::server_workspaces::listed_as(self.controller);
+        *self.state.removing.borrow_mut() = super::listed::listed_as(self.controller);
         self.close_removed();
     }
 
@@ -229,7 +230,7 @@ impl Workspace<'_> {
     pub(in crate::window) fn leave_group(&self) {
         let cx = self.controller.context();
         if let Some((server, id)) = self.state.removing.borrow_mut().take() {
-            crate::server_workspaces::remove_closed(cx, server, id);
+            cx.beyond().workspaces.remove_closed(cx, server, id);
         }
         let shown = !self.is_away();
         let place = self.controller.window().map(|window| window.frame());
@@ -244,7 +245,7 @@ impl Workspace<'_> {
                         next.workspace().come_back_at(place, None, None);
                     }
                     super::refresh(next);
-                    crate::session::changed();
+                    crate::window::record::changed();
                 });
             }
             _ => {
@@ -286,7 +287,7 @@ pub(super) fn come_apart(cx: &AppContext) {
         window.folder().update_title();
         window.workspace().refresh_panel();
     }
-    crate::session::changed();
+    crate::window::record::changed();
 }
 
 /// How far each window that comes apart moves off the one before.

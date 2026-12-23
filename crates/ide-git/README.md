@@ -21,7 +21,7 @@ flowchart TB
     loop -->|"Cancel or timeout: Supervisor::stop"| process
     supervisor["Supervisor::wait"] -->|"the end the reaper reported, kept until the call takes it"| loop
     loop -->|"Output parsed: FileDiff, Status, Commit, ..."| callers
-    orchestrator["the orchestrator of work orders"] -->|"Repository::unattended: -c core.hooksPath=/dev/null, its environment, a deadline"| repo
+    orchestrator["the orchestrator of work orders"] -->|"Repository::unattended: no hook from a folder or a configuration, its environment, a deadline"| repo
     orchestrator -->|"thread_trees::order: create, merge_base, take_over into the base, remove with checkpoints"| trees["thread_trees: worktrees of threads and orders, JSON beside each"]
     callers -->|"thread_trees: create, list, read, take_over, keep_branch, remove"| trees
     trees --> repo

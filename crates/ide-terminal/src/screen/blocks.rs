@@ -11,7 +11,7 @@ use ide_vt::term::{Block, BlockState, Modes};
 use super::Own;
 use super::fold::Hidden;
 use super::prompt::LivePrompt;
-use crate::session::{BlockPart, BlocksView, FinishedBlock, Scroll, ShownBlock};
+use crate::shown::{BlockPart, BlocksView, FinishedBlock, Scroll, ShownBlock};
 use crate::snapshot::{Highlight, Point};
 
 /// The blocks of an own core and what the user did to them.
@@ -437,7 +437,7 @@ mod tests {
     use ide_vt::term::Size;
 
     use super::super::Own;
-    use crate::session::{BlockPart, Scroll};
+    use crate::shown::{BlockPart, Scroll};
     use crate::snapshot::{Palette, Point};
 
     fn own() -> Own {

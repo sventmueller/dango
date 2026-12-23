@@ -4,14 +4,27 @@
 //! out at the width it gets and opens diffs as tabs of the workspace. git runs off the main thread; where the user does
 //! not trust the workspace it runs neutralised or not at all, as the app's [`Style`] says. Destructive operations, such
 //! as discarding or deleting a stash entry, ask first.
+//!
+//! The modules in layers, each naming only those before it: the model, the texts and the pieces of a view (`model`,
+//! `graph`, `cells`, `ui`, `diff_view`); what a panel and its parts keep (`parts`, `watch`, `diff_tab`, `shared`); the
+//! panel as AppKit sees it (`panel`); the app (`host`, `access`); what each part does, as methods the panel's actions
+//! call (`history`, `stashes`, `trees`, `ops`, `refresh` and the like); the views that hold it all (`rows`, `views`).
 
+mod access;
+#[cfg(feature = "messages")]
+mod ai_box;
 mod askpass;
 mod branches;
+mod cells;
 mod commands;
 mod commit_field;
 mod composer;
 mod diff;
+mod diff_tab;
 mod diff_view;
+#[cfg(feature = "messages")]
+mod draft;
+mod files;
 mod graph;
 mod history;
 mod host;
@@ -25,16 +38,20 @@ pub mod message;
 mod model;
 mod ops;
 mod panel;
+mod parts;
 #[cfg(feature = "selftest")]
 pub mod probe;
 mod progress;
+mod prompts;
 mod refresh;
 mod remote;
 mod reveal;
 pub mod review;
+mod row_actions;
 mod rows;
 #[cfg(feature = "secrets")]
 mod secrets;
+mod shared;
 mod sheets;
 mod staging;
 mod stashes;
@@ -42,6 +59,8 @@ mod toolbar;
 #[cfg(feature = "worktrees")]
 mod trees;
 mod ui;
+mod views;
+mod watch;
 mod work;
 #[cfg(feature = "worktrees")]
 pub mod worktrees;
@@ -61,9 +80,9 @@ use objc2_app_kit::NSView;
 
 pub use commands::menu;
 pub use host::{Host, State, Style, install};
+pub use ide_ui_common::alert::confirm_delete;
 pub use link::{Lines, copy_commit_link, copy_line_link};
 pub use reveal::{reveal_commit, show_commit_diff};
-pub use sheets::confirm_delete;
 pub use text::ago;
 pub use toolbar::toolbar_item;
 #[cfg(feature = "selftest")]
@@ -79,7 +98,7 @@ pub fn panel_view(workspace: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NS
 
 /// The buttons at the end of the title row of the workspace's Git panel, while [`panel_view`] has it built.
 pub fn panel_accessory(workspace: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NSView>> {
-    let ui = panel::of(workspace)?.ui()?;
+    let ui = host::of(workspace)?.ui()?;
     Some(Retained::into_super(ui.header.clone()))
 }
 
@@ -105,7 +124,7 @@ pub fn detach(state: &State, workspace: &(impl AsWorkspace + ?Sized)) {
 /// Something changed below `root` on disk, in the working tree or in `.git`: the panels on view, or whose branch
 /// shows in a toolbar on screen, read git again; the others once they show.
 pub fn changed(root: &Path) {
-    for panel in panel::for_root(root) {
+    for panel in host::for_root(root) {
         panel.watch().changed(&panel);
     }
 }
@@ -121,7 +140,7 @@ pub fn files_changed(state: &State, root: &Path, files: &[std::path::PathBuf]) {
 /// The workspace's tab group came on screen with the branch in its toolbar: its panel reads git if something changed
 /// while it was away.
 pub fn shown(workspace: &(impl AsWorkspace + ?Sized)) {
-    if let Some(panel) = panel::of(workspace) {
+    if let Some(panel) = host::of(workspace) {
         panel.watch().read_if_unread(&panel);
     }
 }
@@ -206,21 +225,21 @@ pub fn stage_resolved(state: &State, workspace: &(impl AsWorkspace + ?Sized), pa
 
 /// Reads git again for the workspace's Git panel, as after a change it made.
 pub fn refresh(workspace: &(impl AsWorkspace + ?Sized)) {
-    if let Some(panel) = panel::of(workspace) {
+    if let Some(panel) = host::of(workspace) {
         panel.start_refresh();
     }
 }
 
 /// The user's trust in the workspace changed: its repository is found again under the new policy.
 pub fn trust_changed(workspace: &(impl AsWorkspace + ?Sized)) {
-    if let Some(panel) = panel::of(workspace) {
+    if let Some(panel) = host::of(workspace) {
         panel.trust_changed();
     }
 }
 
 /// The user's trust in the workspaces whose base path is `root` changed, as [`trust_changed`] says for one.
 pub fn trust_changed_in(root: &Path) {
-    for panel in panel::for_root(root) {
+    for panel in host::for_root(root) {
         panel.trust_changed();
     }
 }

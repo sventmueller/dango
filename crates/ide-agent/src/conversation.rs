@@ -1,6 +1,8 @@
 //! The conversation as the agent keeps and stores it, the same for every provider; each wire module turns it into
 //! its own request shape.
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -115,6 +117,55 @@ impl Block {
     }
 }
 
+/// Characters of a provider's id that go into another one made from it; OpenAI takes no id longer than 40.
+const MAX_ID_START: usize = 32;
+
+/// The id `id`, or one that starts with it where that one is `taken`, as some providers number the calls of each
+/// answer anew.
+pub(crate) fn free_id(id: &str, taken: impl Fn(&str) -> bool) -> String {
+    if !taken(id) {
+        return id.to_owned();
+    }
+    let start: String = id.chars().take(MAX_ID_START).collect();
+    let mut n = 2_u64;
+    loop {
+        let other = format!("{start}-{n}");
+        if !taken(&other) {
+            return other;
+        }
+        n += 1;
+    }
+}
+
+/// `messages` with an id of its own for every call, which its result names; conversations stored before had ids that
+/// name several calls.
+pub(crate) fn distinct_calls(mut messages: Vec<Message>) -> Vec<Message> {
+    let mut taken: HashSet<String> = HashSet::new();
+    // The ids of the last answer's calls that no result named yet, as the provider gave them and as they are now.
+    let mut open: Vec<(String, String)> = Vec::new();
+    for message in &mut messages {
+        if message.role == Role::Assistant {
+            open.clear();
+        }
+        for block in &mut message.content {
+            match block {
+                Block::ToolUse { id, .. } => {
+                    let own = free_id(id, |id| taken.contains(id));
+                    taken.insert(own.clone());
+                    open.push((std::mem::replace(id, own.clone()), own));
+                }
+                Block::ToolResult { tool_use_id, .. } => {
+                    if let Some(at) = open.iter().position(|(given, _)| given == tool_use_id) {
+                        *tool_use_id = open.remove(at).1;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    messages
+}
+
 /// What the model reads of a call whose turn was ended while it ran.
 const ENDED: &str = "The agent was ended while this call ran; it may have taken effect.";
 
@@ -216,6 +267,47 @@ mod tests {
         assert_eq!(invalid, &None);
         assert_eq!(read[0], messages[0]);
         assert!(stored.contains("\"wire\":\"anthropic\""));
+    }
+
+    #[test]
+    fn calls_that_share_an_id_get_their_own_and_keep_their_results() {
+        let step = |answers: [&str; 2]| {
+            let uses = answers.map(|_| Block::ToolUse {
+                id: "call_0".into(),
+                name: "grep".into(),
+                input: serde_json::json!({}),
+                signature: None,
+                invalid: None,
+            });
+            let results = answers.map(|content| Block::ToolResult {
+                tool_use_id: "call_0".into(),
+                name: "grep".into(),
+                content: content.into(),
+                is_error: false,
+                note: None,
+            });
+            [(Role::Assistant, uses), (Role::User, results)].map(|(role, content)| Message {
+                role,
+                content: content.into(),
+            })
+        };
+        let messages = distinct_calls([step(["a", "b"]), step(["c", "d"])].concat());
+        let calls: Vec<&str> = (messages.iter())
+            .flat_map(Message::tool_uses)
+            .map(|(id, _, _)| id)
+            .collect();
+        assert_eq!(calls, ["call_0", "call_0-2", "call_0-3", "call_0-4"]);
+        let results: Vec<(&str, &str)> = (messages.iter().flat_map(|message| &message.content))
+            .filter_map(|block| match block {
+                Block::ToolResult {
+                    tool_use_id, content, ..
+                } => Some((tool_use_id.as_str(), content.as_str())),
+                _ => None,
+            })
+            .collect();
+        let expected: Vec<(&str, &str)> = calls.into_iter().zip(["a", "b", "c", "d"]).collect();
+        assert_eq!(results, expected);
+        assert!(free_id(&"x".repeat(80), |id| id.len() == 80).len() <= 40);
     }
 
     #[test]

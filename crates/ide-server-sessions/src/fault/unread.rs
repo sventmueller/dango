@@ -22,7 +22,7 @@ impl World {
         }
     }
 
-    /// The user wants the first tab's session read again, as `crate::read_again` does.
+    /// The user wants the first tab's session read again, as `following::read_again` does.
     fn read_again(&mut self) {
         let session = self.tab().session().expect("a session");
         (self.mac.agents.mirrors).with(session, |mirror| mirror.rejoins.afresh());

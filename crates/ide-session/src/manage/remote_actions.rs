@@ -7,48 +7,15 @@ use std::rc::Rc;
 use std::sync::mpsc::channel;
 
 use ide_core::explain::Explained;
-use ide_core::json::named_field;
 use ide_core::main_soon;
 use ide_thread::{ThreadId, UserMessage};
-use serde::{Deserialize, Serialize};
 
 use super::Done;
 use super::actions::{ActionPlace, ActionTab, Actions};
 use crate::agents::Agent;
 use crate::handle::{Handle, HandleCall, HandleReply, Inner, Remote};
 use crate::history::Resume;
-
-named_field!(of_task, task);
-
-/// An action command for the process that runs the session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ActCall {
-    Compact,
-    Fork,
-    Rename {
-        title: String,
-        /// The revision of the list of sessions the user saw; the client that has the list puts it in.
-        revision: u64,
-    },
-    Archive,
-    Delete,
-    Init,
-    Plan(#[serde(with = "of_task")] String),
-}
-
-/// What an action command did in the process that runs the session.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Acted {
-    /// The agent's id of the conversation a fork goes on in.
-    pub conversation: Option<String>,
-    /// The fork's title.
-    pub title: Option<String>,
-    /// What it would have told the tab.
-    pub notices: Vec<String>,
-    /// The prompts it would have sent in the tab.
-    pub prompts: Vec<String>,
-}
+use crate::overlay::{ActCall, Acted};
 
 /// The action commands of a tab whose session runs in another process.
 pub(crate) struct RemoteActions {

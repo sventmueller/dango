@@ -2,8 +2,6 @@
 //! connection of its own, made off the main thread on first need, and the folder's paths cross it as they are there.
 //! Each machine gets a slot, which keeps the AI tabs' numbers of its orders' sessions apart from every other server's.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -18,33 +16,12 @@ use ide_session::SessionId;
 use ide_wire::{Content, Event, capability};
 use serde_json::Value;
 
-use crate::context::AppContext;
-use crate::leitstand::Back;
-use crate::server_agents::Backoff;
+use crate::state::leitstand::{Host, Hosts};
+use crate::window::AppContext;
+use crate::window::Back;
 
 /// How long a machine whose server did not answer is not asked again.
 const MISSING_FOR: Duration = Duration::from_secs(60);
-
-/// What is known of the server of one machine.
-enum Host {
-    Connecting,
-    /// Connected since then.
-    Connected(Arc<Client>, Instant),
-    /// The connection ended, and the next one waits for its pause.
-    Pausing,
-    /// None answered as of then, with the words where one did but is of another version.
-    Missing(Instant, Option<Explained>),
-}
-
-/// The servers of the machines of remote workspaces, by the stand-ins folder of their connection.
-#[derive(Default)]
-pub(crate) struct Hosts {
-    hosts: RefCell<HashMap<PathBuf, Host>>,
-    /// The pauses before each machine whose connection ended is reached again.
-    pauses: RefCell<HashMap<PathBuf, Backoff>>,
-    /// The machines in the order they got their slot.
-    slots: RefCell<Vec<PathBuf>>,
-}
 
 /// Whether `root` is the copy of a remote workspace, whose orders run in the server of its machine.
 pub(crate) fn is_remote(root: &Path) -> bool {

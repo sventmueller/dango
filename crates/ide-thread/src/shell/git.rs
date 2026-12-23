@@ -1,8 +1,11 @@
 //! The git commands that destroy work git cannot bring back (E27).
 
+mod alias;
+
 use super::Destructive;
 use super::options::Grammar;
 use super::syntax::Word;
+pub(super) use alias::{Alias, alias};
 
 /// How many words named `git` of one command are each read as the start of a git call, such as the second in
 /// `sudo -u git git reset --hard`.
@@ -120,13 +123,15 @@ pub(super) fn destructive_part(words: &[Word]) -> Option<Destructive> {
     words
         .iter()
         .enumerate()
-        .filter(|(_, word)| {
-            let text = word.text();
-            text == "git" || text.ends_with("/git")
-        })
+        .filter(|(_, word)| is_git(word))
         // Each candidate reads the words after it, so a line of nothing but `git` would cost the square of its length.
         .take(MAX_GIT_WORDS)
         .find_map(|(at, _)| destructive_call(&words[at + 1..]))
+}
+
+fn is_git(word: &Word) -> bool {
+    let text = word.text();
+    text == "git" || text.ends_with("/git")
 }
 
 /// Where the subcommand stands in the words after `git`, if they run one.

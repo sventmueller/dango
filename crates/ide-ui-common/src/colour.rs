@@ -15,7 +15,7 @@ use objc2_foundation::NSArray;
 pub use splat_markdown::palette::{Appearance, Rgb};
 
 use crate::constant;
-use crate::util::guarded;
+use ide_core::main_thread::guarded;
 
 /// Which of Splat's palettes draws in `appearance`: light or dark, each also in high contrast.
 pub fn appearance_of(appearance: &NSAppearance) -> Appearance {

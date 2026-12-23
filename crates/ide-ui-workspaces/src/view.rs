@@ -7,13 +7,13 @@ use std::rc::Rc;
 
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{guarded, ns};
-use objc2::rc::Retained;
+use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSButton, NSControl, NSControlTextEditingDelegate, NSMenu, NSMenuDelegate, NSMenuItem,
     NSPasteboard, NSPasteboardTypeString, NSScrollView, NSTableColumn, NSTableView, NSTableViewRowSizeStyle,
-    NSTableViewStyle, NSTextFieldDelegate, NSTextView, NSView, NSWorkspace,
+    NSTableViewStyle, NSTextField, NSTextFieldDelegate, NSTextView, NSView, NSWorkspace,
 };
 use objc2_foundation::{NSArray, NSIndexSet, NSNotification, NSObject, NSObjectProtocol, NSURL};
 use splat_i18n::t;
@@ -32,6 +32,16 @@ type Toggled = Box<dyn Fn(u64, Panel)>;
 
 /// What the sidebar calls with a workspace's id and the name the user gave it in its row.
 pub(crate) type Renamed = Box<dyn Fn(u64, String)>;
+
+/// What the sidebar calls with a workspace's id and the place the user dragged its row to.
+pub(crate) type Moved = Box<dyn Fn(u64, usize)>;
+
+/// The name the user edits: whose it is, its field and the name it had.
+pub(crate) struct Editing {
+    pub(crate) id: u64,
+    pub(crate) field: Retained<NSTextField>,
+    pub(crate) before: String,
+}
 
 /// A panel that shows in place of the list.
 pub struct PanelView {
@@ -86,8 +96,8 @@ pub struct Ivars {
     pub(crate) click_renames: Cell<bool>,
     pub(crate) renamed: RefCell<Option<Renamed>>,
     /// The workspace whose name the user edits in its row, with the name it had.
-    pub(crate) editing: RefCell<Option<crate::rename::Editing>>,
-    pub(crate) moved: RefCell<Option<crate::reorder::Moved>>,
+    pub(crate) editing: RefCell<Option<Editing>>,
+    pub(crate) moved: RefCell<Option<Moved>>,
 }
 
 define_class!(
@@ -245,7 +255,12 @@ impl Sidebar {
         });
         // SAFETY: NSObject's designated initializer, called once on the newly allocated object.
         let this: Retained<Sidebar> = unsafe { msg_send![super(this), init] };
-        let table = crate::table::Table::make(mtm, &this);
+        let sidebar = Weak::from(&*this);
+        let table = crate::table::Table::make(mtm, move |table, responder, clicked| {
+            sidebar
+                .load()
+                .is_some_and(|sidebar| sidebar.rename_on_click(table, responder, clicked))
+        });
         table.setStyle(NSTableViewStyle::SourceList);
         table.setHeaderView(None);
         // A source list of the default size style would give the names the system's sidebar size over the interface's.

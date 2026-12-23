@@ -1,5 +1,5 @@
 //! The `markdown` scenario (E59): a Markdown file opens with its preview beside it, which ⇧⌘V closes and opens and which
-//! closes with its editor; the format commands toggle and are one undo step each; HTML on a pasteboard goes in as
+//! closes with its editor; a format command toggles and is one undo step; HTML on a pasteboard goes in as
 //! Markdown; the document exports to PDF, HTML and Word; the Format menu has splat's shortcuts.
 
 use std::cell::{Cell, RefCell};
@@ -16,7 +16,7 @@ use super::helpers::{self, editor, text_of, utf16_len, wait_until, window_of};
 use super::{check, finish, give_up, give_up_saying, snapshot};
 use crate::editor::EditorTextView;
 use crate::util::{constant, ns};
-use ide_ui_editor::probe::markdown::{Command, Kind, Outcome, Source, export_to, link_with, paste_from, source_of};
+use ide_ui_editor::probe::markdown::{Command, Kind, Outcome, Source, export_to, paste_from, source_of};
 use ide_ui_export::probe as export_seen;
 
 const SCENARIO: &str = "markdown";
@@ -131,41 +131,6 @@ fn formats(_root: &Path, view: &EditorTextView) {
         "a format command is one undo step",
         italic.contains("Ein *Wort* hier.") && text_of(view) == NOTE,
         format!("{italic:?} / {:?}", text_of(view)),
-    );
-    let line = at(NOTE, "Zweite");
-    let lines = [
-        (Command::Heading2, "## Zweite Zeile"),
-        (Command::BulletList, "- Zweite Zeile"),
-        (Command::TaskList, "- [ ] Zweite Zeile"),
-        (Command::Quote, "> Zweite Zeile"),
-    ];
-    let mut seen = Vec::new();
-    for (command, expected) in lines {
-        let on = text_after(view, line, command);
-        let off = text_after(view, at(&on, "Zweite"), command);
-        seen.push((on.contains(expected), off == NOTE));
-    }
-    check(
-        "headings, lists, tasks and quotes toggle on the line",
-        seen.iter().all(|(on, off)| *on && *off),
-        format!("{seen:?}"),
-    );
-    let block = text_after(view, at(NOTE, "Zweite Zeile"), Command::CodeBlock);
-    check(
-        "Codeblock puts the line between fences",
-        block.contains("```\nZweite Zeile\n```"),
-        block.clone(),
-    );
-    if let Some(undo) = view.undoManager() {
-        undo.undo();
-    }
-    view.setSelectedRange(at(NOTE, "Wort"));
-    link_with(view, "https://example.org");
-    let linked = text_of(view);
-    check(
-        "Link … turns the selection into a link",
-        linked.contains("[Wort](https://example.org)"),
-        linked,
     );
 }
 

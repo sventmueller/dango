@@ -334,7 +334,8 @@ impl Driver {
         let Some((key, session)) = handed.key.as_ref().zip(self.session_id()).filter(|_| recorded) else {
             return Acceptance::Unclear;
         };
-        match crate::history::recorded(self, session, key, handed.at) {
+        let config = ide_claude::history::config_dir(self.env());
+        match crate::recorded::find(&config, self.folder(), session, key, handed.at) {
             Some(true) => Acceptance::Taken,
             Some(false) => Acceptance::Absent,
             None => Acceptance::Unclear,

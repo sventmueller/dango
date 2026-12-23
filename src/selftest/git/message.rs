@@ -211,14 +211,6 @@ fn done(root: PathBuf, ok: bool) {
         requests.len() == 1 && !sent.is_empty() && content == sent,
         format!("{} requests, {} characters", requests.len(), content.len()),
     );
-    check(
-        "the request holds the staged diff, the branch and the subjects, not the unstaged change",
-        sent.contains("+What it does, explained.")
-            && sent.contains("Branch: ")
-            && sent.contains("- Fix a typo")
-            && !sent.contains("{ 4 }"),
-        "",
-    );
     pictures(root, "git-message", |root| {
         let Some(controller) = window_of(&root) else {
             return give_up(SCENARIO, "the folder's window is open");

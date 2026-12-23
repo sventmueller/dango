@@ -4,7 +4,7 @@ use std::path::Path;
 
 use ide_document::recovery::RecoveryId;
 use objc2::DefinedClass;
-use objc2::rc::{Retained, Weak};
+use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSFontAttributeName};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
@@ -24,7 +24,7 @@ pub use crate::vim::{
 
 /// Turns the Vim mode on or off in every editor, as its menu item does, for the self-test.
 pub fn toggle_vim() {
-    crate::vim::toggle(&crate::state());
+    crate::vim::toggle(&crate::host::state());
 }
 
 /// The numbers the line number column of `view` shows, each with its top and height in the editor, for the self-test.
@@ -38,14 +38,14 @@ pub fn gutter_rows(view: &EditorTextView) -> Vec<(usize, f64, f64)> {
 /// How far above the first line on screen in `view` its line number column shows that line's number, in points on
 /// screen, for the self-test.
 pub fn gutter_offset(view: &EditorTextView) -> Option<f64> {
-    let gutter = view.ivars().around.gutter.borrow().as_ref().and_then(Weak::load)?;
+    let gutter = view.ivars().around.gutter.find::<crate::ruler::LineNumbers>()?;
     gutter.offset_from(view)
 }
 
 /// The tooltips the line number column of `view` offers for what it drew last, each with the top of its place, for
 /// the self-test.
 pub fn gutter_tips(view: &EditorTextView) -> Vec<(f64, String)> {
-    let gutter = view.ivars().around.gutter.borrow().as_ref().and_then(Weak::load);
+    let gutter = view.ivars().around.gutter.find::<crate::ruler::LineNumbers>();
     gutter.map(|gutter| gutter.offered_tips()).unwrap_or_default()
 }
 
@@ -62,9 +62,7 @@ pub fn gutter_holds_test_symbol(view: &EditorTextView) -> bool {
     view.ivars()
         .around
         .gutter
-        .borrow()
-        .as_ref()
-        .and_then(Weak::load)
+        .find::<crate::ruler::LineNumbers>()
         .is_some_and(|gutter| gutter.holds_test_symbol())
 }
 
@@ -112,7 +110,7 @@ pub fn visible_line_range(view: &EditorTextView) -> std::ops::Range<usize> {
 
 /// The editors of `workspace` with their tab ids, for the self-test.
 pub fn editors_of(workspace: &(impl AsWorkspace + ?Sized)) -> Vec<(TabId, Retained<EditorTextView>)> {
-    crate::editors_in(&crate::state(), &workspace.as_workspace())
+    crate::view::editors_in(&crate::host::state(), &workspace.as_workspace())
         .into_iter()
         .filter_map(|v| Some((v.ivars().tab.get()?, v)))
         .collect()
@@ -192,19 +190,20 @@ pub fn writing(view: &EditorTextView) -> bool {
 }
 
 pub use crate::changes::{
-    Mark as ChangeMark, Seen as ChangesSeen, popover_titles as change_buttons, popover_window as change_popover,
+    Seen as ChangesSeen, popover_titles as change_buttons, popover_window as change_popover,
     press_popover_button as press_change_button, seen as changes_seen,
 };
 pub use crate::closing::{dirty_count, give_up_on, save_all, save_below_now};
 pub use crate::file::update_dirty;
+pub use crate::held::changes::Mark as ChangeMark;
 pub use crate::indent::{choose_in_menu as choose_indent, shown as indent_shown, ticked_in_menu as indent_ticked};
-pub use crate::opening::{toggle_wrap, wraps};
 pub use crate::saving::{offer_next, run_until, save};
 pub use crate::whitespace::visible as whitespace_visible;
+pub use crate::wrapping::{toggle_wrap, wraps};
 
 /// Clicks the change mark of `line`, counted from 0, in `view`'s line number column, as the mouse would.
 pub fn click_change(view: &EditorTextView, line: usize) -> bool {
-    let Some(gutter) = view.ivars().around.gutter.borrow().as_ref().and_then(Weak::load) else {
+    let Some(gutter) = view.ivars().around.gutter.find::<crate::ruler::LineNumbers>() else {
         return false;
     };
     let Some(start) = view.line_start(line) else {
@@ -280,7 +279,7 @@ pub fn gutter_mouse(
     kind: objc2_app_kit::NSEventType,
 ) -> Option<(Vec<String>, bool)> {
     use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
-    let gutter = view.ivars().around.gutter.borrow().as_ref().and_then(Weak::load)?;
+    let gutter = view.ivars().around.gutter.find::<crate::ruler::LineNumbers>()?;
     let start = view.line_start(line)?;
     let row = gutter.convertRect_fromView(ide_ui_common::text_view::rect_of(view, start..start + 1)?, Some(view));
     let at = NSPoint::new(

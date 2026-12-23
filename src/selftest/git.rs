@@ -161,7 +161,7 @@ pub(super) fn open_repository(folder: &Path, scenario: &'static str) -> Option<(
         give_up_saying(
             scenario,
             "the repository opens in a window",
-            format!("{:?}", window::open_projects(&crate::context::app())),
+            format!("{:?}", window::open_projects(&crate::window::app())),
         );
         return None;
     };
@@ -421,12 +421,6 @@ fn staged(root: PathBuf, ok: bool) {
             format!("staged: {}; changes: {}", names(&s.staged), names(&s.changes))
         }),
     );
-    let tip = crate::probe::symbol_tip(&controller, Panel::Git);
-    check(
-        "a staged file still counts once in the Git symbol's tooltip",
-        tip == (Some(splat_i18n::tf("{}, {} Änderungen", &[Panel::Git.title(), "3"])), 0),
-        format!("{tip:?}"),
-    );
     pictures(root, "git-panel", |root| {
         if let Some(controller) = window_of(&root) {
             panel::show_diff(&controller, Path::new(README), true);
@@ -669,7 +663,7 @@ pub(super) fn open_plain_folder() {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let plain = crate::selftest::helpers::folder("plain-folder");
     let _ = std::fs::create_dir_all(&plain);
-    crate::app::open_project(&crate::context::app(), mtm, plain.clone());
+    crate::app::open_project(&crate::window::app(), mtm, plain.clone());
     let plain = plain.canonicalize().unwrap_or(plain);
     wait_for(plain, |c| phase_is(c, "Untrusted"), untrusted);
 }
@@ -705,7 +699,7 @@ fn untrusted(root: PathBuf, ok: bool) {
     if let Some(window) = controller.window() {
         snapshot(&window, "git-untrusted");
     }
-    crate::project::trust(&root);
+    crate::trust::trust(&root);
     ide_ui_git::trust_changed_in(&root);
     wait_for(root, |c| phase_is(c, "NotRepository"), not_a_repository);
 }

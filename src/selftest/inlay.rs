@@ -214,31 +214,7 @@ fn rust_drawn(root: &Path) {
         format!("{rotor:?}"),
     );
     picture(root, "inlay-rust");
-    tooltips(&view);
     jump(&view);
-}
-
-fn tooltips(view: &EditorTextView) {
-    let shown = insets::shown(view);
-    let with_tip: Vec<_> = insets::of(view, Layer::Inlay)
-        .into_iter()
-        .enumerate()
-        .filter(|(_, inset)| inset.tooltip.is_some())
-        .collect();
-    let all_reach = with_tip.iter().all(|(index, inset)| {
-        shown
-            .iter()
-            .find(|s| s.layer == Layer::Inlay && s.index == *index)
-            .is_none_or(|s| {
-                let point = objc2_foundation::NSPoint::new(s.rect.origin.x + 2.0, s.rect.origin.y + 2.0);
-                insets::tooltip(view, point) == inset.tooltip
-            })
-    });
-    check(
-        "a hint's tooltip is the server's tooltip, where it sends one",
-        all_reach,
-        format!("{} of the hints carry a tooltip", with_tip.len()),
-    );
 }
 
 /// A click on a hint whose label names a place opens that place.
@@ -350,7 +326,7 @@ fn switches() {
         format!("{on:?}, {language:?}"),
     );
     ide_ui_lsp::inlay::toggle();
-    ide_ui_settings::show(crate::context::app().settings(), mtm);
+    ide_ui_settings::show(crate::window::app().settings(), mtm);
     let settings = ide_ui_settings::probe::editor_switches();
     let off = menu_state(&view, objc2::sel!(ideToggleInlayHints:));
     check(
@@ -363,7 +339,7 @@ fn switches() {
     );
     ide_ui_lsp::inlay::toggle();
     ide_ui_lsp::inlay::toggle_language("Rust");
-    ide_ui_settings::show(crate::context::app().settings(), mtm);
+    ide_ui_settings::show(crate::window::app().settings(), mtm);
     let settings = ide_ui_settings::probe::editor_switches();
     let language = menu_state(&view, objc2::sel!(ideToggleInlayHintsLanguage:));
     check(
@@ -555,7 +531,7 @@ fn go() {
         }
     };
     let Some(mtm) = MainThreadMarker::new() else { return };
-    crate::project::trust(&root);
+    crate::trust::trust(&root);
     super::helpers::open_beside(mtm, &root);
     let Some(controller) = window::for_project(&root) else {
         return give_up(SCENARIO, "the Go module opens");

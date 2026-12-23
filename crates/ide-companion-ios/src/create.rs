@@ -5,7 +5,7 @@
 use std::ptr::NonNull;
 
 use block2::RcBlock;
-use ide_companion::{Action, Detail, FolderList, Want};
+use ide_companion::{Action, Detail, FolderList, Want, Workspace};
 use objc2::rc::{Retained, Weak};
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_ui_kit::{
@@ -140,7 +140,7 @@ impl Pick {
         let me = self.clone();
         let inside = inside.to_owned();
         let weak = Weak::from(list);
-        screen::ask_line(
+        crate::ui_helpers::ask_line(
             list,
             t("Neuer Ordner"),
             t("Der Server legt ihn an, wenn er den Arbeitsbereich anlegt."),
@@ -307,7 +307,7 @@ fn create(from: &UIViewController, making: Making, trust: bool) {
         if !done {
             return;
         }
-        crate::link::announce();
+        crate::signals::announce();
         if let Some(navigation) = from.navigationController() {
             navigation.popToRootViewControllerAnimated(true);
         }
@@ -320,4 +320,26 @@ fn join(folder: &str, name: &str) -> String {
 
 fn last_part(folder: &str) -> &str {
     folder.trim_end_matches('/').rsplit('/').next().unwrap_or(folder)
+}
+
+/// Asks whether to trust `workspace`'s folder and has the owner confirm it, then has its server trust it.
+pub(crate) fn ask_trust(from: &UIViewController, workspace: &Workspace, demo: bool) {
+    let shown = workspace.clone();
+    let weak = Weak::from(from);
+    let alert_title = tf("„{}“ vertrauen?", &[&workspace.name]);
+    screen::confirm(from, &alert_title, trust_text(), t("Vertrauen"), false, move || {
+        let Some(from) = weak.load() else { return };
+        let shown = shown.clone();
+        confirm_owner(&*from, demo, move |from| {
+            let action = Action::TrustWorkspace {
+                workspace: shown.id.clone(),
+                trusted: true,
+            };
+            screen::perform(from, action, demo, |_, done| {
+                if done {
+                    crate::signals::announce();
+                }
+            });
+        });
+    });
 }

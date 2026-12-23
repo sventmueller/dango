@@ -12,9 +12,10 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect};
 
-use crate::terminal::{Ring, Tone};
+use crate::terminal_views::tone_color;
 use crate::util::{constant, guarded, ns, pin_edges};
 use ide_ui_common::ui_size;
+use ide_window_model::terminals::progress::Ring;
 
 /// The ring's side at the default interface size, a little larger than the status dot it stands in for.
 const SIDE: f64 = 12.0;
@@ -152,15 +153,6 @@ fn arc(bounds: NSRect, filled: f64) -> Arc {
     }
 }
 
-/// The colour of work that goes as `tone` says.
-pub(crate) fn tone_color(tone: Tone) -> Retained<NSColor> {
-    match tone {
-        Tone::Normal => NSColor::controlAccentColor(),
-        Tone::Error => NSColor::systemRedColor(),
-        Tone::Paused => NSColor::systemYellowColor(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use objc2_foundation::NSSize;
@@ -177,12 +169,5 @@ mod tests {
         let square = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(12.0, 12.0));
         assert_eq!(arc(square, 0.0).end, None, "nothing done draws only the track");
         assert_eq!(arc(square, 3.0).end, Some(-270.0), "more than all fills the ring once");
-    }
-
-    #[test]
-    fn each_tone_has_its_colour() {
-        assert_eq!(tone_color(Tone::Normal), NSColor::controlAccentColor());
-        assert_eq!(tone_color(Tone::Error), NSColor::systemRedColor());
-        assert_eq!(tone_color(Tone::Paused), NSColor::systemYellowColor());
     }
 }

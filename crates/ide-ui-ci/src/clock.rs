@@ -9,15 +9,9 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSAccessibility, NSTextField, NSUserInterfaceItemIdentification, NSView};
 use objc2_foundation::NSString;
 
-use super::model::{Key, PanelState, Phase};
-use super::panel::{CiPanel, with_panel};
-use ide_ui_common::panel::KeyedTree;
-use ide_ui_common::util::{main_after, ns};
-
-/// The identifier of a cell's second line.
-pub(super) const DETAIL: &str = "ideCiDetail";
-/// The identifier of the value at a cell's end.
-pub(super) const VALUE: &str = "ideCiValue";
+use super::model::{Key, PanelState};
+use super::rows::{DETAIL, Texts, VALUE};
+use ide_ui_common::util::ns;
 
 /// How often the times advance while a job runs, whose duration shows seconds.
 const RUNNING_TICK: Duration = Duration::from_secs(1);
@@ -36,40 +30,19 @@ pub(crate) struct Clock {
 }
 
 impl Clock {
-    /// Keeps the times of the rows on screen advancing while the list is in view, unless that runs already.
-    pub(crate) fn start(&self, panel: &CiPanel) {
-        if !self.ticking.replace(true) {
-            plan(panel);
-        }
+    /// Marks ticks as planned; false when they were already.
+    pub(crate) fn begin(&self) -> bool {
+        !self.ticking.replace(true)
     }
 
-    fn tick(&self, panel: &CiPanel) {
-        if ide_ui_common::panel::out_of_view(&panel.ui().page) || panel.read().phase != Phase::Ready {
-            self.ticking.set(false);
-            return;
-        }
-        self.retime_shown(panel);
-        plan(panel);
+    /// No more ticks are planned.
+    pub(crate) fn stop(&self) {
+        self.ticking.set(false);
     }
 
-    fn advance(&self) {
+    /// The times move on: every cell shows older ones until it is noted again.
+    pub(crate) fn advance(&self) {
         self.tick.set(self.tick.get() + 1);
-    }
-
-    /// Brings the times of the rows on screen up to now; the others catch up when they show again.
-    pub(crate) fn retime_shown(&self, panel: &CiPanel) {
-        self.advance();
-        let outline = &panel.ui().outline;
-        let shown = outline.rowsInRect(outline.visibleRect());
-        for row in shown.location..shown.location + shown.length {
-            let row = row.cast_signed();
-            let Some(key) = KeyedTree::key_at(outline, row) else {
-                continue;
-            };
-            if let Some(cell) = outline.viewAtColumn_row_makeIfNecessary(0, row, false) {
-                self.retime(panel, &key, &cell);
-            }
-        }
     }
 
     /// Notes that the cell of `key` shows the times as of now.
@@ -88,13 +61,13 @@ impl Clock {
         self.advance();
     }
 
-    /// Puts the times of `key`'s row as of now into its `cell`.
-    pub(crate) fn retime(&self, panel: &CiPanel, key: &Key, cell: &NSView) {
+    /// Puts the times of `key`'s row as of now, which `texts` says, into its `cell`.
+    pub(crate) fn retime(&self, key: &Key, cell: &NSView, texts: impl FnOnce() -> Option<Texts>) {
         self.note(*key);
         if matches!(key, Key::Stage(..) | Key::Step(..)) {
             return;
         }
-        let Some(texts) = super::rows::texts(&panel.read(), key) else {
+        let Some(texts) = texts() else {
             return;
         };
         let mut moved = false;
@@ -114,16 +87,8 @@ impl Clock {
     }
 }
 
-fn plan(panel: &CiPanel) {
-    let wait = wait(&panel.read());
-    let id = panel.id();
-    main_after(wait, move || {
-        with_panel(id, |panel| panel.list().clock().tick(panel));
-    });
-}
-
 /// How long until the times of `state` are said again.
-fn wait(state: &PanelState) -> Duration {
+pub(crate) fn wait(state: &PanelState) -> Duration {
     let running = state.runs.iter().any(|r| {
         r.jobs
             .iter()

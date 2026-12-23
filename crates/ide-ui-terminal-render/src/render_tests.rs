@@ -1,29 +1,9 @@
 //! The drawing of a screen: selections, cursor shapes, the line after the program ended and the bell's flash.
 
+use ide_terminal::{Cell, CellFlags, Cursor, InputModes};
+
 use super::*;
-
-#[test]
-fn selections_cover_the_right_columns_of_each_line() {
-    let at = |line, column| Point { line, column };
-    let flowing = Highlight {
-        start: at(1, 5),
-        end: at(3, 2),
-        block: false,
-    };
-    assert_eq!(selected(&flowing, 0, 80), None);
-    assert_eq!(selected(&flowing, 1, 80), Some((5, 79)));
-    assert_eq!(selected(&flowing, 2, 80), Some((0, 79)));
-    assert_eq!(selected(&flowing, 3, 80), Some((0, 2)));
-    let block = Highlight {
-        start: at(1, 9),
-        end: at(2, 4),
-        block: true,
-    };
-    assert_eq!(selected(&block, 2, 80), Some((4, 9)));
-}
-
 use crate::{palette, sprites};
-use ide_terminal::{Cursor, InputModes};
 
 const SCALE: f64 = 2.0;
 
@@ -211,56 +191,74 @@ fn a_fill_paints_the_area_in_the_colour() {
 }
 
 #[test]
-fn counts_from_points_stay_in_range() {
-    assert_eq!(clamp_to(-3.0, 10), 0);
-    assert_eq!(clamp_to(4.7, 10), 4);
-    assert_eq!(clamp_to(99.0, 10), 10);
-    assert_eq!(clamp_to(f64::NAN, 10), 0);
-}
-
-#[test]
-fn coverage_counts_the_font_and_its_fallbacks_but_not_last_resort() {
-    let name = Fonts::new(13.0, 2.0).regular_name();
-    assert!(super::covers(&name, 'A'));
-    assert!(super::covers(&name, '漢'), "from a fallback font");
-    assert!(
-        !super::covers(&name, '\u{100000}'),
-        "no font has the registration block"
+fn a_frame_in_3d_shows_its_cells_in_the_middle_and_its_background_around_them() {
+    use ide_terminal::ratty::{Camera, CameraKind};
+    let fonts = Fonts::new(13.0, 1.0);
+    let theme = palette::theme(true, false);
+    let (green, red_ground) = (Rgb::new(0, 220, 0), Rgb::new(220, 0, 0));
+    let cell = Cell {
+        ch: ' ',
+        zero_width: vec![],
+        fg: theme.palette.foreground,
+        bg: green,
+        underline_color: None,
+        flags: CellFlags::default(),
+        hyperlink: None,
+    };
+    let screen = Snapshot {
+        columns: 6,
+        lines: 3,
+        rows: vec![vec![cell; 6].into(); 3],
+        cursor: Cursor {
+            point: Point { line: 0, column: 0 },
+            shape: CursorShape::Block,
+            visible: false,
+            blinking: false,
+            wide: false,
+        },
+        selection: None,
+        display_offset: 0,
+        history: 0,
+        background: red_ground,
+        modes: InputModes::default(),
+        images: Default::default(),
+        glyphs: Default::default(),
+        objects: Default::default(),
+        camera: ide_terminal::snapshot::Viewpoint(Camera {
+            kind: CameraKind::Ortho,
+            rotation: [0.0; 3],
+            ..Camera::default()
+        }),
+    };
+    let overlay = Overlay {
+        focused: false,
+        cursor_on: false,
+        hide_cursor: true,
+        marked: "",
+        ghost: None,
+        tint: None,
+        final_line: None,
+        flash: false,
+    };
+    let m = fonts.metrics;
+    let bounds = rect(
+        0.0,
+        0.0,
+        2.0 * INSET_X + 6.0 * m.cell_width,
+        2.0 * INSET_Y + 3.0 * m.cell_height,
     );
-}
-
-#[test]
-fn only_codepoints_of_the_registration_block_look_up_a_registered_glyph() {
-    use ide_terminal::glyph::{Align, Foreground, Frame, Glyph, Size};
-    let glyph = |id| {
-        std::sync::Arc::new(Glyph {
-            id,
-            width: 1,
-            frame: Frame::View {
-                view: [0.0, 0.0, 24.0, 24.0],
-                size: Size::Contain,
-                align: (Align::Center, Align::Center),
-            },
-            layers: Vec::new(),
-            foreground: Foreground::Only,
-        })
+    let width = clamp_to(bounds.size.width, 4096);
+    let height = clamp_to(bounds.size.height, 4096);
+    let pixels = sprites::bitmap(width, height, 1.0, (0.0, 0.0), &|ctx| {
+        draw_3d(ctx, (&fonts, &theme), &screen, &overlay, bounds);
+    })
+    .unwrap();
+    let at = |x: usize, y: usize| {
+        let i = (y * width + x) * 4;
+        [pixels[i + 2], pixels[i + 1], pixels[i]]
     };
-    // The protocol registers only the block, so 'a' stands for whatever text would cost a lookup.
-    let glossary = std::sync::Arc::new(HashMap::from([('a', glyph(1)), ('\u{100000}', glyph(2))]));
-    assert_eq!(registration(&glossary, '\u{100000}').map(|glyph| glyph.id), Some(2));
-    assert!(registration(&glossary, 'a').is_none());
-}
-
-#[test]
-fn a_narrow_symbol_is_text_and_a_wide_one_stays_an_emoji() {
-    let fonts = Fonts::new(13.0, SCALE);
-    let coloured = |c: char| {
-        let glyph = fonts.glyph(c, Face::Regular).unwrap();
-        // SAFETY: Reading the traits of a font these fonts keep.
-        unsafe { fonts.font(glyph.font).symbolic_traits() }.contains(CTFontSymbolicTraits::ColorGlyphsTrait)
-    };
-    for c in "⏺✳⏸☑✔◼".chars() {
-        assert!(!coloured(c), "{c}");
-    }
-    assert!(coloured('\u{1f600}') && coloured('\u{231a}'));
+    let middle = at(width / 2, height / 2);
+    assert!(middle[1] > 180 && middle[0] < 60, "a cell: {middle:?}");
+    let corner = at(0, 0);
+    assert!(corner[0] > 180 && corner[1] < 60, "the background: {corner:?}");
 }

@@ -175,7 +175,7 @@ pub struct Probe {
     /// The programs asked about that are installed there.
     pub installed: Vec<String>,
     /// The host's processor and Dango server.
-    pub server: crate::server::Found,
+    pub server: crate::found::Found,
 }
 
 impl Probe {
@@ -429,7 +429,7 @@ impl Connection {
             open = quoted(vec![
                 app.to_string_lossy().into_owned(),
                 crate::stand_in::TERMINAL_MODE.into(),
-                bin.join(crate::stand_in::FORWARD).to_string_lossy().into_owned(),
+                bin.join(crate::forward::FORWARD).to_string_lossy().into_owned(),
                 command.to_string(),
             ]),
         );
@@ -464,7 +464,7 @@ impl Connection {
             script.push_str(&crate::script::quote(program));
         }
         script.push_str(";do command -v \"$p\" >/dev/null 2>&1&&echo \"$p\";done;");
-        script.push_str(crate::server::Found::PROBE);
+        script.push_str(crate::found::Found::PROBE);
         let probe = agent_script("", "/bin/sh", &["-c".into(), script], &[]);
         let output = match self.command(&probe).stdin(Stdio::null()).output() {
             Ok(output) => output,

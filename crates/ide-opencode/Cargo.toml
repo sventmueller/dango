@@ -40,3 +40,4 @@ ide-agent-core = { workspace = true, features = ["testing"] }
 ide-core = { path = "../ide-core", features = ["testing"] }
 # Itself with the stand-in, for the integration tests.
 ide-opencode = { path = ".", features = ["testing"] }
+proptest = "1.12.0"

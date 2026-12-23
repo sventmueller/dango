@@ -18,11 +18,11 @@ use splat_i18n::{t, tf};
 
 use super::super::cards::request::PLAN_APPROVE;
 use super::super::markdown::{self, Tone};
-use super::super::target::tag;
 use super::super::{style, ui};
-use super::ask::{self, Asking, Popover};
-use super::doc::{Frame, Heading, frame, show_notes};
 use super::{PLAN_IN_DOC, PLAN_REJECT, PLAN_REVISE, PlanNote, entry_tag, feedback, locate, rect_of};
+use crate::plan_docs::ask::{self, Asking, Popover};
+use crate::plan_docs::doc::{Frame, Heading, frame, show_notes};
+use crate::ui::tag;
 use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::util::{guarded, main_soon, ns};
 

@@ -3,41 +3,15 @@
 
 use ide_companion::{Action, Detail, TERMINAL_LINES, TextTail, Typing, Unfit};
 use ide_core::explain::Explained;
-use ide_ui_terminal::TerminalView;
-use objc2::rc::Retained;
 use splat_i18n::t;
 
 use super::answer::Answer;
-use ide_ui_common::workspace_host::{TabId, Workspace};
 
-use super::commands::{find_workspace, no_workspace, not_trusted, runs};
-use crate::State;
-use crate::host::{sidebar_host, terminals_host};
+use crate::finding::{find_workspace, no_workspace, not_trusted, runs};
+use crate::host::terminals_host;
 use crate::snapshot::workspace_id;
-
-/// How many bytes of the terminal's lines the Mac reads at most.
-const TAIL_BYTES: usize = 256 * 1024;
-
-fn gone() -> &'static str {
-    t("Das Terminal ist auf dem Mac nicht mehr offen.")
-}
-
-/// The workspace, the tab and the title of the terminal the iPhone knows as `session`.
-pub(super) fn find(cx: &State, prefix: &str, session: &str) -> Option<(Workspace, TabId, String)> {
-    sidebar_host().workspaces().into_iter().find_map(|workspace| {
-        let id = workspace_id(cx, prefix, workspace);
-        let terminal = terminals_host()
-            .terminals(workspace)
-            .into_iter()
-            .find(|t| format!("{id}-{}", t.tab.get()) == session)?;
-        Some((workspace, terminal.tab, terminal.title))
-    })
-}
-
-/// The view of terminal `tab`, its shell started if the workspace restored it and it never showed.
-fn live(workspace: Workspace, tab: TabId) -> Option<Retained<TerminalView>> {
-    terminals_host().terminal_view(workspace, tab)
-}
+use crate::state::State;
+use crate::terminal_lines::{find, gone, live, read_tail, running_of};
 
 /// Answers with the last lines of terminal `session` and has the Mac keep them in its live record for a while, which
 /// the iPhone reads while its screen shows (E269).
@@ -45,22 +19,8 @@ pub(super) fn tail(cx: &State, prefix: &str, session: &str, answer: Answer) {
     let Some(tail) = read_tail(cx, prefix, session) else {
         return answer.refuse(gone());
     };
-    super::live::watch(cx, session);
+    crate::live::watch(cx, session);
     answer.detail(Ok(Detail::Text(tail)));
-}
-
-/// The last lines of terminal `session`, masked, with what it runs; `None` when it is no longer open.
-pub(super) fn read_tail(cx: &State, prefix: &str, session: &str) -> Option<TextTail> {
-    let (workspace, tab, title) = find(cx, prefix, session)?;
-    let view = live(workspace, tab)?;
-    let mut lines = view.with_session(|s| s.tail_rows(TERMINAL_LINES, TAIL_BYTES))?;
-    while lines.last().is_some_and(|line| line.trim().is_empty()) {
-        lines.pop();
-    }
-    ide_core::redact::redact_lines(&mut lines);
-    let mut tail = TextTail::of(&title, lines, TERMINAL_LINES);
-    tail.running = running_of(workspace, tab);
-    Some(tail)
 }
 
 pub(super) fn interrupt(cx: &State, prefix: &str, session: &str, answer: Answer) {
@@ -69,13 +29,6 @@ pub(super) fn interrupt(cx: &State, prefix: &str, session: &str, answer: Answer)
     };
     let sent = live(workspace, tab).and_then(|view| view.with_session(|s| s.type_bytes(vec![0x03])));
     answer.done(sent.ok_or_else(|| Explained(gone().to_owned())));
-}
-
-/// The program terminal `tab` runs in place of a waiting shell, as the iPhone is shown it.
-fn running_of(workspace: Workspace, tab: TabId) -> Option<String> {
-    terminals_host()
-        .running(workspace, tab)
-        .map(|running| ide_core::redact::redact(&running).into_owned())
 }
 
 /// Why line `text` may not be typed into a terminal running `now` when the iPhone saw it run `seen`, if it may not.

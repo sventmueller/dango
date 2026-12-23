@@ -13,8 +13,8 @@ use objc2_app_kit::{
 };
 use splat_i18n::t;
 
-use crate::context::AppContext;
 use crate::util::{separator, submenu, tagged};
+use crate::window::AppContext;
 use crate::window::WindowController;
 
 /// What the app does on the terminal with the keyboard focus.

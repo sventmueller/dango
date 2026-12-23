@@ -5,8 +5,9 @@ use std::path::Path;
 
 pub use ide_docker::board::Look;
 
-use crate::model::COMMANDS;
-use crate::{Reach, State, command_item, of, perform, validate};
+use crate::commands::{command_item, perform, validate};
+use crate::host::{State, of};
+use crate::model::{COMMANDS, Reach};
 use ide_ui_common::workspace_host::Workspace;
 
 /// A row of the panel: its level, label, detail and look.
@@ -29,7 +30,7 @@ pub fn reach(state: &State, window: Workspace) -> Option<Reach> {
 
 /// The Docker context the panel reads.
 pub fn context(state: &State, window: Workspace) -> Option<String> {
-    of(state, window).map(|panel| panel.context())
+    of(state, window).map(|panel| panel.flow().context().unwrap_or_default().to_string())
 }
 
 /// Whether the panel read Docker at all.
@@ -76,7 +77,7 @@ pub fn age_now(state: &State, window: Workspace) {
 /// Ends the panel's watch of `docker events`.
 pub fn stop_watching(state: &State, window: Workspace) {
     if let Some(panel) = of(state, window) {
-        panel.stop_watching();
+        panel.tell(crate::flow::Event::Closed);
     }
 }
 

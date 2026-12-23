@@ -1,7 +1,7 @@
 //! What the self-test reads from and does with the parts of `acp.rs`, kept out of its production code.
 
-use super::*;
 use crate::probe::TabProbe;
+use crate::source::Problem;
 
 impl TabProbe<'_> {
     /// What the ACP agent offers, as the tab last learned it.

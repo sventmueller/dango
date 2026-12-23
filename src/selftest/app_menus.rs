@@ -36,9 +36,9 @@ pub(crate) fn run() {
         for file in files {
             std::fs::write(folder.join(file), format!("{file}\n")).expect("scratch file");
         }
-        crate::project::trust(folder);
+        crate::trust::trust(folder);
     }
-    crate::app::open_project(&crate::context::app(), mtm, a.clone());
+    crate::app::open_project(&crate::window::app(), mtm, a.clone());
     helpers::wait_for_window(&a.clone(), move |controller| {
         let Some(controller) = controller else {
             return give_up(NAME, "the project's window opens");
@@ -87,7 +87,7 @@ fn navigation(controller: &WindowController, root: &Path) {
             .toolbar()?
             .items()
             .iter()
-            .find(|item| item.itemIdentifier().to_string() == crate::navigation::TOOLBAR_ID)
+            .find(|item| item.itemIdentifier().to_string() == crate::window::toolbar::NAVIGATION)
             .and_then(|item| item.downcast::<NSToolbarItemGroup>().ok())
     });
     if let Some(group) = &group {
@@ -150,12 +150,12 @@ fn recent(mtm: MainThreadMarker) {
             && listed.last() == Some(&(clear.to_string(), true)),
         format!("{listed:?}"),
     );
-    crate::probe::list_workspace_at_once(&crate::context::app(), &b);
+    crate::probe::list_workspace_at_once(&crate::window::app(), &b);
     menu.performActionForItemAtIndex(0);
     check(
         "a recent folder opens in place of the one in front",
         helpers::window_of(&b).is_some() && helpers::window_of(&a).is_none(),
-        format!("{:?}", crate::window::open_projects(&crate::context::app())),
+        format!("{:?}", crate::window::open_projects(&crate::window::app())),
     );
     menu.performActionForItemAtIndex(menu.numberOfItems() - 1);
     // SAFETY: The delegate answers `menuNeedsUpdate:` for any menu.
@@ -189,7 +189,7 @@ fn handed(mtm: MainThreadMarker, delegate: &AnyObject, a: &Path, b: &Path) {
         helpers::window_of(a).is_some()
             && helpers::window_of(b).is_none()
             && crate::probe::open_windows().len() == windows,
-        format!("{:?}", crate::window::open_projects(&crate::context::app())),
+        format!("{:?}", crate::window::open_projects(&crate::window::app())),
     );
     // SAFETY: The delegate answers `applicationShouldHandleReopen:hasVisibleWindows:` with a BOOL.
     let handled: Bool = unsafe { msg_send![delegate, applicationShouldHandleReopen: &*app, hasVisibleWindows: false] };
@@ -200,53 +200,62 @@ fn handed(mtm: MainThreadMarker, delegate: &AnyObject, a: &Path, b: &Path) {
     );
 }
 
-/// Installs the terminal command three times: into an empty folder, over a file of the user's, and where a folder is
-/// in the way; each time an alert says how it went.
+/// Asks for the terminal command and calls `then` with whether the alert that says `says` came, once it is gone.
+fn ask_install(app: Retained<AnyObject>, says: &'static str, then: impl FnOnce(bool, Retained<AnyObject>) + 'static) {
+    let answered = helpers::answer_alert_saying(tf(says, &[ide_product::COMMAND]), NSAlertFirstButtonReturn);
+    send(&app, sel!(ideInstallCommand:), None);
+    helpers::wait_until(
+        move || answered.get() && helpers::no_alert(),
+        move |said| then(said, app),
+    );
+}
+
+/// Installs the terminal command into an empty folder and over a file of the user's; each time an alert says how it
+/// went.
 fn install() {
-    let Some(mtm) = MainThreadMarker::new() else { return };
-    let Some(delegate) = delegate(mtm) else {
+    let Some(delegate) = MainThreadMarker::new().and_then(delegate) else {
         return give_up(NAME, "the app has its delegate");
     };
-    let command = ide_product::COMMAND;
-    let path = ide_core::paths::home().join(".local/bin").join(command);
-    let installed = tf("Der Befehl „{}“ ist installiert.", &[command]);
-    let refused = tf("Der Befehl „{}“ wurde nicht installiert.", &[command]);
-    let run = |message: &str| {
-        let answered = helpers::answer_alert_saying(message.to_string(), NSAlertFirstButtonReturn);
-        send(&delegate, sel!(ideInstallCommand:), None);
-        answered.get()
-    };
-    let said = run(&installed);
-    let script = std::fs::read_to_string(&path).unwrap_or_default();
-    let mode = std::fs::metadata(&path).map_or(0, |m| std::os::unix::fs::PermissionsExt::mode(&m.permissions()));
-    check(
-        "the terminal command is installed, executable, and the alert says so",
-        said && script.contains("# Installed by") && mode & 0o111 != 0,
-        format!("alert {said}, mode {mode:o}"),
+    let path = ide_core::paths::home().join(".local/bin").join(ide_product::COMMAND);
+    ask_install(
+        delegate,
+        "Der Befehl „{}“ ist installiert.",
+        move |said, delegate| {
+            let script = std::fs::read_to_string(&path).unwrap_or_default();
+            let mode =
+                std::fs::metadata(&path).map_or(0, |m| std::os::unix::fs::PermissionsExt::mode(&m.permissions()));
+            check(
+                "the terminal command is installed, executable, and the alert says so",
+                said && script.contains("# Installed by") && mode & 0o111 != 0,
+                format!("alert {said}, mode {mode:o}"),
+            );
+            let mine = "#!/bin/sh\necho mine\n";
+            let _ = std::fs::write(&path, mine);
+            ask_install(
+                delegate,
+                "Der Befehl „{}“ wurde nicht installiert.",
+                move |said, delegate| {
+                    check(
+                        "a command of the user's at the place stays as it is, and the alert says the install was refused",
+                        said && std::fs::read_to_string(&path).is_ok_and(|text| text == mine),
+                        format!("alert {said}"),
+                    );
+                    settings_and_help(&delegate);
+                },
+            );
+        },
     );
-    let mine = "#!/bin/sh\necho mine\n";
-    let _ = std::fs::write(&path, mine);
-    let said = run(&refused);
-    check(
-        "a command of the user's at the place stays as it is, and the alert says the install was refused",
-        said && std::fs::read_to_string(&path).is_ok_and(|text| text == mine),
-        format!("alert {said}"),
-    );
-    let _ = std::fs::remove_file(&path);
-    let _ = std::fs::create_dir_all(&path);
-    let said = run(&refused);
-    check(
-        "a folder in the command's place fails the install, and the alert says so",
-        said && path.is_dir(),
-        format!("alert {said}"),
-    );
-    send(&delegate, sel!(ideShowSettings:), None);
+}
+
+fn settings_and_help(delegate: &AnyObject) {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    send(delegate, sel!(ideShowSettings:), None);
     check(
         "Settings… opens the settings window",
         ide_ui_settings::probe::window().is_some_and(|w| w.isVisible()),
         "",
     );
-    help(mtm, &delegate);
+    help(mtm, delegate);
     match delegate.downcast_ref::<crate::app::AppDelegate>() {
         Some(app) => report::offered(app.context(), || finish(NAME)),
         None => give_up(NAME, "the delegate is the app's"),

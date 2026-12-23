@@ -12,9 +12,12 @@ use ide_factory::evidence::{Manifest, ManifestEntry};
 use ide_factory::{Condition, InputKind, OperationId, Order, OrderId, PauseReason};
 
 use super::delivery::{Delivery, RepositoryNews};
-use super::effects::{login, measure_space};
+use super::effects::measure_space;
+use super::environment::login;
+use super::job::{Job, Place};
 use super::owed::Owed;
-use super::{Folders, Leitstand, freeze, gates, git, manifest, retry, siblings};
+use super::state::Folders;
+use super::{Leitstand, freeze, gates, git, manifest, retry, siblings, threads};
 use crate::Host;
 
 /// What a preparation that ended tells its factory: what it achieved, or nothing when it was stopped.
@@ -69,7 +72,7 @@ impl Leitstand {
                 prepared_news(root, order, op, failed)
             })
         };
-        let started = crate::spawn("order-worktree", move || {
+        let started = threads::spawn("order-worktree", move || {
             let root = folder;
             let login = login(&*services);
             let result = match git::open(&root, &login) {
@@ -192,15 +195,15 @@ fn prepared(
         }
     }
     let setup = match setup.map(|run| {
-        let place = gates::Place {
+        let place = Place {
             root: root.to_path_buf(),
             worktree: tree.path.clone(),
             frozen: frozen.map(Path::to_path_buf),
             folder: run_folder.unwrap_or_else(|| tree.path.with_extension("setup")),
         };
         let label = splat_i18n::tf("Einrichtung von „{}“", &[&tree.title]);
-        let (job, copy) = gates::Job::within(main, place, run, None, label, cancel, login)?;
-        let job = gates::Job {
+        let (job, copy) = Job::within(main, place, run, None, label, cancel, login)?;
+        let job = Job {
             docker: Vec::new(),
             ..job
         };

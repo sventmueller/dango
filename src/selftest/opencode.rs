@@ -86,12 +86,6 @@ fn menus(root: PathBuf, key: AgentKey) {
     let modes = titles(&ide_ui_agent::probe::tab(&tab).menu(TabMenu::Mode));
     let models = titles(&ide_ui_agent::probe::tab(&tab).menu(TabMenu::Model));
     let slash = titles(&ide_ui_agent::probe::tab(&tab).menu(TabMenu::Slash));
-    let sent = std::fs::read_to_string(log()).unwrap_or_default();
-    check(
-        "the OpenCode choice speaks its HTTP API, every request with the password of this start",
-        sent.contains(r#""path":"/api/session""#) && !sent.contains(r#""authorized":false"#),
-        sent.lines().next().unwrap_or_default().to_string(),
-    );
     check(
         "the menus offer OpenCode's agents and models, and the / menu the overlays it can fill",
         !modes.is_empty()

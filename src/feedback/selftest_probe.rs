@@ -1,6 +1,6 @@
 //! The self-test's hooks of `feedback.rs`.
 
-use crate::context::AppContext;
+use crate::window::AppContext;
 
 /// The pages the self-test asked for, in order.
 pub(crate) fn feedback_pages(cx: &AppContext) -> Vec<String> {

@@ -6,36 +6,18 @@
 //! the menus: a ⌘ key reaches the view only when no menu item took it, and then only programs that asked for ⌘ via the
 //! kitty keyboard protocol get it.
 
-mod latency;
-mod model;
-
-use std::cell::{Cell, Ref, RefCell};
-
 use ide_terminal::input::ModifierKey;
 use ide_terminal::{Key, KeyAction, KeyCode, Modifiers, NamedKey};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{DefinedClass, Message, sel};
 use objc2_app_kit::{NSCursor, NSEvent, NSEventModifierFlags};
-use objc2_foundation::{NSArray, NSAttributedString, NSRange, NSRect, NSString, NSUInteger};
+use objc2_foundation::{NSArray, NSAttributedString, NSRange, NSRect, NSString};
 
-pub(crate) use self::latency::Latency;
-use self::model::{Composition, direct, moves_by_words};
-use super::view::TerminalView;
+use crate::held::input::KeyState;
+use crate::held::input::model::{direct, moves_by_words};
 use crate::keys;
-
-/// AppKit's `NSNotFound`, which ranges use to say "none".
-pub(crate) const NOT_FOUND: NSUInteger = NSUInteger::MAX >> 1;
-
-/// The keyboard of a terminal view: what an input method composes and the key being interpreted.
-#[derive(Default)]
-pub(crate) struct KeyState {
-    composition: Composition,
-    /// The key being interpreted while `interpretKeyEvents:` runs.
-    event: RefCell<Option<Retained<NSEvent>>>,
-    /// An input method or the text system answered the key being interpreted.
-    answered: Cell<bool>,
-}
+use crate::view::TerminalView;
 
 pub(crate) fn modifiers(flags: NSEventModifierFlags) -> Modifiers {
     Modifiers {
@@ -82,7 +64,7 @@ fn key_of(event: &NSEvent, action: KeyAction) -> Option<Key> {
     let typed = string(event.characters());
     let text = if modifiers.control || modifiers.command {
         plain
-    } else if modifiers.alt && !super::option_as_meta() && !keys::option_is_meta(&typed, &plain) {
+    } else if modifiers.alt && !crate::host::option_as_meta() && !keys::option_is_meta(&typed, &plain) {
         modifiers.alt = false;
         typed
     } else if modifiers.alt {
@@ -183,12 +165,6 @@ fn text_navigation(view: &TerminalView, event: &NSEvent) -> Option<&'static [u8]
     }
     let by_words = moves_by_words(modifiers(event.modifierFlags()))?;
     keys::text_navigation(keys::named(event.keyCode())?, by_words)
-}
-
-/// The location and length `part` as AppKit's range, which says "none" with a location of its own.
-fn range(part: Option<(usize, usize)>) -> NSRange {
-    let (location, length) = part.unwrap_or((NOT_FOUND, 0));
-    NSRange::new(location, length)
 }
 
 impl KeyState {
@@ -340,22 +316,6 @@ impl KeyState {
         }
     }
 
-    pub(crate) fn has_marked(&self) -> bool {
-        self.composition.is_on()
-    }
-
-    pub(crate) fn marked(&self) -> Ref<'_, String> {
-        self.composition.text()
-    }
-
-    pub(crate) fn marked_selection(&self) -> NSRange {
-        range(self.composition.selection())
-    }
-
-    pub(crate) fn marked_range(&self) -> NSRange {
-        range(self.composition.range())
-    }
-
     /// The cursor's cell on the screen, where input methods put their candidate window.
     pub(crate) fn cursor_on_screen(view: &TerminalView) -> NSRect {
         let point = view
@@ -374,6 +334,7 @@ impl KeyState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::held::input::NOT_FOUND;
 
     #[test]
     fn text_commands_outside_a_key_press_still_reach_the_program() {

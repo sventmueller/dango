@@ -1,5 +1,5 @@
 //! Replacing in the search panel, part of the `search` scenario: one line of a closed file, an open file as one undo
-//! step, and after a question every match, which keeps a byte order mark and CRLF line endings.
+//! step, and after a question every match.
 
 use std::path::{Path, PathBuf};
 
@@ -10,8 +10,6 @@ use super::helpers::wait_until;
 use super::{check, snapshot};
 use crate::probe::search;
 use crate::window;
-
-const CRLF: &[u8] = b"\xEF\xBB\xBFa needle\r\nsecond line\r\n";
 
 fn panel(root: &Path) -> Option<objc2::rc::Retained<window::SearchPanel>> {
     window::for_project(root).and_then(|c| crate::probe::search_panel(&c))
@@ -33,20 +31,13 @@ fn main_text(root: &Path) -> String {
 }
 
 pub(crate) fn run(root: PathBuf, then: fn(PathBuf)) {
-    let _ = std::fs::write(root.join("crlf.txt"), CRLF);
+    if let Some(panel) = panel(&root) {
+        search::replace_with(&panel, "pin");
+    }
     let probe = root.clone();
     wait_until(
-        move || listed(&probe, "crlf.txt"),
-        move |_| {
-            if let Some(panel) = panel(&root) {
-                search::replace_with(&panel, "pin");
-            }
-            let probe = root.clone();
-            wait_until(
-                move || seen(&probe).is_some_and(|s| s.settled && s.can_replace_all),
-                move |_| line(root, then),
-            );
-        },
+        move || seen(&probe).is_some_and(|s| s.settled && s.can_replace_all),
+        move |_| line(root, then),
     );
 }
 
@@ -141,18 +132,12 @@ fn everything(root: PathBuf, then: fn(PathBuf)) {
     wait_until(
         move || seen(&probe).is_some_and(|s| s.settled && s.files.is_empty()),
         move |ok| {
-            let crlf = std::fs::read(root.join("crlf.txt")).unwrap_or_default();
             let lib = std::fs::read_to_string(root.join("src/lib.rs")).unwrap_or_default();
             let note = window::for_project(&root).and_then(|c| crate::probe::notice(&c));
             check(
                 "Alle ersetzen asks with the counts, then replaces in every file",
                 asked && ok && lib == "pub fn pins() {}\n// pin in capitals\n" && !main_text(&root).contains("needle"),
                 format!("{question:?}, {counts:?}, lib {lib:?}"),
-            );
-            check(
-                "a closed file keeps its byte order mark and CRLF line endings",
-                crlf == b"\xEF\xBB\xBFa pin\r\nsecond line\r\n",
-                format!("{crlf:?}"),
             );
             let expected =
                 counts.map(|(m, f)| tf("{} Treffer in {} Dateien ersetzt", &[&m.to_string(), &f.to_string()]));

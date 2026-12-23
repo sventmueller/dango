@@ -3,29 +3,17 @@
 //! `ide_ui_common::defer::BUDGET` and leaves the rest to the next; while input came within the last frame it yields until
 //! after the next frame, at most `ide_ui_common::defer::YIELDS` times in a row.
 
-use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
-use ide_ui_common::defer::{BUDGET, Key, Queue, Turn};
+use ide_ui_common::defer::{BUDGET, Key, Turn};
 use objc2_app_kit::{NSApplication, NSEventType};
 use objc2_foundation::NSProcessInfo;
 
-use crate::context::AppContext;
-use crate::leitstand::Back;
-
-/// An update that may wait.
-pub(crate) type Job = Box<dyn FnOnce()>;
+use crate::context::{AppContext, Back};
+use crate::state::house::{Deferred, Job};
 
 /// How recent input has to be for a turn to yield to it: a frame at 60 Hz.
 const FRAME: Duration = Duration::from_millis(16);
-
-/// The updates waiting, in the app context.
-#[derive(Default)]
-pub(crate) struct Deferred {
-    queue: RefCell<Queue<Key, Job>>,
-    /// The input an action marked last, which an event sent straight to a window leaves out of `currentEvent`.
-    marked: Cell<Option<Instant>>,
-}
 
 impl Deferred {
     /// Notes input that came now.
@@ -41,7 +29,7 @@ impl Deferred {
 }
 
 /// Runs `job` in a turn after the input waiting, in place of an update of `key` that has not run yet.
-pub(crate) fn put(cx: &AppContext, key: Key, job: Job) {
+pub(crate) fn put<W: 'static>(cx: &AppContext<W>, key: Key, job: Job) {
     let ask = cx.deferred().queue.borrow_mut().put(key, job, Instant::now());
     if ask {
         soon(cx.back());
@@ -49,25 +37,25 @@ pub(crate) fn put(cx: &AppContext, key: Key, job: Job) {
 }
 
 /// `put` for a host, which reaches the app through `back`; at once once the app context is gone.
-pub(crate) fn hand_in(back: &Back, key: Key, job: Job) {
+pub(crate) fn hand_in<W: 'static>(back: &Back<W>, key: Key, job: Job) {
     match back.with(std::rc::Rc::clone) {
         Some(cx) => put(&cx, key, job),
         None => job(),
     }
 }
 
-fn soon(back: Back) {
+fn soon<W: 'static>(back: Back<W>) {
     crate::util::main_soon(move || {
         back.with(|cx| turn(cx));
     });
 }
 
 /// A turn after the next frame; a turn of its own, so its updates commit with the frame after.
-fn after_frame(back: Back) {
+fn after_frame<W: 'static>(back: Back<W>) {
     crate::util::after_frame(move || soon(back));
 }
 
-fn turn(cx: &AppContext) {
+fn turn<W: 'static>(cx: &AppContext<W>) {
     let deferred = cx.deferred();
     let input = input_within(deferred, FRAME);
     if deferred.queue.borrow_mut().turn(input) == Turn::Wait {

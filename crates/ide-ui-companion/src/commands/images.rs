@@ -2,64 +2,21 @@
 //! from the app's server the bytes the command carries itself. A prompt runs only with every image it announces
 //! (E418).
 
-use std::collections::HashMap;
 use std::io;
 use std::sync::Arc;
 
 use ide_cloud::Value;
-use ide_companion::{Action, COMMAND_LIFETIME_MS, Command, Image};
+use ide_companion::{Action, Command, Image};
 use ide_core::explain::Explained;
 use ide_core::main_thread::main_soon;
 use ide_thread::Attachment;
 use splat_i18n::t;
 
-use super::{Answer, State, delete, execute, keep_ran, millis_now};
-
-/// How long a prompt whose images could not be read waits before the first new try, in milliseconds.
-const FIRST_WAIT_MS: f64 = 2_000.0;
-
-/// The longest wait between two tries, in milliseconds.
-const LONGEST_WAIT_MS: f64 = 60_000.0;
-
-/// When the prompts whose images could not be read are tried again, by command id: after 2 s, then twice as long
-/// each time up to a minute, so a read that keeps failing is not asked for on every look at the commands.
-#[derive(Default)]
-pub(super) struct Backoff(HashMap<String, Wait>);
-
-#[derive(Clone, Copy)]
-struct Wait {
-    /// When the next try may come, in milliseconds since 1970.
-    until: f64,
-    /// How long the last wait was, in milliseconds.
-    last: f64,
-}
-
-impl Backoff {
-    /// Whether command `id` waits at `now` before its next try.
-    pub(super) fn waits(&self, id: &str, now: f64) -> bool {
-        self.0.get(id).is_some_and(|wait| now < wait.until)
-    }
-
-    /// Reading the images of command `id` failed at `now`; forgets the waits of commands past their lifetime.
-    pub(super) fn failed(&mut self, id: &str, now: f64) {
-        self.0.retain(|_, wait| now - wait.until <= COMMAND_LIFETIME_MS);
-        let last = self
-            .0
-            .get(id)
-            .map_or(FIRST_WAIT_MS, |wait| (wait.last * 2.0).min(LONGEST_WAIT_MS));
-        self.0.insert(
-            id.to_owned(),
-            Wait {
-                until: now + last,
-                last,
-            },
-        );
-    }
-
-    pub(super) fn forget(&mut self, id: &str) {
-        self.0.remove(id);
-    }
-}
+use super::{delete, execute};
+use crate::answer::Answer;
+use crate::held::millis_now;
+use crate::state::State;
+use crate::taken::keep_ran;
 
 /// What reading a prompt's images came to.
 #[derive(Debug, PartialEq)]
@@ -86,7 +43,7 @@ pub(super) fn with_images(cx: &State, record: String, command: Command) {
     let images = command.action.images().to_vec();
     let fields: Vec<String> = images.iter().map(|image| image.field.clone()).collect();
     let keys: Vec<&str> = fields.iter().map(String::as_str).collect();
-    let back = crate::Back;
+    let back = crate::back::Back;
     let prefix = link.prefix.clone();
     let name = record.clone();
     link.cloud.fetch(&name, &keys, move |found| {

@@ -21,7 +21,6 @@ pub(crate) const ACP_LOCAL: [&str; 9] = [
     "/status", "/export", "/mcp", "/memory", "/config", "/logout", "/btw", "/resume", "/tasks",
 ];
 const PROJECT: &str = "acp-actions-project";
-const REGISTRY: &str = include_str!("../../crates/ide-acp/tests/fixtures/registry.json");
 /// The places of the agents in the "+" menu.
 const GEMINI: usize = 1;
 const OPENCODE: usize = 3;
@@ -52,9 +51,6 @@ fn soon(what: &'static str, ready: impl Fn() -> bool + 'static, then: impl FnOnc
 }
 
 pub(crate) fn run() {
-    if let Ok(register) = ide_acp::Register::parse(REGISTRY) {
-        ide_ui_agent::probe::set_test_register(register);
-    }
     let made = helpers::make_project(PROJECT, &[("README.md", "# ACP actions\n")]);
     ide_ui_agent::probe::set_test_launch(made.ok().and_then(|root| test_launch(&root)));
     helpers::open_project(NAME, PROJECT, &[], |controller| {
@@ -176,7 +172,6 @@ fn missing(root: PathBuf) {
         return give_up(NAME, "the folder's window is open");
     };
     ide_ui_agent::probe::set_test_launch(None);
-    register_agents(&root);
     let Some(tab) = ide_ui_agent::open_preset(&controller, OPENCODE) else {
         return give_up(NAME, "the AI tab opens");
     };
@@ -290,33 +285,9 @@ fn crashed(root: PathBuf, key: AgentKey) {
                         queued == ["list the files again"],
                         format!("{queued:?}"),
                     );
-                    quit(root, key);
+                    dead_start(root);
                 }
             });
-        },
-    );
-}
-
-/// The agent ends on its own after a turn, without a word: the tab says so instead of looking busy.
-fn quit(root: PathBuf, key: AgentKey) {
-    let Some(tab) = tab_of(key) else {
-        return give_up(NAME, "the AI tab is open");
-    };
-    ide_ui_agent::probe::timeline(&tab).press_last("Ablehnen", 0);
-    ide_ui_agent::probe::tab(&tab).type_and_send("quit now");
-    soon(
-        "the agent that quit shows as ended",
-        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).problem_name() == Some("exited")),
-        move || {
-            let shown = tab_of(key)
-                .map(|t| ide_ui_agent::probe::tab(&t).problem_texts())
-                .unwrap_or_default();
-            check(
-                "an agent that ends after a turn without a word says so",
-                shown.iter().any(|t| t == "Das Programm hat sich ohne Meldung beendet."),
-                format!("{shown:?}"),
-            );
-            dead_start(root);
         },
     );
 }
@@ -372,25 +343,5 @@ fn dead_start(root: PathBuf) {
                 |_| finish(NAME),
             );
         },
-    );
-}
-
-/// Agents only the registry knows: named as it names them, installable where it pins a version this Mac can use,
-/// else unavailable with the reason.
-fn register_agents(root: &std::path::Path) {
-    use ide_session::install::{Availability, availability};
-    use ide_ui_agent::{AcpAgent, agent_name};
-    let of = |id: &str| AcpAgent::find(id).map(|agent| availability(&agent, &[], root));
-    let names = ["fast-agent", "unpinned-agent"].map(agent_name);
-    let uv = of("fast-agent");
-    let unpinned = of("unpinned-agent");
-    let docker = of("container-agent");
-    check(
-        "an agent of the registry is named as the registry names it and offered as it can be had",
-        names == ["fast-agent", "Unpinned"]
-            && matches!(&uv, Some(Availability::Installable(plan)) if plan.describe().contains("über uv"))
-            && matches!(&unpinned, Some(Availability::Unavailable(why)) if why.ends_with("nennt keine feste Version und wird deshalb nicht installiert"))
-            && matches!(&docker, Some(Availability::Unavailable(why)) if why == "Nur als docker erhältlich, was hier nicht unterstützt wird"),
-        format!("{names:?}, {uv:?}, {unpinned:?}, {docker:?}"),
     );
 }

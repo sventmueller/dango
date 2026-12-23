@@ -1,4 +1,4 @@
-//! The `editor-extras` scenario's whitespace shown from the View menu; indentation from `.editorconfig` or the lines,
+//! The `editor-extras` scenario's whitespace shown from the View menu; indentation from `.editorconfig`,
 //! changed from the status bar; and what a save tidies, the line break of a new file and the warning about another
 //! charset.
 
@@ -54,20 +54,8 @@ fn shown(file: &str) -> (String, Option<String>) {
         .unwrap_or_default()
 }
 
-/// Indentation guessed from the lines or taken from `.editorconfig`, and changed through the status bar's menu.
+/// Indentation taken from `.editorconfig`, and changed through the status bar's menu.
 pub(super) fn indentation() {
-    let tabs = shown("tabs.go");
-    check(
-        "a file indented with tabs says so in the status bar",
-        tabs.0 == tf("Tabs: {}", &["4"]),
-        format!("{tabs:?}"),
-    );
-    let two = shown("two.yaml");
-    check(
-        "a file indented by two spaces says so",
-        two.0 == tf("Leerzeichen: {}", &["2"]),
-        format!("{two:?}"),
-    );
     let python = shown("script.py");
     check(
         ".editorconfig wins over the lines",

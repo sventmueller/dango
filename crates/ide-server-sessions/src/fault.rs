@@ -6,7 +6,7 @@
 //!
 //! What runs on the main thread in the app runs here on the test's thread: a worker's answer comes back over the
 //! [`Pump`] instead of `on_main`, and news of a session or of the tabs is what the connection heard. Where the app
-//! takes its context (`Served`, `Routed`, `crate::read`, `rejoin`, the app's `server_tabs::apply`), the harness does the
+//! takes its context (`Served`, `Routed`, `following::read`, `rejoin`, the app's `server_tabs::apply`), the harness does the
 //! same few steps over the same parts (`registry`, `mac`).
 
 mod at_once;
@@ -252,7 +252,7 @@ impl World {
     }
 
     /// Reads what `session`'s feeds hold, the whole thread for those that missed a batch (E427), and hands it to its
-    /// tabs, as `crate::read` does; one that failed is noted for another (E471).
+    /// tabs, as `following::read` does; one that failed is noted for another (E471).
     fn read(&mut self, session: SessionId) {
         let agents = Rc::clone(&self.mac.agents);
         let Some(feeds) = agents.mirrors.with(session, mirror::Mirror::begin_read).flatten() else {
@@ -297,7 +297,7 @@ impl World {
         went
     }
 
-    /// Joins `session` again with a whole snapshot, shows it missing, or leaves it asleep, as `crate::rejoin`
+    /// Joins `session` again with a whole snapshot, shows it missing, or leaves it asleep, as `following::rejoin`
     /// does (E425, E426, E453); one that failed is noted for another (E456).
     fn rejoin(&mut self, session: SessionId) {
         let agents = Rc::clone(&self.mac.agents);

@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use ide_factory::{HunkId, InputKind, OrderId};
 use ide_ui_common::util::{guarded, ns};
-use ide_ui_common::workspace_host::{AgentStatus, TabDecor, TabId, TabKind, Tabs};
+use ide_ui_common::workspace_host::{AgentStatus, TabDecor, TabId, Tabs};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -20,10 +20,10 @@ use objc2_app_kit::{
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use crate::actions::Target;
 use crate::host::{SpecAction, host};
 use crate::model::detail::{AcceptBlock, Command, Detail};
 use crate::model::words::Tone;
+use crate::target::Target;
 use crate::ui;
 use ide_ui_common::style::space;
 use request::{RequestUi, request_card, show_request};
@@ -189,35 +189,13 @@ define_class!(
     }
 );
 
-/// Opens the tab of the order `id` in `target`'s window, or brings it to the front; whether it shows.
-pub(crate) fn open(target: &Target, id: &OrderId) -> bool {
-    host().factory(target.root()).check_issue(id);
-    let window = target.window();
-    let key = tab_key(id);
-    if window.select_tab(&key) {
-        if let Some(state) = target.state() {
-            crate::came_to_front(window, &state);
-        }
-        return true;
-    }
-    let Some(state) = target.state() else { return false };
-    let tab = OrderTab::new(window.mtm(), target.clone(), id.clone());
-    let title = host()
-        .factory(target.root())
-        .order(id)
-        .map_or_else(|| id.to_string(), |d| d.title().to_string());
-    let Some(tab_id) = window.add_tab(TabKind::Order, Some(key), &title, Retained::into_super(tab.clone())) else {
-        return false;
-    };
-    tab.ivars().tab.set(Some(tab_id));
-    let number = state.orders.next_id();
-    state.orders.insert(number, objc2::rc::Weak::from_retained(&tab));
-    tab.reload();
-    true
-}
-
 impl OrderTab {
-    fn new(mtm: MainThreadMarker, target: Target, order: OrderId) -> Retained<OrderTab> {
+    /// The window shows it as the tab `id`.
+    pub(crate) fn opened_as(&self, id: TabId) {
+        self.ivars().tab.set(Some(id));
+    }
+
+    pub(crate) fn new(mtm: MainThreadMarker, target: Target, order: OrderId) -> Retained<OrderTab> {
         let ivars = OrderIvars {
             target,
             order,
@@ -442,7 +420,7 @@ impl OrderTab {
         let Some(detail) = detail else { return };
         self.show_notes(&detail);
         self.show_headline(&detail);
-        let texts = crate::order_view::timeline_texts(&detail);
+        let texts = timeline_texts(&detail);
         let ages = self.ivars().ages.borrow();
         if ages.len() != texts.len() {
             drop(ages);
@@ -472,9 +450,7 @@ impl OrderTab {
             Some(AcceptBlock::NoValidEvidence) => Some(t("Abnehmen geht erst mit einem gültigen Prüfbericht.")),
             None => None,
         };
-        let busy = (self.ivars().target.state())
-            .is_some_and(|state| crate::actions::is_under_way(&state, self.root()))
-            .then(crate::actions::under_way_words);
+        let busy = self.ivars().target.is_under_way().then(crate::actions::under_way_words);
         let notes: Vec<String> = busy
             .into_iter()
             .chain(detail.reacceptance())
@@ -532,7 +508,7 @@ impl OrderTab {
         self.show_notes(detail);
         show_request(&ui.request, detail);
         self.show_spec(Some(detail));
-        let ages = crate::order_view::fill(self, &ui.body, detail);
+        let ages = self.fill_body(&ui.body, detail);
         *self.ivars().ages.borrow_mut() = ages;
         self.rewrap();
     }
@@ -732,6 +708,16 @@ fn more_menu(mtm: MainThreadMarker, me: &AnyObject) -> (Retained<NSPopUpButton>,
     (more, items)
 }
 
+/// The text under the station strip: the current station with its condition, time and agent (E223).
+pub(crate) fn timeline_texts(detail: &Detail) -> Vec<String> {
+    detail
+        .timeline()
+        .iter()
+        .filter(|stage| stage.passage() == crate::model::detail::Passage::Current)
+        .map(|stage| stage.words())
+        .collect()
+}
+
 /// The command a button, a menu item or the pull-down that sent an action stands for.
 fn command_of(sender: &AnyObject) -> Option<Command> {
     let tag = if let Some(popup) = sender.downcast_ref::<NSPopUpButton>() {
@@ -744,20 +730,8 @@ fn command_of(sender: &AnyObject) -> Option<Command> {
     Command::of_tag(tag)
 }
 
-/// The order tabs of the folder `root` in `state`.
-pub(crate) fn for_root(state: &crate::host::State, root: &std::path::Path) -> Vec<Retained<OrderTab>> {
-    state
-        .orders
-        .live()
-        .into_iter()
-        .filter(|tab| tab.root() == root)
-        .collect()
-}
-
 mod request;
 mod review;
-
-pub(crate) use review::open_review;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 mod split;

@@ -1,6 +1,5 @@
 //! Releases an idle Claude CLI while retaining its conversation and composer in the tab.
 
-use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
 use dispatch2::MainThreadBound;
@@ -12,65 +11,11 @@ use objc2::MainThreadMarker;
 
 use crate::Agent;
 use crate::driven::Driven;
+use crate::parts::parking::Parking;
 use crate::tab::AgentTab;
-#[cfg(feature = "selftest")]
-use ide_agent_host::parking::PARK_AFTER;
-use ide_agent_host::parking::{CHECK_AFTER, Quiet};
+use ide_agent_host::parking::CHECK_AFTER;
 
 const WAKE_CHECK: Duration = Duration::from_millis(100);
-
-/// Whether a tab released its idle Claude CLI or waits to start it, and since when it is out of view.
-#[derive(Default)]
-pub(super) struct Parking {
-    hidden: Cell<Quiet>,
-    process: Cell<Option<ProcessId>>,
-    /// Whether the tab ended its resting session in the server, which has no process here (E291).
-    released: Cell<bool>,
-    /// Whether a restored tab waits to start its CLI until it comes to the front or gets a prompt.
-    deferred: Cell<bool>,
-    watching: Cell<bool>,
-    waking: Cell<bool>,
-    /// Whether the tab's session was lost as its server no longer runs it, as after the server started again, so the
-    /// tab starts it again as the server's tab and joins it once the server runs that tab (F1).
-    lost: Cell<bool>,
-    /// The session the tab rests on while it sleeps in its server (E453).
-    asleep: RefCell<Option<crate::Sleeper>>,
-}
-
-impl Parking {
-    /// The tab is in view, or its session ended: the time out of view starts anew.
-    pub(super) fn seen(&self) {
-        self.hidden.take();
-    }
-
-    /// Whether the session waits to start: parked, or restored and not yet started.
-    pub(super) fn waits(&self) -> bool {
-        self.deferred.get() || self.is_parked()
-    }
-
-    /// Whether the tab released its CLI, here or in the server.
-    pub(super) fn is_parked(&self) -> bool {
-        self.process.get().is_some() || self.released.get()
-    }
-
-    /// The tab's session is to start: a restored tab no longer waits for it.
-    pub(super) fn undefer(&self) {
-        self.deferred.set(false);
-        self.asleep.take();
-    }
-
-    /// The tab's session starts: its released CLI is forgotten.
-    pub(super) fn unpark(&self) {
-        self.process.take();
-        self.released.set(false);
-        self.lost.set(false);
-    }
-
-    /// Has a tab whose remote workspace's connection went away start its CLI only once it is back.
-    pub(super) fn defer(&self) {
-        self.deferred.set(true);
-    }
-}
 
 impl Parking {
     pub(super) fn watch(&self, tab: &AgentTab) {

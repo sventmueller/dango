@@ -20,7 +20,7 @@ const FOLDER: &str = "server-tabs-locked";
 
 /// The terminal of the folder's window that shows the server's tab `tab`, and the window.
 fn shown(root: &std::path::Path, tab: &str) -> Option<(Retained<WindowController>, Retained<TerminalView>)> {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let controller = helpers::window_of(root)?;
     let view = ide_ui_terminal::all_views().into_iter().find(|view| {
         view.window_id().get() == controller.id().get()
@@ -47,7 +47,7 @@ fn in_front(controller: &WindowController) -> bool {
     let Some(mtm) = objc2::MainThreadMarker::new() else {
         return false;
     };
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let ordered = objc2_app_kit::NSApplication::sharedApplication(mtm).orderedWindows();
     (ordered.iter())
         .find(|window| cx.windows().all().iter().any(|other| other.tabs().owns(window)))
@@ -93,7 +93,7 @@ pub(super) fn phone_opens() {
             if helpers::window_of(&at).is_some_and(|window| in_front(&window)) {
                 seen.set(true);
             }
-            let cx = crate::context::app();
+            let cx = crate::window::app();
             (taken(&probe).flatten())
                 .and_then(|entry| shown(&at, &entry.id))
                 .is_some_and(|(_, view)| crate::probe::is_locked(&cx, view.id()))
@@ -122,7 +122,7 @@ pub(super) fn phone_opens() {
 
 /// The iPhone opens a second tab in the folder, whose window stays behind the others.
 fn phone_opens_another(root: PathBuf, first: TabEntry) {
-    let Some(workspace) = crate::context::app().server_workspaces().entry_of(&root) else {
+    let Some(workspace) = crate::window::app().server_workspaces().entry_of(&root) else {
         return give_up(SCENARIO, "the untrusted folder is a workspace");
     };
     let _opened = ask(move |client| {
@@ -165,7 +165,7 @@ fn trusts(root: PathBuf, entry: TabEntry) {
     crate::window::trust_folder(&controller, &root);
     wait_until(
         move || {
-            let cx = crate::context::app();
+            let cx = crate::window::app();
             !crate::probe::is_locked(&cx, view.id()) && view.joined().server.is_some()
         },
         move |ok| {

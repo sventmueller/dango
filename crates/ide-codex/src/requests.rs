@@ -11,8 +11,8 @@ use ide_thread::{
 };
 use serde_json::{Value, json};
 
-use crate::mapping::{Mapper, put};
-use crate::protocol::{method, text};
+use crate::mapping::{Mapper, nested, prefix, put};
+use crate::protocol::{ItemDelta, method, text};
 use params::{Approval, Elicitation, UserInput};
 
 pub(crate) mod form;
@@ -232,6 +232,28 @@ fn elicitation_content(params: &Value) -> Option<Value> {
 impl Mapper {
     fn item_of(params: &Value) -> Option<String> {
         Some(format!("item:{}:{}", text(params, "turnId")?, text(params, "itemId")?))
+    }
+
+    pub(crate) fn task_request(
+        &mut self,
+        ask: &str,
+        method: &str,
+        params: &Value,
+        at: SystemTime,
+    ) -> Option<(Offer, Vec<Update>)> {
+        let Some(thread) = read::<ItemDelta>(params)
+            .thread_id
+            .filter(|id| Some(id.as_str()) != self.thread.as_deref())
+        else {
+            return self.request(ask, method, params, at);
+        };
+        let thread = thread.as_str();
+        let (mut offer, updates) = self.child(thread)?.request(ask, method, params, at)?;
+        offer.key = prefix(thread, &offer.key);
+        offer.item = offer.item.map(|k| prefix(thread, &k));
+        let mut out = nested(thread, updates);
+        out.push(Update::Status(Status::RequiresAction));
+        Some((offer, out))
     }
 
     /// The entry and offer for the server's request `method` with `params`; `ask` is the app's id for it, which the

@@ -10,7 +10,7 @@ fn a_round_reads_and_writes_the_folder_through_the_file_coordinator() {
     let read = coordinated_read(&dir.path().join("mine.json")).unwrap();
     assert_eq!(serde_json::from_slice::<DeviceFile>(&read).unwrap(), own);
     assert!(coordinated_read(&dir.path().join("missing.json")).is_err());
-    assert_eq!(Status::default(), Status::Off);
+    assert_eq!(SyncStatus::default(), SyncStatus::Off);
 }
 
 #[test]

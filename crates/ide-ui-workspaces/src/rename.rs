@@ -9,14 +9,7 @@ use objc2::{DefinedClass, sel};
 use objc2_app_kit::{NSResponder, NSTableView, NSTextField, NSView};
 
 use crate::cell::Cell;
-use crate::view::Sidebar;
-
-/// The name the user edits: whose it is, its field and the name it had.
-pub(crate) struct Editing {
-    id: u64,
-    field: Retained<NSTextField>,
-    before: String,
-}
+use crate::view::{Editing, Sidebar};
 
 impl Sidebar {
     /// Has `renamed` hear the name the user gives a workspace in its row; an empty one gives it its folder's again.

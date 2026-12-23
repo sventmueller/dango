@@ -203,7 +203,7 @@ mod tests {
     use std::sync::mpsc;
     use std::time::Duration;
 
-    use crate::testing::Bench;
+    use ide_remote_testing::Bench;
 
     fn docker(args: &[&str], cwd: Option<PathBuf>) -> ide_docker::Command {
         ide_docker::Command {

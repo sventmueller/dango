@@ -4,8 +4,19 @@ use std::collections::BTreeMap;
 use ide_lsp::Cancel;
 use ide_process::Supervisor;
 
-use super::super::{Slot, lease, next_id};
 use super::*;
+use crate::held::servers::{Follow, Slot};
+use crate::lease;
+use crate::servers::next_id;
+
+/// Hears of servers without doing anything.
+struct Deaf;
+
+impl Follow for Deaf {
+    fn reported(&self, _folder: PathBuf, _id: u64, _event: ide_lsp::Event) {}
+
+    fn found(&self, _folder: &Path, _id: u64, _found: Result<ide_lsp::ServerConfig, ide_lsp::NotFound>) {}
+}
 
 fn planned(language: Language, root: &str) -> Planned {
     Planned {
@@ -18,6 +29,7 @@ fn planned(language: Language, root: &str) -> Planned {
 fn lease_with(plan: Plan) -> Lease {
     Lease {
         plan,
+        follower: &Deaf,
         queue: VecDeque::new(),
         starting: vec![],
         slots: vec![],

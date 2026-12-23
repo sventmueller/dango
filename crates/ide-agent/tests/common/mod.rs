@@ -5,6 +5,7 @@
     reason = "test support: a failure is the test's report"
 )]
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, Weak};
@@ -15,7 +16,9 @@ use ide_agent::{
     ApiKey, Approval, Config, Endpoint, Event, Http, Policy, PriceTable, Profile, Provider, ProviderKind, Session,
     Workspace,
 };
-use ide_thread::{Change, Entry, EntryKind, Field, Lane, Notice, Status, Thread, ThreadId, UserMessage};
+use ide_thread::{
+    Change, Entry, EntryKind, Field, Lane, Notice, PermissionRequest, Status, Thread, ThreadId, UserMessage,
+};
 use serde_json::{Value, json};
 
 /// A scratch project with a file to work on, removed when dropped.
@@ -69,6 +72,8 @@ pub(crate) struct Run {
     pub events: Arc<Mutex<Vec<Event>>>,
     /// Hears of the end of each turn.
     ended: Receiver<()>,
+    /// Hears the id of each permission request once.
+    asked: Receiver<String>,
 }
 
 impl Run {
@@ -76,19 +81,47 @@ impl Run {
     pub(crate) fn of(open: impl FnOnce(Box<dyn Fn(Event) + Send + Sync>) -> Session) -> Run {
         let events = Arc::new(Mutex::new(Vec::new()));
         let (end, ended) = channel();
+        let (ask, asked) = channel();
+        let told = Mutex::new(HashSet::new());
         let session = Arc::new_cyclic(|me: &Weak<Session>| {
             let (me, heard) = (me.clone(), events.clone());
             open(Box::new(move |event| {
                 let status =
                     matches!(&event, Event::Changed(changes) if changes.contains(&Change::Header(Field::Status)));
+                let changed = matches!(&event, Event::Changed(_));
                 heard.lock().unwrap().push(event);
+                if changed && let Some(session) = me.upgrade() {
+                    for request in waiting(&session) {
+                        if told.lock().unwrap().insert(request.request_id.clone()) {
+                            let _ = ask.send(request.request_id);
+                        }
+                    }
+                }
                 if status && me.upgrade().is_some_and(|session| rests(&session)) {
                     let _ = end.send(());
                 }
             }))
         });
-        Run { session, events, ended }
+        Run {
+            session,
+            events,
+            ended,
+            asked,
+        }
     }
+}
+
+/// The permission requests of `session` that wait for the user.
+fn waiting(session: &Session) -> Vec<PermissionRequest> {
+    session.with_thread(|thread| {
+        let requests = thread.pending_requests().into_iter();
+        requests
+            .filter_map(|entry| match &entry.kind {
+                EntryKind::PermissionRequest(request) => Some(request.clone()),
+                _ => None,
+            })
+            .collect()
+    })
 }
 
 /// Whether no turn of `session` runs.
@@ -148,14 +181,14 @@ pub(crate) fn send(run: &Run, text: &str) {
         .unwrap();
 }
 
-pub(crate) fn wait_for(run: &Run, what: &str, ready: impl Fn(&Thread) -> bool) -> Thread {
-    ide_core::testing::eventually_ok(Duration::from_secs(20), || {
-        let thread = run.session.snapshot();
-        if ready(&thread) {
-            return Ok(thread);
-        }
-        Err(format!("waited in vain for {what}: {:#?}", thread.entries(&Lane::Main)))
-    })
+/// The next permission request nobody asked for yet.
+pub(crate) fn next_request(run: &Run) -> PermissionRequest {
+    let id = run.asked.recv_timeout(Duration::from_secs(20));
+    let id = id.expect("a permission request");
+    let request = waiting(&run.session)
+        .into_iter()
+        .find(|request| request.request_id == id);
+    request.expect("the request waits")
 }
 
 /// The thread once the turn sent last ended; each turn's end counts once.

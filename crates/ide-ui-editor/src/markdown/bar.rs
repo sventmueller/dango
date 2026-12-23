@@ -20,8 +20,9 @@ use splat_markdown::doc::AlertKind;
 use super::Command;
 use super::format::{Choice, languages};
 use super::insert::Diagram;
-use crate::EditorTextView;
+use crate::held::format_bar::FormatBar;
 use crate::util::{activate, guarded, ns, pin_inset, separator, set_target, tagged};
+use crate::view::EditorTextView;
 
 #[cfg(feature = "selftest")]
 pub(super) mod selftest_probe;
@@ -198,18 +199,6 @@ impl BarTarget {
     }
 }
 
-/// The format bar, hidden while no Markdown document is in front.
-pub struct FormatBar {
-    pub view: Retained<NSView>,
-    title: Retained<NSTextField>,
-    /// The format controls, which a document that cannot be edited greys out.
-    controls: Vec<Retained<NSControl>>,
-    preview: Retained<NSButton>,
-    target: Retained<BarTarget>,
-    /// The bar's height, none while it is hidden.
-    height: Retained<objc2_app_kit::NSLayoutConstraint>,
-}
-
 impl FormatBar {
     /// A hidden bar without an editor.
     pub fn new(mtm: MainThreadMarker) -> FormatBar {
@@ -289,14 +278,16 @@ impl FormatBar {
             title,
             controls,
             preview,
-            target,
+            target: Retained::into_super(target),
             height,
         }
     }
 
     /// Shows the bar for the Markdown editor `editor`, titled `title`, or hides it without one.
     pub fn show(&self, editor: Option<&EditorTextView>, title: &str) {
-        *self.target.ivars().borrow_mut() = editor.map(Weak::from).unwrap_or_default();
+        if let Some(target) = self.target.downcast_ref::<BarTarget>() {
+            *target.ivars().borrow_mut() = editor.map(Weak::from).unwrap_or_default();
+        }
         self.view.setHidden(editor.is_none());
         let Some(editor) = editor else {
             self.height.setConstant(0.0);

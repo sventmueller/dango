@@ -1,138 +1,22 @@
 //! A terminal view's shell: starting it, what it reports, and what the view does about it: the title, the bell, the
 //! banners, the end of the program, clearing and selecting.
 
-mod title;
-
-use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
 use std::time::Instant;
 
-use ide_terminal::{Clipboard, Event, Foreground, Mark, Options, Program, Session, WorkingDirectory};
+use ide_terminal::{Clipboard, Event, Foreground, Mark, Options, Session, WorkingDirectory};
 use objc2::DefinedClass;
+use objc2::rc::Weak;
 use objc2_app_kit::NSPasteboard;
 use splat_i18n::{t, tf};
 
-use self::title::{Telling, Title};
-use super::view::TerminalView;
 use crate::Change;
-use crate::grid::Grid;
-use ide_ui_common::util::main_after;
-
-/// The program a terminal view runs and what the view keeps of what it reported.
-pub(crate) struct Process {
-    session: RefCell<Option<Session>>,
-    /// What runs instead of the login shell, as a profile or `open -a` with a command asks.
-    program: RefCell<Option<Program>>,
-    /// The session runs elsewhere, as in a remote workspace, so a program in it may not name files of this Mac
-    /// for the graphics protocols (R31).
-    remote: Cell<bool>,
-    /// The working directory the shell last reported, else the one it started in.
-    cwd: RefCell<PathBuf>,
-    title: Title,
-    /// How many prompts the shell has shown.
-    prompts: Cell<usize>,
-    /// The program ended.
-    exited: Cell<bool>,
-    /// The server's terminal the view joins when it starts.
-    rejoin: Cell<Option<u64>>,
-    /// The server's terminal the session shows.
-    relayed: Cell<Option<u64>>,
-    /// The name of the terminal in the server of a remote workspace's host, which the view joins again by it.
-    remote_name: Cell<Option<u64>>,
-}
+use crate::held::grid::Grid;
+use crate::held::process::Process;
+use crate::held::process::title::Telling;
+use crate::view::TerminalView;
+use ide_ui_common::util::{main_after, main_soon};
 
 impl Process {
-    pub(crate) fn new(cwd: PathBuf) -> Process {
-        Process {
-            session: RefCell::new(None),
-            program: RefCell::new(None),
-            remote: Cell::new(false),
-            cwd: RefCell::new(cwd),
-            title: Title::default(),
-            prompts: Cell::new(0),
-            exited: Cell::new(false),
-            rejoin: Cell::new(None),
-            relayed: Cell::new(None),
-            remote_name: Cell::new(None),
-        }
-    }
-
-    /// Runs `f` with the session once it has started.
-    pub(crate) fn with<R>(&self, f: impl FnOnce(&Session) -> R) -> Option<R> {
-        self.session.borrow().as_ref().map(f)
-    }
-
-    pub(crate) fn started(&self) -> bool {
-        self.session.borrow().is_some()
-    }
-
-    pub(crate) fn rejoin(&self, id: u64) {
-        self.rejoin.set(Some(id));
-    }
-
-    pub(crate) fn rejoins(&self) -> Option<u64> {
-        self.rejoin.get()
-    }
-
-    pub(crate) fn server_terminal(&self) -> Option<u64> {
-        self.relayed.get()
-    }
-
-    pub(crate) fn set_remote_name(&self, name: u64) {
-        self.remote_name.set(Some(name));
-    }
-
-    pub(crate) fn remote_name(&self) -> Option<u64> {
-        self.remote_name.get()
-    }
-
-    pub(crate) fn set_program(&self, program: Program) {
-        *self.program.borrow_mut() = Some(program);
-    }
-
-    pub(crate) fn runs_command(&self) -> bool {
-        self.program.borrow().is_some()
-    }
-
-    /// Whether the program is `ssh`, whose files are those of another machine.
-    pub(crate) fn runs_ssh(&self) -> bool {
-        matches!(self.program.borrow().as_ref(), Some(Program::Ssh(_)))
-    }
-
-    pub(crate) fn set_remote(&self) {
-        self.remote.set(true);
-    }
-
-    pub(crate) fn is_remote(&self) -> bool {
-        self.remote.get()
-    }
-
-    pub(crate) fn cwd(&self) -> PathBuf {
-        self.cwd.borrow().clone()
-    }
-
-    /// The path `word` names, relative to `folder`, else to the shell's working directory.
-    pub(crate) fn named_in(&self, word: &str, folder: Option<PathBuf>) -> PathBuf {
-        match word.strip_prefix("~/") {
-            Some(rest) => ide_core::home().join(rest),
-            None => folder.unwrap_or_else(|| self.cwd()).join(word),
-        }
-    }
-
-    pub(crate) fn title(&self) -> &Title {
-        &self.title
-    }
-
-    #[cfg(feature = "selftest")]
-    pub(crate) fn prompts(&self) -> usize {
-        self.prompts.get()
-    }
-
-    /// Whether the program ended.
-    pub(crate) fn exited(&self) -> bool {
-        self.exited.get()
-    }
-
     fn restart(&self, view: &TerminalView, env: &[(String, String)]) {
         if !self.exited.replace(false) {
             return;
@@ -173,7 +57,7 @@ impl Process {
             &crate::host::sessions_host().spawner(),
             env,
             options,
-            crate::listener(view.id()),
+            listener(view.id()),
         ) {
             Ok(session) => {
                 session.focus(ivars.presence.focused());
@@ -181,7 +65,7 @@ impl Process {
                 if let Some(budget) = crate::host::sessions_host().image_budget() {
                     session.set_image_budget(&budget);
                 }
-                session.set_images_visible(crate::metal::Metal::in_front(view));
+                session.set_images_visible(crate::held::metal::Metal::in_front(view));
                 *self.session.borrow_mut() = Some(session);
                 ivars.grid.layout(view);
                 if ivars.metal.has_renderer() {
@@ -382,12 +266,6 @@ impl Process {
         });
         view.ivars().screen.refresh(view, true);
     }
-
-    pub(crate) fn selected_text(&self) -> Option<String> {
-        self.with(Session::selected_text)
-            .flatten()
-            .filter(|text| !text.is_empty())
-    }
 }
 
 /// A program copied `text` with OSC 52: it replaces the pasteboard only while the user types in this terminal, and
@@ -398,6 +276,26 @@ fn program_copied(view: &TerminalView, text: &str) {
     }
     super::clip::store(text);
     view.notify(t("Zwischenablage durch Programm ersetzt"));
+}
+
+/// Hands the session's events, which arrive on its reader thread, to the view on the main thread; the new screen of a
+/// view without the keyboard focus may wait while the user gives input elsewhere (E331).
+fn listener(id: u64) -> impl Fn(Event) + Send + Sync + 'static {
+    move |event| {
+        main_soon(move || {
+            let Some(view) = crate::find(id) else { return };
+            if event == Event::Redraw && !view.ivars().presence.focused() {
+                let view = Weak::from(&*view);
+                let redraw = move || {
+                    if let Some(view) = view.load() {
+                        view.ivars().process.handle(&view, Event::Redraw);
+                    }
+                };
+                return crate::host::sessions_host().defer(ide_ui_common::defer::Key::Terminal(id), Box::new(redraw));
+            }
+            view.ivars().process.handle(&view, event);
+        });
+    }
 }
 
 impl TerminalView {
@@ -425,11 +323,6 @@ impl TerminalView {
     /// Starts the shell like `spawn`, the rows of an earlier session in its place shown above its first prompt (F71).
     pub fn spawn_restored(&self, env: &[(String, String)], restored: Vec<String>) {
         self.ivars().process.spawn(self, env, restored);
-    }
-
-    /// Runs `f` with the session once it has started.
-    pub fn with_session<R>(&self, f: impl FnOnce(&Session) -> R) -> Option<R> {
-        self.ivars().process.with(f)
     }
 
     /// The title the program set last, if any.

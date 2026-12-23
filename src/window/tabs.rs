@@ -27,9 +27,9 @@ use super::agent_choices::AgentChoices;
 use super::panes::{PaneId, Panes, Place};
 use super::progress_ring::ProgressRing;
 use super::tab_status;
-use crate::terminal::Ring;
 use crate::util::{activate, fixed_size, item, ns, pin_edges, separator, submenu, symbol};
 use ide_ui_common::ui_size;
+use ide_window_model::terminals::progress::Ring;
 
 const WINDOW_SIZE: NSSize = NSSize::new(1240.0, 780.0);
 const MIN_WINDOW_SIZE: NSSize = NSSize::new(720.0, 440.0);
@@ -339,7 +339,7 @@ pub(crate) struct TabWindow {
     content: Retained<NSView>,
     pub(super) panes: Panes,
     /// The format bar over all panes while a Markdown document is in front and the tab is not split (E195).
-    format_bar: crate::markdown::FormatBar,
+    format_bar: crate::window::markdown::FormatBar,
     /// What the tab's controller is, for the panes' bars.
     controller: Weak<WindowController>,
     /// The dot of the tab's state beside its title.
@@ -559,8 +559,8 @@ impl TabWindow {
             let subject = (!self.panes.is_split())
                 .then(|| self.focused())
                 .flatten()
-                .and_then(|doc| crate::markdown::bar_subject(&controller, doc.id));
-            crate::markdown::show_bar(&self.format_bar, subject.as_deref());
+                .and_then(|doc| crate::window::markdown::bar_subject(&controller, doc.id));
+            crate::window::markdown::show_bar(&self.format_bar, subject.as_deref());
             self.panes.show_format_bars(&controller);
             self.panes.settle(&controller, subject.is_some());
         }
@@ -832,7 +832,7 @@ pub(super) fn first_responder_in(view: &NSView) -> Option<Retained<NSView>> {
 }
 
 /// The installed agents' entries for a thread in a worktree of its own (I1), if any agent is installed, each tagged with
-/// its place in `crate::worktrees::agents`; the window enables them as they can start.
+/// its place in `crate::window::worktree_thread::agents`; the window enables them as they can start.
 fn worktree_menu(mtm: MainThreadMarker, choices: &AgentChoices) -> Option<Retained<NSMenuItem>> {
     let agents: Vec<Retained<NSMenuItem>> = choices
         .worktree
@@ -872,6 +872,9 @@ pub(crate) fn new_tab_menu(mtm: MainThreadMarker, choices: &AgentChoices) -> Ret
     menu
 }
 
+/// The tag of the own agent's menu item, apart from the places the presets carry as theirs.
+const OWN_AGENT: isize = -2;
+
 /// Adds the installed agents to `menu` as `choices` knows them, a thread in a worktree of its own below them; the "+"
 /// menu and the toolbar's agent button offer the same.
 pub(crate) fn add_agents(mtm: MainThreadMarker, menu: &NSMenu, choices: &AgentChoices) {
@@ -887,6 +890,7 @@ pub(crate) fn add_agents(mtm: MainThreadMarker, menu: &NSMenu, choices: &AgentCh
     }
     if choices.own {
         let (own, _) = submenu(mtm, t("Eigener Agent"), Vec::new());
+        own.setTag(OWN_AGENT);
         own.setImage(symbol("brain", t("Eigener Agent")).as_deref());
         menu.addItem(&own);
     }
@@ -907,10 +911,7 @@ fn menu_entry(mtm: MainThreadMarker, title: &str, symbol_name: &str, action: Opt
 
 /// Fills the parts of `menu` that change: the own agent's endpoints.
 pub(crate) fn fill_new_tab_menu(controller: &WindowController, menu: &NSMenu) {
-    let own = menu
-        .itemWithTitle(&ns(t("Eigener Agent")))
-        .and_then(|item| item.submenu());
-    if let Some(own) = own {
+    if let Some(own) = menu.itemWithTag(OWN_AGENT).and_then(|item| item.submenu()) {
         ide_ui_agent::fill_own_menu(controller.mtm(), &own);
     }
 }

@@ -17,7 +17,7 @@ use super::ui;
 use ide_ui_common::panel::KeyedTree;
 use ide_ui_common::util::{ns, set_target};
 use shown::{Shown, Switched, Tint, inspector_row, panel_row};
-pub(crate) use shown::{look_words, phase_words, place};
+pub(crate) use shown::{phase_words, place};
 
 mod shown;
 

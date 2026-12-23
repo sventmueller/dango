@@ -17,6 +17,7 @@ use objc2_metal::{
     MTLDevice, MTLOrigin, MTLPixelFormat, MTLRegion, MTLSize, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
 };
 
+use crate::metrics::{INSET_X, INSET_Y, Metrics};
 use crate::sprites::Quad;
 
 /// How an image quad samples its texture: smoothly, as images are scaled.
@@ -48,8 +49,8 @@ impl std::fmt::Debug for ImageTextures {
 pub(crate) type Placing = (((f64, f64), (f64, f64), (f64, f64)), [f64; 4]);
 
 /// Where the images of `screen` go in a drawable of `scale` pixels per point, with cells of `m`.
-pub(crate) fn placing(m: &crate::render::Metrics, scale: f64, screen: &ide_terminal::Snapshot) -> Placing {
-    let origin = (crate::render::INSET_X * scale, crate::render::INSET_Y * scale);
+pub(crate) fn placing(m: &Metrics, scale: f64, screen: &ide_terminal::Snapshot) -> Placing {
+    let origin = (INSET_X * scale, INSET_Y * scale);
     let cell = (m.cell_width * scale, m.cell_height * scale);
     let measured = (f64::from(m.pixels(m.cell_width)), f64::from(m.pixels(m.cell_height)));
     let grid = [
@@ -200,12 +201,7 @@ pub(crate) fn upload(
 
 /// Draws the images of `screen` below the text (`below`) or above it into `ctx`, a flipped context in points, for
 /// pictures of the view and where there is no GPU.
-pub(crate) fn draw_with_core_graphics(
-    ctx: &CGContext,
-    m: &crate::render::Metrics,
-    screen: &ide_terminal::Snapshot,
-    below: bool,
-) {
+pub(crate) fn draw_with_core_graphics(ctx: &CGContext, m: &Metrics, screen: &ide_terminal::Snapshot, below: bool) {
     let ((origin, cell, measured), grid) = placing(m, 1.0, screen);
     for image in screen.images.0.iter().filter(|image| (image.z < 0) == below) {
         let (sx, sy) = (cell.0 / measured.0.max(1.0), cell.1 / measured.1.max(1.0));

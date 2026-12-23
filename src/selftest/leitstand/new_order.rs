@@ -85,7 +85,7 @@ fn typed(controller: &Retained<WindowController>) {
 fn course(controller: &Retained<WindowController>) {
     let shown = seen(controller);
     let root = controller.folder().project_root().unwrap_or_default();
-    let why = ide_leitstand::draft_context(crate::context::app().leitstand(), &root).why_no_planning();
+    let why = ide_leitstand::draft_context(crate::window::app().leitstand(), &root).why_no_planning();
     check(
         "\"Mit Planung\" can be chosen, or is off and says why",
         shown
@@ -111,7 +111,7 @@ fn discard(controller: &Retained<WindowController>, then: fn(&Retained<WindowCon
         move || seen(&probe).is_none(),
         move |gone| {
             let root = controller.folder().project_root().unwrap_or_default();
-            let kept = ide_leitstand::drafts(crate::context::app().leitstand(), &root);
+            let kept = ide_leitstand::drafts(crate::window::app().leitstand(), &root);
             if !pressed || !gone {
                 return give_up(SCENARIO, "\"Verwerfen\" closes the draft's tab");
             }

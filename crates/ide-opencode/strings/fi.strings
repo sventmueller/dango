@@ -7,3 +7,4 @@
 "Standard" = "Oletus";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "On epäselvää, ottiko agentti viestin vastaan. Tarkista keskustelu, ennen kuin lähetät viestin uudelleen.";
 "Der Agent ist nicht erreichbar." = "Agenttiin ei saada yhteyttä.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Ei voitu selvittää, mille aliagentille kysymys kuuluu. ({})";

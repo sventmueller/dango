@@ -1,11 +1,7 @@
-- Việc lưu không còn ghi đè lên nội dung mà một chương trình khác, chẳng hạn một agent, ghi vào cùng tệp trong cùng thời điểm. Các thay đổi từ bên ngoài được so sánh trong nền, nên các tệp lớn đang mở không còn làm trình soạn thảo bị giật.
-- Dango hiểu lệnh shell chính xác hơn trước khi chạy chúng cho agent: nhận ra các tùy chọn che giấu một lệnh phá hủy, từ chối ghi vào thiết bị đĩa, và hỏi trước về những gì nó không hiểu. Vì vậy, với các tùy chọn hiếm gặp, giờ đây Dango hỏi thường xuyên hơn trước.
-- Các yêu cầu phê duyệt không thể đọc được đầy đủ sẽ cho biết điều đó và không đề xuất quyền vĩnh viễn. Yêu cầu truy cập mạng của Codex có nêu địa chỉ.
-- Software Factory phân biệt lỗi với kết quả trống: phiếu công việc dừng lại kèm lý do thay vì chạy tiếp, sự cố Git ngắn được thử lại, và các dự án không còn phải chờ nhau. Phiếu công việc định kỳ không còn khởi chạy cùng lúc khi tệp lịch của chúng bị hỏng.
-- Phiếu công việc do phiên bản Dango mới hơn ghi được phiên bản cũ hơn hiển thị, nhưng không bao giờ bị thay đổi hay cắt bớt.
-- Lưu cài đặt Software Factory của dự án từ xa không còn làm ứng dụng bị treo, và ứng dụng sẽ hỏi trước khi thay thế các thay đổi mà người khác đã thực hiện trong lúc đó.
-- Bản nháp của phiếu công việc mới trong Software Factory không còn tự đóng, và phiên bản cũ hơn không còn thay thế nội dung bạn vừa nhập.
-- Agent bị lỗi hiển thị “Thất bại” thay vì “Đang chờ bạn”, và agent bị sập không còn để tab của nó ở trạng thái bận.
-- Terminal không thể vẽ không còn làm chậm các terminal khác.
-- Phiên đăng nhập GitLab được giữ nguyên khi nhiều phần của Dango cùng lúc gia hạn, và việc kết nối lại ngay sau khi ngắt kết nối một không gian làm việc từ xa đã hoạt động.
-- Đổi thư mục đồng bộ cài đặt có hiệu lực ngay, tệp phím tắt không đọc được không bao giờ bị ghi đè, và cài đặt không lưu được sẽ thông báo điều đó.
+- Menu sửa nhanh mở ra ngay cả khi bạn yêu cầu ngay sau một cú nhấp hoặc khi máy chủ ngôn ngữ vẫn đang báo sự cố. Trước đây không có gì xuất hiện.
+- Khi phiên của một tác nhân khởi động lại, các yêu cầu phê duyệt và câu hỏi đang mở của phiên đó được rút lại trên máy Mac và iPhone. Trước đây các thẻ vẫn còn đó và không nhận câu trả lời.
+- Chuyển ngữ cảnh Docker sẽ làm trống bảng container cho đến khi đọc xong ngữ cảnh mới. Một tác vụ luôn tác động đến ngữ cảnh mà hàng của nó xuất phát, và câu hỏi trước khi xóa có nêu tên ngữ cảnh đó.
+- Các hook được đặt trong cấu hình Git không còn chạy trong những thư mục bạn không tin cậy, cũng như với phiếu công việc của Software Factory.
+- Cài đặt, bản xuất và lệnh terminal ghi vào tệp phía sau liên kết tượng trưng thay vì thay thế liên kết.
+- Việc tạo, đổi tên hoặc xóa trong không gian làm việc từ xa sẽ báo lỗi khi mất kết nối và không thể xác nhận kết quả. Phiếu công việc rủi ro cao có các thay đổi chỉ gồm tệp nhị phân hoặc tệp bị giữ lại chỉ có thể được chấp nhận trên máy Mac.
+- Dừng trong bảng kiểm thử cũng kết thúc những lượt chạy vừa bắt đầu, và giờ đây tệp .mcp.json bị hỏng cùng các tệp đính kèm và bản nháp không đọc được sẽ được báo.

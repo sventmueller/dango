@@ -3,8 +3,10 @@
 
 use ide_terminal::{CursorShape, Snapshot};
 
+use crate::canvas::{Canvas, Overlay};
+use crate::face::Face;
+use crate::fonts::Fonts;
 use crate::palette::Theme;
-use crate::render::{Canvas, Face, Fonts, Overlay};
 
 /// How far the suggestion's colour lies from the text's toward the background.
 pub const SHARE: f64 = 0.55;

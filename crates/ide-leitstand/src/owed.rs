@@ -1,8 +1,11 @@
 //! The answer an effect owes its order (E508): the order waits for it, so work that is lost on the way, as when a lane
 //! takes no more, a thread does not start or the work panics, answers that it did not run.
 
+use ide_factory::{InputKind, OperationId, OrderId};
+
+use super::delivery::Delivery;
 use super::not_run::NotRun;
-use super::{Back, Delivery};
+use super::{Back, git};
 
 type Lost = Box<dyn FnOnce(NotRun) -> Delivery + Send>;
 
@@ -40,6 +43,16 @@ impl Drop for Owed {
             ide_core::diag::report("an order's step", "it was lost before it answered");
             (self.deliver)(lost(NotRun::Lost));
         }
+    }
+}
+
+/// What the order hears of its operation `op` when the work for it is lost.
+pub(super) fn lost(order: &OrderId, op: &OperationId) -> impl FnOnce(NotRun) -> InputKind + Send + 'static {
+    let (order, op) = (order.clone(), op.clone());
+    move |why| InputKind::Done {
+        order,
+        op,
+        result: git::failed(&why),
     }
 }
 

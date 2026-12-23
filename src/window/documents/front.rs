@@ -195,7 +195,7 @@ impl Tabs<'_> {
             self.sync_tab_bar(tab);
         }
         self.make_current(tab);
-        crate::session::changed();
+        crate::window::record::changed();
     }
 
     /// Makes the tab the group shows the one in front, after AppKit picked another, as a closed tab leaves.
@@ -237,8 +237,12 @@ impl Tabs<'_> {
     pub(crate) fn came_forward(&self) {
         crate::window::folder::ask_waiting_trust(self.controller);
         ide_ui_factory::came_to_front(self.controller.handle(), self.controller.context().factory_ui());
-        crate::ci_panel::came_to_front(self.controller);
-        crate::terminal::came_to_front(self.controller);
+        ide_ui_ci::came_to_front(self.controller.context().ci(), self.controller.handle());
+        self.controller
+            .context()
+            .beyond()
+            .terminals
+            .came_to_front(self.controller);
         ide_ui_agent::came_to_front(self.controller.context().agent(), self.controller);
         crate::server_agents::came_to_front(&**self.controller.context());
     }

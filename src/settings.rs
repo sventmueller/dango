@@ -1,5 +1,4 @@
-//! The settings window's `Host` (E99), answered from the app context, and the entry points the CI panel opens it
-//! through.
+//! The settings window's `Host` (E99), answered from the app context.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -17,19 +16,8 @@ use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSString, NSURL};
 use splat_i18n::t;
 
-use crate::context::AppContext;
-use crate::host::AppHost;
+use crate::app_host::AppHost;
 use crate::{server_link, settings_sync};
-
-/// Brings the settings window to the front on its CI tab.
-pub(crate) fn show_ci(cx: &AppContext, mtm: MainThreadMarker) {
-    ide_ui_settings::show_ci(cx.settings(), mtm);
-}
-
-/// Something else changed the CI settings; an open settings window shows them again.
-pub(crate) fn ci_changed(cx: &AppContext) {
-    ide_ui_settings::ci_changed(cx.settings());
-}
 
 impl ide_ui_settings::StateHost for AppHost {
     fn state(&self) -> Rc<ide_ui_settings::State> {
@@ -130,7 +118,10 @@ impl ide_ui_settings::ServerHost for AppHost {
     }
 
     fn revoke_device(&self, id: &str) {
-        server_link::network::revoke(&self.context(), id);
+        let cx = self.context();
+        // The iPhone it belongs to is let in nowhere new either.
+        crate::companion::grant::revoked(&cx, id);
+        server_link::network::revoke(&cx, id);
     }
 
     fn allow_device(&self, id: &str) {
@@ -169,12 +160,12 @@ impl ide_ui_settings::SyncHost for AppHost {
 
     fn sync_status(&self) -> Status {
         match settings_sync::status(&self.context()) {
-            settings_sync::Status::Off => Status::Off,
-            settings_sync::Status::NoICloud => Status::NoICloud,
-            settings_sync::Status::Running => Status::Running,
-            settings_sync::Status::Paused => Status::Paused,
-            settings_sync::Status::Waits(why) => Status::Waits(why),
-            settings_sync::Status::Failed(why) => Status::Failed(why),
+            settings_sync::SyncStatus::Off => Status::Off,
+            settings_sync::SyncStatus::NoICloud => Status::NoICloud,
+            settings_sync::SyncStatus::Running => Status::Running,
+            settings_sync::SyncStatus::Paused => Status::Paused,
+            settings_sync::SyncStatus::Waits(why) => Status::Waits(why),
+            settings_sync::SyncStatus::Failed(why) => Status::Failed(why),
         }
     }
 
@@ -229,11 +220,11 @@ impl ide_ui_settings::CiHost for AppHost {
 
 impl ide_ui_settings::OrdersHost for AppHost {
     fn order_defaults(&self) -> UserDefaults {
-        crate::leitstand_ui::defaults()
+        crate::leitstand::defaults()
     }
 
     fn set_order_defaults(&self, defaults: &UserDefaults) {
-        crate::leitstand_ui::set_defaults(defaults);
+        crate::leitstand::set_defaults(defaults);
     }
 
     fn models(&self, agent: &Agent) -> Catalog {

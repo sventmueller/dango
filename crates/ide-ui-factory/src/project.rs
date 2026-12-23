@@ -17,16 +17,16 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBackingStoreType, NSBox, NSBoxType, NSColor, NSControl, NSLayoutConstraintOrientation, NSMenuItem,
-    NSModalResponse, NSPopUpButton, NSProgressIndicator, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation,
-    NSView, NSWindow, NSWindowStyleMask,
+    NSBackingStoreType, NSBox, NSBoxType, NSColor, NSControl, NSLayoutConstraintOrientation, NSMenuItem, NSPopUpButton,
+    NSProgressIndicator, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView, NSWindow,
+    NSWindowStyleMask,
 };
 use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use crate::actions::Target;
 use crate::host::{host, template_file, workflow_file};
 use crate::model::settings::{Origin, ProjectFile, ProjectValue, choices};
+use crate::target::Target;
 use crate::ui;
 use form::{CONTENT, Form};
 use ide_factory::station::Role;
@@ -137,50 +137,39 @@ define_class!(
     }
 );
 
-/// Shows "Software Factory für <Ordner>" on `target`'s window.
-pub(crate) fn show(target: &Target) {
-    let window = target.window();
-    let Some(parent) = window.window() else { return };
-    if parent.attachedSheet().is_some() {
-        return;
-    }
-    begin(target, &parent, window.mtm());
-}
-
-fn begin(target: &Target, parent: &NSWindow, mtm: MainThreadMarker) {
-    let (file, opened) = host().project_file(target.root());
-    let ivars = ProjectIvars {
-        target: target.clone(),
-        file: RefCell::new(file),
-        opened,
-        ui: OnceCell::new(),
-        paused: RefCell::new(None),
-        reopens: Cell::new(false),
-    };
-    // SAFETY: NSObject's initializer, called once on the newly allocated object.
-    let sheet: Retained<ProjectSheet> = unsafe { msg_send![super(ProjectSheet::alloc(mtm).set_ivars(ivars)), init] };
-    let _ = sheet.ivars().ui.set(sheet.build(mtm));
-    sheet.show_values();
-    if let Some(state) = target.state() {
-        let number = state.projects.next_id();
-        state.projects.insert(number, Weak::from_retained(&sheet));
-    }
-    let kept = sheet.clone();
-    // The handler holds the sheet until it ends, since the panel holds its controls' target only weakly.
-    let done = block2::RcBlock::new(move |_response: NSModalResponse| {
-        guarded((), || {
-            let target = kept.ivars().target.clone();
-            if kept.ivars().reopens.take()
-                && let Some(parent) = target.window().window()
-            {
-                begin(&target, &parent, kept.mtm());
-            }
-        });
-    });
-    parent.beginSheet_completionHandler(&sheet.ui().panel, Some(&done));
-}
-
 impl ProjectSheet {
+    /// The dialog for `target`'s folder with its file as it reads now, not shown yet.
+    pub(crate) fn new(mtm: MainThreadMarker, target: Target) -> Retained<ProjectSheet> {
+        let (file, opened) = host().project_file(target.root());
+        let ivars = ProjectIvars {
+            target,
+            file: RefCell::new(file),
+            opened,
+            ui: OnceCell::new(),
+            paused: RefCell::new(None),
+            reopens: Cell::new(false),
+        };
+        // SAFETY: NSObject's initializer, called once on the newly allocated object.
+        let sheet: Retained<ProjectSheet> =
+            unsafe { msg_send![super(ProjectSheet::alloc(mtm).set_ivars(ivars)), init] };
+        let _ = sheet.ivars().ui.set(sheet.build(mtm));
+        sheet.show_values();
+        sheet
+    }
+
+    pub(crate) fn target(&self) -> &Target {
+        &self.ivars().target
+    }
+
+    pub(crate) fn sheet_window(&self) -> &NSWindow {
+        &self.ui().panel
+    }
+
+    /// Whether the dialog is to open again now that it closed; asked once.
+    pub(crate) fn takes_reopening(&self) -> bool {
+        self.ivars().reopens.take()
+    }
+
     fn build(&self, mtm: MainThreadMarker) -> ProjectUi {
         let folder = self
             .ivars()

@@ -4,16 +4,18 @@
 //! the text map to the committed ones through the hunks the change marks found, so unsaved and uncommitted lines read
 //! "Nicht committet". git runs only in folders the user trusts (E11, E22).
 
+use ide_ui_common::reading::Ticket;
 use ide_ui_common::workspace_host::Trust;
 use std::cell::{Cell, RefCell};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 
+use crate::held::blame::{Key, Loaded, Mapping};
 use crate::keys;
 use ide_core::explain::Explain;
 use ide_core::settings::Settings;
-use ide_git::{Blame, BlameCommit};
-use objc2::rc::{Retained, Weak};
+use ide_git::BlameCommit;
+use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
     NSButton, NSControlStateValueOff, NSControlStateValueOn, NSFont, NSLayoutAttribute, NSMenuItem, NSPasteboard,
@@ -23,10 +25,10 @@ use objc2_app_kit::{
 use objc2_foundation::{NSRect, NSRectEdge, NSSize};
 use splat_i18n::{t, tf};
 
-use super::insets::{self, Inset, Layer, Place};
-use super::view::EditorTextView;
-use crate::followers::{Follower, Turn};
+use crate::followers::Turn;
+use crate::insets::{self, Inset, Layer, Place};
 use crate::util::{constant, item, label, main_soon, ns, set_action};
+use crate::view::{EditorTextView, Follower};
 
 /// How long the cursor rests on a line before its blame shows at its end.
 const REST: f64 = 0.6;
@@ -34,14 +36,6 @@ const REST: f64 = 0.6;
 const CACHED: usize = 24;
 /// The widest the popover's message grows before it wraps.
 const MESSAGE_WIDTH: f64 = 420.0;
-
-/// One file's blame at one commit, with where it is in its repository.
-pub(crate) struct Loaded {
-    repo_root: PathBuf,
-    /// The file relative to the repository's root.
-    relative: PathBuf,
-    blame: Blame,
-}
 
 /// What blame says about one line of the text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,33 +49,6 @@ pub enum Line {
     /// Last changed in this commit.
     Commit(BlameCommit),
 }
-
-/// What an editor knows about its blame.
-#[derive(Default)]
-pub(crate) struct State {
-    /// The blame of the file at the commit the change marks compare with, once read.
-    loaded: Option<(String, Rc<Loaded>)>,
-    /// The commit being read, so a second request waits for the first.
-    reading: Option<String>,
-    /// The last mapping of lines to committed lines, with the revision it belongs to, which the column keeps using
-    /// while the marks catch up with typing; built once per answer of the marks, which takes the revision away.
-    mapping: Option<(Option<ide_document::Revision>, Mapping)>,
-    /// Whether the column before the line numbers shows.
-    pub(super) column: bool,
-    popover: Option<Retained<NSPopover>>,
-    /// Where the mouse rests over the blame at a line's end, which opens its popover after a pause.
-    hover: Option<objc2_foundation::NSPoint>,
-    /// The commit the popover is about, for its buttons.
-    shown: Option<(Rc<Loaded>, BlameCommit)>,
-    /// The column view, which `column` shows and hides.
-    pub(super) view: Option<Weak<super::blame_column::BlameColumn>>,
-}
-
-/// A file and the commit its blame belongs to.
-type Key = (PathBuf, String);
-
-/// For each line of a text, counted from 0, its line in the committed file; `None` for one added or changed since.
-type Mapping = Rc<[Option<usize>]>;
 
 thread_local! {
     static AT_LINE_END: Cell<Option<bool>> = const { Cell::new(None) };
@@ -128,21 +95,21 @@ pub fn set_line_end(on: bool) {
 
 /// The file of `view` and the commit its marks compare with, where blame may run: a saved file inside a folder the
 /// user trusts, in a repository with a commit.
-fn source(view: &EditorTextView) -> Option<(PathBuf, String)> {
+fn source(view: &EditorTextView) -> Option<Key> {
     let path = view.document().path()?.to_path_buf();
     let workspace = view.workspace()?;
     let root = workspace.project_root()?;
     if !workspace.is_trusted() || !path.starts_with(&root) {
         return None;
     }
-    Some((path, super::changes::head_commit(view)?))
+    Some((path, crate::changes::head_commit(view)?))
 }
 
 pub(crate) fn available(view: &EditorTextView) -> bool {
     source(view).is_some()
 }
 
-fn cached(key: &(PathBuf, String)) -> Option<Rc<Loaded>> {
+fn cached(key: &Key) -> Option<Rc<Loaded>> {
     CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         let index = cache.iter().position(|(k, _)| k == key)?;
@@ -153,7 +120,7 @@ fn cached(key: &(PathBuf, String)) -> Option<Rc<Loaded>> {
     })
 }
 
-fn remember(key: (PathBuf, String), loaded: Rc<Loaded>) {
+fn remember(key: Key, loaded: Rc<Loaded>) {
     CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         cache.retain(|(k, _)| *k != key);
@@ -165,36 +132,34 @@ fn remember(key: (PathBuf, String), loaded: Rc<Loaded>) {
 
 /// The blame of `view` for the commit its marks compare with, or `None` while it is read, which starts here.
 fn data(view: &EditorTextView) -> Option<Rc<Loaded>> {
-    let (path, head) = source(view)?;
-    {
-        let state = view.ivars().blame.borrow();
-        if let Some((commit, loaded)) = &state.loaded
-            && *commit == head
-        {
-            return Some(loaded.clone());
+    let key = source(view)?;
+    let ticket = {
+        let held = &mut view.ivars().blame.borrow_mut().held;
+        held.follow(&key);
+        if held.loaded.is_none() {
+            held.loaded = cached(&key);
         }
-    }
-    if let Some(loaded) = cached(&(path.clone(), head.clone())) {
-        view.ivars().blame.borrow_mut().loaded = Some((head, loaded.clone()));
-        return Some(loaded);
-    }
-    if view.ivars().blame.borrow().reading.as_deref() == Some(head.as_str()) {
-        return None;
-    }
-    view.ivars().blame.borrow_mut().reading = Some(head.clone());
-    read(view.ivars().serial, path, head);
+        if held.loaded.is_some() {
+            return held.loaded.clone();
+        }
+        held.reading.begin()?
+    };
+    read(view, ticket, key);
     None
 }
 
-/// Reads the blame of `path` at `head` on a thread of its own and hands it to the editor `serial`.
-fn read(serial: ide_ui_common::text_view::EditorSerial, path: PathBuf, head: String) {
-    let place = ide_ui_git::place(&path);
+/// Reads the blame of `key` on a thread of its own and hands it to `view`, which waits for it with `ticket`.
+fn read(view: &EditorTextView, ticket: Ticket<Option<Key>>, key: Key) {
+    let serial = view.ivars().serial;
+    let place = ide_ui_git::place(&key.0);
+    let answered = ticket.clone();
     let job = move || {
         ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
-        let loaded = blame_of(&path, &head, &place);
-        main_soon(move || arrived(serial, path, head, loaded));
+        let loaded = blame_of(&key.0, &key.1, &place);
+        main_soon(move || arrived(serial, &answered, key, loaded));
     };
     if let Err(error) = crate::util::spawn("ide-git-blame", job) {
+        view.ivars().blame.borrow_mut().held.reading.end(&ticket);
         ide_core::diag::report("reading blame", error);
     }
 }
@@ -245,34 +210,29 @@ fn blame_of(path: &Path, head: &str, place: &ide_git::Where) -> Result<Loaded, B
 
 fn arrived(
     serial: ide_ui_common::text_view::EditorSerial,
-    path: PathBuf,
-    head: String,
+    ticket: &Ticket<Option<Key>>,
+    key: Key,
     loaded: Result<Loaded, BlameError>,
 ) {
-    let cx = crate::state();
+    let cx = crate::host::state();
+    if let Some(view) = crate::view::find_editor_in(&cx, serial) {
+        view.ivars().blame.borrow_mut().held.reading.end(ticket);
+    }
     let loaded = match loaded {
         Ok(loaded) => Rc::new(loaded),
         Err(error) => {
             ide_core::diag::report("reading blame", error);
-            if let Some(view) = super::find_editor_in(&cx, serial) {
-                view.ivars().blame.borrow_mut().reading = None;
-            }
             return;
         }
     };
-    remember((path.clone(), head.clone()), loaded.clone());
+    remember(key.clone(), loaded.clone());
     for view in cx.editors().live() {
-        if view.document().path() != Some(path.as_path()) {
-            continue;
-        }
-        {
-            let mut state = view.ivars().blame.borrow_mut();
-            if state.reading.as_deref() == Some(head.as_str()) {
-                state.reading = None;
+        if source(&view).as_ref() == Some(&key) {
+            {
+                let held = &mut view.ivars().blame.borrow_mut().held;
+                held.follow(&key);
+                held.loaded = Some(loaded.clone());
             }
-        }
-        if source(&view).is_some_and(|(_, h)| h == head) {
-            view.ivars().blame.borrow_mut().loaded = Some((head.clone(), loaded.clone()));
             refresh(&view);
         }
     }
@@ -281,14 +241,14 @@ fn arrived(
 /// The committed line of each line of `view`'s text, the latest mapping the marks gave when `fresh` is false.
 fn mapping(view: &EditorTextView, fresh: bool) -> Option<Mapping> {
     let revision = view.document().revision();
-    if let Some((Some(at), lines)) = &view.ivars().blame.borrow().mapping
+    if let Some((Some(at), lines)) = &view.ivars().blame.borrow().held.mapping
         && *at == revision
     {
         return Some(lines.clone());
     }
-    if let Some(lines) = super::changes::head_lines(view) {
+    if let Some(lines) = crate::changes::head_lines(view) {
         let lines: Mapping = lines.into();
-        view.ivars().blame.borrow_mut().mapping = Some((Some(revision), lines.clone()));
+        view.ivars().blame.borrow_mut().held.mapping = Some((Some(revision), lines.clone()));
         return Some(lines);
     }
     if fresh {
@@ -297,6 +257,7 @@ fn mapping(view: &EditorTextView, fresh: bool) -> Option<Mapping> {
     view.ivars()
         .blame
         .borrow()
+        .held
         .mapping
         .as_ref()
         .map(|(_, lines)| lines.clone())
@@ -460,7 +421,7 @@ pub(crate) fn hover_rest(view: &EditorTextView) {
 
 /// The change marks compared again, as after a commit or an edit: what blame shows follows.
 pub(crate) fn marks_changed(view: &EditorTextView) {
-    if let Some((revision, _)) = &mut view.ivars().blame.borrow_mut().mapping {
+    if let Some((revision, _)) = &mut view.ivars().blame.borrow_mut().held.mapping {
         *revision = None;
     }
     let (column, end) = (view.ivars().blame.borrow().column, at_line_end());
@@ -473,13 +434,7 @@ fn refresh(view: &EditorTextView) {
     if at_line_end() {
         rest(view);
     }
-    super::blame_column::redraw(view);
-}
-
-pub(crate) fn toggle_column(view: &EditorTextView) {
-    let on = !view.ivars().blame.borrow().column && available(view);
-    view.ivars().blame.borrow_mut().column = on;
-    super::blame_column::show(view, on);
+    view.ivars().around.blame.redraw_shown();
 }
 
 /// The menu items of blame: ticked when on, greyed out where blame cannot run; `None` for every other item.
@@ -603,8 +558,8 @@ pub(crate) fn show_popover(view: &EditorTextView, line_number: usize, anchor: &N
     {
         let mut state = view.ivars().blame.borrow_mut();
         state.popover = Some(popover);
-        state.shown = match (found, state.loaded.as_ref()) {
-            (Line::Commit(commit), Some((_, loaded))) => Some((loaded.clone(), commit)),
+        state.shown = match (found, state.held.loaded.as_ref()) {
+            (Line::Commit(commit), Some(loaded)) => Some((loaded.clone(), commit)),
             _ => None,
         };
     }
@@ -702,7 +657,7 @@ fn read_message(view: &EditorTextView, hash: ide_git::CommitId) {
                 .and_then(|repository| repository.commit_message(&hash))
         });
         main_soon(move || {
-            let (Some(message), Some(view)) = (message, super::find_editor(serial)) else {
+            let (Some(message), Some(view)) = (message, crate::find_editor(serial)) else {
                 return;
             };
             let popover = view.ivars().blame.borrow().popover.clone();

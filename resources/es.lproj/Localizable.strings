@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} no se inicia: {}";
 "{} startet …" = "{} se está iniciando…";
 "Abmelden" = "Cerrar sesión";
+"Abmelden fehlgeschlagen" = "No se ha podido cerrar la sesión";
 "An Agent senden" = "Enviar al agente";
 "Angemeldet als {} ({})" = "Sesión iniciada como {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "La CI solo consulta las ejecuciones cuando confías en esta carpeta: su remoto determina a dónde se conecta la app.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "El programa se cerró al iniciarse: {}";
 "Konnte keinen Thread starten: {}" = "No se pudo iniciar un hilo: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "No se pudo realizar el cambio en el espacio de trabajo.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "Los demás archivos del cambio no se han podido cambiar a la vez: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "«{}» es una biblioteca sin programa, y este archivo no tiene pruebas. Depura un archivo con main o pruebas, o indica en .vscode/launch.json qué programa se inicia.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Si macOS no pide ninguna contraseña, permite los depuradores una vez en Terminal con «sudo DevToolsSecurity -enable», o cancela con Detener. Tras diez minutos, el inicio se rinde solo.";
 "Haltepunkt, nicht gesetzt" = "Punto de interrupción, no establecido";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Volumen de Docker";
 "Volumes" = "Volúmenes";
 "„{}“ löschen?" = "¿Eliminar «{}»?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "¿Eliminar «{}» en el contexto de Docker «{}»?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "El contexto de Docker de la ventana ha cambiado mientras tanto, por lo que no se ha ejecutado nada.";
 "Agent-Befehl" = "Comando del agente";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json no es válido: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "No se ha podido leer .vscode/launch.json: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "No se pueden leer las fechas de las órdenes de trabajo recurrentes. Ninguna empezará hasta que se vuelva a abrir la app.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "Las confirmaciones de esta carpeta estaban dañadas y ahora están apartadas como «{}». Vuelve a confirmar los comandos de control y las excepciones.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "No se pueden leer las confirmaciones de esta carpeta. Vuelve a confirmar los comandos de control y las excepciones.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "No se pueden leer todos los borradores de esta carpeta. Lo que falta sigue sin cambios en el disco.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "No se conoce el estado de las ramas antes del turno.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "La búsqueda de secretos ha fallado: {}";
 "Der Diff ließ sich nicht lesen: {}" = "No se ha podido leer el diff: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "No se ha podido leer el archivo o la imagen.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "No se han podido leer los resultados de las pruebas: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "No se han podido cargar los modelos del proveedor.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "No se ha podido determinar a qué subagente pertenece una pregunta. ({})";

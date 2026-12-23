@@ -4,38 +4,6 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::profile::Profile;
-
-/// What a terminal reads of its app's settings.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Config {
-    /// The profile new sessions start with.
-    pub default_profile: String,
-    pub font: Font,
-    pub theme: ThemeChoice,
-    pub cursor: Cursor,
-    pub terminal: Terminal,
-    /// The input field and suggestions (E7, E8).
-    pub input: Input,
-    /// Named sets of font, colours, shell, environment and folder (F161).
-    #[serde(default, skip_serializing_if = "Vec::is_empty", rename = "profile")]
-    pub profiles: Vec<Profile>,
-}
-
-impl Default for Config {
-    fn default() -> Config {
-        Config {
-            default_profile: "Default".into(),
-            font: Font::default(),
-            theme: ThemeChoice::default(),
-            cursor: Cursor::default(),
-            terminal: Terminal::default(),
-            input: Input::default(),
-            profiles: Vec::new(),
-        }
-    }
-}
-
 /// The face the grid is drawn in.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

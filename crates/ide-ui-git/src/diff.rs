@@ -4,128 +4,28 @@
 
 use std::cell::{OnceCell, RefCell};
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::time::Instant;
 
-use ide_git::{Change, CommitId, DiffSource, FileDiff, LineKind};
+use ide_git::{Change, CommitId, DiffSource, FileDiff};
 use objc2::rc::{Retained, Weak};
-use objc2::runtime::AnyObject;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{
-    NSControl, NSPasteboard, NSPasteboardTypeString, NSTableColumn, NSTableRowView, NSTableView, NSView,
-};
-use objc2_foundation::NSObjectProtocol;
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, msg_send};
 use splat_i18n::{t, tf};
 
-use super::diff_view::{self, Row, Ui};
+#[cfg(feature = "worktrees")]
+pub(crate) use super::diff_tab::model::since_key;
+use super::diff_tab::model::{self, State};
+pub(crate) use super::diff_tab::model::{commit_key, key, stash_key};
+use super::diff_tab::{DiffIvars, DiffTab, Fixed, HunkAction, line_rows};
+use super::diff_view::{self, Ui};
 use super::inline::{self, Inline};
+use super::shared::Shared;
 use super::sheets;
 use super::text::{Problem, problem};
-use super::work::{self, At};
-use ide_ui_common::constant;
-use ide_ui_common::source::TableRows;
-use ide_ui_common::util::{guarded, ns};
+use super::work::{self, At, Source};
+use super::{access, files};
+use ide_ui_common::reading::Ticket;
+use ide_ui_common::source::TableSource;
 use ide_ui_common::workspace_host::{AsWorkspace, Tabs, Workspace};
-#[cfg(feature = "worktrees")]
-pub(crate) use model::since_key;
-pub(crate) use model::{State, commit_key, key, stash_key};
-
-/// What a hunk button does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum HunkAction {
-    Stage,
-    Unstage,
-    Discard,
-}
-
-/// A change that is done and only shows, never staged or discarded.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Fixed {
-    /// What a commit changed.
-    Commit(CommitId),
-    /// What a stash entry changed: its commit and its name, such as `stash@{0}`.
-    Stash(CommitId, String),
-    /// What a thread's worktree changed since the commit, which moves as its branch and the base do, and the thread's
-    /// title.
-    #[cfg(feature = "worktrees")]
-    Since(RefCell<CommitId>, String),
-}
-
-pub(crate) struct DiffIvars {
-    id: u64,
-    controller: Workspace,
-    /// The workspace's base path, whose Git panel learns of changes made here.
-    window_root: PathBuf,
-    repo_root: PathBuf,
-    /// The file, relative to the repository's root.
-    path: PathBuf,
-    staged: bool,
-    /// The commit or stash entry whose change of the file shows.
-    commit: Option<Fixed>,
-    ui: OnceCell<Ui>,
-    state: RefCell<State>,
-    /// The Git panels and diff tabs of the app.
-    shared: std::rc::Weak<crate::State>,
-}
-
-define_class!(
-    // SAFETY: NSView has no subclassing requirements and `DiffTab` does not implement Drop.
-    #[unsafe(super(NSView))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "IDEGitDiffTab"]
-    #[ivars = DiffIvars]
-    pub(crate) struct DiffTab;
-
-    unsafe impl NSObjectProtocol for DiffTab {}
-
-    impl DiffTab {
-        #[unsafe(method(ideDiffStageHunk:))]
-        fn stage_hunk_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.hunk_action(HunkAction::Stage, tag(sender)));
-        }
-
-        #[unsafe(method(ideDiffUnstageHunk:))]
-        fn unstage_hunk_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.hunk_action(HunkAction::Unstage, tag(sender)));
-        }
-
-        #[unsafe(method(ideDiffDiscardHunk:))]
-        fn discard_hunk_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.hunk_action(HunkAction::Discard, tag(sender)));
-        }
-
-        #[unsafe(method(ideDiffOpenFile:))]
-        fn open_file_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || {
-                let full = self.ivars().repo_root.join(&self.ivars().path);
-                crate::ops::open_there(self.ivars().controller, vec![full]);
-            });
-        }
-
-        #[unsafe(method(ideDiffResolveConflicts:))]
-        fn resolve_conflicts_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || {
-                let full = self.ivars().repo_root.join(&self.ivars().path);
-                let window = self.ivars().controller.id();
-                ide_ui_common::disk::asked(
-                    &ide_core::lane::READS,
-                    "looking for a file with conflicts",
-                    move || full.is_file().then_some(full),
-                    move |there| {
-                        if let Some(file) = there {
-                            crate::host::host().resolve_conflicts(window, &file);
-                        }
-                    },
-                );
-            });
-        }
-
-        #[unsafe(method(copy:))]
-        fn copy(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.copy_selection());
-        }
-    }
-);
 
 /// The base path of `workspace` as the Git panel names it, its links resolved.
 fn window_root(workspace: &Workspace) -> Option<PathBuf> {
@@ -135,7 +35,7 @@ fn window_root(workspace: &Workspace) -> Option<PathBuf> {
 }
 
 fn with_tab(id: u64, f: impl FnOnce(&DiffTab)) {
-    crate::host::state().diff_tabs.with(id, f);
+    crate::host::state().shared.diff_tabs.with(id, f);
 }
 
 /// Keeps the worktree diff tabs of `controller`'s window in step with `trees` as the Git panel read them: a tab whose
@@ -143,7 +43,7 @@ fn with_tab(id: u64, f: impl FnOnce(&DiffTab)) {
 /// against where the branch and the base meet now.
 #[cfg(feature = "worktrees")]
 pub(crate) fn follow_trees(
-    state: &crate::host::State,
+    state: &Shared,
     controller: &(impl AsWorkspace + ?Sized),
     trees: &[crate::worktrees::TreeState],
 ) {
@@ -171,7 +71,7 @@ pub(crate) fn follow_trees(
 }
 
 /// Reads the diffs of the tabs of the workspace whose base path is `window_root` again.
-pub(crate) fn refresh_for(state: &crate::host::State, window_root: &Path) {
+pub(crate) fn refresh_for(state: &Shared, window_root: &Path) {
     for tab in state.diff_tabs.live() {
         if tab.ivars().window_root == window_root {
             tab.reload();
@@ -182,7 +82,7 @@ pub(crate) fn refresh_for(state: &crate::host::State, window_root: &Path) {
 /// Shows the diff of `path`, relative to `repo_root`, in its tab, opening one if there is none; `preview` opens it
 /// in the workspace's preview tab and leaves an open tab as it is, else an open preview tab is kept.
 pub(crate) fn show(
-    shared: &Rc<crate::State>,
+    shared: &Shared,
     controller: &(impl AsWorkspace + ?Sized),
     repo_root: &Path,
     path: &Path,
@@ -218,7 +118,7 @@ pub(crate) fn show(
 /// Shows what the thread `title` changed in `path` of its worktree at `tree` since `base`, like [`show`].
 #[cfg(feature = "worktrees")]
 pub(crate) fn show_since(
-    shared: &Rc<crate::State>,
+    shared: &Shared,
     controller: &(impl AsWorkspace + ?Sized),
     tree: &Path,
     path: &Path,
@@ -250,7 +150,7 @@ pub(crate) fn show_since(
 
 /// Shows what the commit `hash` changed in `path`, relative to `repo_root`, like [`show`].
 pub(crate) fn show_commit(
-    shared: &Rc<crate::State>,
+    shared: &Shared,
     controller: &(impl AsWorkspace + ?Sized),
     repo_root: &Path,
     hash: &CommitId,
@@ -286,7 +186,7 @@ pub(crate) fn show_commit(
 
 /// Shows what the stash entry `hash`, called `name`, changed in `path`, relative to `repo_root`, like [`show`].
 pub(crate) fn show_stash(
-    shared: &Rc<crate::State>,
+    shared: &Shared,
     controller: &(impl AsWorkspace + ?Sized),
     repo_root: &Path,
     hash: &CommitId,
@@ -339,7 +239,7 @@ fn select_open(controller: &Workspace, key: &str, preview: bool) -> bool {
 
 impl DiffTab {
     fn new(
-        shared: &Rc<crate::State>,
+        shared: &Shared,
         controller: &Workspace,
         window_root: PathBuf,
         repo_root: PathBuf,
@@ -358,7 +258,6 @@ impl DiffTab {
             commit,
             ui: OnceCell::new(),
             state: RefCell::new(State::default()),
-            shared: Rc::downgrade(shared),
         };
         let frame = ide_ui_common::style::START_FRAME;
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
@@ -373,79 +272,50 @@ impl DiffTab {
             None if ivars.staged => t("Vorgemerkte Änderungen").to_string(),
             None => t("Nicht vorgemerkte Änderungen").to_string(),
         };
-        let _ = ivars.ui.set(Ui::new(mtm, &tab, &ivars.path, &side));
+        let ui = Ui::new(mtm, &tab, &ivars.path, &side, crate::host::diff_font_size());
+        TableSource::attach(&ui.table, &*tab, line_rows());
+        let _ = ivars.ui.set(ui);
         shared.diff_tabs.insert(ivars.id, Weak::from(&*tab));
         tab
-    }
-
-    #[expect(
-        clippy::expect_used,
-        reason = "the view builds its parts when it is made, before anything calls this"
-    )]
-    fn ui(&self) -> &Ui {
-        self.ivars().ui.get().expect("the tab builds its views in `new`")
     }
 
     /// How git may treat the repository, as the workspace's trust says now, and where it runs.
     fn at(&self) -> At {
         let root = &self.ivars().repo_root;
-        At::of(crate::refresh::policy_of(&self.ivars().controller, root), root)
+        access::at(access::policy_of(&self.ivars().controller, root), root)
     }
 
-    fn row(&self, row: isize) -> Option<Row> {
-        self.ivars().state.borrow().row(row)
+    pub(crate) fn open_file(&self) {
+        let full = self.ivars().repo_root.join(&self.ivars().path);
+        files::open_there(self.ivars().controller, vec![full]);
     }
 
-    /// The cell of `row` in `column`: a hunk's header across the table, or a line's number or text.
-    fn line_cell(&self, table: &NSTableView, column: Option<&NSTableColumn>, row: usize) -> Option<Retained<NSView>> {
-        let state = self.ivars().state.borrow();
-        let entry = *state.rows.get(row)?;
-        let diff = state.diff.as_ref()?;
-        let ui = self.ivars().ui.get()?;
-        match (entry, column) {
-            (Row::Hunk(index), _) => Some(diff_view::hunk_header(
-                self,
-                diff,
-                index,
-                self.ivars().staged,
-                self.ivars().commit.is_some(),
-            )),
-            (Row::Line(h, l), Some(column)) => {
-                let line = diff.hunks.get(h)?.lines.get(l)?;
-                let mark = state.inline.get(h, l);
-                Some(ui.line_cell(table, &column.identifier().to_string(), line, mark))
-            }
-            (Row::Line(..), None) => None,
-        }
-    }
-
-    /// Tints the row view of `row` as its line's kind, and a moved line apart.
-    fn tint_row(&self, view: &NSTableRowView, row: isize) {
-        let moved = self
-            .ivars()
-            .state
-            .borrow()
-            .mark(row)
-            .is_some_and(|mark| mark.moved.is_some());
-        let kind = self.line_kind(row);
-        if let Some(color) = kind.and_then(|kind| diff_view::background(kind, moved)) {
-            view.setBackgroundColor(&color);
-        }
-    }
-
-    fn line_kind(&self, row: isize) -> Option<LineKind> {
-        self.ivars().state.borrow().line_kind(row)
+    /// Opens the file in the editor to resolve its conflicts, if it is still there.
+    pub(crate) fn resolve_conflicts(&self) {
+        let full = self.ivars().repo_root.join(&self.ivars().path);
+        let window = self.ivars().controller.id();
+        ide_ui_common::disk::asked(
+            &ide_core::lane::READS,
+            "looking for a file with conflicts",
+            move || full.is_file().then_some(full),
+            move |there| {
+                if let Some(file) = there {
+                    crate::host::host().resolve_conflicts(window, &file);
+                }
+            },
+        );
     }
 
     /// Reads the diff again, or once more after the read that runs.
     pub(crate) fn reload(&self) {
-        if !self.ivars().state.borrow_mut().begin_load() {
-            return;
-        }
         let ivars = self.ivars();
+        let at = self.at();
+        let source = at.source(&ivars.repo_root);
+        let Some(ticket) = ivars.state.borrow_mut().begin_load(source) else {
+            return;
+        };
         let (root, path, staged, id) = (ivars.repo_root.clone(), ivars.path.clone(), ivars.staged, ivars.id);
         let commit = ivars.commit.clone();
-        let at = self.at();
         let queued = work::local(
             move || {
                 let diff = match commit {
@@ -459,15 +329,23 @@ impl DiffTab {
                 let marks = diff.as_ref().map(|diff| Inline::of(diff, deadline)).unwrap_or_default();
                 Ok((diff, marks))
             },
-            move |result| with_tab(id, |tab| tab.loaded(result)),
+            move |result| with_tab(id, |tab| tab.loaded(&ticket, result)),
         );
         if !queued {
             self.ivars().state.borrow_mut().load_not_queued();
         }
     }
 
-    fn loaded(&self, result: Option<Result<(Option<FileDiff>, Inline), Problem>>) {
-        let again = self.ivars().state.borrow_mut().end_load();
+    fn loaded(&self, ticket: &Ticket<Source>, result: Option<Result<(Option<FileDiff>, Inline), Problem>>) {
+        let now = self.at().source(&self.ivars().repo_root);
+        let ended = self.ivars().state.borrow_mut().end_load(ticket, now);
+        let Some(again) = ended else {
+            let superseded = self.ivars().state.borrow().is_loading();
+            if !superseded {
+                self.reload();
+            }
+            return;
+        };
         match result {
             Some(Ok((diff, marks))) => self.show_diff(diff, marks),
             Some(Err(problem)) => self.ui().show_message(Some(&problem.message)),
@@ -506,7 +384,7 @@ impl DiffTab {
             && !at.place.is_remote()
     }
 
-    fn hunk_action(&self, action: HunkAction, index: Option<usize>) {
+    pub(crate) fn hunk_action(&self, action: HunkAction, index: Option<usize>) {
         let Some(index) = index else { return };
         if action != HunkAction::Discard {
             self.run_hunk(action, index);
@@ -540,14 +418,17 @@ impl DiffTab {
                     HunkAction::Discard => repo.discard_hunks(&diff, &[index]),
                 }
             },
-            move |result| with_tab(id, |tab| tab.hunk_done(result)),
+            move |result| {
+                let state = crate::host::state();
+                state.shared.diff_tabs.with(id, |tab| tab.hunk_done(&state, result));
+            },
         );
         if !queued {
             self.ivars().state.borrow_mut().end_hunk();
         }
     }
 
-    fn hunk_done(&self, result: Option<ide_git::Result<()>>) {
+    fn hunk_done(&self, state: &crate::State, result: Option<ide_git::Result<()>>) {
         self.ivars().state.borrow_mut().end_hunk();
         match result {
             Some(Ok(())) => self.ui().show_message(None),
@@ -555,43 +436,17 @@ impl DiffTab {
             None => self.ui().show_message(Some(t("Git ist unerwartet abgebrochen."))),
         }
         self.reload();
-        let Some(shared) = self.ivars().shared.upgrade() else {
-            return;
-        };
-        for panel in shared.panels.for_root(&self.ivars().window_root) {
+        for panel in state.panels.for_root(&self.ivars().window_root) {
             panel.start_refresh();
         }
     }
-
-    /// Copies the selected lines with their markers.
-    fn copy_selection(&self) {
-        let table = &self.ui().table;
-        let text = self
-            .ivars()
-            .state
-            .borrow()
-            .selection_text(|row| isize::try_from(row).is_ok_and(|r| table.isRowSelected(r)));
-        if text.is_empty() {
-            return;
-        }
-        let pasteboard = NSPasteboard::generalPasteboard();
-        pasteboard.clearContents();
-        pasteboard.setString_forType(&ns(&text), constant!(NSPasteboardTypeString));
-    }
-}
-
-/// The hunk a button stands for, from its tag.
-fn tag(sender: Option<&AnyObject>) -> Option<usize> {
-    sender
-        .and_then(|s| s.downcast_ref::<NSControl>())
-        .and_then(|c| usize::try_from(c.tag()).ok())
 }
 
 /// The diff of `path` on the git lane; `None` when the file has no changes on this side any more.
 fn load(root: &Path, at: &At, path: &Path, staged: bool) -> Result<Option<FileDiff>, Problem> {
     let read = || -> ide_git::Result<Option<FileDiff>> {
         let repo = at.discover(root)?;
-        let status = repo.status(super::refresh::status_options())?;
+        let status = repo.status(access::status_options())?;
         let Some(entry) = status.entries.iter().find(|e| e.path == path) else {
             return Ok(None);
         };
@@ -635,11 +490,6 @@ fn load_stash(root: &Path, at: &At, path: &Path, hash: &CommitId) -> Result<Opti
     read().map_err(|error| problem(&error))
 }
 
-/// Whether the unstaged side of `diff` can drop a hunk: a new file goes to the Trash as a whole instead.
-pub(crate) fn can_discard(diff: &FileDiff) -> bool {
-    diff.change != Change::Added
-}
-
 #[cfg(feature = "selftest")]
 impl DiffTab {
     /// Rows and hunks on view.
@@ -659,26 +509,7 @@ impl DiffTab {
     }
 }
 
-mod model;
-
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::*;
-
-/// The rows of a diff tab's table: each hunk's header, a floating group row, followed by its lines.
-pub(crate) fn line_rows() -> TableRows<DiffTab> {
-    TableRows::new(
-        |tab: &DiffTab, _| tab.ivars().state.borrow().rows.len(),
-        DiffTab::line_cell,
-    )
-    .group_rows(|tab, _, row| matches!(tab.row(row.cast_signed()), Some(Row::Hunk(_))))
-    .heights(|tab, _, row| {
-        let line = tab.ivars().ui.get().map_or(18.0, Ui::line_height);
-        match tab.row(row.cast_signed()) {
-            Some(Row::Hunk(_)) => diff_view::HUNK_HEIGHT,
-            _ => line,
-        }
-    })
-    .on_row_added(|tab, view, row| tab.tint_row(view, row.cast_signed()))
-}

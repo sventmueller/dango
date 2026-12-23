@@ -7,3 +7,4 @@
 "Standard" = "Padrão";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Não está claro se o agente aceitou a mensagem. Verifique a conversa antes de enviá-la novamente.";
 "Der Agent ist nicht erreichbar." = "O agente não pode ser alcançado.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Não foi possível determinar a qual subagente uma pergunta pertence. ({})";

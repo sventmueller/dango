@@ -2,7 +2,7 @@ use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 use serde_json::value::{RawValue, to_raw_value};
 
-use crate::{Refusal, method, refusal};
+use crate::{Refusal, refusal};
 
 /// What a message carries of a session, a thread or an add-on, kept as the JSON it was serialised to once: it goes into
 /// the frame as it is, and comes out of one without being read until [`Content::read`].
@@ -43,32 +43,6 @@ impl Content {
             }
             _ => Refusal::coded(refusal::MALFORMED, error.to_string()),
         })
-    }
-
-    /// The call or event of an add-on it holds, as a `T` tagged by `method` with its `params`, or the refusal of one
-    /// that carries it.
-    pub fn read_method<T: DeserializeOwned>(&self) -> Result<T, Refusal> {
-        let method = method::Method::split(self.text())
-            .map_err(|error| Refusal::coded(refusal::MALFORMED, error.to_string()))?;
-        method.read()
-    }
-
-    /// The method the call or event of an add-on it holds is tagged by.
-    pub fn method(&self) -> Option<String> {
-        method::Method::split(self.text())
-            .ok()
-            .map(|method| method.name.into_owned())
-    }
-
-    /// The client's id `once` among the params of the call of an add-on it holds, if the call carries one.
-    pub fn once(&self) -> Option<String> {
-        #[derive(Deserialize)]
-        struct Params {
-            #[serde(default)]
-            once: Option<String>,
-        }
-        let method = method::Method::split(self.text()).ok()?;
-        serde_json::from_str::<Params>(method.params?.get()).ok()?.once
     }
 
     /// The name of the variant an enum in it has before its content, without reading the content.
@@ -133,23 +107,6 @@ mod tests {
         }
         for broken in [r#"{"send":{"text":7}}"#, r#""send""#, "7", "{}"] {
             assert!(read(broken).unwrap_err().is(refusal::MALFORMED), "{broken}");
-        }
-    }
-
-    #[test]
-    fn the_id_of_an_add_ons_call_is_read_without_the_call() {
-        let once = |json: &str| Content::from_text(json.to_owned()).unwrap().once();
-        assert_eq!(
-            once(r#"{"method":"new","params":{"root":"/w","once":"o1"}}"#).as_deref(),
-            Some("o1")
-        );
-        for without in [
-            r#"{"method":"new"}"#,
-            r#"{"method":"new","params":{"root":"/w"}}"#,
-            r#"{"method":"has","params":"/w"}"#,
-            r#"{"method":"has","params":{"once":7}}"#,
-        ] {
-            assert_eq!(once(without), None, "{without}");
         }
     }
 

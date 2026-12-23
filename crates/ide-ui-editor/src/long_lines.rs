@@ -3,16 +3,16 @@
 
 use ide_document::{Change, Text};
 
-use super::EditorTextView;
-use crate::followers::{Follower, Turn};
+use crate::followers::Turn;
+use crate::view::{EditorTextView, Follower};
 
 /// As long as the longest line the syntax colouring still lexes.
 const LONGEST: usize = 20_000;
 
 /// The text of `view` is in: it wraps if a line is too long not to.
 pub(super) fn opened(view: &EditorTextView) {
-    if !super::opening::wraps(view) && has_long_line(view.document().text(), 0..usize::MAX, LONGEST) {
-        super::opening::set_wrap(view, true);
+    if !crate::wrapping::wraps(view) && has_long_line(view.document().text(), 0..usize::MAX, LONGEST) {
+        crate::wrapping::set_wrap(view, true);
     }
 }
 
@@ -26,7 +26,7 @@ pub(crate) const WRAP: Follower = Follower::once(
 /// `changes` went into `view`: it wraps on the next turn if they made a line too long not to, as the storage is still
 /// processing the edit.
 pub(super) fn edited(view: &EditorTextView, changes: &[Change]) {
-    if super::opening::wraps(view) {
+    if crate::wrapping::wraps(view) {
         return;
     }
     let long = {
@@ -41,8 +41,8 @@ pub(super) fn edited(view: &EditorTextView, changes: &[Change]) {
 }
 
 pub(super) fn wrap(view: &EditorTextView) {
-    if !super::opening::wraps(view) {
-        super::opening::set_wrap(view, true);
+    if !crate::wrapping::wraps(view) {
+        crate::wrapping::set_wrap(view, true);
     }
 }
 

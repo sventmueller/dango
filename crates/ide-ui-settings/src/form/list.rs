@@ -10,9 +10,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
 use super::{RADIUS, WIDTH};
-
-/// The identifier of a list's box, which the buttons under it keep close to.
-pub(crate) const LIST: &str = "settings.list";
+use crate::list_bar::LIST;
 use ide_ui_common::util::{activate, fixed_size, label, ns};
 
 /// A list `height` tall with the columns `columns`, titles and widths, the last one taking the room left, showing

@@ -8,15 +8,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use ide_project::Entry;
-use ide_project::files_panel::{Command, Kind, MenuEntry, Model, Row};
+use ide_project::files_panel::{Command, Kind, Model, Row};
 use ide_ui_common::panel::{RowItem, RowItems};
 use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::ui_size;
-use ide_ui_common::util::{activate, after_tracking, auto_layout, guarded, item, ns, separator, set_target};
+use ide_ui_common::util::{activate, after_tracking, auto_layout, guarded, ns};
 use ide_ui_common::workspace_host::{Workspace, WorkspaceId};
 use objc2::rc::{Retained, Weak};
-use objc2::runtime::{AnyObject, NSObject, Sel};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
+use objc2::runtime::{AnyObject, NSObject};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
     NSApplication, NSColor, NSControlTextEditingDelegate, NSImageAlignment, NSImageView, NSLineBreakMode, NSMenu,
     NSMenuDelegate, NSOutlineView, NSOutlineViewDataSource, NSOutlineViewDelegate, NSProgressIndicator,
@@ -182,11 +182,7 @@ define_class!(
             guarded((), || {
                 let Some(view) = sender.and_then(|s| s.downcast_ref::<NSOutlineView>()) else { return };
                 let row = view.clickedRow();
-                let handled = match pane_click(self.mtm()).filter(|_| crate::host::state_host().style().panes) {
-                    Some(choose) => self.row_alt_clicked(view, row, choose),
-                    None => false,
-                };
-                if !handled && !extends_selection(self.mtm()) {
+                if !self.opens_in_pane(view, row) && !extends_selection(self.mtm()) {
                     let (source, view) = (self.retain(), view.retain());
                     // A file opened while AppKit still tracks the click brings another window tab forward under it.
                     after_tracking(move || source.row_clicked(&view, row));
@@ -307,11 +303,7 @@ impl FileTreeSource {
         let ivars = TreeIvars {
             id,
             workspace,
-            model: RefCell::new({
-                let mut model = Model::new(folder.root().to_path_buf());
-                model.set_remote(crate::host::disk_host().store(folder.root()).is_some());
-                model
-            }),
+            model: RefCell::new(Model::new(folder.root().to_path_buf())),
             folder,
             page,
             outline,
@@ -359,87 +351,6 @@ impl FileTreeSource {
         self.ivars().model.borrow_mut().note(&entry.path, Row::of(entry));
         self.ivars().items.item(self.mtm(), &entry.path)
     }
-
-    fn fill_menu(&self, menu: &NSMenu) {
-        menu.removeAllItems();
-        let mtm = self.mtm();
-        let Some(view) = self.outline() else {
-            return;
-        };
-        let path = view.itemAtRow(view.clickedRow()).and_then(|item| path_of(&item));
-        let entries = self.menu_opens(path.as_deref(), &selected_paths(&view));
-        let panes = crate::host::state_host().style().panes;
-        for entry in entries.into_iter().filter(|entry| panes || !opens_beside(entry)) {
-            let MenuEntry::Item {
-                title,
-                command,
-                enabled,
-            } = entry
-            else {
-                menu.addItem(&separator(mtm));
-                continue;
-            };
-            let entry = item(mtm, title, Some(action(command)), "");
-            set_target(&entry, self);
-            entry.setEnabled(enabled);
-            menu.addItem(&entry);
-        }
-        if let Some(entry) = path
-            .as_deref()
-            .and_then(|path| crate::host::open_host().menu_item(mtm, path))
-        {
-            menu.addItem(&separator(mtm));
-            menu.addItem(&entry);
-        }
-        menu.setAutoenablesItems(false);
-    }
-}
-
-/// Whether `entry` opens a file beside or below the document in front.
-fn opens_beside(entry: &MenuEntry) -> bool {
-    matches!(
-        entry,
-        MenuEntry::Item {
-            command: Command::OpenBeside | Command::OpenBelow,
-            ..
-        }
-    )
-}
-
-/// The paths of the selected rows, top to bottom.
-fn selected_paths(view: &NSOutlineView) -> Vec<PathBuf> {
-    let rows = view.selectedRowIndexes();
-    let mut paths = Vec::new();
-    let mut row = rows.firstIndex();
-    while row != objc2_foundation::NSNotFound.cast_unsigned() {
-        if let Some(path) = isize::try_from(row)
-            .ok()
-            .and_then(|row| view.itemAtRow(row))
-            .and_then(|item| path_of(&item))
-        {
-            paths.push(path);
-        }
-        row = rows.indexGreaterThanIndex(row);
-    }
-    paths
-}
-
-/// The action of the menu item for `command`.
-fn action(command: Command) -> Sel {
-    match command {
-        Command::OpenBeside => sel!(ideOpenBesideClicked:),
-        Command::OpenBelow => sel!(ideOpenBelowClicked:),
-        Command::OpenAsPreview => sel!(ideOpenAsPreview:),
-        Command::OpenInBrowserTab => sel!(ideOpenInBrowserTab:),
-        Command::NewFile => sel!(ideNewFile:),
-        Command::NewFolder => sel!(ideNewFolder:),
-        Command::Reveal => sel!(ideRevealInFinder:),
-        Command::CopyPath => sel!(ideCopyPath:),
-        Command::CopyRelativePath => sel!(ideCopyRelativePath:),
-        Command::Rename => sel!(ideRename:),
-        Command::Trash => sel!(ideMoveToTrash:),
-        Command::Delete => sel!(ideDelete:),
-    }
 }
 
 /// Whether the click that is being handled adds to the selection, with Shift or Command, rather than opening a file.
@@ -451,26 +362,6 @@ fn extends_selection(mtm: MainThreadMarker) -> bool {
 /// Whether a click with `flags` held adds to the selection.
 fn adds_to_selection(flags: objc2_app_kit::NSEventModifierFlags) -> bool {
     flags.intersects(objc2_app_kit::NSEventModifierFlags::Shift | objc2_app_kit::NSEventModifierFlags::Command)
-}
-
-/// Whether the click that is being handled opens a file in a pane: beside the one in front with Option, or in a pane
-/// the user chooses with Option and Shift (E145).
-fn pane_click(mtm: MainThreadMarker) -> Option<bool> {
-    let event = NSApplication::sharedApplication(mtm).currentEvent()?;
-    pane_choice(event.modifierFlags())
-}
-
-/// Whether a click with `flags` held opens a file in a pane, and whether the user chooses which.
-fn pane_choice(flags: objc2_app_kit::NSEventModifierFlags) -> Option<bool> {
-    use objc2_app_kit::NSEventModifierFlags as Flags;
-    let flags = flags & (Flags::Option | Flags::Shift | Flags::Command | Flags::Control);
-    if flags == Flags::Option {
-        Some(false)
-    } else if flags == Flags::Option | Flags::Shift {
-        Some(true)
-    } else {
-        None
-    }
 }
 
 pub(crate) fn path_of(item: &AnyObject) -> Option<PathBuf> {

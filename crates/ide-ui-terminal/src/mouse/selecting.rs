@@ -1,51 +1,22 @@
 //! The selection a pressed button makes, which scrolls the history on while it is dragged beyond the lines.
 
-use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
 
 use block2::RcBlock;
-use ide_terminal::{CellSide, Point, Scroll};
+use ide_terminal::{Point, Scroll};
 use objc2::DefinedClass;
-use objc2::rc::{Retained, Weak};
+use objc2::rc::Weak;
 use objc2_foundation::NSTimer;
 
-use super::model::{Drag, Spot, scroll_on};
+use crate::held::mouse::Selecting;
+use crate::held::mouse::model::{Spot, scroll_on};
 use crate::view::TerminalView;
 use ide_ui_common::util::guarded;
 
 /// How often a selection dragged beyond the top or bottom scrolls on.
 const AUTOSCROLL: f64 = 0.05;
 
-#[derive(Default)]
-pub(super) struct Selecting {
-    drag: Cell<Option<Drag>>,
-    /// How far beyond the lines the dragging pointer is, above when negative, and its column.
-    beyond: Cell<Option<(f64, usize, CellSide)>>,
-    /// Scrolls while the pointer is beyond the top or bottom.
-    timer: RefCell<Option<Retained<NSTimer>>>,
-}
-
 impl Selecting {
-    pub(super) fn active(&self) -> bool {
-        self.drag.get().is_some()
-    }
-
-    pub(super) fn begin(&self, drag: Drag) {
-        self.drag.set(Some(drag));
-    }
-
-    /// The button came up; the selection it made, if it made one.
-    pub(super) fn end(&self) -> Option<Drag> {
-        self.stop_scrolling();
-        self.drag.take()
-    }
-
-    pub(super) fn stop_scrolling(&self) {
-        if let Some(timer) = self.timer.borrow_mut().take() {
-            timer.invalidate();
-        }
-    }
-
     /// Takes the selection to `spot`.
     pub(super) fn reach(&self, view: &TerminalView, spot: Spot) {
         let Some(mut drag) = self.drag.get() else { return };

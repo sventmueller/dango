@@ -49,7 +49,7 @@ pub fn seen(key: AgentKey) -> Seen {
             .filter(|s| s.key == key && s.popover.isShown())
             .map(|s| s.controller.view())
     });
-    let rows = super::super::get(key)
+    let rows = crate::tabs::get(key)
         .and_then(|tab| tab.snapshot().usage().breakdown.clone())
         .filter(|_| view.is_some())
         .map(|b| {

@@ -1,8 +1,9 @@
 //! Opening a file in an editor tab, and setting up the view: its font, its wrapping and what it follows.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use ide_core::lane::{Answer, READS};
 use ide_core::signpost;
 use ide_document::Document;
 use ide_document::recovery::{Recovered, RecoveryId};
@@ -13,15 +14,18 @@ use objc2_app_kit::{
     NSAccessibility, NSColor, NSFontAttributeName, NSForegroundColorAttributeName, NSScrollView,
     NSUserInterfaceLayoutDirection, NSView,
 };
-use objc2_foundation::{NSDictionary, NSPoint, NSRange, NSSize, NSString};
+use objc2_foundation::{NSDictionary, NSRange, NSSize, NSString};
 use splat_i18n::{t, tf};
 
-use super::{
-    EditorTextView, State, changes, container, display_name, highlight, indent, insets, overlay, reading, style,
-    tab_title, update_dirty, vim, whitespace,
-};
-use crate::util::{FlagGuard, constant, ns};
+use crate::editors::tab_title;
+use crate::file::update_dirty;
+use crate::util::{FlagGuard, constant, display_name, ns};
+use crate::view::{EditorTextView, State, keep_preview_of};
+use crate::{changes, container, highlight, indent, insets, overlay, reading, style, vim, whitespace};
 use ide_ui_common::workspace_host::{Files, TabId, Tabs, Workspace, WorkspaceId};
+
+/// How often a read the lane refused for being full asks again.
+const RETRIES: u32 = 100;
 
 /// The room between an editor's text and its edges.
 pub(super) const INSET: NSSize = NSSize::new(6.0, 8.0);
@@ -37,16 +41,73 @@ pub(crate) fn open_tab(cx: &State, workspace: &Workspace, path: &Path, font_size
         workspace.select_tab(&key);
         return;
     }
-    reading::open(cx, workspace, path, font_size, preview);
+    read(cx, workspace, path, font_size, preview);
 }
 
-pub(super) fn opened(
-    workspace: &Workspace,
-    path: &Path,
-    document: std::io::Result<Document>,
-    font_size: f64,
-    preview: bool,
-) {
+/// Reads `path` on the read lane and opens its tab: now if the read is quick, else once it is done. A second open
+/// while the read runs starts no second one, so the file still gets one document (E24).
+fn read(cx: &State, workspace: &Workspace, path: &Path, font_size: f64, preview: bool) {
+    let window = workspace.id();
+    let reads = &cx.editor().reads;
+    if reads.join(window, path, preview) {
+        return;
+    }
+    let source = path.to_path_buf();
+    let charset = crate::host::disk_host().charset(path);
+    match READS.ask_within(crate::util::BUDGET, move || reading::read_file(&source, charset)) {
+        Ok(Answer::Now(document)) => opened(workspace, path, reading::finished(document), font_size, preview),
+        Ok(Answer::Later(pending)) => {
+            reads.start(window, path.to_path_buf(), preview);
+            let path = path.to_path_buf();
+            pending.then(move |document| arrived(window, path, document, font_size));
+        }
+        Err(_) => {
+            reads.start(window, path.to_path_buf(), preview);
+            read_later(window, path.to_path_buf(), font_size, 0);
+        }
+    }
+}
+
+fn arrived(window: WorkspaceId, path: PathBuf, document: Option<std::io::Result<Document>>, font_size: f64) {
+    crate::util::main_soon(move || open_late(window, &path, reading::finished(document), font_size));
+}
+
+/// Asks the read lane again for the read of `path` that it refused for being full, never reading on the main thread;
+/// after `RETRIES` the open ends as an interrupted read.
+fn read_later(window: WorkspaceId, path: PathBuf, font_size: f64, tries: u32) {
+    crate::util::main_after(crate::util::RETRY, move || {
+        let read = path.clone();
+        let late = path.clone();
+        let charset = crate::host::disk_host().charset(&path);
+        let queued = READS.ask(
+            move || reading::read_file(&read, charset),
+            move |document| arrived(window, late, document, font_size),
+        );
+        match queued {
+            Ok(()) => {}
+            Err(_) if tries < RETRIES => read_later(window, path, font_size, tries + 1),
+            Err(_) => open_late(window, &path, reading::finished(None), font_size),
+        }
+    });
+}
+
+fn open_late(window: WorkspaceId, path: &Path, document: std::io::Result<Document>, font_size: f64) {
+    let Some(workspace) = Workspace::open(window) else {
+        return;
+    };
+    let cx = crate::host::state();
+    let (waiting, kept) = cx.editor().reads.finish(window, path);
+    if !workspace.select_tab(&path.to_string_lossy()) {
+        opened(&workspace, path, document, font_size, !kept);
+    }
+    if let Some(view) = reading::editor_in(&cx, &workspace, path) {
+        for then in waiting {
+            then(&view);
+        }
+    }
+}
+
+fn opened(workspace: &Workspace, path: &Path, document: std::io::Result<Document>, font_size: f64, preview: bool) {
     let _interval = signpost::begin(signpost::name!("open"));
     let mtm = workspace.mtm();
     let document = match document {
@@ -167,29 +228,6 @@ pub(super) fn add_tab(
     view
 }
 
-/// The preview tab of `workspace` that a new preview replaces: one the user did not edit and that is still open.
-pub(crate) fn take_preview(cx: &State, workspace: &Workspace) -> Option<TabId> {
-    let (tab, key) = cx.previews.borrow_mut().remove(&workspace.id())?;
-    let edited = super::tab_editor(cx, workspace, tab).is_some_and(|view| view.document().is_dirty());
-    (workspace.tab_with_key(&key) == Some(tab) && !edited).then_some(tab)
-}
-
-/// The preview tab of `workspace` with key `key` becomes a tab of its own.
-fn keep_preview_of(cx: &State, workspace: WorkspaceId, key: &str) {
-    let mut previews = cx.previews.borrow_mut();
-    if previews.get(&workspace).is_some_and(|(_, shown)| shown == key) {
-        previews.remove(&workspace);
-    }
-}
-
-/// `tab` of `workspace` becomes a tab of its own if it was the preview, as after an edit.
-pub(crate) fn keep_if_preview(cx: &State, workspace: WorkspaceId, tab: TabId) {
-    let mut previews = cx.previews.borrow_mut();
-    if previews.get(&workspace).is_some_and(|(shown, _)| *shown == tab) {
-        previews.remove(&workspace);
-    }
-}
-
 /// Fills the existing tab without changing its identity or its position in the pane.
 pub(crate) fn attach_restored(
     workspace: &Workspace,
@@ -223,17 +261,17 @@ pub(super) fn build_editor(
     }
     scroll.setUserInterfaceLayoutDirection(NSUserInterfaceLayoutDirection::LeftToRight);
     scroll.setDocumentView(Some(&view));
-    scroll.setHasHorizontalScroller(!wraps(&view));
-    follow_width(&scroll, &view);
+    scroll.setHasHorizontalScroller(!crate::wrapping::wraps(&view));
+    crate::wrapping::follow_width(&scroll, &view);
     let (container, gutter) = container::editor_container(mtm, &scroll, &view);
     let editor: &EditorTextView = &view;
     crate::lsp::attach(editor);
     whitespace::attach(&view, &scroll);
     vim::attach(&view);
     overlay::attach(&view);
-    insets::attach(&view);
+    attach_insets(&view);
     crate::host::tools().attached(&view);
-    *view.ivars().around.gutter.borrow_mut() = Some(objc2::rc::Weak::from(&*gutter));
+    view.ivars().around.gutter.put(&gutter);
     (view, container)
 }
 
@@ -244,7 +282,13 @@ pub(super) fn new_view(
     font_size: f64,
     recovery: RecoveryId,
 ) -> Retained<EditorTextView> {
-    let view = EditorTextView::create(workspace.mtm(), crate::state(), document, workspace.id(), recovery);
+    let view = crate::wired::create(
+        workspace.mtm(),
+        crate::host::state(),
+        document,
+        workspace.id(),
+        recovery,
+    );
     configure(&view, font_size);
     view
 }
@@ -267,7 +311,7 @@ pub(super) fn register(view: &EditorTextView) {
     crate::structure::schedule(view);
     crate::markdown::refresh_bar(view);
     if view.document().read_only().is_some() {
-        super::conflict::refresh(view);
+        crate::conflict::refresh(view);
     }
     if view.document().is_large() {
         // Reading and showing it freed copies of its text as large as itself, which the allocator would keep; TextKit
@@ -279,7 +323,7 @@ pub(super) fn register(view: &EditorTextView) {
     // The server hears of the file, with the text as it is then, once the tab's first picture is on screen.
     let cx = Rc::downgrade(state);
     crate::util::after_frame(move || {
-        if let Some(view) = cx.upgrade().and_then(|cx| crate::find_editor_in(&cx, serial)) {
+        if let Some(view) = cx.upgrade().and_then(|cx| crate::view::find_editor_in(&cx, serial)) {
             let _interval = signpost::begin(signpost::name!("open lsp"));
             let view: &EditorTextView = &view;
             crate::lsp::opened(view);
@@ -341,11 +385,12 @@ pub(super) fn configure(view: &EditorTextView, font_size: f64) {
             .language()
             .is_some_and(ide_document::syntax::Language::is_markdown)
     {
-        set_wrap(view, true);
+        crate::wrapping::set_wrap(view, true);
     }
     view.setEditable(!read_only);
     view.setAccessibilityLabel(Some(&ns(&tf("Editor: {}", &[&name]))));
     view.follow_storage();
+    crate::long_lines::opened(view);
 }
 
 /// `text` as an `NSString` that takes over its bytes instead of copying them; `None` if Foundation refused them.
@@ -395,110 +440,13 @@ pub(crate) fn set_font_size(view: &EditorTextView, font_size: f64) {
     }
     show_font(view, font_size);
     highlight::recolor_all(view);
-    if let Some(gutter) = view.ivars().around.gutter.borrow().as_ref().and_then(Weak::load) {
-        gutter.fit();
-    }
-    container::redraw_gutter(view);
+    crate::ruler::fit(view, false);
+    crate::columns::redraw_gutter(view);
 }
 
-/// Wraps the long lines of `view`, or lets them run on to the right again.
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
-pub fn toggle_wrap(view: &EditorTextView) {
-    // SAFETY: A text view keeps its text container alive as long as it lives.
-    let Some(container) = (unsafe { view.textContainer() }) else {
-        return;
-    };
-    set_wrap(view, !container.widthTracksTextView());
-}
-
-/// Wraps long lines at the view's edge, or lets them run on to the right.
-pub(super) fn set_wrap(view: &EditorTextView, wrap: bool) {
-    // SAFETY: A text view keeps its text container alive as long as it lives.
-    let Some(container) = (unsafe { view.textContainer() }) else {
-        return;
-    };
-    container.setWidthTracksTextView(wrap);
-    if !wrap {
-        container.setContainerSize(NSSize::new(1.0e7, f64::MAX));
-    }
-    view.setHorizontallyResizable(!wrap);
-    if let Some(scroll) = view.enclosingScrollView() {
-        scroll.setHasHorizontalScroller(!wrap);
-    }
-    fit_width(view);
-}
-
-/// Keeps a wrapping view as wide as its scroll view shows, whenever that changes size.
-pub(super) fn follow_width(scroll: &NSScrollView, view: &EditorTextView) {
-    let clip = scroll.contentView();
-    clip.setPostsFrameChangedNotifications(true);
-    let name = constant!(objc2_app_kit::NSViewFrameDidChangeNotification);
-    let editor = Weak::from(view);
-    let watch = crate::util::observe(view.mtm(), name, Some(&clip), move |_| {
-        if let Some(editor) = editor.load() {
-            fit_width_soon(&editor);
-        }
-    });
-    view.ivars().watches.borrow_mut().push(watch);
-    fit_width(view);
-}
-
-/// Lets a wrapping view take its scroll view's width in its next layout pass, before TextKit lays out the lines on
-/// screen there, so that it wraps once per frame however often a drag changed the size before (SN-S3).
-fn fit_width_soon(view: &EditorTextView) {
-    if !wraps(view) || view.ivars().due.width.replace(true) {
-        return;
-    }
-    view.setNeedsLayout(true);
-    // A view outside a window gets no layout pass.
-    view.later(objc2::sel!(ideFitWidthDue), 0.0);
-}
-
-/// `fit_width` if `fit_width_soon` asked for it since.
-pub(super) fn fit_width_due(view: &EditorTextView) {
-    if view.ivars().due.width.replace(false) {
-        fit_width(view);
-    }
-}
-
-/// The window's live resize ended: the view takes its final width at once, and what was left for the end of the drag,
-/// such as laying out the whole text for a jump (`place::lay_out_whole`), follows when asked for.
-pub(super) fn resize_ended(view: &EditorTextView) {
-    view.ivars().due.width.set(false);
-    fit_width(view);
-}
-
-/// Gives a wrapping view the width its scroll view shows, at its left edge, so lines wrap where the view ends; a text
-/// view only follows its own frame, which nothing else narrows.
-pub(super) fn fit_width(view: &EditorTextView) {
-    if !wraps(view) {
-        return;
-    }
-    let Some(scroll) = view.enclosingScrollView() else {
-        return;
-    };
-    let width = scroll.contentSize().width;
-    let frame = view.frame();
-    if (frame.size.width - width).abs() > 0.5 {
-        view.setFrameSize(NSSize::new(width, frame.size.height));
-    }
-    let clip = scroll.contentView();
-    let origin = clip.bounds().origin;
-    if origin.x != 0.0 {
-        clip.scrollToPoint(NSPoint::new(0.0, origin.y));
-        scroll.reflectScrolledClipView(&clip);
-    }
-}
-
-/// Whether long lines wrap at the view's edge.
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
-pub fn wraps(view: &EditorTextView) -> bool {
-    // SAFETY: A text view keeps its text container alive as long as it lives.
-    unsafe { view.textContainer() }.is_some_and(|c| c.widthTracksTextView())
+/// Has `view` show text that is not in its file.
+pub(super) fn attach_insets(view: &EditorTextView) {
+    insets::attach(view);
+    #[cfg(feature = "lsp")]
+    crate::inset_fragment::attach(view);
 }

@@ -345,8 +345,8 @@ impl State {
 
     /// Takes the session off the tab, for the caller to end it; a message its driver still held before its checkpoint
     /// goes back to the head of the queue, for the next session, as does one that waits for the disk. No turn, subagent or
-    /// background command runs without a session, also where its end never came, as when the server that ran it stopped
-    /// (F1).
+    /// background command runs and no request waits without a session, also where its end never came, as when the server
+    /// that ran it stopped (F1).
     pub fn end(&mut self) -> Source {
         self.requeue_held();
         if let Some((_, message, once)) = self.turn.handed.take() {
@@ -361,7 +361,7 @@ impl State {
                 use ide_thread::Update;
                 matches!(
                     update,
-                    Update::Subagent(_) | Update::BackgroundItem(_) | Update::Status(_)
+                    Update::Subagent(_) | Update::BackgroundItem(_) | Update::Resolve { .. } | Update::Status(_)
                 )
             });
             Arc::make_mut(&mut self.thread).apply_all(updates);

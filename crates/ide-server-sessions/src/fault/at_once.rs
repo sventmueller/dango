@@ -56,7 +56,7 @@ fn an_update_and_a_new_feed_are_one_call_each() {
     went(&["read"]);
     assert!(read.feeds.len() == 2 && read.feeds.iter().all(|(_, taken)| taken.is_some()));
 
-    let before = calls::Before {
+    let before = mirror::Before {
         resume: None,
         keys: vec![(one.there, "one".into()), (two.there, "two".into())],
         front: ide_server_client::Front::default(),

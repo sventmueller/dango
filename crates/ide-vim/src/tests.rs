@@ -327,6 +327,13 @@ const CASES: &[Case] = &[
         after: " x\ny x\n",
         cursor: (0, 0),
     },
+    Case {
+        text: "x x\ny x\n",
+        at: (0, 0),
+        keys: ":%s#x#z#g<Enter>x",
+        after: " z\ny z\n",
+        cursor: (0, 0),
+    },
     // A key that waits for a character or a register takes the next one, search keys too
     Case {
         text: "axbxcxd\n",

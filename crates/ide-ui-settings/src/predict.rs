@@ -7,12 +7,13 @@ use std::cell::{OnceCell, RefCell};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
+use ide_core::explain::Explain;
 use ide_core::settings::Settings;
 use ide_predict::copilot::Account;
 use ide_ui_common::workspace_host::{Trust, Workspace};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{NSButton, NSComboBox, NSControlTextEditingDelegate, NSPopUpButton, NSTextField, NSView};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
@@ -20,9 +21,9 @@ use splat_i18n::{t, tf};
 use dispatch2::MainThreadBound;
 
 use super::form::{self, Row};
-use crate::State;
 use crate::model::predict as words;
-use ide_ui_common::util::{guarded, ns, set_action};
+use crate::state::State;
+use ide_ui_common::util::{guarded, main_soon, ns, set_action};
 use ide_ui_editor::predict::model::{self, Choice, Local};
 use ide_ui_editor::predict::provider::{self, CopilotState};
 #[cfg(feature = "selftest")]
@@ -124,7 +125,8 @@ fn button(
     button
 }
 
-pub(crate) fn view(state: &Rc<State>, mtm: MainThreadMarker) -> Retained<NSView> {
+/// The tab of edit prediction; `shown` holds the object its controls send their actions to.
+pub(crate) fn view(state: &Rc<State>, shown: &PredictionShown, mtm: MainThreadMarker) -> Retained<NSView> {
     let this = PredictionSettings::alloc(mtm).set_ivars(Ivars {
         state: Rc::downgrade(state),
         views: OnceCell::new(),
@@ -167,7 +169,7 @@ pub(crate) fn view(state: &Rc<State>, mtm: MainThreadMarker) -> Retained<NSView>
     let _ = this.ivars().views.set(views);
     this.fill();
     this.load_models();
-    *state.prediction.shown.borrow_mut() = Some(this);
+    *shown.shown.borrow_mut() = Some(this);
     form::page(mtm, &form::stack(mtm, &groups))
 }
 
@@ -278,7 +280,15 @@ impl PredictionSettings {
             }
             CopilotState::Running(Some(Account::SignedIn { .. } | Account::NoSubscription { .. })) => {
                 if let Some(copilot) = provider::copilot(&root) {
-                    copilot.sign_out();
+                    copilot.sign_out(|signed_out| {
+                        let Err(error) = signed_out else { return };
+                        main_soon(move || {
+                            if let Some(mtm) = MainThreadMarker::new() {
+                                let title = t("Abmelden fehlgeschlagen");
+                                ide_ui_common::alert::notice(mtm, "copilot-sign-out", title, &error.explain());
+                            }
+                        });
+                    });
                 }
             }
             _ => {}
@@ -305,14 +315,14 @@ impl PredictionSettings {
         let state = self.ivars().state.upgrade();
         if !chosen.consented()
             && let Some(state) = state
-            && let Some(window) = super::window(&state)
+            && let Some(window) = state.shown().map(|shown| shown.window().retain())
         {
-            let shared = Rc::downgrade(&state);
+            let tab = objc2::rc::Weak::from(self);
             // Declining keeps the choice without consent, so nothing goes out and the status bar says why.
             ide_ui_editor::predict::ask_consent(&window, provider::name(choice), move || {
                 provider::consent();
-                if let Some(state) = shared.upgrade() {
-                    prediction_changed(&state);
+                if let Some(this) = tab.load() {
+                    this.fill();
                 }
             });
         }
@@ -409,8 +419,8 @@ fn set_choice(choice: Choice) -> bool {
 }
 
 /// Shows the tab as the settings and the providers are now.
-pub fn prediction_changed(state: &State) {
-    let shown = state.prediction.shown.borrow().clone();
+pub(crate) fn reload(shown: &PredictionShown) {
+    let shown = shown.shown.borrow().clone();
     if let Some(this) = shown {
         this.fill();
     }

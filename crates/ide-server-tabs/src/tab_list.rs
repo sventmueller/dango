@@ -1,100 +1,21 @@
 //! The agent and terminal tabs the server keeps per workspace (docs/phase-30.md, E436): their ids, order and revision,
 //! as clients list, name, order and register them, and how a report of a client takes them in.
 
+use std::path::Path;
+
 use ide_companion::{Backing, Kind};
 use ide_core::LockRepairing;
+use ide_core::explain::Explained;
 use ide_thread::actor::Actor;
 use ide_wire::{KnownTab, TabEntry, TabKind, TabList};
 
-use super::workspace_list::Refusal;
-use super::{Closed, KEPT_LOCK, Kept, Start, Tab, Tabs, Workspace};
-
-impl Tab {
-    /// A tab of the server's own, opened in a workspace before what it runs started.
-    pub fn kept_new(kind: Kind, title: &str, agent: Option<String>, start: Option<Start>) -> Tab {
-        let backing = match kind {
-            Kind::Terminal => Backing::Terminal(0),
-            Kind::Agent | Kind::Order => Backing::Agent(String::new()),
-        };
-        Tab {
-            id: super::workspace_list::new_id(),
-            stopped: true,
-            start,
-            ..Tab::new(kind, title, backing, agent, None)
-        }
-    }
-
-    /// The agent's id of its conversation, once known.
-    pub fn conversation(&self) -> Option<&str> {
-        match &self.backing {
-            Backing::Agent(conversation) if !conversation.is_empty() => Some(conversation),
-            _ => None,
-        }
-    }
-
-    /// The server's terminal it shows while that runs.
-    pub fn terminal(&self) -> Option<u64> {
-        match self.backing {
-            Backing::Terminal(id) if !self.stopped => Some(id),
-            _ => None,
-        }
-    }
-}
-
-/// The tab as clients list it, in `workspace`.
-pub fn entry(workspace: &Workspace, tab: &Tab) -> TabEntry {
-    TabEntry {
-        id: tab.id.clone(),
-        kind: match tab.kind {
-            Kind::Terminal => TabKind::Terminal,
-            Kind::Agent | Kind::Order => TabKind::Agent,
-        },
-        title: tab.title.clone(),
-        agent: tab.agent.clone(),
-        conversation: tab.conversation().map(str::to_owned),
-        session: tab.session.filter(|_| !tab.stopped),
-        terminal: tab.terminal(),
-        trusted: workspace.trusted,
-        once: tab.key.clone(),
-    }
-}
-
-/// The tabs of `workspace` as clients list them, in the state of generation `epoch`.
-pub fn list_of(workspace: &Workspace, epoch: &str) -> TabList {
-    TabList {
-        workspace: workspace.id.clone(),
-        revision: workspace.tab_revision,
-        tabs: (workspace.tabs.iter().filter(|tab| tab.kept()))
-            .map(|tab| entry(workspace, tab))
-            .collect(),
-        epoch: epoch.to_owned(),
-    }
-}
-
-/// Raises the tab revision of each workspace of the list whose tabs changed from `before`, and gives each with its new
-/// revision; a new workspace without tabs is no change.
-pub(super) fn count_changes(before: &Kept, after: &mut Kept) -> Vec<(String, u64)> {
-    let mut changed = Vec::new();
-    for workspace in after.workspaces.iter_mut().filter(|w| w.owned()) {
-        let now = list_of(workspace, "");
-        let was = (before.workspaces.iter())
-            .find(|w| w.id == workspace.id)
-            .map(|w| list_of(w, ""));
-        let differs = match was {
-            Some(was) => was.tabs != now.tabs,
-            None => !now.tabs.is_empty(),
-        };
-        if differs {
-            workspace.tab_revision += 1;
-            changed.push((workspace.id.clone(), workspace.tab_revision));
-        }
-    }
-    changed
-}
+pub use crate::entries::{list_of, tab_entry as entry};
+use crate::kept::{Closed, Kept, Start, Tab, Workspace, folder_name, new_id};
+use crate::store::{KEPT_LOCK, Refusal, Tabs};
 
 /// Where place `place` among the server's tabs of `workspace` lies in all its tabs; behind the last of them when
 /// `None` or past the end.
-pub(super) fn index_of_place(workspace: &Workspace, place: Option<usize>) -> usize {
+fn index_of_place(workspace: &Workspace, place: Option<usize>) -> usize {
     let kept: Vec<usize> = (workspace.tabs.iter().enumerate())
         .filter(|(_, tab)| tab.kept())
         .map(|(at, _)| at)
@@ -107,7 +28,7 @@ pub(super) fn index_of_place(workspace: &Workspace, place: Option<usize>) -> usi
 
 /// The tabs of a workspace once a client reported `reported`, each with the server's id it names: the server's tabs
 /// stay as they are, in their order, and gain what the client says of them, followed by what only the client has.
-pub(super) fn merged(mut known: Vec<Tab>, reported: Vec<(Option<String>, Tab)>) -> Vec<Tab> {
+pub(crate) fn merged(mut known: Vec<Tab>, reported: Vec<(Option<String>, Tab)>) -> Vec<Tab> {
     let mut own: Vec<Tab> = Vec::new();
     let mut matched: Vec<String> = Vec::new();
     for (id, mut tab) in reported {
@@ -140,7 +61,129 @@ pub(super) fn merged(mut known: Vec<Tab>, reported: Vec<(Option<String>, Tab)>) 
     tabs
 }
 
+/// What [`Tabs::insert`] did with a tab, by the tab's id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Inserted {
+    New(String),
+    /// A tab of the same key was there already.
+    Existing(String),
+}
+
+fn by_key(kept: &Kept, key: &str) -> Option<String> {
+    (kept.workspaces.iter().flat_map(|w| w.tabs.iter()))
+        .find(|tab| tab.kept() && tab.key.as_deref() == Some(key))
+        .map(|tab| tab.id.clone())
+}
+
 impl Tabs {
+    /// Adds `tab`, which the server opened in `folder` for the iPhone, to the workspace of that folder, one of the list
+    /// before a passing one.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn opened(&self, folder: &Path, tab: Tab) {
+        let _ = self.insert(folder, tab, None);
+    }
+
+    /// Adds `tab` at place `at` among the tabs of the workspace of `folder`, one of the list before a passing one,
+    /// once that is saved. A tab of the same key is not added again but given; one whose key's tab was closed is
+    /// refused, so a late repeat of its open does not bring it back.
+    pub fn insert(&self, folder: &Path, tab: Tab, place: Option<usize>) -> Result<Inserted, Explained> {
+        let inserted = self.commit(|kept| {
+            if let Some(key) = &tab.key {
+                if let Some(id) = by_key(kept, key) {
+                    return Ok(Inserted::Existing(id));
+                }
+                if kept.closed.contains_key(key) {
+                    return Err(Refusal::Unknown);
+                }
+            }
+            let on_list = kept.workspaces.iter().position(|w| w.owned() && w.folder == folder);
+            let at = match on_list.or_else(|| kept.workspaces.iter().position(|w| w.folder == folder)) {
+                Some(at) => at,
+                None => {
+                    kept.workspaces.push(Workspace {
+                        folder: folder.to_path_buf(),
+                        name: folder_name(folder),
+                        path: folder.display().to_string(),
+                        ..Workspace::default()
+                    });
+                    kept.workspaces.len() - 1
+                }
+            };
+            let workspace = kept.workspaces.get_mut(at).ok_or(Refusal::Unknown)?;
+            let place = index_of_place(workspace, place);
+            let id = tab.id.clone();
+            workspace.tabs.insert(place, tab);
+            Ok(Inserted::New(id))
+        });
+        inserted.map_err(|refusal| match refusal {
+            Refusal::Refused(why) => Explained(why),
+            Refusal::Unknown | Refusal::Stale(_) => {
+                Explained(splat_i18n::t("Die Sitzung gibt es auf dem Server nicht mehr.").to_owned())
+            }
+        })
+    }
+
+    /// The id of the server's tab the open of `key` made, while it is there.
+    pub fn by_key(&self, key: &str) -> Option<String> {
+        by_key(&self.kept.lock_repairing(KEPT_LOCK, |_| {}), key)
+    }
+
+    /// Learns the agent's id of the session `session`, which a client needs to open it.
+    pub fn named(&self, session: u64, agent_session: &str) {
+        let named = Backing::Agent(agent_session.to_owned());
+        let unnamed = {
+            let kept = self.kept.lock_repairing(KEPT_LOCK, |_| {});
+            (kept.workspaces.iter().flat_map(|w| w.tabs.iter()))
+                .any(|tab| tab.session == Some(session) && tab.backing != named)
+        };
+        if !unnamed {
+            return;
+        }
+        self.change(|kept| {
+            let tabs = kept.workspaces.iter_mut().flat_map(|w| w.tabs.iter_mut());
+            for tab in tabs.filter(|tab| tab.session == Some(session)) {
+                tab.backing = named.clone();
+            }
+        });
+    }
+
+    /// Drops the tabs whose terminal or session ended, `alive` tells; the server's own stay, marked as stopped.
+    pub fn prune(&self, alive: impl Fn(&Tab) -> bool) {
+        self.change(|kept| {
+            for workspace in &mut kept.workspaces {
+                for tab in workspace.tabs.iter_mut().filter(|tab| tab.kept() && !tab.stopped) {
+                    if !alive(tab) {
+                        tab.stopped = true;
+                        tab.session = None;
+                    }
+                }
+                workspace
+                    .tabs
+                    .retain(|tab| tab.kept() || tab.client.is_some() || alive(tab));
+            }
+            kept.workspaces.retain(Workspace::stays);
+        });
+    }
+
+    /// Takes out the tab `which` finds, as `by` closed it on the iPhone, so its open's key opens no other.
+    pub fn close(&self, which: impl Fn(&Tab) -> bool, by: &Actor) {
+        self.change(|kept| {
+            let mut keys = Vec::new();
+            for workspace in &mut kept.workspaces {
+                keys.extend(
+                    workspace
+                        .tabs
+                        .extract_if(.., |tab| which(tab))
+                        .filter_map(|tab| tab.key),
+                );
+            }
+            for key in keys {
+                remember_closed(kept, key, by.clone());
+            }
+            kept.workspaces.retain(Workspace::stays);
+        });
+    }
+
     /// The tabs of workspace `workspace` of the list, of each when `None`.
     pub fn tab_lists(&self, workspace: Option<&str>) -> Result<Vec<TabList>, Refusal> {
         let kept = self.kept();
@@ -351,7 +394,7 @@ const CLOSED_FOR_SECS: u64 = 7 * 24 * 60 * 60;
 const CLOSED_AT_MOST: usize = 1024;
 
 /// Remembers that `by` closed the tab the open of `key` made, forgetting keys past their time or beyond the count.
-pub(super) fn remember_closed(kept: &mut Kept, key: String, by: Actor) {
+fn remember_closed(kept: &mut Kept, key: String, by: Actor) {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
@@ -392,7 +435,7 @@ fn registered_as(tab: &Tab, known: &KnownTab) -> bool {
 /// Takes what a client registers into `tab`, which the server keeps from now on and the client shows.
 fn take_known(tab: &mut Tab, known: KnownTab, start: Option<Start>) {
     if !tab.kept() {
-        tab.id = super::workspace_list::new_id();
+        tab.id = new_id();
     }
     if tab.agent.is_none() {
         tab.agent = known.agent;

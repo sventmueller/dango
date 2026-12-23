@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "Не удается запустить {}: {}";
 "{} startet …" = "Запуск {}…";
 "Abmelden" = "Выйти";
+"Abmelden fehlgeschlagen" = "Не удалось выйти";
 "An Agent senden" = "Отправить агенту";
 "Angemeldet als {} ({})" = "Вход выполнен как {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CI запрашивает запуски, только если Вы доверяете этой папке: ее удаленный репозиторий определяет, к какому серверу подключается приложение.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "Программа завершилась при запуске: {}";
 "Konnte keinen Thread starten: {}" = "Не удалось запустить поток: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "Не удалось выполнить изменение рабочей области.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "Не удалось вместе с этим изменить остальные файлы изменения: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "«{}» — библиотека без программы, и в этом файле нет тестов. Отлаживайте файл с main или тестами либо укажите в .vscode/launch.json, какая программа запускается.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Если macOS не запрашивает пароль, один раз разрешите отладчики в Терминале командой «sudo DevToolsSecurity -enable» или отмените кнопкой «Остановить». Через десять минут запуск прекратится сам.";
 "Haltepunkt, nicht gesetzt" = "Точка останова, не установлена";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Том Docker";
 "Volumes" = "Тома";
 "„{}“ löschen?" = "Удалить «{}»?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Удалить «{}» в контексте Docker «{}»?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "Контекст Docker окна тем временем изменился, поэтому ничего не было выполнено.";
 "Agent-Befehl" = "Команда агента";
 ".vscode/launch.json ist ungültig: {}" = "Файл .vscode/launch.json недействителен: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "Не удалось прочитать .vscode/launch.json: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "Не удается прочитать даты повторяющихся заказов. До следующего запуска приложения ни один из них не начнется.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "Подтверждения этой папки были повреждены и теперь отложены как «{}». Подтвердите проверочные команды и послабления заново.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "Не удается прочитать подтверждения этой папки. Подтвердите проверочные команды и послабления заново.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Не удается прочитать некоторые черновики этой папки. Недостающее остается на диске без изменений.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "Состояние веток до запроса неизвестно.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "Не удалось выполнить проверку на секреты: {}";
 "Der Diff ließ sich nicht lesen: {}" = "Не удалось прочитать различия: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "Не удалось прочитать файл или изображение.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "Не удалось прочитать результаты тестов: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "Не удалось загрузить модели провайдера.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Не удалось определить, какому субагенту принадлежит вопрос. ({})";

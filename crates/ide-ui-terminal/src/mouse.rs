@@ -4,7 +4,6 @@
 //! rectangle, and ⌘⌥-drag does while a program has the mouse. A double click selects what smart selection recognises,
 //! else a word.
 
-mod model;
 mod pointer;
 mod selecting;
 
@@ -14,20 +13,11 @@ use objc2::DefinedClass;
 use objc2_app_kit::{NSEvent, NSEventModifierFlags};
 use objc2_foundation::NSPoint;
 
-use self::model::{Drag, Held, Press, Spot, Told, Wheel};
-use self::pointer::Pointer;
-use self::selecting::Selecting;
-use super::view::TerminalView;
+use crate::held::blocks::Blocks;
+use crate::held::mouse::MouseState;
+use crate::held::mouse::model::{Drag, Held, Press, Spot};
 use crate::input::modifiers;
-
-/// The mouse in a terminal view.
-#[derive(Default)]
-pub(crate) struct MouseState {
-    selecting: Selecting,
-    told: Told,
-    wheel: Wheel,
-    pointer: Pointer,
-}
+use crate::view::TerminalView;
 
 fn held(flags: NSEventModifierFlags) -> Held {
     Held {
@@ -146,7 +136,7 @@ impl MouseState {
             && plain
             && event.clickCount() == 1
         {
-            crate::blocks::Blocks::click_in_prompt(view, drag.origin);
+            Blocks::click_in_prompt(view, drag.origin);
         }
         if selected && crate::host::settings_host().config().terminal.copy_on_select {
             view.ivars().process.copy_selection();
@@ -157,16 +147,6 @@ impl MouseState {
             report(view, MouseAction::Release(button), spot.point, event);
         }
         view.ivars().field.pass_keys(view);
-    }
-
-    /// Whether a button is held in the view, for a selection or for the program.
-    pub(crate) fn held(&self) -> bool {
-        self.selecting.active() || self.told.held().is_some()
-    }
-
-    /// Ends what runs on its own, as the view goes.
-    pub(crate) fn stop(&self) {
-        self.selecting.stop_scrolling();
     }
 
     /// The right, middle and side buttons; whether the program took the event, else the right button opens the menu.
@@ -241,4 +221,4 @@ impl MouseState {
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
-pub(crate) use pointer::{hand, link_target};
+pub(crate) use pointer::hand;

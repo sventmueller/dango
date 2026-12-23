@@ -108,8 +108,6 @@ pub struct State {
     pub menu_keys: Vec<Key>,
     /// The rows the user opened or closed.
     pub chosen: HashMap<Key, bool>,
-    loading: bool,
-    again: bool,
     /// Which planned read is the current one; an older one does nothing.
     planned: u64,
     wait: Duration,
@@ -215,8 +213,6 @@ impl Loaded {
 pub enum Refresh {
     /// The folder is not trusted: show that, read nothing.
     Untrusted,
-    /// A read runs; another follows it.
-    Queued,
     /// Read the service for `tab`, with the account found last time.
     Read {
         /// The account found last time: host, token source and name.
@@ -244,8 +240,6 @@ impl Default for State {
             busy: false,
             menu_keys: Vec::new(),
             chosen: HashMap::new(),
-            loading: false,
-            again: false,
             planned: 0,
             wait: FIRST_WAIT,
             head_check: false,
@@ -262,7 +256,7 @@ impl State {
         State::default()
     }
 
-    /// Starts a read now, or right after the one that runs; `fresh` starts the wait for running runs over.
+    /// A read is asked for, which a planned one then need not do any more; `fresh` starts the wait for running runs over.
     pub fn refresh(&mut self, trusted: bool, fresh: bool) -> Refresh {
         self.planned += 1;
         if fresh {
@@ -277,26 +271,10 @@ impl State {
             }
             return Refresh::Untrusted;
         }
-        if self.loading {
-            self.again = true;
-            return Refresh::Queued;
-        }
-        self.loading = true;
         Refresh::Read {
             known: self.known(),
             tab: self.tab,
         }
-    }
-
-    /// The read could not start.
-    pub fn refresh_not_started(&mut self) {
-        self.loading = false;
-    }
-
-    /// The read is over; whether another one was asked for while it ran.
-    pub fn refresh_finished(&mut self) -> bool {
-        self.loading = false;
-        std::mem::take(&mut self.again)
     }
 
     /// The account name found last time with its host and token source, so a read need not ask again.
@@ -528,18 +506,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_read_asked_for_while_one_runs_follows_it() {
+    fn a_read_is_of_the_tab_that_shows_when_it_starts() {
         let mut state = State::new();
-        assert_eq!(
-            state.refresh(true, true),
-            Refresh::Read {
-                known: None,
-                tab: Tab::Runs
-            }
-        );
-        assert_eq!(state.refresh(true, false), Refresh::Queued);
-        assert!(state.refresh_finished());
-        assert!(!state.refresh_finished());
+        for tab in [Tab::Runs, Tab::Issues] {
+            state.choose_tab(tab);
+            assert_eq!(state.refresh(true, true), Refresh::Read { known: None, tab });
+        }
     }
 
     #[test]

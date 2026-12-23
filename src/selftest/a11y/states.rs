@@ -47,7 +47,7 @@ fn settled(root: PathBuf, then: impl FnOnce(PathBuf) + 'static) {
 
 pub(crate) fn start(root: PathBuf) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    crate::app::open_project(&crate::context::app(), mtm, root.clone());
+    crate::app::open_project(&crate::window::app(), mtm, root.clone());
     when(root, sheet_ready, trust_sheet);
 }
 
@@ -60,7 +60,7 @@ fn trust_sheet(root: PathBuf, ok: bool) {
     }
     let probe = root.clone();
     wait_until(
-        move || crate::project::is_trusted(&probe),
+        move || crate::trust::is_trusted_on_disk(&probe),
         move |ok| {
             check("Return on the trust sheet trusts the folder", ok, "");
             if !ok {
@@ -349,7 +349,7 @@ fn beside(root: PathBuf, ok: bool) {
         );
     }
     let Some(mtm) = MainThreadMarker::new() else { return };
-    ide_ui_settings::show(crate::context::app().settings(), mtm);
+    ide_ui_settings::show(crate::window::app().settings(), mtm);
     settled(root, settings_general);
 }
 

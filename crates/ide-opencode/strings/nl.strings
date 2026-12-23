@@ -7,3 +7,4 @@
 "Standard" = "Standaard";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Het is niet duidelijk of de agent het bericht heeft aangenomen. Bekijk het gesprek voordat je het bericht opnieuw verstuurt.";
 "Der Agent ist nicht erreichbar." = "De agent is niet bereikbaar.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Er kon niet worden vastgesteld bij welke subagent een vraag hoort. ({})";

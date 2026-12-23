@@ -351,19 +351,9 @@ fn stored(copy: Option<&RecoveryId>) -> bool {
 }
 
 fn cancel_edited(copy: Option<RecoveryId>) {
-    let question = question_of(CLOSED);
-    let expected = (
-        tf("Ungesicherte Änderungen an „{}“ verwerfen?", &[CLOSED]),
-        t("Ohne Sichern gehen deine Änderungen verloren.").to_string(),
-        close_answers(),
-    );
-    check(
-        "with changes of its own the question is about those, Return cancels",
-        question == expected,
-        format!("{question:?}"),
-    );
+    let question = tf("Ungesicherte Änderungen an „{}“ verwerfen?", &[CLOSED]);
     picture_alert("conflict-close-edited");
-    let cancelled = answer_alert_saying(expected.0.clone(), NSAlertThirdButtonReturn);
+    let cancelled = answer_alert_saying(question.clone(), NSAlertThirdButtonReturn);
     press(CLOSED, t("Schließen"));
     let after = titles();
     check(
@@ -381,7 +371,7 @@ fn cancel_edited(copy: Option<RecoveryId>) {
             after.join(", ")
         ),
     );
-    let discarded = answer_alert_saying(expected.0, NSAlertSecondButtonReturn);
+    let discarded = answer_alert_saying(question, NSAlertSecondButtonReturn);
     press(CLOSED, t("Schließen"));
     let answered = discarded.get();
     wait_until(

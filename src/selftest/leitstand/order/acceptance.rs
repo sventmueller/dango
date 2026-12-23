@@ -102,7 +102,7 @@ pub(super) fn back_to_builder(root: PathBuf, id: OrderId, then: fn(PathBuf, Orde
             format!("{texts:?}"),
         );
         drive::answer(root, NSAlertSecondButtonReturn, move |root, answered| {
-            let waits = crate::context::app()
+            let waits = crate::window::app()
                 .leitstand()
                 .with_order(&root, &id, |o| {
                     *o.condition() == Condition::Waiting(WaitReason::Acceptance)

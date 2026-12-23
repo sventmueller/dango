@@ -10,7 +10,7 @@ use objc2::rc::Retained;
 use splat_i18n::t;
 
 use super::signals;
-use crate::context::AppContext;
+use crate::window::AppContext;
 
 /// Takes in what the session of view `view` reported.
 pub(crate) fn changed(cx: &Rc<AppContext>, view: u64, change: Change) {
@@ -31,7 +31,7 @@ pub(crate) fn changed(cx: &Rc<AppContext>, view: u64, change: Change) {
             ide_ui_companion::changed();
             signals::reported(cx, view, None);
             if let Some(controller) = controller_of(cx, view) {
-                crate::remote::sync(&controller, ide_ui_remote::Trigger::CommandEnd);
+                crate::window::remote::sync(&controller, ide_ui_remote::Trigger::CommandEnd);
             }
         }
         Change::DevServer(url) => {
@@ -84,7 +84,7 @@ fn show_title(cx: &AppContext, view: u64, title: Option<String>) {
     ) else {
         return;
     };
-    let title = title.or_else(|| crate::server_tabs::title_of(cx, view));
+    let title = title.or_else(|| cx.server_tabs().title_of(view));
     if let Some(controller) = cx.windows().get(window.get()) {
         controller
             .tabs()

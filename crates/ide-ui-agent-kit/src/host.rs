@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 /// What the kit needs of the app: its state, and the timelines that show the figures.
 pub trait Host {
-    fn state(&self) -> Rc<crate::State>;
+    fn state(&self) -> Rc<crate::state::State>;
     /// More of the figures the answers asked for are drawn: `changed`, which the timelines build their cards anew for.
     fn figures_arrived(&self, changed: &[splat_render::js::Key]);
 }

@@ -4,6 +4,9 @@
 //! folder the app watches, the snapshot stands without a `stat` until the watcher reports a change from outside;
 //! elsewhere each load asks the file's stamp. A store written in place shows its change to the other stores of the file
 //! only once it is on disk; until then they see what the file held before.
+//!
+//! A file that is a symbolic link, as into a repository of dotfiles, is written where it leads and asked for its stamp
+//! at every load, since the watcher of its folder hears nothing of changes there.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -12,12 +15,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Map, Value};
-use splat_i18n::{t, tf};
 
-use crate::explain::Explain;
+use crate::atomic_write;
 use crate::lane::Lane;
+use crate::locked::StaysLocked;
 use crate::stamp::Stamp;
 use crate::sync::LockIgnoringPoison;
+
+pub use crate::locked::Locked;
 
 pub const VERSION_FIELD: &str = "version";
 
@@ -66,6 +71,8 @@ struct Entry {
     pending: Option<Arc<Values>>,
     /// The file's stamp when `values` were read or last written; `None` until it is known.
     stamp: Option<Stamp>,
+    /// The file was a symbolic link when `stamp` was taken.
+    linked: bool,
     /// How many changes were made, and how many of them are on disk.
     changed: u64,
     written: u64,
@@ -79,10 +86,17 @@ impl Entry {
             values,
             pending: None,
             stamp,
+            linked: false,
             changed: 0,
             written: 0,
             scheduled: false,
         }
+    }
+
+    /// Takes note of the file at `path` as it is on disk now.
+    fn look_at(&mut self, path: &Path) {
+        self.stamp = Stamp::of(path);
+        self.linked = atomic_write::is_link(path);
     }
 
     /// Whether the snapshot holds changes the file does not have yet, so it wins over the file.
@@ -123,16 +137,16 @@ pub(crate) fn unwatch(root: &Path) {
 /// written yet or the file still has the stamp it was read or written with, as after the app's own write. On the
 /// watcher's thread, which may look at the files.
 pub(crate) fn changed_outside(paths: &[&Path]) {
-    let known: Vec<(PathBuf, Option<Stamp>)> = with_files(|files| {
+    let known: Vec<(PathBuf, Option<Stamp>, bool)> = with_files(|files| {
         files
             .iter()
             .filter(|(path, entry)| !entry.held() && paths.iter().any(|changed| path.starts_with(changed)))
-            .map(|(path, entry)| (path.clone(), entry.stamp))
+            .map(|(path, entry)| (path.clone(), entry.stamp, entry.linked))
             .collect()
     });
-    for (path, stamp) in known {
+    for (path, stamp, linked) in known {
         let now = Stamp::of(&path);
-        if now.is_some() && now == stamp {
+        if now.is_some() && now == stamp && atomic_write::is_link(&path) == linked {
             continue;
         }
         with_files(|files| {
@@ -195,49 +209,6 @@ impl Behind {
     }
 }
 
-/// Why a settings or state file is not written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Locked {
-    /// Written by a newer version of the app.
-    Newer,
-    /// Not a JSON object.
-    Damaged,
-    /// There, but not readable, such as without permission or on a failing disk.
-    Unreadable,
-}
-
-impl Explain for Locked {
-    fn explain(&self) -> String {
-        match self {
-            Locked::Damaged => t("Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst."),
-            Locked::Newer => t("Die Datei stammt von einer neueren Version und bleibt unverändert."),
-            Locked::Unreadable => t("Die Datei lässt sich nicht lesen und bleibt unverändert."),
-        }
-        .to_string()
-    }
-}
-
-/// The change of a file that stays as it is, inside the `io::Error` a refused write gives.
-#[derive(Debug)]
-pub(crate) struct StaysLocked {
-    path: PathBuf,
-    locked: Locked,
-}
-
-impl std::fmt::Display for StaysLocked {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} stays as it is: {:?}", self.path.display(), self.locked)
-    }
-}
-
-impl std::error::Error for StaysLocked {}
-
-impl Explain for StaysLocked {
-    fn explain(&self) -> String {
-        tf("{}: {}", &[&self.path.display().to_string(), &self.locked.explain()])
-    }
-}
-
 /// Whether every change made by a store written behind is on disk.
 pub(crate) fn all_written() -> bool {
     with_files(|files| files.values().all(|entry| !entry.unwritten()))
@@ -269,9 +240,9 @@ impl Store {
 
     fn read(path: &Path, migrations: &[Migration]) -> Values {
         let (values, problem) = match std::fs::read(path) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => (Map::new(), None),
+            Err(error) if error.kind() == io::ErrorKind::NotFound && !atomic_write::is_link(path) => (Map::new(), None),
             Err(_) => (Map::new(), Some(Locked::Unreadable)),
-            Ok(bytes) if crate::atomic_write::is_torn(&bytes) => (Map::new(), None),
+            Ok(bytes) if atomic_write::is_torn(&bytes) => (Map::new(), None),
             Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
                 Ok(Value::Object(map)) => (map, None),
                 _ => (Map::new(), Some(Locked::Damaged)),
@@ -327,7 +298,7 @@ impl Store {
     /// store's load and now is kept, and writes it: here, or on its lane for a store written behind.
     fn update(&mut self, migrations: &[Migration], change: impl Fn(&mut Map<String, Value>)) -> io::Result<()> {
         self.update_writing(migrations, change, |path, values| {
-            crate::atomic_write::write_json(path, values)
+            atomic_write::write_json(path, values)
         })
     }
 
@@ -435,7 +406,7 @@ fn settle(path: &Path, written: bool) -> Option<Arc<Values>> {
         entry.values = values;
     }
     if !entry.unwritten() {
-        entry.stamp = Stamp::of(path);
+        entry.look_at(path);
     }
     Some(entry.values.clone())
 }
@@ -449,7 +420,7 @@ fn current(path: &Path, migrations: &[Migration]) -> Arc<Values> {
         files
             .entries
             .get(path)
-            .filter(|entry| entry.held() || watched)
+            .filter(|entry| entry.held() || (watched && !entry.linked))
             .map(|entry| entry.values.clone())
     };
     if let Some(values) = known {
@@ -465,23 +436,29 @@ fn current(path: &Path, migrations: &[Migration]) -> Arc<Values> {
     if let Some(values) = kept {
         return values;
     }
+    let linked = atomic_write::is_link(path);
     let read = Arc::new(Store::read(path, migrations));
     let unchanged = Stamp::of(path) == stamp;
     let mut files = FILES.lock_ignoring_poison();
     // A file that changed while it was read is not kept, so the next question reads it again; a missing one only where
     // the watcher reports its creation.
-    let keep = unchanged && (stamp.is_some() || files.watched(path));
+    let keep = unchanged && (stamp.is_some() || (files.watched(path) && !linked));
     match files.entries.get_mut(path) {
         Some(entry) if entry.held() => entry.values.clone(),
         Some(entry) if keep => {
             entry.values = read.clone();
             entry.stamp = stamp;
+            entry.linked = linked;
             read
         }
         None if keep => {
-            files
-                .entries
-                .insert(path.to_path_buf(), Entry::read(read.clone(), stamp));
+            files.entries.insert(
+                path.to_path_buf(),
+                Entry {
+                    linked,
+                    ..Entry::read(read.clone(), stamp)
+                },
+            );
             read
         }
         _ => read,
@@ -499,13 +476,13 @@ fn write_out(path: &Path) -> io::Result<()> {
     let Some((values, changed)) = pending else {
         return Ok(());
     };
-    let result = crate::atomic_write::write_json(path, &values.values);
+    let result = atomic_write::write_json(path, &values.values);
     with_files(|files| match &result {
         Ok(()) => {
             if let Some(entry) = files.get_mut(path) {
                 entry.written = entry.written.max(changed);
                 if !entry.unwritten() {
-                    entry.stamp = Stamp::of(path);
+                    entry.look_at(path);
                 }
             }
         }
@@ -565,7 +542,7 @@ fn write_behind(path: &Path) {
     if let Err(error) = write_out(path) {
         crate::diag::report(&format!("writing {}", path.display()), &error);
         let lost = snapshot.map_or_else(Vec::new, |values| lost(&values.values, path));
-        crate::settings::unwritten(path, &lost, &error);
+        crate::settings_listeners::unwritten(path, &lost, &error);
     }
 }
 

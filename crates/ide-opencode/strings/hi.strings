@@ -7,3 +7,4 @@
 "Standard" = "डिफ़ॉल्ट";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "यह साफ़ नहीं है कि एजेंट ने संदेश स्वीकार किया या नहीं। उसे फिर से भेजने से पहले बातचीत देखें।";
 "Der Agent ist nicht erreichbar." = "एजेंट तक नहीं पहुँचा जा सका।";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "यह पता नहीं चल सका कि सवाल किस सब-एजेंट का है। ({})";

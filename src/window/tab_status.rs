@@ -50,6 +50,13 @@ mod tests {
     }
 
     #[test]
+    fn a_working_agent_has_a_green_dot_one_that_waits_a_red_one_and_a_resting_one_none() {
+        assert_eq!(colour(AgentStatus::Running), Some(NSColor::systemGreenColor()));
+        assert_eq!(colour(AgentStatus::Waiting), Some(NSColor::systemRedColor()));
+        assert_eq!(colour(AgentStatus::Idle), None);
+    }
+
+    #[test]
     fn every_dot_has_words() {
         for status in ALL {
             assert_eq!(colour(status).is_some(), words(status).is_some(), "{status:?}");

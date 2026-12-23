@@ -76,8 +76,15 @@ pub fn list(config_dir: &Path, cwd: &Path) -> Vec<PastSession> {
     let folder = config_dir.join("projects").join(project_folder(cwd));
     let summaries = Arc::clone(SUMMARIES.lock_ignoring_poison().entry(folder.clone()).or_default());
     let mut known = summaries.lock_ignoring_poison();
-    let Ok(entries) = std::fs::read_dir(&folder) else {
-        return Vec::new();
+    let entries = match std::fs::read_dir(&folder) {
+        Ok(entries) => entries,
+        Err(error) => {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                let folder = folder.display();
+                ide_core::diag::report("listing Claude Code's earlier sessions", format!("{folder}: {error}"));
+            }
+            return Vec::new();
+        }
     };
     let mut read = Summaries::new();
     for path in entries

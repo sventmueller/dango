@@ -3,6 +3,7 @@
 //! open at most, and more downloads its page starts meanwhile are dropped.
 
 use std::cell::{OnceCell, RefCell};
+use std::rc::Weak;
 
 use block2::{DynBlock, RcBlock};
 use ide_ui_common::alert::Alert;
@@ -17,17 +18,23 @@ use objc2_foundation::{
 use objc2_web_kit::{WKDownload, WKDownloadDelegate, WKWebView};
 use splat_i18n::t;
 
+use crate::rules::Rules;
 use ide_ui_common::constant;
 use ide_ui_common::util::{guarded, ns};
 
-#[derive(Default)]
+/// The browser tabs a finished download tells.
+pub(crate) trait Tabs {
+    /// The download that started in the tab whose page is `page` finished as `file`.
+    fn downloaded(&self, page: &WKWebView, file: &NSURL);
+}
+
 pub(crate) struct Ivars {
     /// The downloads under way, with the file each writes to.
     running: RefCell<Vec<(Retained<WKDownload>, Retained<NSURL>)>>,
     /// The tabs with a save panel open, by their web view, `None` for downloads whose tab is gone.
     asking: RefCell<Vec<Asking>>,
-    /// The browser's state, whose tabs a finished download tells.
-    browser: std::rc::Weak<super::host::State>,
+    rules: &'static dyn Rules,
+    tabs: Weak<dyn Tabs>,
 }
 
 /// The tab a save panel asks for; the view is kept so that no other takes its place in memory meanwhile.
@@ -95,12 +102,9 @@ define_class!(
                 if let Some(file) = self.take(download) {
                     mark_as_downloaded(download, &file);
                     // SAFETY: The download is valid during the delegate call that passed it.
-                    let tab = unsafe { download.webView() }.and_then(|web| {
-                        let browser = self.ivars().browser.upgrade()?;
-                        super::tabs::tab_of(&browser.tabs, &web)
-                    });
-                    if let Some(tab) = tab {
-                        tab.downloaded(&file);
+                    let page = unsafe { download.webView() };
+                    if let (Some(page), Some(tabs)) = (page, self.ivars().tabs.upgrade()) {
+                        tabs.downloaded(&page, &file);
                     }
                 }
             });
@@ -125,19 +129,22 @@ pub(crate) struct Downloading {
     downloads: OnceCell<Retained<Downloads>>,
 }
 
-/// The delegate of every download of the browser `browser`, which lives as long as the app, so a download outlives the
-/// tab it started in.
+/// The delegate of every download, which lives as long as `running`, the app's, so a download outlives the tab it started
+/// in; it follows `rules` and tells `tabs`.
 pub(crate) fn delegate(
-    browser: &std::rc::Rc<super::host::State>,
+    running: &Downloading,
+    rules: &'static dyn Rules,
+    tabs: Weak<dyn Tabs>,
     mtm: MainThreadMarker,
 ) -> Retained<ProtocolObject<dyn WKDownloadDelegate>> {
-    let downloads = browser
-        .downloads
+    let downloads = running
         .downloads
         .get_or_init(|| {
             let ivars = Ivars {
-                browser: std::rc::Rc::downgrade(browser),
-                ..Ivars::default()
+                running: RefCell::default(),
+                asking: RefCell::default(),
+                rules,
+                tabs,
             };
             let this = Downloads::alloc(mtm).set_ivars(ivars);
             // SAFETY: NSObject's initializer, called once on the newly allocated object.
@@ -158,7 +165,7 @@ impl Downloads {
         }
         // SAFETY: The download's view is valid while WebKit asks about the download.
         let tab = Asking(unsafe { download.webView() });
-        if super::host::host().limits().one_save_panel
+        if self.ivars().rules.limits().one_save_panel
             && !begin_asking(&mut self.ivars().asking.borrow_mut(), Asking(tab.0.clone()))
         {
             ide_ui_common::diag::report(

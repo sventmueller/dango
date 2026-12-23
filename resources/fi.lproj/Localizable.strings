@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} ei käynnisty: {}";
 "{} startet …" = "{} käynnistyy…";
 "Abmelden" = "Kirjaudu ulos";
+"Abmelden fehlgeschlagen" = "Uloskirjautuminen epäonnistui";
 "An Agent senden" = "Lähetä agentille";
 "Angemeldet als {} ({})" = "Kirjautunut käyttäjänä {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CI hakee ajoja vasta, kun luotat tähän kansioon: sen etärepositorio määrää, mihin appi muodostaa yhteyden.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "Ohjelma päättyi käynnistyessään: {}";
 "Konnte keinen Thread starten: {}" = "Säiettä ei voitu käynnistää: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "Työtilan muutosta ei voitu tehdä.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "Muutoksen muita tiedostoja ei voitu muuttaa samalla: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "”{}” on kirjasto ilman ohjelmaa, eikä tässä tiedostossa ole testejä. Debuggaa tiedostoa, jossa on main tai testejä, tai määritä .vscode/launch.json-tiedostossa, mikä ohjelma käynnistyy.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Jos macOS ei kysy salasanaa, salli debuggerit kerran Päätteessä komennolla ”sudo DevToolsSecurity -enable” tai peru valitsemalla Pysäytä. Kymmenen minuutin kuluttua käynnistys luovuttaa itsestään.";
 "Haltepunkt, nicht gesetzt" = "Keskeytyskohta, ei asetettu";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Docker-taltio";
 "Volumes" = "Taltiot";
 "„{}“ löschen?" = "Poistetaanko ”{}”?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Poistetaanko ”{}” Docker-kontekstista ”{}”?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "Ikkunan Docker-konteksti on vaihtunut sillä välin, joten mitään ei suoritettu.";
 "Agent-Befehl" = "Agentin komento";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json on virheellinen: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "Tiedostoa .vscode/launch.json ei voitu lukea: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "Toistuvien työtilausten päivämääriä ei voi lukea. Mikään niistä ei käynnisty ennen apin seuraavaa käynnistystä.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "Tämän kansion vahvistukset olivat vioittuneet, ja ne on siirretty syrjään nimellä ”{}”. Vahvista tarkistuskomennot ja poikkeukset uudelleen.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "Tämän kansion vahvistuksia ei voi lukea. Vahvista tarkistuskomennot ja poikkeukset uudelleen.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Kaikkia tämän kansion luonnoksia ei voi lukea. Puuttuvat ovat levyllä muuttumattomina.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "Haarojen tilaa ennen vuoroa ei tunneta.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "Salaisuuksien tarkistus epäonnistui: {}";
 "Der Diff ließ sich nicht lesen: {}" = "Eroja ei voitu lukea: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "Tiedostoa tai kuvaa ei voitu lukea.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "Testien tuloksia ei voitu lukea: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "Palveluntarjoajan malleja ei voitu ladata.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Ei voitu selvittää, mille aliagentille kysymys kuuluu. ({})";

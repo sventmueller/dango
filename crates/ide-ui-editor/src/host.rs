@@ -13,9 +13,8 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSMenu, NSMenuItem, NSView, NSWindow};
 use objc2_foundation::NSRect;
 
-use crate::followers::{Follower, Turn};
-use crate::view::EditorTextView;
-use crate::{State, display_name};
+use crate::util::display_name;
+use crate::view::{EditorTextView, State, Then};
 
 /// The settings every app's editors read.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -74,9 +73,6 @@ pub enum NoCopies {
     /// There is none for the session, for this reason.
     Never(String),
 }
-
-/// What wants the editor of a file that is still being read.
-pub type Then = Box<dyn FnOnce(&EditorTextView)>;
 
 /// The editors' state, which the app keeps.
 pub trait StateHost {
@@ -170,7 +166,7 @@ pub trait PreviewsHost {
     ) -> Option<TabId> {
         let workspace = Workspace::new(workspace);
         let cx = state();
-        let replaced = crate::opening::take_preview(&cx, &workspace);
+        let replaced = crate::view::take_preview(&cx, &workspace);
         let added = workspace.add_tab(style().tab, key.clone(), title, view);
         if let Some(old) = replaced {
             workspace.close_tab(old);
@@ -360,32 +356,6 @@ pub(crate) fn settings() -> Settings {
 pub(crate) fn bracket_colors() -> bool {
     HOST.get().is_none_or(|host| host.bracket_colors())
 }
-
-/// The language servers take each edit, and the whole text after a restart.
-pub(crate) const SERVERS: Follower = Follower::each(
-    ide_core::signpost::name!("edit: notify"),
-    Turn::Announce,
-    |view, change| {
-        crate::lsp::changed(view, change);
-    },
-)
-.restarting(|view| {
-    crate::lsp::opened(view);
-});
-
-/// The app's tools beside the editor, such as the debugger's breakpoints, take each edit.
-pub(crate) const TOOLS: Follower = Follower::each(
-    ide_core::signpost::name!("edit: tools"),
-    Turn::Announce,
-    |view, change| tools().changed(view, change),
-);
-
-/// A preview and a project search that show unsaved text hear of it.
-pub(crate) const READERS: Follower =
-    Follower::once(ide_core::signpost::name!("edit: readers"), Turn::Announce, |view, _| {
-        edited(view)
-    })
-    .restarting(edited);
 
 pub(crate) fn edited(view: &EditorTextView) {
     host().edited(view.serial(), view.document().path());

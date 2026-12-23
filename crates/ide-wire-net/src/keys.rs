@@ -14,8 +14,7 @@ use rustls::sign::CertifiedKey;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::Key;
-use crate::opening::random;
+use crate::shared_key::{Key, random};
 
 /// How old a device's key pair gets before the device replaces it.
 pub const RENEWAL: Duration = Duration::from_secs(90 * 24 * 60 * 60);
@@ -246,7 +245,7 @@ impl DeviceKeys {
     /// Whether `proof` is the one of the shared key, where the device still has one.
     #[cfg(any(feature = "server", test))]
     pub(crate) fn proven(&self, binding: &[u8; 32], proof: &str) -> bool {
-        matches!(&self.current, DeviceKey::Shared(key) if crate::opening::proof_holds(key, binding, proof))
+        matches!(&self.current, DeviceKey::Shared(key) if crate::shared_key::proof_holds(key, binding, proof))
     }
 }
 

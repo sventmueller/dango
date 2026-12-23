@@ -283,6 +283,13 @@ mod tests {
     }
 
     #[test]
+    fn every_kind_has_a_picture_and_each_symbol_is_one_macos_knows() {
+        for icon in kinds::all() {
+            assert!(template(&icon).is_some(), "{}", icon.id);
+        }
+    }
+
+    #[test]
     fn every_logo_is_vendored_and_parses() {
         for icon in kinds::LOGOS {
             let Shape::Logo(name) = icon.shape else { continue };

@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} başlamıyor: {}";
 "{} startet …" = "{} başlatılıyor…";
 "Abmelden" = "Çıkış Yap";
+"Abmelden fehlgeschlagen" = "Çıkış Yapılamadı";
 "An Agent senden" = "Ajana Gönder";
 "Angemeldet als {} ({})" = "{} olarak giriş yapıldı ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CI, çalıştırmaları ancak bu klasöre güvendiğinizde sorgular: Uygulamanın nereye bağlanacağını klasörün uzak deposu belirler.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "Program başlatılırken sonlandı: {}";
 "Konnte keinen Thread starten: {}" = "İş parçacığı başlatılamadı: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "Çalışma alanı değişikliği gerçekleştirilemedi.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "Değişikliğin diğer dosyaları birlikte değiştirilemedi: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "“{}” programı olmayan bir kitaplık ve bu dosyada test yok. main veya test içeren bir dosyada hata ayıklayın ya da .vscode/launch.json içinde hangi programın başlayacağını belirleyin.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "macOS parola sormazsa hata ayıklayıcılara Terminal’de “sudo DevToolsSecurity -enable” ile bir kez izin verin veya Durdur ile iptal edin. On dakika sonra başlatma kendiliğinden vazgeçer.";
 "Haltepunkt, nicht gesetzt" = "Kesme noktası, ayarlanmadı";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Docker volume’u";
 "Volumes" = "Volume’lar";
 "„{}“ löschen?" = "“{}” silinsin mi?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "“{}”, “{}” Docker bağlamından silinsin mi?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "Pencerenin Docker bağlamı bu arada değişti, bu nedenle hiçbir şey çalıştırılmadı.";
 "Agent-Befehl" = "Ajan komutu";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json geçerli değil: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = ".vscode/launch.json okunamadı: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "Yinelenen iş emirlerinin tarihleri okunamıyor. Uygulama yeniden başlatılana kadar hiçbiri başlamaz.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "Bu klasörün onayları hasarlıydı ve şimdi “{}” olarak kenara kondu. Denetim komutlarını ve gevşetmeleri yeniden onaylayın.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "Bu klasörün onayları okunamıyor. Denetim komutlarını ve gevşetmeleri yeniden onaylayın.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Bu klasörün bazı taslakları okunamıyor. Eksik olanlar diskte değişmeden duruyor.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "Dalların turdan önceki durumu bilinmiyor.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "Gizli bilgi denetimi başarısız oldu: {}";
 "Der Diff ließ sich nicht lesen: {}" = "Fark okunamadı: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "Dosya veya resim okunamadı.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "Test sonuçları okunamadı: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "Sağlayıcının modelleri yüklenemedi.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Bir sorunun hangi alt ajana ait olduğu belirlenemedi. ({})";
