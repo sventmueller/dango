@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use ide_server::Client;
 
-use crate::context::AppContext;
-use crate::leitstand::Back;
+use crate::window::AppContext;
+use crate::window::Back;
 
 /// A connection, by the count it was given as it opened.
 #[derive(Clone)]
@@ -35,7 +35,8 @@ impl Connection {
         Some((client, Connection { back, generation }))
     }
 
-    pub(super) fn generation(&self) -> u64 {
+    /// The count the connection was given as it opened.
+    pub(crate) fn generation(&self) -> u64 {
         self.generation
     }
 
@@ -82,7 +83,7 @@ mod tests {
 
     fn context() -> Rc<AppContext> {
         let cx = AppContext::default();
-        cx.leitstand_runtime().unbind();
+        cx.unbind();
         Rc::new(cx)
     }
 

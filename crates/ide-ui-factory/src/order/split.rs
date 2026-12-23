@@ -90,7 +90,7 @@ impl OrderTab {
         ui::prominent(&send, true);
         trailing(&form, &send);
         ide_ui_common::util::activate([form.grid.widthAnchor().constraintEqualToConstant(CONTENT)]);
-        crate::order_view::card(mtm, body, t("Fragen des Planers"), &[&form.grid]);
+        ui::card(mtm, body, t("Fragen des Planers"), &[&form.grid]);
         answers
     }
 
@@ -115,7 +115,7 @@ impl OrderTab {
         ui::prominent(&approve, true);
         trailing(&form, &approve);
         ide_ui_common::util::activate([form.grid.widthAnchor().constraintEqualToConstant(CONTENT)]);
-        crate::order_view::card(mtm, body, t("Vorgeschlagene Aufteilung"), &[&form.grid]);
+        ui::card(mtm, body, t("Vorgeschlagene Aufteilung"), &[&form.grid]);
         fields
     }
 
@@ -172,7 +172,7 @@ impl OrderTab {
         ide_ui_common::util::set_title_element(&merge, &merge_title);
         // SAFETY: A checkbox without target or action, which the approval reads.
         let strike = unsafe { NSButton::checkboxWithTitle_target_action(&ns(t("Streichen")), None, None, mtm) };
-        strike.setState(crate::draft::state(choice.is_some_and(PartChoice::struck)));
+        strike.setState(ui::state(choice.is_some_and(PartChoice::struck)));
         form.row("", &strike);
         let comment = crate::actions::line_field(
             mtm,
@@ -266,7 +266,7 @@ impl OrderTab {
             None => detail.next_acceptance().cloned(),
         };
         if let Some(id) = id {
-            super::open(&self.ivars().target, &id);
+            self.ivars().target.open_order(&id);
         }
     }
 }

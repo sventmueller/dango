@@ -1,30 +1,13 @@
 //! The call and type hierarchies of the symbol at the cursor (E85), which the search panel shows as a tree; its
 //! children are asked for only when the tree opens an entry.
 
-use std::path::PathBuf;
-
 use ide_lsp::lsp_types::{Range, SymbolKind};
-use ide_lsp::{Calls, HierarchyItem, Neighbour, Server, Ticket, Types};
+use ide_lsp::{Calls, HierarchyItem, Neighbour, Ticket, Types, offsets as text};
 
-use super::{server_of, text};
-use crate::editor::Editor;
-use crate::host as editor;
+use crate::editor::{Editor, state_of};
+use crate::host::{self as editor, Direction, Hierarchy, HierarchyKind};
+use crate::servers::server_of;
 use ide_ui_common::util::main_soon;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HierarchyKind {
-    Calls,
-    Types,
-}
-
-/// Which way a hierarchy goes from its root.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Direction {
-    Callers,
-    Callees,
-    Supertypes,
-    Subtypes,
-}
 
 impl HierarchyKind {
     /// The two ways the hierarchy can go, the one it starts with first.
@@ -34,17 +17,6 @@ impl HierarchyKind {
             HierarchyKind::Types => [Direction::Supertypes, Direction::Subtypes],
         }
     }
-}
-
-/// The hierarchy around a symbol: the items the server prepared and the server that knows their neighbours.
-#[derive(Clone)]
-pub struct Hierarchy {
-    pub kind: HierarchyKind,
-    /// The items the server prepared for the symbol.
-    pub roots: Vec<HierarchyItem>,
-    /// The window folder whose editors open the places.
-    pub folder: PathBuf,
-    server: Server,
 }
 
 impl Hierarchy {
@@ -75,7 +47,7 @@ impl Hierarchy {
 
     /// Opens `path` with `range` selected in the window of the hierarchy's folder.
     pub fn open(&self, path: &std::path::Path, range: Range) {
-        super::navigate::show(&self.folder, path, Some(range));
+        crate::navigate::show(&self.folder, path, Some(range));
     }
 }
 
@@ -91,7 +63,7 @@ pub fn type_hierarchy(view: &dyn Editor) {
 
 /// Asks the server of `view` for the hierarchy of `kind` around the symbol at the cursor; the search panel shows it.
 fn prepare(view: &dyn Editor, kind: HierarchyKind) {
-    let Some((server, uri)) = server_of(&crate::state_of(view), view) else {
+    let Some((server, uri)) = server_of(&state_of(view), view) else {
         return;
     };
     let Some(folder) = view.project_root() else {

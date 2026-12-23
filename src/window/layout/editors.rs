@@ -291,7 +291,7 @@ impl Restoring<'_> {
             take_focus(&view, &document.view);
         }
         if focused && file.preview && tab.documents().len() == 1 {
-            crate::markdown::opened(&view);
+            crate::window::markdown::opened(&view);
         }
         for ready in file.ready {
             ready(&view);

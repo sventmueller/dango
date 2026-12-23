@@ -1,18 +1,20 @@
 //! The editor as the language servers reach it: a text view with its document, its window's folder and the state
 //! this module keeps for it, and the few things of the editor's own that a server's answer changes.
 
+use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::workspace_host::WorkspaceId;
 use std::cell::{Ref, RefCell, RefMut};
 use std::ops::{Deref, Range};
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use ide_document::{Change, Document};
-use ide_lsp::lsp_types::FormattingOptions;
+use ide_lsp::lsp_types::{FormattingOptions, SymbolKind};
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2_app_kit::{NSStackView, NSTextStorage, NSTextView};
 
-use super::ViewState;
+use crate::state::ViewState;
 
 /// Receives an editor once its restored file is available.
 pub type Ready = Box<dyn FnOnce(Box<dyn Editor>)>;
@@ -20,7 +22,7 @@ pub type Ready = Box<dyn FnOnce(Box<dyn Editor>)>;
 /// An editor; it is the text view it shows its document in.
 pub trait Editor: Deref<Target = NSTextView> {
     /// Tells this editor apart from every other one in callbacks that cannot hold a view.
-    fn serial(&self) -> crate::EditorSerial;
+    fn serial(&self) -> EditorSerial;
     /// What the language servers keep about this editor.
     fn lsp(&self) -> &RefCell<ViewState>;
     fn document(&self) -> Ref<'_, Document>;
@@ -54,7 +56,7 @@ pub trait Editor: Deref<Target = NSTextView> {
     /// The server's folding ranges, as first line and last hidden line, or `None` for the indentation's.
     fn set_server_folds(&self, ranges: Option<Vec<(usize, usize)>>);
     /// The symbols of the editor's own parse (E233), for the menu of the file's symbols when the server has none.
-    fn parsed_symbols(&self) -> Vec<crate::SymbolRow>;
+    fn parsed_symbols(&self) -> Vec<SymbolRow>;
     fn has_parsed_symbols(&self) -> bool;
     /// Saves the document as ⌘S does, once formatting is done.
     fn save_soon(&self);
@@ -87,6 +89,21 @@ pub trait Debugger {
 pub(crate) fn marker(editor: &dyn Editor) -> objc2::MainThreadMarker {
     let view: &NSTextView = editor;
     objc2::MainThreadOnly::mtm(view)
+}
+
+/// The crate's state in the running app, as the editor `view` holds it.
+pub(crate) fn state_of(view: &dyn Editor) -> Rc<crate::state::State> {
+    view.lsp().borrow().shared.clone()
+}
+
+/// A symbol as the menu of the file's symbols lists it.
+pub struct SymbolRow {
+    /// How many symbols it is inside.
+    pub depth: usize,
+    pub kind: SymbolKind,
+    pub name: String,
+    /// The UTF-16 offset of its name, where choosing it goes.
+    pub offset: usize,
 }
 
 /// An inlay hint as the editor shows it.

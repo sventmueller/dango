@@ -43,7 +43,7 @@ impl crate::TrustHost for Untrusting {
     }
 }
 
-impl ForgeHost for Untrusting {
+impl crate::ForgeHost for Untrusting {
     fn on_lane(&self, _: Box<dyn FnOnce() + Send>) -> bool {
         false
     }

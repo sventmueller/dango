@@ -1,4 +1,5 @@
 use super::*;
+use crate::state::private;
 
 #[test]
 fn this_mac_seals_once_an_iphone_did() {
@@ -53,7 +54,10 @@ mod carried {
         from_json, hint_json, receipt_record,
     };
 
+    use std::rc::Rc;
+
     use super::super::*;
+    use crate::taken::read_ran;
     use crate::testing::{Room, answer, id_of, stage};
 
     fn command(id: &str, sent: f64, action: Action) -> Command {
@@ -125,7 +129,7 @@ mod carried {
     fn a_command_for_this_mac_is_answered_and_deleted_once_and_one_for_another_left() {
         let stage = stage(Vec::new());
         let (cx, fake) = stage.linked("mac");
-        assert!(!in_front(&cx));
+        assert!(!cx.commands.in_front());
         let now = millis_now();
         let mine = command("mine", now, stop("mac-1-2"));
         let late = command(
@@ -149,7 +153,7 @@ mod carried {
         );
         assert_eq!(receipt(&fake, "other"), None);
         assert_eq!(fake.names("delete"), [mine.record(), late.record()]);
-        assert!(in_front(&cx), "a command says the iPhone is in front");
+        assert!(cx.commands.in_front(), "a command says the iPhone is in front");
         assert!(
             fake.saved("mac-mac").is_some(),
             "which has the workspaces written at once"
@@ -512,13 +516,42 @@ mod carried {
                 sessions: vec!["mac-1-2".into(), "else-1-2".into()],
             },
         );
-        assert_eq!(want(&cx), crate::viewers::Want::Nothing);
+        assert_eq!(cx.commands.want(), crate::viewers::Want::Nothing);
         take_presence(&cx, vec![("here-phone".to_owned(), Some(now), vec![watch])]);
-        let wanted = want(&cx);
+        let wanted = cx.commands.want();
         assert!(wanted.includes("mac-1-2") && !wanted.includes("else-1-2"));
         take_presence(
             &State::default(),
             vec![("here-phone".to_owned(), Some(now), Vec::new())],
         );
     }
+}
+
+#[test]
+fn a_command_the_server_handed_on_is_carried_out_with_this_apps_ids() {
+    let stage = crate::testing::stage(Vec::new());
+    let (cx, _) = stage.linked("mac");
+    let (sent, got) = std::sync::mpsc::channel();
+    let unknown = sent.clone();
+    carry_out_forwarded(&cx, "{\"Unknown\":{}}", None, move |answer| {
+        let _ = unknown.send(answer);
+    });
+    assert_eq!(
+        got.try_recv().ok(),
+        Some(ide_companion::Forwarded::refused(t(
+            "Die App auf dem Mac kennt diesen Befehl nicht."
+        )))
+    );
+    let stop = ide_companion::to_json(&Action::Stop {
+        session: format!("{LOCAL}-1-2"),
+    });
+    carry_out_forwarded(&cx, &stop, None, move |answer| {
+        let _ = sent.send(answer);
+    });
+    assert_eq!(
+        got.try_recv().ok(),
+        Some(ide_companion::Forwarded::refused(t(
+            "Den Thread gibt es auf dem Mac nicht mehr."
+        )))
+    );
 }

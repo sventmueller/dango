@@ -58,14 +58,11 @@ impl EditorTextView {
         }
     }
 
-    pub(crate) fn clear_found(&self) {
-        let Some(found) = self.ivars().found.take() else { return };
-        let (Some(layout), Some(content)) = (self.textLayoutManager(), self.textContentStorage()) else {
-            return;
-        };
-        let Some(range) = ide_ui_common::text_view::text_range(&content, &found) else {
-            return;
-        };
+    /// Takes the find colour off the revealed match; the match, whose own colours are to be painted again.
+    pub(crate) fn clear_found(&self) -> Option<std::ops::Range<usize>> {
+        let found = self.ivars().found.take()?;
+        let (layout, content) = (self.textLayoutManager()?, self.textContentStorage()?);
+        let range = ide_ui_common::text_view::text_range(&content, &found)?;
         layout.removeRenderingAttribute_forTextRange(
             crate::util::constant!(objc2_app_kit::NSBackgroundColorAttributeName),
             &range,
@@ -74,6 +71,6 @@ impl EditorTextView {
             crate::util::constant!(objc2_app_kit::NSForegroundColorAttributeName),
             &range,
         );
-        crate::lsp::repaint(self, &found);
+        Some(found)
     }
 }

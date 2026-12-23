@@ -13,8 +13,8 @@ use splat_i18n::{t, tf};
 use splat_markdown::commands;
 
 use super::{apply, doc_dir, text_and_selection};
-use crate::EditorTextView;
 use crate::util::ns;
+use crate::view::EditorTextView;
 
 /// A starter diagram, as splat offers them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -4,7 +4,7 @@
 //! server's status names, and is bounded (R156).
 
 #[cfg(target_os = "ios")]
-pub(crate) use live::{due, measured, now, offset_ms, start};
+pub(crate) use live::{due, local, measured, now, offset_ms, start};
 
 /// The largest offset taken, in milliseconds: half a command's lifetime, so a wrong measure never makes a command
 /// that is still valid look expired.
@@ -54,8 +54,8 @@ mod live {
     /// When the last measure was taken, on this iPhone's clock in milliseconds.
     static MEASURED: AtomicI64 = AtomicI64::new(EMPTY);
 
-    /// Milliseconds since 1970 on this iPhone's clock.
-    fn local() -> f64 {
+    /// Milliseconds since 1970 on this iPhone's clock, which the simulator shares with its Mac.
+    pub(crate) fn local() -> f64 {
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0.0, |d| d.as_secs_f64() * 1000.0)

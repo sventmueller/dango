@@ -119,7 +119,7 @@ pub(super) struct Run {
 
 impl Run {
     fn controller(&self) -> Option<Retained<WindowController>> {
-        crate::host::window(self.window)
+        crate::window::by_id(self.window)
     }
 
     fn editor(&self) -> Option<Retained<EditorTextView>> {

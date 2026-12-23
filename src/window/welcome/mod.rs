@@ -16,7 +16,7 @@ use objc2_app_kit::{NSUserInterfaceItemIdentification, NSView};
 use splat_i18n::t;
 
 use super::{TabId, TabKind, WindowController};
-use crate::context::AppContext;
+use crate::window::AppContext;
 pub(super) use resume::State;
 pub(super) use resume::{new_order, open_file, open_order, resume_session};
 pub(crate) use start::folder_of;

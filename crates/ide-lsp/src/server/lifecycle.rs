@@ -11,11 +11,12 @@ use ide_process::{Kind, ProcessId};
 use lsp_types::Uri;
 use serde_json::{Value, json};
 
-use super::{Event, Inner, STDERR_KEPT, State, Status, Told};
+use super::STDERR_KEPT;
 use crate::capabilities;
 use crate::encoding::Encoding;
 use crate::error::Error;
 use crate::rpc::{Connection, Handler, Responder};
+use crate::state::{Event, Inner, State, Status, Told};
 use crate::uri;
 
 /// A started server process before the state knows it.

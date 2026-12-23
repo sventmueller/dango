@@ -10,10 +10,12 @@ use ide_agent_host::reach::{Link, Then, Unreached};
 use ide_session::{Command, Handle, PathKind, Reply, SessionId, SubscriberId};
 use ide_thread::ThreadId;
 
-use super::mirror::{self, Mirror};
+use super::crossing::{run_asking, run_opening};
+use super::following::{self, catch_up};
+use super::mirror::{self, Learned, Mirror, Opening};
 use super::way::Way;
-use super::{Agents, calls, handle, run_asking, run_opening};
-use crate::{Back, Host};
+use super::{calls, handle};
+use crate::{Agents, Back, Host};
 
 /// The sessions of one registry in another process, as the app keeps them.
 #[derive(Clone)]
@@ -34,23 +36,6 @@ fn reads(command: &Command) -> bool {
 fn id_of(command: &Command, once: Option<String>) -> Option<String> {
     let is_prompt = matches!(command, Command::Send(_) | Command::Steer(_));
     once.or_else(|| is_prompt.then(|| ThreadId::new().to_string()))
-}
-
-impl Agents {
-    /// Lets go of what the app keeps of the factories' sessions that no tab follows any more; the sessions run on. A tab
-    /// that owns a session ends it instead.
-    pub(super) fn release_unfollowed(&self) {
-        let unfollowed = |session: SessionId| {
-            crate::numbers::is_factory(session)
-                && self.mirrors.with(session, |mirror| mirror.is_unfollowed()) == Some(true)
-        };
-        for session in self.mirrors.sessions(crate::numbers::is_factory) {
-            if unfollowed(session) {
-                self.mirrors.remove(session);
-                self.lanes.close(session);
-            }
-        }
-    }
 }
 
 impl Served {
@@ -252,7 +237,7 @@ impl Served {
         }
         let feed = format!("feed-{}", ThreadId::new());
         let work = move |way: &dyn Way, id| calls::open(way, id, &feed);
-        let opened = move |cx: &dyn Host, found: Result<super::Opening, Unreached>| {
+        let opened = move |cx: &dyn Host, found: Result<Opening, Unreached>| {
             let Ok((opened, kind, learned)) = found else {
                 return done(None);
             };
@@ -269,7 +254,7 @@ impl Served {
                 claimed
             });
             done(subscriber.map(|subscriber| (subscriber, kind)));
-            super::catch_up(cx, session);
+            catch_up(cx, session);
         };
         if self.back.with(|cx| run_opening(cx, session, work, opened)).is_none() {
             ide_core::diag::report("server", "the app context is gone before a feed opened");
@@ -283,7 +268,7 @@ impl Served {
 
     /// Reads `session` again after its server and the app did not understand each other (E471).
     pub fn read_again(&self, session: SessionId) {
-        self.back.with(|cx| super::read_again(cx, session));
+        self.back.with(|cx| following::read_again(cx, session));
     }
 
     /// Whether the other side runs a command sent again under the same id at most once (E424).
@@ -300,11 +285,11 @@ impl Served {
     }
 
     /// Takes in the session a start there opened with `opened`, whose subscription the tab that started it claims.
-    pub fn prepare(&self, session: SessionId, opened: mirror::Opened, kind: PathKind, learned: super::Learned) {
+    pub fn prepare(&self, session: SessionId, opened: mirror::Opened, kind: PathKind, learned: Learned) {
         self.agents
             .mirrors
             .insert(session, Mirror::prepared(opened, kind, learned));
-        let _ = self.back.with(|cx| super::catch_up(cx, session));
+        let _ = self.back.with(|cx| catch_up(cx, session));
     }
 
     /// Runs `job` on `session`'s lane after the calls before it, as what the registry's owner hears of the session.

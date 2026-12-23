@@ -7,7 +7,7 @@ use crate::probe::BoardSeen;
 impl BoardTab {
     pub(crate) fn seen(&self) -> BoardSeen {
         if self.ivars().stale.get() {
-            self.show_changes(crate::now());
+            self.show_changes(crate::clock::now());
         }
         let ui = self.ui();
         let view = self.view();

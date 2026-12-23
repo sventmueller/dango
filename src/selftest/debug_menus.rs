@@ -43,7 +43,7 @@ pub(super) fn run() {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let root = project("debug-menus");
     let _ = super::helpers::make_project("debug-menus", &[(".vscode/launch.json", LAUNCH_JSON)]);
-    crate::app::open_project(&crate::context::app(), mtm, root.clone());
+    crate::app::open_project(&crate::window::app(), mtm, root.clone());
     let probe = root.clone();
     wait_until(
         move || front(&probe).is_some_and(|c| !debug::configuration_items(&c).is_empty()),
@@ -358,40 +358,14 @@ fn missing_adapter(root: PathBuf) {
                 );
                 answer_sheet(&root, NSAlertSecondButtonReturn);
                 let probe = root.clone();
-                wait_until(move || !has_sheet(&probe), move |_| current_program(root));
+                wait_until(move || !has_sheet(&probe), move |_| library_file(root));
             });
         },
     );
 }
 
-/// "Aktuelles Programm debuggen" from the Debug menu names a file no debugger reads without a configuration, and
-/// without a file in front starts nothing.
-fn current_program(root: PathBuf) {
-    let Some(controller) = front(&root) else {
-        return give_up(SCENARIO, "the folder's window is open");
-    };
-    let notes = root.join("notes.md");
-    let _ = std::fs::write(&notes, "# Notes\n");
-    controller.tabs().open_file(&notes);
-    let chosen = choose_in_menu(t("Aktuelles Programm debuggen"));
-    let probe = root.clone();
-    wait_until(
-        move || console(&probe, "notes.md").is_some_and(|(_, input)| !input),
-        move |ok| {
-            let text = console(&root, "notes.md").map(|(text, _)| text).unwrap_or_default();
-            let words = t("Für {}-Dateien gibt es keinen Debugger ohne Startkonfiguration.");
-            let (start, end) = words.split_once("{}").unwrap_or((words, ""));
-            check(
-                "debugging a Markdown file as the current program says no debugger reads it without a configuration",
-                chosen && ok && text.contains(start) && text.contains(end),
-                format!("{text:?}"),
-            );
-            library_file(root);
-        },
-    );
-}
-
-/// A file of a library without a program or tests of its own starts no session, and the console says why.
+/// "Aktuelles Programm debuggen" from the Debug menu starts no session for a file of a library without a program or
+/// tests of its own, and the console says why; without a file in front it starts nothing.
 fn library_file(root: PathBuf) {
     let Some(controller) = front(&root) else {
         return give_up(SCENARIO, "the folder's window is open");

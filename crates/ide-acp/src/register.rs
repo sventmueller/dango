@@ -10,7 +10,7 @@ use ide_agent_core::json::text;
 use ide_net::Net;
 use serde_json::Value;
 
-use crate::install::Installs;
+use crate::installs::Installs;
 use crate::sandbox::{Effect, Sandbox};
 
 /// Where the registry publishes all its entries in one file.

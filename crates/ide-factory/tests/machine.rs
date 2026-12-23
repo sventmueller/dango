@@ -12,6 +12,7 @@ use ide_factory::gates::{CommandOutcome, TestCount};
 use ide_factory::input::{RefChange, RequestKind};
 use ide_factory::log::read;
 use ide_factory::options::{ChangeRefusal, OptionChange, RiskChoice};
+use ide_factory::panel::Panel;
 use ide_factory::relevance::{Change, ChangeKind};
 use ide_factory::{
     Asked, Condition, FailReason, InputKind, PauseReason, Refused, RequestId, RiskClass, SessionEvent, Stage, Station,
@@ -42,6 +43,7 @@ fn an_order_runs_through_every_station_to_done() {
     let evidence = app.get(&id).review().evidence().expect("sealed");
     assert_eq!(evidence.commit(), "c1");
     assert_eq!(evidence.bound().tree, "t1");
+    assert!(!evidence.fingerprint().is_empty() && evidence.invalid().is_none());
     assert!(
         evidence
             .gates()
@@ -54,6 +56,11 @@ fn an_order_runs_through_every_station_to_done() {
     app.settle();
     assert_eq!(app.station(&id), Station::Done);
     assert!(app.get(&id).finished());
+    let panel = Panel::new(&app.factory, app.at());
+    let [(Station::Done, rows)] = panel.groups() else {
+        panic!("a done order stays in its group: {panel:?}");
+    };
+    assert_eq!(rows.iter().map(|row| row.id()).collect::<Vec<_>>(), [&id]);
     assert_eq!(app.get(&id).work().worktree(), None);
     let removals: Vec<String> = app
         .effects
@@ -89,6 +96,11 @@ fn stage_one_logs_the_specification_as_skipped_and_runs_no_reviewer() {
         }
     )));
     assert_eq!(app.asked("collect_review_input"), 0);
+    let review = app.get(&id).review();
+    assert!(review.g1_skipped());
+    assert!(review.gates().iter().all(|g| g.failure.is_none()));
+    let skipped = |name: &str| review.gates().iter().find(|g| g.name == name).map(|g| g.skipped);
+    assert_eq!((skipped("check"), skipped("reviewer")), (Some(false), Some(true)));
 }
 
 #[test]

@@ -3,7 +3,6 @@
 //! server holds is reached only once it is connected.
 
 use ide_core::explain::Explained;
-use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,12 +15,12 @@ use objc2_app_kit::{NSWorkspace, NSWorkspaceOpenConfiguration};
 use objc2_foundation::{NSBundle, NSDictionary, NSString, NSURL};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
-use crate::context::AppContext;
-use crate::leitstand::Back;
-use crate::leitstand::remote::is_factory;
-use crate::server_agents::Reconnects;
 pub(crate) use crate::server_agents::off_main;
+use crate::state::servers::{HearsServer, Link, Network};
+use crate::window::AppContext;
+use crate::window::Back;
 pub(crate) use connection::{Connection, ask};
+use ide_server_sessions::numbers::is_factory;
 
 /// How long a server the app started may take until it answers; a Mac busy at login takes more than ten seconds,
 /// and tabs opened after the app gave up run without the server.
@@ -36,36 +35,16 @@ const QUIT: Duration = Duration::from_secs(2);
 /// The notification the app posts when the server's state changed, for the settings' server page.
 pub(crate) const CHANGED: &str = "IDEServerChanged";
 
-/// The connection and what the server said last.
-#[derive(Default)]
-pub(crate) struct Link {
-    client: RefCell<Option<Arc<Client>>>,
-    status: RefCell<Option<Status>>,
-    fronts: Arc<ide_servers::terminals::Fronts>,
-    /// The first look for the server at launch is over, connected or not.
-    settled: Cell<bool>,
-    /// What waits for that, such as the terminals the window restores.
-    waiting: RefCell<Vec<Waiting>>,
-    /// A self-test's server goes on when its app quits.
-    keep: Cell<bool>,
-    /// The network listener and the paired devices, as the server reported them last.
-    network: RefCell<Option<network::Network>>,
-    /// The user was asked to restart a server of an older build, and the app waits for it if they chose so.
-    restart_due: Cell<bool>,
-    /// Why the last look found no server to talk to, when more went wrong than none running.
-    failure: RefCell<Option<Explained>>,
-    /// A server of 1.0.48 still runs, with the status kept here, and nothing in it is reached until it restarted.
-    older: Cell<bool>,
-    /// The server that runs speaks no protocol of this app, so one of the two has to be updated.
-    mismatch: Cell<bool>,
-    /// Counts the connections, so the end of one the app already gave up on leaves the next alone.
-    generation: Cell<u64>,
-    /// A look for the server is under way.
-    looking: Cell<bool>,
-    reconnects: Reconnects,
-}
+impl Link<AppContext> {
+    /// Has `parts` hear of the connection from now on, once, as the app starts.
+    pub(crate) fn install(&self, parts: &'static dyn HearsServer<AppContext>) {
+        let _ = self.hears.set(parts);
+    }
 
-impl Link {
+    fn hears(&self) -> Option<&'static dyn HearsServer<AppContext>> {
+        self.hears.get().copied()
+    }
+
     /// The server's state as it reported it last, while one answers.
     pub(crate) fn status(&self) -> Option<Status> {
         self.status.borrow().clone()
@@ -87,7 +66,7 @@ impl Link {
     }
 
     /// The network listener and the paired devices, while connected.
-    pub(crate) fn network(&self) -> Option<network::Network> {
+    pub(crate) fn network(&self) -> Option<Network> {
         self.network.borrow().clone()
     }
 
@@ -95,8 +74,6 @@ impl Link {
         Arc::clone(&self.fronts)
     }
 }
-
-type Waiting = Box<dyn FnOnce(&AppContext)>;
 
 /// Runs `then` once the first look for the server at launch is over, so a terminal starts in the server when there is
 /// one rather than in the app.
@@ -299,16 +276,6 @@ fn is_stale(status: &Status) -> bool {
     !stamp.is_empty() && !status.build.is_empty() && stamp != status.build
 }
 
-/// What carries out the questions of the server's add-on `addon`, `None` for one this build does not know.
-fn taker(addon: &str) -> Option<fn(&AppContext, ide_server::Question)> {
-    match addon {
-        ide_wire::capability::WINDOW => Some(crate::server_agents::asked),
-        ide_wire::capability::ORDERS => Some(crate::leitstand::remote::asked),
-        ide_wire::capability::PHONE => Some(crate::companion::server::asked),
-        _ => None,
-    }
-}
-
 /// Tells the server that this app has no answer to `question`.
 fn unanswered(cx: &AppContext, question: ide_server::Question) {
     if let Some(client) = cx.server().client() {
@@ -325,14 +292,14 @@ fn listed(cx: &AppContext, news: &ide_wire::Event) {
 }
 
 fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
-    let back = cx.back();
     let fronts = cx.server().fronts();
     let connection = Connection::begin(cx);
     cx.server().looking.set(false);
     cx.server().reconnects.connected();
     let current = connection.clone();
+    let at_once = cx.server().hears().map(|parts| parts.at_once(cx));
     client.on_event(move |event| {
-        if crate::leitstand::remote::on_event(&back, event.as_ref()) {
+        if at_once.as_ref().is_some_and(|takes| takes(event.as_ref())) {
             return;
         }
         match &event {
@@ -366,20 +333,19 @@ fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
         current.apply_soon(move |cx| {
             if event.is_none() {
                 dropped(cx);
-            } else if !crate::companion::server::heard(cx, event.as_ref())
-                && !crate::server_workspaces::heard(cx, event.as_ref())
-                && !crate::server_tabs::heard(cx, event.as_ref())
-            {
+            } else if !(cx.server().hears()).is_some_and(|parts| parts.heard(cx, event.as_ref())) {
                 refresh(cx);
             }
         });
     });
     let current = connection.clone();
     client.on_question(move |question| {
-        current.apply_soon(move |cx| match taker(&question.addon) {
-            Some(asked) => asked(cx, question),
-            None => unanswered(cx, question),
-        });
+        current.apply_soon(
+            move |cx| match cx.server().hears().and_then(|parts| parts.taker(&question.addon)) {
+                Some(asked) => asked(cx, question),
+                None => unanswered(cx, question),
+            },
+        );
     });
     let client = Arc::new(client);
     crate::server_agents::follow_health(cx, &client, move |_, _| {
@@ -401,11 +367,9 @@ fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
     changed();
     network::refresh(cx);
     settle(cx);
-    crate::leitstand::remote::connected(cx);
-    crate::companion::server::connected(cx);
-    crate::server_workspaces::connected(cx);
-    crate::server_agents::connected(cx);
-    crate::server_tabs::connected(cx);
+    if let Some(parts) = cx.server().hears() {
+        parts.connected(cx);
+    }
 }
 
 /// The connection to the server ended, or stopped answering (E434): the app lets it go, tells what depends on it and
@@ -417,10 +381,9 @@ fn dropped(cx: &AppContext) {
     *cx.server().status.borrow_mut() = None;
     *cx.server().network.borrow_mut() = None;
     changed();
-    crate::leitstand::remote::lost(cx);
-    crate::companion::server::disconnected(cx);
-    crate::server_workspaces::disconnected(cx);
-    crate::server_agents::disconnected(cx);
+    if let Some(parts) = cx.server().hears() {
+        parts.disconnected(cx);
+    }
     let back = cx.back();
     ide_core::main_thread::main_after(pause, move || {
         back.with(|cx| {
@@ -577,16 +540,10 @@ pub(crate) mod selftest_probe;
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::rc::Rc;
 
     use super::*;
-
-    #[test]
-    fn only_the_add_ons_the_app_knows_are_carried_out() {
-        use ide_wire::capability::{ORDERS, PHONE, WINDOW};
-        assert!([ORDERS, PHONE, WINDOW].iter().all(|addon| taker(addon).is_some()));
-        assert!(taker("holograms").is_none(), "a newer server's goes to no handler");
-    }
 
     #[test]
     fn a_link_before_the_server_connected_knows_nothing_of_it() {

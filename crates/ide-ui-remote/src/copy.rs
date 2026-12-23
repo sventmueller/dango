@@ -12,8 +12,8 @@ use ide_ui_common::alert::{Alert, Role};
 use objc2::MainThreadOnly;
 use splat_i18n::{t, tf};
 
-use crate::Remote;
 use crate::host::{events_host, remotes_host, windows_host};
+use crate::workspace::Remote;
 
 /// How many names an alert lists.
 const NAMES_SHOWN: usize = 12;

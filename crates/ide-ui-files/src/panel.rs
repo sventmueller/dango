@@ -222,7 +222,9 @@ fn build(state: &State, workspace: Workspace, id: u64, folder: Rc<Folder>) -> Fi
     let scroll = source_list_outline(mtm, &view, "name", t("Dateien"));
     let page = page(mtm, &scroll, crate::host::state_host().style().outdent);
     let hover = crate::hover::TreeHover::new(mtm, &view);
+    let remote = crate::host::disk_host().store(folder.root()).is_some();
     let source = FileTreeSource::new(mtm, id, workspace.id(), folder, page, Weak::from(&*view), hover);
+    source.ivars().model.borrow_mut().set_remote(remote);
     view.setUsesAutomaticRowHeights(false);
     view.setAllowsMultipleSelection(true);
     ui_size::follow_rows(&view, style::ROW_HEIGHT);

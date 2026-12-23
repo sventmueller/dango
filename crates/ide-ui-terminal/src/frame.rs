@@ -1,10 +1,6 @@
 //! How a terminal view brings its screen up: a snapshot per frame of output, drawn with Core Graphics or on the GPU,
 //! and the blinking cursor.
 
-mod blink;
-mod model;
-
-use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -17,10 +13,10 @@ use objc2_foundation::{NSObject, NSObjectProtocol, NSRect, NSRunLoop};
 use objc2_quartz_core::CADisplayLink;
 use splat_i18n::t;
 
-use self::blink::Blink;
-use self::model::{Frame, Frames, blinks, final_line, redrawn_lines};
-use super::view::TerminalView;
-use ide_ui_common::util::{FlagGuard, guarded};
+use crate::held::screen::Screen;
+use crate::held::screen::model::{Frame, blinks, final_line, redrawn_lines};
+use crate::view::TerminalView;
+use ide_ui_common::util::guarded;
 use ide_ui_terminal_render::constant;
 use ide_ui_terminal_render::palette::Theme;
 use ide_ui_terminal_render::render::{self, Overlay};
@@ -43,7 +39,7 @@ define_class!(
         #[unsafe(method(ideTerminalFrame:))]
         fn frame(&self, _link: &CADisplayLink) {
             guarded((), || {
-                if let Some(view) = super::find(*self.ivars()) {
+                if let Some(view) = crate::find(*self.ivars()) {
                     view.ivars().screen.display_frame(&view);
                 }
             });
@@ -59,21 +55,6 @@ impl FrameTarget {
     }
 }
 
-/// The frame a terminal view shows, and what brings up the next one and blinks its cursor.
-#[derive(Default)]
-pub(crate) struct Screen {
-    /// The frame the view reads what it shows from, such as links and VoiceOver's text.
-    shown: RefCell<Option<Arc<Snapshot>>>,
-    frames: Frames,
-    /// The session's redraw event is re-armed a display frame after the last one, not at once.
-    rearm_pending: Cell<bool>,
-    /// Takes the snapshots of output that came within a frame of the last, paused while none waits.
-    link: RefCell<Option<Retained<CADisplayLink>>>,
-    blink: Blink,
-    /// The view is drawing a picture of itself, which only Core Graphics can.
-    picturing: Cell<bool>,
-}
-
 /// Whether some part of `view`'s window shows on screen; the display link does not fire while none does.
 fn on_display(view: &TerminalView) -> bool {
     view.window()
@@ -81,39 +62,6 @@ fn on_display(view: &TerminalView) -> bool {
 }
 
 impl Screen {
-    pub(crate) fn snapshot(&self) -> Option<Arc<Snapshot>> {
-        self.shown.borrow().clone()
-    }
-
-    /// Lets go of the frame, as the view parks its renderer; it takes a new one once it shows again.
-    pub(crate) fn forget(&self) {
-        self.shown.borrow_mut().take();
-        self.frames.fall_behind();
-    }
-
-    /// The view draws a picture of itself with Core Graphics until the guard drops.
-    pub(crate) fn picture(&self) -> FlagGuard<'_> {
-        FlagGuard::raise(&self.picturing)
-    }
-
-    pub(crate) fn picturing(&self) -> bool {
-        self.picturing.get()
-    }
-
-    pub(crate) fn stop(&self) {
-        self.blink.stop();
-        // The run loop keeps a link, and with it its target, until it is invalidated.
-        if let Some(link) = self.link.borrow_mut().take() {
-            link.invalidate();
-        }
-    }
-
-    /// The view left its window, where nothing of it shows.
-    pub(crate) fn left_window(&self) {
-        self.blink.stop();
-        self.pause_frames();
-    }
-
     /// Output arrived; a new snapshot follows at once or with the display's next frame, unless the view is out of
     /// sight.
     pub(crate) fn redraw_requested(&self, view: &TerminalView) {
@@ -159,12 +107,6 @@ impl Screen {
         });
         if link.isPaused() {
             link.setPaused(false);
-        }
-    }
-
-    fn pause_frames(&self) {
-        if let Some(link) = self.link.borrow().as_ref() {
-            link.setPaused(true);
         }
     }
 
@@ -427,11 +369,6 @@ impl Screen {
                 }
             })
         });
-    }
-
-    /// Shows the cursor from the next drawing on, wherever its blinking was.
-    pub(crate) fn show_cursor(&self) {
-        self.blink.show();
     }
 
     /// Shows the cursor at once after a key, and keeps it shown for a full blink.

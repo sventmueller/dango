@@ -52,6 +52,10 @@ name = "turn_rejections"
 required-features = ["checkpoints"]
 
 [[test]]
+name = "configured_hooks"
+required-features = ["orders"]
+
+[[test]]
 name = "gate_dir"
 required-features = ["orders"]
 

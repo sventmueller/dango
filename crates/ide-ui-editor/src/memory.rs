@@ -6,8 +6,7 @@ use ide_core::memory::held::{Kind, Part};
 use objc2::DefinedClass;
 use objc2::rc::Retained;
 
-use crate::State;
-use crate::view::EditorTextView;
+use crate::view::{EditorTextView, State};
 
 /// The parts every open editor holds: its document's text, its text system's copy and the committed text where that
 /// is not the saved text, and the layout records it keeps.

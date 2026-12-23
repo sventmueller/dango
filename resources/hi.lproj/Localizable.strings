@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} शुरू नहीं हो रहा : {}";
 "{} startet …" = "{} शुरू हो रहा है…";
 "Abmelden" = "साइन आउट करें";
+"Abmelden fehlgeschlagen" = "साइन आउट विफल";
 "An Agent senden" = "एजेंट को भेजें";
 "Angemeldet als {} ({})" = "{} ({}) के रूप में साइन इन है";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CI तभी रन की जानकारी माँगता है, जब आप इस फ़ोल्डर पर भरोसा करते हैं, क्योंकि इसका रिमोट तय करता है कि ऐप कहाँ कनेक्ट होगा।";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "प्रोग्राम शुरू होते समय बंद हो गया: {}";
 "Konnte keinen Thread starten: {}" = "थ्रेड शुरू नहीं हो सका: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "वर्कस्पेस में बदलाव नहीं किया जा सका।";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "बदलाव की अन्य फ़ाइलें साथ में नहीं बदली जा सकीं: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "“{}” बिना प्रोग्राम वाली लाइब्रेरी है, और इस फ़ाइल में कोई टेस्ट नहीं है। main या टेस्ट वाली फ़ाइल डीबग करें, या .vscode/launch.json में तय करें कि कौन-सा प्रोग्राम शुरू हो।";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "अगर macOS पासवर्ड नहीं माँगता, तो Terminal में “sudo DevToolsSecurity -enable” से डीबगर को एक बार अनुमति दें, या रोकें से रद्द करें। दस मिनट बाद शुरुआत अपने-आप रुक जाती है।";
 "Haltepunkt, nicht gesetzt" = "ब्रेकपॉइंट, सेट नहीं";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Docker वॉल्यूम";
 "Volumes" = "वॉल्यूम";
 "„{}“ löschen?" = "“{}” डिलीट करें?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "“{}” को Docker कॉन्टेक्स्ट “{}” से डिलीट करें?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "इस बीच विंडो का Docker कॉन्टेक्स्ट बदल गया है, इसलिए कुछ भी नहीं चलाया गया।";
 "Agent-Befehl" = "एजेंट कमांड";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json अमान्य है : {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = ".vscode/launch.json पढ़ी नहीं जा सकी : {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "आवर्ती वर्क ऑर्डर की तिथियाँ पढ़ी नहीं जा सकतीं। ऐप के अगली बार शुरू होने तक इनमें से कोई शुरू नहीं होगा।";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "इस फ़ोल्डर की पुष्टियाँ क्षतिग्रस्त थीं और अब “{}” नाम से अलग रखी गई हैं। जाँच कमांड और छूटों की फिर से पुष्टि करें।";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "इस फ़ोल्डर की पुष्टियाँ पढ़ी नहीं जा सकतीं। जाँच कमांड और छूटों की फिर से पुष्टि करें।";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "इस फ़ोल्डर के सभी ड्राफ़्ट पढ़े नहीं जा सकते। जो नहीं दिख रहा, वह डिस्क पर बिना बदलाव के मौजूद है।";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "टर्न से पहले ब्रांच की स्थिति ज्ञात नहीं है।";
 "Die Secrets-Prüfung ist gescheitert: {}" = "सीक्रेट जाँच विफल रही : {}";
 "Der Diff ließ sich nicht lesen: {}" = "अंतर पढ़ा नहीं जा सका : {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "फ़ाइल या चित्र पढ़ा नहीं जा सका।";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "टेस्ट के परिणाम पढ़े नहीं जा सके: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "प्रदाता के मॉडल लोड नहीं किए जा सके।";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "यह पता नहीं चल सका कि सवाल किस सब-एजेंट का है। ({})";

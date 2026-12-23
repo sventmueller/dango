@@ -287,7 +287,7 @@ impl Panes {
         for id in self.all() {
             let Some(pane) = self.view(id) else { continue };
             let front = fronts.iter().find(|(pane, _)| *pane == id).map(|(_, front)| *front);
-            let subject = front.and_then(|front| crate::markdown::bar_subject(controller, front));
+            let subject = front.and_then(|front| crate::window::markdown::bar_subject(controller, front));
             pane.show_format_bar(subject.as_deref());
         }
     }

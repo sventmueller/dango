@@ -6,7 +6,7 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::NSAlertSecondButtonReturn;
 use splat_i18n::{t, tf};
 
-use crate::context::AppContext;
+use crate::window::AppContext;
 
 /// What quitting would stop, by name: AI tabs with a turn, a subagent or background work that runs, coding agents in
 /// terminals, and the sessions of orders (C58), each once.

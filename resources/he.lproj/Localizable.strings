@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "לא ניתן להפעיל את {}: {}";
 "{} startet …" = "מפעיל את {}…";
 "Abmelden" = "התנתקות";
+"Abmelden fehlgeschlagen" = "ההתנתקות נכשלה";
 "An Agent senden" = "שליחה לסוכן";
 "Angemeldet als {} ({})" = "חשבון מחובר: {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "ההרצות של CI נטענות רק לאחר מתן אמון בתיקיה זו: ה-Remote שלה קובע לאן היישום מתחבר.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "התוכנה הסתיימה בזמן ההפעלה: {}";
 "Konnte keinen Thread starten: {}" = "לא ניתן להפעיל תהליכון: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "לא ניתן היה לבצע את השינוי בסביבת העבודה.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "לא ניתן היה לשנות יחד עם זאת את שאר הקבצים של השינוי: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "„{}” היא ספרייה ללא תוכנית, ובקובץ הזה אין בדיקות. נפה באגים בקובץ עם main או בדיקות, או הגדר ב-.vscode/launch.json איזו תוכנית מופעלת.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "אם macOS לא מבקש סיסמה, אפשר מנפי באגים פעם אחת ב-Terminal עם „sudo DevToolsSecurity -enable”, או בטל עם עצירה. אחרי עשר דקות ההפעלה מוותרת מעצמה.";
 "Haltepunkt, nicht gesetzt" = "נקודת עצירה, לא הוגדרה";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "‏Volume של Docker";
 "Volumes" = "Volumes";
 "„{}“ löschen?" = "למחוק את ״{}״?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "למחוק את ״{}״ בהקשר Docker ״{}״?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "הקשר Docker של החלון השתנה בינתיים, ולכן לא בוצע דבר.";
 "Agent-Befehl" = "פקודת סוכן";
 ".vscode/launch.json ist ungültig: {}" = "הקובץ ‎.vscode/launch.json אינו תקין: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "לא ניתן היה לקרוא את ‎.vscode/launch.json: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "לא ניתן לקרוא את המועדים של הזמנות העבודה החוזרות. אף אחת מהן לא תתחיל עד להפעלה הבאה של היישום.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "האישורים של תיקייה זו היו פגומים והונחו בצד בשם ״{}״. יש לאשר מחדש את פקודות הבדיקה ואת ההקלות.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "לא ניתן לקרוא את האישורים של תיקייה זו. יש לאשר מחדש את פקודות הבדיקה ואת ההקלות.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "לא ניתן לקרוא את כל הטיוטות של תיקייה זו. מה שחסר נשאר ללא שינוי בדיסק.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "מצב ה-Branches לפני הסבב אינו ידוע.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "בדיקת הסודות נכשלה: {}";
 "Der Diff ließ sich nicht lesen: {}" = "לא ניתן היה לקרוא את ההבדלים: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "לא ניתן היה לקרוא את הקובץ או את התמונה.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "לא ניתן היה לקרוא את תוצאות הבדיקות: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "לא ניתן היה לטעון את המודלים של הספק.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "לא ניתן היה לקבוע לאיזה סוכן משנה שייכת שאלה. ({})";

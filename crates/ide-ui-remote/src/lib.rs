@@ -13,10 +13,12 @@ mod sheet;
 mod store;
 #[cfg(test)]
 mod testing;
+mod workspace;
 
 pub use host::{EventsHost, Host, Passwords, Read, RemotesHost, SecretsHost, SshHost, WindowsHost, install};
 pub use ide_mirror::{Mirror, Platform, Start, Started, Trigger};
-pub use remote::{PathsHere, Remote, Remotes, WatcherHook, carried_server};
+pub use remote::{PathsHere, Remotes, carried_server};
+pub use workspace::{Remote, WatcherHook};
 
 /// What writes the file or folder `path` of a remote workspace's copy on its server (E211); `None` for a path of this
 /// Mac.

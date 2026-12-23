@@ -10,7 +10,8 @@ use super::payload::{StoredMessage, StoredPart, at};
 use super::{Mapper, cards, put, tool_key};
 
 impl Mapper {
-    /// The thread's entries for `messages`, oldest first: what the thread showed goes first.
+    /// The thread's entries for `messages`, oldest first: what the thread showed goes first. While a turn runs, the
+    /// calls the messages leave open run on; without one they were cut off.
     pub(crate) fn history(&mut self, messages: &[Value], at: SystemTime) -> Vec<Update> {
         let mut out = vec![Update::Clear];
         // A failed answer and the turn's end both store the error, which the live stream shows once.
@@ -60,7 +61,9 @@ impl Mapper {
     fn assistant(&mut self, message: &StoredMessage, id: &str, created: SystemTime) -> Vec<Update> {
         let completed = at(message.time.completed, created);
         let mut out = Vec::new();
-        for (n, part) in message.content.iter().enumerate() {
+        // The stream counts the texts and the reasoning of a message apart, each from zero, which the keys follow.
+        let (mut texts, mut thoughts) = (0_u64, 0_u64);
+        for part in message.content.iter() {
             let body = part.text.clone().unwrap_or_default();
             match part.kind.as_deref() {
                 Some("text") => {
@@ -68,10 +71,12 @@ impl Mapper {
                         markdown: body.as_str().into(),
                         streaming: false,
                     });
-                    out.push(put(format!("text:{id}:h{n}"), created, entry));
+                    out.push(put(format!("text:{id}:{texts}"), created, entry));
+                    texts += 1;
                 }
                 Some("reasoning") => {
-                    let key = format!("reasoning:{id}:h{n}");
+                    let key = format!("reasoning:{id}:{thoughts}");
+                    thoughts += 1;
                     let thought = Thought {
                         text: body.as_str().into(),
                         streaming: true,
@@ -88,7 +93,7 @@ impl Mapper {
                         at: at(part.time.completed, completed),
                     });
                 }
-                Some("tool") => out.extend(stored_tool(part, id, created)),
+                Some("tool") => out.extend(self.stored_tool(part, id, created)),
                 _ => {}
             }
         }
@@ -97,47 +102,57 @@ impl Mapper {
         }
         out
     }
-}
 
-fn stored_tool(part: &StoredPart, message: &str, created: SystemTime) -> Vec<Update> {
-    let (Some(call_id), Some(name)) = (part.id.as_deref(), part.name.as_deref()) else {
-        return Vec::new();
-    };
-    let state = &part.state;
-    let input = state.input.clone();
-    let card = cards::card_for(name, &input);
-    let mut call = ToolCall::new(call_id, card.name, card.kind);
-    call.title = card.title;
-    call.view = card.view;
-    call.started = Some(at(part.time.created, created));
-    // A stored call that never settled was cut off by the end of its turn.
-    call.status = if state.status.as_deref() == Some("completed") {
-        ToolStatus::Completed
-    } else {
-        ToolStatus::Failed
-    };
-    call.ended = Some(at(part.time.completed, created));
-    call.set_pictures(cards::pictures(&state.content));
-    call.output = if call.status == ToolStatus::Failed {
-        Some(ide_thread::ToolOutput::Text(
-            cards::content_text(&state.content).unwrap_or_else(|| state.error.text()),
-        ))
-    } else {
-        cards::output(name, &input, &state.content, &state.metadata)
-    };
-    let key = tool_key(message, call_id);
-    if name == "todowrite" {
-        return cards::todos(&input)
-            .map(|list| {
-                vec![
-                    Update::Todos(list.clone()),
-                    put(format!("todos:{key}"), created, EntryKind::Todos(list)),
-                ]
-            })
-            .unwrap_or_default();
+    fn stored_tool(&mut self, part: &StoredPart, message: &str, created: SystemTime) -> Vec<Update> {
+        let (Some(call_id), Some(name)) = (part.id.as_deref(), part.name.as_deref()) else {
+            return Vec::new();
+        };
+        let state = &part.state;
+        let input = state.input.clone();
+        let card = cards::card_for(name, &input);
+        let mut call = ToolCall::new(call_id, card.name, card.kind);
+        call.title = card.title;
+        call.view = card.view;
+        call.started = Some(at(part.time.created, created));
+        call.status = match state.status.as_deref() {
+            Some("completed") => ToolStatus::Completed,
+            Some("running") if self.is_running() => ToolStatus::InProgress,
+            Some("streaming") if self.is_running() => ToolStatus::Pending,
+            // One that never settled was cut off by the end of its turn.
+            _ => ToolStatus::Failed,
+        };
+        let key = tool_key(message, call_id);
+        if matches!(call.status, ToolStatus::Completed | ToolStatus::Failed) {
+            call.ended = Some(at(part.time.completed, created));
+            self.tools.remove(call_id);
+        } else {
+            self.tools.entry(call_id.to_owned()).or_insert_with(|| super::Tool {
+                key: key.clone(),
+                name: name.to_owned(),
+                input: input.clone(),
+            });
+        }
+        call.set_pictures(cards::pictures(&state.content));
+        call.output = if call.status == ToolStatus::Failed {
+            Some(ide_thread::ToolOutput::Text(
+                cards::content_text(&state.content).unwrap_or_else(|| state.error.text()),
+            ))
+        } else {
+            cards::output(name, &input, &state.content, &state.metadata)
+        };
+        if name == "todowrite" {
+            return cards::todos(&input)
+                .map(|list| {
+                    vec![
+                        Update::Todos(list.clone()),
+                        put(format!("todos:{key}"), created, EntryKind::Todos(list)),
+                    ]
+                })
+                .unwrap_or_default();
+        }
+        call.input = input;
+        vec![put(key, call.started.unwrap_or(created), EntryKind::ToolCall(call))]
     }
-    call.input = input;
-    vec![put(key, call.started.unwrap_or(created), EntryKind::ToolCall(call))]
 }
 
 fn idle(message: &StoredMessage, id: &str, created: SystemTime) -> Vec<Update> {

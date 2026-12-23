@@ -1,8 +1,6 @@
 //! Fetch, pull and push, with progress and cancel: a pull that cannot fast-forward asks how to join the branches, and
 //! a pull that a commit asked for is followed by a push.
 
-use std::cell::Cell;
-
 use dispatch2::MainThreadBound;
 use ide_git::{Error, PullMode, PullOptions, Repository};
 use ide_ui_common::alert::{Alert, Role};
@@ -10,19 +8,13 @@ use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::NSWindow;
 use splat_i18n::t;
 
+use super::host::with_panel;
 use super::model::Task;
-use super::panel::{GitPanel, with_panel};
+use super::panel::GitPanel;
+use super::parts::Remote;
 use super::text::Problem;
-use super::{sheets, work};
+use super::{access, sheets, work};
 use model::Next;
-
-#[derive(Default)]
-pub(crate) struct Remote {
-    /// Whether a push follows the pull that runs.
-    push_after_pull: Cell<bool>,
-    /// Whether the next task may use this Mac's ssh agent on the server, as the user chose for it alone (E212).
-    forward_agent: Cell<bool>,
-}
 
 impl Remote {
     /// Fetches, pulls or pushes; with the feature `secrets` a push checks the commits it would send first.
@@ -52,7 +44,7 @@ impl Remote {
         let forwarding = self
             .forward_agent
             .take()
-            .then(|| work::At::of(repo.policy(), repo.root()));
+            .then(|| access::at(repo.policy(), repo.root()));
         let cancel = ide_git::Cancel::new();
         if !panel.begin(task, Some(cancel.clone())) {
             return;

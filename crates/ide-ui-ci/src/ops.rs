@@ -6,8 +6,8 @@ use std::rc::Rc;
 use ide_ci::{Client, Job, Run};
 use ide_ui_common::alert::{Alert, Role, first};
 use ide_ui_common::workspace_host::{Trust, Workspace};
-use objc2::MainThreadOnly;
 use objc2::runtime::AnyObject;
+use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
     NSAlertThirdButtonReturn, NSPasteboard, NSPasteboardTypeString, NSPopUpButton, NSSecureTextField, NSStackView,
     NSTextField, NSUserInterfaceLayoutOrientation, NSWorkspace,
@@ -15,10 +15,12 @@ use objc2_app_kit::{
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSURL};
 use splat_i18n::{t, tf};
 
+use super::host::{host, with_panel};
+use super::log_tab::LogTab;
 use super::model::Tab;
-use super::panel::{CiPanel, with_panel};
-use super::rows::rules;
-use super::{log_tab, model, work};
+use super::panel::CiPanel;
+use super::sign_in::availability;
+use super::{logs, model, work};
 use ide_ui_common::constant;
 use ide_ui_common::util::ns;
 
@@ -72,7 +74,7 @@ impl CiPanel {
             return;
         };
         let workflows = self.read().workflows.clone();
-        let pulls = rules::runs_workflows(&self.read());
+        let pulls = model::runs_workflows(&self.read());
         if pulls && workflows.is_empty() {
             return;
         }
@@ -137,11 +139,8 @@ impl CiPanel {
 
     /// Whether the window's folder has a Leitstand that takes orders: it is trusted and its factory runs (E22).
     pub(super) fn has_leitstand(&self) -> bool {
-        self.workspace().is_some_and(|w| {
-            w.is_trusted()
-                && w.project_root()
-                    .is_some_and(|root| crate::host::host().has_leitstand(&root))
-        })
+        self.workspace()
+            .is_some_and(|w| w.is_trusted() && w.project_root().is_some_and(|root| host().has_leitstand(&root)))
     }
 
     /// Reads the issue the action came from with its text and labels, never its comments, and opens the sheet
@@ -153,15 +152,12 @@ impl CiPanel {
         if !self.has_leitstand() {
             return;
         }
-        let id = self.id();
-        let queued = work::run(
+        let queued = self.ask(
             move || client.issue(item.number),
-            move |result| {
-                with_panel(id, |panel| match result {
-                    Some(Ok(issue)) => panel.open_order_sheet(&issue),
-                    Some(Err(error)) => panel.set_problem(Some(model::problem(&error))),
-                    None => {}
-                });
+            |panel, result| match result {
+                Some(Ok(issue)) => panel.open_order_sheet(&issue),
+                Some(Err(error)) => panel.set_problem(Some(model::problem(&error))),
+                None => {}
             },
         );
         if !queued {
@@ -174,7 +170,7 @@ impl CiPanel {
         let origin =
             ide_factory::intake::IssueOrigin::freeze(issue.url(), issue.number(), issue.author(), issue.body());
         let prefill = ide_ui_factory::model::draft::Prefill::new(issue.title(), origin);
-        crate::host::host().new_order_from_issue(window.id(), prefill);
+        host().new_order_from_issue(window.id(), prefill);
     }
 
     /// Puts the link of the merge request or issue the action came from on the clipboard.
@@ -219,15 +215,12 @@ impl CiPanel {
             state.busy = true;
         }
         self.show();
-        let id = self.id();
-        let queued = work::run(call, move |result| {
-            with_panel(id, |panel| {
-                panel.state().busy = false;
-                if let Some(Err(error)) = result {
-                    panel.set_problem(Some(model::problem(&error)));
-                }
-                panel.refresh(true);
-            });
+        let queued = self.ask(call, |panel, result| {
+            panel.state().busy = false;
+            if let Some(Err(error)) = result {
+                panel.set_problem(Some(model::problem(&error)));
+            }
+            panel.refresh(true);
         });
         if !queued {
             self.state().busy = false;
@@ -242,9 +235,7 @@ impl CiPanel {
             .find_run(job.run)
             .map(|r| format!("{} #{}", r.name, r.number))
             .unwrap_or_default();
-        if let Some(state) = self.shared() {
-            log_tab::show(&state, window, self.root(), client, job, run);
-        }
+        logs::show(&host().state(), window, self.root(), client, job, run);
     }
 
     /// Reads the log of the failed `job` and puts its failing part into a new AI tab's composer (I8).
@@ -256,20 +247,17 @@ impl CiPanel {
             .find_run(job.run)
             .map(|r| format!("{} #{}", r.name, r.number))
             .unwrap_or_default();
-        let id = self.id();
-        work::run(
+        self.ask(
             move || {
                 client.log(&job).map(|raw| {
                     let excerpt = ide_ci::log::excerpt(&ide_ci::log::lines(&raw), EXCERPT_LINES);
                     (job, client.forge().to_string(), excerpt)
                 })
             },
-            move |result| {
-                with_panel(id, |panel| match result {
-                    Some(Ok((job, place, excerpt))) => panel.draft_for_agent(&job, &run, &place, excerpt),
-                    Some(Err(error)) => panel.set_problem(Some(model::problem(&error))),
-                    None => {}
-                });
+            move |panel, result| match result {
+                Some(Ok((job, place, excerpt))) => panel.draft_for_agent(&job, &run, &place, excerpt),
+                Some(Err(error)) => panel.set_problem(Some(model::problem(&error))),
+                None => {}
             },
         );
     }
@@ -325,7 +313,7 @@ impl CiPanel {
             .informative(&informative)
             .button(t("Speichern"), Role::Plain)
             .button(t("Abbrechen"), Role::Plain);
-        if super::login::availability(&forge).is_ok() {
+        if availability(&forge).is_ok() {
             alert = alert.button(t("Im Browser anmelden"), Role::Plain);
         }
         let field = NSSecureTextField::initWithFrame(
@@ -352,8 +340,7 @@ impl CiPanel {
 
     /// Keeps `token` once the service took it.
     fn check_and_save(&self, forge: ide_ci::Forge, token: String) {
-        let id = self.id();
-        work::run(
+        self.ask(
             move || {
                 let client = Client::new(forge.clone(), Some(token.clone()), work::network());
                 let account = client.account()?;
@@ -361,15 +348,13 @@ impl CiPanel {
                 auth.save(&forge, &account, &token)
                     .map_err(|e| ide_ci::Error::Network(e.to_string()))
             },
-            move |result| {
-                with_panel(id, |panel| {
-                    match result {
-                        Some(Ok(())) => panel.set_problem(None),
-                        Some(Err(error)) => panel.set_problem(Some(model::problem(&error))),
-                        None => {}
-                    }
-                    panel.refresh(true);
-                });
+            |panel, result| {
+                match result {
+                    Some(Ok(())) => panel.set_problem(None),
+                    Some(Err(error)) => panel.set_problem(Some(model::problem(&error))),
+                    None => {}
+                }
+                panel.start_over();
             },
         );
     }
@@ -378,14 +363,32 @@ impl CiPanel {
         open_url(self.workspace(), url);
     }
 
+    pub(crate) fn open_settings(&self) {
+        host().show_settings(self.mtm());
+    }
+
     /// Forgets the app's own token of the host; those of `gh`, `glab` and the environment stay.
     pub(crate) fn sign_out(&self) {
         let Some(forge) = self.read().forge.clone() else { return };
-        let id = self.id();
-        work::run(
+        self.ask(
             move || work::auth().map(|auth| auth.forget(&forge)),
-            move |_| with_panel(id, |panel| panel.refresh(true)),
+            |panel, _| panel.start_over(),
         );
+    }
+}
+
+impl LogTab {
+    pub(crate) fn send_to_agent(&self) {
+        let job = self.ivars().job.borrow().clone();
+        let panel = Workspace::open(self.ivars().window).and_then(|window| host().state().panels.of(window));
+        if let Some(panel) = panel {
+            panel.send_to_agent(Some(job));
+        }
+    }
+
+    pub(crate) fn open_web(&self) {
+        let url = self.ivars().job.borrow().url.clone();
+        open_url(Workspace::open(self.ivars().window), &url);
     }
 }
 
@@ -393,7 +396,7 @@ impl CiPanel {
 pub fn open_url(window: Option<Workspace>, url: &str) {
     let lower = url.to_ascii_lowercase();
     if let Some(window) = window.filter(|_| lower.starts_with("https://") || lower.starts_with("http://")) {
-        return crate::host::host().open_tab(window.id(), url);
+        return host().open_tab(window.id(), url);
     }
     if let Some(url) = NSURL::URLWithString(&ns(url)) {
         NSWorkspace::sharedWorkspace().openURL(&url);

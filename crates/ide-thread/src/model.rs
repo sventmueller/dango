@@ -139,6 +139,11 @@ impl Entry {
             key: None,
         }
     }
+
+    /// The connection's name for the entry, where it gave one.
+    pub fn key(&self) -> Option<&str> {
+        self.key.as_deref()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

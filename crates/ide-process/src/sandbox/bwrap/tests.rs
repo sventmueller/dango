@@ -5,6 +5,7 @@ use super::*;
 fn strings(profile: &Profile) -> Vec<String> {
     profile
         .bwrap_args()
+        .unwrap()
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect()
@@ -289,14 +290,34 @@ fn a_tool_folder_without_its_credential_file_yet_is_sealed_with_what_it_holds() 
     );
 }
 
+#[test]
+fn a_folder_that_cannot_be_sealed_starts_nothing() {
+    let scratch = ide_core::testing::scratch("bwrap-unsealed");
+    let home = scratch.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let cargo = home.join(".cargo");
+    let profile = gate(&scratch.join("work"), &scratch.join("temp"), &home);
+    assert!(
+        profile.bwrap_args().is_ok(),
+        "a folder that is not there has nothing to seal"
+    );
+    std::fs::create_dir(&cargo).unwrap();
+    let mode = |mode| std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o000);
+    let error = profile.bwrap_args();
+    mode(0o700);
+    let error = error.unwrap_err();
+    assert!(error.to_string().contains(".cargo"), "{error}");
+}
+
 /// Runs `script` with `sh` under `profile` through the `bwrap` this host has; `None` where it has none that runs.
 #[cfg(target_os = "linux")]
 fn run_under(profile: Profile, script: &str) -> Option<bool> {
     let launcher = launcher(std::env::var_os("PATH").as_deref())?;
-    if !probe(&launcher).status().is_ok_and(|status| status.success()) {
+    if !probe(&launcher).unwrap().status().is_ok_and(|status| status.success()) {
         return None;
     }
-    let mut command = profile.launcher(&launcher).command(Path::new("/bin/sh"));
+    let mut command = profile.launcher(&launcher).command(Path::new("/bin/sh")).unwrap();
     command.args(["-c", script]);
     Some(command.status().is_ok_and(|status| status.success()))
 }
@@ -312,8 +333,8 @@ fn under_bwrap_a_credential_file_written_after_the_start_stays_hidden() {
     let profile = gate(&scratch.join("work"), &scratch.join("temp"), &home);
     let late = home.join(".cargo/credentials.toml");
     let mut command = match launcher(std::env::var_os("PATH").as_deref()) {
-        Some(launcher) if probe(&launcher).status().is_ok_and(|status| status.success()) => {
-            profile.launcher(&launcher).command(Path::new("/bin/sh"))
+        Some(launcher) if probe(&launcher).unwrap().status().is_ok_and(|status| status.success()) => {
+            profile.launcher(&launcher).command(Path::new("/bin/sh")).unwrap()
         }
         _ => return,
     };

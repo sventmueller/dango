@@ -20,8 +20,10 @@ use ide_factory::{InputKind, Order, OrderId, Refusal, RequestId, RestoreProblem,
 
 pub use ide_leitstand_wire::Command;
 
+use super::delivery::Delivery;
+use super::notices::order_name;
 use super::owed::Owed;
-use super::{Delivery, Leitstand, ListenerId, diffs, git, order_name};
+use super::{Leitstand, ListenerId, diff_reads, git};
 use crate::Host;
 
 impl Leitstand {
@@ -330,7 +332,7 @@ impl Leitstand {
     /// The order tab of `order` (E175), with the hunks of its diff once the git lane has read them for the diff the
     /// order holds now; hunks read for an earlier diff never show.
     pub fn detail(&self, root: &Path, order: &OrderId) -> Option<crate::model::detail::Detail> {
-        let (sections, failure) = diffs::sections(self, root, order)?;
+        let (sections, failure) = diff_reads::sections(self, root, order)?;
         let (forge, default_branch) = self.forge_access(root);
         let now = self.clock.now().wall;
         let folders = self.folders.borrow();

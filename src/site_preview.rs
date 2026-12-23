@@ -2,7 +2,6 @@
 //! of the app, which serves the project folder at its root; the tab reloads 200 ms after the last change of a file
 //! below it, and the server ends once no tab shows its pages.
 
-use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -10,7 +9,7 @@ use ide_project::site::{Site, cookie_name};
 use objc2::MainThreadMarker;
 use splat_i18n::t;
 
-use crate::context::AppContext;
+use crate::window::AppContext;
 use crate::window::WindowController;
 
 /// How long the files must rest before the tabs reload.
@@ -19,15 +18,6 @@ const QUIET: Duration = Duration::from_millis(200);
 const SWEEP: Duration = Duration::from_secs(10);
 /// Names the page of a preview tab that waits to show, before its server runs; only `page_of` reads it.
 const WAITING: &str = "sitepreview:";
-
-/// The servers of the open previews, one per folder.
-#[derive(Default)]
-pub(crate) struct SitePreviews {
-    sites: RefCell<Vec<Site>>,
-    /// Counts the changes, so that only the last of a burst reloads.
-    changes: Cell<u64>,
-    sweeping: Cell<bool>,
-}
 
 /// A live preview as the layout keeps it, which opens again with a server on a new port.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

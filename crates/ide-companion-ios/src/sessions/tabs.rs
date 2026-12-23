@@ -10,7 +10,6 @@ use crate::appearance::agent_name;
 use crate::pending::MARK;
 use crate::screen;
 use crate::tab_state::{self, Standing};
-use crate::workspaces::WorkspacesController;
 
 impl SessionsController {
     /// Opens what the row of `session` shows, or says why it does not open.
@@ -56,7 +55,7 @@ impl SessionsController {
     }
 
     /// Row `id`'s command was carried out: the tab it stood for shows as itself.
-    pub(crate) fn opened(&self, id: &str) {
+    pub(super) fn opened(&self, id: &str) {
         self.ivars().pending.borrow_mut().answered(id);
         let found = (self.ivars().pending.borrow_mut()).settle(&self.ivars().listed.borrow());
         self.redraw();
@@ -68,20 +67,13 @@ impl SessionsController {
     }
 
     /// Whether the server of `workspace` trusts its folder when the iPhone asks.
-    pub(crate) fn can_trust(&self, workspace: &str) -> bool {
-        self.asks_list(|list| list.can_trust(workspace))
+    pub(super) fn can_trust(&self, workspace: &str) -> bool {
+        self.ivars().servers.can_trust(workspace)
     }
 
     /// Whether the server of `workspace` says it can `what`, one of [`ide_companion::SERVER_CAN`].
     pub(super) fn server_can(&self, workspace: &str, what: &str) -> bool {
-        self.asks_list(|list| list.server_can(workspace, what))
-    }
-
-    /// What the list of workspaces this screen was opened from says to `asked`; `false` without one.
-    fn asks_list(&self, asked: impl Fn(&WorkspacesController) -> bool) -> bool {
-        (self.navigationController())
-            .and_then(|navigation| navigation.viewControllers().firstObject())
-            .is_some_and(|root| root.downcast_ref::<WorkspacesController>().is_some_and(asked))
+        self.ivars().servers.server_can(workspace, what)
     }
 
     /// Says that nothing starts in `session` while its folder is not trusted, offering to trust it where its server
@@ -110,7 +102,7 @@ impl SessionsController {
             false,
             move || {
                 if let Some(this) = weak.load() {
-                    crate::workspaces::manage::ask_trust(this.as_super().as_super(), &workspace, demo);
+                    crate::create::ask_trust(this.as_super().as_super(), &workspace, demo);
                 }
             },
         );

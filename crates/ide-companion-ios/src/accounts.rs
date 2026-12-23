@@ -118,8 +118,8 @@ fn choose(list: &ListController, shared: &Rc<Shared>, (section, row): (usize, us
 
 /// Asks the Mac that `target` names for the usage of its logins, without waiting for its answer.
 fn read_usage(mtm: MainThreadMarker, target: String) {
-    let sender = crate::app::sender(mtm);
-    crate::app::with_cloud(mtm, move |cloud| {
+    let sender = crate::context::sender(mtm);
+    crate::context::with_cloud(mtm, move |cloud| {
         crate::link::send(cloud, sender, Action::ReadUsage { target }, Vec::new(), |sent| {
             if let Err(why) = sent {
                 eprintln!("companion: usage not asked for: {why}");

@@ -1,4 +1,4 @@
-//! git on the server of a remote workspace (E212, phase 16): the app hands a [`Server`] to [`Git::there`], and every
+//! git on the server of a remote workspace (E212, phase 16): the app hands a [`Server`] to [`Git::there`](crate::Git::there), and every
 //! command of that git runs there in the folder the copy stands for, with paths of the copy turned into paths there
 //! and back. The copy has no `.git`; what this crate read in a git folder directly is a script there
 //! ([`crate::files`]). A local git refuses a folder of a copy, where the supervisor would start nothing anyway.
@@ -8,13 +8,9 @@ use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ide_core::Cancel;
-use ide_process::tail::Tail;
-
-use crate::error::{Error, Result};
-use crate::run::{Call, Git, Output, STDERR_LIMIT, STDOUT_LIMIT};
 
 /// A server that runs git for the copy of one folder.
 pub trait Server: Send + Sync {
@@ -99,7 +95,8 @@ impl Where {
 }
 
 /// git subcommands that change nothing in the working tree, after which the copy has nothing to follow.
-const READING: [&str; 26] = [
+const READING: [&str; 27] = [
+    "help",
     "status",
     "log",
     "diff",
@@ -181,75 +178,6 @@ pub(crate) fn mapped(server: &dyn Server, arg: &OsStr) -> OsString {
 /// taken as a path there already, such as a git folder outside the folder there.
 pub(crate) fn there_or_as_is(server: &dyn Server, path: &Path) -> PathBuf {
     server.there(path).unwrap_or_else(|| path.to_path_buf())
-}
-
-impl Git {
-    /// Runs `call` on `server` in the folder there its folder of the copy stands for; the copy follows a command that
-    /// may have changed files there.
-    pub(crate) fn run_there(&self, server: &Arc<dyn Server>, call: Call<'_>) -> Result<Output> {
-        let deadline = self.deadline();
-        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-            return Err(Error::TimedOut);
-        }
-        let dir = server.there(call.dir).ok_or_else(|| Error::NotARepository {
-            path: call.dir.to_path_buf(),
-        })?;
-        let args: Vec<OsString> = call.args.iter().map(|arg| mapped(server.as_ref(), arg)).collect();
-        let mut env = crate::run::prepared(Vec::new());
-        env.extend(
-            call.env
-                .iter()
-                .map(|(name, value)| (name.clone(), mapped(server.as_ref(), value))),
-        );
-        let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
-        let limit = match (call.timeout, left) {
-            (Some(own), Some(left)) => Some(own.min(left)),
-            (own, left) => own.or(left),
-        };
-        let command = crate::run::label(Path::new("git"), &args);
-        let job = Job {
-            dir: &dir,
-            program: "git",
-            args: &args,
-            env: &env,
-            input: call.input.as_deref(),
-            limit,
-            cancel: call.cancel,
-            long: call.timeout.is_none(),
-            trace: call.trace,
-            forward_agent: self.forwards_agent(),
-        };
-        let ran = server.run(&job).map_err(|error| match error.kind() {
-            io::ErrorKind::TimedOut => Error::TimedOut,
-            io::ErrorKind::Interrupted => Error::Cancelled,
-            _ => Error::Io(error),
-        });
-        if may_change(&args) {
-            server.changed();
-        }
-        let ran = ran?;
-        let mut tail = Tail::new(STDERR_LIMIT);
-        tail.push(&ran.stderr);
-        if let Some(progress) = call.progress {
-            for line in String::from_utf8_lossy(&ran.stderr).split(['\n', '\r']) {
-                if !line.is_empty() {
-                    progress(line);
-                }
-            }
-        }
-        if ran.stdout.len() > STDOUT_LIMIT {
-            return Err(Error::OutputTooLarge);
-        }
-        Ok(Output {
-            code: ran.code,
-            stdout: ran.stdout,
-            stderr_truncated: tail.dropped() > 0,
-            stderr: tail.text(),
-            command,
-            dir: call.dir.to_path_buf(),
-            trace: ran.trace,
-        })
-    }
 }
 
 #[cfg(test)]

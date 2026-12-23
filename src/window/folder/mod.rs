@@ -21,11 +21,12 @@ use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::NSWindow;
 use splat_i18n::t;
 
-use super::files::FileTree;
 use super::quick_open::QuickOpenPanel;
 use super::{Panel, SearchPanel, WindowController};
 use crate::project::{Opened, Project};
 use crate::util::ns;
+use crate::window::AppContext;
+use ide_ui_files::FileTree;
 use ide_ui_files::Listing;
 
 /// The window's folder and what reads it.
@@ -154,7 +155,7 @@ impl Folder<'_> {
         let asking = ide_ui_common::disk::asked(
             &ide_core::lane::READS,
             "asking whether a folder is trusted",
-            move || (!crate::project::is_trusted(&asked)).then(|| crate::project::too_broad(&asked)),
+            move || (!crate::trust::is_trusted_on_disk(&asked)).then(|| crate::trust::too_broad(&asked)),
             move |untrusted: Option<bool>| {
                 back.with(|cx| {
                     let controller = cx.windows().get(id).filter(|controller| !controller.is_closed());
@@ -209,7 +210,11 @@ impl Folder<'_> {
             .sheet(&window, move |response| {
                 if first(response) {
                     let trusted = root.clone();
-                    crate::server_workspaces::trust(&cx, &root, move |cx| lifecycle::trust_changed(cx, &trusted));
+                    cx.beyond().workspaces.trust(
+                        &cx,
+                        &root,
+                        Box::new(move |cx| lifecycle::trust_changed(cx, &trusted)),
+                    );
                 }
             });
     }
@@ -328,7 +333,10 @@ impl TitleBar {
                     .as_deref()
                     .map_or_else(|| ide_product::NAME.to_owned(), folder_name)
             }),
-            subtitle: project.as_deref().map(crate::app::display_path).unwrap_or_default(),
+            subtitle: project
+                .as_deref()
+                .map(ide_ui_common::panel::display_path)
+                .unwrap_or_default(),
             file: project,
         }
     }
@@ -345,9 +353,9 @@ pub(crate) fn folder_name(path: &Path) -> String {
 /// Trusts `folder` as the user asked from a part of `controller`'s window, and tells every part of the windows on it.
 pub(crate) fn trust_folder(controller: &WindowController, folder: &Path) {
     let trusted = folder.to_path_buf();
-    crate::server_workspaces::trust(controller.context(), folder, move |cx| {
-        lifecycle::trust_changed(cx, &trusted);
-    });
+    let cx = controller.context();
+    let then = Box::new(move |cx: &Rc<AppContext>| lifecycle::trust_changed(cx, &trusted));
+    cx.beyond().workspaces.trust(cx, folder, then);
 }
 
 /// Reads the folder of `controller`'s window again as a whole, as a remote workspace's copy changed more at once than

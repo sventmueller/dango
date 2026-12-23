@@ -16,8 +16,8 @@ use objc2_app_kit::{
 use objc2_foundation::{NSArray, NSData, NSDictionary, NSNumber, NSURL};
 use splat_i18n::tf;
 
-use super::view::TerminalView;
-use crate::session::Process;
+use crate::held::process::Process;
+use crate::view::TerminalView;
 use ide_ui_common::util::{main_soon, ns};
 use ide_ui_terminal_render::constant;
 

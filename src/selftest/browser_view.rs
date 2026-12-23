@@ -240,7 +240,7 @@ fn arrow_in_field() {
 /// in the menu bar, and the buttons and menu items leave the page as it is.
 fn history() {
     let window = window_id();
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let offered = [sel!(ideBrowserBack:), sel!(ideBrowserForward:)]
         .map(|action| ide_ui_browser::validate(cx.browser(), window, action));
     press(sel!(ideBrowserBack:));
@@ -276,7 +276,7 @@ fn reloads() {
                 || ide_ui_browser::perform(window_id(), sel!(ideBrowserReload:)),
                 move |menu| {
                     reloaded(
-                        || ide_ui_browser::reload_matching(crate::context::app().browser(), window_id(), &url("")),
+                        || ide_ui_browser::reload_matching(crate::window::app().browser(), window_id(), &url("")),
                         move |origin| {
                             reloaded(
                                 || press(sel!(ideBrowserRetry:)),

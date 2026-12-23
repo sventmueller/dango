@@ -10,11 +10,21 @@ use agent_client_protocol::v1::schema as acp;
 use ide_agent_core::asks::withdrawn;
 use ide_thread::{Decision, ErrorKind, RequestState, Update};
 
+use super::conversation::Whose;
 use super::{AcpError, Choice, Session, SessionError, Shared, State};
+
+/// Sends the agent the answer to a permission request; it only queues it.
+pub(super) type Respond =
+    Box<dyn FnOnce(acp::RequestPermissionOutcome) -> Result<(), agent_client_protocol::Error> + Send>;
+
+/// The answer to the agent's request through the connection's `responder`.
+pub(super) fn through(responder: Responder<acp::RequestPermissionResponse>) -> Respond {
+    Box::new(|outcome| responder.respond(acp::RequestPermissionResponse::new(outcome)))
+}
 
 /// A permission request that waits for the user.
 pub(super) struct Ask {
-    responder: Responder<acp::RequestPermissionResponse>,
+    respond: Respond,
     /// The options the user may pick, which are not always all of the agent's.
     options: Vec<acp::PermissionOption>,
     /// The key of its entry.
@@ -63,9 +73,8 @@ pub(super) fn outcome(
 }
 
 /// Tells the agent that the user gave no answer.
-fn cancel(responder: Responder<acp::RequestPermissionResponse>) {
-    let cancelled = acp::RequestPermissionOutcome::Cancelled;
-    let _ = responder.respond(acp::RequestPermissionResponse::new(cancelled));
+fn cancel(respond: Respond) {
+    let _ = respond(acp::RequestPermissionOutcome::Cancelled);
 }
 
 impl State {
@@ -74,7 +83,7 @@ impl State {
     pub(super) fn withdraw_asks(&mut self) -> Vec<Update> {
         let mut updates = Vec::new();
         for (_, ask) in self.asks.take_where(|_| true) {
-            cancel(ask.responder);
+            cancel(ask.respond);
             updates.push(withdrawn(ask.key));
         }
         updates.push(Update::WithdrawPreviews { lane: None });
@@ -83,28 +92,25 @@ impl State {
 }
 
 impl Shared {
-    pub(super) fn on_permission(
-        &self,
-        request: acp::RequestPermissionRequest,
-        responder: Responder<acp::RequestPermissionResponse>,
-    ) {
+    pub(super) fn on_permission(&self, request: acp::RequestPermissionRequest, respond: Respond) {
         let n = self.next_ask.fetch_add(1, Ordering::SeqCst) + 1;
         self.core.update(|state| {
-            let aside = state.side.as_ref().is_some_and(|side| side.is(&request.session_id));
-            if request.options.is_empty() || aside {
+            let whose = state.conversation.whose(&request.session_id);
+            if request.options.is_empty() || whose != Whose::Ours {
                 // Nothing to choose from means nothing the user could allow, and a question beside the conversation
                 // runs no tools; either request is refused (E146).
-                cancel(responder);
+                let aside = state.side.as_ref().is_some_and(|side| side.is(&request.session_id));
+                if whose == Whose::Unknown && !aside {
+                    let session = &request.session_id.0;
+                    ide_core::diag::report("acp: a request of an unknown session was refused", session);
+                }
+                cancel(respond);
                 return Vec::new();
             }
             state.works_on_prompt();
             let id = state.mapper.request_id(n);
             let (key, options, updates) = state.mapper.permission(&id, &request, SystemTime::now());
-            let ask = Ask {
-                responder,
-                options,
-                key,
-            };
+            let ask = Ask { respond, options, key };
             state.asks.insert(id, ask);
             updates
         });
@@ -122,7 +128,7 @@ impl Session {
             let ask = state.asks.take(request).ok_or_else(unknown)?;
             let (outcome, decision) = planned;
             // Answering only queues the answer, so it waits for nobody while the state is locked.
-            let sent = ask.responder.respond(acp::RequestPermissionResponse::new(outcome));
+            let sent = (ask.respond)(outcome);
             let mut updates = match &sent {
                 Ok(()) => vec![Update::Resolve {
                     key: ask.key,
@@ -135,7 +141,7 @@ impl Session {
                     updates
                 }
             };
-            updates.extend(state.asks.resumed(state.thread.status(), false));
+            updates.extend(state.asks.resumed(state.thread.status(), state.mapper.turn.rests()));
             Ok::<_, SessionError>((updates, sent))
         })?;
         sent.map_err(|e| SessionError::Own(AcpError::Agent(e.message)))

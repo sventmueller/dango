@@ -12,16 +12,17 @@ use std::sync::{Arc, Mutex};
 use dispatch2::MainThreadBound;
 use ide_core::LockIgnoringPoison;
 use ide_lsp::lsp_types::TextEdit;
-use ide_project::open_files::OpenFiles;
+use ide_lsp::workspace_edit::{Editors, StepError};
+use ide_project::open_files::{OpenFiles, rebased};
 use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::util::{guarded, ns};
 use objc2::MainThreadMarker;
 use objc2_foundation::{NSFileManager, NSURL};
 
-use crate::apply::{Editors, StepError};
 use crate::editor::Editor;
+use crate::held::joint::{Delta, Joint};
 use crate::host as editor;
-use crate::joint::{Delta, Joint};
+use crate::servers::{serves, version};
 
 /// Applies workspace edits: their thread waits for the main thread at each open editor, so it is not the disk lane,
 /// which the main thread itself waits for when a file closes or the app quits.
@@ -148,7 +149,7 @@ impl Editors for FromLane {
     fn version(&self, path: &Path) -> Option<i32> {
         let found = self.checked(|_, open| {
             let view = editor::find_editor(open.find(path)?)?;
-            Some((view.serial(), crate::version(&*view)))
+            Some((view.serial(), version(&*view)))
         });
         let seen = match found {
             Some((serial, version)) => {
@@ -166,7 +167,7 @@ impl Editors for FromLane {
         let seen = self.seen.borrow().get(path).copied();
         let versions = self.versions.borrow().clone();
         let (result, changed) = self.checked(move |mtm, open| {
-            if needs_trust && !crate::serves(folder) {
+            if needs_trust && !serves(folder) {
                 return (Some(Err(StepError::Untrusted(folder.clone()))), None);
             }
             let Some(view) = open.find(path).and_then(editor::find_editor) else {
@@ -177,13 +178,13 @@ impl Editors for FromLane {
             };
             let serial = view.serial();
             let seen = versions.get(&serial).copied().map(Seen::Open).or(seen);
-            let now = (crate::version(&*view), view.document().is_dirty());
+            let now = (version(&*view), view.document().is_dirty());
             if verdict(seen, Some(now)) != Verdict::Editor {
                 return (Some(Err(StepError::Changed(path.to_path_buf()))), None);
             }
             let joint = joint.as_ref().map(|joint| joint.get(mtm));
             let result = edit_open(&*view, path, edits, joint);
-            (Some(result), Some((serial, crate::version(&*view))))
+            (Some(result), Some((serial, version(&*view))))
         });
         if let Some((serial, version)) = changed {
             self.versions.borrow_mut().insert(serial, version);
@@ -194,17 +195,18 @@ impl Editors for FromLane {
 
     fn moved(&mut self, from: &Path, to: &Path) {
         self.checked(|_, open| {
-            for serial in open.find_all(from) {
-                if let Some(view) = editor::find_editor(*serial) {
-                    view.document_mut().set_path(to.to_path_buf());
+            for (serial, path) in open.moved(from, to) {
+                if let Some(view) = editor::find_editor(serial) {
+                    view.document_mut().set_path(path);
                     view.path_changed();
                 }
             }
         });
-        let seen = self.seen.borrow_mut().remove(from);
-        if let Some(seen) = seen {
-            self.seen.borrow_mut().insert(to.to_path_buf(), seen);
-        }
+        let mut seen = self.seen.borrow_mut();
+        *seen = std::mem::take(&mut *seen)
+            .into_iter()
+            .map(|(path, seen)| (rebased(&path, from, to).unwrap_or(path), seen))
+            .collect();
     }
 
     fn trash(&mut self, path: &Path) -> Result<(), StepError> {
@@ -240,7 +242,7 @@ impl Editors for FromLane {
 
     fn permitted(&self, _folder: &Path) -> Result<(), StepError> {
         let folder = &self.folder;
-        if !self.needs_trust || on_main(|_| crate::serves(folder)) {
+        if !self.needs_trust || on_main(|_| serves(folder)) {
             Ok(())
         } else {
             Err(StepError::Untrusted(folder.clone()))

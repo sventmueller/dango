@@ -62,11 +62,14 @@ pub(crate) fn prepare(dir: &Path) -> bool {
     if known && intact(dir) {
         return true;
     }
-    let installed = install(dir).is_ok();
-    if installed && !known {
+    if let Err(error) = install(dir) {
+        ide_core::diag::report("writing the shell integration", format!("{}: {error}", dir.display()));
+        return false;
+    }
+    if !known {
         prepared.push(dir.to_path_buf());
     }
-    installed
+    true
 }
 
 /// Whether every script is in `dir` with the size it should have.
@@ -308,5 +311,15 @@ mod tests {
             ZSHENV,
             "a script that went away comes back"
         );
+    }
+
+    #[test]
+    fn scripts_that_cannot_be_written_are_not_taken_for_there_and_the_next_shell_tries_again() {
+        let dir = temporary("prepare-refused");
+        std::fs::write(dir.join("zsh"), "a file where the folder goes").unwrap();
+        assert!(!prepare(&dir));
+        std::fs::remove_file(dir.join("zsh")).unwrap();
+        assert!(prepare(&dir));
+        assert!(intact(&dir));
     }
 }

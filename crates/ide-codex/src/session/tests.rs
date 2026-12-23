@@ -6,6 +6,8 @@ use transport::WRITE_QUEUE;
 
 use super::*;
 
+mod property_tests;
+
 #[test]
 fn a_panic_on_the_reading_thread_ends_the_session_and_stops_the_server() {
     let dir = ide_core::testing::scratch("codex-reader-panic");
@@ -454,4 +456,25 @@ fn an_answer_lost_after_the_turn_began_leaves_the_turn_running() {
     let state = h.shared.core.state();
     assert_eq!(state.thread.status(), Status::Running);
     assert_eq!(state.mapper.turn(), Some("u1"));
+}
+
+#[test]
+fn the_end_of_an_older_turn_leaves_the_one_on_its_way() {
+    let h = Harness::new("codex-older-end", false);
+    let (id, _) = sent(&h, "one");
+    let older = json!({"threadId": "main", "turn": {"id": "older", "status": "completed"}});
+    h.note("turn/completed", older);
+    assert_eq!(h.shared.core.state().thread.status(), Status::Running);
+    h.shared.answered(id, Ok(json!({"turn": {"id": "u1"}})));
+    assert_eq!(h.shared.core.state().mapper.turn(), Some("u1"));
+}
+
+#[test]
+fn a_stop_that_withdraws_the_request_shows_the_turn_at_work_until_it_ended() {
+    let h = Harness::new("codex-stop-asked", false);
+    h.note("turn/started", json!({"threadId": "main", "turn": {"id": "u"}}));
+    h.ask(7, "main");
+    h.session().cancel();
+    assert_eq!(h.state_of("permission-p1-1"), Some(RequestState::Withdrawn));
+    assert_eq!(h.shared.core.state().thread.status(), Status::Running);
 }

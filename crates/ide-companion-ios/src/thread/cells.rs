@@ -11,9 +11,9 @@ use objc2_ui_kit::{
 use splat_i18n::t;
 
 use super::attach::{picture, tile};
-use super::text::{inline, message};
 use crate::feed::{Row, Sending};
 use crate::markdown::{Mark, checklist, spans};
+use crate::message_text::{inline, message};
 use crate::thread_model::notes::{self, Tone};
 use crate::thread_model::photos::Photos;
 use crate::view_kit::{Text, activate, hug, label, round, stack, symbol};

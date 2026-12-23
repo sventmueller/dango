@@ -1,9 +1,13 @@
 //! The commands of a syntax tree in the order they stand, with those that substitutions, `eval` and other shells run.
 
+use super::git::{Alias, alias};
 use super::grammar::parse;
 use super::program::{Input, is_named, script};
 use super::syntax::{Command, CommandKind, List, Pipeline, Redirect, RedirectKind, Word};
 use super::wrapper::program;
+
+/// How deep aliases of git may stand for other aliases before the reader gives up.
+const MAX_ALIAS_DEPTH: usize = 32;
 
 /// One thing a command line does, as far as approvals look into it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -186,7 +190,11 @@ impl Walk {
 
     fn call(&mut self, assignments: &[Word], words: &[Word], redirects: &[Redirect], place: Place<'_>) {
         let program = program(words);
-        if !program.understood {
+        let alias = match alias(assignments, words) {
+            Alias::Runs(words) if place.depth >= MAX_ALIAS_DEPTH => Alias::Unread(words),
+            alias => alias,
+        };
+        if !program.understood || matches!(alias, Alias::Unread(_)) {
             self.steps.push(Step::NotUnderstood);
         }
         // `env -S` holds words of the command inside one of its own.
@@ -199,12 +207,26 @@ impl Walk {
             nested: place.nested,
             named: program.understood && is_named(&program.words) && script.as_ref().is_none_or(|script| script.known),
         }));
-        let Some(script) = script else { return };
         let inside = Place {
             depth: place.depth + 1,
             nested: true,
             input: Input::Outside,
         };
+        match alias {
+            Alias::Untouched => {}
+            Alias::Runs(words) => {
+                self.steps.push(Step::Enter);
+                self.call(&[], &words, &[], inside);
+                self.steps.push(Step::Leave);
+            }
+            Alias::Unread(words) if words.is_empty() => {}
+            Alias::Unread(words) => self.steps.push(Step::Call(Call {
+                words,
+                nested: true,
+                ..Call::default()
+            })),
+        }
+        let Some(script) = script else { return };
         if !script.same_shell {
             self.steps.push(Step::Enter);
         }

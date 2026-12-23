@@ -1,6 +1,7 @@
 //! The pointer over a file row of the folder tree reads that file ahead, so that clicking it opens without a wait.
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 
 use ide_project::prewarm::Prewarm;
 use objc2::rc::{Retained, Weak};
@@ -8,7 +9,7 @@ use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_cl
 use objc2_app_kit::{NSEvent, NSOutlineView, NSTrackingArea, NSTrackingAreaOptions};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize};
 
-use crate::view::path_of;
+use ide_ui_common::panel::RowItems;
 use ide_ui_common::util::guarded;
 
 pub(crate) struct HoverIvars {
@@ -85,7 +86,7 @@ impl TreeHover {
         if unsafe { outline.isExpandable(Some(&item)) } {
             return;
         }
-        if let Some(path) = path_of(&item) {
+        if let Some(path) = RowItems::<PathBuf>::key_of(&item) {
             self.ivars().prewarm.file(&path);
         }
     }

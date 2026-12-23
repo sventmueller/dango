@@ -2,19 +2,22 @@
 //! the state lock, telling the events, the end of its error output, and ending once, also after a panic.
 
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{ChildStderr, ChildStdin, ChildStdout, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
-use ide_core::{LockIgnoringPoison, LockRepairing};
+use ide_core::LockIgnoringPoison;
 use ide_process::tail::{self, Tail};
 use ide_process::{Kind, ProcessId, Supervisor};
 use ide_thread::{Change, Thread, Update};
 
 use crate::event::Event;
+use crate::held::{Held, SessionState, applied};
 use crate::session_error::{Cause, SessionError};
+
+pub use crate::session_error::StartError;
 
 const STDERR_LIMIT: usize = 64 * 1024;
 
@@ -26,13 +29,6 @@ pub const END_GRACE: Duration = Duration::from_millis(500);
 
 /// How many lines of the agent's error output the notice of its unasked end shows.
 const LAST_LINES: usize = 20;
-
-/// Why the agent's process did not start.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StartError {
-    NotFound(PathBuf),
-    Start(Cause),
-}
 
 /// The agent's process with its pipes.
 pub struct Started {
@@ -71,31 +67,6 @@ pub fn spawn(
     })
 }
 
-/// The state of a session behind its lock, which holds the thread it fills.
-pub trait SessionState: Send {
-    fn thread(&self) -> &Arc<Thread>;
-    fn thread_mut(&mut self) -> &mut Arc<Thread>;
-    /// Restores what a panic halfway through a change under the state lock may have left inconsistent.
-    fn repair(&mut self) {
-        Arc::make_mut(self.thread_mut()).repair();
-    }
-}
-
-/// Implements [`SessionState`] for a path's state `$state`, whose thread is its field `thread`.
-#[macro_export]
-macro_rules! session_state {
-    ($state:ty) => {
-        impl $crate::SessionState for $state {
-            fn thread(&self) -> &::std::sync::Arc<::ide_thread::Thread> {
-                &self.thread
-            }
-            fn thread_mut(&mut self) -> &mut ::std::sync::Arc<::ide_thread::Thread> {
-                &mut self.thread
-            }
-        }
-    };
-}
-
 /// How a session ends, for what its path adds to the thread then.
 pub struct Ending {
     /// Whether the end was asked for, by `stop` or the supervisor.
@@ -112,7 +83,7 @@ impl Ending {
     }
 }
 
-type Sink<E> = Box<dyn Fn(Event<E>) + Send + Sync>;
+type Sink<E> = Arc<dyn Fn(Event<E>) + Send + Sync>;
 
 /// The part of a session every path has: the process, the state with its thread, the events and the end. `S` is the
 /// path's state, `E` its error.
@@ -120,7 +91,7 @@ pub struct Core<S, E> {
     label: &'static str,
     supervisor: Supervisor,
     process: ProcessId,
-    state: Mutex<S>,
+    held: Held<S>,
     sink: Sink<E>,
     stderr: Arc<Mutex<Tail>>,
     stderr_reader: Mutex<Option<tail::Collecting>>,
@@ -128,7 +99,7 @@ pub struct Core<S, E> {
     stopping: AtomicBool,
 }
 
-impl<S: SessionState, E> Core<S, E> {
+impl<S: SessionState, E: 'static> Core<S, E> {
     /// The core of a session whose process `id` writes its errors to `stderr`, which is read from now on; `label`
     /// names the path in reports.
     pub fn new(
@@ -140,12 +111,16 @@ impl<S: SessionState, E> Core<S, E> {
         sink: impl Fn(Event<E>) + Send + Sync + 'static,
     ) -> Core<S, E> {
         let tail = Arc::new(Mutex::new(Tail::new(STDERR_LIMIT)));
+        let sink: Sink<E> = Arc::new(sink);
+        let hears = sink.clone();
         Core {
             label,
             supervisor: supervisor.clone(),
             process: id,
-            state: Mutex::new(state),
-            sink: Box::new(sink),
+            held: Held::new(label, state, move |changes| {
+                tell(label, &hears, Event::Changed(changes));
+            }),
+            sink,
             stderr_reader: Mutex::new(tail::collect(stderr, tail.clone()).ok()),
             stderr: tail,
             ended: AtomicBool::new(false),
@@ -163,16 +138,12 @@ impl<S: SessionState, E> Core<S, E> {
     }
 
     pub fn state(&self) -> MutexGuard<'_, S> {
-        self.state.lock_repairing(self.label, S::repair)
+        self.held.state()
     }
 
     /// Tells `event`; a panic of the one who hears it costs that event, not the session, and is reported.
     pub fn emit(&self, event: Event<E>) {
-        let told = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (self.sink)(event)));
-        if let Err(payload) = told {
-            let what = format!("{}: telling an event", self.label);
-            ide_core::diag::report(&what, ide_core::panic::message(&*payload));
-        }
+        tell(self.label, &self.sink, event);
     }
 
     pub fn fail(&self, error: E) {
@@ -188,35 +159,22 @@ impl<S: SessionState, E> Core<S, E> {
 
     /// Tells `changes`, unless there are none.
     pub fn emit_changes(&self, changes: Vec<Change>) {
-        if !changes.is_empty() {
-            self.emit(Event::Changed(changes));
-        }
+        self.held.tell(changes);
     }
 
-    /// Changes the state as `change` does and applies the updates it returns to the thread under the same lock, so
-    /// nobody sees the one without the other; what changed is told once the lock is free. `change` must neither take
-    /// the state again nor tell an event.
+    /// Changes the state and the thread under one lock, as [`Held::change`] does.
     pub fn change<R>(&self, change: impl FnOnce(&mut S) -> (Vec<Update>, R)) -> R {
-        let (changes, result) = {
-            let mut state = self.state();
-            let (updates, result) = change(&mut state);
-            (applied(&mut *state, updates), result)
-        };
-        self.emit_changes(changes);
-        result
+        self.held.change(change)
     }
 
     /// [`Core::change`] for a change that gives nothing back.
     pub fn update(&self, change: impl FnOnce(&mut S) -> Vec<Update>) {
-        self.change(|state| (change(state), ()));
+        self.held.update(change);
     }
 
     /// [`Core::change`] for a change that may be refused; a refused one must have left the state as it was.
     pub fn try_change<R, F>(&self, change: impl FnOnce(&mut S) -> Result<(Vec<Update>, R), F>) -> Result<R, F> {
-        self.change(|state| match change(state) {
-            Ok((updates, result)) => (updates, Ok(result)),
-            Err(refused) => (Vec::new(), Err(refused)),
-        })
+        self.held.try_change(change)
     }
 
     /// Applies `updates`, which nothing else of the state goes with, to the thread and tells what changed.
@@ -226,12 +184,12 @@ impl<S: SessionState, E> Core<S, E> {
 
     /// The thread as it is now, shared with the session, which copies it before its next change.
     pub fn snapshot(&self) -> Arc<Thread> {
-        Arc::clone(self.state().thread())
+        self.held.snapshot()
     }
 
     /// Reads the thread without copying it.
     pub fn with_thread<R>(&self, read: impl FnOnce(&Thread) -> R) -> R {
-        read(self.state().thread())
+        self.held.with_thread(read)
     }
 
     pub fn is_ended(&self) -> bool {
@@ -323,11 +281,13 @@ impl<S: SessionState, E> Core<S, E> {
     }
 }
 
-fn applied<S: SessionState>(state: &mut S, updates: Vec<Update>) -> Vec<Change> {
-    if updates.is_empty() {
-        return Vec::new();
+/// Tells `event`; a panic of the one who hears it is reported under `label`.
+fn tell<E>(label: &'static str, sink: &Sink<E>, event: Event<E>) {
+    let told = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| sink(event)));
+    if let Err(payload) = told {
+        let what = format!("{label}: telling an event");
+        ide_core::diag::report(&what, ide_core::panic::message(&*payload));
     }
-    Arc::make_mut(state.thread_mut()).apply_all(updates)
 }
 
 /// Ends what the thread of a session that is over still shows as streaming, running or waiting.
@@ -396,7 +356,11 @@ mod tests {
         let (core, _supervisor) = started(move |event| {
             let shared: Option<Shared> = theirs.get().and_then(std::sync::Weak::upgrade);
             if let (Some(core), Event::Changed(_)) = (shared, event) {
-                let free = core.state.try_lock().map(|state| (state.note, state.thread.status()));
+                let free = core
+                    .held
+                    .state
+                    .try_lock()
+                    .map(|state| (state.note, state.thread.status()));
                 let _ = tx.send(free.ok());
             }
         });
@@ -503,9 +467,9 @@ mod tests {
             });
             assert!(halfway.join().is_err());
         });
-        assert!(core.state.is_poisoned());
+        assert!(core.held.state.is_poisoned());
         core.apply(vec![Update::Status(Status::Idle)]);
-        assert!(!core.state.is_poisoned());
+        assert!(!core.held.state.is_poisoned());
         assert_eq!(core.with_thread(Thread::status), Status::Idle);
         core.stop(Duration::ZERO);
     }

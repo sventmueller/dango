@@ -9,8 +9,8 @@ use ide_thread::ThreadId;
 use splat_i18n::t;
 
 use super::AgentTab;
+use crate::Agent;
 use crate::State;
-use crate::acp::Agent;
 
 pub(crate) struct Identity {
     agent: Agent,
@@ -23,7 +23,7 @@ pub(crate) struct Identity {
 }
 
 impl Identity {
-    pub(super) fn new(agents: &Rc<State>, agent: Agent, cwd: PathBuf, thread: ThreadId) -> Identity {
+    pub(crate) fn new(agents: &Rc<State>, agent: Agent, cwd: PathBuf, thread: ThreadId) -> Identity {
         Identity {
             agent,
             cwd,
@@ -34,7 +34,7 @@ impl Identity {
     }
 
     /// Learns the tab once it is shared; a tab stays the one it was first.
-    pub(super) fn is_of(&self, tab: &Rc<AgentTab>) {
+    pub(crate) fn is_of(&self, tab: &Rc<AgentTab>) {
         let _ = self.me.set(Rc::downgrade(tab));
     }
 
@@ -61,7 +61,7 @@ impl Identity {
     }
 
     /// What the session is called before anything names it.
-    pub(super) fn untitled(&self) -> String {
+    pub(crate) fn untitled(&self) -> String {
         match &self.agent {
             Agent::Claude => t("Neue Sitzung").to_string(),
             other => other.name().to_string(),

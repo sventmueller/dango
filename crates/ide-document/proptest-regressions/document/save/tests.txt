@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 780eba1ed483bbc681d2e5547b8ea94f50ce6131f26c9207ece15b6978fa02ab # shrinks to linked = false, steps = [Outside(Delete), Look(false), Look(false)]

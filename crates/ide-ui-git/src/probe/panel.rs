@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use objc2::sel;
 
+use crate::host;
 use crate::model::{RowKey, Section};
-use crate::panel;
 use ide_ui_common::workspace_host::{AsWorkspace, Workspace};
 
 /// The panel's phase, its sections, the branch and what is running.
@@ -44,7 +44,7 @@ pub struct Seen {
 /// What the self-test reads from the Git panel of `controller`'s workspace.
 pub fn seen(controller: &(impl AsWorkspace + ?Sized)) -> Option<Seen> {
     let controller = &controller.as_workspace();
-    let panel = panel::of(controller)?;
+    let panel = host::of(controller)?;
     let state = panel.read();
     let ui = panel.built_ui();
     let paths = |rows: &[crate::model::FileRow]| rows.iter().map(|r| r.path().to_path_buf()).collect();
@@ -82,8 +82,8 @@ pub fn stage(controller: &(impl AsWorkspace + ?Sized), path: &Path) {
 /// Takes back every staged file, as the button of the staged section does.
 pub fn unstage_all(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
-    if let Some(panel) = panel::of(controller) {
-        crate::staging::unstage_all(&panel);
+    if let Some(panel) = host::of(controller) {
+        panel.unstage_all();
     }
 }
 
@@ -100,15 +100,15 @@ pub fn resolve(controller: &(impl AsWorkspace + ?Sized), path: &Path) {
 }
 
 fn row_action(controller: &Workspace, action: objc2::runtime::Sel, section: Section, path: &Path) {
-    if let Some(panel) = panel::of(controller) {
-        crate::ops::run_row_action(&panel, action, vec![RowKey::File(section, path.to_path_buf())]);
+    if let Some(panel) = host::of(controller) {
+        panel.run_row_action(action, vec![RowKey::File(section, path.to_path_buf())]);
     }
 }
 
 /// Types `message` and commits as ⌘↩ does.
 pub fn commit(controller: &(impl AsWorkspace + ?Sized), message: &str) {
     let controller = &controller.as_workspace();
-    if let Some(panel) = panel::of(controller) {
+    if let Some(panel) = host::of(controller) {
         let ui = panel.built_ui();
         ui.message.setString(&ide_ui_common::util::ns(message));
         ui.show_placeholder();
@@ -132,17 +132,17 @@ pub enum Control {
 pub fn open_panel(controller: &(impl AsWorkspace + ?Sized)) -> bool {
     let controller = &controller.as_workspace();
     crate::host::host().show_panel(controller.id());
-    panel::GitPanel::attach(&crate::host::state(), controller).is_some()
+    crate::panel::GitPanel::attach(&crate::host::state(), controller).is_some()
 }
 
 /// Whether the note that the workspace is not trusted shows.
 pub fn untrusted_note(controller: &(impl AsWorkspace + ?Sized)) -> bool {
-    panel::of(controller).is_some_and(|panel| !panel.built_ui().untrusted.isHidden())
+    host::of(controller).is_some_and(|panel| !panel.built_ui().untrusted.isHidden())
 }
 
 pub fn click(controller: &(impl AsWorkspace + ?Sized), control: Control) {
     let controller = &controller.as_workspace();
-    let Some(panel) = panel::of(controller) else { return };
+    let Some(panel) = host::of(controller) else { return };
     let ui = panel.built_ui();
     let button = match control {
         Control::Fetch => &ui.fetch,
@@ -159,7 +159,7 @@ pub fn click(controller: &(impl AsWorkspace + ?Sized), control: Control) {
 /// Chooses the item titled `title` in the branch popup; whether there is one.
 pub fn choose_branch(controller: &(impl AsWorkspace + ?Sized), title: &str) -> bool {
     let controller = &controller.as_workspace();
-    let Some(panel) = panel::of(controller) else {
+    let Some(panel) = host::of(controller) else {
         return false;
     };
     let Some(menu) = panel.built_ui().branch.menu() else {
@@ -178,7 +178,7 @@ pub fn choose_branch(controller: &(impl AsWorkspace + ?Sized), title: &str) -> b
 /// Says the ages of the commits again, as the minute tick does.
 pub fn refresh_ages(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
-    if let Some(panel) = panel::of(controller) {
+    if let Some(panel) = host::of(controller) {
         panel.watch().refresh_ages(&panel);
     }
 }
@@ -187,16 +187,16 @@ pub fn refresh_ages(controller: &(impl AsWorkspace + ?Sized)) {
 pub fn show_diff(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged: bool) {
     let controller = &controller.as_workspace();
     let section = if staged { Section::Staged } else { Section::Changes };
-    if let Some(panel) = panel::of(controller) {
-        crate::ops::show_diff(&panel, &RowKey::File(section, path.to_path_buf()), false);
+    if let Some(panel) = host::of(controller) {
+        panel.show_diff(&RowKey::File(section, path.to_path_buf()), false);
     }
 }
 
 /// Opens the diff of `path`, a file with conflicts, as a double click on its row in the conflicts section does.
 pub fn show_conflict_diff(controller: &(impl AsWorkspace + ?Sized), path: &Path) {
     let controller = &controller.as_workspace();
-    if let Some(panel) = panel::of(controller) {
-        crate::ops::show_diff(&panel, &RowKey::File(Section::Conflicts, path.to_path_buf()), false);
+    if let Some(panel) = host::of(controller) {
+        panel.show_diff(&RowKey::File(Section::Conflicts, path.to_path_buf()), false);
     }
 }
 
@@ -217,8 +217,8 @@ pub fn press_resolve(controller: &(impl AsWorkspace + ?Sized), path: &Path) {
 pub fn preview_diff(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged: bool) {
     let controller = &controller.as_workspace();
     let section = if staged { Section::Staged } else { Section::Changes };
-    if let Some(panel) = panel::of(controller) {
-        crate::ops::show_diff(&panel, &RowKey::File(section, path.to_path_buf()), true);
+    if let Some(panel) = host::of(controller) {
+        panel.show_diff(&RowKey::File(section, path.to_path_buf()), true);
     }
 }
 
@@ -238,7 +238,7 @@ pub fn copy_diff(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged: 
 /// Sends `action` to the Git panel, as its button does.
 pub fn press(controller: &(impl AsWorkspace + ?Sized), action: objc2::runtime::Sel) {
     let controller = &controller.as_workspace();
-    if let (Some(panel), Some(mtm)) = (panel::of(controller), objc2::MainThreadMarker::new()) {
+    if let (Some(panel), Some(mtm)) = (host::of(controller), objc2::MainThreadMarker::new()) {
         send(mtm, &panel, action);
     }
 }
@@ -256,7 +256,7 @@ pub fn diff_counts(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged
 
 /// The hash of the commit titled `subject` in the graph.
 fn commit_hash(controller: &Workspace, subject: &str) -> Option<ide_git::CommitId> {
-    let panel = panel::of(controller)?;
+    let panel = host::of(controller)?;
     let state = panel.read();
     state
         .model
@@ -279,7 +279,7 @@ pub fn staged_file_action(controller: &(impl AsWorkspace + ?Sized), path: &Path,
 }
 
 fn menu_action(controller: &Workspace, key: RowKey, action: objc2::runtime::Sel) {
-    let (Some(panel), Some(mtm)) = (panel::of(controller), objc2::MainThreadMarker::new()) else {
+    let (Some(panel), Some(mtm)) = (host::of(controller), objc2::MainThreadMarker::new()) else {
         return;
     };
     panel.list().set_menu_keys(vec![key]);
@@ -293,21 +293,21 @@ fn menu_action(controller: &Workspace, key: RowKey, action: objc2::runtime::Sel)
 /// Whether the list ends in the row that reads more of the history.
 pub fn has_more_row(controller: &(impl AsWorkspace + ?Sized)) -> bool {
     let controller = &controller.as_workspace();
-    let Some(panel) = panel::of(controller) else {
+    let Some(panel) = host::of(controller) else {
         return false;
     };
     let outline = &panel.built_ui().outline;
     let last = outline.numberOfRows() - 1;
     outline
         .itemAtRow(last)
-        .and_then(|item| panel::key_of(&item))
+        .and_then(|item| crate::panel::key_of(&item))
         .is_some_and(|key| key == RowKey::More)
 }
 
 /// Opens the row of the commit titled `subject`, as a click on it does.
 pub fn open_commit(controller: &(impl AsWorkspace + ?Sized), subject: &str) {
     let controller = &controller.as_workspace();
-    let (Some(panel), Some(hash)) = (panel::of(controller), commit_hash(controller, subject)) else {
+    let (Some(panel), Some(hash)) = (host::of(controller), commit_hash(controller, subject)) else {
         return;
     };
     let item = panel.item_for(&RowKey::Commit(hash));
@@ -319,7 +319,7 @@ pub fn open_commit(controller: &(impl AsWorkspace + ?Sized), subject: &str) {
 /// Selects the row of the commit titled `subject`, and only it.
 pub fn select_commit(controller: &(impl AsWorkspace + ?Sized), subject: &str) {
     let controller = &controller.as_workspace();
-    let (Some(panel), Some(hash)) = (panel::of(controller), commit_hash(controller, subject)) else {
+    let (Some(panel), Some(hash)) = (host::of(controller), commit_hash(controller, subject)) else {
         return;
     };
     let outline = &panel.built_ui().outline;
@@ -333,12 +333,12 @@ pub fn select_commit(controller: &(impl AsWorkspace + ?Sized), subject: &str) {
 /// Selects the row of the changed file `path`, and only it, in a list that has the keyboard focus.
 pub fn select_file(controller: &(impl AsWorkspace + ?Sized), path: &Path) {
     let controller = &controller.as_workspace();
-    let Some(panel) = panel::of(controller) else { return };
+    let Some(panel) = host::of(controller) else { return };
     let outline = &panel.built_ui().outline;
     let row = (0..outline.numberOfRows()).find(|&row| {
         outline
             .itemAtRow(row)
-            .and_then(|item| panel::key_of(&item))
+            .and_then(|item| crate::panel::key_of(&item))
             .is_some_and(|key| matches!(key, RowKey::File(_, file) if file == path))
     });
     if let Some(row) = row.and_then(|row| usize::try_from(row).ok()) {
@@ -352,13 +352,13 @@ pub fn select_file(controller: &(impl AsWorkspace + ?Sized), path: &Path) {
 /// The files the list shows below the commit titled `subject`.
 pub fn commit_rows(controller: &(impl AsWorkspace + ?Sized), subject: &str) -> Vec<PathBuf> {
     let controller = &controller.as_workspace();
-    let (Some(panel), Some(hash)) = (panel::of(controller), commit_hash(controller, subject)) else {
+    let (Some(panel), Some(hash)) = (host::of(controller), commit_hash(controller, subject)) else {
         return Vec::new();
     };
     let outline = &panel.built_ui().outline;
     (0..outline.numberOfRows())
         .filter_map(|row| outline.itemAtRow(row))
-        .filter_map(|item| match panel::key_of(&item)? {
+        .filter_map(|item| match crate::panel::key_of(&item)? {
             RowKey::CommitFile(at, file) if at == hash => Some(file),
             _ => None,
         })
@@ -368,10 +368,10 @@ pub fn commit_rows(controller: &(impl AsWorkspace + ?Sized), subject: &str) -> V
 /// Shows what the commit titled `subject` changed in `file`, as a click on the file's row does.
 pub fn show_commit_diff(controller: &(impl AsWorkspace + ?Sized), subject: &str, file: &Path) {
     let controller = &controller.as_workspace();
-    let (Some(panel), Some(hash)) = (panel::of(controller), commit_hash(controller, subject)) else {
+    let (Some(panel), Some(hash)) = (host::of(controller), commit_hash(controller, subject)) else {
         return;
     };
-    crate::ops::show_diff(&panel, &RowKey::CommitFile(hash, file.to_path_buf()), true);
+    panel.show_diff(&RowKey::CommitFile(hash, file.to_path_buf()), true);
 }
 
 /// Rows and hunks of the diff tab of what the commit titled `subject` changed in `file`.
@@ -389,7 +389,7 @@ pub fn commit_diff_counts(
 pub fn stage_hunk(controller: &(impl AsWorkspace + ?Sized), path: &Path, index: usize) {
     let controller = &controller.as_workspace();
     if let Some(tab) = crate::diff::find(controller, &crate::diff::key(path, false)) {
-        tab.run_hunk(crate::diff::HunkAction::Stage, index);
+        tab.run_hunk(crate::diff_tab::HunkAction::Stage, index);
     }
 }
 

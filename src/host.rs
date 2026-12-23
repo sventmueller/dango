@@ -4,72 +4,60 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use ide_ui_common::workbench::{self, Panel, window_of, workspace_of};
-use ide_ui_common::workspace_host::{self, AgentStatus, TabId, TabKind, WindowId, WorkspaceId};
+use ide_ui_common::workbench::{self, Panel, workspace_of};
+use ide_ui_common::workspace_host::{self, AgentStatus, TabId, TabKind, WorkspaceId};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::{NSColor, NSView, NSWindow};
 
+use crate::app_host::AppHost;
 use crate::window::WindowController;
 
 mod companion;
+mod containers;
 mod debug;
+mod documents;
+mod editor;
+mod files;
+mod folders;
 mod git;
 mod leitstand;
+mod parts;
+mod preview;
+mod remote;
+mod server;
+mod sessions;
 mod terminal;
+mod window;
 
-pub(crate) use debug::reveal_line_in;
-pub(crate) use leitstand::LeitstandServices;
+pub(crate) use editor::{EditorHost, settings_changed as editor_settings_changed};
+pub(crate) use files::FilesHost;
+pub(crate) use preview::PreviewHost;
+pub(crate) use remote::RemoteHost;
+pub(crate) use server::OnServer;
+pub(crate) use sessions::tab_sessions;
 pub(crate) use terminal::TerminalHost;
+pub(crate) use window::BEYOND;
 
-/// The running app, as the crates' hooks reach it: it holds the way back to the app context, so the hooks look
-/// nothing up (E143).
-pub(crate) struct AppHost(crate::leitstand::Back);
-
-impl AppHost {
-    /// Installs the host of the UI crates once the app context exists, before any window opens.
-    pub(crate) fn install(back: crate::leitstand::Back) {
-        let host: &'static AppHost = Box::leak(Box::new(AppHost(back)));
-        workspace_host::install(host);
-        workbench::install(host);
-        ide_ui_debug::install(host);
-        ide_ui_export::install(host);
-        ide_ui_git::install(host);
-        ide_ui_activity::install(host);
-        ide_ui_agent::install(host);
-        ide_ui_browser::install(host);
-        ide_ui_lsp::install(host);
-        ide_ui_settings::install(host);
-        ide_ui_tests::install(host);
-        ide_ui_containers::install(host);
-        ide_ui_ci::install(host);
-        ide_ui_companion::install(host);
-        #[cfg(feature = "dictation")]
-        ide_ui_dictation::install(host);
-    }
-
-    /// The way back to the app context, for what may be asked from any thread.
-    pub(crate) fn back(&self) -> &crate::leitstand::Back {
-        &self.0
-    }
-
-    #[expect(
-        clippy::expect_used,
-        reason = "the app delegate exists from launch on, before anything asks for the app context"
-    )]
-    pub(crate) fn context(&self) -> Rc<crate::context::AppContext> {
-        self.try_context()
-            .expect("the app delegate exists before anything asks for the app context")
-    }
-
-    pub(crate) fn try_context(&self) -> Option<Rc<crate::context::AppContext>> {
-        self.0.with(Rc::clone)
-    }
-
-    /// The window controller of `workspace`, as [`window`] finds it.
-    pub(crate) fn window(&self, workspace: WorkspaceId) -> Option<Retained<WindowController>> {
-        self.0.with(|cx| cx.windows().get(window_of(workspace).get())).flatten()
-    }
+/// Installs the host of the UI crates once the app context exists, before any window opens.
+pub(crate) fn install(back: crate::window::Back) {
+    let host: &'static AppHost = Box::leak(Box::new(AppHost::new(back)));
+    workspace_host::install(host);
+    workbench::install(host);
+    ide_ui_debug::install(host);
+    ide_ui_export::install(host);
+    ide_ui_git::install(host);
+    ide_ui_activity::install(host);
+    ide_ui_agent::install(host);
+    ide_ui_browser::install(host);
+    ide_ui_lsp::install(host);
+    ide_ui_settings::install(host);
+    ide_ui_tests::install(host);
+    ide_ui_containers::install(host);
+    ide_ui_ci::install(host);
+    ide_ui_companion::install(host);
+    #[cfg(feature = "dictation")]
+    ide_ui_dictation::install(host);
 }
 
 impl ide_ui_export::Host for AppHost {
@@ -127,12 +115,6 @@ impl ide_ui_activity::Host for AppHost {
     fn count(&self, workspace: WorkspaceId) -> usize {
         self.window(workspace).map_or(0, |c| crate::activity::count(&c))
     }
-}
-
-/// The window controller with `id` until it is dropped from the open windows, which happens once AppKit is done
-/// closing its window, as a weak reference to it would load until then.
-pub(crate) fn window(id: WindowId) -> Option<Retained<WindowController>> {
-    crate::context::try_app()?.windows().get(id.get())
 }
 
 impl workspace_host::IdentityHost for AppHost {
@@ -438,7 +420,7 @@ impl ide_ui_git::Host for AppHost {
 
     fn resolve_conflicts(&self, window: WorkspaceId, path: &Path) {
         if let Some(c) = self.window(window) {
-            crate::editor::resolve_conflicts(&c, path);
+            editor::resolve_conflicts(&c, path);
         }
     }
 
@@ -526,7 +508,7 @@ impl ide_ui_agent::StateHost for AppHost {
     }
 
     fn defer(&self, key: ide_ui_common::defer::Key, job: Box<dyn FnOnce()>) {
-        crate::defer::hand_in(&self.0, key, job);
+        crate::defer::hand_in(self.back(), key, job);
     }
 }
 
@@ -536,7 +518,7 @@ impl ide_ui_agent::ContextHost for AppHost {
     }
 
     fn editor_selection(&self, window: WorkspaceId) -> Option<(PathBuf, (u32, u32), String)> {
-        use crate::editor::EditorWindow as _;
+        use crate::window::EditorWindow as _;
         let controller = self.window(window)?;
         let mut editors: Vec<_> = crate::editor::all_editors()
             .into_iter()
@@ -587,7 +569,7 @@ impl ide_ui_agent::TrustPolicyHost for AppHost {
         match self.window(workspace) {
             Some(c) => crate::window::trust_folder(&c, folder),
             None => {
-                self.0.with(|cx| crate::trust::grant(cx, folder, |_| ()));
+                self.back().with(|cx| crate::trust::grant(cx, folder, |_| ()));
             }
         }
     }
@@ -642,7 +624,7 @@ impl ide_ui_agent::ChoicesHost for AppHost {
 impl ide_ui_agent::SessionEventsHost for AppHost {
     fn turn_ended(&self, window: WorkspaceId, cwd: &Path) {
         if let Some(c) = self.window(window) {
-            crate::remote::sync(&c, ide_ui_remote::Trigger::AgentTool);
+            crate::window::remote::sync(&c, ide_ui_remote::Trigger::AgentTool);
             crate::worktrees::turn_ended(&c, cwd);
         }
     }
@@ -779,7 +761,7 @@ impl ide_ui_agent::CheckpointsHost for AppHost {
         path: &Path,
         lines: std::ops::Range<usize>,
     ) -> Option<(Retained<NSView>, f64)> {
-        excerpt(window, path, lines)
+        crate::editor::excerpt_in(window, path, lines)
     }
 
     fn excerpt_closing(&self, view: &NSView, then: Box<dyn FnOnce(bool)>) {
@@ -789,16 +771,6 @@ impl ide_ui_agent::CheckpointsHost for AppHost {
     fn excerpt_closed(&self, view: &NSView) {
         crate::editor::excerpt_closed(view);
     }
-}
-
-/// Lines `lines` of `path` in `window` as an editable excerpt for a review (E368), with how tall it stands.
-pub(crate) fn excerpt(
-    window: WorkspaceId,
-    path: &Path,
-    lines: std::ops::Range<usize>,
-) -> Option<(Retained<NSView>, f64)> {
-    let size = ide_core::settings::Settings::load_user().get(&ide_core::settings::keys::FONT_SIZE);
-    crate::editor::excerpt(&workspace_host::Workspace::new(window), path, lines, size).map(|e| (e.view, e.height))
 }
 
 impl ide_ui_lsp::EditorsHost for AppHost {
@@ -869,10 +841,10 @@ impl ide_ui_lsp::Host for AppHost {
     }
 
     fn is_trusted(&self, folder: &Path) -> bool {
-        crate::trust::is_trusted_from(&self.0, folder)
+        crate::trust::is_trusted_from(self.back(), folder)
     }
 
     fn defer(&self, key: ide_ui_common::defer::Key, job: Box<dyn FnOnce()>) {
-        crate::defer::hand_in(&self.0, key, job);
+        crate::defer::hand_in(self.back(), key, job);
     }
 }

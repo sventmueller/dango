@@ -2,8 +2,7 @@
 //! git commands (E27) and commands that could not be understood; the plan still goes to the user, and once they approve it the session goes on in
 //! `bypassPermissions`.
 
-use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use crate::parts::plan_plus::PlanPlus;
 
 use ide_session::PermissionAnswer;
 use ide_thread::{EntryKind, PermissionRequest, Status, Thread};
@@ -17,15 +16,6 @@ const AFTER_PLAN: &str = "bypassPermissions";
 /// Whether Plan+ allows `request` without asking.
 fn allows(request: &PermissionRequest) -> bool {
     !request.default_to_no && super::cards::request::always_asks(request).is_none()
-}
-
-/// What Plan+ keeps between updates of the thread: the requests allowed already, which the thread may still show as
-/// waiting until the session's answer is in, and whether the user approved a plan and the session is not in
-/// `bypassPermissions` yet.
-#[derive(Default)]
-pub(crate) struct PlanPlus {
-    allowed: RefCell<HashSet<String>>,
-    leaving: Cell<bool>,
 }
 
 impl PlanPlus {

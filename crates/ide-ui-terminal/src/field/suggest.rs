@@ -4,26 +4,13 @@
 //! project's next step replaces it when the pool finds one. Tab takes a suggestion that is the one line meant;
 //! ⌃Space, or Tab otherwise, opens the completion menu (`menu`).
 
-use std::cell::RefCell;
-
-use ide_suggest::{Candidate, Completion, Highlight, Next, Part, Reason};
-use ide_terminal::ShellReport;
+use ide_suggest::{Completion, Highlight, Next, Part, Reason};
 use objc2::DefinedClass;
 use splat_i18n::tf;
 
-use super::InputField;
-use super::glue::FieldPart;
-use super::shell::Shell;
 use crate::TerminalView;
-
-/// What the delayed stage found for a line: its completion, with the dynamic sources, and every candidate at the
-/// place of the word being typed, which scattered letters choose from.
-#[derive(Debug, Clone)]
-pub(super) struct Later {
-    line: String,
-    pub(super) completion: Completion,
-    pub(super) every: Vec<Candidate>,
-}
+use crate::held::completer::{Completer, Later};
+use crate::held::field::{FieldPart, InputField};
 
 /// The fewest characters typed before a suggestion shows; after a single letter it mostly guesses wrong (owner's
 /// decision).
@@ -88,41 +75,7 @@ pub(super) enum Asking {
     Again,
 }
 
-/// What completes and suggests the line typed in a session, the field's or the one at the shell's prompt: what the
-/// shell reported about itself and the delayed stage's last answer.
-#[derive(Default)]
-pub(crate) struct Completer {
-    shell: RefCell<Shell>,
-    /// The delayed stage's last answer, for Tab and the menu.
-    later: RefCell<Option<Later>>,
-    /// The line last asked the delayed stage about, so that the passes over one line ask once.
-    asked: RefCell<Option<String>>,
-}
-
 impl Completer {
-    pub(crate) fn report(&self, report: ShellReport) {
-        self.shell.borrow_mut().report(report);
-    }
-
-    /// Whether the shell's folder is on another machine.
-    pub(crate) fn remote(&self) -> bool {
-        self.shell.borrow().remote
-    }
-
-    pub(crate) fn set_remote(&self, remote: bool) {
-        self.shell.borrow_mut().remote = remote;
-    }
-
-    /// Whether the shell draws suggestions of its own, so the terminal draws none.
-    pub(crate) fn own_suggestions(&self) -> bool {
-        self.shell.borrow().own_suggestions
-    }
-
-    #[cfg(feature = "selftest")]
-    pub(super) fn knows(&self, word: &str, folder: &std::path::Path, home: &std::path::Path) -> Option<bool> {
-        self.shell.borrow_mut().knows(word, folder, home)
-    }
-
     /// The parts of the command `text` with what each is, and whether a command could not be looked up yet but soon
     /// can; a command still being typed at the end of the text is not marked unknown yet.
     pub(super) fn command_parts(&self, view: &TerminalView, text: &str) -> (Highlight, bool) {
@@ -136,11 +89,6 @@ impl Completer {
             }
         }
         (highlight, self.shell.borrow_mut().take_waiting())
-    }
-
-    /// What the delayed stage answered for `text`, if it answered for that line.
-    pub(super) fn later_for(&self, text: &str) -> Option<Later> {
-        self.later.borrow().as_ref().filter(|later| later.line == text).cloned()
     }
 
     /// The completion of `text` the instant stage has from memory, which touches no disk.
@@ -177,10 +125,6 @@ impl Completer {
     pub(super) fn cancel_later(&self, view: &TerminalView) {
         self.forget_asked();
         ide_suggest::cancel(view.id());
-    }
-
-    fn forget_asked(&self) {
-        self.asked.borrow_mut().take();
     }
 
     /// Asks the delayed stage for `text`, the field's or with `raw` the line at the shell's prompt, as `asking` says.

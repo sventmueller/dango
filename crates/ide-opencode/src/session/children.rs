@@ -2,36 +2,41 @@
 //! their permissions and forms wait for the user as the session's own do, labelled with the subagent, and their
 //! answers go to the subagent's session.
 
-use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::Value;
 
-use super::{Shared, open};
+use super::{OpenCodeError, SessionError, Shared, open};
 use crate::http::encode;
 use crate::mapping::text;
 
 /// How many parents up a session may be the session's own subagent's subagent.
 const DEPTH: usize = 8;
 
-/// Who asks a request: the session itself, one of its subagents by session and name, or a session the session does
-/// not know yet.
+/// How long to wait before the server is asked again whose a session is, after each failure.
+pub(super) const AGAIN: [Duration; 3] = [
+    Duration::from_millis(300),
+    Duration::from_secs(1),
+    Duration::from_secs(3),
+];
+
+/// Who asks a request: the session itself, one of its subagents by session and name, or a session that has nothing to
+/// do with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Origin {
     Own,
     Child(String, String),
-    Unknown,
+    Foreign,
 }
 
-/// Who the session `session` is to the session.
-pub(super) fn origin(shared: &Shared, session: &str) -> Origin {
+/// Who the session `session` is to the session, where it knows.
+pub(super) fn origin(shared: &Shared, session: &str) -> Option<Origin> {
     let state = shared.core.state();
     if state.session_id.as_deref() == Some(session) {
-        return Origin::Own;
+        return Some(Origin::Own);
     }
-    match state.children.get(session) {
-        Some(name) => Origin::Child(session.to_string(), name.clone()),
-        None => Origin::Unknown,
-    }
+    let name = state.children.get(session)?;
+    Some(Origin::Child(session.to_string(), name.clone()))
 }
 
 /// The name a subagent's session `info` (a `Session.Info` or the data of `session.created`) shows by.
@@ -55,29 +60,49 @@ pub(super) fn created(shared: &Shared, data: &Value) {
 }
 
 /// Asks the server whether the session `session` descends from the session, such as one that started before it was
-/// resumed, and learns it when it does; reads on the calling thread.
-pub(super) fn learn(shared: &Arc<Shared>, session: &str) -> Origin {
+/// resumed, and learns it when it does; reads on the calling thread. A session the server does not have is foreign, and
+/// any other failure leaves open whose it is.
+fn learn(shared: &Shared, session: &str) -> Result<Origin, SessionError> {
     let mut current = session.to_string();
     let mut shown = None;
     for _ in 0..DEPTH {
-        let Ok(info) = shared
-            .request_now("GET", &format!("/api/session/{}", encode(&current)), None)
-            .and_then(|answer| open::data(answer, "session.get"))
-        else {
-            return Origin::Unknown;
+        let answer = shared.request_now("GET", &format!("/api/session/{}", encode(&current)), None);
+        let info = match answer.and_then(|answer| open::data(answer, "session.get")) {
+            Ok(info) => info,
+            Err(SessionError::Own(OpenCodeError::Server(error))) if error.status == 404 => return Ok(Origin::Foreign),
+            Err(error) => return Err(error),
         };
         let shown = shown.get_or_insert_with(|| name(&info, session)).clone();
         let Some(parent) = text(&info, "parentID") else {
-            return Origin::Unknown;
+            return Ok(Origin::Foreign);
         };
         let mut state = shared.core.state();
         if state.session_id.as_deref() == Some(parent) || state.children.contains_key(parent) {
             state.children.insert(session.to_string(), shown.clone());
-            return Origin::Child(session.to_string(), shown);
+            return Ok(Origin::Child(session.to_string(), shown));
         }
         current = parent.to_string();
     }
-    Origin::Unknown
+    Ok(Origin::Foreign)
+}
+
+/// Whose the session `session` is, asked again after each of `pauses` while the server gives no answer; the last
+/// failure where it never did.
+pub(super) fn place(shared: &Shared, session: &str, pauses: &[Duration]) -> Result<Origin, SessionError> {
+    let mut pauses = pauses.iter();
+    loop {
+        if let Some(known) = origin(shared, session) {
+            return Ok(known);
+        }
+        let failed = match learn(shared, session) {
+            Err(error) if !shared.core.is_ended() && !shared.core.is_stopping() => error,
+            placed => return placed,
+        };
+        match pauses.next() {
+            Some(pause) => std::thread::sleep(*pause),
+            None => return Err(failed),
+        }
+    }
 }
 
 #[cfg(test)]

@@ -8,7 +8,7 @@ mod stl;
 
 use std::sync::Arc;
 
-use crate::graphics::{Loader, Pixels};
+use crate::loader::{Loader, Pixels};
 
 /// The most bytes of a model file.
 pub const MOST_BYTES: usize = 32 << 20;

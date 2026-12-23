@@ -10,8 +10,8 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_ui_kit::UIDevice;
 
 use super::WorkspacesController;
-use crate::app::with_cloud;
 use crate::appearance::guarded;
+use crate::context::with_cloud;
 use crate::direct::Heard;
 use crate::link;
 
@@ -22,7 +22,7 @@ impl WorkspacesController {
             return;
         };
         let kept = crate::server_cache::Kept::read(&path);
-        let now = link::now() / 1000.0;
+        let now = crate::clock::local() / 1000.0;
         let shown = kept.provisional(now);
         *self.ivars().kept.borrow_mut() = kept;
         if shown.is_empty() {
@@ -62,7 +62,7 @@ impl WorkspacesController {
             let sessions = (workspaces.iter())
                 .flat_map(|workspace| found.sessions(&workspace.id))
                 .collect();
-            crate::outbox::send::readdress(self.mtm(), sessions, answering);
+            crate::deliver::readdress(self.mtm(), sessions, answering);
         }
     }
 
@@ -114,7 +114,7 @@ impl WorkspacesController {
             // Servers that cannot be read now are not gone, so none is forgotten.
             if let Ok(servers) = crate::direct::saved() {
                 crate::direct::were_direct_only(&linux, &servers);
-                let now = || link::now() / 1000.0;
+                let now = || crate::clock::local() / 1000.0;
                 crate::direct::read_all(&servers, ide_product::VERSION, now, |heard| {
                     on_main(Arc::clone(&this), move |list| list.heard(heard));
                 });
@@ -127,7 +127,7 @@ impl WorkspacesController {
     fn heard(&self, heard: Heard) {
         match heard {
             Heard::Answered(publication, server) => {
-                let now = link::now() / 1000.0;
+                let now = crate::clock::local() / 1000.0;
                 let record = publication.record.clone();
                 let new = self.ivars().kept.borrow().is_new_linux(&publication, server);
                 if (self.ivars().kept.borrow_mut()).take_direct(Some((&publication, server)), now) {
@@ -140,16 +140,16 @@ impl WorkspacesController {
                 (self.ivars().provisional.borrow_mut()).retain(|(shown, _)| *shown != record);
                 (self.ivars().unheard.borrow_mut()).retain(|kept| kept.record != record);
                 self.take_in(&record, Some(*publication));
-                crate::outbox::deliver::answers(self.mtm(), record);
+                crate::deliver::answers(self.mtm(), record);
             }
             Heard::Silent(record) => {
                 if let Some(record) = record {
-                    crate::outbox::deliver::silent(self.mtm(), &record);
+                    crate::deliver::silent(self.mtm(), &record);
                 }
             }
             Heard::Settled => {
                 self.settle_provisional();
-                crate::outbox::deliver::settled(self.mtm());
+                crate::deliver::settled(self.mtm());
             }
         }
         if !self.expire()
@@ -175,7 +175,7 @@ impl WorkspacesController {
     /// go, whichever server answered.
     fn round_over(&self) {
         self.write_kept();
-        crate::outbox::deliver::pump(self.mtm());
+        crate::deliver::pump(self.mtm());
     }
 
     fn write_kept(&self) {

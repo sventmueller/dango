@@ -266,3 +266,18 @@ fn a_failed_move_puts_the_previous_install_back() {
     assert_eq!(fs::read(target.join("bin/node")).unwrap(), b"new");
     assert_eq!(fs::read(dir.join("aside/bin/node")).unwrap(), b"old");
 }
+
+#[test]
+fn an_installation_that_does_not_come_back_is_named_beside_the_first_failure() {
+    let dir = ide_core::testing::scratch("node-swap");
+    fs::create_dir(dir.join("node")).unwrap();
+    // The path leads through the folder that is moved, so nothing gets back to it afterwards.
+    let target = dir.join("node/../node");
+    let refused = swap_in(&dir.join("missing"), &target, &dir.join("previous")).unwrap_err();
+    assert!(refused.to_string().contains("could not be put back"), "{refused}");
+    assert!(dir.join("previous").is_dir());
+
+    fs::rename(dir.join("previous"), dir.join("node")).unwrap();
+    swap_in(&dir.join("missing"), &dir.join("node"), &dir.join("previous")).unwrap_err();
+    assert!(dir.join("node").is_dir(), "a failed swap leaves the earlier one");
+}

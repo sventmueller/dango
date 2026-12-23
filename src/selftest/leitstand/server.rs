@@ -46,7 +46,7 @@ pub(crate) fn run() {
 
 /// The green trial allows confirming, which writes the workflow file and ends the setup.
 fn confirm(root: PathBuf) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     check(
         "the folder's orders run in the server and not in the app",
         cx.leitstand_runtime().remote().served() && !cx.leitstand().has(&root),
@@ -140,9 +140,9 @@ fn answer(root: PathBuf, id: OrderId) {
 
 fn abort(root: PathBuf, id: OrderId) {
     let command = Command::Abort(id.clone());
-    factory(&crate::context::app(), &root).command(command, Box::new(drop));
+    factory(&crate::window::app(), &root).command(command, Box::new(drop));
     let tone = move || {
-        factory(&crate::context::app(), &root)
+        factory(&crate::window::app(), &root)
             .order(&id)
             .map(|order| order.tone())
     };

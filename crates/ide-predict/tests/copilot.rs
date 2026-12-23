@@ -159,11 +159,31 @@ fn without_a_sign_in_the_device_flow_signs_the_user_in() {
     let account = until(&setup.accounts, |a| matches!(a, Account::SignedIn { .. }));
     assert_eq!(account, Account::SignedIn { user: "octocat".into() });
     assert!(predict(&setup.copilot, request(&setup.root, "x|", 2)).is_ok());
-    setup.copilot.sign_out();
+    let sign_out = || {
+        let (tx, rx) = channel();
+        setup.copilot.sign_out(move |answer| tx.send(answer).unwrap());
+        rx.recv_timeout(WAIT).unwrap()
+    };
+    assert_eq!(sign_out(), Ok(()));
     assert_eq!(
         until(&setup.accounts, |a| *a == Account::NeedsSignIn),
         Account::NeedsSignIn
     );
+}
+
+#[test]
+fn a_refused_sign_out_is_told_and_the_account_stays_signed_in() {
+    let setup = start("sign-out", &[("FAKE_SIGNED_IN", "1"), ("FAKE_KEEPS_SIGN_IN", "1")]);
+    until(&setup.accounts, |a| matches!(a, Account::SignedIn { .. }));
+    assert!(predict(&setup.copilot, request(&setup.root, "x|", 1)).is_ok());
+    let (tx, rx) = channel();
+    setup.copilot.sign_out(move |answer| tx.send(answer).unwrap());
+    let refused = rx.recv_timeout(WAIT).unwrap().unwrap_err();
+    assert!(
+        matches!(&refused, Error::Unavailable(why) if why.contains("the keychain is locked")),
+        "{refused:?}"
+    );
+    assert!(predict(&setup.copilot, request(&setup.root, "x|", 2)).is_ok());
 }
 
 #[test]

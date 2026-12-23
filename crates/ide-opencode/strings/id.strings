@@ -7,3 +7,4 @@
 "Standard" = "Default";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Tidak jelas apakah agen sudah menerima pesan tersebut. Periksa percakapan sebelum Anda mengirimnya lagi.";
 "Der Agent ist nicht erreichbar." = "Agen tidak dapat dijangkau.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Tidak dapat ditentukan subagen mana yang mengajukan pertanyaan. ({})";

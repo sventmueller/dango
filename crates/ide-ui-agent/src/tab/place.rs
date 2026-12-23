@@ -7,7 +7,8 @@ use ide_ui_common::workspace_host::{AgentStatus, Notices, TabDecor, TabId, TabKi
 use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 
-use crate::acp::{Agent, AgentLook};
+use crate::Agent;
+use crate::look::AgentLook;
 use crate::refresh::Shown;
 
 pub(crate) struct Place {
@@ -18,7 +19,7 @@ pub(crate) struct Place {
 }
 
 impl Place {
-    pub(super) fn new(workspace: Workspace) -> Place {
+    pub(crate) fn new(workspace: Workspace) -> Place {
         Place {
             workspace,
             tab: Cell::new(None),
@@ -32,25 +33,25 @@ impl Place {
     }
 
     /// The tab's workspace while it is open.
-    pub(super) fn open_workspace(&self) -> Option<Workspace> {
+    pub(crate) fn open_workspace(&self) -> Option<Workspace> {
         self.workspace.load()
     }
 
-    pub(super) fn is_in(&self, workspace: &Workspace) -> bool {
+    pub(crate) fn is_in(&self, workspace: &Workspace) -> bool {
         self.workspace.is_open() && self.workspace == *workspace
     }
 
-    pub(super) fn tab(&self) -> Option<TabId> {
+    pub(crate) fn tab(&self) -> Option<TabId> {
         self.tab.get()
     }
 
     /// Whether the workspace still holds the tab, as it does while the window of a workspace off screen went.
-    pub(super) fn is_held(&self) -> bool {
+    pub(crate) fn is_held(&self) -> bool {
         self.tab.get().is_some_and(|tab| self.workspace.holds_tab(tab))
     }
 
     /// Adds `view` to the tab bar of `workspace` under `key`, in the colours of `agent`.
-    pub(super) fn enter(&self, workspace: &Workspace, key: String, agent: &Agent, view: Retained<NSView>) {
+    pub(crate) fn enter(&self, workspace: &Workspace, key: String, agent: &Agent, view: Retained<NSView>) {
         let id = workspace.add_tab(TabKind::Agent, Some(key), agent.name(), view);
         self.tab.set(id);
         if let Some(id) = id {
@@ -66,21 +67,21 @@ impl Place {
         self.open_workspace().zip(self.tab.get())
     }
 
-    pub(super) fn set_title(&self, title: &str) {
+    pub(crate) fn set_title(&self, title: &str) {
         if let Some((workspace, tab)) = self.in_window() {
             workspace.set_tab_title(tab, title);
         }
     }
 
     /// Shows the status `read` finds, which is asked only while the window has the tab.
-    pub(super) fn set_status(&self, read: impl FnOnce() -> AgentStatus) {
+    pub(crate) fn set_status(&self, read: impl FnOnce() -> AgentStatus) {
         if let Some((workspace, tab)) = self.in_window() {
             workspace.set_tab_status(tab, read());
         }
     }
 
     /// Has the window read again what it shows of the session where `title` or `status` differs from what it read.
-    pub(super) fn activity_changed(&self, title: String, status: AgentStatus) {
+    pub(crate) fn activity_changed(&self, title: String, status: AgentStatus) {
         if self.read.moved((title, status))
             && let Some(workspace) = self.open_workspace()
         {

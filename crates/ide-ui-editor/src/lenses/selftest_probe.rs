@@ -2,7 +2,7 @@
 
 use objc2::DefinedClass;
 
-use crate::EditorTextView;
+use crate::view::EditorTextView;
 
 /// The rows of code lenses `view` shows: the line each stands above, counted from 0, and the titles of its lenses.
 pub fn lens_rows(view: &EditorTextView) -> Vec<(usize, Vec<String>)> {

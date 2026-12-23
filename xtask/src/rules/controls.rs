@@ -9,7 +9,7 @@ const PLANTED: [(&str, &str); 7] = [
     (
         "src/host.rs",
         "fn control_app() {\n    std::mem::forget(x);\n    let b = RcBlock::new(|| go());\n    \
-         std::thread::spawn(h);\n    let c = crate::context::app();\n    let d = std::fs::read(p);\n    let g = p.is_dir();\n    \
+         std::thread::spawn(h);\n    let c = crate::window::shell::app();\n    let d = std::fs::read(p);\n    let g = p.is_dir();\n    \
          let e = r.recv();\n    let f = a.lock_ignoring_poison();\n}\n\
          static CONTROL_STATE: Mutex<u8> = Mutex::new(0);\nfn control_error() -> Result<(), String> { Ok(()) }\n",
     ),
@@ -32,6 +32,10 @@ const PLANTED: [(&str, &str); 7] = [
         "fn control_spawn() { let _ = std::thread::Builder::new().spawn(g); }\n\
          #[expect(clippy::unwrap_used, reason = \"control\")]\nfn control_unwraps() { a(); b(); }\n\
          fn control_unsafe() { unsafe { f() } }\nfn control_swallowed() { std::fs::read(p).unwrap_or_default(); }\n\
+         fn control_branch() { if let Ok(b) = std::fs::read(p) { go(b); } }\n\
+         fn control_test() -> bool { std::fs::read(p).is_ok() }\n\
+         fn control_discard() { let _ = std::fs::rename(p, q); }\n\
+         fn control_write() { std::fs::write(p, b); }\n\
          #[cfg(test)]\nmod control_waits {\n    fn t() { std::thread::sleep(d); }\n}\n",
     ),
     (
@@ -46,7 +50,7 @@ const PLANTED: [(&str, &str); 7] = [
 ];
 
 /// What the review must say of the breaches: two parts of the same line each.
-const EXPECTED: [(&str, &str); 24] = [
+const EXPECTED: [(&str, &str); 28] = [
     ("src/host.rs:", "mem::forget"),
     ("src/host.rs:", "the body of a block"),
     ("src/host.rs:", "a thread started past"),
@@ -66,6 +70,10 @@ const EXPECTED: [(&str, &str); 24] = [
         "a match over the agents' paths with a catch-all arm",
     ),
     ("crates/ide-core/src/lib.rs:", "the result of spawning"),
+    (
+        "crates/ide-core/src/lib.rs:",
+        "std::fs::write in control_write writes over a file directly",
+    ),
     ("crates/ide-companion-ios/src/link.rs:", "never runs"),
     ("src/selftest/scenarios.rs:", "finish after return"),
     ("lookups of the app context", "at most"),
@@ -76,6 +84,9 @@ const EXPECTED: [(&str, &str); 24] = [
     ("calls of lock_ignoring_poison", "at most"),
     ("errors as a bare String (", "at most"),
     ("errors dropped unseen (", "at most"),
+    ("branches on a failure that tell nobody (", "at most"),
+    ("questions that keep only whether a call went well (", "at most"),
+    ("results thrown away (", "at most"),
     ("fixed pauses in the self-test", "at most"),
     ("polls and sleeps in test code", "at most"),
     ("exceptions from the panic lints on a whole body", "at most"),

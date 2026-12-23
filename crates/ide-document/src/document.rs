@@ -692,7 +692,7 @@ use merging::Adoption;
 pub use merging::{MergeError, MergeJob, Settled};
 pub use probe::{DiskCheck, DiskFound, DiskLook, DiskProbe};
 pub use reformat::{Reformat, ReformatError};
-pub use save::{ChangedOnDisk, SaveError, SaveJob, Saved};
+pub use save::{ChangedOnDisk, SaveError, SaveJob, Saved, replace_bytes};
 
 /// Why a file with `text` opens as a large one, if it does (E235).
 fn large_because(text: &str) -> Option<ReadOnly> {

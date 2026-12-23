@@ -10,7 +10,7 @@ pub use ide_wire::handover::Ask;
 use ide_wire::handover::{self, Said};
 use ide_wire::{ClientKind, Status};
 
-use super::CallError;
+use crate::error::CallError;
 
 /// How long the server may take for each answer.
 const WAIT: Duration = Duration::from_secs(5);

@@ -11,25 +11,9 @@ use ide_core::{LockIgnoringPoison, LockRepairing};
 use ide_process::framing;
 
 use crate::flow::{Moving, Wait};
+use crate::message::{RequestId, SendError};
 use crate::pieces::{self, Joined, Joiner, Limits};
 use crate::queue::{Build, Held, Out, Place, Queue};
-
-/// The number of a call or message of one transport, which its answer carries back; never reused while the transport
-/// runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct RequestId(i64);
-
-impl RequestId {
-    /// The id an answer named by `number` on the wire.
-    pub const fn new(number: i64) -> RequestId {
-        RequestId(number)
-    }
-
-    /// The number the id goes on the wire as.
-    pub const fn get(self) -> i64 {
-        self.0
-    }
-}
 
 /// What waits for an answer; exactly one of its ends happens: the receiver [`take`](Transport::take)s it, it
 /// expires, or the transport closes, which a failed write to the other side does too.
@@ -52,27 +36,6 @@ pub trait Receiver<C: Call>: Send + Sync + 'static {
     /// The stream ended or broke; every waiting call has been closed.
     fn ended(&self);
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SendError {
-    /// The writer queue is full, by count or by bytes: the other side stopped reading or reads too slowly.
-    Congested,
-    /// The message is larger than the other side said it takes; nothing of it went out.
-    TooLarge,
-    Closed,
-}
-
-impl std::fmt::Display for SendError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            SendError::Congested => "the other side stopped reading",
-            SendError::TooLarge => "the message is larger than the other side takes",
-            SendError::Closed => "the connection is closed",
-        })
-    }
-}
-
-impl std::error::Error for SendError {}
 
 /// Which way a call waits for something to move.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -180,7 +143,7 @@ impl<C: Call> Transport<C> {
 
     /// A number no other call or message of this transport has had.
     pub fn next_id(&self) -> RequestId {
-        RequestId(self.next.fetch_add(1, Ordering::Relaxed))
+        RequestId::new(self.next.fetch_add(1, Ordering::Relaxed))
     }
 
     /// Queues `frame` and keeps `call` until its answer, the end of the transport, or until nothing moved for `timeout`:

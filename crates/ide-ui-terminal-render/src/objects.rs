@@ -13,15 +13,12 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::CGContext;
-use objc2_foundation::NSString;
 use objc2_metal::{
-    MTLBuffer, MTLCommandBuffer, MTLCompareFunction, MTLDepthStencilDescriptor, MTLDevice, MTLIndexType, MTLLibrary,
-    MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
-    MTLRenderPipelineDescriptor, MTLResourceOptions, MTLScissorRect, MTLStorageMode, MTLStoreAction, MTLTexture,
-    MTLTextureDescriptor, MTLTextureUsage,
+    MTLBuffer, MTLCommandBuffer, MTLDevice, MTLIndexType, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType,
+    MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLResourceOptions, MTLScissorRect, MTLStorageMode,
+    MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
 };
 
-pub(crate) const SHADER: &str = include_str!("objects.metal");
 /// How fast an animated object spins, in radians a second, and bobs, as Ratty's defaults.
 const SPIN: f32 = 1.4;
 const BOB_SPEED: f32 = 2.2;
@@ -225,7 +222,7 @@ impl ObjectLayer {
         };
         encoder.setRenderPipelineState(pipeline);
         encoder.setDepthStencilState(Some(depth_state));
-        let clamp = |v: f64, most: usize| crate::render::clamp_to(v.max(0.0), most);
+        let clamp = |v: f64, most: usize| crate::metrics::clamp_to(v.max(0.0), most);
         let (x, y) = (clamp(grid[0], width), clamp(grid[1], height));
         encoder.setScissorRect(MTLScissorRect {
             x,
@@ -359,36 +356,9 @@ impl ObjectLayer {
     }
 }
 
-/// The pipeline of the objects' pass on `device`; none where Metal refused it.
-pub(crate) fn pipeline(
-    device: &ProtocolObject<dyn MTLDevice>,
-    archive: Option<&crate::archive::Archive>,
-) -> Option<crate::gpu::DepthPipeline> {
-    let library = crate::archive::library(device, archive, SHADER, &["object_vertex", "object_fragment"]).ok()?;
-    let function = |name: &str| library.newFunctionWithName(&NSString::from_str(name));
-    let descriptor = MTLRenderPipelineDescriptor::new();
-    descriptor.setVertexFunction(Some(&*function("object_vertex")?));
-    descriptor.setFragmentFunction(Some(&*function("object_fragment")?));
-    descriptor.setDepthAttachmentPixelFormat(MTLPixelFormat::Depth32Float);
-    // SAFETY: Every pipeline descriptor has colour attachment 0.
-    let attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
-    attachment.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
-    attachment.setBlendingEnabled(true);
-    attachment.setSourceRGBBlendFactor(objc2_metal::MTLBlendFactor::One);
-    attachment.setDestinationRGBBlendFactor(objc2_metal::MTLBlendFactor::OneMinusSourceAlpha);
-    attachment.setSourceAlphaBlendFactor(objc2_metal::MTLBlendFactor::One);
-    attachment.setDestinationAlphaBlendFactor(objc2_metal::MTLBlendFactor::OneMinusSourceAlpha);
-    let pipeline = crate::archive::pipeline(device, archive, &descriptor).ok()?;
-    let depth = MTLDepthStencilDescriptor::new();
-    depth.setDepthCompareFunction(MTLCompareFunction::Less);
-    depth.setDepthWriteEnabled(true);
-    let state = device.newDepthStencilStateWithDescriptor(&depth)?;
-    Some((pipeline, state))
-}
-
 /// Draws `screen`'s objects into `ctx`, a flipped context in points with cells of `m`, as flat-shaded triangles
 /// from the farthest to the nearest, for pictures of the view and where there is no GPU.
-pub(crate) fn draw_with_core_graphics(ctx: &CGContext, m: &crate::render::Metrics, screen: &Snapshot) {
+pub(crate) fn draw_with_core_graphics(ctx: &CGContext, m: &crate::metrics::Metrics, screen: &Snapshot) {
     if screen.objects.0.is_empty() {
         return;
     }

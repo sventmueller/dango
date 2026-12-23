@@ -15,10 +15,11 @@ use splat_i18n::{t, tf};
 
 use super::SessionsController;
 use crate::appearance::{agent_name, ns};
-use crate::compose::Draft;
+use crate::compose::{Draft, SessionList, title};
+use crate::deliver;
 use crate::outbox::Entry;
-use crate::outbox::deliver::{self, Outcome};
-use crate::outbox::send::{self, now};
+use crate::outbox::Outcome;
+use crate::prompts::{self, now};
 
 /// Why the new thread of `entry` was not opened, or its prompt not sent, at `now`, once that is known.
 fn why_not(entry: &Entry, now: f64) -> Option<String> {
@@ -32,45 +33,30 @@ fn why_not(entry: &Entry, now: f64) -> Option<String> {
     }
 }
 
-/// The title of a row for a new thread of `agent` whose first prompt is `text`, which images alone leave empty.
-pub(crate) fn title(text: &str, agent: &str) -> String {
-    match text.lines().next().filter(|line| !line.is_empty()) {
-        Some(line) => line.to_owned(),
-        None => tf("Neuer Thread mit {}", &[&agent_name(agent)]),
+impl SessionList for SessionsController {
+    fn opening(&self, title: &str, agent: &str) -> String {
+        self.opening(title, agent)
     }
-}
 
-/// Says on `from` that a new thread was not opened, as its prompt could not be kept for reason `why`, and offers to
-/// edit the prompt with `again` or discard it.
-pub(crate) fn not_kept(from: &SessionsController, why: &str, again: Box<dyn Fn(&SessionsController)>) {
-    let mtm = from.mtm();
-    let alert = UIAlertController::alertControllerWithTitle_message_preferredStyle(
-        Some(&ns(t("Thread nicht geöffnet"))),
-        Some(&ns(why)),
-        UIAlertControllerStyle::Alert,
-        mtm,
-    );
-    alert.addAction(&UIAlertAction::actionWithTitle_style_handler(
-        Some(&ns(t("Verwerfen"))),
-        UIAlertActionStyle::Destructive,
-        None,
-        mtm,
-    ));
-    let weak = Weak::from(from);
-    let edit = RcBlock::new(move |_: NonNull<UIAlertAction>| {
-        if let Some(from) = weak.load() {
-            again(&from);
-        }
-    });
-    let edit = UIAlertAction::actionWithTitle_style_handler(
-        Some(&ns(t("Bearbeiten"))),
-        UIAlertActionStyle::Default,
-        Some(&edit),
-        mtm,
-    );
-    alert.addAction(&edit);
-    alert.setPreferredAction(Some(&edit));
-    from.presentViewController_animated_completion(&alert, true, None);
+    fn opening_sent(&self, id: &str, command: &str) {
+        self.opening_sent(id, command);
+    }
+
+    fn opened(&self, id: &str) {
+        self.opened(id);
+    }
+
+    fn not_opened(&self, id: &str) {
+        self.not_opened(id);
+    }
+
+    fn show_terminal(&self, session: &str, title: &str, animated: bool) {
+        self.show_terminal(session, title, animated);
+    }
+
+    fn can_trust(&self, workspace: &str) -> bool {
+        self.can_trust(workspace)
+    }
 }
 
 impl SessionsController {
@@ -78,7 +64,7 @@ impl SessionsController {
     pub(super) fn take_outbox(&self) {
         let mtm = self.mtm();
         let weak = Weak::from(self);
-        send::then(mtm, move |_, _| {
+        prompts::then(mtm, move |_, _| {
             if let Some(this) = weak.load() {
                 this.restore_opening();
             }
@@ -92,7 +78,7 @@ impl SessionsController {
     }
 
     fn restore_opening(&self) {
-        for entry in send::of_workspace(self.mtm(), &self.ivars().workspace.id) {
+        for entry in prompts::of_workspace(self.mtm(), &self.ivars().workspace.id) {
             self.restore_row(&entry);
         }
         self.redraw();
@@ -109,7 +95,7 @@ impl SessionsController {
         }
         let failure = why_not(entry, now());
         if failure.is_some() {
-            send::seen(self.mtm(), std::slice::from_ref(id));
+            prompts::seen(self.mtm(), std::slice::from_ref(id));
         }
         let title = title(entry.text(), agent);
         let shown = (title.as_str(), agent);
@@ -123,15 +109,15 @@ impl SessionsController {
             Outcome::Delivered => {
                 if let Some(row) = row {
                     self.opened(&row);
-                    crate::link::refresh_macs();
+                    crate::signals::refresh_macs();
                 }
             }
             Outcome::Refused(why) => {
-                let entry = send::get(self.mtm(), id).filter(|entry| self.is_mine(entry));
+                let entry = prompts::get(self.mtm(), id).filter(|entry| self.is_mine(entry));
                 let Some(row) = row.or_else(|| entry.as_ref().and_then(|entry| self.restore_row(entry))) else {
                     return;
                 };
-                send::seen(self.mtm(), &[id.to_owned()]);
+                prompts::seen(self.mtm(), &[id.to_owned()]);
                 let why = (entry.as_ref().and_then(|entry| why_not(entry, now())))
                     .unwrap_or_else(|| tf("Abgelehnt: {}", &[why]));
                 self.ivars().pending.borrow_mut().fail(&row, Some(why));
@@ -150,7 +136,7 @@ impl SessionsController {
     /// it; a row that only waited too long goes, as its command may still open the thread.
     pub(super) fn tapped_failed(&self, row: &str) {
         let command = self.ivars().pending.borrow().command(row);
-        let entry = command.and_then(|command| send::get(self.mtm(), &command));
+        let entry = command.and_then(|command| prompts::get(self.mtm(), &command));
         if let Some(why) = entry.as_ref().and_then(|entry| why_not(entry, now())) {
             self.ivars().pending.borrow_mut().fail(row, Some(why));
             return self.offer_draft(row);
@@ -164,7 +150,7 @@ impl SessionsController {
         let Some((command, why)) = self.ivars().pending.borrow().failure(row) else {
             return;
         };
-        let Some(entry) = send::get(self.mtm(), &command) else {
+        let Some(entry) = prompts::get(self.mtm(), &command) else {
             return;
         };
         let mtm = self.mtm();
@@ -237,7 +223,7 @@ impl SessionsController {
         if choice == Choice::Again {
             self.ivars().pending.borrow_mut().fail(row, None);
             self.redraw();
-            send::again(mtm, id);
+            prompts::again(mtm, id);
             return deliver::again(mtm, id);
         }
         if choice == Choice::Edit
@@ -253,7 +239,7 @@ impl SessionsController {
             return crate::compose::ask_prompt(self, (workspace, agent, &agent_name(agent)), self.ivars().demo, draft);
         }
         crate::diag::note(id, "new thread dropped by the user");
-        send::settle(std::slice::from_ref(id));
+        prompts::settle(std::slice::from_ref(id));
         self.not_opened(row);
     }
 }

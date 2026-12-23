@@ -3,5 +3,5 @@
 use super::*;
 
 pub(crate) fn open_windows() -> Vec<Retained<WindowController>> {
-    crate::context::app().windows().all()
+    crate::window::app().windows().all()
 }

@@ -11,17 +11,20 @@ use ide_terminal::Rgb;
 use objc2::Message;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
-use objc2_core_foundation::{CFRetained, CGPoint, CGRect};
-use objc2_core_graphics::{
-    CGBitmapContextCreate, CGBitmapContextGetBytesPerRow, CGBitmapContextGetData, CGColorSpace, CGContext,
-    CGImageAlphaInfo, CGImageByteOrderInfo, kCGColorSpaceSRGB,
-};
+use objc2_core_foundation::{CGPoint, CGRect};
+use objc2_core_graphics::CGContext;
 use objc2_core_text::{CTFontOrientation, CTLineBoundsOptions};
 use objc2_metal::{MTLCommandBuffer, MTLDevice, MTLOrigin, MTLSize, MTLTexture};
 
 use crate::atlas::{Kind, LAST_SIDE, Page, Upload};
+pub use crate::bitmap::bitmap;
 use crate::boxdraw::{self, Pen};
-use crate::render::{self, Canvas, Face, Fonts, Glyph, Stroke, rect};
+use crate::canvas::Canvas;
+use crate::drawing::{self, line_of, line_width, set_color};
+use crate::face::Face;
+use crate::fonts::{Fonts, Glyph};
+use crate::metrics::{clamp_to, rect};
+use crate::underline::{Stroke, draw_underline};
 
 /// How often an atlas that doubled for churn is checked for sprites no frame asked for since the last check.
 const CALM: Duration = Duration::from_secs(30);
@@ -378,7 +381,7 @@ fn picture(frame: CGRect, scale: f64, ink: Rgb, color: Rgb, draw: &dyn Fn(&CGCon
     let top = (frame.origin.y * scale).floor() - 1.0;
     let right = ((frame.origin.x + frame.size.width) * scale).ceil() + 1.0;
     let bottom = ((frame.origin.y + frame.size.height) * scale).ceil() + 1.0;
-    let size = |v: f64| render::clamp_to(v, LAST_SIDE);
+    let size = |v: f64| clamp_to(v, LAST_SIDE);
     let (width, height) = (size(right - left), size(bottom - top));
     let pixels = bitmap(width, height, scale, (left, top), &|ctx| draw(ctx, ink))?;
     let coloured = pixels
@@ -402,45 +405,6 @@ fn picture(frame: CGRect, scale: f64, ink: Rgb, color: Rgb, draw: &dyn Fn(&CGCon
     })
 }
 
-/// The BGRA pixels `draw` paints into a `width` × `height` bitmap that starts at `origin` pixels from the point
-/// sprites are drawn at, in points scaled by `scale` and running down like the view's.
-pub fn bitmap(
-    width: usize,
-    height: usize,
-    scale: f64,
-    origin: (f64, f64),
-    draw: &dyn Fn(&CGContext),
-) -> Option<Vec<u8>> {
-    let ctx = context(width, height)?;
-    let c = Some(&*ctx);
-    CGContext::translate_ctm(c, 0.0, height as f64);
-    CGContext::scale_ctm(c, 1.0, -1.0);
-    CGContext::translate_ctm(c, -origin.0, -origin.1);
-    CGContext::scale_ctm(c, scale, scale);
-    draw(&ctx);
-    let data = CGBitmapContextGetData(c).cast::<u8>();
-    let stride = CGBitmapContextGetBytesPerRow(c);
-    if data.is_null() {
-        return None;
-    }
-    let mut pixels = Vec::with_capacity(width * height * 4);
-    for row in 0..height {
-        // SAFETY: The context's buffer holds `height` rows of `stride` bytes, each starting with `width` pixels.
-        let line = unsafe { std::slice::from_raw_parts(data.add(row * stride), width * 4) };
-        pixels.extend_from_slice(line);
-    }
-    Some(pixels)
-}
-
-/// A transparent sRGB bitmap of `width` × `height` pixels, BGRA in memory like the texture of coloured sprites.
-fn context(width: usize, height: usize) -> Option<CFRetained<CGContext>> {
-    // SAFETY: The name is one of Core Graphics' own colour spaces.
-    let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))?;
-    let info = CGImageAlphaInfo::PremultipliedFirst.0 | CGImageByteOrderInfo::Order32Little.0;
-    // SAFETY: A null buffer lets Core Graphics allocate one for the size given.
-    unsafe { CGBitmapContextCreate(std::ptr::null_mut(), width, height, 8, 0, Some(&space), info) }
-}
-
 fn glyph_picture(fonts: &Fonts, glyph: Glyph, shift: u8, ink: Rgb) -> Option<Picture> {
     let font = fonts.font(glyph.font);
     let scale = fonts.metrics.scale;
@@ -462,14 +426,14 @@ fn glyph_picture(fonts: &Fonts, glyph: Glyph, shift: u8, ink: Rgb) -> Option<Pic
         bounds.size.height,
     );
     picture(frame, scale, ink, ink, &|ctx, color| {
-        render::set_color(ctx, color, 1.0);
-        render::show_glyphs(ctx, &font, &[glyph.glyph], &[CGPoint::new(dx, 0.0)], 0.0);
+        set_color(ctx, color, 1.0);
+        drawing::show_glyphs(ctx, &font, &[glyph.glyph], &[CGPoint::new(dx, 0.0)], 0.0);
     })
 }
 
 fn text_picture(fonts: &Fonts, text: &str, face: Face, shift: u8, ink: Rgb, color: Rgb) -> Option<Picture> {
     let scale = fonts.metrics.scale;
-    let line = render::line_of(fonts, text, face);
+    let line = line_of(fonts, text, face);
     // SAFETY: A valid line; the option asks for the bounds of the glyphs' outlines.
     let bounds = unsafe { line.bounds_with_options(CTLineBoundsOptions::UseGlyphPathBounds) };
     let dx = f64::from(shift) / SUBPIXEL / scale;
@@ -480,7 +444,7 @@ fn text_picture(fonts: &Fonts, text: &str, face: Face, shift: u8, ink: Rgb, colo
         bounds.size.height,
     );
     picture(frame, scale, ink, color, &|ctx, color| {
-        render::draw_line(ctx, &line, dx, 0.0, color);
+        drawing::draw_line(ctx, &line, dx, 0.0, color);
     })
 }
 
@@ -578,7 +542,7 @@ impl Canvas for QuadCanvas<'_> {
             return false;
         }
         let scale = self.scale();
-        let size = |v: f64| u32::try_from(render::clamp_to((v * scale).round(), LAST_SIDE)).unwrap_or(0);
+        let size = |v: f64| u32::try_from(clamp_to((v * scale).round(), LAST_SIDE)).unwrap_or(0);
         let key = Key::Box {
             c,
             width: size(pen.rect.size.width),
@@ -590,7 +554,7 @@ impl Canvas for QuadCanvas<'_> {
         };
         let made = self.sprites.get(key, || {
             picture(cell.rect, scale, WHITE, WHITE, &|ctx, color| {
-                render::set_color(ctx, color, 1.0);
+                set_color(ctx, color, 1.0);
                 boxdraw::draw(ctx, c, &cell);
             })
         });
@@ -603,7 +567,7 @@ impl Canvas for QuadCanvas<'_> {
 
     fn registered(&mut self, glyph: &ide_terminal::glyph::Glyph, span: CGRect, baseline: f64, color: Rgb) {
         let scale = self.scale();
-        let pixels = |v: f64| u32::try_from(render::clamp_to((v * scale).round(), LAST_SIDE)).unwrap_or(0);
+        let pixels = |v: f64| u32::try_from(clamp_to((v * scale).round(), LAST_SIDE)).unwrap_or(0);
         use ide_terminal::glyph::Foreground;
         let coloured = glyph.foreground != Foreground::Only;
         let (width, height) = (pixels(span.size.width), pixels(span.size.height));
@@ -637,7 +601,7 @@ impl Canvas for QuadCanvas<'_> {
         if let Some(width) = self.sprites.widths.get(&key) {
             return *width;
         }
-        let width = render::line_width(&render::line_of(self.fonts, text, face));
+        let width = line_width(&line_of(self.fonts, text, face));
         self.sprites.widths.insert(key, width);
         width
     }
@@ -672,7 +636,7 @@ impl Canvas for QuadCanvas<'_> {
     fn underline(&mut self, kind: Stroke, area: CGRect, y: f64, color: Rgb) {
         let m = self.fonts.metrics;
         let scale = m.scale;
-        let cells = render::clamp_to((area.size.width / m.cell_width).round(), usize::MAX);
+        let cells = clamp_to((area.size.width / m.cell_width).round(), usize::MAX);
         let pad = m.cell_height / 2.0;
         let mut start = 0;
         while start < cells {
@@ -682,15 +646,15 @@ impl Canvas for QuadCanvas<'_> {
             let key = Key::Underline {
                 kind,
                 cells: count,
-                phase: u32::try_from(render::clamp_to((phase * scale).round(), LAST_SIDE)).unwrap_or(0),
+                phase: u32::try_from(clamp_to((phase * scale).round(), LAST_SIDE)).unwrap_or(0),
             };
             let piece = rect(0.0, 0.0, count as f64 * m.cell_width, m.cell_height);
             let frame = rect(0.0, -pad, piece.size.width, piece.size.height + 2.0 * pad);
             let below = y - area.origin.y;
             let made = self.sprites.get(key, || {
                 picture(frame, scale, WHITE, WHITE, &|ctx, color| {
-                    render::set_color(ctx, color, 1.0);
-                    render::draw_underline(ctx, &m, kind, piece, below, phase);
+                    set_color(ctx, color, 1.0);
+                    draw_underline(ctx, &m, kind, piece, below, phase);
                 })
             });
             if let Some(sprite) = made {

@@ -8,21 +8,14 @@ use std::time::{Duration, Instant};
 use ide_core::explain::Explained;
 use ide_vt::search::Options;
 
-use super::{Session, Shared};
+use super::Session;
 use crate::screen::search::{Asked, Search, Step};
+use crate::shared::Shared;
+use crate::shown::Found;
 
 /// How long the caller of `Session::find` goes through the rows itself, a few thousand of them, before a thread
 /// takes over.
 const WAIT: Duration = Duration::from_millis(4);
-
-/// What a search found.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Found {
-    /// How many matches there are, at most 10 000.
-    pub count: usize,
-    /// Which one shows, from 0.
-    pub current: Option<usize>,
-}
 
 impl Session {
     /// Searches the screen and history for `pattern` and shows the newest match in view or above, or, for the pattern

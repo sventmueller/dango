@@ -162,7 +162,7 @@ pub(crate) fn start_own(tab: &AgentTab, cancel: ide_core::Cancel) {
         }
         let git = crate::host::host().git();
         main_soon(move || {
-            if let Some(tab) = super::get(key) {
+            if let Some(tab) = crate::tabs::get(key) {
                 crate::own::launch_own(&tab, choice, prepared, git);
             }
         });
@@ -296,11 +296,11 @@ pub(crate) fn own_model_items(tab: &AgentTab) -> Retained<NSMenu> {
         if shown.is_empty() {
             continue;
         }
-        let heading = crate::menus::menu_item(tab, &menu, &endpoint.name, sel_pick_model(), -1);
+        let heading = crate::tab_menu::menu_item(tab, &menu, &endpoint.name, sel_pick_model(), -1);
         heading.setEnabled(false);
         for model in shown {
             let tag = isize::try_from(offered.len()).unwrap_or(-1);
-            let entry = crate::menus::menu_item(tab, &menu, &model, sel_pick_model(), tag);
+            let entry = crate::tab_menu::menu_item(tab, &menu, &model, sel_pick_model(), tag);
             if current.as_deref() == Some(model.as_str()) {
                 entry.setState(objc2_app_kit::NSControlStateValueOn);
             }
@@ -309,7 +309,7 @@ pub(crate) fn own_model_items(tab: &AgentTab) -> Retained<NSMenu> {
         menu.addItem(&objc2_app_kit::NSMenuItem::separatorItem(tab.mtm));
     }
     let effort = tab.state.borrow().thread().effort().map(str::to_string);
-    let heading = crate::menus::menu_item(tab, &menu, t("Denktiefe"), sel_pick_effort(), -1);
+    let heading = crate::tab_menu::menu_item(tab, &menu, t("Denktiefe"), sel_pick_effort(), -1);
     heading.setEnabled(false);
     let mut efforts = vec![String::new()];
     efforts.extend(own_agent::EFFORTS.iter().map(|e| (*e).to_string()));
@@ -319,7 +319,7 @@ pub(crate) fn own_model_items(tab: &AgentTab) -> Retained<NSMenu> {
         } else {
             level.as_str()
         };
-        let entry = crate::menus::menu_item(tab, &menu, title, sel_pick_effort(), isize::try_from(n).unwrap_or(-1));
+        let entry = crate::tab_menu::menu_item(tab, &menu, title, sel_pick_effort(), isize::try_from(n).unwrap_or(-1));
         if effort.as_deref().unwrap_or("") == level {
             entry.setState(objc2_app_kit::NSControlStateValueOn);
         }
@@ -350,7 +350,7 @@ pub(crate) fn own_pick_model(tab: &AgentTab, index: usize) {
         .is_some_and(|c| c.endpoint == choice.endpoint);
     tab.state.borrow_mut().pick_own(Some(choice.clone()));
     // Kept for the next sessions once the session reports the model (E431).
-    crate::menus::asked(tab, Setting::Model, model, &picked);
+    crate::tab_menu::asked(tab, Setting::Model, model, &picked);
     let session = tab.state.borrow().source().own_agent();
     match session {
         Some(session) if same_endpoint => {
@@ -373,7 +373,7 @@ pub(crate) fn own_pick_effort(tab: &AgentTab, index: usize) {
     if let Some(session) = tab.state.borrow().source().own_agent() {
         session.set_effort(Some(level.as_str()).filter(|l| !l.is_empty()));
     }
-    crate::menus::asked(tab, Setting::Effort, &level, &level);
+    crate::tab_menu::asked(tab, Setting::Effort, &level, &level);
     tab.refresh_composer();
 }
 
@@ -442,7 +442,7 @@ pub(crate) fn own_mode_items(tab: &AgentTab) -> Retained<NSMenu> {
     .into_iter()
     .enumerate()
     {
-        let entry = crate::menus::menu_item(tab, &menu, title, sel_pick_mode(), isize::try_from(n).unwrap_or(-1));
+        let entry = crate::tab_menu::menu_item(tab, &menu, title, sel_pick_mode(), isize::try_from(n).unwrap_or(-1));
         entry.setImage(ide_ui_common::util::symbol(symbol, title).as_deref());
         if item == profile {
             entry.setState(objc2_app_kit::NSControlStateValueOn);
@@ -451,7 +451,7 @@ pub(crate) fn own_mode_items(tab: &AgentTab) -> Retained<NSMenu> {
     }
     menu.addItem(&objc2_app_kit::NSMenuItem::separatorItem(tab.mtm));
     for (item, title, symbol) in approvals() {
-        let entry = crate::menus::menu_item(
+        let entry = crate::tab_menu::menu_item(
             tab,
             &menu,
             title,
@@ -469,7 +469,7 @@ pub(crate) fn own_mode_items(tab: &AgentTab) -> Retained<NSMenu> {
         menu.addItem(&objc2_app_kit::NSMenuItem::separatorItem(tab.mtm));
         let title = t("Lockerungen der Sandbox für diesen Thread widerrufen");
         let tag = isize::try_from(modes.len()).unwrap_or(-1);
-        crate::menus::menu_item(tab, &menu, title, sel_pick_mode(), tag);
+        crate::tab_menu::menu_item(tab, &menu, title, sel_pick_mode(), tag);
         modes.push(REVOKE.to_string());
     }
     tab.menus.offered_mut().modes = modes;
@@ -511,8 +511,8 @@ pub(crate) fn own_toggle_sandbox(tab: &AgentTab) {
 }
 
 /// Answers permission request `id`: allowing once, allowing always with the rule it offers, or refusing.
-pub(crate) fn own_permission(tab: &AgentTab, id: u64, what: u8) -> Result<(), crate::steer::Refused> {
-    use crate::steer::Refused;
+pub(crate) fn own_permission(tab: &AgentTab, id: u64, what: u8) -> Result<(), crate::reply::Refused> {
+    use crate::reply::Refused;
     let entry = tab.entry(id).ok_or(Refused::NotWaiting)?;
     let EntryKind::PermissionRequest(request) = &entry.kind else {
         return Err(Refused::Unfit);
@@ -524,7 +524,7 @@ pub(crate) fn own_permission(tab: &AgentTab, id: u64, what: u8) -> Result<(), cr
         ALLOW_ALWAYS => {
             (request.options.iter()).position(|option| matches!(option, PermissionOption::AllowAlways { .. }))
         }
-        _ => crate::requests::option_of(&request.options, what),
+        _ => crate::reply::option_of(&request.options, what),
     };
     // Without the option the session would hear a dismissal, which ends the turn (E284).
     let option = option.ok_or(Refused::Unfit)?;

@@ -3,17 +3,16 @@
 //! so the row mirrors in right-to-left languages; the address itself stays left to right like code (E3).
 
 use objc2::rc::Retained;
-use objc2::runtime::{ProtocolObject, Sel};
+use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
     NSAccessibility, NSButton, NSControlSize, NSLayoutAttribute, NSLayoutConstraintOrientation, NSLineBreakMode,
-    NSProgressIndicator, NSProgressIndicatorStyle, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation,
-    NSWritingDirection,
+    NSProgressIndicator, NSProgressIndicatorStyle, NSStackView, NSTextField, NSTextFieldDelegate,
+    NSUserInterfaceLayoutOrientation, NSWritingDirection,
 };
 use objc2_foundation::NSEdgeInsets;
 use splat_i18n::t;
 
-use super::view::BrowserView;
 use ide_ui_common::util::{ns, symbol, symbol_button};
 
 pub(crate) struct Controls {
@@ -28,7 +27,14 @@ pub(crate) struct Controls {
 }
 
 impl Controls {
-    pub(crate) fn new(mtm: MainThreadMarker, target: &BrowserView) -> Controls {
+    /// The row whose buttons send their actions to `target` and whose address field has the delegate `delegate`, with
+    /// `leading_inset` before the back button.
+    pub(crate) fn new(
+        mtm: MainThreadMarker,
+        target: &AnyObject,
+        delegate: &ProtocolObject<dyn NSTextFieldDelegate>,
+        leading_inset: f64,
+    ) -> Controls {
         let button = |name: &str, description: &str, action: Sel| {
             let button = symbol_button(
                 mtm,
@@ -51,7 +57,7 @@ impl Controls {
             t("In Standardbrowser öffnen"),
             sel!(ideBrowserOpenExternally:),
         );
-        let field = address_field(mtm, target);
+        let field = address_field(mtm, delegate);
         let frame = ide_ui_common::util::framed_field(&field, 6.0);
         let spinner = NSProgressIndicator::new(mtm);
         spinner.setStyle(NSProgressIndicatorStyle::Spinning);
@@ -64,7 +70,7 @@ impl Controls {
         row.setSpacing(ide_ui_common::style::space::XXS);
         row.setEdgeInsets(NSEdgeInsets {
             top: 5.0,
-            left: super::host::host().leading_inset(),
+            left: leading_inset,
             bottom: 5.0,
             right: 8.0,
         });
@@ -116,7 +122,7 @@ impl Controls {
     }
 }
 
-fn address_field(mtm: MainThreadMarker, target: &BrowserView) -> Retained<NSTextField> {
+fn address_field(mtm: MainThreadMarker, delegate: &ProtocolObject<dyn NSTextFieldDelegate>) -> Retained<NSTextField> {
     let field = NSTextField::textFieldWithString(&ns(""), mtm);
     field.setPlaceholderString(Some(&ns(t("Suchen oder Adresse eingeben"))));
     field.setUsesSingleLineMode(true);
@@ -124,7 +130,7 @@ fn address_field(mtm: MainThreadMarker, target: &BrowserView) -> Retained<NSText
     field.setBaseWritingDirection(NSWritingDirection::LeftToRight);
     ide_ui_common::util::set_label(&field, Some(t("Adresse")));
     // SAFETY: The field keeps its delegate weakly, and the view, which owns the field, clears it when it goes.
-    unsafe { field.setDelegate(Some(ProtocolObject::from_ref(target))) };
+    unsafe { field.setDelegate(Some(delegate)) };
     field.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
     field.setContentCompressionResistancePriority_forOrientation(250.0, NSLayoutConstraintOrientation::Horizontal);
     field

@@ -2,129 +2,20 @@
 //! while the connection is lost takes the place of the attempt after the pause, and the first one that connects joins
 //! the machine's sessions again.
 
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use ide_agent_host::reach::Link;
-use ide_core::explain::Explained;
 use ide_remote::Forward;
 use ide_server_client::Client;
 use ide_server_net::Route;
 use ide_session::SessionId;
 
-use super::{Hosts, Ids, Machine, bridge, direct};
-use crate::Back;
-use crate::Host;
-
-/// Why no connection to a machine's server came about.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum NoWay {
-    /// It has none that answers.
-    Missing,
-    /// It is of another version and the words say which side has to be updated; a session may run in it.
-    OtherVersion(Explained),
-}
-
-impl NoWay {
-    fn link(self) -> Link {
-        match self {
-            NoWay::Missing => Link::Lost,
-            NoWay::OtherVersion(why) => Link::Mismatch(why),
-        }
-    }
-
-    pub(super) fn words(self) -> Option<Explained> {
-        match self {
-            NoWay::Missing => None,
-            NoWay::OtherVersion(why) => Some(why),
-        }
-    }
-}
-
-/// What hears the connection to a machine's server with the ids of its sessions, or why there is none.
-pub(super) type Reached = Box<dyn FnOnce(Result<(Arc<Client>, Ids), NoWay>)>;
-
-/// An attempt under way.
-#[derive(Default)]
-struct Attempt {
-    waiting: Vec<Reached>,
-    /// Whether it is the one after a pause, so another pause follows where it fails.
-    paused: bool,
-}
-
-/// What an attempt that is over asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum After {
-    Nothing,
-    /// The sessions of the connection before are joined again.
-    Rejoin,
-    /// The next attempt follows a pause.
-    Pause,
-}
-
-/// The machines being reached, by their stand-ins folder.
-#[derive(Default)]
-pub(super) struct Reaching {
-    attempts: RefCell<HashMap<PathBuf, Attempt>>,
-    /// Counts the pauses.
-    pauses: Cell<u64>,
-}
-
-impl Reaching {
-    /// Has `waits` hear of the attempt at `bin`, or with none that of the pause take part in it; whether it is to start
-    /// now, as none is under way.
-    fn join(&self, bin: &Path, waits: Option<Reached>) -> bool {
-        let mut attempts = self.attempts.borrow_mut();
-        let starts = !attempts.contains_key(bin);
-        let attempt = attempts.entry(bin.to_path_buf()).or_default();
-        match waits {
-            Some(waits) => attempt.waiting.push(waits),
-            None => attempt.paused = true,
-        }
-        starts
-    }
-}
-
-impl Hosts {
-    /// The attempt at `bin` is over, with a connection or without one for `failed`: who waited for it and what the
-    /// machine's sessions need now. A lost connection that did not come back stays lost, as its sessions wait for the
-    /// next attempt.
-    fn over(&self, bin: &Path, failed: Option<&NoWay>) -> Option<(Vec<Reached>, After)> {
-        let attempt = self.reaching.attempts.borrow_mut().remove(bin)?;
-        let mut hosts = self.hosts.borrow_mut();
-        let after = match (failed, hosts.get(bin)) {
-            (None, Some(Machine::Lost { .. } | Machine::Connected { .. })) => After::Rejoin,
-            (Some(_), Some(Machine::Lost { .. })) if attempt.paused => After::Pause,
-            (Some(NoWay::Missing), None | Some(Machine::Missing(_))) => {
-                hosts.insert(bin.to_path_buf(), Machine::Missing(Instant::now()));
-                After::Nothing
-            }
-            _ => After::Nothing,
-        };
-        Some((attempt.waiting, after))
-    }
-
-    /// The next pause of the lost connection to `bin` and its number.
-    fn pause(&self, bin: &Path) -> Option<(Duration, u64)> {
-        match self.hosts.borrow_mut().get_mut(bin)? {
-            Machine::Lost { backoff, pause, .. } => {
-                let pauses = &self.reaching.pauses;
-                pauses.set(pauses.get() + 1);
-                *pause = pauses.get();
-                Some((backoff.next_pause(), *pause))
-            }
-            _ => None,
-        }
-    }
-
-    /// Whether the connection to `bin` is still lost since the pause numbered `round` began.
-    fn is_due(&self, bin: &Path, round: u64) -> bool {
-        matches!(self.hosts.borrow().get(bin), Some(Machine::Lost { pause, .. }) if *pause == round)
-    }
-}
+use super::{bridge, direct};
+use crate::following::rejoin_all;
+use crate::hop::{on_main, spawn};
+use crate::hosts::{After, Machine, NoWay, Reached};
+use crate::{Agents, Back, Host, links, resting};
 
 /// Runs `then` with the connection to the server of the machine whose stand-ins are in `bin`, made off the main thread
 /// where none is open.
@@ -148,7 +39,7 @@ fn begin(cx: &dyn Host, bin: &Path, forward: Forward) {
     let store = cx.connections();
     let greet = cx.greeting();
     let (back, folder) = (cx.back(), bin.to_path_buf());
-    let then = super::super::on_main(move |reached: Result<(Client, Route), NoWay>| {
+    let then = on_main(move |reached: Result<(Client, Route), NoWay>| {
         back.with(|cx| arrived(cx, &folder, reached));
     });
     let work = move || {
@@ -161,7 +52,7 @@ fn begin(cx: &dyn Host, bin: &Path, forward: Forward) {
         });
         then(reached);
     };
-    if let Err(error) = crate::spawn("server-call", work) {
+    if let Err(error) = spawn("server-call", work) {
         ide_core::diag::report("remote server", format!("cannot connect: {error}"));
         arrived(cx, bin, Err(NoWay::Missing));
     }
@@ -183,8 +74,8 @@ fn arrived(cx: &dyn Host, bin: &Path, reached: Result<(Client, Route), NoWay>) {
     });
     match (after, &reached) {
         (After::Rejoin, _) => {
-            super::super::rejoin_all(cx, hosts.of(bin));
-            super::super::asleep::connected(cx, Some(bin.to_path_buf()));
+            rejoin_all(cx, hosts.of(bin));
+            resting::connected(cx, Some(bin.to_path_buf()));
             cx.follow_there(bin);
         }
         (After::Pause, Err(why)) => {
@@ -217,7 +108,7 @@ pub(super) fn dropped(cx: &dyn Host, bin: &Path, client: &Arc<Client>) {
             return;
         };
         let here: std::collections::HashSet<SessionId> = hosts.of(bin).into_iter().collect();
-        let joining = super::super::joining(cx, |session| here.contains(&session));
+        let joining = links::joining(cx, |session| here.contains(&session));
         let backoff = backoff.after(since.elapsed(), joining);
         let lost = Machine::Lost { ids, backoff, pause: 0 };
         all.insert(bin.to_path_buf(), lost);
@@ -255,7 +146,7 @@ fn later(cx: &dyn Host, bin: &Path) {
 
 /// Whether tabs follow a session on the machine whose stand-ins are in `bin`, or rest on one asleep there, which would
 /// miss what wakes it (R165).
-fn is_needed(agents: &super::super::Agents, bin: &Path) -> bool {
+fn is_needed(agents: &Agents, bin: &Path) -> bool {
     !agents.hosts.of(bin).is_empty() || agents.asleep.rests_in(&Some(bin.to_path_buf()), None)
 }
 
@@ -281,83 +172,12 @@ fn attempt(cx: &dyn Host, bin: &Path, round: u64) {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
+    use std::cell::RefCell;
 
-    use super::super::super::Agents;
-    use super::super::super::health::Backoff;
-    use super::super::REMOTE_SESSIONS;
     use super::*;
+    use crate::hosts::REMOTE_SESSIONS;
+    use crate::hosts::tests::{THERE, lost};
     use crate::testing::{TestHost, served};
-
-    const THERE: &str = "/bin-there";
-
-    /// The machines as the app knows them once the connection to one was lost.
-    fn lost() -> Hosts {
-        let hosts = Hosts::default();
-        let lost = Machine::Lost {
-            ids: Arc::default(),
-            backoff: Backoff::default(),
-            pause: 0,
-        };
-        hosts.hosts.borrow_mut().insert(THERE.into(), lost);
-        hosts
-    }
-
-    fn waits() -> Option<Reached> {
-        Some(Box::new(drop))
-    }
-
-    fn after(hosts: &Hosts, failed: Option<&NoWay>) -> (usize, After) {
-        let (waiting, after) = hosts.over(Path::new(THERE), failed).expect("an attempt");
-        (waiting.len(), after)
-    }
-
-    #[test]
-    fn a_start_that_connects_while_the_connection_is_lost_joins_its_sessions_again() {
-        let (hosts, bin) = (lost(), Path::new(THERE));
-        let (_, round) = hosts.pause(bin).unwrap();
-        assert!(hosts.reaching.join(bin, waits()), "the first starts it");
-        assert!(!hosts.reaching.join(bin, waits()), "one attempt for all");
-        assert_eq!(after(&hosts, None), (2, After::Rejoin));
-        assert!(hosts.over(bin, None).is_none());
-        let (_dir, _hub, client) = served("reaching-joined");
-        let connected = Machine::Connected {
-            client,
-            ids: Arc::default(),
-            since: Instant::now(),
-            backoff: Backoff::default(),
-        };
-        hosts.hosts.borrow_mut().insert(THERE.into(), connected);
-        assert!(!hosts.is_due(bin, round), "the pause that still runs ends in nothing");
-    }
-
-    #[test]
-    fn an_attempt_that_failed_leaves_a_lost_connection_to_the_next_one() {
-        let (hosts, bin) = (lost(), Path::new(THERE));
-        let (_, round) = hosts.pause(bin).unwrap();
-        hosts.reaching.join(bin, waits());
-        assert_eq!(after(&hosts, Some(&NoWay::Missing)), (1, After::Nothing));
-        assert!(hosts.is_due(bin, round), "still lost, and its pause goes on");
-        hosts.reaching.join(bin, waits());
-        assert!(!hosts.reaching.join(bin, None), "the pause ended meanwhile");
-        assert_eq!(after(&hosts, Some(&NoWay::Missing)), (1, After::Pause));
-        hosts.pause(bin).unwrap();
-        assert!(!hosts.is_due(bin, round), "one pause at a time");
-    }
-
-    #[test]
-    fn a_machine_that_never_answered_is_missing_and_one_of_another_version_is_not() {
-        let (hosts, bin) = (Hosts::default(), Path::new(THERE));
-        hosts.reaching.join(bin, waits());
-        let other = NoWay::OtherVersion(Explained("update".into()));
-        assert_eq!(after(&hosts, Some(&other)), (1, After::Nothing));
-        assert!(hosts.hosts.borrow().is_empty());
-        hosts.reaching.join(bin, waits());
-        assert_eq!(after(&hosts, Some(&NoWay::Missing)), (1, After::Nothing));
-        assert!(matches!(hosts.hosts.borrow().get(bin), Some(Machine::Missing(_))));
-        hosts.reaching.join(bin, waits());
-        assert_eq!(after(&hosts, None), (1, After::Nothing), "no session to join");
-    }
 
     #[test]
     fn a_machine_is_needed_while_a_tab_follows_or_rests_on_a_session_there() {

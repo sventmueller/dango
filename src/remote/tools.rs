@@ -12,12 +12,12 @@ use ide_project::prettier::Outcome;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use splat_i18n::tf;
 
-use crate::context::AppContext;
+use crate::window::AppContext;
 use crate::window::WindowController;
 
 /// The user let the remote workspace `base` run programs on its server, or that became known: its tests, containers
 /// and CI look again.
-pub(super) fn runs_there_changed(cx: &Rc<AppContext>, base: &Path) {
+pub(crate) fn runs_there_changed(cx: &Rc<AppContext>, base: &Path) {
     crate::tests_panel::trust_changed(cx, base);
     crate::containers_panel::trust_changed(cx, base);
     crate::ci_panel::trust_changed(cx, base);
@@ -243,7 +243,7 @@ mod tests {
     #[test]
     fn prettier_runs_there_only_for_a_copy_whose_user_let_it_run_programs_there() {
         let dir = ide_core::testing::scratch("remote-prettier-there");
-        let workspace = crate::remote::testing::Workspace::new(&dir, "/srv/app");
+        let workspace = ide_remote_testing::Workspace::new(&dir, "/srv/app");
         assert!(
             prettier_there(&workspace.remote.base).is_none(),
             "nothing runs there before the user's yes"

@@ -103,9 +103,16 @@ const PROPERTIES: &str = "properties";
 /// The crates with property tests, each with the arguments of `cargo test` that pick them: the file
 /// `tests/properties.rs`, or the unit test modules `property_tests`.
 const PROPERTY_TESTS: &[(&str, &[&str])] = &[
+    ("ide-acp", &["--lib", "--", "property_tests::"]),
+    ("ide-agent", &["--lib", "--", "property_tests::"]),
+    ("ide-codex", &["--lib", "--", "property_tests::"]),
     ("ide-document", &["--test", "properties"]),
+    ("ide-document", &["--lib", "--", "document::save::tests::"]),
     ("ide-git", &["--lib", "--", "property_tests::"]),
+    ("ide-mirror", &["--lib", "--", "mirror::order_tests::"]),
+    ("ide-opencode", &["--lib", "--", "property_tests::"]),
     ("ide-project", &["--lib", "--", "property_tests::"]),
+    ("ide-session", &["--lib", "--", "property_tests::"]),
     ("ide-thread", &["--lib", "--", "property_tests::"]),
     ("ide-vim", &["--lib", "--", "property_tests::"]),
 ];
@@ -479,6 +486,11 @@ mod tests {
             match *args {
                 ["--test", name] => assert!(dir.join(format!("tests/{name}.rs")).is_file(), "{krate}"),
                 ["--lib", "--", "property_tests::"] => assert!(has_module(&dir.join("src")), "{krate}"),
+                ["--lib", "--", module] => {
+                    let file = module.trim_end_matches("::").replace("::", "/") + ".rs";
+                    let text = std::fs::read_to_string(dir.join("src").join(&file)).unwrap();
+                    assert!(text.contains("proptest! {"), "{krate}: {file}");
+                }
                 _ => panic!("{krate}: {args:?}"),
             }
         }

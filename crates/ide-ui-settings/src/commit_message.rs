@@ -16,7 +16,6 @@ use splat_i18n::t;
 use dispatch2::MainThreadBound;
 
 use super::form::{self, Row};
-use crate::State;
 use crate::model::commit_message::allowed_text;
 use ide_ui_agent::own_agent::{self, ModelChoice};
 use ide_ui_common::util::{guarded, ns, set_action};
@@ -75,14 +74,14 @@ pub(crate) struct CommitMessageShown {
 }
 
 /// Shows the part's settings as they are stored.
-pub(crate) fn reload(state: &State) {
-    if let Some(part) = state.commit_message_settings.shown.borrow().as_ref() {
+pub(crate) fn reload(shown: &CommitMessageShown) {
+    if let Some(part) = shown.shown.borrow().as_ref() {
         part.fill();
     }
 }
 
-/// The heading, notes and controls of the part, for the Agent tab's column of views.
-pub(crate) fn views(state: &State, mtm: MainThreadMarker) -> Vec<Retained<NSView>> {
+/// The heading, notes and controls of the part, for the Agent tab's column of views; `shown` holds the part.
+pub(crate) fn views(shown: &CommitMessageShown, mtm: MainThreadMarker) -> Vec<Retained<NSView>> {
     let this = CommitMessageSettings::alloc(mtm).set_ivars(Ivars {
         endpoints: RefCell::new(Vec::new()),
         views: OnceCell::new(),
@@ -147,7 +146,7 @@ pub(crate) fn views(state: &State, mtm: MainThreadMarker) -> Vec<Retained<NSView
         revoke,
     });
     this.fill();
-    *state.commit_message_settings.shown.borrow_mut() = Some(this);
+    *shown.shown.borrow_mut() = Some(this);
     views
 }
 

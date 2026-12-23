@@ -135,7 +135,7 @@ fn installed_row(tab: &AgentTab, open: &Open, plugin: &Plugin, caps: &PluginCaps
     let (id, name) = (plugin.id.clone(), plugin.name.clone());
     let remove = rows::button(mtm, open, t("Entfernen"), move |tab| {
         let (question, id) = (tf("Plugin „{}“ entfernen?", &[&name]), id.clone());
-        rows::confirm(tab, &question, t("Entfernen"), move |tab| {
+        crate::confirm::confirm(tab, &question, t("Entfernen"), move |tab| {
             super::change(tab, move |backend, done| {
                 backend.plugin_change(&id, scope, PluginChange::Uninstall, done);
             });
@@ -194,7 +194,7 @@ fn markets(tab: &AgentTab, open: &Open, plugins: &Plugins, blocked: Blocked) -> 
         let name = market.name.clone();
         let remove = rows::button(mtm, open, t("Entfernen"), move |tab| {
             let (question, name) = (tf("Marktplatz „{}“ entfernen?", &[&name]), name.clone());
-            rows::confirm(tab, &question, t("Entfernen"), move |tab| {
+            crate::confirm::confirm(tab, &question, t("Entfernen"), move |tab| {
                 super::change(tab, move |backend, done| {
                     backend.market_change(&name, MarketChange::Remove, done)
                 });
@@ -247,7 +247,7 @@ fn install(tab: &AgentTab, id: &str, scope: Scope, update: bool, accept: Option<
             Ok(PluginStep::Confirm { command, sha256 }) => {
                 open.frame.set_notice(None);
                 let question = tf("„{}“ führt zum Installieren diesen Befehl aus. Zulassen?", &[&asked]);
-                rows::confirm_showing(tab, &question, &command, t("Befehl zulassen"), move |tab| {
+                crate::confirm::confirm_showing(tab, &question, &command, t("Befehl zulassen"), move |tab| {
                     install(tab, &asked, scope, update, Some(sha256));
                 });
             }

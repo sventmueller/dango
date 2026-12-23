@@ -10,7 +10,7 @@ use objc2::runtime::{AnyObject, Sel};
 use objc2_app_kit::{NSColor, NSEvent};
 use objc2_foundation::NSRect;
 
-use crate::EditorTextView;
+use crate::view::EditorTextView;
 
 pub(crate) mod status;
 
@@ -81,16 +81,6 @@ pub(crate) fn save(view: &EditorTextView, then: Box<dyn FnOnce(&EditorTextView)>
     then(view);
 }
 
-/// Saves `view` as ⌘S does.
-pub(crate) fn save_soon(view: &EditorTextView) {
-    crate::save_soon(view, false);
-}
-
-/// Gives the UTF-16 range `range` of `view` its own colours again, after the mark over it went.
-pub(crate) fn repaint(view: &EditorTextView, range: &Range<usize>) {
-    crate::highlight::repaint(view, range);
-}
-
 /// Moves `range` with `change`; whether it is still there.
 pub(crate) fn follow(range: &mut Range<usize>, change: &Change) -> bool {
     change.carry(range)
@@ -107,7 +97,7 @@ pub(crate) fn apply_text_edits(view: &EditorTextView, edits: Vec<(Range<usize>, 
 pub(crate) mod inlay {
     use objc2_app_kit::NSMenuItem;
 
-    use crate::EditorTextView;
+    use crate::view::EditorTextView;
 
     pub(crate) fn validate(_view: &EditorTextView, _item: &NSMenuItem) -> Option<bool> {
         None

@@ -70,11 +70,11 @@ pub(crate) fn open_remote(
         .filter(|document| document.kind == TabKind::Welcome)
         .map(|document| document.id)
         .collect();
-    crate::terminal::open_tab(&controller, None);
+    cx.beyond().terminals.open(&controller, None);
     for id in welcome {
         controller.tabs().close(id);
     }
-    crate::session::changed();
+    crate::window::record::changed();
     controller
 }
 
@@ -106,7 +106,7 @@ fn edit(controller: &WindowController, remote: &Rc<ide_ui_remote::Remote>) {
             }
             if let Some(remote) = weak.upgrade() {
                 remote.retarget(target);
-                crate::session::changed();
+                crate::window::record::changed();
             }
         });
 }

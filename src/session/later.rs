@@ -1,66 +1,25 @@
 //! The workspaces that were off screen at the last quit come back after the windows show, one per turn of the main
 //! queue, each in its place of its group (E202); their rows show in the workspaces panel from the start.
 
-use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 use dispatch2::MainThreadBound;
+use ide_window_model::launch::Returning;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 
 use super::{Restore, WindowRecord};
-use crate::context::AppContext;
 use crate::util::main_soon;
+use crate::window::AppContext;
 use crate::window::WindowController;
 use crate::window::workspaces::Coming;
-
-/// The workspaces still to come back, by their place among the windows, and the groups they join.
-#[derive(Default)]
-pub(super) struct Waiting {
-    queue: VecDeque<usize>,
-    groups: HashMap<usize, Group>,
-}
-
-/// A group whose workspace that shows is back.
-struct Group {
-    front: Retained<WindowController>,
-    /// The name of `front`, which a group of one does not keep.
-    name: Option<String>,
-    /// The places among the windows of the workspaces of the group that are back.
-    placed: Vec<usize>,
-}
-
-impl Waiting {
-    /// Workspace `index` of `group` comes back later.
-    pub(super) fn wait(&mut self, index: usize) {
-        self.queue.push_back(index);
-    }
-
-    /// `front`, at `index`, is the workspace of `group` that shows.
-    pub(super) fn front(
-        &mut self,
-        group: usize,
-        index: usize,
-        front: Retained<WindowController>,
-        name: Option<String>,
-    ) {
-        self.groups.insert(
-            group,
-            Group {
-                front,
-                name,
-                placed: vec![index],
-            },
-        );
-    }
-}
 
 /// What the workspaces still to come back need.
 pub(super) struct Later {
     pub(super) cx: Rc<AppContext>,
     pub(super) restore: Rc<Restore>,
     pub(super) windows: Vec<WindowRecord>,
-    pub(super) waiting: Waiting,
+    pub(super) waiting: Returning<Retained<WindowController>>,
     /// The machines of the remote workspaces, held until their windows hold them.
     pub(super) remotes: Vec<Rc<ide_ui_remote::Remote>>,
 }
@@ -70,8 +29,8 @@ pub(super) struct Later {
 pub(super) fn start(later: Later, mtm: MainThreadMarker) {
     later.cx.session().set_restoring(true);
     later.cx.workspaces().expect(coming(&later));
-    for group in later.waiting.groups.values() {
-        crate::window::workspaces::refresh(&group.front);
+    for front in later.waiting.fronts() {
+        crate::window::workspaces::refresh(front);
     }
     next(later, mtm);
 }
@@ -79,30 +38,22 @@ pub(super) fn start(later: Later, mtm: MainThreadMarker) {
 /// The rows of the workspaces still to come back, each at its place among all workspaces of its group.
 fn coming(later: &Later) -> Vec<Coming> {
     let untitled = splat_i18n::t("Ohne Ordner");
-    later
-        .waiting
-        .queue
-        .iter()
-        .filter_map(|&index| {
+    (later.waiting.coming(&later.windows).into_iter())
+        .map(|(index, front, slot)| {
             let record = &later.windows[index];
-            let group = record.group?;
-            let front = later.waiting.groups.get(&group)?;
-            Some(Coming {
-                front: front.front.id(),
-                slot: later.windows[..index]
-                    .iter()
-                    .filter(|other| other.group == Some(group))
-                    .count(),
+            Coming {
+                front: front.id(),
+                slot,
                 id: Coming::id_of(index),
                 title: ide_workspaces::windows::title(record.name.as_deref(), record.project.as_deref(), untitled),
                 folder: record.project.clone(),
-            })
+            }
         })
         .collect()
 }
 
 fn next(later: Later, mtm: MainThreadMarker) {
-    if later.waiting.queue.is_empty() {
+    if later.waiting.is_empty() {
         finish(later);
         return;
     }
@@ -120,32 +71,22 @@ fn step(mut later: Later, mtm: MainThreadMarker) {
         return;
     }
     let wanted = later.cx.workspaces().take_wanted();
-    let asked = wanted.and_then(|id| later.waiting.queue.iter().position(|&index| Coming::id_of(index) == id));
-    let queue = &mut later.waiting.queue;
-    let picked = match asked {
-        Some(at) => queue.remove(at),
-        None => queue.pop_front(),
-    };
-    let Some(index) = picked else {
+    let next_one = later.waiting.next(|index| wanted == Some(Coming::id_of(index)));
+    let Some((index, asked)) = next_one else {
         finish(later);
         return;
     };
     later.cx.workspaces().arrived(Some(Coming::id_of(index)));
     let record = &later.windows[index];
-    if let Some(group) = record.group.and_then(|group| later.waiting.groups.get_mut(&group))
-        && !group.front.is_closed()
-    {
+    let back = record.group.and_then(|group| {
+        let (front, name) = later.waiting.group(group)?;
+        Some((group, front.clone(), name.map(str::to_owned)))
+    });
+    if let Some((group, front, name)) = back.filter(|(_, front, _)| !front.is_closed()) {
         let controller = later.restore.window(&later.cx, mtm, record, true);
-        let at = group.placed.iter().filter(|placed| **placed < index).count();
-        group.placed.push(index);
-        crate::window::workspaces::rejoin(
-            &group.front,
-            group.name.as_deref(),
-            &controller,
-            record.name.clone(),
-            at,
-        );
-        if asked.is_some() {
+        let at = later.waiting.place(group, index);
+        crate::window::workspaces::rejoin(&front, name.as_deref(), &controller, record.name.clone(), at);
+        if asked {
             crate::window::workspaces::show(&controller);
         }
     }
@@ -160,6 +101,6 @@ fn finish(later: Later) {
     cx.workspaces().arrived(None);
     cx.session().set_restoring(false);
     restore.all_opened();
-    crate::session::changed();
+    crate::window::record::changed();
     crate::server_tabs::follow_all(&cx);
 }

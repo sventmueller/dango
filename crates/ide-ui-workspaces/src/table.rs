@@ -2,16 +2,16 @@
 //! name of the selected item does in Finder, unless the settings leave renaming to the row's menu.
 
 use ide_ui_common::util::guarded;
-use objc2::rc::{Retained, Weak};
+use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSEvent, NSEventMask, NSEventType, NSResponder, NSTableView};
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSObjectProtocol, NSRect};
 
-use crate::view::Sidebar;
+/// Whether a click on a view in the table renames, asked with a check that the mouse came up without dragging.
+type Renames = Box<dyn Fn(&NSTableView, &NSResponder, &dyn Fn() -> bool) -> bool>;
 
-/// The sidebar the table asks whether a click renames.
 pub(crate) struct Ivars {
-    sidebar: Weak<Sidebar>,
+    renames: Renames,
 }
 
 define_class!(
@@ -28,10 +28,7 @@ define_class!(
         #[unsafe(method(validateProposedFirstResponder:forEvent:))]
         fn validate_proposed_first_responder(&self, responder: &NSResponder, event: Option<&NSEvent>) -> bool {
             let renames = guarded(false, || {
-                self.ivars()
-                    .sidebar
-                    .load()
-                    .is_some_and(|sidebar| sidebar.rename_on_click(self, responder, || released_in_place(self, event)))
+                (self.ivars().renames)(self, responder, &|| released_in_place(self, event))
             });
             if renames {
                 false
@@ -44,9 +41,13 @@ define_class!(
 );
 
 impl Table {
-    pub(crate) fn make(mtm: MainThreadMarker, sidebar: &Sidebar) -> Retained<NSTableView> {
+    /// A table that asks `renames` whether a click starts renaming and then leaves it alone.
+    pub(crate) fn make(
+        mtm: MainThreadMarker,
+        renames: impl Fn(&NSTableView, &NSResponder, &dyn Fn() -> bool) -> bool + 'static,
+    ) -> Retained<NSTableView> {
         let this = Self::alloc(mtm).set_ivars(Ivars {
-            sidebar: Weak::from(sidebar),
+            renames: Box::new(renames),
         });
         // SAFETY: NSView's designated initializer, called once on the newly allocated view.
         let this: Retained<Table> = unsafe { msg_send![super(this), initWithFrame: NSRect::ZERO] };

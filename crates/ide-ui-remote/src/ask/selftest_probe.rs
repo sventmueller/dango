@@ -2,7 +2,7 @@
 
 use ide_ui_common::util::ns;
 
-use crate::remote::Shared;
+use crate::workspace::Shared;
 
 /// Answers the question a sheet asks now with `text`, as typing it and the first button would, or cancels with
 /// `None`; its heading, if one asked.

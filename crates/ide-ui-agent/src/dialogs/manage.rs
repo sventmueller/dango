@@ -14,7 +14,7 @@ use ide_thread::{ThreadId, UserMessage};
 use ide_ui_common::workspace_host::Notices;
 use objc2::MainThreadMarker;
 
-use crate::acp::Agent;
+use crate::Agent;
 use crate::tab::AgentTab;
 
 /// The agent of `tab`; `None` for the own agent, whose overlays are not built.
@@ -83,7 +83,7 @@ fn forget(id: &ThreadId, archived: bool) {
 
 /// The open tab of the conversation `id`.
 fn reach(id: &ThreadId) -> Option<std::rc::Rc<dyn ActionTab>> {
-    let tab = crate::all().into_iter().find(|tab| tab.thread_id() == id)?;
+    let tab = crate::tabs::all().into_iter().find(|tab| tab.thread_id() == id)?;
     Some(tab)
 }
 

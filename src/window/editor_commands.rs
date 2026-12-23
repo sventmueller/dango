@@ -22,10 +22,11 @@ pub(super) fn editor_for(front: Option<&TabWindow>, action: Sel) -> Option<Retai
         return None;
     }
     let document = tab.focused()?;
-    if !matches!(document.kind, super::TabKind::Editor) || !EditorTextView::class().responds_to(action) {
+    if !matches!(document.kind, super::TabKind::Editor) {
         return None;
     }
-    editor_in(&document.view)
+    // Asked of the object, as the commands are methods of a subclass of `EditorTextView`.
+    editor_in(&document.view).filter(|editor| editor.respondsToSelector(action))
 }
 
 /// The editor somewhere in `view`, the container of an editor tab.

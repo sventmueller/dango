@@ -6,6 +6,7 @@ use super::*;
 pub fn busy_lines(view: &EditorTextView) -> Vec<usize> {
     let now = Instant::now();
     view.ivars()
+        .due
         .line_edits
         .borrow()
         .0

@@ -135,6 +135,11 @@ impl<T> Turn<T> {
         matches!(self, Turn::Idle)
     }
 
+    /// Whether no request for a turn is out and none runs, though a message may be read for one.
+    pub fn rests(&self) -> bool {
+        matches!(self, Turn::Idle | Turn::Reserved { .. })
+    }
+
     pub fn is_running(&self) -> bool {
         matches!(self, Turn::Running { .. })
     }

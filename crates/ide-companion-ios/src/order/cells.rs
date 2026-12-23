@@ -75,7 +75,7 @@ pub(super) fn description(
     let message = match &*cache {
         Some((shown, message)) if shown == text => message.clone(),
         _ => {
-            let message = crate::thread::text::message(mtm, text, Text::Body, &UIColor::labelColor()).into_super();
+            let message = crate::message_text::message(mtm, text, Text::Body, &UIColor::labelColor()).into_super();
             *cache = Some((text.to_owned(), message.clone()));
             message
         }

@@ -9,7 +9,6 @@ mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
 
-use std::cell::Cell;
 use std::rc::Rc;
 
 use ide_core::Cancel;
@@ -19,13 +18,15 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_app_kit::NSSearchFieldDelegate;
 use objc2_app_kit::{
     NSAccessibility, NSBox, NSBoxType, NSColor, NSControl, NSControlTextEditingDelegate, NSEvent, NSFocusRingType,
-    NSFont, NSImage, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation, NSLineBreakMode, NSResponder,
-    NSStackView, NSTextField, NSTextFieldDelegate, NSTextView, NSUserInterfaceLayoutOrientation, NSView,
-    NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindow, NSWorkspace,
+    NSFont, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSTextField,
+    NSTextFieldDelegate, NSTextView, NSUserInterfaceLayoutOrientation, NSView, NSVisualEffectBlendingMode,
+    NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindow, NSWorkspace,
 };
 use objc2_foundation::{NSEdgeInsets, NSNotification, NSObject, NSObjectProtocol, NSRect};
 use splat_i18n::t;
 
+pub use crate::held::palette::{Entry, ResultIcon};
+use crate::held::palette::{Grouped, Palette, Row};
 pub(crate) use model::first_shown;
 pub use model::{RankQuery, RankText, glyphs, rank};
 
@@ -38,37 +39,12 @@ const WIDTH: f64 = 560.0;
 const ROW_HEIGHT: f64 = 28.0;
 const RADIUS: f64 = 12.0;
 
-/// What the palette lists.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Entry {
-    /// What the entry shows.
-    pub title: String,
-    /// Words that find the entry too without showing, such as its name in the settings file.
-    pub hidden: String,
-    /// What it shows on the right, such as its shortcut, if anything.
-    pub shortcut: String,
-    /// What the palette hands back when the entry is chosen.
-    pub tag: usize,
-}
-
 /// A section of a grouped palette, in the order its results should show.
 pub struct Group {
     /// The heading above its rows.
     pub title: Option<String>,
     /// The ranked results in this section.
     pub entries: Vec<Entry>,
-}
-
-/// Supplies the icon of a result on the main thread, when its row is visible.
-pub type ResultIcon = Rc<dyn Fn(usize) -> Option<Retained<NSImage>>>;
-
-struct Grouped {
-    cancel: Cancel,
-    search: Rc<dyn Fn(String)>,
-    query: Option<String>,
-    headings: Vec<Option<Rc<str>>>,
-    icon: Option<ResultIcon>,
-    choose_when_ready: bool,
 }
 
 define_class!(
@@ -110,7 +86,7 @@ define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
     #[name = "TermPaletteRow"]
-    #[ivars = (Cell<usize>, std::rc::Weak<crate::State>)]
+    #[ivars = (usize, std::rc::Weak<crate::State>)]
     struct RowView;
 
     unsafe impl NSObjectProtocol for RowView {}
@@ -133,7 +109,7 @@ define_class!(
 
 impl RowView {
     fn new(mtm: MainThreadMarker, state: &Rc<crate::State>, row: usize) -> Retained<RowView> {
-        let this = Self::alloc(mtm).set_ivars((Cell::new(row), Rc::downgrade(state)));
+        let this = Self::alloc(mtm).set_ivars((row, Rc::downgrade(state)));
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), initWithFrame: NSRect::ZERO] }
     }
@@ -142,35 +118,9 @@ impl RowView {
     fn choose(&self) {
         let (row, state) = self.ivars();
         if let Some(state) = state.upgrade() {
-            choose_row(&state, row.get());
+            choose_row(&state, *row);
         }
     }
-}
-
-/// A row of the list and its labels.
-struct Row {
-    heading: Retained<NSTextField>,
-    view: Retained<RowView>,
-    title: Retained<NSTextField>,
-    shortcut: Retained<NSTextField>,
-    icon: Option<Retained<NSImageView>>,
-}
-
-/// The open palette.
-pub(crate) struct Palette {
-    root: Retained<NSView>,
-    field: Retained<NSTextField>,
-    rows: Vec<Row>,
-    nothing: Retained<NSTextField>,
-    entries: Vec<Entry>,
-    found: Vec<usize>,
-    selected: usize,
-    first: usize,
-    chosen: Rc<dyn Fn(usize)>,
-    grouped: Option<Grouped>,
-    /// What had the keyboard before, which gets it back.
-    previous: Option<Weak<NSResponder>>,
-    _delegate: Retained<Delegate>,
 }
 
 fn with_open<R>(state: &crate::State, f: impl FnOnce(&mut Palette) -> R) -> Option<R> {
@@ -183,7 +133,7 @@ fn row(mtm: MainThreadMarker, state: &Rc<crate::State>, index: usize, grouped: b
     heading.setTextColor(Some(&NSColor::secondaryLabelColor()));
     heading.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     heading.setHidden(true);
-    let view = RowView::new(mtm, state, index);
+    let view = RowView::new(mtm, state, index).into_super();
     view.setWantsLayer(true);
     if let Some(layer) = view.layer() {
         layer.setCornerRadius(if grouped { 8.0 } else { 6.0 });
@@ -494,7 +444,7 @@ fn open_inner(
         chosen,
         grouped,
         previous,
-        _delegate: delegate,
+        _delegate: delegate.into_super(),
     });
     show(state);
     if quick_open {

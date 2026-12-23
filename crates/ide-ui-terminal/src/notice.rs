@@ -1,6 +1,5 @@
 //! The notice above a terminal view, which hides after a while unless another one took its place.
 
-use std::cell::OnceCell;
 use std::time::Duration;
 
 use objc2::runtime::AnyObject;
@@ -8,20 +7,13 @@ use objc2::{DefinedClass, MainThreadOnly, sel};
 use objc2_app_kit::NSColor;
 
 use crate::banner::Banner;
-use crate::pace::Latest;
+use crate::held::notice::Notice;
 use crate::pane::Place;
 use crate::view::TerminalView;
 use ide_ui_common::util::main_after;
 
 /// How long a notice shows above the terminal.
 const TIME: Duration = Duration::from_secs(8);
-
-#[derive(Default)]
-pub(crate) struct Notice {
-    /// Built the first time a notice shows.
-    banner: OnceCell<Banner>,
-    shown: Latest,
-}
 
 impl Notice {
     /// Shows `text` above `view` for a few seconds.
@@ -37,12 +29,6 @@ impl Notice {
                 }
             }
         });
-    }
-
-    pub(crate) fn dismiss(&self) {
-        if let Some(banner) = self.banner.get() {
-            banner.hide();
-        }
     }
 
     fn banner(&self, view: &TerminalView) -> &Banner {

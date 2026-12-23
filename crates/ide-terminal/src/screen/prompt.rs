@@ -49,7 +49,7 @@ mod tests {
 
     use super::super::Own;
     use super::{LivePrompt, live_prompt};
-    use crate::session::Scroll;
+    use crate::shown::Scroll;
     use crate::snapshot::Palette;
 
     fn rows(own: &mut Own) -> Vec<String> {

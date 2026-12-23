@@ -152,6 +152,8 @@ struct World {
     waiting: Option<Wait>,
     /// How many forms were shown; every form after the first has an id of its own, as OpenCode gives them.
     forms: u64,
+    /// How many prompts came; every one has an id of its own, by which a client tells the turns apart.
+    prompts: u64,
     agent: String,
     model: Value,
     /// Counts the gaps; an event stream ends when it changes.
@@ -404,7 +406,12 @@ impl Hub {
     fn prompt(self: &Arc<Self>, request: &Request) -> (u16, Option<Value>, bool) {
         let text = request.body["text"].as_str().unwrap_or_default().to_string();
         let steer = request.body["delivery"] == "steer";
-        let user = json!({"data": {"id": "msg_u1", "sessionID": SESSION, "time": {"created": CLOCK},
+        let id = {
+            let mut world = self.world();
+            world.prompts += 1;
+            format!("msg_u{}", world.prompts)
+        };
+        let user = json!({"data": {"id": id, "sessionID": SESSION, "time": {"created": CLOCK},
             "type": "user", "payload": {"text": text},
             "delivery": if steer { "steer" } else { "queue" }}});
         let played = {
@@ -412,7 +419,7 @@ impl Hub {
             if steer || world.waiting.is_some() || !world.steps.is_empty() {
                 return (200, Some(user), false);
             }
-            world.steps = turn::turn(&text);
+            world.steps = turn::turn(&text, &id);
             world.play()
         };
         self.changed.notify_all();
@@ -539,6 +546,7 @@ pub fn run(input: impl Read + Send + 'static, mut output: impl Write, scenario: 
             steps: VecDeque::new(),
             waiting: None,
             forms: 0,
+            prompts: 0,
             agent: "build".into(),
             model: json!({"providerID": "anthropic", "id": "claude-sonnet-4"}),
             generation: 0,

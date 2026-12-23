@@ -16,9 +16,6 @@ use crate::view::Sidebar;
 /// The pasteboard type of a dragged row, holding the workspace's id.
 const ROW_TYPE: &str = "term.sidebar.workspace";
 
-/// What the sidebar calls with a workspace's id and the place the user dragged its row to.
-pub(crate) type Moved = Box<dyn Fn(u64, usize)>;
-
 impl Sidebar {
     /// Lets the user drag the rows into another order, which `moved` hears as the workspace's id and its new place.
     pub fn on_move(&self, moved: impl Fn(u64, usize) + 'static) {

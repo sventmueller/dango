@@ -40,10 +40,10 @@ pub fn save(view: &EditorTextView, save_as: bool) -> bool {
 /// Has the next save panel offer `path`, which the self-test cannot type into the panel, whose window is another
 /// process's.
 pub fn offer_next(path: std::path::PathBuf) {
-    *crate::state().editor().offered.borrow_mut() = Some(path);
+    *crate::host::state().editor().offered.borrow_mut() = Some(path);
 }
 
 /// The file the self-test asked the save panel to offer, once.
 pub(super) fn take_offered() -> Option<std::path::PathBuf> {
-    crate::state().editor().offered.borrow_mut().take()
+    crate::host::state().editor().offered.borrow_mut().take()
 }

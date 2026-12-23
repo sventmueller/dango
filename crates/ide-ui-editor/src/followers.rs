@@ -5,8 +5,7 @@
 use ide_core::signpost::Name;
 use ide_document::Change;
 
-use crate::EditorTextView;
-use crate::view::system::step;
+use crate::util::step;
 
 /// When a follower takes its turn within an edit; each stage finds what the ones before it did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,7 +54,7 @@ enum Work<V> {
 }
 
 /// One thing that follows the text of a view `V`.
-pub(crate) struct Follower<V = EditorTextView> {
+pub(crate) struct Follower<V> {
     /// The interval of its turn on Instruments' track.
     name: Name,
     turn: Turn,
@@ -108,6 +107,16 @@ impl<V> Follower<V> {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn turn(&self) -> Turn {
+        self.turn
+    }
+
+    #[cfg(test)]
+    pub(crate) fn restarts(&self) -> bool {
+        self.restart.is_some()
+    }
+
     /// Takes the document's text of `view` from the start.
     pub(crate) fn restart(&self, view: &V) {
         if let Some(restart) = self.restart {
@@ -121,46 +130,6 @@ impl<V> std::fmt::Debug for Follower<V> {
         self.name.fmt(f)
     }
 }
-
-/// Everything that follows the text of an editor.
-pub(crate) const FOLLOWERS: &[Follower] = &[
-    crate::highlight::LINES,
-    crate::fold::FOLDED,
-    #[cfg(feature = "syntax")]
-    crate::structure::EDITED,
-    crate::multi::CARETS,
-    #[cfg(feature = "lsp")]
-    crate::insets::PLACED,
-    crate::changes::STALE,
-    #[cfg(feature = "lsp")]
-    crate::lenses::PLACED,
-    crate::excerpt::BOUNDS,
-    crate::host::SERVERS,
-    #[cfg(feature = "prediction")]
-    crate::predict::PROPOSAL,
-    crate::host::TOOLS,
-    crate::host::READERS,
-    crate::vim::COPY,
-    crate::highlight::COLOURS,
-    #[cfg(feature = "syntax")]
-    crate::structure::PARSE,
-    crate::recovery::CRASH_COPY,
-    crate::conflict::MARKERS,
-    crate::changes::MARKS,
-    #[cfg(feature = "sticky")]
-    crate::sticky::HEADERS,
-    #[cfg(feature = "lsp")]
-    crate::line_diagnostics::LINE_ENDS,
-    #[cfg(feature = "blame")]
-    crate::blame::LINE_END,
-    crate::long_lines::WRAP,
-    crate::file::DIRTY,
-    crate::whitespace::MARKS,
-    #[cfg(feature = "minimap")]
-    crate::minimap::MAP,
-    crate::container::NUMBERS,
-    crate::fold::LAYOUT,
-];
 
 /// Has `followers` follow `changes`, which the document and `view` made.
 pub(crate) fn follow<V>(followers: &[Follower<V>], view: &V, changes: &[Change]) {
@@ -282,14 +251,5 @@ mod tests {
             *heard.borrow(),
             ["announce anew", "track anew", "show anew", "layout anew"]
         );
-    }
-
-    #[test]
-    fn every_copy_of_the_text_in_an_editor_starts_anew_and_the_layout_comes_last() {
-        for follower in FOLLOWERS.iter().filter(|follower| follower.turn == Turn::Mirror) {
-            assert!(follower.restart.is_some(), "{follower:?} would keep the old text");
-        }
-        let last = restarting(FOLLOWERS).last().unwrap();
-        assert_eq!(format!("{last:?}"), format!("{:?}", crate::fold::LAYOUT));
     }
 }

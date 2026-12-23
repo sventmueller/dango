@@ -5,9 +5,9 @@ use std::io;
 use std::path::Path;
 use std::process::Stdio;
 
+use crate::forward::{FORWARD, Forward};
 use crate::registry::bin_for;
 use crate::script::quote;
-use crate::stand_in::{FORWARD, Forward};
 
 /// The exit code of the script when the machine has no transcript of the session.
 const NOT_THERE: i32 = 3;

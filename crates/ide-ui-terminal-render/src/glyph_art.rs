@@ -380,7 +380,7 @@ pub(crate) fn pixels(
         CGPoint::ZERO,
         objc2_core_foundation::CGSize::new(width as f64 / scale, height as f64 / scale),
     );
-    crate::sprites::bitmap(width, height, scale, (0.0, 0.0), &|ctx| {
+    crate::bitmap::bitmap(width, height, scale, (0.0, 0.0), &|ctx| {
         draw(ctx, glyph, span, baseline, fg)
     })
 }

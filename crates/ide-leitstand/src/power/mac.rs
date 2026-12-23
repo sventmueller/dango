@@ -8,11 +8,11 @@ use objc2_core_foundation::{CFRetained, CFString, CFType};
 use objc2_foundation::{NSActivityOptions, NSObjectProtocol, NSProcessInfo, NSString};
 
 /// An `NSProcessInfo` activity that keeps the Mac awake until it drops.
-pub(super) struct Activity(Retained<ProtocolObject<dyn NSObjectProtocol>>);
+pub(crate) struct Activity(Retained<ProtocolObject<dyn NSObjectProtocol>>);
 
 impl Activity {
     /// Begins one with `reason`, which the system shows.
-    pub(super) fn begin(reason: &str) -> Activity {
+    pub(crate) fn begin(reason: &str) -> Activity {
         Activity(
             NSProcessInfo::processInfo()
                 .beginActivityWithOptions_reason(NSActivityOptions::UserInitiated, &NSString::from_str(reason)),
@@ -36,7 +36,7 @@ unsafe extern "C" {
 }
 
 /// Whether the Mac runs on battery now; `None` when the power sources cannot be read.
-pub(super) fn on_battery() -> Option<bool> {
+pub(crate) fn on_battery() -> Option<bool> {
     // SAFETY: The function takes nothing and returns a snapshot the caller owns, or null; `CFRetained` takes over that
     // one reference and releases it once.
     let snapshot = unsafe { IOPSCopyPowerSourcesInfo().map(|snapshot| CFRetained::from_raw(snapshot)) }?;

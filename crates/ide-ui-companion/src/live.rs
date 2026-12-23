@@ -2,8 +2,6 @@
 //! record of its own, [`live_record`], for [`LIVE_WATCH_MS`], written again at most every second while they change.
 //! The iPhone reads that record by name, which sees each write at once, instead of sending a command per look.
 
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::time::{Duration, Instant};
 
@@ -13,48 +11,12 @@ use ide_companion::{
 };
 use ide_core::main_thread::{main_after, main_soon};
 
-use crate::{Back, Link, State};
+use crate::back::Back;
+use crate::held::Watch;
+use crate::state::{Link, State, private};
 
 /// How often the Mac looks at the watched terminals.
 const STEP: Duration = Duration::from_secs(1);
-
-/// The terminals the iPhone watches, by session.
-#[derive(Default)]
-pub(crate) struct Live {
-    watched: RefCell<HashMap<String, Watch>>,
-    /// Whether the round of looks runs.
-    ticking: Cell<bool>,
-}
-
-/// One watched terminal.
-struct Watch {
-    /// When the watch ends unless the iPhone fetches the terminal again.
-    until: Instant,
-    /// The hash of the lines last saved; `None` has the next look save them.
-    hash: Option<u64>,
-    /// A save of the record is under way.
-    saving: bool,
-}
-
-impl Watch {
-    /// Whether lines hashing to `hash` are to be saved now, marking the save as under way if so.
-    fn wants(&mut self, hash: u64) -> bool {
-        if self.saving || self.hash == Some(hash) {
-            return false;
-        }
-        self.saving = true;
-        self.hash = Some(hash);
-        true
-    }
-
-    /// The save ended; one that failed is tried again with the next look.
-    fn saved(&mut self, ok: bool) {
-        self.saving = false;
-        if !ok {
-            self.hash = None;
-        }
-    }
-}
 
 /// The iPhone fetched terminal `session`: watch it for [`LIVE_WATCH_MS`] from now.
 pub(crate) fn watch(cx: &State, session: &str) {
@@ -93,7 +55,7 @@ fn tick(cx: &State) {
             .get(&session)
             .is_some_and(|watch| watch.until > now);
         let tail = running
-            .then(|| super::terminal::read_tail(cx, &link.prefix, &session))
+            .then(|| crate::terminal_lines::read_tail(cx, &link.prefix, &session))
             .flatten();
         let Some(tail) = tail else {
             live.watched.borrow_mut().remove(&session);
@@ -128,10 +90,7 @@ fn save(cx: &State, link: &Link, session: String, json: String) {
     let at = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |since| since.as_secs_f64() * 1000.0);
-    let fields = [
-        (DETAIL_FIELD, super::commands::private(cx, json)),
-        (DETAIL_AT, Value::Number(at)),
-    ];
+    let fields = [(DETAIL_FIELD, private(cx, json)), (DETAIL_AT, Value::Number(at))];
     link.cloud
         .at(ide_cloud::Priority::Watched)
         .save(DETAIL_TYPE, &live_record(&session), &fields, move |done| {

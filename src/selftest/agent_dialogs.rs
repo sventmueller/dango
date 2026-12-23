@@ -1,8 +1,8 @@
 //! The `agent-dialogs` scenario (E146): the overlays of a Claude tab against the stand-in of `agent_stand_in`. A
-//! command typed alone opens its overlay instead of going to the CLI and the `/` menu offers it; the overlay fills
-//! from the CLI's answer, Esc closes it and gives the focus back to the composer; Copy takes the exported
-//! conversation and Save writes it; a request the CLI refuses offers the terminal; two tabs each keep their own
-//! overlay; and `/resume` in the empty tab continues the other one.
+//! command typed alone opens its overlay instead of going to the CLI; the overlay fills from the CLI's answer, Esc
+//! closes it and gives the focus back to the composer; Copy takes the exported conversation and Save writes it; a
+//! request the CLI refuses offers the terminal; two tabs each keep their own overlay; and `/resume` in the empty tab
+//! continues the other one.
 
 use std::path::PathBuf;
 
@@ -15,7 +15,6 @@ use super::agent_stand_in::StandIn;
 use super::dialog_shapes::{fill, flip, press};
 use super::{check, give_up, give_up_saying, helpers};
 use ide_ui_agent::AgentKey;
-use ide_ui_agent::probe::TabMenu;
 
 mod settings;
 
@@ -79,7 +78,7 @@ pub(crate) fn run() {
     let Ok(root) = helpers::make_project("dialogs-project", &[("README.md", "# Dialogs\n")]) else {
         return give_up(NAME, "the project is made");
     };
-    crate::project::trust(&root);
+    crate::trust::trust(&root);
     let Ok(prepared) = StandIn::new(&stand_in().dir, &root) else {
         return give_up(NAME, "the stand-in is written");
     };
@@ -95,7 +94,7 @@ pub(crate) fn run() {
         return give_up(NAME, "the stand-in's answers are written");
     }
     ide_ui_agent::probe::set_test_claude(prepared.program());
-    crate::app::open_project(&crate::context::app(), mtm, root.clone());
+    crate::app::open_project(&crate::window::app(), mtm, root.clone());
     helpers::wait_for_window(&root.clone(), move |controller| {
         let Some(controller) = controller else {
             return give_up(NAME, "the folder's window is open");
@@ -121,12 +120,6 @@ fn status_overlay(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let slash = super::agent_actions::titles(&ide_ui_agent::probe::tab(&tab).menu(TabMenu::Slash));
-    check(
-        "the / menu offers the overlays' commands next to the CLI's",
-        slash.iter().any(|t| t == "/status") && slash.iter().any(|t| t == "/export"),
-        format!("{slash:?}"),
-    );
     ide_ui_agent::probe::tab(&tab).type_and_send("/status");
     let opened = ide_ui_agent::probe::tab(&tab).dialog_texts().is_some()
         && ide_ui_agent::probe::tab(&tab).composer_text().is_empty();

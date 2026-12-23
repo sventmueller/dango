@@ -3,13 +3,13 @@
 use std::cell::RefCell;
 
 use objc2::rc::{Retained, Weak};
+use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{NSColor, NSLayoutAttribute, NSStackView, NSTextAlignment, NSTextField, NSView};
 use splat_i18n::{t, tf};
 
 use super::source::Problem;
 use super::style;
-use super::target::AgentTarget;
 use super::ui;
 use ide_ui_common::util::ns;
 
@@ -40,12 +40,7 @@ impl ProblemCard {
     }
 
     /// Shows `problem` of `agent`, with its ways to sign in, in place of the one before, or nothing.
-    pub(crate) fn show(
-        &self,
-        target: &AgentTarget,
-        problem: Option<(&Problem, &[ide_thread::AuthMethod])>,
-        agent: &str,
-    ) {
+    pub(crate) fn show(&self, target: &AnyObject, problem: Option<(&Problem, &[ide_thread::AuthMethod])>, agent: &str) {
         for view in self.holder.subviews().iter() {
             view.removeFromSuperview();
         }
@@ -75,7 +70,7 @@ type Shown = (Retained<NSStackView>, Option<Retained<NSTextField>>);
 /// The states only an agent beside Claude has: not there, being installed, waiting for a sign-in, ended on its own.
 fn acp_problem(
     mtm: MainThreadMarker,
-    target: &AgentTarget,
+    target: &AnyObject,
     problem: &Problem,
     agent: &str,
     methods: &[ide_thread::AuthMethod],
@@ -132,10 +127,7 @@ fn acp_problem(
         Problem::Exited(why) => (
             "stop.circle",
             tf("{} wurde beendet", &[agent]),
-            why.as_ref().map_or_else(
-                || t("Das Programm hat sich ohne Meldung beendet.").to_string(),
-                |why| tf("Letzte Meldung: {}", &[why]),
-            ),
+            last_words(why.as_deref()),
         ),
         _ => return None,
     };
@@ -158,9 +150,17 @@ fn acp_problem(
     Some((centered(mtm, &[&icon, &heading, &text, &row]), progress))
 }
 
+/// What an agent that ended on its own said last, or that it said nothing.
+fn last_words(why: Option<&str>) -> String {
+    why.map_or_else(
+        || t("Das Programm hat sich ohne Meldung beendet.").to_string(),
+        |why| tf("Letzte Meldung: {}", &[why]),
+    )
+}
+
 fn overlay(
     mtm: MainThreadMarker,
-    target: &AgentTarget,
+    target: &AnyObject,
     problem: &Problem,
     agent: &str,
     methods: &[ide_thread::AuthMethod],
@@ -240,7 +240,7 @@ fn overlay(
 }
 
 /// What the user can do about `problem`: trust the workspace, sign in, or try again.
-fn buttons(mtm: MainThreadMarker, target: &AgentTarget, problem: &Problem) -> Vec<Retained<NSView>> {
+fn buttons(mtm: MainThreadMarker, target: &AnyObject, problem: &Problem) -> Vec<Retained<NSView>> {
     let mut buttons: Vec<Retained<NSView>> = Vec::new();
     match problem {
         Problem::Untrusted(_) => {
@@ -312,4 +312,18 @@ fn buttons(mtm: MainThreadMarker, target: &AgentTarget, problem: &Problem) -> Ve
         }
     }
     buttons
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_agent_that_ended_shows_its_last_words_or_that_it_had_none() {
+        assert_eq!(
+            last_words(Some("the model crashed")),
+            "Letzte Meldung: the model crashed"
+        );
+        assert_eq!(last_words(None), "Das Programm hat sich ohne Meldung beendet.");
+    }
 }

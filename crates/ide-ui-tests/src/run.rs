@@ -47,7 +47,7 @@ pub(crate) struct Progress {
 
 /// What a poll takes to the worker for one run.
 pub(crate) struct Look {
-    key: u64,
+    pub(crate) key: u64,
     id: ProcessId,
     tool: Tool,
     root: PathBuf,
@@ -195,7 +195,14 @@ pub(crate) fn look(look: Look) -> Polled {
                 None => Ok(output.lock_ignoring_poison().clone()),
             };
             match said {
-                Ok(said) => polled.tests = Some(tool.tests(&root, &said)),
+                Ok(said) => match tool.listed(&root, &said) {
+                    Ok(tests) => polled.tests = Some(tests),
+                    Err(error) if matches!(polled.ending, Some(Ending::Code(0))) => {
+                        polled.unread = Some(error.to_string());
+                    }
+                    // A tool that failed says itself why it listed none.
+                    Err(_) => {}
+                },
                 Err(error) => polled.unread = unread(polled.ending, &error),
             }
         }
@@ -265,9 +272,8 @@ pub(crate) fn outcomes(running: &Running, mut reports: Vec<(usize, Report)>) -> 
     reports
 }
 
-pub(crate) fn stop(running: &mut Running) {
-    running.stopped = true;
-    Supervisor::global().stop(running.id, Duration::from_secs(2));
+pub(crate) fn stop(process: ProcessId) {
+    Supervisor::global().stop(process, Duration::from_secs(2));
 }
 
 #[cfg(test)]
@@ -385,7 +391,8 @@ sleep 30 & wait"#;
             endless.progress = Some(polled.progress);
             std::thread::sleep(Duration::from_millis(20));
         }
-        stop(&mut endless);
+        endless.stopped = true;
+        stop(endless.id);
         let (after, stopped) = poll_to_end(&mut endless, Tool::Cargo, &root);
         assert_ne!(stopped.ending, Some(Ending::Code(0)), "a stopped run did not pass");
         assert!(

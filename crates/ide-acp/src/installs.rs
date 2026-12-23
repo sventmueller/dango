@@ -1,0 +1,125 @@
+//! The installed agents in the app's data folder, each with its current and its previous version.
+
+use std::fs;
+use std::io;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+/// An installed version of an agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Installed {
+    pub version: String,
+    /// The program, relative to the version's folder.
+    pub program: PathBuf,
+    pub args: Vec<String>,
+    pub(crate) env: Vec<(String, String)>,
+    /// Whether it was installed as a combination verified with this build.
+    pub verified: bool,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub(crate) struct State {
+    current: Option<Installed>,
+    previous: Option<Installed>,
+}
+
+/// The installed agents: `<root>/<id>/<version>/` and a `state.json` per agent naming the current and the previous
+/// version.
+#[derive(Debug, Clone)]
+pub struct Installs {
+    root: PathBuf,
+}
+
+impl Installs {
+    /// The agents installed under `root`.
+    pub fn new(root: impl Into<PathBuf>) -> Installs {
+        Installs { root: root.into() }
+    }
+
+    /// The app's agents folder.
+    pub fn default_root() -> PathBuf {
+        ide_core::data_dir().join("agents")
+    }
+
+    pub(crate) fn folder(&self, id: &str) -> PathBuf {
+        self.root.join(id)
+    }
+
+    pub(crate) fn version_folder(&self, id: &str, version: &str) -> PathBuf {
+        self.folder(id).join(version)
+    }
+
+    /// What `state.json` of agent `id` names; an error when it holds something else, which then stays as it is, as
+    /// does every version folder, since one of them is what a rollback needs.
+    pub(crate) fn state(&self, id: &str) -> io::Result<State> {
+        let state = ide_core::atomic_write::read_json(&self.folder(id).join("state.json"));
+        if let Err(error) = &state {
+            ide_core::diag::report("reading an agent's installed versions", error);
+        }
+        Ok(state?.unwrap_or_default())
+    }
+
+    fn save(&self, id: &str, state: &State) -> io::Result<()> {
+        ide_core::atomic_write::write_json(&self.folder(id).join("state.json"), state)
+    }
+
+    /// The version in use and its program's full path.
+    pub fn current(&self, id: &str) -> Option<(Installed, PathBuf)> {
+        let installed = self.state(id).ok()?.current?;
+        let program = self.version_folder(id, &installed.version).join(&installed.program);
+        program.is_file().then_some((installed, program))
+    }
+
+    /// The version used before the last update, which `rollback` returns to.
+    pub fn previous(&self, id: &str) -> Option<Installed> {
+        self.state(id)
+            .ok()?
+            .previous
+            .filter(|p| self.version_folder(id, &p.version).is_dir())
+    }
+
+    /// Goes back to the previous version; the one left becomes the previous, so the step can be undone.
+    pub fn rollback(&self, id: &str) -> io::Result<Installed> {
+        let state = self.state(id)?;
+        let previous = self
+            .previous(id)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no previous version"))?;
+        self.save(
+            id,
+            &State {
+                current: Some(previous.clone()),
+                previous: state.current,
+            },
+        )?;
+        Ok(previous)
+    }
+
+    /// Makes `installed` the current version, keeps the one before as the previous and removes any older one.
+    pub(crate) fn record(&self, id: &str, installed: Installed) -> io::Result<()> {
+        let state = self.state(id)?;
+        let previous = match state.current {
+            Some(current) if current.version != installed.version => Some(current),
+            _ => state.previous.filter(|p| p.version != installed.version),
+        };
+        let keep: Vec<String> = [Some(&installed), previous.as_ref()]
+            .into_iter()
+            .flatten()
+            .map(|i| i.version.clone())
+            .collect();
+        self.save(
+            id,
+            &State {
+                current: Some(installed),
+                previous,
+            },
+        )?;
+        for old in fs::read_dir(self.folder(id))?.flatten() {
+            let name = old.file_name().to_string_lossy().into_owned();
+            if old.path().is_dir() && !keep.contains(&name) {
+                let _ = fs::remove_dir_all(old.path());
+            }
+        }
+        Ok(())
+    }
+}

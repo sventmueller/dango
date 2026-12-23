@@ -34,7 +34,7 @@ pub use charset::{Charset, Unmappable};
 pub use disk::{FileContent, LARGE_FILE_BYTES, LONG_LINE_CHARS, ReadOnly};
 pub use document::{
     ChangedOnDisk, DiskCheck, DiskFound, DiskLook, DiskProbe, Document, LineEnding, LineEndings, MergeError, MergeJob,
-    Outcome, Reformat, ReformatError, SaveError, SaveJob, Saved, Settled, Snapshot,
+    Outcome, Reformat, ReformatError, SaveError, SaveJob, Saved, Settled, Snapshot, replace_bytes,
 };
 pub use edit::{Change, Edit, EditError, back_to_front};
 pub use revision::Revision;

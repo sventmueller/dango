@@ -1,7 +1,8 @@
 //! The first screen: what needs the user across every Mac (E256) and what works, then the workspaces open on the user's Macs, one
 //! section per Mac.
 
-pub(crate) mod manage;
+mod asked;
+mod manage;
 mod rows;
 mod servers;
 
@@ -29,12 +30,13 @@ use objc2_ui_kit::{
 };
 use splat_i18n::t;
 
-use crate::app::with_cloud;
 use crate::appearance::{guarded, ns};
-use crate::link::{self, CHANGED};
+use crate::context::with_cloud;
+use crate::link;
 use crate::order::OrderController;
 use crate::screen;
 use crate::sessions::SessionsController;
+use crate::signals::CHANGED;
 use crate::staleness::footer::{self, Aged, Footer};
 use crate::thread::ThreadController;
 
@@ -138,7 +140,7 @@ define_class!(
         fn open_settings(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(navigation) = self.navigationController() {
-                    navigation.pushViewController_animated(&crate::settings::controller(self.mtm()), true);
+                    navigation.pushViewController_animated(&crate::settings::controller(self.mtm(), Rc::new(self.asked())), true);
                 }
             });
         }
@@ -231,7 +233,7 @@ fn count(n: usize) -> NSInteger {
 impl WorkspacesController {
     /// The list of the Macs' workspaces, or of the demo's with `demo`.
     pub(crate) fn new(mtm: MainThreadMarker, demo: bool) -> Retained<Self> {
-        let shown = if demo && !crate::app::launched_with("-demo-empty") {
+        let shown = if demo && !crate::context::launched_with("-demo-empty") {
             Demo.snapshots()
         } else {
             Snapshots::default()
@@ -295,13 +297,13 @@ impl WorkspacesController {
                 NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
                     &this,
                     sel!(refreshMacs:),
-                    Some(&NSString::from_str(link::REFRESH_MACS)),
+                    Some(&NSString::from_str(crate::signals::REFRESH_MACS)),
                     None,
                 );
                 NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
                     &this,
                     sel!(macPushed:),
-                    Some(&NSString::from_str(link::MAC_PUSHED)),
+                    Some(&NSString::from_str(crate::signals::MAC_PUSHED)),
                     None,
                 );
                 NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
@@ -320,12 +322,12 @@ impl WorkspacesController {
     }
 
     /// Whether the list shows the demo's workspaces instead of the Macs'.
-    pub(crate) fn demo(&self) -> bool {
+    fn demo(&self) -> bool {
         self.ivars().demo
     }
 
     /// The agent accounts the Macs offer, each with the name of its section (E238).
-    pub(crate) fn offered_accounts(&self) -> Vec<(String, ide_companion::Accounts)> {
+    fn offered_accounts(&self) -> Vec<(String, ide_companion::Accounts)> {
         if self.ivars().demo {
             return Demo.accounts();
         }
@@ -402,7 +404,7 @@ impl WorkspacesController {
 
     /// Puts the snapshot of record `record` read by name into those shown, `None` taking it out.
     fn take_in(&self, record: &str, found: Option<Publication>) {
-        let now = link::now() / 1000.0;
+        let now = crate::clock::local() / 1000.0;
         let active = {
             let mut records = self.ivars().publications.borrow_mut();
             Publication::take_in(&mut records, record, found);
@@ -414,7 +416,7 @@ impl WorkspacesController {
 
     /// Drops expired instances even if the next CloudKit request fails.
     fn expire(&self) -> bool {
-        let now = link::now() / 1000.0;
+        let now = crate::clock::local() / 1000.0;
         let active = {
             let mut records = self.ivars().publications.borrow_mut();
             let before = records.len();
@@ -466,7 +468,7 @@ impl WorkspacesController {
         };
         self.ivars().footer.read();
         footer::keep_current(self);
-        let now = link::now() / 1000.0;
+        let now = crate::clock::local() / 1000.0;
         let kept = std::mem::take(&mut *self.ivars().publications.borrow_mut());
         found = crate::server_cache::with_query(kept, found);
         found.retain(|record| record.is_active(now));
@@ -484,7 +486,7 @@ impl WorkspacesController {
         *self.ivars().groups.borrow_mut() = found.groups();
         *self.ivars().devices.borrow_mut() = found.devices();
         *self.ivars().hosts.borrow_mut() = found.hosts();
-        crate::app::set_abilities(self.mtm(), ide_companion::Abilities::of(&found));
+        crate::context::set_abilities(self.mtm(), ide_companion::Abilities::of(&found));
         crate::notify::withdraw(
             (found.workspaces().iter())
                 .flat_map(|workspace| found.sessions(&workspace.id))
@@ -550,7 +552,7 @@ impl WorkspacesController {
         let Some(navigation) = self.navigationController() else {
             return;
         };
-        navigation.pushViewController_animated(&crate::settings::controller(self.mtm()), false);
+        navigation.pushViewController_animated(&crate::settings::controller(self.mtm(), Rc::new(self.asked())), false);
         if then == Some("accounts") {
             let accounts = crate::accounts::controller(self.mtm(), &self.offered_accounts(), self.ivars().demo);
             navigation.pushViewController_animated(&accounts, false);
@@ -562,7 +564,12 @@ impl WorkspacesController {
             return;
         };
         let source = Rc::clone(&self.ivars().source.borrow());
-        let next = SessionsController::new(self.mtm(), &*source, workspace, self.ivars().demo);
+        let next = SessionsController::new(
+            self.mtm(),
+            (&*source, Box::new(self.asked())),
+            workspace,
+            self.ivars().demo,
+        );
         navigation.pushViewController_animated(&next, animated);
         if let Some(session) = session {
             next.open(session);
@@ -642,7 +649,12 @@ impl WorkspacesController {
         };
         navigation.popToRootViewControllerAnimated(false);
         let source = Rc::clone(&self.ivars().source.borrow());
-        let next = SessionsController::new(self.mtm(), &*source, workspace, self.ivars().demo);
+        let next = SessionsController::new(
+            self.mtm(),
+            (&*source, Box::new(self.asked())),
+            workspace,
+            self.ivars().demo,
+        );
         let Some(session) = session else {
             navigation.pushViewController_animated(&next, true);
             return;

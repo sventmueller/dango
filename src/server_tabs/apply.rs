@@ -8,9 +8,10 @@ use ide_ui_common::workspace_host::TabId;
 use ide_wire::{TabEntry, TabKind, TabList};
 use objc2_app_kit::NSEvent;
 
+use super::flow::{Goes, goes, held_back};
 use super::plan::{self, Local, Shown, Step};
 use super::{ASK, read, window_of};
-use crate::context::AppContext;
+use crate::window::AppContext;
 use crate::window::WindowController;
 
 /// The server a list came from: the app's own, or a remote workspace's machine's by its stand-ins folder.
@@ -32,24 +33,22 @@ pub(super) fn lists(cx: &Rc<AppContext>, client: &Arc<Client>, lists: &[TabList]
         let Some(entry) = cx.server_workspaces().entry(&list.workspace) else {
             continue;
         };
-        let Some(controller) = window_of(cx, &entry.folder) else {
-            // The launch reads the lists again once every workspace is back.
-            if cx.workspaces().is_coming(cx.server_workspaces(), &entry.folder) {
-                continue;
-            }
+        let shown = window_of(cx, &entry.folder);
+        let coming = || cx.workspaces().is_coming(cx.server_workspaces(), &entry.folder);
+        let opens = || {
             let mut kept = cx.server_tabs().bindings.kept().clone();
-            let opens = plan::plan(list, None, &[], &mut kept)
-                .iter()
-                .any(|step| matches!(step, Step::Open(_)));
-            if opens {
+            (plan::plan(list, None, &[], &mut kept).iter()).any(|step| matches!(step, Step::Open(_)))
+        };
+        match (goes(shown.is_some(), coming, opens), shown) {
+            (Goes::Window, Some(controller)) => follow(cx, &controller, list, &source),
+            (Goes::Behind, _) => {
                 let (listed, source) = (list.clone(), source.clone());
                 super::open_behind(cx, &list.workspace, entry.folder.clone(), move |controller| {
                     follow(controller.context(), controller, &listed, &source);
                 });
             }
-            continue;
-        };
-        follow(cx, &controller, list, &source);
+            (Goes::Window | Goes::Later | Goes::Nowhere, _) => {}
+        }
     }
 }
 
@@ -160,10 +159,7 @@ fn carry(
     list: &TabList,
     source: &Source,
 ) {
-    // The button may be dragging a tab, whose place is not settled and whose tab bar must not change under it.
-    let held = NSEvent::pressedMouseButtons() & 1 != 0;
-    let places = |step: &Step| matches!(step, Step::Move(..) | Step::Reorder(_));
-    let (later, steps): (Vec<Step>, Vec<Step>) = steps.into_iter().partition(|step| held && places(step));
+    let (later, steps) = held_back(steps, NSEvent::pressedMouseButtons() & 1 != 0);
     if !later.is_empty() {
         let (back, bin) = (cx.back(), source.bin.clone());
         ide_ui_common::util::live::after_drag(move || {

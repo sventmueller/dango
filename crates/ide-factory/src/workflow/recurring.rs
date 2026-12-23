@@ -17,8 +17,8 @@ use toml_edit::{Item, TableLike};
 
 use super::WorkflowErrorKind;
 use super::read::{Reader, join};
+use crate::choices::NewOrder;
 use crate::ids::OrderId;
-use crate::options::NewOrder;
 
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 

@@ -403,7 +403,7 @@ fn counted(
     }
     let mut sources = Vec::new();
     for folder in folders.iter().filter(|folder| folder.is_dir()) {
-        sources.extend(rust_files(folder).into_iter().filter(|file| is_counted(folder, file)));
+        sources.extend(rust_files(folder)?.into_iter().filter(|file| is_counted(folder, file)));
     }
     let mut counted = Vec::new();
     for source in sources {
@@ -836,7 +836,7 @@ mod tests {
             "crates/ide-codex/src/bin/codex-test-server.rs",
             "crates/ide-opencode/src/test_server/wire.rs",
             "crates/ide-session/src/bin/session-stand-in.rs",
-            "src/remote/testing.rs",
+            "crates/ide-remote-testing/src/lib.rs",
         ] {
             assert!(is_test_only(file), "{file}");
         }

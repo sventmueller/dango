@@ -19,6 +19,7 @@ use splat_i18n::t;
 
 use super::{form, list_bar};
 use crate::model::ci::{app_rows, host_rows, with_rule};
+use crate::model::without;
 use ide_ui_common::style::space;
 use ide_ui_common::util::{guarded, label, ns, set_title_element};
 
@@ -102,10 +103,8 @@ impl CiSettings {
     }
 
     fn read(&self) {
-        let settings = Settings::load_user();
-        let host = crate::host::host();
-        *self.ivars().hosts.borrow_mut() = settings.get(host.ci_hosts());
-        *self.ivars().apps.borrow_mut() = settings.get(host.ci_oauth_clients());
+        *self.ivars().hosts.borrow_mut() = Self::stored(List::Hosts);
+        *self.ivars().apps.borrow_mut() = Self::stored(List::Apps);
     }
 
     fn list_of(&self, table: &NSTableView) -> List {
@@ -135,6 +134,16 @@ impl CiSettings {
         form::show(&views.problem, problem.is_some());
     }
 
+    /// The entries of `list` as they are stored now, which may differ from those shown.
+    fn stored(list: List) -> Vec<String> {
+        let settings = Settings::load_user();
+        let host = crate::host::host();
+        match list {
+            List::Hosts => settings.get(host.ci_hosts()),
+            List::Apps => settings.get(host.ci_oauth_clients()),
+        }
+    }
+
     /// Writes `entries` as the setting of `list` and tells the CI panels.
     fn store(&self, list: List, entries: &[String]) {
         let mut settings = Settings::load_user();
@@ -157,20 +166,20 @@ impl CiSettings {
         let Ok(row) = usize::try_from(table.selectedRow()) else {
             return;
         };
-        let mut entries = match list {
-            List::Hosts => self.ivars().hosts.borrow().clone(),
-            List::Apps => self.ivars().apps.borrow().clone(),
+        let shown = match list {
+            List::Hosts => &self.ivars().hosts,
+            List::Apps => &self.ivars().apps,
         };
-        if row < entries.len() {
-            entries.remove(row);
-            self.store(list, &entries);
+        let entry = shown.borrow().get(row).cloned();
+        if let Some(entry) = entry {
+            self.store(list, &without(Self::stored(list), &entry));
         }
     }
 
     /// Keeps the rule `place` is run by `kind`, with its API at `api` unless that is empty, in place of one for the same
     /// place; else says why not.
     fn add_rule(&self, place: &str, kind: Kind, api: &str) {
-        let entries = with_rule(&self.ivars().hosts.borrow(), place, kind, api);
+        let entries = with_rule(&Self::stored(List::Hosts), place, kind, api);
         match entries {
             Ok(entries) => {
                 self.set_problem(None);

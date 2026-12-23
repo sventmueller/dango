@@ -11,7 +11,7 @@ use ide_window_model::problems::Marked;
 use ide_window_model::terminals::marks::Report;
 use splat_i18n::t;
 
-use crate::context::AppContext;
+use crate::window::AppContext;
 
 /// The diagnostics sources of terminals, apart from the language servers' slots below and the Tests panel's above.
 const SOURCES: u64 = 1 << 62;

@@ -6,30 +6,17 @@ use std::path::PathBuf;
 
 use dispatch2::MainThreadBound;
 use ide_core::lane::READS;
-use ide_document::{Charset, FileContent, ReadOnly};
+use ide_document::{Charset, FileContent};
 use ide_ui_common::alert::warn;
 use objc2::rc::{Retained, Weak};
-use objc2::runtime::{AnyObject, Sel};
+use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
 use splat_i18n::{t, tf};
 
-use super::{EditorTextView, display_name, update_dirty};
-use crate::util::{main_soon, ns, set_target};
-
-/// The buttons of the bar about why the document of `view` takes no typing: the choice of an encoding where its file
-/// could not be read as text.
-pub(crate) fn bar_buttons(view: &EditorTextView) -> Vec<(&'static str, Sel)> {
-    let lossy = matches!(
-        view.document().read_only(),
-        Some(ReadOnly::Binary | ReadOnly::Undecodable)
-    );
-    if lossy && view.document().path().is_some() {
-        vec![(t("Mit Kodierung öffnen …"), sel!(ideChooseEncoding:))]
-    } else {
-        Vec::new()
-    }
-}
+use crate::file::update_dirty;
+use crate::util::{display_name, main_soon, ns, set_target};
+use crate::view::EditorTextView;
 
 /// Shows the encodings to read the file of `view` in, below the pointer.
 pub(crate) fn choose(view: &EditorTextView) {
@@ -144,7 +131,7 @@ fn reread(view: &EditorTextView, path: PathBuf, charset: Charset, content: Optio
             view.setEditable(view.document().read_only().is_none());
             crate::host::disk_host().set_charset(&path, Some(charset));
             update_dirty(view);
-            super::highlight::recolor_all(view);
+            crate::highlight::recolor_all(view);
             crate::conflict::refresh(view);
         }
         Err(error) => ide_core::diag::report("reading a file in another encoding", format!("{error:?}")),

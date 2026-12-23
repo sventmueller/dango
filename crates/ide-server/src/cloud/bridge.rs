@@ -193,12 +193,11 @@ impl<S: Store> Bridge<S> {
         let allowed = hub.tabs().kept().companion.unwrap_or(false);
         if !allowed && !self.last_snapshot.is_empty() {
             // Turned off: this machine leaves the iPhone at once.
-            if self
-                .cloud
-                .delete_all(Priority::State, std::slice::from_ref(&self.record))
-                .is_ok()
-            {
-                self.last_snapshot.clear();
+            match (self.cloud).delete_all(Priority::State, std::slice::from_ref(&self.record)) {
+                Ok(()) => self.last_snapshot.clear(),
+                Err(error) => {
+                    ide_core::diag::report("ide-server: iCloud: taking this machine off", format!("{error:?}"))
+                }
             }
         }
         allowed

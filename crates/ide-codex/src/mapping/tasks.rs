@@ -67,13 +67,13 @@ fn agent_key(thread: &str) -> String {
     format!("codex-agent:{thread}")
 }
 
-fn prefix(thread: &str, key: &str) -> String {
+pub(crate) fn prefix(thread: &str, key: &str) -> String {
     format!("child:{thread}:{key}")
 }
 
 /// Child entries get their own namespace; a reused turn/item id cannot overwrite a parent's card. Header, usage,
 /// activity and todo updates belong to that child, and must never replace the main thread's state.
-fn nested(thread: &str, updates: Vec<Update>) -> Vec<Update> {
+pub(crate) fn nested(thread: &str, updates: Vec<Update>) -> Vec<Update> {
     updates
         .into_iter()
         .filter_map(|update| {
@@ -256,6 +256,11 @@ impl Mapper {
             .collect()
     }
 
+    /// The mapper of the subagent whose thread is `thread`.
+    pub(crate) fn child(&mut self, thread: &str) -> Option<&mut Mapper> {
+        self.tasks.agents.get_mut(thread).map(|agent| &mut *agent.mapper)
+    }
+
     pub(crate) fn task_stop(&self, task: &str) -> Option<Stop> {
         for (thread, agent) in &self.tasks.agents {
             if agent_key(thread) == task && !agent.status.is_final() {
@@ -269,28 +274,5 @@ impl Mapper {
             thread: process.thread.clone(),
             process: process.process.clone(),
         })
-    }
-
-    pub(crate) fn task_request(
-        &mut self,
-        ask: &str,
-        method: &str,
-        params: &Value,
-        at: SystemTime,
-    ) -> Option<(crate::requests::Offer, Vec<Update>)> {
-        let Some(thread) = read::<ItemDelta>(params)
-            .thread_id
-            .filter(|id| Some(id.as_str()) != self.thread.as_deref())
-        else {
-            return self.request(ask, method, params, at);
-        };
-        let thread = thread.as_str();
-        let agent = self.tasks.agents.get_mut(thread)?;
-        let (mut offer, updates) = agent.mapper.request(ask, method, params, at)?;
-        offer.key = prefix(thread, &offer.key);
-        offer.item = offer.item.map(|k| prefix(thread, &k));
-        let mut out = nested(thread, updates);
-        out.push(Update::Status(ide_thread::Status::RequiresAction));
-        Some((offer, out))
     }
 }

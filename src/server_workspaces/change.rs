@@ -14,21 +14,7 @@ use super::{Failure, asks, failed_in, read, refresh_panels};
 
 /// How long the server may take to end the terminals of a closed window before it is asked to remove its workspace.
 const SETTLE: std::time::Duration = std::time::Duration::from_secs(1);
-use crate::context::AppContext;
-use crate::window::WindowController;
-
-/// The server's workspace `target` shows: an added server's key, none for this Mac's, and the id there.
-pub(crate) fn listed_as(target: &WindowController) -> Option<(Option<String>, String)> {
-    if let Some((server, id)) = crate::window::workspaces::server_of(target) {
-        return Some((Some(server), id));
-    }
-    let folder = target
-        .folder()
-        .project()
-        .filter(|_| crate::window::remote_of(target).is_none())?;
-    let entry = target.context().server_workspaces().entry_of(&folder)?;
-    Some((None, entry.id))
-}
+use crate::window::AppContext;
 
 /// The window of workspace `id` closed to remove it: the server takes it off its list a moment later, once the
 /// window's terminals ended there, and asks first about what else still runs in it.
@@ -69,11 +55,6 @@ fn reopened(cx: &AppContext, server: Option<&str>, entry: &ide_wire::WorkspaceEn
             _ => false,
         }
     })
-}
-
-/// Removes listed workspace `id`, which has no window, from the server.
-pub(crate) fn remove_listed(cx: &AppContext, id: String) {
-    send_remove(cx, None, id, false);
 }
 
 /// Removes workspace `id` of the added server `server`, which has no window here, from it.
@@ -120,7 +101,7 @@ fn hide(cx: &AppContext, server: Option<&str>, id: &str) {
 
 fn reread(cx: &AppContext, server: Option<&str>) {
     match server {
-        Some(key) => crate::servers::read(cx, key),
+        Some(key) => super::read_added(cx, key),
         None => read(cx),
     }
 }

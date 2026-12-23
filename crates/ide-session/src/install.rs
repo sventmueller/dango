@@ -180,10 +180,12 @@ pub fn availability(agent: &AcpAgent, env: &[(String, String)], cwd: &Path) -> A
     if let Some(preset) = ide_acp::register::preset(agent.id()) {
         return Availability::Installable(ide_acp::Plan::of_preset(preset).into());
     }
-    let Some((register, _)) = cached_register() else {
-        return Availability::Unavailable(t("Nicht im geladenen Register").to_string());
-    };
-    match register.entry(agent.id()).map(ide_acp::Plan::of_entry) {
+    of_register(cached_register().map(|(register, _)| register).as_ref(), agent.id())
+}
+
+/// How the agent `id` that only the registry knows could be had, by the registry last fetched.
+fn of_register(register: Option<&Register>, id: &str) -> Availability {
+    match register.and_then(|r| r.entry(id)).map(ide_acp::Plan::of_entry) {
         Some(Ok(plan)) => Availability::Installable(plan.into()),
         Some(Err(refusal)) => Availability::Unavailable(refusal_text(&refusal)),
         None => Availability::Unavailable(t("Nicht im geladenen Register").to_string()),
@@ -261,6 +263,32 @@ mod tests {
             "a verified, checked plan has no warnings: {text}"
         );
         assert!(text.contains("Python-Paket acme==0.9 über uv"));
+    }
+
+    #[test]
+    fn an_agent_of_the_registry_is_named_as_there_and_offered_as_it_can_be_had() {
+        let register = Register::parse(include_str!("../../ide-acp/tests/fixtures/registry.json")).unwrap();
+        let name = |id: &str| register.entry(id).map(|e| AcpAgent::of_entry(e).name().to_string());
+        assert_eq!(name("fast-agent").as_deref(), Some("fast-agent"));
+        assert_eq!(name("unpinned-agent").as_deref(), Some("Unpinned"));
+        let Availability::Installable(plan) = of_register(Some(&register), "fast-agent") else {
+            panic!("the registry pins fast-agent's version");
+        };
+        assert!(plan.describe().contains("Python-Paket fast-agent-acp==0.10.1 über uv"));
+        let unavailable = |register: Option<&Register>, id: &str| match of_register(register, id) {
+            Availability::Unavailable(why) => why,
+            other => panic!("{id}: {other:?}"),
+        };
+        assert!(
+            unavailable(Some(&register), "unpinned-agent")
+                .ends_with("nennt keine feste Version und wird deshalb nicht installiert")
+        );
+        assert_eq!(
+            unavailable(Some(&register), "container-agent"),
+            "Nur als docker erhältlich, was hier nicht unterstützt wird"
+        );
+        assert_eq!(unavailable(Some(&register), "nobody"), "Nicht im geladenen Register");
+        assert_eq!(unavailable(None, "fast-agent"), "Nicht im geladenen Register");
     }
 
     #[test]

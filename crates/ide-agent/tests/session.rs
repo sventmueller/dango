@@ -4,6 +4,8 @@
 #![expect(clippy::unwrap_used, clippy::panic, reason = "test helpers")]
 
 mod common;
+#[path = "session/ids.rs"]
+mod ids;
 #[path = "session/panics.rs"]
 mod panics;
 #[path = "session/renew.rs"]
@@ -15,7 +17,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{Project, Run, config, entries, event, idle, notices, says, send, sent_results, start, tool, wait_for};
+use common::{
+    Project, Run, config, entries, event, idle, next_request, notices, says, send, sent_results, start, tool,
+};
 use ide_agent::stub::{Answer, Stub};
 use ide_agent::{Approval, Choice, Event, Profile, Rule, Session, SessionError};
 use ide_thread::{
@@ -51,17 +55,19 @@ fn calls(tools: &[(&str, &str, Value)]) -> Answer {
     Answer::events(&text)
 }
 
+fn wait_for(run: &Run, what: &str, ready: impl Fn(&ide_thread::Thread) -> bool) -> ide_thread::Thread {
+    ide_core::testing::eventually_ok(Duration::from_secs(20), || {
+        let thread = run.session.snapshot();
+        if ready(&thread) {
+            return Ok(thread);
+        }
+        Err(format!("waited in vain for {what}: {:#?}", thread.entries(&Lane::Main)))
+    })
+}
+
 fn pending_request(run: &Run) -> (String, Vec<PermissionOption>, bool) {
-    let thread = wait_for(run, "a permission request", |t| !t.pending_requests().is_empty());
-    let entry = thread.pending_requests()[0].clone();
-    let EntryKind::PermissionRequest(request) = &entry.kind else {
-        panic!()
-    };
-    (
-        request.request_id.clone(),
-        request.options.clone(),
-        request.default_to_no,
-    )
+    let request = next_request(run);
+    (request.request_id, request.options, request.default_to_no)
 }
 
 struct GatedDiagnostics(std::sync::mpsc::Sender<std::sync::mpsc::Sender<()>>);
@@ -84,16 +90,11 @@ fn an_answer_to_an_earlier_request_finds_no_later_one_whose_call_has_the_same_id
     send(&run, "write twice");
     let (first, ..) = pending_request(&run);
     run.session.answer(&first, Choice::Dismiss).unwrap();
-    let later = |t: &ide_thread::Thread| {
-        (t.pending_requests().iter())
-            .any(|entry| matches!(&entry.kind, EntryKind::PermissionRequest(asked) if asked.request_id != first))
-    };
-    wait_for(&run, "the second request", later);
+    let (second, ..) = pending_request(&run);
     assert_eq!(
         run.session.answer(&first, Choice::Option(0)),
         Err(SessionError::NoRequest)
     );
-    let (second, ..) = pending_request(&run);
     run.session.answer(&second, Choice::Dismiss).unwrap();
     idle(&run);
     assert!(!project.root().join("a.txt").exists());
@@ -190,6 +191,9 @@ fn a_turn_reads_then_edits_with_the_users_approval_and_stores_a_rule() {
     send(&run, "Greet the world");
     let (request, options, risky) = pending_request(&run);
     assert!(!risky);
+    assert_eq!(tool(&run.session.snapshot(), "r1").status, ToolStatus::Completed);
+    let ends = (&PermissionOption::AllowOnce, &PermissionOption::Deny);
+    assert_eq!((options.len(), (&options[0], &options[2])), (3, ends));
     let always = options
         .iter()
         .position(|o| matches!(o, PermissionOption::AllowAlways { .. }))

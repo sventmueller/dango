@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} 無法啟動：{}";
 "{} startet …" = "{} 正在啟動⋯";
 "Abmelden" = "登出";
+"Abmelden fehlgeschlagen" = "登出失敗";
 "An Agent senden" = "傳送給代理程式";
 "Angemeldet als {} ({})" = "已登入為 {}（{}）";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "你信任此檔案夾後，CI 才會查詢執行：檔案夾的遠端決定 App 要連接到哪裡。";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "程式在啟動時結束：{}";
 "Konnte keinen Thread starten: {}" = "無法啟動執行緒：{}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "無法執行工作區變更。";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "無法一併更改此次更改中的其他檔案：{}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "「{}」是沒有程式的程式庫，且此檔案沒有測試。請除錯包含 main 或測試的檔案，或在 .vscode/launch.json 中指定啟動哪個程式。";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "如果 macOS 沒有要求輸入密碼，請在「終端機」中用「sudo DevToolsSecurity -enable」允許除錯器一次，或用「停止」取消。十分鐘後啟動會自行放棄。";
 "Haltepunkt, nicht gesetzt" = "中斷點，未設定";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Docker 磁碟區";
 "Volumes" = "磁碟區";
 "„{}“ löschen?" = "要刪除「{}」嗎？";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "要刪除「{}」（Docker 上下文「{}」）嗎？";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "此視窗的 Docker 上下文在此期間已變更，因此未執行任何操作。";
 "Agent-Befehl" = "代理程式指令";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json 無效：{}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "無法讀取 .vscode/launch.json：{}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "無法讀取定期工單的日期。在下次啟動 App 之前，不會開始任何定期工單。";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "此檔案夾的確認資訊已損毀，現已另存為「{}」。請重新確認檢查指令和放寬項目。";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "無法讀取此檔案夾的確認資訊。請重新確認檢查指令和放寬項目。";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "無法讀取此檔案夾的部分草稿。缺少的內容仍原樣保留在磁碟上。";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "此輪之前的分支狀態不明。";
 "Die Secrets-Prüfung ist gescheitert: {}" = "機密資訊檢查失敗：{}";
 "Der Diff ließ sich nicht lesen: {}" = "無法讀取差異：{}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "無法讀取檔案或影像。";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "無法讀取測試結果：{}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "無法載入供應商的模型。";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "無法確定提問屬於哪個子代理程式。（{}）";

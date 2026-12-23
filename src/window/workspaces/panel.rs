@@ -58,7 +58,8 @@ impl WorkspacesHost for Owner {
         if let Some(target) = self.member(workspace) {
             super::rename(&target, name);
         } else if let (Some(owner), Some(entry)) = (self.0.load(), self.unopened(workspace)) {
-            crate::server_workspaces::rename(owner.context(), &entry.id, name);
+            let cx = owner.context();
+            cx.beyond().workspaces.rename(cx, &entry.id, name);
         }
     }
 
@@ -70,12 +71,13 @@ impl WorkspacesHost for Owner {
 
     fn remove(&self, workspace: WorkspaceId) {
         let Some(owner) = self.0.load() else { return };
+        let cx = owner.context();
         if let Some(target) = self.member(workspace) {
             target.workspace().remove();
         } else if let Some(entry) = self.unopened(workspace) {
-            crate::server_workspaces::remove_listed(owner.context(), entry.id);
+            cx.beyond().workspaces.remove(cx, None, entry.id);
         } else if let Some((server, entry)) = super::listed::server_row(&owner, workspace) {
-            crate::server_workspaces::remove_on(owner.context(), Some(server), entry.id);
+            cx.beyond().workspaces.remove(cx, Some(server), entry.id);
         }
     }
 
@@ -93,7 +95,8 @@ impl WorkspacesHost for Owner {
             None => self.unopened(workspace),
         };
         if let Some(entry) = entry {
-            crate::server_workspaces::revoke(owner.context(), entry.id);
+            let cx = owner.context();
+            cx.beyond().workspaces.revoke_trust(cx, entry.id);
         }
     }
 }
@@ -101,7 +104,7 @@ impl WorkspacesHost for Owner {
 impl OpenHost for Owner {
     fn open(&self, folder: PathBuf) {
         if let Some(owner) = self.0.load() {
-            crate::app::open_project_from(owner.context(), folder, Some(owner.clone()));
+            crate::window::open_project_from(owner.context(), folder, Some(owner.clone()));
         }
     }
 
@@ -119,19 +122,20 @@ impl OpenHost for Owner {
 impl ServersHost for Owner {
     fn add_server(&self) {
         if let Some(owner) = self.0.load() {
-            crate::servers::ask_to_add(&owner);
+            owner.context().beyond().workspaces.ask_to_add_server(&owner);
         }
     }
 
     fn create_on(&self, server: &str) {
         if let Some(owner) = self.0.load() {
-            crate::servers::create_in(&owner, server);
+            owner.context().beyond().workspaces.create_on(&owner, server);
         }
     }
 
     fn remove_server(&self, server: &str) {
         if let Some(owner) = self.0.load() {
-            crate::servers::remove(owner.context(), server);
+            let cx = owner.context();
+            cx.beyond().workspaces.remove_server(cx, server);
         }
     }
 }

@@ -2,7 +2,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::capability::{DEVICES, NETWORK, SESSIONS, TABS, TERMINALS, WORKSPACES};
-use crate::session::{self, Verb};
+use crate::method::Method;
+use crate::session::{Asked, Kind, Verb};
 use crate::{Content, Frames, Hello, Refusal, Reply, TerminalSpec};
 
 /// What one side asks of the other, as the `method` and the `params` of a request.
@@ -299,7 +300,28 @@ impl Call {
 
     /// The method on a session the call is, if it is one.
     pub fn verb(&self) -> Option<&'static Verb> {
-        session::verb_of(self)
+        let verb = match self {
+            Call::Session { command, .. } => Verb::of(Kind::Command, command),
+            Call::SessionHandle { call, .. } => Verb::of(Kind::Agent, call),
+            _ => return None,
+        };
+        verb.ok().map(|(verb, _)| verb)
+    }
+
+    /// The call `method` is on a session; `None` where it is none of them.
+    pub(crate) fn on_session(method: &Method<'_>) -> Option<Result<Call, Refusal>> {
+        let verb = Verb::named(&method.name)?;
+        Some(
+            verb.read(method.params)
+                .map(|Asked { id, call, once }| match verb.kind {
+                    Kind::Command => Call::Session {
+                        id,
+                        command: call,
+                        once,
+                    },
+                    Kind::Agent => Call::SessionHandle { id, call, once },
+                }),
+        )
     }
 
     /// What [`Call::After`] asks with for this call; `None` for one that carries no `once`.

@@ -21,7 +21,7 @@ pub(super) fn asks() {
         return give_up(NAME, "the settings window is open");
     };
     ide_ui_settings::probe::select_page(SERVER_PAGE);
-    crate::probe::ask_about_iphone(&crate::context::app(), window.mtm(), &window, IPHONE);
+    crate::probe::ask_about_iphone(&crate::window::app(), window.mtm(), &window, IPHONE);
     let shown = window.clone();
     wait_until(
         move || button(&shown, t("Erlauben")).is_some_and(|allow| allow.isEnabled()),

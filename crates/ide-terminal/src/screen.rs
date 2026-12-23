@@ -9,7 +9,7 @@ use ide_vt::style::Attrs;
 use ide_vt::term::{CursorShape as VtShape, Modes};
 
 use crate::input::InputModes;
-use crate::session::{CellSide, Scroll, SelectionKind};
+use crate::shown::{CellSide, Scroll, SelectionKind};
 use crate::snapshot::{CellFlags, Cursor, CursorShape, Highlight, Palette, Point, Rgb, Snapshot};
 
 mod blocks;

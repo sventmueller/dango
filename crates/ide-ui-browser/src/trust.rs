@@ -56,18 +56,18 @@ fn normal_host(host: &str) -> String {
 }
 
 /// Whether the certificate `url`'s server showed last can be accepted.
-pub(crate) fn can_accept(state: &super::host::State, url: &str) -> bool {
-    server_of(url).is_some_and(|server| state.certificates.refused.borrow().contains_key(&server))
+pub(crate) fn can_accept(certificates: &Certificates, url: &str) -> bool {
+    server_of(url).is_some_and(|server| certificates.refused.borrow().contains_key(&server))
 }
 
 /// Accepts the certificate `url`'s server showed last; whether there was one.
-pub(crate) fn accept(state: &super::host::State, url: &str) -> bool {
+pub(crate) fn accept(certificates: &Certificates, url: &str) -> bool {
     let Some(server) = server_of(url) else { return false };
-    let removed = state.certificates.refused.borrow_mut().remove(&server);
+    let removed = certificates.refused.borrow_mut().remove(&server);
     let Some(exceptions) = removed else {
         return false;
     };
-    state.certificates.accepted.borrow_mut().insert(server, exceptions);
+    certificates.accepted.borrow_mut().insert(server, exceptions);
     true
 }
 
@@ -88,7 +88,7 @@ pub(crate) fn unwrapped(challenge: &NSURLAuthenticationChallenge) -> Option<Reta
 /// The answer to a server trust challenge: a credential for an accepted certificate of a development server, else
 /// macOS's own judgement, after noting a refused certificate so the user can accept it.
 pub(crate) fn answer(
-    state: &super::host::State,
+    certificates: &Certificates,
     challenge: &NSURLAuthenticationChallenge,
 ) -> (NSURLSessionAuthChallengeDisposition, Option<Retained<NSURLCredential>>) {
     let default = (NSURLSessionAuthChallengeDisposition::PerformDefaultHandling, None);
@@ -107,7 +107,7 @@ pub(crate) fn answer(
         return default;
     };
     let server = (normal_host(&host), port);
-    let accepted = state.certificates.accepted.borrow().get(&server).cloned();
+    let accepted = certificates.accepted.borrow().get(&server).cloned();
     if let Some(exceptions) = accepted {
         // SAFETY: The trust is valid during the challenge, the exceptions are Security's own for this server; a
         // changed certificate does not match them.
@@ -124,7 +124,7 @@ pub(crate) fn answer(
     if !unsafe { trust.evaluate_with_error(std::ptr::null_mut()) } {
         // SAFETY: Exceptions exist for a trust once evaluated.
         if let Some(exceptions) = unsafe { trust.exceptions() } {
-            state.certificates.refused.borrow_mut().insert(server, exceptions);
+            certificates.refused.borrow_mut().insert(server, exceptions);
         }
     }
     default

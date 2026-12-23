@@ -261,7 +261,7 @@ fn navigation(root: PathBuf) {
         toolbar
             .items()
             .iter()
-            .find(|item| item.itemIdentifier().to_string() == crate::navigation::TOOLBAR_ID)
+            .find(|item| item.itemIdentifier().to_string() == crate::window::toolbar::NAVIGATION)
             .and_then(|item| item.downcast::<objc2_app_kit::NSToolbarItemGroup>().ok())
     });
     let enabled = |group: &Option<Retained<objc2_app_kit::NSToolbarItemGroup>>| -> Vec<bool> {
@@ -319,7 +319,7 @@ fn toolbar_items(controller: &WindowController) {
         .map(|t| t.items().iter().map(|i| i.itemIdentifier().to_string()).collect())
         .unwrap_or_default();
     let order = [
-        crate::navigation::TOOLBAR_ID,
+        crate::window::toolbar::NAVIGATION,
         crate::window::toolbar::BRANCH,
         "ide.quickOpen",
         "ide.activity",
@@ -476,7 +476,7 @@ fn every_plus_entry(controller: &WindowController, root: &Path) {
         };
         results.push((path.join(" ▸ "), outcome, chosen && ok));
     }
-    crate::project::trust(root);
+    crate::trust::trust(root);
     let failed: Vec<&(String, String, bool)> = results.iter().filter(|(_, _, ok)| !ok).collect();
     check(
         "every entry of the +'s menu opens what it names in a new tab, the welcome page or the settings",

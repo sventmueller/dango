@@ -32,10 +32,10 @@ pub(super) fn fill(tab: &AgentTab, open: &Open) {
 /// The past sessions of `cwd` with their agents. Reads the disk.
 fn read_past(cwd: &Path) -> Vec<Past> {
     let index = ThreadIndex::open(&ThreadIndex::default_dir());
-    crate::agent_panel::past_sessions(cwd, LISTED)
+    crate::thread_records::past_sessions(cwd, LISTED)
         .into_iter()
         .map(|(resume, when)| {
-            let agent = crate::agent_panel::agent_id_of(&index, &resume);
+            let agent = crate::thread_records::agent_id_of(&index, &resume);
             (resume, when, agent)
         })
         .collect()
@@ -96,7 +96,10 @@ fn continue_session(tab: &AgentTab, resume: Resume) {
             && state.status() == ide_thread::Status::Idle
     };
     tab.overlays.close(tab);
-    if crate::open_agent(&controller, tab.identity.agent().clone(), Some(resume)).is_some()
+    if tab
+        .opener
+        .open(&controller, tab.identity.agent().clone(), Some(resume))
+        .is_some()
         && untouched
         && let Some(id) = tab.tab()
     {

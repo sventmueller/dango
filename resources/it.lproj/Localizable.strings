@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} non si avvia: {}";
 "{} startet …" = "{} si sta avviando…";
 "Abmelden" = "Esci";
+"Abmelden fehlgeschlagen" = "Uscita non riuscita";
 "An Agent senden" = "Invia all’agente";
 "Angemeldet als {} ({})" = "Accesso eseguito come {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CI chiede le esecuzioni solo dopo che ti fidi di questa cartella: il suo remote decide a cosa si connette l’app.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "Il programma è terminato durante l’avvio: {}";
 "Konnte keinen Thread starten: {}" = "Impossibile avviare un thread: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "Impossibile eseguire la modifica dello spazio di lavoro.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "Impossibile modificare insieme gli altri file della modifica: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "«{}» è una libreria senza programma, e questo file non ha test. Esegui il debug di un file con main o test, oppure indica in .vscode/launch.json quale programma avviare.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Se macOS non chiede alcuna password, consenti i debugger una volta in Terminale con «sudo DevToolsSecurity -enable», oppure annulla con Interrompi. Dopo dieci minuti l’avvio rinuncia da solo.";
 "Haltepunkt, nicht gesetzt" = "Punto di interruzione, non impostato";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Volume Docker";
 "Volumes" = "Volumi";
 "„{}“ löschen?" = "Eliminare “{}”?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Eliminare “{}” nel contesto Docker “{}”?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "Nel frattempo il contesto Docker della finestra è cambiato, quindi non è stato eseguito nulla.";
 "Agent-Befehl" = "Comando dell’agente";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json non è valido: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "Impossibile leggere .vscode/launch.json: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "Impossibile leggere le date degli ordini di lavoro ricorrenti. Nessuno si avvierà fino al prossimo avvio dell’app.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "Le conferme di questa cartella erano danneggiate e ora sono messe da parte come “{}”. Conferma di nuovo i comandi di verifica e le deroghe.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "Impossibile leggere le conferme di questa cartella. Conferma di nuovo i comandi di verifica e le deroghe.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Impossibile leggere tutte le bozze di questa cartella. Ciò che manca resta invariato sul disco.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "Lo stato dei branch prima del turno non è noto.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "Il controllo dei segreti non è riuscito: {}";
 "Der Diff ließ sich nicht lesen: {}" = "Impossibile leggere il diff: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "Impossibile leggere il file o l’immagine.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "Impossibile leggere i risultati dei test: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "Impossibile caricare i modelli del provider.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Impossibile stabilire a quale subagente appartiene una domanda. ({})";

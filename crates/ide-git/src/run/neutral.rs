@@ -1,4 +1,5 @@
-//! What [`Git`] asks git itself before a command in an untrusted folder, for the settings of [`crate::untrusted`].
+//! What [`Git`] asks git itself before a command in an untrusted folder or without hooks, for the settings of
+//! [`crate::untrusted`] and [`crate::config_hooks`].
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -7,10 +8,69 @@ use ide_core::LockIgnoringPoison;
 use ide_git_files::Found;
 
 use super::{Call, GITLINKS_KEPT, Git, failure};
+use crate::config_hooks::{self, Setting, Switch};
 use crate::error::{Error, Result};
 use crate::untrusted::{self, Policy, UserConfig};
 
 impl Git {
+    /// The settings `call` needs besides [`config_hooks::off`] so that no hook of any configuration git reads for it runs.
+    pub(super) fn named_hooks_off(&self, call: &Call<'_>) -> Result<Vec<Setting>> {
+        match self.hook_switch(call.dir)? {
+            Switch::Names => self.configured_hooks(call),
+            Switch::None | Switch::Events => Ok(Vec::new()),
+        }
+    }
+
+    /// How the hooks of this git's configuration are switched off, asked once.
+    fn hook_switch(&self, dir: &Path) -> Result<Switch> {
+        if let Some(switch) = self.inner.hook_switch.get() {
+            return Ok(*switch);
+        }
+        // On this Mac in a folder of no project, as its broken configuration would fail this too.
+        let dir = if self.is_there() { dir } else { Path::new("/") };
+        let output = self.run_as_is(Call::new(dir, ["help", "--config"], Policy::Trusted))?;
+        let switch = if output.code == 0 {
+            Switch::told_by(&String::from_utf8_lossy(&output.stdout))
+        } else {
+            Switch::Names
+        };
+        Ok(*self.inner.hook_switch.get_or_init(|| switch))
+    }
+
+    /// The settings that switch off every hook named in the configuration git reads for `call`.
+    fn configured_hooks(&self, call: &Call<'_>) -> Result<Vec<Setting>> {
+        let mut asked = Call::new(
+            call.dir,
+            [
+                "config",
+                "--includes",
+                "-z",
+                "--name-only",
+                "--get-regexp",
+                r"^hook\..*\.(event|command)$",
+            ],
+            Policy::Trusted,
+        );
+        // The trace tells which hook of the call itself failed.
+        let kept = call.env.iter().filter(|(name, _)| name != "GIT_TRACE2_EVENT");
+        asked.env.extend(kept.cloned());
+        let output = self.run_as_is(asked)?;
+        match output.code {
+            0 => {}
+            // No key matches.
+            1 => return Ok(Vec::new()),
+            _ => return Err(failure(&output)),
+        }
+        let mut settings: Vec<Setting> = output
+            .stdout
+            .split(|&byte| byte == 0)
+            .filter_map(config_hooks::name_off)
+            .collect();
+        settings.sort();
+        settings.dedup();
+        Ok(settings)
+    }
+
     /// Fails for a git that ignores the settings [`Policy::Untrusted`] relies on.
     pub(super) fn check_takes_settings(&self, dir: &Path) -> Result<()> {
         if self.inner.takes_settings.get().is_some() {

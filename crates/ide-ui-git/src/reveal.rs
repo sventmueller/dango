@@ -7,8 +7,9 @@ use std::time::{Duration, Instant};
 use ide_git::CommitId;
 use objc2_foundation::NSIndexSet;
 
+use super::host::with_panel;
 use super::model::{RowKey, Section};
-use super::panel::{GitPanel, with_panel};
+use super::panel::GitPanel;
 use ide_ui_common::util::main_after;
 use ide_ui_common::workspace_host::AsWorkspace;
 
@@ -30,7 +31,7 @@ pub fn reveal_commit(controller: &(impl AsWorkspace + ?Sized), hash: &CommitId) 
 /// Shows what the commit `hash` changed in `path`, relative to the repository's root `repo_root`, in a diff tab.
 pub fn show_commit_diff(controller: &(impl AsWorkspace + ?Sized), repo_root: &Path, hash: &CommitId, path: &Path) {
     let controller = &controller.as_workspace();
-    super::diff::show_commit(&crate::host::state(), controller, repo_root, hash, path, false);
+    super::diff::show_commit(&crate::host::state().shared, controller, repo_root, hash, path, false);
 }
 
 fn reveal(panel: &GitPanel, hash: CommitId, pages: usize) {

@@ -2,34 +2,54 @@
 //! colours, the copies of remote workspaces, a window's call hierarchy, trust, and the state this crate keeps in the
 //! running app.
 
-use crate::EditorSerial;
+use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::workspace_host::WorkspaceId;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
+
+use ide_lsp::{HierarchyItem, Server};
+use ide_project::prettier::Outcome;
 
 use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSFont};
 
 use crate::editor::{Editor, Ready};
-use crate::hierarchy::Hierarchy;
+use crate::state::ViewState;
 
-/// What the language servers keep beyond one editor.
-#[derive(Default)]
-pub struct State {
-    pub(crate) lsp_workspaces: crate::Workspaces,
-    pub(crate) lsp_diagnostics: Arc<crate::AgentDiagnostics>,
-    pub(crate) agent_actions: crate::agent_tools::Listed,
-    pub(crate) server_leases: crate::Leases,
-    pub(crate) inlay_requests: crate::inlay::InlayRequests,
-    pub(crate) formatting: crate::Formatting,
-    pub(crate) completion: crate::Completion,
-    pub(crate) signature_help: crate::ShownSignature,
-    pub(crate) code_actions: crate::CodeActions,
-    pub(crate) location_sheet: crate::LocationSheets,
-    pub(crate) joints: crate::joint::Joints,
-    /// Whether editors show code lenses, read from the settings once and again after a change (E372).
-    pub(crate) code_lens_on: std::cell::Cell<Option<bool>>,
+pub use crate::state::State;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HierarchyKind {
+    Calls,
+    Types,
+}
+
+/// Which way a hierarchy goes from its root.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    Callers,
+    Callees,
+    Supertypes,
+    Subtypes,
+}
+
+/// The hierarchy around a symbol: the items the server prepared and the server that knows their neighbours.
+#[derive(Clone)]
+pub struct Hierarchy {
+    pub kind: HierarchyKind,
+    /// The items the server prepared for the symbol.
+    pub roots: Vec<HierarchyItem>,
+    /// The window folder whose editors open the places.
+    pub folder: PathBuf,
+    pub(crate) server: Server,
+}
+
+/// Prettier on the server of a remote workspace (E216).
+pub trait FormatThere: Send + Sync {
+    /// Formats `text` as the file `file` of the copy, waiting at most `limit`.
+    fn format(&self, file: &Path, text: &str, limit: Duration) -> Outcome;
 }
 
 /// The open editors, as the language servers find them.
@@ -63,7 +83,7 @@ pub trait CopyHost {
     }
     /// Prettier on the server of the remote workspace whose copy `root` is, once the user let it run programs there
     /// (E216); `None` for a folder of this Mac or before that.
-    fn prettier_there(&self, root: &Path) -> Option<Arc<dyn crate::FormatThere>> {
+    fn prettier_there(&self, root: &Path) -> Option<Arc<dyn FormatThere>> {
         let _ = root;
         None
     }
@@ -88,6 +108,17 @@ ide_ui_common::host_slot! {
     /// Makes `host` the app the language servers belong to; once, before the first editor opens.
     pub fn install(Host);
     fn host() expects "the app installs its host before the first editor";
+}
+
+impl ViewState {
+    /// The state of the new editor `serial`.
+    pub fn new(serial: EditorSerial) -> ViewState {
+        ViewState {
+            serial,
+            shared: state(),
+            ..ViewState::default()
+        }
+    }
 }
 
 pub(crate) fn state() -> Rc<State> {
@@ -134,7 +165,7 @@ pub(crate) fn copy_of(folder: &Path) -> Option<ide_lsp::InCopy> {
     host().copy_of(folder)
 }
 
-pub(crate) fn prettier_there(root: &Path) -> Option<Arc<dyn crate::FormatThere>> {
+pub(crate) fn prettier_there(root: &Path) -> Option<Arc<dyn FormatThere>> {
     host().prettier_there(root)
 }
 

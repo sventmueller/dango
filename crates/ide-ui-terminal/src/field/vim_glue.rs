@@ -3,12 +3,12 @@
 
 use ide_terminal::NamedKey;
 use objc2::DefinedClass;
-use objc2_app_kit::{NSEvent, NSEventModifierFlags};
+use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSTextView};
 use objc2_foundation::NSRange;
 
-use super::FieldText;
-use super::vim::{Answer, VimKey};
 use crate::TerminalView;
+use crate::held::field::vim::{Answer, VimKey};
+use crate::held::field::{set_text, text_of};
 
 /// The Vim key of a key press; none for one with ⌘, which belongs to the menus, or one Vim has no use for.
 fn key_of(event: &NSEvent) -> Option<VimKey> {
@@ -53,74 +53,72 @@ fn chars_of(text: &str, utf16: usize) -> usize {
         .count()
 }
 
-impl FieldText {
-    /// Handles `event` with Vim's keys while the setting asks for them; `None` for a key the field handles as
-    /// without Vim, as most are in Insert mode.
-    pub(super) fn vim_key(&self, view: &TerminalView, event: &NSEvent) -> Option<bool> {
-        if !crate::host::settings_host().config().input.vim {
-            return None;
-        }
-        let key = key_of(event)?;
-        let field = &view.ivars().field;
-        let normal = field.with_state(|state| state.vim.mode()) != ide_vim::Mode::Insert;
-        if normal && key == VimKey::Ctrl('c') {
-            field.with_state(|state| state.vim.reset());
-            self.set_text("");
-            return Some(true);
-        }
-        self.vim_feed(view, key)
+/// Handles `event` with Vim's keys while the setting asks for them; `None` for a key the field handles as
+/// without Vim, as most are in Insert mode.
+pub(super) fn vim_key(text_view: &NSTextView, view: &TerminalView, event: &NSEvent) -> Option<bool> {
+    if !crate::host::settings_host().config().input.vim {
+        return None;
     }
-
-    /// Feeds `key` to the field's Vim state and carries out the answer.
-    pub(super) fn vim_feed(&self, view: &TerminalView, key: VimKey) -> Option<bool> {
-        let text = self.text();
-        let caret = chars_of(&text, self.caret());
-        let field = &view.ivars().field;
-        let answer = field.with_state(|state| state.vim.key(key, &text, caret));
-        match answer {
-            Answer::Pass => return None,
-            Answer::Submit => field.submit(view),
-            Answer::History(older) => {
-                field.history(older);
-                let text = self.text();
-                let length = text.chars().count();
-                let answer = field.with_state(|state| {
-                    state.vim.reset();
-                    state.vim.key(VimKey::Escape, &text, length)
-                });
-                self.vim_show(view, answer);
-            }
-            answer @ Answer::Show { .. } => self.vim_show(view, answer),
-        }
-        Some(true)
+    let key = key_of(event)?;
+    let field = &view.ivars().field;
+    let normal = field.with_state(|state| state.vim.mode()) != ide_vim::Mode::Insert;
+    if normal && key == VimKey::Ctrl('c') {
+        field.with_state(|state| state.vim.reset());
+        set_text(text_view, "");
+        return Some(true);
     }
+    vim_feed(text_view, view, key)
+}
 
-    fn vim_show(&self, view: &TerminalView, answer: Answer) {
-        let Answer::Show {
-            text,
-            caret,
-            selected,
-            copy,
-        } = answer
-        else {
-            return;
-        };
-        if text != self.text() {
-            self.set_text(&text);
+/// Feeds `key` to the field's Vim state and carries out the answer.
+pub(super) fn vim_feed(text_view: &NSTextView, view: &TerminalView, key: VimKey) -> Option<bool> {
+    let text = text_of(text_view);
+    let caret = chars_of(&text, text_view.selectedRange().location);
+    let field = &view.ivars().field;
+    let answer = field.with_state(|state| state.vim.key(key, &text, caret));
+    match answer {
+        Answer::Pass => return None,
+        Answer::Submit => field.submit(view),
+        Answer::History(older) => {
+            field.history(older);
+            let text = text_of(text_view);
+            let length = text.chars().count();
+            let answer = field.with_state(|state| {
+                state.vim.reset();
+                state.vim.key(VimKey::Escape, &text, length)
+            });
+            vim_show(text_view, view, answer);
         }
-        let start = utf16_of(&text, caret);
-        let end = utf16_of(&text, caret + selected);
-        self.setSelectedRange(NSRange::new(start, end - start));
-        if let Some(copy) = copy {
-            crate::clip::store(&copy);
-        }
-        let part = &view.ivars().field;
-        let status = part.with_state(|state| state.vim.status());
-        if let Some(status) = status
-            && let Some(field) = part.input()
-        {
-            field.set_hint(Some(&status));
-        }
+        answer @ Answer::Show { .. } => vim_show(text_view, view, answer),
+    }
+    Some(true)
+}
+
+fn vim_show(text_view: &NSTextView, view: &TerminalView, answer: Answer) {
+    let Answer::Show {
+        text,
+        caret,
+        selected,
+        copy,
+    } = answer
+    else {
+        return;
+    };
+    if text != text_of(text_view) {
+        set_text(text_view, &text);
+    }
+    let start = utf16_of(&text, caret);
+    let end = utf16_of(&text, caret + selected);
+    text_view.setSelectedRange(NSRange::new(start, end - start));
+    if let Some(copy) = copy {
+        crate::clip::store(&copy);
+    }
+    let part = &view.ivars().field;
+    let status = part.with_state(|state| state.vim.status());
+    if let Some(status) = status
+        && let Some(field) = part.input()
+    {
+        field.set_hint(Some(&status));
     }
 }
 
@@ -132,23 +130,23 @@ impl TerminalView {
         let Some(text_view) = self.ivars().field.input().map(|field| field.text.clone()) else {
             return "no field".into();
         };
-        for key in super::vim::parse(keys) {
-            if text_view.vim_feed(self, key).is_none()
+        for key in crate::held::field::vim::parse(keys) {
+            if vim_feed(&text_view, self, key).is_none()
                 && let VimKey::Char(c) = key
             {
-                let text = text_view.text();
-                let at = chars_of(&text, text_view.caret());
+                let text = text_of(&text_view);
+                let at = chars_of(&text, text_view.selectedRange().location);
                 let mut chars: Vec<char> = text.chars().collect();
                 chars.insert(at.min(chars.len()), c);
                 let typed: String = chars.into_iter().collect();
-                text_view.set_text(&typed);
+                set_text(&text_view, &typed);
                 text_view.setSelectedRange(NSRange::new(utf16_of(&typed, at + 1), 0));
             }
         }
         let range = text_view.selectedRange();
         format!(
             "text {:?} selection {}+{} mode {:?}",
-            text_view.text(),
+            text_of(&text_view),
             range.location,
             range.length,
             self.ivars().field.with_state(|state| state.vim.mode())

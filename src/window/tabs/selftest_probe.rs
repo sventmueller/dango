@@ -18,7 +18,7 @@ impl TabWindow {
             .flatten()
     }
 
-    pub(crate) fn format_bar(&self) -> &crate::markdown::FormatBar {
+    pub(crate) fn format_bar(&self) -> &crate::window::markdown::FormatBar {
         &self.format_bar
     }
 

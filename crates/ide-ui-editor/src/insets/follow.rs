@@ -45,7 +45,7 @@ pub(crate) fn shift(view: &EditorTextView, change: &Change) {
 pub(super) fn follow(view: &EditorTextView, change: Option<&Change>) {
     let added = &view.ivars().added;
     if !added.late_insets.follow(&added.insets, change, follow_change) {
-        view.once_free(|view| follow(view, None));
+        crate::editors::once_free(view, |view| follow(view, None));
         return;
     }
     {
@@ -56,7 +56,7 @@ pub(super) fn follow(view: &EditorTextView, change: Option<&Change>) {
         publish(view, &state.kerned);
     }
     view.later(sel!(ideInsets), 0.0);
-    crate::overlay::redraw(view);
+    view.ivars().around.overlay.redraw();
 }
 
 fn follow_change(state: &mut Insets, change: &Change) {

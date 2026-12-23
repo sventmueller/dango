@@ -7,3 +7,4 @@
 "Standard" = "Domyślne";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Nie wiadomo, czy agent przyjął wiadomość. Zajrzyj do rozmowy, zanim wyślesz ją ponownie.";
 "Der Agent ist nicht erreichbar." = "Agent jest nieosiągalny.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Nie udało się ustalić, do którego subagenta należy pytanie. ({})";

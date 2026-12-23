@@ -71,26 +71,14 @@ pub(super) fn orders_changed(controller: &WindowController, page: &NSView) {
 }
 
 fn collect(controller: &WindowController) {
-    *state(controller).files.borrow_mut() = crate::navigation::recent_files(controller, SHOWN);
+    *state(controller).files.borrow_mut() = controller.context().navigation().recent_files(controller.id(), SHOWN);
     *state(controller).orders.borrow_mut() = orders(controller);
 }
 
 /// The orders of the window's folder that are not done, by station.
 fn orders(controller: &WindowController) -> Vec<(OrderId, String, Station)> {
-    let Some(panel) = controller
-        .folder()
-        .project_root()
-        .and_then(|root| crate::leitstand::factory(controller.context(), &root).panel())
-    else {
-        return Vec::new();
-    };
-    panel
-        .groups()
-        .iter()
-        .filter(|(station, _)| *station != Station::Done)
-        .flat_map(|(_, rows)| rows.iter())
-        .map(|row| (row.id().clone(), row.title().to_string(), row.station()))
-        .collect()
+    let cx = controller.context();
+    (controller.folder().project_root()).map_or_else(Vec::new, |root| cx.beyond().orders.open_orders(cx, &root))
 }
 
 /// Reads the sessions of the window's folder on the read lane; the answer finds the window by a weak reference.
@@ -226,7 +214,7 @@ fn file_entry(path: &Path, root: Option<&Path>) -> (String, String) {
     let folder = path.parent().unwrap_or(path);
     let folder = match root.and_then(|root| folder.strip_prefix(root).ok()) {
         Some(inside) => inside.display().to_string(),
-        None => crate::app::display_path(folder),
+        None => ide_ui_common::panel::display_path(folder),
     };
     (name, folder)
 }

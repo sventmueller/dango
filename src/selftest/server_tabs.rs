@@ -31,7 +31,7 @@ pub(super) type Found<T> = Arc<Mutex<Option<T>>>;
 /// Makes `call` with the app's server off the main thread; what it found lands in the result.
 pub(super) fn ask<T: Send + 'static>(call: impl FnOnce(&Client) -> T + Send + 'static) -> Found<T> {
     let found: Found<T> = Arc::default();
-    let Some(client) = crate::context::app().server().client() else {
+    let Some(client) = crate::window::app().server().client() else {
         return found;
     };
     let into = Arc::clone(&found);
@@ -48,7 +48,7 @@ pub(super) fn taken<T: Clone>(found: &Found<T>) -> Option<T> {
 
 /// The terminal of `controller`'s window that runs the server's terminal `terminal`.
 fn showing(controller: &WindowController, terminal: Option<u64>) -> Option<Retained<TerminalView>> {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let documents = controller.tabs().ids();
     ide_ui_terminal::all_views().into_iter().find(|view| {
         let open = cx
@@ -68,7 +68,7 @@ fn opened(controller: Retained<WindowController>) {
     let probe = root.clone();
     wait_until(
         move || {
-            let cx = crate::context::app();
+            let cx = crate::window::app();
             cx.server().client().is_some_and(|client| client.keeps_tabs())
                 && cx.server_workspaces().entry_of(&probe).is_some()
         },
@@ -83,7 +83,7 @@ fn opened(controller: Retained<WindowController>) {
 
 /// The iPhone's opening: a terminal tab of the workspace, which the window then shows (E439).
 fn phone_opens(controller: Retained<WindowController>, root: PathBuf) {
-    let Some(workspace) = crate::context::app().server_workspaces().entry_of(&root) else {
+    let Some(workspace) = crate::window::app().server_workspaces().entry_of(&root) else {
         return give_up(SCENARIO, "the folder is a workspace of the server");
     };
     let opened = ask(move |client| {
@@ -111,14 +111,14 @@ fn phone_opens(controller: Retained<WindowController>, root: PathBuf) {
                 return give_up(SCENARIO, "the server opened the tab");
             };
             let bound = showing(&controller, entry.terminal)
-                .and_then(|view| crate::context::app().server_tabs().tab_of(&Local::Terminal(view.id())));
+                .and_then(|view| crate::window::app().server_tabs().tab_of(&Local::Terminal(view.id())));
             check(
                 "the window knows it by the server's tab id",
                 bound.as_deref() == Some(entry.id.as_str()),
                 format!("{bound:?}"),
             );
             let title = showing(&controller, entry.terminal).map(|view| {
-                let kept = crate::server_tabs::title_of(&crate::context::app(), view.id());
+                let kept = crate::window::app().server_tabs().title_of(view.id());
                 (crate::probe::tab_titles(&controller), view.title(), kept)
             });
             check(
@@ -150,7 +150,7 @@ fn mac_opens(controller: Retained<WindowController>, phone: TabEntry) {
     wait_until(
         move || {
             probe().is_some_and(|view| {
-                crate::context::app()
+                crate::window::app()
                     .server_tabs()
                     .tab_of(&Local::Terminal(view.id()))
                     .is_some()
@@ -170,7 +170,7 @@ fn mac_opens(controller: Retained<WindowController>, phone: TabEntry) {
 /// The server ordering the window's tabs anew, one way and back, leaves the tab in front where it is and the tab bar
 /// showing the tabs as they are ordered, with no other of them on screen (E439).
 fn reorders(controller: Retained<WindowController>, phone: TabEntry, mine: Retained<TerminalView>) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let tabs = showing(&controller, phone.terminal).and_then(|view| cx.terminals().tab_of(view.id()));
     let (Some(theirs), Some(ours)) = (tabs, cx.terminals().tab_of(mine.id())) else {
         return give_up(SCENARIO, "both terminals have a tab");
@@ -247,7 +247,7 @@ fn phone_closes(controller: Retained<WindowController>, phone: TabEntry, mine: R
 
 /// The Mac's closing: the server's list lets the tab go (E438).
 fn mac_closes(controller: Retained<WindowController>, mine: Retained<TerminalView>) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let Some(id) = cx.server_tabs().tab_of(&Local::Terminal(mine.id())) else {
         return give_up(SCENARIO, "the Mac's terminal is the server's tab");
     };
@@ -279,7 +279,7 @@ fn mac_closes(controller: Retained<WindowController>, mine: Retained<TerminalVie
         },
         move |ok| {
             check("a tab the Mac closes leaves the server's list", ok, "");
-            let cx = crate::context::app();
+            let cx = crate::window::app();
             let id = cx.server_tabs().tab_of(&Local::Terminal(mine.id()));
             check("the closed tab is no longer bound", id.is_none(), format!("{id:?}"));
             locked::phone_opens();

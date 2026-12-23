@@ -1,11 +1,7 @@
-- Saving no longer overwrites what another program, such as an agent, wrote to the same file at the same moment. Changes from outside are compared in the background, so large open files no longer make the editor stutter.
-- Dango understands shell commands more precisely before it runs them for an agent: options that hide a destructive command are recognized, writing to a disk device is refused, and what it does not understand asks first. Rare options therefore ask more often than before.
-- Approval requests that cannot be read completely say so and offer no lasting permission. Codex requests for network access name the address.
-- The Software Factory tells an error from an empty result: orders stop with the reason instead of going on, brief Git faults are tried again, and projects no longer wait for each other. Recurring orders no longer all start at once when their schedule file is damaged.
-- Orders written by a newer version of Dango are shown but never changed or cut by an older one.
-- Saving the Software Factory settings of a remote project no longer freezes the app, and it asks before it replaces changes someone else made meanwhile.
-- The draft of a new order in the Software Factory no longer closes by itself, and an older version no longer replaces what you just typed.
-- A failed agent reads “Failed” instead of “Waiting for you”, and an agent that crashes no longer leaves its tab busy.
-- A terminal that cannot draw no longer holds up the others.
-- Signing in to GitLab survives when several parts of Dango renew the sign-in at once, and reconnecting right after disconnecting a remote workspace works.
-- Changing the folder of the settings sync takes effect at once, a shortcuts file that cannot be read is never overwritten, and settings that could not be saved say so.
+- The quick fix menu opens even when you ask for it right after a click or while the language server still reports problems. Before, nothing appeared.
+- When an agent's session restarts, its open approvals and questions are withdrawn on the Mac and the iPhone. Before, their cards stayed and took no answer.
+- Switching the Docker context empties the containers panel until the new one is read. An action always reaches the context its row came from, and the question before removing something names it.
+- Hooks set in a Git configuration no longer run in folders you do not trust, nor for work orders of the Software Factory.
+- Settings, exports and the terminal command write to the file behind a symbolic link instead of replacing the link.
+- Creating, renaming or deleting in a remote workspace reports an error when the connection drops and the result cannot be confirmed. A high-risk work order whose changes are only binary or withheld files can be accepted only on the Mac.
+- Stop in the tests panel also ends runs that are just starting, and a damaged .mcp.json, unreadable attachments and unreadable drafts are now reported.

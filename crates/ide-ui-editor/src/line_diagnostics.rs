@@ -2,7 +2,6 @@
 //! others behind it and all of them in the tooltip. A line shows its message once it has not been edited for a second,
 //! the caret's line never while the user types.
 
-use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 use crate::keys;
@@ -12,48 +11,29 @@ use objc2::DefinedClass;
 use objc2_app_kit::NSMenuItem;
 use splat_i18n::tf;
 
-use super::insets::{self, Inset, Layer, Place};
-use super::view::EditorTextView;
-use crate::State;
-use crate::followers::{Follower, Turn};
+use crate::followers::Turn;
+use crate::insets::{self, Inset, Layer, Place};
+use crate::view::{EditorTextView, Follower, State};
 
 /// How long a line must rest after an edit before it shows its diagnostic.
 const REST: Duration = Duration::from_secs(1);
 const LONGEST: usize = 160;
 
-/// Whether diagnostics show at the line's end, as the user last chose; read from the settings once.
-#[derive(Default)]
-pub(crate) struct Shown(Cell<Option<bool>>);
-
-impl Shown {
-    /// Whether editors show diagnostics at the end of their lines, read from the settings on first use.
-    fn get(&self) -> bool {
-        self.0.get().unwrap_or_else(|| {
-            let value = Settings::load_user().get(&keys::DIAGNOSTICS_AT_LINE_END);
-            self.0.set(Some(value));
-            value
-        })
-    }
-}
-
-/// The lines of an editor edited lately, with when.
-#[derive(Default)]
-pub(crate) struct Edits(Vec<(usize, Instant)>);
-
 /// Whether editors show diagnostics at the end of their lines.
 pub(crate) fn shown(cx: &State) -> bool {
-    cx.editor().line_diagnostics.get()
+    cx.editor()
+        .line_diagnostics
+        .get_or_read(|| Settings::load_user().get(&keys::DIAGNOSTICS_AT_LINE_END))
 }
 
 /// Reads the setting again on next use.
 pub(crate) fn forget(cx: &State) {
-    cx.editor().line_diagnostics.0.set(None);
+    cx.editor().line_diagnostics.forget();
 }
 
 /// Turns diagnostics at the line's end on or off in every editor and remembers the choice.
 pub(crate) fn toggle(cx: &State) {
-    let shown = &cx.editor().line_diagnostics;
-    let value = !shown.get();
+    let value = !shown(cx);
     let mut settings = Settings::load_user();
     if !ide_ui_common::unsaved::kept(
         "saving the setting of diagnostics at the line's end",
@@ -61,7 +41,7 @@ pub(crate) fn toggle(cx: &State) {
     ) {
         return;
     }
-    shown.0.set(Some(value));
+    cx.editor().line_diagnostics.set(value);
     for view in cx.editors().live() {
         refresh(&view);
     }
@@ -72,7 +52,7 @@ pub(crate) fn validate(cx: &State, item: &NSMenuItem) -> Option<bool> {
     if item.action() != Some(objc2::sel!(ideToggleDiagnosticsAtLineEnd:)) {
         return None;
     }
-    item.setState(if cx.editor().line_diagnostics.get() {
+    item.setState(if shown(cx) {
         objc2_app_kit::NSControlStateValueOn
     } else {
         objc2_app_kit::NSControlStateValueOff
@@ -94,7 +74,7 @@ pub(crate) fn edited(view: &EditorTextView, changes: &[Change]) {
         return;
     }
     let now = Instant::now();
-    let mut edits = view.ivars().line_edits.borrow_mut();
+    let mut edits = view.ivars().due.line_edits.borrow_mut();
     edits.0.retain(|(_, at)| now.duration_since(*at) < REST);
     // Typing on within lines that already wait moves the other insets as their diagnostics move, so what shows stays.
     let unchanged = changes.iter().all(|change| {
@@ -122,7 +102,7 @@ pub(crate) fn refresh(view: &EditorTextView) {
     let now = Instant::now();
     let resting = |at: &Instant| now.duration_since(*at) >= REST;
     let (busy, typing): (Vec<usize>, bool) = {
-        let edits = view.ivars().line_edits.borrow();
+        let edits = view.ivars().due.line_edits.borrow();
         let busy = edits
             .0
             .iter()

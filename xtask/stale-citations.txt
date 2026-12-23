@@ -48,7 +48,6 @@ docs/phase-15.md src/activity
 docs/phase-15.md src/editor
 docs/phase-15.md src/markdown
 docs/phase-15.md src/preview
-docs/phase-15.md src/state.rs
 docs/phase-15.md src/window/files
 docs/phase-15.md src/window/model
 docs/phase-15.md src/window/model/

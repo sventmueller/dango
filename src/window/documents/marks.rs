@@ -54,7 +54,7 @@ impl Tabs<'_> {
     }
 
     /// Shows `ring` on the tab of the document `id` while no document of the tab has a dot, or no ring.
-    pub(crate) fn set_progress(&self, id: TabId, ring: Option<crate::terminal::Ring>) {
+    pub(crate) fn set_progress(&self, id: TabId, ring: Option<ide_window_model::terminals::progress::Ring>) {
         if let Some((tab, document)) = self.find(id) {
             document.set_progress(ring);
             tab.refresh_accessory();

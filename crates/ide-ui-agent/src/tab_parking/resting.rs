@@ -9,7 +9,7 @@ use ide_session::SessionId;
 use ide_thread::{Change, Lane};
 use ide_ui_common::util::main_soon;
 
-use super::Parking;
+use crate::parts::parking::Parking;
 use crate::tab::AgentTab;
 use crate::{Rested, Sessions, Sleeper};
 
@@ -120,6 +120,6 @@ pub fn server_tab_rests(tab: &AgentTab) {
 
 fn tabs_on(state: &crate::State, session: SessionId) -> Vec<Rc<AgentTab>> {
     (state.tabs().into_iter())
-        .filter(|tab| crate::tab_driven::fed_session(tab) == Some(session))
+        .filter(|tab| crate::feed::fed_session(tab) == Some(session))
         .collect()
 }

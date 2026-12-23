@@ -15,6 +15,7 @@
 //! a gate's profile hides.
 
 use std::ffi::{OsStr, OsString};
+use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -54,18 +55,19 @@ fn executable(program: &Path) -> bool {
 
 /// A command that exits with 0 when `launcher` can run a sandboxed command on this host; bubblewrap fails, saying why
 /// on its standard error, where the kernel or a security module refuses it the namespaces it needs.
-pub fn probe(launcher: &Path) -> Command {
+pub fn probe(launcher: &Path) -> io::Result<Command> {
     let mut command = Profile::writes_only(&[])
         .launcher(launcher)
-        .command(Path::new("/bin/sh"));
+        .command(Path::new("/bin/sh"))?;
     command.args(["-c", "exit 0"]);
-    command
+    Ok(command)
 }
 
 impl Profile {
     /// The arguments of `bwrap` that run a command under this profile, up to the command itself, which follows a `--`.
-    /// Paths are looked at as they are now: bubblewrap cannot cover what does not exist.
-    pub fn bwrap_args(&self) -> Vec<OsString> {
+    /// Paths are looked at as they are now: bubblewrap cannot cover what does not exist. An error where a folder that
+    /// has to be sealed cannot be listed, so nothing runs with a credential file within reach.
+    pub fn bwrap_args(&self) -> io::Result<Vec<OsString>> {
         let mut args = Args::default();
         args.flags(&["--die-with-parent", "--new-session", "--unshare-pid", "--unshare-ipc"]);
         if self.network == Network::Off {
@@ -110,7 +112,7 @@ impl Profile {
         };
         for (path, writable) in &binds {
             if !*writable && sealed(path) {
-                args.seal(path, unreadable);
+                args.seal(path, unreadable)?;
             } else {
                 args.pair(if *writable { "--bind-try" } else { "--ro-bind-try" }, path, path);
             }
@@ -149,7 +151,7 @@ impl Profile {
                 }
             }
         }
-        args.0
+        Ok(args.0)
     }
 
     /// The hidden folders that exist, without those inside another.
@@ -209,12 +211,25 @@ impl Args {
 
     /// Shows the folder at `path` as an unwritable copy of what it holds now, without `unreadable`: an empty folder with
     /// each entry bound in, so a credential file that appears in it later stays out of reach, which binding the folder
-    /// itself and covering the file could not do.
-    fn seal(&mut self, path: &Path, unreadable: &[PathBuf]) {
-        let Ok(entries) = std::fs::read_dir(path) else {
-            return;
+    /// itself and covering the file could not do. A folder that is not there stays out of the sandbox.
+    fn seal(&mut self, path: &Path, unreadable: &[PathBuf]) -> io::Result<()> {
+        let listed = std::fs::read_dir(path).and_then(|entries| {
+            entries
+                .map(|entry| Ok(entry?.path()))
+                .collect::<io::Result<Vec<PathBuf>>>()
+        });
+        let mut entries = match listed {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) if error.kind() == io::ErrorKind::NotADirectory => {
+                self.pair("--ro-bind-try", path, path);
+                return Ok(());
+            }
+            Err(error) => {
+                let why = format!("{} cannot be sealed: {error}", path.display());
+                return Err(io::Error::new(error.kind(), why));
+            }
         };
-        let mut entries: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
         entries.sort();
         self.one("--tmpfs", path);
         for entry in entries.iter().filter(|entry| !unreadable.contains(entry)) {
@@ -224,6 +239,7 @@ impl Args {
             }
         }
         self.one("--remount-ro", path);
+        Ok(())
     }
 
     /// Makes what is at `path` unreadable: a folder by an empty read-only one, anything else but a link by

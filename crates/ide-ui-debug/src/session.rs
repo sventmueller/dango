@@ -5,7 +5,6 @@
 use ide_core::explain::Explained;
 use ide_core::shell_quote::quote;
 use ide_ui_common::workspace_host::{Notices, Tabs};
-use std::time::Duration;
 
 use ide_dap::persisted::ConsoleKind;
 use ide_dap::{Adapters, Event, LaunchConfig, Request, Session, StartError};
@@ -13,15 +12,12 @@ use ide_process::Supervisor;
 use objc2::DefinedClass;
 use splat_i18n::{t, tf};
 
-use super::configurations;
+use super::host::with_panel;
 use super::model::session::{Caps, Origin, Session as Shown};
-use super::panel::{DebugPanel, with_panel};
-use super::start::PENDING;
+use super::panel::DebugPanel;
+use super::start::{ENVIRONMENT_WAIT, PENDING};
 use super::there::Place;
 use ide_ui_common::util::main_soon;
-
-/// How long a start waits for the login shell's environment.
-pub(super) const ENVIRONMENT_WAIT: Duration = Duration::from_secs(30);
 
 impl DebugPanel {
     /// Brings the newest console tab to the front.
@@ -35,14 +31,14 @@ impl DebugPanel {
     /// Reads the configurations the first time the panel shows or a start needs them.
     pub fn configure(&self) {
         if !self.ivars().configurations.were_read() {
-            configurations::load(self);
+            super::chooser::load(self);
         }
     }
 
     /// Reads the configurations again if they were read before, as the folder's trust changed.
     pub(crate) fn configure_again(&self) {
         if self.ivars().configurations.were_read() {
-            configurations::load(self);
+            super::chooser::load(self);
         }
     }
 

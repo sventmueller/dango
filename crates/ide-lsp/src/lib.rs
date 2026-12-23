@@ -31,6 +31,7 @@ pub mod fuzzing;
 mod incoming;
 mod install;
 mod language;
+mod methods;
 mod navigation;
 pub mod offsets;
 mod registry;
@@ -39,6 +40,7 @@ mod semantic;
 mod server;
 mod server_settings;
 pub mod snippet;
+mod state;
 pub mod symbol_search;
 mod text;
 pub mod uri;
@@ -60,5 +62,6 @@ pub use registry::{
     InCopy, Install, Launch, NotFound, NpmAlone, Registry, Source, VTSLS, default_tools, eslint_settings, runs_in_copy,
 };
 pub use semantic::{SemanticTokens, Token};
-pub use server::{Event, Refresh, Reply, RestartPolicy, Server, ServerConfig, Status, Ticket, wait};
+pub use server::{Server, Ticket, wait};
 pub use server_settings::{go_build_flags, with_go_build_tags};
+pub use state::{Event, Refresh, Reply, RestartPolicy, ServerConfig, Status};

@@ -2,9 +2,8 @@
 //! authorization code with PKCE that comes back to a listener on the loopback address. The token goes into the
 //! keychain for its host and account.
 
-use std::cell::RefCell;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ide_ci::oauth::{self, LoginError};
@@ -17,7 +16,9 @@ use objc2_app_kit::{NSFont, NSPasteboard, NSPasteboardTypeString, NSTextAlignmen
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSURL};
 use splat_i18n::{t, tf};
 
-use super::panel::{CiPanel, with_panel};
+use super::host::{State, host, with_panel};
+use super::panel::CiPanel;
+use super::sign_in::{Ticket, availability};
 use super::{model, work};
 use ide_ui_common::constant;
 use ide_ui_common::util::ns;
@@ -27,95 +28,9 @@ use ide_ui_common::util::ns;
 pub const CI_OAUTH_CLIENTS: Key<Vec<String>> =
     Key::user("ciOAuthClients", ide_core::settings::Sharing::Shared, Vec::new);
 
-/// The sign-in through the browser of one panel, of which one waits at a time.
-#[derive(Default)]
-pub(crate) struct SignIn {
-    waiting: RefCell<Option<Login>>,
-}
-
-struct Login {
-    ticket: Ticket,
-    /// The code the user types on GitHub; `None` for GitLab.
-    code: Option<String>,
-}
-
-impl SignIn {
-    pub(crate) fn is_waiting(&self) -> bool {
-        self.waiting.borrow().is_some()
-    }
-
-    /// The code to type while a login waits, if it has one.
-    pub(crate) fn code(&self) -> Option<Option<String>> {
-        self.waiting.borrow().as_ref().map(|login| login.code.clone())
-    }
-
-    fn begin(&self, ticket: Ticket) {
-        *self.waiting.borrow_mut() = Some(Login { ticket, code: None });
-    }
-
-    /// Whether `ticket` names the login that waits now.
-    fn is_current(&self, ticket: &Ticket) -> bool {
-        let waiting = self.waiting.borrow();
-        waiting
-            .as_ref()
-            .is_some_and(|login| login.ticket.serial == ticket.serial)
-    }
-
-    fn set_code(&self, code: &str) {
-        if let Some(login) = self.waiting.borrow_mut().as_mut() {
-            login.code = Some(code.to_string());
-        }
-    }
-
-    /// Stops the login that waits, so its worker lets go.
-    fn stop(&self) {
-        if let Some(login) = self.waiting.take() {
-            login.ticket.cancel.store(true, Ordering::Relaxed);
-        }
-    }
-
-    /// Ends the login `ticket` names; false for one that was stopped meanwhile.
-    fn end(&self, ticket: &Ticket) -> bool {
-        let current = self.is_current(ticket);
-        if current {
-            self.waiting.take();
-        }
-        current
-    }
-}
-
-/// Names one login, so what an earlier, stopped one finds later changes nothing, and stops it.
-#[derive(Clone)]
-struct Ticket {
-    serial: u64,
-    cancel: Arc<AtomicBool>,
-}
-
-impl Ticket {
-    fn new(state: &crate::State) -> Ticket {
-        Ticket {
-            serial: state.logins.next(),
-            cancel: Arc::new(AtomicBool::new(false)),
-        }
-    }
-
-    fn stopped(&self) -> bool {
-        self.cancel.load(Ordering::Relaxed)
-    }
-}
-
 /// Held while a login listens on the callback port: a login that took over from a stopped one waits until that one
 /// has let the port go, instead of finding it taken.
 static CALLBACK_PORT: Mutex<()> = Mutex::new(());
-
-/// Whether the browser login can start for `forge`; else the note that says why not.
-pub(crate) fn availability(forge: &Forge) -> Result<(), &'static str> {
-    let unregistered = ide_ci::is_public_host(forge) && ide_ci::product_client(forge).is_none();
-    if unregistered || !ide_ci::signs_in_by_browser(forge) {
-        return Err(t("Browser-Anmeldung noch nicht eingerichtet"));
-    }
-    Ok(())
-}
 
 /// The OAuth app for `forge`: the product's, or the one the user named for its host.
 fn client_for(forge: &Forge) -> Option<String> {
@@ -145,7 +60,7 @@ fn remember_client(host: &str, id: &str) {
         "saving the OAuth app of a host",
         settings.set(&CI_OAUTH_CLIENTS, &entries),
     );
-    crate::host::host().settings_changed();
+    super::host::host().settings_changed();
 }
 
 /// What a failed login says; nothing for one the user stopped.
@@ -238,7 +153,7 @@ impl CiPanel {
     }
 
     /// Stops the logins that wait in other windows: only one can own the callback port and the browser's attention.
-    fn stop_others(&self, state: &crate::State) {
+    fn stop_others(&self, state: &State) {
         for other in state.panels.live() {
             if other.id() != self.id() && other.sign_in_waiting().is_waiting() {
                 other.cancel_login();
@@ -288,9 +203,9 @@ impl CiPanel {
     }
 
     fn start_login(&self, forge: Forge, client: String) {
-        let Some(state) = self.shared() else { return };
+        let state = host().state();
         self.stop_others(&state);
-        let ticket = Ticket::new(&state);
+        let ticket = Ticket::new(state.logins.next());
         self.sign_in_waiting().begin(ticket.clone());
         self.set_problem(None);
         self.show();
@@ -301,19 +216,16 @@ impl CiPanel {
     }
 
     fn device_flow(&self, forge: Forge, client: String, ticket: Ticket) {
-        let id = self.id();
         let (web, asked_client) = (forge.web.clone(), client.clone());
-        work::run(
+        self.ask(
             move || oauth::device_code(&*work::network(), &web, &asked_client, oauth::GITHUB_SCOPES),
-            move |code| {
-                with_panel(id, |panel| match code {
-                    Some(Ok(code)) if panel.sign_in_waiting().is_current(&ticket) => {
-                        panel.show_code(forge, client, code, ticket)
-                    }
-                    Some(Ok(_)) => {}
-                    Some(Err(error)) => panel.login_done(&ticket, Err(error)),
-                    None => panel.login_done(&ticket, Err(LoginError::Cancelled)),
-                });
+            move |panel, code| match code {
+                Some(Ok(code)) if panel.sign_in_waiting().is_current(&ticket) => {
+                    panel.show_code(forge, client, code, ticket);
+                }
+                Some(Ok(_)) => {}
+                Some(Err(error)) => panel.login_done(&ticket, Err(error)),
+                None => panel.login_done(&ticket, Err(LoginError::Cancelled)),
             },
         );
     }
@@ -420,7 +332,7 @@ impl CiPanel {
     fn login_done(&self, ticket: &Ticket, result: Result<(), LoginError>) {
         if !self.sign_in_waiting().end(ticket) {
             if result.is_ok() {
-                self.refresh(true);
+                self.start_over();
             }
             return;
         }
@@ -433,28 +345,13 @@ impl CiPanel {
             }
         }
         self.show();
-        self.refresh(true);
+        self.start_over();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_browser_login_waits_for_the_products_apps_on_the_public_hosts_only() {
-        let forge = |url: &str, rules: &[ide_ci::HostRule]| ide_ci::candidates(url, rules).remove(0);
-        for url in ["git@github.com:a/b.git", "https://gitlab.com/a/b.git"] {
-            assert_eq!(
-                availability(&forge(url, &[])),
-                Err(t("Browser-Anmeldung noch nicht eingerichtet")),
-                "{url}"
-            );
-        }
-        let rules = [ide_ci::HostRule::parse("git.example.com=gitlab").unwrap()];
-        assert_eq!(availability(&forge("https://git.example.com/a/b.git", &rules)), Ok(()));
-        assert!(availability(&forge("https://codeberg.org/a/b.git", &[])).is_err());
-    }
 
     #[test]
     fn a_failed_login_says_why_and_one_the_user_stopped_says_nothing() {
@@ -473,26 +370,6 @@ mod tests {
         assert!(said(LoginError::Refused("invalid_client".into())).ends_with("invalid_client"));
         let api = ide_ci::Error::Network("refused".into());
         assert_eq!(said(LoginError::Api(api.clone())), model::problem(&api));
-    }
-
-    #[test]
-    fn a_stopped_login_ends_nothing_when_its_answer_comes_late() {
-        let ticket = |serial| Ticket {
-            serial,
-            cancel: Arc::new(AtomicBool::new(false)),
-        };
-        let sign_in = SignIn::default();
-        let first = ticket(1);
-        sign_in.begin(first.clone());
-        sign_in.set_code("AB-12");
-        assert_eq!(sign_in.code(), Some(Some("AB-12".into())));
-        sign_in.stop();
-        assert!(first.stopped() && !sign_in.is_waiting());
-        let second = ticket(2);
-        sign_in.begin(second.clone());
-        assert!(!sign_in.end(&first), "the late answer of the stopped one");
-        assert!(sign_in.is_current(&second) && sign_in.code() == Some(None));
-        assert!(sign_in.end(&second) && !sign_in.is_waiting());
     }
 
     #[test]

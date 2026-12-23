@@ -5,18 +5,19 @@ use std::time::Duration;
 
 use crate::keys;
 use ide_core::settings::Settings;
-use ide_lsp::Error;
 use ide_lsp::lsp_types::{FormattingOptions, PrepareRenameResponse};
+use ide_lsp::{Error, offsets as text};
 use ide_ui_common::alert::{Alert, Role, first, warn};
 use objc2::MainThreadOnly;
 use objc2_app_kit::NSTextField;
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use super::{LspState, server_of, text};
-use crate::editor::Editor;
-use crate::formatting::{By, Owed, Prepared, settle};
+use crate::editor::{Editor, state_of};
+use crate::formatting::{By, Owed, Prepared, Then, settle, waiting};
 use crate::host as editor;
+use crate::servers::{next_id, server_by_id, server_of, slot};
+use crate::{LspState, edits, prettier};
 use ide_ui_common::util::{main_after, main_soon, ns};
 
 /// How long saving waits for the server's formatting before it saves the text as it is.
@@ -39,7 +40,7 @@ fn word_at(text: &str, index: usize) -> String {
 
 /// Asks for a new name for the symbol at the cursor, after the server said it can be renamed.
 pub fn rename(view: &dyn Editor) {
-    let Some((server, uri)) = server_of(&crate::state_of(view), view) else {
+    let Some((server, uri)) = server_of(&state_of(view), view) else {
         return;
     };
     let index = view.selectedRange().location;
@@ -103,7 +104,7 @@ fn ask_name(view: &dyn Editor, index: usize, current: &str) {
     expect(unreachable_pub, reason = "the self-test re-exports it")
 )]
 pub fn rename_to(view: &dyn Editor, index: usize, name: &str) {
-    let Some((server, uri)) = server_of(&crate::state_of(view), view) else {
+    let Some((server, uri)) = server_of(&state_of(view), view) else {
         return;
     };
     let Some(position) = text::position(view.document().text(), index) else {
@@ -120,7 +121,7 @@ pub fn rename_to(view: &dyn Editor, index: usize, name: &str) {
             };
             let problem = match answer {
                 Ok(Some(edit)) => {
-                    return super::edits::apply_workspace_edit(&crate::state_of(&*view), &folder, &edit, |applied| {
+                    return edits::apply_workspace_edit(&state_of(&*view), &folder, &edit, |applied| {
                         if let (Err(failure), Some(mtm)) = (applied, objc2::MainThreadMarker::new()) {
                             warn(mtm, t("Umbenennen fehlgeschlagen"), &failure.message);
                         }
@@ -138,13 +139,11 @@ fn options(view: &dyn Editor) -> FormattingOptions {
     view.formatting_options()
 }
 
-pub(crate) use crate::formatting::Then;
-
 /// Formats the document with its server, as one undoable step; `then`, such as saving, runs afterwards, also when
 /// nothing changed or the server did not answer within `FORMAT_WAIT`.
 pub fn format(view: &dyn Editor, then: Option<Then>) {
-    let state = crate::state_of(view);
-    let then = match super::prettier::format(&state, view, then) {
+    let state = state_of(view);
+    let then = match prettier::format(&state, view, then) {
         Ok(()) => return,
         Err(then) => then,
     };
@@ -155,11 +154,11 @@ pub fn format(view: &dyn Editor, then: Option<Then>) {
         return;
     };
     let serial = view.lsp().borrow().serial;
-    let id = super::next_id(&state);
+    let id = next_id(&state);
     let revision = view.document().revision();
     let snapshot = view.document().text().clone();
     let asked = then.is_none();
-    let waits = state.formatting.start(serial, id, revision, then);
+    let waits = state.formatting.start(serial, id, revision, then.map(waiting));
     let owed = Owed::new(serial, id, By::Server, revision);
     let started = server.format(&uri, options(view), move |answer| {
         owed.plan_server_edits(snapshot, answer);
@@ -182,14 +181,14 @@ pub fn save(view: &dyn Editor, write: Then) {
     let wanted = view
         .project_root()
         .is_some_and(|root| Settings::load_user().in_project(&root).get(&keys::FORMAT_ON_SAVE));
-    let state = crate::state_of(view);
+    let state = state_of(view);
     let can = server_of(&state, view).is_some_and(|(server, _)| {
         server
             .capabilities()
             .is_some_and(|c| c.document_formatting_provider.is_some())
     });
     let format_then_save = move |view: &dyn Editor| {
-        if wanted && (can || super::prettier::formats(view)) {
+        if wanted && (can || prettier::formats(view)) {
             format(view, Some(write));
         } else {
             write(view);
@@ -207,8 +206,8 @@ fn eslint_of(state: &LspState, view: &dyn Editor) -> Option<(ide_lsp::Server, id
     let root = view.project_root()?;
     let ids: Vec<u64> = view.lsp().borrow().companions.iter().map(|(id, _)| *id).collect();
     ids.into_iter()
-        .find(|id| super::slot(state, &root, *id).is_some_and(|slot| slot.language == ide_lsp::Language::Eslint))
-        .and_then(|id| super::server_by_id(state, view, id))
+        .find(|id| slot(state, &root, *id).is_some_and(|slot| slot.language == ide_lsp::Language::Eslint))
+        .and_then(|id| server_by_id(state, view, id))
 }
 
 /// Runs ESLint's `source.fixAll.eslint` on the whole document, applied only to the revision it was asked for, then
@@ -217,10 +216,10 @@ fn fix_all(state: &LspState, view: &dyn Editor, server: &ide_lsp::Server, uri: &
     use ide_lsp::lsp_types::{CodeActionKind, Position, Range};
     let serial = view.lsp().borrow().serial;
     let revision = view.document().revision();
-    let id = super::next_id(state);
+    let id = next_id(state);
     let lines = u32::try_from(view.document().text().line_count()).unwrap_or(u32::MAX);
     let whole = Range::new(Position::new(0, 0), Position::new(lines, 0));
-    state.formatting.start(serial, id, revision, Some(then));
+    state.formatting.start(serial, id, revision, Some(waiting(then)));
     let only = Some(vec![CodeActionKind::new("source.fixAll.eslint")]);
     let started = server.code_actions(uri, whole, Vec::new(), only, move |answer| {
         main_soon(move || fixed(serial, id, answer));
@@ -239,7 +238,7 @@ fn fixed(serial: EditorSerial, id: u64, answer: Result<Vec<ide_lsp::lsp_types::C
     let Some(view) = editor::find_editor(serial) else {
         return;
     };
-    let state = crate::state_of(&*view);
+    let state = state_of(&*view);
     let Some(ended) = state.formatting.finish(serial, id) else {
         return;
     };
@@ -253,13 +252,13 @@ fn fixed(serial: EditorSerial, id: u64, answer: Result<Vec<ide_lsp::lsp_types::C
         (Some(edit), Some(folder)) if view.document().revision() == ended.revision => {
             // What waits stays here on the main thread until the edit is applied.
             state.formatting.start(serial, id, ended.revision, ended.then);
-            super::edits::apply_workspace_edit(&state, &folder, &edit, move |_| {
+            edits::apply_workspace_edit(&state, &folder, &edit, move |_| {
                 main_soon(move || settle(serial, id, By::Server, Prepared::Nothing));
             });
         }
         _ => {
             if let Some(then) = ended.then {
-                then(&*view);
+                then(serial);
             }
         }
     }

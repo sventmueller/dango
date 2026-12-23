@@ -10,7 +10,7 @@ use objc2::rc::Retained;
 use objc2_foundation::NSRect;
 
 use super::{Document, Documents, Restoring, restore_tab};
-use crate::context::AppContext;
+use crate::window::AppContext;
 use crate::window::documents::{Order, ids_of, ordering};
 use crate::window::tabs::TabWindow;
 use crate::window::{TabId, WindowController, WindowId};
@@ -39,7 +39,7 @@ fn step(cx: &Rc<AppContext>, window: WindowId, round: u64) {
     if restoring.open_next() {
         crate::util::after_frame(move || step(&cx, window, round));
     } else {
-        crate::server_tabs::follow(&cx);
+        cx.beyond().server_tabs.follow(&cx);
         settle(&cx, window, round);
     }
 }

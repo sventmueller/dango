@@ -45,6 +45,10 @@
 //! Errors and reasons are typed values with the data a sentence in the user's language needs (E141); the app words
 //! them, those of a failed step from its [`fault::Fault`] in the log (E519).
 //!
+//! The layers, each naming only those before it: roles, ids, stations and the other plain values; [`routing`],
+//! [`evidence`] and the user's choices for an order; [`event`] and [`prompt`]; [`workflow`], then [`options`],
+//! [`intake`] and [`effect`]; [`log`], [`order`] and [`metrics`]; the factory that handles inputs, and [`panel`].
+//!
 //! ```
 //! use ide_factory::workflow::rules::Rules;
 //! use ide_factory::{Factory, Input, InputKind, Stage, Stamp};
@@ -58,6 +62,7 @@
 
 pub mod budget;
 pub mod checks;
+mod choices;
 pub mod contract;
 pub mod criteria;
 pub mod effect;
@@ -70,6 +75,7 @@ mod hash;
 pub mod ids;
 pub mod input;
 pub mod intake;
+mod issue_origin;
 pub mod learning;
 pub mod limits;
 pub mod log;
@@ -83,8 +89,10 @@ pub mod panel;
 pub mod prompt;
 pub mod publish;
 pub mod quota;
+mod rate;
 pub mod relevance;
 pub mod reports;
+mod role;
 pub mod routing;
 pub mod spec;
 pub mod split;
@@ -92,6 +100,7 @@ pub mod station;
 pub mod time;
 pub mod verdict;
 pub mod workflow;
+mod worktree_location;
 
 pub use effect::Effect;
 pub use factory::{Factory, Families, Refusal, Refused, Regime, RestoreProblem, Restored, Step, Supply, UnreadFile};

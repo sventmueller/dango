@@ -11,7 +11,7 @@ use ide_factory::{InputKind, OrderId, SessionEvent};
 use ide_session::{Driver, Launch, LaunchError, SessionId};
 use splat_i18n::tf;
 
-use super::Sessions;
+use crate::session_links::Sessions;
 use crate::{Host, Leitstand};
 
 #[cfg(feature = "selftest")]
@@ -113,7 +113,7 @@ impl SessionAccess<'_> {
     pub fn activity(self, root: &Path) -> Vec<(String, ide_factory::Role, ide_factory::SessionKey)> {
         (self.0.sessions.borrow().working().into_iter())
             .filter(|link| link.root == root)
-            .map(|link| (crate::order_name(&link.title), link.role, link.key.clone()))
+            .map(|link| (crate::notices::order_name(&link.title), link.role, link.key.clone()))
             .collect()
     }
 

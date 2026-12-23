@@ -7,9 +7,9 @@ use ide_terminal::event::{Progress, ProgressState};
 use super::super::{check, helpers};
 use super::{Run, bring_back, controller_of, stop, wait};
 use crate::probe::Signals;
-use crate::terminal::Tone;
 use crate::window::TabId;
 use ide_ui_terminal::probe::TerminalProbe;
+use ide_window_model::terminals::progress::Tone;
 
 /// A notification by OSC 9, one with a title by OSC 777, one by OSC 99 that wants to hear of its closing, the query
 /// of OSC 99 for the notifications still shown and progress at 40 % by OSC 9;4, then a program that waits for a line,
@@ -90,7 +90,7 @@ fn notified(run: &Run, hidden: bool, before: (usize, usize)) {
 
 /// What the app answered the terminal of `run` about its notifications of OSC 99.
 fn answers(run: &Run) -> Vec<String> {
-    crate::probe::notification_answers(&crate::context::app(), run.id)
+    crate::probe::notification_answers(&crate::window::app(), run.id)
 }
 
 /// The notification of OSC 99, which macOS does not show in the self-test, closes at once and says so to the program
@@ -114,7 +114,7 @@ fn progressed(run: &Run) {
         state: ProgressState::Normal,
         percent: Some(40),
     };
-    let at_forty = |ring: Option<crate::terminal::Ring>| {
+    let at_forty = |ring: Option<ide_window_model::terminals::progress::Ring>| {
         ring.is_some_and(|ring| ring.tone == Tone::Normal && ring.percent == Some(40) && ring.filled.is_some())
     };
     check(

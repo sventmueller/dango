@@ -14,8 +14,7 @@ use serde_json::value::{RawValue, to_raw_value};
 
 pub use verbs::VERBS;
 
-use crate::method::Method;
-use crate::{Call, Content, Refusal, Reply, refusal};
+use crate::{Content, Refusal, Reply, refusal};
 
 type Json<T> = serde_json::Result<T>;
 
@@ -68,6 +67,13 @@ pub struct Verb {
     told: Told,
 }
 
+/// The call of a method on the session `id`, as its enum reads it.
+pub(crate) struct Asked {
+    pub(crate) id: u64,
+    pub(crate) call: Content,
+    pub(crate) once: Option<String>,
+}
+
 /// The entries of the object `json`.
 fn object(json: &str) -> Json<HashMap<String, Box<RawValue>>> {
     serde_json::from_str(json)
@@ -109,7 +115,7 @@ impl Verb {
     }
 
     /// The method `call` goes by, with the objects its params are made of.
-    fn of(kind: Kind, call: &Content) -> Json<(&'static Verb, Vec<Box<RawValue>>)> {
+    pub(crate) fn of(kind: Kind, call: &Content) -> Json<(&'static Verb, Vec<Box<RawValue>>)> {
         let mut path = String::new();
         let mut params = Vec::new();
         let (mut name, mut carried) = variant(call.text())?;
@@ -154,7 +160,7 @@ impl Verb {
     }
 
     /// The call of this method with `params`.
-    pub(crate) fn read(&self, params: Option<&RawValue>) -> Result<Call, Refusal> {
+    pub(crate) fn read(&self, params: Option<&RawValue>) -> Result<Asked, Refusal> {
         #[derive(Deserialize)]
         struct Common {
             session: u64,
@@ -168,14 +174,7 @@ impl Verb {
                 return Err(serde_json::Error::custom("a message needs a `once`"));
             }
             let call = self.nested(params)?;
-            Ok(match self.kind {
-                Kind::Command => Call::Session {
-                    id,
-                    command: call,
-                    once,
-                },
-                Kind::Agent => Call::SessionHandle { id, call, once },
-            })
+            Ok(Asked { id, call, once })
         };
         read().map_err(|error: serde_json::Error| Refusal::coded(refusal::MALFORMED, error.to_string()))
     }
@@ -358,16 +357,6 @@ fn words(why: &serde_json::Value) -> Option<&str> {
     }
 }
 
-/// The method the call on a session goes by; `None` for every other call.
-pub(crate) fn verb_of(call: &Call) -> Option<&'static Verb> {
-    let verb = match call {
-        Call::Session { command, .. } => Verb::of(Kind::Command, command),
-        Call::SessionHandle { call, .. } => Verb::of(Kind::Agent, call),
-        _ => return None,
-    };
-    verb.ok().map(|(verb, _)| verb)
-}
-
 /// The method and the params of `call` on the session `id` under `once`.
 pub(crate) fn request(kind: Kind, (id, once): (u64, Option<&str>), call: &Content) -> Json<(&'static str, Content)> {
     let (verb, objects) = Verb::of(kind, call)?;
@@ -419,11 +408,6 @@ impl<'de> Deserialize<'de> for Fields<'de> {
         }
         deserializer.deserialize_map(InOrder)
     }
-}
-
-/// The call `method` is on a session; `None` where it is none of them.
-pub(crate) fn read(method: &Method<'_>) -> Option<Result<Call, Refusal>> {
-    Verb::named(&method.name).map(|verb| verb.read(method.params))
 }
 
 #[cfg(test)]

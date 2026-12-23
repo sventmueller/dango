@@ -5,32 +5,22 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use crate::unsaved::{Again, Answer, give_up, save_for};
 use ide_ui_common::alert::{Alert, Role};
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker};
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn};
 use splat_i18n::{t, tf};
 
-use super::{EditorTextView, conflict, display_name, editors_in, recovery, saving, tab_editor};
-use crate::State;
+use crate::util::display_name;
+use crate::view::{EditorTextView, State, editors_in, tab_editor};
+use crate::{conflict, recovery, saving};
 use ide_ui_common::workspace_host::{TabId, Workspace};
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
-
-/// Whether something may close: now, not at all, or once the saves the user asked for are over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Answer {
-    Yes,
-    No,
-    /// It may close once the saves the user asked for are over.
-    Later,
-}
-
-/// What a close that answered `Later` does once the saves are over, told whether every file was written.
-pub type Again = Rc<dyn Fn(bool)>;
 
 /// Writes the copy of every editor of `workspace` that holds unsaved text, as after a close the user cancelled.
 pub(crate) fn store_copies(cx: &State, workspace: &Workspace) {
@@ -80,29 +70,11 @@ pub(crate) fn may_close(cx: &State, workspace: &Workspace, id: TabId, again: &Ag
     }
 }
 
-/// Saves `view` for a close, which `again` takes up once the file is written and nothing is left unsaved.
-pub(super) fn save_for(view: &EditorTextView, again: &Again) -> Answer {
-    let again = Rc::clone(again);
-    saving::save_then(
-        view,
-        false,
-        Box::new(move |view, outcome| again(outcome.written() && !view.document().is_dirty())),
-    );
-    Answer::Later
-}
-
-/// The user let the text of `view`, an editor of `cx`, go: a close that asks again once another editor saved lets it
-/// close at once.
-pub(super) fn give_up(cx: &State, view: &EditorTextView) {
-    recovery::discard(cx, view);
-    view.ivars().file.given_up.set(true);
-}
-
 /// Whether the app may quit: the user saved or gave up the text of each editor whose file is gone, one question each,
 /// then saved or dropped the other unsaved changes; `Later` while saves run, which `again` hears of. When the user
 /// cancels, every editor keeps its copy.
 pub fn confirm_quit(mtm: MainThreadMarker, again: &Again) -> Answer {
-    let cx = &crate::state();
+    let cx = &crate::host::state();
     if ide_ui_common::unattended::is() {
         cx.editors().live().iter().for_each(|view| give_up(cx, view));
         return Answer::Yes;
@@ -186,7 +158,7 @@ pub(crate) fn discard_changes(cx: &State, workspace: &Workspace) {
 
 /// The files below `root` whose open editors have unsaved changes, those of gone files aside.
 pub fn unsaved_below(root: &Path) -> Vec<PathBuf> {
-    let mut paths: Vec<PathBuf> = unsaved(&crate::state())
+    let mut paths: Vec<PathBuf> = unsaved(&crate::host::state())
         .iter()
         .filter_map(|view| {
             view.document()
@@ -204,7 +176,7 @@ pub fn unsaved_below(root: &Path) -> Vec<PathBuf> {
 /// none is left unsaved.
 pub fn save_below(root: &Path, then: Box<dyn FnOnce(bool)>) {
     let below = |view: &Retained<EditorTextView>| view.document().path().is_some_and(|p| p.starts_with(root));
-    let cx = crate::state();
+    let cx = crate::host::state();
     let views: Vec<_> = unsaved(&cx).into_iter().filter(below).collect();
     let then = Cell::new(Some(then));
     let root = root.to_path_buf();
@@ -224,7 +196,7 @@ pub fn save_below(root: &Path, then: Box<dyn FnOnce(bool)>) {
 /// Saves every editor with unsaved changes, those of gone files aside, and calls `then` once the writes are over, with
 /// whether none is left unsaved.
 pub fn save_every(then: Box<dyn FnOnce(bool)>) {
-    let cx = crate::state();
+    let cx = crate::host::state();
     let views = unsaved(&cx);
     let then = Cell::new(Some(then));
     let done: Again = Rc::new(move |_| {

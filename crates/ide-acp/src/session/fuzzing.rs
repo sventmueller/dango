@@ -7,7 +7,7 @@ use agent_client_protocol::v1::schema as acp;
 use agent_client_protocol::{JsonRpcMessage, RawJsonRpcId, RawJsonRpcMessage, RawJsonRpcResponse, TransportFrame};
 use ide_agent_core::asks::withdrawn;
 use ide_thread::fuzzing::Replay;
-use ide_thread::{Decision, ErrorKind, RequestState, Status, Thread, ThreadId, Update, UserMessage};
+use ide_thread::{ErrorKind, RequestState, Status, Thread, ThreadId, Update, UserMessage};
 use serde_json::Value;
 
 use super::permission::outcome;

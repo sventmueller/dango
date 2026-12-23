@@ -3,8 +3,9 @@
 use ide_git::SecretScan;
 use splat_i18n::{t, tf};
 
+use super::host::with_panel;
 use super::model::Task;
-use super::panel::{GitPanel, with_panel};
+use super::panel::GitPanel;
 use super::{sheets, work};
 
 /// What waits for the check.

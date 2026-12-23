@@ -3,15 +3,13 @@
 //! them; one that waited longer than its lifetime is refused and deleted. A prompt's images are read from its record
 //! only when it is carried out.
 
-use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
-use std::rc::Rc;
 use std::time::Duration;
 
 use ide_cloud::{Push, Value};
 use ide_companion::{
-    ALIVE_EVERY_MS, ALIVE_PREFIX, Action, COMMAND_AHEAD_MS, COMMAND_FIELD, COMMAND_TYPE, Command, HERE_LIFETIME_MS,
-    HERE_PREFIX, RECEIPT_FIELD, SEEN_FIELD, from_json, receipt_record,
+    ALIVE_EVERY_MS, ALIVE_PREFIX, Action, COMMAND_AHEAD_MS, COMMAND_FIELD, COMMAND_TYPE, Command, HERE_PREFIX,
+    RECEIPT_FIELD, SEEN_FIELD, from_json, receipt_record,
 };
 use ide_core::explain::Explained;
 use ide_core::main_thread::{main_after, main_soon};
@@ -21,75 +19,32 @@ use objc2_app_kit::NSApplication;
 
 use splat_i18n::t;
 
-use super::answer::{Answer, Failed};
-use ide_ui_common::workspace_host::{Tabs, Trust, Workspace};
+use ide_ui_common::workspace_host::Tabs;
 
+mod accounts;
 mod images;
 mod opening;
-mod ran;
 mod reply;
 mod taking;
 
-pub(crate) use images::carried;
+use images::carried;
 pub(crate) use opening::execute;
 
-use crate::host::{extras_host, sidebar_host, trust_policy_host};
-use crate::snapshot::{agent_session, workspace_id};
-use crate::viewers::{Viewers, Want, is_watch};
-use crate::{Back, State};
+use crate::answer::{Answer, Failed};
+use crate::back::{Back, on_main};
+use crate::finding::{find_tab, find_workspace, no_workspace, not_trusted, runs};
+use crate::held::{Commands, millis_now};
+use crate::host::{extras_host, installed};
+use crate::latency::latency;
+use crate::publishing::{heartbeat, publish};
+use crate::ran;
+use crate::report::LOCAL;
+use crate::state::State;
+use crate::taken::{KeptCommands, keep_ran};
+use crate::viewers::is_watch;
 
 /// How often the Mac reads the commands that wait, in case a push did not come.
 const POLL: Duration = Duration::from_secs(30);
-
-/// What this Mac knows of the iPhone's commands and who sends them.
-#[derive(Default)]
-pub(super) struct Commands {
-    /// The commands taken, so that one read again runs once and is answered as it ended.
-    ran: RefCell<ran::Ran>,
-    /// Whether a test keeps a lasting command on the calling thread before it runs, where no run loop hands the
-    /// disk lane's answer back.
-    #[cfg(test)]
-    pub(crate) keeps_at_once: Cell<bool>,
-    /// When a prompt whose images could not be read is tried again.
-    backoff: RefCell<images::Backoff>,
-    /// When the iPhone app was last seen in front or a command last arrived, in milliseconds since 1970.
-    seen: Cell<f64>,
-    /// When the poll last read the commands, in milliseconds since 1970.
-    read: Cell<f64>,
-    /// The presence records of the iPhones the last query found, which carry the command each sent last.
-    here: RefCell<Vec<String>>,
-    /// Whether a read of the presence records is under way.
-    hinting: Cell<bool>,
-    /// When this Mac last wrote that the app answers, in milliseconds since 1970 (E261).
-    alive: Cell<f64>,
-    /// When the app launched, in milliseconds since 1970; a presence record's older command is left to the query, as
-    /// one carried out before the launch would run again.
-    launched: Cell<f64>,
-    /// Whether an iPhone wrote a command into an encrypted twin, so that it reads them too and this Mac writes its own
-    /// there (E272).
-    sealed: Cell<bool>,
-    /// The iPhones in front and the sessions they watch (E276, E277).
-    viewers: RefCell<Viewers>,
-    /// Whether the poll runs, so that turning the link on again starts no second one.
-    polling: Cell<bool>,
-    /// The poll's round; a round that is no longer the current one ends, as when the iPhone came to the front while
-    /// the poll waited for its slow tick.
-    tick: Cell<u64>,
-    /// Whether a query of the commands is under way, and whether another was asked for meanwhile.
-    reading: Cell<bool>,
-    reread: Cell<bool>,
-    /// What keeps App Nap from slowing the poll's timers while the iPhone app is in front.
-    activity: crate::awake::Awake,
-    /// The threads the iPhone's commands opened, by thread id (E417).
-    born: RefCell<ide_companion::Born>,
-}
-
-impl Commands {
-    /// The iPhone command that opened the thread with id `thread`, while the iPhone may still wait for it.
-    pub(crate) fn opened_by(&self, thread: &str) -> Option<String> {
-        self.born.borrow().command(thread, millis_now())
-    }
-}
 
 /// How often the Mac reads the iPhones' presence records while the app is in front there; unlike a query, such a read
 /// sees a command as soon as it is saved.
@@ -120,8 +75,8 @@ pub(crate) fn launched(cx: &State, mtm: MainThreadMarker) {
             ide_core::diag::report("subscribing to the iPhone's commands", why);
         }
     });
-    super::threads::sweep(link);
-    super::answer::sweep(cx);
+    crate::thread_records::sweep(link);
+    crate::answering::sweep(cx);
     if !cx.commands.polling.replace(true) {
         restart(cx);
     }
@@ -147,9 +102,9 @@ fn poll(back: Back, tick: u64) {
             hold_awake(commands, false);
             return None;
         }
-        super::heartbeat(cx);
+        heartbeat(cx);
         let now = millis_now();
-        let often = often(commands, now);
+        let often = commands.often(now);
         hold_awake(commands, often);
         if often && now - commands.alive.get() >= ALIVE_EVERY_MS {
             commands.alive.set(now);
@@ -175,20 +130,15 @@ fn poll(back: Back, tick: u64) {
     }
 }
 
-/// Whether the iPhone app was in front or sent a command lately, at `now`.
-fn often(commands: &Commands, now: f64) -> bool {
-    now - commands.seen.get() < HERE_LIFETIME_MS
-}
-
 /// Notes that the iPhone app was seen at `seen`, and polls often at once when it was not before.
 fn seen(cx: &State, seen: f64) {
     let commands = &cx.commands;
     let now = millis_now();
-    let before = often(commands, now);
+    let before = commands.often(now);
     commands.seen.set(commands.seen.get().max(seen));
-    if !before && often(commands, now) {
+    if !before && commands.often(now) {
         // Changes gathered for the longer window while no iPhone was in front go out now.
-        super::publish(cx);
+        publish(cx);
         if commands.polling.get() {
             restart(cx);
         }
@@ -200,18 +150,12 @@ fn hold_awake(commands: &Commands, awake: bool) {
     commands.activity.set(awake, "Answering the iPhone");
 }
 
-fn millis_now() -> f64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0.0, |since| since.as_secs_f64() * 1000.0)
-}
-
 /// A push about record `record` arrived; a command's has the Mac read the commands that wait, a presence record's
 /// too, as it says an iPhone came to the front or watches other threads.
 pub fn pushed(record: &str) {
     latency(&format!("push {record}"));
     if (record.starts_with("cmd-") || record.starts_with(HERE_PREFIX))
-        && let Some(host) = crate::host::installed()
+        && let Some(host) = installed()
     {
         read(&host.state());
     }
@@ -227,7 +171,7 @@ fn read(cx: &State) {
         return;
     }
     latency("query start");
-    let back = crate::Back;
+    let back = Back;
     link.cloud
         .query(COMMAND_TYPE, &[COMMAND_FIELD, SEEN_FIELD], move |found| match found {
             Ok(records) => {
@@ -311,31 +255,13 @@ fn take_presence(cx: &State, presence: Vec<Presence>) {
         }
     }
     if changed {
-        super::threads::changed(cx);
+        crate::thread_records::changed(cx);
     }
-}
-
-/// Which threads to write now.
-pub(crate) fn want(cx: &State) -> Want {
-    cx.commands.viewers.borrow().want(millis_now())
-}
-
-/// Whether an iPhone was in front lately.
-pub(crate) fn in_front(cx: &State) -> bool {
-    often(&cx.commands, millis_now())
 }
 
 fn note_sealed(cx: &State, sealed: bool) {
     if sealed {
         cx.commands.sealed.set(true);
-    }
-}
-
-/// `text` as a field the iPhone reads, in its encrypted twin once an iPhone wrote there (E272).
-pub(crate) fn private(cx: &State, text: String) -> Value {
-    Value::Private {
-        text,
-        sealed: cx.commands.sealed.get(),
     }
 }
 
@@ -374,7 +300,7 @@ fn hints(cx: &State) {
         return;
     }
     let since = commands.launched.get();
-    let back = crate::Back;
+    let back = Back;
     link.cloud
         .fetch_all(&names, &[COMMAND_FIELD, SEEN_FIELD], move |found| {
             let records = match found {
@@ -434,7 +360,7 @@ fn carry_out_queried(cx: &State, commands: Vec<(String, Option<Command>)>) {
     if receipts.is_empty() {
         return carry_out(cx, commands);
     }
-    let back = crate::Back;
+    let back = Back;
     let asked = receipts.clone();
     link.cloud.fetch_all(&receipts, &[RECEIPT_FIELD], move |found| {
         // Unsure whether they ran, the commands wait for the next read instead.
@@ -516,44 +442,11 @@ fn read_again(cx: &State) {
     let again = file.clone();
     let queued = ide_core::lane::DISK.try_run(move || {
         let kept = KeptCommands::read(file);
-        crate::on_main(move |cx| keep_ran_in(cx, kept));
+        on_main(move |cx| keep_ran_in(cx, kept));
     });
     if queued.is_err() {
         let unread = KeptCommands(again, ran::Read::Unreadable);
         keep_ran_in(cx, unread);
-    }
-}
-
-/// Writes the commands taken to their file on the disk lane, when `changed`; a later write holds all an earlier one
-/// would.
-fn keep_ran(cx: &State, changed: bool) {
-    let Some((file, kept)) = changed.then(|| cx.commands.ran.borrow().to_keep()).flatten() else {
-        return;
-    };
-    let queued = ide_core::lane::DISK.try_run(move || {
-        if let Err(error) = ide_core::atomic_write::write_json(&file, &kept) {
-            ide_core::diag::report("keeping the commands this Mac took", &error);
-        }
-    });
-    if queued.is_err() {
-        ide_core::diag::report("keeping the commands this Mac took", "the disk lane is full");
-    }
-}
-
-/// Records that command `id` of the iPhone ended with `result`.
-pub(crate) fn ended(cx: &State, id: &str, result: &Result<(), Failed>) {
-    let changed = cx.commands.ran.borrow_mut().end(id, result, millis_now());
-    keep_ran(cx, changed);
-}
-
-/// The file that keeps the commands an instance took, with what it held when the instance was reserved.
-pub(crate) struct KeptCommands(std::path::PathBuf, ran::Read);
-
-impl KeptCommands {
-    /// Those `file` keeps; blocks for the disk.
-    fn read(file: std::path::PathBuf) -> KeptCommands {
-        let read = ran::read(&file, millis_now());
-        KeptCommands(file, read)
     }
 }
 
@@ -566,30 +459,6 @@ pub(crate) fn keep_ran_in(cx: &State, kept: KeptCommands) {
     for id in owed {
         Answer::new(&id).finish(Err(Failed::Unclear(ran::unknown())));
     }
-}
-
-/// The commands file of the instance numbered `slot` in `dir`, and what it holds; on the disk lane.
-pub(crate) fn read_ran(dir: &std::path::Path, slot: u32) -> KeptCommands {
-    KeptCommands::read(ran::file_in(dir, slot))
-}
-
-/// How large the latency log grows before it starts anew, keeping one older log.
-const LATENCY_LOG_BYTES: u64 = 1024 * 1024;
-
-/// Appends `what` with the time to the log that measures the way from the iPhone and back, on the disk lane; a line
-/// that finds the lane full is dropped. A release build keeps none.
-pub fn latency(what: &str) {
-    if !cfg!(any(debug_assertions, feature = "selftest")) {
-        return;
-    }
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis());
-    let line = format!("{now} {what}");
-    let log = std::env::temp_dir().join(format!("{}-latency.log", ide_core::identity::identity().bundle_id));
-    let _ = ide_core::lane::DISK.try_run(move || {
-        let _ = ide_health::log_file::append(&log, &line, LATENCY_LOG_BYTES);
-    });
 }
 
 fn delete(cx: &State, record: &str) {
@@ -610,6 +479,26 @@ fn prompt(tab: &ide_ui_agent::AgentTab, text: &str, attachments: Vec<Attachment>
     ide_ui_agent::send_remote_then(tab, text, attachments, command.as_deref(), move |sent| {
         answer.finish(sent.map_err(Failed::from));
     });
+}
+
+/// Carries out `action`, a command of the iPhone the server handed on with this app's ids and, where it named it, the
+/// iPhone's id `command`, and hands the answer to `done`.
+pub fn carry_out_forwarded(
+    cx: &State,
+    action: &str,
+    command: Option<String>,
+    done: impl FnOnce(ide_companion::Forwarded) + Send + 'static,
+) {
+    let Some(action) = from_json::<Action>(action) else {
+        return done(ide_companion::Forwarded::refused(t(
+            "Die App auf dem Mac kennt diesen Befehl nicht.",
+        )));
+    };
+    let answer = Answer::forwarded(done, command);
+    match carried(&action) {
+        Ok(images) => execute(cx, LOCAL, &action, images, answer),
+        Err(why) => answer.done(Err(why)),
+    }
 }
 
 fn execute_now(cx: &State, prefix: &str, action: &Action, attachments: Vec<Attachment>, answer: Answer) {
@@ -675,49 +564,49 @@ fn execute_now(cx: &State, prefix: &str, action: &Action, attachments: Vec<Attac
             let made = new_thread(cx, prefix, workspace, agent, first, answer.command());
             answer.done(made);
         }
-        Action::Fetch(want) => super::fetch::fetch(cx, prefix, want, answer),
+        Action::Fetch(want) => crate::fetch::fetch(cx, prefix, want, answer),
         #[cfg(feature = "checkpoints")]
         Action::Restore {
             session,
             checkpoint,
             head,
-        } => super::changes::restore(cx, prefix, session, checkpoint, head, answer),
+        } => crate::changes::restore(cx, prefix, session, checkpoint, head, answer),
         Action::Commit {
             workspace,
             message,
             head,
-        } => super::git::commit(cx, prefix, workspace, message, head, answer),
-        Action::Push { workspace, head } => super::git::push(cx, prefix, workspace, head, answer),
-        Action::Interrupt { session } => super::terminal::interrupt(cx, prefix, session, answer),
+        } => crate::git::commit(cx, prefix, workspace, message, head, answer),
+        Action::Push { workspace, head } => crate::git::push(cx, prefix, workspace, head, answer),
+        Action::Interrupt { session } => crate::terminal::interrupt(cx, prefix, session, answer),
         Action::Close { session } => {
             close(cx, prefix, session);
             answer.done(Ok(()));
         }
-        Action::CreateFile { workspace, path, text } => super::files::create(cx, prefix, workspace, path, text, answer),
+        Action::CreateFile { workspace, path, text } => crate::files::create(cx, prefix, workspace, path, text, answer),
         Action::SaveFile {
             workspace,
             path,
             text,
             revision,
-        } => super::files::save(cx, prefix, workspace, path, (text, revision), answer),
+        } => crate::files::save(cx, prefix, workspace, path, (text, revision), answer),
         Action::NewTerminal { workspace, command } => {
-            super::terminal::open(cx, prefix, workspace, command.as_deref(), answer);
+            crate::terminal::open(cx, prefix, workspace, command.as_deref(), answer);
         }
         Action::TypeLine { session, text, running } => {
-            super::terminal::type_line(cx, prefix, session, text, running.as_deref(), answer);
+            crate::terminal::type_line(cx, prefix, session, text, running.as_deref(), answer);
         }
-        Action::TypeKeys { .. } | Action::TypeText { .. } => super::terminal::carry_out(cx, prefix, action, answer),
+        Action::TypeKeys { .. } | Action::TypeText { .. } => crate::terminal::carry_out(cx, prefix, action, answer),
         // It only says what an iPhone watches, which its presence record already told; there is nothing to answer.
         Action::Watch { .. } => {}
-        Action::UseAccount { agent, account, .. } => super::accounts::use_account(agent, account, answer),
-        Action::ReadUsage { .. } => super::accounts::read_usage(answer),
+        Action::UseAccount { agent, account, .. } => accounts::use_account(agent, account, answer),
+        Action::ReadUsage { .. } => accounts::read_usage(answer),
         other => extras_host().act(prefix, other, answer),
     }
 }
 
 /// Closes the terminal or agent thread the iPhone knows as `session`; one already gone counts as closed.
 fn close(cx: &State, prefix: &str, session: &str) {
-    let terminal = super::terminal::find(cx, prefix, session).map(|(workspace, tab, _)| (workspace, tab));
+    let terminal = crate::terminal_lines::find(cx, prefix, session).map(|(workspace, tab, _)| (workspace, tab));
     let found = terminal.or_else(|| {
         let (workspace, tab) = find_tab(cx, prefix, session)?;
         Some((workspace, tab.tab()?))
@@ -754,40 +643,6 @@ fn new_thread(
         });
     }
     Ok(())
-}
-
-/// Why a command about a workspace found none.
-pub fn no_workspace() -> &'static str {
-    t("Der Arbeitsbereich ist auf dem Mac nicht mehr offen.")
-}
-
-/// Whether a new thread or terminal may start in `workspace` and its terminals take lines.
-pub(crate) fn runs(workspace: Workspace) -> bool {
-    workspace.is_trusted() || trust_policy_host().runs_untrusted()
-}
-
-/// Why a command that runs something in a workspace was refused.
-pub fn not_trusted() -> &'static str {
-    t("Dem Ordner ist auf dem Mac noch nicht vertraut.")
-}
-
-/// The open workspace the iPhone knows as `workspace`.
-pub fn find_workspace(cx: &State, prefix: &str, workspace: &str) -> Option<Workspace> {
-    sidebar_host()
-        .workspaces()
-        .into_iter()
-        .find(|w| workspace_id(cx, prefix, *w) == workspace)
-}
-
-/// The agent tab the iPhone knows as `session`, with its workspace.
-pub fn find_tab(cx: &State, prefix: &str, session: &str) -> Option<(Workspace, Rc<ide_ui_agent::AgentTab>)> {
-    sidebar_host().workspaces().into_iter().find_map(|workspace| {
-        let id = workspace_id(cx, prefix, workspace);
-        ide_ui_agent::of_workspace(&workspace)
-            .into_iter()
-            .find(|tab| agent_session(&id, tab).as_deref() == Some(session))
-            .map(|tab| (workspace, tab))
-    })
 }
 
 #[cfg(test)]

@@ -120,7 +120,7 @@ pub fn show_terminal(mtm: MainThreadMarker) {
 
 #[cfg(feature = "dictation")]
 pub fn show_dictation(mtm: MainThreadMarker) {
-    show_tab(&host::host().state(), mtm, crate::DICTATION_TAB);
+    show_tab(&host::host().state(), mtm, crate::state::DICTATION_TAB);
 }
 
 /// The Terminal tab's switches by the action each sends, with the setting it stores and its title.

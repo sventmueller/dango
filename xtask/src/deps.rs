@@ -54,7 +54,7 @@ pub(crate) fn check(metadata: &Value) -> Result<(usize, Vec<String>), String> {
     let mut unused = Vec::new();
     for (dir, dependencies) in members(metadata)? {
         let mut sources = String::new();
-        for file in rust_files(&dir) {
+        for file in rust_files(&dir)? {
             sources.push_str(&std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?);
             sources.push('\n');
         }
@@ -127,16 +127,12 @@ fn members(metadata: &Value) -> Result<Vec<(PathBuf, Vec<Dependency>)>, String> 
 }
 
 /// The Rust files of the member in `dir`, its nested members aside.
-fn rust_files(dir: &Path) -> Vec<PathBuf> {
+fn rust_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
     let mut folders = vec![dir.to_path_buf()];
     while let Some(folder) = folders.pop() {
-        let Ok(entries) = std::fs::read_dir(&folder) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let name = entry.file_name();
+        for path in crate::files::entries(&folder)? {
+            let name = path.file_name().unwrap_or_default();
             let skipped = name == "target" || name.to_string_lossy().starts_with('.');
             if path.is_dir() && !skipped && (folder == dir || !path.join("Cargo.toml").is_file()) {
                 if folder == dir && matches!(name.to_str(), Some("crates" | "xtask" | "vendor" | "fuzz")) {
@@ -148,7 +144,7 @@ fn rust_files(dir: &Path) -> Vec<PathBuf> {
             }
         }
     }
-    files
+    Ok(files)
 }
 
 /// Whether `sources` name `name` as a whole word.

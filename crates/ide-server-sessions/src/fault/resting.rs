@@ -14,13 +14,13 @@ impl World {
         (entry.session).is_some_and(|there| self.mac.agents.asleep.sleeps(&None, there))
     }
 
-    /// Whether no tab needs `session` now, as `crate::may_rest` asks.
+    /// Whether no tab needs `session` now, as `following::may_rest` asks.
     pub(super) fn may_rest(&self, session: SessionId) -> bool {
         let unclear = (self.mac.agents.mirrors).with(session, |mirror: &mut mirror::Mirror| mirror.holds_unclear());
         unclear == Some(false) && !self.tabs_on(session).iter().any(|tab| tab.needs_session())
     }
 
-    /// The tabs on `session` rest on it from now on, as `asleep::fell_asleep` has it.
+    /// The tabs on `session` rest on it from now on, as `resting::fell_asleep` has it.
     pub(super) fn fell_asleep(&mut self, session: SessionId, there: u64, resume: String) {
         let tabs = self.tabs_on(session);
         self.mac.agents.let_go(session);
@@ -31,14 +31,14 @@ impl World {
         self.look();
     }
 
-    /// The server's session `there` has news, as `asleep::fed` takes it.
+    /// The server's session `there` has news, as `resting::fed` takes it.
     pub(super) fn fed(&mut self, there: u64) {
         if self.mac.agents.asleep.rests_in(&None, Some(there)) {
             self.look();
         }
     }
 
-    /// Reads what became of the sessions tabs rest on and tells the tabs, as `asleep::look` does.
+    /// Reads what became of the sessions tabs rest on and tells the tabs, as `resting::look` does.
     pub(super) fn look(&mut self) {
         let agents = Rc::clone(&self.mac.agents);
         if !agents.asleep.rests_in(&None, None) {

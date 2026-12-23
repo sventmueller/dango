@@ -3,7 +3,7 @@
 //! what an installation does, `ide_session::install` knows. Nothing here reaches the network unless the user asked
 //! for it (E16).
 
-use crate::tab_session::Launcher;
+use crate::parts::launcher::Launcher;
 use ide_core::explain::Explained;
 use std::cell::Cell;
 use std::mem::{Discriminant, discriminant};
@@ -11,7 +11,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use dispatch2::MainThreadBound;
-pub(crate) use ide_session::install::Availability;
 use ide_session::install::{Installed, Plan, Progress};
 use ide_ui_common::alert::{Alert, Role, first};
 use objc2::MainThreadMarker;
@@ -189,6 +188,7 @@ fn went(problem: &mut Option<Problem>, text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ide_session::install::Availability;
 
     #[test]
     fn a_long_installation_builds_the_tab_as_it_starts_only_and_then_sets_its_line() {

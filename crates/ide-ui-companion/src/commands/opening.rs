@@ -4,10 +4,12 @@
 use ide_companion::Action;
 use ide_thread::Attachment;
 
-use super::{execute_now, find_workspace, no_workspace};
+use super::execute_now;
 use crate::answer::Answer;
+use crate::back::Back;
+use crate::finding::{find_workspace, no_workspace};
 use crate::host::sidebar_host;
-use crate::{Back, State};
+use crate::state::State;
 
 /// The answer of a command that waits, refused when the workspace closes before its folder is there.
 struct Waiting(Option<Answer>);
@@ -62,7 +64,7 @@ mod tests {
     use ide_companion::Forwarded;
 
     use super::*;
-    use crate::commands::not_trusted;
+    use crate::finding::not_trusted;
     use crate::testing::{Room, answer, id_of, stage};
 
     #[test]

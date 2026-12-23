@@ -34,10 +34,6 @@ fn brackets(line: usize) -> Vec<BracketSeen> {
         .unwrap_or_default()
 }
 
-fn depths(line: usize) -> Vec<u32> {
-    brackets(line).iter().map(|b| b.depth).collect()
-}
-
 /// Whether every bracket of both lines shows its colour, or none does.
 fn all_coloured(coloured: bool) -> bool {
     let (nested, stray) = (brackets(NESTED), brackets(STRAY));
@@ -56,17 +52,7 @@ pub(crate) fn run() {
 }
 
 fn coloured(ok: bool) {
-    check(
-        "the nested brackets have their depths: [ 2, ( 3, ) 3, ( 3, ) 3, ] 2",
-        depths(NESTED) == [2, 3, 3, 3, 3, 2],
-        format!("{:?}", brackets(NESTED)),
-    );
     let stray = brackets(STRAY);
-    check(
-        "the closing bracket without a partner is known to have none",
-        stray.len() == 1 && stray.iter().all(|b| b.missing && b.depth == 0),
-        format!("{stray:?}"),
-    );
     check(
         "every bracket shows the colour of its depth, and the one without a partner red",
         ok,

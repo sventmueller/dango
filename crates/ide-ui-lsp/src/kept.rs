@@ -10,7 +10,8 @@ use ide_lsp::{Server, uri};
 use ide_project::FileChange;
 use ide_ui_common::util::main_soon;
 
-use super::{State, Workspace, language_of};
+use crate::held::servers::{State, Workspace};
+use crate::languages::language_of;
 
 /// The largest file read again for its servers; a larger one closes there.
 const LARGEST: u64 = 16 << 20;

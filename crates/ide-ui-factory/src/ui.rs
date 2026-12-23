@@ -5,9 +5,9 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSBoxType, NSButton, NSColor, NSImageView, NSLayoutAttribute,
-    NSLayoutConstraintOrientation, NSLayoutRelation, NSLineBreakMode, NSScrollView, NSStackView, NSTextField,
-    NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView, NSWritingDirection,
+    NSAccessibility, NSBox, NSBoxType, NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSImageView,
+    NSLayoutAttribute, NSLayoutConstraintOrientation, NSLayoutRelation, NSLineBreakMode, NSScrollView, NSStackView,
+    NSTextField, NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView, NSWritingDirection,
 };
 use objc2_foundation::NSObjectProtocol;
 
@@ -345,4 +345,29 @@ pub(crate) fn show_drafts(stack: &NSStackView, drafts: &[crate::model::draft::Dr
 pub(crate) fn draft_of(sender: Option<&AnyObject>) -> Option<String> {
     let button = sender?.downcast_ref::<NSButton>()?;
     objc2_app_kit::NSUserInterfaceItemIdentification::identifier(button).map(|id| id.to_string())
+}
+
+/// A box of `views` under `title` across the whole width, for what waits for the user.
+pub(crate) fn card(mtm: MainThreadMarker, body: &NSStackView, title: &str, views: &[&NSView]) {
+    let card = NSBox::new(mtm);
+    card.setTitle(&ns(title));
+    let column = column(mtm, style::space::S);
+    for view in views {
+        column.addArrangedSubview(view);
+    }
+    card.setContentView(Some(&column));
+    body.addArrangedSubview(&card);
+    card.widthAnchor()
+        .constraintEqualToAnchor(&body.widthAnchor())
+        .setActive(true);
+    body.setCustomSpacing_afterView(style::space::SECTION, &card);
+}
+
+/// The state of a radio button.
+pub(crate) fn state(on: bool) -> isize {
+    if on {
+        NSControlStateValueOn
+    } else {
+        NSControlStateValueOff
+    }
 }

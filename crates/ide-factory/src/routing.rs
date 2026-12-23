@@ -9,8 +9,8 @@ use std::fmt;
 use ide_core::json::{As, List, named_fields};
 use serde::{Deserialize, Serialize};
 
-use crate::metrics::Rate;
 use crate::quota::{QuotaBook, QuotaState};
+use crate::rate::Rate;
 use crate::station::{Role, Stage};
 
 /// A path to an agent (Weg), as Dango connects to it.

@@ -52,7 +52,7 @@ pub(super) fn run() {
         return give_up(SCENARIO, "the stand-in for claude is written");
     }
     if first_launch {
-        crate::app::open_project(&crate::context::app(), mtm, root.clone());
+        crate::app::open_project(&crate::window::app(), mtm, root.clone());
         let probe = root.clone();
         wait_until(move || window_of(&probe).is_some(), move |_| first(root));
     } else {
@@ -61,7 +61,7 @@ pub(super) fn run() {
             move || {
                 let view = terminal_of(&probe);
                 if let Some(view) = &view {
-                    crate::terminal::wake(&crate::context::app(), view);
+                    crate::terminal::wake(&crate::window::app(), view);
                 }
                 view.is_some_and(|view| view.joined().server.is_some())
             },
@@ -98,7 +98,7 @@ fn first(root: PathBuf) {
                         record(&root),
                         format!("{}\n{}\n", id.unwrap_or(0), pid.unwrap_or_default()),
                     );
-                    crate::probe::keep_server_on_quit(&crate::context::app());
+                    crate::probe::keep_server_on_quit(&crate::window::app());
                     agent::first(root, || finish(SCENARIO));
                 },
             );

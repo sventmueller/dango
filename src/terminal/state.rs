@@ -3,8 +3,6 @@
 //! progress bar, and for each view its tab, its dev server banner, what its shell reported last, which the
 //! suggestions weigh (Tapa's E8), and the dot and the progress its program asked for.
 
-use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -18,70 +16,14 @@ use objc2::MainThreadMarker;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 
-use super::dev_server::DevServerBanner;
-use super::dock::DockProgress;
-use super::held::HeldCover;
-use crate::leitstand::Back;
+use crate::state::terminals::{Kept, Shell, Terminals};
+use crate::terminal_views::{DevServerBanner, DockProgress, HeldCover};
+use crate::window::Back;
 use crate::window::TabId;
 use ide_window_model::terminals::allowance::Allowances;
 use ide_window_model::terminals::asked::Asks;
 use ide_window_model::terminals::marks::Marks;
 use ide_window_model::terminals::progress::Ring;
-
-/// The terminals of every window.
-#[derive(Default)]
-pub(crate) struct Terminals {
-    views: Rc<ide_ui_terminal::State>,
-    config: RefCell<Option<Rc<Config>>>,
-    themes: OnceCell<Rc<Themes>>,
-    history: RefCell<Kept>,
-    shells: RefCell<HashMap<u64, Shell>>,
-    /// The key monitor that runs the terminal's shortcuts.
-    monitor: RefCell<Option<Retained<AnyObject>>>,
-    /// Whether a menu put the shortcuts on the terminal's items since they were last all taken off.
-    shortcuts: Cell<bool>,
-    dock: OnceCell<Retained<DockProgress>>,
-    /// What hears of clicks on the app's notifications, from launch on; none outside a bundle.
-    clicks: OnceCell<Option<Retained<Clicks>>>,
-    asks: Asks,
-    #[cfg(feature = "selftest")]
-    answers: super::selftest_probe::Answers,
-    allowances: Allowances,
-    /// What failed commands mark in the editor (E349).
-    problems: Marks,
-    #[cfg(feature = "selftest")]
-    heard: RefCell<Vec<selftest_probe::Heard>>,
-}
-
-/// The history, read on a thread of its own once the first terminal opens.
-#[derive(Default)]
-enum Kept {
-    #[default]
-    Unread,
-    /// Being read; the commands that ended meanwhile go in once it is.
-    Reading(Vec<Entry>),
-    Read(History),
-}
-
-/// What the app knows of one terminal view.
-struct Shell {
-    tab: TabId,
-    /// Its tab does not open again after a restart, since it shows a command, not a shell of its own (G30).
-    passing: bool,
-    banner: Weak<DevServerBanner>,
-    /// What covers it while its shell waits for the server's tab.
-    cover: Weak<HeldCover>,
-    folder: PathBuf,
-    branch: Option<String>,
-    /// The command that runs now, as the shell integration sent it.
-    running: Option<String>,
-    previous: Option<String>,
-    previous_exit: Option<i32>,
-    /// The progress its program reports.
-    progress: Option<Progress>,
-    /// Whether its tab shows the red dot for a bell or a notification the user has not seen yet.
-    waits: bool,
-}
 
 impl Terminals {
     pub(crate) fn views(&self) -> &Rc<ide_ui_terminal::State> {
@@ -230,7 +172,7 @@ impl Terminals {
 
     /// What the programs were answered, for the self-test.
     #[cfg(feature = "selftest")]
-    pub(super) fn answers(&self) -> &super::selftest_probe::Answers {
+    pub(super) fn answers(&self) -> &crate::state::heard::Answers {
         &self.answers
     }
 

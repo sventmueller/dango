@@ -7,3 +7,4 @@
 "Standard" = "기본값";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "에이전트가 메시지를 받아들였는지 불분명합니다. 다시 보내기 전에 대화를 확인하십시오.";
 "Der Agent ist nicht erreichbar." = "에이전트에 연결할 수 없습니다.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "질문이 어느 하위 에이전트의 것인지 확인할 수 없습니다. ({})";

@@ -2,8 +2,6 @@
 //! on a tinted ground. Drawn in a view over the text from TextKit 2's line geometry, so the text storage, its undo
 //! and its colours stay untouched.
 
-use std::cell::Cell;
-
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
@@ -12,36 +10,23 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 
-use super::view::EditorTextView;
-use crate::State;
-use crate::followers::{Follower, Turn};
+use crate::followers::Turn;
 use crate::util::guarded;
+use crate::view::{EditorTextView, Follower, State};
 use model::Mark;
 
 mod model;
 
-/// Whether editors show their whitespace, as the user last chose; read from the settings once.
-#[derive(Default)]
-pub(crate) struct Shown(Cell<Option<bool>>);
-
-impl Shown {
-    fn get(&self) -> bool {
-        self.0.get().unwrap_or_else(|| {
-            let value = crate::host::settings().show_whitespace;
-            self.0.set(Some(value));
-            value
-        })
-    }
-}
-
 /// Whether editors show their whitespace, as the user last chose.
 pub(crate) fn shown(cx: &State) -> bool {
-    cx.editor().whitespace.get()
+    cx.editor()
+        .whitespace
+        .get_or_read(|| crate::host::settings().show_whitespace)
 }
 
 /// Reads the setting again on next use, after it changed elsewhere, and redraws every editor of `cx`.
 pub(crate) fn forget(cx: &State) {
-    cx.editor().whitespace.0.set(None);
+    cx.editor().whitespace.forget();
     for view in cx.editors().live() {
         redraw(&view);
     }
@@ -49,9 +34,8 @@ pub(crate) fn forget(cx: &State) {
 
 /// Shows whitespace in every editor, or hides it again, and remembers the choice.
 pub(crate) fn toggle(cx: &State) {
-    let shown = &cx.editor().whitespace;
-    let value = !shown.get();
-    shown.0.set(Some(value));
+    let value = !shown(cx);
+    cx.editor().whitespace.set(value);
     crate::host::settings_host().set_show_whitespace(value);
     for view in cx.editors().live() {
         redraw(&view);
@@ -103,7 +87,7 @@ pub(crate) fn attach(editor: &EditorTextView, _scroll: &NSScrollView) {
     this.setAccessibilityElement(false);
     this.setHidden(!shown(editor.cx()));
     editor.addSubview_positioned_relativeTo(&this, NSWindowOrderingMode::Above, None);
-    *editor.ivars().around.whitespace.borrow_mut() = Some(Weak::from(&*this));
+    editor.ivars().around.whitespace.put(&this);
 }
 
 /// Whether `item` is the menu item that shows whitespace, which then gets its check mark.
@@ -127,7 +111,7 @@ pub(crate) const MARKS: Follower =
 
 /// Draws the whitespace of `view`'s lines on screen again, or hides it.
 pub(crate) fn redraw(view: &EditorTextView) {
-    let Some(overlay) = view.ivars().around.whitespace.borrow().as_ref().and_then(Weak::load) else {
+    let Some(overlay) = view.ivars().around.whitespace.find::<Overlay>() else {
         return;
     };
     let show = shown(view.cx());
@@ -162,7 +146,7 @@ impl Overlay {
         let visible = editor.visibleRect();
         let top = visible.origin.y.max(dirty.origin.y);
         let bottom = (visible.origin.y + visible.size.height).min(dirty.origin.y + dirty.size.height);
-        let seen = super::viewport::seen(&editor);
+        let seen = crate::viewport::seen(&editor);
         for (place, fragment) in seen.within(top, bottom) {
             draw_fragment(fragment, place.rect.origin, top..bottom);
         }
@@ -172,7 +156,7 @@ impl Overlay {
 /// Draws the whitespace of one paragraph, whose layout fragment's top left corner is at `corner` in the editor, on
 /// those of its lines that reach into the heights `shown`.
 fn draw_fragment(fragment: &NSTextLayoutFragment, corner: NSPoint, shown: std::ops::Range<f64>) {
-    let Some(lines) = super::insets::line_fragments(fragment) else {
+    let Some(lines) = crate::gaps::line_fragments(fragment) else {
         return;
     };
     let Some(first) = lines.firstObject() else { return };

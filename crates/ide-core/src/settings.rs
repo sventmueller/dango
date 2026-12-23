@@ -9,9 +9,11 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::paths;
+use crate::settings_listeners::changed;
 use crate::store::{Migration, Store};
 
-pub use crate::store::Locked;
+pub use crate::locked::Locked;
+pub use crate::settings_listeners::{on_change, on_unwritten};
 
 /// The migrations of the settings file, in order; see `store::migrate`.
 const SETTINGS_MIGRATIONS: &[Migration] = &[];
@@ -156,56 +158,6 @@ pub mod remembered {
 
     /// Recently opened folders, the latest first.
     pub const RECENT_PROJECTS: StateKey<Vec<PathBuf>> = StateKey::new("recentProjects", Vec::new);
-}
-
-type OnChange = dyn Fn(&Path, &[String]) + Send + Sync;
-type OnUnwritten = dyn Fn(&Path, &[String], &io::Error) + Send + Sync;
-
-/// What hears of the settings' writes.
-#[derive(Clone)]
-enum Listener {
-    Changed(std::sync::Arc<OnChange>),
-    Unwritten(std::sync::Arc<OnUnwritten>),
-}
-
-static LISTENERS: std::sync::Mutex<Vec<Listener>> = std::sync::Mutex::new(Vec::new());
-
-/// Calls `listener` with the settings file and the names of the settings after every write of a setting, on the
-/// thread that wrote it.
-pub fn on_change(listener: impl Fn(&Path, &[String]) + Send + Sync + 'static) {
-    listen(Listener::Changed(std::sync::Arc::new(listener)));
-}
-
-/// Calls `listener` when changes of the user's settings or state that were taken at once did not reach the disk
-/// afterwards: with the file, the names that hold what the file has again, and why; on the thread that wrote.
-pub fn on_unwritten(listener: impl Fn(&Path, &[String], &io::Error) + Send + Sync + 'static) {
-    listen(Listener::Unwritten(std::sync::Arc::new(listener)));
-}
-
-fn listen(listener: Listener) {
-    use crate::sync::LockIgnoringPoison;
-    LISTENERS.lock_ignoring_poison().push(listener);
-}
-
-fn listeners() -> Vec<Listener> {
-    use crate::sync::LockIgnoringPoison;
-    LISTENERS.lock_ignoring_poison().clone()
-}
-
-fn changed(path: &Path, names: &[String]) {
-    for listener in listeners() {
-        if let Listener::Changed(listener) = listener {
-            listener(path, names);
-        }
-    }
-}
-
-pub(crate) fn unwritten(path: &Path, names: &[String], error: &io::Error) {
-    for listener in listeners() {
-        if let Listener::Unwritten(listener) = listener {
-            listener(path, names, error);
-        }
-    }
 }
 
 /// Whether every change of the user's settings and state is on disk, which the upkeep lane writes after the change

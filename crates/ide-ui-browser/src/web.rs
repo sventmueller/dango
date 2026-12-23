@@ -17,7 +17,7 @@ use objc2_web_kit::{
     WKWebsiteDataStore,
 };
 
-use super::host::{FilesRead, Limits};
+use super::rules::{FilesRead, Limits};
 use ide_browser::address;
 use ide_ui_common::util::{guarded, ns};
 #[cfg(feature = "selftest")]

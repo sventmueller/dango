@@ -23,7 +23,7 @@ const SCENARIO: &str = "workspaces-full-screen";
 fn folder(name: &str) -> PathBuf {
     let files = [("main.rs", "fn main() {}\n"), ("more.rs", "fn more() {}\n")];
     let root = helpers::make_project(name, &files).unwrap_or_else(|_| helpers::root(name));
-    crate::project::trust(&root);
+    crate::trust::trust(&root);
     root.canonicalize().unwrap_or(root)
 }
 

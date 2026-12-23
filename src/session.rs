@@ -8,10 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::mpsc;
-use std::time::Duration;
 
-use ide_core::lane::InOrder;
 use ide_core::settings::{Settings, State, keys, remembered};
 use ide_document::recovery::{Pending, Recovery, RecoveryId};
 use ide_window_model::restore::{Copied, fronts, plan};
@@ -20,108 +17,19 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use splat_i18n::{t, tf};
 
-use crate::context::{AppContext, app};
-use crate::util::{main_after, main_on_run_loop};
+use crate::util::main_on_run_loop;
+use crate::window::AppContext;
 use crate::window::layout::{Document, Meanwhile, Opened};
 use crate::window::{TabId, WindowController};
+use ide_window_model::launch::{Comes, Returning, comes};
 
 pub(crate) use ide_window_model::record::{TabRecord, WindowRecord};
 
-/// How long the record waits after a change, so that a burst of changes writes it once.
-const SETTLE: Duration = Duration::from_secs(1);
-
 mod later;
-
-/// Where writing down the record stands.
-pub(crate) struct Saving {
-    write_pending: Cell<bool>,
-    quitting: Cell<bool>,
-    /// Whether a launch is still putting workspaces back, before which the record of the last run stays.
-    restoring: Cell<bool>,
-    writes: InOrder,
-}
-
-impl Default for Saving {
-    fn default() -> Saving {
-        Saving {
-            write_pending: Cell::default(),
-            quitting: Cell::default(),
-            restoring: Cell::default(),
-            writes: InOrder::new(&ide_core::lane::UPKEEP),
-        }
-    }
-}
 
 /// The app quits: what it wrote down last stays, as the terminals and agents that end now change their tabs.
 pub(crate) fn quitting(cx: &AppContext) {
     cx.session().quitting.set(true);
-}
-
-/// Whether the app quits, after it wrote down what the next launch puts back.
-pub(crate) fn is_quitting(cx: &AppContext) -> bool {
-    cx.session().quitting.get()
-}
-
-/// The windows or their tabs changed; the record follows a moment later.
-pub(crate) fn changed() {
-    let cx = app();
-    if cx.session().quitting.get() {
-        return;
-    }
-    ide_ui_companion::changed();
-    if cx.session().write_pending.replace(true) {
-        return;
-    }
-    main_after(SETTLE, || {
-        let cx = app();
-        cx.session().write_pending.set(false);
-        remember(&cx);
-    });
-}
-
-/// Writes down what the windows show now, and each folder's panels.
-pub(crate) fn remember(cx: &AppContext) {
-    if cx.session().quitting.get() || cx.session().restoring.get() {
-        return;
-    }
-    crate::window::save_layouts(cx);
-    let windows = crate::window::records(cx);
-    cx.session()
-        .write_soon("remembering the windows", move || stored::write(&windows));
-}
-
-impl Saving {
-    /// Whether the app quits, after which nothing more is written down.
-    pub(crate) fn is_quitting(&self) -> bool {
-        self.quitting.get()
-    }
-
-    fn set_restoring(&self, restoring: bool) {
-        self.restoring.set(restoring);
-    }
-
-    /// Runs `write` on the upkeep lane after the writes given before it, later when the lane is full and never here;
-    /// a failure is reported as `what`. A quit waits for [`Saving::all_written`].
-    pub(crate) fn write_soon(&self, what: &'static str, write: impl FnOnce() -> std::io::Result<()> + Send + 'static) {
-        self.writes.run(move || written(what, ide_core::lane::contained(write)));
-    }
-
-    /// Answers once every write given so far is done.
-    pub(crate) fn all_written(&self) -> mpsc::Receiver<()> {
-        let (done, written) = mpsc::channel();
-        self.writes.run(move || {
-            let _ = done.send(());
-        });
-        written
-    }
-}
-
-fn written(what: &str, result: Option<std::io::Result<()>>) {
-    match result {
-        Some(Ok(())) => {}
-        Some(Err(error)) => ide_core::diag::report(what, error),
-        None => ide_core::diag::report(what, "the write panicked"),
-    }
 }
 
 /// Opens the windows of the last run with their tabs if the user wants them back, and in any case every document a
@@ -168,7 +76,7 @@ pub(crate) fn restore(cx: &Rc<AppContext>, mtm: MainThreadMarker) -> usize {
     let grouping = crate::window::workspaces::enabled();
     let fronts = if grouping { fronts(&windows) } else { HashSet::new() };
     let mut members = Vec::new();
-    let mut waiting = later::Waiting::default();
+    let mut waiting = Returning::default();
     for (index, window) in windows.iter().enumerate() {
         let Some(group) = window.group.filter(|_| grouping) else {
             restore.window(cx, mtm, window, false);
@@ -339,19 +247,20 @@ impl Restore {
                         .as_deref()
                         .and_then(|path| controller.tabs().with_key(&path.to_string_lossy()));
                     let copy = self.copies.borrow_mut().remove(recovery);
-                    match (open, copy) {
-                        (Some(id), _) => Some(id),
-                        (None, Some(copy)) if self.recovered(controller, &copy) => {
-                            restored += 1;
-                            controller.tabs().selected()
-                        }
-                        _ if path
-                            .as_deref()
-                            .is_some_and(|path| controller.restoring().restores_later(path)) =>
-                        {
-                            None
-                        }
-                        _ => self.reopen(controller, path.as_deref()),
+                    let recovered = || {
+                        let came = copy.is_some_and(|copy| self.recovered(controller, &copy));
+                        restored += usize::from(came);
+                        came
+                    };
+                    let later = || {
+                        path.as_deref()
+                            .is_some_and(|path| controller.restoring().restores_later(path))
+                    };
+                    match comes(open.is_some(), recovered, later) {
+                        Comes::Open => open,
+                        Comes::Copy => controller.tabs().selected(),
+                        Comes::Later => None,
+                        Comes::File => self.reopen(controller, path.as_deref()),
                     }
                 }
             };

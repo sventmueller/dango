@@ -7,13 +7,11 @@
 mod brackets;
 mod lines;
 mod traits;
-mod unpainted;
 
 use objc2::DefinedClass;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::NSTextElementProvider;
-use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
@@ -23,22 +21,11 @@ use objc2::sel;
 use objc2_app_kit::{NSColor, NSForegroundColorAttributeName, NSTextContentStorage, NSTextLayoutManager, NSView};
 use objc2_foundation::{NSPoint, NSRange, NSRect, NSSize};
 
-pub(crate) use self::unpainted::Unpainted;
-use super::style::{palette_color, token_color};
-use super::view::EditorTextView;
-use crate::followers::{Follower, Turn};
+use crate::followers::Turn;
+use crate::held::paint::Unpainted;
+use crate::style::{palette_color, token_color};
 use crate::util::{constant, with_editing};
-
-/// What an editor still has to paint.
-#[derive(Default)]
-pub(crate) struct Paint {
-    /// The lines whose colours wait to be painted.
-    pub(super) unpainted: RefCell<Unpainted>,
-    /// The lines whose Markdown font traits wait to be painted into the storage.
-    pub(super) unstyled: RefCell<Unpainted>,
-    /// Markdown's font traits were painted into the storage, which another language takes out again.
-    pub(super) styled: Cell<bool>,
-}
+use crate::view::{EditorTextView, Follower};
 
 /// How long one slice of background colouring may hold the main thread.
 const SLICE: Duration = Duration::from_millis(4);
@@ -86,8 +73,9 @@ fn is_markdown(view: &EditorTextView) -> bool {
 
 /// Lexes and paints the visible lines and, in a step that had nothing to paint on screen, lexes a slice of the rest
 /// while the document is not lexed through. The step after a keystroke thus shares its turn of the run loop with
-/// little more than the keystroke's own drawing, and catching up above the screen stops when the slice is over.
-pub(crate) fn step(view: &EditorTextView) {
+/// little more than the keystroke's own drawing, and catching up above the screen stops when the slice is over. Whether
+/// it lexed anything.
+pub(crate) fn step(view: &EditorTextView) -> bool {
     let start = Instant::now();
     let visible = visible_lines(view);
     let lines = view.document_mut().highlight_within(visible.clone(), SLICE);
@@ -108,9 +96,7 @@ pub(crate) fn step(view: &EditorTextView) {
     if !view.document().is_highlighted() {
         view.later(sel!(ideColorStep), 0.01);
     }
-    if lexed {
-        super::minimap::redraw(view);
-    }
+    lexed
 }
 
 /// After TextKit laid out the lines on screen: those whose colours wait get them before they are drawn.
@@ -167,7 +153,7 @@ fn paint_due(view: &EditorTextView, lines: &Range<usize>) -> bool {
     for restyle in restyle {
         if traits::paint(view, restyle.clone()) {
             // Markdown's font traits change the heights of the lines they style.
-            super::viewport::forget(view);
+            crate::viewport::forget(view);
         } else {
             view.ivars().paint.unstyled.borrow_mut().add(restyle);
         }
@@ -193,7 +179,7 @@ fn paint_due(view: &EditorTextView, lines: &Range<usize>) -> bool {
 /// Has the paragraphs of `lines` that TextKit already drew draw again: a change of rendering attributes alone leaves
 /// their drawing as it was, so colours painted after the first layout would not show until the line is laid out anew.
 fn redraw(view: &EditorTextView, lines: &Range<usize>) {
-    let rect = super::viewport::rect_of_lines(view, lines).unwrap_or_else(|| view.visibleRect());
+    let rect = crate::viewport::rect_of_lines(view, lines).unwrap_or_else(|| view.visibleRect());
     if rect.size.height > 0.0 {
         redraw_in(view, view, rect);
     }
@@ -352,7 +338,7 @@ pub(super) fn lines_in(view: &EditorTextView, rect: objc2_foundation::NSRect) ->
 
 /// The line laid out at `point` of the view.
 pub(crate) fn line_at(view: &EditorTextView, point: NSPoint) -> Option<usize> {
-    if let Some(line) = super::viewport::line_at_y(view, point.y) {
+    if let Some(line) = crate::viewport::line_at_y(view, point.y) {
         return Some(line);
     }
     let layout = view.textLayoutManager()?;

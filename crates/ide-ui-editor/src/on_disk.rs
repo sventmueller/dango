@@ -3,43 +3,14 @@
 //! edits, one editor per turn of the main queue, so that a checkout changing the files of many editors holds up no turn
 //! with all their reloads. A look at a text or a file that moved on meanwhile is followed by another.
 
-use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
-use std::io;
-
 use dispatch2::MainThreadBound;
-use ide_document::DiskFound;
 use objc2::rc::Weak;
 use objc2::{DefinedClass, MainThreadOnly};
 
-use super::view::EditorTextView;
-use crate::State;
 use crate::conflict::Stale;
-use crate::reading::RETRY;
-use crate::util::{main_after, main_soon};
-
-/// Why the file is looked at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Look {
-    /// The watcher or a git operation of the app's own reported it.
-    Changed,
-    /// The editor's text came back after a crash, and its copy is stored again after the look.
-    Recovered,
-}
-
-/// What looks found that their editors have not followed yet, in the order the looks ended.
-#[derive(Default)]
-pub(crate) struct Found {
-    waiting: RefCell<VecDeque<Finding>>,
-    draining: Cell<bool>,
-}
-
-struct Finding {
-    serial: ide_ui_common::text_view::EditorSerial,
-    asked: u64,
-    why: Look,
-    found: Option<io::Result<DiskFound>>,
-}
+use crate::held::shared::{Finding, Look};
+use crate::util::{RETRY, main_after, main_soon};
+use crate::view::{EditorTextView, State};
 
 /// Looks at the file of `view`, an editor of `cx`, if it has one, and follows what changed there once the look is done.
 /// While a write of the editor runs, which may already show in the file, the look waits for its end.
@@ -78,7 +49,7 @@ pub(super) fn look(cx: &State, view: &EditorTextView, why: Look) {
         return;
     }
     if why == Look::Recovered {
-        super::recovery::store(cx, view);
+        crate::recovery::store(cx, view);
     }
     let editor = MainThreadBound::new(Weak::from(view), view.mtm());
     main_after(RETRY, move || {
@@ -101,7 +72,7 @@ pub(super) fn written(cx: &State, view: &EditorTextView) {
 
 /// Queues `finding` behind those of other editors, which the main queue takes one per turn; `None` takes the next.
 fn take_turn(finding: Option<Finding>) {
-    let cx = crate::state();
+    let cx = crate::host::state();
     let queue = &cx.editor().disk_found;
     if let Some(finding) = finding {
         queue.waiting.borrow_mut().push_back(finding);
@@ -128,13 +99,13 @@ fn found(cx: &State, finding: Finding) {
         why,
         found,
     } = finding;
-    let Some(view) = super::find_editor_in(cx, serial) else {
+    let Some(view) = crate::view::find_editor_in(cx, serial) else {
         return;
     };
     let file = &view.ivars().file;
     if file.disk_asked.get() != asked {
         if why == Look::Recovered {
-            super::recovery::store(cx, &view);
+            crate::recovery::store(cx, &view);
         }
         return;
     }
@@ -144,7 +115,7 @@ fn found(cx: &State, finding: Finding) {
     }
     match found {
         Some(Ok(found)) => {
-            if let Err(Stale) = super::conflict::follow(&view, found) {
+            if let Err(Stale) = crate::conflict::follow(&view, found) {
                 look(cx, &view, why);
                 return;
             }
@@ -154,6 +125,6 @@ fn found(cx: &State, finding: Finding) {
         None => ide_core::diag::report("looking at a file", "the look panicked"),
     }
     if why == Look::Recovered {
-        super::recovery::store(cx, &view);
+        crate::recovery::store(cx, &view);
     }
 }

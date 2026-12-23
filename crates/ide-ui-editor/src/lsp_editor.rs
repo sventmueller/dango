@@ -11,10 +11,10 @@ use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2_app_kit::{NSStackView, NSTextStorage, NSTextView};
 
-use super::EditorTextView;
-use super::insets::{self, Inset, Layer, Place};
+use crate::insets::{self, Inset, Layer, Place};
 use crate::lsp::ViewState;
 use crate::lsp::editor::{Debugger, Editor, Hint, LensLine};
+use crate::view::EditorTextView;
 use ide_lsp::lsp_types::FormattingOptions;
 
 /// `view` as a language server's editor that it holds on to.
@@ -75,63 +75,63 @@ impl Editor for EditorTextView {
     }
 
     fn paint_under_server(&self, range: &Range<usize>) {
-        super::highlight::repaint(self, range);
+        crate::highlight::repaint(self, range);
     }
 
     fn redraw_text(&self, range: &Range<usize>) {
-        super::highlight::redraw_utf16(self, range);
+        crate::highlight::redraw_utf16(self, range);
     }
 
     fn redraw_gutter(&self) {
-        super::redraw_gutter(self);
+        crate::columns::redraw_gutter(self);
     }
 
     fn diagnostics_changed(&self) {
-        super::diagnostics_changed(self);
+        crate::line_diagnostics::refresh(self);
     }
 
     fn redraw_minimap(&self) {
-        super::redraw_minimap(self);
+        crate::minimap::redraw(self);
     }
 
     fn visible_utf16(&self) -> Range<usize> {
-        super::visible_utf16(self)
+        crate::place::visible_utf16(self)
     }
 
     fn hidden_by_fold(&self, offset: usize) -> bool {
-        super::hidden_by_fold(self, offset)
+        crate::fold::hidden_by_fold(self, offset)
     }
 
     fn set_server_folds(&self, ranges: Option<Vec<(usize, usize)>>) {
-        super::set_server_folds(self, ranges);
+        crate::fold::set_server_ranges(self, ranges);
     }
 
     fn parsed_symbols(&self) -> Vec<ide_ui_lsp::SymbolRow> {
-        super::structure::symbol_rows(self)
+        crate::structure::symbol_rows(self)
     }
 
     fn has_parsed_symbols(&self) -> bool {
-        super::structure::has_symbols(self)
+        crate::structure::has_symbols(self)
     }
 
     fn save_soon(&self) {
-        super::save_soon(self, false);
+        crate::saving::save_soon(self, false);
     }
 
     fn path_changed(&self) {
-        super::path_changed(self);
+        path_changed(self);
     }
 
     fn formatting_options(&self) -> FormattingOptions {
-        super::formatting_options(self)
+        formatting_options(self)
     }
 
     fn follow_overlay(&self) {
-        super::follow_overlay(self);
+        crate::overlay::follow(self);
     }
 
     fn status_items(&self, stack: &NSStackView) {
-        super::status_items(objc2::MainThreadOnly::mtm(self), self, stack);
+        crate::controls::status_items(objc2::MainThreadOnly::mtm(self), self, stack);
     }
 
     fn set_inlay_hints(&self, hints: Vec<Hint>, kept: Option<Range<usize>>) {
@@ -300,5 +300,49 @@ impl Editor for Held {
 
     fn debugger(&self) -> &dyn Debugger {
         Editor::debugger(&*self.0)
+    }
+}
+
+/// The file of `view` got a new name, as a server's rename of a file did: the tab follows.
+pub(crate) fn path_changed(view: &EditorTextView) {
+    use ide_ui_common::workspace_host::Tabs as _;
+    if let (Some(path), Some(workspace), Some(tab)) = (
+        view.document().path().map(std::path::Path::to_path_buf),
+        view.workspace(),
+        view.ivars().tab.get(),
+    ) {
+        workspace.set_tab_title(tab, &crate::editors::tab_title(&path));
+    }
+    crate::lsp::opened(view);
+    crate::structure::schedule(view);
+    crate::changes::reload(view, true);
+}
+
+/// The tab size and whether `view` indents with spaces, for a language server's formatting, which keeps the final
+/// newline where the file has one.
+pub(crate) fn formatting_options(view: &EditorTextView) -> ide_lsp::lsp_types::FormattingOptions {
+    let (tab_size, insert_spaces) = crate::indent::formatting(view);
+    let text = view.document();
+    let len = text.text().rope().len_bytes();
+    let final_newline = len > 0 && text.text().has_at(len - 1..len, "\n");
+    formatting(tab_size, insert_spaces, final_newline)
+}
+
+/// Formatting options that ask to keep a `final_newline`, which servers such as the JSON one drop unless asked.
+fn formatting(tab_size: u32, insert_spaces: bool, final_newline: bool) -> ide_lsp::lsp_types::FormattingOptions {
+    ide_lsp::lsp_types::FormattingOptions {
+        tab_size,
+        insert_spaces,
+        insert_final_newline: final_newline.then_some(true),
+        ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn formatting_keeps_a_final_newline_only_where_the_file_has_one() {
+        assert_eq!(super::formatting(4, true, true).insert_final_newline, Some(true));
+        assert_eq!(super::formatting(4, true, false).insert_final_newline, None);
     }
 }

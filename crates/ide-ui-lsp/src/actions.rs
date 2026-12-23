@@ -5,12 +5,11 @@
 
 use crate::EditorSerial;
 use ide_document::Revision;
-use std::cell::RefCell;
 use std::ops::Range;
 use std::time::Duration;
 
-use ide_lsp::Ticket;
 use ide_lsp::lsp_types::{CodeAction, CodeActionKind, CodeActionOrCommand, Command, Diagnostic, Range as LspRange};
+use ide_lsp::offsets as text;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -18,9 +17,11 @@ use objc2_app_kit::{NSButton, NSColor, NSMenu, NSMenuItem, NSView};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
-use super::{LspState, server_by_id, server_of, servers_of, text};
-use crate::editor::Editor;
+use crate::LspState;
+use crate::editor::{Editor, state_of};
+use crate::held::actions::{CodeActions, Found, Shown};
 use crate::host as editor;
+use crate::servers::{server_by_id, server_of, servers_of};
 use ide_ui_common::util::{guarded, main_after, main_on_run_loop, main_soon, ns};
 
 /// How long the cursor rests before the server is asked whether the place has actions.
@@ -60,45 +61,6 @@ impl Kind {
     }
 }
 
-/// The actions found for a place of the document.
-struct Found {
-    revision: Revision,
-    line: usize,
-    range: Range<usize>,
-    actions: Vec<CodeActionOrCommand>,
-    /// The slot of the server each action came from.
-    origins: Vec<u64>,
-}
-
-/// What the code actions of one editor are doing.
-#[derive(Default)]
-pub(crate) struct State {
-    /// Counts cursor moves and edits, so that an answer to an older question is dropped.
-    asked: u64,
-    tickets: Vec<Ticket>,
-    found: Option<Found>,
-    bulb: Option<Retained<NSButton>>,
-    /// When the cursor will have rested long enough to ask, while a timer waits for it; one timer per editor,
-    /// however often the cursor moves.
-    rest_until: Option<std::time::Instant>,
-}
-
-/// A menu of actions on screen, with what its items stand for.
-struct Shown {
-    serial: EditorSerial,
-    revision: Revision,
-    actions: Vec<CodeActionOrCommand>,
-    origins: Vec<u64>,
-    menu: Retained<NSMenu>,
-}
-
-/// The code actions on view and the menu that offers them.
-#[derive(Default)]
-pub(crate) struct CodeActions {
-    shown: RefCell<Option<Shown>>,
-    chooser: RefCell<Option<Retained<Chooser>>>,
-}
-
 define_class!(
     // SAFETY: NSObject has no subclassing requirements and `Chooser` does not implement Drop.
     #[unsafe(super(NSObject))]
@@ -128,7 +90,7 @@ define_class!(
                     .and_then(|s| s.downcast_ref::<NSButton>())
                     .map_or(0, |button| button.tag());
                 if let Some(view) = u64::try_from(serial).ok().map(crate::EditorSerial::new).and_then(editor::find_editor) {
-                    open(&crate::state_of(&*view), &*view, Kind::Fixes);
+                    open(&state_of(&*view), &*view, Kind::Fixes);
                 }
             });
         }
@@ -136,13 +98,14 @@ define_class!(
 );
 
 /// The target of the menus and bulbs of `actions`, made when there is none yet.
-fn chooser(actions: &CodeActions, mtm: MainThreadMarker) -> Retained<Chooser> {
+fn chooser(actions: &CodeActions, mtm: MainThreadMarker) -> Retained<NSObject> {
     actions
         .chooser
         .borrow_mut()
         .get_or_insert_with(|| {
             // SAFETY: NSObject's initializer, called once on the newly allocated object.
-            unsafe { msg_send![Chooser::alloc(mtm), init] }
+            let chooser: Retained<Chooser> = unsafe { msg_send![Chooser::alloc(mtm), init] };
+            chooser.into_super()
         })
         .clone()
 }
@@ -160,32 +123,46 @@ fn place(view: &dyn Editor) -> (Range<usize>, usize) {
 }
 
 /// The cursor moved or the text changed: questions under way end, the bulb goes unless it is still for the place,
-/// and a rest asks again.
+/// and a rest asks again. A menu the user asked for at this very place still opens: the editor tells of a move only
+/// after it, and new diagnostics count as one.
 pub(crate) fn moved(state: &LspState, view: &dyn Editor) {
-    let (_, line) = place(view);
+    let (range, line) = place(view);
     let revision = view.document().revision();
-    let (serial, waiting, gone) = {
+    let gone = {
         let Ok(mut view_state) = view.lsp().try_borrow_mut() else {
             // Moved from inside code that holds the state: the move counts once that code is done.
             view.later(objc2::sel!(ideActionsMoved), 0.0);
             return;
         };
-        let serial = view_state.serial;
         let actions = &mut view_state.actions;
-        actions.asked += 1;
-        let waiting = actions.rest_until.replace(std::time::Instant::now() + REST).is_some();
-        for ticket in actions.tickets.drain(..) {
-            ticket.cancel();
+        if !actions.awaits_menu(revision, &range) {
+            actions.menu = None;
+            actions.asked += 1;
+            for ticket in actions.tickets.drain(..) {
+                ticket.cancel();
+            }
         }
-        let gone = actions
+        actions
             .found
             .take_if(|found| found.revision != revision || found.line != line)
-            .is_some();
-        (serial, waiting, gone)
+            .is_some()
     };
     if gone {
         view.redraw_gutter();
     }
+    rest(state, view);
+}
+
+/// Has the bulb ask for the fixes of the cursor's place once it rested.
+fn rest(state: &LspState, view: &dyn Editor) {
+    let (serial, waiting) = {
+        let mut view_state = view.lsp().borrow_mut();
+        let until = std::time::Instant::now() + REST;
+        (
+            view_state.serial,
+            view_state.actions.rest_until.replace(until).is_some(),
+        )
+    };
     if server_of(state, view).is_none() {
         view.lsp().borrow_mut().actions.rest_until = None;
         return;
@@ -198,7 +175,7 @@ pub(crate) fn moved(state: &LspState, view: &dyn Editor) {
 /// New diagnostics can bring fixes that a server still busy analysing had none for when the cursor came to rest, so
 /// the bulb asks again after the same rest.
 pub(crate) fn diagnostics_changed(view: &dyn Editor) {
-    moved(&crate::state_of(view), view);
+    moved(&state_of(view), view);
 }
 
 /// The timer of the editor `serial` fired: it asks for the fixes of the cursor's place once the cursor rested, and
@@ -216,7 +193,7 @@ fn rested(serial: EditorSerial) {
         return;
     }
     view.lsp().borrow_mut().actions.rest_until = None;
-    request(&crate::state_of(&*view), &*view, Kind::Fixes, false);
+    request(&state_of(&*view), &*view, Kind::Fixes, false);
 }
 
 /// The diagnostics of the server of slot `source` that touch `range`, with their ranges where their text is now.
@@ -305,7 +282,13 @@ fn request(state: &LspState, view: &dyn Editor, kind: Kind, show: bool) {
             },
         );
         match started {
-            Ok(ticket) => view.lsp().borrow_mut().actions.tickets.push(ticket),
+            Ok(ticket) => {
+                let actions = &mut view.lsp().borrow_mut().actions;
+                actions.tickets.push(ticket);
+                if show {
+                    actions.menu = Some((revision, range.clone()));
+                }
+            }
             Err(error) => {
                 if show {
                     ide_ui_common::diag::report("code actions", error);
@@ -367,7 +350,8 @@ fn arrived(
         view.redraw_gutter();
     }
     if show {
-        present(&crate::state_of(&*view), &*view, kind, actions, origins);
+        view.lsp().borrow_mut().actions.menu = None;
+        present(&state_of(&*view), &*view, kind, actions, origins);
     }
 }
 
@@ -460,7 +444,7 @@ fn present(state: &LspState, view: &dyn Editor, kind: Kind, actions: Vec<CodeAct
         menu.addItem(&none);
     }
     let caret = view.selectedRange().location;
-    let at = super::rect_of(view, caret..caret).map_or(NSPoint::new(0.0, 0.0), |rect| {
+    let at = crate::hover::rect_of(view, caret..caret).map_or(NSPoint::new(0.0, 0.0), |rect| {
         NSPoint::new(rect.origin.x, rect.origin.y + rect.size.height)
     });
     let shown = Shown {
@@ -528,7 +512,7 @@ fn resolve(state: &LspState, view: &dyn Editor, origin: u64, revision: Revision,
                 return;
             };
             match answer {
-                Ok(action) => perform(&crate::state_of(&*view), &*view, origin, revision, &action),
+                Ok(action) => perform(&state_of(&*view), &*view, origin, revision, &action),
                 Err(error) => failed(error.to_string()),
             }
         });
@@ -557,11 +541,11 @@ fn perform(state: &LspState, view: &dyn Editor, origin: u64, revision: Revision,
     };
     let serial = view.lsp().borrow().serial;
     let command = action.command.clone();
-    super::edits::apply_workspace_edit(state, &folder, edit, move |applied| match applied {
+    crate::edits::apply_workspace_edit(state, &folder, edit, move |applied| match applied {
         Err(failure) => failed(failure.message),
         Ok(()) => {
             if let (Some(command), Some(view)) = (command, editor::find_editor(serial)) {
-                execute(&crate::state_of(&*view), &*view, origin, &command);
+                execute(&state_of(&*view), &*view, origin, &command);
             }
         }
     });
@@ -625,7 +609,7 @@ pub fn place_bulb(view: &dyn Editor, gutter: &NSView, row: Option<NSRect>) {
         return;
     };
     let bulb = existing.unwrap_or_else(|| {
-        let bulb = make_bulb(&crate::state_of(view).code_actions, view);
+        let bulb = make_bulb(&state_of(view).code_actions, view);
         view.lsp().borrow_mut().actions.bulb = Some(bulb.clone());
         bulb
     });

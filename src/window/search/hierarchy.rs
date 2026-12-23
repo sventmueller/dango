@@ -425,7 +425,7 @@ impl HierarchyPanel {
         };
         let id = self.ivars().id;
         let ticket = hierarchy.neighbours(&item, direction, move |found| {
-            if let Some(panel) = panel(crate::context::app().hierarchy_panels(), id) {
+            if let Some(panel) = panel(crate::window::app().hierarchy_panels(), id) {
                 panel.answered(entry_id, epoch, index, found);
             }
         });

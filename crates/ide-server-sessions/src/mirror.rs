@@ -10,8 +10,9 @@ use ide_agent_host::reach::{Link, Unreached};
 use ide_session::{Batch, Marked, Offer, SessionId, SessionState, SubscriberId};
 use ide_thread::{Capabilities, Change, Thread};
 
+use super::kept::Kept;
 use super::reads::{Found, Reads};
-use super::rejoins::Follows;
+use super::rejoins::{Follows, Rejoins};
 
 /// One tab's feed of the session: its subscriber as the tab knows it, the one in the server now, which a new
 /// connection changes (E426), the key it opens under, so asking again adds no second subscriber (E428), the
@@ -40,11 +41,11 @@ pub(super) struct Mirror {
     pub(super) thread: Option<Arc<Thread>>,
     pub(super) link: Link,
     /// When the session is joined again (E456).
-    pub(super) rejoins: super::rejoins::Rejoins,
+    pub(super) rejoins: Rejoins,
     /// Whether a tab on the session is on screen, which decides whose whole thread comes first.
     pub(super) front: ide_server_client::Front,
     /// What the session's handle read last (`handle`).
-    pub(super) kept: Arc<std::sync::Mutex<super::handle::Kept>>,
+    pub(super) kept: Arc<std::sync::Mutex<Kept>>,
     /// The own agent's policy as the session's last reply to a command for it said (E430).
     pub(super) policy: Option<ide_session::Reply>,
     /// Whether the policy is being asked for.
@@ -100,6 +101,20 @@ pub struct Opened {
     pub(super) first: Batch,
 }
 
+/// The agent's offer and settings with the session's flags, as a worker read them.
+pub type Learned = ((Option<Offer>, Option<Capabilities>), SessionState);
+
+/// A feed opened on a session there, the path the session takes, what its agent offers and its flags.
+pub type Opening = (Opened, ide_session::PathKind, Learned);
+
+/// What the app knows of a session it joins again: the agent's id, and each feed's key by the tab's subscriber.
+pub(super) struct Before {
+    pub(super) resume: Option<String>,
+    pub(super) keys: Vec<(SubscriberId, String)>,
+    /// Whether the session is on screen, as it is while the rejoin waits for its turn.
+    pub(super) front: ide_server_client::Front,
+}
+
 /// The session found again after the connection was new, with a whole snapshot for each feed (E425, E426).
 pub(super) struct Rejoined {
     pub(super) feeds: Vec<(SubscriberId, Opened)>,
@@ -126,11 +141,7 @@ fn joined(earlier: Option<Batch>, later: Batch) -> Batch {
 impl Mirror {
     /// The session just started or joined: its first subscription with its snapshot, which the tab that started it
     /// claims.
-    pub(super) fn prepared(
-        opened: Opened,
-        kind: ide_session::PathKind,
-        ((offer, settings), state): super::Learned,
-    ) -> Mirror {
+    pub(super) fn prepared(opened: Opened, kind: ide_session::PathKind, ((offer, settings), state): Learned) -> Mirror {
         let subscriber = opened.there;
         let mut mirror = Mirror {
             state: Some(state),
@@ -152,7 +163,7 @@ impl Mirror {
 
     /// Takes in `opened`, a feed opened for another tab, with what opening it learned; the subscriber that tab knows it
     /// by, the one there unless a feed of an earlier connection holds that.
-    pub(super) fn add_feed(&mut self, opened: Opened, ((offer, settings), state): super::Learned) -> SubscriberId {
+    pub(super) fn add_feed(&mut self, opened: Opened, ((offer, settings), state): Learned) -> SubscriberId {
         (self.offer, self.settings, self.state) = (offer, settings, Some(state));
         let taken = |id: SubscriberId| self.feeds.iter().any(|feed| feed.tab == id);
         let mut tab = opened.there;
@@ -222,12 +233,12 @@ impl Mirror {
 
     /// Starts joining the session again, which its tabs show: what is known of it; `None` where a rejoin runs, after
     /// which another follows (E456).
-    pub(super) fn begin_rejoin(&mut self) -> Option<super::calls::Before> {
+    pub(super) fn begin_rejoin(&mut self) -> Option<Before> {
         if !self.rejoins.begin() {
             return None;
         }
         self.link = Link::Reconnecting;
-        Some(super::calls::Before {
+        Some(Before {
             resume: self.resume(),
             keys: self.feeds.iter().map(|feed| (feed.tab, feed.key.clone())).collect(),
             front: Arc::clone(&self.front),
@@ -257,7 +268,7 @@ impl Mirror {
 
     /// Whether a change the session's handle made is still to be asked after there (E424).
     pub(super) fn holds_unclear(&self) -> bool {
-        super::handle::Kept::holds_unclear(&self.kept)
+        Kept::holds_unclear(&self.kept)
     }
 
     /// The feeds a read that starts now asks for; `None` where none is to start ([`Reads::begin`]).
@@ -307,7 +318,7 @@ impl Mirror {
         if let Some((offer, settings)) = read.learned {
             self.offer = offer;
             self.settings = settings;
-            super::handle::Kept::forget_reads(&self.kept);
+            Kept::forget_reads(&self.kept);
         }
         let mut went = Found::Everything;
         for tab in read.failed {

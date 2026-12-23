@@ -62,3 +62,8 @@ ide_ui_common::host_slot! {
     pub fn install(Host);
     pub(crate) fn host() expects "the app installs its host before the first CI panel";
 }
+
+/// Runs `f` with the panel `id`, if its window is still open.
+pub(crate) fn with_panel(id: u64, f: impl FnOnce(&CiPanel)) {
+    host().state().panels.with(id, f);
+}

@@ -2,8 +2,6 @@
 //! as plain data and does with it as AppKit would, and the palette. The hooks behind it live in each file's
 //! `selftest_probe` module.
 
-use std::path::PathBuf;
-
 use ide_terminal::ratty::CameraKind;
 use ide_terminal::{LockTimes, PasteAction, Point, Rgb};
 use objc2::rc::Retained;
@@ -11,7 +9,7 @@ use objc2_app_kit::{NSEventModifierFlags, NSEventType, NSPasteboard};
 use objc2_foundation::{NSPoint, NSRect};
 
 use crate::TerminalView;
-use crate::view::selftest_probe as hooks;
+use crate::api::selftest_probe as hooks;
 
 /// The view of the terminal opened last, by its number, and the number.
 pub fn latest() -> Option<(u64, Retained<TerminalView>)> {
@@ -22,11 +20,6 @@ pub fn latest() -> Option<(u64, Retained<TerminalView>)> {
 /// The terminal view with the number `id`, if it is open.
 pub fn view(id: u64) -> Option<Retained<TerminalView>> {
     crate::find(id)
-}
-
-/// The file a ⌘-click at screen cell `point` of `view` looks for, resolved as the click resolves it.
-pub fn link_target(view: &TerminalView, point: Point) -> Option<PathBuf> {
-    crate::mouse::link_target(view, point)
 }
 
 /// The open command palette.

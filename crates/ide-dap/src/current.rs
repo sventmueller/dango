@@ -676,4 +676,21 @@ mod tests {
         );
         assert!(matches!(cpp, Err(CurrentError::Unsupported(_))));
     }
+
+    #[test]
+    fn a_file_in_a_language_without_a_debugger_is_refused_by_that_language() {
+        let adapters = Adapters::with_tools(&ide_process::Supervisor::new(), Vec::new(), PathBuf::from("/none"));
+        for language in ["markdown", "json", ""] {
+            let refused = current_program(
+                &adapters,
+                Path::new("/p"),
+                true,
+                Path::new("/p/notes"),
+                language,
+                &Cancel::new(),
+                &mut |_| {},
+            );
+            assert_eq!(refused, Err(CurrentError::Unsupported(language.into())));
+        }
+    }
 }

@@ -39,3 +39,4 @@ ide-workspace-hack.workspace = true
 ide-core = { path = "../ide-core", features = ["testing"] }
 # Itself with the scripted provider, for the integration tests and doctests.
 ide-agent = { path = ".", features = ["testing"] }
+proptest = "1.12.0"

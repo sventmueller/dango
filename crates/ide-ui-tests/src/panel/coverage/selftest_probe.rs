@@ -12,9 +12,17 @@ impl TestsPanel {
             .keys()
             .filter_map(|path| Some((path.clone(), std::fs::metadata(path).ok()?.modified().ok()?)))
             .collect();
-        self.ivars().coverage.shown.borrow_mut().start(SystemTime::now());
-        let generation = self.ivars().coverage.shown.borrow().generation();
-        self.coverage_read(generation, Tool::Cargo, &coverage, written);
+        let generation = {
+            let mut flow = self.ivars().flow.borrow_mut();
+            flow.coverage.start(std::time::SystemTime::now());
+            flow.coverage.generation()
+        };
+        self.tell(Event::CoverageRead {
+            generation,
+            tool: Tool::Cargo,
+            coverage,
+            written,
+        });
     }
 
     /// The rows of the coverage list as they read, each file and its share, while the list shows, for the self-test.
@@ -24,7 +32,7 @@ impl TestsPanel {
 
     /// Runs every test with coverage and shows what it finds, as the header's two buttons do, for the self-test.
     pub(crate) fn run_all_with_coverage(&self) {
-        self.coverage_shown(None);
-        self.run_with_coverage();
+        self.tell(Event::CoverageShown(true));
+        self.tell(Event::RunCoverage);
     }
 }

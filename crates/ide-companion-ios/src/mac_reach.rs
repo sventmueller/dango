@@ -1,7 +1,6 @@
 //! Whether Dango answers on each Mac (E261): the Macs write when they last did while the app is in front here, the app
 //! reads it every few seconds, shows a Mac that stopped and gives up waiting for its answers early.
 
-use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -11,8 +10,9 @@ use ide_companion::{ALIVE_FRESH_MS, ALIVE_PREFIX, COMMAND_TYPE, SEEN_FIELD};
 use objc2::MainThreadMarker;
 use objc2_foundation::{NSNotificationCenter, NSString};
 
-use crate::app::{with_cloud, with_reach};
-use crate::link::{self, now};
+use crate::clock::local;
+use crate::context::{with_cloud, with_reach};
+use crate::signals;
 
 /// The notification that the reachability of a Mac may have changed.
 pub(crate) const REACH: &str = "IDECompanionReach";
@@ -24,18 +24,6 @@ const EVERY: Duration = Duration::from_secs(10);
 /// Every how many reads the shown list of workspaces is read again in full, about every 30 s; at every read while a
 /// server only the direct way leads to does not answer, as nothing else tells that it is back.
 const LIST_EVERY: u32 = 3;
-
-/// When Dango last answered on each Mac, by the Mac's prefix.
-#[derive(Default)]
-pub(crate) struct Reach {
-    seen: RefCell<HashMap<String, f64>>,
-    /// Whether the times were read since the app came to the front, before which nothing is known.
-    known: Cell<bool>,
-    /// A read is on its way.
-    reading: Cell<bool>,
-    /// Which Macs answered by the last read the screens were told of.
-    fresh: RefCell<Option<HashMap<String, bool>>>,
-}
 
 /// Forgets what was known, as the app comes to the front, and reads again shortly, as long as round `round` lasts.
 pub(crate) fn start(mtm: MainThreadMarker, round: u64, current: fn(MainThreadMarker, u64) -> bool) {
@@ -53,7 +41,7 @@ fn later(delay: Duration, round: u64, tick: u32, current: fn(MainThreadMarker, u
         let Some(mtm) = MainThreadMarker::new() else { return };
         if current(mtm, round) {
             if tick.is_multiple_of(LIST_EVERY) || crate::direct::lost_one() {
-                link::refresh_macs();
+                signals::refresh_macs();
             }
             if with_reach(mtm, |reach| !reach.reading.replace(true)) == Some(true) {
                 let mut asked = false;
@@ -94,7 +82,7 @@ fn read(cloud: &Cloud) {
             let Some(mtm) = MainThreadMarker::new() else { return };
             let flipped = with_reach(mtm, |reach| {
                 reach.reading.set(false);
-                let fresh = freshness(&seen, now());
+                let fresh = freshness(&seen, local());
                 *reach.seen.borrow_mut() = seen;
                 reach.known.set(true);
                 let changed = reach.fresh.borrow().as_ref() != Some(&fresh);
@@ -104,7 +92,7 @@ fn read(cloud: &Cloud) {
                 changed
             });
             if flipped == Some(true) {
-                crate::outbox::deliver::kick(mtm);
+                crate::deliver::kick(mtm);
                 // SAFETY: posting a named notification without object or user info has no further requirements.
                 unsafe {
                     NSNotificationCenter::defaultCenter().postNotificationName_object(&NSString::from_str(REACH), None);
@@ -119,17 +107,4 @@ fn freshness(seen: &HashMap<String, f64>, now: f64) -> HashMap<String, bool> {
     seen.iter()
         .map(|(prefix, at)| (prefix.clone(), now - at < ALIVE_FRESH_MS))
         .collect()
-}
-
-/// Whether Dango answers on the Mac of `prefix`: `None` while that is not known yet, else `Some` with whether it does
-/// and when it last did, if ever.
-pub(crate) fn reachable(mtm: MainThreadMarker, prefix: &str) -> Option<(bool, Option<f64>)> {
-    with_reach(mtm, |reach| {
-        if !reach.known.get() {
-            return None;
-        }
-        let last = reach.seen.borrow().get(prefix).copied();
-        Some((last.is_some_and(|at| now() - at < ALIVE_FRESH_MS), last))
-    })
-    .flatten()
 }

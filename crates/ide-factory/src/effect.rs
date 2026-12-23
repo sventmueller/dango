@@ -2,8 +2,6 @@
 //! the step's log entries, and reports back with an [`crate::Input`]. Effects that change the repository carry an
 //! [`OperationId`] that their result names again (E167).
 
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 
 use crate::budget::Spend;
@@ -11,29 +9,9 @@ use crate::event::{Action, TargetState};
 use crate::ids::{HunkId, OperationId, OrderId, PromptId, RequestId, RunId, SessionKey};
 use crate::routing::RankEntry;
 use crate::station::Role;
-use crate::workflow::{GateSandbox, TestService, WorktreeLocation};
+use crate::workflow::WorktreeLocation;
 
-/// A command run in the gate sandbox (E187) under its deadline and output limit (C67).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SandboxRun {
-    pub command: String,
-    /// Extra environment variables over the allow list of an environment without credentials (E186).
-    pub env: BTreeMap<String, String>,
-    /// Hosts it may reach; empty for no network.
-    pub network: Vec<String>,
-    /// Unix sockets it may reach.
-    pub sockets: Vec<String>,
-    /// How tightly the gate sandbox holds it.
-    #[serde(default)]
-    pub sandbox: GateSandbox,
-    /// The test services it gets (E492).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub services: Vec<TestService>,
-    /// When the whole process group is ended.
-    pub deadline_ms: u64,
-    /// How much output it may print before it is ended.
-    pub output_limit: u64,
-}
+pub use crate::workflow::rules::SandboxRun;
 
 /// What a secrets scan covers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

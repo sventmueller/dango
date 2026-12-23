@@ -1,7 +1,6 @@
 //! The widths of insets, measured once per text and font size, and the stretch of the text whose insets changed, found
 //! in one pass over the old and the new ones.
 
-use std::collections::HashMap;
 use std::ops::Range;
 
 use objc2::runtime::AnyObject;
@@ -9,18 +8,11 @@ use objc2_foundation::{NSDictionary, NSString};
 
 use super::{Inset, MARGIN, PADDING, Place, ghost_attributes, shown_text};
 use crate::util::ns;
+use crate::view::insets::Widths;
 use objc2_app_kit::NSStringDrawing;
 
 /// More texts than an editor shows at once; past it the widths are measured anew.
 const KEPT: usize = 4096;
-
-/// The widths of the texts insets showed, for the font size they were measured at.
-#[derive(Default)]
-pub(super) struct Widths {
-    font_size: f64,
-    /// By whether the text is ghost text and the text shown.
-    texts: HashMap<(bool, String), f64>,
-}
 
 impl Widths {
     /// The width of `inset` on screen with its margins, from the cache where it was measured before.

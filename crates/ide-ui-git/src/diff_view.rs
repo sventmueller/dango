@@ -19,7 +19,6 @@ use objc2_app_kit::{
 use objc2_foundation::{NSEdgeInsets, NSMutableAttributedString, NSRange, NSSize, NSString};
 use splat_i18n::{t, tf};
 
-use super::diff::DiffTab;
 use crate::inline::{Mark, Moved};
 use ide_ui_common::constant;
 use ide_ui_common::util::{center_in, label, ns, pin_sides, set_action};
@@ -189,8 +188,8 @@ pub(crate) struct LineCells {
 }
 
 impl LineCells {
-    pub(crate) fn new() -> LineCells {
-        let size = crate::host::installed().map_or(ide_ui_common::style::CODE, |host| host.diff_font_size());
+    /// The cells for lines set in `size` points.
+    pub(crate) fn new(size: f64) -> LineCells {
         let regular = ide_ui_common::constant!(objc2_app_kit::NSFontWeightRegular);
         LineCells {
             font: NSFont::monospacedSystemFontOfSize_weight(size, regular),
@@ -309,7 +308,8 @@ pub(crate) struct Ui {
 }
 
 impl Ui {
-    pub(crate) fn new(mtm: MainThreadMarker, tab: &DiffTab, path: &Path, side: &str) -> Ui {
+    /// The views inside `tab`, which their buttons send their actions to; the caller gives the table its rows.
+    pub(crate) fn new(mtm: MainThreadMarker, tab: &NSView, path: &Path, side: &str, font_size: f64) -> Ui {
         let header = header(mtm, tab, path, side);
         let message = NSTextField::wrappingLabelWithString(&ns(""), mtm);
         message.setTextColor(Some(&NSColor::systemRedColor()));
@@ -319,7 +319,6 @@ impl Ui {
         let (scroll, table, text_column) = line_table(mtm, &tf("Unterschiede in {}", &[&path.display().to_string()]));
         table.setFloatsGroupRows(true);
         table.setAllowsMultipleSelection(true);
-        ide_ui_common::source::TableSource::attach(&table, tab, super::diff::line_rows());
         let notice = NSTextField::wrappingLabelWithString(&ns(""), mtm);
         notice.setTextColor(Some(&NSColor::secondaryLabelColor()));
         notice.setAlignment(NSTextAlignment::Center);
@@ -356,7 +355,7 @@ impl Ui {
             notice,
             resolve,
             message,
-            cells: LineCells::new(),
+            cells: LineCells::new(font_size),
         }
     }
 
@@ -400,7 +399,7 @@ impl Ui {
     }
 }
 
-fn header(mtm: MainThreadMarker, tab: &DiffTab, path: &Path, side: &str) -> Retained<NSStackView> {
+fn header(mtm: MainThreadMarker, tab: &NSView, path: &Path, side: &str) -> Retained<NSStackView> {
     let title = label(mtm, &path.display().to_string());
     title.setFont(Some(&NSFont::boldSystemFontOfSize(NSFont::systemFontSize())));
     title.setLineBreakMode(NSLineBreakMode::ByTruncatingHead);
@@ -470,9 +469,14 @@ pub(crate) fn line_table(
     (scroll, table, text_column)
 }
 
+/// Whether the unstaged side of `diff` can drop a hunk: a new file goes to the Trash as a whole instead.
+fn can_discard(diff: &FileDiff) -> bool {
+    diff.change != Change::Added
+}
+
 /// The header row of the hunk at `index`, with its buttons first, so they stay in view when long lines scroll.
 pub(crate) fn hunk_header(
-    tab: &DiffTab,
+    tab: &NSView,
     diff: &FileDiff,
     index: usize,
     staged: bool,
@@ -506,7 +510,7 @@ pub(crate) fn hunk_header(
                 sel!(ideDiffStageHunk:),
                 tag,
             ));
-            if super::diff::can_discard(diff) {
+            if can_discard(diff) {
                 row.addArrangedSubview(&button(
                     mtm,
                     tab,
@@ -546,7 +550,7 @@ pub(crate) fn hunk_title_label(mtm: MainThreadMarker, diff: &FileDiff, index: us
 }
 
 /// The button that opens a file with conflicts in the editor to resolve them, centred below `notice`, hidden at first.
-fn resolve_button(mtm: MainThreadMarker, tab: &DiffTab, notice: &NSTextField) -> Retained<NSButton> {
+fn resolve_button(mtm: MainThreadMarker, tab: &NSView, notice: &NSTextField) -> Retained<NSButton> {
     // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
     let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(t("Konflikte lösen")), None, None, mtm) };
     set_action(&button, tab, sel!(ideDiffResolveConflicts:));
@@ -565,7 +569,7 @@ fn resolve_button(mtm: MainThreadMarker, tab: &DiffTab, notice: &NSTextField) ->
     button
 }
 
-fn button(mtm: MainThreadMarker, tab: &DiffTab, title: &str, action: Sel, tag: isize) -> Retained<NSButton> {
+fn button(mtm: MainThreadMarker, tab: &NSView, title: &str, action: Sel, tag: isize) -> Retained<NSButton> {
     // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
     let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
     set_action(&button, tab, action);

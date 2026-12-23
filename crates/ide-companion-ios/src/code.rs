@@ -20,6 +20,7 @@ use objc2_ui_kit::{
 use splat_i18n::t;
 
 use crate::appearance::{guarded, ns};
+use crate::on_view::OnView;
 use crate::screen;
 use crate::view_kit::{Text, activate};
 
@@ -63,6 +64,9 @@ pub(crate) struct Ivars {
     builds: Cell<u64>,
     /// The monospaced text while it is the content, reused for the next text.
     mono: RefCell<Option<text::Mono>>,
+    on_view: RefCell<OnView>,
+    /// What waits until the text is before the user.
+    when_on_view: OnceCell<Box<dyn Fn()>>,
 }
 
 define_class!(
@@ -85,11 +89,19 @@ define_class!(
             });
         }
 
+        #[unsafe(method(viewDidAppear:))]
+        fn did_appear(&self, animated: bool) {
+            // SAFETY: calling the superclass's implementation of the same method.
+            let _: () = unsafe { msg_send![super(self), viewDidAppear: animated] };
+            guarded((), || self.look(|on_view| on_view.front(true)));
+        }
+
         #[unsafe(method(viewWillDisappear:))]
         fn will_disappear(&self, animated: bool) {
             // SAFETY: calling the superclass's implementation of the same method.
             let _: () = unsafe { msg_send![super(self), viewWillDisappear: animated] };
             guarded((), || {
+                self.look(|on_view| on_view.front(false));
                 if let Some(navigation) = self.navigationController() {
                     navigation.setToolbarHidden_animated(true, animated);
                 }
@@ -112,6 +124,8 @@ impl CodeController {
             last: RefCell::new(None),
             builds: Cell::new(0),
             mono: RefCell::new(None),
+            on_view: RefCell::default(),
+            when_on_view: OnceCell::new(),
         });
         // SAFETY: `init` calls UIViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
@@ -122,6 +136,19 @@ impl CodeController {
         this.build(mtm);
         this.load(true);
         this
+    }
+
+    /// Calls `then` once the text is before the user, which a text that fails to load never is; the first `then` counts.
+    pub(crate) fn when_on_view(&self, then: impl Fn() + 'static) {
+        let _ = self.ivars().when_on_view.set(Box::new(then));
+    }
+
+    /// Takes in what `change` says and tells who waits for the text once it is on view.
+    fn look(&self, change: impl FnOnce(&mut OnView) -> bool) {
+        let first = change(&mut self.ivars().on_view.borrow_mut());
+        if let Some(then) = self.ivars().when_on_view.get().filter(|_| first) {
+            then();
+        }
     }
 
     fn build(&self, mtm: MainThreadMarker) {
@@ -262,10 +289,11 @@ impl CodeController {
             },
         };
         scroll.setContentOffset_animated(offset, false);
+        self.look(|on_view| on_view.text(true));
     }
 
     fn show_markdown(&self, mtm: MainThreadMarker, scroll: &UIScrollView, markdown: &str, note: Option<&str>) {
-        let column = crate::thread::text::message(mtm, markdown, Text::Body, &UIColor::labelColor());
+        let column = crate::message_text::message(mtm, markdown, Text::Body, &UIColor::labelColor());
         if let Some(note) = note {
             column.addArrangedSubview(&crate::view_kit::label(
                 mtm,
@@ -294,6 +322,7 @@ impl CodeController {
                 .constraintEqualToAnchor_constant(&frame.widthAnchor(), -40.0),
         ]);
         self.set_content(Some(column.into_super()));
+        self.look(|on_view| on_view.text(true));
     }
 
     fn set_content(&self, view: Option<Retained<UIView>>) {
@@ -301,6 +330,7 @@ impl CodeController {
         if view.is_none() {
             ivars.last.replace(None);
             ivars.builds.set(ivars.builds.get() + 1);
+            self.look(|on_view| on_view.text(false));
         }
         ivars.mono.replace(None);
         if let Some(old) = ivars.content.replace(view) {

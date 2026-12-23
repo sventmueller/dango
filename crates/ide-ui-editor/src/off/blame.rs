@@ -3,7 +3,7 @@
 use objc2::rc::Retained;
 use objc2_app_kit::{NSEvent, NSMenuItem};
 
-use crate::EditorTextView;
+use crate::view::EditorTextView;
 
 pub(crate) fn cursor_moved(_view: &EditorTextView) {}
 

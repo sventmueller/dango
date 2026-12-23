@@ -1,11 +1,7 @@
-- Al guardar ya no se sobrescribe lo que otro programa, como un agente, ha escrito en el mismo archivo en el mismo momento. Los cambios externos se comparan en segundo plano, así que los archivos grandes abiertos ya no hacen que el editor vaya a trompicones.
-- Dango entiende los comandos de shell con más precisión antes de ejecutarlos para un agente: reconoce las opciones que ocultan un comando destructivo, rechaza escribir en un dispositivo de disco y pregunta primero por lo que no entiende. Por eso, con opciones poco habituales ahora pregunta más a menudo que antes.
-- Las solicitudes de aprobación que no se pueden leer por completo lo indican y no ofrecen ningún permiso permanente. Las solicitudes de acceso a la red de Codex indican la dirección.
-- La Software Factory distingue un error de un resultado vacío: las órdenes de trabajo se detienen con el motivo en lugar de continuar, los fallos breves de Git se reintentan y los proyectos ya no se esperan unos a otros. Las órdenes de trabajo periódicas ya no empiezan todas a la vez cuando su archivo de programación está dañado.
-- Las órdenes de trabajo escritas por una versión más reciente de Dango se muestran, pero una versión anterior nunca las modifica ni las recorta.
-- Guardar los ajustes de la Software Factory de un proyecto remoto ya no bloquea la app, y ahora pregunta antes de reemplazar cambios que otra persona haya hecho entretanto.
-- El borrador de una nueva orden de trabajo en la Software Factory ya no se cierra solo, y una versión anterior ya no reemplaza lo que acabas de escribir.
-- Un agente que ha fallado muestra «Fallido» en lugar de «Esperándote», y un agente que se cierra inesperadamente ya no deja su pestaña ocupada.
-- Un terminal que no puede dibujar ya no retiene a los demás.
-- La sesión de GitLab se mantiene cuando varias partes de Dango la renuevan a la vez, y volver a conectar justo después de desconectar un espacio de trabajo remoto ya funciona.
-- El cambio de la carpeta de sincronización de ajustes se aplica al instante, un archivo de atajos que no se puede leer nunca se sobrescribe, y los ajustes que no se han podido guardar lo indican.
+- El menú de corrección rápida se abre aunque lo pidas justo después de un clic o mientras el servidor de lenguaje todavía informa de problemas. Antes no aparecía nada.
+- Cuando la sesión de un agente se reinicia, sus aprobaciones y preguntas abiertas se retiran en el Mac y en el iPhone. Antes las tarjetas se quedaban ahí y no aceptaban respuesta.
+- Cambiar el contexto de Docker vacía el panel de contenedores hasta que se lee el nuevo. Una acción llega siempre al contexto del que procede su fila, y la pregunta antes de eliminar algo lo indica.
+- Los hooks definidos en una configuración de Git ya no se ejecutan en carpetas en las que no confías ni en las órdenes de trabajo de la Software Factory.
+- Los ajustes, las exportaciones y el comando de terminal escriben en el archivo al que apunta un enlace simbólico en lugar de reemplazar el enlace.
+- Crear, renombrar o eliminar en un espacio de trabajo remoto informa de un error si se corta la conexión y no se puede confirmar el resultado. Una orden de trabajo de alto riesgo cuyos cambios son solo archivos binarios o retenidos solo se puede aceptar en el Mac.
+- Detener, en el panel de pruebas, también termina las ejecuciones que acaban de empezar, y ahora se avisa de un .mcp.json dañado y de los adjuntos y borradores ilegibles.

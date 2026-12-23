@@ -77,11 +77,6 @@ fn make_repository(folder: &Path) -> Result<(), String> {
     for (path, text) in [
         (LIB, LIB_TEXT),
         (".editorconfig", CONFIG),
-        (
-            "tabs.go",
-            "package main\n\nfunc main() {\n\tif true {\n\t\tprintln()\n\t}\n}\n",
-        ),
-        ("two.yaml", "a:\n  b:\n    c: 1\n  d: 2\n"),
         ("script.py", "def main():\n\tif True:\n\t\tpass\n"),
         ("notes.txt", "line one\n"),
         ("fresh.txt", ""),
@@ -120,7 +115,7 @@ pub(crate) fn run() {
 
 fn open(folder: PathBuf) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    crate::app::open_project(&crate::context::app(), mtm, folder);
+    crate::app::open_project(&crate::window::app(), mtm, folder);
     helpers::wait_for_window(&root(), |_| opened());
 }
 
@@ -130,10 +125,10 @@ fn opened() {
         return give_up_saying(
             SCENARIO,
             "the folder opens in a window",
-            format!("{:?}", window::open_projects(&crate::context::app())),
+            format!("{:?}", window::open_projects(&crate::window::app())),
         );
     };
-    let untrusted = !crate::project::is_trusted(&root());
+    let untrusted = !crate::trust::is_trusted_on_disk(&root());
     if let Some(window) = controller.window()
         && let Some(sheet) = window.attachedSheet()
     {
@@ -278,15 +273,6 @@ fn committed_marks(ok: bool) {
     let Some(controller) = project_window() else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    for file in ["tabs.go", "two.yaml", "script.py"] {
-        controller.tabs().open_file(&root().join(file));
-    }
-    wait_until(
-        || {
-            ["tabs.go", "two.yaml", "script.py"]
-                .iter()
-                .all(|file| view(file).is_some())
-        },
-        |_| whitespace::indentation(),
-    );
+    controller.tabs().open_file(&root().join("script.py"));
+    wait_until(|| view("script.py").is_some(), |_| whitespace::indentation());
 }

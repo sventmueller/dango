@@ -472,7 +472,9 @@ fn untrusted() {
         move || {
             check(
                 "an untrusted folder's tab starts nothing until the user trusts the folder",
-                blocked && shown.iter().any(|t| t == "Ordner nicht vertraut") && crate::project::is_trusted(&folder),
+                blocked
+                    && shown.iter().any(|t| t == "Ordner nicht vertraut")
+                    && crate::trust::is_trusted_on_disk(&folder),
                 format!("{shown:?}"),
             );
             finish(NAME);

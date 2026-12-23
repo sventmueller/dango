@@ -9,16 +9,9 @@ use objc2_foundation::{NSObject, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
 use super::panel::GitPanel;
+use super::shared::Shown;
 use ide_ui_common::util::{guarded, ns, symbol};
 use ide_ui_common::workspace_host::{AsWorkspace, Workspace};
-
-pub(super) struct Shown {
-    item: Weak<NSToolbarItem>,
-    popup: Weak<NSPopUpButton>,
-    controller: Workspace,
-    /// What fills the pull-down's branches as it opens, which the menu holds weakly.
-    _menu: Retained<BranchMenu>,
-}
 
 define_class!(
     // SAFETY: NSObject has no subclassing requirements and `BranchMenu` does not implement Drop.
@@ -27,7 +20,7 @@ define_class!(
     #[thread_kind = MainThreadOnly]
     #[name = "IDEGitBranchMenu"]
     #[ivars = (Workspace, std::rc::Weak<crate::State>)]
-    pub(super) struct BranchMenu;
+    struct BranchMenu;
 
     unsafe impl NSObjectProtocol for BranchMenu {}
 
@@ -76,11 +69,11 @@ pub fn toolbar_item(controller: &(impl AsWorkspace + ?Sized)) -> Retained<NSTool
     if let Some(own) = popup.menu() {
         own.setDelegate(Some(ProtocolObject::from_ref(&*menu)));
     }
-    shared.toolbar_items.borrow_mut().push(Shown {
+    shared.shared.toolbar_items.borrow_mut().push(Shown {
         item: Weak::from(&*item),
         popup: Weak::from(&*popup),
         controller: *controller,
-        _menu: menu,
+        _menu: menu.into_super(),
     });
     set_hidden(&item, true);
     let panel = if crate::host::style().on_demand {
@@ -104,21 +97,6 @@ fn set_hidden(item: &NSToolbarItem, hidden: bool) {
     } else if item.isEnabled() == hidden {
         item.setEnabled(!hidden);
     }
-}
-
-/// Whether the branch of `controller`'s workspace shows in the toolbar of a window in front on screen.
-pub(crate) fn shows_branch(shared: &crate::State, controller: Workspace) -> bool {
-    shared
-        .toolbar_items
-        .borrow()
-        .iter()
-        .filter(|shown| shown.controller == controller)
-        .filter_map(|shown| shown.popup.load())
-        .any(|popup| {
-            popup
-                .window()
-                .is_some_and(|window| ide_ui_common::util::window_in_front(&window))
-        })
 }
 
 /// Puts the branches of `controller`'s panel below the head of the pull-down `menu` that is about to open; it stays as

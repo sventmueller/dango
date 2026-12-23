@@ -17,7 +17,7 @@ use ide_ui_companion::Answer;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 
-use crate::context::AppContext;
+use crate::window::AppContext;
 use crate::window::WindowController;
 
 pub(crate) use ide_ui_companion::entitled;

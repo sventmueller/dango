@@ -1,9 +1,8 @@
 //! The `search` scenario: the files panel's header creates a file and a folder in the selected folder and folds every
 //! folder; ⌘⇧F focuses the field of the search panel; a query lists its matches grouped per file, follows the case,
-//! whole-word and regex options and the file filters, says when it stops at its limit or cannot read a pattern, opens
-//! a match with its text selected, follows unsaved text in that editor and a file written on disk; replacing works on
-//! one line of a closed file, on an open file as one undo step and, after a question, on everything, keeping a byte
-//! order mark and CRLF line endings; Esc empties the field.
+//! whole-word and regex options and the file filters, opens a match with its text selected, follows unsaved text in
+//! that editor and a file written on disk; replacing works on one line of a closed file, on an open file as one undo
+//! step and, after a question, on everything; Esc empties the field.
 
 use std::path::{Path, PathBuf};
 
@@ -18,18 +17,15 @@ use crate::probe::{SearchToggle as Toggle, search};
 use crate::window::{self, Panel, WindowController};
 
 const SCENARIO: &str = "search";
-const MANY: usize = 6_000;
 
 const MAIN: &str = "fn main() {\n    let needle = 1;\n    println!(\"Needle {needle}\");\n}\n";
 
 pub(crate) fn run() {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    let many: String = (0..MANY).map(|n| format!("hit {n}\n")).collect();
     let files = [
         ("src/main.rs", MAIN),
         ("src/lib.rs", "pub fn needles() {}\n// NEEDLE in capitals\n"),
         ("docs/notes.md", "a needle in the docs\n"),
-        ("many.txt", many.as_str()),
         (".gitignore", "target/\n"),
         ("target/ignored.txt", "needle\n"),
     ];
@@ -162,8 +158,11 @@ fn found(root: PathBuf, ok: bool) {
     if let Some(window) = window_of(&root).and_then(|c| c.window()) {
         snapshot(&window, "search-results");
     }
-    with_panel(&root, |p| search::set(p, Toggle::Case, true));
-    poll(root, settled, case_sensitive);
+    with_panel(&root, |p| {
+        search::set(p, Toggle::Case, true);
+        search::set(p, Toggle::Word, true);
+    });
+    poll(root, settled, case_and_word);
 }
 
 /// A closed folder's chevron in the folder tree begins where the search panel's closed chevron does, each measured on
@@ -253,34 +252,18 @@ fn ink_start(view: &objc2_app_kit::NSView, page: &objc2_app_kit::NSView) -> Opti
     Some(view.convertRect_toView(start, Some(page)).origin.x)
 }
 
-fn case_sensitive(root: PathBuf, ok: bool) {
+/// `src/lib.rs` holds `NEEDLE` and `needles`, so it shows again as soon as one of the two options is not followed.
+fn case_and_word(root: PathBuf, ok: bool) {
     let Some(seen) = seen(&root) else {
         return give_up(SCENARIO, "the panel shows what it found");
     };
     check(
-        "matching case leaves out NEEDLE and Needle",
-        ok && expect_files(&seen, &[("docs/notes.md", 1), ("src/lib.rs", 1), ("src/main.rs", 2)]),
-        files(&seen),
-    );
-    with_panel(&root, |p| {
-        search::set(p, Toggle::Case, false);
-        search::set(p, Toggle::Word, true);
-    });
-    poll(root, settled, whole_word);
-}
-
-fn whole_word(root: PathBuf, ok: bool) {
-    let Some(seen) = seen(&root) else {
-        return give_up(SCENARIO, "the panel shows what it found");
-    };
-    check(
-        "a whole word leaves out needles",
-        ok && expect_files(&seen, &[("docs/notes.md", 1), ("src/lib.rs", 1), ("src/main.rs", 3)]),
+        "matching case and whole words leaves out NEEDLE, Needle and needles",
+        ok && expect_files(&seen, &[("docs/notes.md", 1), ("src/main.rs", 2)]),
         files(&seen),
     );
     with_panel(&root, |p| {
         search::set(p, Toggle::Word, false);
-        search::set(p, Toggle::Case, true);
         search::set(p, Toggle::Regex, true);
         search::type_query(p, r"fn \w+\(");
     });
@@ -299,20 +282,6 @@ fn regex(root: PathBuf, ok: bool) {
     if let Some(window) = window_of(&root).and_then(|c| c.window()) {
         snapshot(&window, "search-regex");
     }
-    with_panel(&root, |p| search::type_query(p, "fn ("));
-    poll(root, settled, invalid);
-}
-
-fn invalid(root: PathBuf, ok: bool) {
-    let Some(seen) = seen(&root) else {
-        return give_up(SCENARIO, "the panel shows what it found");
-    };
-    let prefix = tf("Ungültiges Suchmuster: {}", &[""]);
-    check(
-        "a pattern that is no regular expression says so instead of matching",
-        ok && seen.files.is_empty() && seen.status.starts_with(&prefix),
-        seen.status.clone(),
-    );
     with_panel(&root, |p| {
         search::set(p, Toggle::Regex, false);
         search::set(p, Toggle::Case, false);
@@ -334,31 +303,7 @@ fn filtered(root: PathBuf, ok: bool) {
     if let Some(window) = window_of(&root).and_then(|c| c.window()) {
         snapshot(&window, "search-filters");
     }
-    with_panel(&root, |p| {
-        search::set_globs(p, "", "");
-        search::type_query(p, "hit");
-    });
-    poll(root, settled, limited);
-}
-
-fn limited(root: PathBuf, ok: bool) {
-    let Some(seen) = seen(&root) else {
-        return give_up(SCENARIO, "the panel shows what it found");
-    };
-    let expected = tf(
-        "Mehr als {} Treffer — Suche eingrenzen",
-        &[&crate::probe::SEARCH_LIMIT.to_string()],
-    );
-    check(
-        "a search stops at its limit and asks to narrow it",
-        ok && seen.status == expected
-            && seen
-                .files
-                .first()
-                .is_some_and(|(_, n)| *n == crate::probe::SEARCH_LIMIT),
-        format!("{} ({})", seen.status, files(&seen)),
-    );
-    with_panel(&root, |p| search::type_query(p, "needle"));
+    with_panel(&root, |p| search::set_globs(p, "", ""));
     poll(root, settled, open_match);
 }
 

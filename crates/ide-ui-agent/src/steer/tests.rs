@@ -2,6 +2,7 @@ use ide_thread::{PermissionRequest, PlanApproval, Question, RequestState, RuleSc
 
 use super::super::cards::request::ALLOW_ALWAYS;
 use super::*;
+use crate::reply::declines;
 
 fn permission(options: Vec<PermissionOption>) -> EntryKind {
     EntryKind::PermissionRequest(PermissionRequest {

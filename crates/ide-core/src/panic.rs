@@ -32,6 +32,11 @@ pub fn for_log(message: &str) -> String {
     }
 }
 
+/// Runs `f`; `None` if it panicked.
+pub fn contained<T>(f: impl FnOnce() -> T) -> Option<T> {
+    catch_unwind(AssertUnwindSafe(f)).ok()
+}
+
 /// Runs `body`, the whole of a thread that reads what a session's process says; when it panics, reports `what` with
 /// the panic's text and runs `ended`, which ends the session as the process's exit would.
 pub fn contain(what: &str, body: impl FnOnce(), ended: impl FnOnce()) {

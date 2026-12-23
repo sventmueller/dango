@@ -171,7 +171,9 @@ impl Route {
     /// Whether a Mac is known to read there what iCloud holds. No Linux server ever is, also one this app has not told
     /// apart yet, as where it ended before it noted which servers are.
     pub(crate) fn icloud_leads_there(&self) -> bool {
-        known_ids().is_ok_and(|ids| ids.has_mac(&self.prefix))
+        known_ids()
+            .inspect_err(|why| eprintln!("companion: which servers are Macs cannot be read: {why}"))
+            .is_ok_and(|ids| ids.has_mac(&self.prefix))
     }
 
     /// Whether what waited may go now: directly, to its refusal, or over iCloud where `account`, the one it was written

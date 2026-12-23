@@ -16,8 +16,8 @@ pub(crate) use super::inspector::selftest_probe::*;
 pub(crate) use super::new_tab_button::selftest_probe::*;
 pub(crate) use super::panels::selftest_probe::*;
 pub(crate) use super::registry::selftest_probe::*;
+pub(crate) use super::search::Toggle as SearchToggle;
 pub(crate) use super::search::selftest_probe::selftest as search;
-pub(crate) use super::search::{LIMIT as SEARCH_LIMIT, Toggle as SearchToggle};
 pub(crate) use super::sidebar::selftest_probe::*;
 pub(crate) use super::sidebar::{ACTIVITY_WIDTH, PANEL_DEFAULT_WIDTH, SIDEBAR_RAISE};
 pub(crate) use super::stale_press::selftest_probe::*;
@@ -72,7 +72,10 @@ pub(crate) fn tab_status(
 }
 
 /// The progress ring the window tab of the document `id` shows beside its title.
-pub(crate) fn tab_ring(controller: &WindowController, id: TabId) -> Option<crate::terminal::Ring> {
+pub(crate) fn tab_ring(
+    controller: &WindowController,
+    id: TabId,
+) -> Option<ide_window_model::terminals::progress::Ring> {
     controller.tabs().holding(id)?.shown_ring()
 }
 

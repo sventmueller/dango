@@ -8,8 +8,9 @@ use ide_core::LockIgnoringPoison;
 use ide_mirror::{Listing, Trigger};
 use ide_remote::{State, Target};
 
-use super::{Remote, changed, from_home, heard};
+use super::{Remote, changed, heard};
 use crate::testing::{Bench, Copy, calls, set_quitting, windows_asked};
+use crate::workspace::from_home;
 
 #[test]
 fn the_home_folder_there_reads_as_a_tilde() {

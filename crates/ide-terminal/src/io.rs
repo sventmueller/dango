@@ -29,7 +29,7 @@ use crate::gather::{Batch, Gather};
 use crate::loads::Loads;
 use crate::pty::Pty;
 use crate::screen_lock::FairMutex;
-use crate::session::{Input, Shared, ViewUpdate};
+use crate::shared::{Input, Shared, ViewUpdate};
 
 /// The keys the poller reports the PTY and the program's end under.
 const PTY_KEY: usize = 0;
@@ -46,6 +46,10 @@ const REAP_AGAIN: std::time::Duration = std::time::Duration::from_millis(1);
 
 /// The longest a synchronized update (mode 2026) holds the screen back.
 const SYNC_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(150);
+
+/// How a program ends a synchronized update, and how it begins one.
+const UPDATE_END: &[u8] = b"\x1b[?2026l";
+const UPDATE_BEGIN: &[u8] = b"\x1b[?2026h";
 
 /// The longest output the program is still writing waits to be shown, so a screen it redraws does not show half done.
 const UNSETTLED: std::time::Duration = std::time::Duration::from_millis(8);
@@ -76,6 +80,8 @@ pub(crate) struct Reader {
     quiet_since: Option<Instant>,
     /// When parsed output that came amid a burst is shown at the latest.
     show_by: Option<Instant>,
+    /// The last bytes parsed, fewer than `UPDATE_END` has, whose rest may start the next batch.
+    tail: Vec<u8>,
     gather: Option<Gather>,
     /// The gather stage reported the PTY closed, so no output follows.
     closed: bool,
@@ -124,6 +130,7 @@ impl Reader {
             written: 0,
             quiet_since: None,
             show_by: None,
+            tail: Vec::new(),
             gather: None,
             closed: false,
         }
@@ -257,7 +264,7 @@ impl Reader {
         // Give fresh input to the program before parsing a backlog or packing scrollback.
         self.flush();
         if typed && self.shared.show_live_screen(&mut self.shared.own.lock()) {
-            self.shared.wake();
+            self.show();
         }
     }
 
@@ -276,17 +283,33 @@ impl Reader {
         }
         if self.show_by.is_some_and(|at| now >= at) {
             self.show_by = None;
-            self.shared.wake();
+            self.show();
         }
         if self.quiet_since.is_some_and(|since| now >= since + IDLE) {
             self.pack_history();
         }
         if animated || shed {
-            self.shared.wake();
+            self.show();
         }
-        if self.shared.publisher.take_wanted() {
-            self.shared.publisher.publish(&self.shared);
+        // The frame asked for amid a synchronized update is built once that ends.
+        if !self.synchronizing() && self.shared.publisher.take_wanted() {
+            self.shared.publish();
             self.shared.redraw();
+        }
+    }
+
+    /// Whether a synchronized update holds the screen back now.
+    fn synchronizing(&self) -> bool {
+        let since = self.shared.own.lock().sync_since;
+        since.is_some_and(|since| since.elapsed() < SYNC_TIMEOUT)
+    }
+
+    /// Shows the screen as it is, unless a synchronized update holds it back, whose end shows it; a renderer that has
+    /// no frame yet gets its first one all the same.
+    fn show(&self) {
+        let publisher = &self.shared.publisher;
+        if !self.synchronizing() || (publisher.has_sink() && publisher.latest().is_none()) {
+            self.shared.wake();
         }
     }
 
@@ -295,10 +318,10 @@ impl Reader {
             self.shared.resize(size, self.pty.file());
         }
         if update.scroll != 0 {
-            self.shared.scroll(crate::session::Scroll::Lines(update.scroll));
+            self.shared.scroll(crate::shown::Scroll::Lines(update.scroll));
         }
         if update.frame {
-            self.shared.wake();
+            self.show();
         }
     }
 
@@ -389,7 +412,8 @@ impl Reader {
         drop(self.pty);
     }
 
-    /// Parses a batch of output into the screen, shows it once the program paused or `UNSETTLED` passed, then scans it
+    /// Parses a batch of output into the screen, also showing the last whole frame in it where another synchronized
+    /// update begins after that, so a program that redraws without a pause still shows; shows it once the program paused or `UNSETTLED` passed, then scans it
     /// for the marks, which the frame need not wait for.
     fn consume(&mut self, bytes: &[u8], settled: bool) {
         let shared = Arc::clone(&self.shared);
@@ -398,7 +422,18 @@ impl Reader {
         {
             tap.hear(bytes);
         }
-        parse_locked(&shared.own, bytes);
+        // Output outside an update is not searched, so that a flood of it costs nothing more.
+        let whole = if shared.own.lock().sync_since.is_some() {
+            whole_frame(&self.tail, bytes)
+        } else {
+            0
+        };
+        if whole > 0 {
+            parse_locked(&shared.own, &bytes[..whole]);
+            self.parsed(true);
+        }
+        parse_locked(&shared.own, &bytes[whole..]);
+        keep_tail(&mut self.tail, bytes);
         if !bytes.is_empty() {
             self.quiet_since = Some(Instant::now());
             self.parsed(settled);
@@ -431,6 +466,8 @@ impl Reader {
             self.shared.wake();
         } else if show {
             self.show_by.get_or_insert_with(|| Instant::now() + UNSETTLED);
+        } else {
+            self.show_by = None;
         }
         self.dispatch();
     }
@@ -504,7 +541,7 @@ impl Reader {
                 text,
             }),
             ide_vt::Event::ClipboardLoad(target, terminator) => {
-                let reply: crate::session::ClipboardReply = Arc::new(move |text: &str| {
+                let reply: crate::shared::ClipboardReply = Arc::new(move |text: &str| {
                     format!(
                         "\x1b]52;{};{}{terminator}",
                         char::from(target),
@@ -553,6 +590,38 @@ impl Reader {
             }
         }
     }
+}
+
+/// How many of `bytes`, which follow `tail`, to parse and show before the rest: up to the end of their last
+/// synchronized update where another begins after it, else none.
+fn whole_frame(tail: &[u8], bytes: &[u8]) -> usize {
+    let begins = |from: usize| last_of(UPDATE_BEGIN, &bytes[from..]).is_some();
+    let end = last_of(UPDATE_END, bytes).map(|at| at + UPDATE_END.len());
+    let end = end.or_else(|| {
+        (1..UPDATE_END.len())
+            .find(|&cut| tail.ends_with(&UPDATE_END[..cut]) && bytes.starts_with(&UPDATE_END[cut..]))
+            .map(|cut| UPDATE_END.len() - cut)
+    });
+    end.filter(|&end| begins(end)).unwrap_or(0)
+}
+
+/// Where the last `wanted`, a control sequence, starts in `bytes`.
+fn last_of(wanted: &[u8], bytes: &[u8]) -> Option<usize> {
+    let mut end = bytes.len();
+    while let Some(at) = bytes[..end].iter().rposition(|&byte| byte == b'\x1b') {
+        if bytes[at..].starts_with(wanted) {
+            return Some(at);
+        }
+        end = at;
+    }
+    None
+}
+
+/// Keeps in `tail` the last bytes parsed once `bytes` followed it.
+fn keep_tail(tail: &mut Vec<u8>, bytes: &[u8]) {
+    let most = UPDATE_END.len() - 1;
+    tail.extend_from_slice(&bytes[bytes.len().saturating_sub(most)..]);
+    tail.drain(..tail.len().saturating_sub(most));
 }
 
 fn clipboard(target: u8) -> Clipboard {
@@ -611,60 +680,4 @@ fn parse_locked(screen: &FairMutex<crate::screen::Own>, bytes: &[u8]) {
 }
 
 #[cfg(test)]
-mod tests {
-    use ide_vt::Event as TermEvent;
-
-    use super::*;
-
-    fn names(events: &[TermEvent]) -> Vec<String> {
-        events
-            .iter()
-            .map(|event| match event {
-                TermEvent::Title(Some(title)) => format!("title {title}"),
-                TermEvent::Title(None) => "reset".to_string(),
-                TermEvent::Bell => "bell".to_string(),
-                TermEvent::ClipboardStore(target, text) => format!("store {:?} {text}", clipboard(*target)),
-                TermEvent::ClipboardLoad(target, _) => format!("load {:?}", clipboard(*target)),
-                _ => "other".to_string(),
-            })
-            .collect()
-    }
-
-    fn store(target: u8, text: &str) -> TermEvent {
-        TermEvent::ClipboardStore(target, text.to_string())
-    }
-
-    #[test]
-    fn one_read_keeps_the_first_bell_the_last_title_and_the_last_write_to_each_clipboard() {
-        let reported = vec![
-            TermEvent::Bell,
-            TermEvent::Title(Some("one".into())),
-            store(b'c', "a"),
-            TermEvent::Reply(b"x".to_vec()),
-            TermEvent::Bell,
-            store(b's', "s"),
-            TermEvent::Title(None),
-            TermEvent::Title(Some("two".into())),
-            store(b'c', "b"),
-            TermEvent::Bell,
-        ];
-        assert_eq!(
-            names(&coalesce(reported)),
-            ["bell", "other", "store Selection s", "title two", "store Clipboard b"]
-        );
-        assert_eq!(names(&coalesce(vec![TermEvent::Title(None)])), ["reset"]);
-    }
-
-    #[test]
-    fn writes_to_a_clipboard_all_stay_when_the_program_also_reads_one() {
-        let reported = vec![
-            store(b'c', "a"),
-            TermEvent::ClipboardLoad(b'c', "\x07"),
-            store(b'c', "b"),
-        ];
-        assert_eq!(
-            names(&coalesce(reported)),
-            ["store Clipboard a", "load Clipboard", "store Clipboard b"]
-        );
-    }
-}
+mod tests;

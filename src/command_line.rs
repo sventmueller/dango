@@ -1,7 +1,9 @@
 //! The terminal command that opens folders and files in the app, like `code .` for VS Code.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use ide_core::atomic_write;
 use ide_ui_common::alert::Alert;
 use objc2::MainThreadMarker;
 use objc2_foundation::NSBundle;
@@ -40,10 +42,16 @@ fn write_command(path: &Path, bundle_id: &str) -> Result<(), Refusal> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(Refusal::Io(error)),
     }
-    let dir = path.parent().unwrap_or(Path::new("/"));
-    std::fs::create_dir_all(dir).map_err(Refusal::Io)?;
-    std::fs::write(path, script(bundle_id)).map_err(Refusal::Io)?;
-    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).map_err(Refusal::Io)
+    replace(path, script(bundle_id).as_bytes()).map_err(Refusal::Io)
+}
+
+/// Writes `bytes` as the program at `path`: one that is there keeps who may use it, and whoever may read it may run it.
+fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    atomic_write::write_installed(path, bytes)?;
+    let mut permissions = std::fs::metadata(path)?.permissions();
+    let mode = permissions.mode();
+    permissions.set_mode(mode | ((mode & 0o444) >> 2));
+    std::fs::set_permissions(path, permissions)
 }
 
 /// Whether `dir` is on the login shell's PATH.
@@ -53,14 +61,28 @@ fn on_path(dir: &Path) -> bool {
         .is_some_and(|(_, path)| path.split(':').any(|entry| Path::new(entry) == dir))
 }
 
-/// Installs the command and tells the user how it went.
+/// Installs the command off the main thread, as it waits for the disk, and tells the user how it went.
 pub(crate) fn install(mtm: MainThreadMarker) {
     let bundle_id = NSBundle::mainBundle()
         .bundleIdentifier()
         .map_or_else(|| ide_product::BUNDLE_ID.to_string(), |id| id.to_string());
+    let started = crate::util::spawn("install-command", move || {
+        let outcome = write_command(&target(), &bundle_id);
+        crate::util::main_soon(move || {
+            if let Some(mtm) = ide_core::main_thread::marker() {
+                tell(mtm, outcome);
+            }
+        });
+    });
+    if let Err(why) = started {
+        tell(mtm, Err(Refusal::Io(std::io::Error::other(why))));
+    }
+}
+
+fn tell(mtm: MainThreadMarker, outcome: Result<(), Refusal>) {
     let path = target();
     let command = ide_product::COMMAND;
-    let alert = match write_command(&path, &bundle_id) {
+    let alert = match outcome {
         Ok(()) => {
             let dir = path.parent().unwrap_or(Path::new("/"));
             let detail = if on_path(dir) {
@@ -68,7 +90,7 @@ pub(crate) fn install(mtm: MainThreadMarker) {
             } else {
                 tf(
                     "Er liegt in {}, das nicht in deinem PATH steht. Ergänze den Ordner in deiner Shell-Konfiguration.",
-                    &[&crate::app::display_path(dir)],
+                    &[&ide_ui_common::panel::display_path(dir)],
                 )
             };
             Alert::new(mtm, &tf("Der Befehl „{}“ ist installiert.", &[command])).informative(&detail)
@@ -77,7 +99,7 @@ pub(crate) fn install(mtm: MainThreadMarker) {
             .warning()
             .informative(&tf(
                 "{} gibt es schon und stammt nicht von hier; es bleibt unverändert.",
-                &[&crate::app::display_path(&path)],
+                &[&ide_ui_common::panel::display_path(&path)],
             )),
         Err(Refusal::Io(error)) => Alert::new(mtm, &tf("Der Befehl „{}“ wurde nicht installiert.", &[command]))
             .warning()
@@ -88,6 +110,8 @@ pub(crate) fn install(mtm: MainThreadMarker) {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::Permissions;
+
     use ide_core::testing::scratch;
 
     use super::*;
@@ -142,5 +166,35 @@ mod tests {
         assert!(text.contains("local.two") && !text.contains("local.one"));
         let mode = std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&path).unwrap().permissions());
         assert_eq!(mode & 0o777, 0o755);
+    }
+
+    #[test]
+    fn a_link_stays_a_link_and_the_program_behind_it_keeps_who_may_use_it() {
+        let dir = scratch("linked");
+        let (link, program) = (dir.join("cmd"), dir.join("dotfiles-cmd"));
+        std::fs::write(&program, script("local.one")).unwrap();
+        std::fs::set_permissions(&program, Permissions::from_mode(0o700)).unwrap();
+        std::os::unix::fs::symlink("dotfiles-cmd", &link).unwrap();
+        write_command(&link, "local.two").unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert!(std::fs::read_to_string(&program).unwrap().contains("local.two"));
+        let mode = || std::fs::metadata(&program).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(), 0o700);
+        std::fs::remove_file(&program).unwrap();
+        assert!(matches!(write_command(&link, "local.three"), Err(Refusal::Io(_))));
+        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert!(!program.exists());
+    }
+
+    #[test]
+    fn a_failed_write_leaves_the_command_as_it_was() {
+        let dir = scratch("whole");
+        let path = dir.join("cmd");
+        write_command(&path, "local.one").unwrap();
+        std::fs::set_permissions(dir.path(), Permissions::from_mode(0o500)).unwrap();
+        let outcome = write_command(&path, "local.two");
+        std::fs::set_permissions(dir.path(), Permissions::from_mode(0o700)).unwrap();
+        assert!(matches!(outcome, Err(Refusal::Io(_))));
+        assert!(std::fs::read_to_string(&path).unwrap().contains("local.one"));
     }
 }

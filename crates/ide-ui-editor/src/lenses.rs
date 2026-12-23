@@ -16,35 +16,14 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSDictionary, NSPoint, NSRange, NSRect, NSSize, NSString};
 
-use crate::EditorTextView;
-use crate::followers::{Follower, Turn};
+use crate::followers::Turn;
+use crate::held::lenses::{Lenses, Part, Row};
 use crate::lsp::editor::LensLine;
 use crate::util::{constant, ns, with_editing};
+use crate::view::{EditorTextView, Follower};
 
 /// Between two lenses of a row, where a thin bar parts them.
 const SEPARATOR: &str = "  |  ";
-
-struct Part {
-    title: String,
-    run: Option<Rc<dyn Fn()>>,
-    width: f64,
-}
-
-struct Row {
-    line: usize,
-    parts: Vec<Part>,
-}
-
-/// The lenses of one editor.
-#[derive(Default)]
-pub(crate) struct Lenses {
-    /// By line.
-    rows: Vec<Row>,
-    /// The room a row takes above its line.
-    band: f64,
-    /// The width of the separator between two lenses.
-    gap: f64,
-}
 
 /// The size of a lens's text for an editor whose text has `font_size`.
 fn font(font_size: f64) -> Retained<NSFont> {
@@ -127,7 +106,7 @@ fn follow(view: &EditorTextView, change: Option<&Change>) {
         shift_rows(&mut lenses.rows, change);
     });
     if !followed {
-        view.once_free(|view| {
+        crate::editors::once_free(view, |view| {
             follow(view, None);
             restyle(view);
         });
@@ -292,7 +271,7 @@ fn layout(view: &EditorTextView, lenses: &Lenses, fragment: &NSTextLayoutFragmen
     }
     let line = line_of(view, fragment)?;
     let row = lenses.rows.binary_search_by_key(&line, |row| row.line).ok()?;
-    let first = crate::insets::line_fragments(fragment)?.firstObject()?;
+    let first = crate::gaps::line_fragments(fragment)?.firstObject()?;
     let lead = first.typographicBounds().origin.y;
     if lead + 1.0 < lenses.band {
         return None;

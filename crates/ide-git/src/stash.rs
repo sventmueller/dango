@@ -173,18 +173,28 @@ impl Stashes<'_> {
         Err(crate::run::failure(&output))
     }
 
-    /// The apply that waits at its conflicts, if one does.
+    /// The apply that waits at its conflicts, if one does. A record that does not parse is put aside, as it may hold
+    /// the only name of the changes before the apply.
     pub fn waiting(&self) -> Result<Option<StashApply>> {
-        let Some(text) = apply_state_text(self.repo.git(), self.repo.git_dir())? else {
+        let (git, git_dir) = (self.repo.git(), self.repo.git_dir());
+        let Some(text) = apply_state_text(git, git_dir)? else {
             return Ok(None);
         };
         match serde_json::from_str::<StashApply>(&text) {
-            Ok(state) if state.head == self.repo.head()? => Ok(Some(state)),
-            _ => {
-                clear_apply_state(self.repo.git(), self.repo.git_dir())?;
-                Ok(None)
+            Ok(state) if state.head == self.repo.head()? => return Ok(Some(state)),
+            Ok(_) => {}
+            Err(_) if ide_core::atomic_write::is_torn(text.as_bytes()) => {}
+            Err(error) => {
+                let aside = ide_core::atomic_write::bad_copy(&git_dir.join(APPLY_STATE));
+                git.files().write(&aside, text.as_bytes())?;
+                ide_core::diag::report(
+                    "reading the record of a stash apply",
+                    format!("{error}; it is in {} now", aside.display()),
+                );
             }
         }
+        clear_apply_state(git, git_dir)?;
+        Ok(None)
     }
 
     /// Ends the apply that waits: its conflicts count as resolved, which stages the files as they are now.

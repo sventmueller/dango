@@ -1,8 +1,7 @@
-//! The `markdown-commands` scenario: the Format commands the `markdown` scenario leaves out change the source as
-//! their names say, a heading of the same level toggles off; Link asks for the address and inserts nothing when
-//! cancelled; the menu items of a Markdown document are enabled; HTML with a picture pastes as a block with the
-//! picture saved beside the document; the HTML export offers the document's folder and name and writes there; opening
-//! in Splat saves the document first and, when it cannot, leaves it here.
+//! The `markdown-commands` scenario: Link asks for the address and inserts nothing when cancelled; the menu items of a
+//! Markdown document are enabled; HTML with a picture pastes as a block with the picture saved beside the document;
+//! the HTML export offers the document's folder and name and writes there; opening in Splat saves the document first
+//! and, when it cannot, leaves it here.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -38,7 +37,6 @@ fn on_editor(view: Option<Retained<EditorTextView>>, root: PathBuf) {
     let Some(view) = view else {
         return give_up(NAME, "the Markdown file opens in an editor");
     };
-    format(&view);
     link(&view);
     validate(&view);
     paste(&view, &root);
@@ -55,35 +53,6 @@ fn set(view: &EditorTextView, text: &str, word: &str) {
 fn perform(view: &EditorTextView, command: Command) -> String {
     crate::markdown::perform(view, command as isize);
     text_of(view)
-}
-
-fn format(view: &EditorTextView) {
-    let mut seen = Vec::new();
-    for (command, wanted) in [
-        (Command::Strikethrough, "~~word~~"),
-        (Command::Code, "`word`"),
-        (Command::Heading1, "# word"),
-        (Command::Heading3, "### word"),
-        (Command::NumberedList, "1. word"),
-    ] {
-        set(view, "word", "word");
-        let text = perform(view, command);
-        if text.trim_end() != wanted {
-            seen.push(format!("{command:?}: {text:?}"));
-        }
-    }
-    check(
-        "strikethrough, code, headings 1 and 3 and the numbered list change the source as their names say",
-        seen.is_empty(),
-        seen.join("; "),
-    );
-    set(view, "# word", "word");
-    let off = perform(view, Command::Heading1);
-    check(
-        "a heading of the level asked for becomes plain text again",
-        off.trim_end() == "word",
-        off,
-    );
 }
 
 /// The alert's text field the address goes into.

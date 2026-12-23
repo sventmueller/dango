@@ -18,7 +18,11 @@ pub(super) fn menu_item(controller: &WindowController, item: &NSMenuItem) -> boo
     // The main menu's items serve every window, so the reason goes again where the files are on this Mac.
     if action.is_some_and(|action| needs_files(action, item.tag())) {
         let remote = crate::window::remote_of(controller).is_some();
-        item.setToolTip(remote.then(|| crate::util::ns(crate::remote::unavailable())).as_deref());
+        item.setToolTip(
+            remote
+                .then(|| crate::util::ns(crate::window::remote::unavailable()))
+                .as_deref(),
+        );
         if remote {
             return false;
         }
@@ -27,7 +31,11 @@ pub(super) fn menu_item(controller: &WindowController, item: &NSMenuItem) -> boo
         return ide_ui_agent::plan::keyboard_target(controller.context().agent(), controller).is_some();
     }
     if action == Some(sel!(ideContainerCommand:)) {
-        return crate::containers_panel::validate(controller, item);
+        return controller
+            .context()
+            .beyond()
+            .tools
+            .container_command_works(controller, item);
     }
     if action == Some(sel!(ideShowSessionSubagents:)) {
         return ide_ui_agent::can_show_work(
@@ -68,7 +76,7 @@ pub(super) fn menu_item(controller: &WindowController, item: &NSMenuItem) -> boo
         return controller.folder().is_loading() || offers_symbols(controller);
     }
     if let Some(action) = action.filter(|action| browser_commands().contains(action)) {
-        return crate::browser::validate(controller, action);
+        return ide_ui_browser::validate(controller.context().browser(), controller.handle().id(), action);
     }
     if action == Some(sel!(ideNewWorktreeThread:)) {
         let index = usize::try_from(item.tag()).unwrap_or(usize::MAX);
@@ -76,7 +84,7 @@ pub(super) fn menu_item(controller: &WindowController, item: &NSMenuItem) -> boo
             .worktree
             .get(index)
             .is_some_and(|(_, usable, _)| *usable);
-        return usable && crate::worktrees::can_start(controller);
+        return usable && crate::window::worktree_thread::can_start(controller);
     }
     if action == Some(sel!(ideNewAcpThread:)) {
         let index = usize::try_from(item.tag()).unwrap_or(usize::MAX);
@@ -97,7 +105,7 @@ pub(super) fn menu_item(controller: &WindowController, item: &NSMenuItem) -> boo
     if let Some(answer) = action.and_then(|action| controller.panes().room().allows(action)) {
         return answer;
     }
-    if let Some(answer) = crate::terminal::validate(controller, item) {
+    if let Some(answer) = controller.context().beyond().terminals.validate(controller, item) {
         return answer;
     }
     true
@@ -123,7 +131,7 @@ fn tick(item: &NSMenuItem, on: bool) {
 /// workspace's read-only copy gives (E215).
 fn needs_files(action: Sel, tag: isize) -> bool {
     if action == sel!(ideShowPanel:) {
-        return Panel::from_tag(tag).is_some_and(|panel| !crate::remote::offers(panel));
+        return Panel::from_tag(tag).is_some_and(|panel| !crate::window::remote::offers(panel));
     }
     action == sel!(ideNewWorktreeThread:)
 }
@@ -138,7 +146,7 @@ mod tests {
         for panel in Panel::ALL {
             assert_eq!(
                 needs_files(sel!(ideShowPanel:), panel.tag()),
-                !crate::remote::offers(panel)
+                !crate::window::remote::offers(panel)
             );
         }
     }

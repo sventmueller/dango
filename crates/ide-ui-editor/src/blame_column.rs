@@ -11,9 +11,9 @@ use objc2_app_kit::{
 use objc2_foundation::{NSDictionary, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 use splat_i18n::t;
 
-use super::blame::{self, Line};
-use super::view::EditorTextView;
+use crate::blame::{self, Line};
 use crate::util::{constant, guarded, ns};
+use crate::view::EditorTextView;
 
 /// The column's width while it shows.
 pub(crate) const WIDTH: f64 = 190.0;
@@ -86,7 +86,7 @@ impl BlameColumn {
         this.setAccessibilityElement(true);
         this.setAccessibilityRole(Some(constant!(objc2_app_kit::NSAccessibilityGroupRole)));
         this.setAccessibilityLabel(Some(&ns(t("Blame"))));
-        editor.ivars().blame.borrow_mut().view = Some(Weak::from(&*this));
+        editor.ivars().around.blame.put(&this);
         this
     }
 
@@ -118,7 +118,7 @@ impl BlameColumn {
             return Vec::new();
         };
         let visible = editor.visibleRect();
-        let seen = super::viewport::seen(editor);
+        let seen = crate::viewport::seen(editor);
         let mut entries: Vec<Entry> = Vec::new();
         for (place, _) in seen.within(visible.origin.y, visible.origin.y + visible.size.height) {
             let line = place.line;
@@ -126,7 +126,7 @@ impl BlameColumn {
             let starts = line == 0
                 || entries.is_empty()
                 || lines.at(line - 1) != here
-                || super::fold::hidden_by_fold(editor, editor.line_start(line.saturating_sub(1)).unwrap_or(0));
+                || crate::fold::hidden_by_fold(editor, editor.line_start(line.saturating_sub(1)).unwrap_or(0));
             if let Some(here) = here.filter(|_| starts) {
                 let top = self
                     .convertPoint_fromView(NSPoint::new(0.0, place.rect.origin.y), Some(editor))
@@ -208,7 +208,7 @@ fn entry_text(line: &Line) -> String {
 }
 
 fn column_of(view: &EditorTextView) -> Option<Retained<BlameColumn>> {
-    view.ivars().blame.borrow().view.as_ref().and_then(Weak::load)
+    view.ivars().around.blame.find()
 }
 
 pub(crate) fn show(view: &EditorTextView, on: bool) {
@@ -222,14 +222,16 @@ pub(crate) fn show(view: &EditorTextView, on: bool) {
 
 /// Draws the column of `view` again, if it shows.
 pub(crate) fn redraw(view: &EditorTextView) {
-    if let Some(column) = column_of(view)
-        && column.frame().size.width > 0.0
-    {
-        column.setNeedsDisplay(true);
-    }
+    view.ivars().around.blame.redraw_shown();
 }
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
+
+pub(crate) fn toggle_column(view: &EditorTextView) {
+    let on = !view.ivars().blame.borrow().column && crate::blame::available(view);
+    view.ivars().blame.borrow_mut().column = on;
+    show(view, on);
+}

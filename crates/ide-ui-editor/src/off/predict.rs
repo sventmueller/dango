@@ -4,7 +4,7 @@ use objc2::MainThreadMarker;
 use objc2::runtime::Sel;
 use objc2_app_kit::{NSMenuItem, NSStackView};
 
-use crate::EditorTextView;
+use crate::view::EditorTextView;
 
 pub(crate) fn before_edit(_view: &EditorTextView) {}
 
@@ -16,7 +16,7 @@ pub(crate) fn command(_view: &EditorTextView, _command: Sel) -> bool {
     false
 }
 
-pub(crate) fn validate(_cx: &crate::State, _view: &EditorTextView, _item: &NSMenuItem) -> Option<bool> {
+pub(crate) fn validate(_cx: &crate::view::State, _view: &EditorTextView, _item: &NSMenuItem) -> Option<bool> {
     None
 }
 

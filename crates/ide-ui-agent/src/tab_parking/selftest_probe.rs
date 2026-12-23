@@ -1,4 +1,5 @@
-use super::{Instant, PARK_AFTER, Quiet};
+use ide_agent_host::parking::{PARK_AFTER, Quiet};
+
 use crate::probe::TabProbe;
 
 impl TabProbe<'_> {
@@ -7,7 +8,7 @@ impl TabProbe<'_> {
         self.tab()
             .parking
             .hidden
-            .set(Quiet::since_then(Instant::now() - PARK_AFTER));
+            .set(Quiet::since_then(std::time::Instant::now() - PARK_AFTER));
         self.tab().parking.consider(self.tab());
     }
 

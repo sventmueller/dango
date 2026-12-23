@@ -2,6 +2,11 @@
 //! over a texture of sprites, line and block characters as shapes, and the colours of both appearances; the Metal path
 //! draws on a render thread per display (`thread.rs`, R18).
 //!
+//! The modules lie in layers, each naming only those before it: the cell and the faces (`metrics`, `face`, `shape`,
+//! `fonts`); what is painted onto and with (`boxdraw`, `bitmap`, `drawing`, `glyph_art`, `underline`, `tint`,
+//! `canvas`); what is painted (`cells`, `tinted`, `ghost`); the GPU (`atlas`, `sprites`, `images`, `pipelines`, `gpu`,
+//! `objects`, `surface_draw`); whole frames (`render`, `lines`, `atlases`); and the render thread (`thread`).
+//!
 //! Increase Contrast gives the dark appearance a black ground:
 //!
 //! ```
@@ -15,25 +20,35 @@
 mod archive;
 mod atlas;
 mod atlases;
+mod bitmap;
 pub mod boxdraw;
+mod canvas;
+mod cells;
 mod drawables;
+mod drawing;
 mod encoding;
+mod face;
+mod fonts;
 pub mod ghost;
 mod glyph_art;
 pub mod gpu;
 mod images;
 mod lines;
+mod metrics;
 mod objects;
 pub mod palette;
+mod pipelines;
 mod release;
 pub mod render;
 pub mod shape;
 mod shape_cache;
+mod shaped_text;
 pub mod sprites;
 mod surface;
 mod surface_draw;
 pub mod thread;
 pub mod tint;
+mod tinted;
 mod underline;
 
 use objc2::rc::Retained;

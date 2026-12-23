@@ -2,7 +2,8 @@
 
 use std::collections::HashMap;
 
-use crate::render::{Face, ShapedRun};
+use crate::face::Face;
+use crate::shape::ShapedRun;
 
 /// Shaped runs by face and text in two generations: a run found in the older one moves to the newer, and once the
 /// newer holds `SHAPED_GENERATION` runs the older goes. What the screens show stays while they show it, and the

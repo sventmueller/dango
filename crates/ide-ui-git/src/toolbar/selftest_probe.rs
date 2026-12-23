@@ -6,7 +6,7 @@ use super::*;
 pub fn seen(controller: &(impl AsWorkspace + ?Sized)) -> Vec<Option<(String, Vec<String>)>> {
     let controller = &controller.as_workspace();
     let state = crate::host::state();
-    let shown = state.toolbar_items.borrow();
+    let shown = state.shared.toolbar_items.borrow();
     shown
         .iter()
         .filter(|s| s.controller == *controller)
@@ -35,8 +35,8 @@ pub fn seen(controller: &(impl AsWorkspace + ?Sized)) -> Vec<Option<(String, Vec
 pub fn choose(controller: &(impl AsWorkspace + ?Sized), title: &str) -> bool {
     let controller = &controller.as_workspace();
     let state = crate::host::state();
-    let popup = state
-        .toolbar_items
+    let items = &state.shared.toolbar_items;
+    let popup = items
         .borrow()
         .iter()
         .filter(|s| s.controller == *controller)

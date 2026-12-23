@@ -13,25 +13,20 @@ use objc2_core_graphics::{CGColorSpace, kCGColorSpaceSRGB};
 use objc2_foundation::NSString;
 use objc2_metal::{
     MTLBlendFactor, MTLBuffer, MTLClearColor, MTLCommandBuffer, MTLCommandQueue, MTLCreateSystemDefaultDevice,
-    MTLDepthStencilState, MTLDevice, MTLDrawable, MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType,
-    MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState,
-    MTLResourceOptions, MTLStoreAction, MTLTexture,
+    MTLDevice, MTLDrawable, MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder,
+    MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLResourceOptions, MTLStoreAction,
+    MTLTexture,
 };
 use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer, CATransaction};
 
-use crate::render::Fonts;
+use crate::fonts::Fonts;
+use crate::pipelines::DepthPipeline;
 use crate::sprites::{Quad, QuadCanvas, Sprites};
 
 const SHADER: &str = include_str!("terminal.metal");
 
 /// Set to anything, terminals draw with Core Graphics instead.
 const CPU_ONLY: &str = "IDE_TERMINAL_CPU";
-
-/// A pipeline that draws with a depth buffer, and its depth test.
-pub(crate) type DepthPipeline = (
-    Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
-    Retained<ProtocolObject<dyn MTLDepthStencilState>>,
-);
 
 /// The Metal device, queue and pipelines all terminal views share.
 pub struct Gpu {
@@ -106,7 +101,7 @@ impl Gpu {
         let device = MTLCreateSystemDefaultDevice().ok_or(GpuError::NoDevice)?;
         let queue = device.newCommandQueue().ok_or(GpuError::NoQueue)?;
         let folder = ide_core::cache_dir().join("metal");
-        let archive = crate::archive::Archive::open(&device, &folder, &[SHADER, crate::objects::SHADER]);
+        let archive = crate::archive::Archive::open(&device, &folder, &[SHADER, crate::pipelines::SHADER]);
         let library = crate::archive::library(&device, archive.as_ref(), SHADER, &["quad_vertex", "quad_fragment"])
             .map_err(|error| GpuError::Refused(error.localizedDescription().to_string()))?;
         let function = |name: &'static str| {
@@ -143,7 +138,7 @@ impl Gpu {
         self.objects
             .get_or_init(|| {
                 PIPELINES.fetch_add(1, Ordering::Relaxed);
-                crate::objects::pipeline(&self.device, self.archive.as_ref())
+                crate::pipelines::objects(&self.device, self.archive.as_ref())
             })
             .as_ref()
     }
@@ -153,7 +148,7 @@ impl Gpu {
         self.surface
             .get_or_init(|| {
                 PIPELINES.fetch_add(1, Ordering::Relaxed);
-                crate::surface_draw::pipeline(&self.device, self.archive.as_ref())
+                crate::pipelines::surface(&self.device, self.archive.as_ref())
             })
             .as_ref()
     }

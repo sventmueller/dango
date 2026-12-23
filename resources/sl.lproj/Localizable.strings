@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} se ne zažene: {}";
 "{} startet …" = "{} se zaganja …";
 "Abmelden" = "Izpiši se";
+"Abmelden fehlgeschlagen" = "Izpis ni uspel";
 "An Agent senden" = "Pošlji agentu";
 "Angemeldet als {} ({})" = "Vpisani ste kot {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CI poizveduje po zagonih šele, ko zaupate tej mapi: njen oddaljeni repozitorij določa, kam se aplikacija poveže.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "Program se je končal med zagonom: {}";
 "Konnte keinen Thread starten: {}" = "Niti ni bilo mogoče zagnati: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "Spremembe delovnega prostora ni bilo mogoče izvesti.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "Drugih datotek te spremembe ni bilo mogoče spremeniti hkrati: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "»{}« je knjižnica brez programa in ta datoteka nima testov. Razhroščite datoteko z main ali testi ali v .vscode/launch.json določite, kateri program se zažene.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Če macOS ne zahteva gesla, enkrat dovolite razhroščevalnike v Terminalu z ukazom »sudo DevToolsSecurity -enable« ali prekličite z Ustavi. Po desetih minutah zagon odneha sam.";
 "Haltepunkt, nicht gesetzt" = "Prekinitvena točka, ni nastavljena";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Nosilec Docker";
 "Volumes" = "Nosilci";
 "„{}“ löschen?" = "Želite izbrisati »{}«?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Želite izbrisati »{}« v kontekstu Docker »{}«?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "Kontekst Docker okna se je medtem spremenil, zato se ni nič izvedlo.";
 "Agent-Befehl" = "Ukaz agenta";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json ni veljaven: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = ".vscode/launch.json ni bilo mogoče prebrati: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "Datumov ponavljajočih se delovnih nalogov ni mogoče prebrati. Do naslednjega zagona aplikacije se nobeden ne začne.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "Potrditve te mape so bile poškodovane in so zdaj odložene kot »{}«. Znova potrdite kontrolne ukaze in izjeme.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "Potrditev te mape ni mogoče prebrati. Znova potrdite kontrolne ukaze in izjeme.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Vseh osnutkov te mape ni mogoče prebrati. Kar manjka, ostaja nespremenjeno na disku.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "Stanje vej pred krogom ni znano.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "Preverjanje skrivnosti ni uspelo: {}";
 "Der Diff ließ sich nicht lesen: {}" = "Razlik ni bilo mogoče prebrati: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "Datoteke ali slike ni bilo mogoče prebrati.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "Rezultatov testov ni bilo mogoče prebrati: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "Modelov ponudnika ni bilo mogoče naložiti.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Ni bilo mogoče ugotoviti, kateremu podagentu pripada vprašanje. ({})";

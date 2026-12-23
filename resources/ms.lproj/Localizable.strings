@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} tidak dimulakan: {}";
 "{} startet …" = "{} sedang dimulakan…";
 "Abmelden" = "Daftar Keluar";
+"Abmelden fehlgeschlagen" = "Gagal Mendaftar Keluar";
 "An Agent senden" = "Hantar kepada Ejen";
 "Angemeldet als {} ({})" = "Didaftar masuk sebagai {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CI hanya meminta larian selepas anda mempercayai folder ini: remote-nya menentukan ke mana app bersambung.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "Program berhenti semasa dimulakan: {}";
 "Konnte keinen Thread starten: {}" = "Tidak dapat memulakan bebenang: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "Perubahan ruang kerja tidak dapat dilaksanakan.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "Fail lain dalam perubahan ini tidak dapat diubah bersama: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "“{}” ialah pustaka tanpa program, dan fail ini tiada ujian. Nyahpepijat fail dengan main atau ujian, atau tetapkan dalam .vscode/launch.json program yang dimulakan.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Jika macOS tidak meminta kata laluan, benarkan penyahpepijat sekali dalam Terminal dengan “sudo DevToolsSecurity -enable”, atau batalkan dengan Henti. Selepas sepuluh minit, permulaan berhenti dengan sendirinya.";
 "Haltepunkt, nicht gesetzt" = "Titik henti, tidak ditetapkan";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Volum Docker";
 "Volumes" = "Volum";
 "„{}“ löschen?" = "Padam “{}”?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Padam “{}” dalam konteks Docker “{}”?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "Konteks Docker tetingkap telah berubah sementara itu, jadi tiada apa-apa dijalankan.";
 "Agent-Befehl" = "Perintah ejen";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json tidak sah: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = ".vscode/launch.json tidak dapat dibaca: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "Tarikh pesanan kerja berulang tidak dapat dibaca. Tiada yang bermula sehingga app dibuka semula.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "Pengesahan folder ini telah rosak dan kini diketepikan sebagai “{}”. Sahkan semula perintah pemeriksaan dan kelonggaran.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "Pengesahan folder ini tidak dapat dibaca. Sahkan semula perintah pemeriksaan dan kelonggaran.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Tidak semua draf folder ini dapat dibaca. Yang tiada di sini kekal tidak berubah pada cakera.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "Keadaan branch sebelum giliran tidak diketahui.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "Semakan rahsia gagal: {}";
 "Der Diff ließ sich nicht lesen: {}" = "Diff tidak dapat dibaca: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "Fail atau gambar tidak dapat dibaca.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "Hasil ujian tidak dapat dibaca: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "Model penyedia tidak dapat dimuatkan.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Tidak dapat ditentukan subejen mana yang mengemukakan soalan. ({})";

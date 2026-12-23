@@ -4,96 +4,20 @@
 
 use std::collections::HashSet;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::Duration;
 
 use ide_agent_host::reach::{Link, Sleeper, Then, Unreached};
-use ide_server_client::Client;
-use ide_session::{
-    Command, Driver, Handle, Launch, LaunchError, PathKind, PortableLaunch, Reply, SessionId, SubscriberId,
-};
+use ide_session::{Command, Driver, Handle, Launch, LaunchError, PathKind, Reply, SessionId, SubscriberId};
 use ide_thread::ThreadId;
 
-use super::lane::{self, Step};
+use super::agents::on_server;
+use super::calls::{self, ASK};
+use super::hop::{off_main, on_main};
+use super::hosts::is_remote;
+use super::lane;
+use super::remote;
 use super::served::Served;
-use super::{ASK, Opening, calls, on_main, on_server, remote};
-
-/// The start of a session in a server as a worker found it.
-pub(super) type Started = (calls::Start, Option<Result<Opening, Unreached>>);
-
-/// The words for a start whose outcome stayed unclear: it is not made again, so no second agent runs (E428).
-pub(super) fn unclear_start() -> LaunchError {
-    LaunchError::Start(splat_i18n::t("Der Server hat zu lange nicht geantwortet.").to_owned())
-}
-
-/// Starts `launch` in `client`'s server under `key`, or joins the session there its `resume` names unless it is one of
-/// `known`, and opens a feed under `feed`; `done` hears it. Each ask of the start is one step of the lane that runs it,
-/// so one the server still makes is asked after after a pause (E424).
-pub(super) fn start_there(
-    client: Arc<Client>,
-    launch: PortableLaunch,
-    known: &HashSet<u64>,
-    keys: (String, String),
-    done: impl FnOnce(Started) + Send + 'static,
-) -> Step {
-    let (key, feed) = keys;
-    let Some(resume) = launch.resume.clone() else {
-        return start_new(client, launch, (key, feed), done);
-    };
-    let known = known.clone();
-    calls::running_then(Arc::clone(&client), resume, move |running| match running {
-        Ok(Some(there)) if !known.contains(&there) => opened_there(client, there, feed, done),
-        Ok(_) => start_new(client, launch, (key, feed), done),
-        Err(why) => {
-            done((calls::Start::from(why), None));
-            Step::Done
-        }
-    })
-}
-
-/// Starts `launch` in `client`'s server under the first of `keys`, as [`start_there`] does where none runs yet.
-fn start_new(
-    client: Arc<Client>,
-    launch: PortableLaunch,
-    (key, feed): (String, String),
-    done: impl FnOnce(Started) + Send + 'static,
-) -> Step {
-    let asked = Arc::clone(&client);
-    calls::asking_then(
-        move || calls::start(&asked, &key, &launch),
-        move |outcome| {
-            let start = calls::started(outcome);
-            match start {
-                calls::Start::There(there) => opened_there(client, there, feed, done),
-                start => {
-                    done((start, None));
-                    Step::Done
-                }
-            }
-        },
-        calls::ASKS,
-    )
-}
-
-/// Opens a feed under `feed` on the session `there` in `client`'s server; `done` hears it.
-pub(super) fn opened_there(
-    client: Arc<Client>,
-    there: u64,
-    feed: String,
-    done: impl FnOnce(Started) + Send + 'static,
-) -> Step {
-    calls::opening(
-        client,
-        move |way| calls::open(way, there, &feed),
-        move |opened| {
-            if let Err(why) = &opened {
-                ide_core::diag::report("server", format!("a found session did not open: {why:?}"));
-            }
-            done((calls::Start::There(there), Some(opened)));
-            Step::Done
-        },
-    )
-}
+use super::starts::{Started, agent_of, start_there, unclear_start};
 
 /// The registry of the AI tabs.
 pub(super) struct Routed {
@@ -193,7 +117,7 @@ impl ide_agent_host::reach::Sessions for Routed {
     }
 
     fn when_ready(&self, then: Box<dyn FnOnce()>) {
-        let ran = (self.served.back).with(|cx| cx.when_settled(Box::new(move |cx| super::ready(cx, then))));
+        let ran = (self.served.back).with(|cx| cx.when_settled(Box::new(move |cx| super::links::ready(cx, then))));
         if ran.is_none() {
             ide_core::diag::report("server", "the app context is gone before a tab came back");
         }
@@ -206,7 +130,7 @@ impl ide_agent_host::reach::Sessions for Routed {
 
     fn rest(&self, folder: &std::path::Path, resume: &str) -> Option<Sleeper> {
         (self.served.back)
-            .with(|cx| super::asleep::rest(cx, folder, resume))
+            .with(|cx| super::resting::rest(cx, folder, resume))
             .flatten()
     }
 
@@ -216,11 +140,11 @@ impl ide_agent_host::reach::Sessions for Routed {
         };
         let client = (self.served.back).with(|cx| {
             (!cx.is_quitting())
-                .then(|| super::asleep::client(cx, &sleeper.server))
+                .then(|| super::resting::client(cx, &sleeper.server))
                 .flatten()
         });
         if let Some(client) = client.flatten() {
-            crate::off_main(move || super::way::Way::end(&*client, there, ASK));
+            off_main(move || super::way::Way::end(&*client, there, ASK));
         }
     }
 
@@ -323,7 +247,7 @@ impl ide_agent_host::reach::Sessions for Routed {
             .then(|| self.served.back.with(|cx| agents.link(cx, session).ok()).flatten())
             .flatten()
             .map(|(way, id)| -> Box<dyn FnOnce() + Send> { Box::new(move || way.end(id, ASK)) });
-        if remote::is_remote(session) {
+        if is_remote(session) {
             agents.hosts.forget(session);
         }
         agents.moved.borrow_mut().remove(&session);
@@ -353,44 +277,4 @@ impl ide_agent_host::reach::Sessions for Routed {
 /// under a new key.
 fn open_refused(started: &Started, entry: Option<&ide_wire::TabEntry>) -> bool {
     entry.is_none() && matches!(started.0, calls::Start::Refused(_))
-}
-
-/// The agent the server knows `launch` by, as it names a tab's.
-pub(super) fn agent_of(launch: &PortableLaunch) -> &'static str {
-    match launch.path {
-        ide_session::PortablePath::Claude { .. } => ide_session::agents::CLAUDE,
-        ide_session::PortablePath::Codex { .. } => ide_session::agents::CODEX,
-        ide_session::PortablePath::OpenCode { .. } => ide_session::agents::OPENCODE_PRESET,
-        _ => "",
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_start_in_a_server_without_sessions_starts_there_or_is_refused_but_never_joins() {
-        let (_dir, _hub, client) = crate::testing::served("sa-start");
-        let launch = ide_session::Launch::new(
-            ide_session::AgentPath::Scripted(ide_session::Script::new(Vec::new())),
-            std::env::temp_dir(),
-            Vec::new(),
-            ide_session::UserChoices::default(),
-        );
-        let Some(portable) = launch.portable() else {
-            return;
-        };
-        let (tell, heard) = std::sync::mpsc::channel();
-        let keys = ("start-1".to_owned(), "feed-1".to_owned());
-        let step = start_there(client, portable, &HashSet::new(), keys, move |(start, _)| {
-            let _ = tell.send(!matches!(start, calls::Start::Unclear));
-        });
-        super::super::calls::tests::through(step);
-        assert_eq!(
-            heard.try_recv().ok(),
-            Some(true),
-            "a server that answers leaves no start unclear"
-        );
-    }
 }

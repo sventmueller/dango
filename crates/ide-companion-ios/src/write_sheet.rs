@@ -176,7 +176,7 @@ impl WritingController {
         if self.ivars().code {
             text.setFont(Some(&Text::Body.mono()));
             text.setText(Some(&ns(&self.ivars().initial)));
-            crate::screen::set_traits(
+            crate::ui_helpers::set_traits(
                 &*text,
                 &[
                     (sel!(setAutocorrectionType:), UITextAutocorrectionType::No.0),

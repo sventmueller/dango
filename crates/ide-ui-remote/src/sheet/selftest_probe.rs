@@ -2,7 +2,7 @@
 
 use ide_ui_common::util::ns;
 
-use crate::remote::Shared;
+use crate::workspace::Shared;
 
 /// Fills the sheet that asks now with `values` for host, port, user, password and folder and presses its first
 /// button, or with `None` its second; whether one asked.

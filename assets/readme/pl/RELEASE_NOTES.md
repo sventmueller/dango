@@ -1,11 +1,7 @@
-- Zachowywanie nie nadpisuje już tego, co inny program, np. agent, zapisał w tej samej chwili w tym samym pliku. Zmiany z zewnątrz są porównywane w tle, więc duże otwarte pliki nie powodują już przycinania edytora.
-- Dango dokładniej rozumie polecenia powłoki, zanim uruchomi je dla agenta: rozpoznaje opcje ukrywające destrukcyjne polecenie, odmawia zapisu na urządzeniu dyskowym, a o to, czego nie rozumie, najpierw pyta. Dlatego przy rzadkich opcjach pyta teraz częściej niż dotąd.
-- Prośby o zatwierdzenie, których nie da się odczytać w całości, informują o tym i nie proponują stałego uprawnienia. Prośby Codex o dostęp do sieci podają adres.
-- Software Factory odróżnia błąd od pustego wyniku: zlecenia zatrzymują się z podaniem przyczyny, zamiast iść dalej, krótkie awarie Git są ponawiane, a projekty nie czekają już na siebie nawzajem. Zlecenia cykliczne nie startują już wszystkie naraz, gdy plik z ich terminami jest uszkodzony.
-- Zlecenia zapisane przez nowszą wersję Dango starsza wersja tylko wyświetla, nigdy ich nie zmienia ani nie przycina.
-- Zachowanie ustawień Software Factory w projekcie zdalnym nie zawiesza już aplikacji, a przed zastąpieniem zmian wprowadzonych w międzyczasie przez kogoś innego pojawia się pytanie.
-- Wersja robocza nowego zlecenia w Software Factory nie zamyka się już sama, a starsza wersja nie zastępuje już właśnie wpisanego tekstu.
-- Agent, któremu się nie powiodło, pokazuje „Nie powiodło się” zamiast „Czeka na ciebie”, a agent, który ulegnie awarii, nie zostawia już swojej karty zajętej.
-- Terminal, który nie może rysować, nie wstrzymuje już pozostałych.
-- Logowanie do GitLab nie przepada, gdy kilka części Dango odnawia je jednocześnie, a ponowne połączenie tuż po rozłączeniu zdalnego obszaru roboczego działa.
-- Zmiana folderu synchronizacji ustawień działa od razu, plik skrótów, którego nie da się odczytać, nigdy nie jest nadpisywany, a ustawienia, których nie udało się zachować, informują o tym.
+- Menu szybkich poprawek otwiera się także wtedy, gdy wywołasz je zaraz po kliknięciu lub gdy serwer języka wciąż zgłasza problemy. Wcześniej nic się nie pojawiało.
+- Gdy sesja agenta uruchamia się ponownie, jej otwarte zatwierdzenia i pytania są wycofywane na Macu i iPhonie. Wcześniej ich karty pozostawały i nie przyjmowały odpowiedzi.
+- Zmiana kontekstu Dockera opróżnia panel kontenerów, dopóki nowy nie zostanie odczytany. Czynność zawsze trafia do kontekstu, z którego pochodzi jej wiersz, a pytanie przed usunięciem go podaje.
+- Hooki ustawione w konfiguracji Git nie są już uruchamiane w folderach, którym nie ufasz, ani przy zleceniach Software Factory.
+- Ustawienia, eksporty i polecenie terminala zapisują do pliku wskazywanego przez dowiązanie symboliczne, zamiast zastępować dowiązanie.
+- Tworzenie, zmiana nazwy i usuwanie w zdalnym obszarze roboczym zgłaszają błąd, gdy połączenie zostanie przerwane, a wyniku nie da się potwierdzić. Zlecenie wysokiego ryzyka, którego zmiany to tylko pliki binarne lub wstrzymane, można przyjąć wyłącznie na Macu.
+- Zatrzymaj w panelu testów kończy także przebiegi, które dopiero się uruchamiają, a uszkodzony plik .mcp.json oraz nieczytelne załączniki i szkice są teraz zgłaszane.

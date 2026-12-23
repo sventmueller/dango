@@ -3,7 +3,7 @@
 use objc2_app_kit::NSTextInputClient;
 use objc2_foundation::NSRange;
 
-use crate::panel;
+use crate::host;
 use ide_ui_common::util::ns;
 use ide_ui_common::workspace_host::AsWorkspace;
 
@@ -30,12 +30,12 @@ pub struct MessageSeen {
 /// What the commit message and its controls of `controller`'s window show.
 pub fn message(controller: &(impl AsWorkspace + ?Sized)) -> MessageSeen {
     let controller = &controller.as_workspace();
-    let Some(panel) = panel::of(controller) else {
+    let Some(panel) = host::of(controller) else {
         return MessageSeen::default();
     };
     let ui = panel.built_ui();
     MessageSeen {
-        text: ui.message.text(),
+        text: ui.message_text(),
         editable: ui.message.isEditable(),
         written: !ui.ai_box.view.isHidden() && !ui.ai_box.written.isHidden(),
         sent: panel.writer().sent().map(|(text, _)| text),
@@ -49,7 +49,7 @@ pub fn message(controller: &(impl AsWorkspace + ?Sized)) -> MessageSeen {
 /// Clicks the button in the commit field.
 pub fn generate(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
-    if let Some(panel) = panel::of(controller) {
+    if let Some(panel) = host::of(controller) {
         panel.writer().generate(&panel);
     }
 }
@@ -57,7 +57,7 @@ pub fn generate(controller: &(impl AsWorkspace + ?Sized)) {
 /// Sets the message the user is writing, as typing it would leave it, without an AI note.
 pub fn set_draft(controller: &(impl AsWorkspace + ?Sized), text: &str) {
     let controller = &controller.as_workspace();
-    if let Some(panel) = panel::of(controller) {
+    if let Some(panel) = host::of(controller) {
         let ui = panel.built_ui();
         ui.message.setString(&ns(text));
         ui.show_placeholder();
@@ -67,7 +67,7 @@ pub fn set_draft(controller: &(impl AsWorkspace + ?Sized), text: &str) {
 /// Types `text` at the end of the message, as the keyboard does.
 pub fn type_text(controller: &(impl AsWorkspace + ?Sized), text: &str) {
     let controller = &controller.as_workspace();
-    let Some(panel) = panel::of(controller) else { return };
+    let Some(panel) = host::of(controller) else { return };
     let ui = panel.built_ui();
     let view = &ui.message;
     let end = view.string().length();
@@ -78,7 +78,7 @@ pub fn type_text(controller: &(impl AsWorkspace + ?Sized), text: &str) {
 /// "Widerrufen" under a message the model wrote, as ⌘Z in the field does.
 pub fn undo(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
-    if let Some(panel) = panel::of(controller) {
+    if let Some(panel) = host::of(controller) {
         panel.writer().undo(&panel);
     }
 }
@@ -86,7 +86,7 @@ pub fn undo(controller: &(impl AsWorkspace + ?Sized)) {
 /// "Gesendeten Inhalt zeigen".
 pub fn show_sent(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
-    if let Some(panel) = panel::of(controller) {
+    if let Some(panel) = host::of(controller) {
         panel.writer().show_sent(&panel);
     }
 }
@@ -94,7 +94,7 @@ pub fn show_sent(controller: &(impl AsWorkspace + ?Sized)) {
 /// The progress row's cancel button.
 pub fn cancel(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
-    if let Some(panel) = panel::of(controller) {
+    if let Some(panel) = host::of(controller) {
         panel.writer().cancel();
     }
 }

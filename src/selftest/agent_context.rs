@@ -1,7 +1,6 @@
-//! The context and cost step of the `agent` scenario (I3): a recording with two turns, each followed by the CLI's
-//! context answer, shows the session's and the last turn's cost in the status line; the gauge opens the breakdown
-//! only once the CLI answered (E21); the AI panel's session row shows the cost, and before the first session the
-//! panel says there is none. Pictures in light and dark.
+//! The context step of the `agent` scenario (I3): with a recording of two turns, each followed by the CLI's context
+//! answer, the gauge opens the breakdown only once the CLI answered (E21); the AI panel's session row leaves out the
+//! cost, and before the first session the panel says there is none. Pictures in light and dark.
 
 use std::path::PathBuf;
 
@@ -32,14 +31,6 @@ pub(crate) fn run(root: PathBuf, then: fn(PathBuf)) {
         .map_or(lines.len(), |n| n + 1);
     ide_ui_agent::probe::tab(&tab).feed(&lines[..first_end].join("\n"));
     let key = tab.key;
-    let thread = tab.snapshot();
-    let (cost, _) = ide_ui_agent::probe::cost_text(thread.usage());
-    let status = ide_ui_agent::probe::tab(&tab).inspect().status;
-    check(
-        "after a turn the status line shows the session's and the turn's cost",
-        !cost.is_empty() && thread.usage().last_turn().is_some_and(|t| t.cost_usd.is_some()) && status.contains(&cost),
-        status.join(" | "),
-    );
     check(
         "without the CLI's context answer the gauge opens no breakdown",
         !ide_ui_agent::probe::context_seen(key).offered,

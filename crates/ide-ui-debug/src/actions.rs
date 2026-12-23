@@ -136,7 +136,7 @@ impl DebugPanel {
         if self.ivars().redraw.later(panel) {
             let id = self.id();
             ide_ui_common::util::main_soon(move || {
-                super::panel::with_panel(id, |panel| {
+                super::host::with_panel(id, |panel| {
                     panel.ivars().redraw.turn_came();
                     panel.flush();
                 });

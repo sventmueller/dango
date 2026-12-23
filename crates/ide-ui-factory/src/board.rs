@@ -10,7 +10,7 @@ use ide_factory::OrderId;
 use ide_factory::station::Station;
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{guarded, ns};
-use ide_ui_common::workspace_host::{AgentStatus, TabDecor, TabId, TabKind, Tabs};
+use ide_ui_common::workspace_host::{AgentStatus, TabDecor, TabId};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -21,12 +21,12 @@ use objc2_app_kit::{
 use objc2_foundation::{NSArray, NSObjectProtocol, NSSortDescriptor};
 use splat_i18n::{t, tf};
 
-use crate::actions::Target;
 use crate::host::host;
 use crate::model::board::{
     BoardLook, BoardView, COLUMNS, FleetWords, column_of, column_title, confirm_label, key_of, loosening_of,
 };
 use crate::table::OrderTable;
+use crate::target::Target;
 use crate::ui;
 use ide_factory::workflow::rules::Loosening;
 use ide_ui_common::style::space;
@@ -99,7 +99,7 @@ define_class!(
                 let table = &self.ui().table;
                 let row = if table.clickedRow() >= 0 { table.clickedRow() } else { table.selectedRow() };
                 if let Some(id) = self.order_at(row) {
-                    crate::order::open(&self.ivars().target, &id);
+                    self.ivars().target.open_order(&id);
                 }
             });
         }
@@ -131,39 +131,18 @@ define_class!(
 
         #[unsafe(method(ideFactoryProjectSettings:))]
         fn settings_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || crate::project::show(&self.ivars().target));
+            guarded((), || self.ivars().target.show_project());
         }
     }
 );
 
-/// Opens the Leitstand tab in `target`'s window, or brings it to the front; whether it shows.
-pub(crate) fn show(target: &Target) -> bool {
-    let window = target.window();
-    if window.select_tab(TAB_KEY) {
-        if let Some(state) = target.state() {
-            crate::came_to_front(window, &state);
-        }
-        return true;
-    }
-    let Some(state) = target.state() else { return false };
-    let tab = BoardTab::new(window.mtm(), target.clone());
-    let Some(id) = window.add_tab(
-        TabKind::Leitstand,
-        Some(TAB_KEY.to_string()),
-        t("Software Factory"),
-        Retained::into_super(tab.clone()),
-    ) else {
-        return false;
-    };
-    tab.ivars().tab.set(Some(id));
-    let number = state.boards.next_id();
-    state.boards.insert(number, objc2::rc::Weak::from_retained(&tab));
-    tab.reload();
-    true
-}
-
 impl BoardTab {
-    fn new(mtm: MainThreadMarker, target: Target) -> Retained<BoardTab> {
+    /// The window shows it as the tab `id`.
+    pub(crate) fn opened_as(&self, id: TabId) {
+        self.ivars().tab.set(Some(id));
+    }
+
+    pub(crate) fn new(mtm: MainThreadMarker, target: Target) -> Retained<BoardTab> {
         let ivars = BoardIvars {
             target,
             tab: Cell::new(None),
@@ -312,7 +291,7 @@ impl BoardTab {
     /// Reads the folder's orders and fleet again and shows what changed, with the filter and sort kept; out of view
     /// only the tab's red dot follows until it comes back.
     pub(crate) fn reload(&self) {
-        let now = crate::now();
+        let now = crate::clock::now();
         let board = host().factory(self.root()).board();
         self.ivars().view.borrow_mut().set(board, now);
         let waits = self.view().waits();
@@ -357,7 +336,7 @@ impl BoardTab {
         let fleet = FleetWords::new(
             host().factory(self.root()).fleet().as_ref(),
             now,
-            &crate::local_day(now),
+            &crate::clock::local_day(now),
         );
         if self.ivars().fleet.borrow().as_ref() == Some(&fleet) {
             return;
@@ -389,8 +368,10 @@ impl BoardTab {
             .iter()
             .flat_map(|loosening| [crate::model::words::loosening(loosening), loosening.hash()]);
         let unreachable = (notices.blocked.clone()).or_else(|| notices.unreachable.then(unreachable_words));
-        let busy = (self.ivars().target.state())
-            .is_some_and(|state| crate::actions::is_under_way(&state, self.root()))
+        let busy = self
+            .ivars()
+            .target
+            .is_under_way()
             .then(|| crate::actions::under_way_words().to_string());
         let said: Vec<String> = (busy.iter().cloned())
             .chain(unreachable.iter().cloned())

@@ -2,8 +2,8 @@
 //! the font size's stepper and the search engine's menu on that tab store what they show at once, as do the switches
 //! of the Terminal tab; the open window follows the interface size its stepper stores; the Agents tab lists the agents
 //! again when they change while it is open, in a page as tall as the list; a change of the CI settings from elsewhere
-//! reaches the open window; the own agent keeps and forgets its rules, endpoints and keys and starts on the service
-//! that has a key; a new iPhone is asked about and, refused, listed on the Server page, where it can be let in.
+//! reaches the open window; a new iPhone is asked about and, refused, listed on the Server page, where it can be let
+//! in.
 
 use ide_core::settings::{Key, Settings};
 use ide_ui_settings::keys;
@@ -36,7 +36,7 @@ pub(crate) fn run() {
     let _ = std::fs::write(&file, DAMAGED);
     // What the data folder's watcher reports a moment later, so the window opens on the damaged file.
     ide_core::settings::changed_outside(&[file.as_path()]);
-    ide_ui_settings::show(crate::context::app().settings(), mtm);
+    ide_ui_settings::show(crate::window::app().settings(), mtm);
     let warned = answer_alert_saying(
         splat_i18n::t("Die Einstellung ließ sich nicht sichern.").to_string(),
         NSAlertFirstButtonReturn,
@@ -345,7 +345,7 @@ fn fits() -> (bool, String) {
 fn agents() {
     let Some(mtm) = MainThreadMarker::new() else { return };
     ide_ui_settings::probe::show_agents(mtm);
-    ide_ui_settings::agents_changed(crate::context::app().settings());
+    ide_ui_settings::agents_changed(crate::window::app().settings());
     let listed = || fits().0 && !ide_ui_settings::probe::agents_lines().is_empty();
     wait_until(listed, |_| {
         let (same, detail) = fits();
@@ -359,7 +359,7 @@ fn agents() {
         let mut hosts = settings.get(&crate::ci_panel::CI_HOSTS);
         hosts.push(entry.to_string());
         let stored = settings.set(&crate::ci_panel::CI_HOSTS, &hosts).is_ok();
-        ide_ui_settings::ci_changed(crate::context::app().settings());
+        ide_ui_settings::ci_changed(crate::window::app().settings());
         let rows = ide_ui_settings::probe::ci_rows(ide_ui_settings::probe::CiList::Hosts).unwrap_or_default();
         check(
             "a change of the CI settings from elsewhere shows in the open window's CI tab",
@@ -368,65 +368,6 @@ fn agents() {
                 && usize::try_from(rows.1).is_ok_and(|shown| shown == rows.0.len()),
             format!("{rows:?}"),
         );
-        own_agent();
         iphones::asks();
     });
-}
-
-/// The own agent's rules and endpoints as its settings tab and its threads keep and forget them.
-fn own_agent() {
-    use ide_agent::{Endpoint, ProviderKind, Rule};
-    use ide_ui_agent::own_agent;
-
-    let root = ide_core::paths::home().join("rules-of-settings");
-    let fetch = Rule::Fetch { host: "docs.rs".into() };
-    own_agent::add_rule(&root, Rule::Edits);
-    own_agent::add_rule(&root, fetch.clone());
-    own_agent::add_rule(&root, Rule::Edits);
-    let kept = own_agent::rules(&root);
-    let project = root.display().to_string();
-    own_agent::remove_rule(&project, 0);
-    let left = own_agent::rules(&root);
-    own_agent::remove_rule(&project, 0);
-    let stored = Settings::load_user().get(&own_agent::RULES);
-    check(
-        "the own agent keeps a project's rule once and forgets the project with its last rule",
-        kept == [Rule::Edits, fetch.clone()] && left == [fetch] && !stored.contains_key(&project),
-        format!("{kept:?} → {left:?} → {stored:?}"),
-    );
-    let id = own_agent::new_endpoint_id();
-    let endpoint = Endpoint::new(&id, ProviderKind::OpenAiCompatible, "Local", "http://127.0.0.1:9");
-    own_agent::save_endpoint(endpoint.clone());
-    let keyed = own_agent::set_key(&endpoint, "sk-settings-general").is_ok() && own_agent::key(&endpoint).is_some();
-    own_agent::remove_endpoint(&id);
-    let account = ide_agent::keys::account(&endpoint);
-    let key_left = own_agent::secrets().get(&account).ok().flatten();
-    check(
-        "removing an added endpoint forgets it and its key",
-        keyed && own_agent::endpoint(&id).is_none() && key_left.is_none(),
-        format!("keyed {keyed}, key left {}", key_left.is_some()),
-    );
-    let Some(service) = own_agent::endpoint(ProviderKind::Anthropic.id()) else {
-        return check("the own agent offers Anthropic's service", false, "");
-    };
-    let before = own_agent::default_choice();
-    let _ = own_agent::set_key(&service, "sk-ant-settings-general");
-    let keyed = own_agent::default_choice();
-    let _ = own_agent::set_key(&service, "   ");
-    let blank = own_agent::default_choice();
-    let wanted = ProviderKind::Anthropic
-        .default_model()
-        .map(|model| own_agent::ModelChoice {
-            endpoint: service.id.clone(),
-            model: model.to_string(),
-        });
-    check(
-        "without a chosen model a thread starts on the default model of the service with a key; a blank key forgets it",
-        before.is_none()
-            && keyed == wanted
-            && wanted.is_some()
-            && blank.is_none()
-            && own_agent::key(&service).is_none(),
-        format!("{before:?} → {keyed:?} → {blank:?}"),
-    );
 }

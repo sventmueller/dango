@@ -1,0 +1,171 @@
+//! What the window and the terminals in it ask of the parts of the app that stand above it, each group behind a trait of its own: `crate::host`
+//! answers them and the launch installs them before the first window opens, so the window names none of those parts.
+
+use std::path::Path;
+use std::rc::Rc;
+
+use ide_factory::{OrderId, Station};
+use ide_layout::Tab;
+use ide_ui_common::workspace_host::{TabId, TabKind};
+use ide_ui_terminal::TerminalView;
+use ide_wire::WorkspaceEntry;
+use objc2::MainThreadMarker;
+use objc2::rc::Retained;
+use objc2_app_kit::{NSMenuItem, NSToolbarItem};
+
+use super::{AppContext, Part, WindowController};
+use crate::project::FollowsFolder;
+
+/// The documents whose kinds the window does not know: how they are kept in a layout, come back and go.
+pub(crate) trait DocumentsHost {
+    /// How the document `id` of `kind` opens again, if it can.
+    fn kept(&self, controller: &WindowController, id: TabId, kind: TabKind, key: Option<&str>) -> Option<Tab>;
+
+    /// Opens `tab` of the folder at `root` again, whether it opened; none for a kind the window opens itself. What runs
+    /// something the folder configures opens only when `trusted`.
+    fn reopen(&self, controller: &WindowController, tab: &Tab, root: &Path, trusted: bool) -> Option<bool>;
+
+    /// The document `id` closes.
+    fn closing(&self, controller: &WindowController, id: TabId);
+}
+
+/// The lists of tabs the servers keep for the windows.
+pub(crate) trait ServerTabsHost {
+    /// Whether `documents` may close now; otherwise `then` runs once the server's list knows that they close.
+    fn may_go(
+        &self,
+        controller: &WindowController,
+        documents: &[(&WindowController, TabId)],
+        then: Box<dyn FnOnce(&WindowController)>,
+    ) -> bool;
+
+    /// The windows' tabs came back or changed, so the server's list is compared with them.
+    fn follow(&self, cx: &AppContext);
+
+    /// [`ServerTabsHost::follow`], for the lists of the servers on other machines too.
+    fn follow_all(&self, cx: &AppContext);
+
+    /// Starts the shell of `view` with `env` as a tab of the server, if that keeps the tabs; whether it does.
+    fn start_terminal(&self, cx: &AppContext, view: &TerminalView, env: &[(String, String)]) -> bool;
+}
+
+/// The terminals in the window's tabs.
+pub(crate) trait TerminalsHost {
+    fn open(&self, controller: &WindowController, folder: Option<&Path>);
+
+    /// Opens a terminal titled `title` in `folder` that runs `line` once and is not kept for the next launch.
+    fn open_passing(&self, controller: &WindowController, folder: &Path, title: &str, line: String);
+
+    /// The names of the programs that run in the window's terminals.
+    fn running_in(&self, controller: &WindowController) -> Vec<String>;
+
+    fn of_document(&self, controller: &WindowController, id: TabId) -> Option<Retained<TerminalView>>;
+
+    fn toggle_input_field(&self, controller: &WindowController, view: &TerminalView);
+
+    /// Does what the menu item or control tagged `tag` asks for.
+    fn perform(&self, controller: &WindowController, command: TerminalCommand, tag: isize);
+
+    /// Whether the terminal command of `item` works now; none when it is none.
+    fn validate(&self, controller: &WindowController, item: &NSMenuItem) -> Option<bool>;
+
+    /// The terminals in front lose the dot that asked for attention.
+    fn came_to_front(&self, controller: &WindowController);
+
+    fn trust_changed(&self, cx: &AppContext, root: &Path);
+}
+
+/// Where a command for a terminal came from.
+#[derive(Clone, Copy)]
+pub(crate) enum TerminalCommand {
+    Menu,
+    ContextMenu,
+    TextFinder,
+    Clear,
+}
+
+/// The tests, containers and other tools whose commands and buttons the window carries.
+pub(crate) trait ToolsHost {
+    fn run_tests(&self, controller: &WindowController, command: TestCommand);
+
+    fn container_command(&self, controller: &WindowController, tag: isize);
+
+    fn container_command_works(&self, controller: &WindowController, item: &NSMenuItem) -> bool;
+
+    /// The toolbar item `id` of a part of the app.
+    fn toolbar_item(&self, controller: &WindowController, id: &str) -> Option<Retained<NSToolbarItem>>;
+
+    /// Every part took up the folder, so the gutters drawn before that get the marks they lack.
+    fn draw_gutters(&self, controller: &WindowController);
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum TestCommand {
+    RunAtCursor,
+    DebugAtCursor,
+    Rerun,
+    RunAll,
+}
+
+/// The orders of the window's folder.
+pub(crate) trait OrdersHost {
+    /// Whether the window may close as far as orders go, asking the user when some would pause.
+    fn may_close(&self, controller: &WindowController, mtm: MainThreadMarker) -> bool;
+
+    /// The names of the running orders that would pause without this window.
+    fn would_pause(&self, controller: &WindowController) -> Vec<String>;
+
+    /// The orders of the folder at `root` that are not done.
+    fn open_orders(&self, cx: &AppContext, root: &Path) -> Vec<(OrderId, String, Station)>;
+}
+
+/// What runs once a question to a server is answered.
+pub(crate) type Then = Box<dyn FnOnce(&Rc<AppContext>)>;
+
+/// The changes to the workspaces that servers list; `server` is the key of an added one, none for this Mac's.
+pub(crate) trait WorkspacesHost {
+    /// Runs `then` once `folder` is a workspace on this Mac's server.
+    fn ensure(&self, cx: &Rc<AppContext>, folder: &Path, then: Then);
+
+    /// Trusts `folder`, then runs `then`.
+    fn trust(&self, cx: &Rc<AppContext>, folder: &Path, then: Then);
+
+    fn revoke_trust(&self, cx: &AppContext, id: String);
+
+    fn rename(&self, cx: &AppContext, id: &str, name: &str);
+
+    fn move_to(&self, cx: &AppContext, id: &str, after: Option<&str>, before: Option<&str>);
+
+    /// Takes workspace `id`, which has no window, off its server's list.
+    fn remove(&self, cx: &AppContext, server: Option<String>, id: String);
+
+    /// [`WorkspacesHost::remove`] for a workspace whose window just closed.
+    fn remove_closed(&self, cx: &AppContext, server: Option<String>, id: String);
+
+    /// Tells the user why the list cannot change now.
+    fn refuse_change(&self, cx: &AppContext);
+
+    /// Shows `entry` of the added server `server` in the group of `front`.
+    fn open_entry(&self, front: &WindowController, server: &str, entry: &WorkspaceEntry);
+
+    fn ask_to_add_server(&self, controller: &WindowController);
+
+    fn create_on(&self, controller: &WindowController, server: &str);
+
+    fn remove_server(&self, cx: &AppContext, server: &str);
+}
+
+/// Everything the window asks of the parts above it.
+#[derive(Clone, Copy)]
+pub(crate) struct Beyond {
+    pub(crate) documents: &'static dyn DocumentsHost,
+    pub(crate) server_tabs: &'static dyn ServerTabsHost,
+    pub(crate) terminals: &'static dyn TerminalsHost,
+    pub(crate) tools: &'static dyn ToolsHost,
+    pub(crate) orders: &'static dyn OrdersHost,
+    pub(crate) workspaces: &'static dyn WorkspacesHost,
+    /// What follows the changes on disk below a window's folder.
+    pub(crate) folders: &'static dyn FollowsFolder,
+    /// What lives as long as a window shows its folder, in the order it attaches.
+    pub(crate) parts: &'static [Part],
+}

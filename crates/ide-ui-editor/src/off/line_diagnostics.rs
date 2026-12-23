@@ -2,7 +2,7 @@
 
 use objc2_app_kit::NSMenuItem;
 
-use crate::{EditorTextView, State};
+use crate::view::{EditorTextView, State};
 
 pub(crate) fn refresh(_view: &EditorTextView) {}
 

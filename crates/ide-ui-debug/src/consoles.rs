@@ -1,17 +1,13 @@
-//! The console tabs of the window, oldest first: which one belongs to a session, a tab or a field, and what typing into
-//! them does. A console without a session is either finished or waits for the session being started.
+//! The console tabs of the window, oldest first: which one belongs to a session, a tab or a field. A console without a session is either finished or waits for the session being started.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use ide_dap::persisted::ConsoleLine;
 use ide_ui_common::workspace_host::{TabId, Tabs, Workspace};
-use objc2::DefinedClass;
-use objc2::runtime::AnyObject;
 use objc2_app_kit::NSTextField;
 
-use super::console::ConsoleTab;
-use super::panel::DebugPanel;
+use super::console::{ConsoleTab, FieldOwner};
 
 /// The window's consoles.
 #[derive(Default)]
@@ -60,13 +56,13 @@ impl Consoles {
 
     /// The console a new session called `name` writes to: a finished one is used again, else a new tab opens behind
     /// the one in front.
-    pub(crate) fn for_start(&self, panel: &DebugPanel, window: &Workspace, name: &str) -> Rc<ConsoleTab> {
+    pub(crate) fn for_start(&self, owner: &FieldOwner, window: &Workspace, name: &str) -> Rc<ConsoleTab> {
         if let Some(console) = self.find(|console| console.is_finished() && console.session.get().is_none()) {
             console.start_over(window, name);
             return console;
         }
         let front = window.selected_tab();
-        let console = ConsoleTab::open(panel, window, 0, name);
+        let console = ConsoleTab::open(owner, window, 0, name);
         console.session.set(None);
         if let Some(front) = front {
             window.select_tab_by_id(front);
@@ -76,8 +72,8 @@ impl Consoles {
     }
 
     /// Opens the finished console `title` with `history`, as the layout brings it back.
-    pub(crate) fn reopen(&self, panel: &DebugPanel, window: &Workspace, title: &str, history: Vec<ConsoleLine>) {
-        let console = ConsoleTab::reopen(panel, window, title, history);
+    pub(crate) fn reopen(&self, owner: &FieldOwner, window: &Workspace, title: &str, history: Vec<ConsoleLine>) {
+        let console = ConsoleTab::reopen(owner, window, title, history);
         self.0.borrow_mut().push(console);
     }
 
@@ -85,28 +81,4 @@ impl Consoles {
     pub(crate) fn closed(&self, tab: TabId) {
         self.0.borrow_mut().retain(|console| console.tab != Some(tab));
     }
-}
-
-/// The expression typed into the console the field `sender` belongs to, evaluated in the paused frame.
-pub(crate) fn typed(panel: &DebugPanel, sender: Option<&AnyObject>) {
-    let Some(field) = sender.and_then(|s| s.downcast_ref::<NSTextField>()) else {
-        return;
-    };
-    let consoles = &panel.ivars().consoles;
-    let Some(console) = TabId::from_tag(field.tag()).and_then(|tab| consoles.of_tab(tab)) else {
-        return;
-    };
-    let text = field.stringValue().to_string();
-    let Some(expression) = console.ask(&text) else { return };
-    let Some(session) = console.session.get() else { return };
-    super::asks::evaluate(panel, session, &expression);
-}
-
-/// ↑ (`older`) or ↓ in a console's field goes through what was asked; whether `field` is a console's.
-pub(crate) fn key(panel: &DebugPanel, field: &NSTextField, older: bool) -> bool {
-    let console = panel.ivars().consoles.of_field(field);
-    if let Some(console) = &console {
-        console.step_history(older);
-    }
-    console.is_some()
 }

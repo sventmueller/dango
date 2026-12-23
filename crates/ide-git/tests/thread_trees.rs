@@ -17,7 +17,9 @@ use std::sync::OnceLock;
 use common::{Scratch, read, write, write_bytes};
 use ide_git::thread_trees::order::{self, BaseMerge, Refusal, TakeOverError};
 use ide_git::thread_trees::{self, TakeOver, TreeError};
-use ide_git::{Change, CheckpointThread, Checkpoints, CommitId, CommitOptions, Operation, Repository, ThreadTree};
+use ide_git::{
+    Change, CheckpointThread, Checkpoints, CommitId, CommitOptions, Operation, Repository, SecretScan, ThreadTree,
+};
 
 /// Puts the app's data folder, which holds the worktrees, into one scratch folder for every test of this file.
 fn data_home() {
@@ -72,6 +74,65 @@ fn a_thread_tree_is_made_listed_taken_over_and_removed_as_before() {
     assert!(!tree.path.exists());
     assert!(thread_trees::list(&root).is_empty());
     assert_eq!(repository.resolve("refs/heads/thread/fix-the-login").unwrap(), None);
+}
+
+#[test]
+fn a_thread_tree_lies_in_the_apps_data_folder_and_a_second_of_its_title_gets_names_of_its_own() {
+    let (scratch, repository) = repository("thread-twins", &[("a.txt", "a\n")]);
+    let root = repository.root().to_path_buf();
+    let tree = thread_trees::create(&repository, &root, "Pick me", "claude").unwrap();
+    let folder = thread_trees::folder(&root).canonicalize().unwrap();
+    assert_eq!(tree.path, folder.join("pick-me"));
+    assert!(!tree.path.starts_with(root.canonicalize().unwrap()));
+
+    let twin = thread_trees::create(&repository, &root, "Pick me", "claude").unwrap();
+    assert_eq!(twin.path, folder.join("pick-me-2"));
+    assert_eq!(twin.branch, "thread/pick-me-2");
+    assert!(tree.path.is_dir() && twin.path.is_dir());
+
+    let untouched = thread_trees::stage_pending(&scratch.git(), &tree).unwrap();
+    assert!(matches!(untouched, SecretScan::Clean), "{untouched:?}");
+}
+
+#[test]
+fn a_threads_commits_are_picked_one_by_one_with_its_uncommitted_rest_under_its_title() {
+    let (scratch, repository) = repository("thread-pick", &[("a.txt", "a\n")]);
+    let root = repository.root().to_path_buf();
+    let tree = thread_trees::create(&repository, &root, "Pick me", "claude").unwrap();
+    write(&tree.path, "first.txt", "committed by the thread\n");
+    commit_in(&scratch, &tree, "The thread's commit");
+    write(&tree.path, "picked.txt", "left uncommitted\n");
+
+    thread_trees::take_over(&scratch.git(), &repository, &tree, TakeOver::CherryPick).unwrap();
+    let log = repository.log(10).unwrap();
+    let subjects: Vec<&str> = log.iter().map(|c| c.subject.as_str()).collect();
+    assert_eq!(subjects, ["Pick me", "The thread's commit", "first"]);
+    assert_eq!(read(&root, "picked.txt"), "left uncommitted\n");
+
+    write(&tree.path, "later.txt", "never taken over\n");
+    commit_in(&scratch, &tree, "Not merged anywhere");
+    thread_trees::remove(&repository, &tree, true).unwrap();
+    assert!(!tree.path.exists() && thread_trees::list(&root).is_empty());
+    assert_eq!(repository.resolve("refs/heads/thread/pick-me").unwrap(), None);
+}
+
+#[test]
+fn a_thread_tree_whose_folder_is_gone_is_forgotten_and_pruned_at_the_next_reading() {
+    let (scratch, repository) = repository("thread-gone", &[("a.txt", "a\n")]);
+    let root = repository.root().to_path_buf();
+    let kept = thread_trees::create(&repository, &root, "Kept", "claude").unwrap();
+    let gone = thread_trees::create(&repository, &root, "Gone", "claude").unwrap();
+    std::fs::remove_dir_all(&gone.path).unwrap();
+
+    let branches = repository.branches().unwrap();
+    let states = thread_trees::read(&scratch.git(), &repository, &root, &branches).unwrap();
+    assert_eq!(states.iter().map(|s| &s.tree).collect::<Vec<_>>(), [&kept]);
+    assert_eq!(thread_trees::list(&root), [kept]);
+    let listed = repository.worktrees().unwrap();
+    assert!(
+        listed.iter().all(|w| w.path.file_name() != gone.path.file_name()),
+        "{listed:?}"
+    );
 }
 
 #[test]

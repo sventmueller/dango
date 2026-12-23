@@ -202,48 +202,9 @@ impl<T> Host for T where
 }
 
 ide_ui_common::host_slot! {
-    fn install_app(Host);
+    pub(crate) fn install_app(Host);
     /// The app the agent tabs belong to.
     pub fn host() expects "the app installs its host before the first agent tab";
-}
-
-/// Makes `host` the app the agent tabs belong to, and the app of the crates they are made of; once, before the first
-/// agent tab opens.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    install_app(host);
-    ide_ui_agent_composer::install(host);
-    #[cfg(feature = "own-agent")]
-    ide_ui_agent_own::install(host);
-    ide_ui_agent_model::install(Box::leak(Box::new(Model(host))));
-    ide_ui_agent_kit::install(Box::leak(Box::new(Kit(host))));
-}
-
-/// The app as the model of the agent tabs reaches it: the models an agent named, and the tabs on a session.
-struct Model(&'static (dyn Host + Sync));
-
-impl ide_ui_agent_model::host::Host for Model {
-    fn learned_models(&self, agent: &str, models: &[ModelChoice]) {
-        self.0.learned_models(agent, models);
-    }
-
-    fn tell_tabs(&self, session: ide_session::SessionId, text: &str) {
-        crate::tab_driven::tell_tabs(session, text);
-    }
-}
-
-/// The app as the kit reaches it: the kit's part of the agent tabs' state and their timelines.
-struct Kit(&'static (dyn Host + Sync));
-
-impl ide_ui_agent_kit::host::Host for Kit {
-    fn state(&self) -> Rc<ide_ui_agent_kit::State> {
-        self.0.state().kit.clone()
-    }
-
-    fn figures_arrived(&self, changed: &[splat_render::js::Key]) {
-        for tab in self.0.state().tabs() {
-            tab.conversation().figures_arrived(changed);
-        }
-    }
 }
 
 pub fn state() -> Rc<crate::State> {
@@ -350,7 +311,7 @@ pub(crate) mod tests {
     /// The app of the tests, installed once for the whole process.
     pub(crate) fn installed() -> &'static (dyn Host + Sync) {
         static BARE: OnceLock<Bare> = OnceLock::new();
-        install(BARE.get_or_init(Bare::default));
+        crate::install(BARE.get_or_init(Bare::default));
         host()
     }
 

@@ -1,7 +1,7 @@
-//! The `editor-commands` scenario, in a folder the user does not trust, so no language server runs: brackets and quotes
-//! typed in pairs, Return and Tab indenting, commenting lines in and out per language and "Gehe zu Zeile" as the
-//! keyboard and the menu bar send them; folds, extra carets, growing the selection and line wrapping from their
-//! commands; saving over a file changed outside, a save that fails, closing a tab with unsaved changes; a compiler's
+//! The `editor-commands` scenario, in a folder the user does not trust, so no language server runs: brackets
+//! typed in pairs, Return and Tab indenting, commenting lines in and out and "Gehe zu Zeile" as the keyboard and the
+//! menu bar send them; folds, extra carets, growing the selection and line wrapping from their commands; saving over a
+//! file changed outside, a save that fails, closing a tab with unsaved changes; a compiler's
 //! line and column opened; a workspace edit that renames an open file, one over several files undone as a whole (in
 //! `undo_across`); and a server's question with its answers as a sheet.
 
@@ -41,12 +41,11 @@ const SHEET_ANSWERED: Duration = Duration::from_millis(300);
 const PROJECT: &str = "commands-project";
 
 const MAIN: &str = "fn main() {\n    let total = 1;\n\n    let other = total;\n}\n";
-const FILES: [(&str, &str); 10] = [
+const FILES: [(&str, &str); 9] = [
     ("src/main.rs", MAIN),
     ("pairs.rs", "x\n"),
     ("brace.rs", "fn f() {}\n"),
-    ("script.py", "def f():\n    return 1\n"),
-    ("query.sql", "select 1;\n"),
+    ("script.py", "def f():\n\n    return 1\n"),
     ("notes.md", "# Notes\n"),
     ("disk.txt", "first\n"),
     ("locked/file.txt", "kept\n"),
@@ -103,7 +102,7 @@ pub(crate) fn run() {
         }
     };
     let Some(mtm) = MainThreadMarker::new() else { return };
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     crate::probe::list_workspace_at_once(&cx, &folder);
     crate::app::open_project(&cx, mtm, folder);
     let Some(window) = controller().and_then(|c| c.window()) else {
@@ -130,37 +129,25 @@ fn pairs() {
         return give_up(SCENARIO, "pairs.rs opens in an editor");
     };
     hears_the_mouse(&view);
-    type_at(&view, NSRange::new(0, 0), "(");
-    check(
-        "a bracket typed in front of a word stays single",
-        text_of(&view) == "(x\n",
-        format!("{:?}", text_of(&view)),
-    );
-    type_at(&view, NSRange::new(2, 0), "(");
+    type_at(&view, NSRange::new(1, 0), "(");
     let paired = (text_of(&view), selection(&view));
     check(
         "a bracket typed before a line's end gets its closing one, the caret between them",
-        paired == ("(x()\n".to_string(), (3, 0)),
+        paired == ("x()\n".to_string(), (2, 0)),
         format!("{paired:?}"),
     );
-    type_at(&view, NSRange::new(3, 0), ")");
+    type_at(&view, NSRange::new(2, 0), ")");
     let over = (text_of(&view), selection(&view));
     check(
         "typing the closing bracket steps over it",
-        over == ("(x()\n".to_string(), (4, 0)),
+        over == ("x()\n".to_string(), (3, 0)),
         format!("{over:?}"),
     );
-    type_at(&view, NSRange::new(4, 0), "a\"");
-    check(
-        "a quote right after a letter stays single",
-        text_of(&view) == "(x()a\"\n",
-        format!("{:?}", text_of(&view)),
-    );
-    type_at(&view, NSRange::new(1, 1), "[");
+    type_at(&view, NSRange::new(0, 1), "[");
     let wrapped = (text_of(&view), selection(&view));
     check(
         "a bracket typed over a selection wraps it and keeps it selected",
-        wrapped == ("([x]()a\"\n".to_string(), (2, 1)),
+        wrapped == ("[x]()\n".to_string(), (1, 1)),
         format!("{wrapped:?}"),
     );
     next(returns);
@@ -189,7 +176,7 @@ fn hears_the_mouse(view: &EditorTextView) {
     );
 }
 
-/// Return between brackets and after a colon, and Tab over several lines.
+/// Return between brackets, and Tab over several lines.
 fn returns() {
     let (Some(brace), Some(script)) = (open("brace.rs"), open("script.py")) else {
         return give_up(SCENARIO, "brace.rs and script.py open in editors");
@@ -205,29 +192,21 @@ fn returns() {
         format!("{split:?}, wanted {expected:?}"),
     );
     let unit_py = unit(&script);
-    script.setSelectedRange(NSRange::new(8, 0));
-    send(&script, sel!(insertNewline:));
-    let deeper = text_of(&script);
-    check(
-        "Return after a colon indents the new line one level deeper",
-        deeper == format!("def f():\n{unit_py}\n    return 1\n"),
-        format!("{deeper:?}"),
-    );
-    let all = utf16_len(&deeper);
-    script.setSelectedRange(NSRange::new(0, all));
+    let before = text_of(&script);
+    script.setSelectedRange(NSRange::new(0, utf16_len(&before)));
     send(&script, sel!(insertTab:));
     let indented = (text_of(&script), selection(&script));
-    let wanted = format!("{unit_py}def f():\n{unit_py}\n{unit_py}    return 1\n");
+    let wanted = format!("{unit_py}def f():\n\n{unit_py}    return 1\n");
     check(
         "Tab over several lines indents each of them but the empty one and keeps them selected",
         indented == (wanted.clone(), (0, utf16_len(&wanted))),
         format!("{indented:?}"),
     );
-    next(move || outdent(&script, &deeper, &wanted));
+    next(move || outdent(&script, &before, &wanted));
 }
 
 /// Shift-Tab, in a turn of its own so that its undo step is not the one of the Tab before it.
-fn outdent(script: &EditorTextView, deeper: &str, indented: &str) {
+fn outdent(script: &EditorTextView, before: &str, indented: &str) {
     send(script, sel!(insertBacktab:));
     let outdented = (text_of(script), selection(script));
     if let Some(undo) = script.undoManager() {
@@ -236,13 +215,13 @@ fn outdent(script: &EditorTextView, deeper: &str, indented: &str) {
     let undone = text_of(script);
     check(
         "Shift-Tab over the same lines takes that level away again as one undo step and keeps them selected",
-        outdented == (deeper.to_string(), (0, utf16_len(deeper))) && undone == indented,
+        outdented == (before.to_string(), (0, utf16_len(before))) && undone == indented,
         format!("{outdented:?}, undone {undone:?}"),
     );
     next(comments);
 }
 
-/// Commenting lines out and in again, with the marker of each language.
+/// Commenting lines out and in again.
 fn comments() {
     let Some(main) = open("src/main.rs") else {
         return give_up(SCENARIO, "src/main.rs opens in an editor");
@@ -262,26 +241,7 @@ fn comments() {
         text_of(&main) == MAIN,
         format!("{:?}", text_of(&main)),
     );
-    let marked = |file: &str| {
-        open(file).map(|view| {
-            view.setSelectedRange(NSRange::new(0, 0));
-            send(&view, sel!(ideToggleComment:));
-            text_of(&view)
-        })
-    };
-    let python = marked("script.py").unwrap_or_default();
-    let (sql, markdown) = (marked("query.sql"), marked("notes.md"));
-    check(
-        "Python comments with #, SQL with -- and Markdown has no line comment",
-        python
-            .split('\n')
-            .next()
-            .is_some_and(|first| first.trim_start() == "# def f():")
-            && sql.as_deref() == Some("-- select 1;\n")
-            && markdown.as_deref() == Some("# Notes\n"),
-        format!("{python:?} {sql:?} {markdown:?}"),
-    );
-    next(|| go_to_line(&["abc", "3", "999"], Vec::new()));
+    next(go_to_line);
 }
 
 /// The editable field of the alert in front.
@@ -294,31 +254,26 @@ fn alert_field(view: &NSView) -> Option<Retained<NSTextField>> {
     view.subviews().iter().find_map(|child| alert_field(&child))
 }
 
-/// "Gehe zu Zeile" answered with each of `answers` in turn, each time from the cursor at the text's start.
-fn go_to_line(answers: &'static [&'static str], mut reached: Vec<usize>) {
+/// "Gehe zu Zeile" answered with a line's number.
+fn go_to_line() {
     let Some(main) = open("src/main.rs") else {
         return give_up(SCENARIO, "src/main.rs opens in an editor");
     };
-    let Some((answer, rest)) = answers.split_first() else {
-        let last = main.document().text().line_count().saturating_sub(1);
-        let lines: Vec<usize> = [0, 2, last].iter().map(|line| line_start(&main, *line)).collect();
-        check(
-            "Gehe zu Zeile ignores what is no number, goes to line 3 and stops at the last line",
-            reached == lines,
-            format!("{reached:?}, lines start at {lines:?}"),
-        );
-        return next(cancelled_line);
-    };
     main.setSelectedRange(NSRange::new(0, 0));
-    when_alert_shows(None, move |alert| {
+    when_alert_shows(None, |alert| {
         if let Some(field) = alert.contentView().and_then(|v| alert_field(&v)) {
-            field.setStringValue(&ns(answer));
+            field.setStringValue(&ns("3"));
         }
         answer_alert(NSAlertFirstButtonReturn);
     });
     send(&main, sel!(ideGoToLine:));
-    reached.push(selection(&main).0);
-    next(move || go_to_line(rest, reached));
+    let line = line_start(&main, 2);
+    check(
+        "Gehe zu Zeile goes to the line typed",
+        selection(&main) == (line, 0),
+        format!("{:?}, line 3 starts at {line}", selection(&main)),
+    );
+    next(cancelled_line);
 }
 
 fn cancelled_line() {

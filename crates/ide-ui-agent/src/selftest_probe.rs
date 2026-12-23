@@ -1,5 +1,7 @@
 //! What the self-test reads from and does with the parts of `lib.rs`, kept out of its production code.
 
+use ide_ui_common::workspace_host::AsWorkspace;
+
 use super::*;
 
 /// An answer's markdown as its card sets it, for the self-test.
@@ -49,5 +51,5 @@ pub fn finished_notice_delay() -> std::time::Duration {
 
 /// How often [`agents`] looked for the programs since the start.
 pub fn agent_searches() -> u64 {
-    SEARCHES.load(std::sync::atomic::Ordering::Relaxed)
+    agent_search::SEARCHES.load(std::sync::atomic::Ordering::Relaxed)
 }

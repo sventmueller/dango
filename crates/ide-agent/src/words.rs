@@ -24,6 +24,7 @@ impl Wording for Words {
                 &[&provider_error(error)],
             ),
             Note::NothingToCompact => t("Noch nichts zu verdichten.").to_string(),
+            Note::Unreadable(path) => tf("Der Anhang „{}“ lässt sich nicht lesen.", &[path]),
             Note::Crashed => t(
                 "Ein interner Fehler hat den Agenten unterbrochen. Die nächste Nachricht setzt die Unterhaltung fort.",
             )
@@ -446,6 +447,10 @@ mod tests {
                     .to_string(),
             ),
             (Note::NothingToCompact, "Noch nichts zu verdichten.".to_string()),
+            (
+                Note::Unreadable("a.bin".into()),
+                "Der Anhang „a.bin“ lässt sich nicht lesen.".to_string(),
+            ),
             (
                 Note::Crashed,
                 "Ein interner Fehler hat den Agenten unterbrochen. Die nächste Nachricht setzt die Unterhaltung fort."

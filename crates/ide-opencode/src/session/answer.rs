@@ -56,12 +56,15 @@ pub(super) fn answered(shared: &Shared, id: &str, result: &Result<Value, Session
         };
         match result {
             Ok(_) => {
+                if let Some(reading) = &mut state.reading {
+                    reading.settle(id);
+                }
                 let decision = offer.sending.take().unwrap_or(Decision::Denied { message: None });
                 let Some(offer) = state.asks.take(id) else {
                     return Vec::new();
                 };
                 let mut updates = requests::decided(&offer, decision, false);
-                updates.extend(state.asks.resumed(state.thread.status(), false));
+                updates.extend(state.goes_on());
                 updates
             }
             Err(error) => {
@@ -70,7 +73,11 @@ pub(super) fn answered(shared: &Shared, id: &str, result: &Result<Value, Session
                 if gone(error)
                     && let Some(offer) = state.asks.take(id)
                 {
+                    if let Some(reading) = &mut state.reading {
+                        reading.settle(id);
+                    }
                     updates.push(withdrawn(offer.key));
+                    updates.extend(state.goes_on());
                 }
                 updates.extend(
                     state
@@ -86,7 +93,7 @@ pub(super) fn answered(shared: &Shared, id: &str, result: &Result<Value, Session
 impl Session {
     /// Marks the request `request` as answered by what `plan` makes of it, the decision and the call that sends it;
     /// a request that is being answered already, or that `plan` refuses, takes no answer.
-    fn claim<T>(
+    pub(super) fn claim<T>(
         &self,
         request: &str,
         plan: impl FnOnce(&Offer) -> Result<(Decision, T), SessionError>,

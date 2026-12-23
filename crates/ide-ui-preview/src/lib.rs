@@ -10,12 +10,13 @@ mod host;
 mod image;
 mod links;
 mod markdown;
+mod names;
 mod page;
 mod pdf;
+mod preview;
 mod quick_look;
 mod sync;
 
-use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
@@ -29,25 +30,12 @@ use objc2_app_kit::NSView;
 use splat_i18n::{t, tf};
 
 pub use host::{Host, Pictures, Style, install};
+pub use names::{is_html, is_markdown};
+pub use preview::State;
+
 use host::{host, state};
-use markdown::Preview;
-
-/// The open Markdown previews of all workspaces.
-pub struct State {
-    open: RefCell<Vec<Rc<Preview>>>,
-    next_key: Cell<u64>,
-    looking: Cell<bool>,
-}
-
-impl Default for State {
-    fn default() -> Self {
-        State {
-            open: RefCell::default(),
-            next_key: Cell::new(1),
-            looking: Cell::default(),
-        }
-    }
-}
+use names::display_name;
+use preview::Preview;
 
 /// How often the picture files of the open previews are compared with what they show, as in splat.
 const LOOK_AT_IMAGES: Duration = Duration::from_secs(2);
@@ -58,22 +46,6 @@ pub fn start(mtm: MainThreadMarker) {
         ide_core::diag::report(what, detail);
     }));
     splat_render::images::watch_memory(mtm);
-}
-
-/// Whether `path` is a Markdown document by its extension.
-pub fn is_markdown(path: &Path) -> bool {
-    has_extension(path, &["md", "markdown", "mdown", "mkd", "mkdn"])
-}
-
-/// Whether `path` is a page for a browser by its extension.
-pub fn is_html(path: &Path) -> bool {
-    has_extension(path, &["html", "htm", "xhtml"])
-}
-
-fn has_extension(path: &Path, known: &[&str]) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| known.contains(&e.to_ascii_lowercase().as_str()))
 }
 
 /// Whether `path` opens in a tab that shows it rather than in an editor.
@@ -138,11 +110,6 @@ fn picture_or_quick_look(mtm: MainThreadMarker, path: &Path, name: &str) -> Opti
         return Some(image::view(mtm, path, name));
     }
     quick_look::view(mtm, path, name)
-}
-
-pub(crate) fn display_name(path: &Path) -> String {
-    path.file_name()
-        .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
 }
 
 /// Opens the preview of the Markdown document of `editor` beside it, or closes the one it has, with the keyboard focus
@@ -260,41 +227,12 @@ fn close(state: &State, matches: impl Fn(&Preview) -> bool) -> bool {
     !closed.is_empty()
 }
 
-/// The user asked for the pictures from the web of the preview `key`.
-fn allow_web_pictures(key: u64) {
-    with(key, |preview| preview.allow_web_pictures());
-}
-
 /// Shows the open previews as large as editors at `font_size` points.
 pub fn font_size_changed(state: &State, font_size: f64) {
     let open = state.open.borrow().clone();
     for preview in open.iter().filter(|preview| !preview.is_closed()) {
         preview.set_font_size(font_size);
     }
-}
-
-fn appearance_changed(key: u64) {
-    with(key, |preview| preview.lay_out());
-}
-
-fn width_changed(key: u64) {
-    with(key, |preview| preview.render_soon());
-}
-
-fn drag_ended(key: u64) {
-    with(key, |preview| preview.views.page.drag_ended());
-}
-
-/// Runs `f` with the open preview `key`, if there is one.
-fn with(key: u64, f: impl FnOnce(&Rc<Preview>)) {
-    if let Some(preview) = open_preview(&state(), key) {
-        f(&preview);
-    }
-}
-
-/// The preview `key` among the open `previews`.
-fn open_preview(previews: &State, key: u64) -> Option<Rc<Preview>> {
-    previews.open.borrow().iter().find(|p| p.key == key).cloned()
 }
 
 /// The open previews; those whose workspace closed, or with their own tab missing whose editor did, leave on the way.
@@ -336,15 +274,6 @@ mod selftest_probe;
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn markdown_and_html_are_known_by_extension_in_any_case() {
-        assert!(is_markdown(Path::new("README.MD")));
-        assert!(is_markdown(Path::new("notes.mkdn")));
-        assert!(!is_markdown(Path::new("md")));
-        assert!(is_html(Path::new("page.XHTML")));
-        assert!(!is_html(Path::new("page.html.txt")));
-    }
 
     #[test]
     fn every_picture_the_service_decodes_also_shows_in_quick_look() {

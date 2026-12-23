@@ -29,6 +29,7 @@ const AGAIN: Duration = Duration::from_secs(5);
 
 const QUERY: &str = "#ViewState";
 const TRAIT_FILE: &str = "crates/ide-lsp/src/convert.rs";
+const ROOT_FILE: &str = "crates/ide-lsp/src/methods.rs";
 const CALLS_FILE: &str = "crates/ide-lsp/src/server.rs";
 
 static END: helpers::Deadline = helpers::Deadline::new();
@@ -111,7 +112,7 @@ pub(crate) fn run() {
         return give_up_saying(
             SCENARIO,
             "the repository opens in a window",
-            format!("{:?}", window::open_projects(&crate::context::app())),
+            format!("{:?}", window::open_projects(&crate::window::app())),
         );
     };
     menus(mtm);
@@ -293,27 +294,28 @@ fn implementations(ok: bool, took: Duration) {
     );
     picture("lsp-navigation-implementations");
     ide_ui_lsp::probe::close_list();
-    let Some(controller) = controller() else {
-        return give_up(SCENARIO, "the repository's window is open");
-    };
-    controller.tabs().open_file(&root().join(CALLS_FILE));
     poll(
         ANSWER,
         || level(0, "static_name") && level(1, "call"),
-        ask_calls,
+        || ask_hierarchy(ROOT_FILE, "static_name"),
         first_level,
     );
 }
 
-fn ask_calls() {
-    let Some(view) = view(CALLS_FILE) else { return };
-    let text = view.document().text().to_string();
-    let Some(byte) = text.find("fn static_name") else {
+/// Asks for the call hierarchy of the function `name` in `file`, which it opens first.
+fn ask_hierarchy(file: &str, name: &str) {
+    let Some(controller) = controller() else { return };
+    let Some(view) = view(file) else {
+        controller.tabs().open_file(&root().join(file));
         return;
     };
-    let at = text[..byte].encode_utf16().count() + "fn stat".len();
+    let text = view.document().text().to_string();
+    let Some(byte) = text.find(&format!("fn {name}(")) else {
+        return;
+    };
+    let at = text[..byte].encode_utf16().count() + "fn n".len();
     view.setSelectedRange(NSRange::new(at, 0));
-    if rows().is_empty() {
+    if !level(0, name) {
         ide_ui_lsp::call_hierarchy(&*view);
     }
 }
@@ -413,7 +415,7 @@ fn history(panel: &crate::window::SearchPanel) {
     poll(
         ANSWER,
         || level(0, "call"),
-        ask_callees,
+        || ask_hierarchy(CALLS_FILE, "call"),
         |ok, took| {
             check(
                 "a second hierarchy comes on top of the first",
@@ -433,20 +435,6 @@ fn history(panel: &crate::window::SearchPanel) {
             poll(ANSWER, || level(1, "static_name"), || {}, callees);
         },
     );
-}
-
-/// Asks for the call hierarchy of `call`, which calls `static_name`.
-fn ask_callees() {
-    let Some(view) = view(CALLS_FILE) else { return };
-    let text = view.document().text().to_string();
-    let Some(byte) = text.find("pub(crate) fn call(") else {
-        return;
-    };
-    let at = text[..byte].encode_utf16().count() + "pub(crate) fn ca".len();
-    view.setSelectedRange(NSRange::new(at, 0));
-    if !level(0, "call") {
-        ide_ui_lsp::call_hierarchy(&*view);
-    }
 }
 
 fn callees(ok: bool, took: Duration) {

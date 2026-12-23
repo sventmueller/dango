@@ -6,8 +6,8 @@ use std::rc::Rc;
 use ide_ui_common::workspace_host::WorkspaceId;
 use objc2::rc::Retained;
 
+use crate::activity::Activity;
 use crate::model::Section;
-use crate::popover::Activity;
 
 pub trait Host {
     fn state(&self) -> Rc<State>;

@@ -8,8 +8,9 @@ use objc2::{MainThreadOnly, Message};
 use objc2_app_kit::{NSControlStateValueOn, NSMenuItem};
 use splat_i18n::{t, tf};
 
+use super::host::with_panel;
 use super::model::Task;
-use super::panel::{GitPanel, with_panel};
+use super::panel::GitPanel;
 use super::text::Problem;
 use super::{sheets, work};
 use ide_ui_common::util::{item, ns, separator, set_target};
@@ -19,31 +20,53 @@ const NEW_BRANCH_TAG: isize = 1;
 /// The tag of the menu item that asks for a new worktree.
 const NEW_WORKTREE_TAG: isize = 2;
 
-/// The branch popup: switches to the chosen branch, or asks for a new one.
-pub(crate) fn branch_chosen(panel: &GitPanel, sender: Option<&AnyObject>) {
-    let item = sender
-        .and_then(|s| s.downcast_ref::<objc2_app_kit::NSPopUpButton>())
-        .and_then(|popup| popup.selectedItem())
-        .or_else(|| sender.and_then(|s| s.downcast_ref::<NSMenuItem>()).map(|i| i.retain()));
-    let Some(item) = item else { return };
-    if item.tag() == NEW_BRANCH_TAG {
-        update_header(panel);
-        new_branch(panel);
-        return;
+impl GitPanel {
+    /// The branch popup: switches to the chosen branch, or asks for a new one.
+    pub(crate) fn branch_chosen(&self, sender: Option<&AnyObject>) {
+        let item = sender
+            .and_then(|s| s.downcast_ref::<objc2_app_kit::NSPopUpButton>())
+            .and_then(|popup| popup.selectedItem())
+            .or_else(|| sender.and_then(|s| s.downcast_ref::<NSMenuItem>()).map(|i| i.retain()));
+        let Some(item) = item else { return };
+        if item.tag() == NEW_BRANCH_TAG {
+            update_header(self);
+            self.new_branch();
+            return;
+        }
+        if item.tag() == NEW_WORKTREE_TAG {
+            update_header(self);
+            new_worktree(self);
+            return;
+        }
+        let name = item
+            .representedObject()
+            .and_then(|o| o.downcast::<objc2_foundation::NSString>().ok())
+            .map(|s| s.to_string());
+        let current = self.read().branch.head.clone();
+        match name {
+            Some(name) if Some(&name) != current.as_ref() => switch_to(self, name),
+            _ => update_header(self),
+        }
     }
-    if item.tag() == NEW_WORKTREE_TAG {
-        update_header(panel);
-        new_worktree(panel);
-        return;
-    }
-    let name = item
-        .representedObject()
-        .and_then(|o| o.downcast::<objc2_foundation::NSString>().ok())
-        .map(|s| s.to_string());
-    let current = panel.read().branch.head.clone();
-    match name {
-        Some(name) if Some(&name) != current.as_ref() => switch_to(panel, name),
-        _ => update_header(panel),
+
+    pub(crate) fn new_branch(&self) {
+        let Some(window) = self.controller().and_then(|c| c.window()) else {
+            return;
+        };
+        let id = self.id();
+        let info = t("Er beginnt beim aktuellen Commit, und Git wechselt gleich zu ihm.");
+        sheets::branch_name(&window, t("Neuer Branch"), info, move |name| {
+            with_panel(id, |panel| {
+                let Some(repo) = panel.repo() else { return };
+                if !panel.begin(Task::Switch, None) {
+                    return;
+                }
+                work::long(
+                    move || repo.switch_to_new_branch(&name, None),
+                    move |result| with_panel(id, |panel| panel.remote().done(panel, result)),
+                );
+            });
+        });
     }
 }
 
@@ -67,26 +90,6 @@ fn switch_to(panel: &GitPanel, name: String) {
             })
         },
     );
-}
-
-pub(crate) fn new_branch(panel: &GitPanel) {
-    let Some(window) = panel.controller().and_then(|c| c.window()) else {
-        return;
-    };
-    let id = panel.id();
-    let info = t("Er beginnt beim aktuellen Commit, und Git wechselt gleich zu ihm.");
-    sheets::branch_name(&window, t("Neuer Branch"), info, move |name| {
-        with_panel(id, |panel| {
-            let Some(repo) = panel.repo() else { return };
-            if !panel.begin(Task::Switch, None) {
-                return;
-            }
-            work::long(
-                move || repo.switch_to_new_branch(&name, None),
-                move |result| with_panel(id, |panel| panel.remote().done(panel, result)),
-            );
-        });
-    });
 }
 
 /// Asks for a branch, makes a worktree for it beside the repository and opens that as a workspace of its own.

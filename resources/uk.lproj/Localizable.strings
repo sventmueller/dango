@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} не запускається: {}";
 "{} startet …" = "{} запускається…";
 "Abmelden" = "Вийти";
+"Abmelden fehlgeschlagen" = "Не вдалося вийти";
 "An Agent senden" = "Надіслати агентові";
 "Angemeldet als {} ({})" = "Ви ввійшли як {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CI запитує запуски лише в папці, якій ви довіряєте: її віддалений репозиторій визначає, куди підключається програма.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "Програма завершилася під час запуску: {}";
 "Konnte keinen Thread starten: {}" = "Не вдалося запустити потік: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "Не вдалося виконати зміну робочої області.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "Не вдалося разом із цим змінити решту файлів зміни: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "«{}» — бібліотека без програми, і в цьому файлі немає тестів. Налагоджуйте файл з main або тестами чи вкажіть у .vscode/launch.json, яка програма запускається.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Якщо macOS не запитує пароль, один раз дозвольте зневаджувачі в Терміналі командою «sudo DevToolsSecurity -enable» або скасуйте кнопкою «Зупинити». Через десять хвилин запуск припиниться сам.";
 "Haltepunkt, nicht gesetzt" = "Точка зупину, не встановлена";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Том Docker";
 "Volumes" = "Томи";
 "„{}“ löschen?" = "Видалити «{}»?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Видалити «{}» у контексті Docker «{}»?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "Контекст Docker вікна тим часом змінився, тому нічого не виконано.";
 "Agent-Befehl" = "Команда агента";
 ".vscode/launch.json ist ungültig: {}" = "Файл .vscode/launch.json недійсний: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "Не вдалося прочитати .vscode/launch.json: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "Не вдається прочитати дати повторюваних замовлень. До наступного запуску програми жодне з них не почнеться.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "Підтвердження цієї папки були пошкоджені й тепер відкладені як «{}». Підтвердьте команди перевірки й послаблення знову.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "Не вдається прочитати підтвердження цієї папки. Підтвердьте команди перевірки й послаблення знову.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Не вдається прочитати деякі чернетки цієї папки. Те, чого бракує, лишається на диску без змін.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "Стан гілок до ходу невідомий.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "Не вдалося виконати перевірку на секрети: {}";
 "Der Diff ließ sich nicht lesen: {}" = "Не вдалося прочитати відмінності: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "Не вдалося прочитати файл або зображення.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "Не вдалося прочитати результати тестів: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "Не вдалося завантажити моделі провайдера.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Не вдалося визначити, якому субагенту належить запитання. ({})";

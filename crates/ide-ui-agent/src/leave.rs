@@ -40,5 +40,5 @@ pub(crate) fn to_end(tab: &AgentTab, act: impl FnOnce(&AgentTab) + 'static) {
 
 fn ask(tab: &AgentTab, act: impl FnOnce(&AgentTab) + 'static) {
     let question = t("Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei.");
-    crate::dialogs::confirm(tab, question, t("Neu starten"), act);
+    crate::confirm::confirm(tab, question, t("Neu starten"), act);
 }

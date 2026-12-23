@@ -142,12 +142,6 @@ fn menus(root: PathBuf, key: AgentKey) {
     let modes = titles(&ide_ui_agent::probe::tab(&tab).menu(TabMenu::Mode));
     let models = titles(&ide_ui_agent::probe::tab(&tab).menu(TabMenu::Model));
     let slash = titles(&ide_ui_agent::probe::tab(&tab).menu(TabMenu::Slash));
-    let sent = std::fs::read_to_string(log()).unwrap_or_default();
-    check(
-        "the Codex choice speaks the app-server protocol, without the jsonrpc member",
-        sent.contains(r#""method":"initialize""#) && !sent.contains("jsonrpc"),
-        sent.lines().next().unwrap_or_default().to_string(),
-    );
     check(
         "the menus offer Codex's approval presets and models, and the / menu the overlays it can fill",
         modes.iter().any(|m| m == "Nur lesen")

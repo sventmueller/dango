@@ -105,10 +105,10 @@ fn read_folders(root: &Path, folders: &[&str]) -> Result<Read, String> {
         read(&root.join("Cargo.toml")).unwrap_or_default(),
     )];
     for folder in folders {
-        for path in rust_files(&root.join(folder)) {
+        for path in rust_files(&root.join(folder))? {
             files.push((relative(root, &path), read(&path)?));
         }
-        for path in walk_files(&root.join(folder), &|path| path.ends_with("Cargo.toml")) {
+        for path in walk_files(&root.join(folder), &|path| path.ends_with("Cargo.toml"))? {
             let manifest = relative(root, &path);
             if manifest != "Cargo.toml" {
                 manifests.push((manifest, read(&path)?));
@@ -141,29 +141,24 @@ pub(crate) fn relative(root: &Path, file: &Path) -> String {
 }
 
 /// The `.rs` files below `folder`, sorted, without build output, copied crates and hidden folders.
-pub(crate) fn rust_files(folder: &Path) -> Vec<PathBuf> {
+pub(crate) fn rust_files(folder: &Path) -> Result<Vec<PathBuf>, String> {
     walk_files(folder, &|path| path.extension().is_some_and(|e| e == "rs"))
 }
 
-fn walk_files(folder: &Path, keep: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
+fn walk_files(folder: &Path, keep: &dyn Fn(&Path) -> bool) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return files;
-    };
-    let mut paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
-    paths.sort();
-    for path in paths {
+    for path in crate::files::entries(folder)? {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         if path.is_dir() {
             // `vendor` holds copies of other projects' crates, patched in (E14, E104), which keep their own shape.
             if name != "target" && name != "vendor" && !name.starts_with('.') {
-                files.extend(walk_files(&path, keep));
+                files.extend(walk_files(&path, keep)?);
             }
         } else if keep(&path) {
             files.push(path);
         }
     }
-    files
+    Ok(files)
 }
 
 #[cfg(test)]
@@ -189,6 +184,8 @@ mod tests {
             ("crates/ide-ui-x/src/orphan.rs", ""),
             ("crates/ide-ui-x/tests/it.rs", "mod support;\n"),
             ("crates/ide-ui-x/tests/support/mod.rs", ""),
+            ("crates/ide-x-testing/src/lib.rs", "mod host;\n"),
+            ("crates/ide-x-testing/src/host.rs", ""),
         ]);
         let built = |path: &str| ws.file(path).unwrap().build;
         assert_eq!(built("crates/ide-ui-x/src/a/inner.rs"), Build::Production);
@@ -199,6 +196,7 @@ mod tests {
         assert_eq!(built("crates/ide-ui-x/src/e.rs"), Build::Production);
         assert_eq!(built("crates/ide-ui-x/tests/support/mod.rs"), Build::Test);
         assert_eq!(built("crates/ide-ui-x/src/orphan.rs"), Build::Production);
+        assert_eq!(built("crates/ide-x-testing/src/host.rs"), Build::Test);
         let place = ws.file("crates/ide-ui-x/src/b/c.rs").unwrap().place.clone().unwrap();
         assert_eq!(place.krate, "crates/ide-ui-x/src/lib.rs");
         assert_eq!(place.module, ["b", "c"]);

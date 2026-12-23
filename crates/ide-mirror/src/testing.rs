@@ -60,6 +60,67 @@ pub(crate) struct Faults {
     dir: PathBuf,
 }
 
+/// A server that loses the answers of chosen jobs (E526, E528): a `setsid` of its own, which every shell there starts
+/// its jobs with, ends the shell before a job runs or once it ran, and meanwhile lets another change a file.
+pub(crate) struct Losses {
+    dir: PathBuf,
+}
+
+/// When a job's answer is lost.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Lost {
+    /// The job never runs.
+    Before,
+    /// The job runs to its end.
+    After,
+}
+
+impl Losses {
+    /// Makes `local` such a server, with its plan in `dir`.
+    pub(crate) fn install(local: &Local, dir: &Path) -> Losses {
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let wrapper = "n=$(($(/bin/cat \"$LOSSES/count\")+1));echo $n >\"$LOSSES/count\"\n\
+             L=;other(){ :; }\n\
+             [ -f \"$LOSSES/job$n\" ]&&. \"$LOSSES/job$n\"\n\
+             if [ \"$L\" = before ];then other;kill -9 $PPID;exit 1;fi\n\
+             \"$@\";c=$?\n\
+             if [ \"$L\" = after ];then other;kill -9 $PPID;fi\n\
+             exit $c";
+        ide_core::testing::script(&bin, "setsid", &format!("#!/bin/sh\n{wrapper}"));
+        let path = std::env::var("PATH").unwrap_or_default();
+        *local.env.lock_ignoring_poison() = vec![
+            ("LOSSES".into(), dir.to_string_lossy().into_owned()),
+            ("PATH".into(), format!("{}:{path}", bin.display())),
+            ("TMPDIR".into(), dir.to_string_lossy().into_owned()),
+        ];
+        let losses = Losses { dir: dir.to_path_buf() };
+        losses.plan(&[]);
+        losses
+    }
+
+    /// Has the jobs from now on lose their answers as `plan` says, one entry a job and none lost after its end; the
+    /// script beside a loss runs there at that moment, as another's change.
+    pub(crate) fn plan(&self, plan: &[Option<(Lost, String)>]) {
+        for entry in std::fs::read_dir(&self.dir).unwrap().flatten() {
+            if entry.file_name().to_string_lossy().starts_with("job") {
+                std::fs::remove_file(entry.path()).unwrap();
+            }
+        }
+        std::fs::write(self.dir.join("count"), "0\n").unwrap();
+        for (n, lost) in plan.iter().enumerate() {
+            let Some((lost, other)) = lost else { continue };
+            let when = match lost {
+                Lost::Before => "before",
+                Lost::After => "after",
+            };
+            let other = if other.is_empty() { ":" } else { other };
+            let text = format!("L={when};other(){{\n{other}\n}}\n");
+            std::fs::write(self.dir.join(format!("job{}", n + 1)), text).unwrap();
+        }
+    }
+}
+
 /// The programs whose start counts as a step.
 const STEPS: [&str; 16] = [
     "cat",

@@ -6,25 +6,15 @@
 use std::path::PathBuf;
 
 use ide_core::explain::Explain;
-use ide_factory::routing::{Agent, RankEntry, Readiness};
+use ide_factory::routing::{Agent, Readiness};
 use ide_factory::{InputKind, OrderId, Role};
 use sha2::{Digest, Sha256};
 
 use super::delivery::{Delivery, SessionNews};
-use super::effects::login;
+use super::environment::login;
 use super::owed::Owed;
-use super::sessions::{Program, Ready};
-use super::{Leitstand, own_agent, siblings};
-
-/// What an order asked of a session to start.
-pub(super) struct Wanted {
-    pub(super) order: OrderId,
-    pub(super) role: Role,
-    pub(super) entry: RankEntry,
-    pub(super) resume: Option<String>,
-    pub(super) worktree: PathBuf,
-    pub(super) frozen: Option<PathBuf>,
-}
+use super::session_start::{Program, Ready, Wanted, starting};
+use super::{Leitstand, own_agent, siblings, threads};
 
 /// A path's program, and the ids it starts under.
 struct Found {
@@ -37,10 +27,7 @@ impl Leitstand {
     /// Looks for the session's program and environment off the main thread, then launches it there.
     pub(super) fn start_session(&self, root: &std::path::Path, wanted: Wanted) {
         let order = self.with_order(root, &wanted.order, |o| {
-            (
-                o.title().to_string(),
-                super::sessions::starting(&o.phase(), wanted.role),
-            )
+            (o.title().to_string(), starting(&o.phase(), wanted.role))
         });
         let Some((title, Some(index))) = order else {
             return;
@@ -63,7 +50,7 @@ impl Leitstand {
                 Delivery::Input(root, Box::new(failed))
             })
         };
-        let started = crate::spawn("order-session", move || {
+        let started = threads::spawn("order-session", move || {
             let login = login(&*services);
             let mut env = ide_process::order_env::for_orders(&login, &[]);
             let found = find(&*services, &login, &wanted);

@@ -17,10 +17,9 @@ use objc2_core_graphics::CGContext;
 use objc2_core_text::{CTLine, kCTForegroundColorAttributeName};
 use objc2_foundation::{NSMutableAttributedString, NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize, NSString};
 
-use super::view::EditorTextView;
-use crate::State;
-use crate::followers::{Follower, Turn};
+use crate::followers::Turn;
 use crate::util::{constant, guarded};
+use crate::view::{EditorTextView, Follower, State};
 
 /// The headers' number when the menu item turns Sticky Scroll on.
 const DEFAULT_LINES: usize = 5;
@@ -28,30 +27,16 @@ const MOST_LINES: usize = 10;
 /// NSTextContainer's default `lineFragmentPadding`, which the editor keeps.
 const LINE_PADDING: f64 = 5.0;
 
-/// How many header lines editors hold, as the user last chose; read from the settings once.
-#[derive(Default)]
-pub(crate) struct Lines(Cell<Option<usize>>);
-
-impl Lines {
-    /// How many header lines editors hold at most, 0 while Sticky Scroll is off; read from the settings on first use.
-    fn get(&self) -> usize {
-        self.0.get().unwrap_or_else(|| {
-            let value = Settings::load_user().get(&keys::STICKY_SCROLL_LINES).min(MOST_LINES);
-            self.0.set(Some(value));
-            value
-        })
-    }
-}
-
 /// How many header lines editors hold at most, 0 while Sticky Scroll is off.
 pub(crate) fn lines(cx: &State) -> usize {
-    cx.editor().sticky.get()
+    cx.editor()
+        .sticky
+        .get_or_read(|| Settings::load_user().get(&keys::STICKY_SCROLL_LINES).min(MOST_LINES))
 }
 
 /// Turns Sticky Scroll off, or on with five lines, in every editor and remembers the choice.
 pub(crate) fn toggle(cx: &State) {
-    let lines = &cx.editor().sticky;
-    let value = if lines.get() > 0 { 0 } else { DEFAULT_LINES };
+    let value = if lines(cx) > 0 { 0 } else { DEFAULT_LINES };
     let mut settings = Settings::load_user();
     if !ide_ui_common::unsaved::kept(
         "saving the sticky scroll setting",
@@ -59,7 +44,7 @@ pub(crate) fn toggle(cx: &State) {
     ) {
         return;
     }
-    lines.0.set(Some(value));
+    cx.editor().sticky.set(value);
     for view in cx.editors().live() {
         refresh(&view);
     }
@@ -67,7 +52,7 @@ pub(crate) fn toggle(cx: &State) {
 
 /// Reads the setting again on next use.
 pub(crate) fn forget(cx: &State) {
-    cx.editor().sticky.0.set(None);
+    cx.editor().sticky.forget();
 }
 
 /// Whether `item` is the menu item of Sticky Scroll, which then gets its check mark.
@@ -75,7 +60,7 @@ pub(crate) fn validate(cx: &State, item: &NSMenuItem) -> Option<bool> {
     if item.action() != Some(objc2::sel!(ideToggleStickyScroll:)) {
         return None;
     }
-    item.setState(if cx.editor().sticky.get() > 0 {
+    item.setState(if lines(cx) > 0 {
         objc2_app_kit::NSControlStateValueOn
     } else {
         objc2_app_kit::NSControlStateValueOff
@@ -97,7 +82,7 @@ pub(crate) fn attach(
 }
 
 fn of(view: &EditorTextView) -> Option<Retained<Sticky>> {
-    view.ivars().around.sticky.borrow().as_ref().and_then(Weak::load)
+    view.ivars().around.sticky.find()
 }
 
 /// Finds the blocks and headers of `view` again and draws them.
@@ -166,7 +151,7 @@ pub fn height(view: &EditorTextView) -> f64 {
 enum Blocks {
     None,
     /// The server's symbols, else its folding ranges, as header line and last line, ordered by header line.
-    Ranges(super::fold::Lines),
+    Ranges(crate::held::folds::Lines),
     /// The folds by indentation, found around the line under the headers.
     Indented,
 }
@@ -184,7 +169,7 @@ fn blocks(view: &EditorTextView) -> Blocks {
         return Blocks::Ranges(symbols.into());
     }
     match language {
-        Some(_) => super::fold::structured_ranges(view).map_or(Blocks::Indented, Blocks::Ranges),
+        Some(_) => crate::fold::structured_ranges(view).map_or(Blocks::Indented, Blocks::Ranges),
         None => Blocks::None,
     }
 }
@@ -195,7 +180,7 @@ fn headers(blocks: &Blocks, editor: &EditorTextView, top: usize, most: usize) ->
         Blocks::None => Vec::new(),
         Blocks::Ranges(ranges) => headers_over(ranges, top, most),
         Blocks::Indented => {
-            let mut lines = super::fold::indented_around(editor, top);
+            let mut lines = crate::fold::indented_around(editor, top);
             lines.truncate(most);
             lines
         }
@@ -293,7 +278,7 @@ impl Sticky {
         this.setClipsToBounds(true);
         // VoiceOver reads the same lines in the text.
         this.setAccessibilityElement(false);
-        *editor.ivars().around.sticky.borrow_mut() = Some(Weak::from(&*this));
+        editor.ivars().around.sticky.put(&this);
         this
     }
 
@@ -334,7 +319,7 @@ impl Sticky {
             let mut found = Vec::new();
             for _ in 0..=most {
                 let under = top + found.len() as f64 * row;
-                let line = super::highlight::line_at(&editor, NSPoint::new(0.0, under)).unwrap_or(0);
+                let line = crate::highlight::line_at(&editor, NSPoint::new(0.0, under)).unwrap_or(0);
                 let next = headers(&blocks, &editor, line, most);
                 if next.len() == found.len() {
                     found = next;
@@ -446,14 +431,14 @@ fn row_height(editor: &EditorTextView) -> f64 {
     let top = NSPoint::new(0.0, editor.visibleRect().origin.y - editor.textContainerOrigin().y);
     layout
         .textLayoutFragmentForPosition(top)
-        .and_then(|fragment| super::insets::line_fragments(&fragment))
+        .and_then(|fragment| crate::gaps::line_fragments(&fragment))
         .and_then(|lines| lines.firstObject())
         .map_or(0.0, |line| line.typographicBounds().size.height)
 }
 
 /// Scrolls `editor` so that `line` starts `above` points under the top of what it shows.
 fn scroll_line_to_top(editor: &EditorTextView, line: usize, above: f64) {
-    let Some(rect) = super::laid_out_line_rect(editor, line) else {
+    let Some(rect) = crate::laid_out_line_rect(editor, line) else {
         return;
     };
     let Some(scroll) = editor.enclosingScrollView() else {
@@ -475,7 +460,7 @@ pub(crate) fn keep_clear(editor: &EditorTextView, range: NSRange) {
     let Some(line) = editor_line_of(editor, range.location) else {
         return;
     };
-    let Some(rect) = super::laid_out_line_rect(editor, line) else {
+    let Some(rect) = crate::laid_out_line_rect(editor, line) else {
         return;
     };
     let visible = editor.visibleRect();
@@ -504,7 +489,7 @@ fn header_line(editor: &EditorTextView, line: usize) -> Option<objc2_core_founda
     );
     let piece = storage.attributedSubstringFromRange(range);
     let copy = NSMutableAttributedString::initWithAttributedString(NSMutableAttributedString::alloc(), &piece);
-    super::highlight::paint_copy(editor, line, &copy);
+    crate::highlight::paint_copy(editor, line, &copy);
     with_core_text_colors(&copy);
     Some(core_text_line(&copy))
 }
@@ -513,7 +498,7 @@ fn header_line(editor: &EditorTextView, line: usize) -> Option<objc2_core_founda
 fn line_of_plain(text: &str, editor: &EditorTextView, color: &NSColor) -> objc2_core_foundation::CFRetained<CTLine> {
     let string = NSMutableAttributedString::initWithString(NSMutableAttributedString::alloc(), &crate::util::ns(text));
     let whole = NSRange::new(0, string.length());
-    let font = super::code_font(editor.ivars().font_size.get() * 0.85);
+    let font = crate::code_font(editor.ivars().font_size.get() * 0.85);
     // SAFETY: AppKit's font and colour keys with a font and a colour.
     unsafe {
         string.addAttribute_value_range(constant!(objc2_app_kit::NSFontAttributeName), &font, whole);

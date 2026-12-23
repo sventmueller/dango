@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} start niet: {}";
 "{} startet …" = "{} wordt gestart…";
 "Abmelden" = "Log uit";
+"Abmelden fehlgeschlagen" = "Uitloggen mislukt";
 "An Agent senden" = "Stuur naar agent";
 "Angemeldet als {} ({})" = "Ingelogd als {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CI vraagt pas naar runs als je deze map vertrouwt: de remote bepaalt waarmee de app verbinding maakt.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "Het programma is gestopt tijdens het starten: {}";
 "Konnte keinen Thread starten: {}" = "Kon geen thread starten: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "De wijziging van de werkruimte kon niet worden uitgevoerd.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "De andere bestanden van de wijziging konden niet mee worden gewijzigd: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "‘{}’ is een bibliotheek zonder programma, en dit bestand heeft geen tests. Debug een bestand met main of tests, of leg in .vscode/launch.json vast welk programma start.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Als macOS niet om een wachtwoord vraagt, sta debuggers dan eenmalig toe in Terminal met ‘sudo DevToolsSecurity -enable’, of annuleer met Stop. Na tien minuten geeft het starten vanzelf op.";
 "Haltepunkt, nicht gesetzt" = "Breakpoint, niet ingesteld";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Docker-volume";
 "Volumes" = "Volumes";
 "„{}“ löschen?" = "'{}' verwijderen?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "'{}' in de Docker-context '{}' verwijderen?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "De Docker-context van het venster is intussen gewijzigd, dus er is niets uitgevoerd.";
 "Agent-Befehl" = "Agentcommando";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json is ongeldig: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = ".vscode/launch.json kon niet worden gelezen: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "De datums van de terugkerende werkorders kunnen niet worden gelezen. Geen ervan start tot de app opnieuw wordt gestart.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "De bevestigingen van deze map waren beschadigd en staan nu apart als '{}'. Bevestig controlecommando's en versoepelingen opnieuw.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "De bevestigingen van deze map kunnen niet worden gelezen. Bevestig controlecommando's en versoepelingen opnieuw.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Niet alle concepten van deze map kunnen worden gelezen. Wat ontbreekt, staat ongewijzigd op de schijf.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "De toestand van de branches vóór de beurt is niet bekend.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "De controle op geheimen is mislukt: {}";
 "Der Diff ließ sich nicht lesen: {}" = "De diff kon niet worden gelezen: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "Het bestand of de afbeelding kon niet worden gelezen.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "De testresultaten konden niet worden gelezen: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "De modellen van de aanbieder konden niet worden geladen.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Er kon niet worden vastgesteld bij welke subagent een vraag hoort. ({})";

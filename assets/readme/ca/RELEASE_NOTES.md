@@ -1,11 +1,7 @@
-- Desar ja no sobreescriu allò que un altre programa, com ara un agent, ha escrit al mateix fitxer en el mateix moment. Els canvis de fora es comparen en segon pla, de manera que els fitxers grans oberts ja no fan que l’editor vagi a batzegades.
-- Dango entén les ordres de shell amb més precisió abans d’executar-les per a un agent: reconeix les opcions que amaguen una ordre destructiva, rebutja escriure en un dispositiu de disc i pregunta primer quan no entén alguna cosa. Per això, amb opcions poc habituals pregunta més sovint que abans.
-- Les sol·licituds d’aprovació que no es poden llegir completes ho indiquen i no ofereixen cap permís permanent. Les sol·licituds d’accés a la xarxa del Codex indiquen l’adreça.
-- La Software Factory distingeix un error d’un resultat buit: les ordres de treball s’aturen indicant el motiu en lloc de continuar, les fallades breus de Git es reintenten i els projectes ja no s’esperen els uns als altres. Les ordres de treball periòdiques ja no comencen totes alhora quan el fitxer de programació està malmès.
-- Les ordres de treball escrites per una versió més nova de Dango es mostren, però una versió anterior no les modifica ni les retalla mai.
-- Desar la configuració de la Software Factory d’un projecte remot ja no bloqueja l’app, i pregunta abans de substituir canvis que algú altre hagi fet mentrestant.
-- L’esborrany d’una ordre de treball nova a la Software Factory ja no es tanca sol, i una versió anterior ja no substitueix el que acabes d’escriure.
-- Un agent que ha fallat mostra «Ha fallat» en lloc de «T’està esperant», i un agent que es bloqueja ja no deixa la pestanya ocupada.
-- Un terminal que no pot dibuixar ja no atura els altres.
-- La sessió iniciada a GitLab es manté quan diverses parts de Dango la renoven alhora, i tornar a connectar just després de desconnectar un espai de treball remot ja funciona.
-- El canvi de la carpeta de sincronització de la configuració té efecte immediat, un fitxer de dreceres que no es pot llegir no se sobreescriu mai, i la configuració que no s’ha pogut desar ho indica.
+- El menú de correcció ràpida s’obre encara que el demanis just després d’un clic o mentre el servidor de llenguatge encara informa de problemes. Abans no apareixia res.
+- Quan la sessió d’un agent es reinicia, les aprovacions i preguntes obertes es retiren al Mac i a l’iPhone. Abans les targetes hi quedaven i no acceptaven cap resposta.
+- Canviar el context de Docker buida el tauler de contenidors fins que s’ha llegit el nou. Una acció sempre arriba al context d’on ve la seva fila, i la pregunta abans d’eliminar res l’indica.
+- Els hooks definits en una configuració de Git ja no s’executen en carpetes en què no confies ni en les ordres de treball de la Software Factory.
+- La configuració, les exportacions i l’ordre del terminal escriuen al fitxer que hi ha darrere d’un enllaç simbòlic en lloc de substituir l’enllaç.
+- Crear, canviar el nom o eliminar en un espai de treball remot informa d’un error si es talla la connexió i no es pot confirmar el resultat. Una ordre de treball d’alt risc amb canvis només en fitxers binaris o retinguts només es pot acceptar al Mac.
+- Atura, al tauler de proves, també finalitza les execucions que tot just comencen, i ara s’informa d’un .mcp.json malmès i dels adjunts i esborranys il·legibles.

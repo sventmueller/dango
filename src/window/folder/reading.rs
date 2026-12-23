@@ -103,7 +103,7 @@ impl Folder<'_> {
     fn read_as(&self, round: u64, root: PathBuf) {
         let copy = crate::window::remote_of(self.controller).map(|remote| remote.watcher_hook());
         let (back, id) = (self.controller.context().back(), self.controller.id().get());
-        match crate::project::open_soon(root.clone(), copy) {
+        match crate::project::open_soon(root.clone(), copy, self.controller.context().beyond().folders) {
             Ok(Answer::Now(opened)) => self.arrived(round, opened, false),
             Ok(Answer::Later(pending)) => pending.then(move |opened| {
                 crate::util::main_soon(move || {
@@ -131,15 +131,16 @@ impl Folder<'_> {
             waiting(self.controller);
         }
         if late && self.state.reading.is_current(round) {
-            crate::server_tabs::follow_all(self.controller.context());
-            crate::session::changed();
+            let cx = self.controller.context();
+            cx.beyond().server_tabs.follow_all(cx);
+            crate::window::record::changed();
         }
     }
 }
 
 /// Runs `f` with the folder of the window `id` if that is still the one it took up as its `round`-th. A quit has
 /// written down what the next launch puts back, so nothing opens after it.
-fn while_current(back: &crate::leitstand::Back, id: u64, round: u64, f: impl FnOnce(Folder<'_>)) {
+fn while_current(back: &crate::window::Back, id: u64, round: u64, f: impl FnOnce(Folder<'_>)) {
     back.with(|cx| {
         if let Some(controller) = cx.windows().get(id)
             && controller.folder().state.reading.is_current(round)

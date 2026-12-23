@@ -6,7 +6,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSEdgeInsets, NSSize};
 
-use crate::ui_size;
+use crate::interface_size::{Aspect, keep, scaled};
 
 /// No room between a view and its container's edges.
 const FLUSH: NSEdgeInsets = NSEdgeInsets {
@@ -103,9 +103,9 @@ pub fn framed_field(field: &NSTextField, radius: f64) -> Retained<NSBox> {
     frame.setFillColor(&NSColor::textBackgroundColor());
     frame.setBorderColor(&NSColor::separatorColor());
     frame.setBorderWidth(1.0);
-    ui_size::keep(&*frame, ui_size::Aspect::Layout, move |frame| {
-        frame.setCornerRadius(ui_size::scaled(radius));
-        frame.setContentViewMargins(NSSize::new(ui_size::scaled(radius.min(6.0)), ui_size::scaled(2.0)));
+    keep(&*frame, Aspect::Layout, move |frame| {
+        frame.setCornerRadius(scaled(radius));
+        frame.setContentViewMargins(NSSize::new(scaled(radius.min(6.0)), scaled(2.0)));
     });
     // NSBox sizes its content view by autoresizing, so the field is pinned inside it rather than made the content.
     if let Some(content) = frame.contentView() {

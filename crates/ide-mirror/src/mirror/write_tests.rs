@@ -7,7 +7,7 @@ use ide_core::LockIgnoringPoison;
 
 use super::{WriteError, checksum};
 use crate::copy::prepare;
-use crate::testing::{Faults, Local};
+use crate::testing::{Faults, Local, Losses, Lost};
 use crate::{Mirror, Report, Trigger};
 
 /// A server folder of this Mac with `/bin/sh` as its shell, and the copy of it.
@@ -287,6 +287,91 @@ fn an_abort_at_any_step_leaves_the_old_content_or_the_new_and_a_second_write_fin
     }
     assert!(step > 10, "only {step} steps were broken off");
     assert_eq!(checksum(bench.here("a.txt").unwrap().as_bytes()), new);
+}
+
+/// A bench without rounds whose server loses the answers a test plans.
+fn losing(name: &str, files: &[(&str, &str)]) -> (Bench, Losses) {
+    let bench = Bench::new(name, files);
+    let losses = Losses::install(&bench.local, &bench.dir.join("losses"));
+    bench.mirror.inner.short.close();
+    bench.mirror.inner.long.close();
+    bench.mirror.inner.control.lock_ignoring_poison().paused = true;
+    (bench, losses)
+}
+
+/// The script of another who writes `text` as `path` of the server.
+fn other(bench: &Bench, path: &str, text: &str) -> String {
+    format!("printf %s '{text}' >'{}'", bench.server.join(path).display())
+}
+
+#[test]
+fn a_change_whose_answer_alone_was_lost_counts_as_done() {
+    let (bench, losses) = losing(
+        "write-lost-after",
+        &[("a.txt", "a\n"), ("dir/b.txt", "b\n"), ("c.txt", "c\n")],
+    );
+    let after = || Some((Lost::After, String::new()));
+    losses.plan(&[after()]);
+    bench.mirror.create(&bench.copy("new.txt"), Some(b"new\n")).unwrap();
+    assert_eq!(bench.there("new.txt").as_deref(), Some("new\n"));
+    assert_eq!(
+        bench.here("new.txt").as_deref(),
+        Some("new\n"),
+        "the copy has it at once"
+    );
+    losses.plan(&[after()]);
+    bench.mirror.create(&bench.copy("folder"), None).unwrap();
+    assert!(bench.server.join("folder").is_dir());
+    for (from, to) in [("a.txt", "moved.txt"), ("dir", "folder/dir")] {
+        losses.plan(&[None, after()]);
+        bench.mirror.rename(&bench.copy(from), &bench.copy(to)).unwrap();
+        assert!(!bench.server.join(from).exists() && bench.server.join(to).exists());
+    }
+    assert_eq!(bench.here("folder/dir/b.txt").as_deref(), Some("b\n"));
+    losses.plan(&[None, after()]);
+    bench.mirror.delete(&bench.copy("c.txt")).unwrap();
+    assert!(bench.there("c.txt").is_none() && bench.here("c.txt").is_none());
+}
+
+#[test]
+fn a_change_that_never_arrived_is_no_success_where_another_took_the_name() {
+    let (bench, losses) = losing("write-lost-before", &[("a.txt", "a\n"), ("b.txt", "b\n")]);
+    let before = |script: String| Some((Lost::Before, script));
+    losses.plan(&[before(other(&bench, "new.txt", "theirs"))]);
+    let made = bench.mirror.create(&bench.copy("new.txt"), Some(b"mine\n"));
+    assert_eq!(made.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+    assert_eq!(bench.there("new.txt").as_deref(), Some("theirs"));
+
+    let folder = bench.server.join("folder");
+    let theirs = format!("mkdir '{0}';printf x >'{0}/x'", folder.display());
+    losses.plan(&[before(theirs)]);
+    let made = bench.mirror.create(&bench.copy("folder"), None);
+    assert_eq!(made.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+
+    let moved_away = format!(
+        "rm '{}';{}",
+        bench.server.join("a.txt").display(),
+        other(&bench, "to.txt", "theirs")
+    );
+    losses.plan(&[None, before(moved_away)]);
+    let renamed = bench.mirror.rename(&bench.copy("a.txt"), &bench.copy("to.txt"));
+    assert_eq!(renamed.unwrap_err().kind(), io::ErrorKind::NotFound);
+    assert_eq!(bench.there("to.txt").as_deref(), Some("theirs"));
+    assert_eq!(
+        bench.here("to.txt"),
+        None,
+        "the copy does not take it for the moved file"
+    );
+}
+
+#[test]
+fn a_repeated_delete_spares_what_another_put_in_the_place() {
+    let (bench, losses) = losing("write-lost-delete", &[("a.txt", "a\n")]);
+    losses.plan(&[None, Some((Lost::After, other(&bench, "a.txt", "theirs")))]);
+    assert!(bench.mirror.delete(&bench.copy("a.txt")).is_err());
+    assert_eq!(bench.there("a.txt").as_deref(), Some("theirs"));
+    bench.mirror.delete(&bench.copy("a.txt")).unwrap();
+    assert!(bench.there("a.txt").is_none());
 }
 
 #[test]

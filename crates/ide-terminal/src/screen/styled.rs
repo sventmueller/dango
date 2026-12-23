@@ -3,8 +3,8 @@
 use ide_vt::style::Attrs;
 
 use super::Own;
-use crate::session::{Look, StyledText};
 use crate::snapshot::Palette;
+use crate::styled::{Look, StyledText};
 
 impl Own {
     pub(crate) fn selected_styled(&self, palette: &Palette) -> Option<StyledText> {

@@ -92,7 +92,7 @@ fn auto_rows(tab: &AgentTab, open: &Open, auto: &AutoMemory) -> Vec<Retained<NSV
     }
     let reset = rows::button(mtm, open, t("Zurücksetzen"), |tab| {
         let question = t("Alles vergessen, was der Agent sich gemerkt hat?");
-        rows::confirm(tab, question, t("Zurücksetzen"), |tab| {
+        crate::confirm::confirm(tab, question, t("Zurücksetzen"), |tab| {
             super::change(tab, |backend, done| backend.memory_reset(done));
         });
     });

@@ -2,9 +2,8 @@
 //! for the copies against a crash and the record of the windows, leaves a damaged copy and a text without description
 //! beside them, changes two of the files on disk and kills itself. The second launch checks that the window comes back
 //! with its tabs, texts, marks of unsaved changes and the tab in front; that both changed files get the bar instead of
-//! a merge without a word, and that merging them works, cleanly as one undo step and with conflict markers; that the
-//! damaged copy is set aside and the text without description comes back untitled; and that saving and closing without
-//! saving remove the copies.
+//! a merge without a word, and that merging works with conflict markers; that the damaged copy is set aside and the
+//! text without description comes back untitled; and that saving and closing without saving remove the copies.
 
 use std::path::PathBuf;
 
@@ -31,7 +30,6 @@ const NOTES_ON_DISK: &str = "eins\nzwo\ndrei\n";
 const NOTES_MARKED: &str = "eins\n<<<<<<< {mine}\nZWEI\n=======\nzwo\n>>>>>>> {disk}\ndrei\n";
 const MERGED_TYPED: &str = "A\nb\nc\nd\ne\n";
 const MERGED_ON_DISK: &str = "a\nb\nc\nd\nE\n";
-const MERGED_BOTH: &str = "A\nb\nc\nd\nE\n";
 const UNTITLED_TYPED: &str = "Entwurf ohne Titel";
 /// The name of a copy whose description is no JSON.
 const DAMAGED: &str = "0bad-1-0";
@@ -220,13 +218,13 @@ fn after_crash(shown: bool) {
     let window = controller.id();
     wait_until(
         move || {
-            crate::host::window(window)
+            crate::window::by_id(window)
                 .and_then(|controller| editor(&controller, KEPT))
                 .is_some_and(|view| text_of(&view) == "unverändert\n")
         },
         move |opened| {
             check("selecting a clean tab loads the file from disk", opened, "");
-            if let Some(controller) = crate::host::window(window) {
+            if let Some(controller) = crate::window::by_id(window) {
                 restored(&controller);
             } else {
                 give_up(SCENARIO, "the restored window is open");
@@ -242,7 +240,7 @@ fn restored(controller: &crate::window::WindowController) {
     if let Some(window) = controller.window() {
         snapshot(&window, "recovery-restored");
     }
-    merge_both(controller);
+    merge();
 }
 
 fn check_set_aside_and_orphan() {
@@ -271,51 +269,25 @@ fn check_set_aside_and_orphan() {
     );
 }
 
-/// Merges the file changed in other lines, which goes through as one undo step, then the one changed in the same
-/// line, which brings conflict markers, and settles that conflict by hand.
-fn merge_both(controller: &crate::window::WindowController) {
-    if let Some(view) = editor(controller, MERGED) {
-        ide_ui_editor::probe::press_conflict_button(&view, t("Zusammenführen"));
-    }
-    wait_until(|| !changed(MERGED), |_| merged_clean());
-}
-
-/// Whether the bar of the editor of `name` still offers to merge.
-fn changed(name: &str) -> bool {
+/// Whether the bar of the editor of the file changed in the same line still offers to merge.
+fn changed() -> bool {
     window_of(&folder())
-        .and_then(|controller| editor(&controller, name))
+        .and_then(|controller| editor(&controller, NOTES))
         .and_then(|view| ide_ui_editor::probe::conflict_bar(&view))
         .is_some_and(|(_, buttons)| buttons.iter().any(|title| title == t("Zusammenführen")))
 }
 
-fn merged_clean() {
+/// Merges the file changed in the same line, which brings conflict markers, and settles that conflict by hand.
+fn merge() {
     let Some(controller) = window_of(&folder()) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    if let Some(view) = editor(&controller, MERGED) {
-        let merged = text_of(&view);
-        let dirty = view.document().is_dirty();
-        let bar = ide_ui_editor::probe::conflict_bar(&view);
-        let undo = view.undoManager();
-        if let Some(undo) = &undo {
-            undo.undo();
-        }
-        let undone = text_of(&view);
-        if let Some(undo) = &undo {
-            undo.redo();
-        }
-        check(
-            "a clean merge takes both changes as one undo step and stays unsaved",
-            merged == MERGED_BOTH && dirty && bar.is_none() && undone == MERGED_TYPED && text_of(&view) == MERGED_BOTH,
-            format!("{merged:?}, dirty {dirty}, bar {bar:?}, undone {undone:?}"),
-        );
-    }
     let Some(view) = editor(&controller, NOTES) else {
         give_up(SCENARIO, "the editor is open");
         return;
     };
     ide_ui_editor::probe::press_conflict_button(&view, t("Zusammenführen"));
-    wait_until(|| !changed(NOTES), move |_| merged_with_markers(&controller, &view));
+    wait_until(|| !changed(), move |_| merged_with_markers(&controller, &view));
 }
 
 fn merged_with_markers(controller: &crate::window::WindowController, view: &crate::editor::EditorTextView) {

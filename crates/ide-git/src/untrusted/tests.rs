@@ -93,7 +93,7 @@ fn write(path: &Path, text: &str) {
 fn a_folder_outside_any_repository_gets_the_fixed_settings() {
     let scratch = ide_core::testing::scratch("neutral-none");
     let (settings, others) = settings_in(&scratch, b"");
-    assert_eq!(settings.len(), FIXED.len());
+    assert_eq!(settings.len(), fixed().len());
     assert!(settings.contains(&"core.hookspath=/dev/null".to_string()));
     assert!(settings.contains(&"core.fsmonitor=false".to_string()));
     assert_eq!(others, [("GIT_ATTR_NOSYSTEM".to_string(), "1".to_string())]);
@@ -108,10 +108,10 @@ fn every_key_that_names_a_program_is_reset() {
          [diff]\n\texternal = evil\n[merge \"m\"]\n\tdriver = evil\n[core]\n\tsshCommand = evil\n\tpager = evil\n\
          \taskPass = evil\n\talternateRefsCommand = evil\n[pager]\n\tlog = evil\n[gpg]\n\tprogram = evil\n\
          [gpg \"ssh\"]\n\tdefaultKeyCommand = evil\n[remote \"origin\"]\n\tuploadpack = evil\n\treceivepack = evil\n\
-         [uploadpack]\n\tpackObjectsHook = evil\n[user]\n\tname = kept\n",
+         [uploadpack]\n\tpackObjectsHook = evil\n[hook \"h\"]\n\tcommand = evil\n\tevent = pre-commit\n[user]\n\tname = kept\n",
     );
     let (settings, _) = settings_in(&scratch, b"");
-    let dynamic = &settings[FIXED.len()..];
+    let dynamic = &settings[fixed().len()..];
     assert_eq!(
         dynamic,
         [
@@ -131,6 +131,7 @@ fn every_key_that_names_a_program_is_reset() {
             "remote.origin.uploadpack=git-upload-pack",
             "remote.origin.receivepack=git-receive-pack",
             "uploadpack.packobjectshook=",
+            "hook.h.event=",
         ]
     );
 }
@@ -146,7 +147,7 @@ fn the_users_own_values_come_back_and_credential_helpers_are_listed_again() {
 filter.lfs.process\ngit-lfs filter-process\0filter.lfs.required\ntrue\0core.sshcommand\nssh -i key\0";
     let (settings, _) = settings_in(&scratch, users);
     assert_eq!(
-        &settings[FIXED.len()..],
+        &settings[fixed().len()..],
         [
             "credential.helper=",
             "credential.helper=osxkeychain",
@@ -180,7 +181,7 @@ fn includes_conditional_ones_and_the_worktrees_config_are_followed() {
         &format!("gitdir: {}\n", scratch.join("main/.git/worktrees/w").display()),
     );
     let (settings, _) = settings_in(&scratch.join("w"), b"");
-    let dynamic = &settings[FIXED.len()..];
+    let dynamic = &settings[fixed().len()..];
     assert_eq!(
         dynamic,
         [

@@ -3,16 +3,24 @@
 
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
-use objc2::{DefinedClass, MainThreadOnly, sel};
-use objc2_app_kit::{NSMenu, NSOutlineView};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
+use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSOutlineView};
 use splat_i18n::{t, tf};
 
-use crate::host::{Side, open_host};
+use crate::host::{Side, open_host, state_host};
 use crate::view::{FileTreeSource, path_of};
 use ide_project::files_panel::Kind;
 use ide_ui_common::util::{item, separator, set_target};
 
 impl FileTreeSource {
+    /// Whether the click that is being handled on `row` opened its file in a pane, where the app has panes.
+    pub(crate) fn opens_in_pane(&self, view: &NSOutlineView, row: isize) -> bool {
+        match pane_click(self.mtm()).filter(|_| state_host().style().panes) {
+            Some(choose) => self.row_alt_clicked(view, row, choose),
+            None => false,
+        }
+    }
+
     /// A click with Option on the file in `row` opens it beside the document in front, or with `choose` offers where;
     /// whether the row is a file, which a folder's Option click leaves to opening its folders inside.
     pub(crate) fn row_alt_clicked(&self, view: &NSOutlineView, row: isize, choose: bool) -> bool {
@@ -71,6 +79,26 @@ impl FileTreeSource {
             return;
         };
         open_host().open_in_pane(self.ivars().workspace, &path, chosen_pane(number));
+    }
+}
+
+/// Whether the click that is being handled opens a file in a pane: beside the one in front with Option, or in a pane
+/// the user chooses with Option and Shift (E145).
+fn pane_click(mtm: MainThreadMarker) -> Option<bool> {
+    let event = NSApplication::sharedApplication(mtm).currentEvent()?;
+    pane_choice(event.modifierFlags())
+}
+
+/// Whether a click with `flags` held opens a file in a pane, and whether the user chooses which.
+fn pane_choice(flags: NSEventModifierFlags) -> Option<bool> {
+    use NSEventModifierFlags as Flags;
+    let flags = flags & (Flags::Option | Flags::Shift | Flags::Command | Flags::Control);
+    if flags == Flags::Option {
+        Some(false)
+    } else if flags == Flags::Option | Flags::Shift {
+        Some(true)
+    } else {
+        None
     }
 }
 
@@ -158,5 +186,44 @@ mod tests {
         assert_eq!(chosen_pane(0), None);
         assert_eq!(chosen_pane(-1), None);
         assert_eq!(chosen_pane(isize::MIN), None);
+    }
+
+    #[test]
+    fn option_opens_beside_and_option_with_shift_lets_the_user_choose_the_pane() {
+        assert_eq!(pane_choice(NSEventModifierFlags::Option), Some(false));
+        assert_eq!(
+            pane_choice(NSEventModifierFlags::Option | NSEventModifierFlags::Shift),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn option_with_command_or_control_or_no_option_opens_no_pane() {
+        for flags in [
+            NSEventModifierFlags::empty(),
+            NSEventModifierFlags::Shift,
+            NSEventModifierFlags::Option | NSEventModifierFlags::Command,
+            NSEventModifierFlags::Option | NSEventModifierFlags::Control,
+            NSEventModifierFlags::Option | NSEventModifierFlags::Shift | NSEventModifierFlags::Command,
+        ] {
+            assert_eq!(pane_choice(flags), None, "{flags:?}");
+        }
+    }
+
+    #[test]
+    fn caps_lock_and_function_keys_do_not_change_what_a_pane_click_does() {
+        assert_eq!(
+            pane_choice(NSEventModifierFlags::Option | NSEventModifierFlags::CapsLock),
+            Some(false)
+        );
+        assert_eq!(
+            pane_choice(
+                NSEventModifierFlags::Option
+                    | NSEventModifierFlags::Shift
+                    | NSEventModifierFlags::Function
+                    | NSEventModifierFlags::NumericPad
+            ),
+            Some(true)
+        );
     }
 }

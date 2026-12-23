@@ -1,7 +1,6 @@
-//! One remote workspace: its machine, its connection and its folders on this Mac; and all of the app's.
+//! How a remote workspace connects and opens files of its copy; and all of the app's.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex};
@@ -10,7 +9,7 @@ use std::time::Duration;
 use ide_core::LockIgnoringPoison;
 use ide_core::lane::DISK;
 use ide_core::main_soon;
-use ide_mirror::{Mirror, Trigger};
+use ide_mirror::Trigger;
 use ide_remote::askpass::Listener;
 use ide_remote::{Connection, State, Target};
 use ide_ui_common::alert::{Alert, Role};
@@ -19,6 +18,7 @@ use objc2_app_kit::NSWindow;
 use splat_i18n::{t, tf};
 
 use crate::host::{events_host, remotes_host, ssh_host, windows_host};
+use crate::workspace::{Remote, Shared};
 use crate::{ask, sheet};
 
 #[cfg(feature = "selftest")]
@@ -56,18 +56,6 @@ fn other_instance_runs() -> bool {
 
 /// How long the main thread waits for a small piece of work on the disk.
 const DISK_WAIT: Duration = Duration::from_millis(250);
-
-/// What the sheets and questions of the app's remote workspaces share.
-#[derive(Default)]
-pub(crate) struct Shared {
-    /// The accounts whose kept password the keychain refused, which it is not asked for again this session.
-    pub(crate) refused: RefCell<HashSet<String>>,
-    /// The sheet that asks ssh's question now and the one that asks for a machine.
-    #[cfg(feature = "selftest")]
-    pub(crate) asking: RefCell<Option<ask::Asking>>,
-    #[cfg(feature = "selftest")]
-    pub(crate) sheet: RefCell<Option<sheet::Asking>>,
-}
 
 /// The app's remote workspaces, which it keeps as long as it runs.
 #[derive(Default)]
@@ -206,47 +194,6 @@ fn executable() -> PathBuf {
     std::env::current_exe().unwrap_or_default()
 }
 
-/// A remote workspace's machine, its connection and its folders on this Mac.
-pub struct Remote {
-    target: RefCell<Target>,
-    connection: RefCell<Arc<Connection>>,
-    token: String,
-    /// The folder the workspace's tabs and agents start in on this Mac.
-    pub base: PathBuf,
-    /// `base` with its links resolved, once it is there.
-    real_base: ide_ui_common::disk::RealPaths,
-    /// The stand-ins of the agent programs installed there.
-    bin: PathBuf,
-    state: RefCell<State>,
-    /// The home folder there, once a look at the machine found it.
-    home: RefCell<Option<String>>,
-    /// Whether the password from the keychain went to ssh in this opening already, so a wrong one is asked for.
-    pub(crate) tried_password: Cell<bool>,
-    pub(crate) shared: Rc<Shared>,
-    /// The read-only copy of the files there, which `base` holds (E207).
-    mirror: Arc<Mutex<Mirror>>,
-    /// What writes the copy's files on the server, with the workspace's own queue (E211).
-    store: Arc<crate::store::Writes>,
-    /// What opens a file of the copy once it came from the server, by the number its fetch answers with.
-    waiting: RefCell<Vec<(u64, Opening)>>,
-    next_wait: Cell<u64>,
-    /// The ports there forwarded to this Mac on the open connection, each with its port here (E216).
-    forwards: RefCell<Vec<(u16, u16)>>,
-    /// The host's processor and Dango server, as the last look at it found them.
-    server: RefCell<ide_remote::server::Found>,
-    /// The id the server there shows this workspace to the iPhone by, once it kept the workspace.
-    served: RefCell<Option<String>>,
-    /// The user chose to restart the outdated server there once nothing runs in it, which the app waits for.
-    restart_due: Cell<bool>,
-    /// The next look whether it can restart is on its way.
-    restart_look: Cell<bool>,
-}
-
-type Opening = Box<dyn FnOnce(PathBuf)>;
-
-/// What hears, on any thread, of paths someone else changed in a remote workspace's copy.
-pub type WatcherHook = Arc<dyn Fn(&[PathBuf]) + Send + Sync>;
-
 impl Remote {
     fn at(target: Target, base: PathBuf, shared: Rc<Shared>) -> Rc<Remote> {
         let dir = base.parent().map_or_else(|| base.clone(), Path::to_path_buf);
@@ -279,21 +226,6 @@ impl Remote {
             restart_due: Cell::new(false),
             restart_look: Cell::new(false),
         })
-    }
-
-    /// Whether `folder` is the workspace's folder on this Mac, also with its links resolved.
-    pub fn is_base(&self, folder: &Path) -> bool {
-        folder == self.base || folder == self.real_base.resolve(&self.base)
-    }
-
-    /// The home folder there, once the connection looked at the machine.
-    pub fn home_there(&self) -> Option<String> {
-        self.home.borrow().clone()
-    }
-
-    /// The machine and folder.
-    pub fn target(&self) -> Target {
-        self.target.borrow().clone()
     }
 
     /// Opens the connection unless it is open or opening; one that still closes opens again right after.
@@ -350,54 +282,9 @@ impl Remote {
         }
     }
 
-    pub fn mirror(&self) -> Mirror {
-        self.mirror.lock_ignoring_poison().clone()
-    }
-
-    /// Where git runs for the copy: on the server once the user let the workspace run programs there, nowhere before
-    /// (E209, E212).
-    pub fn git_place(&self) -> ide_git::Where {
-        let mirror = self.mirror();
-        match mirror.runs_there() {
-            Some(true) => ide_git::Where::There(mirror.git_server()),
-            _ => ide_git::Where::Waits,
-        }
-    }
-
-    /// Git on the server of the copy the workspace has whenever it runs, refusing until the user let the workspace run
-    /// programs there (E209), for what outlives a moment such as an agent session's checkpoints (phase 16 stage 7a).
-    pub fn current_git_server(&self) -> Arc<dyn ide_git::Server> {
-        Arc::new(crate::store::CurrentGit(self.mirror.clone()))
-    }
-
     /// Asks the user whether the workspace may run programs on its server (E209).
     pub fn ask_run_there(self: &Rc<Self>) {
         crate::copy::ask_run_there(self);
-    }
-
-    /// What writes the files of the copy on the server, as saving, the file list and replacing do (E211).
-    pub fn store(&self) -> Arc<dyn ide_document::Store> {
-        self.store.clone()
-    }
-
-    /// What tells the copy, from any thread, that someone else changed paths in it, as the app's watcher sees them;
-    /// it reaches the copy the workspace has then, also after `retarget`.
-    pub fn watcher_hook(&self) -> WatcherHook {
-        let mirror = self.mirror.clone();
-        Arc::new(move |paths| mirror.lock_ignoring_poison().changed_here(paths))
-    }
-
-    /// `path` as the copy names it, for a path an agent, a diff, a link or a shell (OSC 7) gave from there (E214): one
-    /// of the copy as it is, a relative one in the workspace's folder; `None` for a path outside the folder there,
-    /// which no file of this Mac stands for (E209).
-    pub fn here(&self, path: &Path) -> Option<PathBuf> {
-        if path.starts_with(&self.base) {
-            return Some(path.to_path_buf());
-        }
-        if path.is_relative() {
-            return ide_remote::path_map::PathMap::new(&self.base, "/").to_here(&Path::new("/").join(path));
-        }
-        ide_remote::registry::path_map(&self.base)?.to_here(path)
     }
 
     /// Opens `path` from there or of the copy with `open`, given the path in the copy (E214); a file the copy left
@@ -464,35 +351,12 @@ impl Remote {
         }
     }
 
-    /// Where its connection is.
-    pub fn state(&self) -> State {
-        self.state.borrow().clone()
-    }
-
-    /// Where a shell of the workspace is, as titles show it: `account:folder` with the folder its shell reported
-    /// last, else the workspace's own, `~` standing for the home folder there.
-    pub fn place(&self, reported: Option<&Path>) -> String {
-        let target = self.target.borrow();
-        let folder = match reported {
-            Some(folder) => from_home(&folder.to_string_lossy(), self.home.borrow().as_deref()),
-            None if target.folder.is_empty() => "~".to_string(),
-            None => target.folder.clone(),
-        };
-        format!("{}:{folder}", target.account())
-    }
-
     /// The program of a terminal of the workspace and its arguments: a local shell that waits for the connection, then
     /// `command` there, such as the login shell with the shell integration.
     pub fn terminal_program(&self, command: &str) -> (PathBuf, Vec<String>) {
         let waiting = tf("Verbinde mit {} …", &[&self.target.borrow().account()]);
         let connection = self.connection.borrow();
         connection.terminal_program(command, &waiting, &executable(), &self.bin)
-    }
-
-    /// The connection the workspace has now, for a program the app runs there over its master, such as a debug adapter
-    /// (E216).
-    pub fn connection(&self) -> Arc<Connection> {
-        self.connection.borrow().clone()
     }
 
     /// The machine was looked at, with `home` as the home folder there.
@@ -543,21 +407,6 @@ fn connection(target: &Target, base: &Path, bin: &Path, token: &str) -> Arc<Conn
     let (forward, bin) = (connection.forward(), bin.to_path_buf());
     on_disk("writing a remote workspace's forward", move || forward.save(&bin));
     connection
-}
-
-/// `folder` there with `~` for the `home` folder there.
-fn from_home(folder: &str, home: Option<&str>) -> String {
-    let Some(home) = home
-        .map(|home| home.trim_end_matches('/'))
-        .filter(|home| !home.is_empty())
-    else {
-        return folder.to_string();
-    };
-    match folder.strip_prefix(home) {
-        Some("" | "/") => "~".to_string(),
-        Some(rest) if rest.starts_with('/') => format!("~{rest}"),
-        _ => folder.to_string(),
-    }
 }
 
 /// The connection `of` the workspace with `token` said it is `state`, which is news only while it still is: the user may

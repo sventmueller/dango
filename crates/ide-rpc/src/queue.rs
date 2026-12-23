@@ -9,7 +9,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use ide_core::LockRepairing;
 use ide_process::framing;
 
-use crate::{RequestId, SendError, pieces};
+use crate::message::{RequestId, SendError};
+use crate::pieces;
 
 /// Messages that may wait for the writer outside the reserved room; more means the other side stopped reading.
 pub(crate) const FRAMES: usize = 4096;

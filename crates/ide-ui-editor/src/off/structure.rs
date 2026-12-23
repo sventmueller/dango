@@ -2,8 +2,8 @@
 
 use objc2_app_kit::NSMenuItem;
 
-use crate::EditorTextView;
-use crate::fold::Lines;
+use crate::held::folds::Lines;
+use crate::view::EditorTextView;
 
 pub(crate) fn schedule(_view: &EditorTextView) {}
 

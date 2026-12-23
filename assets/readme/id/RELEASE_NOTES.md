@@ -1,11 +1,7 @@
-- Menyimpan tidak lagi menimpa apa yang ditulis program lain, misalnya agen, ke file yang sama pada saat yang sama. Perubahan dari luar dibandingkan di latar belakang, sehingga file besar yang terbuka tidak lagi membuat editor tersendat.
-- Dango memahami perintah shell dengan lebih tepat sebelum menjalankannya untuk agen: opsi yang menyembunyikan perintah perusak dikenali, penulisan ke perangkat disk ditolak, dan yang tidak dipahaminya akan ditanyakan dulu. Karena itu, untuk opsi yang jarang dipakai kini ia lebih sering bertanya daripada sebelumnya.
-- Permintaan persetujuan yang tidak dapat dibaca seluruhnya menyatakan hal itu dan tidak menawarkan izin permanen. Permintaan Codex untuk akses jaringan menyebutkan alamatnya.
-- Software Factory membedakan kesalahan dari hasil kosong: order kerja berhenti disertai alasannya alih-alih terus berjalan, gangguan Git yang singkat dicoba lagi, dan proyek tidak lagi saling menunggu. Order kerja berulang tidak lagi mulai semuanya sekaligus saat file jadwalnya rusak.
-- Order kerja yang ditulis oleh versi Dango yang lebih baru ditampilkan, tetapi tidak pernah diubah atau dipotong oleh versi yang lebih lama.
-- Menyimpan pengaturan Software Factory proyek jarak jauh tidak lagi membuat aplikasi macet, dan Anda ditanya dulu sebelum perubahan yang sementara itu dibuat orang lain diganti.
-- Draf order kerja baru di Software Factory tidak lagi tertutup sendiri, dan versi lama tidak lagi menggantikan teks yang baru saja Anda ketik.
-- Agen yang gagal menampilkan “Gagal” alih-alih “Menunggu Anda”, dan agen yang mogok tidak lagi membiarkan tabnya sibuk.
-- Terminal yang tidak dapat menggambar tidak lagi menahan terminal lainnya.
-- Login ke GitLab tetap bertahan saat beberapa bagian Dango memperbaruinya bersamaan, dan menyambung kembali tepat setelah memutus ruang kerja jarak jauh kini berfungsi.
-- Perubahan folder sinkronisasi pengaturan langsung berlaku, file pintasan yang tidak dapat dibaca tidak pernah ditimpa, dan pengaturan yang tidak dapat disimpan akan memberitahukannya.
+- Menu perbaikan cepat terbuka meskipun Anda memintanya tepat setelah klik atau saat server bahasa masih melaporkan masalah. Sebelumnya tidak ada yang muncul.
+- Saat sesi agen dimulai ulang, persetujuan dan pertanyaannya yang masih terbuka ditarik di Mac dan iPhone. Sebelumnya kartunya tetap ada dan tidak menerima jawaban.
+- Mengganti konteks Docker mengosongkan panel container sampai konteks baru dibaca. Tindakan selalu mengenai konteks asal barisnya, dan pertanyaan sebelum menghapus menyebutkannya.
+- Hook yang diatur dalam konfigurasi Git tidak lagi dijalankan di folder yang tidak Anda percayai maupun untuk order kerja Software Factory.
+- Pengaturan, ekspor, dan perintah terminal menulis ke file di balik tautan simbolis, bukan mengganti tautannya.
+- Membuat, mengganti nama, atau menghapus di ruang kerja jarak jauh melaporkan kesalahan saat koneksi terputus dan hasilnya tidak dapat dipastikan. Order kerja berisiko tinggi yang perubahannya hanya berupa file biner atau file yang ditahan hanya dapat diterima di Mac.
+- Hentikan di panel tes juga mengakhiri proses yang baru dimulai, dan .mcp.json yang rusak serta lampiran dan draf yang tidak terbaca kini dilaporkan.

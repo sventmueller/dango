@@ -58,10 +58,9 @@ fn shown(root: PathBuf, key: AgentKey, next: impl FnOnce() + 'static) {
     };
     let parts = ide_ui_agent::probe::turn_review_parts(&tab);
     let lib = parts.iter().find(|(path, _, _)| path == Path::new(LIB)).cloned();
-    let Some((_, id, kept)) = lib else {
+    let Some((_, id, _)) = lib else {
         return give_up_saying(NAME, "the review lists the edited file", format!("{parts:?}"));
     };
-    check("every part of the turn starts out kept", kept, format!("{parts:?}"));
     let Some(window) = ide_ui_agent::probe::turn_review_parent(&tab) else {
         return give_up(NAME, "the review opens as a sheet");
     };

@@ -9,7 +9,7 @@ use std::rc::Rc;
 use ide_core::settings::{State, StateKey};
 use ide_wire::NewWorkspace;
 
-use crate::context::AppContext;
+use crate::window::AppContext;
 
 /// Set once every workspace of the record is on the server.
 const DONE: StateKey<bool> = StateKey::new("workspacesOnServer", || false);

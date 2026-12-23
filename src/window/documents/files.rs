@@ -24,7 +24,7 @@ impl Tabs<'_> {
     }
 
     /// Opens `path` in the pane numbered `number` of the tab in front, or in a window tab of its own without one.
-    pub(in crate::window) fn open_file_in_pane(&self, path: &Path, number: Option<usize>) {
+    pub(crate) fn open_file_in_pane(&self, path: &Path, number: Option<usize>) {
         if let Some(id) = self.showing_file(path) {
             self.select(id);
             return;
@@ -43,7 +43,9 @@ impl Tabs<'_> {
     /// Opens `path` in an editor tab, or selects the tab that has it and keeps it if it is the preview tab; a PDF,
     /// a picture, a media file or an office document opens in a tab that shows it.
     pub(crate) fn open_file(&self, path: &Path) {
-        if crate::preview::is_document(path) && crate::preview::open_document(self.controller, path, false) {
+        if ide_ui_preview::is_document(path)
+            && ide_ui_preview::open_document(self.controller.handle().id(), path, false)
+        {
             return;
         }
         if let Some(id) = self.showing_file(path) {
@@ -61,7 +63,8 @@ impl Tabs<'_> {
 
     /// Opens `path` in the preview tab, as a single click in the folder tree does, or selects the tab that has it.
     pub(crate) fn preview_file(&self, path: &Path) {
-        if crate::preview::is_document(path) && crate::preview::open_document(self.controller, path, true) {
+        if ide_ui_preview::is_document(path) && ide_ui_preview::open_document(self.controller.handle().id(), path, true)
+        {
             return;
         }
         if self.select_key(&path.to_string_lossy()) {

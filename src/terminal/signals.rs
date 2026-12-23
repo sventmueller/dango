@@ -15,7 +15,7 @@ use ide_ui_terminal::{TerminalView, find};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 
-use crate::context::AppContext;
+use crate::window::AppContext;
 use crate::window::{TabId, WindowController};
 use ide_window_model::terminals::asked::{self, Asked, PREFIX};
 use ide_window_model::terminals::progress::Ring;
@@ -75,7 +75,7 @@ pub(super) fn asked(cx: &AppContext, view: u64, notification: &Notification) {
     }
     #[cfg(feature = "selftest")]
     cx.terminals()
-        .note_heard(super::state::selftest_probe::Heard { view, message, posted });
+        .note_heard(crate::state::heard::Heard { view, message, posted });
 }
 
 /// How `notification` comes: quietly where it asked to or is not urgent, with its buttons where it has any.

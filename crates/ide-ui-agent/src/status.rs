@@ -5,6 +5,7 @@ use std::cell::Cell;
 
 use ide_thread::{EntryKind, Lane, Notice, Thread};
 use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSAccessibility, NSBezierPath, NSColor, NSStackView, NSTextField, NSView};
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
@@ -14,6 +15,8 @@ use super::format;
 use super::style;
 use super::ui;
 use crate::AgentKey;
+use crate::context_view::ContextGauges;
+use crate::usage::Usage as PlanUsage;
 use ide_ui_common::util::{guarded, ns};
 
 #[derive(Default)]
@@ -102,12 +105,13 @@ pub(crate) struct StatusLine {
 
 impl StatusLine {
     /// The status line of the agent tab with `key`, whose context gauge joins the tabs' `gauges`, with the line of
-    /// the composer's dictation where the app has one.
+    /// the composer's dictation where the app has one; a click on the gauge goes to `target`.
     pub(crate) fn new(
         mtm: MainThreadMarker,
         key: AgentKey,
-        gauges: &super::context_view::ContextGauges,
+        gauges: &ContextGauges,
         dictation: Option<&NSTextField>,
+        target: &AnyObject,
     ) -> StatusLine {
         let ring = ContextRing::new(mtm);
         let small = |color: Retained<NSColor>| {
@@ -128,7 +132,7 @@ impl StatusLine {
         view.setAccessibilityElement(true);
         view.setAccessibilityRole(Some(ide_ui_common::constant!(objc2_app_kit::NSAccessibilityGroupRole)));
         view.setAccessibilityLabel(Some(&ns(t("Status"))));
-        let gauge = super::context_view::gauge(gauges, mtm, key, &view, &ring, &context);
+        let gauge = super::context_view::gauge(gauges, mtm, key, &view, &ring, &context, target);
         StatusLine {
             view,
             gauge,
@@ -147,8 +151,9 @@ impl StatusLine {
         }
     }
 
-    /// Shows the state of `thread`, with the plan's usage and the breakdown on view that `cx` keeps.
-    pub(crate) fn show(&self, cx: &crate::State, thread: &Thread, account: &str) {
+    /// Shows the state of `thread`, with what `plan` knows of the plan's usage and the breakdown on view among
+    /// the `gauges`.
+    pub(crate) fn show(&self, plan: &PlanUsage, gauges: &ContextGauges, thread: &Thread, account: &str) {
         let usage = thread.usage();
         match (usage.context_used, usage.context_size) {
             (Some(used), Some(size)) if size > 0 => {
@@ -176,10 +181,10 @@ impl StatusLine {
                 set_tip(&self.context, tip.as_deref());
             }
         }
-        let (cost, details) = super::context_view::spend_text(cx, thread, account);
+        let (cost, details) = super::context_view::spend_text(plan, thread, account);
         set_text(&self.cost, &cost);
         set_tip(&self.cost, details.as_deref());
-        super::context_view::follow(&cx.context_gauges, &self.gauge, usage);
+        super::context_view::follow(gauges, &self.gauge, usage);
         let (activity, problem) = turn_notes(thread);
         set_text(&self.activity, &activity);
         set_text(&self.problem, &problem);

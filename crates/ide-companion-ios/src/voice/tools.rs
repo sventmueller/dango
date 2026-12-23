@@ -6,7 +6,7 @@ use ide_cloud::Cloud;
 use ide_companion::{Action, Want};
 use objc2::MainThreadMarker;
 
-use crate::app::with_cloud;
+use crate::context::with_cloud;
 use crate::digest::digest;
 use crate::speech::orders;
 use crate::speech::realtime::Call;
@@ -83,7 +83,7 @@ fn act(mtm: MainThreadMarker, action: Action, done: impl FnOnce(Outcome) + Send 
         if opens {
             crate::diag::note(&command.id, "new-thread");
         }
-        link::dispatch(cloud, crate::app::sender(mtm), command, Vec::new(), move |stored| {
+        link::dispatch(cloud, crate::context::sender(mtm), command, Vec::new(), move |stored| {
             done(sent(stored));
         });
     });

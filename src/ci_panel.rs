@@ -8,8 +8,8 @@ use ide_ui_common::workbench::Panel;
 use ide_ui_common::workspace_host::{Workspace, WorkspaceId};
 use objc2::MainThreadMarker;
 
-use crate::context::AppContext;
-use crate::host::AppHost;
+use crate::app_host::AppHost;
+use crate::window::AppContext;
 use crate::window::WindowController;
 
 pub(crate) use ide_ui_ci::{
@@ -28,11 +28,11 @@ impl ide_ui_ci::SidebarHost for AppHost {
 
 impl ide_ui_ci::SettingsHost for AppHost {
     fn show_settings(&self, mtm: MainThreadMarker) {
-        crate::settings::show_ci(&self.context(), mtm);
+        ide_ui_settings::show_ci(self.context().settings(), mtm);
     }
 
     fn settings_changed(&self) {
-        crate::settings::ci_changed(&self.context());
+        ide_ui_settings::ci_changed(self.context().settings());
     }
 }
 
@@ -99,17 +99,12 @@ pub(crate) fn window_closed(controller: &WindowController) {
 
 /// The user changed the CI settings, so every panel reads again.
 pub(crate) fn settings_changed() {
-    ide_ui_ci::settings_changed(crate::context::app().ci());
+    ide_ui_ci::settings_changed(crate::window::app().ci());
 }
 
 /// The user trusts `root` now, so the panel may talk to its service.
 pub(crate) fn trust_changed(cx: &AppContext, root: &Path) {
     ide_ui_ci::trust_changed(cx.ci(), root);
-}
-
-/// A tab of `controller`'s window may have come to the front: the log tabs that left out a read and show now read.
-pub(crate) fn came_to_front(controller: &WindowController) {
-    ide_ui_ci::came_to_front(controller.context().ci(), controller.handle());
 }
 
 /// Opens a new AI tab in `controller`'s window for a failed job's log.

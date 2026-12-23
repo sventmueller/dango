@@ -107,7 +107,7 @@ pub(crate) struct Pane {
     /// Where the format bar of a Markdown document in the pane goes while the window tab is split (E195).
     format_slot: Retained<NSView>,
     /// That format bar, made once a Markdown document is in front of the pane.
-    pub(super) format_bar: OnceCell<crate::markdown::FormatBar>,
+    pub(super) format_bar: OnceCell<crate::window::markdown::FormatBar>,
     pub(super) content: Retained<NSView>,
     empty: Retained<EmptyPane>,
     /// The documents the pane shows now, as the tree last said.
@@ -196,12 +196,12 @@ impl Pane {
             return;
         }
         let bar = self.format_bar.get_or_init(|| {
-            let bar = crate::markdown::FormatBar::new(MainThreadMarker::from(&*self.host));
+            let bar = crate::window::markdown::FormatBar::new(MainThreadMarker::from(&*self.host));
             self.format_slot.addSubview(&bar.view);
             pin_edges(&bar.view, &self.format_slot);
             bar
         });
-        crate::markdown::show_bar(bar, subject);
+        crate::window::markdown::show_bar(bar, subject);
     }
 
     /// The view to give the keyboard focus to, in `front`, the document in front, or the empty pane.

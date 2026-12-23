@@ -13,7 +13,7 @@ pub fn archive(bytes: &[u8]) {
         assert!(!rel.starts_with('/'), "{rel}");
         assert!(
             rel.split('/')
-                .all(|part| part != ".." && part != "." && !part.is_empty()),
+                .all(|part| part != ".." && part != "." && !part.is_empty() && !crate::git_name::is_git_name(part)),
             "{rel}"
         );
         if let Member::Link { target, .. } = member

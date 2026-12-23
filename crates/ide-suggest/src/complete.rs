@@ -285,7 +285,7 @@ impl State {
     fn candidates(&self, last: &Word, before: &[Word], place: &Place<'_>, out: &mut Completion) {
         let word = last.text.as_str();
         let mut wanted = |arg: &Arg| {
-            if !arg.dynamic.is_empty() || crate::sources::has_rule(&texts_of(before)) {
+            if !arg.dynamic.is_empty() || crate::rules::has_rule(&texts_of(before)) {
                 out.wanted = Some(Wanted {
                     words: before.iter().map(|w| w.text.clone()).collect(),
                     markers: arg.dynamic.clone(),
@@ -324,7 +324,7 @@ impl State {
                 wanted(&arg);
                 values(&arg, word, place, out);
             }
-            None if crate::sources::has_rule(&texts_of(before)) => wanted(&Arg::default()),
+            None if crate::rules::has_rule(&texts_of(before)) => wanted(&Arg::default()),
             None => {}
         }
     }

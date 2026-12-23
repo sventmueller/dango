@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use ide_core::explain::Explain;
 
-use crate::core::StartError;
 use crate::error::ErrorKind;
 use crate::event::{Failure, FailureKind};
 
@@ -75,6 +74,13 @@ impl fmt::Display for Said {
 }
 
 impl Error for Said {}
+
+/// Why the agent's process did not start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StartError {
+    NotFound(PathBuf),
+    Start(Cause),
+}
 
 /// Why a session of a path cannot do what was asked; `X` holds what only that path fails with.
 #[derive(Debug, Clone, PartialEq, Eq)]

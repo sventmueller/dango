@@ -440,7 +440,7 @@ fn untrusted(view: &EditorTextView) {
         !validated,
         "",
     );
-    crate::project::trust(&root());
+    crate::trust::trust(&root());
     crate::editor::set_blame_at_line_end(false);
     let saved = ide_ui_editor::probe::save_all();
     check("every editor is saved before quitting", saved, "");

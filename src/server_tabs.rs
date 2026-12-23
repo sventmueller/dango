@@ -7,13 +7,12 @@
 
 mod apply;
 mod closes;
+mod flow;
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
 mod terminals;
 mod there;
 
-use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -24,53 +23,18 @@ use ide_server_sessions::tabs::Bindings;
 pub(crate) use ide_server_sessions::tabs::{Local, SERVED, TabStart, plan};
 use ide_wire::{Event, TabEntry, TabList};
 
-use crate::context::AppContext;
 use crate::server_link::Connection;
+use crate::state::servers::ServerTabs;
+use crate::window::AppContext;
 use crate::window::WindowController;
+use ide_ui_common::reading::Ended;
 
 pub(crate) use closes::{closing, keep_before};
-use plan::Closing;
-pub(crate) use terminals::{prepared, start as start_terminal, title_of, trust_changed};
+pub(crate) use terminals::{start as start_terminal, trust_changed};
 pub(crate) use there::{began_there, follow_there, listed_there, tab_start_there};
 
 /// How long the server may take to list, name, order, register or close tabs.
 const ASK: Duration = Duration::from_secs(5);
-
-/// What the Mac keeps of the server's tabs while it runs.
-#[derive(Default)]
-pub(crate) struct ServerTabs {
-    bindings: Bindings,
-    /// Opens and starts of tabs whose answers are on the way; a list read meanwhile may lack them.
-    busy: Cell<usize>,
-    /// A read is due once the one under way or the busy starts are over.
-    due: Cell<bool>,
-    reading: Cell<bool>,
-    /// Counts the reads of the remote workspaces' lists.
-    turns: Cell<u64>,
-    /// The workspaces whose window opens behind the others now (R161).
-    opening: RefCell<HashSet<String>>,
-    /// Each remote workspace on its machine's server, by the stand-ins folder.
-    there: RefCell<std::collections::HashMap<PathBuf, there::There>>,
-    /// The terminal views whose tab's open or start is on the way.
-    starting: RefCell<HashSet<u64>>,
-    /// The server's terminal each view joins as it starts, as its tab answered.
-    prepared: RefCell<std::collections::HashMap<u64, u64>>,
-    /// The terminal views that wait for their folder to be trusted (E441).
-    locked: RefCell<HashSet<u64>>,
-    /// The terminal views whose open got no answer, which start again under the same key as the lists are read (F4).
-    unanswered: RefCell<HashSet<u64>>,
-    /// The restored terminal views whose terminal the server lost, as it does when it restarts with the Mac: they start
-    /// once its list, which may keep their tab, was followed.
-    lost: RefCell<HashSet<u64>>,
-    /// The key under which each terminal view without a tab opens its terminal, until the server told what came of it.
-    apart: RefCell<std::collections::HashMap<u64, String>>,
-    /// Whether the closes kept on disk were read (C11).
-    closes_loaded: Cell<bool>,
-    /// A read of the close journal or its retry is on the way.
-    closes_reading: Cell<bool>,
-    /// The closes on their way to a server.
-    closes_sending: RefCell<HashSet<Closing>>,
-}
 
 impl ServerTabs {
     pub(crate) fn bindings(&self) -> &Bindings {
@@ -90,7 +54,6 @@ fn keeping(cx: &AppContext) -> Option<Arc<Client>> {
 
 /// The app's server connected: the Mac follows its list from now on.
 pub(crate) fn connected(cx: &AppContext) {
-    cx.server_tabs().reading.set(false);
     read(cx);
 }
 
@@ -133,11 +96,13 @@ fn read(cx: &AppContext) {
         return;
     }
     let tabs = cx.server_tabs();
-    if tabs.reading.get() || tabs.busy.get() > 0 {
+    tabs.reading.borrow_mut().point_at(connection.generation());
+    if tabs.busy.get() > 0 {
         tabs.due.set(true);
         return;
     }
-    tabs.reading.set(true);
+    let ticket = tabs.reading.borrow_mut().begin();
+    let Some(ticket) = ticket else { return };
     tabs.due.set(false);
     let epoch = tabs.bindings.epoch();
     let client_of = Arc::clone(&client);
@@ -147,13 +112,15 @@ fn read(cx: &AppContext) {
             if let Some(sessions) = sessions {
                 crate::server_agents::listed(&**cx, None, &sessions);
             }
-            tabs.reading.set(false);
+            let Ended::Current { again } = tabs.reading.borrow_mut().end(&ticket) else {
+                return;
+            };
             match lists {
                 Some(_) if tabs.bindings.epoch() != epoch || tabs.busy.get() > 0 => tabs.due.set(true),
                 Some(lists) => apply::lists(cx, &client_of, &lists),
                 None => {}
             }
-            if tabs.due.get() {
+            if again || tabs.due.get() {
                 read(cx);
             }
         });
@@ -240,7 +207,7 @@ pub(crate) fn began(cx: &AppContext, thread: Option<String>, entry: Option<&TabE
 
 /// A workspace whose window opens behind the others; once that is there or given up, its tabs are read again.
 struct Opening {
-    back: crate::leitstand::Back,
+    back: crate::window::Back,
     workspace: String,
     /// The stand-ins folder of a remote workspace, whose tabs its machine's server keeps.
     bin: Option<PathBuf>,

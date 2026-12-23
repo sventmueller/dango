@@ -180,6 +180,7 @@ fn a_turn_fills_the_thread_with_every_kind_of_entry() {
         (permission.tool_name.as_str(), permission.title.as_deref()),
         ("ls -la", Some("ls -la"))
     );
+    assert_eq!(permission.options.len(), 3, "the agent's options reach the card");
     assert!(permission.input.is_null(), "an allowed request lets go of its input");
     assert_eq!(
         Some(&permission.state),
@@ -272,14 +273,13 @@ fn a_loaded_session_replays_its_conversation() {
     let mut launch = launch("basic", &dir);
     launch.resume = Some("earlier-session".into());
     let (session, _, _) = start(launch);
-    wait("the replayed answer", || {
-        session
-            .snapshot()
-            .entries(&Lane::Main)
-            .iter()
-            .any(|e| matches!(&e.kind, EntryKind::AgentMessage(m) if m.markdown == "Earlier answer" && !m.streaming))
-    });
+    wait("a session", || session.is_ready());
     let thread = session.snapshot();
+    let last = &thread.entries(&Lane::Main).last().unwrap().kind;
+    assert!(
+        matches!(last, EntryKind::AgentMessage(m) if m.markdown == "Earlier answer" && !m.streaming),
+        "ready only once all is replayed: {last:?}"
+    );
     assert!(matches!(&thread.entries(&Lane::Main)[0].kind, EntryKind::UserMessage(m) if m.text == "Earlier question"));
     assert_eq!(thread.session(), Some("earlier-session"));
     assert_eq!(thread.model(), Some("deep"));
@@ -312,10 +312,8 @@ fn a_session_continued_on_a_filled_thread_replaces_its_conversation() {
             })
             .collect()
     };
-    // Ready means the session is named, which happens before the agent has replayed it.
-    wait("the replayed conversation", || {
-        texts() == ["user Earlier question", "agent Earlier answer"]
-    });
+    wait("a session", || second.is_ready());
+    assert_eq!(texts(), ["user Earlier question", "agent Earlier answer"]);
     assert_eq!(second.snapshot().status(), Status::Idle);
     second.stop(Duration::from_millis(500));
 }

@@ -130,7 +130,7 @@ fn project_folder(folder: &Path) -> Option<PathBuf> {
     };
     project_env::config_folder(folder, top)
         .filter(|found| found != top)
-        .filter(|found| crate::project::is_trusted(found))
+        .filter(|found| crate::trust::is_trusted_on_disk(found))
 }
 
 fn describe(error: &CaptureError) -> String {

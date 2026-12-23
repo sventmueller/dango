@@ -227,10 +227,15 @@ pub fn for_file(path: &Path) -> Properties {
         if !meta.is_file() || meta.len() > MAX_FILE {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(&candidate) else {
-            continue;
+        let file = match std::fs::read(&candidate) {
+            // Only what is not in UTF-8 goes without effect, such as a comment in another encoding.
+            Ok(bytes) => parse(&String::from_utf8_lossy(&bytes)),
+            Err(error) => {
+                let candidate = candidate.display();
+                ide_core::diag::report("reading an .editorconfig", format!("{candidate}: {error}"));
+                continue;
+            }
         };
-        let file = parse(&text);
         let root = file.root;
         found.push((folder.to_path_buf(), file));
         if root {
@@ -590,6 +595,14 @@ mod tests {
         assert_eq!(nested.tab_width, None, "a width beyond the limit is left out");
         assert!(for_file(&top.join("elsewhere/x.rs")).indent_style == Some(IndentStyle::Tab));
         let _ = std::fs::remove_dir_all(top);
+    }
+
+    #[test]
+    fn a_file_with_a_comment_in_another_encoding_still_applies() {
+        let top = scratch("editorconfig-latin1");
+        let text = b"# gr\xfcn\nroot = true\n[*]\nindent_style = tab\n";
+        std::fs::write(top.join(".editorconfig"), text).unwrap();
+        assert_eq!(for_file(&top.join("a.rs")).indent_style, Some(IndentStyle::Tab));
     }
 
     #[test]

@@ -20,8 +20,8 @@ use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSSt
 use splat_i18n::{t, tf};
 
 use crate::agent_accounts;
-use crate::context::AppContext;
 use crate::util::{guarded, ns};
+use crate::window::AppContext;
 
 pub(crate) const ACCOUNT: &str = "ide.claudeAccount";
 
@@ -518,7 +518,7 @@ fn sign_in(cx: &Rc<AppContext>, mtm: MainThreadMarker, account: &Account, folder
     let Some(controller) = crate::window::frontmost_in(cx, mtm) else {
         return;
     };
-    crate::terminal::open_passing(
+    cx.beyond().terminals.open_passing(
         &controller,
         &ide_core::home(),
         &tf("Anmeldung: {}", &[&account.name]),

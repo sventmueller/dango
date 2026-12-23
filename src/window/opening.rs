@@ -8,10 +8,10 @@ use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
 
 use super::{
-    Ivars, WindowController, WindowId, account_menu, activity_bar, agent_choices, closing, documents, folder, frame,
-    inspector, layout, new_tab_button, notice, sidebar, ticks, welcome, workspaces,
+    Ivars, WindowController, WindowId, account_menu, activity_bar, agent_choices, documents, folder, frame, inspector,
+    layout, new_tab_button, notice, sidebar, ticks, welcome, workspaces,
 };
-use crate::context::AppContext;
+use crate::window::AppContext;
 
 impl WindowController {
     /// Brings the window of `project` to the front, or puts it into an empty window, or opens a new one.
@@ -59,7 +59,7 @@ impl WindowController {
             );
             controller.tabs().sync_tab_bar(&tab);
         }
-        crate::session::changed();
+        crate::window::record::changed();
         controller
     }
 
@@ -72,7 +72,7 @@ impl WindowController {
         new_tab_button::install();
         let controller = WindowController::new(cx, mtm, project);
         agent_choices::refresh(controller.context());
-        crate::session::changed();
+        crate::window::record::changed();
         controller
     }
 
@@ -91,7 +91,7 @@ impl WindowController {
             documents: documents::State::default(),
             layout: layout::State::default(),
             notice: notice::Notice::default(),
-            closing: closing::State::default(),
+            closing: ide_window_model::closing::Closing::default(),
             ticks: ticks::Ticks::default(),
             workspace: workspaces::State::default(),
             welcome: welcome::State::default(),

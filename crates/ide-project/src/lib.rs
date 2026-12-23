@@ -40,6 +40,7 @@ pub mod variables;
 pub mod watch;
 
 mod by_stamp;
+mod changes;
 mod git_index;
 mod rules;
 #[cfg(feature = "search")]

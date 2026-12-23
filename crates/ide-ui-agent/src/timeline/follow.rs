@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use block2::RcBlock;
 use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
 use objc2::runtime::ProtocolObject;
 use objc2::sel;
 use objc2::{MainThreadMarker, Message};
@@ -15,7 +16,6 @@ use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol, N
 use objc2_quartz_core::CADisplayLink;
 
 use super::TimelineTable;
-use crate::target::AgentTarget;
 use ide_ui_common::constant;
 use ide_ui_common::util::{FlagGuard, guarded};
 
@@ -30,7 +30,7 @@ const GLIDE: f64 = 0.15;
 pub(super) struct Screen {
     scroll: Retained<NSScrollView>,
     table: Retained<TimelineTable>,
-    target: Retained<AgentTarget>,
+    target: Retained<AnyObject>,
     follow: Rc<Follow>,
     glide: Glide,
     scrolled: Retained<ProtocolObject<dyn NSObjectProtocol>>,
@@ -165,7 +165,7 @@ fn observe(scroll: &NSScrollView, follow: &Rc<Follow>) -> Retained<ProtocolObjec
 
 impl Screen {
     /// The screen of `table` in `scroll`; the frames of its glide go to `target`.
-    pub(super) fn new(scroll: Retained<NSScrollView>, table: &TimelineTable, target: &AgentTarget) -> Screen {
+    pub(super) fn new(scroll: Retained<NSScrollView>, table: &TimelineTable, target: &AnyObject) -> Screen {
         let follow = Follow::new();
         Screen {
             scrolled: observe(&scroll, &follow),

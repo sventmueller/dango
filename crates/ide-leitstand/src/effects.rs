@@ -4,9 +4,7 @@
 //! result comes back as an input with the order's id (E143); a result for an order whose folder is gone finds
 //! nothing and is dropped.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use ide_core::Cancel;
 use ide_factory::checks::Cause;
@@ -16,30 +14,18 @@ use ide_factory::input::{RefChange, ReviewInput};
 use ide_factory::{Effect, InputKind, OperationId, OrderId, RunId, SessionEvent};
 
 use super::delivery::{Delivery, RepositoryNews};
-use super::desk::Desk;
-use super::launching::Wanted;
+use super::environment::login;
+use super::job::{Job, Place};
 use super::not_run::NotRun;
-use super::owed::Owed;
-use super::sessions::Stop;
-use super::{Back, Bridge, Folders, Leitstand, freeze, gates, git, manifest, notices, power, publish, retry, store};
+use super::owed::{Owed, lost};
+use super::session_links::Stop;
+use super::session_start::Wanted;
+use super::state::{Bridge, Folders};
+use super::{
+    Back, Leitstand, day_keeping, freeze, gates, git, manifest, notices, publish, retry, store, threads, wake_lock,
+};
 use crate::Host;
 use crate::model::faults::Stopped;
-
-/// How long a job waits for the login shell's environment, read once at launch.
-pub(super) const ENVIRONMENT_WAIT: Duration = Duration::from_secs(15);
-
-/// What runs for a folder's orders besides their factory.
-#[derive(Default)]
-pub(super) struct Work {
-    /// The main repository's refs before each order's running turn (E173).
-    pub(super) snapshots: BTreeMap<OrderId, Result<ide_git::RefSnapshot, Cause>>,
-    /// What stops each order's running gate (C67).
-    gates: BTreeMap<OrderId, Cancel>,
-    /// Where each order's builder asks for checks during its turn (E493).
-    pub(super) desks: BTreeMap<OrderId, Desk>,
-    /// The number of the last run of a gate or setup command, for its own folder.
-    runs: u64,
-}
 
 /// What an effect needs to know of its order, read on the main thread.
 #[derive(Clone)]
@@ -49,24 +35,6 @@ pub(super) struct Info {
     pub(super) base_branch: String,
     worktree: Option<PathBuf>,
     pub(super) frozen: Option<PathBuf>,
-}
-
-/// The login shell's environment, waited for.
-pub(super) fn login(services: &dyn crate::LoginHost) -> Vec<(String, String)> {
-    services
-        .wait_login(ENVIRONMENT_WAIT)
-        .map(<[_]>::to_vec)
-        .unwrap_or_default()
-}
-
-/// What the order hears of its operation `op` when the work for it is lost.
-pub(super) fn lost(order: &OrderId, op: &OperationId) -> impl FnOnce(NotRun) -> InputKind + Send + 'static {
-    let (order, op) = (order.clone(), op.clone());
-    move |why| InputKind::Done {
-        order,
-        op,
-        result: git::failed(&why),
-    }
 }
 
 impl Leitstand {
@@ -124,9 +92,9 @@ impl Leitstand {
                 let title = self.folders.info(root, &order).map(|i| i.title).unwrap_or_default();
                 cx.notify(root, &order, title, notices::body(notice));
             }
-            Effect::WakeLock { hold, running } => power::hold(self, root, hold, running),
+            Effect::WakeLock { hold, running } => wake_lock::hold(self, root, hold, running),
             Effect::AddToDay { service, spend, .. } => self.add_to_day(cx, service.as_deref(), &spend),
-            Effect::ReadDay { .. } => super::day::read_day(self, true),
+            Effect::ReadDay { .. } => day_keeping::read_day(self, true),
             Effect::Confirm { hash } => self.confirm(root, hash),
             Effect::StopGate { order } => {
                 if let Some(folder) = self.folders.borrow().get(root)
@@ -280,8 +248,9 @@ impl Leitstand {
             Effect::MergeTarget { order, op, .. } => {
                 let id = order.clone();
                 self.operate(root, order, op, move |main| match git::tree_of(&folder, &id) {
-                    Some(tree) => git::merge_target(main, &tree),
-                    None => git::stopped(Stopped::NoWorktree),
+                    Ok(Some(tree)) => git::merge_target(main, &tree),
+                    Ok(None) => git::stopped(Stopped::NoWorktree),
+                    Err(error) => git::failed(&error),
                 });
             }
             Effect::CompareDiffs {
@@ -310,15 +279,16 @@ impl Leitstand {
             Effect::TakeOver { order, op, head, .. } => {
                 let id = order.clone();
                 self.operate(root, order, op, move |main| match git::tree_of(&folder, &id) {
-                    Some(tree) => git::take_over(main, &tree, &head),
-                    None => git::stopped(Stopped::NoWorktree),
+                    Ok(Some(tree)) => git::take_over(main, &tree, &head),
+                    Ok(None) => git::stopped(Stopped::NoWorktree),
+                    Err(error) => git::failed(&error),
                 });
             }
             Effect::RemoveCheckpoints { order, op, threads } => {
                 let id = order.clone();
-                self.operate(root, order, op, move |main| {
-                    let worktree = git::tree_of(&folder, &id).map(|t| t.path);
-                    git::remove_checkpoints(main, worktree.as_deref(), &threads)
+                self.operate(root, order, op, move |main| match git::tree_of(&folder, &id) {
+                    Ok(tree) => git::remove_checkpoints(main, tree.map(|t| t.path).as_deref(), &threads),
+                    Err(error) => git::failed(&error),
                 });
             }
             Effect::RemoveWorktree {
@@ -474,16 +444,16 @@ impl Leitstand {
                 Delivery::Input(root, Box::new(lost))
             })
         };
-        let started = crate::spawn("order-gate", move || {
+        let started = threads::spawn("order-gate", move || {
             let login = login(&*services);
-            let place = gates::Place {
+            let place = Place {
                 root: root.clone(),
                 worktree: info.worktree.clone().unwrap_or_default(),
                 frozen: info.frozen.clone(),
                 folder,
             };
             let images = images.map(|dir| gates::images_folder(&dir, &ide_core::paths::home()));
-            let outcome = gates::Job::at(place, run, images, label, cancel, &login)
+            let outcome = Job::at(place, run, images, label, cancel, &login)
                 .and_then(|(job, copy)| gates::run(&job, Some(&copy)))
                 .map_err(cause);
             owed.answer(Delivery::Input(

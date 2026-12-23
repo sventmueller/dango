@@ -10,9 +10,9 @@
 
 use std::io;
 
-use splat_i18n::t;
+use splat_i18n::{t, tf};
 
-use crate::store::StaysLocked;
+use crate::locked::{Locked, StaysLocked};
 
 /// An error that can say what went wrong in a sentence for the user.
 pub trait Explain {
@@ -69,6 +69,23 @@ impl Explain for io::Error {
             _ => return self.to_string(),
         };
         known.to_string()
+    }
+}
+
+impl Explain for Locked {
+    fn explain(&self) -> String {
+        match self {
+            Locked::Damaged => t("Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst."),
+            Locked::Newer => t("Die Datei stammt von einer neueren Version und bleibt unverändert."),
+            Locked::Unreadable => t("Die Datei lässt sich nicht lesen und bleibt unverändert."),
+        }
+        .to_string()
+    }
+}
+
+impl Explain for StaysLocked {
+    fn explain(&self) -> String {
+        tf("{}: {}", &[&self.path.display().to_string(), &self.locked.explain()])
     }
 }
 

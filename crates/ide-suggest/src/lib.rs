@@ -21,6 +21,8 @@ mod next_command;
 mod paths;
 mod programs;
 mod rank;
+mod rules;
+mod run;
 mod sources;
 mod spec;
 mod words;
@@ -30,11 +32,12 @@ pub use delayed::{TIME_LIMIT, cancel, complete_later, complete_with_sources, nex
 pub use disk::touches as disk_touches;
 pub use files::ssh_hosts;
 pub use highlight::{Highlight, MOST_NAME_BYTES, MOST_NAMES, Part, Runnable, Span, highlight};
-pub use history::{Entry, History};
+pub use history::History;
 pub use next_command::{Next, Reason, next_without_input};
 pub use paths::complete_path;
 pub use programs::{Programs, install_programs};
 pub use rank::Context;
+pub use run::Entry;
 pub use spec::{Arg, Opt, SPECS_FILE, Spec, Suggestion, use_specs};
 
 /// Parses the spec of `command` ahead, as the field does on a pool thread once the first word is typed, so that the

@@ -57,12 +57,12 @@ impl ThreadController {
         let old = self.ivars().session.replace(next.to_owned());
         let mtm = self.mtm();
         // The prompts that wait for the old id go to the new one, and their rows stay (C10).
-        crate::outbox::send::rebind(mtm, &old, next);
+        crate::prompts::rebind(mtm, &old, next);
         crate::voice::rebind_dictation(mtm, &old, next);
         Composer::restore(self);
         if self.ivars().reader.has_appeared() && self.viewIfLoaded().is_some_and(|v| v.window().is_some()) {
-            crate::app::shown(mtm, &old, false);
-            crate::app::shown(mtm, next, true);
+            crate::presence::shown(mtm, &old, false);
+            crate::presence::shown(mtm, next, true);
         }
         let changes = crate::changes::item(self, next, false);
         self.navigationItem().setRightBarButtonItem(Some(&changes));

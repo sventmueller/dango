@@ -133,25 +133,29 @@ fn live_rewind(root: PathBuf, key: AgentKey) {
         if let Some(id) = prompt {
             ide_ui_agent::probe::tab(&tab).rewind(id, 1);
         }
-        check(
-            "the second prompt went back into the composer",
-            ide_ui_agent::probe::tab(&tab).composer_text() == SECOND,
-            ide_ui_agent::probe::tab(&tab).composer_text(),
-        );
-        helpers::wait_within(
-            TURN,
-            move || tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).is_live()),
-            move |ok| {
-                let Some(tab) = tab_of(key).filter(|_| ok) else {
-                    return rewind_late();
-                };
-                tab.submit();
-                helpers::wait_within(TURN, second, move |ok| match tab_of(key).filter(|_| ok) {
-                    Some(tab) => live_rewound(&root, &tab, &original),
-                    None => rewind_late(),
-                });
-            },
-        );
+        // The rewind waits for the session's answer whether work still runs in the background.
+        let back = move || tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).composer_text() == SECOND);
+        helpers::wait_within(TURN, back, move |ok| {
+            let text = tab_of(key).map(|tab| ide_ui_agent::probe::tab(&tab).composer_text());
+            check("the second prompt went back into the composer", ok, format!("{text:?}"));
+            live_resend(root, key, original);
+        });
+    });
+}
+
+/// The prompt goes out again once the rewound session runs.
+fn live_resend(root: PathBuf, key: AgentKey, original: String) {
+    let live = move || tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).is_live());
+    helpers::wait_within(TURN, live, move |ok| {
+        let Some(tab) = tab_of(key).filter(|_| ok) else {
+            return rewind_late();
+        };
+        tab.submit();
+        let second = move || tab_of(key).is_some_and(|tab| answered_with(&tab, "second"));
+        helpers::wait_within(TURN, second, move |ok| match tab_of(key).filter(|_| ok) {
+            Some(tab) => live_rewound(&root, &tab, &original),
+            None => rewind_late(),
+        });
     });
 }
 

@@ -12,80 +12,13 @@ use ide_process::Ending;
 use ide_process::complete::Finished;
 
 use crate::Connection;
+pub use crate::found::{Found, Server};
 use crate::script::{FIND_SERVER, quote, with_server};
 
 /// How long an upload with the server's setup may take; the program is some megabytes over a slow link.
 const UPLOAD: Duration = Duration::from_secs(300);
 /// The exit code of a shell that may not run a program, as in a folder mounted `noexec`.
 const CANNOT_RUN: i32 = 126;
-
-/// What the host is, as the probe found it: its processor where the app carries a server for it, and its server.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Found {
-    /// The app's name of the processor (`x86_64`, `aarch64`) on a Linux host it carries a server for.
-    pub arch: Option<&'static str>,
-    pub server: Option<Server>,
-}
-
-/// The Dango server a host has.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Server {
-    /// Its version; empty for one too old to say.
-    pub version: String,
-    /// Whether it is the one the app installed, which it may replace.
-    pub ours: bool,
-}
-
-impl Found {
-    /// The probe's script lines for the server and the system.
-    pub(crate) const PROBE: &str = concat!(
-        r#"printf 'SYSTEM=%s\n' "$(uname -sm 2>/dev/null)";"#,
-        r#"_ide_server=$(command -v ide-server 2>/dev/null)||{ _ide_server="$HOME/.local/bin/ide-server";[ -x "$_ide_server" ]||_ide_server=;};"#,
-        r#"[ -n "$_ide_server" ]&&printf 'SERVER=%s\t%s\n' "$_ide_server" "$("$_ide_server" version 2>/dev/null)";"#,
-    );
-
-    /// Reads one line of the probe's output; whether it was one of these.
-    pub(crate) fn read_line(&mut self, line: &str) -> bool {
-        if let Some(system) = line.strip_prefix("SYSTEM=") {
-            self.arch = arch_of(system);
-        } else if let Some(server) = line.strip_prefix("SERVER=") {
-            let (path, version) = server.split_once('\t').unwrap_or((server, ""));
-            self.server = Some(Server {
-                version: version.trim().to_string(),
-                ours: path.ends_with("/.local/bin/ide-server"),
-            });
-        } else {
-            return false;
-        }
-        true
-    }
-
-    /// Whether the app should offer to install its server: the host has none, and the app carries one for it.
-    pub fn wants_install(&self) -> bool {
-        self.arch.is_some() && self.server.is_none()
-    }
-
-    /// Whether the app should replace the server it installed with its own of `version`: only a later one, so two
-    /// Macs of different versions do not swap it back and forth.
-    pub fn wants_update(&self, version: &str) -> bool {
-        self.arch.is_some()
-            && self
-                .server
-                .as_ref()
-                .is_some_and(|server| server.ours && later(version, &server.version))
-    }
-}
-
-/// Whether version `a` is later than `b` by their dotted numbers; a version too old to be told counts as the earliest.
-pub(crate) fn later(a: &str, b: &str) -> bool {
-    let numbers = |version: &str| -> Vec<u64> {
-        version
-            .split('.')
-            .map(|part| part.trim().parse().unwrap_or(0))
-            .collect()
-    };
-    numbers(a) > numbers(b)
-}
 
 /// The Dango server running on the host, as its status tells.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
@@ -113,19 +46,6 @@ impl Running {
     /// Whether nothing runs in it that a restart would end.
     pub fn idle(&self) -> bool {
         !self.unknown && self.running.is_empty()
-    }
-}
-
-/// The processor in `uname -sm`'s answer, on a Linux host the app carries a server for.
-fn arch_of(system: &str) -> Option<&'static str> {
-    let mut words = system.split_whitespace();
-    if words.next()? != "Linux" {
-        return None;
-    }
-    match words.next()? {
-        "x86_64" | "amd64" => Some("x86_64"),
-        "aarch64" | "arm64" => Some("aarch64"),
-        _ => None,
     }
 }
 

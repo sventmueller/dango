@@ -33,7 +33,7 @@ const STATIONS: Duration = Duration::from_secs(120);
 const SHORT: Duration = Duration::from_secs(20);
 
 pub(crate) fn run() {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     ide_leitstand::probe::use_agents(
         cx.leitstand(),
         Some(BTreeMap::from([(Agent::Claude, AgentStatus::ready(&Agent::Claude))])),
@@ -63,7 +63,7 @@ fn script() -> Script {
 }
 
 fn first_launch() {
-    ide_leitstand::probe::use_script(crate::context::app().leitstand(), Some(script()));
+    ide_leitstand::probe::use_script(crate::window::app().leitstand(), Some(script()));
     let files = [("README.md", "# Pause\n"), (".dango/factory.toml", WORKFLOW)];
     let root = match helpers::make_project(PROJECT, &files) {
         Ok(root) => root,
@@ -84,9 +84,9 @@ fn opened(root: PathBuf) {
     let probe = root.clone();
     wait_within(
         STATIONS,
-        move || ide_leitstand::probe::has_gates(crate::context::app().leitstand(), &probe),
+        move || ide_leitstand::probe::has_gates(crate::window::app().leitstand(), &probe),
         move |ready| {
-            let cx = crate::context::app();
+            let cx = crate::window::app();
             let Some((hash, _)) = cx.leitstand().gates(&root).filter(|_| ready) else {
                 return give_up(SCENARIO, "the folder's factory reads the workflow file");
             };
@@ -95,7 +95,7 @@ fn opened(root: PathBuf) {
             wait_within(
                 SHORT,
                 move || {
-                    crate::context::app()
+                    crate::window::app()
                         .leitstand()
                         .gates(&probe)
                         .is_some_and(|(_, confirmed)| confirmed)
@@ -113,7 +113,7 @@ fn opened(root: PathBuf) {
 
 /// Starts the order and waits until it runs its gate.
 fn start(root: PathBuf) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let order = NewOrder {
         title: TITLE.into(),
         goal: "Write pause.txt.".into(),
@@ -143,7 +143,7 @@ fn start(root: PathBuf) {
 /// With no session working, the order in its gate still holds the wake lock; sleep pauses it and lets the lock go,
 /// waking resumes it and takes the lock again.
 fn sleep_and_wake(root: PathBuf, id: OrderId) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let lock = ide_leitstand::probe::wake_lock(cx.leitstand());
     check(
         "an order running its gate holds the wake lock, without an activity in the self-test",
@@ -156,7 +156,7 @@ fn sleep_and_wake(root: PathBuf, id: OrderId) {
         SHORT,
         move || {
             paused_for(&probe.0, &probe.1, PauseReason::Sleep)
-                && !ide_leitstand::probe::wake_lock(crate::context::app().leitstand()).requested
+                && !ide_leitstand::probe::wake_lock(crate::window::app().leitstand()).requested
         },
         move |asleep| {
             check(
@@ -164,14 +164,14 @@ fn sleep_and_wake(root: PathBuf, id: OrderId) {
                 asleep,
                 state(&root, &id),
             );
-            let cx = crate::context::app();
+            let cx = crate::window::app();
             ide_leitstand::probe::simulate_sleep(cx.leitstand(), &*cx, false);
             let probe = (root.clone(), id.clone());
             wait_within(
                 SHORT,
                 move || {
                     order_is(&probe.0, &probe.1, |o| *o.condition() == Condition::Running)
-                        && ide_leitstand::probe::wake_lock(crate::context::app().leitstand()).requested
+                        && ide_leitstand::probe::wake_lock(crate::window::app().leitstand()).requested
                 },
                 move |awake| {
                     check(
@@ -196,7 +196,7 @@ fn close_last_window(root: PathBuf, id: OrderId) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let name = tf("Auftrag „{}“", &[TITLE]);
     let named = crate::leitstand::would_pause(&cx, &controller);
     check(
@@ -227,7 +227,7 @@ fn close_last_window(root: PathBuf, id: OrderId) {
         move || {
             window_of(&probe.0).is_none()
                 && paused_for(&probe.0, &probe.1, PauseReason::NoWindow)
-                && !ide_leitstand::probe::wake_lock(crate::context::app().leitstand()).requested
+                && !ide_leitstand::probe::wake_lock(crate::window::app().leitstand()).requested
         },
         move |paused| {
             check(
@@ -268,9 +268,9 @@ fn second_launch() {
             let probe = root.clone();
             wait_within(
                 STATIONS,
-                move || !ide_leitstand::probe::order_ids(crate::context::app().leitstand(), &probe).is_empty(),
+                move || !ide_leitstand::probe::order_ids(crate::window::app().leitstand(), &probe).is_empty(),
                 move |found| {
-                    let id = ide_leitstand::probe::order_ids(crate::context::app().leitstand(), &root)
+                    let id = ide_leitstand::probe::order_ids(crate::window::app().leitstand(), &root)
                         .into_iter()
                         .next();
                     let Some(id) = id.filter(|_| found) else {
@@ -284,7 +284,7 @@ fn second_launch() {
 }
 
 fn came_back(root: &Path, id: &OrderId) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     check(
         "after the restart the order stays paused with \"app ended\"",
         paused_for(root, id, PauseReason::AppEnded),

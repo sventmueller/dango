@@ -3,6 +3,7 @@
 
 use std::ops::Range;
 
+use ide_lsp::offsets as text;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
@@ -11,9 +12,9 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSPoint, NSRect, NSRectEdge, NSSize};
 
-use super::{server_of, text};
-use crate::editor::Editor;
+use crate::editor::{Editor, state_of};
 use crate::host as editor;
+use crate::servers::server_of;
 use ide_ui_common::util::main_soon;
 
 /// How long the mouse rests before the server is asked.
@@ -22,19 +23,6 @@ const REST: f64 = 0.6;
 const MAX_WIDTH: f64 = 520.0;
 const MAX_HEIGHT: f64 = 340.0;
 const PADDING: f64 = 10.0;
-
-#[derive(Default)]
-pub(crate) struct State {
-    /// Where the mouse rests, in the view's coordinates.
-    rest: Option<NSPoint>,
-    /// Counts questions, so that an answer to an older one is dropped.
-    asked: u64,
-    popover: Option<Retained<NSPopover>>,
-    /// The area the shown popover is about, in the view's coordinates; leaving it closes the popover.
-    about: Option<NSRect>,
-    /// The text shown, for the self-test.
-    shown: String,
-}
 
 /// The rectangle of `range`'s first line in `view`'s coordinates.
 pub fn rect_of(view: &dyn Editor, range: Range<usize>) -> Option<NSRect> {
@@ -83,7 +71,7 @@ pub fn mouse_moved(view: &dyn Editor, event: &NSEvent) {
     if leave {
         dismiss(view);
     }
-    if server_of(&crate::state_of(view), view).is_some() || view.debugger().is_paused() {
+    if server_of(&state_of(view), view).is_some() || view.debugger().is_paused() {
         view.later(sel!(ideHoverRest), REST);
     }
 }
@@ -113,7 +101,7 @@ pub fn hover_at_cursor(view: &dyn Editor) {
 
 /// Asks the server of `view` about the symbol at UTF-16 offset `index`; its answer shows in a popover.
 fn ask(view: &dyn Editor, index: usize) {
-    let Some((server, uri)) = server_of(&crate::state_of(view), view) else {
+    let Some((server, uri)) = server_of(&state_of(view), view) else {
         return;
     };
     let Some(position) = text::position(view.document().text(), index) else {
@@ -193,7 +181,7 @@ pub fn show(view: &dyn Editor, range: Range<usize>, markdown: &str) {
 
 /// The popover's content: the styled text, scrolling when it is long.
 fn content(mtm: MainThreadMarker, markdown: &str) -> Retained<NSView> {
-    let field = NSTextField::labelWithAttributedString(&super::markdown::attributed(markdown, 12.0), mtm);
+    let field = NSTextField::labelWithAttributedString(&crate::markdown::attributed(markdown, 12.0), mtm);
     field.setSelectable(true);
     field.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
     field.setPreferredMaxLayoutWidth(MAX_WIDTH);

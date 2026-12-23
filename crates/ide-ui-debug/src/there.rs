@@ -50,3 +50,10 @@ impl<'a> Place<'a> {
         }
     }
 }
+
+impl DebugPanel {
+    /// The user wants sessions to start here: asks for what lets them.
+    pub(crate) fn ask_to_allow(&self) {
+        Place::of(self).ask_to_allow();
+    }
+}

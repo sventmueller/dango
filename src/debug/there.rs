@@ -194,7 +194,7 @@ mod tests {
     #[test]
     fn only_a_remote_workspaces_copy_has_a_server_which_runs_nothing_before_the_users_yes() {
         let dir = ide_core::testing::scratch("debug-there-server");
-        let workspace = crate::remote::testing::Workspace::new(&dir, "/srv/app");
+        let workspace = ide_remote_testing::Workspace::new(&dir, "/srv/app");
         let base = workspace.remote.base.clone();
         let server = server_of(&base).expect("the copy's server");
         assert_eq!(

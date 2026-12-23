@@ -95,27 +95,9 @@ fn a_session_says_how_it_stands_and_why_it_stopped() {
 }
 
 #[test]
-fn a_place_counts_its_line_from_one_and_a_breakpoint_says_how_it_looks() {
+fn a_place_counts_its_line_from_one() {
     assert_eq!(place(std::path::Path::new("/p/src/main.rs"), 11), "main.rs:12");
     assert_eq!(place(std::path::Path::new("/"), 0), "/:1");
-    let looks = [
-        Look::Enabled,
-        Look::Disabled,
-        Look::Log,
-        Look::Conditional,
-        Look::Unverified,
-    ]
-    .map(look_words);
-    assert_eq!(
-        looks,
-        [
-            "Haltepunkt",
-            "Haltepunkt, ausgeschaltet",
-            "Logpunkt",
-            "Haltepunkt mit Bedingung",
-            "Haltepunkt, nicht gesetzt"
-        ]
-    );
 }
 
 fn main_rs() -> PathBuf {

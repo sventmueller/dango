@@ -1,6 +1,8 @@
 //! What the self-test reads from and does with the parts of `mod.rs`, kept out of its production code.
 
-use super::*;
+use std::path::Path;
+
+use crate::{decorate, editor::Editor, navigate};
 
 pub use super::project_symbols::held as symbol_servers;
 
@@ -44,7 +46,7 @@ pub fn show_diagnostics(view: &dyn Editor, diagnostics: &[ide_lsp::lsp_types::Di
 pub fn apply_workspace_edit(
     folder: &Path,
     edit: &ide_lsp::lsp_types::WorkspaceEdit,
-    done: impl FnOnce(Result<(), crate::apply::Failure>) + Send + 'static,
+    done: impl FnOnce(Result<(), ide_lsp::workspace_edit::Failure>) + Send + 'static,
 ) {
     super::edits::apply_edit(&crate::host::state(), folder, edit, false, done);
 }

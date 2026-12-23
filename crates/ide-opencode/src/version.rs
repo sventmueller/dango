@@ -6,8 +6,7 @@ use std::path::Path;
 
 use ide_process::Supervisor;
 
-use crate::OpenCodeError;
-use crate::session::SessionError;
+use crate::error::{OpenCodeError, SessionError};
 pub use ide_agent_core::Version;
 
 /// The oldest release whose API this crate was taken from and tested against: the schema in `tests/fixtures`.

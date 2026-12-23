@@ -537,3 +537,23 @@ fn a_terminal_that_waits_for_the_login_shell_holds_up_no_other_call_of_its_clien
     assert_eq!(hub.terminals().list().len(), 1);
     hub.terminals().close(opened.id);
 }
+
+#[test]
+fn a_client_with_too_many_slow_calls_is_put_off_until_one_of_them_ends() {
+    let (connection, mut reader, mut client) = greeted(Origin::Local, Hello::new(ClientKind::Mac, "1"));
+    let mut running: Vec<_> = (0..ASIDE).map(|_| connection.aside.take().unwrap()).collect();
+    let mut close = |id: i64| {
+        let call = Call::CloseTab { tab: "none".into() };
+        client
+            .write_all(&Message::Call { id, call }.to_frame().unwrap())
+            .unwrap();
+        let (answered, reply) = next_answer(&mut reader);
+        assert_eq!(answered, id);
+        reply.0
+    };
+    assert!(close(2).is_err_and(|why| why.is(refusal::BUSY) && why.passing));
+    running.pop();
+    for id in 3..6 {
+        assert!(close(id).is_ok(), "each call gives its place back before its answer");
+    }
+}

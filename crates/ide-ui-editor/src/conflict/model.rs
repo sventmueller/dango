@@ -4,6 +4,7 @@
 use std::ops::Range;
 
 use ide_document::{Change, ReadOnly};
+use splat_i18n::{t, tf};
 
 use super::State;
 
@@ -43,6 +44,22 @@ fn unexplained(why: ReadOnly) -> bool {
 /// Whether saving the file settles what the bar is about.
 pub(super) fn settled_by_saving(state: Option<&State>) -> bool {
     matches!(state, Some(State::Changed(_) | State::Removed))
+}
+
+/// What the question before the text of the gone file `name` goes says, its message and what is lost: the user's own
+/// changes, or without them the file's last copy.
+pub(super) fn discard_texts(name: &str, own_changes: bool) -> (String, &'static str) {
+    if own_changes {
+        (
+            tf("Ungesicherte Änderungen an „{}“ verwerfen?", &[name]),
+            t("Ohne Sichern gehen deine Änderungen verloren."),
+        )
+    } else {
+        (
+            tf("„{}“ wurde gelöscht. Inhalt verwerfen?", &[name]),
+            t("Dieser Editor hält die letzte Kopie der Datei. „Sichern“ stellt sie wieder her."),
+        )
+    }
 }
 
 /// The conflict marker at a byte of `marks`, ascending, that follows `caret`, or precedes it, wrapping around.
@@ -130,6 +147,19 @@ mod tests {
         assert!(settled_by_saving(Some(&State::Removed)));
         assert!(!settled_by_saving(Some(&State::Marked(1))));
         assert!(!settled_by_saving(None));
+    }
+
+    #[test]
+    fn the_question_about_a_gone_file_is_about_the_users_changes_where_there_are_some() {
+        let (message, lost) = discard_texts("a.txt", true);
+        assert_eq!(message, tf("Ungesicherte Änderungen an „{}“ verwerfen?", &["a.txt"]));
+        assert_eq!(lost, t("Ohne Sichern gehen deine Änderungen verloren."));
+        let (message, lost) = discard_texts("a.txt", false);
+        assert_eq!(message, tf("„{}“ wurde gelöscht. Inhalt verwerfen?", &["a.txt"]));
+        assert_eq!(
+            lost,
+            t("Dieser Editor hält die letzte Kopie der Datei. „Sichern“ stellt sie wieder her.")
+        );
     }
 
     #[test]

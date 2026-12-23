@@ -25,10 +25,10 @@ pub use crate::checkpoint::review::selftest_probe::{
 pub use crate::checkpoint::selftest_probe::{
     checkpoint_folder, finish_folder_checkpoint, forget_folder_checkpoints, rewind_folder,
 };
+pub use crate::context_view::cost_text;
 pub use crate::context_view::selftest_probe::{
     Seen as ContextSeen, click as click_context, close as close_context, seen as context_seen,
 };
-pub use crate::context_view::{cost_text, token_text};
 pub use crate::rewind_actions::selftest_probe::{alerts_seen, answer_alerts};
 pub use crate::selftest_probe::{
     agent_searches, answer_height, answer_text, browser_context, finished_notice_delay, notifications_posted,
@@ -72,7 +72,7 @@ pub fn open_replay_in(controller: &(impl AsWorkspace + ?Sized), cwd: std::path::
     let tab = tab::open_replay_in(controller, &state, cwd);
     tab.set_custom_title(&state, title);
     state.agent_tabs.tabs.borrow_mut().push(tab.clone());
-    crate::changed(&state, controller);
+    crate::agent_panel::changed(&state, controller);
     tab
 }
 
@@ -82,6 +82,6 @@ pub fn open_replay(controller: &(impl AsWorkspace + ?Sized)) -> Option<Rc<AgentT
     let state = crate::host::state();
     let tab = tab::open_replay(controller, &state)?;
     state.agent_tabs.tabs.borrow_mut().push(tab.clone());
-    crate::changed(&state, controller);
+    crate::agent_panel::changed(&state, controller);
     Some(tab)
 }

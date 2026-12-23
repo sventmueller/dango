@@ -43,9 +43,8 @@ pub enum ServerStep {
     },
     /// The sheet that offers to install a server, for a program that does not exist.
     Offer,
-    /// An upload that ended `ending` ("linger", "noexec", "failed"), as when the user asked or, with `asked` false,
-    /// as an update.
-    Installed { ending: &'static str, asked: bool },
+    /// An upload the user asked for that ended well, on a host where the server ends at logout.
+    Installed,
     /// An update of a program that does not exist, in the background.
     Update,
     /// Removing the server through the connection there.
@@ -69,16 +68,12 @@ impl Remote {
                 });
             }
             ServerStep::Offer => self.offer(missing),
-            ServerStep::Installed { ending, asked } => {
-                let result = match ending {
-                    "linger" => Ok(ide_remote::server::Setup {
-                        systemd: true,
-                        linger: Some(false),
-                    }),
-                    "noexec" => Err(ide_remote::server::Failed::CannotRun),
-                    other => Err(ide_remote::server::Failed::Other(other.to_string())),
+            ServerStep::Installed => {
+                let setup = ide_remote::server::Setup {
+                    systemd: true,
+                    linger: Some(false),
                 };
-                self.installed(result, "0.0.0", asked);
+                self.installed(Ok(setup), "0.0.0", true);
             }
             ServerStep::Update => self.install(missing, false),
             ServerStep::Remove => self.remove_server(),

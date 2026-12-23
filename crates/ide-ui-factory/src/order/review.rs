@@ -64,21 +64,14 @@ impl ReviewOwner for Reviewer {
     }
 }
 
-/// Opens the tab of the order `id` at its diff, for an order whose worktree no other view reaches.
-pub(crate) fn open_review(target: &crate::actions::Target, id: &ide_factory::OrderId) {
-    if !super::open(target, id) {
-        return;
-    }
-    let Some(state) = target.state() else { return };
-    let window = target.window();
-    if let Some(tab) = (state.orders.live().into_iter()).find(|tab| tab.window() == window && tab.order() == id)
-        && let Some(review) = tab.ivars().review.get()
-    {
-        review.scrollRectToVisible(review.bounds());
-    }
-}
-
 impl OrderTab {
+    /// Scrolls the tab to its review, once that was made.
+    pub(crate) fn scroll_to_review(&self) {
+        if let Some(review) = self.ivars().review.get() {
+            review.scrollRectToVisible(review.bounds());
+        }
+    }
+
     /// The review, made the first time it shows.
     pub(crate) fn review(&self) -> &Retained<ReviewDiff> {
         self.ivars().review.get_or_init(|| {

@@ -72,6 +72,15 @@ impl Flavour {
         }
     }
 
+    /// `stat` printing inode, time of the last write, size and mode, which moving a file or folder leaves as they are.
+    fn lasting(self) -> &'static str {
+        match self {
+            Flavour::Gnu | Flavour::BusyBox => "stat -c '%i %Y %s %f' --",
+            Flavour::GnuFine => "stat -c '%i %.9Y %s %f' --",
+            Flavour::Bsd => "stat -f '%i %Fm %z %Op' --",
+        }
+    }
+
     /// The base of the mode field `stat` prints.
     pub(crate) fn mode_radix(self) -> u32 {
         match self {
@@ -150,6 +159,9 @@ pub(crate) const REFUSED: i32 = 11;
 pub(crate) const EXISTS: i32 = 12;
 /// The exit code of a script whose path there is gone.
 pub(crate) const GONE: i32 = 13;
+
+/// The exit code of a script that found something else than it was sent for at its path.
+pub(crate) const OTHER: i32 = 14;
 
 /// The function `h` that prints the SHA-256 of a file in hex, with whichever program the machine has (A26).
 const CHECKSUM: &str = "if command -v sha256sum >/dev/null 2>&1;then h(){ sha256sum <\"$1\"|cut -c1-64;};\
@@ -240,25 +252,60 @@ pub(crate) fn create(folder: &str, rel: &str, is_folder: bool, flavour: Flavour)
     )
 }
 
-/// Gives `from` of `folder` there the name `to`; `GONE` where `from` is not there, `EXISTS` where something else has
-/// the name `to`, as a name that differs only in case on a volume that ignores it is the same file.
-pub(crate) fn rename(folder: &str, from: &str, to: &str) -> String {
+/// What lies at `rel` of `folder` there, as the line of [`Flavour::lasting`]; `GONE` where nothing does.
+pub(crate) fn identify(folder: &str, rel: &str, flavour: Flavour) -> String {
     format!(
-        "{cd};a={from};z={to}\n[ -e \"$a\" ]||[ -h \"$a\" ]||exit {GONE}\n\
+        "{cd};p={rel}\n[ -e \"$p\" ]||[ -h \"$p\" ]||exit {GONE}\n{lasting} \"$p\"||exit {REFUSED};exit 0",
+        cd = cd(folder),
+        rel = quote(rel),
+        lasting = flavour.lasting(),
+    )
+}
+
+/// Ends with 0 where `rel` of `folder` there is a folder with nothing in it, else with `OTHER`.
+pub(crate) fn is_empty_folder(folder: &str, rel: &str) -> String {
+    format!(
+        "{cd};p={rel}\n[ -d \"$p\" ]&&! [ -h \"$p\" ]||exit {OTHER}\n\
+         l=$(ls -A -- \"$p\")||exit {REFUSED}\n[ -z \"$l\" ]||exit {OTHER};exit 0",
+        cd = cd(folder),
+        rel = quote(rel),
+    )
+}
+
+/// The check that `$<name>` is still what `identify` said, else the script ends with `OTHER`; nothing for `None`.
+fn still(name: char, identity: Option<&str>, flavour: Flavour) -> String {
+    identity.map_or_else(String::new, |identity| {
+        format!(
+            "[ \"$({} \"${name}\" 2>/dev/null)\" = {} ]||exit {OTHER}\n",
+            flavour.lasting(),
+            quote(identity)
+        )
+    })
+}
+
+/// Gives `from` of `folder` there the name `to`; `GONE` where `from` is not there, `OTHER` where it is not what
+/// `identity` says, `EXISTS` where something else has the name `to`, as a name that differs only in case on a volume
+/// that ignores it is the same file.
+pub(crate) fn rename(folder: &str, from: &str, to: &str, identity: Option<&str>, flavour: Flavour) -> String {
+    format!(
+        "{cd};a={from};z={to}\n[ -e \"$a\" ]||[ -h \"$a\" ]||exit {GONE}\n{still}\
          if {{ [ -e \"$z\" ]||[ -h \"$z\" ];}}&&! [ \"$a\" -ef \"$z\" ];then exit {EXISTS};fi\n\
          mv -- \"$a\" \"$z\"||exit {REFUSED};exit 0",
         cd = cd(folder),
         from = quote(from),
         to = quote(to),
+        still = still('a', identity, flavour),
     )
 }
 
-/// Deletes `rel` of `folder` there, a folder with everything in it; nothing there is no error.
-pub(crate) fn delete(folder: &str, rel: &str) -> String {
+/// Deletes `rel` of `folder` there, a folder with everything in it; nothing there is no error, something else than
+/// `identity` says ends with `OTHER`.
+pub(crate) fn delete(folder: &str, rel: &str, identity: Option<&str>, flavour: Flavour) -> String {
     format!(
-        "{cd};p={rel}\n[ -e \"$p\" ]||[ -h \"$p\" ]||exit 0\nrm -rf -- \"$p\"||exit {REFUSED};exit 0",
+        "{cd};p={rel}\n[ -e \"$p\" ]||[ -h \"$p\" ]||exit 0\n{still}rm -rf -- \"$p\"||exit {REFUSED};exit 0",
         cd = cd(folder),
         rel = quote(rel),
+        still = still('p', identity, flavour),
     )
 }
 

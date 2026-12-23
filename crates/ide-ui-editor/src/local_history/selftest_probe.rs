@@ -18,7 +18,7 @@ pub struct HistorySeen {
 }
 
 fn sheet(view: &EditorTextView) -> Option<Retained<HistorySheet>> {
-    view.ivars().around.history.borrow().clone()
+    view.ivars().around.history.borrow().clone()?.downcast().ok()
 }
 
 /// The local history sheet of `view` while it shows, for the self-test.

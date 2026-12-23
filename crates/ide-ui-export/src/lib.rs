@@ -10,11 +10,12 @@ mod pdf;
 mod pictures;
 #[cfg(feature = "selftest")]
 pub mod probe;
+mod run;
 mod sheet;
 
 use ide_core::explain::Explained;
 use std::cell::{Cell, OnceCell, RefCell};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,57 +35,14 @@ use splat_render::js::{self, Key};
 use splat_render::remote;
 
 use ide_ui_common::util::{main_after, main_soon, ns};
+
+use run::{Job, Run, find, finish, next_number, sheet_button, state};
 use sheet::Sheet;
+
+pub use run::{Host, Kind, Outcome, Source, State, cancel, install};
 
 /// How long an export waits for formulas and diagrams; what is not drawn by then goes in as its source.
 const FIGURE_WAIT: Duration = Duration::from_secs(20);
-
-/// The format of an exported file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    Pdf,
-    Html,
-    Word,
-}
-
-impl Kind {
-    /// The extension of the files of this kind.
-    ///
-    /// ```
-    /// use ide_ui_export::Kind;
-    ///
-    /// assert_eq!(Kind::Word.extension(), "docx");
-    /// ```
-    pub fn extension(self) -> &'static str {
-        match self {
-            Kind::Pdf => "pdf",
-            Kind::Html => "html",
-            Kind::Word => "docx",
-        }
-    }
-}
-
-/// How an export ended.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Outcome {
-    Written,
-    /// The user cancelled the export, in the save panel or its sheet.
-    Cancelled,
-    /// Why it failed, in words for the user.
-    Failed(String),
-}
-
-/// What an export makes a file of.
-pub struct Source {
-    /// The Markdown of the document.
-    pub text: String,
-    /// Where its relative links and pictures start.
-    pub doc_dir: Option<PathBuf>,
-    /// The name of the page or document, the file's name without its extension.
-    pub title: String,
-    /// Whether its folder is trusted, the only case in which pictures from the web go along (E45).
-    pub trusted: bool,
-}
 
 /// Asks where `source` goes as `kind`, then writes it there, with a sheet on `window` while it runs.
 pub fn ask(mtm: MainThreadMarker, window: Option<&NSWindow>, source: Source, kind: Kind) {
@@ -137,7 +95,7 @@ pub fn start(
         viewer: OnceCell::new(),
         started: Cell::new(false),
         pdf: RefCell::new(None),
-        sheet: RefCell::new(window.map(|window| Sheet::show(window, &what, number))),
+        sheet: RefCell::new(window.map(|window| Sheet::show(window, &what, number, sheet_button))),
         done: RefCell::new(Some(Box::new(done))),
     });
     let viewer: Rc<dyn Viewer> = Rc::new(Drawing(Rc::downgrade(&run)));
@@ -154,125 +112,6 @@ pub fn start(
     }
     main_after(FIGURE_WAIT, move || go(number));
     number
-}
-
-/// Stops the export `number`: what it built so far is dropped and no file is written.
-pub fn cancel(number: u64) {
-    finish(number, Outcome::Cancelled);
-}
-
-/// The button of the sheet of the export `number`: it cancels a running export and closes a failed one's sheet.
-fn sheet_button(number: u64, failed: bool) {
-    if failed {
-        let state = state();
-        let mut failed = state.failed.borrow_mut();
-        if let Some(at) = failed.iter().position(|(n, _)| *n == number) {
-            failed.remove(at).1.close();
-        }
-    } else {
-        cancel(number);
-    }
-}
-
-/// The app the exports run in, as far as they need it.
-pub trait Host {
-    fn state(&self) -> Rc<State>;
-}
-
-ide_ui_common::host_slot! {
-    /// Makes `host` the app the exports belong to; once, before the first export.
-    pub fn install(Host);
-    fn host() expects "the app installs its host before the first export";
-}
-
-fn state() -> Rc<State> {
-    host().state()
-}
-
-/// The exports that run and the sheets of those that failed.
-pub struct State {
-    runs: RefCell<Vec<Rc<Run>>>,
-    /// The sheets of exports that failed, which stay until the user closes them.
-    failed: RefCell<Vec<(u64, Sheet)>>,
-    next: Cell<u64>,
-}
-
-impl Default for State {
-    fn default() -> Self {
-        State {
-            runs: RefCell::new(Vec::new()),
-            failed: RefCell::new(Vec::new()),
-            next: Cell::new(1),
-        }
-    }
-}
-
-fn next_number(state: &State) -> u64 {
-    state.next.replace(state.next.get() + 1)
-}
-
-/// Who hears how an export ended.
-type Done = Box<dyn FnOnce(Outcome)>;
-
-/// A running export.
-struct Run {
-    number: u64,
-    /// Read by the export's thread, which stops at the next picture or page once it is set.
-    cancelled: Arc<AtomicBool>,
-    kind: Kind,
-    path: PathBuf,
-    source: RefCell<Option<Source>>,
-    keys: Vec<Key>,
-    viewer: OnceCell<Rc<dyn Viewer>>,
-    /// Past waiting for formulas and diagrams.
-    started: Cell<bool>,
-    pdf: RefCell<Option<pdf::Work>>,
-    sheet: RefCell<Option<Sheet>>,
-    done: RefCell<Option<Done>>,
-}
-
-impl Run {
-    fn end(&self, outcome: Outcome) {
-        if let Some(viewer) = self.viewer.get() {
-            splat_render::stops_showing(viewer);
-        }
-        let done = self.done.borrow_mut().take();
-        if let Some(done) = done {
-            done(outcome);
-        }
-    }
-}
-
-/// The export `number` of `state`, while it runs.
-fn find(state: &State, number: u64) -> Option<Rc<Run>> {
-    state.runs.borrow().iter().find(|run| run.number == number).cloned()
-}
-
-/// The export `number` of `state`, which no longer runs from then on.
-fn take(state: &State, number: u64) -> Option<Rc<Run>> {
-    let mut runs = state.runs.borrow_mut();
-    let at = runs.iter().position(|run| run.number == number)?;
-    Some(runs.remove(at))
-}
-
-/// The export `number` ended as `outcome`, if it still runs.
-fn finish(number: u64, outcome: Outcome) {
-    let state = state();
-    let Some(run) = take(&state, number) else { return };
-    if matches!(outcome, Outcome::Cancelled) {
-        run.cancelled.store(true, Ordering::SeqCst);
-    }
-    let sheet = run.sheet.borrow_mut().take();
-    if let Some(sheet) = sheet {
-        match &outcome {
-            Outcome::Failed(reason) => {
-                sheet.failed(reason);
-                state.failed.borrow_mut().push((number, sheet));
-            }
-            _ => sheet.close(),
-        }
-    }
-    run.end(outcome);
 }
 
 /// Starts building the file of the export `number`, once.
@@ -306,19 +145,7 @@ fn go(number: u64) {
     }
 }
 
-/// What the export's thread needs.
-struct Job {
-    source: Source,
-    kind: Kind,
-    path: PathBuf,
-    cancelled: Arc<AtomicBool>,
-}
-
 impl Job {
-    fn is_cancelled(&self) -> bool {
-        self.cancelled.load(Ordering::SeqCst)
-    }
-
     /// Builds and writes an HTML or Word file; on the export's thread.
     fn write(&self) -> Outcome {
         let data = match self.kind {
@@ -329,29 +156,17 @@ impl Job {
         if self.is_cancelled() {
             return Outcome::Cancelled;
         }
-        let written = data.and_then(|data| std::fs::write(&self.path, data).map_err(|e| Explained::of(&e)));
-        match written {
-            Ok(()) => Outcome::Written,
-            Err(Explained(reason)) => Outcome::Failed(reason),
-        }
+        written(&self.path, data)
     }
+}
 
-    /// Runs `step` on the main thread and waits for it; `None` once the export is cancelled.
-    fn on_main<T: Send + 'static>(&self, step: impl FnOnce() -> Option<T> + Send + 'static) -> Option<T> {
-        if self.is_cancelled() {
-            return None;
-        }
-        let (answer, answered) = std::sync::mpsc::channel();
-        main_soon(move || {
-            let _ = answer.send(step());
-        });
-        loop {
-            match answered.recv_timeout(Duration::from_millis(100)) {
-                Ok(value) => return value,
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) if !self.is_cancelled() => {}
-                Err(_) => return None,
-            }
-        }
+/// Puts `data`, where it could be built, over the file at `path` or as a new one.
+fn written(path: &Path, data: Result<Vec<u8>, Explained>) -> Outcome {
+    let written =
+        data.and_then(|data| ide_core::atomic_write::write_chosen(path, &data).map_err(|e| Explained::of(&e)));
+    match written {
+        Ok(()) => Outcome::Written,
+        Err(Explained(reason)) => Outcome::Failed(reason),
     }
 }
 
@@ -479,6 +294,23 @@ mod tests {
             [Kind::Pdf, Kind::Html, Kind::Word].map(Kind::extension),
             ["pdf", "html", "docx"]
         );
+    }
+
+    #[test]
+    fn an_export_over_a_file_keeps_its_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = ide_core::testing::scratch("export-over");
+        let path = dir.join("doc.html");
+        std::fs::write(&path, "old").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(matches!(written(&path, Ok(b"new".to_vec())), Outcome::Written));
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert!(matches!(
+            written(&dir.join("missing/../\0"), Ok(Vec::new())),
+            Outcome::Failed(_)
+        ));
     }
 
     #[test]

@@ -1,8 +1,7 @@
 //! The visible screen as VoiceOver reads a text area: one string of lines, with offsets counted in UTF-16 code units as
 //! AppKit's ranges are; and the word to VoiceOver that it changed.
 
-use std::cell::Cell;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use ide_terminal::{CellFlags, Session, Snapshot};
 use objc2::DefinedClass;
@@ -10,17 +9,9 @@ use objc2::runtime::AnyObject;
 use objc2_app_kit::NSAccessibilityValueChangedNotification;
 use objc2_foundation::{NSRange, NSRect};
 
-use super::view::TerminalView;
+use crate::held::voice::Voice;
+use crate::view::TerminalView;
 use ide_ui_terminal_render::constant;
-
-/// VoiceOver hears of new output at most this often.
-const ANNOUNCE_GAP: Duration = Duration::from_millis(500);
-
-/// What VoiceOver reads of a terminal view, and when it heard of new output last.
-#[derive(Default)]
-pub(crate) struct Voice {
-    announced: Cell<Option<Instant>>,
-}
 
 /// The visible lines joined by line breaks.
 pub(crate) struct ScreenText {
@@ -155,30 +146,11 @@ impl Voice {
         // SAFETY: The element is this view and the name AppKit's value-changed notification.
         unsafe { objc2_app_kit::NSAccessibilityPostNotification(element, changed) };
     }
-
-    /// Whether VoiceOver hears of the output at `now`: while the view is `focused`, at most every `ANNOUNCE_GAP`.
-    fn due(&self, now: Instant, focused: bool) -> bool {
-        if !focused || self.announced.get().is_some_and(|last| now - last < ANNOUNCE_GAP) {
-            return false;
-        }
-        self.announced.set(Some(now));
-        true
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn voiceover_hears_of_output_only_with_the_focus_and_not_too_often() {
-        let voice = Voice::default();
-        let now = Instant::now();
-        assert!(!voice.due(now, false));
-        assert!(voice.due(now, true));
-        assert!(!voice.due(now + Duration::from_millis(200), true));
-        assert!(voice.due(now + Duration::from_millis(600), true));
-    }
 
     #[test]
     fn lines_offsets_and_ranges_count_utf16_units() {

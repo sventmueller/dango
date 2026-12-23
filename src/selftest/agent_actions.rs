@@ -105,12 +105,12 @@ pub(crate) fn run() {
     let Ok(root) = helpers::make_project("actions-project", &files) else {
         return give_up(NAME, "the project is made");
     };
-    crate::project::trust(&root);
+    crate::trust::trust(&root);
     let Ok(prepared) = StandIn::new(&stand_in().dir, &root) else {
         return give_up(NAME, "the stand-in is written");
     };
     ide_ui_agent::probe::set_test_claude(prepared.program());
-    crate::app::open_project(&crate::context::app(), mtm, root.clone());
+    crate::app::open_project(&crate::window::app(), mtm, root.clone());
     helpers::wait_for_window(&root.clone(), move |controller| {
         let Some(controller) = controller else {
             return give_up(NAME, "the folder's window is open");

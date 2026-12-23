@@ -4,10 +4,7 @@
 //! Only https passwords and their user names are kept in the keychain, and those that still fail to sign in are
 //! forgotten. A git on a remote workspace's server never asks here (E212).
 
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,41 +17,18 @@ use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::util::{main_soon, ns};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSAlert, NSButton, NSControlStateValueOn, NSSecureTextField, NSTextField, NSView, NSWindow};
+use objc2_app_kit::{NSButton, NSControlStateValueOn, NSSecureTextField, NSTextField, NSView};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use crate::host::host;
-use crate::panel::with_panel;
+use crate::host::{host, with_panel};
+use crate::prompts::{Asked, AskedBy, Prompts};
+use crate::shared::Shared;
 
 /// How long after its start an operation may still ask; questions come while it connects.
 const LIFETIME: Duration = Duration::from_secs(15 * 60);
 const FIELD_WIDTH: f64 = 300.0;
 const FIELD_HEIGHT: f64 = 24.0;
-
-/// The Git panels' end of git's questions.
-#[derive(Default)]
-pub(crate) struct Prompts {
-    operations: Operations,
-    listener: RefCell<Option<Listener>>,
-    asked: AskedBy,
-}
-
-/// What each running operation asked so far, by its token.
-type AskedBy = Rc<RefCell<HashMap<String, Asked>>>;
-
-/// What one operation asked so far.
-#[derive(Default)]
-struct Asked {
-    /// The keychain accounts asked once already, so a kept password git refused is not given again.
-    tried: HashSet<String>,
-    /// The accounts whose kept answers went to git.
-    from_keychain: Vec<String>,
-    /// The user names typed, by the address git asked them for, to keep beside their password.
-    user_names: Vec<(String, String)>,
-    /// The sheet that asks now, and the window it is on.
-    sheet: Option<(Retained<NSAlert>, Retained<NSWindow>)>,
-}
 
 /// One operation's leave to ask, handed to the thread that runs git.
 pub(crate) struct Asking {
@@ -76,12 +50,12 @@ impl Asking {
     }
 }
 
-/// Lets an operation of the panel `owner` ask through the prompts of `state` until it ends or `cancel` is requested;
+/// Lets an operation of the panel `owner` ask through the prompts of `shared` until it ends or `cancel` is requested;
 /// `None` where the app has no helper to ask through.
-pub(crate) fn open(state: &crate::State, owner: u64, cancel: &Cancel) -> Option<Asking> {
+pub(crate) fn open(shared: &Shared, owner: u64, cancel: &Cancel) -> Option<Asking> {
     let program = host().askpass_program()?;
-    let socket = state.prompts.socket()?;
-    let grant = match state.prompts.operations.open(owner, LIFETIME, cancel.clone()) {
+    let socket = shared.prompts.socket()?;
+    let grant = match shared.prompts.operations.open(owner, LIFETIME, cancel.clone()) {
         Ok(grant) => grant,
         Err(error) => {
             ide_core::diag::report("opening git's questions", error);
@@ -89,7 +63,7 @@ pub(crate) fn open(state: &crate::State, owner: u64, cancel: &Cancel) -> Option<
         }
     };
     let environment = ide_remote::askpass::git_environment(&program, &socket, grant.token());
-    state
+    shared
         .prompts
         .asked
         .borrow_mut()
@@ -139,10 +113,10 @@ impl Prompts {
     }
 }
 
-/// The operation `token` of `state` is over: its sheet goes, and where it still could not sign in, the passwords the
+/// The operation `token` of `shared` is over: its sheet goes, and where it still could not sign in, the passwords the
 /// keychain gave it are forgotten.
-pub(crate) fn finished(state: &crate::State, token: &str, signed_in: bool) {
-    let Some(asked) = state.prompts.asked.borrow_mut().remove(token) else {
+pub(crate) fn finished(shared: &Shared, token: &str, signed_in: bool) {
+    let Some(asked) = shared.prompts.asked.borrow_mut().remove(token) else {
         return;
     };
     if let Some((alert, window)) = asked.sheet {

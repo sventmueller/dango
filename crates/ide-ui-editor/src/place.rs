@@ -4,9 +4,10 @@
 use objc2::DefinedClass;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSTextLayoutFragment, NSTextLayoutManager};
-use objc2_foundation::{NSPoint, NSRect};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
 
-use super::{EditorTextView, highlight, insets, line_rect};
+use crate::highlight;
+use crate::view::EditorTextView;
 
 impl EditorTextView {
     /// The UTF-16 offset of the start of `line`.
@@ -86,7 +87,7 @@ pub fn laid_out_line_rect(editor: &EditorTextView, line: usize) -> Option<NSRect
     let start = objc2_app_kit::NSTextElementProvider::documentRange(&*content).location();
     let location = content.locationFromLocation_withOffset(&start, isize::try_from(at).ok()?)?;
     let fragment = layout.textLayoutFragmentForLocation(&location)?;
-    if insets::line_fragments(&fragment).is_none() {
+    if crate::gaps::line_fragments(&fragment).is_none() {
         ensure_paragraph(&layout, &location);
     }
     line_rect(editor, line)
@@ -141,4 +142,34 @@ pub(crate) fn reveal_far(view: &EditorTextView, at: usize) {
     };
     view.scrollPoint(NSPoint::new(visible.origin.x, y.max(0.0)));
     layout.textViewportLayoutController().layoutViewport();
+}
+
+/// The UTF-16 range of the lines on screen, with a margin.
+pub(crate) fn visible_utf16(view: &EditorTextView) -> std::ops::Range<usize> {
+    utf16_in(view, view.visibleRect())
+}
+
+/// The UTF-16 range of the lines laid out in `rect` of the view, with a margin of lines on both sides.
+pub fn utf16_in(view: &EditorTextView, rect: NSRect) -> std::ops::Range<usize> {
+    let lines = highlight::lines_in(view, rect);
+    let length = view.document().text().len_utf16();
+    let start = view.line_start(lines.start).unwrap_or(0);
+    let end = view.line_start(lines.end).unwrap_or(length);
+    start..end.max(start)
+}
+
+/// The rectangle of line `line` across the whole width of `editor`.
+pub fn line_rect(editor: &EditorTextView, line: usize) -> Option<NSRect> {
+    let at = editor.line_start(line)?;
+    let layout = editor.textLayoutManager()?;
+    let content = editor.textContentStorage()?;
+    let start = objc2_app_kit::NSTextElementProvider::documentRange(&*content).location();
+    let location = content.locationFromLocation_withOffset(&start, isize::try_from(at).ok()?)?;
+    let fragment = layout.textLayoutFragmentForLocation(&location)?;
+    let frame = fragment.layoutFragmentFrame();
+    let origin = editor.textContainerOrigin();
+    Some(NSRect::new(
+        NSPoint::new(0.0, frame.origin.y + origin.y),
+        NSSize::new(editor.bounds().size.width, frame.size.height),
+    ))
 }

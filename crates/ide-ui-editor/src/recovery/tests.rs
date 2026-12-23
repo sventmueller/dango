@@ -1,3 +1,4 @@
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -7,6 +8,7 @@ use ide_document::recovery::Sealer;
 use ide_document::{ChangedOnDisk, Document};
 
 use super::*;
+use crate::held::recovery::{Job, LONGEST};
 
 struct Plain;
 

@@ -7,7 +7,6 @@
 mod answer;
 mod children;
 mod command;
-mod error;
 mod events;
 mod lists;
 mod manage;
@@ -19,7 +18,7 @@ mod resync;
 mod stub;
 mod turns;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::BufReader;
 use std::net::{Shutdown, TcpStream};
 use std::process::{ChildStdin, ChildStdout};
@@ -39,12 +38,12 @@ use ide_thread::{ErrorKind, Status, Thread, Update, UserMessage};
 use serde_json::{Value, json};
 
 use crate::capabilities::Capabilities;
-use crate::http::{Endpoint, READ_TIMEOUT, Response, encode};
+use crate::http::{Endpoint, READ_TIMEOUT, encode};
 use crate::launch::{Launch, Secret};
 use crate::mapping::Mapper;
 use crate::requests::{AskKind, Offer};
 
-pub use error::{OpenCodeError, SessionError};
+pub use crate::error::{OpenCodeError, ServerError, SessionError};
 pub use ide_agent_core::Choice;
 pub use reply::Reply;
 pub(crate) use reply::{raw, unit};
@@ -59,37 +58,6 @@ const SLOW_CALL: Duration = Duration::from_secs(600);
 /// `McpChanged` names an MCP server whose state changed, which `Session::mcp_servers` tells; after `StreamGap` the
 /// thread may lag behind the server until `Session::resync`.
 pub type Event = ide_agent_core::Event<SessionError>;
-
-/// An answer of the server with an error status.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ServerError {
-    pub status: u16,
-    /// The error's `_tag`, such as `SessionNotFoundError`.
-    pub tag: Option<String>,
-    pub message: String,
-}
-
-impl ServerError {
-    pub(crate) fn from_response(response: &Response) -> ServerError {
-        let body = response.json().unwrap_or(Value::Null);
-        let text = |name: &str| body.get(name).and_then(Value::as_str).map(str::to_string);
-        ServerError {
-            status: response.status,
-            tag: text("_tag"),
-            message: text("message").unwrap_or_else(|| String::from_utf8_lossy(&response.body).trim().to_string()),
-        }
-    }
-}
-
-impl std::fmt::Display for ServerError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match (&self.tag, self.message.is_empty()) {
-            (_, false) => write!(f, "{} ({})", self.message, self.status),
-            (Some(tag), true) => write!(f, "{tag} ({})", self.status),
-            (None, true) => write!(f, "HTTP {}", self.status),
-        }
-    }
-}
 
 type After = Box<dyn FnOnce(&Result<Value, SessionError>, &Arc<Shared>) + Send>;
 /// What a request's thread hands its answer to.
@@ -108,9 +76,25 @@ struct State {
     /// The key of a command's user message that waits for OpenCode's id of it, which the event stream names.
     command: Option<String>,
     prompts: Prompts,
+    /// The requests whose session is being asked for, by OpenCode's id of each, with that session.
+    unplaced: HashMap<String, String>,
+    /// What the stream told while the server is being asked for the whole conversation again.
+    reading: Option<resync::Reading>,
+    /// How many such readings began.
+    readings: u64,
+    /// The user's messages whose turn was over by the last such reading, by OpenCode's ids, as one may come before the
+    /// answer to the message's request.
+    worked: HashSet<String>,
 }
 
 ide_agent_core::session_state!(State);
+
+impl State {
+    /// How the thread goes on after a request left, unless another waits.
+    fn goes_on(&self) -> Option<Update> {
+        self.asks.resumed(self.thread.status(), self.mapper.turn.rests())
+    }
+}
 
 struct Shared {
     core: Core<State, SessionError>,
@@ -260,6 +244,7 @@ impl Shared {
             let mut updates = state.mapper.set_compacting(false);
             updates.extend(asks.iter().map(|(_, offer)| withdrawn(&*offer.key)));
             updates.push(Update::WithdrawPreviews { lane: None });
+            updates.extend(state.goes_on());
             (updates, asks)
         });
         for (id, offer) in asks {
@@ -387,6 +372,10 @@ impl Session {
             children: HashMap::new(),
             command: None,
             prompts: Prompts::default(),
+            unplaced: HashMap::new(),
+            reading: None,
+            readings: 0,
+            worked: HashSet::new(),
         };
         let shared = Arc::new(Shared {
             core: Core::new("opencode", supervisor, started.id, started.stderr, state, sink),

@@ -2,7 +2,7 @@
 //! /api/info`, the event stream (before anything that has events), the agents, models, providers and commands, then the
 //! session itself, created or resumed with its messages and the requests that still wait.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
@@ -77,7 +77,8 @@ fn handshake(shared: &Arc<Shared>, url: &Receiver<String>) -> Result<(), Session
     }
     open_session(shared)?;
     if launch.resume.is_some() {
-        waiting_requests(shared)?;
+        let waiting = waiting_requests(shared)?;
+        (shared.core).update(|state| waiting.iter().flat_map(|asked| events::show(state, asked)).collect());
     }
     shared.core.emit(super::Event::Capabilities);
     if !shared.core.state().caps.signed_in() {
@@ -184,34 +185,56 @@ fn header(mapper: &mut Mapper, caps: &crate::Capabilities, id: &str) -> Vec<Upda
     updates
 }
 
-/// The permissions and forms of a resumed session, and of its subagents, that wait for an answer; one whose answer
-/// is on its way keeps it. Both are read for the whole project folder, so that a subagent's session the session has
-/// not met yet, such as one started before it was resumed, is found by its parents.
-pub(super) fn waiting_requests(shared: &Arc<Shared>) -> Result<(), SessionError> {
+/// A permission or form that waits for the user.
+pub(super) struct Waiting {
+    pub(super) data: Value,
+    pub(super) form: bool,
+    /// Who asks, or why nobody could tell.
+    pub(super) origin: Result<Origin, SessionError>,
+}
+
+impl Waiting {
+    pub(super) fn new(data: &Value, form: bool, origin: Result<Origin, SessionError>) -> Waiting {
+        Waiting {
+            data: data.clone(),
+            form,
+            origin,
+        }
+    }
+
+    /// OpenCode's id of the request.
+    pub(super) fn id(&self) -> Option<&str> {
+        text(&self.data, "id")
+    }
+
+    /// The session that asks.
+    pub(super) fn session(&self) -> &str {
+        text(&self.data, "sessionID").unwrap_or_default()
+    }
+}
+
+/// The permissions and forms of the session and of its subagents that wait for an answer at the server. Both are read
+/// for the whole project folder, so that a subagent's session the session has not met yet, such as one started before
+/// it was resumed, is found by its parents.
+pub(super) fn waiting_requests(shared: &Shared) -> Result<Vec<Waiting>, SessionError> {
     let location = shared.location();
     let permissions = shared.request_now("GET", &format!("/api/permission/request?{location}"), None)?;
     let forms = shared.request_now("GET", &format!("/api/form?{location}"), None)?;
-    let mut strangers = HashSet::new();
-    let mut asked = Vec::new();
+    let mut origins = HashMap::new();
+    let mut waiting = Vec::new();
     let (permissions, forms): (Page, Page) = (take(permissions), take(forms));
-    for (listed, form) in [(&permissions, false), (&forms, true)] {
+    for (listed, form) in [(permissions, false), (forms, true)] {
         for data in &listed.data {
-            let Some(session) = text(data, "sessionID").filter(|s| !strangers.contains(*s)) else {
+            let Some(session) = text(data, "sessionID") else {
                 continue;
             };
-            let origin = match children::origin(shared, session) {
-                Origin::Unknown => children::learn(shared, session),
-                known => known,
-            };
-            if origin == Origin::Unknown {
-                strangers.insert(session.to_string());
-            } else {
-                asked.push((data, form, origin));
+            let origin = (origins.entry(session.to_owned()))
+                .or_insert_with(|| children::place(shared, session, &children::AGAIN))
+                .clone();
+            if origin != Ok(Origin::Foreign) {
+                waiting.push(Waiting::new(data, form, origin));
             }
         }
     }
-    for (data, form, origin) in asked {
-        events::ask(shared, data, form, &origin);
-    }
-    Ok(())
+    Ok(waiting)
 }

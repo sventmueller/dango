@@ -5,7 +5,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::rc::Weak;
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use ide_factory::quota::{QuotaBook, QuotaObservation};
@@ -15,27 +16,14 @@ use ide_factory::workflow::rules::{Confirmations, Rules};
 use ide_factory::{Factory, InputKind, OrderId, Restored, Stamp};
 
 use super::delivery::{BookNews, Delivery, Kept, LogNews};
-use super::{Back, Folder, Leitstand, day, power, store};
-use crate::Host;
+use super::learned::Learned;
+use super::shared::Shared;
+use super::state::{Folder, Work};
+use super::{Back, Leitstand, day_keeping, store, threads, wake_lock};
+use crate::{Host, MainBound, MainThread, Services};
 
 /// How long quitting waits for the last log entries to reach the disk.
 const QUIT_WRITE: Duration = Duration::from_secs(2);
-
-/// What holds across folders.
-#[derive(Default)]
-pub(super) struct Shared {
-    pub(super) quitting: bool,
-    pub(super) ticking: bool,
-    pub(super) ticks: u64,
-    /// The daily account across projects (E168).
-    pub(super) day: day::Day,
-    /// The quotas across projects (C65), once read.
-    pub(super) quotas: QuotaBook,
-    read: bool,
-    pub(super) power: power::Power,
-    /// Whether the look for due recurring orders is scheduled (B47).
-    pub(super) recurring: bool,
-}
 
 /// What quitting waits for: the log entries that pause the running orders.
 pub struct QuitWrite(Option<mpsc::Receiver<()>>);
@@ -50,6 +38,15 @@ impl QuitWrite {
 }
 
 impl Leitstand {
+    /// Binds the Leitstand to the host that holds it and to the app's services, once, as the app starts. Its sessions
+    /// are numbered after `last`, so a host that runs other sessions too tells them apart.
+    pub fn bind(&self, host: Weak<dyn Host>, services: Arc<dyn Services>, last: u64, mtm: MainThread) {
+        self.sessions.borrow_mut().numbered = last;
+        let _ = self.bridge.back.set(Back(Arc::new(MainBound::new(host, mtm))));
+        let _ = self.bridge.services.set(services);
+        self.intake.borrow_mut().start_intake(&self.back());
+    }
+
     /// A window of the trusted folder `root` shows it now: its factory starts, or hears that it has a window.
     pub fn attached(&self, cx: &dyn Host, root: &Path) {
         self.open_folder(cx, root);
@@ -91,9 +88,9 @@ impl Leitstand {
         }
         self.loading.borrow_mut().push(root.to_path_buf());
         if self.shared.borrow_mut().read_quotas(&self.back()) {
-            day::read_day(self, false);
+            day_keeping::read_day(self, false);
         }
-        power::watch_sleep(self, cx);
+        wake_lock::watch_sleep(self, cx);
         let project = store::project(&store::base(), root);
         let (root, loading) = (root.to_path_buf(), root.to_path_buf());
         let (back, wall) = (self.back(), self.clock.now().wall);
@@ -144,7 +141,7 @@ impl Leitstand {
                 revision: 0,
                 refusals: Vec::new(),
                 problems,
-                work: super::effects::Work::default(),
+                work: Work::default(),
                 worktree_bytes: 0,
                 agents: BTreeMap::new(),
                 diffs: super::diffs::Diffs::default(),
@@ -152,8 +149,8 @@ impl Leitstand {
                 drafts: kept.drafts,
                 setups: BTreeMap::new(),
                 setup: None,
-                learned: super::learning::Learned::new(kept.dates),
-                forge: super::publish::Forge::default(),
+                learned: Learned::new(kept.dates),
+                forge: super::forge::Forge::default(),
             },
         );
         self.after(cx, &root, restored.step);
@@ -171,7 +168,7 @@ impl Leitstand {
         for observation in quotas {
             self.input(cx, &root, InputKind::Quota(observation));
         }
-        if let Some(battery) = power::battery(self) {
+        if let Some(battery) = wake_lock::battery(self) {
             self.input(cx, &root, InputKind::Battery(battery));
         }
         self.read_agents(&root);
@@ -188,7 +185,7 @@ impl Leitstand {
             return back.deliver(Delivery::Input(root, Box::new(InputKind::Agents(agents))));
         }
         let services = self.bridge.services();
-        let started = super::spawn("order-agents", move || {
+        let started = threads::spawn("order-agents", move || {
             let login = services.wait_login(Duration::from_secs(15)).unwrap_or_default();
             let path = ide_process::tool::var(login, "PATH");
             let status = |agent: &Agent, found: bool| {
@@ -225,7 +222,7 @@ impl Leitstand {
         self.folders.end_desks();
         let roots = self.folders.roots();
         for root in &roots {
-            power::hold(self, root, false, 0);
+            wake_lock::hold(self, root, false, 0);
         }
         let (sent, written) = mpsc::sync_channel(1);
         let queued = ide_core::lane::DISK.try_run(move || {
@@ -279,13 +276,15 @@ fn kept(root: &Path, project: &Path, wall: u64) -> Kept {
     let (dates, undated) = store::load_dates(project, wall);
     problems.extend(unconfirmed);
     problems.extend(undated);
+    let (drafts, unread) = super::drafts::read(project);
+    problems.extend(unread);
     Kept {
         logs,
         problems,
         confirmations,
         dates,
         taken: logged_orders(&store::orders(project)),
-        drafts: super::drafts::read(project),
+        drafts,
         repository: super::lanes::repository_of(root),
     }
 }

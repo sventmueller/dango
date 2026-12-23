@@ -525,6 +525,12 @@ fn a_plan_answered_in_a_replay_is_decided_as_a_session_decides_it() {
         revised.answer_plan("perm-plan", &answer).is_empty(),
         "a request is answered once"
     );
+    revised.feed(&plan_result(feedback));
+    assert_eq!(
+        plan_state(&revised),
+        RequestState::Decided(answer.decision()),
+        "the plan keeps the comments it went back with"
+    );
     let stopped = RequestState::Decided(Decision::Rejected {
         feedback: None,
         stop: true,

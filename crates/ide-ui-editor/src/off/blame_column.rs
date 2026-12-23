@@ -4,7 +4,7 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSScrollView, NSView};
 
-use crate::EditorTextView;
+use crate::view::EditorTextView;
 
 pub(crate) fn column(
     _mtm: MainThreadMarker,

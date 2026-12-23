@@ -7,3 +7,4 @@
 "Standard" = "Default";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Non è chiaro se l’agente abbia accettato il messaggio. Controlla la conversazione prima di inviarlo di nuovo.";
 "Der Agent ist nicht erreichbar." = "L’agente non è raggiungibile.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Impossibile stabilire a quale subagente appartiene una domanda. ({})";

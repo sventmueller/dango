@@ -166,7 +166,7 @@ pub(crate) fn edit(panel: &DebugPanel, what: What, path: &Path, line: usize) {
     };
     let (path, id) = (path.to_path_buf(), panel.id());
     ask(&window, title, info, current.as_deref().unwrap_or(""), move |text| {
-        super::panel::with_panel(id, |panel| {
+        super::host::with_panel(id, |panel| {
             if panel.read().breakpoints.at(&path, line).is_none() {
                 panel.toggle_breakpoint(&path, line);
             }
@@ -355,11 +355,22 @@ fn tag_path(rect: NSRect) -> Retained<NSBezierPath> {
     path
 }
 
+/// How a breakpoint looks, said for VoiceOver.
+fn look_words(look: Look) -> &'static str {
+    match look {
+        Look::Enabled => t("Haltepunkt"),
+        Look::Disabled => t("Haltepunkt, ausgeschaltet"),
+        Look::Log => t("Logpunkt"),
+        Look::Conditional => t("Haltepunkt mit Bedingung"),
+        Look::Unverified => t("Haltepunkt, nicht gesetzt"),
+    }
+}
+
 /// What VoiceOver hears for the line `line`'s marks in the gutter, said with its number.
 pub fn words(look: Option<Look>, paused: bool, line: usize) -> Option<String> {
     let mut parts: Vec<&str> = Vec::new();
     if let Some(look) = look {
-        parts.push(super::rows::look_words(look));
+        parts.push(look_words(look));
     }
     if paused {
         parts.push(t("Programm hier angehalten"));
@@ -370,6 +381,28 @@ pub fn words(look: Option<Look>, paused: bool, line: usize) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_breakpoint_says_how_it_looks() {
+        let looks = [
+            Look::Enabled,
+            Look::Disabled,
+            Look::Log,
+            Look::Conditional,
+            Look::Unverified,
+        ]
+        .map(look_words);
+        assert_eq!(
+            looks,
+            [
+                "Haltepunkt",
+                "Haltepunkt, ausgeschaltet",
+                "Logpunkt",
+                "Haltepunkt mit Bedingung",
+                "Haltepunkt, nicht gesetzt"
+            ]
+        );
+    }
 
     #[test]
     fn voiceover_hears_a_lines_marks_with_its_number() {

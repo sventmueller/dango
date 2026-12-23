@@ -13,8 +13,8 @@ use super::{
     END_GAP, Inset, Insets, Layer, MARGIN, PADDING, Placed, Shown, Spot, attributes, find_kern, ghost_attributes,
     layer_insets, resolve, text_color, text_size,
 };
-use crate::EditorTextView;
 use crate::util::{constant, ns};
+use crate::view::EditorTextView;
 
 /// Records where the insets of `view` in `dirty` show, as the overlay draws, for their clicks and tooltips; the layout
 /// fragments draw them. While scrolling, AppKit draws ahead of the visible part, and what it drew there is shown later
@@ -31,7 +31,7 @@ pub fn draw(view: &EditorTextView, dirty: NSRect) {
     };
     match view.ivars().added.insets.try_borrow_mut() {
         Ok(mut state) => state.shown = shown,
-        Err(_) => view.once_free(crate::overlay::redraw),
+        Err(_) => crate::editors::once_free(view, |view| view.ivars().around.overlay.redraw()),
     }
 }
 
@@ -140,7 +140,7 @@ pub(crate) fn width_after_text(view: &EditorTextView, fragment: &objc2_app_kit::
 /// Where the insets of the lines in `rect` go on screen.
 fn shown_in(view: &EditorTextView, rect: NSRect) -> Option<Vec<Shown>> {
     let storage = view.storage()?;
-    let lines = crate::utf16_in(view, rect);
+    let lines = crate::place::utf16_in(view, rect);
     let state = view.ivars().added.insets.try_borrow().ok()?;
     if state.layers.is_empty() {
         return Some(Vec::new());
@@ -256,7 +256,7 @@ pub(super) fn caret(view: &EditorTextView, at: usize) -> Option<NSRect> {
     let start = objc2_app_kit::NSTextElementProvider::documentRange(&*content).location();
     let location = content.locationFromLocation_withOffset(&start, isize::try_from(at).ok()?)?;
     let mut fragment = layout.textLayoutFragmentForLocation(&location)?;
-    if line_fragments(&fragment).is_none() {
+    if crate::gaps::line_fragments(&fragment).is_none() {
         super::super::place::ensure_paragraph(&layout, &location);
         fragment = layout.textLayoutFragmentForLocation(&location)?;
     }
@@ -264,7 +264,7 @@ pub(super) fn caret(view: &EditorTextView, at: usize) -> Option<NSRect> {
     let local = isize::try_from(at).ok()? - paragraph;
     let frame = fragment.layoutFragmentFrame();
     let origin = view.textContainerOrigin();
-    let lines = line_fragments(&fragment)?;
+    let lines = crate::gaps::line_fragments(&fragment)?;
     let count = lines.count();
     lines.iter().enumerate().find_map(|(index, line)| {
         let range = line.characterRange();
@@ -483,12 +483,3 @@ pub(crate) fn retarget(view: &EditorTextView, event: &NSEvent) -> Option<Retaine
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
-
-/// The line fragments of `fragment`; none before TextKit laid it out, when it answers nil although its header says it
-/// never does.
-pub(crate) fn line_fragments(
-    fragment: &objc2_app_kit::NSTextLayoutFragment,
-) -> Option<objc2::rc::Retained<objc2_foundation::NSArray<objc2_app_kit::NSTextLineFragment>>> {
-    // SAFETY: `textLineFragments` takes no arguments and returns an array of line fragments, or nil before layout.
-    unsafe { objc2::msg_send![fragment, textLineFragments] }
-}

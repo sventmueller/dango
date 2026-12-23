@@ -6,8 +6,8 @@ use std::path::Path;
 use ide_companion::{AgentOffer, Kind, Session, Snapshot, Status, Workspace as Shown};
 use ide_ui_common::workspace_host::{AgentStatus, Trust, Workspace};
 
-use crate::State;
 use crate::host::{extras_host, places_host, sidebar_host, summaries_host, terminals_host, trust_policy_host};
+use crate::state::State;
 
 /// The workspaces open on this Mac, named `mac`; `prefix` keeps their ids apart from other Macs'.
 pub fn snapshot(cx: &State, mac: &str, prefix: &str) -> Snapshot {

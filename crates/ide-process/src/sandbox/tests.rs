@@ -347,6 +347,7 @@ fn paths_in_a_regex_match_only_themselves() {
 fn sandboxed(profile: &Profile, script: &str) -> bool {
     profile
         .command(Path::new("/bin/sh"))
+        .unwrap()
         .args(["-c", script])
         .env_clear()
         .env("PATH", "/usr/bin:/bin")

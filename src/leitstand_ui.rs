@@ -15,7 +15,7 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::NSMenuItem;
 
-use crate::leitstand::Back;
+use crate::window::Back;
 use crate::window::WindowController;
 
 /// Puts the Leitstand panel of the window's folder in place.
@@ -69,19 +69,6 @@ impl Orders {
     }
 }
 
-/// The user's defaults for orders, kept in the settings (E183).
-pub(crate) fn defaults() -> UserDefaults {
-    ide_core::settings::Settings::load_user().get(&crate::leitstand::DEFAULTS)
-}
-
-/// Keeps `defaults` as the user's; the runtime hears of the written setting and reads every folder's rules again.
-pub(crate) fn set_defaults(defaults: &UserDefaults) {
-    ide_ui_common::unsaved::kept(
-        "saving the defaults of orders",
-        ide_core::settings::Settings::load_user().set(&crate::leitstand::DEFAULTS, defaults),
-    );
-}
-
 impl ide_ui_factory::FactoryHost for Orders {
     fn factory(&self, root: &Path) -> Box<dyn Backend> {
         self.0
@@ -113,7 +100,7 @@ impl ide_ui_factory::OpenHost for Orders {
     }
 
     fn open_merge_request(&self, window: WorkspaceId, root: &Path, branch: &str) {
-        let open = move |cx: &std::rc::Rc<crate::context::AppContext>, client: &ide_ci::Client, branch: &str| {
+        let open = move |cx: &std::rc::Rc<crate::window::AppContext>, client: &ide_ci::Client, branch: &str| {
             if let Some(controller) = cx.windows().get(window_of(window).get()) {
                 crate::ci_panel::open_url(Some(&*controller), &client.new_change_page(branch));
             }
@@ -192,7 +179,7 @@ impl ide_ui_factory::ViewsHost for Orders {
         if crate::leitstand::remote::is_remote(root) {
             return None;
         }
-        let (view, height) = crate::host::excerpt(window, &worktree.join(file), lines)?;
+        let (view, height) = crate::editor::excerpt_in(window, &worktree.join(file), lines)?;
         crate::editor::on_excerpt_saved(&view, saved);
         Some((view, height))
     }
@@ -253,11 +240,11 @@ impl ide_ui_factory::ViewsHost for Orders {
 
 impl ide_ui_factory::SettingsHost for Orders {
     fn defaults(&self) -> UserDefaults {
-        defaults()
+        crate::leitstand::defaults()
     }
 
     fn set_defaults(&self, defaults: UserDefaults) {
-        set_defaults(&defaults);
+        crate::leitstand::set_defaults(&defaults);
     }
 
     fn models(&self, agent: &ide_factory::routing::Agent, root: Option<&Path>) -> ide_factory::models::Catalog {

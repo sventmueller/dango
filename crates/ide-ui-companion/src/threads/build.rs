@@ -12,17 +12,17 @@ use crate::view::{Head, view, with_settings};
 
 /// What a record is built from that can change, so a tab with the same key needs no new record.
 #[derive(Clone)]
-pub(super) struct Key {
+pub(crate) struct Key {
     /// The tab's thread, which the tab replaces with each change.
     thread: Weak<Thread>,
-    pub(super) head: Head,
+    pub(crate) head: Head,
     settings: ide_ui_agent::Settings,
     /// The workspace's name, which titles the notices.
     name: String,
 }
 
 impl Key {
-    pub(super) fn new(thread: &Arc<Thread>, head: Head, settings: ide_ui_agent::Settings, name: String) -> Key {
+    pub(crate) fn new(thread: &Arc<Thread>, head: Head, settings: ide_ui_agent::Settings, name: String) -> Key {
         Key {
             thread: Arc::downgrade(thread),
             head,
@@ -43,53 +43,53 @@ impl PartialEq for Key {
 
 /// A request that waits, as its `Wait` record says it.
 #[derive(Clone)]
-pub(super) struct Wait {
-    pub(super) record: String,
-    pub(super) title: String,
-    pub(super) text: String,
-    pub(super) session: String,
+pub(crate) struct Wait {
+    pub(crate) record: String,
+    pub(crate) title: String,
+    pub(crate) text: String,
+    pub(crate) session: String,
     /// The request's entry with the ids of its choices that allow once and refuse, for an `Ask` record.
-    pub(super) ask: Option<(u64, String, String)>,
+    pub(crate) ask: Option<(u64, String, String)>,
     /// The request's [`Request::token`], which an answer from the notification names.
-    pub(super) token: String,
+    pub(crate) token: String,
 }
 
 /// What a worker builds a record from.
-pub(super) struct Job {
-    pub(super) key: Key,
-    pub(super) thread: Arc<Thread>,
+pub(crate) struct Job {
+    pub(crate) key: Key,
+    pub(crate) thread: Arc<Thread>,
     /// The whole thread as last saved, with its revision.
-    pub(super) base: Option<(u64, Arc<ThreadView>)>,
+    pub(crate) base: Option<(u64, Arc<ThreadView>)>,
     /// The hash of the JSON last built.
-    pub(super) last: Option<u64>,
+    pub(crate) last: Option<u64>,
     /// The revision a write gets.
-    pub(super) revision: u64,
-    pub(super) masks: Masks,
+    pub(crate) revision: u64,
+    pub(crate) masks: Masks,
 }
 
 /// A thread's records as built.
-pub(super) struct Built {
-    pub(super) key: Key,
-    pub(super) hash: u64,
+pub(crate) struct Built {
+    pub(crate) key: Key,
+    pub(crate) hash: u64,
     /// The agent still writes a line.
-    pub(super) streaming: bool,
-    pub(super) waits: Vec<Wait>,
+    pub(crate) streaming: bool,
+    pub(crate) waits: Vec<Wait>,
     /// What to save; `None` when the thread's JSON is the one built last.
-    pub(super) write: Option<Write>,
-    pub(super) masks: Masks,
+    pub(crate) write: Option<Write>,
+    pub(crate) masks: Masks,
 }
 
 /// What a write saves: the tail record, and the thread record when the write saves the whole thread.
-pub(super) struct Write {
-    pub(super) revision: u64,
-    pub(super) tail: String,
+pub(crate) struct Write {
+    pub(crate) revision: u64,
+    pub(crate) tail: String,
     /// The whole thread as the thread record holds it.
-    pub(super) thread: Option<String>,
+    pub(crate) thread: Option<String>,
     /// The whole thread from then on, with its revision, when this write saves it.
-    pub(super) base: Option<(u64, Arc<ThreadView>)>,
+    pub(crate) base: Option<(u64, Arc<ThreadView>)>,
 }
 
-pub(super) fn build(job: Job) -> Built {
+pub(crate) fn build(job: Job) -> Built {
     let Job {
         key,
         thread,

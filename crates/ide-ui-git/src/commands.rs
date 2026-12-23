@@ -10,8 +10,7 @@ use objc2_app_kit::NSMenuItem;
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
-use super::model::Phase;
-use super::model::RowKey;
+use super::model::{Phase, RowKey, State};
 use super::panel::GitPanel;
 use ide_ui_common::util::{guarded, item, separator, set_target, submenu};
 use ide_ui_common::workspace_host::Workspace;
@@ -170,26 +169,104 @@ impl GitCommands {
 impl GitPanel {
     /// Whether the command `action` can run now, a stash entry's on `keys`.
     pub(crate) fn can(&self, action: Sel, keys: &[RowKey]) -> bool {
-        let state = self.read();
-        let ready = state.phase == Phase::Ready && state.busy.is_none();
-        let changed = !state.model.staged.is_empty() || !state.model.changes.is_empty();
-        let staged = !state.model.staged.is_empty();
-        let conflict = state.stash_apply.is_some();
-        drop(state);
-        if action == sel!(ideGitStash:) {
-            ready && changed
-        } else if action == sel!(ideGitStashStaged:) {
-            ready && staged
-        } else if [sel!(ideGitApplyStash:), sel!(ideGitPopStash:), sel!(ideGitDropStash:)].contains(&action) {
-            ready && self.stashes().has_entry(self, keys)
-        } else if action == sel!(ideGitFinishStash:) || action == sel!(ideGitAbortStash:) {
-            ready && conflict
-        } else {
-            #[cfg(feature = "messages")]
+        let entry = self.stashes().has_entry(self, keys);
+        let stash = stash_can(&self.read(), action, entry);
+        if let Some(can) = stash {
+            return can;
+        }
+        #[cfg(feature = "messages")]
+        {
+            let ready = is_free(&self.read());
             if let Some(can) = self.writer().can(self, action, ready) {
                 return can;
             }
-            true
         }
+        true
+    }
+}
+
+/// Whether git is read and nothing runs.
+fn is_free(state: &State) -> bool {
+    state.phase == Phase::Ready && state.busy.is_none()
+}
+
+/// Whether the stash command `action` can run now, with an `entry` of the stash selected or not; `None` for another
+/// command.
+fn stash_can(state: &State, action: Sel, entry: bool) -> Option<bool> {
+    let ready = is_free(state);
+    let staged = !state.model.staged.is_empty();
+    let changed = staged || !state.model.changes.is_empty();
+    if action == sel!(ideGitStash:) {
+        Some(ready && changed)
+    } else if action == sel!(ideGitStashStaged:) {
+        Some(ready && staged)
+    } else if [sel!(ideGitApplyStash:), sel!(ideGitPopStash:), sel!(ideGitDropStash:)].contains(&action) {
+        Some(ready && entry)
+    } else if action == sel!(ideGitFinishStash:) || action == sel!(ideGitAbortStash:) {
+        Some(ready && state.stash_apply.is_some())
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_git::{EntryKind, FileState, StatusEntry};
+
+    use super::*;
+    use crate::model::{FileRow, Mark, Task};
+
+    fn row() -> FileRow {
+        FileRow {
+            entry: StatusEntry {
+                path: "a.rs".into(),
+                kind: EntryKind::Ordinary,
+                index: FileState::Modified,
+                worktree: FileState::Modified,
+                submodule: None,
+            },
+            mark: Mark::Modified,
+        }
+    }
+
+    fn ready() -> State {
+        State {
+            phase: Phase::Ready,
+            ..State::default()
+        }
+    }
+
+    #[test]
+    fn stashing_needs_changes_and_stashing_only_the_staged_ones_something_staged() {
+        let can = |state: &State| {
+            [sel!(ideGitStash:), sel!(ideGitStashStaged:)].map(|action| stash_can(state, action, false))
+        };
+        assert_eq!(can(&ready()), [Some(false), Some(false)]);
+        let mut changed = ready();
+        changed.model.changes = vec![row()];
+        assert_eq!(can(&changed), [Some(true), Some(false)]);
+        let mut staged = ready();
+        staged.model.staged = vec![row()];
+        assert_eq!(can(&staged), [Some(true), Some(true)]);
+        assert!(staged.begin(Task::Fetch, None));
+        assert_eq!(can(&staged), [Some(false), Some(false)], "while something runs");
+    }
+
+    #[test]
+    fn an_entrys_commands_need_one_selected_and_ending_an_apply_one_that_waits() {
+        let entrys = [sel!(ideGitApplyStash:), sel!(ideGitPopStash:), sel!(ideGitDropStash:)];
+        for action in entrys {
+            assert_eq!(stash_can(&ready(), action, true), Some(true));
+            assert_eq!(stash_can(&ready(), action, false), Some(false));
+            assert_eq!(
+                stash_can(&State::default(), action, true),
+                Some(false),
+                "before git is read"
+            );
+        }
+        for action in [sel!(ideGitFinishStash:), sel!(ideGitAbortStash:)] {
+            assert_eq!(stash_can(&ready(), action, true), Some(false));
+        }
+        assert_eq!(stash_can(&ready(), sel!(ideGitFetch:), true), None);
     }
 }

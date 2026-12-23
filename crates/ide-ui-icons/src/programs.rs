@@ -115,6 +115,14 @@ mod tests {
     }
 
     #[test]
+    fn every_program_has_a_picture_and_each_symbol_is_one_macos_knows() {
+        let icons = PROGRAMS.iter().map(|(_, icon)| *icon);
+        for icon in icons.chain([SHELL, REMOTE, PROGRAM, BROWSER]) {
+            assert!(crate::template(&icon).is_some(), "{}", icon.id);
+        }
+    }
+
+    #[test]
     fn every_logo_of_a_program_is_vendored_and_parses() {
         for (_, icon) in PROGRAMS {
             if let Shape::Logo(name) = icon.shape {

@@ -6,6 +6,7 @@
 
 pub use ide_agent_core::anthropic;
 
+mod bounds;
 pub mod capabilities;
 pub mod cli;
 pub mod control;

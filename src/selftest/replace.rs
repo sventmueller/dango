@@ -38,7 +38,7 @@ fn folder(name: &str, file: &str, trusted: bool) -> PathBuf {
     let text = format!("// {file}\nfn main() {{}}\n");
     let root = helpers::make_project(name, &[(file, &text)]).unwrap_or_else(|_| helpers::root(name));
     if trusted {
-        crate::project::trust(&root);
+        crate::trust::trust(&root);
     }
     root
 }
@@ -52,8 +52,8 @@ pub(super) fn run() {
         untrusted: folder("replace-untrusted", "d.rs", false),
     };
     let _ = std::fs::write(folders.b.join("more.rs"), "// more.rs\n");
-    crate::probe::list_workspace_at_once(&crate::context::app(), &folders.a);
-    crate::app::open_project(&crate::context::app(), mtm, folders.a.clone());
+    crate::probe::list_workspace_at_once(&crate::window::app(), &folders.a);
+    crate::app::open_project(&crate::window::app(), mtm, folders.a.clone());
     if let Some(controller) = window_of(&folders.a) {
         controller.tabs().open_file(&folders.a.join("a.rs"));
     }
@@ -65,7 +65,7 @@ pub(super) fn run() {
 }
 
 fn projects() -> String {
-    format!("{:?}", window::open_projects(&crate::context::app()))
+    format!("{:?}", window::open_projects(&crate::window::app()))
 }
 
 fn frame_of(controller: &WindowController) -> String {
@@ -86,8 +86,8 @@ fn replace_clean(f: Folders) {
     let windows = crate::probe::open_windows().len();
     let before = frame_of(&controller);
     crate::probe::quick_open_with(&controller, "a.rs");
-    crate::probe::list_workspace_at_once(&crate::context::app(), &f.b);
-    crate::app::open_project(&crate::context::app(), mtm, f.b.clone());
+    crate::probe::list_workspace_at_once(&crate::window::app(), &f.b);
+    crate::app::open_project(&crate::window::app(), mtm, f.b.clone());
     let same = window_of(&f.b).is_some_and(|w| std::ptr::eq(&*w, &*controller));
     let titles = crate::probe::tab_titles(&controller);
     check(
@@ -144,8 +144,8 @@ fn edit_b(f: Folders) {
 /// the sheet has laid out its buttons.
 fn ask(f: Folders, then: fn(Folders, bool)) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    crate::probe::list_workspace_at_once(&crate::context::app(), &f.c);
-    crate::app::open_project(&crate::context::app(), mtm, f.c.clone());
+    crate::probe::list_workspace_at_once(&crate::window::app(), &f.c);
+    crate::app::open_project(&crate::window::app(), mtm, f.c.clone());
     let b = f.b.clone();
     wait_until(move || sheet_buttons(&b).len() == 3, move |ok| then(f, ok));
 }
@@ -290,8 +290,8 @@ fn opened_beside(f: Folders, asked: bool, windows: usize) {
         format!("{}, unsaved {unsaved:?}", projects()),
     );
     let count = crate::probe::open_windows().len();
-    crate::probe::list_workspace_at_once(&crate::context::app(), &f.b);
-    crate::app::open_project(&crate::context::app(), mtm, f.b.clone());
+    crate::probe::list_workspace_at_once(&crate::window::app(), &f.b);
+    crate::app::open_project(&crate::window::app(), mtm, f.b.clone());
     check(
         "a folder open in another window comes to the front there instead",
         window_of(&f.c).is_some() && window_of(&f.b).is_some() && crate::probe::open_windows().len() == count,
@@ -349,7 +349,7 @@ fn tab_group(f: Folders) {
                 .is_some_and(|tabbed| tabbed.count() == tabs.len()),
         format!("{:?}", crate::probe::window_tabs(&controller)),
     );
-    crate::app::open_project_from(&crate::context::app(), f.c.clone(), Some(controller));
+    crate::app::open_project_from(&crate::window::app(), f.c.clone(), Some(controller));
     let b = f.b.clone();
     wait_until(move || sheet_buttons(&b).len() == 3, move |ok| close_all(f, ok));
 }
@@ -398,11 +398,11 @@ fn closed_all(f: Folders, asked: bool, before: String) {
 /// A window whose trust sheet waits for an answer keeps its folder; the next folder gets a window of its own.
 fn waiting_window(f: Folders) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    crate::probe::list_workspace_at_once(&crate::context::app(), &f.untrusted);
-    crate::app::open_project(&crate::context::app(), mtm, f.untrusted.clone());
+    crate::probe::list_workspace_at_once(&crate::window::app(), &f.untrusted);
+    crate::app::open_project(&crate::window::app(), mtm, f.untrusted.clone());
     let asks = sheet_of(&f.untrusted).is_some();
-    crate::probe::list_workspace_at_once(&crate::context::app(), &f.a);
-    crate::app::open_project(&crate::context::app(), mtm, f.a.clone());
+    crate::probe::list_workspace_at_once(&crate::window::app(), &f.a);
+    crate::app::open_project(&crate::window::app(), mtm, f.a.clone());
     let kept = window_of(&f.untrusted).is_some_and(|c| c.window().is_some_and(|w| w.attachedSheet().is_some()));
     let apart = match (window_of(&f.untrusted), window_of(&f.a)) {
         (Some(waiting), Some(opened)) => !std::ptr::eq(&*waiting, &*opened),
@@ -454,8 +454,8 @@ fn ask_running(f: Folders, id: u64, sleeping: bool) {
     let shell = ide_ui_terminal::probe::view(id)
         .and_then(|view| view.shell())
         .unwrap_or(0);
-    crate::probe::list_workspace_at_once(&crate::context::app(), &f.c);
-    crate::app::open_project(&crate::context::app(), mtm, f.c.clone());
+    crate::probe::list_workspace_at_once(&crate::window::app(), &f.c);
+    crate::app::open_project(&crate::window::app(), mtm, f.c.clone());
     let a = f.a.clone();
     wait_until(
         move || sheet_buttons(&a).len() == 3,

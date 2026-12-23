@@ -10,8 +10,8 @@ use objc2_app_kit::{NSMenuItem, NSWorkspace, NSWorkspaceOpenConfiguration};
 use objc2_foundation::{NSArray, NSObjectProtocol, NSString, NSURL};
 use splat_i18n::t;
 
-use crate::State;
 use crate::util::{guarded, item, ns, set_target};
+use crate::view::State;
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -28,7 +28,7 @@ pub(crate) fn location() -> Option<Retained<NSURL>> {
 
 /// Opens the file at `path` in Splat, after an editor that has it open saved what it holds; a document that does
 /// not save stays here.
-pub(crate) fn open(cx: &std::rc::Rc<crate::State>, path: &Path) {
+pub(crate) fn open(cx: &std::rc::Rc<crate::view::State>, path: &Path) {
     if location().is_none() {
         return;
     }
@@ -115,7 +115,7 @@ define_class!(
                     .and_then(|object| object.downcast::<NSString>().ok())
                     .map(|path| PathBuf::from(path.to_string()));
                 if let Some(path) = path {
-                    open(&crate::state(), &path);
+                    open(&crate::host::state(), &path);
                 }
             });
         }

@@ -6,7 +6,7 @@ use ide_document::syntax::Fold;
 use tree_sitter::{Node, Tree};
 
 use crate::grammar::{Grammar, Rules};
-use crate::structure::{last_line, line_at};
+use crate::position::{last_line, line_at};
 
 /// The folds of `tree`, a parse of `text` in `grammar`, ordered by first line with one per first line, the longest.
 pub(crate) fn folds(grammar: Grammar, tree: &Tree, text: &Text) -> Vec<Fold> {

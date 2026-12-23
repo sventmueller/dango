@@ -1,6 +1,5 @@
 //! The browser tabs of every workspace, by the id of the window each lives in: opening, finding and closing them.
 
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use objc2::rc::{Retained, Weak};
@@ -8,8 +7,10 @@ use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 use splat_i18n::t;
 
-use super::host::{State, host, state};
-use super::view::{BrowserView, Loader, TITLE_LIMIT, Wake};
+use super::host::{host, state};
+use super::rules::{Keys, Limits, Rules};
+use super::view::{Around, BrowserTabs, BrowserView, Loader, State, TITLE_LIMIT, Wake};
+use ide_browser::SearchEngine;
 use ide_browser::address::{self, Address};
 use ide_ui_common::util::main_soon;
 use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace, WorkspaceId};
@@ -17,14 +18,6 @@ use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace, WorkspaceId
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
-
-/// The browser tabs of every workspace.
-#[derive(Default)]
-pub(crate) struct BrowserTabs {
-    tabs: RefCell<Vec<Weak<BrowserView>>>,
-    /// Numbers the keys of tabs that show no particular address.
-    serial: Cell<u64>,
-}
 
 /// Opens a browser tab at `url`, or empty, in `workspace`. A URL whose tab is open selects that tab instead; a tab of a
 /// local server reloads, since a dev server that called it has new content. The tab that shows it, unless the
@@ -34,7 +27,7 @@ pub fn open_tab(mtm: MainThreadMarker, workspace: WorkspaceId, url: Option<&str>
     let tabs = &state.tabs;
     let engine = host().search_engine();
     let Some(address) = url.and_then(|url| address::resolve(url, engine)) else {
-        let view = BrowserView::new(&state, mtm, workspace, None, unique_key(tabs));
+        let view = BrowserView::new(&state, &Browser, mtm, workspace, None, unique_key(tabs));
         let tab = attach(tabs, &view, t("Browser"))?;
         view.start_empty();
         return Some(tab);
@@ -48,7 +41,7 @@ pub fn open_tab(mtm: MainThreadMarker, workspace: WorkspaceId, url: Option<&str>
         view.revisit(address);
         return view.tab();
     }
-    let view = BrowserView::new(&state, mtm, workspace, None, key);
+    let view = BrowserView::new(&state, &Browser, mtm, workspace, None, key);
     let tab = attach(tabs, &view, t("Browser"))?;
     view.go(address);
     Some(tab)
@@ -65,6 +58,7 @@ pub fn open_restored_tab(mtm: MainThreadMarker, workspace: WorkspaceId, url: &st
     let state = state();
     let view = BrowserView::waiting(
         &state,
+        &Browser,
         mtm,
         workspace,
         address.key(),
@@ -87,6 +81,7 @@ pub fn open_restored_page(
     let asked = Address::Url(url.to_string());
     let view = BrowserView::waiting(
         state,
+        &Browser,
         mtm,
         workspace,
         unique_key(&state.tabs),
@@ -124,47 +119,67 @@ pub fn url_of_tab(workspace: WorkspaceId, tab: TabId) -> Option<String> {
         .and_then(|view| view.current_url())
 }
 
-/// Opens `url` from a link of `opener`'s page in a new tab beside it.
-pub(super) fn open_tab_beside(opener: &BrowserView, url: &str) {
-    let state = opener.browser();
-    let view = BrowserView::new(
-        state,
-        opener.mtm(),
-        opener.workspace_id(),
-        None,
-        unique_key(&state.tabs),
-    );
-    if attach(&state.tabs, &view, t("Browser")).is_some() {
-        view.go(Address::Url(url.to_string()));
+/// The browser as each of its tabs reaches it.
+struct Browser;
+
+impl Rules for Browser {
+    fn search_engine(&self) -> SearchEngine {
+        host().search_engine()
+    }
+
+    fn keys(&self) -> Keys {
+        host().keys()
+    }
+
+    fn limits(&self) -> Limits {
+        host().limits()
+    }
+
+    fn leading_inset(&self) -> f64 {
+        host().leading_inset()
     }
 }
 
-/// A tab for a page that `opener`'s page opens with `window.open` or `target=_blank`; WebKit loads it into the web
-/// view this returns, which keeps the page's link to its opener.
-pub(super) fn open_popup(opener: &BrowserView, configuration: &WKWebViewConfiguration) -> Option<Retained<WKWebView>> {
-    let state = opener.browser();
-    let view = BrowserView::new(
-        state,
-        opener.mtm(),
-        opener.workspace_id(),
-        Some(configuration),
-        unique_key(&state.tabs),
-    );
-    attach(&state.tabs, &view, t("Browser")).map(|_| view.web_view())
-}
-
-/// Closes the tab of `view` once WebKit is done with the call that asked for it.
-pub(super) fn close_later(view: &BrowserView) {
-    later(view, |view| {
-        if let Some(tab) = view.tab() {
-            Workspace::new(view.workspace_id()).close_tab(tab);
+impl Around for Browser {
+    fn open_tab_beside(&self, opener: &BrowserView, url: &str) {
+        let state = opener.browser();
+        let view = BrowserView::new(
+            state,
+            &Browser,
+            opener.mtm(),
+            opener.workspace_id(),
+            None,
+            unique_key(&state.tabs),
+        );
+        if attach(&state.tabs, &view, t("Browser")).is_some() {
+            view.go(Address::Url(url.to_string()));
         }
-    });
-}
+    }
 
-/// Shows `address` in `view` once WebKit is done with the navigation it cancelled for it.
-pub(super) fn go_later(view: &BrowserView, address: Address) {
-    later(view, move |view| view.go(address));
+    fn open_popup(&self, opener: &BrowserView, configuration: &WKWebViewConfiguration) -> Option<Retained<WKWebView>> {
+        let state = opener.browser();
+        let view = BrowserView::new(
+            state,
+            &Browser,
+            opener.mtm(),
+            opener.workspace_id(),
+            Some(configuration),
+            unique_key(&state.tabs),
+        );
+        attach(&state.tabs, &view, t("Browser")).map(|_| view.web_view())
+    }
+
+    fn close_later(&self, view: &BrowserView) {
+        later(view, |view| {
+            if let Some(tab) = view.tab() {
+                Workspace::new(view.workspace_id()).close_tab(tab);
+            }
+        });
+    }
+
+    fn go_later(&self, view: &BrowserView, address: Address) {
+        later(view, move |view| view.go(address));
+    }
 }
 
 /// Runs `then` with `view` on the main thread's next turn, while the view is still one of the open tabs.
@@ -196,15 +211,6 @@ fn attach(tabs: &BrowserTabs, view: &Retained<BrowserView>, title: &str) -> Opti
     view.set_tab(id);
     tabs.tabs.borrow_mut().push(Weak::from_retained(view));
     Some(id)
-}
-
-/// The tab of `tabs` whose page is `web`.
-pub(super) fn tab_of(tabs: &BrowserTabs, web: &WKWebView) -> Option<Retained<BrowserView>> {
-    tabs.tabs
-        .borrow()
-        .iter()
-        .filter_map(Weak::load)
-        .find(|view| view.shows_web(web))
 }
 
 /// The browser tab of `tabs` in front in `workspace`.
@@ -239,7 +245,7 @@ fn tabs_of(tabs: &BrowserTabs, workspace: WorkspaceId) -> Vec<Retained<BrowserVi
 
 /// Has every browser tab out of view for at least `after` let its web view and WebContent process go where its page
 /// allows it, as one out of view for long does; it builds them again once it shows (E315).
-pub fn relieve(state: &crate::State, after: std::time::Duration) {
+pub fn relieve(state: &State, after: std::time::Duration) {
     let views: Vec<Retained<BrowserView>> = {
         let mut tabs = state.tabs.tabs.borrow_mut();
         tabs.retain(|tab| tab.load().is_some());

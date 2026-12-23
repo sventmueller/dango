@@ -9,11 +9,13 @@
 //! ```
 
 mod chord;
+mod config;
 pub mod keys;
 mod profile;
 mod settings;
 pub mod theme;
 
 pub use chord::{Chord, KeyError};
+pub use config::Config;
 pub use profile::{Profile, ProfileError};
-pub use settings::{Config, Cursor, CursorStyle, Font, Input, OptionAsMeta, Terminal, ThemeChoice};
+pub use settings::{Cursor, CursorStyle, Font, Input, OptionAsMeta, Terminal, ThemeChoice};

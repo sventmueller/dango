@@ -96,7 +96,7 @@ fn rule_row(tab: &AgentTab, open: &Open, rule: &PermissionRule, caps: &Permissio
             &[&crate::format::first_line(&removed.rule, 200)],
         );
         let removed = removed.clone();
-        rows::confirm(tab, &question, t("Entfernen"), move |tab| {
+        crate::confirm::confirm(tab, &question, t("Entfernen"), move |tab| {
             super::change(tab, move |backend, done| backend.rule_remove(&removed, done));
         });
     });

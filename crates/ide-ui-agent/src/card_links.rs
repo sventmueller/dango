@@ -18,7 +18,7 @@ pub(crate) fn copy_entry(tab: &AgentTab, id: u64) {
     let EntryKind::AgentMessage(message) = &entry.kind else {
         return;
     };
-    crate::actions::copy_text(&message.markdown);
+    crate::popup::copy_text(&message.markdown);
 }
 
 /// The file the card of `entry` names, a Read's, an Edit's or a Write's.

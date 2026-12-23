@@ -56,6 +56,86 @@ fn the_patterns_are_split_at_commas_and_trimmed() {
 }
 
 #[test]
+fn each_toggle_and_file_pattern_sets_its_own_option_of_the_search() {
+    for (case, word, regex) in [
+        (false, false, false),
+        (true, false, false),
+        (false, true, false),
+        (false, false, true),
+    ] {
+        let options = Query {
+            text: "x",
+            case,
+            word,
+            regex,
+            include: "src",
+            exclude: "lib.rs, docs",
+        }
+        .options();
+        assert_eq!(
+            (options.case_sensitive, options.whole_word, options.regex),
+            (case, word, regex)
+        );
+        assert_eq!(options.include, ["src"]);
+        assert_eq!(options.exclude, ["lib.rs", "docs"]);
+    }
+}
+
+#[test]
+fn a_pattern_that_is_no_regular_expression_clears_the_matches_and_says_so() {
+    let root = crate::testing::scratch("search-panel-invalid");
+    let options = Query {
+        text: "fn (",
+        case: false,
+        word: false,
+        regex: true,
+        include: "",
+        exclude: "",
+    }
+    .options();
+    let mut model = Model::new(root.to_path_buf());
+    let before = searching(&mut model, "a");
+    model.take(before, vec![found("a.rs", &[(1, 1)])], done(false));
+    let pending = model.changed();
+    let Started::Search { generation } = model.start(pending, &options) else {
+        panic!("no search started");
+    };
+    let result = crate::search(&root, &options, &Cancel::new(), |_| ());
+    model.take(generation, vec![], Some(Outcome::from(result)));
+    let (status, problem) = model.status();
+    assert!(problem);
+    assert!(status.starts_with(&tf("Ungültiges Suchmuster: {}", &[""])), "{status}");
+    assert!(model.groups().is_empty());
+    assert!(!model.can_replace_all());
+}
+
+#[test]
+fn a_search_cut_at_its_limit_shows_that_many_matches_and_asks_to_narrow_it() {
+    let root = crate::testing::scratch("search-panel-limit");
+    crate::testing::write(&root, "many.txt", &"hit\n".repeat(LIMIT + 1000));
+    let options = Query {
+        text: "hit",
+        case: false,
+        word: false,
+        regex: false,
+        include: "",
+        exclude: "",
+    }
+    .options();
+    let mut model = Model::new(root.to_path_buf());
+    let pending = model.changed();
+    let Started::Search { generation } = model.start(pending, &options) else {
+        panic!("no search started");
+    };
+    let mut files = Vec::new();
+    let result = crate::search(&root, &options, &Cancel::new(), |file| files.push(file));
+    model.take(generation, files, Some(Outcome::from(result)));
+    let expected = tf("Mehr als {} Treffer — Suche eingrenzen", &[&LIMIT.to_string()]);
+    assert_eq!(model.status(), (expected, false));
+    assert_eq!(model.groups().first().map(|group| group.matches), Some(LIMIT));
+}
+
+#[test]
 fn only_the_latest_change_starts_and_the_same_options_do_not_start_again() {
     let mut model = Model::new("/p".into());
     let old = model.changed();

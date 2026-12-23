@@ -292,7 +292,7 @@ impl Sidebar<'_> {
     }
 
     pub(super) fn show_panel(&self, panel: Panel) {
-        let panel = if crate::window::remote_of(self.controller).is_some() && !crate::remote::offers(panel) {
+        let panel = if crate::window::remote_of(self.controller).is_some() && !crate::window::remote::offers(panel) {
             Panel::Agents
         } else {
             panel
@@ -305,7 +305,7 @@ impl Sidebar<'_> {
         }
         let id = self.controller.id();
         crate::util::main_after(LEAVE_OUT, move || {
-            if let Some(controller) = crate::host::window(id)
+            if let Some(controller) = crate::window::by_id(id)
                 && let Some(panels) = controller.sidebar().state.panels.borrow().as_ref()
             {
                 panels.leave_out_hidden();
@@ -320,12 +320,9 @@ impl Sidebar<'_> {
     /// The panel the sidebar shows came into view: the panels that read their data only once shown read it now.
     fn panel_came_into_view(&self) {
         match self.shown_panel() {
-            Some(Panel::Containers) => crate::containers_panel::shown(self.controller),
-            Some(Panel::Debug) => crate::debug::shown(self.controller),
-            Some(Panel::Ci) => crate::ci_panel::shown(self.controller),
-            Some(Panel::Problems) => crate::problems::shown(self.controller),
             Some(Panel::Workspaces) => self.controller.workspace().refresh_panel(),
-            _ => {}
+            Some(panel) => self.controller.folder().came_into_view(panel),
+            None => {}
         }
     }
 
@@ -443,9 +440,9 @@ impl Sidebar<'_> {
     /// place of such a panel; a folder of this Mac offers them all again (E215).
     pub(super) fn follow_remote(&self) {
         let remote = crate::window::remote_of(self.controller).is_some();
-        let offered = |panel: Panel| !remote || crate::remote::offers(panel);
+        let offered = |panel: Panel| !remote || crate::window::remote::offers(panel);
         if let Some(activity) = self.state.activity.borrow().as_ref() {
-            activity.offer_only(&offered, crate::remote::unavailable());
+            activity.offer_only(&offered, crate::window::remote::unavailable());
         }
         if self.picked_panel().is_some_and(|panel| !offered(panel)) {
             self.show_panel(Panel::Agents);

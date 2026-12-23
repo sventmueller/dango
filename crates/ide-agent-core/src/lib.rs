@@ -1,6 +1,7 @@
 //! What the four agent sessions share (E204): the [`AgentSession`] trait the driver of the sessions calls without
-//! asking which path it drives, the [`Core`] of every session's life (its process under the supervisor, the thread
-//! behind the state lock, the events and one end, also after a panic), the [`Event`] each session tells and the
+//! asking which path it drives, the [`Held`] state of every session, changed under one lock with its thread, the
+//! [`Core`] of the life of those with a process (it under the supervisor, the events and one end, also after a
+//! panic), the [`Event`] each session tells and the
 //! user's answers, the [`Reply`] to a request, the [`Asks`] that wait for the user, the [`Turn`] of the paths whose
 //! server confirms it apart, and the helpers each protocol needs alike: the bounded writer to an agent's input,
 //! reading its output by lines, `--version`, unified diffs and attachments as text; and the plain types both the Claude CLI and
@@ -23,7 +24,9 @@ pub mod core;
 pub mod diagnostics;
 pub mod diff;
 pub mod error;
+mod error_kind;
 pub mod event;
+pub mod held;
 pub mod json;
 pub mod language;
 pub mod lines;
@@ -41,9 +44,10 @@ pub mod writer;
 pub use acceptance::{Acceptance, Prompts};
 pub use answer::{Choice, PermissionAnswer, PlanAnswer, can_decline};
 pub use asks::{Ask, Asks};
-pub use core::{Core, END_GRACE, Ending, SessionState, StartError, Started, spawn};
+pub use core::{Core, END_GRACE, Ending, StartError, Started, spawn};
 pub use error::{AgentError, ErrorKind};
 pub use event::{Event, Failure, FailureKind};
+pub use held::{Held, SessionState};
 pub use reply::{Answering, Callback, Reply, Unanswered};
 pub use session::{
     AgentSession, Done, Joined, Joining, ModelSwitch, OptionAnswers, PlanAnswers, PromptSigns, QuestionAnswers,

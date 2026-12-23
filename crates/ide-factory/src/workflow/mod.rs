@@ -25,6 +25,7 @@ use crate::limits::{Limit, Limits};
 use crate::relevance::{RelevancePatterns, TestTool, glob_set};
 use crate::routing::RankEntry;
 use crate::station::{RiskClass, Role};
+pub use crate::worktree_location::WorktreeLocation;
 
 /// The workflow file's path within the project folder (`ide_product::PROJECT_DIR`).
 pub const WORKFLOW_FILE: &str = ".dango/factory.toml";
@@ -157,17 +158,6 @@ impl GateSandbox {
     pub fn of_key(word: &str) -> Option<GateSandbox> {
         GateSandbox::ALL.into_iter().find(|level| level.key() == word)
     }
-}
-
-/// Where an order's worktree lies (E188).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum WorktreeLocation {
-    /// In the app's data folder.
-    #[default]
-    DataFolder,
-    /// Beside the repository, so `../x` path dependencies resolve.
-    Sibling,
 }
 
 /// Automatic intake from issues (E176).

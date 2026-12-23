@@ -166,8 +166,8 @@ pub(super) fn starting_server() -> Server {
 
 /// Adds a slot of `language` at `root` in the window folder `folder` of `state`, in `server`'s state.
 pub(super) fn add_slot(state: &LspState, folder: &Path, language: ide_lsp::Language, server: State) {
-    let slot = Rc::new(crate::Slot {
-        id: crate::next_id(state),
+    let slot = Rc::new(crate::held::servers::Slot {
+        id: next_id(state),
         language,
         root: folder.to_path_buf(),
         state: std::cell::RefCell::new(server),
@@ -178,7 +178,10 @@ pub(super) fn add_slot(state: &LspState, folder: &Path, language: ide_lsp::Langu
         hold: std::cell::Cell::default(),
         timer: std::cell::Cell::new(false),
     });
-    crate::workspace_or_new(state, folder).slots.borrow_mut().push(slot);
+    crate::servers::workspace_or_new(state, folder)
+        .slots
+        .borrow_mut()
+        .push(slot);
 }
 
 /// The tools of the agent `owner` for the project at `root`, never dropped: their state belongs to the main thread,

@@ -237,9 +237,9 @@ pub fn add_rule(root: &Path, rule: Rule) {
     change_rules(|all| keep_rule(all, &root.display().to_string(), rule));
 }
 
-/// Forgets the rule at `index` of the project `project`.
-pub fn remove_rule(project: &str, index: usize) {
-    change_rules(|all| drop_rule(all, project, index));
+/// Forgets `rule` of the project `project`.
+pub fn remove_rule(project: &str, rule: &Rule) {
+    change_rules(|all| drop_rule(all, project, rule));
 }
 
 fn keep_rule(all: &mut BTreeMap<String, Vec<Rule>>, project: &str, rule: Rule) {
@@ -249,11 +249,9 @@ fn keep_rule(all: &mut BTreeMap<String, Vec<Rule>>, project: &str, rule: Rule) {
     }
 }
 
-fn drop_rule(all: &mut BTreeMap<String, Vec<Rule>>, project: &str, index: usize) {
-    if let Some(rules) = all.get_mut(project)
-        && index < rules.len()
-    {
-        rules.remove(index);
+fn drop_rule(all: &mut BTreeMap<String, Vec<Rule>>, project: &str, rule: &Rule) {
+    if let Some(rules) = all.get_mut(project) {
+        rules.retain(|kept| kept != rule);
         if rules.is_empty() {
             all.remove(project);
         }
@@ -360,17 +358,71 @@ mod tests {
     }
 
     #[test]
-    fn removing_a_project_last_rule_forgets_the_project_and_a_wrong_index_changes_nothing() {
+    fn removing_a_rule_leaves_every_other_one_whatever_was_kept_or_removed_since() {
         let mut all = BTreeMap::new();
         keep_rule(&mut all, "/p", command("cargo test"));
         keep_rule(&mut all, "/p", Rule::Edits);
-        drop_rule(&mut all, "/p", 5);
-        drop_rule(&mut all, "/other", 0);
+        drop_rule(&mut all, "/other", &Rule::Edits);
         assert_eq!(all["/p"].len(), 2);
-        drop_rule(&mut all, "/p", 0);
+        drop_rule(&mut all, "/p", &command("cargo test"));
+        drop_rule(&mut all, "/p", &command("cargo test"));
         assert_eq!(all["/p"], vec![Rule::Edits]);
-        drop_rule(&mut all, "/p", 0);
+        drop_rule(&mut all, "/p", &Rule::Edits);
         assert!(all.is_empty());
+    }
+
+    /// The settings and keys of the tests, in a home of their own, for one test at a time while the guard lives.
+    fn test_home() -> std::sync::MutexGuard<'static, ()> {
+        static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let turn = TURN.lock().unwrap();
+        ide_core::paths::set_home(ide_core::testing::scratch("own-agent-home").keep());
+        turn
+    }
+
+    #[test]
+    fn an_endpoint_is_kept_once_at_its_last_address_and_an_added_one_goes_with_its_key() {
+        let _home = test_home();
+        let id = new_endpoint_id();
+        let added = |address: &str| Endpoint::new(&id, ProviderKind::OpenAiCompatible, "Local", address);
+        save_endpoint(added("http://127.0.0.1:9/v0"));
+        assert_ne!(new_endpoint_id(), id, "an id in use is not given again");
+        save_endpoint(added("http://127.0.0.1:9/v1"));
+        let kept: Vec<Endpoint> = endpoints().into_iter().filter(|e| e.id == id).collect();
+        assert_eq!(kept, [added("http://127.0.0.1:9/v1")]);
+
+        set_key(&kept[0], "sk-local").unwrap();
+        assert_eq!(key(&kept[0]).unwrap().expose(), "sk-local");
+        remove_endpoint(&id);
+        assert_eq!(endpoint(&id), None);
+        assert_eq!(secrets().get(&ide_agent::keys::account(&kept[0])).unwrap(), None);
+
+        let service = Endpoint::preset(ProviderKind::OpenAi).unwrap();
+        let moved = Endpoint::new(&service.id, service.kind, &service.name, "http://127.0.0.1:9/elsewhere");
+        let listed = endpoints();
+        set_key(&service, "sk-service").unwrap();
+        save_endpoint(moved.clone());
+        assert_eq!(endpoint(&service.id), Some(moved));
+        assert_eq!(endpoints().len(), listed.len(), "a moved service stays one entry");
+        remove_endpoint(&service.id);
+        assert_eq!(endpoints(), listed);
+        assert!(has_key(&service), "a service put back at its address keeps its key");
+        set_key(&service, "").unwrap();
+    }
+
+    #[test]
+    fn without_a_chosen_model_the_service_with_a_key_gives_its_own_and_a_blank_key_is_forgotten() {
+        let _home = test_home();
+        let service = Endpoint::preset(ProviderKind::Anthropic).unwrap();
+        let wanted = ModelChoice {
+            endpoint: service.id.clone(),
+            model: ProviderKind::Anthropic.default_model().unwrap().to_string(),
+        };
+        assert_eq!(default_choice(), None);
+        set_key(&service, "sk-ant-test").unwrap();
+        assert_eq!(default_choice(), Some(wanted));
+        set_key(&service, "   ").unwrap();
+        assert_eq!(key(&service), None);
+        assert_eq!(default_choice(), None);
     }
 
     #[test]

@@ -10,8 +10,8 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::{NSEvent, NSEventMask, NSWindow};
 
 use super::commands::{self, Command};
-use crate::context::AppContext;
 use crate::util::guarded;
+use crate::window::AppContext;
 
 /// Starts the key monitor of the app with `cx`; once.
 pub(crate) fn watch(cx: &AppContext) {

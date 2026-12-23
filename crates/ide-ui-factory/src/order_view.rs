@@ -8,87 +8,78 @@ use ide_ui_common::util::{ns, symbol};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSColor, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation, NSStackView,
-    NSTextField, NSView,
+    NSAccessibility, NSColor, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation, NSStackView, NSTextField,
 };
 use splat_i18n::t;
 
 use crate::model::detail::{Detail, Mark, Passage};
-use crate::order::OrderTab;
+use crate::order::{OrderTab, timeline_texts};
 use crate::ui;
 
 /// How wide text wraps until the tab wraps it at its own width.
 const WIDTH: f64 = 640.0;
 
-/// Fills `body` with what `detail` shows. Gives the timeline's labels, in the order of [`timeline_texts`].
-pub(crate) fn fill(tab: &OrderTab, body: &NSStackView, detail: &Detail) -> Vec<Retained<NSTextField>> {
-    let mtm = tab.mtm();
-    tab.fill_plan(body, detail);
-    if let Some(objection) = detail.objection() {
-        let reasons = if objection.is_empty() {
-            t("Der Builder hat keinen Grund genannt.")
-        } else {
-            objection
-        };
-        let explained = ui::note(
-            mtm,
-            t(
-                "„Kriterien ändern …“ passt die Kriterien an, „Weiter“ lässt sie gelten, wie sie sind, und „Auftrag abbrechen …“ beendet den Auftrag.",
-            ),
-            WIDTH,
-        );
-        card(
-            mtm,
-            body,
-            t("Einwand des Builders"),
-            &[&ui::text(mtm, reasons, WIDTH), &explained],
-        );
-    }
-    if let Some(change) = detail.issue_change() {
-        issue_change(tab, body, detail, change);
-    }
-    if !detail.publication().is_empty() {
-        section(mtm, body, t("Merge Request"));
-        lines(
-            mtm,
-            body,
-            detail.publication(),
-            Shown {
-                code: false,
-                none: true,
-            },
-        );
+impl OrderTab {
+    /// Fills `body` with what `detail` shows. Gives the timeline's labels, in the order of [`timeline_texts`].
+    pub(crate) fn fill_body(&self, body: &NSStackView, detail: &Detail) -> Vec<Retained<NSTextField>> {
+        let mtm = self.mtm();
+        self.fill_plan(body, detail);
+        if let Some(objection) = detail.objection() {
+            let reasons = if objection.is_empty() {
+                t("Der Builder hat keinen Grund genannt.")
+            } else {
+                objection
+            };
+            let explained = ui::note(
+                mtm,
+                t(
+                    "„Kriterien ändern …“ passt die Kriterien an, „Weiter“ lässt sie gelten, wie sie sind, und „Auftrag abbrechen …“ beendet den Auftrag.",
+                ),
+                WIDTH,
+            );
+            ui::card(
+                mtm,
+                body,
+                t("Einwand des Builders"),
+                &[&ui::text(mtm, reasons, WIDTH), &explained],
+            );
+        }
+        if let Some(change) = detail.issue_change() {
+            issue_change(self, body, detail, change);
+        }
+        if !detail.publication().is_empty() {
+            section(mtm, body, t("Merge Request"));
+            lines(
+                mtm,
+                body,
+                detail.publication(),
+                Shown {
+                    code: false,
+                    none: true,
+                },
+            );
+            divide(mtm, body);
+        }
+        now(mtm, body, detail);
+        section(mtm, body, t("Ziel"));
+        body.addArrangedSubview(&ui::text(mtm, detail.goal(), WIDTH));
+        criteria(mtm, body, detail);
         divide(mtm, body);
-    }
-    now(mtm, body, detail);
-    section(mtm, body, t("Ziel"));
-    body.addArrangedSubview(&ui::text(mtm, detail.goal(), WIDTH));
-    criteria(mtm, body, detail);
-    divide(mtm, body);
-    let ages = timeline(mtm, body, detail);
-    divide(mtm, body);
-    report(tab, body, detail);
-    if let Some(why) = detail.unread_diff() {
+        let ages = timeline(mtm, body, detail);
         divide(mtm, body);
-        section(mtm, body, t("Abschnitte des Diffs"));
-        let note = ui::note(mtm, why, WIDTH);
-        note.setTextColor(Some(&NSColor::systemRedColor()));
-        body.addArrangedSubview(&note);
-    } else if !detail.sections().is_empty() {
-        divide(mtm, body);
-        sections(tab, body, detail);
+        report(self, body, detail);
+        if let Some(why) = detail.unread_diff() {
+            divide(mtm, body);
+            section(mtm, body, t("Abschnitte des Diffs"));
+            let note = ui::note(mtm, why, WIDTH);
+            note.setTextColor(Some(&NSColor::systemRedColor()));
+            body.addArrangedSubview(&note);
+        } else if !detail.sections().is_empty() {
+            divide(mtm, body);
+            sections(self, body, detail);
+        }
+        ages
     }
-    ages
-}
-
-/// The text under the station strip: the current station with its condition, time and agent (E223).
-pub(crate) fn timeline_texts(detail: &Detail) -> Vec<String> {
-    detail
-        .timeline()
-        .iter()
-        .filter(|stage| stage.passage() == Passage::Current)
-        .map(|stage| stage.words())
-        .collect()
 }
 
 /// The stations as a strip, each with the symbol of where it stands and its time as a tooltip, then the current
@@ -159,22 +150,6 @@ fn marked(
     row
 }
 
-/// A box of `views` under `title` across the whole width, for what waits for the user.
-pub(crate) fn card(mtm: MainThreadMarker, body: &NSStackView, title: &str, views: &[&NSView]) {
-    let card = NSBox::new(mtm);
-    card.setTitle(&ns(title));
-    let column = ui::column(mtm, space::S);
-    for view in views {
-        column.addArrangedSubview(view);
-    }
-    card.setContentView(Some(&column));
-    body.addArrangedSubview(&card);
-    card.widthAnchor()
-        .constraintEqualToAnchor(&body.widthAnchor())
-        .setActive(true);
-    body.setCustomSpacing_afterView(space::SECTION, &card);
-}
-
 /// A line across `body` between two sections.
 fn divide(mtm: MainThreadMarker, body: &NSStackView) {
     if let Some(last) = body.arrangedSubviews().lastObject() {
@@ -200,7 +175,7 @@ fn issue_change(tab: &OrderTab, body: &NSStackView, detail: &Detail, change: &[S
     );
     let take = ui::button(mtm, t("Änderung übernehmen"), tab.me(), sel!(ideFactoryTakeIssue:), 0);
     take.setEnabled(detail.take_issue_change().is_some());
-    card(
+    ui::card(
         mtm,
         body,
         t("Issue geändert"),

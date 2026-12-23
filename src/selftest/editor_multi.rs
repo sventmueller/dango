@@ -1,6 +1,6 @@
-//! The `editor-multi` scenario, without a network or a language server: several carets typing, deleting, pairing
-//! brackets, indenting and pasting as one undoable step each, the next occurrence, a column block, Esc; then folds
-//! by indentation hiding their lines, unfolding by an edit, by the placeholder and all at once.
+//! The `editor-multi` scenario, without a network or a language server: several carets typing, deleting, indenting and
+//! pasting as one undoable step each, the next occurrence, a column block, Esc; then folds by indentation hiding their
+//! lines, unfolding by an edit, by the placeholder and all at once.
 
 use std::path::PathBuf;
 
@@ -128,10 +128,10 @@ fn carets_type_and_delete() {
         edit::carets(&view).len() == 1,
         format!("{:?}", edit::carets(&view)),
     );
-    helpers::next_turn(pairs_and_indent);
+    helpers::next_turn(indent_and_paste);
 }
 
-fn pairs_and_indent() {
+fn indent_and_paste() {
     let Some(view) = open("blocks.txt") else {
         return give_up(SCENARIO, "blocks.txt opens");
     };
@@ -141,12 +141,6 @@ fn pairs_and_indent() {
         "a new line between braces is indented at every caret",
         text(&view) == "if a {\n    \n}\nif b {\n    \n}\n",
         text(&view),
-    );
-    type_str(&view, "(");
-    check(
-        "brackets close at every caret",
-        text(&view) == "if a {\n    ()\n}\nif b {\n    ()\n}\n",
-        text(&view).replace('\n', "|"),
     );
     let Some(lines) = open("lines.txt") else {
         return give_up(SCENARIO, "lines.txt opens");

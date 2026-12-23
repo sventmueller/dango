@@ -1,7 +1,6 @@
 //! Changes on disk below a project folder, from one FSEvents stream for the whole tree, gathered for about 50 ms and
 //! reported per folder.
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,7 +11,10 @@ use std::time::{Duration, Instant};
 use notify::event::{EventKind, ModifyKind};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 
+use crate::changes::MAX_FILES;
 use crate::rules;
+
+pub use crate::changes::{Changes, FileChange, RescanReason, WatchEvent};
 
 /// How long changes gather before they are reported together.
 const WINDOW: Duration = Duration::from_millis(50);
@@ -22,70 +24,6 @@ const QUEUE: usize = 4096;
 
 /// Folders one report may name; more and a rescan is cheaper than patching.
 const MAX_DIRS: usize = 10_000;
-
-/// Files one report names; beyond them only their folders are reported.
-pub(crate) const MAX_FILES: usize = 10_000;
-
-/// How a file changed, as far as it can be told once the report is made.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FileChange {
-    /// It appeared, also by a rename.
-    Created,
-    /// Its content or metadata changed.
-    Changed,
-    /// It is gone, also by a rename.
-    Deleted,
-}
-
-/// What changed in one moment.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Changes {
-    /// Folders whose entries changed: something in them appeared, went, was renamed or written.
-    pub dirs: BTreeSet<PathBuf>,
-    /// Folders that appeared as a whole, created or moved in, whose content may have come without events of its own.
-    pub subtrees: BTreeSet<PathBuf>,
-    /// An ignore file changed, so any folder may now show or hide other entries.
-    pub(crate) rules_changed: bool,
-    /// Something in a `.git` folder changed, such as the branch, the index or a ref.
-    pub git_changed: bool,
-    /// The files that changed, outside `.git`, up to `MAX_FILES` of them; folders are not listed here.
-    pub files: BTreeMap<PathBuf, FileChange>,
-}
-
-impl Changes {
-    /// The files that are all that changed, for a git status of only them (E363); `None` when a folder came or
-    /// changed on its own, ignore rules changed, something under `.git` changed or more files changed than are listed.
-    pub fn only_files(&self) -> Option<Vec<PathBuf>> {
-        if self.git_changed || self.rules_changed || !self.subtrees.is_empty() || self.files.len() >= MAX_FILES {
-            return None;
-        }
-        let unnamed = self
-            .dirs
-            .iter()
-            .any(|dir| !self.files.keys().any(|file| file.parent() == Some(dir.as_path())));
-        (!unnamed).then(|| self.files.keys().cloned().collect())
-    }
-}
-
-/// Why the watcher can no longer say what changed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RescanReason {
-    /// The system dropped events or asked for the folders to be scanned again.
-    Dropped,
-    /// More changed at once than the watcher keeps track of.
-    Overflow,
-    /// The stream of events failed.
-    Failed(String),
-}
-
-/// A report from the watcher.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum WatchEvent {
-    /// These folders changed.
-    Changed(Changes),
-    /// Events were missed: whatever was read from disk must be read again.
-    Rescan(RescanReason),
-}
 
 /// Watches a project folder and everything below it until dropped.
 pub struct Watcher {
@@ -133,7 +71,7 @@ impl Watcher {
     /// [`start`](Watcher::start), but the file system's root and the home folder itself are refused, as a stream over
     /// either reports every change on the Mac or in all of the user's files.
     pub fn start_narrow(root: &Path, on_event: impl FnMut(WatchEvent) + Send + 'static) -> io::Result<Watcher> {
-        if is_too_wide(&root.canonicalize()?) {
+        if crate::file_list::is_too_wide(&root.canonicalize()?) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "the root or home folder is not watched",
@@ -147,13 +85,6 @@ impl Watcher {
     pub(crate) fn root(&self) -> &Path {
         &self.root
     }
-}
-
-/// Whether `root`, with links resolved, is `/` or the home folder.
-pub(crate) fn is_too_wide(root: &Path) -> bool {
-    let home = ide_core::home();
-    let home = home.canonicalize().unwrap_or(home);
-    root.parent().is_none() || root == home
 }
 
 impl Drop for Watcher {
@@ -314,11 +245,13 @@ impl Batch {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
     use std::sync::mpsc::{Receiver, channel};
 
     use notify::event::{CreateKind, DataChange, Flag, RemoveKind};
 
     use super::*;
+    use crate::file_list::is_too_wide;
     use crate::testing::{scratch, write};
 
     fn event(kind: EventKind, path: PathBuf) -> notify::Result<notify::Event> {

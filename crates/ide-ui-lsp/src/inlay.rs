@@ -5,22 +5,24 @@
 
 use crate::EditorSerial;
 use ide_document::{Anchor, Bias, DocumentId, Revision};
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::cell::RefCell;
 
 use crate::keys;
 use ide_core::settings::Settings;
 use ide_lsp::lsp_types::{
     InlayHint, InlayHintLabel, InlayHintLabelPartTooltip, InlayHintTooltip, MarkupContent, Range as LspRange,
 };
+use ide_lsp::offsets as text;
 use objc2::sel;
 use objc2_app_kit::{NSControlStateValueOff, NSControlStateValueOn, NSMenuItem};
 use splat_i18n::tf;
 
-use super::{CONTENT_MODIFIED, LspState, language_of, server_of, text};
-use crate::editor::Editor;
-use crate::editor::Hint;
+use crate::LspState;
+use crate::editor::{Editor, Hint, state_of};
+use crate::held::inlay::InlayRequests;
 use crate::host as editor;
+use crate::languages::language_of;
+use crate::servers::{CONTENT_MODIFIED, server_of};
 use ide_ui_common::util::main_soon;
 
 /// How long scrolling pauses before the hints of the lines that came into view are asked for.
@@ -32,19 +34,6 @@ const ASK_AGAIN: u32 = 6;
 thread_local! {
     /// Whether hints are on, and the languages that leave them out, as the user last chose.
     static CHOSEN: RefCell<Option<(bool, Vec<String>)>> = const { RefCell::new(None) };
-}
-
-/// Where the inlay hint requests of the editors stand.
-#[derive(Default)]
-pub(crate) struct InlayRequests {
-    /// The last question of each editor by serial, so that the answer to an older one is dropped.
-    asked: RefCell<HashMap<crate::EditorSerial, u64>>,
-    next: Cell<u64>,
-    /// The document revision the hints of each editor by serial belong to. While it holds, an answer for the lines on
-    /// screen keeps the hints elsewhere, so scrolling back neither waits for them nor moves the text again.
-    shown: RefCell<HashMap<crate::EditorSerial, Revision>>,
-    /// How often each editor by serial was asked again for a revision that got no hints.
-    again: RefCell<HashMap<crate::EditorSerial, (Revision, u32)>>,
 }
 
 fn chosen() -> (bool, Vec<String>) {
@@ -73,7 +62,7 @@ pub fn enabled_for(language: &str) -> bool {
 pub(crate) fn settings_changed() {
     CHOSEN.with(|chosen| chosen.borrow_mut().take());
     for view in editor::all_editors() {
-        request_in(&crate::state_of(&*view), &*view);
+        request_in(&state_of(&*view), &*view);
     }
 }
 
@@ -143,7 +132,7 @@ pub fn validate(view: &dyn Editor, item: &NSMenuItem) -> Option<bool> {
 
 /// Asks the server of `view` for the hints of the lines on screen, or takes them away where they are off.
 pub fn request(view: &dyn Editor) {
-    request_in(&crate::state_of(view), view);
+    request_in(&state_of(view), view);
 }
 
 /// Asks for the hints of the lines on screen, as `request` does, with the crate's `state` at hand.
@@ -233,14 +222,14 @@ fn arrived(
             }
             let same = state.inlay_requests.shown.borrow_mut().insert(serial, revision) == Some(revision);
             view.set_inlay_hints(hints, same.then_some(lines));
-            super::signature::relaid(&state.signature_help, &*view);
+            crate::signature::relaid(&state.signature_help, &*view);
         }
         Ok(hints) if shows(&*view) && !hints.is_empty() => {
             let hints = carried(&view.document(), &asked_in, hints);
             if !hints.is_empty() {
                 state.inlay_requests.shown.borrow_mut().insert(serial, revision);
                 view.set_inlay_hints(hints, None);
-                super::signature::relaid(&state.signature_help, &*view);
+                crate::signature::relaid(&state.signature_help, &*view);
             }
             view.later(sel!(ideInlayHints), SCROLL_DELAY);
         }

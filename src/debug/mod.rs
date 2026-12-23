@@ -19,7 +19,7 @@ pub(crate) use editor::{
     GutterMarks, draw_paused_line, gutter_click, gutter_marks, gutter_menu, hover, paused_in, paused_line,
 };
 pub(crate) use ide_ui_debug::gutter::{draw as draw_gutter_mark, draw_paused_arrow};
-pub(crate) use rotor::{Rotors, attach as attach_rotor};
+pub(crate) use rotor::attach as attach_rotor;
 pub(crate) use there::{runs_there, server_of};
 
 /// Puts the debugger of the window's folder in place, with the breakpoints and watches the project kept.
@@ -38,12 +38,12 @@ pub(crate) fn shown(controller: &WindowController) {
 }
 
 /// The `.vscode/launch.json` of `root` changed: its configurations are read again if they were.
-pub(crate) fn launch_changed(cx: &crate::context::AppContext, root: &Path) {
+pub(crate) fn launch_changed(cx: &crate::window::AppContext, root: &Path) {
     ide_ui_debug::launch_changed(cx.debug(), root);
 }
 
 /// The user trusts `root` now: its configurations are read and sessions may start.
-pub(crate) fn trust_changed(cx: &crate::context::AppContext, root: &Path) {
+pub(crate) fn trust_changed(cx: &crate::window::AppContext, root: &Path) {
     ide_ui_debug::trust_changed(cx.debug(), root);
 }
 

@@ -17,8 +17,6 @@ use objc2_app_kit::{NSAppearance, NSAppearanceCustomization, NSAppearanceNameDar
 
 use super::super::helpers::{wait_within, window_of};
 use super::super::{check, finish, give_up, give_up_saying, snapshot};
-use super::queue::condition;
-use super::queue::saying;
 use crate::util::constant;
 use ide_leitstand::Command;
 
@@ -38,8 +36,19 @@ const COMMENT: &str = "Keep it to one line.";
 const STATIONS: Duration = Duration::from_secs(300);
 const SHORT: Duration = Duration::from_secs(30);
 
+/// A turn that says `text` and succeeds.
+fn saying(text: &str) -> ScriptTurn {
+    ScriptTurn::new(vec![Step::Say(text.into())], End::Succeed)
+}
+
+fn condition(root: &Path, id: &OrderId) -> Option<Condition> {
+    crate::window::app()
+        .leitstand()
+        .with_order(root, id, |o| o.condition().clone())
+}
+
 pub(crate) fn run() {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     ide_leitstand::probe::use_scripts(cx.leitstand(), scripts());
     let ready = [Agent::Claude, Agent::Codex].map(|a| (a.clone(), AgentStatus::ready(&a)));
     ide_leitstand::probe::use_agents(cx.leitstand(), Some(BTreeMap::from(ready)));
@@ -105,7 +114,7 @@ fn scripts() -> BTreeMap<(String, Role), Script> {
 
 /// What `order` stands at, for a check's details.
 fn state(root: &Path, id: &OrderId) -> String {
-    crate::context::app()
+    crate::window::app()
         .leitstand()
         .with_order(root, id, |o| {
             format!("{id}: {:?} {:?} {:?}", o.station(), o.condition(), o.phase())
@@ -119,7 +128,7 @@ fn plan(root: &Path, id: &OrderId) -> Option<ide_ui_factory::probe::PlanSeen> {
 }
 
 fn start(root: PathBuf) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let order = NewOrder {
         title: "Notizen in drei Teilen".into(),
         goal: "Write a note into each of three folders.".into(),
@@ -169,7 +178,7 @@ fn answer(root: PathBuf, id: OrderId) {
         STATIONS,
         move || condition(&probe.0, &probe.1) == Some(Condition::Waiting(WaitReason::SplitApproval)),
         move |proposed| {
-            let prompts = ide_leitstand::probe::prompts_of(crate::context::app().leitstand(), &id);
+            let prompts = ide_leitstand::probe::prompts_of(crate::window::app().leitstand(), &id);
             check(
                 "the answer reaches the planner, which then proposes a split for G1",
                 proposed && prompts.iter().any(|p| p.contains(ANSWER)),
@@ -221,7 +230,7 @@ fn approve(root: PathBuf, id: OrderId) {
 }
 
 fn children(root: &Path, id: &OrderId) -> Vec<OrderId> {
-    crate::context::app()
+    crate::window::app()
         .leitstand()
         .with_order(root, id, |o| o.family().children().to_vec())
         .unwrap_or_default()
@@ -230,7 +239,7 @@ fn children(root: &Path, id: &OrderId) -> Vec<OrderId> {
 /// The sub-orders exist with the edits; the dependent ones wait for the first.
 fn parts_made(root: PathBuf, id: OrderId, made: bool) {
     let kids = children(&root, &id);
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let titles: Vec<String> = kids
         .iter()
         .filter_map(|c| cx.leitstand().with_order(&root, c, |o| o.title().to_string()))
@@ -269,7 +278,7 @@ fn accept_all(root: PathBuf, id: OrderId) {
         STATIONS,
         move || {
             accept_waiting(&probe.0, &probe.1);
-            crate::context::app()
+            crate::window::app()
                 .leitstand()
                 .with_order(&probe.0, &probe.1, |o| o.station() == Station::Done)
                 .unwrap_or(false)
@@ -289,7 +298,7 @@ fn accept_all(root: PathBuf, id: OrderId) {
 }
 
 fn accept_waiting(root: &Path, parent: &OrderId) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     for child in children(root, parent) {
         let fingerprint = cx
             .leitstand()

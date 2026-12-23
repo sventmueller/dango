@@ -249,7 +249,7 @@ fn read_call(method: &Method<'_>) -> Result<Call, Refusal> {
         let call = call.map_err(|error| Refusal::coded(refusal::MALFORMED, error.to_string()))?;
         return Ok(Call::Addon { addon, call });
     }
-    if let Some(call) = session::read(method) {
+    if let Some(call) = Call::on_session(method) {
         return call;
     }
     match method.read() {

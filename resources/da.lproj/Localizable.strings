@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} starter ikke: {}";
 "{} startet …" = "{} starter…";
 "Abmelden" = "Log ud";
+"Abmelden fehlgeschlagen" = "Log ud mislykkedes";
 "An Agent senden" = "Send til agent";
 "Angemeldet als {} ({})" = "Logget ind som {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CI henter først kørsler, når du stoler på denne mappe: dens remote bestemmer, hvor appen opretter forbindelse til.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "Programmet afsluttede under start: {}";
 "Konnte keinen Thread starten: {}" = "Kunne ikke starte en tråd: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "Ændringen af arbejdsområdet kunne ikke udføres.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "De andre arkiver i ændringen kunne ikke ændres samtidig: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "“{}” er et bibliotek uden program, og denne fil har ingen tests. Fejlfind en fil med main eller tests, eller angiv i .vscode/launch.json, hvilket program der starter.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Hvis macOS ikke beder om en adgangskode, så tillad fejlfindere én gang i Terminal med “sudo DevToolsSecurity -enable”, eller annuller med Stop. Efter ti minutter giver starten selv op.";
 "Haltepunkt, nicht gesetzt" = "Brudpunkt, ikke sat";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Docker-volume";
 "Volumes" = "Volumes";
 "„{}“ löschen?" = "Slet “{}”?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Slet “{}” i Docker-konteksten “{}”?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "Vinduets Docker-kontekst er skiftet i mellemtiden, så intet blev udført.";
 "Agent-Befehl" = "Agentkommando";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json er ugyldig: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = ".vscode/launch.json kunne ikke læses: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "Datoerne for de tilbagevendende arbejdsordrer kan ikke læses. Ingen af dem starter, før appen startes igen.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "Denne mappes bekræftelser var beskadiget og er nu lagt til side som “{}”. Bekræft kontrolkommandoer og lempelser igen.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "Denne mappes bekræftelser kan ikke læses. Bekræft kontrolkommandoer og lempelser igen.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Ikke alle kladder i denne mappe kan læses. Det, der mangler, ligger uændret på disken.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "Branchenes tilstand før runden er ukendt.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "Kontrollen for secrets mislykkedes: {}";
 "Der Diff ließ sich nicht lesen: {}" = "Diffen kunne ikke læses: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "Arkivet eller billedet kunne ikke læses.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "Testresultaterne kunne ikke læses: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "Udbyderens modeller kunne ikke indlæses.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Det kunne ikke afgøres, hvilken subagent et spørgsmål kommer fra. ({})";

@@ -8,20 +8,20 @@ use std::cell::{OnceCell, RefCell};
 use ide_factory::options::Flow;
 use ide_ui_common::alert::{Alert, Role, first};
 use ide_ui_common::util::{guarded, ns};
-use ide_ui_common::workspace_host::{TabId, TabKind, Tabs};
+use ide_ui_common::workspace_host::{TabId, Tabs};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSLayoutConstraint,
-    NSLayoutConstraintOrientation, NSPopUpButton, NSStackView, NSTextField, NSTextFieldDelegate, NSView,
+    NSButton, NSColor, NSControlTextEditingDelegate, NSLayoutConstraint, NSLayoutConstraintOrientation, NSPopUpButton,
+    NSStackView, NSTextField, NSTextFieldDelegate, NSView,
 };
 use objc2_foundation::{NSNotification, NSObjectProtocol, NSSize};
 use splat_i18n::{t, tf};
 
-use crate::actions::Target;
 use crate::host::host;
 use crate::model::draft::{Draft, DraftContext, Prefill};
+use crate::target::Target;
 use crate::ui;
 use ide_ui_common::style::space;
 
@@ -184,7 +184,7 @@ pub(crate) fn new(target: &Target, prefill: Option<Prefill>) {
             None => Draft::new(&id, now),
         };
         host().factory(target.root()).save_draft(draft.clone());
-        show(target, draft);
+        target.show_draft(draft);
     });
     host().factory(target.root()).new_draft_id(then);
 }
@@ -196,35 +196,24 @@ pub(crate) fn open(target: &Target, id: &str) -> bool {
         return true;
     }
     match (host().factory(target.root()).drafts().unwrap_or_default().into_iter()).find(|d| d.id() == id) {
-        Some(draft) => show(target, draft),
+        Some(draft) => target.show_draft(draft),
         None => false,
     }
 }
 
-fn show(target: &Target, draft: Draft) -> bool {
-    let window = target.window();
-    let key = tab_key(draft.id());
-    if window.select_tab(&key) {
-        return true;
-    }
-    let Some(state) = target.state() else { return false };
-    let label = draft.label();
-    let tab = DraftTab::new(window.mtm(), target.clone(), draft);
-    let Some(tab_id) = window.add_tab(TabKind::Order, Some(key), &label, Retained::into_super(tab.clone())) else {
-        return false;
-    };
-    tab.ivars().tab.set(Some(tab_id));
-    let number = state.drafts.next_id();
-    state.drafts.insert(number, objc2::rc::Weak::from_retained(&tab));
-    tab.ui()
-        .title
-        .window()
-        .map(|w| w.makeFirstResponder(Some(&tab.ui().title)));
-    true
-}
-
 impl DraftTab {
-    fn new(mtm: MainThreadMarker, target: Target, draft: Draft) -> Retained<DraftTab> {
+    /// The window shows it as the tab `id`.
+    pub(crate) fn opened_as(&self, id: TabId) {
+        self.ivars().tab.set(Some(id));
+    }
+
+    /// The keyboard goes to the title.
+    pub(crate) fn focus_title(&self) {
+        let title = &self.ui().title;
+        title.window().map(|w| w.makeFirstResponder(Some(title)));
+    }
+
+    pub(crate) fn new(mtm: MainThreadMarker, target: Target, draft: Draft) -> Retained<DraftTab> {
         let cx = host().factory(target.root()).draft_context();
         let ivars = DraftIvars {
             target,
@@ -507,7 +496,7 @@ impl DraftTab {
                 let target = self.ivars().target.clone();
                 self.close();
                 target.refresh();
-                crate::order::open(&target, &order);
+                target.open_order(&order);
             }
             Err(lines) => {
                 self.ivars().starting.set(false);
@@ -564,15 +553,6 @@ fn untouched(draft: &Draft) -> bool {
         .all(|text| text.trim().is_empty())
         && draft.files().is_empty()
         && draft.criteria().iter().all(|criterion| criterion.trim().is_empty())
-}
-
-/// The state of a radio button.
-pub(crate) fn state(on: bool) -> isize {
-    if on {
-        NSControlStateValueOn
-    } else {
-        NSControlStateValueOff
-    }
 }
 
 /// The colour of the lines under "Starten".

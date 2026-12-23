@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} no s’inicia: {}";
 "{} startet …" = "{} s’està iniciant…";
 "Abmelden" = "Tanca la sessió";
+"Abmelden fehlgeschlagen" = "No s’ha pogut tancar la sessió";
 "An Agent senden" = "Envia a l’agent";
 "Angemeldet als {} ({})" = "Sessió iniciada com a {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "La CI només consulta les execucions quan confies en aquesta carpeta: el seu remot determina on es connecta l’app.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "El programa s’ha aturat en iniciar-se: {}";
 "Konnte keinen Thread starten: {}" = "No s’ha pogut iniciar un fil: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "No s’ha pogut executar el canvi a l’espai de treball.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "Els altres fitxers del canvi no s’han pogut canviar alhora: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "«{}» és una biblioteca sense programa, i aquest fitxer no té proves. Depura un fitxer amb main o proves, o indica a .vscode/launch.json quin programa s’inicia.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Si el macOS no demana cap contrasenya, permet els depuradors un cop al Terminal amb «sudo DevToolsSecurity -enable», o cancel·la amb Atura. Al cap de deu minuts l’inici s’atura sol.";
 "Haltepunkt, nicht gesetzt" = "Punt d’interrupció, no establert";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Volum de Docker";
 "Volumes" = "Volums";
 "„{}“ löschen?" = "Vols eliminar “{}”?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Vols eliminar “{}” del context de Docker “{}”?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "Mentrestant ha canviat el context de Docker de la finestra, de manera que no s’ha executat res.";
 "Agent-Befehl" = "Ordre de l’agent";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json no és vàlid: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "No s’ha pogut llegir .vscode/launch.json: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "No es poden llegir les dates de les ordres de treball recurrents. No en començarà cap fins que es torni a obrir l’app.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "Les confirmacions d’aquesta carpeta estaven malmeses i ara estan apartades com a “{}”. Torna a confirmar les ordres de control i les excepcions.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "No es poden llegir les confirmacions d’aquesta carpeta. Torna a confirmar les ordres de control i les excepcions.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "No es poden llegir tots els esborranys d’aquesta carpeta. El que hi falta continua sense canvis al disc.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "No es coneix l’estat de les branques abans del torn.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "La comprovació de secrets ha fallat: {}";
 "Der Diff ließ sich nicht lesen: {}" = "No s’ha pogut llegir el diff: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "No s’ha pogut llegir el fitxer o la imatge.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "No s’han pogut llegir els resultats de les proves: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "No s’han pogut carregar els models del proveïdor.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "No s’ha pogut determinar de quin subagent és una pregunta. ({})";

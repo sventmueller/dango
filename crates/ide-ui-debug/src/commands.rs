@@ -43,7 +43,7 @@ define_class!(
 
         #[unsafe(method(ideDebugMenuStart:))]
         fn start(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.front(super::configurations::start_chosen));
+            guarded((), || self.front(DebugPanel::start_chosen));
         }
 
         #[unsafe(method(ideDebugMenuCurrent:))]
@@ -132,11 +132,7 @@ fn validate(item: &NSMenuItem, panel: Option<Retained<DebugPanel>>) -> bool {
 }
 
 /// The Debug menu, between the app's own menus and Window; `key` gives each command's shortcut.
-pub(crate) fn menu(
-    mtm: MainThreadMarker,
-    key: &dyn Fn(&str) -> String,
-    commands: &DebugCommands,
-) -> Retained<NSMenuItem> {
+pub(crate) fn menu(mtm: MainThreadMarker, key: &dyn Fn(&str) -> String, commands: &NSObject) -> Retained<NSMenuItem> {
     let entry = |title: &str, action: Sel, shortcut: &str| {
         let entry = item(mtm, title, Some(action), &key(shortcut));
         set_target(&entry, commands);
@@ -179,10 +175,11 @@ pub(crate) fn menu(
 }
 
 /// The menu's target, which aims at the window in front among the debuggers of `state`.
-pub(crate) fn target(mtm: MainThreadMarker, state: &Rc<State>) -> Retained<DebugCommands> {
+pub(crate) fn target(mtm: MainThreadMarker, state: &Rc<State>) -> Retained<NSObject> {
     let this = DebugCommands::alloc(mtm).set_ivars(Rc::downgrade(state));
     // SAFETY: NSObject's initializer, called once on the newly allocated object.
-    unsafe { msg_send![super(this), init] }
+    let this: Retained<DebugCommands> = unsafe { msg_send![super(this), init] };
+    this.into_super()
 }
 
 impl DebugCommands {

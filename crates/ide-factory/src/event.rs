@@ -5,16 +5,16 @@
 use serde::{Deserialize, Serialize};
 
 use crate::budget::{Budget, Spend, UsageReport};
+use crate::choices::{OptionChange, RiskChoice};
 use crate::criteria::Criterion;
 use crate::evidence::{Deviation, Evidence, GateRecord, Invalidation};
 use crate::ids::{HunkId, OperationId, PromptId, RequestId, SessionKey};
 use crate::limits::Overdue;
-use crate::options::{OptionChange, RiskChoice};
 use crate::relevance::Classification;
 use crate::routing::{Agent, RankEntry, Readiness, TieBreak, Vendor};
 use crate::station::{Condition, RiskClass, Role, Stage, Station, TakeOverBlocker};
 use crate::verdict::Round;
-use crate::workflow::WorktreeLocation;
+use crate::worktree_location::WorktreeLocation;
 
 /// The branch and commit an order starts from and is taken over into (F49).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,17 +38,17 @@ pub struct OrderOptions {
     pub skip_spec_approval: bool,
     /// The issue the order came from (E176).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub issue: Option<crate::intake::IssueOrigin>,
+    pub issue: Option<crate::issue_origin::IssueOrigin>,
     /// A scout's proposal of a rule change (B47): the scout writes the specification, which waits at G1 in every
     /// stage.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rule_proposal: bool,
     /// With or without the planner (E220).
-    #[serde(default, skip_serializing_if = "crate::options::Flow::is_planned")]
-    pub flow: crate::options::Flow,
+    #[serde(default, skip_serializing_if = "crate::choices::Flow::is_planned")]
+    pub flow: crate::choices::Flow,
     /// The files the order brings along, frozen with their hash (E219).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub attachments: Vec<crate::options::Attachment>,
+    pub attachments: Vec<crate::choices::Attachment>,
     /// The split it is a sub-order of (E222).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<Box<crate::split::PartOf>>,
@@ -618,7 +618,7 @@ pub enum Event {
     /// The user took the issue's change over: the order's origin, and its goal, are the issue's new text (E176).
     IssueTaken {
         /// The issue as it reads now, frozen with its hash.
-        origin: crate::intake::IssueOrigin,
+        origin: crate::issue_origin::IssueOrigin,
     },
     /// The base was merged in and is now this commit (F49, C56).
     Rebased {

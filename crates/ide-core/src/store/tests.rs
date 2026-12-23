@@ -43,6 +43,7 @@ fn a_write_keeps_what_another_store_of_the_file_wrote_since_its_load() {
     assert_eq!(Store::load(path, &[]).get("a"), None);
 }
 
+use crate::explain::Explain;
 pub(crate) use crate::testing::scratch;
 use crate::testing::{Deterministic, deterministic};
 
@@ -443,4 +444,54 @@ fn a_refused_change_tells_the_user_which_file_stays_as_it_is_and_why() {
     );
     assert!(Locked::Newer.explain().contains("neueren Version"));
     assert!(Locked::Unreadable.explain().contains("nicht lesen"));
+}
+
+#[test]
+fn a_linked_file_is_written_where_it_leads_and_read_again_though_its_folder_is_watched() {
+    let dir = scratch("linked");
+    let (data, dotfiles) = (dir.join("data"), dir.join("dotfiles"));
+    std::fs::create_dir(&data).unwrap();
+    std::fs::create_dir(&dotfiles).unwrap();
+    let (link, real) = (data.join("settings.json"), dotfiles.join("settings.json"));
+    std::fs::write(&real, r#"{"version": 1, "a": 1}"#).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    watch(&data);
+    let mut store = Store::load(link.clone(), &[]);
+    store.set("b", Value::from(2), &[]).unwrap();
+    assert!(crate::atomic_write::is_link(&link));
+    let written: Value = serde_json::from_slice(&std::fs::read(&real).unwrap()).unwrap();
+    assert_eq!((&written["a"], &written["b"]), (&Value::from(1), &Value::from(2)));
+
+    std::fs::write(&real, r#"{"version": 1, "a": 3, "pulled": true}"#).unwrap();
+    store.set("b", Value::from(4), &[]).unwrap();
+    let after = Store::load(link.clone(), &[]);
+    assert_eq!(
+        after.get("a"),
+        Some(&Value::from(3)),
+        "no watcher tells of the repository"
+    );
+    assert_eq!(after.get("b"), Some(&Value::from(4)));
+
+    deterministic(1, |cx| {
+        let mut behind = behind_in(cx, &link, 0);
+        behind.set("c", Value::from(5), &[]).unwrap();
+        cx.settle();
+        assert!(crate::atomic_write::is_link(&link));
+        assert!(std::fs::read_to_string(&real).unwrap().contains("\"c\": 5"));
+    });
+    unwatch(&data);
+}
+
+#[test]
+fn a_link_that_leads_nowhere_or_in_a_circle_locks_the_store_and_stays() {
+    let dir = scratch("dangling");
+    let (dangling, circle) = (dir.join("dangling.json"), dir.join("circle.json"));
+    std::os::unix::fs::symlink("missing/settings.json", &dangling).unwrap();
+    std::os::unix::fs::symlink("circle.json", &circle).unwrap();
+    for link in [dangling, circle] {
+        let mut store = Store::load(link.clone(), &[]);
+        assert_eq!(store.locked(), Some(Locked::Unreadable));
+        assert!(store.set("a", Value::from(1), &[]).is_err());
+        assert!(crate::atomic_write::is_link(&link));
+    }
 }

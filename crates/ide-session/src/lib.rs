@@ -109,15 +109,18 @@ mod mirror;
 pub mod modes;
 #[cfg(feature = "orders")]
 pub mod order;
+mod overlay;
 #[cfg(feature = "own-agent")]
 mod own_agent;
 pub mod path;
 pub mod prepare;
 mod reading;
+mod recorded;
 mod registry;
 pub mod rule;
 #[cfg(any(test, feature = "selftest"))]
 pub mod script;
+mod serving;
 #[cfg(feature = "selftest")]
 pub mod stand_in;
 mod start;

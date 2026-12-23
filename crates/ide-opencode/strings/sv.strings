@@ -7,3 +7,4 @@
 "Standard" = "Förval";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Det är oklart om agenten tog emot meddelandet. Titta i konversationen innan du skickar det igen.";
 "Der Agent ist nicht erreichbar." = "Det går inte att nå agenten.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Det gick inte att avgöra vilken underagent en fråga kommer från. ({})";

@@ -1,9 +1,15 @@
 use std::time::{Duration, UNIX_EPOCH};
 
-use ide_thread::{ModelCost, ReportedCost, TokenReport, Tokens, TurnUsage, Usage};
+use ide_session::UsageWindow;
+use ide_thread::{
+    LimitStatus, ModelCost, RateLimit, ReportedCost, Thread, ThreadId, TokenReport, Tokens, TurnUsage, Update, Usage,
+    UsagePatch,
+};
 
 use super::*;
-use crate::context_view::{cost_text, token_text};
+use crate::context_view::{amount, cost_text, spend_text, token_text};
+use crate::format::percent;
+use crate::usage::Usage as PlanUsage;
 
 fn row(id: Option<&str>, tokens: u64, kind: ContextKind) -> ContextRow {
     ContextRow {
@@ -159,6 +165,26 @@ fn the_token_report_tooltip_lists_only_the_counts_the_agent_sent() {
 }
 
 #[test]
+fn the_token_report_shows_its_total_with_input_and_output_in_the_tooltip() {
+    let mut usage = Usage::default();
+    usage.reported_tokens = Some(TokenReport {
+        total: 1_000,
+        input: 700,
+        output: 300,
+        cache_read: None,
+        cache_write: None,
+        thought: None,
+    });
+    assert_eq!(
+        token_text(&usage),
+        Some((
+            "1 k Tokens".into(),
+            "Zuletzt gemeldet: 1 k Tokens\nEingabe: 700\nAusgabe: 300".into()
+        ))
+    );
+}
+
+#[test]
 fn without_a_cost_the_status_line_says_nothing_about_it() {
     assert_eq!(cost_text(&Usage::default()), (String::new(), None));
 }
@@ -198,4 +224,55 @@ fn the_cost_tooltip_adds_the_last_turn_and_each_model_when_there_are_several() {
     assert_eq!(lines(&usage), Some(4));
     let tip = cost_text(&usage).1.unwrap_or_default();
     assert!(tip.lines().any(|line| line.starts_with("a: ")), "{tip}");
+}
+
+/// A Claude session that cost two dollars, half a dollar of it in its last turn, and used most of its week.
+fn spending(subscription: bool) -> Thread {
+    let mut thread = Thread::new(ThreadId::from("t"), ide_session::agents::CLAUDE, "/work");
+    thread.apply(Update::Usage(UsagePatch {
+        cost_usd: Some(2.0),
+        turn: Some(TurnUsage {
+            cost_usd: Some(0.5),
+            ..TurnUsage::default()
+        }),
+        subscription: Some(subscription),
+        ..UsagePatch::default()
+    }));
+    for (window, used) in [("five_hour", 0.42), ("seven_day", 0.79)] {
+        thread.apply(Update::RateLimit(RateLimit {
+            window: window.into(),
+            status: LimitStatus::Allowed,
+            utilization: Some(used),
+            resets_at: None,
+        }));
+    }
+    thread
+}
+
+#[test]
+fn without_a_subscription_the_status_line_shows_what_the_session_and_its_last_turn_cost() {
+    let (text, _) = spend_text(&PlanUsage::default(), &spending(false), "own");
+    assert_eq!(text, format!("Sitzung {} · Zug {}", amount(2.0), amount(0.5)));
+}
+
+#[test]
+fn on_a_subscription_the_status_line_shows_the_plans_week_and_five_hours_instead_of_the_cost() {
+    let plan = PlanUsage::default();
+    let limits = |week: f64, hours: f64| {
+        let (week, hours) = (percent(week), percent(hours));
+        format!("Abo · Wochenlimit {week} · 5-Stundenlimit {hours}")
+    };
+    let thread = spending(true);
+    assert_eq!(spend_text(&plan, &thread, "own").0, limits(0.79, 0.42));
+    let window = |name: &str, used: f64| UsageWindow {
+        name: name.into(),
+        utilization: Some(used),
+        ..UsageWindow::default()
+    };
+    plan.learn("own", Some(vec![window("five_hour", 10.0), window("seven_day", 20.0)]));
+    assert_eq!(
+        spend_text(&plan, &thread, "own").0,
+        limits(0.2, 0.1),
+        "the plan's own report wins"
+    );
 }

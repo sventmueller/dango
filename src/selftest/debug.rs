@@ -36,7 +36,7 @@ pub(crate) const PROGRAM: &str = "fn main() {\n    let mut hits = 0;\n    let po
 pub(crate) fn project(name: &str) -> PathBuf {
     let _ = super::helpers::make_project(name, &[("src/main.rs", PROGRAM)]);
     let root = super::helpers::root(name);
-    crate::project::trust(&root);
+    crate::trust::trust(&root);
     root
 }
 
@@ -54,7 +54,7 @@ pub(crate) fn script(root: &Path) -> ide_dap::fake::Script {
 pub(super) fn run() {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let root = project("debug-project");
-    crate::app::open_project(&crate::context::app(), mtm, root.clone());
+    crate::app::open_project(&crate::window::app(), mtm, root.clone());
     super::helpers::wait_for_window(&root.clone(), move |_| focus(root));
 }
 

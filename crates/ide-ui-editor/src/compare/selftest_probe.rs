@@ -5,7 +5,7 @@ use super::*;
 /// The text of the comparison tab for `path`, for the self-test.
 pub(crate) fn shown(path: &Path) -> Option<String> {
     let key = format!("compare:{}", path.display());
-    crate::state()
+    crate::host::state()
         .editor()
         .comparisons
         .shown

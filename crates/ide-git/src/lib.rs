@@ -31,9 +31,14 @@
 //! Every call blocks until git ends and so belongs on a worker thread, never the main thread. Every process runs
 //! through the supervisor as `Kind::Git` with the login shell's environment. Operations that throw work away for good
 //! are reached through [`Repository::destructive`], so the app can ask for the user's approval before each (E27).
+//!
+//! The layers, each naming only those before it: what a push did, `error`, paths and git's own words; `on_server`, the
+//! files there and here, `config_hooks`, [`untrusted`] and `anchor`; `run`, one git process with every guard; `hooks`
+//! and `repo`; then the operations on a repository.
 
 #![forbid(unsafe_code)]
 
+mod anchor;
 mod as_text;
 mod blame;
 mod branch;
@@ -41,6 +46,7 @@ mod changed;
 #[cfg(feature = "checkpoints")]
 mod checkpoint;
 mod commit;
+mod config_hooks;
 mod conflict;
 mod destructive;
 mod diff;
@@ -65,6 +71,7 @@ pub mod panel;
 mod path;
 pub mod permalink;
 mod published;
+mod pushed;
 #[cfg(feature = "orders")]
 mod refs;
 mod remote;
@@ -103,11 +110,10 @@ pub use message::{CheckedRequest, MessageRequest, Place, RequestFinding, Request
 pub use on_server::{Job, Ran, Server, Where};
 pub use operation::Operation;
 pub use published::{Published, on_upstream, published};
+pub use pushed::{PushFlag, PushedRef};
 #[cfg(feature = "orders")]
 pub use refs::{RefChange, RefChanges, RefKind, RefSnapshot};
-pub use remote::{
-    FetchOptions, Progress, PullMode, PullOptions, PushFlag, PushOptions, PushOutcome, PushedRef, Remote,
-};
+pub use remote::{FetchOptions, Progress, PullMode, PullOptions, PushOptions, PushOutcome, Remote};
 pub use repo::{Repository, asking};
 pub use run::{Cancel, Git};
 #[cfg(feature = "secrets")]

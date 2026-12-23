@@ -5,9 +5,8 @@
 
 mod search;
 
-use std::cell::Cell;
+use std::rc::Rc;
 
-use ide_terminal::{FindOptions, Found};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -16,29 +15,24 @@ use objc2_app_kit::{
     NSControlStateValueOn, NSControlTextEditingDelegate, NSEventModifierFlags, NSFont, NSLayoutAttribute,
     NSLayoutConstraintOrientation, NSMenu, NSMenuItem, NSSearchField, NSSearchFieldClearRecentsMenuItemTag,
     NSSearchFieldDelegate, NSSearchFieldNoRecentsMenuItemTag, NSSearchFieldRecentsMenuItemTag,
-    NSSearchFieldRecentsTitleMenuItemTag, NSSegmentSwitchTracking, NSSegmentedControl, NSStackView, NSTextField,
+    NSSearchFieldRecentsTitleMenuItemTag, NSSegmentSwitchTracking, NSSegmentedControl, NSStackView,
     NSTextFieldDelegate, NSTextView, NSUserInterfaceLayoutOrientation, NSView, NSVisualEffectBlendingMode,
     NSVisualEffectMaterial, NSVisualEffectView,
 };
 use objc2_foundation::{NSArray, NSEdgeInsets, NSNotification, NSObject, NSObjectProtocol, NSString};
-use splat_i18n::{t, tf};
+use splat_i18n::t;
 
 use ide_ui_common::util::{guarded, label, ns, set_action, symbol};
 
-pub(crate) use search::Search;
+use crate::held::search::{CASE, FindBar, REGEX, Switches, WORD};
 
 /// How many recent searches the field's menu keeps.
 const RECENTS: isize = 10;
 
-/// The switches in the field's menu, by the tag of their item.
-const CASE: isize = 0;
-const REGEX: isize = 1;
-const WORD: isize = 2;
-
 /// What the bar's delegate keeps: the view it searches in, by id, the switches and the field whose menu shows them.
 pub(crate) struct Ivars {
     view: u64,
-    options: [Cell<bool>; 3],
+    switches: Rc<Switches>,
     field: Weak<NSSearchField>,
 }
 
@@ -90,7 +84,7 @@ define_class!(
                 let Some(item) = sender.and_then(|sender| sender.downcast_ref::<NSMenuItem>()) else {
                     return;
                 };
-                if let Some(option) = usize::try_from(item.tag()).ok().and_then(|tag| self.ivars().options.get(tag)) {
+                if let Some(option) = usize::try_from(item.tag()).ok().and_then(|tag| self.ivars().switches.0.get(tag)) {
                     option.set(!option.get());
                 }
                 self.refresh_menu();
@@ -106,10 +100,10 @@ define_class!(
 );
 
 impl Delegate {
-    fn new(mtm: MainThreadMarker, view: u64, field: &NSSearchField) -> Retained<Delegate> {
+    fn new(mtm: MainThreadMarker, view: u64, switches: Rc<Switches>, field: &NSSearchField) -> Retained<Delegate> {
         let this = Self::alloc(mtm).set_ivars(Ivars {
             view,
-            options: Default::default(),
+            switches,
             field: Weak::from(field),
         });
         // SAFETY: NSObject's designated initializer, called once on the newly allocated object.
@@ -156,15 +150,6 @@ impl Delegate {
         field.setRecentSearches(&NSArray::from_retained_slice(&recents));
     }
 
-    fn options(&self) -> FindOptions {
-        let [case, regex, word] = &self.ivars().options;
-        FindOptions {
-            regex: regex.get(),
-            case_sensitive: case.get(),
-            whole_word: word.get(),
-        }
-    }
-
     /// Builds the field's menu anew with the switches as they are, and says in the empty field which are on.
     fn refresh_menu(&self) {
         let Some(field) = self.ivars().field.load() else { return };
@@ -175,7 +160,7 @@ impl Delegate {
             let tag = isize::try_from(tag).unwrap_or_default();
             let item = ide_ui_common::util::tagged(mtm, name, sel!(termFindOption:), "", tag);
             ide_ui_common::util::set_target(&item, self);
-            let on = self.ivars().options[tag.unsigned_abs()].get();
+            let on = self.ivars().switches.0[tag.unsigned_abs()].get();
             item.setState(if on {
                 NSControlStateValueOn
             } else {
@@ -202,7 +187,7 @@ impl Delegate {
         field.setSearchMenuTemplate(Some(&menu));
         let on: Vec<&str> = names
             .iter()
-            .zip(&self.ivars().options)
+            .zip(&self.ivars().switches.0)
             .filter(|(_, option)| option.get())
             .map(|(name, _)| *name)
             .collect();
@@ -225,14 +210,6 @@ fn option_names() -> [&'static str; 3] {
         names[tag.unsigned_abs()] = name;
     }
     names
-}
-
-/// The bar and its controls.
-pub(crate) struct FindBar {
-    root: Retained<NSView>,
-    field: Retained<NSSearchField>,
-    count: Retained<NSTextField>,
-    delegate: Retained<Delegate>,
 }
 
 fn search_field(mtm: MainThreadMarker) -> Retained<NSSearchField> {
@@ -293,7 +270,8 @@ impl FindBar {
     /// A hidden bar for the view `view`.
     pub(crate) fn new(mtm: MainThreadMarker, view: u64) -> FindBar {
         let field = search_field(mtm);
-        let delegate = Delegate::new(mtm, view, &field);
+        let switches = Rc::new(Switches::default());
+        let delegate = Delegate::new(mtm, view, switches.clone(), &field);
         let target: &AnyObject = &delegate;
         // SAFETY: The field holds its delegate weakly; the bar keeps the delegate as long as the field.
         unsafe { field.setDelegate(Some(objc2::runtime::ProtocolObject::from_ref(&*delegate))) };
@@ -333,70 +311,8 @@ impl FindBar {
             root,
             field,
             count,
-            delegate,
+            switches,
+            _delegate: delegate.into_super(),
         }
-    }
-
-    pub(crate) fn view(&self) -> &NSView {
-        &self.root
-    }
-
-    /// Shows the bar and puts the keyboard into its field, with the field's text selected.
-    pub(crate) fn open(&self) {
-        self.root.setHidden(false);
-        if let Some(window) = self.root.window() {
-            window.makeFirstResponder(Some(&self.field));
-        }
-        // SAFETY: Selecting the field's text with no sender, as the menu command does.
-        unsafe { self.field.selectText(None) };
-    }
-
-    pub(crate) fn close(&self) {
-        self.root.setHidden(true);
-        self.count.setStringValue(&ns(""));
-    }
-
-    pub(crate) fn is_open(&self) -> bool {
-        !self.root.isHidden()
-    }
-
-    /// Puts `text` into the field, as typing it would.
-    pub(crate) fn set_pattern(&self, text: &str) {
-        self.field.setStringValue(&ns(text));
-    }
-
-    pub(crate) fn pattern(&self) -> String {
-        self.field.stringValue().to_string()
-    }
-
-    pub(crate) fn options(&self) -> FindOptions {
-        self.delegate.options()
-    }
-
-    /// Says that the search still runs, in place of the last one's count.
-    pub(crate) fn show_searching(&self) {
-        self.count.setTextColor(Some(&NSColor::secondaryLabelColor()));
-        self.count.setStringValue(&ns(t("Suche läuft …")));
-    }
-
-    /// Shows what the search found, or why it could not run.
-    pub(crate) fn show(&self, result: &Result<Found, ide_core::explain::Explained>) {
-        let text = match result {
-            Ok(Found { count: 0, .. }) if self.pattern().is_empty() => String::new(),
-            Ok(Found { count: 0, .. }) => t("Keine Treffer").to_string(),
-            Ok(Found {
-                count,
-                current: Some(current),
-            }) => tf("{} von {}", &[&(current + 1).to_string(), &count.to_string()]),
-            Ok(Found { count, current: None }) => tf("{} Treffer", &[&count.to_string()]),
-            Err(_) => t("Ungültiger Ausdruck").to_string(),
-        };
-        let colour = if result.is_err() {
-            NSColor::systemRedColor()
-        } else {
-            NSColor::secondaryLabelColor()
-        };
-        self.count.setTextColor(Some(&colour));
-        self.count.setStringValue(&ns(&text));
     }
 }

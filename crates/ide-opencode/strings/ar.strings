@@ -7,3 +7,4 @@
 "Standard" = "افتراضي";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "ليس واضحًا ما إذا كان الوكيل قد قبل الرسالة. راجع المحادثة قبل أن ترسلها مرة أخرى.";
 "Der Agent ist nicht erreichbar." = "يتعذّر الوصول إلى الوكيل.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "تعذّر تحديد الوكيل الفرعي الذي طرح سؤالًا. ({})";

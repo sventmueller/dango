@@ -106,7 +106,7 @@ impl Gate<'_> {
     /// process group is left.
     pub fn run<S: AsRef<OsStr>>(&self, program: &Path, args: &[S], dir: &Path, label: &str) -> io::Result<Outcome> {
         let mut command = match self.sandbox {
-            Some(profile) => profile.command(program),
+            Some(profile) => profile.command(program)?,
             None => Command::new(program),
         };
         command

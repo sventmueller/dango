@@ -43,16 +43,13 @@ pub fn keep(worktree: &Path, project: &Path, order: &OrderId, reports: &[String]
             continue;
         }
         let to = folder(project, order).join(&report);
-        if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::copy(&from, &to)?;
+        ide_core::atomic_write::write(&to, &std::fs::read(&from)?)?;
         kept.push(report);
     }
     if !kept.is_empty() {
-        let ignore = root_folder(project).join(".gitignore");
-        if !ignore.exists() {
-            std::fs::write(ignore, "*\n")?;
+        match ide_core::atomic_write::create(&root_folder(project).join(".gitignore"), b"*\n") {
+            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
+            _ => {}
         }
     }
     Ok(kept)
@@ -111,6 +108,12 @@ mod tests {
             std::fs::read_to_string(root_folder(&project).join(".gitignore")).unwrap(),
             "*\n"
         );
+        std::fs::write(worktree.join("docs/review.md"), "# Second\n").unwrap();
+        let files = |dir: &Path| std::fs::read_dir(dir).unwrap().count();
+        let before = files(copy.parent().unwrap());
+        keep(&worktree, &project, &order, &reports).unwrap();
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), "# Second\n");
+        assert_eq!(files(copy.parent().unwrap()), before, "nothing stays beside it");
         remove(&project, &order).unwrap();
         assert!(!folder(&project, &order).exists());
         remove(&project, &order).unwrap();

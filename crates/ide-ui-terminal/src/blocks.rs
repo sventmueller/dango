@@ -2,78 +2,41 @@
 //! block actions, the bookmarks and a click into the line typed at a prompt do. They need the own core's shell marks;
 //! without them the view shows no blocks and the actions find none.
 
+mod clicks;
 mod finished;
-mod gutter;
-pub(crate) mod model;
-mod overlay;
 
-use std::cell::{Cell, RefCell};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
+use ide_terminal::Point;
 use ide_terminal::session::BlockPart;
-use ide_terminal::{Point, Rgb};
 use objc2::rc::Weak;
 use objc2::{DefinedClass, MainThreadOnly};
-use objc2_app_kit::{NSBeep, NSColor, NSModalResponseOK, NSSavePanel};
-use objc2_foundation::{NSDate, NSDateFormatter, NSDateFormatterStyle, NSSize};
+use objc2_app_kit::{NSBeep, NSModalResponseOK, NSSavePanel};
+use objc2_foundation::NSSize;
 use splat_i18n::tf;
 
-use self::overlay::{BlockOverlay, Look};
 #[cfg(feature = "selftest")]
-pub(crate) use self::overlay::{click_folded_hint, click_offer, offer_shown};
-use super::view::TerminalView;
+pub(crate) use self::clicks::{click_folded_hint, click_offer, offer_shown};
+use crate::held::blocks::overlay::Look;
+use crate::held::blocks::{Blocks, model};
+use crate::view::TerminalView;
 use ide_ui_common::util::{main_after, ns};
 
 /// The overlay follows the screen at most this often while output streams, as each look takes the session's lock.
 const GAP: Duration = Duration::from_millis(40);
 
-/// The block overlay of a view and when it last followed the screen.
-#[derive(Default)]
-pub(crate) struct Blocks {
-    overlay: RefCell<Option<Weak<BlockOverlay>>>,
-    last: Cell<Option<Instant>>,
-    /// A later look at the screen is due.
-    pending: Cell<bool>,
-    /// The newest block whose finished command was read.
-    seen: Cell<Option<u64>>,
-    /// The command offered at a failed block.
-    offer: RefCell<Option<finished::Offer>>,
-    /// How many programs the view started before the one that runs, whose blocks count anew from the first.
-    session: Cell<u64>,
-}
-
-fn colour(c: Rgb) -> objc2::rc::Retained<NSColor> {
-    NSColor::colorWithSRGBRed_green_blue_alpha(
-        f64::from(c.r) / 255.0,
-        f64::from(c.g) / 255.0,
-        f64::from(c.b) / 255.0,
-        1.0,
-    )
-}
-
-/// The time of day of `at`, as the user's locale writes it.
-pub(crate) fn clock(at: SystemTime) -> String {
-    let seconds = at
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0.0, |since| since.as_secs_f64());
-    let date = NSDate::dateWithTimeIntervalSince1970(seconds);
-    NSDateFormatter::localizedStringFromDate_dateStyle_timeStyle(
-        &date,
-        NSDateFormatterStyle::NoStyle,
-        NSDateFormatterStyle::MediumStyle,
-    )
-    .to_string()
+/// Tells in the terminal `view`, where it is still open, that the output of a command was not saved.
+fn not_saved(view: u64, error: &std::io::Error) {
+    if let Some(view) = crate::find(view) {
+        view.notify(&tf(
+            "Die Ausgabe ließ sich nicht sichern: {}",
+            &[&ide_core::explain::Explain::explain(error)],
+        ));
+    }
 }
 
 impl Blocks {
-    /// A new program starts in the view: what was read and offered of the blocks of the one before goes.
-    pub(crate) fn new_session(&self) {
-        self.session.set(self.session.get() + 1);
-        self.seen.set(None);
-        self.offer.borrow_mut().take();
-    }
-
     /// Has the block overlay follow the screen after a frame, at once or, while frames come quickly, a little later.
     pub(crate) fn follow(&self, view: &TerminalView) {
         if self.pending.get() {
@@ -95,10 +58,6 @@ impl Blocks {
         }
     }
 
-    fn overlay(&self) -> Option<objc2::rc::Retained<BlockOverlay>> {
-        self.overlay.borrow().as_ref().and_then(Weak::load)
-    }
-
     /// Shows the blocks of the screen as it is now.
     fn update(&self, view: &TerminalView) {
         if !crate::host::settings_host().config().terminal.blocks {
@@ -116,7 +75,7 @@ impl Blocks {
             Some(overlay) => overlay,
             None if shown.blocks.is_empty() && shown.bookmarks.is_empty() => return,
             None => {
-                let overlay = BlockOverlay::new(view.mtm(), view.id(), view.bounds());
+                let overlay = clicks::overlay(view.mtm(), view.id(), view.bounds());
                 view.addSubview(&overlay);
                 *self.overlay.borrow_mut() = Some(Weak::from(&*overlay));
                 overlay
@@ -184,7 +143,7 @@ impl TerminalView {
     pub fn copy_block_output(&self, id: Option<u64>) -> bool {
         match Blocks::output_of(self, id) {
             Some((output, _)) => {
-                super::clip::store(&output);
+                crate::clip::store(&output);
                 true
             }
             None => {
@@ -213,13 +172,18 @@ impl TerminalView {
                 let Some(path) = chosen.URL().and_then(|url| url.path()) else {
                     return;
                 };
-                if let Err(error) = std::fs::write(path.to_string(), output.as_bytes())
-                    && let Some(view) = crate::find(view)
-                {
-                    view.notify(&tf(
-                        "Die Ausgabe ließ sich nicht sichern: {}",
-                        &[&ide_core::explain::Explain::explain(&error)],
-                    ));
+                let (path, text) = (std::path::PathBuf::from(path.to_string()), output.clone());
+                let queued = ide_core::lane::DISK.ask(
+                    move || ide_core::atomic_write::write_chosen(&path, text.as_bytes()),
+                    move |written| {
+                        let written = written.unwrap_or_else(|| Err(std::io::Error::other("the writer panicked")));
+                        if let Err(error) = written {
+                            ide_ui_common::util::main_soon(move || not_saved(view, &error));
+                        }
+                    },
+                );
+                if queued.is_err() {
+                    not_saved(view, &std::io::ErrorKind::ResourceBusy.into());
                 }
             });
         });

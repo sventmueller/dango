@@ -192,6 +192,8 @@ mod tests {
         assert_eq!(detect("src/main.RS", "#!/bin/sh"), Some("rust"));
         assert_eq!(detect("x.d.ts", ""), Some("typescript"));
         assert_eq!(detect("Gemfile", ""), Some("ruby"));
+        assert_eq!(detect("script.py", ""), Some("python"));
+        assert_eq!(detect("query.sql", ""), Some("sql"));
         assert_eq!(detect("notes.txt", ""), None);
         for name in ["a.md", "b.MARKDOWN", "c.mdown", "d.mkd", "e.mkdn"] {
             assert_eq!(detect(name, ""), Some("markdown"), "{name}");

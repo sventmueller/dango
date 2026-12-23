@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "Το {} δεν ξεκινά: {}";
 "{} startet …" = "Εκκίνηση του {}…";
 "Abmelden" = "Αποσύνδεση";
+"Abmelden fehlgeschlagen" = "Η αποσύνδεση απέτυχε";
 "An Agent senden" = "Αποστολή στον πράκτορα";
 "Angemeldet als {} ({})" = "Συνδεδεμένος λογαριασμός: {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "Το CI ζητά εκτελέσεις μόνο αφού εμπιστευτείτε αυτόν τον φάκελο: το remote του καθορίζει πού συνδέεται η εφαρμογή.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "Το πρόγραμμα τερματίστηκε κατά την εκκίνηση: {}";
 "Konnte keinen Thread starten: {}" = "Δεν ήταν δυνατή η εκκίνηση νήματος: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "Δεν ήταν δυνατή η εκτέλεση της αλλαγής στον χώρο εργασίας.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "Τα υπόλοιπα αρχεία της αλλαγής δεν ήταν δυνατό να αλλάξουν μαζί: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "Το «{}» είναι βιβλιοθήκη χωρίς πρόγραμμα, και αυτό το αρχείο δεν έχει δοκιμές. Κάντε αποσφαλμάτωση σε αρχείο με main ή δοκιμές, ή ορίστε στο .vscode/launch.json ποιο πρόγραμμα ξεκινά.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Αν το macOS δεν ζητήσει συνθηματικό, επιτρέψτε τους αποσφαλματωτές μία φορά στο Τερματικό με «sudo DevToolsSecurity -enable», ή ακυρώστε με Διακοπή. Μετά από δέκα λεπτά η εκκίνηση σταματά από μόνη της.";
 "Haltepunkt, nicht gesetzt" = "Σημείο διακοπής, δεν ορίστηκε";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Volume Docker";
 "Volumes" = "Volume";
 "„{}“ löschen?" = "Διαγραφή του «{}»;";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Διαγραφή του «{}» στο Docker context «{}»;";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "Το Docker context του παραθύρου άλλαξε στο μεταξύ, επομένως δεν εκτελέστηκε τίποτα.";
 "Agent-Befehl" = "Εντολή πράκτορα";
 ".vscode/launch.json ist ungültig: {}" = "Το .vscode/launch.json δεν είναι έγκυρο: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "Δεν ήταν δυνατή η ανάγνωση του .vscode/launch.json: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "Δεν είναι δυνατή η ανάγνωση των ημερομηνιών των επαναλαμβανόμενων δελτίων εργασίας. Κανένα δεν ξεκινά μέχρι την επόμενη εκκίνηση της εφαρμογής.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "Οι επιβεβαιώσεις αυτού του φακέλου είχαν καταστραφεί και τώρα βρίσκονται στην άκρη ως «{}». Επιβεβαιώστε ξανά τις εντολές ελέγχου και τις εξαιρέσεις.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "Δεν είναι δυνατή η ανάγνωση των επιβεβαιώσεων αυτού του φακέλου. Επιβεβαιώστε ξανά τις εντολές ελέγχου και τις εξαιρέσεις.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Δεν είναι δυνατή η ανάγνωση όλων των πρόχειρων αυτού του φακέλου. Ό,τι λείπει παραμένει αμετάβλητο στον δίσκο.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "Η κατάσταση των branch πριν από τον γύρο δεν είναι γνωστή.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "Ο έλεγχος για μυστικά απέτυχε: {}";
 "Der Diff ließ sich nicht lesen: {}" = "Δεν ήταν δυνατή η ανάγνωση των διαφορών: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "Δεν ήταν δυνατή η ανάγνωση του αρχείου ή της εικόνας.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "Δεν ήταν δυνατή η ανάγνωση των αποτελεσμάτων των δοκιμών: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "Δεν ήταν δυνατή η φόρτωση των μοντέλων του παρόχου.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Δεν ήταν δυνατό να διαπιστωθεί σε ποιον υποπράκτορα ανήκει μια ερώτηση. ({})";

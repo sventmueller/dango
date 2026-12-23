@@ -44,7 +44,7 @@ impl DictatedField for TabComposer {
 
     fn send(&self) {
         if let Some(tab) = self.tab() {
-            crate::sending::submit_typed(&tab);
+            crate::submit::submit_typed(&tab);
         }
     }
 }

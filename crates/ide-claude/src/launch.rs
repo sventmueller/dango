@@ -7,6 +7,8 @@ use std::time::Duration;
 use ide_remote::path_map::PathMap;
 use ide_thread::Rewind;
 
+use crate::bounds::Bounds;
+
 /// How much the model thinks before it answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Thinking {
@@ -87,21 +89,6 @@ pub struct Launch {
     /// `allow_bypass`, and leave out MCP servers and Claude in Chrome.
     #[cfg(feature = "orders")]
     pub order: Option<crate::order::OrderBounds>,
-}
-
-/// What a work order's bounds put in place of a launch's own choices (feature `orders`).
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Bounds {
-    pub(crate) mode: &'static str,
-    /// Tool rules added to the launch's.
-    pub(crate) allowed: Vec<String>,
-    pub(crate) disallowed: Vec<String>,
-    /// Folders added to the launch's.
-    pub(crate) dirs: Vec<PathBuf>,
-    /// What `--settings` hands over instead of the sandbox switch.
-    pub(crate) settings: String,
-    /// Whether the `CLAUDE.md` files of the added folders load.
-    pub(crate) added_claude_md: bool,
 }
 
 /// The variable that makes the CLI load the `CLAUDE.md` files of the folders `--add-dir` names, such as an order's

@@ -14,3 +14,8 @@ pub(super) fn body(notice: Notice) -> &'static str {
         Notice::Done => t("Der Auftrag ist übernommen."),
     }
 }
+
+/// What is shown for an order in lists of what runs: the question before quitting, the activity view.
+pub(super) fn order_name(title: &str) -> String {
+    splat_i18n::tf("Auftrag „{}“", &[title])
+}

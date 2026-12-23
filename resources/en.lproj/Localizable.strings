@@ -1009,6 +1009,7 @@
 
 /* CI panel and log tab */
 "Abmelden" = "Sign Out";
+"Abmelden fehlgeschlagen" = "Sign Out Failed";
 "An Agent senden" = "Send to Agent";
 "Angemeldet als {} ({})" = "Signed in as {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CI asks for runs only once you trust this folder: its remote decides where the app connects.";
@@ -1689,6 +1690,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "The program exited while starting: {}";
 "Konnte keinen Thread starten: {}" = "Could not start a thread: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "The workspace edit could not be carried out.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "The other files of the change could not be changed along with it: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "“{}” is a library without a program, and this file has no tests. Debug a file with main or tests, or set in .vscode/launch.json which program starts.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "If macOS asks for no password, allow debuggers once in Terminal with “sudo DevToolsSecurity -enable”, or cancel with Stop. After ten minutes the start gives up by itself.";
 "Haltepunkt, nicht gesetzt" = "Breakpoint, not set";
@@ -1796,6 +1798,8 @@
 "Docker-Volume" = "Docker volume";
 "Volumes" = "Volumes";
 "„{}“ löschen?" = "Delete “{}”?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Delete “{}” in the Docker context “{}”?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "The window’s Docker context has changed in the meantime, so nothing was run.";
 "Agent-Befehl" = "Agent command";
 ".vscode/launch.json ist ungültig: {}" = ".vscode/launch.json is not valid: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = ".vscode/launch.json could not be read: {}";
@@ -2391,6 +2395,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "The dates of the recurring work orders cannot be read. None of them starts until the app is started again.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "This folder’s confirmations were damaged and are now set aside as “{}”. Confirm check commands and relaxations again.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "This folder’s confirmations cannot be read. Confirm check commands and relaxations again.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Not all of this folder’s drafts can be read. What is missing remains unchanged on the disk.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "The state of the branches before the turn is not known.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "The secrets check failed: {}";
 "Der Diff ließ sich nicht lesen: {}" = "The diff could not be read: {}";
@@ -3677,3 +3682,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "The file or picture could not be read.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "The test results could not be read: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "The provider’s models could not be loaded.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "It could not be determined which subagent a question belongs to. ({})";

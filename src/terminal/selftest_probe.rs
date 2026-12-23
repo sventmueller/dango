@@ -3,34 +3,19 @@
 pub(crate) use super::state::selftest_probe::*;
 use super::*;
 use ide_ui_common::workspace_host::AgentStatus;
+use ide_window_model::terminals::progress::Ring;
 
 pub(crate) fn tab_of_view(id: u64) -> Option<TabId> {
-    crate::context::app().terminals().tab_of(id)
+    crate::window::app().terminals().tab_of(id)
 }
 
-pub(crate) fn dev_server_banner(id: u64) -> Option<Retained<dev_server::DevServerBanner>> {
-    crate::context::app().terminals().banner_of(id)
+pub(crate) fn dev_server_banner(id: u64) -> Option<Retained<DevServerBanner>> {
+    crate::window::app().terminals().banner_of(id)
 }
 
 /// What the dev server banner above the terminal view `id` says while it shows.
 pub(crate) fn dev_server_banner_says(id: u64) -> Option<String> {
     dev_server_banner(id)?.shown()
-}
-
-/// The answers the terminals' programs got about their notifications, by view.
-#[derive(Default)]
-pub(super) struct Answers(std::cell::RefCell<Vec<(u64, String)>>);
-
-impl Answers {
-    pub(super) fn note(&self, view: u64, reply: &str) {
-        self.0.borrow_mut().push((view, reply.to_string()));
-    }
-
-    fn of(&self, view: u64) -> Vec<String> {
-        let answers = self.0.borrow();
-        let of_view = answers.iter().filter(|(of, _)| *of == view);
-        of_view.map(|(_, reply)| reply.clone()).collect()
-    }
 }
 
 /// What the tab of a terminal shows of its program's bell, notifications and progress.
@@ -47,7 +32,7 @@ pub(crate) struct Signals {
 
 /// What the tab of the terminal view `id` shows of its program's signals.
 pub(crate) fn signals_of_view(id: u64) -> Option<Signals> {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let terminals = cx.terminals();
     let (waits, progress) = terminals.signals_of(id)?;
     let tab = terminals.tab_of(id)?;
@@ -63,11 +48,11 @@ pub(crate) fn signals_of_view(id: u64) -> Option<Signals> {
 
 /// The notifications the terminals' programs asked for while out of sight, oldest first.
 pub(crate) fn heard_notifications() -> Vec<Heard> {
-    crate::context::app().terminals().heard()
+    crate::window::app().terminals().heard()
 }
 
 /// What the app answered the program of the terminal view `id` about its notifications of OSC 99, in order.
-pub(crate) fn notification_answers(cx: &crate::context::AppContext, id: u64) -> Vec<String> {
+pub(crate) fn notification_answers(cx: &crate::window::AppContext, id: u64) -> Vec<String> {
     cx.terminals().answers().of(id)
 }
 
@@ -79,5 +64,5 @@ pub(crate) fn notifications_posted() -> usize {
 /// The progress bar the Dock icon shows.
 pub(crate) fn dock_progress() -> Option<Ring> {
     let mtm = objc2::MainThreadMarker::new()?;
-    crate::context::app().terminals().dock_ring(mtm)
+    crate::window::app().terminals().dock_ring(mtm)
 }

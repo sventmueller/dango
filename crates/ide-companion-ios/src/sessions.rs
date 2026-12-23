@@ -33,8 +33,17 @@ use crate::screen;
 use crate::tab_state::{self, Standing};
 use crate::thread::ThreadController;
 
+/// What a workspace's screen asks the list of servers it was opened from.
+pub(crate) trait Servers {
+    /// Whether the server of `workspace` trusts its folder when the iPhone asks.
+    fn can_trust(&self, workspace: &str) -> bool;
+    /// Whether the server of `workspace` says it can `what`, one of [`ide_companion::SERVER_CAN`].
+    fn server_can(&self, workspace: &str, what: &str) -> bool;
+}
+
 pub(crate) struct Ivars {
     workspace: Workspace,
+    servers: Box<dyn Servers>,
     /// The demo's sessions, whose threads come from the demo too.
     demo: bool,
     /// The sessions the Mac lists.
@@ -67,7 +76,6 @@ mod opening;
 mod tabs;
 mod terminals;
 use header::Header;
-pub(crate) use opening::{not_kept, title};
 use tabs::opens_at;
 
 /// The project's section comes first, the sessions' sections after it.
@@ -195,10 +203,16 @@ define_class!(
 );
 
 impl SessionsController {
-    pub(crate) fn new(mtm: MainThreadMarker, source: &dyn Source, workspace: &Workspace, demo: bool) -> Retained<Self> {
+    pub(crate) fn new(
+        mtm: MainThreadMarker,
+        (source, servers): (&dyn Source, Box<dyn Servers>),
+        workspace: &Workspace,
+        demo: bool,
+    ) -> Retained<Self> {
         let listed = source.sessions(&workspace.id);
         let this = Self::alloc(mtm).set_ivars(Ivars {
             workspace: workspace.clone(),
+            servers,
             demo,
             sections: RefCell::new(sections(&listed)),
             listed: RefCell::new(listed),
@@ -309,7 +323,7 @@ impl SessionsController {
     }
 
     /// A thread of `agent` titled `title` was asked for: its row shows until the Mac lists it; gives the row's id.
-    pub(crate) fn opening(&self, title: &str, agent: &str) -> String {
+    fn opening(&self, title: &str, agent: &str) -> String {
         let id = self
             .ivars()
             .pending
@@ -329,12 +343,12 @@ impl SessionsController {
     }
 
     /// Row `id`'s thread is opened by command `command`, which goes out now.
-    pub(crate) fn opening_sent(&self, id: &str, command: &str) {
+    fn opening_sent(&self, id: &str, command: &str) {
         self.ivars().pending.borrow_mut().sent(id, command);
     }
 
     /// Row `id` goes: its command was not stored, or the user tapped it after it failed.
-    pub(crate) fn not_opened(&self, id: &str) {
+    fn not_opened(&self, id: &str) {
         self.ivars().pending.borrow_mut().remove(id);
         let mut wanted = self.ivars().wanted.borrow_mut();
         if wanted.as_deref() == Some(id) {

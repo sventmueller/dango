@@ -9,13 +9,23 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use objc2::runtime::ProtocolObject;
 use objc2_metal::MTLDevice;
 
-use crate::render::Fonts;
+use crate::fonts::Fonts;
 use crate::shape::Typography;
 use crate::sprites::Sprites;
-use crate::thread::Face;
 
 static MADE: AtomicU64 = AtomicU64::new(0);
 static ALIVE: AtomicU64 = AtomicU64::new(0);
+
+/// The face the frames are drawn in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Face {
+    /// The family, as the settings name it.
+    pub family: String,
+    /// The size in points.
+    pub size: f64,
+    /// Ligatures, features and axes (F13).
+    pub typography: Typography,
+}
 
 /// How many atlases were made so far and how many are alive, for the bench.
 pub(crate) fn counts() -> (u64, u64) {

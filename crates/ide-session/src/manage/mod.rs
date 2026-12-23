@@ -15,7 +15,6 @@ mod codex;
 mod codex_actions;
 mod codex_map;
 mod codex_plugins;
-pub mod model;
 mod opencode;
 mod opencode_actions;
 mod opencode_lists;
@@ -31,11 +30,10 @@ pub use claude::remove_allow_rule;
 use ide_core::explain::Explained;
 use ide_thread::{Capabilities, Thread};
 pub(crate) use remote::serve;
-pub use remote::{Facts, ManageCall, ManageReply, PlaceSpec};
-pub use remote_actions::{ActCall, Acted};
 
 use crate::agents::Agent;
 use crate::handle::{Handle, Inner, Offer};
+pub use crate::overlay::{ActCall, Acted, Facts, ManageCall, ManageReply, PlaceSpec, model};
 use model::{
     Account, App, Aside, AutoMemory, Behavior, Blocked, Exported, Feature, Features, FeedbackKind, Goal, GoalStatus,
     Hook, HookDraft, Hooks, MarketChange, McpCaps, McpDraft, McpServer, Memory, PermissionCaps, PermissionRule,

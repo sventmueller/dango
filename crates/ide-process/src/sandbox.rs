@@ -355,30 +355,30 @@ impl Profile {
         self
     }
 
-    /// `program` under this profile; its arguments follow.
+    /// `program` under this profile; its arguments follow. An error where the profile cannot be kept, so nothing runs.
     #[cfg(not(target_os = "linux"))]
-    pub fn command(&self, program: &Path) -> Command {
+    pub fn command(&self, program: &Path) -> std::io::Result<Command> {
         let mut command = Command::new(SANDBOX_EXEC);
         command.arg("-p").arg(self.render()).arg(program);
-        command
+        Ok(command)
     }
 
-    /// `program` under this profile; its arguments follow.
+    /// `program` under this profile; its arguments follow. An error where the profile cannot be kept, so nothing runs.
     #[cfg(target_os = "linux")]
-    pub fn command(&self, program: &Path) -> Command {
+    pub fn command(&self, program: &Path) -> std::io::Result<Command> {
         let launcher = self
             .launcher
             .clone()
             .or_else(|| launcher(std::env::var_os("PATH").as_deref()))
             .unwrap_or_else(|| PathBuf::from(BWRAP));
         let mut command = Command::new(launcher);
-        command.args(self.bwrap_args()).arg("--").arg(program);
+        command.args(self.bwrap_args()?).arg("--").arg(program);
         if landlock::available() {
             use std::os::unix::process::CommandExt as _;
             // SAFETY: `restrict` runs in the child between fork and exec and only makes system calls.
             unsafe { command.pre_exec(landlock::restrict) };
         }
-        command
+        Ok(command)
     }
 
     /// The profile's text.

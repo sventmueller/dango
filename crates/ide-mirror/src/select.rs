@@ -55,9 +55,10 @@ fn module_types(path: &str) -> bool {
 
 /// Why `path` of `stat` stays out by its name or size, if it does.
 pub(crate) fn by_rule(path: &str, stat: &Stat, budget: &Budget) -> Option<Left> {
-    let parts: Vec<&str> = path.split('/').collect();
-    let name = parts.last().copied().unwrap_or_default();
-    if name.starts_with(".env") || name == "rust-analyzer.toml" || parts[..parts.len() - 1].contains(&".cargo") {
+    // On a volume that ignores case a program finds `.ENV` under the name `.env`.
+    let folded = folded(path);
+    let (folder, name) = folded.rsplit_once('/').unwrap_or(("", &folded));
+    if name.starts_with(".env") || name == "rust-analyzer.toml" || folder.split('/').any(|part| part == ".cargo") {
         return Some(Left::Secret);
     }
     (stat.is_file() && stat.size > budget.file).then_some(Left::Large)
@@ -144,9 +145,10 @@ pub(crate) fn choose(
     (taken, left)
 }
 
-/// How this Mac's file system compares names: without case and in one Unicode form.
+/// How this Mac's file system compares names: without case and in one Unicode form. The way over capitals joins letters
+/// whose small forms differ, such as `ſ` and `s`.
 fn folded(name: &str) -> String {
-    name.nfc().collect::<String>().to_lowercase()
+    name.nfc().collect::<String>().to_uppercase().to_lowercase()
 }
 
 /// The paths of `paths` that collide with another on a file system that ignores case and Unicode forms, a folder's
@@ -234,6 +236,27 @@ mod tests {
         assert_eq!(left["crates/x/rust-analyzer.toml"], Left::Secret);
         assert_eq!(left["big.bin"], Left::Large);
         assert_eq!(left["node_modules/x/index.js"], Left::Ignored);
+    }
+
+    #[test]
+    fn secrets_stay_out_in_any_case_the_volume_takes_for_the_same_name() {
+        for path in [
+            ".ENV",
+            "app/.Env.local",
+            ".Cargo/config.toml",
+            "x/.CARGO/deep/config.toml",
+            "Rust-Analyzer.toml",
+            "ru\u{17f}t-analyzer.toml",
+        ] {
+            assert_eq!(
+                by_rule(path, &file(1), &Budget::default()),
+                Some(Left::Secret),
+                "{path}"
+            );
+        }
+        for path in [".cargo", "cargo/config.toml", "env", "a.env"] {
+            assert_eq!(by_rule(path, &file(1), &Budget::default()), None, "{path}");
+        }
     }
 
     #[test]

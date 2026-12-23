@@ -3,8 +3,6 @@
 //! last time and ask again, and the views look again once a new answer differs. A call that changes an order and went
 //! unanswered is asked after under its id, over whatever connection there is by then.
 
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -14,8 +12,8 @@ use ide_core::lane::{Serial, SerialJob, Step, Unqueued};
 use ide_leitstand::wire::{Call, Kept};
 use serde_json::Value;
 
-use crate::kept::{Answers, Read};
-use crate::{Host, Route};
+use crate::host::{Calls, Done, Host, Route};
+use crate::kept::Read;
 
 /// How many calls may wait for one server before the next is turned down (E435).
 const DEPTH: usize = 256;
@@ -24,17 +22,6 @@ const DEPTH: usize = 256;
 const ASKED_AFTER: Duration = Duration::from_secs(30);
 /// The pause before it is asked after again.
 const PAUSE: Duration = Duration::from_millis(500);
-
-type Done = Box<dyn FnOnce(&dyn Host, Result<Value, Unreached>)>;
-
-/// The lanes, the calls that wait for their answer by number, and the answers kept for reads.
-#[derive(Default)]
-pub struct Calls {
-    lanes: RefCell<HashMap<u64, Serial>>,
-    waiting: RefCell<HashMap<u64, Done>>,
-    next: Cell<u64>,
-    kept: Answers,
-}
 
 /// A call on its way, `waiting` under its number since it was made.
 #[derive(Clone)]
@@ -67,16 +54,6 @@ impl Calls {
         serial.run(job)?;
         lanes.insert(lane, serial);
         Ok(())
-    }
-
-    /// The factory said that its orders changed, which an answer under way may not know yet.
-    pub fn outdate(&self) {
-        self.kept.outdate();
-    }
-
-    /// Forgets the answers kept for reads, as when a server came or went.
-    pub fn forget(&self) {
-        self.kept.forget();
     }
 }
 
@@ -200,6 +177,7 @@ pub(crate) fn read<T: Kept>(cx: &dyn Host, root: &Path, call: &Call) -> Read<T> 
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
     use std::rc::Rc;
 
     use super::*;

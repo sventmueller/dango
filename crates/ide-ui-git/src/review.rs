@@ -175,7 +175,7 @@ impl ReviewDiff {
             owner,
             table: OnceCell::new(),
             text_column: OnceCell::new(),
-            cells: LineCells::new(),
+            cells: LineCells::new(crate::host::diff_font_size()),
             generation: Cell::new(0),
             measure: OnceCell::new(),
             wrap: Cell::new(0.0),

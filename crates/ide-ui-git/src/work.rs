@@ -1,7 +1,7 @@
 //! Where git runs: one app-wide `Git` once the login shell's environment is known, a lane for local work and threads
 //! for work that may take minutes.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -32,6 +32,31 @@ pub fn git() -> Option<Git> {
     Some(GIT.get_or_init(|| Git::new(Supervisor::global(), environment)).clone())
 }
 
+/// What a read of a folder is of: git under a policy, on this Mac or a server. What was read under another one is no
+/// answer any more.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Source {
+    policy: Policy,
+    place: Placed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Placed {
+    Here,
+    /// The folder on the server, once it is known.
+    There(Option<PathBuf>),
+    Waits,
+}
+
+impl Default for Source {
+    fn default() -> Source {
+        Source {
+            policy: Policy::Untrusted,
+            place: Placed::Waits,
+        }
+    }
+}
+
 /// How git reaches a repository: under which policy, and where it runs (E212).
 #[derive(Debug, Clone)]
 pub(crate) struct At {
@@ -40,11 +65,15 @@ pub(crate) struct At {
 }
 
 impl At {
-    /// The way to the repository at `root` under `policy`, as the app places it now; on the main thread.
-    pub(crate) fn of(policy: Policy, root: &Path) -> At {
-        At {
-            policy,
-            place: crate::host::host().place(root),
+    /// What a read of `root` this way is of.
+    pub(crate) fn source(&self, root: &Path) -> Source {
+        Source {
+            policy: self.policy,
+            place: match &self.place {
+                Where::Here => Placed::Here,
+                Where::There(server) => Placed::There(server.there(root)),
+                Where::Waits => Placed::Waits,
+            },
         }
     }
 

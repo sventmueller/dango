@@ -6,8 +6,9 @@ use objc2::DefinedClass;
 use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 
-use super::opening::set_font_size;
-use super::{EditorTextView, State, blame, highlight, line_diagnostics, minimap, sticky, vim, whitespace};
+use crate::opening::set_font_size;
+use crate::view::{EditorTextView, State};
+use crate::{blame, highlight, line_diagnostics, minimap, sticky, vim, whitespace};
 
 /// The smallest size the settings offer for the code.
 pub const FONT_MIN: f64 = 8.0;
@@ -67,7 +68,7 @@ pub fn apply(cx: &State, names: &[String]) {
 
 /// Follows every setting of the editor, as after a change whose names are not known.
 pub fn apply_all() {
-    let cx = &crate::state();
+    let cx = &crate::host::state();
     follow_font_size(cx);
     for change in Change::ALL {
         follow(cx, change);
@@ -124,13 +125,13 @@ fn around(cx: &State, responder: &NSView) -> Option<Retained<EditorTextView>> {
 
 /// Whether `responder` is in an editor.
 pub fn holds(responder: &NSView) -> bool {
-    around(&crate::state(), responder).is_some()
+    around(&crate::host::state(), responder).is_some()
 }
 
 /// Shows the text of the editor around `responder` `change` points larger, within the settings' range, or at the
 /// settings' size again for a change of 0; the settings stay as they are.
 pub fn zoom(responder: &NSView, change: f64) {
-    let Some(view) = around(&crate::state(), responder) else {
+    let Some(view) = around(&crate::host::state(), responder) else {
         return;
     };
     let size = if change == 0.0 {

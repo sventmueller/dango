@@ -23,16 +23,6 @@ pub(crate) fn confirm(window: &NSWindow, message: &str, info: &str, action: &str
         .sheet(window, agreed(then));
 }
 
-/// Asks before something is deleted for good; the destructive button is not the default, Return cancels.
-pub fn confirm_delete(window: &NSWindow, message: &str, info: &str, action: &str, then: impl FnOnce() + 'static) {
-    Alert::new(window.mtm(), message)
-        .warning()
-        .informative(info)
-        .button(action, Role::Destructive)
-        .button(t("Abbrechen"), Role::CancelOnReturn)
-        .sheet(window, agreed(then));
-}
-
 /// Offers to save the open documents `names` before a stash action, which sees only the files on disk; `then` runs
 /// when the user chooses to save.
 pub(crate) fn save_first(window: &NSWindow, names: &[String], then: impl FnOnce() + 'static) {

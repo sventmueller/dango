@@ -1,5 +1,7 @@
 //! `/export`: the conversation as text, to copy or to save under the name the agent suggests.
 
+use std::path::Path;
+
 use objc2::rc::Retained;
 use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString, NSSavePanel, NSView};
 use splat_i18n::t;
@@ -67,7 +69,7 @@ fn save_as(tab: &AgentTab, exported: &Exported) {
     let text = exported.text.clone();
     let controller = tab.controller();
     let _ = ide_core::lane::DISK.ask(
-        move || std::fs::write(&path, text),
+        move || write_whole(&path, text.as_bytes()),
         move |written| {
             if !matches!(written, Some(Ok(()))) {
                 ide_ui_common::util::main_soon(move || {
@@ -81,6 +83,12 @@ fn save_as(tab: &AgentTab, exported: &Exported) {
             }
         },
     );
+}
+
+/// Writes `bytes` as the file at `path`, which may exist.
+fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    ide_core::main_guard::blocking("saving a conversation");
+    ide_core::atomic_write::write_chosen(path, bytes)
 }
 
 /// Where the user saves the conversation, offered under `file_name`; none when the save panel is cancelled.
@@ -102,3 +110,36 @@ fn save_path(tab: &AgentTab, file_name: &str) -> Option<std::path::PathBuf> {
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    use super::write_whole;
+
+    #[test]
+    fn a_saved_conversation_replaces_a_file_whole_and_keeps_its_permissions_and_link() {
+        let folder = ide_core::testing::Scratch::new("export");
+        let (file, link) = (folder.path().join("talk.md"), folder.path().join("link.md"));
+        std::fs::write(&file, "old").expect("the file");
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640)).expect("its permissions");
+        std::os::unix::fs::symlink("talk.md", &link).expect("the link");
+        let before = std::fs::metadata(&file).expect("the file").ino();
+        write_whole(&link, b"new").expect("saving");
+        let after = std::fs::metadata(&file).expect("the file");
+        assert_ne!(after.ino(), before, "the old file was not written over in place");
+        assert_eq!(after.permissions().mode() & 0o777, 0o640);
+        assert!(link.is_symlink());
+        assert_eq!(std::fs::read(&file).expect("the file"), b"new");
+    }
+
+    #[test]
+    fn a_link_that_leads_nowhere_is_not_replaced_by_the_conversation() {
+        let folder = ide_core::testing::Scratch::new("export-new");
+        let link = folder.path().join("link.md");
+        std::os::unix::fs::symlink("talk.md", &link).expect("the link");
+        assert!(write_whole(&link, b"new").is_err());
+        assert!(link.is_symlink());
+        assert!(!folder.path().join("talk.md").exists());
+    }
+}

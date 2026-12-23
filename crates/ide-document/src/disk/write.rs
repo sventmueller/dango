@@ -10,7 +10,7 @@ use std::time::SystemTime;
 
 use splat_file_state::{Fingerprint, Stamp};
 
-use super::exchange::{self, Expected, Moment, PlaceError, WriteError};
+use super::exchange::{self, Expected, Moment, Pause, PlaceError, WriteError};
 use super::{save_target, stamp_of};
 
 /// Writes `bytes` as the file at `path`, whatever it holds, and returns the stamp of what was written. The bytes go to
@@ -24,20 +24,21 @@ use super::{save_target, stamp_of};
 /// the file with part of the new content, and the old content whole in `.<name>.<process>-<n>.old` beside it, or in
 /// the user's temporary folder where the file's own takes no new file.
 pub(crate) fn write(path: &Path, bytes: &[u8]) -> io::Result<Stamp> {
-    Ok(write_with(path, bytes, None, &|_| ())?)
+    Ok(write_with(path, bytes, None, &|_| Ok(()))?)
 }
 
 /// [`write`], but only while the file still holds what is `expected` or is gone, which is looked at once more right
 /// before the new one takes its place.
 pub(crate) fn write_over(path: &Path, bytes: &[u8], expected: &Expected) -> Result<Stamp, WriteError> {
-    write_with(path, bytes, Some(expected), &|_| ())
+    write_with(path, bytes, Some(expected), &|_| Ok(()))
 }
 
-fn write_with(
+/// [`write_over`] where something is `expected` and else [`write`], telling `pause` of each moment.
+pub(crate) fn write_with(
     path: &Path,
     bytes: &[u8],
     expected: Option<&Expected>,
-    pause: &dyn Fn(Moment),
+    pause: Pause<'_>,
 ) -> Result<Stamp, WriteError> {
     let target = save_target(path)?;
     if let Some(expected) = expected
@@ -47,22 +48,22 @@ fn write_with(
     }
     let existing = fs::metadata(&target).ok();
     if existing.as_ref().is_some_and(|meta| meta.nlink() > 1) {
-        return overwrite(&target, bytes, expected);
+        return overwrite(&target, bytes, expected, pause);
     }
     let folder = target.parent().unwrap_or(Path::new("/"));
     let name = target.file_name().unwrap_or_default().to_string_lossy();
     let (temporary, mut file) = match create(folder, &name, "tmp", 0o666) {
         Ok(created) => created,
         Err(error) if existing.is_some() && error.kind() == io::ErrorKind::PermissionDenied => {
-            return overwrite(&target, bytes, expected);
+            return overwrite(&target, bytes, expected, pause);
         }
         Err(error) => return Err(error.into()),
     };
-    let stamp = match fill(&mut file, &target, existing.as_ref(), bytes) {
+    let stamp = match fill(&mut file, &target, existing.as_ref(), bytes, pause) {
         Ok(Some(stamp)) => stamp,
         Ok(None) => {
             discard(&temporary, &file, folder);
-            return overwrite(&target, bytes, expected);
+            return overwrite(&target, bytes, expected, pause);
         }
         Err(error) => {
             discard(&temporary, &file, folder);
@@ -75,8 +76,8 @@ fn write_with(
     };
     match placed {
         Ok(()) => {
-            pause(Moment::Placed);
             flush(folder);
+            pause(Moment::Placed)?;
             Ok(stamp)
         }
         Err(PlaceError::Failed(error)) => {
@@ -90,13 +91,19 @@ fn write_with(
 /// Writes `bytes` into the new `file`, which is to take the place of `target`, known as `existing` if there is one,
 /// and hands it to the disk; its stamp, which no rename changes, or `None` where it cannot have the same owner and
 /// group.
-fn fill(file: &mut File, target: &Path, existing: Option<&Metadata>, bytes: &[u8]) -> io::Result<Option<Stamp>> {
+fn fill(
+    file: &mut File,
+    target: &Path,
+    existing: Option<&Metadata>,
+    bytes: &[u8],
+    pause: Pause<'_>,
+) -> io::Result<Option<Stamp>> {
     if let Some(meta) = existing
         && !take_after(target, meta, file)?
     {
         return Ok(None);
     }
-    file.write_all(bytes)?;
+    put(file, bytes, pause)?;
     if bytes.is_empty() {
         // No write set the time, which would still be the old file's.
         file.set_modified(SystemTime::now())?;
@@ -149,8 +156,15 @@ fn flush(folder: &Path) {
     let _ = File::open(folder).and_then(|folder| folder.sync_all());
 }
 
-fn overwrite(target: &Path, bytes: &[u8], expected: Option<&Expected>) -> Result<Stamp, WriteError> {
-    overwrite_with(target, bytes, expected, |file| file.write_all(bytes))
+fn overwrite(target: &Path, bytes: &[u8], expected: Option<&Expected>, pause: Pause<'_>) -> Result<Stamp, WriteError> {
+    overwrite_with(target, bytes, expected, |file| put(file, bytes, pause))
+}
+
+fn put(file: &mut File, bytes: &[u8], pause: Pause<'_>) -> io::Result<()> {
+    let (first, rest) = bytes.split_at(bytes.len() / 2);
+    file.write_all(first)?;
+    pause(Moment::Half)?;
+    file.write_all(rest)
 }
 
 /// Overwrites the file `target` with `bytes`, which `put` writes, unless it holds something else than `expected`.
@@ -267,7 +281,10 @@ fn create(folder: &Path, name: &str, extension: &str, mode: u32) -> io::Result<(
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     loop {
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = folder.join(format!(".{name}.{}-{n}.{extension}", std::process::id()));
+        let path = folder.join(ide_core::atomic_write::scratch_name(
+            name,
+            &format!("{}-{n}.{extension}", std::process::id()),
+        ));
         match OpenOptions::new().write(true).create_new(true).mode(mode).open(&path) {
             Ok(file) => return Ok((path, file)),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
@@ -308,6 +325,21 @@ mod tests {
         );
         assert_eq!(stamped, stamp(&path));
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "no temporary file stays behind");
+    }
+
+    #[test]
+    fn a_file_with_the_longest_name_is_replaced_and_overwritten() {
+        let dir = scratch("long-name");
+        for name in ["a".repeat(255), "ü".repeat(127), "😀".repeat(63)] {
+            let path = dir.join(&name);
+            fs::write(&path, "old").unwrap();
+            write(&path, b"new").unwrap();
+            assert_eq!(fs::read(&path).unwrap(), b"new");
+            overwrite(&path, b"newer", None, &|_| Ok(())).unwrap();
+            assert_eq!(fs::read(&path).unwrap(), b"newer");
+            assert_eq!(names(&dir), [name]);
+            fs::remove_file(&path).unwrap();
+        }
     }
 
     #[test]
@@ -432,6 +464,7 @@ mod tests {
             if moment == Moment::Checked {
                 fs::write(&path, "from another program").unwrap();
             }
+            Ok(())
         });
         assert!(matches!(refused, Err(WriteError::Changed)), "{refused:?}");
         assert_eq!(fs::read(&path).unwrap(), b"from another program");
@@ -448,6 +481,7 @@ mod tests {
                 if moment == Moment::Placed {
                     fs::write(&path, "from another program").unwrap();
                 }
+                Ok(())
             });
             let ours = Expected {
                 stamp: stamped.unwrap(),
@@ -490,7 +524,7 @@ mod tests {
         fs::hard_link(&path, dir.join("b.txt")).unwrap();
         let known = expected(&path);
         fs::write(dir.join("b.txt"), "from another program").unwrap();
-        let refused = overwrite(&path, b"ours", Some(&known));
+        let refused = overwrite(&path, b"ours", Some(&known), &|_| Ok(()));
         assert!(matches!(refused, Err(WriteError::Changed)), "{refused:?}");
         assert_eq!(fs::read(&path).unwrap(), b"from another program");
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 2, "the copy kept aside is gone");

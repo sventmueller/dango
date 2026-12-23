@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "{} nie uruchamia się: {}";
 "{} startet …" = "{} się uruchamia…";
 "Abmelden" = "Wyloguj się";
+"Abmelden fehlgeschlagen" = "Wylogowanie nie powiodło się";
 "An Agent senden" = "Wyślij do agenta";
 "Angemeldet als {} ({})" = "Zalogowano jako {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "CI pyta o uruchomienia dopiero wtedy, gdy zaufasz temu folderowi: to jego repozytorium zdalne decyduje, z czym łączy się aplikacja.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "Program zakończył się podczas uruchamiania: {}";
 "Konnte keinen Thread starten: {}" = "Nie można uruchomić wątku: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "Nie udało się wykonać zmiany obszaru roboczego.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "Nie udało się jednocześnie zmienić pozostałych plików tej zmiany: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "„{}” to biblioteka bez programu, a ten plik nie ma testów. Debuguj plik z main lub testami albo określ w .vscode/launch.json, który program ma się uruchomić.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "Jeśli macOS nie pyta o hasło, zezwól raz na debugery w Terminalu poleceniem „sudo DevToolsSecurity -enable” lub anuluj przyciskiem Zatrzymaj. Po dziesięciu minutach uruchamianie samo się podda.";
 "Haltepunkt, nicht gesetzt" = "Punkt przerwania, nieustawiony";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "Wolumin Dockera";
 "Volumes" = "Woluminy";
 "„{}“ löschen?" = "Usunąć „{}”?";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "Usunąć „{}” w kontekście Dockera „{}”?";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "Kontekst Dockera okna w międzyczasie się zmienił, dlatego nic nie zostało wykonane.";
 "Agent-Befehl" = "Polecenie agenta";
 ".vscode/launch.json ist ungültig: {}" = "Plik .vscode/launch.json jest nieprawidłowy: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "Nie udało się odczytać pliku .vscode/launch.json: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "Nie można odczytać terminów cyklicznych zleceń. Żadne z nich nie ruszy do następnego uruchomienia aplikacji.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "Potwierdzenia tego katalogu były uszkodzone i leżą teraz na boku jako „{}”. Potwierdź ponownie polecenia kontrolne i złagodzenia.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "Nie można odczytać potwierdzeń tego katalogu. Potwierdź ponownie polecenia kontrolne i złagodzenia.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "Nie można odczytać wszystkich wersji roboczych tego katalogu. To, czego brakuje, pozostaje na dysku bez zmian.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "Stan gałęzi przed turą jest nieznany.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "Sprawdzanie sekretów nie powiodło się: {}";
 "Der Diff ließ sich nicht lesen: {}" = "Nie udało się odczytać różnic: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "Nie można odczytać pliku lub obrazka.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "Nie można odczytać wyników testów: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "Nie można wczytać modeli dostawcy.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Nie udało się ustalić, do którego subagenta należy pytanie. ({})";

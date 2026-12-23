@@ -7,3 +7,4 @@
 "Standard" = "Lalai";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Tidak jelas sama ada ejen telah menerima mesej itu. Semak perbualan sebelum anda menghantarnya semula.";
 "Der Agent ist nicht erreichbar." = "Ejen tidak dapat dicapai.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Tidak dapat ditentukan subejen mana yang mengemukakan soalan. ({})";

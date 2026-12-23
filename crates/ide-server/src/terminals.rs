@@ -204,6 +204,13 @@ impl Terminals {
         self.held.lock_ignoring_poison()
     }
 
+    /// The running terminals by id, for a reader that inspects their processes, which may take long and must not hold up
+    /// who opens, closes or types meanwhile.
+    fn running(&self) -> Vec<(u64, Arc<Held>)> {
+        let held = self.registry();
+        held.iter().map(|(id, held)| (*id, Arc::clone(held))).collect()
+    }
+
     /// Starts the terminal `spec` describes.
     pub(crate) fn open(&self, spec: TerminalSpec) -> io::Result<OpenedTerminal> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
@@ -282,14 +289,8 @@ impl Terminals {
     }
 
     fn front_changes(&self) -> Vec<Event> {
-        let held: Vec<(u64, Arc<Held>)> = self
-            .held
-            .lock_ignoring_poison()
-            .iter()
-            .map(|(id, held)| (*id, Arc::clone(held)))
-            .collect();
         let mut changes = Vec::new();
-        for (id, held) in held {
+        for (id, held) in self.running() {
             let Some(session) = held.session.get() else { continue };
             let now = (front(session.foreground()), session.reads_password());
             if held.front().replace(now.clone()).as_ref() == Some(&now) {
@@ -386,22 +387,13 @@ impl Terminals {
     }
 
     pub(crate) fn list(&self) -> Vec<TerminalInfo> {
-        let held = self.registry();
-        let mut infos: Vec<TerminalInfo> = held
-            .iter()
-            .filter_map(|(id, held)| {
-                let session = held.session.get()?;
-                Some(TerminalInfo {
-                    id: *id,
-                    cwd: held.cwd.clone(),
-                    title: held.title.lock_ignoring_poison().clone(),
-                    front: front(session.foreground()),
-                    password: session.reads_password(),
-                    running: session.is_running(),
-                    name: held.name.clone(),
-                    pid: session.pid(),
-                })
-            })
+        self.list_by(info)
+    }
+
+    /// The list with what `info` tells of each terminal, asked while the terminals are free for every other use.
+    fn list_by(&self, info: impl Fn(u64, &Held) -> Option<TerminalInfo>) -> Vec<TerminalInfo> {
+        let mut infos: Vec<TerminalInfo> = (self.running().into_iter())
+            .filter_map(|(id, held)| info(id, &held))
             .collect();
         infos.sort_by_key(|info| info.id);
         infos
@@ -409,9 +401,8 @@ impl Terminals {
 
     /// The coding agents that run in front of the terminals, by name.
     pub(crate) fn agents_in_front(&self) -> Vec<String> {
-        let held = self.registry();
-        (held.values())
-            .filter_map(|held| match held.session.get()?.foreground() {
+        (self.running().into_iter())
+            .filter_map(|(_, held)| match held.session.get()?.foreground() {
                 Foreground::Agent(agent) => Some(format!("{agent:?}")),
                 _ => None,
             })
@@ -512,6 +503,21 @@ fn options(spec: TerminalSpec, held: Weak<Held>) -> Options {
     options
 }
 
+/// What the list tells of the terminal `held`; `None` while its program starts.
+fn info(id: u64, held: &Held) -> Option<TerminalInfo> {
+    let session = held.session.get()?;
+    Some(TerminalInfo {
+        id,
+        cwd: held.cwd.clone(),
+        title: held.title.lock_ignoring_poison().clone(),
+        front: front(session.foreground()),
+        password: session.reads_password(),
+        running: session.is_running(),
+        name: held.name.clone(),
+        pid: session.pid(),
+    })
+}
+
 fn size(columns: u16, rows: u16) -> Size {
     Size {
         columns: columns.max(1),
@@ -570,6 +576,36 @@ mod tests {
         assert!(relay.views.is_empty());
         assert!(late.next().is_none(), "a late view's connection ends too");
         assert_eq!(account.bytes(), 0);
+    }
+
+    #[test]
+    fn a_list_that_waits_for_a_terminal_holds_up_no_other_use_of_the_terminals() {
+        let hub = crate::Hub::new("9.9.9", |_| {});
+        let dir = ide_core::testing::Scratch::new("terminals-list");
+        let opened = (hub.terminals())
+            .open(TerminalSpec {
+                program: TerminalProgram::Command {
+                    program: "/bin/cat".into(),
+                    args: Vec::new(),
+                },
+                cwd: dir.path().to_path_buf(),
+                columns: 80,
+                rows: 24,
+                env: vec![("PATH".into(), "/usr/bin:/bin".into())],
+                shell_integration: false,
+                ssh_integration: false,
+                scrollback: 100,
+                name: None,
+            })
+            .unwrap();
+        let free = std::cell::Cell::new(false);
+        let list = hub.terminals().list_by(|id, held| {
+            free.set(hub.terminals().held.try_lock().is_ok());
+            info(id, held)
+        });
+        assert_eq!(list.len(), 1);
+        assert!(free.get(), "a terminal that answers late would hold up the others");
+        hub.terminals().close(opened.id);
     }
 
     /// What waits for `view`, as frames.

@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use ide_core::LockIgnoringPoison;
 
 use ide_lsp::lsp_types::{DocumentSymbol, Location, Range as LspRange, SymbolKind};
+use ide_lsp::offsets as text;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -18,22 +19,21 @@ use objc2_app_kit::{
 use objc2_foundation::{NSIndexSet, NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use super::decorate::Severity;
-use super::{LspState, server_of, text};
-use crate::editor::Editor;
+use crate::LspState;
+use crate::editor::{Editor, SymbolRow, state_of};
+use crate::held::marks::Severity;
+use crate::held::navigation::Entry;
+use crate::held::search::{Asked, Ended, Ending, Now, SearchId};
 use crate::host as editor;
+use crate::servers::server_of;
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{activate, guarded, item, label, main_soon, ns, set_action};
 use ide_ui_common::workspace_host::{Files, Workspace, WorkspaceId};
 mod listing;
-mod search;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
-
-use listing::Entry;
-use search::{Asked, Ended, Ending, Now, SearchId};
 
 /// Goes to the definition of the symbol at the cursor.
 pub fn definition(view: &dyn Editor) {
@@ -102,7 +102,7 @@ pub(super) fn offered(state: &LspState, view: &dyn Editor, action: objc2::runtim
 
 /// Goes to where `goto` leads from the symbol at the cursor.
 pub fn go_to(view: &dyn Editor, goto: Goto) {
-    go_to_at(&crate::state_of(view), view, view.selectedRange().location, goto);
+    go_to_at(&state_of(view), view, view.selectedRange().location, goto);
 }
 
 /// Goes to where `goto` leads from the symbol at UTF-16 offset `index`, or lists the places when there are several.
@@ -148,7 +148,7 @@ fn go_to_at(state: &LspState, view: &dyn Editor, index: usize, goto: Goto) {
 
 /// Lists the uses of the symbol at the cursor.
 pub fn references(view: &dyn Editor) {
-    let state = crate::state_of(view);
+    let state = state_of(view);
     let Some((server, uri)) = server_of(&state, view) else {
         return;
     };
@@ -180,7 +180,7 @@ pub fn references(view: &dyn Editor) {
 
 /// Lists `locations` under `title` as a code lens's command hands them over, or goes to the only one; none beeps.
 pub(crate) fn show_places(view: &dyn Editor, title: &str, locations: Vec<Location>) {
-    let state = crate::state_of(view);
+    let state = state_of(view);
     let (id, _) = begin(&state, view);
     match locations.as_slice() {
         [] => end(&state, id, Ending::Empty),
@@ -220,7 +220,7 @@ fn hold(state: &LspState, id: SearchId, asked: Result<ide_lsp::Ticket, ide_lsp::
 /// unchanged and its tab in front; else the search ends as stale, unless it ended before.
 fn answered(serial: crate::EditorSerial, id: SearchId) -> Option<(Box<dyn Editor>, std::rc::Rc<LspState>)> {
     let view = editor::find_editor(serial)?;
-    let state = crate::state_of(&*view);
+    let state = state_of(&*view);
     let now = Now {
         revision: view.document().revision(),
         in_view: !ide_ui_common::panel::out_of_view(&view),
@@ -326,13 +326,13 @@ pub fn next_problem(view: &dyn Editor, forward: bool) {
     };
     view.setSelectedRange(NSRange::new(range.start, 0));
     view.scrollRangeToVisible(NSRange::new(range.start, range.len()));
-    super::hover::show(view, range, &message);
+    crate::hover::show(view, range, &message);
 }
 
 /// The symbols of the file in a menu at the cursor; choosing one goes there. They come from the server, and from the
 /// editor's own parse when no server serves the file or the server knows none (E233).
 pub fn symbols(view: &dyn Editor) {
-    let state = crate::state_of(view);
+    let state = state_of(view);
     let Some((server, uri)) = server_of(&state, view) else {
         parsed_symbols(view);
         return;
@@ -369,16 +369,6 @@ fn parsed_symbols(view: &dyn Editor) {
     }
 }
 
-/// A symbol as the menu of the file's symbols lists it.
-pub struct SymbolRow {
-    /// How many symbols it is inside.
-    pub depth: usize,
-    pub kind: SymbolKind,
-    pub name: String,
-    /// The UTF-16 offset of its name, where choosing it goes.
-    pub offset: usize,
-}
-
 fn symbol_rows(view: &dyn Editor, symbols: &[DocumentSymbol]) -> Vec<SymbolRow> {
     let mut entries = vec![];
     flatten(symbols, 0, &mut entries);
@@ -409,11 +399,11 @@ fn show_symbols(view: &dyn Editor, rows: &[SymbolRow]) {
     // (docs/development.md); the scenario chooses from the menu it built instead.
     #[cfg(feature = "selftest")]
     if std::env::var_os("IDE_SELFTEST").is_some() {
-        crate::state_of(view).location_sheet.symbols.replace(Some(menu));
+        state_of(view).location_sheet.symbols.replace(Some(menu));
         return;
     }
     let cursor = view.selectedRange().location;
-    let at = super::hover::rect_of(view, cursor..cursor + 1).map_or(NSPoint::new(0.0, 0.0), |r| {
+    let at = crate::hover::rect_of(view, cursor..cursor + 1).map_or(NSPoint::new(0.0, 0.0), |r| {
         NSPoint::new(r.origin.x, r.origin.y + r.size.height)
     });
     menu.popUpMenuPositioningItem_atLocation_inView(None, at, Some(view));
@@ -482,17 +472,6 @@ define_class!(
     }
 );
 
-/// The sheet of locations on view.
-#[derive(Default)]
-pub(crate) struct LocationSheets {
-    sheet: RefCell<Option<Retained<LocationSheet>>>,
-    /// The navigation request on its way, whose answer is about to show.
-    searches: RefCell<search::Searches>,
-    /// The last menu of symbols, which the self-test reads instead of tracking it.
-    #[cfg(feature = "selftest")]
-    symbols: RefCell<Option<Retained<NSMenu>>>,
-}
-
 /// Lists `locations`, the answer to search `id`, in a sheet of `view`'s window; Return or a double click goes to one.
 /// The rows are prepared on the disk lane, which reads the lines of files no editor shows, or when it has no room on
 /// the work lane without them.
@@ -550,7 +529,7 @@ fn show_sheet(view: &dyn Editor, title: &str, entries: Vec<Entry>) -> bool {
         return false;
     };
     let mtm = view.mtm();
-    let state = crate::state_of(view);
+    let state = state_of(view);
     let sheet = LocationSheet::alloc(mtm).set_ivars(SheetIvars {
         window: id,
         state: std::rc::Rc::downgrade(&state),
@@ -561,7 +540,7 @@ fn show_sheet(view: &dyn Editor, title: &str, entries: Vec<Entry>) -> bool {
     // SAFETY: NSObject's initializer, called once on the newly allocated object.
     let sheet: Retained<LocationSheet> = unsafe { msg_send![super(sheet), init] };
     let panel = sheet.build(mtm, title);
-    *state.location_sheet.sheet.borrow_mut() = Some(sheet.clone());
+    *state.location_sheet.sheet.borrow_mut() = Some(sheet.clone().into_super());
     window.beginSheet_completionHandler(&panel, None);
     if let Some(table) = sheet.ivars().table.borrow().as_ref() {
         panel.makeFirstResponder(Some(table));

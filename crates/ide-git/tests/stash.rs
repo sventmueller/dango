@@ -284,6 +284,18 @@ fn a_named_pipe_in_place_of_the_waiting_apply_is_an_error_without_waiting() {
 }
 
 #[test]
+fn a_record_of_an_apply_that_does_not_parse_is_put_aside_and_not_deleted() {
+    let scratch = Scratch::new("stash-damaged");
+    let repository = scratch.repository("r", &[("a.txt", "a\n")]);
+    let file = repository.git_dir().join("ide-stash-apply.json");
+    std::fs::write(&file, "{\"stash\": \"1111").unwrap();
+    assert_eq!(repository.stashes().waiting().unwrap(), None);
+    assert!(!file.exists());
+    let aside = repository.git_dir().join("ide-stash-apply.json.bad");
+    assert_eq!(std::fs::read_to_string(aside).unwrap(), "{\"stash\": \"1111");
+}
+
+#[test]
 fn an_apply_waiting_under_the_earlier_name_of_its_file_is_still_known_and_abandoned() {
     let scratch = Scratch::new("stash-earlier");
     let repository = conflicting(&scratch);

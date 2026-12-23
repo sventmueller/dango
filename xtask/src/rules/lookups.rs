@@ -1,4 +1,4 @@
-//! The ratchets (E143) on the app's lookups of global state: the app context through `context::app()`, `try_app()` and
+//! The ratchets (E143) on the app's lookups of global state: the app context through `window::shell::app()`, `try_app()` and
 //! `AppContext::get`/`of_delegate`, and a UI crate's state through its host's `state()`/`try_state()`. A lookup counts
 //! however it is named (an import, a rename, `Self::`), and so does every call of a funnel: a function of the same
 //! crate that hands a lookup out, returning it or passing it to its closure, itself or through another funnel, such as
@@ -13,15 +13,15 @@ use syn::Expr;
 use crate::source::{Build, Cx, Hooks, Workspace, walk};
 use flow::bound;
 
-/// The app crate, whose context module holds the app context.
+/// The app crate, whose `window::shell` finds the app context.
 const APP_CRATE: &str = "src/main.rs";
 
 /// The functions of the app crate that look the app context up, by their path from `crate`.
 const APP_PRIMITIVES: [&[&str]; 4] = [
-    &["crate", "context", "app"],
-    &["crate", "context", "try_app"],
-    &["crate", "context", "AppContext", "get"],
-    &["crate", "context", "AppContext", "of_delegate"],
+    &["crate", "window", "shell", "app"],
+    &["crate", "window", "shell", "try_app"],
+    &["crate", "window", "shell", "AppContext", "get"],
+    &["crate", "window", "shell", "AppContext", "of_delegate"],
 ];
 
 /// The methods of a UI crate's `Host` that hand out the crate's state.
@@ -332,8 +332,8 @@ mod tests {
 
     #[test]
     fn a_lookup_counts_through_a_path_an_import_and_a_rename() {
-        let a = "use crate::context::app;\nuse crate::context::try_app as maybe;\nuse crate::context::AppContext;\n\
-                 fn f() { let a = app(); let b = crate::context::app(); let c = maybe(); }\n\
+        let a = "use crate::window::shell::app;\nuse crate::window::shell::try_app as maybe;\nuse crate::window::shell::AppContext;\n\
+                 fn f() { let a = app(); let b = crate::window::shell::app(); let c = maybe(); }\n\
                  fn g(mtm: M) { let d = AppContext::get(mtm); let e = MainThreadMarker::new().map(AppContext::get); }\n\
                  fn h() { let my_app = 1; let x = my_app; }\n";
         assert_eq!(
@@ -344,7 +344,7 @@ mod tests {
 
     #[test]
     fn calls_of_funnels_count_transitively_but_tests_do_not() {
-        let a = "fn open_editors() -> Vec<E> { crate::context::app().editors() }\n\
+        let a = "fn open_editors() -> Vec<E> { crate::window::shell::app().editors() }\n\
                  pub fn all_editors() -> Vec<E> { open_editors() }\n\
                  pub(crate) fn find(serial: u64) -> Option<E> { all_editors().into_iter().find(|e| e.serial == serial) }\n\
                  fn unrelated() -> u8 { 1 }\nfn caller() { let _ = (unrelated(), self::find(1)); }\n\
@@ -380,9 +380,9 @@ mod tests {
 
     #[test]
     fn an_operation_that_only_uses_the_context_inside_is_no_funnel() {
-        let a = "fn save() { let cx = crate::context::app(); cx.save_all(); }\n\
+        let a = "fn save() { let cx = crate::window::shell::app(); cx.save_all(); }\n\
                  fn quit() -> bool { save(); true }\nfn menu() { save(); quit(); }\n\
-                 pub fn windows() -> Vec<W> { let cx = crate::context::app(); let all = cx.windows().all(); all }\n\
+                 pub fn windows() -> Vec<W> { let cx = crate::window::shell::app(); let all = cx.windows().all(); all }\n\
                  fn front() -> Option<W> { windows().into_iter().next() }\n\
                  fn with_window<R>(f: impl FnOnce(&W) -> R) -> Option<R> { let w = front()?; Some(f(&w)) }\n\
                  fn key() { with_window(|w| w.key()); }\n";
@@ -391,7 +391,7 @@ mod tests {
 
     #[test]
     fn a_method_that_shares_a_funnel_name_is_no_call_of_it() {
-        let a = "fn state() -> u8 { crate::context::app().n }\nimpl Panel { fn state(&self) -> u8 { self.n } }\n\
+        let a = "fn state() -> u8 { crate::window::shell::app().n }\nimpl Panel { fn state(&self) -> u8 { self.n } }\n\
                  fn f(p: &Panel) { p.state(); Panel::state(p); }\n";
         assert_eq!(app_lookups(&[("src/a.rs", a)]), counts(&[("app", 1)]));
     }

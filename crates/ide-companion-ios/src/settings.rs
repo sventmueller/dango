@@ -12,22 +12,28 @@ use splat_i18n::t;
 
 use crate::appearance::{ns, tile};
 use crate::list::{ListController, Row, Screen, Section};
-use crate::workspaces::WorkspacesController;
 
-struct SettingsScreen;
+/// The list of workspaces the settings were opened from, as far as they show what it knows.
+pub(crate) trait AccountSource {
+    /// The accounts each Mac offers, by the Mac's name.
+    fn offered_accounts(&self) -> Vec<(String, ide_companion::Accounts)>;
+    fn demo(&self) -> bool;
+}
+
+struct SettingsScreen(Rc<dyn AccountSource>);
 
 impl Screen for SettingsScreen {
     fn load(&self, list: &ListController) {
-        list.show(sections(list.mtm()));
+        list.show(sections(list.mtm(), &self.0));
     }
 }
 
 /// The settings, to push onto a navigation controller.
-pub(crate) fn controller(mtm: MainThreadMarker) -> Retained<UIViewController> {
+pub(crate) fn controller(mtm: MainThreadMarker, source: Rc<dyn AccountSource>) -> Retained<UIViewController> {
     Retained::into_super(Retained::into_super(ListController::new(
         mtm,
         t("Einstellungen"),
-        SettingsScreen,
+        SettingsScreen(source),
     )))
 }
 
@@ -51,7 +57,8 @@ fn look(
     content
 }
 
-fn sections(mtm: MainThreadMarker) -> Vec<Section> {
+fn sections(mtm: MainThreadMarker, source: &Rc<dyn AccountSource>) -> Vec<Section> {
+    let source = Rc::clone(source);
     let accounts = Row::opening(
         look(
             mtm,
@@ -60,12 +67,9 @@ fn sections(mtm: MainThreadMarker) -> Vec<Section> {
             t("Agentenkonten"),
             None,
         ),
-        |list| {
-            let root = list.navigationController()?.viewControllers().firstObject()?;
-            let workspaces = root.downcast_ref::<WorkspacesController>();
-            let offered = workspaces.map(|w| w.offered_accounts()).unwrap_or_default();
-            let demo = workspaces.is_some_and(|w| w.demo());
-            Some(crate::accounts::controller(list.mtm(), &offered, demo))
+        move |list| {
+            let offered = source.offered_accounts();
+            Some(crate::accounts::controller(list.mtm(), &offered, source.demo()))
         },
     );
     // The servers are kept in a sheet over this screen, so the row opens no screen of its own.

@@ -337,7 +337,7 @@ fn is_number(option: &str) -> bool {
 }
 
 /// The words of `line`, or one word nobody knows the value of when it is more than one simple command.
-fn split(line: &str) -> Vec<Word> {
+pub(super) fn split(line: &str) -> Vec<Word> {
     let mut pipelines = parse(line, 0).0;
     if let (Some(pipeline), true) = (pipelines.pop(), pipelines.is_empty())
         && let [command] = pipeline.0.as_slice()

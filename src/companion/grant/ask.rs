@@ -7,7 +7,7 @@ use objc2_app_kit::{NSAccessibility, NSAlert, NSButton, NSWindow};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use crate::context::AppContext;
+use crate::window::AppContext;
 use ide_grant::Asked;
 
 /// Asks about `asked` as a sheet on the front window, one question at a time; without a window that is free the next

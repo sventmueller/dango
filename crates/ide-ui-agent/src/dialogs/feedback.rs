@@ -56,7 +56,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
         }
         let kind = FeedbackKind::ALL[open.chosen("kind").unwrap_or(0).min(1)];
         let title = open.text("title");
-        rows::confirm_showing(tab, t("Bericht senden?"), sends, t("Senden"), move |tab| {
+        crate::confirm::confirm_showing(tab, t("Bericht senden?"), sends, t("Senden"), move |tab| {
             send_report(tab, kind, &title, &description);
         });
     });

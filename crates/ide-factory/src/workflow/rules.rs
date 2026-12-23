@@ -11,12 +11,33 @@ use super::{
     GateCommand, GateSandbox, IssueIntake, TestService, UserDefaults, Workflow, WorkflowError, WorktreeLocation,
 };
 use crate::budget::Budgets;
-use crate::effect::SandboxRun;
 use crate::hash::hash_json;
 use crate::limits::Limits;
 use crate::relevance::{PatternError, Relevance, RelevancePatterns};
 use crate::routing::{RankEntry, ReviewerRule};
 use crate::station::{RiskClass, Role};
+
+/// A command run in the gate sandbox (E187) under its deadline and output limit (C67).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SandboxRun {
+    pub command: String,
+    /// Extra environment variables over the allow list of an environment without credentials (E186).
+    pub env: BTreeMap<String, String>,
+    /// Hosts it may reach; empty for no network.
+    pub network: Vec<String>,
+    /// Unix sockets it may reach.
+    pub sockets: Vec<String>,
+    /// How tightly the gate sandbox holds it.
+    #[serde(default)]
+    pub sandbox: GateSandbox,
+    /// The test services it gets (E492).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub services: Vec<TestService>,
+    /// When the whole process group is ended.
+    pub deadline_ms: u64,
+    /// How much output it may print before it is ended.
+    pub output_limit: u64,
+}
 
 /// A loosening the workflow file asks for, which applies only after the user's confirmation (E190).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]

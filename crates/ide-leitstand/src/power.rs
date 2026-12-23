@@ -5,17 +5,12 @@
 
 use std::any::Any;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-
-use ide_factory::InputKind;
+use std::path::PathBuf;
 
 #[cfg(target_vendor = "apple")]
-use self::mac::{Activity, on_battery};
+pub(super) use self::mac::{Activity, on_battery};
 #[cfg(not(target_vendor = "apple"))]
-use self::other::{Activity, on_battery};
-use super::Leitstand;
-use super::delivery::{AppNews, Delivery};
-use crate::Host;
+pub(super) use self::other::{Activity, on_battery};
 
 #[cfg(target_vendor = "apple")]
 mod mac;
@@ -25,12 +20,12 @@ mod other;
 /// What keeps the Mac awake and tells of its sleep.
 #[derive(Default)]
 pub(super) struct Power {
-    activity: Option<Activity>,
+    pub(super) activity: Option<Activity>,
     /// How many orders run in each folder whose factory holds the wake lock.
-    holders: BTreeMap<PathBuf, usize>,
+    pub(super) holders: BTreeMap<PathBuf, usize>,
     /// What keeps the host telling of the Mac's sleep and wake.
-    sleep: Option<Box<dyn Any>>,
-    battery: Option<bool>,
+    pub(super) sleep: Option<Box<dyn Any>>,
+    pub(super) battery: Option<bool>,
 }
 
 impl Drop for Power {
@@ -38,11 +33,6 @@ impl Drop for Power {
         self.sleep = None;
         self.activity = None;
     }
-}
-
-/// Whether a self-test runs, which must not keep the Mac awake.
-fn in_selftest() -> bool {
-    std::env::var_os("IDE_SELFTEST").is_some()
 }
 
 #[cfg(feature = "selftest")]
@@ -56,50 +46,4 @@ impl Power {
     pub(super) fn holds(&self) -> bool {
         self.activity.is_some()
     }
-}
-
-/// Whether the folder's factory at `root` holds the wake lock for `running` orders; the activity follows the sum.
-pub(super) fn hold(leitstand: &Leitstand, root: &Path, hold: bool, running: usize) {
-    #[cfg(feature = "selftest")]
-    leitstand.probe.note_wake(hold);
-    let mut shared = leitstand.shared.borrow_mut();
-    let power = &mut shared.power;
-    if hold {
-        power.holders.insert(root.to_path_buf(), running);
-    } else {
-        power.holders.remove(root);
-    }
-    let total: usize = power.holders.values().sum();
-    power.activity = None;
-    if total == 0 || in_selftest() {
-        return;
-    }
-    let reason = splat_i18n::tf("Aufträge laufen: {}", &[&total.to_string()]);
-    power.activity = Some(Activity::begin(&reason));
-}
-
-/// Has the host tell of the Mac's sleep and wake, once.
-pub(super) fn watch_sleep(leitstand: &Leitstand, cx: &dyn Host) {
-    if leitstand.shared.borrow().power.sleep.is_some() {
-        return;
-    }
-    let back = leitstand.back();
-    let watch = cx.watch_sleep(Box::new(move |asleep| {
-        back.deliver(Delivery::App(AppNews::Sleep(asleep)))
-    }));
-    leitstand.shared.borrow_mut().power.sleep = Some(watch);
-}
-
-/// Reads the power source and tells every folder when it changed (E169).
-pub(super) fn poll_battery(leitstand: &Leitstand, cx: &dyn Host) {
-    let Some(now) = on_battery() else { return };
-    let changed = leitstand.shared.borrow_mut().power.battery.replace(now) != Some(now);
-    if changed {
-        leitstand.broadcast(cx, &InputKind::Battery(now));
-    }
-}
-
-/// The power source as last read, for a folder whose factory starts now.
-pub(super) fn battery(leitstand: &Leitstand) -> Option<bool> {
-    leitstand.shared.borrow().power.battery.or_else(on_battery)
 }

@@ -1,8 +1,12 @@
-use std::sync::mpsc;
+use std::{cell::RefCell, rc::Rc, sync::mpsc};
 
-use ide_companion::Report;
+use ide_cloud::Priority;
+use ide_companion::{FIELD, RECORD_TYPE, Report};
 
 use super::*;
+use crate::back::spawn;
+use crate::publishing::heartbeat;
+use crate::state::writes;
 use crate::testing::stage;
 
 /// The server connected with `reporter` and said at once whether it is `bridged`.

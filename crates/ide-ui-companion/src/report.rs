@@ -2,13 +2,12 @@
 //! workspaces and their tabs when the app is gone, and the commands the server hands on to it. Ids are this app's own
 //! under [`LOCAL`]; the server knows the iPhone's and translates.
 
-use ide_companion::{Action, Backing, Forwarded, Kind, Report, ReportedTab, ReportedWorkspace, Status, from_json};
+use ide_companion::{Backing, Kind, Report, ReportedTab, ReportedWorkspace, Status};
 use ide_ui_common::workspace_host::{Trust, Workspace};
-use splat_i18n::t;
 
 use crate::host::{extras_host, places_host, summaries_host, terminals_host};
 use crate::snapshot::{agent_session, agent_status, masked, shown_workspace, step, workspace_id};
-use crate::{Answer, State};
+use crate::state::State;
 
 /// What this app's ids start with in what it tells its server, in place of the prefix of its iCloud instance.
 pub const LOCAL: &str = "local";
@@ -143,56 +142,9 @@ pub(crate) fn modes_now() -> u64 {
     hasher.finish()
 }
 
-/// Carries out `action`, a command of the iPhone the server handed on with this app's ids and, where it named it, the
-/// iPhone's id `command`, and hands the answer to `done`.
-pub fn carry_out_forwarded(
-    cx: &State,
-    action: &str,
-    command: Option<String>,
-    done: impl FnOnce(Forwarded) + Send + 'static,
-) {
-    let Some(action) = from_json::<Action>(action) else {
-        return done(Forwarded::refused(t("Die App auf dem Mac kennt diesen Befehl nicht.")));
-    };
-    let answer = Answer::forwarded(done, command);
-    match crate::commands::carried(&action) {
-        Ok(images) => crate::commands::execute(cx, LOCAL, &action, images, answer),
-        Err(why) => answer.done(Err(why)),
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc;
-
-    use ide_companion::to_json;
-
     use super::*;
-
-    #[test]
-    fn a_command_the_server_handed_on_is_carried_out_with_this_apps_ids() {
-        let stage = crate::testing::stage(Vec::new());
-        let (cx, _) = stage.linked("mac");
-        let (sent, got) = mpsc::channel();
-        let unknown = sent.clone();
-        carry_out_forwarded(&cx, "{\"Unknown\":{}}", None, move |answer| {
-            let _ = unknown.send(answer);
-        });
-        assert_eq!(
-            got.try_recv().ok(),
-            Some(Forwarded::refused(t("Die App auf dem Mac kennt diesen Befehl nicht.")))
-        );
-        let stop = to_json(&Action::Stop {
-            session: format!("{LOCAL}-1-2"),
-        });
-        carry_out_forwarded(&cx, &stop, None, move |answer| {
-            let _ = sent.send(answer);
-        });
-        assert_eq!(
-            got.try_recv().ok(),
-            Some(Forwarded::refused(t("Den Thread gibt es auf dem Mac nicht mehr.")))
-        );
-    }
 
     #[test]
     fn the_report_says_whether_the_user_wants_the_companion() {

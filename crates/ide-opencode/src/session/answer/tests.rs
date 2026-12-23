@@ -66,6 +66,10 @@ fn a_failed_answer_leaves_the_request_waiting_and_answerable_with_a_notice() {
 #[test]
 fn an_answer_on_its_way_takes_no_second_one_and_is_decided_once_the_server_took_it() {
     let (session, _supervisor, _dir) = idle("opencode-answer-sent");
+    on_event(
+        &session.shared,
+        &event("session.execution.started", json!({"sessionID": OWN})),
+    );
     on_event(&session.shared, &permission("per_1", OWN));
     session.shared.core.state().asks.get_mut("per_1").unwrap().sending = Some(once());
     assert_eq!(
@@ -113,6 +117,10 @@ fn the_stream_telling_the_answer_first_decides_it_once_as_sent() {
 #[test]
 fn a_rejection_nobody_here_sent_withdraws_the_request_and_an_answer_elsewhere_decides_it() {
     let (session, _supervisor, _dir) = idle("opencode-answer-elsewhere");
+    on_event(
+        &session.shared,
+        &event("session.execution.started", json!({"sessionID": OWN})),
+    );
     on_event(&session.shared, &permission("per_1", OWN));
     on_event(&session.shared, &permission("per_2", OWN));
     let replied = |id: &str, reply: &str| {

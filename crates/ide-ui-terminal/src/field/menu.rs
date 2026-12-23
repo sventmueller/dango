@@ -4,8 +4,6 @@
 //! and ⇧Tab move, Return, → or a click take the selected one, Escape closes it. The selected one shows faint after the
 //! text, as a suggestion does.
 
-use std::cell::{Cell, RefCell};
-
 use ide_suggest::{Candidate, Completion};
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -15,8 +13,11 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 
-use super::suggest::{Completer, complete_enough, place_line};
+use super::suggest::{complete_enough, place_line};
 use crate::TerminalView;
+use crate::held::completer::Completer;
+use crate::held::field::{FieldPart, InputField};
+use crate::held::menu::{Caret, CompletionMenu, Menu, Row};
 use ide_ui_common::util::{guarded, ns};
 
 /// How long a Tab waits for the delayed stage before it completes with what the instant stage has.
@@ -39,7 +40,7 @@ const ABOVE_FIELD: f64 = 4.0;
 /// Which menu row a row view is.
 pub(crate) struct RowIvars {
     view: u64,
-    row: Cell<usize>,
+    row: usize,
 }
 
 define_class!(
@@ -57,7 +58,7 @@ define_class!(
         fn mouse_down(&self, _event: &NSEvent) {
             guarded((), || {
                 if let Some(view) = crate::find(self.ivars().view) {
-                    view.ivars().menu.choose_row(&view, self.ivars().row.get());
+                    view.ivars().menu.choose_row(&view, self.ivars().row);
                 }
             });
         }
@@ -66,29 +67,13 @@ define_class!(
         fn accessibility_press(&self) -> bool {
             guarded(false, || {
                 if let Some(view) = crate::find(self.ivars().view) {
-                    view.ivars().menu.choose_row(&view, self.ivars().row.get());
+                    view.ivars().menu.choose_row(&view, self.ivars().row);
                 }
                 true
             })
         }
     }
 );
-
-struct Row {
-    view: Retained<MenuRow>,
-    name: Retained<NSTextField>,
-    about: Retained<NSTextField>,
-}
-
-/// The completion menu of a session view, while it is open, and the Tab that waits for the delayed stage.
-#[derive(Default)]
-pub(crate) struct CompletionMenu {
-    open: RefCell<Option<Menu>>,
-    /// The menu was closed while it was being laid out, which takes it away at its end.
-    closing: Cell<bool>,
-    /// The line a Tab waits for the delayed stage on, and whether it is the one at the shell's prompt.
-    waiting_tab: RefCell<Option<(String, bool)>>,
-}
 
 /// How the menu came to open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,41 +84,8 @@ pub(super) enum Opening {
     WhileTyping,
 }
 
-/// Where the insertion point is in the line when a key reaches the menu.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Caret {
-    AtEnd,
-    Inside,
-}
-
-/// The open menu of one field.
-struct Menu {
-    root: Retained<NSView>,
-    background: Retained<NSVisualEffectView>,
-    rows: Vec<Row>,
-    /// It completes the line typed at the shell's prompt rather than the field's text.
-    raw: bool,
-    /// Where the word being completed starts in the line, in bytes.
-    start: usize,
-    /// Every candidate at that place, which the scattered letters choose from.
-    every: Vec<Candidate>,
-    /// What the menu lists, best first.
-    found: Vec<Candidate>,
-    /// The completion the candidates take the word's place with.
-    completion: Completion,
-    selected: usize,
-    first: usize,
-    /// It opened by itself while typing at the shell's prompt, so Return runs the line rather than choosing.
-    auto: bool,
-    /// The user moved the selection, so Tab takes the selected candidate rather than the suggestion.
-    moved: bool,
-}
-
 fn row(mtm: MainThreadMarker, view: u64, index: usize, font: &NSFont) -> Row {
-    let this = MenuRow::alloc(mtm).set_ivars(RowIvars {
-        view,
-        row: Cell::new(index),
-    });
+    let this = MenuRow::alloc(mtm).set_ivars(RowIvars { view, row: index });
     // SAFETY: NSView's designated initializer, called once on the newly allocated object.
     let row_view: Retained<MenuRow> = unsafe { msg_send![super(this), initWithFrame: NSRect::ZERO] };
     row_view.setWantsLayer(true);
@@ -155,7 +107,7 @@ fn row(mtm: MainThreadMarker, view: u64, index: usize, font: &NSFont) -> Row {
         row_view.addSubview(label);
     }
     Row {
-        view: row_view,
+        view: row_view.into_super(),
         name,
         about,
     }
@@ -172,7 +124,6 @@ impl Menu {
                 continue;
             };
             row.view.setHidden(false);
-            row.view.ivars().row.set(at);
             row.name.setStringValue(&ns(&candidate.text));
             let about = candidate.description.as_deref().unwrap_or_default();
             row.about.setStringValue(&ns(about));
@@ -435,7 +386,7 @@ impl CompletionMenu {
                 .flatten()
                 .map(|(typed, _)| typed.text);
         }
-        view.ivars().field.input().map(super::InputField::text)
+        view.ivars().field.input().map(InputField::text)
     }
 
     /// Makes `old` read `new`: in the field as its text, at the shell's prompt as typed keys, deleting the word from
@@ -516,7 +467,7 @@ impl CompletionMenu {
         if found.len() < 2 {
             return;
         }
-        let font = super::glue::FieldPart::font(view);
+        let font = FieldPart::font(view);
         let start = completion.start;
         let mtm = view.mtm();
         let background = NSVisualEffectView::new(mtm);
@@ -570,37 +521,9 @@ impl CompletionMenu {
         self.show(view, text);
     }
 
-    /// Whether the menu at the shell's prompt opened by itself while typing, and whether the user moved its selection.
-    pub(super) fn raw_auto(&self) -> Option<(bool, bool)> {
-        let menu = self.open.try_borrow().ok()?;
-        menu.as_ref()
-            .filter(|menu| menu.raw)
-            .map(|menu| (menu.auto, menu.moved))
-    }
-
     /// Takes the selected candidate into the line and closes the menu.
     pub(super) fn take_selected(&self, view: &TerminalView) {
         self.choose(view, None);
-    }
-
-    pub(crate) fn is_open(&self) -> bool {
-        self.open.try_borrow().is_ok_and(|menu| menu.is_some())
-    }
-
-    /// Whether the menu is open for the line at the shell's prompt.
-    pub(crate) fn raw_is_open(&self) -> bool {
-        self.open
-            .try_borrow()
-            .is_ok_and(|menu| menu.as_ref().is_some_and(|menu| menu.raw))
-    }
-
-    /// Closes the menu without looking at the line again, as something else changes it next.
-    pub(crate) fn close_quietly(&self) {
-        match self.open.try_borrow_mut().map(|mut menu| menu.take()) {
-            Ok(Some(menu)) => menu.root.removeFromSuperview(),
-            Ok(None) => {}
-            Err(_) => self.closing.set(true),
-        }
     }
 
     /// Closes the menu; the suggestion of the field or of the prompt shows again.
@@ -759,18 +682,6 @@ impl CompletionMenu {
         if let Some(field) = part.input() {
             field.set_ghost(rest);
         }
-    }
-
-    #[cfg(feature = "selftest")]
-    fn entries(&self) -> Option<Vec<String>> {
-        let menu = self.open.borrow();
-        let menu = menu.as_ref()?;
-        let mut entries: Vec<String> = menu.found.iter().map(|candidate| candidate.text.clone()).collect();
-        if menu.selected < entries.len() {
-            let selected = entries.remove(menu.selected);
-            entries.insert(0, selected);
-        }
-        Some(entries)
     }
 }
 

@@ -7,7 +7,8 @@ use std::rc::Rc;
 
 use ide_ui_common::registry::Registry;
 use ide_ui_common::workbench::Panel;
-use ide_ui_common::workspace_host::WorkspaceId;
+use ide_ui_common::workspace_host::{Workspace, WorkspaceId};
+use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 
 use crate::panel::ContainersPanel;
@@ -48,4 +49,16 @@ ide_ui_common::host_slot! {
     /// Makes `host` the app the Containers panel belongs to; once, before the first window opens.
     pub fn install(Host);
     pub(crate) fn host() expects "the app installs its host before the first Containers panel";
+}
+
+/// Runs `f` with the panel `id`, if its window is still open.
+pub(crate) fn with_panel(id: u64, f: impl FnOnce(&ContainersPanel)) {
+    if MainThreadMarker::new().is_some() {
+        host().state().panels.with(id, f);
+    }
+}
+
+/// The panel of `window`.
+pub(crate) fn of(state: &State, window: Workspace) -> Option<Retained<ContainersPanel>> {
+    state.panels.of(window)
 }

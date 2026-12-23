@@ -380,8 +380,12 @@ pub fn find(dir: &Path, wanted: &Wanted) -> Found {
     if wanted.session.is_none() && !wanted.fresh {
         return Found::Nothing;
     }
-    let Ok(files) = ide_core::atomic_write::json_files(dir) else {
-        return Found::Nothing;
+    let files = match ide_core::atomic_write::json_files(dir) {
+        Ok(files) => files,
+        Err(error) => {
+            ide_core::diag::report(READING, error);
+            return Found::Nothing;
+        }
     };
     let mut orphans = Vec::new();
     for path in files {

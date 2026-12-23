@@ -1,8 +1,8 @@
-//! What goes wrong in the `dictation` scenario and how the settings change it, after `dictation_fn`: fn switched off
-//! and asked for again, a field that cannot be edited, a refused microphone and a note that leaves again, the
-//! recording limit, a recording too short to transcribe, the key questions of the settings, the microphone question's
-//! answer reaching the main thread, a field that gives up after the busy microphone's retries, a field that waits
-//! while the microphone is still busy, text for a field that closed, and the settings' key buttons and fn switch.
+//! What goes wrong in the `dictation` scenario and how the settings change it, after `dictation_fn`: fn asked for
+//! again, a field that cannot be edited, a refused microphone and a note that leaves again, the recording limit, a
+//! recording too short to transcribe, the key questions of the settings, the microphone question's answer reaching the
+//! main thread, a field that gives up after the busy microphone's retries, a field that waits while the microphone is
+//! still busy, text for a field that closed, and the settings' key buttons and fn switch.
 
 use ide_core::LockIgnoringPoison;
 use std::path::{Path, PathBuf};
@@ -32,8 +32,7 @@ use ide_ui_dictation::{FnState, fn_state};
 
 use super::dictation_fn::*;
 
-/// Another app starting or quitting leaves fn as it was; switching fn off in the settings and asking for the permission
-/// again show in the state the settings read.
+/// Another app starting or quitting leaves fn as it was; asking for its permission again is remembered.
 pub(super) fn fn_settings(target: Target, then: fn()) {
     let before = fn_state();
     let workspace = NSWorkspace::sharedWorkspace().notificationCenter();
@@ -54,14 +53,6 @@ pub(super) fn fn_settings(target: Target, then: fn()) {
         "another app starting and quitting leaves fn as it was",
         fn_state() == before,
         format!("{before:?} → {:?}", fn_state()),
-    );
-    ide_ui_dictation::fn_setting_changed(false);
-    let off = fn_state();
-    ide_ui_dictation::fn_setting_changed(true);
-    check(
-        "switching fn off in the settings turns it off, and on again brings it back",
-        off == FnState::Off && fn_state() == before,
-        format!("{off:?}, {:?}", fn_state()),
     );
     ide_ui_dictation::ask_fn_permission();
     check(
@@ -198,8 +189,8 @@ fn seen_all(saw: &Arc<Mutex<Vec<bool>>>, count: usize) -> bool {
     saw.len() == count && saw.iter().all(|said| *said)
 }
 
-/// The settings' key questions: entering one instead of taking Lowspeak's over, a wrong one asked again, Lowspeak's
-/// key macOS did not hand out, and removing a key.
+/// The settings' key questions: entering one instead of taking Lowspeak's over, a wrong one asked again, and
+/// Lowspeak's key macOS did not hand out.
 fn keys(then: fn(), target: Target) {
     let saw = Arc::new(Mutex::new(Vec::new()));
     let groq = ApiProvider::Groq;
@@ -266,12 +257,8 @@ fn unreadable_key(then: fn(), target: Target) {
             seen_all(&saw, 2),
             format!("{saw:?}"),
         );
-        let removed = ide_ui_dictation::remove_key(ApiProvider::Groq);
-        check(
-            "a key removed in the settings is gone",
-            removed.is_ok() && !ide_ui_dictation::has_key(ApiProvider::Groq),
-            format!("{removed:?}"),
-        );
+        // `settings_buttons` takes Lowspeak's key for Groq over, which it offers only without one of the app's own.
+        let _ = ide_ui_dictation::remove_key(ApiProvider::Groq);
         microphone(then, target);
     });
 }
@@ -342,7 +329,7 @@ fn second_target(root: &Path) -> Option<Target> {
 fn busy(then: fn(), target: Target) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let root = second_root();
-    crate::project::trust(&root);
+    crate::trust::trust(&root);
     open_beside(mtm, &root);
     if let Some(controller) = window_of(&root) {
         controller.tabs().open_file(&root.join(SECOND));

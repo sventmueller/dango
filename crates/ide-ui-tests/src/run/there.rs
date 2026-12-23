@@ -284,7 +284,7 @@ mod tests {
         );
     }
 
-    fn there(bench: &crate::testing::Bench) -> There {
+    fn there(bench: &ide_remote_testing::Bench) -> There {
         There {
             mirror: bench.mirror.clone(),
             paths: PathsHere::new([bench.server.to_string_lossy().into_owned()], &bench.root),
@@ -294,7 +294,7 @@ mod tests {
 
     #[test]
     fn a_run_there_gets_the_paths_there_and_hands_back_its_output_and_results_with_the_copys() {
-        let bench = crate::testing::Bench::new("tests-there-run");
+        let bench = ide_remote_testing::Bench::new("tests-there-run");
         bench.allowed();
         let there = there(&bench);
         let scratch = bench.mirror.scratch_there();
@@ -322,13 +322,13 @@ mod tests {
         let ending = ide_process::Supervisor::global().wait(running.id, std::time::Duration::from_secs(20));
         assert_eq!(ending, Some(ide_process::Ending::Code(0)));
         let output = running.output.clone();
-        crate::testing::until("the output came back", || output.lock_ignoring_poison().ends_with('\n'));
+        ide_remote_testing::until("the output came back", || output.lock_ignoring_poison().ends_with('\n'));
         assert_eq!(
             *output.lock_ignoring_poison(),
             format!("ran {root}/pkg in {}\n", bench.server.display())
         );
         let here = running.results.clone().expect("a results file here");
-        crate::testing::until("the results came back", || {
+        ide_remote_testing::until("the results came back", || {
             std::fs::read_to_string(&here).is_ok_and(|text| text.contains("a_test.go"))
         });
         assert_eq!(
@@ -341,7 +341,7 @@ mod tests {
 
     #[test]
     fn a_coverage_report_comes_back_after_the_output_with_the_copys_paths() {
-        let bench = crate::testing::Bench::new("tests-there-coverage");
+        let bench = ide_remote_testing::Bench::new("tests-there-coverage");
         bench.allowed();
         let scratch = bench.mirror.scratch_there();
         let report = format!("{scratch}/coverage/cargo.info");
@@ -403,7 +403,7 @@ mod tests {
 
     #[test]
     fn nothing_runs_there_before_the_copy_knows_the_folder_there_and_the_user_said_yes() {
-        let bench = crate::testing::Bench::new("tests-there-refused");
+        let bench = ide_remote_testing::Bench::new("tests-there-refused");
         let command = ide_test::Command {
             program: "go".into(),
             args: vec!["test".into(), "./...".into()],

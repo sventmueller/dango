@@ -2,7 +2,7 @@
 //! logical line, the visible stretch as a frame, and marks for Git changes, diagnostics and the paused line. It draws
 //! straight from the document on every redraw, only the rows that fit its height, and keeps no picture of its own.
 
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{OnceCell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -16,10 +16,9 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize};
 
-use super::view::EditorTextView;
-use crate::State;
-use crate::followers::{Follower, Turn};
+use crate::followers::Turn;
 use crate::util::{constant, guarded};
+use crate::view::{EditorTextView, Follower, State};
 
 /// The column's width while it shows.
 pub(crate) const WIDTH: f64 = 90.0;
@@ -30,30 +29,21 @@ const COLUMN: f64 = 1.0;
 const LEFT: f64 = 6.0;
 const MARK: f64 = 3.0;
 
-/// Whether the minimap shows, as the user last chose; read from the settings once.
-#[derive(Default)]
-pub(crate) struct Shown(Cell<Option<bool>>);
-
-impl Shown {
-    /// Whether editors show the minimap, read from the settings on first use.
-    pub(crate) fn get(&self) -> bool {
-        self.0.get().unwrap_or_else(|| {
-            let value = Settings::load_user().get(&keys::MINIMAP);
-            self.0.set(Some(value));
-            value
-        })
-    }
+/// Whether editors show the minimap.
+fn shown(cx: &State) -> bool {
+    cx.editor()
+        .minimap
+        .get_or_read(|| Settings::load_user().get(&keys::MINIMAP))
 }
 
 /// Shows the minimap in every editor, or hides it, and remembers the choice.
 pub(crate) fn toggle(cx: &State) {
-    let shown = &cx.editor().minimap;
-    let value = !shown.get();
+    let value = !shown(cx);
     let mut settings = Settings::load_user();
     if !ide_ui_common::unsaved::kept("saving the minimap setting", settings.set(&keys::MINIMAP, &value)) {
         return;
     }
-    shown.0.set(Some(value));
+    cx.editor().minimap.set(value);
     for view in cx.editors().live() {
         if let Some(map) = of(&view) {
             map.fit_to(value);
@@ -63,13 +53,13 @@ pub(crate) fn toggle(cx: &State) {
 
 /// Reads the setting again on next use.
 pub(crate) fn forget(cx: &State) {
-    cx.editor().minimap.0.set(None);
+    cx.editor().minimap.forget();
 }
 
 /// Shows the minimap of `view` as the setting says.
 pub(crate) fn follow_setting(cx: &State, view: &EditorTextView) {
     if let Some(map) = of(view) {
-        map.fit_to(cx.editor().minimap.get());
+        map.fit_to(shown(cx));
     }
 }
 
@@ -78,7 +68,7 @@ pub(crate) fn validate(cx: &State, item: &NSMenuItem) -> Option<bool> {
     if item.action() != Some(objc2::sel!(ideToggleMinimap:)) {
         return None;
     }
-    item.setState(if cx.editor().minimap.get() {
+    item.setState(if shown(cx) {
         objc2_app_kit::NSControlStateValueOn
     } else {
         objc2_app_kit::NSControlStateValueOff
@@ -87,7 +77,7 @@ pub(crate) fn validate(cx: &State, item: &NSMenuItem) -> Option<bool> {
 }
 
 fn of(view: &EditorTextView) -> Option<Retained<Minimap>> {
-    view.ivars().around.minimap.borrow().as_ref().and_then(Weak::load)
+    view.ivars().around.minimap.find()
 }
 
 /// The minimap of `editor`, zero wide while hidden.
@@ -111,9 +101,7 @@ pub(crate) const MAP: Follower = Follower::once(ide_core::signpost::name!("edit:
 
 /// Draws the minimap of `view` again, if it shows.
 pub(crate) fn redraw(view: &EditorTextView) {
-    if let Some(map) = of(view).filter(|map| map.frame().size.width > 0.0) {
-        map.setNeedsDisplay(true);
-    }
+    view.ivars().around.minimap.redraw_shown();
 }
 
 /// About the bytes the minimap of `view` keeps of the lines no fold hides.
@@ -262,7 +250,7 @@ impl Minimap {
             },
         );
         let _ = this.ivars().watching.set(resized);
-        *editor.ivars().around.minimap.borrow_mut() = Some(Weak::from(&*this));
+        editor.ivars().around.minimap.put(&this);
         this
     }
 
@@ -274,11 +262,7 @@ impl Minimap {
 
     /// Shows the column when the user wants it and the editor is wide enough, else makes it zero wide.
     pub(crate) fn fit(&self) {
-        let shown = self
-            .ivars()
-            .editor
-            .load()
-            .is_some_and(|editor| editor.cx().editor().minimap.get());
+        let shown = self.ivars().editor.load().is_some_and(|editor| shown(editor.cx()));
         self.fit_to(shown);
     }
 
@@ -307,9 +291,9 @@ impl Minimap {
     fn rows(&self, editor: &EditorTextView, height: f64) -> Rows {
         let lines = self.shown_lines(editor);
         let visible_rect = editor.visibleRect();
-        let top = super::highlight::line_at(editor, visible_rect.origin).unwrap_or(0);
+        let top = crate::highlight::line_at(editor, visible_rect.origin).unwrap_or(0);
         let bottom_point = NSPoint::new(0.0, visible_rect.origin.y + visible_rect.size.height - 1.0);
-        let bottom = super::highlight::line_at(editor, bottom_point).unwrap_or(top);
+        let bottom = crate::highlight::line_at(editor, bottom_point).unwrap_or(top);
         let row_of = |line: usize| lines.row_of(line);
         let visible = row_of(top)..(row_of(bottom) + 1).min(lines.len()).max(row_of(top));
         let content = lines.len() as f64 * ROW;
@@ -364,7 +348,7 @@ impl Minimap {
                     NSSize::new((range.end - range.start) as f64 * COLUMN, ROW - 0.5),
                 ));
             }
-            if let Some(mark) = super::changes::mark_at(&editor, line) {
+            if let Some(mark) = crate::changes::mark_at(&editor, line) {
                 mark.color().setFill();
                 objc2_app_kit::NSRectFill(NSRect::new(NSPoint::new(1.0, y), NSSize::new(MARK - 1.0, ROW)));
             }
@@ -410,7 +394,7 @@ impl Minimap {
 
     /// The logical lines no fold hides, in order, found again only after an edit or a change of the folds.
     fn shown_lines(&self, editor: &EditorTextView) -> Lines {
-        let hidden = super::fold::hidden_ranges(editor);
+        let hidden = crate::fold::hidden_ranges(editor);
         let document = editor.document();
         let count = document.text().line_count();
         if hidden.is_empty() {
@@ -539,8 +523,8 @@ impl Kind {
     fn color(self) -> Retained<NSColor> {
         match self {
             Kind::Plain => NSColor::textColor(),
-            Kind::Lexer(token) => super::style::token_color(token),
-            Kind::Semantic(token) => super::style::palette_color(token),
+            Kind::Lexer(token) => crate::style::token_color(token),
+            Kind::Semantic(token) => crate::style::palette_color(token),
         }
     }
 }
@@ -549,7 +533,7 @@ impl Kind {
 fn center_line(editor: &EditorTextView, line: usize) {
     let Some(start) = editor.line_start(line) else { return };
     editor.scrollRangeToVisible(NSRange::new(start, 0));
-    let Some(rect) = super::line_rect(editor, line) else {
+    let Some(rect) = crate::line_rect(editor, line) else {
         return;
     };
     let Some(scroll) = editor.enclosingScrollView() else {

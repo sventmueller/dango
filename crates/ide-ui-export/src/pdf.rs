@@ -22,14 +22,14 @@ use objc2_core_graphics::{
 use objc2_foundation::{NSDictionary, NSMutableAttributedString, NSPoint, NSRange, NSSize};
 use splat_i18n::t;
 use splat_preview::layout::{Atom, Layout, ParaKind, RunMap, layout};
-use splat_render::images::{ImageFile, ImageStore};
+use splat_render::images::ImageStore;
 use splat_render::js::{self, Key, Ready};
 use splat_render::picture::Rendered;
 use splat_render::remote;
 use splat_render::render::{Drawn, RenderCtx};
 
 use super::pictures::{PRINT_SCALE, may_carry_along};
-use super::{Job, Outcome, find, finish, state};
+use super::run::{Job, Outcome, Work, find, finish, state};
 use ide_ui_common::constant;
 use ide_ui_common::util::{main_after, main_soon};
 
@@ -41,27 +41,6 @@ const BLOCKS_PER_TURN: usize = 20;
 
 /// How long the export waits for the pictures of the document's folder; one not read by then is left out.
 const PICTURE_WAIT: Duration = Duration::from_secs(15);
-
-/// What a PDF export holds on the main thread while it sets the text.
-pub(crate) struct Work {
-    job: Job,
-    laid: Layout,
-    macros: Arc<str>,
-    images: RefCell<ImageStore>,
-    /// The picture files asked for and not read yet.
-    pending: RefCell<HashSet<PathBuf>>,
-    text: Retained<NSMutableAttributedString>,
-    next_block: std::cell::Cell<usize>,
-    paper: NSSize,
-}
-
-impl Work {
-    /// A picture file the export asked for was read.
-    pub(crate) fn picture_read(&self, path: PathBuf, file: ImageFile) {
-        self.pending.borrow_mut().remove(&path);
-        self.images.borrow_mut().finish(path, file);
-    }
-}
 
 /// Lays the document out on the export's thread, then goes on on the main thread.
 pub(crate) fn start(number: u64, job: Job) {

@@ -1,16 +1,15 @@
 //! The calls about the list, which run off the main thread and answer on it by id (E97); a change waits a while for a
 //! server that does not answer yet, as one that starts with the app or restarts (E384).
 
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use ide_servers::failure::{Failure, answer};
 use ide_wire::{Call, Reply};
 
-use crate::context::AppContext;
-use crate::leitstand::Back;
+use crate::state::servers::{Answered, Asks};
+use crate::window::AppContext;
+use crate::window::Back;
 
 /// How long a change waits for the server before it says the server is not reachable.
 const WAIT: Duration = Duration::from_secs(10);
@@ -19,24 +18,15 @@ const RETRY: Duration = Duration::from_millis(200);
 /// How long the server may take for a call; removing a workspace ends its terminals and agents first.
 const CALL: Duration = Duration::from_secs(10);
 
-type Then = Box<dyn FnOnce(&Rc<AppContext>, Result<Reply, Failure>)>;
-
-/// The answers the app waits for, by id.
-#[derive(Default)]
-pub(crate) struct Asks {
-    waiting: RefCell<HashMap<u64, Then>>,
-    next: Cell<u64>,
-}
-
-impl Asks {
-    fn wait(&self, then: Then) -> u64 {
+impl Asks<AppContext> {
+    fn wait(&self, then: Answered<AppContext>) -> u64 {
         let id = self.next.get() + 1;
         self.next.set(id);
         self.waiting.borrow_mut().insert(id, then);
         id
     }
 
-    fn take(&self, id: u64) -> Option<Then> {
+    fn take(&self, id: u64) -> Option<Answered<AppContext>> {
         self.waiting.borrow_mut().remove(&id)
     }
 }

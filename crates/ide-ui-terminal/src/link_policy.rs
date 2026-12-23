@@ -7,7 +7,7 @@ use objc2_app_kit::NSWorkspace;
 use objc2_foundation::NSURL;
 use splat_i18n::tf;
 
-use super::view::TerminalView;
+use crate::view::TerminalView;
 use ide_ui_common::util::ns;
 
 /// Where a clicked link goes.

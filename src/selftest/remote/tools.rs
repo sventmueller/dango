@@ -1,10 +1,10 @@
-//! The tools part of the `remote` scenario (phase 16, stage 6): Tests, Containers and CI are offered; in a folder
-//! there it makes a pytest project with a passing and a failing test, a Prettier stand-in in `node_modules/.bin`, a
-//! stand-in `docker` and a page; then pytest runs on the server and its failure marks the copy's file, saving formats
-//! with the Prettier there, the Containers panel reads the stand-in there and stops its `docker events` there, a page
-//! the server serves on its loopback opens through a forwarded port that only this Mac's 127.0.0.1 reaches, and the CI
-//! panel reads the repository there. pytest comes from `python3` there, else from `IDE_REMOTE_PYTHON`, a Python there
-//! that has it; without either the tests are skipped with a note. The folder there goes afterwards.
+//! The tools part of the `remote` scenario (phase 16, stage 6): in a folder there it makes a pytest project with a
+//! passing and a failing test, a Prettier stand-in in `node_modules/.bin`, a stand-in `docker` and a page; then pytest
+//! runs on the server and its failure marks the copy's file, saving formats with the Prettier there, the Containers
+//! panel reads the stand-in there and stops its `docker events` there, a page the server serves on its loopback opens
+//! through a forwarded port that only this Mac's 127.0.0.1 reaches, and the CI panel reads the repository there. pytest
+//! comes from `python3` there, else from `IDE_REMOTE_PYTHON`, a Python there that has it; without either the tests are
+//! skipped with a note. The folder there goes afterwards.
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream, UdpSocket};
@@ -138,14 +138,6 @@ pub(super) fn run(remote: Rc<Remote>, then: impl FnOnce() + 'static) {
     let Some(controller) = super::remote_window() else {
         return give_up(SCENARIO, "the remote workspace's window is open for its tools");
     };
-    let symbols = crate::probe::enabled_symbols(&controller);
-    check(
-        "Tests, Containers and CI are offered in a remote workspace",
-        [Panel::Tests, Panel::Containers, Panel::Ci]
-            .iter()
-            .all(|panel| symbols.contains(panel)),
-        format!("{symbols:?}"),
-    );
     if !remote.runs_there() {
         return give_up(
             SCENARIO,

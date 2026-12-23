@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use ide_test::board::{Board, Node};
+use ide_test::coverage::Unavailable;
 use ide_test::{Scope, State, Tool};
 use splat_i18n::{t, tf};
 
@@ -58,6 +59,23 @@ pub(crate) fn run_label(tool: Tool, listing: bool) -> String {
         tf("{} auflisten", &[tool.name()])
     } else {
         tf("{} ausführen", &[tool.name()])
+    }
+}
+
+/// What the panel says when `tool` could not list the tests: that, and the last line it printed, which names the cause.
+pub(crate) fn listing_refused(tool: Tool, output: Option<&str>) -> String {
+    let said = tf("{} konnte die Tests nicht auflisten.", &[tool.name()]);
+    match output.and_then(|output| output.lines().map(str::trim).rfind(|line| !line.is_empty())) {
+        Some(cause) => format!("{said} {cause}"),
+        None => said,
+    }
+}
+
+/// What the panel says of `tool`, which cannot run with coverage.
+pub(crate) fn unavailable(tool: Tool, why: Unavailable) -> String {
+    match why {
+        Unavailable::Missing(program) => tf("Abdeckung für {} braucht {}.", &[tool.name(), program]),
+        Unavailable::Unsupported => tf("{} misst keine Abdeckung.", &[tool.name()]),
     }
 }
 

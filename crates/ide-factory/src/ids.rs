@@ -15,7 +15,7 @@ impl OrderId {
     }
 
     /// The name of the checkpoint thread of `role`'s session in this order (F67).
-    pub fn checkpoint_thread(&self, role: crate::Role) -> String {
+    pub fn checkpoint_thread(&self, role: crate::role::Role) -> String {
         format!("{}-{}", self.0, role.key())
     }
 }

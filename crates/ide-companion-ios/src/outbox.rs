@@ -1,16 +1,14 @@
 //! The prompts sent from this iPhone that have no receipt yet (E411), kept in a file so a relaunch sends them again
-//! under their ids; the outbox itself and the deliverer's decisions are `ide_companion`'s (E423), this module keeps
-//! where the file lives and how it is read, written and sent on the iPhone.
+//! under their ids; the outbox itself and the deliverer's decisions are `ide_companion`'s (E423), this module names
+//! where the file lives and what a run holds of it; `prompts` reads and writes it, `deliver` sends it.
 
 #[cfg(target_os = "ios")]
-pub(crate) mod deliver;
-#[cfg(target_os = "ios")]
-mod path_monitor;
-#[cfg(target_os = "ios")]
-pub(crate) mod send;
+mod held;
 
 use std::path::PathBuf;
 
+#[cfg(target_os = "ios")]
+pub(crate) use held::{Added, Deliveries, Outcome, Store, Unkept, Watcher};
 #[cfg(target_os = "ios")]
 pub(crate) use ide_companion::outbox::{Entry, Full, Landing, Note, Outbox, Writes};
 

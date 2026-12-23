@@ -11,7 +11,8 @@ use crate::capabilities;
 use crate::convert::Positions;
 use crate::error::Error;
 use crate::features::{at, links};
-use crate::server::{Mapper, Server, Ticket};
+use crate::server::{Server, Ticket};
+use crate::state::Mapper;
 use crate::uri;
 
 /// A symbol the project search found.

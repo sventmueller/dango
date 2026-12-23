@@ -4,9 +4,6 @@
 //! whose file changed since cannot be taken back, and each rejection can be undone until the next turn begins. A
 //! double click opens a hunk as an editable excerpt of its file (E368).
 
-mod sheet;
-
-use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
@@ -19,77 +16,29 @@ use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::util::main_soon;
 use ide_ui_git::review::{ReviewExcerpt, ReviewFile, ReviewHunk, ReviewOwner};
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{NSAlertFirstButtonReturn, NSColor, NSStackView, NSTextField, NSView};
+use objc2_app_kit::{NSAlertFirstButtonReturn, NSView};
 use splat_i18n::{t, tf};
 
 use super::store_for;
 use crate::tab::AgentTab;
-use crate::{style, ui};
 
-pub(crate) use sheet::Target;
+use crate::turn_bar::{Sheet, Shown, TurnReviewed};
 
-/// The review of the last turn as the tab shows it.
-struct Shown {
-    /// The folder the turn's paths are relative to.
-    root: PathBuf,
-    review: TurnReview,
-    /// The files the user marked as looked through.
-    viewed: BTreeSet<PathBuf>,
-}
-
-/// The bar above the composer after a turn that changed files, and the review it opens.
-pub(crate) struct TurnBar {
-    view: Retained<NSStackView>,
-    label: Retained<NSTextField>,
-    target: Retained<Target>,
-    shown: RefCell<Option<Shown>>,
-    /// The checkpoint whose review is being read, so that an answer for an older turn is dropped.
-    awaited: RefCell<Option<CommitId>>,
-    sheet: RefCell<Option<sheet::Sheet>>,
-    /// Whether taking back or its undo runs, during which neither starts again.
-    busy: Cell<bool>,
-}
-
-impl TurnBar {
-    /// The bar, hidden until a turn changed files.
-    pub(crate) fn new(mtm: MainThreadMarker) -> TurnBar {
-        let target = Target::new(mtm);
-        let color = NSColor::secondaryLabelColor();
-        let icon = ui::icon(mtm, "doc.badge.ellipsis", t("Geänderte Dateien"), 12.0, &color);
-        let label = ui::label(mtm, "", &style::chat_small(), &color);
-        let separator = ui::label(mtm, "·", &style::chat_small(), &color);
-        let check = ui::link(mtm, t("Prüfen"), &target, sel!(ideTurnReviewOpen:), 0);
-        let row = ui::row(mtm, 6.0, &[&icon, &label, &separator, &check, &ui::spacer(mtm)]);
-        row.setHidden(true);
-        TurnBar {
-            view: row,
-            label,
-            target,
-            shown: RefCell::new(None),
-            awaited: RefCell::new(None),
-            sheet: RefCell::new(None),
-            busy: Cell::new(false),
-        }
+impl TurnReviewed for AgentTab {
+    fn open_review(&self) {
+        open(self);
     }
 
-    pub(crate) fn view(&self) -> &NSView {
-        &self.view
+    fn reject_parts(&self) {
+        reject(self);
     }
 
-    /// Lets the bar's controls reach `tab`, once it is shared.
-    pub(crate) fn attach(&self, tab: Weak<AgentTab>) {
-        self.target.attach(tab);
+    fn undo_rejection(&self) {
+        undo(self);
     }
 
-    fn show(&self, files: usize) {
-        let text = if files == 1 {
-            t("Eine Datei geändert").to_string()
-        } else {
-            tf("{} Dateien geändert", &[&files.to_string()])
-        };
-        self.label.setStringValue(&ide_ui_common::util::ns(&text));
-        self.view.setHidden(files == 0);
+    fn close_review(&self) {
+        done(self);
     }
 }
 
@@ -216,7 +165,7 @@ fn show_sheet(tab: &AgentTab) {
     let owner = ThreadReviewer {
         tab: tab.identity.weak(),
     };
-    let sheet = sheet::Sheet::new(tab.mtm, &tab.turn_bar.target, Box::new(owner));
+    let sheet = Sheet::new(tab.mtm, &tab.turn_bar.target, Box::new(owner));
     sheet.begin(&window);
     tab.turn_bar.sheet.replace(Some(sheet));
     refresh(tab);
@@ -245,7 +194,7 @@ fn refresh(tab: &AgentTab) {
 
 /// Closes the review of `tab` once each of its excerpts may close; none closes while one the user asked about stays.
 pub(crate) fn done(tab: &AgentTab) {
-    let Some(views) = tab.turn_bar.sheet.borrow().as_ref().map(sheet::Sheet::excerpts) else {
+    let Some(views) = tab.turn_bar.sheet.borrow().as_ref().map(Sheet::excerpts) else {
         return;
     };
     let me = tab.identity.weak();

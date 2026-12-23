@@ -1,6 +1,19 @@
 //! The companion app on the iPhone: the workspaces open on the user's Macs, the sessions in each and a session's
 //! details. It builds for iOS only; `cargo xtask companion` runs it in the simulator.
+//!
+//! # Layers
+//!
+//! A module names only those below it:
+//!
+//! 1. the models and the helpers without the app, such as `feed`, `clock`, `outbox`, `appearance` and `ui_helpers`
+//! 2. `context`: what the running app keeps, which every layer above reaches
+//! 3. `direct`, `prompts`, `account_check`, then `link` and `remote`: the ways to the Macs and servers
+//! 4. `presence`, `notify`, `voice`, `deliver`, `mac_reach`, `subscriptions`: what runs beside the screens
+//! 5. `screen`, `list`, `code`, then one module per screen; `workspaces` opens all others
+//! 6. `app`: the delegates, which wire the layers to UIKit
 
+#[cfg(target_os = "ios")]
+mod account_check;
 #[cfg(target_os = "ios")]
 mod accounts;
 #[cfg_attr(
@@ -42,6 +55,8 @@ mod configure;
     expect(dead_code, reason = "the voice that uses it builds for iOS only")
 )]
 mod consent;
+#[cfg(target_os = "ios")]
+mod context;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the voice that uses it builds for iOS only")
@@ -49,6 +64,8 @@ mod consent;
 mod cost;
 #[cfg(target_os = "ios")]
 mod create;
+#[cfg(target_os = "ios")]
+mod deliver;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the app that uses it builds for iOS only")
@@ -86,6 +103,8 @@ mod icloud_account;
 #[cfg(target_os = "ios")]
 mod icloud_error;
 #[cfg(target_os = "ios")]
+mod later;
+#[cfg(target_os = "ios")]
 mod link;
 #[cfg(target_os = "ios")]
 mod list;
@@ -101,6 +120,8 @@ mod mac_reach;
     expect(dead_code, reason = "the screens that use it build for iOS only")
 )]
 mod markdown;
+#[cfg(target_os = "ios")]
+mod message_text;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the notifications that use it build for iOS only")
@@ -108,6 +129,11 @@ mod markdown;
 mod notice;
 #[cfg(target_os = "ios")]
 mod notify;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod on_view;
 #[cfg(target_os = "ios")]
 mod order;
 #[cfg_attr(
@@ -128,9 +154,19 @@ mod overview;
 )]
 mod pending;
 #[cfg(target_os = "ios")]
+mod presence;
+#[cfg(target_os = "ios")]
 mod preview;
 #[cfg(target_os = "ios")]
 mod project;
+#[cfg(target_os = "ios")]
+mod prompts;
+#[cfg(target_os = "ios")]
+mod protected;
+#[cfg(target_os = "ios")]
+mod push_wait;
+#[cfg(target_os = "ios")]
+mod reach;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the link that uses it builds for iOS only")
@@ -154,6 +190,8 @@ mod server_cache;
 mod sessions;
 #[cfg(target_os = "ios")]
 mod settings;
+#[cfg(target_os = "ios")]
+mod signals;
 #[cfg_attr(
     not(target_os = "ios"),
     expect(dead_code, reason = "the voice that uses it builds for iOS only")
@@ -169,6 +207,8 @@ mod speech_check;
     expect(dead_code, reason = "the screens that use it build for iOS only")
 )]
 mod staleness;
+#[cfg(target_os = "ios")]
+mod subscriptions;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the screens that use it build for iOS only")

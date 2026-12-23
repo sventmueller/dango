@@ -12,11 +12,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
-use crate::OpenCodeError;
 use crate::capabilities::ModelRef;
+use crate::error::{OpenCodeError, SessionError};
 use crate::http::encode;
 use crate::json::{Data, Listed, take};
-use crate::session::SessionError;
 
 pub use permissions::SavedPermission;
 pub(crate) use permissions::saved_permissions;

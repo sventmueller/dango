@@ -12,13 +12,7 @@ use ide_factory::OrderId;
 use ide_session::SessionId;
 use ide_thread::ThreadId;
 
-use crate::Leitstand;
 use crate::model::detail::ForgeAccess;
-
-/// What the Leitstand needs of the app on the main thread.
-pub trait Host: WindowsHost + ViewsHost + SleepHost {
-    fn leitstand(&self) -> &Leitstand;
-}
 
 /// The app's windows, as the Leitstand reaches them by folder.
 pub trait WindowsHost {

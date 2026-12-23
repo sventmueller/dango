@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use crate::encoding::Encoding;
 use crate::language::{Common, CustomServer, Language};
 use crate::rpc::{Connection, Handler, Responder};
-use crate::server::ServerConfig;
+use crate::state::ServerConfig;
 use ide_process::tool::{self, Helper};
 
 pub use copy::{InCopy, runs_in_copy};

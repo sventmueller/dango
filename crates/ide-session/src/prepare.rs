@@ -129,7 +129,7 @@ pub fn prepare(
     match acp.as_ref().and_then(|acp| launch_of(acp, env, cwd, trusted)) {
         Some(mut launch) => {
             if trusted {
-                launch.mcp_servers = crate::manage::acp_mcp::servers(mcp, cwd, env, true);
+                launch.mcp_servers = crate::manage::acp_mcp::at_start(mcp, cwd, env);
             }
             found(Way::Acp(Box::new(launch)))
         }

@@ -18,7 +18,7 @@ const EXTENSIONS: &[&str] = &[
 ];
 
 pub(crate) fn is_image(path: &Path) -> bool {
-    super::has_extension(path, EXTENSIONS)
+    crate::names::has_extension(path, EXTENSIONS)
 }
 
 /// A view that shows the picture of `path` once the service decoded it, scaled down to fit, or says it cannot.

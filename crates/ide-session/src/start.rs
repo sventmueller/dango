@@ -58,7 +58,7 @@ pub(crate) fn start(launch: Launch, supervisor: &Supervisor, inbox: &Arc<Inbox>)
     if let Some(program) = remote_program_elsewhere(&path, &folder) {
         return Err(LaunchError::NotFound(program));
     }
-    let thread = thread.unwrap_or_else(|| Thread::new(ThreadId::new(), agent_id(&path), &folder));
+    let thread = thread.map_or_else(|| Thread::new(ThreadId::new(), agent_id(&path), &folder), taken_over);
     let common = Common {
         there: there.or_else(|| ide_remote::registry::path_map(&folder)),
         folder,
@@ -103,6 +103,14 @@ pub(crate) fn start(launch: Launch, supervisor: &Supervisor, inbox: &Arc<Inbox>)
             *replay,
         )))),
     }
+}
+
+/// `thread` for a new agent, which answers for nothing an earlier one left running or waiting: a request of that one
+/// could never be answered.
+fn taken_over(mut thread: Thread) -> Thread {
+    let ended = thread.unfinished(std::time::SystemTime::now());
+    thread.apply_all(ended);
+    thread
 }
 
 /// Starts the own agent, going on with `stored` where there is one, within an order's bounds where it works on one.
@@ -278,6 +286,8 @@ fn acp(
 
 #[cfg(test)]
 mod tests {
+    use ide_thread::{EntryKind, Lane, PlanApproval, RequestState, Status, Update};
+
     use super::*;
     use crate::launch::UserChoices;
 
@@ -300,6 +310,30 @@ mod tests {
             #[cfg(feature = "orders")]
             order: None,
         }
+    }
+
+    #[test]
+    fn a_request_an_earlier_agent_left_waits_no_more_for_the_next_one() {
+        let mut thread = Thread::new(ThreadId::from("t"), "claude", "/work");
+        thread.apply_all([
+            Update::Put {
+                lane: Lane::Main,
+                key: Some("perm:r1".into()),
+                at: std::time::SystemTime::UNIX_EPOCH,
+                entry: EntryKind::PlanApproval(PlanApproval {
+                    request_id: Some("r1".into()),
+                    tool_call: String::new(),
+                    plan: "Plan".into(),
+                    state: RequestState::Pending,
+                    answered_by: None,
+                }),
+            },
+            Update::Status(Status::RequiresAction),
+        ]);
+        assert_eq!(thread.pending_requests().len(), 1);
+        let thread = taken_over(thread);
+        assert!(thread.pending_requests().is_empty());
+        assert_eq!(thread.status(), Status::Idle);
     }
 
     #[test]

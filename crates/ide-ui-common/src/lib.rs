@@ -5,7 +5,8 @@
 //! fonts and colours with the contrast rules of agent accents (`style`, `colour`, `ui_size`, E66), ids for open objects
 //! (`registry`), and the workspace as the UI crates reach it (`workspace_host`); `workbench` is what only Dango's
 //! folder windows add to it. What the main thread wants to know of the disk it asks through `disk` (E513), such as
-//! which of the recent folders in a menu are still there (`recent`). Updates that may wait while the user gives input
+//! which of the recent folders in a menu are still there (`recent`). What a view reads again and again on another thread
+//! goes through `reading`, which drops answers for a source left meanwhile (E524). Updates that may wait while the user gives input
 //! queue in `defer`, and `unattended` says whether anyone answers questions.
 //!
 //! A system callback that panics gives its fallback instead of unwinding into the system's frames:
@@ -22,9 +23,13 @@ pub mod colour;
 pub mod defer;
 pub mod diag;
 pub mod disk;
+mod exported;
 pub mod file_outline;
+mod interface_size;
 pub mod notify;
+mod observe;
 pub mod panel;
+pub mod reading;
 pub mod recent;
 pub mod registry;
 pub mod scale;

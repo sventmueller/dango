@@ -5,12 +5,11 @@ use std::cell::Cell;
 use std::ptr::NonNull;
 
 use block2::RcBlock;
+use ide_ui_common::style::BODY;
 use ide_ui_common::util::{guarded, ns};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol};
-
-use crate::style::BODY;
 
 /// The size of running text in the agent tabs until the app sets the user's, in points.
 pub const CHAT_FONT_SIZE: f64 = BODY;

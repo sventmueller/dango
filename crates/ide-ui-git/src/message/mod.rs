@@ -4,15 +4,11 @@
 //! What went out can be read again; nothing goes out when the check finds something, fails or cannot run.
 
 mod claude;
-mod draft;
 
 pub use claude::MODEL as CLAUDE_MODEL;
 pub mod source;
-mod views;
 
-pub(crate) use views::{AiBox, button};
-
-use std::cell::RefCell;
+pub use crate::draft::INSTALL_GITLEAKS;
 
 use ide_core::explain::Explained;
 use ide_git::{CheckedRequest, RequestScan};
@@ -22,22 +18,15 @@ use objc2_app_kit::NSAccessibility;
 use objc2_foundation::NSRange;
 use splat_i18n::{t, tf};
 
-use self::draft::{Draft, Ending};
-use self::source::{Failure, Source};
+use self::source::Source;
+use super::draft::{self, Ending, Failure};
+use super::host::with_panel;
 use super::model::{Phase, Task};
-use super::panel::{GitPanel, with_panel};
+use super::panel::GitPanel;
+use super::parts::Writer;
 use super::text::Problem;
 use super::{sheets, work};
 use ide_ui_common::util::{OnDrop, main_soon, ns};
-
-/// The installation command the button names when gitleaks is missing.
-pub const INSTALL_GITLEAKS: &str = "brew install gitleaks";
-
-/// Has a model write the commit message of a Git panel.
-#[derive(Default)]
-pub(crate) struct Writer {
-    draft: RefCell<Draft>,
-}
 
 /// Why the button cannot ask a model now, if it cannot.
 fn unavailable(panel: &GitPanel) -> Option<String> {
@@ -106,7 +95,7 @@ impl Writer {
         let Some(ui) = panel.ui() else {
             return panel.end();
         };
-        self.draft.borrow_mut().begin(run, ui.message.text());
+        self.draft.borrow_mut().begin(run, ui.message_text());
         show_step(
             panel,
             match files {

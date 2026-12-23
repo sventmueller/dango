@@ -11,48 +11,16 @@ use splat_i18n::{t, tf};
 
 use super::{Folder, folder_name};
 use crate::window::{WindowController, layout};
+use ide_window_model::closing::{Losses, Replaces, replaces};
 
-/// What replacing a window's folder would lose.
-#[derive(Default)]
-pub(in crate::window) struct Losses {
-    /// The documents with unsaved changes.
-    unsaved: Vec<String>,
-    /// The agents and programs that run.
-    running: Vec<String>,
-}
-
-impl Losses {
-    pub(in crate::window) fn of(controller: &WindowController) -> Losses {
-        let mut running = ide_ui_agent::running_in(controller);
-        running.extend(crate::terminal::running_in(controller));
-        running.extend(crate::leitstand::would_pause(controller.context(), controller));
-        Losses {
-            unsaved: crate::editor::unsaved_in(controller),
-            running,
-        }
-    }
-
-    pub(in crate::window) fn is_empty(&self) -> bool {
-        self.unsaved.is_empty() && self.running.is_empty()
-    }
-
-    /// Adds what closing `other` too would lose.
-    pub(in crate::window) fn add(&mut self, other: Losses) {
-        self.unsaved.extend(other.unsaved);
-        self.running.extend(other.running);
-    }
-
-    /// What the sheet says is at stake, a line each.
-    pub(in crate::window) fn detail(&self) -> String {
-        let mut lines = Vec::new();
-        if !self.unsaved.is_empty() {
-            lines.push(tf("Ungesicherte Änderungen: {}", &[&self.unsaved.join(", ")]));
-        }
-        if !self.running.is_empty() {
-            lines.push(tf("Läuft noch: {}", &[&self.running.join(", ")]));
-        }
-        lines.push(t("„Alles schließen“ verwirft die Änderungen und beendet, was noch läuft.").to_string());
-        lines.join("\n")
+/// What closing what `controller`'s window shows would lose.
+pub(in crate::window) fn losses_of(controller: &WindowController) -> Losses {
+    let mut running = ide_ui_agent::running_in(controller);
+    running.extend(controller.context().beyond().terminals.running_in(controller));
+    running.extend(controller.context().beyond().orders.would_pause(controller));
+    Losses {
+        unsaved: crate::editor::unsaved_in(controller),
+        running,
     }
 }
 
@@ -62,12 +30,14 @@ impl Folder<'_> {
     /// its own, since replacing would answer that sheet for the user.
     pub(crate) fn open_in_place(&self, folder: PathBuf) {
         let Some(window) = self.controller.window() else { return };
-        if window.attachedSheet().is_some() {
-            return open_beside(self.controller, folder);
-        }
-        let losses = Losses::of(self.controller);
-        if losses.is_empty() {
-            return self.replace_project(folder);
+        let mut losses = Losses::default();
+        match replaces(window.attachedSheet().is_some(), || {
+            losses = losses_of(self.controller);
+            !losses.is_empty()
+        }) {
+            Replaces::Beside => return open_beside(self.controller, folder),
+            Replaces::AtOnce => return self.replace_project(folder),
+            Replaces::Asks => {}
         }
         let old = self.project().map(|p| folder_name(&p)).unwrap_or_default();
         let this = objc2::rc::Weak::from(self.controller);
@@ -96,10 +66,14 @@ impl Folder<'_> {
     fn replace_project(&self, folder: PathBuf) {
         let controller = self.controller;
         let target = folder.clone();
-        let ids = controller.tabs().ids().into_iter().map(|id| (controller, id));
-        if !crate::server_tabs::keep_before(controller, ids, move |controller| {
-            controller.folder().replace_project(target);
-        }) {
+        let ids: Vec<_> = (controller.tabs().ids().into_iter())
+            .map(|id| (controller, id))
+            .collect();
+        if !controller.context().beyond().server_tabs.may_go(
+            controller,
+            &ids,
+            Box::new(move |controller| controller.folder().replace_project(target)),
+        ) {
             return;
         }
         layout::save(self.controller);
@@ -111,7 +85,7 @@ impl Folder<'_> {
         if self.controller.tabs().ids().is_empty() {
             crate::window::welcome::open(self.controller);
         }
-        crate::session::changed();
+        crate::window::record::changed();
     }
 }
 

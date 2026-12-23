@@ -20,7 +20,7 @@ pub(crate) fn run() {
     let Some(open) = crate::probe::open_windows().first().cloned() else {
         return give_up_saying("app-context", "a window opens", "none");
     };
-    let closing = WindowController::open_new(&crate::context::app(), mtm, None);
+    let closing = WindowController::open_new(&crate::window::app(), mtm, None);
     let closed_id = closing.id();
     let reached_open = answer_later(open.id());
     let reached_closed = answer_later(closed_id);
@@ -37,7 +37,7 @@ pub(crate) fn run() {
                 WORK,
                 move || !late.load(Ordering::SeqCst),
                 move |_| {
-                    let gone = crate::context::app().windows().get(closed_id.get()).is_none();
+                    let gone = crate::window::app().windows().get(closed_id.get()).is_none();
                     check(
                         "a window that closed leaves the open ones",
                         gone,

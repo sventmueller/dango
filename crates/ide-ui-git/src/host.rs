@@ -9,22 +9,20 @@ use std::time::Duration;
 
 use ide_git::Untracked;
 use ide_ui_common::registry::Registry;
-use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace, WorkspaceId};
-use objc2::rc::{Retained, Weak};
+use ide_ui_common::workspace_host::{AsWorkspace, TabId, TabKind, Tabs, Workspace, WorkspaceId};
+use objc2::rc::Retained;
 use objc2_app_kit::NSView;
+
+use crate::panel::GitPanel;
+use crate::shared::Shared;
 
 /// The Git panels, diff tabs and branch toolbar items of every workspace.
 #[derive(Default)]
 pub struct State {
-    pub(crate) panels: Registry<Retained<crate::panel::GitPanel>>,
-    pub(crate) diff_tabs: Registry<Weak<crate::diff::DiffTab>>,
-    pub(crate) toolbar_items: RefCell<Vec<crate::toolbar::Shown>>,
+    pub(crate) panels: Registry<Retained<GitPanel>>,
     /// Each workspace's diff tab that the next single click in the panel replaces, with its key.
     pub(crate) previews: RefCell<HashMap<WorkspaceId, (TabId, String)>>,
-    #[cfg(feature = "messages")]
-    pub(crate) message_runs: ide_ui_common::registry::Serial,
-    /// git's questions during the fetches, pulls and pushes the user started (E362).
-    pub(crate) prompts: crate::askpass::Prompts,
+    pub(crate) shared: Rc<Shared>,
 }
 
 /// How an app's Git panels look and when they read git.
@@ -130,14 +128,15 @@ pub trait Host {
     }
     /// Adds `view` as the workspace's preview tab, which the next one replaces unless the user keeps it.
     fn add_preview_tab(&self, workspace: WorkspaceId, kind: TabKind, key: &str, title: &str, view: Retained<NSView>) {
-        let replaced = take_preview(workspace);
+        let state = state();
+        let replaced = take_preview(&state, workspace);
         let workspace = Workspace::new(workspace);
         let added = workspace.add_tab(kind, Some(key.to_string()), title, view);
         if let Some(old) = replaced {
             workspace.close_tab(old);
         }
         if let Some(added) = added {
-            state()
+            state
                 .previews
                 .borrow_mut()
                 .insert(workspace.id(), (added, key.to_string()));
@@ -180,8 +179,8 @@ pub trait Host {
 }
 
 /// The preview tab of `workspace`, which is no longer one; `None` once the user closed it.
-fn take_preview(workspace: WorkspaceId) -> Option<TabId> {
-    let (tab, key) = state().previews.borrow_mut().remove(&workspace)?;
+fn take_preview(state: &State, workspace: WorkspaceId) -> Option<TabId> {
+    let (tab, key) = state.previews.borrow_mut().remove(&workspace)?;
     (Workspace::new(workspace).tab_with_key(&key) == Some(tab)).then_some(tab)
 }
 
@@ -202,4 +201,24 @@ pub(crate) fn state() -> Rc<State> {
 
 pub(crate) fn style() -> Style {
     host().style()
+}
+
+/// The point size of the text in a diff; the default one before the app installed its host.
+pub(crate) fn diff_font_size() -> f64 {
+    installed().map_or(ide_ui_common::style::CODE, |host| host.diff_font_size())
+}
+
+/// Runs `f` with the panel `id`, if its workspace is still open.
+pub(crate) fn with_panel(id: u64, f: impl FnOnce(&GitPanel)) {
+    state().panels.with(id, f);
+}
+
+/// The panels of workspaces whose base path is `root`.
+pub(crate) fn for_root(root: &Path) -> Vec<Retained<GitPanel>> {
+    state().panels.for_root(root)
+}
+
+pub(crate) fn of(controller: &(impl AsWorkspace + ?Sized)) -> Option<Retained<GitPanel>> {
+    let controller = &controller.as_workspace();
+    state().panels.of(*controller)
 }

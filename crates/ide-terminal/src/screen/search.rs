@@ -5,7 +5,7 @@ use ide_core::explain::Explained;
 use ide_vt::search::{self, Match, Options, Regex, Scan};
 
 use super::Own;
-use crate::session::Found;
+use crate::shown::Found;
 
 /// The most matches a search counts.
 const MOST_MATCHES: usize = 10_000;

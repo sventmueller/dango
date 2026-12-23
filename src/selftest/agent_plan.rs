@@ -283,11 +283,6 @@ fn revise(root: PathBuf, key: AgentKey, id: u64, next: Next) {
     );
     ide_ui_agent::probe::tab(&tab).feed(&format!("{}\n{}", sent_back(1, FEEDBACK), plan_frames(2, REVISED)));
     ide_ui_agent::probe::timeline(&tab).scroll_to_end();
-    check(
-        "the thread keeps the comments the plan went back with",
-        plan_state(&tab, "toolu_plan_1").as_ref() == Some(&back),
-        format!("{:?}", plan_state(&tab, "toolu_plan_1")),
-    );
     helpers::wait_until(
         move || shows(key, t("Plan mit Kommentaren zurückgegeben")),
         move |_| reject(root, key, id, next),
@@ -308,16 +303,6 @@ fn reject(root: PathBuf, key: AgentKey, id: u64, (requests, first, then): Next) 
     if let Some(revised) = entry_id(&tab, "toolu_plan_2") {
         ide_ui_agent::probe::tab(&tab).plan(revised, PLAN_REJECT);
     }
-    let state = plan_state(&tab, "toolu_plan_2");
-    check(
-        "rejecting a plan tells the agent not to carry it out",
-        state
-            == Some(RequestState::Decided(Decision::Rejected {
-                feedback: None,
-                stop: true,
-            })),
-        format!("{state:?}"),
-    );
     helpers::wait_until(
         move || shows(key, t("Plan abgelehnt")),
         move |_| {

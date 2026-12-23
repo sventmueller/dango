@@ -1,5 +1,7 @@
 //! What the self-test reads from and does with the parts of `lib.rs`, kept out of its production code.
 
+use objc2_foundation::NSPoint;
+
 use super::*;
 
 pub use crate::encoding::{encoding_label, open_with_encoding};

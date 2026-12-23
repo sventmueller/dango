@@ -71,7 +71,7 @@ pub(super) fn fill(target: &WindowController, view: &NSView) {
         for (index, folder) in recent.iter().enumerate() {
             let entry = borderless_button(
                 mtm,
-                &crate::app::display_path(folder),
+                &ide_ui_common::panel::display_path(folder),
                 Some(target),
                 sel!(ideOpenWelcomeRecent:),
             );

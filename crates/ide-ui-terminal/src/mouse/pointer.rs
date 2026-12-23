@@ -1,7 +1,6 @@
 //! The pointer over a terminal view: the pointing hand while ⌘ is held over a link or a file, and what a ⌘-click
 //! there opens.
 
-use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use ide_terminal::Point;
@@ -9,25 +8,15 @@ use objc2::DefinedClass;
 use objc2_app_kit::{NSCursor, NSEvent, NSEventModifierFlags};
 use objc2_foundation::NSPoint;
 
-use super::model::{Lookup, Lookups};
 use super::{held, spot_at};
+use crate::held::mouse::Pointer;
+use crate::held::mouse::model::Lookup;
 use crate::links::{self, FileAt};
 use crate::view::TerminalView;
 use ide_ui_common::util::main_soon;
 
 static LINK_OPEN: ide_core::lane::Lane =
     ide_core::lane::Lane::with_start("term-link-open", 2, 32, ide_core::priority::user_initiated);
-
-#[derive(Default)]
-pub(super) struct Pointer {
-    /// The cell under the pointer while ⌘ is held, and whether a link or file is there.
-    hover: Cell<Option<(Point, bool)>>,
-    files: Lookups,
-    /// Where the pointer was last seen, in the window's coordinates.
-    seen: Cell<Option<NSPoint>>,
-    /// The pointing hand shows rather than the I-beam.
-    hand: Cell<bool>,
-}
 
 /// What a ⌘-click may open.
 enum Target {

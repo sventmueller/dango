@@ -4,25 +4,24 @@
 //! its quota windows, gaps in its stream and the end of its process.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ide_factory::budget::UsageReport;
-use ide_factory::event::{Phase, TurnOutcome};
+use ide_factory::event::TurnOutcome;
 use ide_factory::input::RequestKind;
 use ide_factory::quota::QuotaObservation;
-use ide_factory::routing::{Agent, RankEntry, Readiness};
+use ide_factory::routing::{Agent, Readiness};
 use ide_factory::{InputKind, OrderId, PromptId, RequestId, SessionEvent, SessionKey, Stamp};
 use ide_process::Supervisor;
-use ide_session::{
-    AgentPath, Driver, Launch, LaunchError, Outcome, Prompt, Registry, SendError, SessionId, Signal, SubscriberId,
-    TurnId,
-};
+use ide_session::{AgentPath, Driver, Launch, LaunchError, Outcome, Prompt, Registry, SendError, SessionId, Signal};
 use ide_thread::{BackgroundKind, EntryKind, Lane, Status, Thread, ToolStatus};
 use splat_i18n::{t, tf};
 
 use super::delivery::{Delivery, SessionNews};
+use super::job::Place;
+use super::session_links::{Activity, Link, Sessions};
+use super::session_start::{Program, Ready, still_wanted};
 use super::{Back, Leitstand};
 use crate::Host;
 
@@ -30,7 +29,6 @@ mod attach;
 #[cfg(feature = "selftest")]
 pub(crate) use attach::selftest_probe as probe;
 pub use attach::{Found, SessionAccess};
-mod pace;
 mod requests;
 #[cfg(test)]
 use requests::permission_subject;
@@ -40,92 +38,6 @@ use usage::{changed_limits, changed_usage};
 
 /// How long the git of a session's checkpoints may take altogether; a session lives that long at most.
 const CHECKPOINT_DEADLINE: Duration = Duration::from_secs(24 * 60 * 60);
-
-/// The program a session starts, as looked for on the login shell's PATH.
-pub(super) enum Program {
-    Claude(PathBuf),
-    /// Codex with an app server of its own (E193), and the MCP servers its configuration starts, which the order
-    /// switches off (E191).
-    Codex(PathBuf, Vec<String>),
-    /// The own agent with what its thread starts with (E171).
-    Own(Box<ide_agent::Config>),
-    /// The scripted session of the self-test (F61).
-    #[cfg(feature = "selftest")]
-    Script(ide_session::Script),
-    /// The path is not there, or the Leitstand does not start it.
-    Missing,
-    /// The path is there but cannot start, in the user's words.
-    Unready(String),
-}
-
-/// A session ready to launch on the main thread, after its program and environment were looked for.
-pub(super) struct Ready {
-    pub(super) root: PathBuf,
-    pub(super) order: OrderId,
-    pub(super) title: String,
-    pub(super) role: ide_factory::Role,
-    /// The routing entry's place the order's phase named when the session was asked for.
-    pub(super) index: usize,
-    pub(super) entry: RankEntry,
-    pub(super) resume: Option<String>,
-    /// The id a new session takes where the path lets it be chosen, which resumes it later (A15).
-    pub(super) session_id: Option<String>,
-    pub(super) worktree: PathBuf,
-    /// The agent configuration frozen for the order (E172).
-    pub(super) frozen: Option<PathBuf>,
-    /// Folders outside the worktree the order's build reads, such as path dependencies beside the repository (E188).
-    pub(super) read_roots: Vec<PathBuf>,
-    pub(super) program: Program,
-    pub(super) login: Vec<(String, String)>,
-    /// The login shell's environment without credentials, which the order's sessions get (E186).
-    pub(super) env: Vec<(String, String)>,
-    /// The folder where a builder asks for checks (E493).
-    pub(super) desk: Option<PathBuf>,
-}
-
-/// What links a session of the registry to its order.
-pub(super) struct Link {
-    pub(super) root: PathBuf,
-    pub(super) order: OrderId,
-    pub(super) title: String,
-    pub(super) key: SessionKey,
-    pub(super) role: ide_factory::Role,
-    /// The routing entry's place the order waits for this session with; none for a session no factory asked for.
-    index: Option<usize>,
-    agent: Agent,
-    subscriber: SubscriberId,
-    /// The factory's prompt of each turn the driver took.
-    prompts: BTreeMap<TurnId, PromptId>,
-    /// The requests left to the user, by the agent's id.
-    requests: BTreeMap<String, ide_session::RequestKind>,
-    started: bool,
-    resume: Option<String>,
-    activity: Option<Activity>,
-    usage: Option<UsageReport>,
-    limits: Vec<ide_thread::RateLimit>,
-    /// The last steps of its main timeline, for the order's tab (E223).
-    pub(super) now: Vec<crate::model::detail::NowStep>,
-}
-
-/// What a session shows for the stall rule, compared so only a change goes to the factory.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Activity {
-    running: bool,
-    tool_since: Option<u64>,
-    subagents: u32,
-    background: u32,
-    queued: u32,
-}
-
-/// The registry and what links its sessions to orders.
-#[derive(Default)]
-pub(super) struct Sessions {
-    registry: Option<Registry>,
-    /// After which number the registry numbers its sessions.
-    pub(super) numbered: u64,
-    pub(super) links: BTreeMap<SessionId, Link>,
-    pace: Arc<pace::Pace>,
-}
 
 /// What a flush of one session leads to.
 #[derive(Debug, Default, PartialEq)]
@@ -160,45 +72,6 @@ impl Sessions {
             Registry::new(Supervisor::global().clone(), wake).numbered_after(numbered)
         })
     }
-
-    fn find(&self, key: &SessionKey) -> Option<SessionId> {
-        self.links.iter().find(|(_, link)| link.key == *key).map(|(id, _)| *id)
-    }
-
-    /// The order whose builder the session of `key` is.
-    fn building(&self, key: &SessionKey) -> Option<OrderId> {
-        let link = self.links.get(&self.find(key)?)?;
-        (link.role == ide_factory::Role::Builder).then(|| link.order.clone())
-    }
-
-    /// The links of the sessions that work now, oldest first (C58).
-    pub(super) fn working(&self) -> Vec<&Link> {
-        let Some(registry) = &self.registry else {
-            return Vec::new();
-        };
-        registry.working().iter().filter_map(|id| self.links.get(id)).collect()
-    }
-
-    /// Whether a session of an order works in `folder` or below it; the AI tabs answer for their own sessions.
-    pub(super) fn works_in(&self, folder: &Path) -> bool {
-        (self.registry.as_ref()).is_some_and(|r| r.working_in(folder).iter().any(|id| self.links.contains_key(id)))
-    }
-
-    /// The session of `key` with its driver, to stop its turn from the activity view.
-    pub(super) fn driver(&mut self, key: &SessionKey) -> Option<&mut Driver> {
-        let id = self.find(key)?;
-        self.registry.as_mut()?.get_mut(id)
-    }
-
-    /// Every order's session ends, as the app quits; the AI tabs end their own sessions as they close.
-    pub(super) fn stop_all(&mut self) {
-        let Some(registry) = self.registry.as_mut() else { return };
-        for id in self.links.keys() {
-            if let Some(driver) = registry.get_mut(*id) {
-                driver.stop();
-            }
-        }
-    }
 }
 
 /// The session's role in `ide_session`'s terms.
@@ -209,20 +82,6 @@ fn role_of(role: ide_factory::Role) -> ide_session::Role {
         ide_factory::Role::Reviewer => ide_session::Role::Reviewer,
         ide_factory::Role::Scout => ide_session::Role::Scout,
     }
-}
-
-/// The routing entry's place of the session of `role` that `phase` waits to start, if it waits for one.
-pub(super) fn starting(phase: &Phase, role: ide_factory::Role) -> Option<usize> {
-    match phase {
-        Phase::Starting { role: wanted, index } if *wanted == role => Some(*index),
-        _ => None,
-    }
-}
-
-/// Whether a session of `role` from the entry at `index` is still what an order in `phase` waits for, while the app
-/// does not quit; a session nobody waits for would run on in a worktree that may be going.
-pub(super) fn still_wanted(phase: Option<&Phase>, role: ide_factory::Role, index: usize, quitting: bool) -> bool {
-    !quitting && phase.and_then(|phase| starting(phase, role)) == Some(index)
 }
 
 /// Why a session did not start, in the user's words, as routing records it (E170, E141).
@@ -321,7 +180,7 @@ impl Leitstand {
         match started {
             Ok((id, Some(subscriber))) => {
                 if let Some(folder) = ready.desk {
-                    let place = super::gates::Place {
+                    let place = Place {
                         root: ready.root.clone(),
                         worktree: ready.worktree,
                         frozen: ready.frozen,
@@ -492,39 +351,6 @@ impl Leitstand {
 }
 
 impl Sessions {
-    /// Ends session `id`, which no order waits for, and lets it go; its order never hears of it.
-    pub(super) fn end_unwanted(&mut self, id: SessionId) {
-        let sessions = self;
-        sessions.links.remove(&id);
-        if let Some(registry) = sessions.registry.as_mut() {
-            registry.remove(id);
-        }
-    }
-
-    /// Stops what `stop` says of the session `key`.
-    pub(super) fn stop_session(&mut self, key: &SessionKey, stop: Stop) {
-        let sessions = self;
-        let Some(id) = sessions.find(key) else { return };
-        match stop {
-            Stop::Turn => {
-                if let Some(driver) = sessions.registry.as_mut().and_then(|r| r.get_mut(id)) {
-                    driver.ask_to_stop();
-                }
-            }
-            Stop::Background => {
-                if let Some(driver) = sessions.registry.as_mut().and_then(|r| r.get_mut(id)) {
-                    driver.stop_background();
-                }
-            }
-            Stop::Session => {
-                sessions.links.remove(&id);
-                if let Some(registry) = sessions.registry.as_mut() {
-                    registry.remove(id);
-                }
-            }
-        }
-    }
-
     /// Answers the request `request` of session `key` with `answer`; true when it reached the agent.
     pub(super) fn answer(
         &mut self,
@@ -562,10 +388,7 @@ impl Sessions {
             }
             Some(ide_session::RequestKind::Plan) => driver.answer_plan(&request.0, ide_session::PlanAnswer::Approve),
         };
-        if let Err(error) = &answered {
-            ide_core::diag::report("answering an order's request", error);
-        }
-        answered.is_ok()
+        reached(&answered)
     }
 
     /// Allows or refuses a permission request of session `key` the user decides, which the factory hears of as
@@ -576,15 +399,16 @@ impl Sessions {
         let Some(driver) = sessions.registry.as_mut().and_then(|r| r.get_mut(id)) else {
             return false;
         };
-        driver.answer_permission(request, allow, None).is_ok()
+        reached(&driver.answer_permission(request, allow, None))
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Stop {
-    Turn,
-    Background,
-    Session,
+/// Whether an answer reached the agent; the log gets the reason where it did not.
+fn reached<E: std::fmt::Display>(answered: &Result<(), E>) -> bool {
+    if let Err(error) = answered {
+        ide_core::diag::report("answering an order's request", error);
+    }
+    answered.is_ok()
 }
 
 /// What `signals` and the session's state mean for the factory, with what `link` remembers between flushes. Nothing

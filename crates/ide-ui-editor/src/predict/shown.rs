@@ -20,10 +20,10 @@ use objc2_app_kit::{
 use objc2_foundation::{NSMutableAttributedString, NSNumber, NSPoint, NSRange, NSRect, NSSize, NSString};
 use splat_i18n::{t, tf};
 
-use super::model::{Kind, Proposal};
-use crate::EditorTextView;
 use crate::insets::{self, Inset, Layer, Place};
+use crate::prediction::model::{Kind, Proposal};
 use crate::util::{constant, main_soon, ns, set_action, symbol};
+use crate::view::EditorTextView;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
@@ -33,16 +33,6 @@ pub use selftest_probe::*;
 const PADDING: f64 = 6.0;
 /// The most lines the box shows; the rest is cut off with a line of its own.
 const MOST_LINES: usize = 14;
-
-/// The views a proposal and the status bar use.
-#[derive(Default)]
-pub(crate) struct Parts {
-    boxed: Option<Retained<NSBox>>,
-    field: Option<Retained<NSTextField>>,
-    /// The range of the text marked as changing, in UTF-16 code units.
-    marked: Option<Range<usize>>,
-    button: Option<Retained<NSButton>>,
-}
 
 pub(crate) fn present(view: &EditorTextView, proposal: &Proposal) {
     let at = super::utf16(view, proposal.range.start);
@@ -282,7 +272,7 @@ pub(crate) fn status_item(mtm: MainThreadMarker, view: &EditorTextView, stack: &
 pub(crate) fn set_status(view: &EditorTextView, title: &str, tip: &str, enabled: bool) {
     let Ok(state) = view.ivars().predict.try_borrow() else {
         let (title, tip) = (title.to_string(), tip.to_string());
-        view.once_free(move |view| set_status(view, &title, &tip, enabled));
+        crate::editors::once_free(view, move |view| set_status(view, &title, &tip, enabled));
         return;
     };
     if let Some(button) = &state.parts.button {

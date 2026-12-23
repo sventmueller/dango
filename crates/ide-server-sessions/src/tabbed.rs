@@ -13,7 +13,8 @@ use ide_wire::{KnownTab, TabEntry, TabKind};
 
 use super::calls::{self, COMMAND, Start};
 use super::lane::Step;
-use super::routed::Started;
+use super::starts::Started;
+use super::way;
 use crate::tabs::TabStart;
 
 /// What a start as a tab found: the session's start, and the tab where the server answered with one.
@@ -59,7 +60,7 @@ pub(super) fn start(
                     match client.register_tab(&resumed, COMMAND) {
                         Ok(entry) => started(client, launch, Ask::Start(entry.id), (key, feed), done),
                         Err(error) => {
-                            done(((Start::from(calls::unreached(&error)), None), None));
+                            done(((Start::from(way::unreached(&error)), None), None));
                             Step::Done
                         }
                     }
@@ -97,7 +98,7 @@ fn started(
             let (start, entry) = match outcome {
                 Ok(Ok(entry)) => match entry.session {
                     Some(there) => {
-                        return super::routed::opened_there(client, there, feed, move |started| {
+                        return super::starts::opened_there(client, there, feed, move |started| {
                             done((started, Some(entry)));
                         });
                     }
@@ -175,18 +176,8 @@ fn settled(outcome: SessionOutcome<TabEntry>) -> Option<Answered> {
         SessionOutcome::Running | SessionOutcome::Unanswered | SessionOutcome::Busy(_) => None,
         SessionOutcome::Unclear(_) => Some(Err(Unreached::Unknowable)),
         SessionOutcome::NotSent => Some(Err(Unreached::Unreachable)),
-        SessionOutcome::Unsupported(why) => Some(Err(calls::not_taken(&why))),
+        SessionOutcome::Unsupported(why) => Some(Err(way::not_taken(&why))),
         SessionOutcome::Unreadable(_) => Some(Err(Unreached::Mismatch)),
-    }
-}
-
-impl From<Unreached> for Start {
-    fn from(why: Unreached) -> Start {
-        match why {
-            Unreached::Unanswered | Unreached::Unknowable => Start::Unclear,
-            Unreached::Mismatch => Start::Mismatch,
-            _ => Start::NotTaken,
-        }
     }
 }
 

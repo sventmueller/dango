@@ -149,8 +149,8 @@ fn authorize_opened(root: PathBuf, ok: bool) {
 /// Opens `twin` in a window of its own; opening a project otherwise replaces the one in the front window.
 fn open_beside(twin: PathBuf) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    crate::project::trust(&twin);
-    WindowController::open(&crate::context::app(), mtm, Some(twin.clone()))
+    crate::trust::trust(&twin);
+    WindowController::open(&crate::window::app(), mtm, Some(twin.clone()))
         .sidebar()
         .activate_panel(Panel::Ci);
     wait_for(twin, super::ready, twin_ready);

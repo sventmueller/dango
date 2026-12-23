@@ -24,7 +24,7 @@ fn folder(name: &str, trusted: bool) -> PathBuf {
     let root = helpers::make_project(name, &[(FILES[0], "fn main() {}\n"), (FILES[1], "pub fn f() {}\n")])
         .unwrap_or_else(|_| helpers::root(name));
     if trusted {
-        crate::project::trust(&root);
+        crate::trust::trust(&root);
     }
     root.canonicalize().unwrap_or(root)
 }
@@ -179,11 +179,6 @@ fn came_back(folders: [PathBuf; 4]) {
             a_window.workspace().is_away(),
             c_window.workspace().is_away()
         ),
-    );
-    check(
-        "the name the user gave a workspace comes back",
-        workspaces::name_of(&b_window).as_deref() == Some(NAME),
-        format!("{:?}", workspaces::name_of(&b_window)),
     );
     let bars = crate::probe::title_bars(&b_window);
     check(

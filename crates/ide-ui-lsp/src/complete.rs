@@ -2,25 +2,28 @@
 //! elsewhere closes it. Return, Tab or a click inserts the chosen item with its extra edits, such as an import, as one
 //! undoable step; a snippet's tab stops are then visited with Tab.
 
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::ops::Range;
 
 use ide_document::Change;
+use ide_lsp::Completions;
 use ide_lsp::lsp_types::{CompletionContext, CompletionItem, CompletionTriggerKind};
-use ide_lsp::{Completions, Ticket};
+use ide_lsp::offsets as text;
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, NSObject, Sel};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::runtime::Sel;
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, msg_send, sel};
 use objc2_app_kit::{
-    NSBackingStoreType, NSColor, NSControlTextEditingDelegate, NSFont, NSLineBreakMode, NSPanel, NSScrollView,
-    NSTableColumn, NSTableView, NSTableViewStyle, NSTextView, NSView, NSWindowOrderingMode, NSWindowStyleMask,
+    NSBackingStoreType, NSColor, NSFont, NSLineBreakMode, NSPanel, NSScrollView, NSTableColumn, NSTableView,
+    NSTableViewStyle, NSTextView, NSView, NSWindowOrderingMode, NSWindowStyleMask,
 };
-use objc2_foundation::{NSIndexSet, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSIndexSet, NSPoint, NSRect, NSSize};
 
-use super::{LspState, ViewState, server_by_id, server_of, servers_of, text};
-use crate::editor::Editor;
+use crate::LspState;
+use crate::editor::{Editor, state_of};
+use crate::held::completion::{Completion, CompletionList, ListIvars, Session};
+use crate::held::marks::follow;
 use crate::host as editor;
+use crate::servers::{server_by_id, server_of, servers_of};
+use crate::state::ViewState;
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{activate, label, main_soon, ns};
 
@@ -29,96 +32,14 @@ const ROW: f64 = 20.0;
 const VISIBLE_ROWS: f64 = 9.0;
 const MOST: usize = 200;
 
-/// The tab stops of an inserted snippet still to visit, in order; the last is where the cursor ends.
-pub(crate) struct Session {
-    stops: Vec<Range<usize>>,
-}
-
-pub(crate) struct ListIvars {
-    panel: RefCell<Option<Retained<NSPanel>>>,
-    table: RefCell<Option<Retained<NSTableView>>>,
-    /// The editor it completes in, by its serial.
-    view: Cell<Option<crate::EditorSerial>>,
-    items: RefCell<Vec<CompletionItem>>,
-    /// The slot of the server each item came from, which resolves it (E140).
-    origins: RefCell<Vec<u64>>,
-    /// The request whose items the list holds; later answers to it are added, not put in place.
-    filled: Cell<u64>,
-    /// The items shown, as indices into `items`, best first.
-    shown: RefCell<Vec<usize>>,
-    /// Where the word being completed starts, in UTF-16 code units.
-    start: Cell<usize>,
-    /// Where the cursor was when the list last followed it; a move anywhere else closes the list.
-    followed: Cell<usize>,
-    /// The server said that typing further needs a new list.
-    incomplete: Cell<bool>,
-    /// Counts requests, so that an answer to an older one is dropped.
-    asked: Cell<u64>,
-    resolved: RefCell<HashMap<usize, CompletionItem>>,
-    resolving: RefCell<Option<Ticket>>,
-    /// Each item's filter text in lower case, by its place in `items`.
-    keys: RefCell<Vec<String>>,
-    /// The last filtering: what was typed, how many items it looked at and which of them matched; typing on only
-    /// looks at those again and at items that came since.
-    matched: RefCell<(String, usize, Vec<usize>)>,
-}
-
-define_class!(
-    // SAFETY: NSObject has no subclassing requirements and `CompletionList` does not implement Drop.
-    #[unsafe(super(NSObject))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "IDECompletionList"]
-    #[ivars = ListIvars]
-    pub(crate) struct CompletionList;
-
-    unsafe impl NSObjectProtocol for CompletionList {}
-
-    unsafe impl NSControlTextEditingDelegate for CompletionList {}
-
-    impl CompletionList {
-        #[unsafe(method(rowClicked:))]
-        fn row_clicked(&self, _sender: Option<&AnyObject>) {
-            ide_ui_common::util::guarded((), || {
-                let clicked = self.ivars().table.borrow().as_ref().map(|table| table.clickedRow());
-                if clicked.is_some_and(|row| row >= 0) {
-                    self.accept();
-                }
-            });
-        }
-    }
-);
-
-/// The completion list on view.
-#[derive(Default)]
-pub(crate) struct Completion {
-    list: RefCell<Option<Retained<CompletionList>>>,
-}
-
 /// The list of `completion`, made when there is none yet.
 fn list(completion: &Completion, mtm: MainThreadMarker) -> Retained<CompletionList> {
     completion
         .list
         .borrow_mut()
         .get_or_insert_with(|| {
-            let ivars = ListIvars {
-                panel: RefCell::new(None),
-                table: RefCell::new(None),
-                view: Cell::new(None),
-                items: RefCell::new(vec![]),
-                origins: RefCell::new(vec![]),
-                filled: Cell::new(0),
-                shown: RefCell::new(vec![]),
-                start: Cell::new(0),
-                followed: Cell::new(0),
-                incomplete: Cell::new(false),
-                asked: Cell::new(0),
-                resolved: RefCell::new(HashMap::new()),
-                resolving: RefCell::new(None),
-                keys: RefCell::new(vec![]),
-                matched: RefCell::new((String::new(), 0, vec![])),
-            };
             // SAFETY: NSObject's initializer, called once on the newly allocated object.
-            unsafe { msg_send![super(CompletionList::alloc(mtm).set_ivars(ivars)), init] }
+            unsafe { msg_send![super(CompletionList::alloc(mtm).set_ivars(ListIvars::default())), init] }
         })
         .clone()
 }
@@ -206,7 +127,7 @@ fn request(state: &LspState, view: &dyn Editor, trigger: Option<String>) {
                 let Some(view) = editor::find_editor(serial) else {
                     return;
                 };
-                list(&crate::state_of(&*view).completion, view.mtm()).show_from(&*view, origin, asked, completions);
+                list(&state_of(&*view).completion, view.mtm()).show_from(&*view, origin, asked, completions);
             });
         });
     }
@@ -310,7 +231,7 @@ pub(crate) fn dismiss_for(completion: &Completion, view: &dyn Editor) {
 pub(crate) fn shift(state: &mut ViewState, change: &Change) {
     if let Some(session) = &mut state.snippet {
         for stop in &mut session.stops {
-            super::decorate::follow(stop, change);
+            follow(stop, change);
         }
     }
 }
@@ -558,7 +479,7 @@ impl CompletionList {
             return;
         }
         let origin = self.ivars().origins.borrow().get(index).copied();
-        let state = crate::state_of(&*view);
+        let state = state_of(&*view);
         let found = match origin {
             Some(origin) => server_by_id(&state, &*view, origin),
             None => server_of(&state, &*view),
@@ -586,7 +507,7 @@ impl CompletionList {
         *self.ivars().resolving.borrow_mut() = ticket.ok();
     }
 
-    fn accept(&self) {
+    pub(crate) fn accept(&self) {
         let (Some(index), Some(view)) = (self.selected(), self.view()) else {
             self.close();
             return;
@@ -602,7 +523,7 @@ impl CompletionList {
         self.close();
         if let Some(item) = item {
             insert(&*view, &item, start);
-            super::signature::completed(&super::state_of(&*view), &*view);
+            crate::signature::completed(&state_of(&*view), &*view);
         }
     }
 
@@ -646,7 +567,7 @@ fn insert(view: &dyn Editor, item: &CompletionItem, start: usize) {
         .unwrap_or(start)
         .min(cursor);
     let mut edits = vec![(main_start..cursor, insertion.snippet.text.clone())];
-    let extra = super::edits::ranges(view, item.additional_text_edits.as_deref().unwrap_or_default());
+    let extra = crate::edits::ranges(view, item.additional_text_edits.as_deref().unwrap_or_default());
     let shift: isize = extra
         .iter()
         .filter(|(range, _)| range.end <= main_start)
@@ -657,7 +578,7 @@ fn insert(view: &dyn Editor, item: &CompletionItem, start: usize) {
             .into_iter()
             .filter(|(range, _)| range.end <= main_start || range.start >= cursor),
     );
-    super::edits::apply_text_edits(view, edits);
+    crate::edits::apply_text_edits(view, edits);
     let base = main_start.saturating_add_signed(shift);
     let base = u32::try_from(base).unwrap_or(u32::MAX);
     let mut stops: Vec<Range<usize>> = insertion

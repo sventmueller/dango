@@ -46,7 +46,7 @@ const STATIONS: Duration = Duration::from_secs(120);
 const SHORT: Duration = Duration::from_secs(20);
 
 pub(crate) fn run() {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     ide_leitstand::probe::use_script(cx.leitstand(), Some(script()));
     ide_leitstand::probe::use_agents(
         cx.leitstand(),
@@ -171,7 +171,7 @@ fn origins(root: PathBuf, controller: &Retained<WindowController>) {
 
 /// Starts an order whose builder objects to its criteria.
 fn start(root: PathBuf, controller: &Retained<WindowController>) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let order = NewOrder {
         title: "Notizen schreiben".into(),
         goal: "Write notes into notes.txt.".into(),
@@ -186,7 +186,7 @@ fn start(root: PathBuf, controller: &Retained<WindowController>) {
     wait_within(
         STATIONS,
         move || {
-            crate::context::app()
+            crate::window::app()
                 .leitstand()
                 .with_order(&probe.0, &probe.1, |o| {
                     matches!(o.condition(), Condition::Waiting(WaitReason::CriteriaObjection { .. }))
@@ -254,7 +254,7 @@ fn press(root: &Path, id: &OrderId, command: OrderCommand) -> bool {
 }
 
 fn objects(root: &Path, id: &OrderId) -> bool {
-    crate::context::app()
+    crate::window::app()
         .leitstand()
         .with_order(root, id, |o| {
             matches!(o.condition(), Condition::Waiting(WaitReason::CriteriaObjection { .. }))
@@ -324,13 +324,13 @@ fn narrow_sidebar(controller: &WindowController) {
 
 /// "Weiter" overrules the objection; the builder's next turn asks a question, and the order waits for the answer.
 fn overrule(root: PathBuf, id: OrderId) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     cx.leitstand().command(&*cx, &root, Command::Continue(id.clone()));
     let probe = (root.clone(), id.clone());
     wait_within(
         STATIONS,
         move || {
-            crate::context::app()
+            crate::window::app()
                 .leitstand()
                 .with_order(&probe.0, &probe.1, |o| {
                     matches!(o.condition(), Condition::Waiting(WaitReason::Question { .. }))
@@ -382,7 +382,7 @@ fn question_card(root: PathBuf, id: OrderId) {
     wait_within(
         STATIONS,
         move || {
-            crate::context::app()
+            crate::window::app()
                 .leitstand()
                 .with_order(&probe.0, &probe.1, |o| {
                     matches!(o.condition(), Condition::Waiting(WaitReason::Question { asked, .. }) if asked.tool.is_some())
@@ -433,7 +433,7 @@ fn permission_card(root: PathBuf, id: OrderId) {
     wait_within(
         STATIONS,
         move || {
-            crate::context::app()
+            crate::window::app()
                 .leitstand()
                 .with_order(&probe.0, &probe.1, |o| {
                     *o.condition() == Condition::Waiting(WaitReason::Acceptance)
@@ -444,7 +444,7 @@ fn permission_card(root: PathBuf, id: OrderId) {
             check(
                 "after \"Weiter\" the builder carries the criteria as they are on to acceptance",
                 accepted
-                    && crate::context::app()
+                    && crate::window::app()
                         .leitstand()
                         .with_order(&root, &id, |o| !o.contract_due())
                         .unwrap_or(false),
@@ -469,7 +469,7 @@ fn abort(root: PathBuf, id: OrderId) {
             wait_within(
                 SHORT,
                 move || {
-                    crate::context::app()
+                    crate::window::app()
                         .leitstand()
                         .with_order(&probe.0, &probe.1, |o| *o.condition() == Condition::Aborted)
                         .unwrap_or(false)
@@ -480,7 +480,7 @@ fn abort(root: PathBuf, id: OrderId) {
                         answered && aborted,
                         state(&root, &id),
                     );
-                    let cx = crate::context::app();
+                    let cx = crate::window::app();
                     ide_leitstand::probe::use_script(cx.leitstand(), None);
                     ide_leitstand::probe::use_agents(cx.leitstand(), None);
                     finish(SCENARIO);

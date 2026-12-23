@@ -11,8 +11,7 @@ use objc2::{DefinedClass, MainThreadOnly};
 use splat_i18n::t;
 
 use super::{State, go_to_conflict, set};
-use crate::reading::{BUDGET, RETRY};
-use crate::util::{main_after, main_soon};
+use crate::util::{BUDGET, RETRY, main_after, main_soon};
 use crate::view::EditorTextView;
 
 /// Merges the file's changes into the editor's text against the version both started from: a clean merge as one undo
@@ -51,7 +50,7 @@ fn next(view: &EditorTextView) -> u64 {
 
 /// The editor that asked for a merge, and which of its merges it was.
 struct Asker {
-    cx: MainThreadBound<std::rc::Weak<crate::State>>,
+    cx: MainThreadBound<std::rc::Weak<crate::view::State>>,
     serial: EditorSerial,
     asked: u64,
 }
@@ -62,7 +61,7 @@ impl Asker {
         let Some(cx) = ide_core::main_thread::marker().and_then(|mtm| self.cx.get(mtm).upgrade()) else {
             return;
         };
-        if let Some(view) = crate::find_editor_in(&cx, self.serial)
+        if let Some(view) = crate::view::find_editor_in(&cx, self.serial)
             && view.ivars().file.merge_asked.get() == self.asked
         {
             f(&view);
@@ -84,7 +83,7 @@ fn arrived(view: &EditorTextView, settled: Option<Settled>) {
     match made {
         Ok(changes) => {
             view.apply_model_changes(&changes);
-            crate::update_dirty(view);
+            crate::file::update_dirty(view);
             set(view, (conflicts > 0).then_some(State::Marked(conflicts)));
             if conflicts > 0 {
                 go_to_conflict(view, true);

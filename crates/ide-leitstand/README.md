@@ -13,4 +13,4 @@ flowchart LR
     runtime -->|"Factory, Registry, worktrees, gates"| crates["ide-factory, ide-session, ide-git"]
 ```
 
-The self-test's hooks are behind the feature `selftest`.
+The self-test's hooks are behind the feature `selftest`. The integration tests in `tests/` use them too: `tests/app` is a host without windows on a repository and a data folder of its own, whose main thread runs the runtime's jobs, so each test is a program with its own `main`.

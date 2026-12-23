@@ -15,6 +15,8 @@ mod held;
 mod life;
 mod outgoing;
 mod paths;
+#[cfg(test)]
+mod property_tests;
 mod publisher;
 mod requests;
 mod restart;

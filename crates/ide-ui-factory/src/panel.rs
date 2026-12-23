@@ -23,17 +23,17 @@ use objc2_app_kit::{NSMenu, NSMenuDelegate, NSMenuItem, NSOutlineView, NSStackVi
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
-use crate::actions::Target;
-use crate::host::{State, host};
+use crate::host::host;
 use crate::model::detail::Command;
 use crate::model::list::{Key, Line, List};
+use crate::target::{Target, Views};
 
 pub(crate) struct PanelIvars {
     id: u64,
     window: Workspace,
     root: PathBuf,
-    /// The crate's state, weak because the state holds the panel.
-    state: Weak<State>,
+    /// The Leitstand's views, weak because they hold the panel.
+    views: Weak<dyn Views>,
     list: RefCell<List>,
     /// The objects that stand for the outline's rows, the same one for a key as long as its row shows.
     items: RowItems<Key>,
@@ -135,7 +135,7 @@ define_class!(
         #[unsafe(method(ideFactoryShowBoard:))]
         fn board_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                crate::board::show(&self.target());
+                self.target().show_board();
             });
         }
 
@@ -144,7 +144,7 @@ define_class!(
             guarded((), || {
                 let row = self.ui().outline.clickedRow();
                 if let Some(id) = self.order_at(row) {
-                    crate::order::open(&self.target(), &id);
+                    self.target().open_order(&id);
                 }
             });
         }
@@ -175,15 +175,19 @@ impl WorkspacePart for FactoryPanel {
 }
 
 impl FactoryPanel {
-    /// The panel of `window` for the folder `root`, put in place of the window's Leitstand page.
-    pub(crate) fn attach(window: Workspace, root: PathBuf, state: &std::rc::Rc<State>) -> Retained<FactoryPanel> {
-        state.panels.detach(window);
-        let mtm = window.mtm();
+    /// The panel of `window` for the folder `root`, with the number `id` among the panels; not in the window yet.
+    pub(crate) fn new(
+        mtm: MainThreadMarker,
+        id: u64,
+        window: Workspace,
+        root: PathBuf,
+        views: Weak<dyn Views>,
+    ) -> Retained<FactoryPanel> {
         let ivars = PanelIvars {
-            id: state.panels.next_id(),
+            id,
             window,
             root,
-            state: std::rc::Rc::downgrade(state),
+            views,
             list: RefCell::new(List::default()),
             items: RowItems::default(),
             ui: OnceCell::new(),
@@ -199,19 +203,26 @@ impl FactoryPanel {
         let panel: Retained<FactoryPanel> =
             unsafe { msg_send![super(FactoryPanel::alloc(mtm).set_ivars(ivars)), init] };
         let _ = panel.ivars().ui.set(panel.build(mtm));
-        state.panels.insert(panel.ivars().id, panel.clone());
-        window.set_panel_page(Panel::Leitstand, &panel.ui().page);
-        let weak = objc2::rc::Weak::from_retained(&panel);
-        HeldReload::watch(&panel.ui().page, move || {
+        panel
+    }
+
+    pub(crate) fn id(&self) -> u64 {
+        self.ivars().id
+    }
+
+    /// Puts the panel in place of `window`'s Leitstand page.
+    pub(crate) fn show_in(&self, window: Workspace) {
+        window.set_panel_page(Panel::Leitstand, &self.ui().page);
+        let weak = objc2::rc::Weak::from(self);
+        HeldReload::watch(&self.ui().page, move || {
             if let Some(panel) = weak.load()
                 && panel.ivars().held.catch_up(&panel.ui().outline)
             {
                 panel.reload();
             }
         });
-        window.set_panel_accessory(Panel::Leitstand, &panel.ui().header);
-        panel.reload();
-        panel
+        window.set_panel_accessory(Panel::Leitstand, &self.ui().header);
+        self.reload();
     }
 
     fn build(&self, mtm: MainThreadMarker) -> PanelUi {
@@ -248,10 +259,10 @@ impl FactoryPanel {
 
     #[expect(
         clippy::expect_used,
-        reason = "the panel builds its parts in `attach`, before anything calls this"
+        reason = "the panel builds its parts in `new`, before anything calls this"
     )]
     pub(crate) fn ui(&self) -> &PanelUi {
-        self.ivars().ui.get().expect("the panel builds its views in `attach`")
+        self.ivars().ui.get().expect("the panel builds its views in `new`")
     }
 
     /// What its window, folder and state are, for the commands it starts.
@@ -259,7 +270,7 @@ impl FactoryPanel {
         Target::new(
             self.ivars().window,
             self.ivars().root.clone(),
-            self.ivars().state.clone(),
+            self.ivars().views.clone(),
         )
     }
 

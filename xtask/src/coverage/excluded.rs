@@ -52,7 +52,7 @@ pub(super) fn is_test_only(file: &str) -> bool {
         || file.ends_with("/selftest_probe.rs")
         || file.contains("/selftest_probe/")
         || file == "crates/ide-acp/src/test_agent.rs"
-        || file == "src/remote/testing.rs"
+        || file.starts_with("crates/ide-remote-testing/")
         || file.starts_with("crates/ide-acp/src/bin/")
         || ["ide-codex", "ide-opencode"].iter().any(|c| {
             file == format!("crates/{c}/src/test_server.rs")

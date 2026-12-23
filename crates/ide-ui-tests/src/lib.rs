@@ -4,40 +4,33 @@
 //! its `Host` (E99).
 
 mod coverage;
+mod flow;
 mod gutter;
 mod host;
 mod model;
 mod outline;
 mod panel;
 mod run;
+mod there;
+mod work;
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use ide_test::{DebugTarget, Scope, TestId, Tool};
+use ide_test::{Scope, TestId, Tool};
 use ide_ui_common::workbench::{Panel, Panels, window_of};
 use ide_ui_common::workspace_host::Workspace;
+use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::NSMenuItem;
-use splat_i18n::{t, tf};
+use splat_i18n::t;
 
-pub use coverage::coverage_marks;
-pub use gutter::{gutter_click, gutter_items, gutter_mark, has_marks};
+use flow::Event;
+use host::{of, with_panel};
+
+pub use gutter::{SOURCE, coverage_marks, gutter_click, gutter_items, gutter_mark, has_marks};
 pub use host::{Host, State, TrustHost, install};
 pub use panel::{TestsPanel, state_symbol};
-
-/// The source of the marks failed asserts leave, beside the language servers' own (E111).
-pub const SOURCE: u64 = u64::MAX;
-
-/// Runs `f` with the panel `id`, if its window is still open.
-pub(crate) fn with_panel(id: u64, f: impl FnOnce(&TestsPanel)) {
-    host::host().state().panels.with(id, f);
-}
-
-fn of(state: &State, window: Workspace) -> Option<Retained<TestsPanel>> {
-    state.panels.of(window)
-}
 
 /// The window shows the folder `root`, the copy of `remote` for a remote workspace: its panel lists the tests, those
 /// of tools that list by building from the sources, once it shows or an editor's gutter needs them.
@@ -49,20 +42,20 @@ pub fn attach(state: &State, window: Workspace, root: PathBuf, remote: Option<Rc
     window.set_panel_page(Panel::Tests, &page);
     window.set_panel_accessory(Panel::Tests, &header);
     state.panels.insert(id, panel);
-    ide_ui_common::panel::watch_view(&page, move || with_panel(id, TestsPanel::needed), None);
+    ide_ui_common::panel::watch_view(&page, move || with_panel(id, |panel| panel.tell(Event::Needed)), None);
 }
 
 /// The user trusts `root` now: its panels list their tests, if they were needed already.
 pub fn trust_changed(state: &State, root: &Path) {
     for panel in state.panels.for_root(root) {
-        panel.trusted();
+        panel.tell(Event::Trusted);
     }
 }
 
 /// The window's folder closes: its panel goes.
 pub fn window_closed(state: &State, window: Workspace) {
     if let Some(panel) = of(state, window) {
-        panel.cancel_starts();
+        panel.tell(Event::Closed);
     }
     state.panels.detach(window);
 }
@@ -74,14 +67,9 @@ fn at_cursor(state: &State, window: Workspace) -> Option<(Retained<TestsPanel>, 
     let editor = ide_ui_editor::focused_editor(&window)?;
     let path = editor.document().path()?.to_path_buf();
     let line = gutter::caret_line(&editor);
-    panel.needed();
+    panel.tell(Event::Needed);
     gutter::locate(&panel, &editor);
-    let found = panel
-        .ivars()
-        .board
-        .borrow()
-        .at(&path, line)
-        .map(|e| (e.tool, e.test.id.clone()));
+    let found = panel.board().at(&path, line).map(|e| (e.tool, e.test.id.clone()));
     let (tool, id) = found?;
     Some((panel, tool, id))
 }
@@ -89,14 +77,14 @@ fn at_cursor(state: &State, window: Workspace) -> Option<(Retained<TestsPanel>, 
 /// Runs the test at the caret, or says there is none (⌃⌥⌘U).
 pub fn run_at_cursor(state: &State, window: Workspace) {
     match at_cursor(state, window) {
-        Some((panel, tool, id)) => panel.run(tool, Scope::Test(id)),
+        Some((panel, tool, id)) => panel.tell(Event::Run(tool, Scope::Test(id))),
         None => ide_ui_common::alert::warn(window.mtm(), t("Kein Test an der Einfügemarke"), ""),
     }
 }
 
 pub fn debug_at_cursor(state: &State, window: Workspace) {
     match at_cursor(state, window) {
-        Some((panel, tool, id)) => debug(&panel, tool, &id),
+        Some((panel, tool, id)) => panel.debug(tool, &id),
         None => ide_ui_common::alert::warn(window.mtm(), t("Kein Test an der Einfügemarke"), ""),
     }
 }
@@ -105,7 +93,7 @@ pub fn debug_at_cursor(state: &State, window: Workspace) {
 pub fn rerun(state: &State, window: Workspace) {
     window.parts_ready();
     if let Some(panel) = of(state, window) {
-        panel.rerun();
+        panel.tell(Event::Rerun);
     }
 }
 
@@ -113,31 +101,8 @@ pub fn run_all(state: &State, window: Workspace) {
     window.parts_ready();
     if let Some(panel) = of(state, window) {
         window.activate_panel(Panel::Tests);
-        panel.run_everything();
+        panel.tell(Event::RunAll);
     }
-}
-
-/// Debugs the test `id` of `tool` in the panel's window, as the Debug panel does a program (C31, F27).
-pub(crate) fn debug(panel: &TestsPanel, tool: Tool, id: &TestId) {
-    let Some(target) = tool.debug(&panel.folder(tool), id) else {
-        let text = tf("Tests von {} lassen sich nicht debuggen", &[tool.name()]);
-        ide_ui_common::alert::warn(panel.mtm(), &text, "");
-        return;
-    };
-    let program = match target {
-        DebugTarget::Native { build, target, args } => ide_dap::TestProgram::Native {
-            build: build.args,
-            cwd: build.cwd,
-            target,
-            args,
-        },
-        DebugTarget::Go { package, args } => ide_dap::TestProgram::Go { package, args },
-        DebugTarget::PythonModule { module, args, cwd } => ide_dap::TestProgram::PythonModule { module, args, cwd },
-        DebugTarget::Node { program, args, cwd } => ide_dap::TestProgram::Node { program, args, cwd },
-    };
-    let name = id.name.rsplit("::").next().unwrap_or(&id.name).to_string();
-    let workspace = Workspace::new(ide_ui_common::workbench::workspace_of(panel.window()));
-    ide_ui_debug::debug_test(workspace, name, program);
 }
 
 /// The Debug menu with its Tests section (E111): run and debug the test at the caret, run the last run again and every
@@ -178,9 +143,6 @@ pub fn with_menu_items(
     }
     debug_menu
 }
-
-#[cfg(test)]
-mod testing;
 
 #[cfg(feature = "selftest")]
 pub mod probe;

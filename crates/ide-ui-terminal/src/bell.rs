@@ -1,15 +1,12 @@
 //! The bell of a terminal view: a flash of the view where the user sees it, else the system's sound.
 
-mod model;
-
 use std::time::Instant;
 
 use objc2::DefinedClass;
 use objc2_app_kit::{NSBeep, NSWorkspace};
 
-pub(crate) use self::model::Bell;
-use self::model::{FLASH, Ring};
 use crate::Change;
+use crate::held::bell::{FLASH, Ring};
 use crate::view::TerminalView;
 use ide_ui_common::util::main_after;
 

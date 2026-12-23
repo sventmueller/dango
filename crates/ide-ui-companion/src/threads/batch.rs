@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 /// The shortest time between two requests.
-pub(super) const GAP: Duration = Duration::from_millis(500);
+pub(crate) const GAP: Duration = Duration::from_millis(500);
 /// The most records one request saves; CloudKit refuses more than 400.
 const MOST_RECORDS: usize = 400;
 /// The most bytes one request saves, below CloudKit's 2 MB per request.
@@ -12,13 +12,13 @@ const MOST_BYTES: usize = 1_500_000;
 
 /// One session's records to save, the tail and maybe the whole thread, which go in the same request.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct Due {
-    pub(super) session: String,
-    pub(super) revision: u64,
+pub(crate) struct Due {
+    pub(crate) session: String,
+    pub(crate) revision: u64,
     /// Record name and JSON.
-    pub(super) records: Vec<(String, String)>,
+    pub(crate) records: Vec<(String, String)>,
     /// An iPhone looks at it or it waits for the user.
-    pub(super) urgent: bool,
+    pub(crate) urgent: bool,
 }
 
 impl Due {
@@ -29,7 +29,7 @@ impl Due {
 
 /// The records due and the request under way.
 #[derive(Debug, Default)]
-pub(super) struct Batch {
+pub(crate) struct Batch {
     due: Vec<Due>,
     sending: bool,
     last: Option<Instant>,
@@ -37,7 +37,7 @@ pub(super) struct Batch {
 
 impl Batch {
     /// Adds `due`, replacing what was due of its session.
-    pub(super) fn push(&mut self, due: Due) {
+    pub(crate) fn push(&mut self, due: Due) {
         match self.due.iter_mut().find(|kept| kept.session == due.session) {
             Some(kept) => *kept = due,
             None => self.due.push(due),
@@ -45,7 +45,7 @@ impl Batch {
     }
 
     /// How long from `now` until the next request may go, `None` when none is due or one is under way.
-    pub(super) fn wait(&self, now: Instant) -> Option<Duration> {
+    pub(crate) fn wait(&self, now: Instant) -> Option<Duration> {
         if self.sending || self.due.is_empty() {
             return None;
         }
@@ -56,7 +56,7 @@ impl Batch {
     }
 
     /// The next request's records at `now`, urgent sessions first and then those due longest, if one may go.
-    pub(super) fn take(&mut self, now: Instant) -> Option<Vec<Due>> {
+    pub(crate) fn take(&mut self, now: Instant) -> Option<Vec<Due>> {
         if !self.wait(now)?.is_zero() {
             return None;
         }
@@ -75,12 +75,12 @@ impl Batch {
     }
 
     /// The request under way ended.
-    pub(super) fn sent(&mut self) {
+    pub(crate) fn sent(&mut self) {
         self.sending = false;
     }
 
     /// Drops what is due of `session`, as of a thread that closed.
-    pub(super) fn forget(&mut self, session: &str) {
+    pub(crate) fn forget(&mut self, session: &str) {
         self.due.retain(|due| due.session != session);
     }
 }

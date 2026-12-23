@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::changes::Changes;
-use crate::{Command, DebugTarget, Location, Report, Scope, State, Test, TestId, command, escaped};
+use crate::{Command, DebugTarget, Location, NoList, Report, Scope, State, Test, TestId, command, escaped};
 
 /// Dango's Vitest reporter.
 const VITEST_REPORTER: &str = include_str!("dango_vitest.mjs");
@@ -98,11 +98,9 @@ pub(crate) fn jest_run(root: &Path, scope: &Scope, scratch: &Path) -> Command {
     with_reporter(run, "--reporters", "dango_jest.cjs", JEST_REPORTER, scratch)
 }
 
-pub(crate) fn vitest_tests(output: &str) -> Vec<Test> {
-    let Ok(listed) = serde_json::from_str::<Vec<Listed>>(output) else {
-        return Vec::new();
-    };
-    listed
+pub(crate) fn vitest_tests(output: &str) -> Result<Vec<Test>, NoList> {
+    let listed: Vec<Listed> = serde_json::from_str(output).map_err(NoList)?;
+    Ok(listed
         .into_iter()
         .map(|l| Test {
             location: l.location.map(|p| Location {
@@ -115,7 +113,7 @@ pub(crate) fn vitest_tests(output: &str) -> Vec<Test> {
                 name: l.name,
             },
         })
-        .collect()
+        .collect())
 }
 
 /// Jest's listing names files only; each stands for its tests until a run names them.

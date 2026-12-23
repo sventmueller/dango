@@ -7,8 +7,8 @@ use objc2::runtime::Sel;
 use objc2::sel;
 use objc2_app_kit::NSAccessibility;
 
+use crate::host;
 use crate::model::RowKey;
-use crate::panel;
 use ide_ui_common::workspace_host::AsWorkspace;
 
 /// A stash entry as its row shows it: commit, message.
@@ -17,7 +17,7 @@ pub(crate) type StashSeen = (ide_git::CommitId, String);
 /// The stash entries the panel lists, newest first.
 pub fn stashes(controller: &(impl AsWorkspace + ?Sized)) -> Vec<StashSeen> {
     let controller = &controller.as_workspace();
-    let Some(panel) = panel::of(controller) else {
+    let Some(panel) = host::of(controller) else {
         return Vec::new();
     };
     let state = panel.read();
@@ -32,7 +32,7 @@ pub fn stashes(controller: &(impl AsWorkspace + ?Sized)) -> Vec<StashSeen> {
 /// The count the section's pill shows, if the section shows.
 pub fn stash_pill(controller: &(impl AsWorkspace + ?Sized)) -> Option<String> {
     let controller = &controller.as_workspace();
-    let panel = panel::of(controller)?;
+    let panel = host::of(controller)?;
     let item = panel.item_for(&RowKey::Section(crate::model::Section::Stashes));
     let outline = &panel.built_ui().outline;
     // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
@@ -44,13 +44,13 @@ pub fn stash_pill(controller: &(impl AsWorkspace + ?Sized)) -> Option<String> {
 /// Whether a stash apply waits at its conflicts, and whether it was a pop.
 pub fn stash_conflict(controller: &(impl AsWorkspace + ?Sized)) -> Option<bool> {
     let controller = &controller.as_workspace();
-    panel::of(controller)?.read().stash_apply.as_ref().map(|s| s.pop)
+    host::of(controller)?.read().stash_apply.as_ref().map(|s| s.pop)
 }
 
 /// The banner's title, text and buttons, while it shows.
 pub fn banner(controller: &(impl AsWorkspace + ?Sized)) -> Option<[String; 4]> {
     let controller = &controller.as_workspace();
-    let panel = panel::of(controller)?;
+    let panel = host::of(controller)?;
     let banner = &panel.built_ui().banner;
     (!banner.view.isHidden()).then(|| {
         [
@@ -65,7 +65,7 @@ pub fn banner(controller: &(impl AsWorkspace + ?Sized)) -> Option<[String; 4]> {
 /// "Stash …" from the menu beside "Commit".
 pub fn stash(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
-    if let Some(panel) = panel::of(controller) {
+    if let Some(panel) = host::of(controller) {
         panel.stashes().ask(&panel);
     }
 }
@@ -73,7 +73,7 @@ pub fn stash(controller: &(impl AsWorkspace + ?Sized)) {
 /// "Nur Vorgemerktes stashen".
 pub fn stash_staged(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
-    if let Some(panel) = panel::of(controller) {
+    if let Some(panel) = host::of(controller) {
         panel.stashes().stash_staged(&panel);
     }
 }
@@ -94,15 +94,15 @@ pub fn stash_action(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::Co
         StashAction::Pop => sel!(ideGitPopStash:),
         StashAction::Drop => sel!(ideGitDropStash:),
     };
-    if let Some(panel) = panel::of(controller) {
-        crate::ops::run_row_action(&panel, selector, vec![RowKey::Stash(hash.clone())]);
+    if let Some(panel) = host::of(controller) {
+        panel.run_row_action(selector, vec![RowKey::Stash(hash.clone())]);
     }
 }
 
 /// "Fertig" or "Abbrechen …" in the banner of a stash conflict.
 pub fn end_conflict(controller: &(impl AsWorkspace + ?Sized), finish: bool) {
     let controller = &controller.as_workspace();
-    if let Some(panel) = panel::of(controller) {
+    if let Some(panel) = host::of(controller) {
         if finish {
             panel.stashes().finish_conflict(&panel);
         } else {
@@ -114,7 +114,7 @@ pub fn end_conflict(controller: &(impl AsWorkspace + ?Sized), finish: bool) {
 /// Opens the row of the stash entry `hash`, as a click on it does.
 pub fn open_stash(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::CommitId) {
     let controller = &controller.as_workspace();
-    let Some(panel) = panel::of(controller) else { return };
+    let Some(panel) = host::of(controller) else { return };
     let item = panel.item_for(&RowKey::Stash(hash.clone()));
     // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
     let row = unsafe { panel.built_ui().outline.rowForItem(Some(&item)) };
@@ -124,7 +124,7 @@ pub fn open_stash(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::Comm
 /// Selects the row of the stash entry `hash`, and only it.
 pub fn select_stash(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::CommitId) {
     let controller = &controller.as_workspace();
-    let Some(panel) = panel::of(controller) else { return };
+    let Some(panel) = host::of(controller) else { return };
     let outline = &panel.built_ui().outline;
     // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
     let row = unsafe { outline.rowForItem(Some(&panel.item_for(&RowKey::Stash(hash.clone())))) };
@@ -136,13 +136,13 @@ pub fn select_stash(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::Co
 /// The files the list shows below the stash entry `hash`.
 pub fn stash_rows(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::CommitId) -> Vec<PathBuf> {
     let controller = &controller.as_workspace();
-    let Some(panel) = panel::of(controller) else {
+    let Some(panel) = host::of(controller) else {
         return Vec::new();
     };
     let outline = &panel.built_ui().outline;
     (0..outline.numberOfRows())
         .filter_map(|row| outline.itemAtRow(row))
-        .filter_map(|item| match panel::key_of(&item)? {
+        .filter_map(|item| match crate::panel::key_of(&item)? {
             RowKey::StashFile(at, file) if at == *hash => Some(file),
             _ => None,
         })
@@ -152,8 +152,8 @@ pub fn stash_rows(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::Comm
 /// Shows what the stash entry `hash` changed in `file`, as a double click on the file's row does.
 pub fn show_stash_diff(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::CommitId, file: &Path) {
     let controller = &controller.as_workspace();
-    if let Some(panel) = panel::of(controller) {
-        crate::ops::show_diff(&panel, &RowKey::StashFile(hash.clone(), file.to_path_buf()), false);
+    if let Some(panel) = host::of(controller) {
+        panel.show_diff(&RowKey::StashFile(hash.clone(), file.to_path_buf()), false);
     }
 }
 
@@ -170,5 +170,5 @@ pub fn stash_diff_counts(
 /// Whether the menu bar's Git command `action` can run now, on the selected rows.
 pub fn can(controller: &(impl AsWorkspace + ?Sized), action: Sel) -> bool {
     let controller = &controller.as_workspace();
-    panel::of(controller).is_some_and(|panel| panel.can(action, &panel.selected_keys()))
+    host::of(controller).is_some_and(|panel| panel.can(action, &panel.selected_keys()))
 }

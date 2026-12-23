@@ -3,12 +3,10 @@
 //! registry of the orders' sessions as the AI tabs reach it. The runtime reaches the app through the host in
 //! `crate::host`.
 
-use std::cell::OnceCell;
 use std::path::Path;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
-use dispatch2::MainThreadBound;
 use ide_factory::{OrderId, RequestId, SessionEvent};
 use ide_factory_client::{Backend, Local, OrderTab, Server};
 use ide_session::{Driver, Launch, LaunchError, Reply, SessionId};
@@ -18,97 +16,31 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::NSAlertSecondButtonReturn;
 use splat_i18n::{t, tf};
 
-pub(crate) use ide_leitstand::{DEFAULTS, Leitstand};
+pub(crate) use ide_leitstand::DEFAULTS;
 
-use crate::context::AppContext;
+use crate::state::leitstand::{Remote, Runtime};
 use crate::window::WindowController;
-
-/// The Leitstand's runtime in the app context, with the way back to that context.
-#[derive(Default)]
-pub(crate) struct Runtime {
-    leitstand: Leitstand,
-    back: OnceCell<Back>,
-    remote: remote::Remote,
-}
+use crate::window::{AppContext, Back};
 
 impl Runtime {
-    pub(crate) fn leitstand(&self) -> &Leitstand {
-        &self.leitstand
-    }
-
     /// Whether the orders run in the server, and how the app reaches them there.
-    pub(crate) fn remote(&self) -> &remote::Remote {
+    pub(crate) fn remote(&self) -> &Remote {
         &self.remote
     }
-
-    /// The way back to the app context for work that starts now.
-    #[expect(
-        clippy::expect_used,
-        reason = "the app delegate binds the Leitstand at startup, before any window opens"
-    )]
-    pub(crate) fn back(&self) -> Back {
-        self.back
-            .get()
-            .cloned()
-            .expect("the app delegate binds the Leitstand before any window opens")
-    }
-
-    /// The way back for a factory, which leads nowhere before the Leitstand is bound.
-    pub(crate) fn factory_back(&self) -> ide_factory_client::Back {
-        self.back
-            .get()
-            .cloned()
-            .map_or_else(ide_factory_client::Back::nowhere, Into::into)
-    }
 }
 
-/// The way back from other threads to the app context on the main thread (E142, E143): work carries it instead of
-/// looking the context up when its answer arrives. The app context keeps one for as long as the app runs, so the last
-/// one never drops on another thread.
-#[derive(Clone)]
-pub(crate) struct Back(Arc<MainThreadBound<Weak<AppContext>>>);
-
-impl Back {
-    /// Runs `f` with the app context, on the main thread and while the app runs; the views reach the app this way
-    /// without looking the context up (E143).
-    #[track_caller]
-    pub(crate) fn with<R>(&self, f: impl FnOnce(&Rc<AppContext>) -> R) -> Option<R> {
-        let mtm = ide_core::main_thread::marker()?;
-        let cx = self.0.get(mtm).upgrade()?;
-        Some(f(&cx))
-    }
+/// The way back for a factory of `cx`, which leads nowhere before the app bound its context.
+pub(crate) fn factory_back(cx: &AppContext) -> ide_factory_client::Back {
+    cx.bound().map_or_else(ide_factory_client::Back::nowhere, Into::into)
 }
 
-#[cfg(test)]
-impl Runtime {
-    /// Gives a test's context [`Back::unbound`], so work that carries the way back starts and its answers go nowhere.
-    pub(crate) fn unbind(&self) {
-        let _ = self.back.set(Back::unbound());
-    }
-}
-
-#[cfg(test)]
-impl Back {
-    /// A way back that leads nowhere, for a test of what needs no context.
-    pub(crate) fn unbound() -> Back {
-        // SAFETY: off the main thread `with` never gets at the value, and the clone below keeps it from being dropped.
-        let mtm = unsafe { MainThreadMarker::new_unchecked() };
-        let back = Back(Arc::new(MainThreadBound::new(Weak::new(), mtm)));
-        let _: &Back = Box::leak(Box::new(back.clone()));
-        back
-    }
-}
-
-/// Binds the runtime and the way back to `cx`, which holds them, once, as the app starts.
+/// Binds the runtime to `cx`, which holds it, once, as the app starts.
 pub(crate) fn bind(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
     let runtime = cx.leitstand_runtime();
-    let _ = runtime
-        .back
-        .set(Back(Arc::new(MainThreadBound::new(Rc::downgrade(cx), mtm))));
     let host: Weak<dyn ide_leitstand::Host> = Rc::downgrade(cx) as Weak<AppContext>;
     runtime.leitstand.bind(
         host,
-        Arc::new(crate::host::LeitstandServices {
+        Arc::new(services::LeitstandServices {
             secrets: cx.secrets().store(),
             back: cx.back(),
         }),
@@ -116,7 +48,7 @@ pub(crate) fn bind(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
         mtm,
     );
     if runtime.remote.served() {
-        let back = runtime.back();
+        let back = cx.back();
         ide_core::settings::on_change(move |_, names| {
             if names.iter().any(|name| name == DEFAULTS.declared().name) {
                 let back = back.clone();
@@ -128,10 +60,23 @@ pub(crate) fn bind(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
     }
 }
 
+/// The user's defaults for orders, kept in the settings (E183).
+pub(crate) fn defaults() -> ide_factory::workflow::UserDefaults {
+    ide_core::settings::Settings::load_user().get(&DEFAULTS)
+}
+
+/// Keeps `defaults` as the user's; the runtime hears of the written setting and reads every folder's rules again.
+pub(crate) fn set_defaults(defaults: &ide_factory::workflow::UserDefaults) {
+    ide_ui_common::unsaved::kept(
+        "saving the defaults of orders",
+        ide_core::settings::Settings::load_user().set(&DEFAULTS, defaults),
+    );
+}
+
 /// The factory of `root`, wherever its orders run: in a server where one runs them, else in the app's own runtime
 /// (E520). Views and app reach a folder's orders only through this.
 pub(crate) fn factory(cx: &AppContext, root: &Path) -> Box<dyn Backend> {
-    let back = cx.leitstand_runtime().factory_back();
+    let back = factory_back(cx);
     if remote::served_at(cx, root) {
         Box::new(Server::new(back, root))
     } else {
@@ -210,7 +155,7 @@ pub(crate) fn open_tab(
     order: &OrderId,
     missed: impl FnOnce() + 'static,
 ) {
-    let way = cx.leitstand_runtime().back.get().cloned();
+    let way = cx.bound();
     let opening = move |tab: Option<OrderTab>| {
         let Some((way, tab)) = way.zip(tab) else {
             return missed();
@@ -323,6 +268,7 @@ pub(crate) mod models {
 }
 
 pub(crate) mod remote;
+mod services;
 
 #[cfg(test)]
 mod tests {

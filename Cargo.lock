@@ -1543,6 +1543,7 @@ dependencies = [
  "ide-remote",
  "ide-thread",
  "ide-workspace-hack",
+ "proptest",
  "serde",
  "serde_json",
  "sha2",
@@ -1565,6 +1566,7 @@ dependencies = [
  "ide-thread",
  "ide-workspace-hack",
  "ignore",
+ "proptest",
  "rustix",
  "serde",
  "serde_json",
@@ -1640,6 +1642,7 @@ dependencies = [
  "ide-product",
  "ide-project",
  "ide-remote",
+ "ide-remote-testing",
  "ide-secrets",
  "ide-server",
  "ide-server-sessions",
@@ -1780,6 +1783,7 @@ dependencies = [
  "ide-remote",
  "ide-thread",
  "ide-workspace-hack",
+ "proptest",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2036,6 +2040,7 @@ dependencies = [
  "ide-factory",
  "ide-git",
  "ide-git-files",
+ "ide-leitstand",
  "ide-leitstand-model",
  "ide-leitstand-wire",
  "ide-process",
@@ -2121,6 +2126,7 @@ dependencies = [
  "ide-remote",
  "ide-workspace-hack",
  "ignore",
+ "proptest",
  "rustix",
  "serde",
  "serde_json",
@@ -2154,6 +2160,7 @@ dependencies = [
  "ide-process",
  "ide-thread",
  "ide-workspace-hack",
+ "proptest",
  "serde",
  "serde_json",
  "splat-i18n",
@@ -2223,6 +2230,20 @@ dependencies = [
  "ide-workspace-hack",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ide-remote-testing"
+version = "1.0.54"
+dependencies = [
+ "ide-core",
+ "ide-mirror",
+ "ide-remote",
+ "ide-secrets",
+ "ide-ui-remote",
+ "ide-workspace-hack",
+ "objc2",
+ "objc2-app-kit",
 ]
 
 [[package]]
@@ -2487,6 +2508,7 @@ dependencies = [
  "ide-session",
  "ide-thread",
  "ide-workspace-hack",
+ "proptest",
  "serde",
  "serde_json",
  "splat-i18n",
@@ -2831,15 +2853,15 @@ version = "1.0.54"
 dependencies = [
  "ide-core",
  "ide-docker",
- "ide-mirror",
  "ide-process",
+ "ide-remote-testing",
  "ide-ui-common",
- "ide-ui-git",
  "ide-ui-remote",
  "ide-workspace-hack",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "proptest",
  "splat-i18n",
 ]
 
@@ -3188,10 +3210,9 @@ dependencies = [
  "ide-dap",
  "ide-document",
  "ide-health",
- "ide-mirror",
  "ide-process",
  "ide-remote",
- "ide-secrets",
+ "ide-remote-testing",
  "ide-test",
  "ide-ui-common",
  "ide-ui-debug",
@@ -3202,6 +3223,7 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "proptest",
  "splat-i18n",
 ]
 

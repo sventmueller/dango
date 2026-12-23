@@ -27,7 +27,7 @@ const SHORT: Duration = Duration::from_secs(20);
 
 pub(crate) fn run() {
     ide_leitstand::probe::use_agents(
-        crate::context::app().leitstand(),
+        crate::window::app().leitstand(),
         Some(std::collections::BTreeMap::from([(
             ide_factory::routing::Agent::Claude,
             ide_factory::routing::AgentStatus::ready(&ide_factory::routing::Agent::Claude),
@@ -74,7 +74,7 @@ fn opened(root: PathBuf, then: fn(PathBuf)) {
             // A server may know the folder before its window has the panel, without which no draft opens.
             let panel =
                 window_of(&probe).and_then(|c| ide_ui_factory::probe::panel(c.handle(), c.context().factory_ui()));
-            panel.is_some() && factory(&crate::context::app(), &probe).loaded()
+            panel.is_some() && factory(&crate::window::app(), &probe).loaded()
         },
         move |shown| {
             let Some(controller) = window_of(&root).filter(|_| shown) else {

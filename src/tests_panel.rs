@@ -9,17 +9,18 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSMenuItem};
 
-use crate::context::AppContext;
-use crate::editor::{EditorTextView, EditorWindow};
+use crate::editor::EditorTextView;
+use crate::window::AppContext;
+use crate::window::EditorWindow;
 use crate::window::WindowController;
 
-impl ide_ui_tests::TrustHost for crate::host::AppHost {
+impl ide_ui_tests::TrustHost for crate::app_host::AppHost {
     fn is_trusted(&self, root: &Path) -> bool {
         crate::trust::is_trusted_from(self.back(), root)
     }
 }
 
-impl ide_ui_tests::Host for crate::host::AppHost {
+impl ide_ui_tests::Host for crate::app_host::AppHost {
     fn state(&self) -> Rc<ide_ui_tests::State> {
         self.context().tests().clone()
     }

@@ -12,6 +12,7 @@ use ide_lsp::lsp_types::{
     Documentation, MarkupKind, ParameterLabel, SignatureHelp, SignatureHelpContext, SignatureHelpTriggerKind,
     SignatureInformation,
 };
+use ide_lsp::offsets as text;
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
@@ -23,36 +24,16 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSMutableAttributedString, NSNumber, NSPoint, NSRange, NSRect, NSSize};
 
-use super::{LspState, server_of, text};
-use crate::editor::Editor;
+use crate::LspState;
+use crate::editor::{Editor, state_of};
+use crate::held::signature::{Help, ShownSignature};
 use crate::host as editor;
+use crate::servers::server_of;
 use ide_ui_common::constant;
 use ide_ui_common::util::{main_soon, ns};
 
 const PADDING: f64 = 6.0;
 const MAX_WIDTH: f64 = 640.0;
-
-/// The window and what it shows; one for the app, as only one editor has the keyboard.
-struct Help {
-    panel: Retained<NSPanel>,
-    field: Retained<NSTextField>,
-    view: Cell<Option<crate::EditorSerial>>,
-    shown: RefCell<Option<SignatureHelp>>,
-    /// The signature shown, which ↑ and ↓ change.
-    active: Cell<usize>,
-    /// Counts questions, so that an answer to an older one is dropped.
-    asked: Cell<u64>,
-    /// The revision and cursor the last question was about, so a cursor that rests is not asked about twice.
-    about: Cell<(Revision, usize)>,
-    /// The parameter VoiceOver read last.
-    announced: RefCell<String>,
-}
-
-/// The signature help on view.
-#[derive(Default)]
-pub(crate) struct ShownSignature {
-    help: RefCell<Option<std::rc::Rc<Help>>>,
-}
 
 /// The window of `shown`, built when there is none yet.
 fn help(shown: &ShownSignature, mtm: MainThreadMarker) -> std::rc::Rc<Help> {
@@ -228,7 +209,7 @@ fn request(state: &LspState, view: &dyn Editor, context: SignatureHelpContext) {
             let (Some(view), Some(mtm)) = (editor::find_editor(serial), MainThreadMarker::new()) else {
                 return;
             };
-            let state = crate::state_of(&*view);
+            let state = state_of(&*view);
             let help = help(&state.signature_help, mtm);
             if help.asked.get() != asked {
                 return;
@@ -361,7 +342,7 @@ fn note(signature: &SignatureInformation, parameter: Option<usize>) -> Option<St
         .collect();
     let joined = paragraph.join(" ");
     let joined = if markdown {
-        super::markdown::plain(&joined)
+        crate::markdown::plain(&joined)
     } else {
         joined
     };

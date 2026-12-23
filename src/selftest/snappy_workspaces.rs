@@ -30,7 +30,7 @@ fn folder(n: usize) -> PathBuf {
     let named: Vec<(&str, &str)> = files.iter().map(|(n, c)| (n.as_str(), c.as_str())).collect();
     let name = format!("{SCENARIO}-{n}");
     let root = helpers::make_project(&name, &named).unwrap_or_else(|_| helpers::root(&name));
-    crate::project::trust(&root);
+    crate::trust::trust(&root);
     root.canonicalize().unwrap_or(root)
 }
 
@@ -45,7 +45,7 @@ fn open_next(folders: Vec<PathBuf>, at: usize) {
         return helpers::wait_windows_drawn(move || warm_up(folders));
     };
     if let Some(mtm) = objc2::MainThreadMarker::new() {
-        crate::app::open_project(&crate::context::app(), mtm, root.clone());
+        crate::app::open_project(&crate::window::app(), mtm, root.clone());
     }
     let probe = root.clone();
     wait_until(
@@ -78,7 +78,7 @@ fn group(folders: &[PathBuf]) -> Option<WindowId> {
 }
 
 fn switch(id: WindowId) {
-    let shown = crate::host::window(id).and_then(|c| {
+    let shown = crate::window::by_id(id).and_then(|c| {
         let members = workspaces::members(&c);
         members.into_iter().find(|member| !member.workspace().is_away())
     });
@@ -92,7 +92,7 @@ fn warm_up(folders: Vec<PathBuf>) {
     let Some(id) = group(&folders) else {
         return give_up(SCENARIO, "the workspaces share a window");
     };
-    let members = crate::host::window(id).map_or(0, |c| workspaces::members(&c).len());
+    let members = crate::window::by_id(id).map_or(0, |c| workspaces::members(&c).len());
     check(
         "four folders are workspaces of one window",
         members == FOLDERS,
@@ -117,7 +117,7 @@ fn measure_switches(id: WindowId) {
                 &spread(&times),
                 appkit_budget(),
             );
-            let shown = crate::host::window(id)
+            let shown = crate::window::by_id(id)
                 .map(|c| {
                     workspaces::members(&c)
                         .iter()

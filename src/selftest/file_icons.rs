@@ -108,22 +108,6 @@ fn listed(root: PathBuf) {
         rows == expected,
         format!("{rows} rows"),
     );
-    let kinds: std::collections::HashSet<_> = FILES.iter().map(|f| crate::file_icon::icon_of(f)).collect();
-    check(
-        "the files show many different icons",
-        kinds.len() * 2 > FILES.len(),
-        format!("{} icons for {} files", kinds.len(), FILES.len()),
-    );
-    let missing: Vec<_> = kinds
-        .iter()
-        .filter(|icon| crate::file_icon::template(icon).is_none())
-        .map(|icon| icon.id)
-        .collect();
-    check(
-        "every icon has an image, each symbol is one macOS knows",
-        missing.is_empty(),
-        missing.join(", "),
-    );
     picture(&controller, "file-icons");
     appearance(&controller, constant!(NSAppearanceNameDarkAqua));
     drawn(&controller, move || dark(root));

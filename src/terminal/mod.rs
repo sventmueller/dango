@@ -7,10 +7,8 @@ mod agent;
 mod changes;
 mod commands;
 mod config;
-mod dev_server;
-mod dock;
-mod held;
 pub(crate) mod keys;
+mod over;
 mod problems;
 mod processes;
 mod signals;
@@ -27,8 +25,9 @@ use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 use splat_i18n::{t, tf};
 
-use crate::context::AppContext;
+use crate::terminal_views::{DevServerBanner, HeldCover, above};
 use crate::util::main_soon;
+use crate::window::AppContext;
 use crate::window::{TabKind, WindowController};
 pub(crate) use changes::{changed, opened};
 pub(crate) use commands::{
@@ -37,11 +36,10 @@ pub(crate) use commands::{
 };
 pub(crate) use config::{settings_changed, switch_off};
 pub(crate) use ide_ui_terminal::{TerminalView, set_option_as_meta};
-pub(crate) use ide_window_model::terminals::progress::{Ring, Tone};
+use over::OfWindow;
 pub(crate) use problems::{finished as command_finished, opened as editor_opened};
 pub(crate) use processes::port_holder;
 pub(crate) use signals::{came_to_front, follow_clicks};
-pub(crate) use state::Terminals;
 
 /// How long a new terminal waits for the login shell's environment, which the app reads once at launch.
 const ENVIRONMENT_WAIT: Duration = Duration::from_secs(30);
@@ -148,7 +146,7 @@ pub(crate) fn closing(controller: &WindowController, tab: TabId) {
         view.with_session(Session::close);
         problems::forget(controller.context(), view.id());
         // Quitting closes the windows too, while the terminals the server holds go on for the next launch (E287).
-        if crate::session::is_quitting(controller.context()) {
+        if controller.context().session().is_quitting() {
             continue;
         }
         if let Some(id) = view.joined().server {
@@ -245,9 +243,9 @@ fn open_in(
         };
         view.set_program(crate::remote::terminal_program(&remote, name, &folder));
     }
-    let banner = dev_server::DevServerBanner::new(mtm, controller);
-    let cover = held::HeldCover::over(mtm, controller, &root);
-    let content = dev_server::above(mtm, &banner, &root);
+    let banner = DevServerBanner::new(mtm, OfWindow::new(controller));
+    let cover = HeldCover::over(mtm, OfWindow::new(controller), &root);
+    let content = above(mtm, &banner, &root);
     let restored = controller.restoring().is_restoring();
     if restored {
         let id = view.id();
@@ -425,7 +423,7 @@ fn start_now(cx: &AppContext, view: &TerminalView) {
 
 /// Starts the shell of `view` with `env`, through the server's tab where the server keeps them.
 fn spawn(cx: &AppContext, view: &TerminalView, env: &[(String, String)]) {
-    if !crate::server_tabs::start_terminal(cx, view, env) {
+    if !cx.beyond().server_tabs.start_terminal(cx, view, env) {
         view.spawn(env);
     }
 }
@@ -449,11 +447,6 @@ pub(crate) fn show_started(cx: &AppContext, id: u64) {
     if let Some(cover) = cx.terminals().cover_of(id) {
         cover.hide();
     }
-}
-
-/// The user trusts `root` now: terminals there that waited for it start (E441).
-pub(crate) fn trust_changed(cx: &AppContext, root: &Path) {
-    crate::server_tabs::trust_changed(cx, root);
 }
 
 /// Cancels `cancel` once terminal `id` closed, so that its direnv or mise stop (E376); looks until `cancel` is.

@@ -191,7 +191,7 @@ impl Tree {
         let WatchEvent::Changed(changes) = event else {
             return true;
         };
-        if changes.git_changed || changes.rules_changed || changes.files.len() >= crate::watch::MAX_FILES {
+        if changes.git_changed || changes.rules_changed || changes.files.len() >= crate::changes::MAX_FILES {
             return true;
         }
         let named: Vec<&Path> = changes

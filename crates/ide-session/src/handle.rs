@@ -16,6 +16,8 @@ use crate::path::PathKind;
 
 mod remote;
 
+#[cfg(test)]
+pub(crate) use remote::Answers;
 pub(crate) use remote::Remote;
 pub use remote::{HandleCall, HandleLink, HandleReply};
 use remote::{outcome, signed_in};
@@ -109,23 +111,6 @@ impl Handle {
             Inner::Claude(session) => session.set_remote_control(on),
             Inner::Remote(remote) => remote.send(HandleCall::SetRemoteControl(on)),
             Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) => {}
-        }
-    }
-
-    /// Switches the Remote Control that reaches the session on or off, in the process that runs it; `done` hears how it
-    /// went, on another thread where the agent answers later.
-    fn switch_remote(&self, on: bool, done: impl FnOnce(Result<(), Explained>) + Send + 'static) {
-        match &self.0 {
-            Inner::Claude(session) => {
-                session.set_remote_control(on);
-                done(Ok(()));
-            }
-            Inner::Codex(_) if on => done(self.start_remote()),
-            Inner::Codex(session) => match session.disable_remote_control() {
-                Ok(reply) => reply.then(move |result| done(result.map(drop).map_err(|error| Explained::of(&error)))),
-                Err(error) => done(Err(Explained::of(&error))),
-            },
-            Inner::OpenCode(_) | Inner::Acp(_) | Inner::Remote(_) => done(Err(crate::manage::unavailable())),
         }
     }
 

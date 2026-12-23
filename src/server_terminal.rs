@@ -9,7 +9,7 @@ use ide_servers::terminals::{Front, program_name};
 use ide_terminal::{Options, Program, Relayed};
 use ide_wire::Call;
 
-use crate::context::AppContext;
+use crate::window::AppContext;
 
 /// The argument that makes this program join a server's terminal: its id and the folder of the server's socket follow.
 pub(crate) const ATTACH_MODE: &str = "--server-attach";
@@ -20,7 +20,7 @@ const CLOSE: Duration = Duration::from_secs(3);
 /// The way of view `view` into the server's terminal that was asked for off the main thread before its shell starts
 /// (docs/phase-30.md, E437); `None` where its shell runs in the app.
 pub(crate) fn relay_view(cx: &AppContext, view: u64, options: &Options) -> Option<ide_ui_terminal::Relay> {
-    let terminal = crate::server_tabs::prepared(cx, view)?;
+    let terminal = cx.server_tabs().take_prepared(view)?;
     joined(cx, options, terminal)
 }
 

@@ -6,10 +6,13 @@
 use std::path::{Path, PathBuf};
 
 use ide_acp::mcp::{McpOrigin, McpServerSpec, McpTransport};
-use ide_core::explain::Explained;
+use ide_core::explain::{Explain, Explained};
 use serde_json::Value;
 
 use super::model::{Blocked, McpDraft, Scope};
+
+/// The file a project lists its servers in.
+const MCP_FILE: &str = ".mcp.json";
 
 /// Where the app keeps which project servers the user switched off for ACP agents, and the user's own servers.
 pub trait McpStore: Send + Sync {
@@ -51,24 +54,34 @@ pub struct AppFile;
 
 impl McpStore for AppFile {
     fn switched_off(&self) -> Vec<String> {
-        std::fs::read(off_file())
+        ide_core::atomic_write::read_json(&off_file())
+            .inspect_err(|error| ide_core::diag::report("reading the MCP servers switched off", error))
             .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .flatten()
             .unwrap_or_default()
     }
 
     fn set_switched_off(&self, off: &[String]) -> Result<(), Explained> {
-        ide_core::atomic_write::write_json(&off_file(), &off).map_err(|e| Explained::of(&e))
+        let file = off_file();
+        // What cannot be read stays, as `off` lacks what it holds.
+        ide_core::atomic_write::read_json::<Vec<String>>(&file)
+            .and_then(|_| ide_core::atomic_write::write_json(&file, &off))
+            .map_err(|e| Explained::of(&e))
     }
 }
 
 /// Every server the agent gets in `project`, also those switched off, with `${VAR}` filled from `env`: the
 /// project's only where the workspace is trusted, then the user's own that no project server shadows, as a project's
-/// server wins over the user's of the same name in Claude Code.
-pub fn servers(store: &dyn McpStore, project: &Path, env: &[(String, String)], trusted: bool) -> Vec<McpServerSpec> {
+/// server wins over the user's of the same name in Claude Code. An error where the project's file cannot be read.
+pub fn servers(
+    store: &dyn McpStore,
+    project: &Path,
+    env: &[(String, String)],
+    trusted: bool,
+) -> Result<Vec<McpServerSpec>, Explained> {
     let mut servers: Vec<McpServerSpec> = if trusted {
         let off = store.switched_off();
-        project_servers(project, env)
+        project_servers(project, env)?
             .into_iter()
             .map(|mut server| {
                 server.enabled = !switched_off(&off, project, &server.name);
@@ -82,12 +95,21 @@ pub fn servers(store: &dyn McpStore, project: &Path, env: &[(String, String)], t
         .filter(|user| !servers.iter().any(|p| p.name == user.name))
         .collect();
     servers.extend(users);
-    servers
+    Ok(servers)
+}
+
+/// The servers a session starts with in the trusted workspace `project`, as [`servers`] finds them; the user's own
+/// alone, with a report, where the project's file cannot be read, as the agent works without them too.
+pub(crate) fn at_start(store: &dyn McpStore, project: &Path, env: &[(String, String)]) -> Vec<McpServerSpec> {
+    servers(store, project, env, true).unwrap_or_else(|error| {
+        ide_core::diag::report("reading a project's MCP servers", error);
+        store.user_servers()
+    })
 }
 
 /// Switches the server `name` on or off: the user's own, or the project's of that name, which wins.
 pub(crate) fn toggle(store: &dyn McpStore, project: &Path, name: &str, enabled: bool) -> Result<(), Explained> {
-    let in_project = project_servers(project, &[]).iter().any(|s| s.name == name);
+    let in_project = project_servers(project, &[])?.iter().any(|s| s.name == name);
     if !in_project && let Some(toggled) = store.toggle_user(name, enabled) {
         return toggled;
     }
@@ -124,20 +146,22 @@ pub fn switch(off: &mut Vec<String>, project: &Path, name: &str, on: bool) {
 }
 
 /// The servers of `project`'s `.mcp.json`, with `${VAR}` and `${VAR:-default}` filled from `env`; none when it is
-/// missing or unreadable.
-pub fn project_servers(project: &Path, env: &[(String, String)]) -> Vec<McpServerSpec> {
-    let Ok(text) = std::fs::read_to_string(project.join(".mcp.json")) else {
-        return Vec::new();
+/// missing.
+fn project_servers(project: &Path, env: &[(String, String)]) -> Result<Vec<McpServerSpec>, Explained> {
+    let failed = |why: String| Explained(format!("{MCP_FILE}: {why}"));
+    let text = match std::fs::read_to_string(project.join(MCP_FILE)) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(failed(error.explain())),
     };
-    let Ok(json) = serde_json::from_str::<Value>(&text) else {
-        return Vec::new();
-    };
-    json.get("mcpServers")
+    let json: Value = serde_json::from_str(&text).map_err(|error| failed(error.to_string()))?;
+    Ok(json
+        .get("mcpServers")
         .and_then(Value::as_object)
         .into_iter()
         .flatten()
         .map(|(name, server)| project_server(name, server, env))
-        .collect()
+        .collect())
 }
 
 fn project_server(name: &str, server: &Value, env: &[(String, String)]) -> McpServerSpec {
@@ -244,7 +268,7 @@ mod tests {
         let dir = ide_core::testing::scratch("acp-mcp-users");
         std::fs::write(dir.join(".mcp.json"), r#"{"mcpServers":{"docs":{"command":"docs"}}}"#).unwrap();
         let store = Users(vec!["docs", "web"], std::sync::Mutex::new(Vec::new()));
-        let found = servers(&store, &dir, &[], true);
+        let found = servers(&store, &dir, &[], true).unwrap();
         let named: Vec<(&str, McpOrigin)> = found.iter().map(|s| (s.name.as_str(), s.origin)).collect();
         assert_eq!(named, [("docs", McpOrigin::Project), ("web", McpOrigin::User)]);
         toggle(&store, &dir, "docs", false).unwrap();
@@ -258,7 +282,11 @@ mod tests {
             1,
             "the user's server switches in the user's list"
         );
-        let untrusted: Vec<String> = servers(&store, &dir, &[], false).into_iter().map(|s| s.name).collect();
+        let untrusted: Vec<String> = servers(&store, &dir, &[], false)
+            .unwrap()
+            .into_iter()
+            .map(|s| s.name)
+            .collect();
         assert_eq!(
             untrusted,
             ["docs", "web"],
@@ -285,7 +313,7 @@ mod tests {
         )
         .unwrap();
         let env = [("BIN".to_string(), "/usr/bin/tool".to_string())];
-        let found = project_servers(&dir, &env);
+        let found = project_servers(&dir, &env).unwrap();
         let web = found.iter().find(|s| s.name == "web").unwrap();
         assert_eq!(
             (web.transport, web.url.as_str()),
@@ -297,8 +325,36 @@ mod tests {
             ("/usr/bin/tool", vec!["-v".to_string()])
         );
         assert!(
-            servers(&AppFile, &dir, &env, false).is_empty(),
+            servers(&AppFile, &dir, &env, false).unwrap().is_empty(),
             "an untrusted workspace hands no project server over"
         );
+    }
+
+    struct Own;
+
+    impl McpStore for Own {
+        fn switched_off(&self) -> Vec<String> {
+            Vec::new()
+        }
+
+        fn set_switched_off(&self, _off: &[String]) -> Result<(), Explained> {
+            Ok(())
+        }
+
+        fn user_servers(&self) -> Vec<McpServerSpec> {
+            vec![project_server("mine", &serde_json::json!({"command": "mine"}), &[])]
+        }
+    }
+
+    #[test]
+    fn a_project_file_that_does_not_parse_is_told_and_a_session_starts_with_the_users_servers() {
+        let dir = ide_core::testing::scratch("acp-mcp-damaged");
+        assert_eq!(project_servers(&dir, &[]), Ok(Vec::new()), "no file, no servers");
+        std::fs::write(dir.join(MCP_FILE), "{\"mcpServers\": {,}}").unwrap();
+        let error = servers(&Own, &dir, &[], true).unwrap_err();
+        assert!(error.0.starts_with(".mcp.json: "), "{error}");
+        assert!(toggle(&Own, &dir, "mine", false).is_err());
+        let names: Vec<String> = at_start(&Own, &dir, &[]).into_iter().map(|s| s.name).collect();
+        assert_eq!(names, ["mine"]);
     }
 }

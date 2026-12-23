@@ -66,7 +66,7 @@ pub(super) fn run() {
 /// Answers a question of ssh a sheet asks now with the password, which takes a new host key too.
 fn answer(values: &Values) {
     if let Some(password) = values.password() {
-        let _ = ide_ui_remote::probe::answer_shown(crate::context::app().remotes(), Some(&password));
+        let _ = ide_ui_remote::probe::answer_shown(crate::window::app().remotes(), Some(&password));
     }
 }
 
@@ -79,9 +79,9 @@ fn connected(remote: &Rc<Remote>, values: &Values) -> bool {
 fn first(values: Values) {
     let root = helpers::make_project("remote-local", &[("main.rs", "fn main() {}\n")])
         .unwrap_or_else(|_| helpers::root("remote-local"));
-    crate::project::trust(&root);
+    crate::trust::trust(&root);
     if let Some(mtm) = MainThreadMarker::new() {
-        crate::app::open_project(&crate::context::app(), mtm, root.clone());
+        crate::app::open_project(&crate::window::app(), mtm, root.clone());
     }
     let probe = root.clone();
     wait_until(move || window_of(&probe).is_some(), move |_| ask(root, values));
@@ -107,7 +107,7 @@ fn ask(root: std::path::PathBuf, values: Values) {
     );
     workspaces::ask_for_machine(&local);
     let fields: Vec<&str> = values.0.iter().map(String::as_str).collect();
-    let filled = ide_ui_remote::probe::fill_shown(crate::context::app().remotes(), Some(&fields));
+    let filled = ide_ui_remote::probe::fill_shown(crate::window::app().remotes(), Some(&fields));
     check("a sheet asks for the machine", filled, values.host());
     wait_within(
         CONNECT,
@@ -213,7 +213,7 @@ fn refuses(controller: &WindowController, remote: &Remote) {
     );
     check(
         "its folder here is never trusted",
-        !crate::project::is_trusted(&remote.base) && crate::project::too_broad(&remote.base),
+        !crate::trust::is_trusted_on_disk(&remote.base) && crate::trust::too_broad(&remote.base),
         remote.base.display().to_string(),
     );
     let mut local = std::process::Command::new("/usr/bin/true");

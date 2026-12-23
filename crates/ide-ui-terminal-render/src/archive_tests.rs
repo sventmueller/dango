@@ -91,15 +91,15 @@ fn the_library_of_an_archive_holds_the_functions_of_every_shader_kept_in_it() {
     };
     let dir = scratch("archive-two");
     let source = unseen_shader();
-    let archive = Archive::open(&device, &dir, &[&source, crate::objects::SHADER]).expect("an archive");
+    let archive = Archive::open(&device, &dir, &[&source, crate::pipelines::SHADER]).expect("an archive");
     archive
         .pipeline(&device, &describe(&compiled(&device, &source)))
         .expect("the terminal's pipeline");
-    crate::objects::pipeline(&device, Some(&archive)).expect("the objects' pipeline");
-    let next = Archive::open(&device, &dir, &[&source, crate::objects::SHADER]).expect("the archive opens again");
+    crate::pipelines::objects(&device, Some(&archive)).expect("the objects' pipeline");
+    let next = Archive::open(&device, &dir, &[&source, crate::pipelines::SHADER]).expect("the archive opens again");
     assert!(next.library(&device, &TERMINAL).is_some());
     assert!(next.library(&device, &["object_vertex", "object_fragment"]).is_some());
-    crate::objects::pipeline(&device, Some(&next)).expect("the objects' pipeline from the archive");
+    crate::pipelines::objects(&device, Some(&next)).expect("the objects' pipeline from the archive");
 }
 
 #[test]

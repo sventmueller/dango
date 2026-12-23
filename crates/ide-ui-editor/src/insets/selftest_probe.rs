@@ -8,14 +8,8 @@ pub use super::rotor::rotor_items;
 
 pub use super::rotor::rotor_step;
 
-/// Whether editors draw as with increased contrast, for the self-test.
-#[derive(Default)]
-pub(crate) struct ForcedContrast {
-    forced_contrast: std::cell::Cell<bool>,
-}
-
 pub(super) fn with_forced_contrast<R>(f: impl FnOnce(&std::cell::Cell<bool>) -> R) -> R {
-    f(&crate::state().editor().forced_contrast.forced_contrast)
+    f(&crate::host::state().editor().forced_contrast)
 }
 
 /// Draws as with increased contrast, which AppKit gives a window only through the system setting, for the self-test.

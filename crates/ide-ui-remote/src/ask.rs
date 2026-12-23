@@ -20,7 +20,7 @@ use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
 use crate::host::{Passwords, Read, remotes_host, secrets_host, windows_host};
-use crate::remote::{Remote, Shared};
+use crate::workspace::{Remote, Shared};
 use ide_remote::Target;
 
 #[cfg(feature = "selftest")]

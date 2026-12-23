@@ -17,7 +17,6 @@ mod reader;
 mod rebind;
 mod reply;
 mod tasks;
-pub(crate) mod text;
 mod unclear;
 
 use std::cell::{OnceCell, RefCell};
@@ -39,7 +38,6 @@ use objc2_ui_kit::{
 use splat_i18n::t;
 
 use self::attach::Attacher;
-pub(crate) use self::attach::shrink;
 use self::bar::Bar;
 use self::composer::Composer;
 use self::history::History;
@@ -47,10 +45,11 @@ use self::pictures::Strips;
 use self::reader::Reader;
 use self::reply::Asks;
 use self::tasks::TaskSheet;
-use crate::app::with_cloud;
 use crate::appearance::{guarded, ns};
+use crate::context::with_cloud;
 use crate::feed::{Feed, Row};
-use crate::link::{self, CHANGED, THREAD_PUSHED};
+use crate::link;
+use crate::signals::{CHANGED, THREAD_PUSHED};
 use crate::staleness::footer::{self, Aged, Footer};
 use crate::thread_model::chips::Choice;
 use crate::thread_model::draft::{Primary, dictated};
@@ -128,7 +127,7 @@ define_class!(
             let _: () = unsafe { msg_send![super(self), viewDidAppear: animated] };
             guarded((), || {
                 if !self.ivars().demo {
-                    crate::app::shown(self.mtm(), &self.session(), true);
+                    crate::presence::shown(self.mtm(), &self.session(), true);
                     self.ivars().reader.appeared();
                 }
                 self.poll();
@@ -145,7 +144,7 @@ define_class!(
             let _: () = unsafe { msg_send![super(self), viewDidDisappear: animated] };
             guarded((), || {
                 if !self.ivars().demo {
-                    crate::app::shown(self.mtm(), &self.session(), false);
+                    crate::presence::shown(self.mtm(), &self.session(), false);
                 }
                 if self.isMovingFromParentViewController() {
                     crate::voice::cancel_dictation(self.mtm(), &self.session());
@@ -288,7 +287,7 @@ impl ThreadController {
         for (selector, name) in [
             (sel!(refresh:), CHANGED),
             (sel!(threadPushed:), THREAD_PUSHED),
-            (sel!(refresh:), link::BECAME_ACTIVE),
+            (sel!(refresh:), crate::signals::BECAME_ACTIVE),
         ] {
             // SAFETY: the controller answers both selectors; the center holds observers weakly since iOS 9.
             unsafe { center.addObserver_selector_name_object(self, selector, Some(&ns(name)), None) };
@@ -430,12 +429,12 @@ impl ThreadController {
             let tokens = found.requests.iter().map(|request| request.token.clone()).collect();
             crate::notify::withdraw(vec![(found.session.clone(), tokens)]);
         }
-        let arrived = ivars.feed.borrow_mut().show(found, link::now());
+        let arrived = ivars.feed.borrow_mut().show(found, crate::clock::local());
         ivars.composer.keep_photos(arrived.images);
         if !ivars.demo {
-            crate::outbox::send::settle(&arrived.commands);
+            crate::prompts::settle(&arrived.commands);
         }
-        let rows = ivars.feed.borrow().rows(link::now());
+        let rows = ivars.feed.borrow().rows(crate::clock::local());
         if first || !same || self.with_history(|history| history.shows(&rows)) != Some(true) {
             self.redraw_with(rows);
         }
@@ -445,7 +444,7 @@ impl ThreadController {
 
     /// Shows the feed as it stands: the history, the title, the request cards and the bar.
     fn redraw(&self) {
-        let rows = self.ivars().feed.borrow().rows(link::now());
+        let rows = self.ivars().feed.borrow().rows(crate::clock::local());
         self.redraw_with(rows);
     }
 
@@ -516,7 +515,7 @@ impl ThreadController {
         let Some(bar) = ivars.bar.get() else { return };
         let feed = ivars.feed.borrow();
         let weak = Weak::from(self);
-        bar.set_chip(feed.chip(link::now()), move |choice| {
+        bar.set_chip(feed.chip(crate::clock::local()), move |choice| {
             if let Some(this) = weak.load() {
                 this.configure(choice);
             }
@@ -552,7 +551,7 @@ impl ThreadController {
             }
             Tap::Tools(id) => {
                 feed.borrow_mut().toggle(id);
-                let rows = feed.borrow().rows(link::now());
+                let rows = feed.borrow().rows(crate::clock::local());
                 self.with_history(|history| history.toggle(path, rows));
             }
             Tap::Offer(id) => unclear::offer(self, &id, path),
@@ -617,7 +616,7 @@ impl ThreadController {
     /// once.
     fn configure(&self, choice: Choice) {
         let session = self.session();
-        let action = choice.note(session, &mut self.ivars().feed.borrow_mut(), link::now());
+        let action = choice.note(session, &mut self.ivars().feed.borrow_mut(), crate::clock::local());
         self.update_bar();
         self.send(action, |this, result| match result {
             Ok(()) => this.poll(),
@@ -636,7 +635,7 @@ impl ThreadController {
             return;
         }
         let done = later(self, done);
-        let here = crate::app::sender(self.mtm());
+        let here = crate::context::sender(self.mtm());
         with_cloud(self.mtm(), move |cloud| {
             link::send(cloud, here, action, Vec::new(), move |stored| {
                 done(stored.map(|_| ()).map_err(|why| why.to_string()))

@@ -5,50 +5,19 @@ use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
     NSBox, NSBoxType, NSButton, NSCellImagePosition, NSColor, NSControlSize, NSFont, NSLayoutConstraintOrientation,
-    NSLineBreakMode, NSStackView, NSStackViewGravity, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSLineBreakMode, NSStackView, NSStackViewGravity, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::NSEdgeInsets;
 use splat_i18n::{t, tf};
 
-use crate::editor::Editor;
+use crate::editor::{Editor, state_of};
+use crate::held::marks::Severity;
+use crate::held::status::{Action, Bar};
+use crate::servers::server_of;
+use crate::{LspState, standing};
 use ide_ui_common::util::{activate, label, ns, pin_inset, set_action, symbol};
 
 pub const HEIGHT: f64 = 24.0;
-
-/// What the bar's button does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Action {
-    None,
-    Install,
-    Cancel,
-    Retry,
-    Restart,
-}
-
-impl Action {
-    fn title(self) -> &'static str {
-        match self {
-            Action::None => "",
-            Action::Install => t("Installieren"),
-            Action::Cancel => t("Abbrechen"),
-            Action::Retry => t("Erneut versuchen"),
-            Action::Restart => t("Neu starten"),
-        }
-    }
-}
-
-/// The controls of one editor's bar.
-pub(crate) struct Bar {
-    problems: Retained<NSButton>,
-    crumbs: Retained<NSButton>,
-    server: Retained<NSTextField>,
-    button: Retained<NSButton>,
-    /// What the bar shows now; a server sends many events that change none of it, and setting a symbol costs layout.
-    shown: std::cell::RefCell<Option<Shown>>,
-}
-
-/// The problem counts, the server's state, the breadcrumbs and the button's action a bar shows.
-type Shown = (Option<(usize, usize)>, String, String, Action);
 
 /// The bar of `view`, with a line above it.
 pub fn bar(mtm: MainThreadMarker, view: &dyn Editor) -> Retained<NSView> {
@@ -128,17 +97,17 @@ pub fn bar(mtm: MainThreadMarker, view: &dyn Editor) -> Retained<NSView> {
 
 /// Shows the current problem counts and the state of the server.
 pub fn refresh(view: &dyn Editor) {
-    refresh_in(&crate::state_of(view), view);
+    refresh_in(&state_of(view), view);
 }
 
 /// Shows the problem counts and the server's state, as `refresh` does, with the crate's `state` at hand.
-pub(crate) fn refresh_in(state: &crate::LspState, view: &dyn Editor) {
-    let counts = super::problem_counts(state, view);
-    let (mut text, action) = super::server_status(state, view);
+pub(crate) fn refresh_in(state: &LspState, view: &dyn Editor) {
+    let counts = problem_counts(state, view);
+    let (mut text, action) = standing::server_status(state, view);
     if let Some(note) = view.lsp().borrow().note.clone() {
         text = note;
     }
-    let crumbs = super::outline::breadcrumbs(view).join(" › ");
+    let crumbs = breadcrumbs(view).join(" › ");
     let view_state = view.lsp().borrow();
     let Some(bar) = view_state.status.as_ref() else { return };
     let shown = (counts, text.clone(), crumbs.clone(), action);
@@ -168,6 +137,35 @@ pub(crate) fn refresh_in(state: &crate::LspState, view: &dyn Editor) {
     bar.server.setToolTip(Some(&ns(&text)));
     bar.button.setHidden(action == Action::None);
     bar.button.setTitle(&ns(action.title()));
+}
+
+/// Counts of the problems `view` shows, errors first, or `None` when no server watches its document.
+fn problem_counts(state: &LspState, view: &dyn Editor) -> Option<(usize, usize)> {
+    server_of(state, view)?;
+    let view_state = view.lsp().borrow();
+    let errors = view_state
+        .marks
+        .iter()
+        .filter(|m| m.item.severity == Severity::Error)
+        .count();
+    let warnings = view_state
+        .marks
+        .iter()
+        .filter(|m| m.item.severity == Severity::Warning)
+        .count();
+    Some((errors, warnings))
+}
+
+/// The names of the symbols around the cursor, outermost first.
+fn breadcrumbs(view: &dyn Editor) -> Vec<String> {
+    let cursor = view.selectedRange().location;
+    view.lsp()
+        .borrow()
+        .crumbs
+        .iter()
+        .filter(|c| c.range().start <= cursor && cursor <= c.range().end)
+        .map(|c| c.item.name.clone())
+        .collect()
 }
 
 fn problems_text(errors: usize, warnings: usize) -> String {

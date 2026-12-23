@@ -17,6 +17,7 @@
 #![forbid(unsafe_code)]
 
 mod anthropic;
+mod attached;
 pub mod chat;
 mod compact;
 pub mod conversation;
@@ -39,6 +40,7 @@ mod real_path;
 mod replay;
 pub mod session;
 mod sse;
+mod state;
 pub mod store;
 #[cfg(any(test, feature = "testing"))]
 pub mod stub;

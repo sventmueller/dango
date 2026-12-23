@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::history::Run;
+use crate::run::Run;
 
 /// Where the user is typing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

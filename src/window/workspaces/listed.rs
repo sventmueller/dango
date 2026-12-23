@@ -9,9 +9,10 @@ use ide_ui_workspaces::panel::{Row, Section, Status};
 use objc2::rc::Retained;
 use splat_i18n::t;
 
-use crate::servers::Reach;
+use ide_servers::added::Reach;
 use ide_wire::WorkspaceEntry;
 
+use crate::window::AppContext;
 use crate::window::WindowController;
 
 /// The listed workspace of `controller`'s folder; a remote workspace's is its server's.
@@ -23,17 +24,37 @@ pub(crate) fn entry_of(controller: &WindowController) -> Option<WorkspaceEntry> 
     controller.context().server_workspaces().entry_of(&folder)
 }
 
+/// The server's workspace `target` shows: an added server's key, none for this Mac's, and the id there.
+pub(crate) fn listed_as(target: &WindowController) -> Option<(Option<String>, String)> {
+    if let Some((server, id)) = server_of(target) {
+        return Some((Some(server), id));
+    }
+    let folder = target
+        .folder()
+        .project()
+        .filter(|_| crate::window::remote_of(target).is_none())?;
+    let entry = target.context().server_workspaces().entry_of(&folder)?;
+    Some((None, entry.id))
+}
+
 /// Whether `controller`'s workspace is listed while the server does not answer, or keeps no list, so the list shows as it
 /// was last and changes nothing (E384); the user is told so.
 pub(super) fn read_only(controller: &WindowController) -> bool {
     if entry_of(controller).is_none() || controller.context().server_workspaces().is_live() {
         return false;
     }
-    crate::server_workspaces::failed(
-        splat_i18n::t("Die Liste der Arbeitsbereiche ließ sich nicht ändern"),
-        &crate::server_workspaces::why_not_live(controller.context()),
-    );
+    let cx = controller.context();
+    cx.beyond().workspaces.refuse_change(cx);
     true
+}
+
+/// The listed workspaces without a window, which the main group's panel lists until one is shown.
+fn unopened(cx: &AppContext, coming: &[PathBuf]) -> Vec<WorkspaceEntry> {
+    let windows = cx.windows().all();
+    let open = (windows.iter())
+        .filter(|w| !w.is_closed() && crate::window::remote_of(w).is_none())
+        .filter_map(|w| w.folder().project());
+    cx.server_workspaces().others(open.chain(coming.iter().cloned()))
 }
 
 /// Adds the rows of the listed workspaces without a window after `rows`, the main group's.
@@ -45,7 +66,7 @@ pub(super) fn add_rows(controller: &WindowController, rows: &mut Vec<Row>) {
             .filter(|row| row.remote.is_none())
             .filter_map(|row| row.folder.clone()),
     );
-    for entry in crate::server_workspaces::unopened(cx, &coming) {
+    for entry in unopened(cx, &coming) {
         rows.push(Row {
             id: WorkspaceId::new(cx.server_workspaces().row_id(&entry.id)),
             title: entry.name.clone(),
@@ -61,7 +82,7 @@ pub(super) fn add_rows(controller: &WindowController, rows: &mut Vec<Row>) {
 /// Shows the listed workspace of row `id` in `owner`'s group, its window made now; whether the row was one.
 pub(super) fn show(owner: &WindowController, id: WorkspaceId) -> bool {
     if let Some((server, entry)) = server_row(owner, id) {
-        crate::servers::open_entry(owner, &server, &entry);
+        owner.context().beyond().workspaces.open_entry(owner, &server, &entry);
         return true;
     }
     let Some(entry) = owner.context().server_workspaces().of_row(id.get()) else {
@@ -80,11 +101,11 @@ pub(super) fn moved(controller: &WindowController) {
         .iter()
         .map(|member| entry_of(member).map(|entry| entry.id))
         .collect();
-    let at = order.iter().position(|id| id.as_deref() == Some(&*entry.id));
-    let Some(at) = at else { return };
-    let before = order[at + 1..].iter().flatten().next().cloned();
-    let after = order[..at].iter().rev().flatten().next().cloned();
-    crate::server_workspaces::move_to(controller.context(), &entry.id, after.as_deref(), before.as_deref());
+    let Some((after, before)) = crate::window::flow::neighbours(&order, &entry.id) else {
+        return;
+    };
+    let cx = controller.context();
+    cx.beyond().workspaces.move_to(cx, &entry.id, after, before);
 }
 
 /// The added server and workspace there that `member`, a remote workspace, shows.
@@ -119,7 +140,7 @@ pub(super) fn sections(owner: &WindowController) -> Vec<Section> {
                 Reach::Mismatch(mismatch) => Some(mismatch.brief.to_owned()),
             },
             why: match reach {
-                Reach::Failed(why) | Reach::Mismatch(crate::servers::Mismatch { why, .. }) => Some(why),
+                Reach::Failed(why) | Reach::Mismatch(ide_servers::added::Mismatch { why, .. }) => Some(why),
                 Reach::Connecting | Reach::Connected => None,
             },
             rows: (entries.iter())

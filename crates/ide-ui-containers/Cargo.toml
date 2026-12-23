@@ -15,7 +15,6 @@ ide-core.workspace = true
 ide-docker.workspace = true
 ide-process.workspace = true
 ide-ui-common.workspace = true
-ide-ui-git.workspace = true
 ide-ui-remote.workspace = true
 splat-i18n.workspace = true
 objc2 = { workspace = true, features = ["catch-all"] }
@@ -26,7 +25,8 @@ ide-workspace-hack.workspace = true
 [dev-dependencies]
 ide-core = { workspace = true, features = ["testing"] }
 # A remote workspace's copy whose server is a shell of this Mac.
-ide-mirror.workspace = true
+ide-remote-testing.workspace = true
+proptest = "1.12.0"
 
 [features]
 # What the self-test reads of the panel and does with it.

@@ -9,21 +9,22 @@ use std::time::Duration;
 use ide_process::Supervisor;
 use ide_ui_common::style;
 use ide_ui_common::util::{
-    flipped, guarded, main_after, main_soon, ns, pin_edges, section_label, set_action, set_label, symbol,
+    flipped, main_after, main_soon, ns, pin_edges, section_label, set_action, set_label, symbol,
 };
 use ide_ui_common::workspace_host::{Workspace, WorkspaceId};
 use objc2::rc::{Retained, Weak};
-use objc2::runtime::{AnyObject, NSObject};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::runtime::AnyObject;
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSButton, NSColor, NSLayoutAttribute, NSPopover, NSPopoverBehavior, NSScrollView, NSStackView,
     NSToolbarItem, NSView, NSViewController,
 };
-use objc2_foundation::{NSObjectProtocol, NSRectEdge, NSSize};
+use objc2_foundation::{NSRectEdge, NSSize};
 use splat_i18n::{t, tf};
 
+use crate::activity::{Activity, ActivityIvars, LineViews, Shown, Source, color};
 use crate::host::{State, host};
-use crate::model::{Action, Line, Section, Shape, Tint, identities, same_or_next, shape_of};
+use crate::model::{Action, Line, Section, Shape, identities, same_or_next, shape_of};
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -32,63 +33,6 @@ pub(crate) use selftest_probe::*;
 
 const ID: &str = "ide.activity";
 const WIDTH: f64 = 420.0;
-
-#[derive(Clone)]
-enum Source {
-    /// What runs in a workspace, or everywhere, as the app answers it.
-    Toolbar(Option<WorkspaceId>),
-    /// The list of its owner, such as an agent tab.
-    List {
-        owner: u64,
-        sections: Rc<dyn Fn() -> Vec<Section>>,
-    },
-}
-
-pub(crate) struct ActivityIvars {
-    /// The items of [`toolbar_item`], one per tab of a workspace's window.
-    items: RefCell<Vec<(WorkspaceId, Weak<NSToolbarItem>)>>,
-    popover: RefCell<Option<Retained<NSPopover>>>,
-    actions: RefCell<Vec<Action>>,
-    scheduled: Cell<bool>,
-    ticking: Cell<bool>,
-    source: RefCell<Option<Source>>,
-    /// The rows the popover shows, to change their texts in place.
-    shown: RefCell<Option<Shown>>,
-}
-
-define_class!(
-    // SAFETY: NSObject has no subclassing requirements and `Activity` does not implement Drop.
-    #[unsafe(super(NSObject))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "IDEActivity"]
-    #[ivars = ActivityIvars]
-    pub(crate) struct Activity;
-
-    unsafe impl NSObjectProtocol for Activity {}
-
-    impl Activity {
-        #[unsafe(method(ideShowActivity:))]
-        fn show_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || {
-                if let Some(workspace) = self.workspace_of(sender) {
-                    self.toggle(workspace);
-                }
-            });
-        }
-
-        #[unsafe(method(ideActivityAction:))]
-        fn action(&self, sender: Option<&AnyObject>) {
-            guarded((), || {
-                let tag = sender.and_then(|s| s.downcast_ref::<NSButton>()).map_or(-1, |b| b.tag());
-                let action = usize::try_from(tag).ok().and_then(|i| self.ivars().actions.borrow().get(i).cloned());
-                if let Some(action) = action {
-                    action.run();
-                    self.all_changed();
-                }
-            });
-        }
-    }
-);
 
 /// The activity view, once something made it.
 fn of() -> Option<Retained<Activity>> {
@@ -222,61 +166,6 @@ fn watch_supervisor() {
     });
 }
 
-fn color(tint: Tint) -> Retained<NSColor> {
-    match tint {
-        Tint::Accent => NSColor::controlAccentColor(),
-        Tint::Orange => NSColor::systemOrangeColor(),
-        Tint::Secondary => NSColor::secondaryLabelColor(),
-        Tint::Tertiary => NSColor::tertiaryLabelColor(),
-    }
-}
-
-/// The views of a line whose texts change in place.
-struct LineViews {
-    icon: Retained<objc2_app_kit::NSImageView>,
-    title: Retained<objc2_app_kit::NSTextField>,
-    detail: Retained<objc2_app_kit::NSTextField>,
-    buttons: Vec<(Retained<NSButton>, &'static str)>,
-}
-
-impl LineViews {
-    fn update(&self, line: &Line) {
-        if self.title.stringValue().to_string() != line.title() {
-            self.title.setStringValue(&ns(line.title()));
-            self.icon.setImage(symbol(line.symbol(), line.title()).as_deref());
-            for (button, title) in &self.buttons {
-                set_label(button, Some(&format!("{title}: {}", line.title())));
-            }
-        }
-        if self.detail.stringValue().to_string() != line.detail() {
-            self.detail.setStringValue(&ns(line.detail()));
-        }
-        self.icon.setContentTintColor(Some(&color(line.tint())));
-    }
-}
-
-struct Shown {
-    shape: Vec<Shape>,
-    lines: Vec<LineViews>,
-}
-
-impl Shown {
-    /// The row and the button of it with the keyboard focus in `window`.
-    fn focused(&self, window: &objc2_app_kit::NSWindow) -> Option<(usize, usize)> {
-        let focus = window.firstResponder()?;
-        let focus: &AnyObject = focus.as_ref();
-        self.lines.iter().enumerate().find_map(|(row, line)| {
-            line.buttons
-                .iter()
-                .position(|(button, _)| {
-                    let button: &AnyObject = button.as_ref();
-                    std::ptr::eq(button, focus)
-                })
-                .map(|at| (row, at))
-        })
-    }
-}
-
 impl Activity {
     fn is_shown(&self) -> bool {
         self.ivars().popover.borrow().as_ref().is_some_and(|p| p.isShown())
@@ -291,7 +180,7 @@ impl Activity {
     }
 
     /// The workspace of the toolbar item `sender`, else the one in front.
-    fn workspace_of(&self, sender: Option<&AnyObject>) -> Option<WorkspaceId> {
+    pub(crate) fn workspace_of(&self, sender: Option<&AnyObject>) -> Option<WorkspaceId> {
         let sender = sender.and_then(|s| s.downcast_ref::<NSToolbarItem>());
         let items = self.ivars().items.borrow();
         let own = sender.and_then(|sender| {
@@ -304,7 +193,7 @@ impl Activity {
     }
 
     /// Updates the tooltips and the popover soon, whatever it lists.
-    fn all_changed(&self) {
+    pub(crate) fn all_changed(&self) {
         let mut workspaces: Vec<WorkspaceId> = self.ivars().items.borrow().iter().map(|(of, _)| *of).collect();
         workspaces.sort_unstable();
         workspaces.dedup();
@@ -353,7 +242,7 @@ impl Activity {
         }
     }
 
-    fn toggle(&self, workspace: WorkspaceId) {
+    pub(crate) fn toggle(&self, workspace: WorkspaceId) {
         if self.is_shown() && self.lists(workspace) {
             return self.close();
         }

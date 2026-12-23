@@ -3,7 +3,7 @@
 //! a worker thread with a time limit, since iCloud fetches evicted files only when they are read; an `NSFilePresenter`
 //! hears when another Mac wrote. Changes reach this Mac through the settings' one writer, which tells the windows.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::sync::mpsc;
@@ -22,10 +22,13 @@ use objc2_foundation::{
     NSFileCoordinator, NSFileCoordinatorReadingOptions, NSFileCoordinatorWritingOptions, NSFileManager,
     NSFilePresenter, NSObject, NSObjectProtocol, NSOperationQueue, NSURL,
 };
-use splat_i18n::{t, tf};
 
-use crate::context::AppContext;
-use crate::leitstand::Back;
+pub(crate) use crate::state::records::SyncStatus;
+use crate::state::records::{SettingsSync, SyncedFolder};
+use crate::state::rounds::Source;
+use crate::window::AppContext;
+use crate::window::Back;
+use ide_ui_common::reading::Ticket;
 
 /// Whether this Mac syncs its settings (E112); off at first.
 pub(crate) const ENABLED: Key<bool> = Key::user("settingsSync", ide_core::settings::Sharing::PerMac, || false);
@@ -37,51 +40,12 @@ pub(crate) const FOLDER: Key<Option<PathBuf>> =
 const LIMIT: Duration = Duration::from_secs(20);
 /// How long local changes rest before they go out.
 const SETTLE: Duration = Duration::from_secs(1);
-/// What the sync does now, as the settings show it.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) enum Status {
-    #[default]
-    Off,
-    /// iCloud Drive is off on this Mac.
-    NoICloud,
-    Running,
-    /// Another Mac runs a newer version of the app, whose files this one leaves out.
-    Paused,
-    /// A settings file of this Mac cannot be read, with why; what it holds stays out until it can.
-    Waits(String),
-    /// The folder could not be read or written, with why.
-    Failed(String),
-}
 
-/// The sync's state in the app.
-#[derive(Default)]
-pub(crate) struct SettingsSync {
-    status: RefCell<Status>,
-    watched: RefCell<Option<Watched>>,
-    /// Counts the requests for a round, so that a burst of changes makes one.
-    asked: Cell<u64>,
-    running: Cell<bool>,
-    /// `keybindings.json` cannot be read, which the user heard.
-    shortcuts_unreadable: Cell<bool>,
-}
-
-/// The folder the sync uses now and the presenter that hears of changes in it, which goes with it.
-struct Watched {
-    folder: PathBuf,
-    presenter: Retained<Presenter>,
-}
-
-impl Watched {
-    fn new(folder: PathBuf) -> Watched {
-        let presenter = Presenter::new(&folder);
-        NSFileCoordinator::addFilePresenter(ProtocolObject::from_ref(&*presenter));
-        Watched { folder, presenter }
-    }
-}
-
-impl Drop for Watched {
-    fn drop(&mut self) {
-        NSFileCoordinator::removeFilePresenter(ProtocolObject::from_ref(&*self.presenter));
+impl SyncedFolder {
+    fn new(folder: PathBuf) -> SyncedFolder {
+        let presenter = ProtocolObject::from_retained(Presenter::new(&folder));
+        NSFileCoordinator::addFilePresenter(&presenter);
+        SyncedFolder { folder, presenter }
     }
 }
 
@@ -91,7 +55,7 @@ impl SettingsSync {
         let mut watched = self.watched.borrow_mut();
         watched.take_if(|watched| watched.folder != folder);
         std::fs::create_dir_all(&folder)?;
-        watched.get_or_insert_with(|| Watched::new(folder));
+        watched.get_or_insert_with(|| SyncedFolder::new(folder));
         Ok(())
     }
 }
@@ -120,18 +84,23 @@ fn folder() -> PathBuf {
     Settings::load_user().get(&FOLDER).unwrap_or_else(icloud_folder)
 }
 
+/// What a round reads now: the sync's folder, none while the sync is off.
+fn source() -> Source {
+    Settings::load_user().get(&ENABLED).then(folder)
+}
+
 /// This Mac's id, made once and kept in the data folder, never synced.
 fn device_id() -> Result<String, SyncError> {
     device_id_in(&ide_core::paths::data_dir().join("device-id"))
 }
 
-pub(crate) fn status(cx: &AppContext) -> Status {
+pub(crate) fn status(cx: &AppContext) -> SyncStatus {
     let status = cx.settings_sync().status.borrow().clone();
     if !Settings::load_user().get(&ENABLED) {
-        return Status::Off;
+        return SyncStatus::Off;
     }
-    if status == Status::Off && Settings::load_user().get(&FOLDER).is_none() && !icloud_on() {
-        return Status::NoICloud;
+    if status == SyncStatus::Off && Settings::load_user().get(&FOLDER).is_none() && !icloud_on() {
+        return SyncStatus::NoICloud;
     }
     status
 }
@@ -158,7 +127,7 @@ pub(crate) fn set_enabled(cx: &AppContext, mtm: MainThreadMarker, on: bool) {
         start(cx, mtm);
     } else {
         drop(cx.settings_sync().watched.take());
-        *cx.settings_sync().status.borrow_mut() = Status::Off;
+        *cx.settings_sync().status.borrow_mut() = SyncStatus::Off;
     }
 }
 
@@ -179,10 +148,10 @@ pub(crate) fn use_folder(cx: &AppContext, mtm: MainThreadMarker, picked: &Path) 
 /// Watches the sync's folder and asks for a round.
 fn start(cx: &AppContext, mtm: MainThreadMarker) {
     if let Err(error) = cx.settings_sync().watch(folder()) {
-        *cx.settings_sync().status.borrow_mut() = Status::Failed(error.explain());
+        *cx.settings_sync().status.borrow_mut() = SyncStatus::Failed(error.explain());
         return;
     }
-    *cx.settings_sync().status.borrow_mut() = Status::Running;
+    *cx.settings_sync().status.borrow_mut() = SyncStatus::Running;
     request(mtm);
 }
 
@@ -192,20 +161,21 @@ pub(crate) fn request(mtm: MainThreadMarker) {
         return;
     }
     let cx = AppContext::get(mtm);
-    let asked = cx.settings_sync().asked.get() + 1;
-    cx.settings_sync().asked.set(asked);
+    let asked = cx.settings_sync().rounds.borrow_mut().ask();
     crate::util::main_after(SETTLE, move || {
         let Some(mtm) = ide_core::main_thread::marker() else {
             return;
         };
         let cx = AppContext::get(mtm);
-        if cx.settings_sync().asked.get() != asked {
-            return;
+        let ticket = {
+            let mut rounds = cx.settings_sync().rounds.borrow_mut();
+            rounds.rests(asked).then(|| rounds.begin(source())).flatten()
+        };
+        if let Some(ticket) = ticket
+            && let Some(folder) = ticket.source().clone()
+        {
+            run_round(cx.back(), ticket, folder);
         }
-        if cx.settings_sync().running.replace(true) {
-            return crate::util::main_after(SETTLE, request_again);
-        }
-        run_round(cx.back(), folder());
     });
 }
 
@@ -216,7 +186,7 @@ fn request_again() {
 }
 
 /// Reads the folder and decides on a worker thread, within `LIMIT`; the main thread applies.
-fn run_round(back: Back, folder: PathBuf) {
+fn run_round(back: Back, ticket: Ticket<Source>, folder: PathBuf) {
     let read = folder.clone();
     let decide = move || {
         let device = device_id()?;
@@ -224,7 +194,7 @@ fn run_round(back: Back, folder: PathBuf) {
         round_in(&read, &device, &local, registry::is_shared, coordinated_read)
     };
     within_limit("settings-sync", decide, move |outcome| {
-        back.with(|cx| finished(cx, folder, outcome.and_then(|decided| decided)));
+        back.with(|cx| finished(cx, ticket, folder, outcome.and_then(|decided| decided)));
     });
 }
 
@@ -307,17 +277,16 @@ fn coordinated_write(path: &Path, bytes: &[u8]) -> Result<(), SyncError> {
 /// Applies what a round decided through the settings' writer, which tells the windows, then has the shortcuts and this
 /// Mac's file in `folder` written. The file comes last, with only what was really applied: a change it names but this
 /// Mac does not have would go back to the other Macs as undone.
-fn finished(cx: &AppContext, folder: PathBuf, outcome: Result<Decided, SyncError>) {
-    // What the folder the user left says no longer counts, and the round of the new one follows.
-    if folder != self::folder() {
-        cx.settings_sync().running.set(false);
+fn finished(cx: &AppContext, ticket: Ticket<Source>, folder: PathBuf, outcome: Result<Decided, SyncError>) {
+    let counts = cx.settings_sync().rounds.borrow_mut().decided(&ticket, source());
+    if !counts {
         return;
     }
     let mut decided = match outcome {
         Ok(decided) => decided,
-        Err(why) => return ended(cx, status_of(why)),
+        Err(why) => return ended(cx, &ticket, status_of(why)),
     };
-    shortcuts_readable(cx, decided.shortcuts.as_deref());
+    crate::menu::shortcuts_readable(cx, decided.shortcuts.as_deref());
     let mut settings = Settings::load_user();
     let (mut shortcuts, mut changes) = (Vec::new(), Vec::new());
     for (name, value) in std::mem::take(&mut decided.round.apply) {
@@ -347,61 +316,44 @@ fn finished(cx: &AppContext, folder: PathBuf, outcome: Result<Decided, SyncError
             coordinated_write,
         );
         let status = if decided.round.newer.is_empty() {
-            Status::Running
+            SyncStatus::Running
         } else {
-            Status::Paused
+            SyncStatus::Paused
         };
         let waits = applied.as_ref().err().map(|why| &why.0).or(decided.waits.as_ref());
-        let status = waits.map_or(status, |why| Status::Waits(why.clone()));
+        let status = waits.map_or(status, |why| SyncStatus::Waits(why.clone()));
         (written.map(|()| status), applied.is_ok() && !shortcuts.is_empty())
     };
     let back = cx.back();
     within_limit("settings-sync-write", write, move |outcome| {
         let (outcome, shortcuts_changed) = outcome.unwrap_or_else(|why| (Err(why), false));
-        if shortcuts_changed && let Some(mtm) = ide_core::main_thread::marker() {
-            crate::menu::reinstall(mtm);
-        }
-        back.with(|cx| ended(cx, outcome.unwrap_or_else(status_of)));
+        back.with(|cx| {
+            if shortcuts_changed && let Some(mtm) = ide_core::main_thread::marker() {
+                crate::menu::reinstall(cx, mtm);
+            }
+            ended(cx, &ticket, outcome.unwrap_or_else(status_of));
+        });
     });
 }
 
-fn status_of(why: SyncError) -> Status {
+fn status_of(why: SyncError) -> SyncStatus {
     match why {
-        SyncError::Waits(why) => Status::Waits(why),
-        why => Status::Failed(why.explain()),
+        SyncError::Waits(why) => SyncStatus::Waits(why),
+        why => SyncStatus::Failed(why.explain()),
     }
 }
 
-/// A round is over and left the sync at `status`, unless the user turned it off meanwhile.
-fn ended(cx: &AppContext, status: Status) {
+/// The round `ticket` is over and left the sync at `status`, unless the user turned it off or picked another folder
+/// meanwhile.
+fn ended(cx: &AppContext, ticket: &Ticket<Source>, status: SyncStatus) {
     let sync = cx.settings_sync();
-    sync.running.set(false);
-    if Settings::load_user().get(&ENABLED) {
+    let over = sync.rounds.borrow_mut().over(ticket, &source());
+    if over.counts {
         *sync.status.borrow_mut() = status;
     }
-}
-
-/// Tells the user, once until it can be read again, that `keybindings.json` cannot be read because of `why` and is left
-/// alone; `None` says that it can be.
-pub(crate) fn shortcuts_readable(cx: &AppContext, why: Option<&str>) {
-    let told = cx.settings_sync().shortcuts_unreadable.replace(why.is_some());
-    let Some(why) = why.filter(|_| !told).map(str::to_string) else {
-        return;
-    };
-    crate::diag::report("reading the shortcuts", &why);
-    crate::util::main_soon(move || {
-        if let Some(mtm) = ide_core::main_thread::marker() {
-            ide_ui_common::alert::notice(
-                mtm,
-                "shortcuts-unreadable",
-                t("Deine Tastaturkürzel lassen sich nicht lesen."),
-                &tf(
-                    "{}\n\nBis dahin gelten die üblichen Kürzel, und die Kürzel deiner anderen Macs warten.",
-                    &[&why],
-                ),
-            );
-        }
-    });
+    if over.again {
+        request_again();
+    }
 }
 
 /// `keybindings.json` changed from outside the app: the sync takes it over, and shortcuts that could not be read before
@@ -411,7 +363,7 @@ pub(crate) fn keybindings_changed(cx: &AppContext) {
         return;
     };
     if cx.settings_sync().shortcuts_unreadable.get() {
-        crate::menu::reinstall(mtm);
+        crate::menu::reinstall(cx, mtm);
     }
     request(mtm);
 }

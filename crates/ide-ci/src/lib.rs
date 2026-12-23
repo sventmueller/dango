@@ -27,6 +27,7 @@
 
 #![forbid(unsafe_code)]
 
+mod api;
 mod auth;
 mod client;
 mod error;
@@ -44,11 +45,12 @@ mod renewal;
 pub mod wire;
 mod write;
 
+pub use api::Client;
 pub use auth::{
     Auth, Commands, Credential, Keychain, Memory, Printed, SaveError, SecretError, SecretStore, SignIn, Source,
     Supervised, is_public_host, product_client, signs_in_by_browser,
 };
-pub use client::{Client, locate};
+pub use client::locate;
 pub use error::{Error, Result};
 pub use folder::{FolderCi, Listed, LogTail, Unavailable};
 pub use forge::{Forge, HostRule, Kind, Place, RemoteUrl, candidates};

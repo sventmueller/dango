@@ -7,3 +7,4 @@
 "Standard" = "Predvolené";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Nie je jasné, či agent správu prijal. Skôr než ju odošlete znova, pozrite si konverzáciu.";
 "Der Agent ist nicht erreichbar." = "Agent je nedostupný.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Nepodarilo sa zistiť, ktorému subagentovi patrí otázka. ({})";

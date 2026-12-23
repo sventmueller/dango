@@ -4,29 +4,16 @@ use std::sync::Arc;
 
 use ide_session::RemoteControl;
 use ide_thread::{Entry, Status};
-use ide_ui_common::alert::{Alert, Role, first};
-use objc2::MainThreadMarker;
-use objc2_app_kit::{NSColor, NSMenu, NSPasteboard, NSView};
-use objc2_foundation::NSPoint;
+use objc2_app_kit::{NSColor, NSPasteboard, NSView};
 use splat_i18n::t;
 
-use super::acp::Agent;
 use super::composer::{ModePill, ModelPill, Pills, SandboxPill};
 use super::model::{State, find_entry};
 use super::tab::AgentTab;
 use super::ui;
+use crate::Agent;
+use crate::popup::{ask_text, pop_up};
 use crate::work::Part;
-use ide_ui_common::util::ns;
-
-/// Whether `agent` gives prompts no id of its own, as ACP agents do, so the app's own id names a prompt.
-pub(super) fn app_ids(agent: &Agent) -> bool {
-    agent.is_acp() || agent.is_own()
-}
-
-pub(super) fn pop_up(menu: &NSMenu, view: &NSView) {
-    let below = NSPoint::new(0.0, view.frame().size.height + 4.0);
-    menu.popUpMenuPositioningItem_atLocation_inView(None, below, Some(view));
-}
 
 /// The composer's pills of a tab of `agent` in `state`.
 fn pills(agent: &Agent, state: &State) -> Pills {
@@ -186,7 +173,7 @@ impl AgentTab {
         crate::agent_panel::set_bookmarked(&state, self.thread_id(), on);
         self.refresh_in(&state);
         if let Some(controller) = self.controller() {
-            super::changed(&state, &controller);
+            crate::agent_panel::changed(&state, &controller);
         }
     }
 
@@ -215,7 +202,7 @@ impl AgentTab {
         let Some(state) = self.agents() else { return };
         self.refresh_in(&state);
         if let Some(controller) = self.controller() {
-            super::changed(&state, &controller);
+            crate::agent_panel::changed(&state, &controller);
         }
     }
 
@@ -293,42 +280,4 @@ impl AgentTab {
             RemoteControl::Connecting | RemoteControl::Unavailable => {}
         }
     }
-}
-
-pub(super) const REMOTE_OPEN: isize = 0;
-pub(super) const REMOTE_COPY: isize = 1;
-pub(super) const REMOTE_END: isize = 2;
-
-pub(super) fn copy_text(text: &str) {
-    let pasteboard = NSPasteboard::generalPasteboard();
-    pasteboard.clearContents();
-    pasteboard.setString_forType(
-        &ns(text),
-        ide_ui_common::constant!(objc2_app_kit::NSPasteboardTypeString),
-    );
-}
-
-/// The tag of a menu item that stands for the `n`th thing offered.
-pub(super) fn index_tag(n: usize) -> isize {
-    isize::try_from(n).unwrap_or(-1)
-}
-
-/// Asks for a line of text; `None` when the user cancels or leaves it empty.
-pub(crate) fn ask_text(mtm: MainThreadMarker, title: &str, current: &str) -> Option<String> {
-    let field = objc2_app_kit::NSTextField::textFieldWithString(&ns(current), mtm);
-    field.setFrame(objc2_foundation::NSRect::new(
-        NSPoint::new(0.0, 0.0),
-        objc2_foundation::NSSize::new(300.0, 24.0),
-    ));
-    let answer = Alert::new(mtm, title)
-        .button(t("OK"), Role::Plain)
-        .button(t("Abbrechen"), Role::Plain)
-        .accessory(&field)
-        .focus(&field)
-        .run_modal();
-    if !first(answer) {
-        return None;
-    }
-    let text = field.stringValue().to_string().trim().to_string();
-    (!text.is_empty()).then_some(text)
 }

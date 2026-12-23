@@ -247,11 +247,18 @@ impl<W: Write> Agent<W> {
         );
     }
 
-    fn load_session(&mut self, id: &Value) {
-        self.notify(json!({"sessionUpdate": "user_message_chunk",
-                           "content": {"type": "text", "text": "Earlier question"}}));
-        self.notify(json!({"sessionUpdate": "agent_message_chunk",
-                           "content": {"type": "text", "text": "Earlier answer"}}));
+    fn load_session(&mut self, id: &Value, params: &Value) {
+        let session = params["sessionId"].as_str().unwrap_or(SESSION);
+        self.notify_in(
+            session,
+            json!({"sessionUpdate": "user_message_chunk",
+                           "content": {"type": "text", "text": "Earlier question"}}),
+        );
+        self.notify_in(
+            session,
+            json!({"sessionUpdate": "agent_message_chunk",
+                           "content": {"type": "text", "text": "Earlier answer"}}),
+        );
         self.reply(
             id,
             json!({"modes": {"currentModeId": "ask", "availableModes": [{"id": "ask", "name": "Ask"}, {"id": "code", "name": "Code"}]},
@@ -371,7 +378,7 @@ impl<W: Write> Agent<W> {
             }
             "session/load" => {
                 Self::record(&format!("mcpServers: {}", params["mcpServers"]));
-                self.load_session(&id);
+                self.load_session(&id, params);
             }
             "session/fork" => self.reply(&id, json!({"sessionId": FORK})),
             "session/close" => {

@@ -8,8 +8,8 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io;
-use std::os::unix::fs::DirBuilderExt;
+use std::io::{self, Write};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -32,8 +32,11 @@ pub const LARGEST_FILE: usize = 1 << 20;
 const VERSIONS_PER_FILE: usize = 50;
 /// How long a version is kept.
 const KEPT_FOR: Duration = Duration::from_secs(30 * 24 * 60 * 60);
-/// The most all versions of all files take together.
+/// The most all versions of all files take together; beyond it the oldest go until a tenth of it is free again.
 const TOTAL_BYTES: u64 = 200 << 20;
+/// The file in the history's folder that grows by a byte before and after each change of a version, which tells one
+/// process that another changed something, without a look at every version.
+const CHANGES: &str = "changes";
 
 const DESCRIPTION: &str = "json";
 const TEXT: &str = "text";
@@ -167,6 +170,17 @@ struct Inner {
     handed: Mutex<Order>,
     /// The newest order written for each file, which an older one handed in late may not overtake.
     written: Mutex<HashMap<PathBuf, Order>>,
+    /// Held while versions are written or removed.
+    total: Mutex<Total>,
+}
+
+/// What all versions take together, as this process knows it.
+#[derive(Debug, Default)]
+struct Total {
+    /// `None` until they were counted, and after a change that failed halfway.
+    bytes: Option<u64>,
+    /// How long the file `CHANGES` is as long as no other process changed a version.
+    changes: u64,
 }
 
 /// The folder of the local history and what seals it, if anything; clones share the order of writes.
@@ -219,13 +233,62 @@ impl History {
 
     fn prune_all(&self, now: SystemTime) -> io::Result<()> {
         ide_core::main_guard::blocking("cleaning up the local history");
-        for entry in read_dir_or_empty(&self.inner.dir)? {
-            let folder = entry?.path();
-            if folder.is_dir() {
-                self.prune_file(&folder, now)?;
-            }
+        let folders = self.folders()?;
+        if folders.is_empty() {
+            return Ok(());
         }
-        self.prune_total(TOTAL_BYTES)
+        self.change(|total| {
+            for folder in folders {
+                self.prune_file(total, &folder, &names(&folder)?, now)?;
+            }
+            // Counted anew, so that whatever this process missed is known from here on.
+            total.bytes = Some(self.sizes()?.iter().map(|(_, _, size)| size).sum());
+            self.prune_total(total, TOTAL_BYTES)
+        })
+    }
+
+    fn folders(&self) -> io::Result<Vec<PathBuf>> {
+        let entries = read_dir_or_empty(&self.inner.dir)?.map(|entry| Ok(entry?.path()));
+        entries
+            .filter(|folder| folder.as_ref().map_or(true, |folder| folder.is_dir()))
+            .collect()
+    }
+
+    /// Runs `work`, which writes or removes versions, with what all of them take, counted first where that is not
+    /// known or another process changed some.
+    fn change<T>(&self, work: impl FnOnce(&mut Total) -> io::Result<T>) -> io::Result<T> {
+        let mut total = self
+            .inner
+            .total
+            .lock_repairing("the size of the local history", |total| total.bytes = None);
+        let changes = fs::metadata(self.inner.dir.join(CHANGES)).map_or(0, |meta| meta.len());
+        if total.bytes.is_none() || changes != total.changes {
+            total.changes = changes;
+            total.bytes = Some(self.sizes()?.iter().map(|(_, _, size)| size).sum());
+        }
+        let done = self
+            .note_change(&mut total)
+            .and_then(|()| work(&mut total))
+            .and_then(|done| self.note_change(&mut total).map(|()| done));
+        if done.is_err() {
+            total.bytes = None;
+        }
+        done
+    }
+
+    fn note_change(&self, total: &mut Total) -> io::Result<()> {
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&self.inner.dir)?;
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .open(self.inner.dir.join(CHANGES))?;
+        file.write_all(b".")?;
+        total.changes += 1;
+        Ok(())
     }
 
     fn with(dir: PathBuf, sealer: Option<Arc<dyn Sealer>>) -> History {
@@ -235,6 +298,7 @@ impl History {
                 sealer,
                 handed: Mutex::new(Order { nanos: 0, number: 0 }),
                 written: Mutex::new(HashMap::new()),
+                total: Mutex::default(),
             }),
         }
     }
@@ -277,12 +341,14 @@ impl History {
         self.inner.dir.join(&key[..32])
     }
 
-    fn seal(&self, file: &Path, plain: &[u8]) -> io::Result<()> {
-        match &self.inner.sealer {
-            Some(sealer) => disk::write(file, &sealer.seal(plain)?)?,
-            None => disk::write(file, plain)?,
+    /// Writes `plain`, sealed where the history is, as `file`; how many bytes that took.
+    fn seal(&self, file: &Path, plain: &[u8]) -> io::Result<u64> {
+        let sealed = match &self.inner.sealer {
+            Some(sealer) => &sealer.seal(plain)?,
+            None => plain,
         };
-        Ok(())
+        disk::write(file, sealed)?;
+        Ok(sealed.len() as u64)
     }
 
     fn open(&self, file: &Path) -> io::Result<Vec<u8>> {
@@ -324,74 +390,78 @@ impl History {
             line_ending: ending_name(LineEndings::of(&version.text).dominant).to_string(),
             checksum: Checksum::of(text.as_bytes()).hex(),
         };
-        let newest = self.descriptions(&folder)?.pop();
-        if newest.is_some_and(|(_, newest)| newest.holds_the_same(&description)) {
+        let mut orders = names(&folder)?;
+        let newest = orders.iter().rev().find_map(|order| self.description(&folder, *order));
+        if newest.is_some_and(|newest| newest.holds_the_same(&description)) {
             return Ok(false);
         }
-        let name = order.name();
-        self.seal(&folder.join(format!("{name}.{TEXT}")), text.as_bytes())?;
         let json = serde_json::to_vec(&description).map_err(io::Error::other)?;
-        self.seal(&folder.join(format!("{name}.{DESCRIPTION}")), &json)?;
-        self.prune_file(&folder, SystemTime::now())?;
-        self.prune_total(TOTAL_BYTES)?;
+        self.change(|total| {
+            let name = order.name();
+            let took = self.seal(&folder.join(format!("{name}.{TEXT}")), text.as_bytes())?
+                + self.seal(&folder.join(format!("{name}.{DESCRIPTION}")), &json)?;
+            total.bytes = total.bytes.map(|bytes| bytes.saturating_add(took));
+            orders.push(order);
+            orders.sort();
+            self.prune_file(total, &folder, &orders, SystemTime::now())?;
+            self.prune_total(total, TOTAL_BYTES)
+        })?;
         Ok(true)
     }
 
-    /// The descriptions in `folder`, oldest first, with their order; unreadable ones are left out.
-    fn descriptions(&self, folder: &Path) -> io::Result<Vec<(Order, Description)>> {
-        let mut found: Vec<(Order, Description)> = names(folder)?
-            .into_iter()
-            .filter_map(|order| {
-                let json = self
-                    .open(&folder.join(format!("{}.{DESCRIPTION}", order.name())))
-                    .ok()?;
-                let description: Description = serde_json::from_slice(&json).ok()?;
-                (description.version <= FORMAT_VERSION).then_some((order, description))
-            })
-            .collect();
-        found.sort_by_key(|(order, _)| *order);
-        Ok(found)
+    /// The description of the version kept at `order` in `folder`; `None` for an unreadable one.
+    fn description(&self, folder: &Path, order: Order) -> Option<Description> {
+        let json = self
+            .open(&folder.join(format!("{}.{DESCRIPTION}", order.name())))
+            .ok()?;
+        let description: Description = serde_json::from_slice(&json).ok()?;
+        (description.version <= FORMAT_VERSION).then_some(description)
     }
 
-    /// Removes the versions of `folder` beyond the newest `VERSIONS_PER_FILE` and those older than `KEPT_FOR` at `now`.
-    fn prune_file(&self, folder: &Path, now: SystemTime) -> io::Result<()> {
-        let orders = names(folder)?;
+    /// Removes those of the versions `orders` of `folder`, oldest first, that are beyond the newest
+    /// `VERSIONS_PER_FILE` or older than `KEPT_FOR` at `now`.
+    fn prune_file(&self, total: &mut Total, folder: &Path, orders: &[Order], now: SystemTime) -> io::Result<()> {
         let surplus = orders.len().saturating_sub(VERSIONS_PER_FILE);
         for (at, order) in orders.iter().enumerate() {
             if at < surplus || expired(*order, now) {
+                let size = size(folder, *order);
                 remove(folder, *order)?;
+                total.bytes = total.bytes.map(|bytes| bytes.saturating_sub(size));
             }
         }
         Ok(())
     }
 
-    /// Removes the oldest versions of all files until they take at most `most` bytes together.
-    fn prune_total(&self, most: u64) -> io::Result<()> {
+    /// Every version of every file with its folder and the bytes it takes.
+    fn sizes(&self) -> io::Result<Vec<(Order, PathBuf, u64)>> {
         let mut all = Vec::new();
-        let mut total = 0u64;
-        for entry in read_dir_or_empty(&self.inner.dir)? {
-            let folder = entry?.path();
-            if !folder.is_dir() {
-                continue;
-            }
+        for folder in self.folders()? {
             for order in names(&folder)? {
-                let size = [DESCRIPTION, TEXT]
-                    .iter()
-                    .filter_map(|kind| fs::metadata(folder.join(format!("{}.{kind}", order.name()))).ok())
-                    .map(|meta| meta.len())
-                    .sum::<u64>();
-                total = total.saturating_add(size);
-                all.push((order, folder.clone(), size));
+                all.push((order, folder.clone(), size(&folder, order)));
             }
         }
+        Ok(all)
+    }
+
+    /// Removes the oldest versions of all files once they take more than `most` bytes together, until a tenth of that
+    /// is free, so that not each further version looks at all of them.
+    fn prune_total(&self, total: &mut Total, most: u64) -> io::Result<()> {
+        if total.bytes.is_some_and(|bytes| bytes <= most) {
+            return Ok(());
+        }
+        let mut all = self.sizes()?;
+        let mut left: u64 = all.iter().map(|(_, _, size)| size).sum();
         all.sort_by_key(|(order, _, _)| *order);
-        for (order, folder, size) in all {
-            if total <= most {
-                break;
+        if left > most {
+            for (order, folder, size) in all {
+                if left <= most - most / 10 {
+                    break;
+                }
+                remove(&folder, order)?;
+                left = left.saturating_sub(size);
             }
-            remove(&folder, order)?;
-            total = total.saturating_sub(size);
         }
+        total.bytes = Some(left);
         Ok(())
     }
 
@@ -400,11 +470,14 @@ impl History {
         ide_core::main_guard::blocking("listing the local history");
         let folder = self.folder(path);
         let now = SystemTime::now();
-        self.prune_file(&folder, now)?;
-        let mut entries: Vec<Entry> = self
-            .descriptions(&folder)?
+        let mut orders = names(&folder)?;
+        if orders.iter().any(|order| expired(*order, now)) {
+            self.change(|total| self.prune_file(total, &folder, &orders, now))?;
+            orders.retain(|order| !expired(*order, now));
+        }
+        let mut entries: Vec<Entry> = orders
             .into_iter()
-            .filter(|(order, _)| !expired(*order, now))
+            .filter_map(|order| Some((order, self.description(&folder, order)?)))
             .map(|(order, description)| Entry {
                 id: EntryId(order.name()),
                 kept: order.time(),
@@ -449,19 +522,30 @@ fn expired(order: Order, now: SystemTime) -> bool {
     now.duration_since(order.time()).is_ok_and(|age| age > KEPT_FOR)
 }
 
-/// The orders of the versions in `folder` by their descriptions' names, oldest first.
+/// The bytes the version kept at `order` in `folder` takes.
+fn size(folder: &Path, order: Order) -> u64 {
+    [DESCRIPTION, TEXT]
+        .iter()
+        .filter_map(|kind| fs::metadata(folder.join(format!("{}.{kind}", order.name()))).ok())
+        .map(|meta| meta.len())
+        .sum()
+}
+
+/// The orders of the versions in `folder`, oldest first, also of one whose text a crash left without a description.
 fn names(folder: &Path) -> io::Result<Vec<Order>> {
     let mut orders: Vec<Order> = read_dir_or_empty(folder)?
         .filter_map(Result::ok)
         .filter_map(|entry| {
             let path = entry.path();
-            if path.extension().and_then(|kind| kind.to_str()) != Some(DESCRIPTION) {
+            let kind = path.extension()?.to_str()?;
+            if ![DESCRIPTION, TEXT].contains(&kind) {
                 return None;
             }
             Order::of_name(path.file_stem()?.to_str()?)
         })
         .collect();
     orders.sort();
+    orders.dedup();
     Ok(orders)
 }
 

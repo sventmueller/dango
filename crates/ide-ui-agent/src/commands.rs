@@ -3,35 +3,12 @@
 
 use dispatch2::MainThreadBound;
 use ide_core::explain::Explained;
-use ide_session::PathKind;
 use ide_thread::{EntryKind, Lane};
 use ide_ui_common::util::main_soon;
 use splat_i18n::t;
 
-use crate::acp::Agent;
-use crate::dialogs::{Actions, CommandAction, Route, Typed};
+use crate::dialogs::{Actions, CommandAction, Typed, route};
 use crate::tab::AgentTab;
-
-/// The route `tab`'s agent runs over. A tab of Codex or OpenCode whose session does not run yet takes the route of
-/// their own servers, which it starts where it can.
-pub(crate) fn route(tab: &AgentTab) -> Route {
-    let path = tab.state.borrow().source().handle().map(|handle| handle.kind());
-    let served = match path {
-        Some(PathKind::Codex) => Some(Route::Codex),
-        Some(PathKind::OpenCode) => Some(Route::OpenCode),
-        Some(PathKind::Acp) => Some(Route::Acp),
-        None | Some(PathKind::Claude | PathKind::Own | PathKind::Scripted | PathKind::Replay) => None,
-    };
-    match (tab.identity.agent(), served) {
-        (Agent::Claude, _) => Route::Claude,
-        #[cfg(feature = "own-agent")]
-        (Agent::Own, _) => Route::Own,
-        (_, Some(route)) => route,
-        (Agent::Codex, None) => Route::Codex,
-        (Agent::OpenCode, None) => Route::OpenCode,
-        _ => Route::Acp,
-    }
-}
 
 /// What `typed` becomes in this tab.
 pub(crate) fn resolve_typed(tab: &AgentTab, typed: &str) -> Typed {
@@ -92,7 +69,7 @@ pub(crate) fn run_command(tab: &AgentTab, action: CommandAction, rest: &str) {
             } else {
                 t("Sitzung archivieren?")
             };
-            crate::dialogs::confirm_showing(tab, question, "", t("Archivieren"), |tab| {
+            crate::confirm::confirm_showing(tab, question, "", t("Archivieren"), |tab| {
                 act(tab, |actions, done| actions.archive(done), close_own_tab);
             });
         }
@@ -102,7 +79,7 @@ pub(crate) fn run_command(tab: &AgentTab, action: CommandAction, rest: &str) {
             } else {
                 t("Sitzung endgültig löschen?")
             };
-            crate::dialogs::confirm(tab, question, t("Löschen"), |tab| {
+            crate::confirm::confirm(tab, question, t("Löschen"), |tab| {
                 act(tab, |actions, done| actions.delete(done), close_own_tab);
             });
         }
@@ -193,7 +170,7 @@ fn tell(tab: &AgentTab, text: &str) {
 /// Opens a new session of the tab's agent in another tab and moves the keyboard focus to its composer.
 fn open_new_session(tab: &AgentTab) {
     if let Some(controller) = tab.controller()
-        && let Some(tab) = crate::open_agent(&controller, tab.identity.agent().clone(), None)
+        && let Some(tab) = tab.opener.open(&controller, tab.identity.agent().clone(), None)
     {
         tab.focus_composer();
     }
@@ -206,7 +183,7 @@ fn fork(tab: &AgentTab) {
         |tab, result: Result<crate::source::Resume, Explained>| match result {
             Ok(resume) => {
                 if let Some(controller) = tab.controller() {
-                    crate::open_agent(&controller, tab.identity.agent().clone(), Some(resume));
+                    tab.opener.open(&controller, tab.identity.agent().clone(), Some(resume));
                 }
             }
             Err(why) => tell(tab, &why.0),
@@ -218,7 +195,7 @@ fn fork(tab: &AgentTab) {
 /// Names the session `name`, or what the user types when it is empty, in the tab and in the agent's store.
 fn rename_everywhere(tab: &AgentTab, name: &str) {
     let name = if name.is_empty() {
-        match crate::ask_text(tab.mtm, t("Sitzung umbenennen"), &tab.title()) {
+        match crate::popup::ask_text(tab.mtm, t("Sitzung umbenennen"), &tab.title()) {
             Some(name) => name,
             None => return,
         }
@@ -247,7 +224,7 @@ fn undo_last_turn(tab: &AgentTab) {
     }
     let last = last.id.get();
     let question = t("Den letzten Zug zurücknehmen?");
-    crate::dialogs::confirm(tab, question, t("Zurücknehmen"), move |tab| {
+    crate::confirm::confirm(tab, question, t("Zurücknehmen"), move |tab| {
         crate::rewind_actions::rewind(tab, last, 3);
     });
 }

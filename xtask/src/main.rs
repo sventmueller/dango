@@ -194,16 +194,7 @@ fn task(args: &[String]) -> Result<(), String> {
             flags(rest, [])?;
             compile_icon()
         }
-        "structure" if rest == ["--cycles"] => cycles::print(),
-        "thread-locals" | "structure" | "rules" | "toolchain" => {
-            flags(rest, [])?;
-            match task.as_str() {
-                "thread-locals" => thread_locals::check(),
-                "structure" => structure::check(),
-                "rules" => rules::check(),
-                _ => toolchain::check(),
-            }
-        }
+        "thread-locals" | "structure" | "rules" | "toolchain" => source_check(task, rest),
         "versions" => versions::versions(rest),
         "sweep" => sweep::sweep(rest),
         "test-affected" => affected::test_affected(rest),
@@ -211,6 +202,21 @@ fn task(args: &[String]) -> Result<(), String> {
         "seed" => seed::seed(rest),
         "remote-testbed" => remote_testbed::remote_testbed(rest),
         _ => Err(USAGE.into()),
+    }
+}
+
+/// The checks of the sources, and what two of them print instead when asked.
+fn source_check(task: &str, rest: &[String]) -> Result<(), String> {
+    match task {
+        "structure" if rest == ["--cycles"] => return cycles::print(),
+        "rules" if rest == ["--swallowed"] => return rules::print_swallowed(),
+        _ => drop(flags(rest, [])?),
+    }
+    match task {
+        "thread-locals" => thread_locals::check(),
+        "structure" => structure::check(),
+        "rules" => rules::check(),
+        _ => toolchain::check(),
     }
 }
 

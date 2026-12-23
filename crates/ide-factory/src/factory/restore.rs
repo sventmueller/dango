@@ -48,8 +48,15 @@ impl UnreadFile {
     /// What the user confirmed for the folder.
     pub const CONFIRMATIONS: &str = "confirmations.json";
 
+    /// The drafts of orders, a folder each.
+    pub const DRAFTS: &str = "drafts";
+
     pub fn dates(&self) -> bool {
         self.name == UnreadFile::DATES
+    }
+
+    pub fn drafts(&self) -> bool {
+        self.name == UnreadFile::DRAFTS
     }
 }
 

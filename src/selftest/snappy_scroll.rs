@@ -228,7 +228,7 @@ fn both(
     let again = Retained::clone(&scroll);
     scroll_through(controller, scroll, direction, SMOOTH, move |times, ticks| {
         report(SMOOTH, what, checks[0], &times, ticks);
-        let Some(controller) = crate::host::window(window) else {
+        let Some(controller) = crate::window::by_id(window) else {
             return give_up(NAME, "the folder's window is open");
         };
         scroll_through(&controller, again, direction, PAGES, move |times, ticks| {
@@ -252,7 +252,7 @@ fn scroll_through(
     steps(
         pace.away + pace.back,
         move |at| {
-            if let Some(controller) = crate::host::window(window) {
+            if let Some(controller) = crate::window::by_id(window) {
                 controller.mark_action();
             }
             let screens = pace.screens * if at < pace.away { direction } else { -direction };
@@ -263,7 +263,7 @@ fn scroll_through(
 }
 
 fn ticks_of(window: WindowId) -> TickReading {
-    crate::host::window(window).map_or(TickReading::Unavailable, |c| crate::probe::take_ticks(&c))
+    crate::window::by_id(window).map_or(TickReading::Unavailable, |c| crate::probe::take_ticks(&c))
 }
 
 /// Moves what `scroll` shows by `screens` of its height, as far as its document goes.

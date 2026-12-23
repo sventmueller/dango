@@ -11,6 +11,7 @@ pub mod copy_mark;
 #[doc(hidden)]
 #[cfg(feature = "fuzzing")]
 pub mod fuzzing;
+mod git_name;
 mod list;
 mod manifest;
 mod mirror;

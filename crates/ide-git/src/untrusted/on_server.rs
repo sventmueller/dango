@@ -11,6 +11,7 @@ use std::time::Duration;
 use ide_git_files::config::Entry;
 
 use super::{UserConfig, configured, fixed_environment};
+use crate::config_hooks::add_settings;
 use crate::error::{Error, Result};
 use crate::on_server::{Job, Server};
 
@@ -95,7 +96,11 @@ pub(crate) fn environment(server: &Arc<dyn Server>, dir: &Path) -> Result<Vec<(O
         });
     }
     let (users, found) = parse(&ran.stdout);
-    Ok(configured(&found, &[], || users))
+    // Which git runs there is not known, so the hooks of its user are switched off by name as well.
+    let hooks = users.hooks_off();
+    let mut env = configured(&found, &[], || users);
+    add_settings(&mut env, hooks);
+    Ok(env)
 }
 
 /// The user's configuration and the repository's entries in what the listing printed.
@@ -336,11 +341,12 @@ mod tests {
 
     #[test]
     fn the_listing_splits_into_the_users_configuration_and_the_repositorys_entries() {
-        let listing = b"\x01system\0credential.helper\nosxkeychain\0\x01global\0core.sshcommand\nssh -i k\0\
+        let listing = b"\x01system\0credential.helper\nosxkeychain\0\x01global\0core.sshcommand\nssh -i k\0hook.Own.event\npre-commit\0\
 \x01repo\0core.fsmonitor\nevil\0filter.Lfs.clean\ngit-lfs clean\0core.bare\0";
         let (user, found) = parse(listing);
         assert_eq!(user.values(b"credential.helper").collect::<Vec<_>>(), [b"osxkeychain"]);
         assert_eq!(user.values(b"core.sshcommand").collect::<Vec<_>>(), [b"ssh -i k"]);
+        assert_eq!(user.hooks_off(), [(b"hook.Own.enabled".to_vec(), b"false".to_vec())]);
         let names: Vec<Vec<u8>> = found.iter().map(Entry::name).collect();
         assert_eq!(
             names,

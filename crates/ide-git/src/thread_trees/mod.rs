@@ -156,21 +156,27 @@ fn make(repo: &Repository, root: &Path, new: &NewTree<'_>) -> Result<ThreadTree,
 
 fn write(file: &Path, tree: &ThreadTree) -> std::io::Result<()> {
     let text = serde_json::to_string_pretty(tree).map_err(std::io::Error::other)?;
-    std::fs::write(file, text)
+    ide_core::atomic_write::write(file, text.as_bytes())
 }
 
-/// The thread and order worktrees kept for the project at `root`.
+/// The thread and order worktrees kept for the project at `root`; none, with a report, where they cannot be read.
 pub fn list(root: &Path) -> Vec<ThreadTree> {
-    let Ok(entries) = std::fs::read_dir(folder(root)) else {
-        return Vec::new();
-    };
-    let mut trees: Vec<ThreadTree> = entries
-        .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
-        .filter_map(|e| kept(&e.path()))
-        .collect();
+    listed(root).unwrap_or_else(|error| {
+        ide_core::diag::report("listing the thread worktrees", error);
+        Vec::new()
+    })
+}
+
+/// The thread and order worktrees kept for the project at `root`, or why their folder cannot be read.
+pub fn listed(root: &Path) -> std::io::Result<Vec<ThreadTree>> {
+    listed_in(&folder(root))
+}
+
+fn listed_in(folder: &Path) -> std::io::Result<Vec<ThreadTree>> {
+    let files = ide_core::atomic_write::json_files(folder)?;
+    let mut trees: Vec<ThreadTree> = files.iter().filter_map(|file| kept(file)).collect();
     trees.sort_by(|a, b| a.title.cmp(&b.title).then_with(|| a.branch.cmp(&b.branch)));
-    trees
+    Ok(trees)
 }
 
 /// The thread or order worktree that holds `path`, for a file opened from it.
@@ -285,6 +291,14 @@ mod tests {
         assert_eq!(slug("日本", "order"), "order");
         assert_eq!(slug("a/b..c", "thread"), "a-b-c");
         assert_eq!(slug(&"x".repeat(60), "thread").len(), 40);
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_read_is_not_one_without_worktrees() {
+        let dir = ide_core::testing::scratch("thread-trees-unread");
+        assert!(listed_in(&dir.join("none")).unwrap().is_empty());
+        std::fs::write(dir.join("file"), "").unwrap();
+        assert!(listed_in(&dir.join("file")).is_err());
     }
 
     #[test]

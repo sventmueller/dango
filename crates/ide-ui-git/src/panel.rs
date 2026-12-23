@@ -16,31 +16,25 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSNotification, NSObjectProtocol, NSUndoManager};
 
-use super::composer::Composer;
-use super::history::History;
-use super::list::List;
-#[cfg(feature = "messages")]
-use super::message::Writer;
 use super::model::{RowKey, State, Task};
-use super::refresh::Watch;
-use super::remote::Remote;
-use super::stashes::Stashes;
-#[cfg(feature = "worktrees")]
-use super::trees;
+#[cfg(feature = "messages")]
+use super::parts::Writer;
+use super::parts::{Composer, History, List, Remote, Stashes};
+use super::shared::Shared;
 use super::ui::Ui;
-use super::{branches, ops, staging};
+use super::watch::Watch;
 use ide_ui_common::panel::{KeyedTree, RowItem};
 use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::util::guarded;
-use ide_ui_common::workspace_host::{AsWorkspace, Trust, Workspace};
+use ide_ui_common::workspace_host::{Trust, Workspace};
 
 pub(crate) struct PanelIvars {
     id: u64,
-    controller: Workspace,
+    pub(crate) controller: Workspace,
     /// The workspace's base path, which may lie below the repository's root.
     root: PathBuf,
     /// The views, from the first time the panel shows until it stayed out of view for as long as the app's style says.
-    ui: RefCell<Option<Rc<Ui>>>,
+    pub(crate) ui: RefCell<Option<Rc<Ui>>>,
     state: RefCell<State>,
     list: List,
     composer: Composer,
@@ -50,39 +44,8 @@ pub(crate) struct PanelIvars {
     remote: Remote,
     #[cfg(feature = "messages")]
     writer: Writer,
-    /// The Git panels of the app, which hold this one.
-    shared: std::rc::Weak<crate::State>,
-}
-
-define_class!(
-    // SAFETY: NSView has no subclassing requirements and `GitPage` does not implement Drop.
-    /// The panel's page, which tells the panel of the id it holds when it comes into view.
-    #[unsafe(super(NSView))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "IDEGitPage"]
-    #[ivars = u64]
-    pub(crate) struct GitPage;
-
-    unsafe impl NSObjectProtocol for GitPage {}
-
-    impl GitPage {
-        #[unsafe(method(viewDidUnhide))]
-        fn did_unhide(&self) {
-            guarded((), || with_panel(*self.ivars(), GitPanel::came_into_view));
-        }
-
-        #[unsafe(method(viewDidMoveToWindow))]
-        fn did_move_to_window(&self) {
-            guarded((), || with_panel(*self.ivars(), GitPanel::came_into_view));
-        }
-    }
-);
-
-impl GitPage {
-    pub(crate) fn new(mtm: MainThreadMarker, panel: u64) -> Retained<GitPage> {
-        // SAFETY: NSView's initializer, called once on the newly allocated object.
-        unsafe { msg_send![super(GitPage::alloc(mtm).set_ivars(panel)), init] }
-    }
+    /// What the panels of the app share.
+    shared: std::rc::Weak<Shared>,
 }
 
 define_class!(
@@ -140,7 +103,7 @@ define_class!(
 
         #[unsafe(method(outlineView:heightOfRowByItem:))]
         fn row_height(&self, _view: &NSOutlineView, item: &AnyObject) -> f64 {
-            guarded(24.0, || super::rows::height(key_of(item).as_ref()))
+            guarded(24.0, || super::cells::height(key_of(item).as_ref()))
         }
 
         #[unsafe(method(outlineViewItemDidCollapse:))]
@@ -185,27 +148,27 @@ define_class!(
     impl GitPanel {
         #[unsafe(method(ideGitStage:))]
         fn stage_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || staging::stage(self, &self.keys_for(sender)));
+            guarded((), || self.stage(&self.keys_for(sender)));
         }
 
         #[unsafe(method(ideGitUnstage:))]
         fn unstage_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || staging::unstage(self, &self.keys_for(sender)));
+            guarded((), || self.unstage(&self.keys_for(sender)));
         }
 
         #[unsafe(method(ideGitDiscard:))]
         fn discard_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || staging::discard(self, &self.keys_for(sender)));
+            guarded((), || self.discard(&self.keys_for(sender)));
         }
 
         #[unsafe(method(ideGitOpen:))]
         fn open_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || ops::open(self, self.keys_for(sender)));
+            guarded((), || self.open(self.keys_for(sender)));
         }
 
         #[unsafe(method(ideGitResolve:))]
         fn resolve_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || staging::resolve(self, &self.keys_for(sender)));
+            guarded((), || self.resolve(&self.keys_for(sender)));
         }
 
         #[unsafe(method(ideGitContinue:))]
@@ -214,7 +177,7 @@ define_class!(
                 if self.read().stash_apply.is_some() {
                     self.stashes().finish_conflict(self);
                 } else {
-                    ops::continue_operation(self);
+                    self.continue_operation();
                 }
             });
         }
@@ -225,7 +188,7 @@ define_class!(
                 if self.read().stash_apply.is_some() {
                     self.stashes().abort_conflict(self);
                 } else {
-                    ops::abort_operation(self);
+                    self.abort_operation();
                 }
             });
         }
@@ -234,7 +197,7 @@ define_class!(
         fn diff_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(key) = self.keys_for(sender).first() {
-                    ops::show_diff(self, key, false);
+                    self.show_diff(key, false);
                 }
             });
         }
@@ -242,31 +205,31 @@ define_class!(
         #[cfg(feature = "worktrees")]
         #[unsafe(method(ideGitTakeOver:))]
         fn take_over_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || trees::take_over(self, &self.keys_for(sender)));
+            guarded((), || self.take_tree_over(&self.keys_for(sender)));
         }
 
         #[cfg(feature = "worktrees")]
         #[unsafe(method(ideGitOpenThread:))]
         fn open_thread_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || trees::open_thread(self, &self.keys_for(sender)));
+            guarded((), || self.open_tree_thread(&self.keys_for(sender)));
         }
 
         #[cfg(feature = "worktrees")]
         #[unsafe(method(ideGitShowOrder:))]
         fn show_order_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || trees::show_order(self, &self.keys_for(sender)));
+            guarded((), || self.show_tree_order(&self.keys_for(sender)));
         }
 
         #[cfg(feature = "worktrees")]
         #[unsafe(method(ideGitKeepBranch:))]
         fn keep_branch_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || trees::keep_branch(self, &self.keys_for(sender)));
+            guarded((), || self.keep_tree_branch(&self.keys_for(sender)));
         }
 
         #[cfg(feature = "worktrees")]
         #[unsafe(method(ideGitRemoveTree:))]
         fn remove_tree_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || trees::remove(self, &self.keys_for(sender)));
+            guarded((), || self.remove_tree(&self.keys_for(sender)));
         }
 
         #[cfg(feature = "messages")]
@@ -391,12 +354,12 @@ define_class!(
 
         #[unsafe(method(ideGitStageAll:))]
         fn stage_all_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || staging::stage_all(self));
+            guarded((), || self.stage_all());
         }
 
         #[unsafe(method(ideGitUnstageAll:))]
         fn unstage_all_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || staging::unstage_all(self));
+            guarded((), || self.unstage_all());
         }
 
         #[unsafe(method(ideGitCommit:))]
@@ -441,17 +404,17 @@ define_class!(
 
         #[unsafe(method(ideGitBranch:))]
         fn branch_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || branches::branch_chosen(self, sender));
+            guarded((), || self.branch_chosen(sender));
         }
 
         #[unsafe(method(ideGitNewBranch:))]
         fn new_branch_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || branches::new_branch(self));
+            guarded((), || self.new_branch());
         }
 
         #[unsafe(method(ideGitInit:))]
         fn init_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || ops::init_repository(self));
+            guarded((), || self.init_repository());
         }
 
         #[unsafe(method(ideGitRetry:))]
@@ -470,12 +433,12 @@ define_class!(
 
         #[unsafe(method(ideGitRunThere:))]
         fn run_there_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || crate::host::host().ask_run_there(self.root()));
+            guarded((), || self.ask_run_there());
         }
 
         #[unsafe(method(ideGitShowOutput:))]
         fn show_output_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || ops::show_problem_output(self));
+            guarded((), || self.show_problem_output());
         }
 
         #[unsafe(method(ideGitDismissProblem:))]
@@ -484,21 +447,6 @@ define_class!(
         }
     }
 );
-
-/// Runs `f` with the panel `id`, if its workspace is still open.
-pub(crate) fn with_panel(id: u64, f: impl FnOnce(&GitPanel)) {
-    crate::host::state().panels.with(id, f);
-}
-
-/// The panels of workspaces whose base path is `root`.
-pub(crate) fn for_root(root: &Path) -> Vec<Retained<GitPanel>> {
-    crate::host::state().panels.for_root(root)
-}
-
-pub(crate) fn of(controller: &(impl AsWorkspace + ?Sized)) -> Option<Retained<GitPanel>> {
-    let controller = &controller.as_workspace();
-    crate::host::state().panels.of(*controller)
-}
 
 impl WorkspacePart for GitPanel {
     fn workspace(&self) -> Option<Workspace> {
@@ -513,12 +461,13 @@ impl WorkspacePart for GitPanel {
 impl GitPanel {
     pub(super) fn new(
         mtm: MainThreadMarker,
-        shared: &Rc<crate::State>,
+        id: u64,
+        shared: &Rc<Shared>,
         controller: &Workspace,
         root: PathBuf,
     ) -> Retained<GitPanel> {
         let ivars = PanelIvars {
-            id: shared.panels.next_id(),
+            id,
             controller: *controller,
             root,
             ui: RefCell::new(None),
@@ -541,8 +490,8 @@ impl GitPanel {
         self.ivars().id
     }
 
-    /// The Git panels of the app, while it runs.
-    pub(crate) fn shared(&self) -> Option<Rc<crate::State>> {
+    /// What the panels of the app share, while it runs.
+    pub(crate) fn shared(&self) -> Option<Rc<Shared>> {
         self.ivars().shared.upgrade()
     }
 
@@ -584,69 +533,10 @@ impl GitPanel {
         self.ivars().ui.borrow().clone()
     }
 
-    /// The views, built now if they are not, showing what the panel read; they go once they stayed out of view for
-    /// as long as the app's style says.
-    pub(crate) fn built_ui(&self) -> Rc<Ui> {
-        if let Some(ui) = self.ui() {
-            return ui;
-        }
-        let ui = Rc::new(Ui::new(self.mtm(), self));
-        self.composer().restore(&ui);
-        *self.ivars().ui.borrow_mut() = Some(ui.clone());
-        if let Some(unused) = crate::host::style().keeps_views {
-            let id = self.id();
-            let away = move || with_panel(id, GitPanel::drop_ui);
-            ide_ui_common::panel::watch_view(&ui.page, || {}, Some((unused, Box::new(away))));
-        }
-        ui.show_placeholder();
-        self.show_phase();
-        ui
-    }
-
-    /// Lets go of the views, which stayed out of view; what the panel read stays, and the commit message with it.
-    pub(crate) fn drop_ui(&self) {
-        let Some(ui) = self.ivars().ui.borrow_mut().take() else {
-            return;
-        };
-        self.composer().keep(&ui);
-        ui.page.removeFromSuperview();
-        ui.header.removeFromSuperview();
-        self.list().release();
-        self.watch().release();
-        ide_core::memory::give_back_soon();
-    }
-
     pub(crate) fn state(&self) -> std::cell::RefMut<'_, State> {
         let state = self.ivars().state.borrow_mut();
         self.list().invalidate();
         state
-    }
-
-    /// Whether the page is out of view or not built, where the list waits with reloading until it comes back.
-    pub(super) fn out_of_view(&self) -> bool {
-        self.ui()
-            .is_none_or(|ui| ui.page.window().is_none() || ui.page.isHiddenOrHasHiddenAncestor())
-    }
-
-    /// Whether the panel shows something on screen: its page in a visible window, or the branch in the toolbar of one.
-    pub(crate) fn on_view(&self) -> bool {
-        let page_shows = self.ui().is_some_and(|ui| {
-            !ui.page.isHiddenOrHasHiddenAncestor() && ui.page.window().is_some_and(|window| window.isVisible())
-        });
-        page_shows
-            || self
-                .shared()
-                .is_some_and(|shared| crate::toolbar::shows_branch(&shared, self.ivars().controller))
-    }
-
-    /// The page came into view: the list catches up with what changed while it was away, git is read where it changed
-    /// meanwhile, and the commits' ages are said again from now on.
-    fn came_into_view(&self) {
-        if self.out_of_view() {
-            return;
-        }
-        self.list().catch_up(self);
-        self.watch().came_into_view(self);
     }
 
     pub(crate) fn read(&self) -> std::cell::Ref<'_, State> {

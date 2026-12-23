@@ -148,7 +148,7 @@ impl ide_ui_companion::SummariesHost for AppHost {
 
 impl ide_ui_companion::TrustPolicyHost for AppHost {
     fn folder_trusted(&self, _workspace: Workspace, folder: &Path) -> bool {
-        crate::trust::is_trusted_from(&self.0, folder)
+        crate::trust::is_trusted_from(self.back(), folder)
     }
 }
 

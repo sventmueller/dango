@@ -8,9 +8,12 @@ use splat_i18n::{t, tf};
 
 pub(crate) use ide_ci::panel::*;
 
-use crate::rows::rules::runs_workflows;
-
 pub(crate) type PanelState = ide_ci::panel::State;
+
+/// Whether the service runs workflow files and calls its changes pull requests, unlike GitLab.
+pub(crate) fn runs_workflows(state: &PanelState) -> bool {
+    state.forge.as_ref().is_some_and(|f| f.kind.runs_workflows())
+}
 
 /// Which of the header's buttons can be pressed.
 #[derive(Debug, PartialEq, Eq)]

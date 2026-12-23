@@ -13,17 +13,18 @@ use ide_process::pipes::{Pipes, Stream};
 use ide_process::tool;
 use ide_process::{Ending, Kind, ProcessId, Spawned, Supervisor};
 
+use crate::anchor::Anchor;
+use crate::config_hooks::{self, Switch};
 use crate::error::{Error, Result};
 use crate::git_output::Said;
 use crate::on_server::{Server, Where};
-use crate::repo::Anchor;
 use crate::untrusted::{self, Policy};
 
 /// How much of standard error is kept.
-pub(crate) const STDERR_LIMIT: usize = 64 * 1024;
+const STDERR_LIMIT: usize = 64 * 1024;
 
 /// How much of standard output is read before the call fails; diffs and patches are useless when cut.
-pub(crate) const STDOUT_LIMIT: usize = 256 * 1024 * 1024;
+const STDOUT_LIMIT: usize = 256 * 1024 * 1024;
 
 /// The limit for commands that only read or write the local repository.
 pub(crate) const LOCAL_TIMEOUT: Duration = Duration::from_secs(300);
@@ -104,6 +105,8 @@ struct Inner {
     gitlinks: Arc<Mutex<Gitlinks>>,
     /// Set once the program was seen to take settings from the environment.
     takes_settings: Arc<OnceLock<()>>,
+    /// How this program's configured hooks are switched off, once asked.
+    hook_switch: Arc<OnceLock<Switch>>,
     /// The server every command runs on, for a remote workspace (E212).
     server: Option<Arc<dyn Server>>,
     /// Whether a command there may use this Mac's ssh agent, as the user chose for it.
@@ -121,10 +124,11 @@ type IndexStamp = Option<(SystemTime, u64)>;
 /// The most indexes whose submodules are remembered.
 const GITLINKS_KEPT: usize = 64;
 
-/// The settings of git for the orchestrator (E192): no hooks, since a builder could plant them or point
-/// `core.hooksPath` at its worktree; no fsmonitor, which runs a program the repository names; no credential helper;
-/// no remote at all, as the one push runs with the user's git; no signing program; no editor; and no automatic
-/// maintenance, which would leave a detached git behind. `/dev/null` is an empty folder nothing can be written into.
+/// The settings of git for the orchestrator (E192), beside [`config_hooks::off`]: no hooks, since a builder could plant
+/// them or point `core.hooksPath` at its worktree; no fsmonitor, which runs a program the repository names; no
+/// credential helper; no remote at all, as the one push runs with the user's git; no signing program; no editor; and no
+/// automatic maintenance, which would leave a detached git behind. `/dev/null` is an empty folder nothing can be written
+/// into.
 const UNATTENDED: [&str; 11] = [
     "core.hooksPath=/dev/null",
     "core.fsmonitor=false",
@@ -166,6 +170,7 @@ impl Git {
                 anchor: None,
                 gitlinks: Arc::default(),
                 takes_settings: Arc::default(),
+                hook_switch: Arc::default(),
                 server: None,
                 forward_agent: false,
                 askpass: Vec::new(),
@@ -179,6 +184,7 @@ impl Git {
         inner.server = Some(server);
         inner.anchor = None;
         inner.gitlinks = Arc::default();
+        inner.hook_switch = Arc::default();
         Git { inner: Arc::new(inner) }
     }
 
@@ -256,6 +262,7 @@ impl Git {
                 anchor: self.inner.anchor.clone(),
                 gitlinks: self.inner.gitlinks.clone(),
                 takes_settings: self.inner.takes_settings.clone(),
+                hook_switch: self.inner.hook_switch.clone(),
                 server: self.inner.server.clone(),
                 forward_agent: false,
                 askpass: Vec::new(),
@@ -330,15 +337,7 @@ impl Git {
 
     /// Runs `call` to its end; the exit code is the caller's to judge.
     pub(crate) fn run(&self, mut call: Call<'_>) -> Result<Output> {
-        if let Some(server) = &self.inner.server {
-            if call.policy == Policy::Untrusted {
-                let neutral = crate::untrusted::on_server::environment(server, call.dir)?;
-                call.env.extend(neutral);
-            }
-            return self.run_there(server, call);
-        }
-        let program = self.inner.program.as_ref().ok_or(Error::GitMissing)?;
-        if !self.inner.settings.is_empty() {
+        if self.inner.server.is_none() && !self.inner.settings.is_empty() {
             let mut args: Vec<OsString> = self
                 .inner
                 .settings
@@ -349,12 +348,32 @@ impl Git {
             call.args = args;
         }
         if call.policy == Policy::Untrusted {
-            self.check_takes_settings(call.dir)?;
-            let neutral = untrusted::environment(call.dir, &self.inner.environment, |at| self.users(at), &|found| {
-                self.gitlinks(found)
-            })?;
+            let neutral = if let Some(server) = &self.inner.server {
+                untrusted::on_server::environment(server, call.dir)?
+            } else {
+                self.check_takes_settings(call.dir)?;
+                untrusted::environment(call.dir, &self.inner.environment, |at| self.users(at), &|found| {
+                    self.gitlinks(found)
+                })?
+            };
             call.env.extend(neutral);
+            if !self.is_there() {
+                let named = self.named_hooks_off(&call)?;
+                config_hooks::add_settings(&mut call.env, named);
+            }
+        } else if call.without_hooks || self.is_unattended() {
+            let named = self.named_hooks_off(&call)?;
+            config_hooks::add_settings(&mut call.env, config_hooks::off().chain(named));
         }
+        self.run_as_is(call)
+    }
+
+    /// Runs `call` without looking at what its repository configures.
+    pub(crate) fn run_as_is(&self, call: Call<'_>) -> Result<Output> {
+        if let Some(server) = &self.inner.server {
+            return self.run_there(server, call);
+        }
+        let program = self.inner.program.as_ref().ok_or(Error::GitMissing)?;
         self.run_program(program, call)
     }
 
@@ -550,6 +569,8 @@ pub(crate) struct Call<'a> {
     pub(crate) policy: Policy,
     /// Whether git's trace2 events come back with the output, for a git there whose trace file is there.
     pub(crate) trace: bool,
+    /// Whether no hook runs, whatever the policy.
+    pub(crate) without_hooks: bool,
 }
 
 impl<'a> Call<'a> {
@@ -569,7 +590,15 @@ impl<'a> Call<'a> {
             progress: None,
             policy,
             trace: false,
+            without_hooks: false,
         }
+    }
+
+    /// Has no hook run, whatever the policy and wherever it is configured.
+    #[cfg(feature = "checkpoints")]
+    pub(crate) fn without_hooks(mut self) -> Call<'a> {
+        self.without_hooks = true;
+        self
     }
 
     pub(crate) fn args<I, S>(mut self, args: I) -> Call<'a>
@@ -703,7 +732,7 @@ fn next_look(call: &Call<'_>, deadline: Option<Instant>, stopped: bool) -> Optio
 
 /// The login shell's environment without what would point git elsewhere, plus what keeps git from waiting for a
 /// person who is not there.
-pub(crate) fn prepared(environment: Vec<(String, String)>) -> Vec<(OsString, OsString)> {
+fn prepared(environment: Vec<(String, String)>) -> Vec<(OsString, OsString)> {
     let mut prepared: Vec<(OsString, OsString)> = environment
         .into_iter()
         .filter(|(name, _)| !REPOSITORY_VARIABLES.contains(&name.as_str()) && !OWN_VARIABLES.contains(&name.as_str()))
@@ -725,7 +754,7 @@ pub(crate) fn prepared(environment: Vec<(String, String)>) -> Vec<(OsString, OsS
 }
 
 /// What the activity view shows, such as `git status`.
-pub(crate) fn label(program: &Path, args: &[OsString]) -> String {
+fn label(program: &Path, args: &[OsString]) -> String {
     let name = program
         .file_name()
         .map_or_else(|| "git".into(), |n| n.to_string_lossy().into_owned());
@@ -744,6 +773,7 @@ pub(crate) fn label(program: &Path, args: &[OsString]) -> String {
 
 mod neutral;
 mod streams;
+mod there;
 
 use streams::{Errors, Limited};
 

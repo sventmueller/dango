@@ -65,7 +65,7 @@ pub(super) fn run() {
     let project = |name: &str| {
         let root =
             helpers::make_project(name, &[("main.rs", "fn main() {}\n")]).unwrap_or_else(|_| helpers::root(name));
-        crate::project::trust(&root);
+        crate::trust::trust(&root);
         root.canonicalize().unwrap_or(root)
     };
     let run = Rc::new(Run {
@@ -87,7 +87,7 @@ pub(super) fn run() {
                 return give_up(NAME, "the base workspace opens");
             }
             let before = run.clone();
-            crate::memory::read(&crate::context::app(), move |reading| {
+            crate::memory::read(&crate::window::app(), move |reading| {
                 before.before.replace(Some(reading));
             });
             round(run, 0);
@@ -97,7 +97,7 @@ pub(super) fn run() {
 
 fn open_folder(folder: &std::path::Path) {
     if let Some(mtm) = MainThreadMarker::new() {
-        crate::app::open_project(&crate::context::app(), mtm, folder.to_path_buf());
+        crate::app::open_project(&crate::window::app(), mtm, folder.to_path_buf());
     }
 }
 
@@ -143,7 +143,7 @@ fn fed(run: Rc<Run>, n: usize, controller: Retained<WindowController>) {
             ),
         );
         let open = run.clone();
-        crate::memory::read(&crate::context::app(), move |reading| {
+        crate::memory::read(&crate::window::app(), move |reading| {
             open.open.borrow_mut().push(reading)
         });
         hide(run, n, controller);
@@ -166,7 +166,7 @@ fn hide(run: Rc<Run>, n: usize, controller: Retained<WindowController>) {
             }
             settled(move || {
                 if relieved(n) {
-                    crate::memory::relieve(&crate::context::app(), Duration::ZERO);
+                    crate::memory::relieve(&crate::window::app(), Duration::ZERO);
                     let parked = ide_ui_agent::of_workspace(&*controller)
                         .iter()
                         .all(|tab| ide_ui_agent::probe::timeline(tab).rows_in_table() == 0);
@@ -237,7 +237,7 @@ fn close(run: Rc<Run>, n: usize, controller: Retained<WindowController>, usable:
                 let held = footprint();
                 let peak = *run.peak.borrow();
                 run.footprint.borrow_mut().push(Round { held, peak, usable });
-                crate::memory::read(&crate::context::app(), move |reading| {
+                crate::memory::read(&crate::window::app(), move |reading| {
                     run.account.borrow_mut().push(Round {
                         held: reading.total(),
                         peak,

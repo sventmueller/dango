@@ -4,8 +4,7 @@ use std::path::Path;
 
 use ide_lsp::Status;
 
-use crate::editor::Editor;
-use crate::{State, language_of, slot};
+use crate::{editor::Editor, held::servers::State, languages::language_of, servers::slot};
 
 /// The diagnostics `view` shows, each as its range and message, for the self-test.
 pub fn marks_of(view: &dyn Editor) -> Vec<(std::ops::Range<usize>, String)> {

@@ -6,11 +6,14 @@ use std::path::{Path, PathBuf};
 
 use ide_git::{CommitId, Published};
 use ide_ui_common::alert::{Alert, Role};
+use ide_ui_common::constant;
+use ide_ui_common::util::ns;
 use ide_ui_common::workspace_host::Workspace;
+use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
 use splat_i18n::{t, tf};
 
+use crate::access;
 use crate::host::host;
-use crate::refresh::policy_of;
 use crate::work;
 
 /// The lines a link points at.
@@ -49,14 +52,14 @@ pub fn copy_commit_link(workspace: Workspace, root: &Path, commit: CommitId) {
 
 /// Reads on the git lane where `commit` is published and copies the link to it, or to `lines` of `path` there.
 fn copy(workspace: Workspace, path: PathBuf, commit: CommitId, lines: Option<(usize, usize)>) {
-    let policy = policy_of(&workspace, &path);
-    let at = work::At::of(policy, &path);
+    let policy = access::policy_of(&workspace, &path);
+    let at = access::at(policy, &path);
     let queued = work::local(
         move || locate(&at, &path, &commit, lines),
         move |found| {
             let found = found.unwrap_or_else(|| Err(Gap::Failed(t("Git ist unerwartet abgebrochen.").to_string())));
             match found.and_then(|(url, commit, file)| link(&url, &commit, file.as_deref(), lines)) {
-                Ok(link) => crate::history::copy(&link),
+                Ok(link) => put_on_clipboard(&link),
                 Err(gap) => tell(workspace, &gap),
             }
         },
@@ -104,6 +107,13 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
     let inside = inside.ok()?;
     let parts: Option<Vec<&str>> = inside.components().map(|part| part.as_os_str().to_str()).collect();
     Some(parts?.join("/"))
+}
+
+/// Puts `text` on the clipboard.
+pub(crate) fn put_on_clipboard(text: &str) {
+    let pasteboard = NSPasteboard::generalPasteboard();
+    pasteboard.clearContents();
+    pasteboard.setString_forType(&ns(text), constant!(NSPasteboardTypeString));
 }
 
 fn link(url: &str, commit: &CommitId, file: Option<&str>, lines: Option<(usize, usize)>) -> Result<String, Gap> {

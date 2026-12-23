@@ -7,3 +7,4 @@
 "Standard" = "По умолчанию";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Неясно, принял ли агент сообщение. Проверьте диалог, прежде чем отправлять его снова.";
 "Der Agent ist nicht erreichbar." = "Агент недоступен.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "Не удалось определить, какому субагенту принадлежит вопрос. ({})";

@@ -12,23 +12,42 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_app_kit::{NSMenu, NSMenuDelegate, NSView};
 use objc2_foundation::{NSObjectProtocol, NSPoint};
 
-use super::list::RunList;
-use super::login::SignIn;
-use super::model::{PanelState as State, Tab};
+use super::clock::Clock;
+use super::model::{Key, PanelState as State, Tab};
+use super::sign_in::SignIn;
 use super::ui::Ui;
+use ide_ui_common::panel::{HeldReload, KeyedTree};
+use ide_ui_common::reading::Reading;
 use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::util::guarded;
+
+/// What a read of the service is of: whether the panel may read at all, and the server its git runs on, none for this
+/// Mac.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Source {
+    pub(crate) allowed: bool,
+    pub(crate) server: Option<String>,
+}
+
+/// What the panel keeps of its list beside the state's rows.
+#[derive(Default)]
+pub(crate) struct RunList {
+    pub(crate) tree: KeyedTree<Key>,
+    pub(crate) held: HeldReload,
+    /// The revision of the rows the list last reloaded with.
+    pub(crate) shown_revision: Cell<Option<u64>>,
+    pub(crate) clock: Clock,
+}
 
 pub(crate) struct PanelIvars {
     id: u64,
     window: WorkspaceId,
-    /// The CI panels' state, which holds this panel.
-    shared: std::rc::Weak<crate::State>,
     root: PathBuf,
     /// The remote workspace whose copy `root` is; its service is read with git on its server (E216).
     remote: Option<Rc<ide_ui_remote::Remote>>,
     ui: OnceCell<Ui>,
     state: RefCell<State>,
+    pub(crate) reading: RefCell<Reading<Source>>,
     list: RunList,
     sign_in: SignIn,
     /// Whether the panel reads nothing until it shows, as its symbol is hidden (E80) and the state of the runs, which
@@ -143,8 +162,7 @@ define_class!(
             guarded((), || {
                 if let Some(view) = sender {
                     let below = NSPoint::new(0.0, view.frame().size.height + 4.0);
-                    self.ui()
-                        .account_menu(self)
+                    self.account_menu()
                         .popUpMenuPositioningItem_atLocation_inView(None, below, Some(view));
                 }
             });
@@ -167,7 +185,7 @@ define_class!(
 
         #[unsafe(method(ideCiOpenSettings:))]
         fn open_settings_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || crate::host::host().show_settings(self.mtm()));
+            guarded((), || self.open_settings());
         }
 
         #[unsafe(method(ideCiSignOut:))]
@@ -191,11 +209,6 @@ define_class!(
     }
 );
 
-/// Runs `f` with the panel `id`, if its window is still open.
-pub(crate) fn with_panel(id: u64, f: impl FnOnce(&CiPanel)) {
-    crate::host::host().state().panels.with(id, f);
-}
-
 impl WorkspacePart for CiPanel {
     fn workspace(&self) -> Option<Workspace> {
         CiPanel::workspace(self)
@@ -210,7 +223,6 @@ impl CiPanel {
     pub(super) fn new(
         mtm: MainThreadMarker,
         id: u64,
-        shared: std::rc::Weak<crate::State>,
         window: WorkspaceId,
         root: PathBuf,
         remote: Option<Rc<ide_ui_remote::Remote>>,
@@ -218,18 +230,19 @@ impl CiPanel {
         let ivars = PanelIvars {
             id,
             window,
-            shared,
             root,
             remote,
             ui: OnceCell::new(),
             state: RefCell::new(State::new()),
+            reading: RefCell::default(),
             list: RunList::default(),
             sign_in: SignIn::default(),
             idle: Cell::new(false),
         };
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         let panel: Retained<CiPanel> = unsafe { msg_send![super(CiPanel::alloc(mtm).set_ivars(ivars)), init] };
-        let _ = panel.ivars().ui.set(Ui::new(mtm, &panel));
+        let (scroll, outline) = panel.build_list();
+        let _ = panel.ivars().ui.set(Ui::new(mtm, &panel, &scroll, outline));
         panel
     }
 
@@ -241,9 +254,10 @@ impl CiPanel {
         &self.ivars().root
     }
 
-    /// The CI panels' state while the app holds it.
-    pub(crate) fn shared(&self) -> Option<Rc<crate::State>> {
-        self.ivars().shared.upgrade()
+    /// The account button's menu.
+    pub(crate) fn account_menu(&self) -> Retained<NSMenu> {
+        self.ui()
+            .account_menu(self, &self.read(), self.sign_in_waiting().is_waiting())
     }
 
     #[expect(

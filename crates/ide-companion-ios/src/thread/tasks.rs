@@ -20,7 +20,6 @@ use splat_i18n::t;
 use super::ThreadController;
 use super::bar::Bar;
 use crate::appearance::{cell, guarded, ns, symbol};
-use crate::link;
 use crate::thread_model::tasks::{Change, TaskList, running};
 
 pub(crate) struct Ivars {
@@ -143,7 +142,7 @@ impl TasksController {
             clippy::cast_sign_loss,
             reason = "a positive time in ms"
         )]
-        let now = link::now() as u64;
+        let now = crate::clock::local() as u64;
         let at = usize::try_from(path.section())
             .ok()
             .zip(usize::try_from(path.row()).ok());

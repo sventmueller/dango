@@ -3,7 +3,7 @@ use ide_thread::{Thought, ToolCall, ToolKind, ToolView, UserMessage};
 
 #[test]
 fn only_a_claude_tab_offers_signing_in_with_claude() {
-    use crate::acp::Agent;
+    use crate::Agent;
     let claude = Abilities::of(&Agent::Claude, false);
     assert!(claude.signs_in_by_terminal && claude.backgrounds);
     assert!(!Abilities::of(&Agent::Claude, true).backgrounds);

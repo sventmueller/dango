@@ -11,8 +11,9 @@ use objc2::DefinedClass;
 use splat_i18n::{t, tf};
 
 use super::console::ConsoleTab;
+use super::host::with_panel;
 use super::model::{Command, Effect};
-use super::panel::{DebugPanel, with_panel};
+use super::panel::DebugPanel;
 use ide_ui_common::util::main_soon;
 
 impl DebugPanel {

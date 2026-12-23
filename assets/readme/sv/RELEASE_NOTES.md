@@ -1,11 +1,7 @@
-- När du sparar skrivs det inte längre över som ett annat program, till exempel en agent, skrev till samma fil i samma ögonblick. Ändringar utifrån jämförs i bakgrunden, så stora öppna filer får inte längre redigeraren att hacka.
-- Dango förstår skalkommandon mer exakt innan de körs åt en agent: flaggor som döljer ett destruktivt kommando känns igen, skrivning till en diskenhet nekas och det som inte förstås frågas det om först. Vid ovanliga flaggor frågar Dango därför oftare än förut.
-- Begäranden om godkännande som inte kan läsas i sin helhet säger det och erbjuder ingen permanent behörighet. Codex begäranden om nätverksåtkomst anger adressen.
-- Software Factory skiljer på ett fel och ett tomt resultat: arbetsordrar stannar och anger orsaken i stället för att fortsätta, korta Git-fel försöks igen och projekt väntar inte längre på varandra. Återkommande arbetsordrar startar inte längre alla på en gång när deras schemafil är skadad.
-- Arbetsordrar som skrivits av en nyare version av Dango visas, men en äldre version ändrar eller kortar aldrig dem.
-- Att spara Software Factory-inställningarna för ett fjärrprojekt låser inte längre appen, och den frågar innan den ersätter ändringar som någon annan har gjort under tiden.
-- Utkastet till en ny arbetsorder i Software Factory stängs inte längre av sig självt, och en äldre version ersätter inte längre det du just skrev.
-- En agent som misslyckats visar ”Misslyckades” i stället för ”Väntar på dig”, och en agent som kraschar lämnar inte längre fliken upptagen.
-- En terminal som inte kan rita håller inte längre upp de andra.
-- Inloggningen i GitLab består när flera delar av Dango förnyar den samtidigt, och det fungerar att ansluta igen direkt efter att en fjärrarbetsyta har kopplats från.
-- Byte av mapp för synkningen av inställningar slår igenom direkt, en genvägsfil som inte kan läsas skrivs aldrig över och inställningar som inte kunde sparas säger det.
+- Menyn med snabbkorrigeringar öppnas även när du ber om den direkt efter ett klick eller medan språkservern fortfarande rapporterar problem. Tidigare visades ingenting.
+- När en agents session startas om dras dess öppna godkännanden och frågor tillbaka på datorn och iPhone. Tidigare låg korten kvar och tog inte emot något svar.
+- När du byter Docker-kontext töms containerpanelen tills den nya har lästs. En åtgärd når alltid den kontext som raden kom från, och frågan före borttagning anger den.
+- Hookar som angetts i en Git-konfiguration körs inte längre i mappar du inte litar på och inte heller för arbetsordrar i Software Factory.
+- Inställningar, exporter och terminalkommandot skriver till filen bakom en symbolisk länk i stället för att ersätta länken.
+- Att skapa, byta namn på eller radera i en fjärrarbetsyta ger ett fel när anslutningen bryts och resultatet inte kan bekräftas. En arbetsorder med hög risk vars ändringar bara är binära eller undanhållna filer kan endast godkännas på datorn.
+- Stoppa i testpanelen avslutar även körningar som precis håller på att starta, och en skadad .mcp.json samt oläsbara bilagor och utkast rapporteras nu.

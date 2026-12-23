@@ -9,8 +9,8 @@ use objc2_app_kit::{
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use crate::context::AppContext;
 use crate::util::ns;
+use crate::window::AppContext;
 use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::style;
 

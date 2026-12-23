@@ -3,12 +3,8 @@ use objc2::rc::Retained;
 
 /// The part on view, once the settings window built it.
 fn shown() -> Option<Retained<crate::commit_message::CommitMessageSettings>> {
-    crate::host::host()
-        .state()
-        .commit_message_settings
-        .shown
-        .borrow()
-        .clone()
+    let agent = crate::selftest_probe::agent_tab()?;
+    agent.ivars().commit_message.shown.borrow().clone()
 }
 
 /// The line about consent and whether its button can take permissions back.

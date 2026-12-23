@@ -52,7 +52,7 @@ fn name_and_place(controller: &WindowController, root: &Path) -> (String, String
         ),
         None => (
             name.unwrap_or_else(|| super::super::folder::folder_name(root)),
-            crate::app::display_path(root),
+            ide_ui_common::panel::display_path(root),
         ),
     }
 }
@@ -173,7 +173,7 @@ fn status_text(controller: &WindowController) -> String {
             ));
         }
     }
-    if let Some((_, word)) = crate::ci_panel::head_state(controller) {
+    if let Some((_, word)) = ide_ui_ci::head_state(controller.context().ci(), controller.handle()) {
         parts.push(tf("CI: {}", &[word]));
     }
     parts.join(" · ")

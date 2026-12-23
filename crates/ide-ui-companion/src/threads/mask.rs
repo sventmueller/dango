@@ -11,10 +11,10 @@ use ide_core::redact::{redact, redact_lines};
 /// Each line's text as last masked, by line id: the hash of the text as built and the masked text, `None` when it
 /// held no secret.
 #[derive(Default)]
-pub(super) struct Masks(HashMap<u64, (u64, Option<String>)>);
+pub(crate) struct Masks(HashMap<u64, (u64, Option<String>)>);
 
 /// `view` with its secrets masked, its lines through `masks`, which keeps only the lines `view` has.
-pub(super) fn mask(view: &mut ThreadView, masks: &mut Masks) {
+pub(crate) fn mask(view: &mut ThreadView, masks: &mut Masks) {
     for line in &mut view.lines {
         let hash = hash_of(&line.text);
         let masked = match masks.0.get(&line.id) {

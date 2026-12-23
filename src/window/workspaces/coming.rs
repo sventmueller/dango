@@ -73,7 +73,7 @@ impl Groups {
     }
 
     /// Whether the workspace of `folder` is still to come back.
-    pub(crate) fn is_coming(&self, lists: &crate::server_workspaces::Lists, folder: &Path) -> bool {
+    pub(crate) fn is_coming(&self, lists: &crate::state::servers::Lists, folder: &Path) -> bool {
         let folder = lists.resolved(folder);
         (self.coming_folders().iter()).any(|coming| lists.resolved(coming) == folder)
     }

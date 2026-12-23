@@ -3,21 +3,22 @@
 //! the app and its clock.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use ide_core::explain::Explained;
 use ide_factory::budget::DailyAccount;
 use ide_factory::checks::Cause;
 use ide_factory::fault::Fault;
 use ide_factory::metrics::Metrics;
+use ide_factory::options::Attachment;
 use ide_factory::quota::QuotaBook;
 use ide_factory::workflow::rules::Confirmations;
 use ide_factory::{Effect, InputKind, OperationId, OrderId, RestoreProblem};
 
-use super::learning::Dates;
+use super::learned::Dates;
 use super::not_run::NotRun;
-use super::{Leitstand, day, diffs, drafts, sessions, store, test_services, trial};
-use crate::Host;
+use super::session_start::Ready;
+use super::{diffs, store};
 use crate::model::detail::ForgeAccess;
 use crate::model::draft::Draft;
 use crate::model::setup::{Setup, Trial};
@@ -29,11 +30,14 @@ pub(super) enum Delivery {
     Repository(PathBuf, RepositoryNews),
     Setup(PathBuf, SetupNews),
     /// The files of a draft were frozen for the order it starts as, or what keeps it back (E219).
-    DraftFrozen(Box<(PathBuf, Draft, OrderId, drafts::Frozen)>),
+    DraftFrozen(Box<(PathBuf, Draft, OrderId, Frozen)>),
     Books(BookNews),
     Session(SessionNews),
     App(AppNews),
 }
+
+/// The frozen files of a draft, or what keeps it from starting, in words.
+pub(super) type Frozen = Result<Vec<Attachment>, Vec<String>>;
 
 /// About the order logs of a folder and what is kept beside them.
 pub(super) enum LogNews {
@@ -112,7 +116,7 @@ pub(super) enum SessionNews {
     /// A session's driver has something to take in (E165).
     Flush(ide_session::SessionId),
     /// A session can be launched now that its program was looked for.
-    Launch(Box<sessions::Ready>),
+    Launch(Box<Ready>),
 }
 
 pub(super) enum AppNews {
@@ -137,91 +141,6 @@ impl Delivery {
                 read.as_ref().as_ref().err().map(Faulty::fault)
             }
             _ => None,
-        }
-    }
-}
-
-impl Leitstand {
-    pub(super) fn take(&self, cx: &dyn Host, delivery: Delivery) {
-        match delivery {
-            Delivery::Input(root, kind) => self.take_input(cx, &root, *kind),
-            Delivery::Logs(root, news) => self.take_logs(cx, root, news),
-            Delivery::Repository(root, news) => self.take_repository(cx, &root, news),
-            Delivery::Setup(root, news) => match news {
-                SetupNews::Found(setup) => trial::setup_found(self, &root, *setup),
-                SetupNews::Tried(key, trial) => trial::trial_ended(self, &root, key, trial),
-                SetupNews::Written(written) => trial::setup_written(self, &root, written),
-            },
-            Delivery::DraftFrozen(frozen) => drafts::draft_frozen(self, cx, *frozen),
-            Delivery::Books(news) => match news {
-                BookNews::Quotas(quotas) => self.quotas_read(cx, *quotas),
-                BookNews::Day(read) => day::day_read(self, cx, *read),
-                BookNews::DayUnsaved => day::try_later(self),
-                BookNews::DayAgain => day::try_again(self),
-            },
-            Delivery::Session(SessionNews::Flush(session)) => self.flush(cx, session),
-            Delivery::Session(SessionNews::Launch(ready)) => self.launch(cx, *ready),
-            Delivery::App(news) => match news {
-                AppNews::Tick => self.tick(cx),
-                AppNews::Recurring => self.recurring_due(),
-                AppNews::Settings => self.reload_all_rules(),
-                AppNews::Environment => self.bridge.environment_known(),
-                AppNews::Sleep(asleep) => self.sleep(cx, asleep),
-            },
-        }
-    }
-
-    fn take_input(&self, cx: &dyn Host, root: &Path, kind: InputKind) {
-        match &kind {
-            InputKind::Rules(rules) if !self.folders.rules_differ(root, rules) => return,
-            InputKind::Rules(rules) => {
-                if !rules.services().is_empty() {
-                    test_services::sweep_soon(self.bridge.services());
-                }
-                trial::rules_changed(self, root, rules);
-            }
-            InputKind::Agents(agents) => {
-                if let Some(folder) = self.folders.borrow_mut().get_mut(root) {
-                    folder.agents.clone_from(agents);
-                }
-            }
-            _ => {}
-        }
-        self.input(cx, root, kind);
-    }
-
-    fn take_logs(&self, cx: &dyn Host, root: PathBuf, news: LogNews) {
-        match news {
-            LogNews::Read(kept) => self.loaded(cx, root, *kept),
-            LogNews::Written { effects, appended } => {
-                self.writing.set(self.writing.get().saturating_sub(1));
-                if let Some(folder) = self.folders.borrow_mut().get_mut(&root) {
-                    for (order, next) in &appended.written {
-                        folder.factory.logged(order, *next);
-                    }
-                }
-                self.run_effects(cx, &root, effects, &appended);
-            }
-            LogNews::Figures(metrics) => self.metrics_arrived(cx, &root, *metrics),
-        }
-    }
-
-    fn take_repository(&self, cx: &dyn Host, root: &Path, news: RepositoryNews) {
-        match news {
-            RepositoryNews::Refs(order, snapshot) => {
-                if let Some(folder) = self.folders.borrow_mut().get_mut(root) {
-                    folder.work.snapshots.insert(order, snapshot);
-                }
-            }
-            RepositoryNews::Space(bytes) => {
-                if let Some(folder) = self.folders.borrow_mut().get_mut(root) {
-                    folder.worktree_bytes = bytes;
-                }
-                self.changed(root);
-            }
-            RepositoryNews::Diff { order, key, read } => diffs::diff_read(self, root, &order, &key, *read),
-            RepositoryNews::Prepared { order, op, input } => self.setup_ended(cx, root, &order, &op, *input),
-            RepositoryNews::Forge(access, default) => self.forge_read(root, access, default),
         }
     }
 }

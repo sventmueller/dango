@@ -5,7 +5,8 @@ use ide_factory::quota::{QuotaKey, QuotaObservation, QuotaStatus};
 use ide_factory::routing::Agent;
 use ide_thread::{LimitStatus, Thread};
 
-use super::{Link, View, service};
+use super::{View, service};
+use crate::session_links::Link;
 
 /// The session's usage, when it changed: dollars only where the user pays them, not on a subscription (E57).
 pub(super) fn changed_usage(link: &mut Link, thread: &Thread) -> Option<UsageReport> {

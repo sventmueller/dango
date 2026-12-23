@@ -9,7 +9,7 @@ use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace, WorkspaceId
 use objc2::rc::Retained;
 use objc2_app_kit::{NSTextView, NSView};
 
-use crate::State;
+use crate::preview::{Preview, State};
 
 /// Who decodes the pictures of a tab, in either case outside the app's own process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,4 +82,16 @@ ide_ui_common::host_slot! {
 
 pub(crate) fn state() -> Rc<State> {
     host().state()
+}
+
+/// Runs `f` with the open preview `key`, if there is one.
+pub(crate) fn with(key: u64, f: impl FnOnce(&Rc<Preview>)) {
+    if let Some(preview) = open_preview(&state(), key) {
+        f(&preview);
+    }
+}
+
+/// The preview `key` among the open `previews`.
+fn open_preview(previews: &State, key: u64) -> Option<Rc<Preview>> {
+    previews.open.borrow().iter().find(|p| p.key == key).cloned()
 }

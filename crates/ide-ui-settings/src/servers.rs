@@ -19,6 +19,7 @@ use splat_i18n::t;
 
 use super::{form, list_bar};
 use crate::model::servers::{custom_rows, custom_server, with_server};
+use crate::model::without;
 use ide_ui_common::util::{guarded, ns};
 use ide_ui_lsp::LANGUAGE_SERVERS;
 
@@ -62,6 +63,13 @@ define_class!(
     }
 );
 
+/// Where the built-in languages' servers are, as a survey found them; an open settings window shows it.
+fn servers_found(lines: Vec<(String, String)>) {
+    if let Some(shown) = crate::host::host().state().shown() {
+        shown.servers_found(lines);
+    }
+}
+
 impl ServersSettings {
     pub(crate) fn new(mtm: MainThreadMarker) -> Retained<ServersSettings> {
         let this = Self::alloc(mtm).set_ivars(ServersIvars {
@@ -82,7 +90,7 @@ impl ServersSettings {
             views.custom.reloadData();
         }
         self.update_buttons();
-        ide_ui_lsp::survey(super::servers_found);
+        ide_ui_lsp::survey(servers_found);
     }
 
     /// The built-in languages and where their servers are, from a survey that came back.
@@ -129,11 +137,10 @@ impl ServersSettings {
         form::show(&views.problem, problem.is_some());
     }
 
-    fn store(&self, servers: &[CustomServer]) {
-        ide_ui_common::unsaved::kept(
-            "saving the language servers",
-            Settings::load_user().set(&LANGUAGE_SERVERS, &servers.to_vec()),
-        );
+    fn change(&self, change: impl FnOnce(Vec<CustomServer>) -> Vec<CustomServer>) {
+        let mut settings = Settings::load_user();
+        let servers = change(settings.get(&LANGUAGE_SERVERS));
+        ide_ui_common::unsaved::kept("saving the language servers", settings.set(&LANGUAGE_SERVERS, &servers));
         self.read();
         if let Some(views) = self.ivars().views.get() {
             views.custom.reloadData();
@@ -147,10 +154,9 @@ impl ServersSettings {
         let Ok(row) = usize::try_from(views.custom.selectedRow()) else {
             return;
         };
-        let mut servers = self.ivars().custom.borrow().clone();
-        if row < servers.len() {
-            servers.remove(row);
-            self.store(&servers);
+        let server = self.ivars().custom.borrow().get(row).cloned();
+        if let Some(server) = server {
+            self.change(|servers| without(servers, &server));
         }
     }
 
@@ -162,8 +168,7 @@ impl ServersSettings {
             return;
         };
         self.set_problem(None);
-        let servers = with_server(&self.ivars().custom.borrow(), server);
-        self.store(&servers);
+        self.change(|servers| with_server(&servers, server));
     }
 
     /// The sheet that asks for a server's name, extensions and command.

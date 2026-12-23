@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 
-use crate::client::{Client, encode};
+use crate::api::{Client, encode};
 use crate::error::Error;
 use crate::error::Result;
 use crate::http;

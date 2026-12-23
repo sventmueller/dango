@@ -30,7 +30,6 @@ use super::frames::{Front, Said};
 use super::keys::{self, BarKey};
 use super::stream::Stream;
 use crate::appearance::{guarded, ns};
-use crate::link;
 use crate::view_kit::activate;
 
 /// The room to swipe in for a program that scrolls itself, whose movement alone counts.
@@ -219,7 +218,12 @@ impl LiveController {
         let center = NSNotificationCenter::defaultCenter();
         // SAFETY: the controller answers the selectors with one argument; the center holds observers weakly.
         unsafe {
-            center.addObserver_selector_name_object(&this, sel!(becameActive:), Some(&ns(link::BECAME_ACTIVE)), None);
+            center.addObserver_selector_name_object(
+                &this,
+                sel!(becameActive:),
+                Some(&ns(crate::signals::BECAME_ACTIVE)),
+                None,
+            );
             center.addObserver_selector_name_object(
                 &this,
                 sel!(textSizeChanged:),

@@ -109,7 +109,7 @@ impl Manage for Acp {
         super::on_work(
             move || {
                 let env = environment(std::time::Duration::from_secs(10));
-                Ok(acp_mcp::servers(&*mcp, &cwd, &env, trusted)
+                Ok(acp_mcp::servers(&*mcp, &cwd, &env, trusted)?
                     .iter()
                     .map(listed)
                     .collect())

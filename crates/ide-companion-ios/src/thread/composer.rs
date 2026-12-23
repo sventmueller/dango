@@ -13,10 +13,11 @@ use objc2_ui_kit::UIImage;
 
 use super::ThreadController;
 use super::attach::picture;
+use crate::deliver;
 use crate::feed::Sending;
 use crate::link;
-use crate::outbox::deliver::{self, Outcome};
-use crate::outbox::send::{self, now};
+use crate::outbox::Outcome;
+use crate::prompts::{self, now};
 use crate::sent_images;
 use crate::thread_model::draft::{Draft, Picked, recalled};
 use crate::thread_model::photos::Photos;
@@ -86,7 +87,7 @@ impl Composer {
         }
         thread.redraw();
         let weak = Weak::from(thread);
-        send::keep_instead(thread.mtm(), old.clone(), entry, move |mtm, kept| {
+        prompts::keep_instead(thread.mtm(), old.clone(), entry, move |mtm, kept| {
             let thread = weak.load();
             match kept {
                 Ok(()) => {
@@ -110,7 +111,7 @@ impl Composer {
     /// it refused it or it is no longer in the outbox (E412).
     pub(super) fn retry(thread: &ThreadController, id: &str) {
         let (weak, id) = (Weak::from(thread), id.to_owned());
-        send::then(thread.mtm(), move |mtm, ready| {
+        prompts::then(thread.mtm(), move |mtm, ready| {
             if let Some(thread) = weak.load() {
                 thread.ivars().composer.retry_read(&thread, mtm, &id, ready);
             }
@@ -119,13 +120,13 @@ impl Composer {
 
     /// [`Self::retry`] once the outbox's file was read, or could not be (`ready` false).
     fn retry_read(&self, thread: &ThreadController, mtm: MainThreadMarker, id: &str, ready: bool) {
-        let kept = send::get(mtm, id);
+        let kept = prompts::get(mtm, id);
         let again = sending::again(&mut thread.ivars().feed.borrow_mut(), id, kept.as_ref(), ready, now());
         match again {
             Again::Not => return,
             Again::Anew => return self.send_anew(thread, id),
             Again::Same => {
-                send::again(mtm, id);
+                prompts::again(mtm, id);
                 deliver::again(mtm, id);
             }
             Again::Unsent(why) => {
@@ -153,7 +154,7 @@ impl Composer {
         let Some(sent) = sent else { return };
         crate::diag::note(id, "put back into the input field");
         thread.ivars().feed.borrow_mut().forget(id);
-        send::settle(&[id.to_owned()]);
+        prompts::settle(&[id.to_owned()]);
         if let Some(bar) = thread.ivars().bar.get() {
             bar.set_typed(&recalled(&bar.typed(), &sent.text));
         }
@@ -175,7 +176,7 @@ impl Composer {
     pub(super) fn take_outbox(thread: &ThreadController) {
         let mtm = thread.mtm();
         let weak = Weak::from(thread);
-        send::then(mtm, move |_, _| {
+        prompts::then(mtm, move |_, _| {
             if let Some(thread) = weak.load() {
                 Self::restore(&thread);
             }
@@ -193,9 +194,9 @@ impl Composer {
     /// Shows the prompts of the outbox, once it was read, and notes those whose rows say they no longer go as seen.
     pub(super) fn restore(thread: &ThreadController) {
         let (mtm, ivars) = (thread.mtm(), thread.ivars());
-        let entries = send::of_thread(mtm, &thread.session(), ivars.listing.borrow().tab());
+        let entries = prompts::of_thread(mtm, &thread.session(), ivars.listing.borrow().tab());
         let seen = sending::restore(&mut ivars.feed.borrow_mut(), entries, now());
-        send::seen(mtm, &seen);
+        prompts::seen(mtm, &seen);
         thread.redraw();
     }
 
@@ -206,7 +207,7 @@ impl Composer {
             return;
         }
         if matches!(outcome, Outcome::Refused(_)) {
-            send::seen(thread.mtm(), &[id.to_owned()]);
+            prompts::seen(thread.mtm(), &[id.to_owned()]);
         }
         thread.redraw();
         thread.poll();
@@ -218,7 +219,7 @@ impl Composer {
         if let Some(folder) = sent_images::folder() {
             self.photos.borrow_mut().arrived(&folder, &arrived);
         }
-        sent_images::keep(arrived);
+        super::attach::keep_photos(arrived);
     }
 
     /// Loads the photos kept of user line `line` into the thumbnails, so its cell shows them.

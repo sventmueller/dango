@@ -2,12 +2,15 @@
 
 use super::*;
 
+/// The open location sheet.
+fn open_sheet() -> Option<Retained<LocationSheet>> {
+    let sheet = crate::host::state().location_sheet.sheet.borrow().clone()?;
+    sheet.downcast().ok()
+}
+
 /// The titles the open location sheet lists, for the self-test.
 pub fn listed() -> Vec<String> {
-    crate::host::state()
-        .location_sheet
-        .sheet
-        .borrow()
+    open_sheet()
         .as_ref()
         .map(|s| s.ivars().entries.borrow().iter().map(|e| e.title.clone()).collect())
         .unwrap_or_default()
@@ -20,8 +23,7 @@ pub fn searching() -> bool {
 
 /// Closes the open location sheet, for the self-test.
 pub fn close_list() {
-    let sheet = crate::host::state().location_sheet.sheet.borrow().clone();
-    if let Some(sheet) = sheet {
+    if let Some(sheet) = open_sheet() {
         sheet.close();
     }
 }

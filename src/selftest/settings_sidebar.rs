@@ -19,7 +19,7 @@ fn name() -> &'static str {
 
 pub(crate) fn run() {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    ide_ui_settings::show(crate::context::app().settings(), mtm);
+    ide_ui_settings::show(crate::window::app().settings(), mtm);
     wait_until(|| probe::page_count().is_some(), |_| step(0, Vec::new()));
 }
 

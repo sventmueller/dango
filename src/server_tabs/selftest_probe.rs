@@ -1,6 +1,6 @@
 //! The self-test's hooks of `server_tabs.rs`.
 
-use crate::context::AppContext;
+use crate::window::AppContext;
 
 /// Whether view `id` waits for its folder to be trusted.
 pub(crate) fn is_locked(cx: &AppContext, id: u64) -> bool {

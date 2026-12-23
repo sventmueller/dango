@@ -1,6 +1,6 @@
 //! A picture's tile opening the picture large over its tab, which blurs behind it, as VS Code's Claude panel does.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::OnceCell;
 use std::sync::Arc;
 
 use objc2::rc::Retained;
@@ -8,14 +8,17 @@ use objc2::runtime::{AnyObject, NSObject};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     CIImageNSAppKitAdditions, NSAccessibility, NSBezelStyle, NSBezierPath, NSBitmapImageRep, NSButton, NSColor,
-    NSControlSize, NSEvent, NSImage, NSImageScaling, NSImageView, NSLayoutConstraintOrientation, NSResponder, NSShadow,
-    NSView,
+    NSControlSize, NSEvent, NSImage, NSImageScaling, NSImageView, NSLayoutConstraintOrientation, NSShadow, NSView,
 };
 use objc2_core_image::CIImage;
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSPointInRect, NSRect, NSSize};
 use splat_i18n::t;
 
 use ide_ui_common::util::{activate, guarded, ns, pin_edges, set_action, set_label, symbol_button};
+
+use crate::decoded::show_decoded;
+use crate::state::Enlarged;
+pub use crate::state::EnlargedPicture;
 
 /// The room kept free around the picture, wide enough for the close button above it.
 const MARGIN: f64 = 56.0;
@@ -34,12 +37,6 @@ const NATURAL_SIZE: f32 = 200.0;
 
 thread_local! {
     static OPENER: OnceCell<Retained<Opener>> = const { OnceCell::new() };
-}
-
-/// The picture shown large.
-#[derive(Default)]
-pub struct EnlargedPicture {
-    shown: RefCell<Option<Retained<Shade>>>,
 }
 
 define_class!(
@@ -82,7 +79,6 @@ define_class!(
 pub struct ShadeIvars {
     close: Retained<NSButton>,
     picture: Retained<NSView>,
-    before: RefCell<Option<Retained<NSResponder>>>,
 }
 
 define_class!(
@@ -207,15 +203,19 @@ fn show(button: &PictureButton) {
     if let Some(view) = picture_view(&shade.ivars().picture) {
         // The tile's picture has only the pixels of the tile.
         let fit = splat_decoder::Fit::within(splat_decoder::SHOWN_SIDE);
-        super::ui::show_decoded(button.mtm(), &view, button.ivars(), fit, None);
+        show_decoded(button.mtm(), &view, button.ivars(), fit, None);
     }
     root.addSubview(&shade);
     pin_edges(&shade, &root);
-    if let Some(window) = root.window() {
-        *shade.ivars().before.borrow_mut() = window.firstResponder();
+    let window = root.window();
+    let before = window.as_ref().and_then(|window| window.firstResponder());
+    if let Some(window) = window {
         window.makeFirstResponder(Some(&shade));
     }
-    *shown.shown.borrow_mut() = Some(shade);
+    *shown.shown.borrow_mut() = Some(Enlarged {
+        shade: Retained::into_super(shade),
+        before,
+    });
 }
 
 fn close() {
@@ -224,11 +224,10 @@ fn close() {
 
 /// `close` with the picture `picture` shows large.
 fn close_in(picture: &EnlargedPicture) {
-    let shade = picture.shown.borrow_mut().take();
-    let Some(shade) = shade else {
+    let enlarged = picture.shown.borrow_mut().take();
+    let Some(Enlarged { shade, before }) = enlarged else {
         return;
     };
-    let before = shade.ivars().before.borrow_mut().take();
     let window = shade.window();
     shade.removeFromSuperview();
     if let (Some(window), Some(before)) = (window, before) {
@@ -306,7 +305,6 @@ fn shade(
     let this = Shade::alloc(mtm).set_ivars(ShadeIvars {
         close: close.clone(),
         picture: picture.clone(),
-        before: RefCell::new(None),
     });
     // SAFETY: NSView's initializer, called once on the newly allocated object.
     let shade: Retained<Shade> = unsafe { msg_send![super(this), init] };

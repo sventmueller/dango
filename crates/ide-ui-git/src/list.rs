@@ -1,59 +1,19 @@
 //! The Git list as its outline view sees it: an object for each row, the cells built for the rows, the rows below
 //! each one, what the context menu acts on, and what a click, Return or opening a row does.
 
-use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::HashMap;
-use std::rc::Rc;
-
 use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSMenu, NSView};
-use objc2_foundation::{NSDateFormatter, NSNotification};
+use objc2_foundation::NSNotification;
 
 use super::model::{Read, RowKey};
 use super::panel::GitPanel;
+use super::parts::List;
 use ide_ui_common::panel::KeyedTree;
 use model::RowAction;
 
-#[derive(Default)]
-pub(crate) struct List {
-    tree: KeyedTree<RowKey>,
-    /// Writes the times of commits in their tooltips.
-    dates: OnceCell<Retained<NSDateFormatter>>,
-    /// The keys below each row the outline asked for, kept until the state changes.
-    children: RefCell<HashMap<Option<RowKey>, Rc<[RowKey]>>>,
-    /// The state changed while the page was out of view, so the list reloads when it comes into view.
-    stale: Cell<bool>,
-    /// The rows the open context menu acts on.
-    menu_keys: RefCell<Vec<RowKey>>,
-}
-
 impl List {
-    pub(crate) fn tree(&self) -> &KeyedTree<RowKey> {
-        &self.tree
-    }
-
-    /// The rows below `parent`, the sections for the top; `read` reads them from the state when they are not kept.
-    pub(crate) fn children(
-        &self,
-        parent: Option<&RowKey>,
-        read: impl FnOnce(Option<&RowKey>) -> Vec<RowKey>,
-    ) -> Rc<[RowKey]> {
-        let parent = parent.cloned();
-        if let Some(found) = self.children.borrow().get(&parent) {
-            return found.clone();
-        }
-        let found: Rc<[RowKey]> = read(parent.as_ref()).into();
-        self.children.borrow_mut().insert(parent, found.clone());
-        found
-    }
-
-    /// Forgets the rows below each row, as the state is about to change.
-    pub(crate) fn invalidate(&self) {
-        self.children.borrow_mut().clear();
-    }
-
     /// The cell of `key`'s row, the one built before while the row shows the same.
     pub(crate) fn cell(&self, panel: &GitPanel, key: &RowKey) -> Option<Retained<NSView>> {
         let look = super::kept::look(&panel.read(), key);
@@ -61,23 +21,6 @@ impl List {
             return super::rows::cell(panel, key);
         };
         self.tree.cell(key, &look, || super::rows::cell(panel, key))
-    }
-
-    /// The formatter of the day and time in the user's format.
-    pub(crate) fn dates(&self) -> &NSDateFormatter {
-        self.dates.get_or_init(|| {
-            let formatter = NSDateFormatter::new();
-            formatter.setDateStyle(objc2_foundation::NSDateFormatterStyle::LongStyle);
-            formatter.setTimeStyle(objc2_foundation::NSDateFormatterStyle::ShortStyle);
-            formatter
-        })
-    }
-
-    /// Lets go of the rows' objects and cells along with the views.
-    pub(crate) fn release(&self) {
-        self.tree.keep(|_| false);
-        self.children.borrow_mut().clear();
-        self.stale.set(false);
     }
 
     /// Reloads the list if the state changed while the page was out of view.
@@ -143,14 +86,6 @@ impl List {
         }
     }
 
-    pub(crate) fn menu_keys(&self) -> Vec<RowKey> {
-        self.menu_keys.borrow().clone()
-    }
-
-    pub(crate) fn set_menu_keys(&self, keys: Vec<RowKey>) {
-        *self.menu_keys.borrow_mut() = keys;
-    }
-
     /// What a click, the context menu or a key acts on: the clicked row, and the whole selection when it includes it.
     pub(crate) fn keys_for(&self, panel: &GitPanel, sender: Option<&AnyObject>) -> Vec<RowKey> {
         if sender.is_some_and(|s| s.downcast_ref::<objc2_app_kit::NSMenuItem>().is_some()) {
@@ -161,7 +96,7 @@ impl List {
         let row = sender
             .and_then(|s| s.downcast_ref::<NSView>())
             .map_or(-1, |view| outline.rowForView(view));
-        outline.keys_around(row)
+        super::rows::keys_around(outline, row)
     }
 
     /// The context menu for the clicked row, or the selection it belongs to.
@@ -169,7 +104,7 @@ impl List {
         menu.removeAllItems();
         menu.setAutoenablesItems(false);
         let Some(ui) = panel.ui() else { return };
-        let keys = ui.outline.keys_around(ui.outline.clickedRow());
+        let keys = super::rows::keys_around(&ui.outline, ui.outline.clickedRow());
         let entries = super::rows::menu_entries(&keys, &panel.read().model);
         self.set_menu_keys(keys);
         let mtm = panel.mtm();
@@ -211,8 +146,8 @@ impl List {
 /// Does `action` for the row of `key` at `row`.
 fn act(panel: &GitPanel, row: isize, key: &RowKey, action: RowAction) {
     match action {
-        RowAction::Diff { preview } => super::ops::show_diff(panel, key, preview),
-        RowAction::Open => super::ops::open(panel, vec![key.clone()]),
+        RowAction::Diff { preview } => panel.show_diff(key, preview),
+        RowAction::Open => panel.open(vec![key.clone()]),
         RowAction::Toggle => {
             if let Some(ui) = panel.ui() {
                 KeyedTree::<RowKey>::toggle(&ui.outline, row);

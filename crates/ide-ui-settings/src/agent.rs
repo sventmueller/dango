@@ -24,9 +24,9 @@ use splat_i18n::{t, tf};
 use super::form::{self, Row};
 use dispatch2::MainThreadBound;
 
+use super::commit_message::{self, CommitMessageShown};
 use super::list_bar;
-use crate::State;
-use crate::model::own_agent as agent_model;
+use crate::model::{own_agent as agent_model, with_each, without};
 use ide_ui_agent::own_agent::{self, ModelChoice};
 use ide_ui_common::util::{guarded, ns, set_action};
 
@@ -53,8 +53,9 @@ pub enum List {
 pub(crate) struct AgentIvars {
     endpoints: RefCell<Vec<Endpoint>>,
     prices: RefCell<Vec<(String, Price)>>,
-    rules: RefCell<Vec<(String, usize, Rule)>>,
+    rules: RefCell<Vec<(String, Rule)>>,
     folders: RefCell<Vec<PathBuf>>,
+    pub(crate) commit_message: CommitMessageShown,
     views: OnceCell<Views>,
 }
 
@@ -156,6 +157,7 @@ impl AgentSettings {
             prices: RefCell::new(Vec::new()),
             rules: RefCell::new(Vec::new()),
             folders: RefCell::new(Vec::new()),
+            commit_message: CommitMessageShown::default(),
             views: OnceCell::new(),
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
@@ -185,12 +187,7 @@ impl AgentSettings {
         *self.ivars().rules.borrow_mut() = settings
             .get(&own_agent::RULES)
             .into_iter()
-            .flat_map(|(project, rules)| {
-                rules
-                    .into_iter()
-                    .enumerate()
-                    .map(move |(n, rule)| (project.clone(), n, rule))
-            })
+            .flat_map(|(project, rules)| rules.into_iter().map(move |rule| (project.clone(), rule)))
             .collect();
         *self.ivars().folders.borrow_mut() = settings.get(&own_agent::ALLOWED);
     }
@@ -245,7 +242,7 @@ impl AgentSettings {
             }
             List::Rules => {
                 let rules = self.ivars().rules.borrow();
-                let (project, _, rule) = rules.get(row)?;
+                let (project, rule) = rules.get(row)?;
                 [project.clone(), own_agent::rule_text(rule)].into_iter().nth(column)
             }
             List::Folders => {
@@ -322,17 +319,16 @@ impl AgentSettings {
                 ide_ui_common::unsaved::kept("saving the agent's prices", settings.set(&own_agent::PRICES, &prices));
             }
             List::Rules => {
-                let Some((project, index, _)) = self.ivars().rules.borrow().get(row).cloned() else {
+                let Some((project, rule)) = self.ivars().rules.borrow().get(row).cloned() else {
                     return;
                 };
-                own_agent::remove_rule(&project, index);
+                own_agent::remove_rule(&project, &rule);
             }
             List::Folders => {
-                let mut folders = self.ivars().folders.borrow().clone();
-                if row < folders.len() {
-                    folders.remove(row);
-                    store_folders(&folders);
-                }
+                let Some(folder) = self.ivars().folders.borrow().get(row).cloned() else {
+                    return;
+                };
+                change_folders(|folders| without(folders, &folder));
             }
             List::Endpoints => {}
         }
@@ -353,11 +349,12 @@ fn key_state(endpoint: &Endpoint) -> String {
     }
 }
 
-fn store_folders(folders: &[PathBuf]) {
+fn change_folders(change: impl FnOnce(Vec<PathBuf>) -> Vec<PathBuf>) {
     let mut settings = Settings::load_user();
+    let folders = change(settings.get(&own_agent::ALLOWED));
     ide_ui_common::unsaved::kept(
         "saving the agent's sandbox folders",
-        settings.set(&own_agent::ALLOWED, &folders.to_vec()),
+        settings.set(&own_agent::ALLOWED, &folders),
     );
 }
 
@@ -382,13 +379,7 @@ impl AgentSettings {
     }
 
     fn add_folders(&self, picked: Vec<PathBuf>) {
-        let mut folders = self.ivars().folders.borrow().clone();
-        for folder in picked {
-            if !folders.contains(&folder) {
-                folders.push(folder);
-            }
-        }
-        store_folders(&folders);
+        change_folders(|folders| with_each(folders, picked));
         self.reload();
     }
 
@@ -679,7 +670,7 @@ impl AgentSettings {
 }
 
 impl AgentSettings {
-    pub(crate) fn view(&self, state: &State) -> Retained<NSView> {
+    pub(crate) fn view(&self) -> Retained<NSView> {
         let mtm = self.mtm();
         let (endpoints, endpoints_scroll) = form::table(
             mtm,
@@ -710,7 +701,7 @@ impl AgentSettings {
         let remove_folder = button(false, t("Ordner entfernen"), sel!(ideRemoveAgentFolder:));
         let (endpoint, model, effort) = self.default_controls();
         let status = form::problem(mtm);
-        let mut views = section(
+        let mut views = form::section(
             mtm,
             t("Anbieter und Endpunkte"),
             t(
@@ -731,25 +722,25 @@ impl AgentSettings {
                 ],
             ),
         ]);
-        views.extend(section(
+        views.extend(form::section(
             mtm,
             t("Eigene Preise (US-$ je Million Tokens)"),
             t("Die Preise von Anthropic kennt die App, OpenRouter nennt seine selbst, lokale Modelle kosten nichts. Für andere zeigt der Thread Kosten erst mit einem Preis von hier."),
         ));
         views.extend([prices_scroll, list_bar::bar(mtm, &[&add_price, &remove_price], &[])]);
-        views.extend(section(
+        views.extend(form::section(
             mtm,
             t("Gespeicherte Regeln"),
             t("Was du mit „Immer erlauben“ freigegeben hast, je Projekt. Zerstörerische Git-Befehle fragen trotzdem jedes Mal."),
         ));
         views.extend([rules_scroll, list_bar::bar(mtm, &[&remove_rule], &[])]);
-        views.extend(section(
+        views.extend(form::section(
             mtm,
             t("Ordner für die Sandbox"),
             t("Mit eingeschalteter Sandbox erreichen die Datei- und Webwerkzeuge des eigenen Agenten nur das Projekt, den temporären Ordner und diese Ordner; Befehle schreiben nirgends sonst hin, und es gibt kein Netzwerk. Gilt für Threads, die danach starten."),
         ));
         views.extend([folders_scroll, list_bar::bar(mtm, &[&add_folder, &remove_folder], &[])]);
-        views.extend(super::commit_message::views(state, mtm));
+        views.extend(commit_message::views(&self.ivars().commit_message, mtm));
         let _ = self.ivars().views.set(Views {
             endpoints,
             prices,
@@ -787,11 +778,6 @@ impl AgentSettings {
         set_action(&effort, self, sel!(ideAgentEffort:));
         (endpoint, model, effort)
     }
-}
-
-/// A section's heading and the note under it.
-fn section(mtm: MainThreadMarker, title: &str, text: &str) -> Vec<Retained<NSView>> {
-    vec![form::heading(mtm, title), form::note(mtm, text)]
 }
 
 /// The views one under another, with the page's margins.

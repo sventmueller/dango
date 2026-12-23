@@ -17,4 +17,6 @@ flowchart LR
     files["the app's file watcher"] -->|"files_changed, git_changed"| editor
 ```
 
+The modules form layers without a cycle, listed at the top of [`src/lib.rs`](src/lib.rs): state without an editor, the view that holds it, the parts over the view, and the wiring that connects them.
+
 The API is documented in [`src/lib.rs`](src/lib.rs) and [`src/host.rs`](src/host.rs).

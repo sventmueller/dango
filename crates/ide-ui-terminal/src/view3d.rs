@@ -2,29 +2,14 @@
 //! band over whatever camera the program set, and the mouse finds the cell under it through the same projection the
 //! renderer draws with.
 
-use std::cell::Cell;
-
 use ide_terminal::ratty::{Camera, CameraKind};
 use objc2::DefinedClass;
 use objc2_foundation::NSPoint;
 
+use crate::held::view3d::View3d;
 use crate::view::TerminalView;
 
-/// How the window shows a terminal view in 3D, whatever the program's camera says (F224).
-#[derive(Default)]
-pub(crate) struct View3d {
-    kind: Cell<Option<CameraKind>>,
-}
-
 impl View3d {
-    /// The camera the window puts over the program's.
-    pub(crate) fn camera(&self) -> Option<Camera> {
-        self.kind.get().map(|kind| Camera {
-            kind,
-            ..Camera::default()
-        })
-    }
-
     /// The camera the view shows its terminal through, where it is not flat.
     fn shown_camera(&self, view: &TerminalView) -> Option<Camera> {
         let program = view.ivars().screen.snapshot().map(|screen| screen.camera.0);

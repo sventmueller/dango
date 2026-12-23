@@ -22,8 +22,12 @@ const LISTED: usize = 20;
 /// How long reading or restoring the checkpoints may take.
 const WAIT: Duration = Duration::from_secs(60);
 
+fn no_session() -> Explained {
+    Explained(t("Die Sitzung gibt es auf dem Server nicht mehr.").to_owned())
+}
+
 fn gone() -> Handled {
-    refused(t("Die Sitzung gibt es auf dem Server nicht mehr."))
+    Handled::Refused(no_session().0)
 }
 
 fn no_checkpoint() -> Handled {
@@ -60,25 +64,28 @@ fn head(hub: &dyn Host, kept: &Kept) -> String {
 }
 
 /// What the server keeps of session `id`'s checkpoints; the ones in git when it heard of none, as after a restart of
-/// the server, which resumed the session under the same thread.
-fn kept(hub: &dyn Host, id: u64) -> Option<Kept> {
-    let mut kept = sessions::checkpoints(hub.agents(), id)?;
+/// the server, which resumed the session under the same thread. Fails where there is no such session or git's cannot be
+/// read.
+fn kept(hub: &dyn Host, id: u64) -> Result<Kept, Explained> {
+    let mut kept = sessions::checkpoints(hub.agents(), id).ok_or_else(no_session)?;
     if kept.checkpoints.is_empty()
         && let Some(thread) = kept.thread.clone()
-        && let Ok(mut stored) = read(hub, &kept, move |store| {
-            store.list(Some(&ide_git::CheckpointThread::new(thread)?))
-        })
     {
+        let stored = read(hub, &kept, move |store| {
+            store.list(Some(&ide_git::CheckpointThread::new(thread)?))
+        });
+        let mut stored = stored?;
         stored.sort_by_key(|checkpoint| std::cmp::Reverse(checkpoint.number));
         kept.checkpoints = stored;
     }
-    Some(kept)
+    Ok(kept)
 }
 
 /// The newest checkpoints of session `id` with the files each changed since.
 pub(crate) fn changes(hub: &dyn Host, id: u64) -> Handled {
-    let Some(kept) = kept(hub, id) else {
-        return gone();
+    let kept = match kept(hub, id) {
+        Ok(kept) => kept,
+        Err(why) => return Handled::Refused(why.0),
     };
     let listed: Vec<ide_git::Checkpoint> = kept.checkpoints.iter().take(LISTED).cloned().collect();
     let read = read(hub, &kept, move |store| {
@@ -113,8 +120,9 @@ fn checkpoint_of(kept: &Kept, id: &str) -> Option<ide_git::Checkpoint> {
 
 /// The diff of `file` in checkpoint `checkpoint` of session `id`.
 pub(crate) fn diff(hub: &dyn Host, id: u64, checkpoint: &str, file: &str) -> Handled {
-    let Some(kept) = kept(hub, id) else {
-        return gone();
+    let kept = match kept(hub, id) {
+        Ok(kept) => kept,
+        Err(why) => return Handled::Refused(why.0),
     };
     let Some(checkpoint) = checkpoint_of(&kept, checkpoint) else {
         return no_checkpoint();
@@ -142,8 +150,9 @@ pub(crate) fn restore(hub: &dyn Host, id: u64, checkpoint: &str, head_seen: &str
     if view::status(&agent.thread) != Status::Idle {
         return refused(t("Der Agent arbeitet noch. Setze zurück, wenn er fertig ist."));
     }
-    let Some(kept) = kept(hub, id) else {
-        return gone();
+    let kept = match kept(hub, id) {
+        Ok(kept) => kept,
+        Err(why) => return Handled::Refused(why.0),
     };
     let Some(checkpoint) = checkpoint_of(&kept, checkpoint) else {
         return no_checkpoint();

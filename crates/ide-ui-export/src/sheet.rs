@@ -20,6 +20,8 @@ pub(crate) struct SheetIvars {
     number: u64,
     /// The export failed: the button only closes the sheet.
     failed: Cell<bool>,
+    /// Hears that the button was pressed: the export's number and whether it failed.
+    pressed: fn(u64, bool),
 }
 
 define_class!(
@@ -36,7 +38,7 @@ define_class!(
         #[unsafe(method(ideExportSheetButton:))]
         fn button(&self, _sender: Option<&AnyObject>) {
             let (number, failed) = (self.ivars().number, self.ivars().failed.get());
-            guarded((), || super::sheet_button(number, failed));
+            guarded((), || (self.ivars().pressed)(number, failed));
         }
     }
 );
@@ -56,12 +58,14 @@ pub(crate) struct Sheet {
 }
 
 impl Sheet {
-    /// Shows a sheet on `parent` saying `what` runs, for the export `number`.
-    pub(crate) fn show(parent: &NSWindow, what: &str, number: u64) -> Sheet {
+    /// Shows a sheet on `parent` saying `what` runs, for the export `number`, whose button calls `pressed` with it and
+    /// whether the export failed.
+    pub(crate) fn show(parent: &NSWindow, what: &str, number: u64, pressed: fn(u64, bool)) -> Sheet {
         let mtm = parent.mtm();
         let target = SheetTarget::alloc(mtm).set_ivars(SheetIvars {
             number,
             failed: Cell::new(false),
+            pressed,
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         let target: Retained<SheetTarget> = unsafe { msg_send![super(target), init] };

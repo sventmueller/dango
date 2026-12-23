@@ -5,16 +5,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use ide_document::Text;
-use ide_lsp::lsp_types::{Location, Range as LspRange};
+use ide_lsp::lsp_types::Location;
+
+use crate::held::navigation::Entry;
 
 /// How many characters of its line a row shows.
 const EXCERPT: usize = 140;
-
-pub(super) struct Entry {
-    pub(super) path: PathBuf,
-    pub(super) range: LspRange,
-    pub(super) title: String,
-}
 
 /// The texts of the open editors by their file, shared with the editors rather than copied.
 pub(super) type Open = HashMap<PathBuf, Text>;

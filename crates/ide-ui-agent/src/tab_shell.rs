@@ -21,7 +21,7 @@ impl Shell for AgentTab {
     }
 
     fn app_ids(&self) -> bool {
-        crate::actions::app_ids(self.identity.agent())
+        crate::sending::app_ids(self.identity.agent())
     }
 
     fn save_outbox(&self) {

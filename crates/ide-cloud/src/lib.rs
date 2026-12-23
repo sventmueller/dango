@@ -15,6 +15,8 @@
 #[cfg(target_vendor = "apple")]
 mod cloud;
 #[cfg(target_vendor = "apple")]
+mod keyed;
+#[cfg(target_vendor = "apple")]
 mod seal;
 
 pub mod gate;

@@ -3,6 +3,11 @@
 //! and paused place the app's editors draw. The protocol and the adapters are `ide_dap`'s; the crate knows a window
 //! by its id and reaches the app's editors and terminals through its `Host` (E99).
 //!
+//! From the bottom up: what the panel keeps (`lists`, `redraw`, `running`, `picking`, `start`, `configurations`,
+//! `console`, `consoles`, `ui`); `panel`; `host`, which finds it; `there`, `asks` and `gutter`; the panel's parts
+//! `views`, `rows`, `values`, `typing`, `launch` and `sheets`; `chooser`, `controller`, `actions` and `session`;
+//! `commands`. A lower layer calls a higher one only as a method of `DebugPanel`.
+//!
 //! The breakpoint menu items of a line carry what they change, and read it back:
 //!
 //! ```
@@ -15,6 +20,7 @@
 
 mod actions;
 mod asks;
+mod chooser;
 mod commands;
 mod configurations;
 mod console;
@@ -23,8 +29,10 @@ mod controller;
 pub mod gutter;
 mod host;
 pub use ide_dap::model;
+mod launch;
 mod lists;
 mod panel;
+mod picking;
 mod redraw;
 mod rows;
 mod running;
@@ -32,8 +40,10 @@ mod session;
 mod sheets;
 mod start;
 mod there;
+mod typing;
 mod ui;
 mod values;
+mod views;
 
 use std::path::Path;
 
@@ -43,6 +53,7 @@ use ide_ui_common::{
     workspace_host::{TabId, Workspace},
 };
 use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
 use objc2::{DefinedClass, MainThreadMarker};
 use objc2_app_kit::NSMenuItem;
 
@@ -120,7 +131,10 @@ pub fn reopen_console(state: &State, window: Workspace, title: &str, history: Ve
     let Some(panel) = state.panels.of(window).filter(|_| window.is_open()) else {
         return false;
     };
-    panel.ivars().consoles.reopen(&panel, &window, title, history);
+    panel
+        .ivars()
+        .consoles
+        .reopen(ProtocolObject::from_ref(&*panel), &window, title, history);
     true
 }
 

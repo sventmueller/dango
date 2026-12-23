@@ -1,4 +1,4 @@
-pub(crate) mod palette;
+use std::rc::Rc;
 
 use ide_core::explain::Explain;
 use ide_keymap::Keymap;
@@ -8,8 +8,8 @@ use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{NSApplication, NSMenu, NSMenuDelegate, NSMenuItem};
 use splat_i18n::{t, tf};
 
-use crate::app::AppDelegate;
 use crate::util::{item, ns, separator, submenu, tagged};
+use crate::window::AppContext;
 use crate::window::Panel;
 
 /// The shortcuts from the user's keymap, by command.
@@ -21,7 +21,13 @@ impl Keys {
     }
 }
 
-pub(crate) fn install(app: &NSApplication, delegate: &AppDelegate, mtm: MainThreadMarker) {
+/// Builds the menu bar with the user's shortcuts; `shows_shortcuts` follows the menus that change as they open.
+pub(crate) fn install(
+    app: &NSApplication,
+    cx: &AppContext,
+    shows_shortcuts: &ProtocolObject<dyn NSMenuDelegate>,
+    mtm: MainThreadMarker,
+) {
     let path = Keymap::user_path();
     let (keymap, problems) = Keymap::load(&path);
     let unreadable = (!problems.is_empty())
@@ -34,14 +40,12 @@ pub(crate) fn install(app: &NSApplication, delegate: &AppDelegate, mtm: MainThre
     for problem in problems {
         crate::diag::report("keybindings", problem);
     }
-    let cx = delegate.context();
-    crate::settings_sync::shortcuts_readable(&cx, unreadable.as_deref());
+    shortcuts_readable(cx, unreadable.as_deref());
     *cx.keymap().borrow_mut() = keymap.clone();
     let keys = Keys(keymap);
     let main = NSMenu::initWithTitle(NSMenu::alloc(mtm), &ns(""));
     let (window_item, window_menu) = window_menu(mtm, &keys);
     let (help_item, help_menu) = help_menu(mtm);
-    let shows_shortcuts: &ProtocolObject<dyn NSMenuDelegate> = ProtocolObject::from_ref(delegate);
     let view_item = crate::editor::with_view_items(mtm, view_menu(mtm, &keys));
     let view_item = crate::terminal::with_view_items(mtm, view_item, shows_shortcuts);
     let edit_item = edit_menu(mtm, &keys);
@@ -51,7 +55,7 @@ pub(crate) fn install(app: &NSApplication, delegate: &AppDelegate, mtm: MainThre
     window_menu.setDelegate(Some(shows_shortcuts));
     for entry in [
         app_menu(app, mtm, &keys),
-        file_menu(delegate, mtm, &keys),
+        file_menu(shows_shortcuts, cx.factory_ui(), mtm, &keys),
         edit_item,
         crate::markdown::format_menu(mtm, &|command| keys.get(command)),
         view_item,
@@ -160,11 +164,16 @@ fn app_menu(app: &NSApplication, mtm: MainThreadMarker, keys: &Keys) -> Retained
     .0
 }
 
-fn file_menu(delegate: &AppDelegate, mtm: MainThreadMarker, keys: &Keys) -> Retained<NSMenuItem> {
+fn file_menu(
+    lists_recent: &ProtocolObject<dyn NSMenuDelegate>,
+    orders: &Rc<ide_ui_factory::State>,
+    mtm: MainThreadMarker,
+    keys: &Keys,
+) -> Retained<NSMenuItem> {
     let (recent_item, recent_menu) = submenu(mtm, t("Zuletzt geöffnet"), vec![]);
-    recent_menu.setDelegate(Some(ProtocolObject::from_ref(delegate)));
+    recent_menu.setDelegate(Some(lists_recent));
     let entry = |title: &str, action: Sel, command: &str| item(mtm, title, Some(action), &keys.get(command));
-    let orders = crate::leitstand_ui::file_items(mtm, &|command| keys.get(command), delegate.context().factory_ui());
+    let orders = crate::leitstand_ui::file_items(mtm, &|command| keys.get(command), orders);
     submenu(
         mtm,
         t("Ablage"),
@@ -291,7 +300,10 @@ fn view_menu(mtm: MainThreadMarker, keys: &Keys) -> Retained<NSMenuItem> {
         mtm,
         t("Darstellung"),
         [
-            vec![palette::menu_item(mtm, keys), separator(mtm)],
+            vec![
+                crate::palette::menu_item(mtm, &keys.get("view.commandPalette")),
+                separator(mtm),
+            ],
             panels.to_vec(),
             vec![
                 separator(mtm),
@@ -382,7 +394,7 @@ fn view_menu(mtm: MainThreadMarker, keys: &Keys) -> Retained<NSMenuItem> {
 }
 
 /// Places in the code, which the language server of the editor in front knows.
-fn go_menu(mtm: MainThreadMarker, keys: &Keys, navigation: &crate::navigation::Navigation) -> Retained<NSMenuItem> {
+fn go_menu(mtm: MainThreadMarker, keys: &Keys, navigation: &crate::state::panels::Navigation) -> Retained<NSMenuItem> {
     let entry = |title: &str, action: Sel, command: &str| item(mtm, title, Some(action), &keys.get(command));
     let navigator = crate::navigation::navigator(navigation, mtm);
     let [back, forward] = crate::navigation::actions().map(|(title, action, command)| {
@@ -590,11 +602,32 @@ fn tab_stand_ins(mtm: MainThreadMarker) -> [Retained<NSMenuItem>; 2] {
 }
 
 /// Builds the menu bar again, after the shortcuts changed, such as by the sync from another Mac.
-pub(crate) fn reinstall(mtm: MainThreadMarker) {
+pub(crate) fn reinstall(cx: &AppContext, mtm: MainThreadMarker) {
     let app = NSApplication::sharedApplication(mtm);
-    let Some(delegate) = app.delegate() else { return };
-    let object: &objc2::runtime::AnyObject = delegate.as_ref();
-    if let Some(delegate) = object.downcast_ref::<crate::app::AppDelegate>() {
-        install(&app, delegate, mtm);
+    if let Some(delegate) = app.windowsMenu().and_then(|menu| menu.delegate()) {
+        install(&app, cx, &delegate, mtm);
     }
+}
+
+/// Tells the user, once until it can be read again, that `keybindings.json` cannot be read because of `why` and is left
+/// alone; `None` says that it can be.
+pub(crate) fn shortcuts_readable(cx: &AppContext, why: Option<&str>) {
+    let told = cx.settings_sync().shortcuts_unreadable.replace(why.is_some());
+    let Some(why) = why.filter(|_| !told).map(str::to_string) else {
+        return;
+    };
+    crate::diag::report("reading the shortcuts", &why);
+    crate::util::main_soon(move || {
+        if let Some(mtm) = ide_core::main_thread::marker() {
+            ide_ui_common::alert::notice(
+                mtm,
+                "shortcuts-unreadable",
+                t("Deine Tastaturkürzel lassen sich nicht lesen."),
+                &tf(
+                    "{}\n\nBis dahin gelten die üblichen Kürzel, und die Kürzel deiner anderen Macs warten.",
+                    &[&why],
+                ),
+            );
+        }
+    });
 }

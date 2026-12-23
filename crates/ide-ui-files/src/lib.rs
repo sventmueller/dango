@@ -13,6 +13,7 @@ mod gone;
 mod header;
 mod host;
 mod hover;
+mod menu;
 mod pane_choice;
 mod panel;
 mod server;

@@ -130,7 +130,7 @@ fn the_threads_of_several_sessions_come_one_at_a_time_the_one_on_screen_first() 
             let (net, there) = (Arc::clone(&world.net), *there);
             let front: ide_server_client::Front = Arc::new((there == shown).into());
             let expected = net.expect_turn(&front);
-            let before = calls::Before {
+            let before = mirror::Before {
                 resume: None,
                 keys: vec![(serde_json::from_str("1").expect("a number"), "again".into())],
                 front,

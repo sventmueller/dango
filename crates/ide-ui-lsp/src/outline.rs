@@ -8,41 +8,18 @@ use ide_lsp::Server;
 use ide_lsp::lsp_types::{DocumentSymbol, Uri};
 use objc2::sel;
 
-use super::ViewState;
-use super::decorate::blocks::Ranged;
 use crate::editor::Editor;
+use crate::held::marks::follow;
+use crate::held::outline::Crumb;
 use crate::host as editor;
+use crate::state::ViewState;
 use ide_ui_common::util::main_soon;
-
-/// A symbol of the document and where it is, in UTF-16 code units.
-#[derive(Debug, Clone)]
-pub(crate) struct Crumb {
-    range: Range<usize>,
-    /// Where the symbol's name starts, the line a sticky header shows.
-    head: Range<usize>,
-    name: String,
-}
-
-impl Ranged for Crumb {
-    fn range(&self) -> &Range<usize> {
-        &self.range
-    }
-
-    fn each_range(&mut self, mut f: impl FnMut(&mut Range<usize>)) {
-        f(&mut self.range);
-        f(&mut self.head);
-    }
-
-    fn span(&self) -> (usize, usize) {
-        (self.range.start.min(self.head.start), self.range.end.max(self.head.end))
-    }
-}
 
 /// The symbols as a list in which every symbol follows the one it is inside.
 fn flatten(view: &dyn Editor, symbols: &[DocumentSymbol], out: &mut Vec<Crumb>) {
     for symbol in symbols {
-        let range = super::text::range(view.document().text(), symbol.range);
-        let head = super::text::range(view.document().text(), symbol.selection_range);
+        let range = ide_lsp::offsets::range(view.document().text(), symbol.range);
+        let head = ide_lsp::offsets::range(view.document().text(), symbol.selection_range);
         out.push(Crumb {
             range,
             head,
@@ -76,7 +53,7 @@ pub(crate) fn refresh(view: &dyn Editor, server: &Server, uri: &Uri) {
             state.server_crumbs = !crumbs.is_empty();
             state.crumbs = crumbs.into();
             drop(state);
-            super::status::refresh(&*view);
+            crate::status::refresh(&*view);
             view.redraw_gutter();
         });
     });
@@ -138,8 +115,8 @@ pub fn parsed_differ<'a>(
 /// Keeps the symbols on their text while it changes, until the server sends new ones.
 pub(crate) fn shift(state: &mut ViewState, change: &Change) {
     state.crumbs.shift(change, |crumb| {
-        super::decorate::follow(&mut crumb.range, change);
-        super::decorate::follow(&mut crumb.head, change);
+        follow(&mut crumb.range, change);
+        follow(&mut crumb.head, change);
         true
     });
 }
@@ -149,18 +126,6 @@ pub(crate) fn selection_moved(view: &dyn Editor) {
     if !view.lsp().borrow().crumbs.is_empty() {
         view.later(sel!(ideBreadcrumbs), 0.05);
     }
-}
-
-/// The names of the symbols around the cursor, outermost first.
-pub(crate) fn breadcrumbs(view: &dyn Editor) -> Vec<String> {
-    let cursor = view.selectedRange().location;
-    view.lsp()
-        .borrow()
-        .crumbs
-        .iter()
-        .filter(|c| c.range().start <= cursor && cursor <= c.range().end)
-        .map(|c| c.item.name.clone())
-        .collect()
 }
 
 /// The symbols of the document as the line of each name and the line its range ends on, in UTF-16 offsets turned into

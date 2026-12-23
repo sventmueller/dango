@@ -25,7 +25,7 @@ const STATIONS: Duration = Duration::from_secs(120);
 const SHORT: Duration = Duration::from_secs(20);
 
 pub(crate) fn run() {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     ide_leitstand::probe::use_script(
         cx.leitstand(),
         Some(Script::new(vec![ScriptTurn::new(
@@ -50,7 +50,7 @@ pub(super) fn setup_runs(id: &OrderId) -> bool {
 }
 
 pub(super) fn state(root: &Path, id: &OrderId) -> String {
-    crate::context::app()
+    crate::window::app()
         .leitstand()
         .with_order(root, id, |o| {
             format!("{:?} {:?} {:?}", o.station(), o.condition(), o.phase())
@@ -59,7 +59,7 @@ pub(super) fn state(root: &Path, id: &OrderId) -> String {
 }
 
 pub(super) fn order_is(root: &Path, id: &OrderId, test: impl FnOnce(&ide_factory::Order) -> bool) -> bool {
-    crate::context::app()
+    crate::window::app()
         .leitstand()
         .with_order(root, id, test)
         .unwrap_or(false)
@@ -67,7 +67,7 @@ pub(super) fn order_is(root: &Path, id: &OrderId, test: impl FnOnce(&ide_factory
 
 /// Starts the order titled `title` and calls `then` once its setup command runs.
 fn start(root: PathBuf, title: &str, then: fn(PathBuf, OrderId)) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     let order = NewOrder {
         title: title.into(),
         goal: "Nothing to change.".into(),
@@ -92,7 +92,7 @@ fn start(root: PathBuf, title: &str, then: fn(PathBuf, OrderId)) {
 
 /// Aborting the order ends its setup command, and the order ends aborted.
 fn abort_during_setup(root: PathBuf, id: OrderId) {
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     cx.leitstand().command(&*cx, &root, Command::Abort(id.clone()));
     let probe = (root.clone(), id.clone());
     wait_within(
@@ -119,7 +119,7 @@ fn pause_during_setup(root: PathBuf, id: OrderId) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     crate::leitstand::folder_closed(&cx, &controller);
     let probe = (root.clone(), id.clone());
     wait_within(
@@ -146,7 +146,7 @@ fn resume(root: PathBuf, id: OrderId) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    let cx = crate::context::app();
+    let cx = crate::window::app();
     crate::leitstand::attached(&cx, &controller);
     let probe = (root.clone(), id.clone());
     wait_within(
@@ -158,7 +158,7 @@ fn resume(root: PathBuf, id: OrderId) {
                 again,
                 state(&root, &id),
             );
-            let cx = crate::context::app();
+            let cx = crate::window::app();
             cx.leitstand().command(&*cx, &root, Command::Abort(id.clone()));
             let probe = id.clone();
             wait_within(
@@ -166,7 +166,7 @@ fn resume(root: PathBuf, id: OrderId) {
                 move || !setup_runs(&probe),
                 move |ended| {
                     check("the last setup command ends with its order", ended, "");
-                    let cx = crate::context::app();
+                    let cx = crate::window::app();
                     ide_leitstand::probe::use_script(cx.leitstand(), None);
                     ide_leitstand::probe::use_agents(cx.leitstand(), None);
                     finish(SCENARIO);

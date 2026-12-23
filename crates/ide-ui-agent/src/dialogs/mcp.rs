@@ -133,7 +133,7 @@ fn server_row(tab: &AgentTab, open: &Open, server: &McpServer, caps: &McpCaps) -
         let named = server.name.clone();
         let remove = rows::button(mtm, open, t("Entfernen"), move |tab| {
             let (question, named) = (tf("MCP-Server „{}“ entfernen?", &[&named]), named.clone());
-            rows::confirm(tab, &question, t("Entfernen"), move |tab| {
+            crate::confirm::confirm(tab, &question, t("Entfernen"), move |tab| {
                 super::change(tab, |backend, done| backend.mcp_remove(&named, scope, done));
             });
         });

@@ -28,7 +28,7 @@ use crate::protocol::{
 };
 
 pub(crate) use ide_agent_core::mapping::put;
-pub(crate) use tasks::Stop;
+pub(crate) use tasks::{Stop, nested, prefix};
 pub(crate) use usage::{snapshot as rate_limit_snapshot, subscription as usage_subscription};
 
 /// The most command output a card keeps while it streams; older output is dropped from the front.
@@ -49,7 +49,7 @@ enum Open {
 #[derive(Debug, Default)]
 pub struct Mapper {
     keys: Keys,
-    thread: Option<String>,
+    pub(crate) thread: Option<String>,
     turn: Turn<String>,
     /// The turn that ended last, which a late answer to `turn/start` must not bring back.
     ended: Option<String>,
@@ -394,9 +394,10 @@ impl Mapper {
         out.extend([
             Update::Activity(None),
             Update::WithdrawPreviews { lane: Some(Lane::Main) },
-            Update::Status(Status::Idle),
         ]);
         self.ended = self.turn.ended().or(turn.id);
+        // An older turn's end leaves the one that is on its way.
+        out.extend(self.turn.rests().then_some(Update::Status(Status::Idle)));
         self.code_mode.clear();
         if self.turn.is_idle() {
             self.sent.clear();

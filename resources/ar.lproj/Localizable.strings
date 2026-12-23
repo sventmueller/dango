@@ -968,6 +968,7 @@
 "{} startet nicht: {}" = "يتعذّر بدء {}: {}";
 "{} startet …" = "جارٍ بدء {}…";
 "Abmelden" = "تسجيل الخروج";
+"Abmelden fehlgeschlagen" = "فشل تسجيل الخروج";
 "An Agent senden" = "إرسال إلى الوكيل";
 "Angemeldet als {} ({})" = "تم تسجيل الدخول باسم {} ({})";
 "CI fragt erst nach Läufen, wenn du diesem Ordner vertraust: sein Remote bestimmt, wohin die App sich verbindet." = "لا يطلب CI عمليات التشغيل إلا بعد أن تثق بهذا المجلد: فالمستودع البعيد الخاص به يحدد الجهة التي يتصل بها التطبيق.";
@@ -1624,6 +1625,7 @@
 "Das Programm hat sich beim Start beendet: {}" = "انتهى البرنامج أثناء بدء التشغيل: {}";
 "Konnte keinen Thread starten: {}" = "تعذّر بدء سلسلة تنفيذ: {}";
 "Die Änderung des Arbeitsbereichs ließ sich nicht ausführen." = "تعذّر تنفيذ تعديل مساحة العمل.";
+"Die anderen Dateien der Änderung ließen sich nicht mitnehmen: {}" = "تعذّر تغيير الملفات الأخرى المشمولة بالتغيير معه: {}";
 "„{}“ ist eine Bibliothek ohne Programm, und diese Datei hat keine Tests. Debugge eine Datei mit main oder Tests, oder lege in .vscode/launch.json fest, welches Programm startet." = "„{}“ مكتبة بلا برنامج، وهذا الملف لا يحتوي على اختبارات. صحّح ملفًا فيه main أو اختبارات، أو حدّد في .vscode/launch.json البرنامج الذي يبدأ.";
 "Erscheint keine Passwortabfrage von macOS, erlaube Debugger einmal im Terminal mit „sudo DevToolsSecurity -enable“, oder brich mit Stopp ab. Nach zehn Minuten gibt der Start von selbst auf." = "إذا لم يطلب macOS كلمة سر، فاسمح لمصححات الأخطاء مرة واحدة في Terminal باستخدام „sudo DevToolsSecurity -enable“، أو ألغِ بـ إيقاف. بعد عشر دقائق يتوقف البدء من تلقاء نفسه.";
 "Haltepunkt, nicht gesetzt" = "نقطة توقف، غير معيّنة";
@@ -1731,6 +1733,8 @@
 "Docker-Volume" = "وحدة تخزين Docker";
 "Volumes" = "وحدات التخزين";
 "„{}“ löschen?" = "هل تريد حذف “{}”؟";
+"„{}“ im Docker-Kontext „{}“ löschen?" = "هل تريد حذف “{}” من سياق Docker “{}”؟";
+"Der Docker-Kontext des Fensters hat inzwischen gewechselt, daher wurde nichts ausgeführt." = "تغيّر سياق Docker للنافذة في هذه الأثناء، لذلك لم يُنفَّذ شيء.";
 "Agent-Befehl" = "أمر الوكيل";
 ".vscode/launch.json ist ungültig: {}" = "الملف ‎.vscode/launch.json غير صالح: {}";
 ".vscode/launch.json ließ sich nicht lesen: {}" = "تعذّرت قراءة ‎.vscode/launch.json: {}";
@@ -2324,6 +2328,7 @@
 "Die Termine der wiederkehrenden Aufträge sind nicht lesbar. Bis zum nächsten Start der App startet keiner von ihnen." = "تتعذّر قراءة مواعيد أوامر العمل المتكررة. لن يبدأ أي منها حتى تشغيل التطبيق من جديد.";
 "Die Bestätigungen dieses Ordners waren beschädigt und liegen jetzt als „{}“ beiseite. Bestätige Prüfbefehle und Lockerungen neu." = "كانت تأكيدات هذا المجلد تالفة ونُحّيت جانبًا باسم “{}”. أكّد أوامر الفحص والاستثناءات من جديد.";
 "Die Bestätigungen dieses Ordners sind nicht lesbar. Bestätige Prüfbefehle und Lockerungen neu." = "تتعذّر قراءة تأكيدات هذا المجلد. أكّد أوامر الفحص والاستثناءات من جديد.";
+"Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte." = "تتعذّر قراءة بعض مسودات هذا المجلد. ما ينقص باقٍ دون تغيير على القرص.";
 "Der Stand der Branches vor dem Zug ist nicht bekannt." = "حالة الفروع قبل الدور غير معروفة.";
 "Die Secrets-Prüfung ist gescheitert: {}" = "فشل فحص البيانات السرية: {}";
 "Der Diff ließ sich nicht lesen: {}" = "تعذّرت قراءة الفروقات: {}";
@@ -3639,3 +3644,4 @@
 "Die Datei oder das Bild ließ sich nicht lesen." = "تعذّرت قراءة الملف أو الصورة.";
 "Die Ergebnisse der Tests ließen sich nicht lesen: {}" = "تعذّرت قراءة نتائج الاختبارات: {}";
 "Die Modelle des Anbieters ließen sich nicht laden." = "تعذّر تحميل نماذج المزوّد.";
+"Zu welchem Subagenten eine Rückfrage gehört, ließ sich nicht feststellen. ({})" = "تعذّر تحديد الوكيل الفرعي الذي طرح سؤالًا. ({})";

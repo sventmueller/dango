@@ -5,10 +5,10 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 use splat_i18n::{t, tf};
 
-use super::listing::Item;
 use super::manage::Manage;
 use super::model::{Blocked, Skill};
 use super::{Open, answer, rows};
+use crate::dialog::listing::Item;
 use crate::tab::AgentTab;
 use crate::ui;
 use ide_core::explain::Explained;
@@ -51,11 +51,17 @@ fn show(tab: &AgentTab, open: &Open, skills: Vec<Skill>, blocked: Blocked) {
     open.frame.set_items(items);
 }
 
-fn row(mtm: MainThreadMarker, open: &Open, skill: &Skill, blocked: Blocked) -> Retained<NSView> {
+/// Where `skill` comes from and, where known, what its listing costs.
+fn detail(skill: &Skill) -> String {
     let mut detail = skill.source.clone();
     if let Some(tokens) = skill.tokens {
         detail = format!("{detail} · {}", tf("etwa {} Tokens", &[&tokens.to_string()]));
     }
+    detail
+}
+
+fn row(mtm: MainThreadMarker, open: &Open, skill: &Skill, blocked: Blocked) -> Retained<NSView> {
+    let detail = detail(skill);
     let text = rows::entry(
         mtm,
         rows::BESIDE_ONE,
@@ -76,4 +82,24 @@ fn row(mtm: MainThreadMarker, open: &Open, skill: &Skill, blocked: Blocked) -> R
         },
     );
     rows::beside(mtm, &[&text, &ui::spacer(mtm), &switch])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_skill_names_its_source_and_its_size_where_known() {
+        let skill = |tokens| Skill {
+            name: "demo".into(),
+            shown: "demo".into(),
+            description: "A demo skill for tests.".into(),
+            source: "Projekt".into(),
+            tokens,
+            enabled: true,
+            handles: serde_json::Value::Null,
+        };
+        assert_eq!(detail(&skill(Some(9))), "Projekt · etwa 9 Tokens");
+        assert_eq!(detail(&skill(None)), "Projekt");
+    }
 }

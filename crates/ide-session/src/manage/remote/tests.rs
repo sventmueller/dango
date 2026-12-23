@@ -6,7 +6,9 @@ use ide_core::explain::Explained;
 use serde_json::json;
 use splat_i18n::t;
 
-use super::super::model::{Hook, PluginStep, Scope, StatusSection, Transport};
+use super::super::model::{
+    Blocked, Goal, GoalStatus, Hook, PluginCaps, PluginStep, ReviewTarget, Scope, StatusSection, Transport,
+};
 use super::super::{Done, Manage, cannot};
 use super::*;
 use crate::handle::{HandleCall, HandleLink, HandleReply};
@@ -189,7 +191,7 @@ fn calls_and_replies_cross_as_json_text_unchanged() {
             tokens_used: 3,
             seconds_used: 4,
         }))),
-        ManageReply::Abilities(Ok(Box::new(Facts::of(&Fake::default())))),
+        ManageReply::Abilities(Ok(Box::new(facts_of(&Fake::default())))),
     ];
     for reply in replies {
         let text = serde_json::to_string(&reply).unwrap();

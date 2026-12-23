@@ -7,8 +7,9 @@ use ide_ui_common::util::main_soon;
 use objc2::MainThreadOnly;
 use splat_i18n::{t, tf};
 
-use super::ENVIRONMENT_WAIT;
-use crate::panel::{DebugPanel, with_panel};
+use crate::host::with_panel;
+use crate::panel::DebugPanel;
+use crate::start::ENVIRONMENT_WAIT;
 
 /// Asks whether to install vscode-js-debug, which the app installs in its pinned version on request (E93), and
 /// with it Node.js when the login shell has no compatible `node` (E375).

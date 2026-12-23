@@ -6,12 +6,12 @@ use objc2::{MainThreadOnly, sel};
 use objc2_app_kit::NSMenuItem;
 use splat_i18n::t;
 
-use super::view::EditorTextView;
 use crate::util::ns;
+use crate::view::EditorTextView;
 
 /// The entry of the context menu, where the file has a last commit to link into.
 pub(crate) fn context_items(view: &EditorTextView) -> Vec<Retained<NSMenuItem>> {
-    if view.document().path().is_none() || super::changes::head_commit(view).is_none() {
+    if view.document().path().is_none() || crate::changes::head_commit(view).is_none() {
         return Vec::new();
     }
     // SAFETY: A new item with a title, an action the editor answers and no key equivalent.
@@ -29,8 +29,8 @@ pub(crate) fn context_items(view: &EditorTextView) -> Vec<Retained<NSMenuItem>> 
 /// Copies the link to the selected lines, or says why there is none.
 pub(crate) fn copy(view: &EditorTextView) {
     let path = view.document().path().map(std::path::Path::to_path_buf);
-    let head = super::changes::head_commit(view).and_then(|hash| ide_git::CommitId::parse(&hash));
-    let mapping = super::changes::head_lines(view);
+    let head = crate::changes::head_commit(view).and_then(|hash| ide_git::CommitId::parse(&hash));
+    let mapping = crate::changes::head_lines(view);
     let (Some(path), Some(workspace), Some(head), Some(mapping)) = (path, view.workspace(), head, mapping) else {
         objc2_app_kit::NSBeep();
         return;

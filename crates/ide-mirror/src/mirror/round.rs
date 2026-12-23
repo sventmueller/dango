@@ -4,9 +4,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::MutexGuard;
 use std::time::Duration;
 
-use ide_core::LockIgnoringPoison;
+use ide_core::{LockIgnoringPoison, LockRepairing};
 
 use super::{Hold, Inner, Probed, Report, STAGING};
 use crate::archive::{self, Member};
@@ -50,6 +51,11 @@ struct Plan {
 }
 
 impl Inner {
+    /// The links the copy refused; without them each is only fetched once more.
+    pub(super) fn refused(&self) -> MutexGuard<'_, BTreeMap<String, Stat>> {
+        self.refused.lock_or_reset("the links a remote copy refused")
+    }
+
     pub(super) fn round(&self) -> io::Result<()> {
         self.load();
         self.touched().clear();
@@ -89,6 +95,7 @@ impl Inner {
         for report in reports {
             self.tell(report);
         }
+        self.refused().retain(|path, _| taken.contains_key(path));
         let repair = std::mem::take(&mut self.control.lock_ignoring_poison().repair);
         let mut plan = self.plan(&taken, &repair);
         if !self.may_delete(&taken, &listed, &mut plan) {
@@ -211,8 +218,10 @@ impl Inner {
     /// What differs between the copy and `taken`, and what of `repair` no round wrote.
     fn plan(&self, taken: &BTreeMap<String, Stat>, repair: &BTreeSet<String>) -> Plan {
         let manifest = self.manifest.lock_ignoring_poison();
+        let refused = self.refused();
         let fetch = taken
             .iter()
+            .filter(|(path, stat)| stat.unsure() || refused.get(*path) != Some(*stat))
             .filter(|(path, stat)| {
                 manifest.files.get(*path).is_none_or(|kept| {
                     kept.there != **stat
@@ -314,16 +323,19 @@ impl Inner {
         let _writing = self.writing();
         let mut round = Round::new(&self.root, &self.beside.join(STAGING))?;
         let touched = self.touched_among(plan.delete.iter().chain(&plan.foreign));
-        let going = |path: &&String| !touched.contains(*path);
-        for path in plan.delete.iter().chain(&plan.foreign).filter(going) {
+        let mut manifest = self.manifest.lock_ignoring_poison();
+        for path in plan.delete.iter().chain(&plan.foreign) {
+            if touched.contains(path) {
+                continue;
+            }
             match round.delete(path) {
-                Ok(()) => changed.push(self.root.join(path)),
+                Ok(()) => {
+                    changed.push(self.root.join(path));
+                    manifest.files.remove(path);
+                }
+                // It stays in the manifest, so the next round tries again.
                 Err(error) => ide_core::diag::report("deleting from a remote copy", error),
             }
-        }
-        let mut manifest = self.manifest.lock_ignoring_poison();
-        for path in plan.delete.iter().filter(going) {
-            manifest.files.remove(path);
         }
         Ok(())
     }
@@ -376,8 +388,24 @@ impl Inner {
         let mut round = Round::new(&self.root, &self.beside.join(STAGING))?;
         let touched = self.touched_among(batch.keys());
         let unpacked = unpack(&mut round, &out.stdout, batch, &touched);
-        drop(round);
         let mut manifest = self.manifest.lock_ignoring_poison();
+        for (path, stat) in unpacked.outside {
+            // What the copy held under the name is gone there.
+            if manifest.files.contains_key(&path) {
+                match round.delete(&path) {
+                    Ok(()) => {
+                        manifest.files.remove(&path);
+                        changed.push(self.root.join(&path));
+                    }
+                    Err(error) => {
+                        ide_core::diag::report("deleting from a remote copy", error);
+                        continue;
+                    }
+                }
+            }
+            self.refused().insert(path, stat);
+        }
+        drop(round);
         for (path, kept) in unpacked.kept {
             changed.push(self.root.join(&path));
             manifest.files.insert(path, kept);
@@ -494,6 +522,8 @@ fn names<'a>(paths: impl Iterator<Item = &'a String>) -> Vec<u8> {
 pub(crate) struct Unpacked {
     pub(crate) kept: Vec<(String, Kept)>,
     pub(crate) refused: Vec<String>,
+    /// The links among them that would lead out of the copy, as the listing had them.
+    pub(crate) outside: Vec<(String, Stat)>,
 }
 
 /// Writes the members of the archive `bytes` that `wanted` asked for into the copy through `round`: a file
@@ -509,6 +539,7 @@ pub(crate) fn unpack(
     let mut unpacked = Unpacked {
         kept: Vec::new(),
         refused: Vec::new(),
+        outside: Vec::new(),
     };
     let mut written: BTreeSet<String> = BTreeSet::new();
     for member in &members {
@@ -538,7 +569,12 @@ pub(crate) fn unpack(
                 unpacked.kept.push((rel, Kept { there: stat, here }));
             }
             Some(Err(error)) => unpacked.refused.push(format!("{rel}: {error}")),
-            None => unpacked.refused.push(rel),
+            None => {
+                if matches!(member, Member::Link { .. }) && stat.is_link() {
+                    unpacked.outside.push((rel.clone(), stat));
+                }
+                unpacked.refused.push(rel);
+            }
         }
     }
     if let Some(broken) = broken {

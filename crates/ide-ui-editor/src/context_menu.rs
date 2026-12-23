@@ -8,8 +8,8 @@ use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
 use objc2_foundation::NSCopying;
 use splat_i18n::t;
 
-use super::EditorTextView;
 use crate::util::{ns, set_target};
+use crate::view::EditorTextView;
 
 /// Adds the format entry and the code actions to `menu`, the text view's context menu, after its cut, copy and paste.
 pub(crate) fn extend(view: &EditorTextView, menu: &NSMenu) {
@@ -22,7 +22,7 @@ pub(crate) fn extend(view: &EditorTextView, menu: &NSMenu) {
     let items: Vec<Retained<NSMenuItem>> = format
         .into_iter()
         .chain(action_items(view))
-        .chain(super::blame::context_items(view))
+        .chain(crate::blame::context_items(view))
         .chain(crate::permalink::context_items(view))
         .chain(crate::local_history::context_items(view))
         .chain(crate::encoding::context_items(view))

@@ -62,10 +62,10 @@ pub(super) fn stopped(by: Stopped) -> OpResult {
 }
 
 /// The order's worktree as the app keeps it beside the folder of worktrees.
-pub(super) fn tree_of(root: &Path, order: &OrderId) -> Option<ThreadTree> {
-    thread_trees::list(root)
+pub(super) fn tree_of(root: &Path, order: &OrderId) -> ide_git::Result<Option<ThreadTree>> {
+    Ok(thread_trees::listed(root)?
         .into_iter()
-        .find(|tree| tree.order.as_deref() == Some(order.0.as_str()))
+        .find(|tree| tree.order.as_deref() == Some(order.0.as_str())))
 }
 
 fn tree(repo: &Repository, branch: &str) -> ide_git::Result<Option<String>> {
@@ -85,7 +85,8 @@ pub(super) fn make_worktree(
     branch: &str,
     base_branch: &str,
 ) -> Result<ThreadTree, Box<OpResult>> {
-    if let Some(tree) = tree_of(root, order).filter(|t| t.branch == branch && t.path.is_dir()) {
+    let known = tree_of(root, order).map_err(|error| Box::new(failed(&error)))?;
+    if let Some(tree) = known.filter(|t| t.branch == branch && t.path.is_dir()) {
         return Ok(tree);
     }
     let made = order::create(main, root, &order.0, "", &order.0, Some(base_branch)).map_err(|error| {
@@ -356,7 +357,7 @@ fn remove_tree(
     branch: &str,
     keep_branch: bool,
 ) -> ide_git::Result<()> {
-    let tree = tree_of(root, order).unwrap_or_else(|| ThreadTree {
+    let tree = tree_of(root, order)?.unwrap_or_else(|| ThreadTree {
         path: PathBuf::from(path),
         branch: short(branch).to_string(),
         title: order.0.clone(),
@@ -422,7 +423,7 @@ pub(super) fn verify(
             })
         }
         TargetState::CheckpointsGone { threads: names } => {
-            let tree = tree_of(root, order);
+            let tree = tree_of(root, order)?;
             let copy = tree
                 .as_ref()
                 .filter(|t| t.path.is_dir())
@@ -454,7 +455,7 @@ fn prepared_mark(main: &Repos, worktree: &Path) -> ide_git::Result<PathBuf> {
 pub(super) fn mark_prepared(main: &Repos, worktree: &Path, prepared: &OpResult) -> ide_git::Result<()> {
     let mark = prepared_mark(main, worktree)?;
     let json = serde_json::to_vec(prepared).map_err(std::io::Error::other)?;
-    std::fs::write(mark, json)?;
+    super::store::write_atomically(&mark, &json)?;
     Ok(())
 }
 
@@ -496,7 +497,7 @@ fn hunks_reversed(
     head: &str,
     hunks: &[ide_factory::HunkId],
 ) -> ide_git::Result<Option<OpResult>> {
-    let Some(tree) = tree_of(root, order).filter(|t| t.path.is_dir()) else {
+    let Some(tree) = tree_of(root, order)?.filter(|t| t.path.is_dir()) else {
         return Ok(None);
     };
     let copy = open_in(main, &tree.path)?;

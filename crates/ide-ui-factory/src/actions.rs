@@ -4,54 +4,21 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::rc::Weak;
 
 use ide_factory::{HunkId, InputKind, OrderId, Refusal};
 use ide_ui_common::alert::{Alert, Role, first};
 use ide_ui_common::util::ns;
-use ide_ui_common::workspace_host::{Files, Workspace};
+use ide_ui_common::workspace_host::Files;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSAccessibility, NSScrollView, NSTextField, NSTextView, NSWindow};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use crate::host::{State, host};
+use crate::host::{Then, host};
 use crate::model::detail::{AcceptBlock, Command, Detail};
 use crate::model::words;
-
-/// Where a command runs: the window, its folder and the crate's state.
-#[derive(Clone)]
-pub(crate) struct Target {
-    window: Workspace,
-    root: PathBuf,
-    state: Weak<State>,
-}
-
-impl Target {
-    pub(crate) fn new(window: Workspace, root: PathBuf, state: Weak<State>) -> Target {
-        Target { window, root, state }
-    }
-
-    pub(crate) fn window(&self) -> Workspace {
-        self.window
-    }
-
-    pub(crate) fn root(&self) -> &Path {
-        &self.root
-    }
-
-    pub(crate) fn state(&self) -> Option<std::rc::Rc<State>> {
-        self.state.upgrade()
-    }
-
-    /// Every view of the folder reads the factory again.
-    pub(crate) fn refresh(&self) {
-        if let Some(state) = self.state() {
-            crate::changed(&state, &self.root);
-        }
-    }
-}
+use crate::target::Target;
 
 /// Runs `command` on the order `id`, as its model at this moment allows.
 pub(crate) fn run_on(target: &Target, id: &OrderId, command: Command) {
@@ -80,7 +47,7 @@ pub(crate) fn run(target: &Target, detail: &Detail, command: Command, rejected: 
                 send(target, InputKind::DiffOpened(id));
             } else {
                 // The tab's own diff counts as opened once every file in it was looked through.
-                crate::order::open_review(target, &id);
+                target.open_review(&id);
             }
         }
         Command::OpenSession => host().open_session(target.window().id(), target.root(), &id),
@@ -129,36 +96,35 @@ pub(crate) fn send(target: &Target, input: InputKind) {
 }
 
 /// What hears what the factory of `target`'s folder refused of a command, and tells the user.
-pub(crate) fn told(target: &Target) -> crate::Then<Vec<Refusal>> {
+pub(crate) fn told(target: &Target) -> Then<Vec<Refusal>> {
     under_way(target, |target, refused: Vec<Refusal>| refusals(target, &refused))
 }
 
 /// What hears the outcome of a command to the factory of `target`'s folder: until it comes, the folder's views say
 /// that a command is under way; then `then` takes the outcome and every view of the folder reads the factory again.
-pub(crate) fn under_way<T: 'static>(target: &Target, then: impl FnOnce(&Target, T) + 'static) -> crate::Then<T> {
-    if let Some(state) = target.state() {
-        *state.under_way.borrow_mut().entry(target.root.clone()).or_default() += 1;
+pub(crate) fn under_way<T: 'static>(target: &Target, then: impl FnOnce(&Target, T) + 'static) -> Then<T> {
+    if let Some(views) = target.views() {
+        *views
+            .under_way()
+            .borrow_mut()
+            .entry(target.root().to_path_buf())
+            .or_default() += 1;
     }
     target.refresh();
     let target = target.clone();
     Box::new(move |outcome| {
-        if let Some(state) = target.state() {
-            let mut under_way = state.under_way.borrow_mut();
-            if let Some(count) = under_way.get_mut(&target.root) {
+        if let Some(views) = target.views() {
+            let mut under_way = views.under_way().borrow_mut();
+            if let Some(count) = under_way.get_mut(target.root()) {
                 *count = count.saturating_sub(1);
                 if *count == 0 {
-                    under_way.remove(&target.root);
+                    under_way.remove(target.root());
                 }
             }
         }
         target.refresh();
         then(&target, outcome);
     })
-}
-
-/// Whether a command to the factory of `root` has no outcome yet.
-pub(crate) fn is_under_way(state: &State, root: &Path) -> bool {
-    state.under_way.borrow().contains_key(root)
 }
 
 /// What the views say while a command to the factory has no outcome yet.

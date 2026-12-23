@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use ide_ui_common::workspace_host::{Tabs, Workspace};
 
-use crate::host::State;
+use crate::state::State;
 
 /// What the Leitstand panel of `window` shows.
 pub fn panel(window: Workspace, state: &Rc<State>) -> Option<PanelSeen> {

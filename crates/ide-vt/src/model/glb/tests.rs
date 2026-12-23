@@ -334,7 +334,7 @@ fn elements_reads_every_component_type_and_refuses_what_it_cannot() {
 struct Counting(AtomicUsize);
 
 impl Loader for Counting {
-    fn read(&self, _medium: crate::graphics::Medium, _name: &str, _offset: u64, _size: u64) -> Option<Vec<u8>> {
+    fn read(&self, _medium: crate::loader::Medium, _name: &str, _offset: u64, _size: u64) -> Option<Vec<u8>> {
         None
     }
 

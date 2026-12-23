@@ -12,3 +12,31 @@ pub mod server;
 pub mod servers;
 pub mod stored_rules;
 pub mod sync;
+
+/// `entries` without those equal to `gone`.
+pub fn without<T: PartialEq>(mut entries: Vec<T>, gone: &T) -> Vec<T> {
+    entries.retain(|entry| entry != gone);
+    entries
+}
+
+/// `entries` with those of `more` they do not have yet, at the end.
+pub fn with_each<T: PartialEq>(mut entries: Vec<T>, more: impl IntoIterator<Item = T>) -> Vec<T> {
+    for entry in more {
+        if !entries.contains(&entry) {
+            entries.push(entry);
+        }
+    }
+    entries
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_entry_goes_by_its_value_and_what_came_since_stays() {
+        assert_eq!(without(vec!["new", "a", "b"], &"a"), ["new", "b"]);
+        assert_eq!(without(vec!["new", "b"], &"a"), ["new", "b"], "it is gone already");
+        assert_eq!(with_each(vec!["new", "a"], ["a", "c", "c"]), ["new", "a", "c"]);
+    }
+}

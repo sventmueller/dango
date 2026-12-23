@@ -6,36 +6,20 @@ use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use ide_document::Revision;
-use ide_lsp::{Occurrence, Ticket};
+use ide_lsp::{Occurrence, offsets as text};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::NSColor;
 
-use super::{servers_of, text};
 use crate::EditorSerial;
-use crate::editor::Editor;
+use crate::editor::{Editor, state_of};
+use crate::held::marks::follow;
+use crate::held::occurrences::{Shown, State};
+use crate::servers::servers_of;
 use ide_ui_common::util::{main_after, main_soon};
 
 /// How long the caret rests before the server is asked.
 const REST: Duration = Duration::from_millis(150);
-
-/// The places marked in an editor.
-struct Shown {
-    revision: Revision,
-    /// UTF-16 ranges, each with whether the symbol is written there.
-    places: Vec<(Range<usize>, bool)>,
-}
-
-/// What the marks of one editor are doing.
-#[derive(Default)]
-pub(crate) struct State {
-    /// Counts caret moves and edits, so that an answer to an older question is dropped.
-    asked: u64,
-    ticket: Option<Ticket>,
-    /// When the caret will have rested long enough, while a timer waits for it.
-    rest_until: Option<Instant>,
-    shown: Option<Shown>,
-}
 
 /// Whether the marks `shown` still stand for the caret at `caret` in revision `revision`: the text is the same and the
 /// caret is on one of them.
@@ -108,7 +92,7 @@ pub(crate) fn edited(view: &dyn Editor, change: &ide_document::Change) {
     };
     if let Some(mut stale) = stale {
         for (range, _) in &mut stale.places {
-            if !crate::follow(range, change) {
+            if !follow(range, change) {
                 range.end = range.start;
             }
         }
@@ -140,7 +124,7 @@ fn request(view: &dyn Editor) {
     if selection.length > 0 {
         return;
     }
-    let state = crate::state_of(view);
+    let state = state_of(view);
     let Some((_, server, uri)) = servers_of(&state, view)
         .into_iter()
         .find(|(_, server, _)| server.offers("documentHighlightProvider", "textDocument/documentHighlight"))

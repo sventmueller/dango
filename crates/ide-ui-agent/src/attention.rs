@@ -1,7 +1,7 @@
 //! What a tab tells the user beyond its own view: that it waits for an answer, that it finished while the user looked
 //! elsewhere, and the running times it advances every second while it shows.
 
-use std::cell::Cell;
+use crate::parts::attention::Attention;
 use std::time::{Duration, SystemTime};
 
 use ide_thread::Status;
@@ -11,38 +11,9 @@ use super::notify;
 use super::tab::AgentTab;
 use ide_ui_common::util::main_after;
 
-use ide_agent_host::finish::Cycle;
 #[cfg(feature = "selftest")]
 pub(crate) use ide_agent_host::finish::FINISHED_SETTLE;
 use ide_agent_host::notify::Notice;
-
-/// Whether a turn ended while the user looked elsewhere, until the tab comes to the front, and the running times a
-/// shown tab advances.
-#[derive(Default)]
-pub(crate) struct Attention {
-    /// A turn ended while the user looked elsewhere.
-    wanted: Cell<bool>,
-    cycle: Cell<Cycle>,
-    /// How often the session finished, the decision the iPhone's notice follows (E285).
-    finished: Cell<u64>,
-    ticking: Cell<bool>,
-}
-
-impl Attention {
-    pub(crate) fn wanted(&self) -> bool {
-        self.wanted.get()
-    }
-
-    /// How often the session finished since the tab opened.
-    pub(crate) fn finished(&self) -> u64 {
-        self.finished.get()
-    }
-
-    /// The user saw the tab; whether it wanted their attention.
-    pub(crate) fn seen(&self) -> bool {
-        self.wanted.replace(false)
-    }
-}
 
 impl Attention {
     pub(crate) fn status_moved(&self, tab: &AgentTab, before: Status, now: Status) {
@@ -122,7 +93,7 @@ impl Attention {
 /// One second of running time for the tab `key`, again while anything runs and the tab shows. What its tab and the
 /// workspace's row show follows the session's events, not this.
 fn tick(key: AgentKey) {
-    let Some(tab) = super::get(key) else { return };
+    let Some(tab) = crate::tabs::get(key) else { return };
     if !tab.is_shown() {
         tab.attention.ticking.set(false);
         return;
@@ -133,7 +104,7 @@ fn tick(key: AgentKey) {
         && let Some(session) = tab.session()
         && let Some(state) = tab.agents()
     {
-        super::usage::fetch(&state, &session, &tab.launcher.account());
+        crate::usage_asking::fetch(&state, &session, &tab.launcher.account());
     }
     if live || running {
         main_after(Duration::from_secs(1), move || tick(key));
