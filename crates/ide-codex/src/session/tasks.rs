@@ -168,12 +168,9 @@ fn terminals(shared: &Arc<Shared>, thread: &str) -> bool {
                 }) {
                     return;
                 }
-                let updates = shared
+                shared
                     .core
-                    .state()
-                    .mapper
-                    .background_terminals(&parent, &collected, SystemTime::now());
-                shared.core.apply(updates);
+                    .update(|state| (state.mapper).background_terminals(&parent, &collected, SystemTime::now()));
             }
         });
         let answer = shared
@@ -237,8 +234,7 @@ impl Session {
                 let task = task.to_string();
                 let after: After = Box::new(move |result, shared| match result {
                     Ok(result) if result["terminated"].as_bool() == Some(true) => {
-                        let updates = shared.core.state().mapper.process_stopped(&task, SystemTime::now());
-                        shared.core.apply(updates);
+                        (shared.core).update(|state| state.mapper.process_stopped(&task, SystemTime::now()));
                     }
                     Err(error) => shared.core.fail(error.clone()),
                     _ => {}

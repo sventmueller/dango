@@ -6,10 +6,19 @@ use ide_ui_common::workspace_host::WorkspaceId;
 
 use super::Row;
 
-/// What a workspaces panel needs of the window whose sidebar holds it.
-pub trait Host {
+/// What the panel lists.
+pub trait RowsHost {
     /// The rows of the window's workspaces, in their order.
     fn rows(&self) -> Vec<Row>;
+    /// The workspaces of the servers on other machines the app was added to, each under its heading after this Mac's
+    /// own; none while there are none (docs/phase-25.md, E385).
+    fn sections(&self) -> Vec<Section> {
+        Vec::new()
+    }
+}
+
+/// What the panel does with a workspace of its window.
+pub trait WorkspacesHost {
     /// Shows `workspace` in place of the one that shows.
     fn show(&self, workspace: WorkspaceId);
     /// The name the user gave `workspace`.
@@ -19,32 +28,40 @@ pub trait Host {
     fn move_to(&self, workspace: WorkspaceId, index: usize);
     /// Closes `workspace` alone; the next takes its place.
     fn remove(&self, workspace: WorkspaceId);
+    fn connection(&self, workspace: WorkspaceId, action: RemoteAction);
+    /// Takes back the trust the iPhone gave `workspace`'s folder.
+    fn revoke_trust(&self, workspace: WorkspaceId) {
+        let _ = workspace;
+    }
+}
+
+/// What opens a further workspace.
+pub trait OpenHost {
     fn open(&self, folder: PathBuf);
     /// The folders opened last, newest first.
     fn recent_folders(&self) -> Vec<PathBuf>;
     /// Asks for the machine of a new remote workspace and opens it as a workspace of the window.
     fn open_remote(&self);
-    fn connection(&self, workspace: WorkspaceId, action: RemoteAction);
-    /// The workspaces of the servers on other machines the app was added to, each under its heading after this Mac's
-    /// own; none while there are none (docs/phase-25.md, E385).
-    fn sections(&self) -> Vec<Section> {
-        Vec::new()
-    }
+}
+
+/// What the panel does with the servers on other machines.
+pub trait ServersHost {
     /// Asks for a machine and adds its server, without a workspace.
     fn add_server(&self) {}
     /// Lets the user pick a folder on server `server` and makes a workspace there.
     fn create_on(&self, server: &str) {
         let _ = server;
     }
-    /// Takes back the trust the iPhone gave `workspace`'s folder.
-    fn revoke_trust(&self, workspace: WorkspaceId) {
-        let _ = workspace;
-    }
     /// Forgets server `server`, whose workspaces stay on it.
     fn remove_server(&self, server: &str) {
         let _ = server;
     }
 }
+
+/// What a workspaces panel needs of the window whose sidebar holds it.
+pub trait Host: RowsHost + WorkspacesHost + OpenHost + ServersHost {}
+
+impl<T: RowsHost + WorkspacesHost + OpenHost + ServersHost> Host for T {}
 
 /// An added server's heading and its workspaces in the panel.
 #[derive(Debug, Clone, PartialEq, Eq)]

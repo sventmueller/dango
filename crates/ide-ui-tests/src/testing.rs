@@ -10,7 +10,7 @@ use std::time::Duration;
 use ide_core::explain::Explained;
 use ide_core::lane::Lane;
 use ide_remote::Target;
-use ide_ui_remote::{Host, Mirror, Passwords, Read, Remote, Remotes, Trigger};
+use ide_ui_remote::{Mirror, Passwords, Read, Remote, Remotes, Trigger};
 use objc2::rc::Retained;
 use objc2_app_kit::NSWindow;
 
@@ -21,7 +21,7 @@ thread_local! {
 /// The host of the tests' remote workspaces: each test thread holds its own, and there are no windows.
 struct TestHost;
 
-impl Host for TestHost {
+impl ide_ui_remote::RemotesHost for TestHost {
     fn by_token(&self, token: &str) -> Option<Rc<Remote>> {
         REMOTES.with(|remotes| remotes.by_token(token))
     }
@@ -29,7 +29,9 @@ impl Host for TestHost {
     fn of_folder(&self, folder: &Path) -> Option<Rc<Remote>> {
         REMOTES.with(|remotes| remotes.of_folder(folder))
     }
+}
 
+impl ide_ui_remote::WindowsHost for TestHost {
     fn window_of(&self, _base: &Path) -> Option<Retained<NSWindow>> {
         None
     }
@@ -37,11 +39,9 @@ impl Host for TestHost {
     fn front_window(&self) -> Option<Retained<NSWindow>> {
         None
     }
+}
 
-    fn changed(&self) {}
-
-    fn resume(&self, _remote: &Rc<Remote>) {}
-
+impl ide_ui_remote::SecretsHost for TestHost {
     fn passwords(&self) -> &'static dyn Passwords {
         &NoPasswords
     }
@@ -49,7 +49,9 @@ impl Host for TestHost {
     fn keychain_lane(&self) -> &'static Lane {
         ide_secrets::keychain_lane()
     }
+}
 
+impl ide_ui_remote::SshHost for TestHost {
     fn ssh_hosts(&self) -> Vec<String> {
         Vec::new()
     }
@@ -57,6 +59,12 @@ impl Host for TestHost {
     fn ssh_options(&self) -> Vec<String> {
         Vec::new()
     }
+}
+
+impl ide_ui_remote::EventsHost for TestHost {
+    fn changed(&self) {}
+
+    fn resume(&self, _remote: &Rc<Remote>) {}
 }
 
 struct NoPasswords;

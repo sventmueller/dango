@@ -24,3 +24,4 @@
 "{} hat keinen Zugriff auf das Mikrofon. Erlaube ihn in den Systemeinstellungen unter Datenschutz & Sicherheit > Mikrofon." = "{} has no access to the microphone. Allow it in System Settings under Privacy & Security > Microphone.";
 "{} liest ihn dafür einmal, und macOS fragt nach. Wähle dort „Erlauben“, nicht „Immer erlauben“: So bleibt Lowspeaks Eintrag, wie er ist. {} legt den Schlüssel in einem eigenen Eintrag ab." = "{} reads it once for that, and macOS asks first. Choose “Allow”, not “Always Allow”: that leaves Lowspeak’s item as it is. {} keeps the key in an item of its own.";
 "Übernehmen" = "Use Key";
+"Der Schlüssel ließ sich nicht sichern: {}" = "The key could not be saved: {}";

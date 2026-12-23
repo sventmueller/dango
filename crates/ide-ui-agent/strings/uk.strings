@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "Для цього запису потрібна новіша версія програми.";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Не вдалося зберегти повідомлення на цьому Mac, тому його не надіслано. Перевірте вільне місце та надішліть повідомлення ще раз.";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Сервер не знає цієї команди. Оновіть сервер.";
+"Auf claude.ai verbinden" = "Підключити на claude.ai";
+"Nichts gefunden" = "Нічого не знайдено";
+"Regel „{}“ entfernen?" = "Вилучити правило «{}»?";
+"Standard (empfohlen)" = "Типове (рекомендовано)";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Підключіть сервер у браузері, а потім клацніть тут «Перепідключити».";
+"Weitere anzeigen ({})" = "Показати більше ({})";
+"„{}“ liegt in der Zwischenablage." = "«{}» в буфері обміну.";

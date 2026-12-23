@@ -2,6 +2,7 @@
 
 use super::ledger::Ledger;
 use super::{Cx, Factory, Refused};
+use crate::checks;
 use crate::criteria::{changed_criteria, criteria_from_lines};
 use crate::effect::{Answer, Effect};
 use crate::event::{Event, OrderOptions, Phase};
@@ -10,7 +11,7 @@ use crate::ids::{HunkId, OrderId};
 use crate::input::InputKind;
 use crate::options::{OptionChange, check_change, check_new_order};
 use crate::order::Order;
-use crate::station::{Condition, RiskClass, Role, Station, WaitReason};
+use crate::station::{Condition, FailReason, RiskClass, Role, Station, WaitReason};
 
 impl Factory {
     pub(super) fn command_or_result(&mut self, cx: &mut Cx, kind: InputKind) {
@@ -72,7 +73,7 @@ impl Factory {
             InputKind::GateDone {
                 order, index, outcome, ..
             } => self.gate_done(cx, &order, index, outcome),
-            InputKind::ReviewInput { order, diff, commits } => self.review_input(cx, &order, diff, commits),
+            InputKind::ReviewInput(id, input) => self.review_input(cx, &id, input),
             InputKind::Manifest(id, manifest) => self.manifest(cx, &id, manifest),
             InputKind::Compared(id, _, identical) => self.compared(cx, &id, identical),
             InputKind::Rules(_)
@@ -102,12 +103,8 @@ impl Factory {
             cx.refuse(Some(&id), Refused::Exists);
             return;
         }
-        let mut rules = self.rules.clone();
-        if !self.errors.is_empty() {
-            rules =
-                crate::workflow::rules::Rules::invalid(&crate::workflow::UserDefaults::default(), self.errors.clone());
-        }
-        let check = check_new_order(&order, &rules, self.stage, dirty, &self.supply.agents);
+        let stage = self.regime.stage();
+        let check = check_new_order(&order, &self.regime.for_new_order(), stage, dirty, &self.supply.agents);
         if !check.ok() {
             cx.refuse(Some(&id), Refused::Sheet { check });
             return;
@@ -129,7 +126,7 @@ impl Factory {
                 part: None,
             },
             base,
-            stage: self.stage,
+            stage,
         };
         if !super::parts::insert_order(self, cx, &id, event) {
             return;
@@ -382,6 +379,7 @@ impl Factory {
         {
             self.ledger.enter(cx, id, Station::Build);
         }
+        cx.effect(Effect::SnapshotRefs { order: id.clone() });
         self.ledger.after_turn(cx, id);
     }
 
@@ -410,7 +408,7 @@ impl Factory {
                 .ledger
                 .orders
                 .values()
-                .filter(|o| !o.finished() && matches!(o.condition(), Condition::Paused(_)))
+                .filter(|o| !o.finished() && !o.newer() && matches!(o.condition(), Condition::Paused(_)))
                 .map(|o| o.id().clone())
                 .collect(),
         };
@@ -429,6 +427,16 @@ impl Factory {
         };
         let station = order.station();
         match order.condition().clone() {
+            // The turn's work is still there, so only its scan runs again, not another turn.
+            Condition::Failed(FailReason::Effect { effect, .. })
+                if effect == checks::SECRETS_SCAN && matches!(station, Station::Build | Station::Acceptance) =>
+            {
+                self.ledger.run(cx, id);
+                self.ledger.after_turn(cx, id);
+            }
+            Condition::Failed(FailReason::Effect { effect, .. }) if effect == checks::DAY_BUDGET => {
+                super::day::continue_without_day(self, cx, id);
+            }
             Condition::Failed(_) => {
                 self.ledger.run(cx, id);
                 self.ledger.enter(cx, id, station);
@@ -533,17 +541,16 @@ impl Factory {
     }
 
     fn confirm_gates(&mut self, cx: &mut Cx, hash: String) {
-        if hash != self.rules.gate_hash() {
+        if !self.regime.confirm_gates(&hash) {
             cx.refuse(None, Refused::StaleConfirmation);
             return;
         }
-        self.rules.confirm_gates();
         cx.effect(Effect::Confirm { hash });
         self.retry_waiting(cx, |r| matches!(r, WaitReason::GateCommandsChanged));
     }
 
-    fn frozen(&mut self, cx: &mut Cx, id: &OrderId, result: Result<String, String>) {
-        if self.ledger.orders.get(id).map(Order::phase) != Some(&Phase::Freezing) {
+    fn frozen(&mut self, cx: &mut Cx, id: &OrderId, result: Result<String, checks::Cause>) {
+        if self.ledger.orders.get(id).map(Order::phase) != Some(Phase::Freezing) {
             return;
         }
         match result {
@@ -552,26 +559,23 @@ impl Factory {
                 self.ledger.set_phase(cx, id, Phase::Idle);
                 self.advance(cx, id);
             }
-            Err(detail) => self.ledger.fail(
-                cx,
-                id,
-                crate::station::FailReason::Effect {
-                    effect: "freeze configuration".into(),
-                    detail,
-                },
-            ),
+            Err(why) => self.ledger.not_run(cx, id, checks::FREEZE, why.fault()),
         }
     }
 
     /// The ref watch after a turn (E173): the order's own branch moved anywhere but to the commit the factory made lets
     /// the order wait; other branches, tags and the like move with the user's and other orders' work.
-    fn refs(&mut self, cx: &mut Cx, id: &OrderId, changes: Vec<crate::input::RefChange>) {
+    fn refs(&mut self, cx: &mut Cx, id: &OrderId, changes: Result<Vec<crate::input::RefChange>, checks::Cause>) {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        if *order.phase() != Phase::Refs {
+        if order.phase() != Phase::Refs {
             return;
         }
+        let changes = match changes {
+            Ok(changes) => changes,
+            Err(why) => return self.ledger.not_run(cx, id, checks::REF_WATCH, why.fault()),
+        };
         let own = order.work().head().map(|(c, _)| c.to_string());
         let branch = format!("refs/heads/{}", id.branch());
         let unexplained: Vec<String> = changes
@@ -642,7 +646,7 @@ impl Ledger {
         let deletable = self
             .orders
             .get(id)
-            .is_some_and(|o| o.finished() && *o.phase() == Phase::Idle && o.work().worktree().is_none())
+            .is_some_and(|o| o.finished() && o.phase() == Phase::Idle && o.work().worktree().is_none())
             && !self.unlogged.contains_key(id);
         if !deletable {
             cx.refuse(Some(id), Refused::NotNow);
@@ -663,5 +667,6 @@ fn edited(ledger: &mut Ledger, cx: &mut Cx, id: &OrderId) {
     ledger.emit(cx, id, Event::Intervened { role: Role::Builder });
     ledger.run(cx, id);
     ledger.enter(cx, id, Station::Build);
+    cx.effect(Effect::SnapshotRefs { order: id.clone() });
     ledger.after_turn(cx, id);
 }

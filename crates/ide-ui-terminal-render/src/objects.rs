@@ -490,7 +490,7 @@ mod tests {
 
     /// A screen of `columns` × `lines` empty cells on black.
     fn blank(columns: usize, lines: usize) -> Snapshot {
-        use ide_terminal::{Cell, CellFlags, Cursor, CursorShape, Damage, InputModes, Point, Rgb};
+        use ide_terminal::{Cell, CellFlags, Cursor, CursorShape, InputModes, Point, Rgb};
         let black = Rgb::new(0, 0, 0);
         let cell = Cell {
             ch: ' ',
@@ -504,7 +504,7 @@ mod tests {
         Snapshot {
             columns,
             lines,
-            rows: vec![vec![cell; columns]; lines],
+            rows: vec![vec![cell; columns].into(); lines],
             cursor: Cursor {
                 point: Point { line: 0, column: 0 },
                 shape: CursorShape::Block,
@@ -515,7 +515,6 @@ mod tests {
             selection: None,
             display_offset: 0,
             history: 0,
-            damage: Damage::Full,
             background: black,
             modes: InputModes::default(),
             images: Default::default(),

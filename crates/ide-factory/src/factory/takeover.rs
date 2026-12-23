@@ -3,11 +3,12 @@
 //! checkpoints before the worktree (C70). Also the results of every operation and their verification after a restart
 //! (E167).
 
-use super::ledger::Ledger;
+use super::ledger::{Ledger, Merge};
 use super::{Cx, Factory};
 use crate::effect::{Effect, Notice};
 use crate::event::{Action, Event, OpResult, Phase};
 use crate::evidence::Invalidation;
+use crate::fault::{Fault, FaultKind};
 use crate::ids::{OperationId, OrderId};
 use crate::order::Order;
 use crate::station::{Condition, FailReason, Station, WaitReason};
@@ -20,7 +21,7 @@ impl Factory {
             .ledger
             .orders
             .values()
-            .filter(|o| *o.phase() == Phase::Queue && *o.condition() == Condition::Running)
+            .filter(|o| o.phase() == Phase::Queue && *o.condition() == Condition::Running)
             .filter_map(|o| entered_take_over(o).map(|at| (at, o.id().clone())))
             .collect();
         queued.sort_by_key(|(at, id)| (at.wall, at.mono, id.clone()));
@@ -29,7 +30,7 @@ impl Factory {
                 .ledger
                 .orders
                 .get(&id)
-                .is_some_and(|o| *o.phase() == Phase::Queue && !self.ledger.queued_behind(o));
+                .is_some_and(|o| o.phase() == Phase::Queue && !self.ledger.queued_behind(o));
             if free {
                 self.ledger.set_phase(cx, &id, Phase::Idle);
                 self.advance(cx, &id);
@@ -56,28 +57,29 @@ impl Factory {
         }
         let head = order.work().head().map_or_else(String::new, |(c, _)| c.to_string());
         let scratch = self.ledger.scratch.get(id).cloned().unwrap_or_default();
-        if !scratch.merged {
+        if scratch.merge != Merge::Done {
             let action = Action::MergeTarget {
                 branch: id.branch(),
                 head: head.clone(),
                 target: order.base().branch.clone(),
             };
-            let op = order.next_op();
             let target = order.base().branch.clone();
-            self.ledger.scratch(id).before_merge = Some((order.base().commit.clone(), head));
-            self.ledger.begin(cx, id, action, Phase::Merging { op: op.clone() });
-            cx.effect(Effect::MergeTarget {
-                order: id.clone(),
-                op,
-                target,
-            });
+            let base = order.base().commit.clone();
+            self.ledger.scratch(id).merge = Merge::Running { base, head };
+            if let Some(op) = self.ledger.begin(cx, id, action, |op| Phase::Merging { op }) {
+                cx.effect(Effect::MergeTarget {
+                    order: id.clone(),
+                    op,
+                    target,
+                });
+            }
             return;
         }
         let Some(manifest) = scratch.manifest else {
-            self.ledger.read_manifest(cx, &self.rules, id);
+            self.ledger.read_manifest(cx, self.regime.rules(), id);
             return;
         };
-        let now = super::review::bound(&self.rules, order, manifest);
+        let now = super::review::bound(self.regime.rules(), order, manifest);
         let valid = order
             .review()
             .evidence()
@@ -95,20 +97,20 @@ impl Factory {
         }
         let expected = order.base().commit.clone();
         let target = order.base().branch.clone();
-        let op = order.next_op();
         let action = Action::TakeOver {
             target: target.clone(),
             head: head.clone(),
             expected: expected.clone(),
         };
-        self.ledger.begin(cx, id, action, Phase::TakingOver { op: op.clone() });
-        cx.effect(Effect::TakeOver {
-            order: id.clone(),
-            op,
-            target,
-            head,
-            expected,
-        });
+        if let Some(op) = self.ledger.begin(cx, id, action, |op| Phase::TakingOver { op }) {
+            cx.effect(Effect::TakeOver {
+                order: id.clone(),
+                op,
+                target,
+                head,
+                expected,
+            });
+        }
     }
 
     /// Removes checkpoints, then the worktree (C70), and the branch unless `keep_branch` or the user kept it; after a
@@ -126,16 +128,16 @@ impl Factory {
         };
         if !order.work().checkpoints_removed() {
             let threads = order.checkpoint_threads();
-            let op = order.next_op();
             let action = Action::RemoveCheckpoints {
                 threads: threads.clone(),
             };
-            self.ledger.begin(cx, id, action, Phase::Cleaning { op: op.clone() });
-            cx.effect(Effect::RemoveCheckpoints {
-                order: id.clone(),
-                op,
-                threads,
-            });
+            if let Some(op) = self.ledger.begin(cx, id, action, |op| Phase::Cleaning { op }) {
+                cx.effect(Effect::RemoveCheckpoints {
+                    order: id.clone(),
+                    op,
+                    threads,
+                });
+            }
             return;
         }
         if let Some(path) = order.work().worktree().map(str::to_string) {
@@ -147,20 +149,20 @@ impl Factory {
             } else {
                 Vec::new()
             };
-            let op = order.next_op();
             let action = Action::RemoveWorktree {
                 path: path.clone(),
                 branch: id.branch(),
             };
-            self.ledger.begin(cx, id, action, Phase::Cleaning { op: op.clone() });
-            cx.effect(Effect::RemoveWorktree {
-                order: id.clone(),
-                op,
-                path,
-                branch: id.branch(),
-                keep_branch,
-                reports,
-            });
+            if let Some(op) = self.ledger.begin(cx, id, action, |op| Phase::Cleaning { op }) {
+                cx.effect(Effect::RemoveWorktree {
+                    order: id.clone(),
+                    op,
+                    path,
+                    branch: id.branch(),
+                    keep_branch,
+                    reports,
+                });
+            }
             return;
         }
         let finishes = order.condition() != &Condition::Aborted && order.station() == Station::TakeOver;
@@ -188,7 +190,7 @@ impl Factory {
         let Some(action) = order.work().open_ops().get(&op).cloned() else {
             return;
         };
-        let awaited = phase_op(order.phase()) == Some(&op)
+        let awaited = phase_op(&order.phase()) == Some(&op)
             || matches!((order.phase(), &action), (Phase::Rejecting, Action::RejectHunks { .. }));
         self.ledger.emit(
             cx,
@@ -205,10 +207,10 @@ impl Factory {
             self.ledger.published_step(cx, id, &action, result);
             return;
         }
-        if let OpResult::Failed { detail } = &result {
+        if let OpResult::Failed { fault } = &result {
             let effect = action_name(&action).to_string();
-            let detail = detail.clone();
-            self.ledger.fail(cx, id, FailReason::Effect { effect, detail });
+            let fault = fault.clone();
+            self.ledger.fail(cx, id, FailReason::Effect { effect, fault });
             return;
         }
         self.ledger.set_phase(cx, id, Phase::Idle);
@@ -221,7 +223,7 @@ impl Factory {
                         id,
                         FailReason::Effect {
                             effect: "setup".into(),
-                            detail: format!("{failure:?}"),
+                            fault: Fault::new(FaultKind::Permanent, "", format!("{failure:?}")),
                         },
                     ),
                     None => self.advance(cx, id),
@@ -240,7 +242,7 @@ impl Factory {
                 self.ledger.wait(cx, id, WaitReason::TakeOverBlocked { blocker });
             }
             (Action::TakeOver { .. }, OpResult::TargetMoved) => {
-                self.ledger.scratch(id).merged = false;
+                self.ledger.scratch(id).merge = Merge::Due;
                 self.ledger.scratch(id).manifest = None;
                 self.take_over_next(cx, id);
             }
@@ -264,7 +266,7 @@ impl Factory {
     fn merged(&mut self, cx: &mut Cx, id: &OrderId, result: OpResult) {
         match result {
             OpResult::Merged { moved: false, .. } => {
-                self.ledger.scratch(id).merged = true;
+                self.ledger.scratch(id).merge = Merge::Done;
                 self.take_over_next(cx, id);
             }
             OpResult::Merged {
@@ -273,24 +275,17 @@ impl Factory {
                 moved: true,
                 ..
             } => {
-                let before = self
-                    .ledger
-                    .scratch(id)
-                    .before_merge
-                    .take()
-                    .filter(|_| self.ledger.moves(id));
-                let Some((old_base, old_head)) = before else {
-                    self.ledger.emit(
-                        cx,
-                        id,
-                        Event::Invalidated {
-                            why: Invalidation::Base,
-                        },
-                    );
-                    self.ledger.enter(cx, id, Station::Review);
-                    self.advance(cx, id);
-                    return;
+                let before = std::mem::take(&mut self.ledger.scratch(id).merge);
+                let Merge::Running {
+                    base: old_base,
+                    head: old_head,
+                } = before
+                else {
+                    return self.base_moved(cx, id);
                 };
+                if !self.ledger.moves(id) {
+                    return self.base_moved(cx, id);
+                }
                 self.ledger.set_phase(cx, id, Phase::Comparing);
                 let run_id = self.ledger.start_run(id);
                 cx.effect(Effect::CompareDiffs {
@@ -329,19 +324,19 @@ impl Factory {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        if *order.phase() != Phase::Comparing {
+        if order.phase() != Phase::Comparing {
             return;
         }
         if identical && order.acceptance().accepted().is_some() {
             self.ledger.emit(cx, id, Event::AcceptanceKept);
         }
-        self.ledger.emit(
-            cx,
-            id,
-            Event::Invalidated {
-                why: Invalidation::Base,
-            },
-        );
+        self.base_moved(cx, id);
+    }
+
+    /// The order rests on another base now: its evidence is void, and the review begins again.
+    fn base_moved(&mut self, cx: &mut Cx, id: &OrderId) {
+        let why = Invalidation::Base;
+        self.ledger.emit(cx, id, Event::Invalidated { why });
         self.ledger.enter(cx, id, Station::Review);
         self.advance(cx, id);
     }
@@ -361,17 +356,17 @@ impl Factory {
             .work()
             .head()
             .map_or_else(|| order.base().commit.clone(), |(c, _)| c.to_string());
-        let op = order.next_op();
         let action = Action::RejectHunks {
             head,
             hunks: hunks.clone(),
         };
-        self.ledger.begin(cx, id, action, Phase::Rejecting);
-        cx.effect(Effect::RejectHunks {
-            order: id.clone(),
-            op,
-            hunks,
-        });
+        if let Some(op) = self.ledger.begin(cx, id, action, |_| Phase::Rejecting) {
+            cx.effect(Effect::RejectHunks {
+                order: id.clone(),
+                op,
+                hunks,
+            });
+        }
     }
 
     /// After a restart: an operation's target state holds (it happened) or not (it is done again).
@@ -387,7 +382,7 @@ impl Factory {
             return;
         }
         let running = *order.condition() == Condition::Running || *order.condition() == Condition::Aborted;
-        let awaited = phase_op(order.phase()) == Some(&op)
+        let awaited = phase_op(&order.phase()) == Some(&op)
             || matches!((order.phase(), &action), (Phase::Rejecting, Action::RejectHunks { .. }));
         match reached {
             // An operation the order moved on from, such as a preparation stopped by an abort, only closes.

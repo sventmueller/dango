@@ -13,7 +13,7 @@ use objc2_foundation::NSPoint;
 use splat_i18n::{t, tf};
 
 use super::super::{check, helpers, snapshot};
-use super::{Run, after_prompt, bring_back, command, controller_of, menu_item, pane_of, pasted_text, stop, wait};
+use super::{Run, after_prompt, bring_back, command, controller_of, pane_of, pasted_text, stop, wait};
 use crate::terminal::TerminalView;
 use crate::window::TabId;
 use ide_ui_terminal::probe::TerminalProbe;
@@ -211,7 +211,8 @@ fn when_handed(run: Run, tabs: Vec<TabId>, then: impl FnOnce(Run, Option<TabId>,
         let run = run.clone();
         move || {
             controller_of(&run)?
-                .tab_ids()
+                .tabs()
+                .ids()
                 .into_iter()
                 .find(|id| !tabs.contains(id))
                 .filter(|_| !Handed::of(&run).outside.is_empty())
@@ -229,7 +230,7 @@ fn to_agent(run: Run) {
     let Some(controller) = controller_of(&run) else {
         return stop(&run, "the folder's window is open");
     };
-    let tabs = controller.tab_ids();
+    let tabs = controller.tabs().ids();
     let chosen = command(&run, t("Block an Agent übergeben"));
     when_handed(run, tabs, move |run, opened, handed| {
         check(
@@ -271,7 +272,7 @@ fn context_to_agent(run: Run) {
         return stop(&run, "the terminal's context menu offers Block to Agent");
     };
     let (title, tag) = (item.title().to_string(), item.tag());
-    let tabs = controller.tab_ids();
+    let tabs = controller.tabs().ids();
     // SAFETY: The window answers `ideTerminalContextCommand:`, which takes the menu item that sends it.
     let () = unsafe { msg_send![&*controller, ideTerminalContextCommand: &*item] };
     when_handed(run, tabs, move |run, opened, handed| {
@@ -334,7 +335,7 @@ fn find(run: Run, other: TabId) {
     ) else {
         return stop(&run, "the terminal and the folder's window are open");
     };
-    let Some(item) = menu_item(mtm, sel!(performTextFinderAction:), |item| item.tag() == 1) else {
+    let Some(item) = helpers::menu_item(mtm, sel!(performTextFinderAction:), |item| item.tag() == 1) else {
         return stop(&run, "the Find menu has its Find item");
     };
     // SAFETY: The window answers `performTextFinderAction:`, which takes the menu item that sends it.

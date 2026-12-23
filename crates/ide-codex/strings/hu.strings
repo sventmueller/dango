@@ -14,3 +14,8 @@
 "Voller Zugriff" = "Teljes hozzáférés";
 "Zusammenarbeit" = "Együttműködés";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Nem egyértelmű, hogy az ügynök elfogadta-e az üzenetet. Nézze meg a beszélgetést, mielőtt újra elküldi.";
+"Der Agent kennt die Einstellung {} nicht." = "Az ügynök nem ismeri ezt a beállítást: {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Az ügynök most nem fogad több kérést.";
+"Die Antwort auf {} passt nicht zum Formular." = "A(z) {} mezőre adott válasz nem illik az űrlaphoz.";
+"Der Befehl ließ sich nicht vollständig lesen" = "A parancsot nem sikerült teljesen beolvasni";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Az engedélykérést nem sikerült teljesen beolvasni";

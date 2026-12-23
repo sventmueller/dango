@@ -1,17 +1,13 @@
-//! What became of each prompt, kept beside the feed so a client that missed a batch still learns it (E427), and the
-//! bounds of the prompts that wait (E435).
+//! What became of each prompt, kept beside the feed so a client that missed a batch still learns it (E427).
 
 use std::collections::VecDeque;
 
-use ide_agent_core::Joined;
 use ide_core::explain::Explained;
 use ide_core::unknown::reads_unknown_as;
 use serde::{Deserialize, Serialize};
 
-use super::{Driver, Prompt};
-use crate::command::Marked;
 use crate::feed::Signal;
-use crate::id::{SubscriberId, TurnId};
+use crate::id::TurnId;
 use crate::turn::Outcome;
 
 /// Where the prompt of a turn stands; what a newer version added reads as waiting, so the prompt does not go out again.
@@ -34,12 +30,6 @@ reads_unknown_as!(Delivery, |_| Delivery::Waiting);
 
 /// How many turns the driver remembers the delivery of.
 const REMEMBERED: usize = 256;
-
-/// How many prompts may wait at once.
-pub(crate) const MAX_QUEUED: usize = 64;
-
-/// How many bytes the prompts that wait may hold together; a single larger one is still taken into an empty queue.
-pub(crate) const MAX_QUEUED_BYTES: usize = 64 << 20;
 
 /// The deliveries of the newest turns.
 #[derive(Default)]
@@ -97,98 +87,10 @@ impl Deliveries {
     }
 }
 
-/// The bytes `prompt` holds, as far as they weigh.
-pub(super) fn weight(prompt: &Prompt) -> usize {
-    let attachments = serde_json::to_vec(&prompt.message.attachments).map_or(0, |bytes| bytes.len());
-    #[cfg(feature = "checkpoints")]
-    let buffers: usize = prompt.buffers.iter().map(|(_, bytes)| bytes.len()).sum();
-    #[cfg(not(feature = "checkpoints"))]
-    let buffers = 0;
-    prompt.message.text.len() + attachments + buffers
-}
-
-impl Driver {
-    /// Where the prompt of `turn` stands.
-    pub fn delivery(&self, turn: TurnId) -> Delivery {
-        self.deliveries.get(turn)
-    }
-
-    /// Notes a prompt that went into the running turn as `joined` tells; the turn it is known by.
-    pub(super) fn joined(&mut self, joined: Joined) -> TurnId {
-        self.next_turn += 1;
-        let turn = TurnId(self.next_turn);
-        let waits = match joined {
-            Joined::Taken(id) => {
-                self.deliveries.settled(turn, Delivery::Sent(id));
-                false
-            }
-            Joined::Held(_) => {
-                self.deliveries.waiting(turn);
-                true
-            }
-        };
-        self.handing.hand(turn, &self.backend, (false, waits));
-        turn
-    }
-
-    /// The turn the message the last [`Driver::steer`] sent is known by.
-    pub fn steered(&self) -> Option<TurnId> {
-        self.steered
-    }
-
-    /// Changes with every start of the driver, also of a released session that starts again.
-    pub fn generation(&self) -> u64 {
-        self.generation
-    }
-
-    /// The subscriber taken under `key`, made now unless it is there; a repeated key starts its feed again from the
-    /// snapshot instead of adding a second subscriber (E428).
-    pub(crate) fn subscribe_as(&mut self, key: &str) -> SubscriberId {
-        self.feeds.subscribe_as(key)
-    }
-
-    /// What waits for `subscriber`, emptied, for a copy in another process, with only the additions to the texts that
-    /// copy holds (E462); the `whole` thread for a copy that missed a batch. `None` for one that unsubscribed.
-    pub(crate) fn take_grown(&mut self, subscriber: SubscriberId, whole: bool) -> Option<Marked> {
-        let thread = self.shared_thread();
-        self.feeds.take_grown(subscriber, whole, &thread)
-    }
-
-    /// Hands `changes` and `signals` to the subscribers, noting what they say about the prompts first.
-    pub(crate) fn publish(&mut self, changes: &[ide_thread::Change], signals: &[Signal]) -> Vec<SubscriberId> {
-        self.deliveries.hear(signals);
-        self.feeds.publish(changes, signals)
-    }
-}
-
-/// Whether `prompt` finds room behind those that wait in `queue`.
-pub(super) fn has_room(queue: &VecDeque<(TurnId, Prompt)>, prompt: &Prompt) -> bool {
-    if queue.is_empty() {
-        return true;
-    }
-    let waiting: usize = queue.iter().map(|(_, waiting)| weight(waiting)).sum();
-    queue.len() < MAX_QUEUED && waiting + weight(prompt) <= MAX_QUEUED_BYTES
-}
-
-/// A number that differs for every driver started, also across restarts of the process; in microseconds, as nanoseconds
-/// do not fit the whole numbers a JavaScript client reads.
-pub(super) fn new_generation() -> u64 {
-    let since = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
-    u64::try_from(since.as_micros()).unwrap_or(u64::MAX)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::turn::TurnEnd;
-
-    #[test]
-    fn a_generation_is_a_number_every_client_reads_exactly() {
-        let generation = new_generation();
-        assert!(generation > 1_700_000_000_000_000 && generation < ide_core::json::LARGEST_NUMBER);
-    }
 
     fn ended(turn: u64, outcome: Outcome) -> Signal {
         Signal::TurnEnded(TurnEnd {
@@ -241,11 +143,5 @@ mod tests {
         }
         assert_eq!(deliveries.get(TurnId(1)), Delivery::Unknown);
         assert_eq!(deliveries.get(TurnId(2)), Delivery::Waiting);
-    }
-
-    #[test]
-    fn a_prompt_weighs_its_text_and_attachments() {
-        let prompt = Prompt::new("four");
-        assert_eq!(weight(&prompt), 4 + "[]".len());
     }
 }

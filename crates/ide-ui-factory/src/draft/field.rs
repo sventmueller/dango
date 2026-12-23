@@ -224,7 +224,7 @@ impl Description {
                 tab.copied(&key, path);
             }
         });
-        host().keep_file(tab.root(), tab.id(), file, then);
+        host().factory(tab.root()).keep_file(tab.id(), file, then);
     }
 }
 

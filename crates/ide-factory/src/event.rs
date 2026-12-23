@@ -359,9 +359,9 @@ pub enum OpResult {
         /// The comment's page.
         url: String,
     },
-    /// It failed, with the app's words.
     Failed {
-        detail: String,
+        #[serde(flatten)]
+        fault: crate::fault::Fault,
     },
 }
 

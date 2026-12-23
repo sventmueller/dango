@@ -55,7 +55,7 @@ impl Target {
 
 /// Runs `command` on the order `id`, as its model at this moment allows.
 pub(crate) fn run_on(target: &Target, id: &OrderId, command: Command) {
-    if let Some(detail) = host().order(target.root(), id) {
+    if let Some(detail) = host().factory(target.root()).order(id) {
         run(target, &detail, command, &BTreeSet::new());
     }
 }
@@ -125,7 +125,7 @@ pub(crate) fn run(target: &Target, detail: &Detail, command: Command, rejected: 
 /// Hands `input` to the factory and shows what it refused once it answered; then every view of the folder shows the
 /// result.
 pub(crate) fn send(target: &Target, input: InputKind) {
-    host().send(target.root(), input, told(target));
+    host().factory(target.root()).send(input, told(target));
 }
 
 /// What hears what the factory of `target`'s folder refused of a command, and tells the user.
@@ -196,13 +196,24 @@ fn open_reports(target: &Target, detail: &Detail) {
             tf("Von {} ist keine Kopie gesichert.", &[&named]),
         ),
     };
-    let written = written(&folder, detail.reports());
-    if written.is_empty() {
-        tell(target, &missing);
-    }
-    for path in written {
-        target.window().open_file(&path);
-    }
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
+    let (target, reports) = (target.clone(), detail.reports().to_vec());
+    ide_ui_common::disk::asked_here(
+        mtm,
+        &ide_core::lane::READS,
+        "looking for an order's reports",
+        move || written(&folder, &reports),
+        move |written| {
+            if written.is_empty() {
+                tell(&target, &missing);
+            }
+            for path in written {
+                target.window().open_file(&path);
+            }
+        },
+    );
 }
 
 fn accept(target: &Target, detail: &Detail, rejected: &BTreeSet<HunkId>) {
@@ -323,6 +334,7 @@ pub(crate) fn line_field(mtm: MainThreadMarker, start: &str, placeholder: &str) 
 
 /// The files of `reports` that lie in `folder`, in their order.
 fn written(folder: &Path, reports: &[String]) -> Vec<PathBuf> {
+    ide_core::main_guard::blocking("looking for an order's reports");
     reports
         .iter()
         .map(|report| folder.join(report))

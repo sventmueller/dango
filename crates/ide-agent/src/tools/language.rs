@@ -4,17 +4,16 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{RecvTimeoutError, channel};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use ide_agent_core::language::{self as lsp, At, Cancellation, Changed, LanguageError, LanguageTools, Location};
-use ide_core::LockRepairing;
+use ide_agent_core::language::{self as lsp, At, Cancellation, Changed, LanguageError, Location};
 use ide_core::small_file::{self, Links};
 use ide_thread::ToolOutput;
 use serde_json::{Value, json};
 
 use super::{Context, Outcome, number, required, spec, text};
 use crate::chat::ToolSpec;
+use crate::language::{Language, Listed};
 use crate::notes::ToolNote;
 use crate::policy::Action;
 use crate::workspace::Workspace;
@@ -25,39 +24,6 @@ const WAIT: Duration = Duration::from_secs(60);
 const MAX_PLACES: usize = 200;
 /// The largest file read for the line of a place.
 const LARGEST: u64 = 16 << 20;
-
-/// The language servers of the workspace and the code actions their last listing offered.
-#[derive(Clone)]
-pub(crate) struct Language {
-    tools: Arc<dyn LanguageTools>,
-    listed: Arc<Mutex<Vec<Listed>>>,
-}
-
-/// A code action as the policy judges applying it.
-#[derive(Debug, Clone)]
-struct Listed {
-    id: u64,
-    path: PathBuf,
-    title: String,
-    command: Option<String>,
-}
-
-impl Language {
-    pub(crate) fn new(tools: Arc<dyn LanguageTools>) -> Language {
-        Language {
-            tools,
-            listed: Arc::default(),
-        }
-    }
-
-    fn listed(&self, id: u64) -> Option<Listed> {
-        self.listed
-            .lock_or_reset("listed code actions")
-            .iter()
-            .find(|l| l.id == id)
-            .cloned()
-    }
-}
 
 /// The read tools, offered in every profile.
 pub(super) fn read_specs() -> Vec<ToolSpec> {
@@ -330,7 +296,7 @@ fn places(found: &[Location], workspace: &Workspace) -> Outcome {
         .iter()
         .take(MAX_PLACES)
         .map(|place| {
-            let real = crate::workspace::real(&place.path);
+            let real = crate::real_path::real(&place.path);
             let readable = workspace.reaches(&real) && workspace.guarded(&real, false).is_none();
             let line = if readable {
                 place.text.clone().or_else(|| read.line(&real, place.line))
@@ -385,15 +351,13 @@ impl Lines {
 
 /// The listed actions as the model reads them; they replace what `language` listed before.
 fn actions(language: &Language, path: &Path, listed: &[lsp::CodeAction]) -> Outcome {
-    *language.listed.lock_or_reset("listed code actions") = listed
-        .iter()
-        .map(|action| Listed {
-            id: action.id,
-            path: path.to_path_buf(),
-            title: action.title.clone(),
-            command: action.command.clone(),
-        })
-        .collect();
+    let kept = listed.iter().map(|action| Listed {
+        id: action.id,
+        path: path.to_path_buf(),
+        title: action.title.clone(),
+        command: action.command.clone(),
+    });
+    language.list(kept.collect());
     if listed.is_empty() {
         return Outcome {
             results: Some(0),

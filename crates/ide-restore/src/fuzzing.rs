@@ -1,7 +1,7 @@
 //! Entry points for the fuzz targets in `fuzz/`.
 
-use ide_core::panes::layout::Node;
-use ide_core::panes::{PaneTree, Place};
+use ide_layout::panes::layout::Node;
+use ide_layout::panes::{PaneTree, Place};
 
 use crate::SavedSession;
 

@@ -16,7 +16,16 @@ pub enum Click {
     Nothing,
 }
 
-/// What a click on the link `address` of an answer in a session started in `cwd` does.
+/// Whether [`click`] leaves the link `address` to AppKit, which it knows without asking the disk.
+pub fn leaves_to_appkit(address: &str, cwd: &Path) -> bool {
+    match classify(address, Some(cwd)) {
+        LinkTarget::Web(_) => true,
+        LinkTarget::App => without_line(address).is_none(),
+        _ => false,
+    }
+}
+
+/// What a click on the link `address` of an answer in a session started in `cwd` does. It asks the disk.
 pub fn click(address: &str, cwd: &Path) -> Click {
     let whole = classify(address, Some(cwd));
     let app = matches!(whole, LinkTarget::App);
@@ -34,6 +43,7 @@ pub fn click(address: &str, cwd: &Path) -> Click {
 }
 
 fn existing(target: LinkTarget) -> Option<PathBuf> {
+    ide_core::main_guard::blocking("looking where a link leads");
     match target {
         LinkTarget::Document(path) | LinkTarget::File(path) if path.exists() => Some(path),
         _ => None,
@@ -81,6 +91,26 @@ mod tests {
             assert_eq!(click(address, &dir), Click::Path(dir.join("main.rs")), "{address}");
         }
         assert_eq!(click("docs", &dir), Click::Path(dir.join("docs")));
+    }
+
+    #[test]
+    fn what_stays_with_appkit_is_known_without_the_disk() {
+        let dir = scratch("agent-links-appkit");
+        std::fs::write(dir.join("main.rs"), b"").expect("a file");
+        for address in [
+            "https://example.com/a:1",
+            "mailto:someone@example.org",
+            "x-apple.systempreferences:com.apple.preference",
+            "main.rs",
+            "main.rs:12",
+            "missing.docx",
+        ] {
+            assert_eq!(
+                leaves_to_appkit(address, &dir),
+                click(address, &dir) == Click::AppKit,
+                "{address}"
+            );
+        }
     }
 
     #[test]

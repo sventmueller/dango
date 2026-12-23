@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "Tämä merkintä vaatii apin uudemman version.";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Viestiä ei voitu tallentaa tässä Macissa, joten sitä ei lähetetty. Tarkista vapaa tila ja lähetä viesti uudelleen.";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Palvelin ei tunne tätä komentoa. Päivitä palvelin.";
+"Auf claude.ai verbinden" = "Yhdistä claude.aissa";
+"Nichts gefunden" = "Mitään ei löytynyt";
+"Regel „{}“ entfernen?" = "Poistetaanko sääntö ”{}”?";
+"Standard (empfohlen)" = "Oletus (suositus)";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Yhdistä palvelin selaimessa ja klikkaa sitten täällä ”Yhdistä uudelleen”.";
+"Weitere anzeigen ({})" = "Näytä lisää ({})";
+"„{}“ liegt in der Zwischenablage." = "”{}” on leikepöydällä.";

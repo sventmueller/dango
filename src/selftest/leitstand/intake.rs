@@ -3,7 +3,7 @@
 //! confirmation; once confirmed, a read takes the one issue by `octo` in as an order and keeps it as taken, a second
 //! read takes nothing twice, a read of the order's issue notes its changed text and a read of the text as frozen drops
 //! it again, and a rate limit holds every read back. Then publishing's steps reach the stub (`publish`) and the views'
-//! host answers as the runtime does (`views`). The workflow's setup command hangs, so no order gets past its worktree.
+//! host opens what the order's tab offers (`views`). The workflow's setup command hangs, so no order gets past its worktree.
 
 mod publish;
 mod views;
@@ -18,7 +18,7 @@ use ide_factory::OrderId;
 use ide_factory::routing::{Agent, AgentStatus};
 use ide_factory::workflow::rules::Loosening;
 use ide_session::{End, Script, ScriptTurn, Step};
-use ide_ui_factory::{CommandsHost, OrdersHost};
+use ide_ui_factory::FactoryHost;
 
 use super::super::ci::stub::{Service, Stub};
 use super::super::helpers::wait_within;
@@ -125,8 +125,8 @@ pub(crate) fn run() {
 
 /// The views show the intake waiting for the user, who confirms it there.
 fn confirm(flow: Flow) {
-    let host = host();
-    let notices = host.notices(&flow.root);
+    let factory = host().factory(&flow.root);
+    let notices = factory.notices();
     let intake = notices
         .loosenings
         .iter()
@@ -140,7 +140,7 @@ fn confirm(flow: Flow) {
     let Some(intake) = intake else {
         return give_up(SCENARIO, "the workflow file asks for intake from issues");
     };
-    host.confirm_loosening(&flow.root, &intake);
+    factory.confirm_loosening(&intake);
     let probe = flow.root.clone();
     wait_within(
         SHORT,
@@ -213,7 +213,7 @@ fn second_read(flow: Flow, id: OrderId) {
 
 /// Reading the order's issue again, as its tab does, notes the changed text without changing the order.
 fn issue_check(flow: Flow, id: OrderId) {
-    host().check_issue(&flow.root, &id);
+    host().factory(&flow.root).check_issue(&id);
     let probe = (flow.root.clone(), id.clone());
     wait_within(
         READ,
@@ -268,7 +268,7 @@ fn rate_limit(flow: Flow, id: OrderId) {
             flow.stub.asked("GET", &issue_page()),
         );
         ide_leitstand::probe::read_issues_now(crate::context::app().leitstand());
-        host().check_issue(&flow.root, &id);
+        host().factory(&flow.root).check_issue(&id);
         let again = (
             flow.stub.asked("GET", &labelled()),
             flow.stub.asked("GET", &issue_page()),

@@ -215,7 +215,7 @@ impl Abilities {
 
 /// The active snapshots, read as one source.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Snapshots(Vec<Snapshot>);
+pub struct Snapshots(pub(crate) Vec<Snapshot>);
 
 impl Snapshots {
     /// Builds the visible list, with one section per instance and numbered names where names coincide; an instance of
@@ -259,11 +259,6 @@ impl Snapshots {
     /// The kind of machine of each section of [`Snapshots::groups`], in the same order.
     pub fn devices(&self) -> Vec<Device> {
         self.0.iter().map(|s| s.device).collect()
-    }
-
-    /// The prefix and abilities of each section of [`Snapshots::groups`], in the same order.
-    pub fn hosts(&self) -> Vec<crate::Host> {
-        self.0.iter().map(crate::Host::of).collect()
     }
 
     /// The agent accounts of each instance that offers them, with the name its section has.

@@ -6,20 +6,21 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use ide_ci::{FolderCi, Job, Network, Run, State, Unavailable};
+use ide_ci::{FolderCi, Job, Listed, Network, Run, State, Unavailable};
 use ide_companion::{Action, CiEnd, CiJob, CiRun, CiSummary, CiView, Detail, Status, TextTail, Want};
-use ide_core::explain::Explained;
+use ide_core::explain::{Explain, Explained};
 use ide_git::Repository;
 use ide_thread::Attachment;
 use splat_i18n::{t, tf};
 
+use super::Host;
 use super::commands::{By, Handled, refused};
+use super::companion::Identity;
 use super::git::repo;
-use super::open::{not_trusted, place};
-use super::state::Agent;
-use crate::bridge::Identity;
+use super::open::place;
 pub(crate) use crate::factory::forge::{auth, remote};
-use crate::hub::Hub;
+use crate::sessions::Agent;
+use crate::trust::not_trusted;
 
 /// How many runs of the branch the iPhone lists.
 const RUNS: usize = 10;
@@ -30,7 +31,7 @@ const EXCERPT_LINES: usize = 120;
 
 /// What the server does with `action` about a workspace's CI, `None` for any other action.
 pub(crate) fn carry_out(
-    hub: &Hub,
+    hub: &dyn Host,
     identity: &Identity,
     agents: &[Agent],
     action: &Action,
@@ -79,7 +80,7 @@ pub(crate) fn carry_out(
 
 /// The state of the latest run of the branch the trusted folder `folder` has checked out, as the iPhone's list shows
 /// it; kept for a minute, since it asks the service.
-pub(crate) fn summary(hub: &Hub, folder: &Path) -> Option<CiSummary> {
+pub(crate) fn summary(hub: &dyn Host, folder: &Path) -> Option<CiSummary> {
     hub.companion().ci().get(folder, || {
         let git = hub.agents().git().git()?;
         let repo = git.discover(folder, ide_git::Policy::Trusted).ok()?;
@@ -93,12 +94,18 @@ pub(crate) fn summary(hub: &Hub, folder: &Path) -> Option<CiSummary> {
 }
 
 /// The CI of the branch `repo` has checked out, with the token this machine has for its service.
-fn open(hub: &Hub, repo: &Repository) -> Result<FolderCi, Explained> {
-    let (_, url) = remote(repo).ok_or_else(|| Explained(t("Das Repository hat kein Remote.").to_owned()))?;
-    let sha = (repo.head().ok().flatten())
+fn open(hub: &dyn Host, repo: &Repository) -> Result<FolderCi, Explained> {
+    let (_, url) = remote(repo)
+        .map_err(|why| Explained(why.explain()))?
+        .ok_or_else(|| Explained(t("Das Repository hat kein Remote.").to_owned()))?;
+    let unread = |why: ide_git::Error| Explained(why.explain());
+    let sha = (repo.head().map_err(unread)?)
         .ok_or_else(|| Explained(t("Das Repository hat noch keinen Commit.").to_owned()))?;
-    let branch = repo.current_branch().ok().flatten();
-    let auth = auth(hub.agents().login_environment());
+    let branch = repo.current_branch().map_err(unread)?;
+    let auth = auth(
+        hub.agents().login_environment(),
+        hub.companion().unsaved_tokens().clone(),
+    );
     FolderCi::open(
         &auth,
         &hub.ci_hosts().rules(),
@@ -137,7 +144,7 @@ fn log(ci: &FolderCi, run: u64, job: u64) -> Handled {
 
 /// Starts an agent in `workspace` with what failed in job `job` of run `run` and the failing part of its log.
 fn fix(
-    hub: &Hub,
+    hub: &dyn Host,
     identity: &Identity,
     agents: &[Agent],
     (workspace, ci): (&str, &FolderCi),
@@ -179,7 +186,7 @@ fn fix(
 }
 
 /// The iPhone's view of `runs` of `branch`, each with its jobs.
-fn view(branch: Option<&str>, runs: &[(Run, Vec<Job>)]) -> Detail {
+fn view(branch: Option<&str>, runs: &[Listed]) -> Detail {
     let runs: Vec<CiRun> = runs.iter().map(|(run, jobs)| run_view(run, jobs)).collect();
     let reason = runs
         .is_empty()
@@ -192,7 +199,8 @@ fn view(branch: Option<&str>, runs: &[(Run, Vec<Job>)]) -> Detail {
 }
 
 /// The run as the iPhone lists it.
-fn run_view(run: &Run, jobs: &[Job]) -> CiRun {
+fn run_view(run: &Run, jobs: &Result<Vec<Job>, Unavailable>) -> CiRun {
+    let jobs_reason = jobs.as_ref().err().map(ToString::to_string);
     CiRun {
         id: run.id.to_string(),
         title: format!("{} #{}", run.name, run.number),
@@ -202,6 +210,7 @@ fn run_view(run: &Run, jobs: &[Job]) -> CiRun {
         at: run.created.and_then(|s| u64::try_from(s).ok()).map(|s| s * 1000),
         jobs: jobs
             .iter()
+            .flatten()
             .map(|job| CiJob {
                 id: format!("{}-{}", job.run, job.id),
                 name: job.name.clone(),
@@ -209,6 +218,7 @@ fn run_view(run: &Run, jobs: &[Job]) -> CiRun {
                 end: end(job.state),
             })
             .collect(),
+        jobs_reason,
     }
 }
 

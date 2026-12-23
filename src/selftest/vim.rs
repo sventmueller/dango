@@ -103,7 +103,6 @@ fn control(view: &EditorTextView, c: char) {
 
 fn picture(name: &str) {
     if let Some(window) = window::for_project(&root()).and_then(|c| c.window()) {
-        window.displayIfNeeded();
         snapshot(&window, name);
     }
 }
@@ -116,7 +115,7 @@ pub(crate) fn run() {
         (".editorconfig", EDITORCONFIG),
     ];
     helpers::open_project(SCENARIO, PROJECT, &files, |controller| {
-        controller.open_file(&root().join(FILE));
+        controller.tabs().open_file(&root().join(FILE));
         wait_until(|| editor_of(FILE).is_some(), |_| normal_mode());
     });
 }
@@ -225,7 +224,9 @@ fn control_keys(view: &EditorTextView) {
     let redone = text(view);
     check("⌃R redoes in Normal mode", redone != before, format!("{redone:?}"));
     if let Some(controller) = window::for_project(&root()) {
-        controller.open_file_beside(&root().join(OTHER), crate::window::panes::Side::Right);
+        controller
+            .tabs()
+            .open_file_beside(&root().join(OTHER), crate::window::panes::Side::Right);
     }
     let Some(main) = editor_of(FILE) else {
         return give_up(SCENARIO, "the editor is open");
@@ -463,7 +464,7 @@ fn indent(view: &EditorTextView) {
 /// `:q` in the editor beside closes only its document; a third one keeps the window open while the file closes.
 fn close_beside() {
     if let Some(controller) = window::for_project(&root()) {
-        controller.open_file(&root().join(KEEP));
+        controller.tabs().open_file(&root().join(KEEP));
     }
     wait_until(
         || editor_of(KEEP).is_some(),
@@ -532,7 +533,7 @@ fn write_after_asking() {
 /// Opens the file again and goes on with `then` once its editor is there.
 fn reopen(then: fn(Retained<EditorTextView>)) {
     if let Some(controller) = window::for_project(&root()) {
-        controller.open_file(&root().join(FILE));
+        controller.tabs().open_file(&root().join(FILE));
     }
     wait_until(
         || editor_of(FILE).is_some(),

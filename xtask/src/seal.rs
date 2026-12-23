@@ -7,9 +7,9 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::git::{Git, is_object_name};
 use crate::*;
 
 /// The folder of refs the seals live in, here and on origin.
@@ -27,57 +27,6 @@ pub(crate) const SIBLINGS: [&str; 2] = ["splat", "lowspeak"];
 /// The folder of the fingerprint's tree that records the siblings as gitlinks, which a tree holds without the
 /// objects they name.
 const SIBLINGS_DIR: &str = ".siblings";
-
-/// A repository and the environment its git commands get.
-pub(crate) struct Git {
-    dir: PathBuf,
-    env: Vec<(String, String)>,
-}
-
-impl Git {
-    pub(crate) fn at(dir: &Path) -> Git {
-        Git {
-            dir: dir.to_path_buf(),
-            env: Vec::new(),
-        }
-    }
-
-    pub(crate) fn dir(&self) -> &Path {
-        &self.dir
-    }
-
-    pub(crate) fn command(&self, args: &[&str]) -> Command {
-        let mut cmd = Command::new("git");
-        cmd.arg("-C")
-            .arg(&self.dir)
-            .args(args)
-            .envs(self.env.iter().map(|(key, value)| (key, value)));
-        cmd
-    }
-
-    pub(crate) fn output(&self, sh: &mut dyn Shell, args: &[&str]) -> Result<String, String> {
-        sh.stdout(&mut self.command(args))
-    }
-
-    /// The checkout `name` beside this one, with the same environment.
-    pub(crate) fn sibling(&self, name: &str) -> Git {
-        Git {
-            dir: self.dir.join("..").join(name),
-            env: self.env.clone(),
-        }
-    }
-
-    /// The object `args` name, such as `HEAD`.
-    fn object(&self, sh: &mut dyn Shell, args: &[&str]) -> Result<String, String> {
-        let name = self.output(sh, args)?;
-        let name = name.trim();
-        if is_object_name(name) {
-            Ok(name.to_string())
-        } else {
-            Err(format!("git {} printed {name:?}, not an object name", args.join(" ")))
-        }
-    }
-}
 
 /// Which content a fingerprint describes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -177,7 +126,7 @@ fn sibling_entries(sh: &mut dyn Shell, git: &Git) -> Result<Vec<(String, String)
     let mut entries = Vec::new();
     for name in SIBLINGS {
         let sibling = git.sibling(name);
-        if !sibling.dir.exists() {
+        if !sibling.dir().exists() {
             continue;
         }
         let head = sibling.object(sh, &["rev-parse", "HEAD"])?;
@@ -199,11 +148,6 @@ fn sibling_entries(sh: &mut dyn Shell, git: &Git) -> Result<Vec<(String, String)
         }
     }
     Ok(entries)
-}
-
-/// A full SHA-1 or SHA-256 object name.
-fn is_object_name(name: &str) -> bool {
-    matches!(name.len(), 40 | 64) && name.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// What a complete run found.
@@ -378,7 +322,7 @@ pub(crate) fn siblings_ready(sh: &mut dyn Shell, git: &Git) -> Result<BTreeMap<S
     let mut commits = BTreeMap::new();
     for name in SIBLINGS {
         let sibling = git.sibling(name);
-        if !sibling.dir.exists() {
+        if !sibling.dir().exists() {
             return Err(format!("../{name} is missing, which the release builds crates from"));
         }
         let status = sibling.output(sh, &["status", "--porcelain"])?;

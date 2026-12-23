@@ -6,8 +6,10 @@
 mod access;
 mod appearance;
 mod banner;
+mod bell;
 mod blocks;
 mod clip;
+mod context_menu;
 mod copy;
 mod field;
 mod find;
@@ -24,11 +26,13 @@ pub mod keys;
 mod link_policy;
 pub mod links;
 mod metal;
-pub mod model;
 mod mouse;
+mod notice;
+mod pace;
 pub mod palette;
-mod parts;
+mod pane;
 mod paste_guard;
+mod presence;
 #[cfg(feature = "selftest")]
 pub mod probe;
 mod scrollbar;
@@ -40,10 +44,10 @@ mod view3d;
 
 pub use field::toggle::Look as FieldLook;
 pub use host::{
-    Change, ContextItem, FileProblem, Finished, Host, Opened, PortHolder, Relay, State, all_views, find, install,
-    set_option_as_meta,
+    Change, ContextItem, EventsHost, FileProblem, Finished, Host, MenuHost, Opened, PortHolder, PortsHost, Relay,
+    SessionsHost, SettingsHost, State, StateHost, SuggestHost, all_views, find, install, set_option_as_meta,
 };
-use host::{forget, host, listener, next_id, option_as_meta, register};
+use host::{forget, listener, next_id, option_as_meta, register};
 pub use input::chord_of;
 pub use session::{lost_terminal, rejoins, release_session, spawn_options};
 pub use view::{Joined, TerminalView};

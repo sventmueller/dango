@@ -1,70 +1,65 @@
-//! What the Tests panel's outline asks its data source, answered from an index built once per tree: each row's
-//! children, and the row of each node.
-
-use std::collections::HashMap;
+//! The tree of the Tests panel as its outline shows it: the board's rows, the row of each node, the nodes below each
+//! one, and what a new tree changed about it.
 
 use ide_test::board::{Node, Row};
+use ide_ui_common::panel::Levels;
 
+/// What the rows shown last and the new ones differ in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Change {
+    Nothing,
+    /// The label or state of some rows, so the outline keeps its rows and shows them again in place.
+    Looks,
+    /// The rows themselves, so the outline reads them anew.
+    Shape,
+}
+
+/// The rows the panel shows, packages before their files and tests.
 #[derive(Default)]
-pub(super) struct Outline {
-    top: Vec<usize>,
-    children: Vec<Vec<usize>>,
-    nodes: Vec<Node>,
-    /// The row of each node shown now.
-    row_of: HashMap<Node, usize>,
+pub(super) struct Listing {
+    rows: Vec<Row>,
+    levels: Levels<Node>,
 }
 
-impl Outline {
-    /// Builds the index of `rows`, packages before their files and tests.
-    pub(super) fn index(&mut self, rows: &[Row]) {
-        self.top.clear();
-        self.children = vec![Vec::new(); rows.len()];
-        self.nodes.clear();
-        self.row_of.clear();
-        let mut open: Vec<usize> = Vec::new();
-        for (at, row) in rows.iter().enumerate() {
-            while open.last().is_some_and(|&p| rows[p].level >= row.level) {
-                open.pop();
-            }
-            match open.last() {
-                None if row.level == 0 => self.top.push(at),
-                Some(&parent) if rows[parent].level + 1 == row.level => self.children[parent].push(at),
-                _ => {}
-            }
-            open.push(at);
-            self.nodes.push(row.node.clone());
-            self.row_of.insert(row.node.clone(), at);
+impl Listing {
+    /// Takes `rows` in place of the ones before.
+    pub(super) fn show(&mut self, rows: Vec<Row>) -> Change {
+        let change = change(&self.rows, &rows);
+        if change == Change::Shape {
+            self.levels = Levels::of(rows.iter().map(|row| (row.level, &row.node)));
         }
+        self.rows = rows;
+        change
     }
 
-    /// The rows one level under `row`, or the packages for none.
-    pub(super) fn children(&self, row: Option<usize>) -> &[usize] {
-        match row {
-            None => &self.top,
-            Some(row) => self.children.get(row).map_or(&[], Vec::as_slice),
-        }
+    #[cfg(feature = "selftest")]
+    pub(super) fn rows(&self) -> &[Row] {
+        &self.rows
     }
 
-    /// The rows one level under the row of `node`, or the packages for none; `None` where `node` has no row.
-    pub(super) fn children_of(&self, node: Option<&Node>) -> Option<&[usize]> {
-        match node {
-            None => Some(&self.top),
-            Some(node) => Some(self.children(Some(self.row_of(node)?))),
-        }
+    pub(super) fn row(&self, node: &Node) -> Option<&Row> {
+        self.rows.get(self.levels.position(node)?)
     }
 
-    pub(super) fn row_of(&self, node: &Node) -> Option<usize> {
-        self.row_of.get(node).copied()
-    }
-
-    pub(super) fn node(&self, row: usize) -> Option<&Node> {
-        self.nodes.get(row)
+    /// The nodes one level under `parent`, or the packages for none.
+    pub(super) fn children(&self, parent: Option<&Node>) -> &[Node] {
+        self.levels.children(parent)
     }
 }
 
-/// Whether `old` and `new` have the same nodes at the same levels, so the outline keeps its rows.
-pub(super) fn same_shape(old: &[Row], new: &[Row]) -> bool {
-    old.len() == new.len() && old.iter().zip(new).all(|(a, b)| a.level == b.level && a.node == b.node)
+fn change(old: &[Row], new: &[Row]) -> Change {
+    let same_shape = old.len() == new.len() && old.iter().zip(new).all(|(a, b)| a.level == b.level && a.node == b.node);
+    if !same_shape {
+        Change::Shape
+    } else if old
+        .iter()
+        .zip(new)
+        .any(|(a, b)| a.label != b.label || a.state != b.state)
+    {
+        Change::Looks
+    } else {
+        Change::Nothing
+    }
 }
 
 #[cfg(test)]
@@ -73,39 +68,34 @@ mod tests {
 
     use super::*;
 
-    fn row(level: usize, node: Node) -> Row {
+    fn row(level: usize, node: Node, state: State) -> Row {
         Row {
             level,
             label: String::new(),
-            state: State::NotRun,
+            state,
             node,
         }
     }
 
     #[test]
-    fn each_row_has_the_rows_one_level_below_until_its_level_comes_again() {
-        let rows = [
-            row(0, Node::Package(Tool::Go, "a".into())),
-            row(1, Node::File(Tool::Go, "a".into(), "a_test.go".into())),
-            row(2, Node::Test(0)),
-            row(2, Node::Test(1)),
-            row(0, Node::Package(Tool::Go, "b".into())),
-            row(1, Node::Test(2)),
-        ];
-        let mut outline = Outline::default();
-        outline.index(&rows);
-        assert_eq!(outline.children(None), [0, 4]);
-        assert_eq!(outline.children(Some(0)), [1]);
-        assert_eq!(outline.children(Some(1)), [2, 3]);
-        assert_eq!(outline.children(Some(4)), [5]);
-        assert!(outline.children(Some(5)).is_empty());
-        let file = outline.node(1).unwrap().clone();
-        assert_eq!(outline.children_of(Some(&file)), Some(&[2, 3][..]));
-        assert_eq!(outline.children_of(None), Some(&[0, 4][..]));
-        assert_eq!(outline.children_of(Some(&Node::Test(9))), None);
-        let node = outline.node(3).unwrap().clone();
-        outline.index(&rows[2..]);
-        assert_eq!(outline.row_of(&node), Some(1), "a node is found in its new row");
-        assert!(same_shape(&rows, &rows) && !same_shape(&rows, &rows[1..]));
+    fn a_state_redraws_the_rows_in_place_and_a_new_row_reads_them_anew() {
+        let file = Node::File(Tool::Go, "a".into(), "a_test.go".into());
+        let rows = |state| {
+            vec![
+                row(0, Node::Package(Tool::Go, "a".into()), State::NotRun),
+                row(1, file.clone(), State::NotRun),
+                row(2, Node::Test(0), State::NotRun),
+                row(2, Node::Test(1), state),
+            ]
+        };
+        let mut listing = Listing::default();
+        assert_eq!(listing.show(Vec::new()), Change::Nothing);
+        assert_eq!(listing.show(rows(State::NotRun)), Change::Shape);
+        assert_eq!(listing.show(rows(State::NotRun)), Change::Nothing);
+        assert_eq!(listing.show(rows(State::Failed)), Change::Looks);
+        assert_eq!(listing.row(&Node::Test(1)).map(|row| row.state), Some(State::Failed));
+        assert_eq!(listing.children(Some(&file)), [Node::Test(0), Node::Test(1)]);
+        assert_eq!(listing.show(rows(State::Failed)[2..].to_vec()), Change::Shape);
+        assert!(listing.row(&file).is_none(), "a node without a row is gone");
     }
 }

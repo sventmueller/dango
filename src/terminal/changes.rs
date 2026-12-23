@@ -86,7 +86,9 @@ fn show_title(cx: &AppContext, view: u64, title: Option<String>) {
     };
     let title = title.or_else(|| crate::server_tabs::title_of(cx, view));
     if let Some(controller) = cx.windows().get(window.get()) {
-        controller.set_tab_title(tab, title.as_deref().unwrap_or_else(|| t("Terminal")));
+        controller
+            .tabs()
+            .set_title(tab, title.as_deref().unwrap_or_else(|| t("Terminal")));
     }
 }
 
@@ -108,7 +110,7 @@ pub(crate) fn opened(cx: &Rc<AppContext>, window: WindowId, what: Opened) {
                 back.with(|cx| {
                     if let (Some(tab), Some(controller)) = (cx.terminals().tab_of(view), cx.windows().get(window.get()))
                     {
-                        controller.close_tab(tab);
+                        controller.tabs().close(tab);
                     }
                 });
             });

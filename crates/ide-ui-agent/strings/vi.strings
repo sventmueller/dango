@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "Mục này cần phiên bản mới hơn của ứng dụng.";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Không thể lưu tin nhắn trên máy Mac này nên tin nhắn chưa được gửi. Hãy kiểm tra dung lượng trống rồi gửi lại tin nhắn.";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Máy chủ không nhận ra lệnh này. Hãy cập nhật máy chủ.";
+"Auf claude.ai verbinden" = "Kết nối trên claude.ai";
+"Nichts gefunden" = "Không tìm thấy gì";
+"Regel „{}“ entfernen?" = "Xóa quy tắc “{}”?";
+"Standard (empfohlen)" = "Mặc định (khuyên dùng)";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Kết nối máy chủ trong trình duyệt, sau đó bấm “Kết nối lại” tại đây.";
+"Weitere anzeigen ({})" = "Hiển thị thêm ({})";
+"„{}“ liegt in der Zwischenablage." = "“{}” đã ở trong bảng nhớ tạm.";

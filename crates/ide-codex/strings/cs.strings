@@ -14,3 +14,8 @@
 "Voller Zugriff" = "Plný přístup";
 "Zusammenarbeit" = "Spolupráce";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Není jasné, zda agent zprávu přijal. Než ji odešlete znovu, podívejte se do konverzace.";
+"Der Agent kennt die Einstellung {} nicht." = "Agent nezná nastavení {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Agent teď nepřijímá další požadavky.";
+"Die Antwort auf {} passt nicht zum Formular." = "Odpověď pro {} neodpovídá formuláři.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Příkaz se nepodařilo přečíst celý";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Žádost o povolení se nepodařilo přečíst celou";

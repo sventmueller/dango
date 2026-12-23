@@ -66,6 +66,7 @@ fn beside(control: &Path, suffix: &str) -> PathBuf {
 /// connection; the exit status of what ran there, or ssh's own.
 pub(crate) fn run(forward: &Forward, terminal: bool, command: &str) -> i32 {
     let started = Instant::now();
+    let mut told = false;
     loop {
         let mut tried = 0;
         for n in 0..MASTERS {
@@ -92,8 +93,12 @@ pub(crate) fn run(forward: &Forward, terminal: bool, command: &str) -> i32 {
             eprintln!("stand-in: the server takes no further session on this connection");
             return SSH_ERROR;
         }
-        if !closed {
-            let _ = std::fs::write(wanted(&forward.control), tried.to_string());
+        if !closed
+            && let Err(error) = std::fs::write(wanted(&forward.control), tried.to_string())
+            && !told
+        {
+            told = true;
+            eprintln!("stand-in: cannot ask for a further connection: {error}");
         }
         std::thread::sleep(RETRY);
     }

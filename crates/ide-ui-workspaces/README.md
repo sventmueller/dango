@@ -6,7 +6,7 @@ The workspaces on screen, in the two forms the apps show them. `Sidebar` is a wi
 flowchart TB
     app["app window"] -->|"rows: Workspace"| sidebar["Sidebar: rows, rename, reorder, panels, footer"]
     sidebar -->|"picked, renamed, moved, RowAction"| app
-    app -->|"Host::rows"| panel["panel::WorkspacesPanel"]
+    app -->|"RowsHost::rows"| panel["panel::WorkspacesPanel"]
     panel -->|"Host: show, rename, move_to, remove, open"| app
     panel -->|"branch_of on the disk lane"| model["ide-workspaces"]
     app -->|"tab windows of two workspaces"| swap["swap: place, regroup, hide, still"]

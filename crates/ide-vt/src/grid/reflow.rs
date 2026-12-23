@@ -161,7 +161,7 @@ impl Grid {
             row.touch_all();
         }
         self.history = sink.history;
-        self.rows = screen.into();
+        self.rows.extend(screen);
         self.dropped += sink.dropped;
         self.display_offset = self.display_offset.min(self.history.len());
     }

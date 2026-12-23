@@ -14,6 +14,7 @@ mod support;
 use ide_factory::budget::{Budget, BudgetScope, UsageReport};
 use ide_factory::effect::Effect;
 use ide_factory::event::{OpResult, Phase};
+use ide_factory::fault::Fault;
 use ide_factory::options::OptionChange;
 use ide_factory::panel::Hold;
 use ide_factory::relevance::{Change, ChangeKind};
@@ -163,7 +164,7 @@ fn independent_parts_build_side_by_side_and_a_dependent_one_on_the_new_base() {
         "the independent part runs beside the first"
     );
     assert_eq!(app.station(&child(3)), Station::Intake);
-    assert_eq!(*app.get(&child(3)).phase(), Phase::Predecessors);
+    assert_eq!(app.get(&child(3)).phase(), Phase::Predecessors);
     let ids: Vec<&OrderId> = Families::of(&app.factory)
         .children_of(&id)
         .iter()
@@ -185,7 +186,7 @@ fn independent_parts_build_side_by_side_and_a_dependent_one_on_the_new_base() {
         app.get(&id).work().worktree().is_none(),
         "the split order gives up its worktree"
     );
-    assert_eq!(*app.get(&id).phase(), Phase::Parts);
+    assert_eq!(app.get(&id).phase(), Phase::Parts);
     for n in [1, 2] {
         assert_eq!(app.condition(&child(n)), Condition::Waiting(WaitReason::Acceptance));
     }
@@ -242,7 +243,7 @@ fn a_failed_part_holds_only_its_successor() {
         order: child(1),
         op,
         result: OpResult::Failed {
-            detail: "disk full".into(),
+            fault: Fault::said("disk full"),
         },
     });
     assert!(matches!(app.condition(&child(1)), Condition::Failed(_)));
@@ -266,7 +267,7 @@ fn a_failed_part_holds_only_its_successor() {
     ));
     app.send(InputKind::Continue(child(1)));
     assert_eq!(app.condition(&child(3)), Condition::Running);
-    assert_eq!(*app.get(&child(3)).phase(), Phase::Predecessors);
+    assert_eq!(app.get(&child(3)).phase(), Phase::Predecessors);
     app.settle();
     assert_eq!(app.condition(&child(1)), Condition::Waiting(WaitReason::Acceptance));
     app.assert_replays();

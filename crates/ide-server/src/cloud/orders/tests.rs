@@ -5,6 +5,7 @@ use ide_companion::{Detail, Kind, OrderAct, Report, ReportedWorkspace, Status, T
 use ide_core::LockIgnoringPoison;
 
 use super::*;
+use crate::Hub;
 use crate::factory::Factory;
 
 const LOCAL: &str = "/w/app";

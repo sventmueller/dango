@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "سجّل الدخول بتشغيل claude في الطرفية: {}";
 "Unerwartete Antwort: {}" = "رد غير متوقع: {}";
 "{} wurde nicht gefunden." = "لم يتم العثور على {}.";
+"Der Agent arbeitet noch." = "الوكيل لا يزال يعمل.";

@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use ide_vt::color::Color;
 
-use super::chips::chips;
 use super::fold::folded;
 use super::frames::{self, Front, Heard, Program, Said};
 use super::keys::{AWAY, BarKey, COMMANDS, FIXED, backspace, keys_for, typed};
@@ -206,6 +205,17 @@ fn what_lines_name_as_running_chooses_the_keys() {
     assert_eq!(Front::of_running(None).program, Program::Shell);
     assert_eq!(Front::of_running(Some("vim")).program, Program::Other);
     assert_eq!(Front::of_running(Some("claude")).program, Program::Agent);
+    let agent = Front::of_running(Some("/opt/bin/claude --resume"));
+    assert_eq!((agent.program, agent.name.as_deref()), (Program::Agent, Some("claude")));
+    assert_eq!(agent.command(Some("cargo test")), None);
+    assert_eq!(
+        Front::of_running(None).command(Some("cargo test")),
+        None,
+        "the list lags"
+    );
+    let cargo = Front::of_running(Some("cargo"));
+    assert_eq!(cargo.command(Some("cargo test")), Some("cargo test"));
+    assert_eq!(cargo.command(None), Some("cargo"));
 }
 
 #[test]
@@ -275,7 +285,7 @@ fn a_stream_that_never_stood_says_why() {
 #[cfg(not(target_os = "ios"))]
 #[test]
 fn the_frames_are_those_of_the_server() {
-    use ide_wire::frames as wire;
+    use ide_wire_types::frames as wire;
     let size = wire::of_size((90, 20));
     let sent = [
         wire::frames(wire::OUTPUT, b"x"),
@@ -325,30 +335,4 @@ fn pale_text_is_darkened_on_white_and_dark_text_lightened_on_black() {
             }
         }
     }
-}
-
-#[test]
-fn the_switcher_names_an_agent_by_what_runs_and_numbers_equal_names() {
-    use ide_companion::{Demo, Kind, Source as _};
-    let mut terminals = Demo.sessions("app");
-    terminals.retain(|session| session.kind == Kind::Terminal);
-    for (at, title, detail) in [
-        (0, "zsh", "claude --resume"),
-        (1, "zsh", "claude"),
-        (2, "a title that is too long", "~"),
-    ] {
-        (terminals[at].title, terminals[at].detail) = (title.into(), detail.into());
-    }
-    let chips = chips(&terminals, &terminals[1].id, str::to_uppercase);
-    let names: Vec<&str> = chips.iter().map(|chip| chip.name.as_str()).collect();
-    assert_eq!(names, ["CLAUDE 1", "CLAUDE 2", "a title that is…"]);
-    assert_eq!(
-        chips.iter().map(|chip| chip.current).collect::<Vec<_>>(),
-        [false, true, false]
-    );
-    assert_eq!(
-        (chips[0].agent.as_deref(), chips[0].title.as_str()),
-        (Some("claude"), "zsh")
-    );
-    assert_eq!(chips[2].agent, None);
 }

@@ -1,6 +1,6 @@
 //! Which calls run on their own, which ask the user first and which are refused (E27, E19): by the thread's profile
-//! and approval mode, the rules the user stored for the project, and the sandbox. Destructive git commands always
-//! ask, whatever the mode or the rules; a few commands are refused whatever anyone allowed (E358); a command that
+//! and approval mode, the rules the user stored for the project, and the sandbox. Destructive git commands and commands
+//! that could not be understood always ask, whatever the mode or the rules; a few commands are refused whatever anyone allowed (E358); a command that
 //! asks for more than the sandbox gives always asks (E359).
 
 mod forbidden;
@@ -9,8 +9,9 @@ mod widen;
 pub use forbidden::Forbidden;
 pub(crate) use forbidden::{Places, forbidden};
 use ide_core::unknown::{readable, readable_value};
-pub use ide_thread::shell::{Destructive, destructive_git};
-use ide_thread::shell::{segments, words};
+pub use ide_thread::shell::Destructive;
+use ide_thread::shell::syntax::Word;
+use ide_thread::shell::{AlwaysAsk, Reading, Step};
 use serde::{Deserialize, Deserializer, Serialize};
 pub use widen::{Grant, Widen};
 
@@ -32,7 +33,8 @@ pub enum Approval {
     Manual,
     /// Edits in the project run on their own; commands and web requests ask.
     Edits,
-    /// Everything runs on their own, except destructive git commands and language server commands.
+    /// Everything runs on their own, except destructive git commands, commands that could not be understood and language
+    /// server commands.
     All,
 }
 
@@ -164,6 +166,17 @@ pub enum Reason {
     Outside,
     /// The command destroys work that git cannot bring back.
     Destructive(Destructive),
+    /// The command could not be understood, so nobody knows what it runs.
+    NotUnderstood,
+}
+
+impl From<AlwaysAsk> for Reason {
+    fn from(why: AlwaysAsk) -> Reason {
+        match why {
+            AlwaysAsk::Destructive(why) => Reason::Destructive(why),
+            AlwaysAsk::NotUnderstood => Reason::NotUnderstood,
+        }
+    }
 }
 
 /// Reads a profile; one this version does not know gives the fewest rights.
@@ -250,7 +263,7 @@ impl Policy {
                 if !inside {
                     return self.outside(path, None);
                 }
-                // E361: the server command asks in every mode, as no approval of edits covers what it does.
+                // The server command asks in every mode, as no approval of edits covers what it does (E361).
                 ask(None, None, None, false)
             }
             Action::Command(command) => self.command(command),
@@ -284,10 +297,11 @@ impl Policy {
         if self.profile == Profile::Ask {
             return Verdict::Deny(Refusal::ReadOnly);
         }
-        if let Some(why) = destructive_git(command) {
-            return ask(None, Some(Reason::Destructive(why)), None, true);
+        let reading = Reading::of(command);
+        match reading.always_asks() {
+            Some(why) => ask(None, Some(why.into()), None, true),
+            None => self.harmless(&reading),
         }
-        self.harmless(command)
     }
 
     /// A command that asks for more than the sandbox gives: refused in an order, judged as any command where the
@@ -302,12 +316,12 @@ impl Policy {
         if !self.sandbox || widen.grant.within(&self.grants) {
             return self.command(command);
         }
-        let destructive = destructive_git(command);
+        let always = Reading::of(command).always_asks();
         Verdict::Ask {
             rule: None,
-            reason: destructive.map(Reason::Destructive),
+            reason: always.map(Reason::from),
             blocked_path: None,
-            risky: destructive.is_some(),
+            risky: always.is_some(),
             widen: Some(widen.clone()),
         }
     }
@@ -324,8 +338,8 @@ impl Policy {
         self.command(command)
     }
 
-    /// A command that destroys nothing git cannot bring back.
-    fn harmless(&self, command: &str) -> Verdict {
+    /// A command that is understood and destroys nothing git cannot bring back.
+    fn harmless(&self, reading: &Reading) -> Verdict {
         if self.approval == Approval::All {
             return Verdict::Allow;
         }
@@ -337,39 +351,53 @@ impl Policy {
                 _ => None,
             })
             .collect();
-        let parts = segments(command);
-        let covered = !parts.is_empty()
-            && parts.iter().all(|part| {
-                let words = words(part);
-                prefixes.iter().any(|prefix| starts_with_words(&words, prefix))
+        let mut calls = reading.calls().filter(|call| !call.nested).peekable();
+        let covered = reading.is_known()
+            && calls.peek().is_some()
+            && calls.all(|call| {
+                // An assignment such as `PATH=…` may change which program the words name.
+                call.assignments.is_empty() && prefixes.iter().any(|prefix| starts_with_words(&call.words, prefix))
             });
         if covered {
             Verdict::Allow
         } else {
-            ask(suggested_rule(command), None, None, false)
+            ask(suggested_rule(reading), None, None, false)
         }
     }
 }
 
 /// Whether every destructive part of `command` is a `git reset --hard` or `git clean` of the folder it runs in: git
 /// named directly, not through a shell or `eval`, pointed at no other repository or tree, and no part changing the
-/// folder first. False when nothing in it is destructive.
+/// folder, or what `git` means, first. False when nothing in it is destructive.
 pub(crate) fn discards_only_own_work(command: &str) -> bool {
-    let parts = segments(command);
-    let moves = parts.iter().any(|part| {
-        words(part)
+    let reading = Reading::of(command);
+    if !reading.is_known() || reading.steps().contains(&Step::Function) {
+        return false;
+    }
+    let mut found = false;
+    for call in reading.calls() {
+        let words = call.texts();
+        let program = words
             .iter()
-            .find(|w| !matches!(w.as_str(), "command" | "builtin"))
-            .is_some_and(|w| matches!(w.as_str(), "cd" | "pushd"))
-    });
-    let destructive: Vec<&String> = parts.iter().filter(|part| destructive_git(part).is_some()).collect();
-    !moves
-        && !destructive.is_empty()
-        && destructive.iter().all(|part| {
-            let words = words(part);
-            matches!(destructive_git(part), Some(Destructive::ResetHard | Destructive::Clean))
-                && !words.iter().any(|word| elsewhere(word))
-        })
+            .find(|word| !matches!(word.as_str(), "command" | "builtin"))
+            .map(String::as_str);
+        if matches!(program, Some("cd" | "pushd")) {
+            return false;
+        }
+        let assigned: Vec<String> = call.assignments.iter().map(Word::text).collect();
+        match call.destructive() {
+            // Exported or set here, these point every later git at another repository.
+            None if assigned.iter().chain(&words).any(|word| places_git(word)) => return false,
+            None => {}
+            Some(Destructive::ResetHard | Destructive::Clean)
+                if !call.nested && !assigned.iter().chain(&words).any(|word| elsewhere(word)) =>
+            {
+                found = true;
+            }
+            Some(_) => return false,
+        }
+    }
+    found
 }
 
 /// Whether `word` points git at another repository or tree, or hands the command to a shell.
@@ -380,13 +408,14 @@ fn elsewhere(word: &str) -> bool {
         "sh" | "bash" | "zsh" | "dash" | "ksh" | "fish" | "eval" | "env" | "xargs"
     ) || word == "-C"
         || word.to_ascii_lowercase().contains("core.worktree")
-        || [
-            "--git-dir",
-            "--work-tree",
-            "GIT_DIR=",
-            "GIT_WORK_TREE=",
-            "GIT_COMMON_DIR=",
-        ]
+        || word.starts_with("--git-dir")
+        || word.starts_with("--work-tree")
+        || places_git(word)
+}
+
+/// Whether `word` assigns a variable that points git at another repository or tree.
+fn places_git(word: &str) -> bool {
+    ["GIT_DIR=", "GIT_WORK_TREE=", "GIT_COMMON_DIR="]
         .iter()
         .any(|prefix| word.starts_with(prefix))
 }
@@ -401,27 +430,40 @@ fn ask(rule: Option<Rule>, reason: Option<Reason>, blocked_path: Option<String>,
     }
 }
 
-/// The rule to offer for `command`: its program and, where the next word is a subcommand, that word too.
-fn suggested_rule(command: &str) -> Option<Rule> {
-    let parts = segments(command);
-    let [part] = parts.as_slice() else {
+/// The rule to offer for the command `reading`, if it is a single one whose program is known: the program and, where the
+/// next word is a subcommand, that word too.
+fn suggested_rule(reading: &Reading) -> Option<Rule> {
+    let mut calls = reading.calls().filter(|call| !call.nested);
+    let (Some(call), None, true) = (calls.next(), calls.next(), reading.is_known()) else {
         return None;
     };
-    let words = words(part);
-    let program = words.iter().find(|w| !w.contains('='))?;
-    let at = words.iter().position(|w| w == program)?;
-    let prefix = match words.get(at + 1) {
-        Some(sub) if sub.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && !sub.contains('/') => {
+    let mut words = call.words.iter().map(Word::value);
+    // A stored prefix is split at blanks, so it cannot name a program with one.
+    let program = words.next()??;
+    if program.is_empty() || program.contains(char::is_whitespace) {
+        return None;
+    }
+    let prefix = match words.next().flatten() {
+        Some(sub)
+            if sub.starts_with(|c: char| c.is_ascii_alphabetic())
+                && !sub.contains('/')
+                && !sub.contains(char::is_whitespace) =>
+        {
             format!("{program} {sub}")
         }
-        _ => program.clone(),
+        _ => program,
     };
     Some(Rule::Command { prefix })
 }
 
-fn starts_with_words(words: &[String], prefix: &str) -> bool {
+fn starts_with_words(words: &[Word], prefix: &str) -> bool {
     let prefix: Vec<&str> = prefix.split_whitespace().collect();
-    !prefix.is_empty() && words.len() >= prefix.len() && words.iter().zip(&prefix).all(|(w, p)| w == p)
+    !prefix.is_empty()
+        && words.len() >= prefix.len()
+        && words
+            .iter()
+            .zip(&prefix)
+            .all(|(word, wanted)| word.value().as_deref() == Some(*wanted))
 }
 
 #[cfg(test)]

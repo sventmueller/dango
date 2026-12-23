@@ -7,10 +7,11 @@ use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
-use crate::seal::{self, Git};
+use crate::git::Git;
+use crate::github::{REPOSITORY, gh};
+use crate::seal;
 use crate::*;
 
-pub(crate) const REPOSITORY: &str = "sventmueller/dango";
 const MANIFEST: &str = "deployment.json";
 
 #[derive(Deserialize, Serialize)]
@@ -431,12 +432,6 @@ fn ensure_tag(sh: &mut dyn Shell, git: &Git, tag: &str, commit: &str) -> Result<
         return Err(format!("{tag} points at another commit; refusing to replace it"));
     }
     Ok(())
-}
-
-pub(crate) fn gh(args: &[&str]) -> Command {
-    let mut command = Command::new("gh");
-    command.args(args).current_dir(root());
-    command
 }
 
 fn stage(sh: &mut dyn Shell, dist: &Path, deployment: &Deployment) -> Result<(), String> {

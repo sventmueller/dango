@@ -6,11 +6,9 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
-use ide_core::LockIgnoringPoison;
-use ide_core::git_files::Found;
 use ide_process::pipes::{Pipes, Stream};
 use ide_process::tool;
 use ide_process::{Ending, Kind, ProcessId, Spawned, Supervisor};
@@ -19,7 +17,7 @@ use crate::error::{Error, Result};
 use crate::git_output::Said;
 use crate::on_server::{Server, Where};
 use crate::repo::Anchor;
-use crate::untrusted::{self, Policy, UserConfig};
+use crate::untrusted::{self, Policy};
 
 /// How much of standard error is kept.
 pub(crate) const STDERR_LIMIT: usize = 64 * 1024;
@@ -104,6 +102,8 @@ struct Inner {
     anchor: Option<Anchor>,
     /// The submodules each index records, by git folder, while the index is unchanged.
     gitlinks: Arc<Mutex<Gitlinks>>,
+    /// Set once the program was seen to take settings from the environment.
+    takes_settings: Arc<OnceLock<()>>,
     /// The server every command runs on, for a remote workspace (E212).
     server: Option<Arc<dyn Server>>,
     /// Whether a command there may use this Mac's ssh agent, as the user chose for it.
@@ -165,6 +165,7 @@ impl Git {
                 deadline: None,
                 anchor: None,
                 gitlinks: Arc::default(),
+                takes_settings: Arc::default(),
                 server: None,
                 forward_agent: false,
                 askpass: Vec::new(),
@@ -254,6 +255,7 @@ impl Git {
                 deadline: Some(deadline),
                 anchor: self.inner.anchor.clone(),
                 gitlinks: self.inner.gitlinks.clone(),
+                takes_settings: self.inner.takes_settings.clone(),
                 server: self.inner.server.clone(),
                 forward_agent: false,
                 askpass: Vec::new(),
@@ -305,7 +307,7 @@ impl Git {
     /// git's version, such as `git version 2.50.1`; `GitMissing` when git cannot run.
     pub fn version(&self) -> Result<String> {
         let dir = std::env::temp_dir();
-        let output = self.ok(Call::new(&dir, ["--version"], Policy::Untrusted))?;
+        let output = self.ok(Call::new(&dir, ["--version"], Policy::Trusted))?;
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     }
 
@@ -347,55 +349,13 @@ impl Git {
             call.args = args;
         }
         if call.policy == Policy::Untrusted {
+            self.check_takes_settings(call.dir)?;
             let neutral = untrusted::environment(call.dir, &self.inner.environment, |at| self.users(at), &|found| {
                 self.gitlinks(found)
             })?;
             call.env.extend(neutral);
         }
         self.run_program(program, call)
-    }
-
-    /// The user's system and global configuration as git reads it in `dir`, where conditional includes may apply.
-    fn users(&self, dir: &Path) -> UserConfig {
-        let read = |scope: &str| {
-            let call = Call::new(dir, ["config", "--includes", "-z", "--list", scope], Policy::Trusted)
-                .envs(&untrusted::fixed_environment());
-            self.run(call)
-                .ok()
-                .filter(|output| output.code == 0)
-                .map(|output| output.stdout)
-        };
-        UserConfig::parse(&[read("--system"), read("--global")])
-    }
-
-    /// The submodules the index of `found` records, as paths below its working tree; git's own reading of the index
-    /// with the settings that hold whatever the repository configures, as `ls-files` runs nothing else.
-    fn gitlinks(&self, found: &Found) -> Result<Vec<PathBuf>> {
-        let stamp = std::fs::metadata(found.git_dir.join("index"))
-            .ok()
-            .and_then(|meta| Some((meta.modified().ok()?, meta.len())));
-        if let Some((known, links)) = self.inner.gitlinks.lock_ignoring_poison().get(&found.git_dir)
-            && *known == stamp
-            && stamp.is_some()
-        {
-            return Ok(links.clone());
-        }
-        let call = Call::new(&found.root, ["ls-files", "--stage", "-z"], Policy::Trusted)
-            .envs(&untrusted::fixed_environment());
-        let output = self.run(call)?;
-        if output.code != 0 {
-            return Err(Error::UncheckedConfig {
-                path: found.git_dir.join("index"),
-                why: "an index git cannot list, so its submodules cannot be checked",
-            });
-        }
-        let links = untrusted::gitlinks(&output.stdout);
-        let mut known = self.inner.gitlinks.lock_ignoring_poison();
-        if known.len() >= GITLINKS_KEPT {
-            known.clear();
-        }
-        known.insert(found.git_dir.clone(), (stamp, links.clone()));
-        Ok(links)
     }
 
     /// Runs another program the same way, such as gitleaks.
@@ -782,6 +742,7 @@ pub(crate) fn label(program: &Path, args: &[OsString]) -> String {
     words.join(" ")
 }
 
+mod neutral;
 mod streams;
 
 use streams::{Errors, Limited};

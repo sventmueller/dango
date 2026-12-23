@@ -24,7 +24,7 @@ pub(crate) enum Heard {
 
 /// The servers as the reads found them.
 pub(crate) struct Routes {
-    known: Vec<Route>,
+    known: Vec<Answering>,
     paired: Vec<Paired>,
     /// The servers to read, in turn.
     waiting: VecDeque<Server>,
@@ -51,7 +51,7 @@ pub(crate) struct Routes {
 }
 
 /// A server that answered since launch, by the prefix of its ids.
-struct Route {
+struct Answering {
     prefix: String,
     server: Server,
     /// Whether it did when it was last tried.
@@ -135,7 +135,7 @@ impl Routes {
         let at = self.tick();
         self.known
             .retain(|route| route.prefix != prefix && !same(&route.server, server));
-        self.known.push(Route {
+        self.known.push(Answering {
             prefix,
             server: server.clone(),
             answers: true,

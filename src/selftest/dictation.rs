@@ -56,7 +56,6 @@ fn editor_target() -> Option<Target> {
 
 fn picture(name: &str) {
     if let Some(window) = controller().and_then(|c| c.window()) {
-        window.displayIfNeeded();
         snapshot(&window, name);
     }
 }
@@ -97,7 +96,7 @@ fn answer_key_question(picture: &'static str, response: NSModalResponse) {
 
 pub(crate) fn run() {
     helpers::open_project(SCENARIO, PROJECT, &[(NOTES, TEXT)], |controller| {
-        controller.open_file(&root().join(NOTES));
+        controller.tabs().open_file(&root().join(NOTES));
         wait_for_editor_target();
     });
 }
@@ -371,7 +370,7 @@ fn send_recording(target: Target, key: AgentKey) {
 /// A failed transcription says why in the interface language, in lowspeak's words.
 fn failure() {
     if let Some(controller) = controller() {
-        controller.open_file(&root().join(NOTES));
+        controller.tabs().open_file(&root().join(NOTES));
     }
     let Some(target) = editor_target() else {
         return give_up(SCENARIO, "the editor is a dictation target");

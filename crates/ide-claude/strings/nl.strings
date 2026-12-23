@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "Log in door claude in een terminal te starten: {}";
 "Unerwartete Antwort: {}" = "Onverwacht antwoord: {}";
 "{} wurde nicht gefunden." = "{} is niet gevonden.";
+"Der Agent arbeitet noch." = "De agent is nog bezig.";

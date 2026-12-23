@@ -1,13 +1,12 @@
 //! The terminal view: a layer-backed view that draws a session's screen and hands it keys, mouse, pastes and drops.
 
 use ide_ui_common::workspace_host::WindowId;
-use std::cell::RefCell;
 use std::path::PathBuf;
 
 use ide_terminal::Program;
-use objc2::rc::{Retained, Weak};
+use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject, Sel};
-use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
+use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
     NSBitmapImageRep, NSDragOperation, NSDraggingInfo, NSEvent, NSMenu, NSMenuItem, NSMenuItemValidation, NSPasteboard,
     NSPasteboardTypeFileURL, NSPasteboardTypeString, NSTextInputClient, NSTrackingArea, NSTrackingAreaOptions,
@@ -18,23 +17,27 @@ use objc2_foundation::{
     NSUInteger,
 };
 
-use super::input::KeyState;
+use super::input::{KeyState, Latency};
 use super::mouse::MouseState;
+use crate::access::Voice;
 use crate::appearance::Appearance;
+use crate::bell::Bell;
 use crate::blocks::Blocks;
+use crate::context_menu;
 use crate::copy::CopyState;
 use crate::field::menu::CompletionMenu;
 use crate::field::raw::RawPrompt;
 use crate::field::{Completer, FieldPart};
+use crate::find::Search;
 use crate::frame::Screen;
 use crate::grid::Grid;
-use crate::model::{self, Command, State};
+use crate::notice::Notice;
+use crate::pane::Pane;
+use crate::presence::Presence;
 use crate::scrollbar::Scroller;
 use crate::session::Process;
 use crate::view3d::View3d;
-use ide_ui_common::util::{
-    FlagGuard, Observation, guarded, item, ns, observe_window_visibility, separator, set_target,
-};
+use ide_ui_common::util::{guarded, ns};
 use ide_ui_terminal_render::constant;
 use ide_ui_terminal_render::render;
 use ide_ui_terminal_render::thread::Renderer;
@@ -44,16 +47,20 @@ pub struct Ivars {
     id: u64,
     /// The id of the window the view's tab is in.
     window: WindowId,
-    pub(crate) state: State,
     pub(crate) process: Process,
+    pub(crate) presence: Presence,
     pub(crate) appearance: Appearance,
     pub(crate) screen: Screen,
+    pub(crate) voice: Voice,
+    pub(crate) bell: Bell,
     pub(crate) metal: crate::metal::Metal,
     pub(crate) grid: Grid,
     pub(crate) keys: KeyState,
+    pub(crate) latency: Latency,
     pub(crate) mouse: MouseState,
-    pub(crate) parts: crate::parts::Parts,
-    observers: RefCell<Vec<Observation>>,
+    pub(crate) pane: Pane,
+    pub(crate) notice: Notice,
+    pub(crate) search: Search,
     pub(crate) field: FieldPart,
     pub(crate) completer: Completer,
     pub(crate) menu: CompletionMenu,
@@ -67,8 +74,8 @@ pub struct Ivars {
 impl Drop for Ivars {
     fn drop(&mut self) {
         self.screen.stop();
-        self.observers.get_mut().clear();
-        self.mouse.stop_autoscroll();
+        self.presence.stop();
+        self.mouse.stop();
         super::forget(self.id);
     }
 }
@@ -147,7 +154,7 @@ define_class!(
     unsafe impl NSMenuItemValidation for TerminalView {
         #[unsafe(method(validateMenuItem:))]
         fn validate_menu_item(&self, item: &NSMenuItem) -> bool {
-            guarded(false, || self.validate(item))
+            guarded(false, || context_menu::validate(self, item))
         }
     }
 
@@ -169,13 +176,15 @@ define_class!(
 
         #[unsafe(method(wantsUpdateLayer))]
         fn wants_update_layer(&self) -> bool {
-            guarded(false, || self.ivars().metal.supported()) && !self.ivars().state.picturing.get()
+            guarded(false, || {
+                self.ivars().metal.supported() && !self.ivars().screen.picturing()
+            })
         }
 
         #[unsafe(method(cacheDisplayInRect:toBitmapImageRep:))]
         fn cache_display(&self, rect: NSRect, bitmap: &NSBitmapImageRep) {
             guarded((), || self.ivars().screen.catch_up(self));
-            let _picturing = guarded(None, || Some(FlagGuard::raise(&self.ivars().state.picturing)));
+            let _picturing = guarded(None, || Some(self.ivars().screen.picture()));
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let () = unsafe { msg_send![super(self), cacheDisplayInRect: rect, toBitmapImageRep: bitmap] };
         }
@@ -197,7 +206,7 @@ define_class!(
 
         #[unsafe(method(viewDidMoveToWindow))]
         fn did_move_to_window(&self) {
-            guarded((), || self.moved_to_window());
+            guarded((), || self.ivars().presence.moved_to_window(self));
         }
 
         #[unsafe(method(viewDidChangeBackingProperties))]
@@ -215,7 +224,7 @@ define_class!(
 
         #[unsafe(method(viewDidUnhide))]
         fn did_unhide(&self) {
-            guarded((), || self.unhidden());
+            guarded((), || self.ivars().presence.unhidden(self));
         }
 
         #[unsafe(method(viewDidHide))]
@@ -239,12 +248,7 @@ define_class!(
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let accepted: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
             if accepted {
-                guarded((), || {
-                    self.ivars().state.first_responder.set(true);
-                    self.focus_changed();
-                    super::host().changed(self.id(), crate::Change::Focused);
-                    self.ivars().field.pass_keys(self);
-                });
+                guarded((), || self.ivars().presence.became_first_responder(self));
             }
             accepted
         }
@@ -254,11 +258,7 @@ define_class!(
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let resigned: bool = unsafe { msg_send![super(self), resignFirstResponder] };
             if resigned {
-                guarded((), || {
-                    self.ivars().state.first_responder.set(false);
-                    self.ivars().keys.discard_marked(self);
-                    self.focus_changed();
-                });
+                guarded((), || self.ivars().presence.resigned_first_responder(self));
             }
             resigned
         }
@@ -356,7 +356,7 @@ define_class!(
 
         #[unsafe(method_id(menuForEvent:))]
         fn menu_for_event(&self, _event: &NSEvent) -> Option<Retained<NSMenu>> {
-            guarded(None, || Some(self.context_menu()))
+            guarded(None, || Some(context_menu::build(self)))
         }
 
         #[unsafe(method(copy:))]
@@ -384,24 +384,20 @@ define_class!(
         #[unsafe(method(termNewHere:))]
         fn new_terminal_here_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                super::host().opened(self.window_id(), super::Opened::TerminalHere(self.cwd()));
+                crate::host::events_host().opened(self.window_id(), super::Opened::TerminalHere(self.cwd()));
             });
         }
 
         #[unsafe(method(termClosePane:))]
         fn close_pane_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                super::host().opened(self.window_id(), super::Opened::ClosePane(self.id()));
+                crate::host::events_host().opened(self.window_id(), super::Opened::ClosePane(self.id()));
             });
         }
 
         #[unsafe(method(termDismissNotice:))]
         fn dismiss_notice_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || {
-                if let Some(notice) = self.ivars().parts.notice_built() {
-                    notice.hide();
-                }
-            });
+            guarded((), || self.ivars().notice.dismiss());
         }
 
         #[unsafe(method(draggingEntered:))]
@@ -437,12 +433,12 @@ define_class!(
 
         #[unsafe(method_id(accessibilityValue))]
         fn accessibility_value(&self) -> Option<Retained<AnyObject>> {
-            guarded(None, || Some(ns(self.ivars().screen.text(self).text()).into()))
+            guarded(None, || Some(ns(Voice::text(self).text()).into()))
         }
 
         #[unsafe(method(accessibilityNumberOfCharacters))]
         fn accessibility_characters(&self) -> isize {
-            guarded(0, || isize::try_from(self.ivars().screen.text(self).length()).unwrap_or(0))
+            guarded(0, || isize::try_from(Voice::text(self).length()).unwrap_or(0))
         }
 
         #[unsafe(method_id(accessibilitySelectedText))]
@@ -455,29 +451,26 @@ define_class!(
         #[unsafe(method(accessibilitySelectedTextRange))]
         fn accessibility_selected_range(&self) -> NSRange {
             guarded(NSRange::new(0, 0), || {
-                NSRange::new(self.ivars().screen.cursor_offset(self), 0)
+                NSRange::new(Voice::cursor_offset(self), 0)
             })
         }
 
         #[unsafe(method(accessibilityVisibleCharacterRange))]
         fn accessibility_visible_range(&self) -> NSRange {
             guarded(NSRange::new(0, 0), || {
-                NSRange::new(0, self.ivars().screen.text(self).length())
+                NSRange::new(0, Voice::text(self).length())
             })
         }
 
         #[unsafe(method(accessibilityInsertionPointLineNumber))]
         fn accessibility_insertion_line(&self) -> isize {
-            guarded(0, || self.ivars().screen.cursor_line())
+            guarded(0, || Voice::cursor_line(self))
         }
 
         #[unsafe(method(accessibilityLineForIndex:))]
         fn accessibility_line_for_index(&self, index: isize) -> isize {
             guarded(0, || {
-                let line = self
-                    .ivars()
-                    .screen
-                    .text(self)
+                let line = Voice::text(self)
                     .line_of(usize::try_from(index).unwrap_or(0));
                 isize::try_from(line).unwrap_or(0)
             })
@@ -488,7 +481,7 @@ define_class!(
             guarded(NSRange::new(0, 0), || {
                 let found = usize::try_from(line)
                     .ok()
-                    .and_then(|line| self.ivars().screen.text(self).line_range(line));
+                    .and_then(|line| Voice::text(self).line_range(line));
                 found.map_or(NSRange::new(0, 0), |(location, length)| NSRange::new(location, length))
             })
         }
@@ -496,10 +489,7 @@ define_class!(
         #[unsafe(method_id(accessibilityStringForRange:))]
         fn accessibility_string_for_range(&self, range: NSRange) -> Option<Retained<NSString>> {
             guarded(None, || {
-                let text = self
-                    .ivars()
-                    .screen
-                    .text(self)
+                let text = Voice::text(self)
                     .substring(range.location, range.length)?;
                 Some(ns(&text))
             })
@@ -507,7 +497,7 @@ define_class!(
 
         #[unsafe(method(accessibilityFrameForRange:))]
         fn accessibility_frame_for_range(&self, range: NSRange) -> NSRect {
-            guarded(NSRect::ZERO, || self.ivars().screen.frame_for_range(self, range))
+            guarded(NSRect::ZERO, || Voice::frame_for_range(self, range))
         }
     }
 );
@@ -522,21 +512,25 @@ pub struct Joined {
 impl TerminalView {
     /// A session view in window `window` that starts in `cwd`, and what its pane shows: the view under its notices.
     pub fn new(mtm: MainThreadMarker, window: WindowId, cwd: PathBuf) -> (Retained<TerminalView>, Retained<NSView>) {
-        let config = super::host().config();
+        let config = crate::host::settings_host().config();
         let id = super::next_id();
         let ivars = Ivars {
             id,
             window,
-            state: State::default(),
             process: Process::new(cwd),
+            presence: Presence::default(),
             appearance: Appearance::new(config.face().size),
             screen: Screen::default(),
+            voice: Voice::default(),
+            bell: Bell::default(),
             metal: crate::metal::Metal::new(),
             grid: Grid::default(),
             keys: KeyState::default(),
+            latency: Latency::default(),
             mouse: MouseState::default(),
-            parts: crate::parts::Parts::default(),
-            observers: RefCell::new(vec![]),
+            pane: Pane::default(),
+            notice: Notice::default(),
+            search: Search::default(),
             field: FieldPart::new(id, config.input.field),
             completer: Completer::default(),
             menu: CompletionMenu::default(),
@@ -576,7 +570,7 @@ impl TerminalView {
         this.addTrackingArea(&area);
         this.ivars().appearance.update_theme(&this);
         super::register(&this);
-        let root = this.ivars().parts.assemble(&this, mtm);
+        let root = this.ivars().pane.assemble(&this, mtm);
         (this, root)
     }
 
@@ -611,33 +605,22 @@ impl TerminalView {
 
     /// Opens the find bar (F104), or puts the keyboard back into it.
     pub fn open_find(&self) {
-        self.ivars().parts.find_bar(self).open();
+        self.ivars().search.open(self);
     }
 
     /// Closes the find bar, ends the search and gives the keyboard back to the terminal.
     pub fn end_find(&self) {
-        if let Some(find) = self.ivars().parts.find_built() {
-            find.close();
-        }
-        self.with_session(ide_terminal::Session::end_find);
-        if let Some(window) = self.window() {
-            window.makeFirstResponder(Some(self));
-        }
-        self.ivars().screen.refresh(self, true);
+        self.ivars().search.end(self);
     }
 
     /// Opens the find bar with `text` and shows its first match, as typing it would.
     pub fn search_for(&self, text: &str) {
-        let parts = &self.ivars().parts;
-        let find = parts.find_bar(self);
-        find.open();
-        find.set_pattern(text);
-        parts.find_step(self, None);
+        self.ivars().search.search_for(self, text);
     }
 
     /// Steps to the next or previous match while the find bar is open, as ⌘G and ⇧⌘G do.
     pub fn find_again(&self, forward: bool) {
-        self.ivars().parts.find_step(self, Some(forward));
+        self.ivars().search.step(self, Some(forward));
     }
 
     /// Scrolls to the prompt `step` prompts away (F80); whether the view moved.
@@ -681,42 +664,6 @@ impl TerminalView {
         self.ivars().process.cwd()
     }
 
-    fn context_menu(&self) -> Retained<NSMenu> {
-        let mtm = self.mtm();
-        let menu = NSMenu::new(mtm);
-        for entry in model::menu() {
-            match entry {
-                Some((title, command)) => {
-                    let entry = item(mtm, title, Some(action(command)), "");
-                    set_target(&entry, self);
-                    menu.addItem(&entry);
-                }
-                None => menu.addItem(&separator(mtm)),
-            }
-        }
-        let added = super::host().context_items(self.id());
-        if !added.is_empty() {
-            menu.addItem(&separator(mtm));
-        }
-        for added in added {
-            let entry = item(mtm, &added.title, Some(added.action), "");
-            entry.setTag(isize::try_from(self.id()).unwrap_or(-1));
-            menu.addItem(&entry);
-        }
-        menu
-    }
-
-    fn validate(&self, item: &NSMenuItem) -> bool {
-        let Some(command) = item.action().and_then(command) else {
-            return true;
-        };
-        let process = &self.ivars().process;
-        let selection = command == Command::Copy && process.selected_text().is_some();
-        model::enabled(command, process.started(), selection, || {
-            super::clip::accepts(&NSPasteboard::generalPasteboard())
-        })
-    }
-
     /// Takes up the settings again after the file changed: face, size, colours.
     pub fn apply_config(&self) {
         let ivars = self.ivars();
@@ -742,108 +689,14 @@ impl TerminalView {
 
     /// Columns and lines of the grid, once the view has its size.
     pub fn grid(&self) -> Option<(u16, u16)> {
-        self.ivars().state.size.get().map(|size| (size.columns, size.lines))
+        self.ivars().grid.size().map(|size| (size.columns, size.lines))
     }
 
     /// The cell metrics, for turning positions into cells.
     pub(crate) fn metrics(&self) -> render::Metrics {
         self.ivars().appearance.fonts(self).metrics
     }
-
-    fn moved_to_window(&self) {
-        let ivars = self.ivars();
-        ivars.observers.borrow_mut().clear();
-        let Some(window) = self.window() else {
-            ivars.screen.stop_blinking();
-            ivars.screen.pause_frames();
-            ivars.metal.update_surface_visibility(self);
-            return;
-        };
-        let view = Weak::from(self);
-        let recheck = move || {
-            if let Some(view) = view.load() {
-                view.focus_changed();
-                view.ivars().screen.occlusion_changed(&view);
-            }
-        };
-        *ivars.observers.borrow_mut() = observe_window_visibility(&window, recheck);
-        ivars.appearance.update_theme(self);
-        ivars.grid.layout(self);
-        self.focus_changed();
-        ivars.screen.occlusion_changed(self);
-        // A view that moves into a window already in front, as a workspace switch in full screen does, hears of no
-        // change of the window's visibility, and the window may become its tab group's selected one only after the move.
-        let id = self.id();
-        ide_ui_common::util::main_soon(move || {
-            if let Some(view) = crate::find(id) {
-                view.focus_changed();
-                view.ivars().screen.occlusion_changed(&view);
-            }
-        });
-    }
-
-    fn unhidden(&self) {
-        let ivars = self.ivars();
-        ivars.metal.update_surface_visibility(self);
-        if !ivars.metal.supported() && ivars.state.stale.get() {
-            ivars.screen.refresh(self, true);
-        }
-        let Some(window) = self.window() else { return };
-        let idle = window.firstResponder().is_none_or(|responder| {
-            let window_itself: &AnyObject = &window;
-            let responder: &AnyObject = &responder;
-            std::ptr::eq(responder, window_itself)
-                || responder
-                    .downcast_ref::<NSView>()
-                    .is_some_and(NSView::isHiddenOrHasHiddenAncestor)
-        });
-        if idle {
-            window.makeFirstResponder(Some(self));
-        }
-    }
-
-    fn focus_changed(&self) {
-        let ivars = self.ivars();
-        let state = &ivars.state;
-        if state.size_waits.get() {
-            ivars.grid.layout(self);
-        }
-        let focused = state.first_responder.get() && self.window().is_some_and(|w| w.isKeyWindow());
-        if state.focused.replace(focused) == focused {
-            return;
-        }
-        state.cursor_off.set(false);
-        self.with_session(|session| session.focus(focused));
-        ivars.screen.refresh(self, false);
-        crate::secure::refresh();
-    }
-}
-
-/// The action of the menu item for `command`.
-fn action(command: Command) -> Sel {
-    match command {
-        Command::Copy => sel!(copy:),
-        Command::Paste => sel!(paste:),
-        Command::SelectAll => sel!(selectAll:),
-        Command::Clear => sel!(termClear:),
-        Command::NewTerminalHere => sel!(termNewHere:),
-        Command::ClosePane => sel!(termClosePane:),
-    }
-}
-
-/// The command a menu item's `action` stands for.
-fn command(action: Sel) -> Option<Command> {
-    [
-        Command::Copy,
-        Command::Paste,
-        Command::SelectAll,
-        Command::Clear,
-        Command::NewTerminalHere,
-        Command::ClosePane,
-    ]
-    .into_iter()
-    .find(|&command| self::action(command) == action)
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
+pub(crate) mod selftest_probe;

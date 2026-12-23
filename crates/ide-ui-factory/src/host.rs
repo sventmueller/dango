@@ -1,22 +1,19 @@
-//! The app as the Leitstand's views reach it: the orders of a folder as models, the user's commands, the diff of an
-//! order, the user's defaults and the project's workflow file, and notifications (E99).
+//! The app as the Leitstand's views reach it: the factory of a folder, the diff of an order, the user's
+//! defaults and the project's workflow file, and notifications (E99).
 
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use ide_core::explain::Explained;
-use ide_factory::options::NewOrder;
-use ide_factory::panel::{Board, Fleet, Panel};
-use ide_factory::workflow::rules::Loosening;
-use ide_factory::workflow::{UserDefaults, WorkflowError};
-use ide_factory::{InputKind, OrderId, Refusal, RequestId, RestoreProblem};
+pub use ide_factory_client::{Backend, FolderNotices, Then};
+pub use ide_factory_client::{template_file, workflow_file};
+
+use ide_factory::OrderId;
+use ide_factory::workflow::UserDefaults;
 use ide_ui_common::registry::Registry;
 use ide_ui_common::workspace_host::WorkspaceId;
 use objc2::rc::{Retained, Weak};
 
-use crate::model::detail::Detail;
-use crate::model::draft::{Draft, DraftContext};
 use crate::model::notices::Notices;
 use crate::model::settings::ProjectFile;
 
@@ -57,85 +54,11 @@ pub enum SpecAction {
     Discard,
 }
 
-/// What the factory of a folder shows: its orders, their diffs and figures, and what the user should know about the folder.
-pub trait OrdersHost {
-    /// The orders of `root` as the panel lists them; empty while the folder has none.
-    fn panel(&self, root: &Path) -> Panel;
-    /// Every order of `root` as the Leitstand tab's strip and table show them, before the tab's filter and sort;
-    /// `None` while the folder has no factory yet.
-    fn board(&self, root: &Path) -> Option<Board>;
-    /// The fleet line above the table; `None` while the folder has no factory yet.
-    fn fleet(&self, root: &Path) -> Option<Fleet>;
-    /// The figures of the folder's order logs (E180), as the app last computed them; `None` before the first time.
-    fn metrics(&self, root: &Path) -> Option<ide_factory::metrics::Metrics>;
-    /// The order `order` of `root` as its tab shows it, built with [`Detail::new`] from the factory's order and the
-    /// sections of its diff; `None` for an order the folder does not know.
-    fn order(&self, root: &Path, order: &OrderId) -> Option<Detail>;
-    /// The diff of `order` of `root` by file with the id of each hunk, as last read for the diff it holds now; empty
-    /// while it is being read (E224).
-    fn review_files(&self, root: &Path, order: &OrderId) -> Vec<(ide_git::FileDiff, Vec<ide_factory::HunkId>)>;
-    /// Whether the factory of `root` has read its logs and drafts.
-    fn loaded(&self, root: &Path) -> bool;
-    /// What the user should know about the folder beyond its orders: errors of the workflow file, loosenings that
-    /// wait for confirmation (E190) and logs that could not be read at the start (E167).
-    fn notices(&self, root: &Path) -> FolderNotices;
-}
-
-/// What hears the outcome of a call to the factory, on the main thread, later where a server runs the factory (E430).
-pub type Then<T> = Box<dyn FnOnce(T)>;
-
-/// The user's commands to the factory of a folder.
-pub trait CommandsHost {
-    /// Starts the order `order` in `root`, with an id and base commit the app chooses; `then` hears its id, or why
-    /// the factory refused it.
-    fn new_order(&self, root: &Path, order: NewOrder, then: Then<Result<OrderId, Vec<Refusal>>>);
-    /// Hands the user's command `command`, one of `InputKind`'s user commands, to the factory of `root`; `then` hears
-    /// what it refused, nothing when it took the command.
-    fn send(&self, root: &Path, command: InputKind, then: Then<Vec<Refusal>>);
-    /// Allows or refuses the permission request `request` of the order's session that waits for the user, since
-    /// without automatic approvals (O1) requests beyond an order's bounds reach the user (C72); `then` hears what the
-    /// factory refused.
-    fn decide(&self, root: &Path, order: &OrderId, request: &RequestId, allow: bool, then: Then<Vec<Refusal>>);
-    /// Confirms `loosening` for `root` on this Mac (E190).
-    fn confirm_loosening(&self, root: &Path, loosening: &Loosening);
-    /// Reads the issue of `order` again, if it came from one, to tell whether its text changed since the order came
-    /// in (E176); the order notes a change and its tab shows it.
-    fn check_issue(&self, root: &Path, order: &OrderId);
-}
-
-/// The drafts of orders of a folder, kept across restarts (E219).
-pub trait DraftsHost {
-    /// What a draft checks against: the stage its orders could run in, the rules, whether the working copy has
-    /// uncommitted changes, and what the app knows about each path (E185, E220).
-    fn draft_context(&self, root: &Path) -> DraftContext;
-    /// The drafts of orders of `root`, oldest first (E219).
-    fn drafts(&self, root: &Path) -> Vec<Draft>;
-    /// The drafts of `root` as [`DraftsHost::drafts`] reads them, `None` while they cannot be read.
-    fn read_drafts(&self, root: &Path) -> Option<Vec<Draft>>;
-    /// A new draft's id in `root`, for `then`.
-    fn new_draft_id(&self, root: &Path, then: Then<String>);
-    /// Keeps `draft` of `root` as it reads now, across restarts.
-    fn save_draft(&self, root: &Path, draft: Draft);
-    /// Copies `file` into the folder of the draft `draft` of `root`; `then` hears the copy's path.
-    fn keep_file(&self, root: &Path, draft: &str, file: KeptFile, then: Then<Option<PathBuf>>);
-    /// Throws the draft `draft` of `root` away with its copies.
-    fn discard_draft(&self, root: &Path, draft: &str);
-    /// Starts `draft` of `root` as an order once its files are frozen; the outcome comes through
-    /// [`crate::draft_started`].
-    fn start_draft(&self, root: &Path, draft: Draft);
-}
-
-/// The setup a folder needs before its first order (E227).
-pub trait SetupHost {
-    /// The setup `root` still needs before its first order (E227); `None` once its check commands are confirmed.
-    fn setup(&self, root: &Path) -> Option<crate::model::setup::Setup>;
-    /// Takes the user's choices for the setup of `root`: the command lines in order, which offered paths are copied
-    /// and the sandbox level.
-    fn choose_setup(&self, root: &Path, runs: &[String], copied: &[bool], sandbox: ide_factory::workflow::GateSandbox);
-    /// Starts the trial run of the setup of `root`; views hear of its end through the folder's change.
-    fn try_setup(&self, root: &Path);
-    /// Writes the workflow file of `root` from its setup and confirms its check commands, once the trial passed.
-    fn confirm_setup(&self, root: &Path);
+/// Where the factories of the folders are.
+pub trait FactoryHost {
+    /// The factory of `root`, in the app or in the server that runs its orders (E520); its answers are what the views
+    /// show, and its commands are how they change it.
+    fn factory(&self, root: &Path) -> Box<dyn Backend>;
 }
 
 /// What the Leitstand opens or posts beyond its own views: other tabs of a window, the forge's pages and
@@ -217,18 +140,27 @@ pub trait SettingsHost {
     /// The models and efforts `agent` offers for a role's entry and the model it takes without one, with the
     /// project at `root` where its settings count.
     fn models(&self, agent: &ide_factory::routing::Agent, root: Option<&Path>) -> ide_factory::models::Catalog;
-    /// The workflow file of `root` as the project dialog edits it (E183).
-    fn project_file(&self, root: &Path) -> ProjectFile;
-    /// Writes `text` as the workflow file of `root` and has the factory read its rules again; the words of the
-    /// failure.
-    fn save_project_file(&self, root: &Path, text: &str) -> Result<(), Explained>;
+    /// The workflow file of `root` as the project dialog edits it (E183), and as it was read for saving it.
+    fn project_file(&self, root: &Path) -> (ProjectFile, workflow_file::Opened);
+    /// Writes `text` as the workflow file of `root`, which read as `opened`, off the main thread and has the factory
+    /// read its rules again; `then` hears how it went.
+    fn save_project_file(
+        &self,
+        root: &Path,
+        file: (workflow_file::Opened, String),
+        on_change: workflow_file::OnChange,
+        then: Then<Result<(), workflow_file::Unsaved>>,
+    );
+    /// Makes the file of the prompt template `kind` of `root` from the built-in one where the project has none, off
+    /// the main thread; `then` hears once it can be opened, or why not.
+    fn provide_template(&self, root: &Path, kind: ide_factory::event::PromptKind, then: Then<std::io::Result<()>>);
 }
 
 /// What the Leitstand needs of the app's orchestrator and settings; the rest of a window it reaches through
 /// `ide_ui_common::workspace_host`. Every folder is a window's project root.
-pub trait Host: OrdersHost + CommandsHost + DraftsHost + SetupHost + OpenHost + ViewsHost + SettingsHost {}
+pub trait Host: FactoryHost + OpenHost + ViewsHost + SettingsHost {}
 
-impl<T> Host for T where T: OrdersHost + CommandsHost + DraftsHost + SetupHost + OpenHost + ViewsHost + SettingsHost {}
+impl<T: FactoryHost + OpenHost + ViewsHost + SettingsHost> Host for T {}
 
 /// What a [`DescriptionField`] tells the view that holds it.
 pub trait FieldOwner {
@@ -257,21 +189,6 @@ pub trait DescriptionField {
 }
 
 pub use crate::model::draft::KeptFile;
-
-/// What the Leitstand tab shows above the fleet line.
-#[derive(Debug, Clone, Default)]
-pub struct FolderNotices {
-    /// What is wrong with the workflow file; while it has errors, no new station starts.
-    pub errors: Vec<WorkflowError>,
-    /// The loosenings the workflow file asks for that this Mac has not confirmed.
-    pub loosenings: Vec<Loosening>,
-    /// Logs that could not be read in full at the start.
-    pub problems: Vec<RestoreProblem>,
-    /// The server that runs the folder's orders cannot be reached, so the views show none (docs/phase-22.md, E289).
-    pub unreachable: bool,
-    /// Why the folder's orders cannot run at all, said in place of everything else.
-    pub blocked: Option<String>,
-}
 
 ide_ui_common::host_slot! {
     /// Makes `host` the app the Leitstand belongs to; once, before the first window opens.

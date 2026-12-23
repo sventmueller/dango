@@ -6,8 +6,9 @@ impl TestsPanel {
     /// The panel's rows as their indentation, label and state, for the self-test.
     pub(crate) fn shown(&self) -> Vec<(usize, String, State)> {
         self.ivars()
-            .rows
+            .listing
             .borrow()
+            .rows()
             .iter()
             .map(|r| (r.level, r.label.clone(), r.state))
             .collect()

@@ -10,7 +10,7 @@ use base64::Engine;
 use ide_companion::{Action, Command};
 use ide_session::{Command as SessionCommand, Reply as SessionReply};
 use ide_thread::{Attachment, EntryKind, Lane};
-use ide_wire::{Call, NewTab, Opening, Reply, TabEntry};
+use ide_wire::{NewTab, Opening, Reply, TabEntry};
 
 use super::World;
 use crate::hub::Hub;
@@ -18,6 +18,13 @@ use crate::tabs::workspace_list::{Remembered, Trust};
 
 /// The answer to `initialize` that lets a session start, under the id `ID` stands for.
 const INIT: &str = r#"{"type":"control_response","response":{"subtype":"success","request_id":"ID","response":{"commands":[],"models":[],"account":{},"output_style":"default"}}}"#;
+
+/// Takes from the kept file `file` what its logs changed since it was written.
+pub(super) fn forget_logs(file: &Path) {
+    for log in crate::journal::logs_of(file) {
+        ide_core::atomic_write::remove(&log).expect("forgotten");
+    }
+}
 
 /// A `claude` stand-in in `dir`: it takes every prompt and never ends a turn, so the first prompt of a session goes
 /// out and the iPhone's after it join its turn; it confirms every control request unless a file `mute` lies beside it, and adds the
@@ -119,7 +126,7 @@ pub(super) fn carried(command: &Command, assets: &[(String, PathBuf)]) -> Comman
 
 /// Adds the images of the user messages of agent session `id` to `images`, under each message's text.
 pub(super) fn images_of(hub: &Hub, id: u64, images: &mut HashMap<String, Vec<Vec<u8>>>) {
-    let Some(SessionReply::Thread(thread)) = super::super::state::command(hub, id, &SessionCommand::Thread) else {
+    let Some(SessionReply::Thread(thread)) = crate::sessions::command(hub.agents(), id, SessionCommand::Thread) else {
         return;
     };
     for entry in thread.entries(&Lane::Main) {
@@ -200,7 +207,11 @@ impl World {
             title: None,
             at: None,
         };
-        match crate::tabs::serve::answer(&self.server().hub, Call::OpenTab(new), &crate::origin::local()) {
+        match crate::tab_calls::answer(
+            self.server().hub.work(),
+            crate::calls::TabCall::Open(new),
+            &crate::origin::local(),
+        ) {
             Reply::Tab(tab) => tab,
             other => panic!("no tab: {other:?}"),
         }
@@ -245,13 +256,13 @@ impl World {
         let killed = std::sync::Arc::clone(&self.server().hub);
         self.stop_server();
         // The agents' thread outlives its hub within one process, so its sessions would still send what waits.
-        for agent in crate::cloud::state::agents(&killed) {
+        for agent in crate::sessions::agents(killed.agents()) {
             let (tell, ended) = std::sync::mpsc::channel();
             let answer = move |reply| {
                 let _ = tell.send(reply);
             };
             killed.agents().end(agent.id, Box::new(answer));
-            assert_eq!(ended.recv(), Ok(Reply::Done), "the agent goes with its server");
+            assert_eq!(ended.recv(), Ok(Ok(())), "the agent goes with its server");
         }
         drop(killed);
         self.start_server();

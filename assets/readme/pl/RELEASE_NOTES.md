@@ -1,9 +1,11 @@
-- Terminale na iPhonie działają na żywo: w kolorze, bez odczuwalnego opóźnienia, z paskiem klawiszy na strzałki, Return i Esc oraz polem na dłuższy tekst. Jeśli Mac lub serwer nie jest dostępny bezpośrednio, dane wpisywane dla Maca trafiają do niego z opóźnieniem przez iCloud.
-- iPhone może łączyć się bezpośrednio w Twojej sieci, także bez Tailscale. Funkcja jest wyłączona, dopóki nie włączysz w ustawieniach „Także w sieci lokalnej”; dostęp mają tylko sparowane urządzenia.
-- Obrazy zwracane przez narzędzia, np. zrzuty ekranu i odczytane pliki graficzne, pojawiają się pod swoją kartą na Macu i iPhonie i można je otworzyć w dużym rozmiarze. iPhone pokazuje też wysłane przez Ciebie zdjęcia i obrazy od podagentów.
-- Okna dialogowe agentów, np. uprawnienia, serwery MCP, hooki, skille i wtyczki, mają wspólny, bardziej przejrzysty układ; potwierdzenia pojawiają się w oknie, którego dotyczą.
-- Codex pokazuje uprawnienia, z którymi rzeczywiście pracuje, zamykanie aplikacji z zachowaniem niezapisanego tekstu już się nie zawiesza, a serwer nie zapisuje już na dysku zmiennych środowiskowych terminali, które mogą zawierać poufne dane.
-- Karty zachowują kolejność po ponownym uruchomieniu, przywrócone terminale nie pojawiają się już podwójnie, a obszar roboczy, którego folder zniknął, nie otwiera już okna za oknem. Duża liczba kart w podzielonym panelu przewija się, zamiast poszerzać okno.
-- ⌘Esc niezawodnie przełącza między edytorem a polem wprowadzania agenta, który jest na wierzchu.
-- Obszary robocze w tle zużywają mniej pamięci, a zainstalowana aplikacja zajmuje mniej miejsca na dysku.
-- CI z Forgejo, Gitea, GitHubem i GitLabem działa także wtedy, gdy zdalne repozytoria używają aliasu SSH: podaj prawdziwą nazwę w polu „Host API” w ustawieniach.
+- Zachowywanie nie nadpisuje już tego, co inny program, np. agent, zapisał w tej samej chwili w tym samym pliku. Zmiany z zewnątrz są porównywane w tle, więc duże otwarte pliki nie powodują już przycinania edytora.
+- Dango dokładniej rozumie polecenia powłoki, zanim uruchomi je dla agenta: rozpoznaje opcje ukrywające destrukcyjne polecenie, odmawia zapisu na urządzeniu dyskowym, a o to, czego nie rozumie, najpierw pyta. Dlatego przy rzadkich opcjach pyta teraz częściej niż dotąd.
+- Prośby o zatwierdzenie, których nie da się odczytać w całości, informują o tym i nie proponują stałego uprawnienia. Prośby Codex o dostęp do sieci podają adres.
+- Software Factory odróżnia błąd od pustego wyniku: zlecenia zatrzymują się z podaniem przyczyny, zamiast iść dalej, krótkie awarie Git są ponawiane, a projekty nie czekają już na siebie nawzajem. Zlecenia cykliczne nie startują już wszystkie naraz, gdy plik z ich terminami jest uszkodzony.
+- Zlecenia zapisane przez nowszą wersję Dango starsza wersja tylko wyświetla, nigdy ich nie zmienia ani nie przycina.
+- Zachowanie ustawień Software Factory w projekcie zdalnym nie zawiesza już aplikacji, a przed zastąpieniem zmian wprowadzonych w międzyczasie przez kogoś innego pojawia się pytanie.
+- Wersja robocza nowego zlecenia w Software Factory nie zamyka się już sama, a starsza wersja nie zastępuje już właśnie wpisanego tekstu.
+- Agent, któremu się nie powiodło, pokazuje „Nie powiodło się” zamiast „Czeka na ciebie”, a agent, który ulegnie awarii, nie zostawia już swojej karty zajętej.
+- Terminal, który nie może rysować, nie wstrzymuje już pozostałych.
+- Logowanie do GitLab nie przepada, gdy kilka części Dango odnawia je jednocześnie, a ponowne połączenie tuż po rozłączeniu zdalnego obszaru roboczego działa.
+- Zmiana folderu synchronizacji ustawień działa od razu, plik skrótów, którego nie da się odczytać, nigdy nie jest nadpisywany, a ustawienia, których nie udało się zachować, informują o tym.

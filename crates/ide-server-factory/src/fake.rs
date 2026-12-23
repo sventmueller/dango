@@ -67,6 +67,10 @@ impl Host for Hub {
         self.rules.clone()
     }
 
+    fn unsaved_tokens(&self) -> ide_ci::Unsaved {
+        ide_ci::Unsaved::default()
+    }
+
     fn post_notice(&self, notice: &Notice) {
         self.notices.lock_ignoring_poison().push(notice.clone());
     }

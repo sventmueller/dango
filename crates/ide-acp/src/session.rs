@@ -6,7 +6,6 @@
 //! settings have deadlines; a turn runs until the agent ends it or the user cancels it.
 #![deny(clippy::indexing_slicing)]
 
-use std::collections::HashMap;
 use std::future::Future;
 use std::io::{self, BufReader, Read};
 use std::process::{ChildStdin, ChildStdout};
@@ -19,7 +18,7 @@ use agent_client_protocol::v1::schema as acp;
 use agent_client_protocol::{Agent, Builder, ByteStreams, Client, ConnectionTo, JsonRpcRequest};
 use futures::channel::oneshot;
 use ide_agent_core::{
-    Acceptance, AgentError, AgentSession, Core, OptionAnswers, PromptSigns, Prompts, SessionSettings,
+    Acceptance, AgentError, AgentSession, Asks, Core, OptionAnswers, PromptSigns, Prompts, SessionSettings,
 };
 use ide_core::LockIgnoringPoison;
 use ide_process::framing::{self, Line};
@@ -30,6 +29,7 @@ use crate::capabilities::{Capabilities, Learn};
 use crate::launch::Launch;
 use crate::mapping::Mapper;
 use crate::prompt;
+use crate::usage::{Prompt, PromptAnswer};
 
 mod acceptance;
 mod aside;
@@ -120,7 +120,7 @@ struct State {
     thread: Arc<Thread>,
     caps: Capabilities,
     session: Option<acp::SessionId>,
-    asks: HashMap<String, Ask>,
+    asks: Asks<Ask>,
     /// The fork answering a question beside the conversation, while it does.
     side: Option<aside::Side>,
     prompts: Prompts,
@@ -142,30 +142,72 @@ pub struct Session {
     shared: Arc<Shared>,
 }
 
+/// The turn kept for a prompt whose attachments are being read, given back when the prompt does not go out.
+struct Reserved<'a> {
+    shared: &'a Shared,
+}
+
+impl Drop for Reserved<'_> {
+    fn drop(&mut self) {
+        self.shared.core.state().mapper.turn.release();
+    }
+}
+
 impl Shared {
     fn connection(&self) -> Option<ConnectionTo<Agent>> {
         self.connection.lock_ignoring_poison().clone()
     }
 
     fn on_update(&self, notification: acp::SessionNotification) {
-        let (updates, learned, taken) = {
-            let mut state = self.core.state();
+        let (learned, taken) = self.core.change(|state| {
             if let Some(side) = state.side.as_mut().filter(|side| side.is(&notification.session_id)) {
                 side.take(&notification.update);
-                return;
+                return (Vec::new(), (false, false));
             }
             let taken = acceptance::is_of_turn(&notification.update) && state.works_on_prompt();
-            let State { mapper, caps, .. } = &mut *state;
+            let State { mapper, caps, .. } = state;
             let (updates, learned) = mapper.update(&notification.update, caps, SystemTime::now());
-            (updates, learned, taken)
-        };
-        self.core.apply(updates);
+            (updates, (learned, taken))
+        });
         if taken {
             self.core.emit(Event::Changed(Vec::new()));
         }
         if learned {
             self.core.emit(Event::Capabilities);
         }
+    }
+}
+
+impl Shared {
+    fn send_cancel(&self, connection: &ConnectionTo<Agent>, session: acp::SessionId) {
+        if let Err(error) = connection.send_notification(acp::CancelNotification::new(session)) {
+            let error = SessionError::Own(AcpError::Agent(error.message));
+            self.core.fail_unless_ending(error);
+        }
+    }
+
+    /// The agent answered the prompt `key`, which ends its turn.
+    fn prompt_answered(&self, key: &str, result: &Result<PromptAnswer, agent_client_protocol::Error>) {
+        self.core.update(|state| {
+            let found = match result {
+                Ok(_) => Acceptance::Taken,
+                Err(_) => Acceptance::Refused,
+            };
+            state.prompts.settle(key, found);
+            if !state.mapper.prompt_answered(key) {
+                return Vec::new();
+            }
+            let mut updates = state.withdraw_asks();
+            let now = SystemTime::now();
+            match result {
+                Ok(answer) => {
+                    updates.extend(state.mapper.end_turn(answer.response.stop_reason, now));
+                    updates.extend(crate::usage::response(answer));
+                }
+                Err(error) => updates.extend(state.mapper.turn_failed(ErrorKind::Api, error.message.clone(), now)),
+            }
+            updates
+        });
     }
 }
 
@@ -269,7 +311,7 @@ impl Session {
             thread: Arc::new(thread),
             caps: Capabilities::default(),
             session: None,
-            asks: HashMap::new(),
+            asks: Asks::default(),
             side: None,
             prompts: Prompts::default(),
         };
@@ -304,8 +346,7 @@ impl Session {
                 .map_err(|unstarted| unstarted.error)
             });
         if let Err(error) = spawned {
-            shared.core.stop(ide_agent_core::END_GRACE);
-            return Err(SessionError::NotStarted(error.into()));
+            return Err(shared.core.not_started(error));
         }
         Ok(Session { shared })
     }
@@ -323,54 +364,40 @@ impl Session {
         Ok((connection, session))
     }
 
-    /// Sends `message` as a prompt; the turn runs until the agent answers it.
+    /// Sends `message` as a prompt; the turn runs until the agent answers it, and until then no other one starts.
     pub fn send(&self, message: UserMessage) -> Result<(), SessionError> {
         let (connection, session) = self.ready()?;
-        let (blocks, updates, key) = {
+        let caps = {
             let mut state = self.shared.core.state();
-            let blocks = prompt::blocks(&message, &state.caps, &self.shared.launch);
-            let updates = state.mapper.begin_turn(&message, SystemTime::now());
-            let key = state.mapper.prompt_key();
-            state.prompts.hand(&key);
-            (blocks, updates, key)
+            if !state.mapper.turn.reserve() {
+                return Err(SessionError::Busy);
+            }
+            state.caps.clone()
         };
-        self.shared.core.apply(updates);
-        let shared = self.shared.clone();
-        ask(
-            &connection,
-            acp::PromptRequest::new(session, blocks),
-            None,
-            move |result| {
-                if result.as_ref().is_err_and(closed) {
-                    return;
-                }
-                let updates = {
-                    let mut state = shared.core.state();
-                    let found = match &result {
-                        Ok(_) => Acceptance::Taken,
-                        Err(_) => Acceptance::Refused,
-                    };
-                    state.prompts.settle(&key, found);
-                    match &result {
-                        Ok(response) => {
-                            let mut updates = state.mapper.end_turn(response.stop_reason, SystemTime::now());
-                            updates.extend(crate::usage::response(response));
-                            updates
-                        }
-                        Err(error) => {
-                            let mut updates =
-                                state
-                                    .mapper
-                                    .error(ErrorKind::Api, error.message.clone(), SystemTime::now());
-                            updates.push(Update::Status(Status::Idle));
-                            updates
-                        }
-                    }
-                };
-                shared.withdraw_asks();
-                shared.core.apply(updates);
-            },
-        );
+        let reserved = Reserved { shared: &self.shared };
+        // Attached files are read here, so the state stays unlocked for the agent's updates meanwhile.
+        let blocks = prompt::blocks(&message, &caps, &self.shared.launch);
+        if self.is_ended() {
+            return Err(SessionError::Closed);
+        }
+        let key = self.shared.core.try_change(|state| {
+            let begun = state.mapper.begin_turn(&message, SystemTime::now());
+            let (key, updates) = begun.ok_or(SessionError::Busy)?;
+            state.prompts.hand(&key);
+            Ok::<_, SessionError>((updates, key))
+        })?;
+        drop(reserved);
+        let (shared, prompt) = (self.shared.clone(), key.clone());
+        let request = Prompt(acp::PromptRequest::new(session.clone(), blocks));
+        ask(&connection, request, None, move |result| {
+            // What a gone connection leaves of the turn ends with the session.
+            if !result.as_ref().is_err_and(closed) {
+                shared.prompt_answered(&prompt, &result);
+            }
+        });
+        if self.shared.core.state().mapper.prompt_sent(&key) {
+            self.shared.send_cancel(&connection, session);
+        }
         Ok(())
     }
 
@@ -385,8 +412,10 @@ impl Session {
             Some(SETTING),
             move |result| match result {
                 Ok(_) => {
-                    shared.core.state().caps.mode = Some(mode.clone());
-                    shared.core.apply(vec![Update::Mode(mode)]);
+                    shared.core.update(|state| {
+                        state.caps.mode = Some(mode.clone());
+                        vec![Update::Mode(mode)]
+                    });
                     shared.core.emit(Event::Capabilities);
                 }
                 Err(error) => shared.core.fail(SessionError::Own(AcpError::Agent(error.message))),
@@ -416,12 +445,10 @@ impl Session {
         let request = acp::SetSessionConfigOptionRequest::new(session, option.to_string(), value);
         ask(&connection, request, Some(SETTING), move |result| match result {
             Ok(response) => {
-                let updates = {
-                    let mut state = shared.core.state();
+                shared.core.update(|state| {
                     state.caps.learn_options(&response.config_options);
                     state.mapper.options_changed(&state.caps)
-                };
-                shared.core.apply(updates);
+                });
                 shared.core.emit(Event::Capabilities);
             }
             Err(error) => shared.core.fail(SessionError::Own(AcpError::Agent(error.message))),
@@ -477,11 +504,12 @@ impl AgentSession for Session {
         let Ok((connection, session)) = self.ready() else {
             return;
         };
-        self.shared.withdraw_asks();
-        if let Err(error) = connection.send_notification(acp::CancelNotification::new(session))
-            && !self.shared.core.is_stopping()
-        {
-            self.shared.core.fail(SessionError::Own(AcpError::Agent(error.message)));
+        let later = self.shared.core.change(|state| {
+            state.mapper.turn.stop_once_begun();
+            (state.withdraw_asks(), state.mapper.turn.awaited().stop)
+        });
+        if !later {
+            self.shared.send_cancel(&connection, session);
         }
     }
 
@@ -507,15 +535,7 @@ impl AgentSession for Session {
     }
 }
 
-impl PromptSigns for Session {
-    fn handed(&self) -> Option<String> {
-        self.shared.core.state().prompts.newest().map(str::to_owned)
-    }
-
-    fn acceptance(&self, key: &str) -> Acceptance {
-        self.shared.core.state().prompts.get(key)
-    }
-}
+ide_agent_core::prompt_signs!(Session, shared.core);
 
 impl OptionAnswers for Session {
     fn answer_option(&self, request: &str, choice: Choice) -> Result<(), AgentError> {
@@ -639,9 +659,11 @@ async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), S
                 .mcp_servers(servers)
                 .meta(meta);
             let session = acp::SessionId::new(id);
-            shared.core.state().session = Some(session.clone());
             // The agent replays the whole conversation while it loads, so what the thread showed goes first.
-            shared.core.apply(vec![Update::Clear]);
+            shared.core.update(|state| {
+                state.session = Some(session.clone());
+                vec![Update::Clear]
+            });
             within(LOAD_SESSION, connection.send_request(request).block_task())
                 .await
                 .map(|answer| answer.map(|r| (session, r.modes, r.config_options)))
@@ -675,9 +697,8 @@ async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), S
             return Err(SessionError::Own(AcpError::Agent(error.message)));
         }
     };
-    let updates = {
-        let mut state = shared.core.state();
-        let State { mapper, caps, .. } = &mut *state;
+    shared.core.update(|state| {
+        let State { mapper, caps, .. } = state;
         caps.learn_modes(modes.as_ref());
         caps.learn_options(options.as_deref().unwrap_or_default());
         let mut updates = mapper.settle(SystemTime::now());
@@ -689,8 +710,7 @@ async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), S
         updates.push(Update::Status(Status::Idle));
         state.session = Some(session);
         updates
-    };
-    shared.core.apply(updates);
+    });
     shared.core.emit(Event::Capabilities);
     Ok(())
 }

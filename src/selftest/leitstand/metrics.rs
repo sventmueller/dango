@@ -23,9 +23,9 @@ use splat_i18n::{t, tf};
 use super::super::helpers::{self, wait_for_window, wait_within};
 use super::super::{check, finish, give_up, give_up_saying, snapshot};
 use super::order::commit;
-use crate::leitstand::Command;
 use crate::util::main_soon;
 use crate::window::WindowController;
+use ide_leitstand::Command;
 
 const SCENARIO: &str = "leitstand-metrics";
 const PROJECT: &str = "leitstand-metrics-project";
@@ -49,7 +49,7 @@ pub(crate) fn run() {
         Ok(root) => root.canonicalize().unwrap_or(root),
         Err(error) => return give_up_saying(SCENARIO, "the scenario's folder is made", error.to_string()),
     };
-    if let Err(error) = ide_leitstand::probe::seed_logs(cx.leitstand(), &root, &history()) {
+    if let Err(error) = ide_leitstand::probe::seed_logs(&root, &history()) {
         return give_up_saying(SCENARIO, "the earlier orders' logs are written", error.to_string());
     }
     std::thread::spawn(move || {
@@ -264,7 +264,6 @@ fn figures(root: &Path, controller: &Retained<WindowController>) {
         format!("{:?}", row("model-b")),
     );
     if let Some(window) = controller.window() {
-        window.displayIfNeeded();
         snapshot(&window, "leitstand-metrics");
     }
     start(root.to_path_buf());

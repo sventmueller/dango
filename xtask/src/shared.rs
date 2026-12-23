@@ -1,7 +1,8 @@
-//! The gate of G8 in docs/phase-15.md: a crate whose Cargo.toml has the table `[package.metadata.shared]` is one that
-//! Tapa builds too (E204). It may not depend on `ide-product`, name either app in its code, or depend outside a
-//! feature on a workspace crate that is not shared, so no way back to copies opens; a shared crate keeps a fixed version
-//! (`crate::versions`). No member at all depends on a crate of `../tapa`, so the repositories depend one way only.
+//! The check of the crates two apps share (docs/phase-15.md, G8): a crate whose Cargo.toml has the table
+//! `[package.metadata.shared]` is one that Tapa builds too (E204). It may not depend on `ide-product`, name either app
+//! in its code, or depend outside a feature on a workspace crate that is not shared, so no way back to copies opens; a
+//! shared crate keeps a fixed version (`crate::versions`). No member at all depends on a crate of `../tapa`, so the
+//! repositories depend one way only.
 
 use std::collections::BTreeSet;
 use std::path::Path;

@@ -7,7 +7,7 @@ Dango runs Codex through `codex app-server`, the protocol the Codex SDK builds o
 | Item | Value |
 |---|---|
 | Choice | The Codex entry of the agents (preset `codex-acp`); there is no second Codex agent |
-| Tested range | Codex `0.167.0` and newer (`ide_codex::TESTED`); `codex --version` is read through the supervisor before each start. Release notes are read up to `version::NEWEST_CHECKED` (0.179.0); a newer release runs and is reported to the diagnostics, and what a later release than 0.167 brings is gated by `version::FEATURES` (E239) |
+| Tested range | Codex `0.167.0` and newer (`ide_codex::TESTED`); `codex --version` is read through the supervisor before each start. Release notes are read up to `version::NEWEST_CHECKED` (0.180.0); a newer release runs and is reported to the diagnostics, and what a later release than 0.167 brings is gated by `version::FEATURES` (E239) |
 | Fallback | `codex` missing from the login shell's PATH, too old or unreadable: the tab starts `codex-acp` over ACP |
 | Thread | Its agent stays `codex-acp`, so a restored thread opens the same choice; the Codex thread id is the thread's session id and goes to `thread/resume` |
 | Self-test | The app itself is the server with `IDE_CODEX_TEST_SERVER` (`ide_codex::test_server`, only with the crate's feature `testing`, which the self-test build turns on; Tapa's self-test uses the same stand-in); `set_test_codex` replaces the route, and without it no Codex on the Mac starts |
@@ -26,10 +26,10 @@ Dango runs Codex through `codex app-server`, the protocol the Codex SDK builds o
 |---|---|
 | Send | `turn/start` with the text and `localImage`/`mention` inputs, `clientUserMessageId` |
 | Send while a turn runs | `turn/steer` with `expectedTurnId`; Codex reads it at its next step and ends a `wait` for subagents for it (measured on 0.179). A refusal (`-32600`: a review or a compaction runs, or the turn just ended) keeps the message, which goes out as the next turn (`session/turns.rs`) |
-| Stop | `turn/interrupt` |
+| Stop | `turn/interrupt`; before Codex named the turn, once it did |
 | Model, effort | the next `turn/start`'s overrides (`set_model`, `set_effort`) |
 | Mode | a preset of approval policy and sandbox (`ide_codex::MODES`: `read-only`, `auto`, `full-access`, the ids `codex-acp` uses) |
-| Approval cards | `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`, `item/permissions/requestApproval`; the answer's `decision` is `accept`, `acceptForSession`, `decline` or `cancel` |
+| Approval cards | `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`, `item/permissions/requestApproval`; the answer's `decision` is `accept`, `acceptForSession`, `decline` or `cancel`; a request that cannot be read in full offers no `acceptForSession` (E516), while a network approval without a `command` is about the host and protocol of its `networkApprovalContext` |
 | Questions | `item/tool/requestUserInput`, `mcpServer/elicitation/request` |
 | Usage | `thread/tokenUsage/updated`, `account/rateLimits/updated` |
 | Rewind (I6) | each user message is chained to its turn; rewinding before a later prompt sends `thread/revert {threadId, beforeTurnId}` and resumes the cut thread, before the first prompt a new thread starts; a message added to a running turn cannot be rewound to, as the revert drops whole turns; files go back through Dango's own checkpoints (E40), as `thread/revert` leaves them |

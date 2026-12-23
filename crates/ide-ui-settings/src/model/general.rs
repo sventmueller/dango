@@ -1,7 +1,6 @@
-//! The General tab's values: text sizes, the hidden panels and why a settings file stays as it is.
+//! The General tab's values: text sizes and the hidden panels.
 
-use ide_core::settings::Locked;
-use splat_i18n::{t, tf};
+use splat_i18n::tf;
 
 /// A text size as the tab shows it beside its stepper.
 pub fn font_size_text(size: f64) -> String {
@@ -15,15 +14,6 @@ pub fn with_panel(mut hidden: Vec<String>, id: &str, on: bool) -> Vec<String> {
         hidden.push(id.to_string());
     }
     hidden
-}
-
-/// Why a settings file that is `locked` stays unchanged.
-pub fn locked_reason(locked: Locked) -> &'static str {
-    match locked {
-        Locked::Damaged => t("Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst."),
-        Locked::Newer => t("Die Datei stammt von einer neueren Version und bleibt unverändert."),
-        Locked::Unreadable => t("Die Datei lässt sich nicht lesen und bleibt unverändert."),
-    }
 }
 
 #[cfg(test)]
@@ -64,12 +54,5 @@ mod tests {
     fn showing_a_panel_leaves_the_others_hidden() {
         let hidden = vec!["git".to_string(), "files".to_string()];
         assert_eq!(with_panel(hidden, "terminal", true), ["git", "files"]);
-    }
-
-    #[test]
-    fn every_lock_has_its_reason() {
-        assert!(locked_reason(Locked::Damaged).contains("beschädigt"));
-        assert!(locked_reason(Locked::Newer).contains("neueren Version"));
-        assert!(locked_reason(Locked::Unreadable).contains("nicht lesen"));
     }
 }

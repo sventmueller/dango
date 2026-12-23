@@ -129,7 +129,7 @@ impl TabWindow {
 /// Has the first two tabs of `controller` trade windows and back, then moves the first into a spare window and back,
 /// as a switch in full screen does; whether each step took the tab where it was sent and each ended in its own window.
 pub(crate) fn trade_and_return(controller: &WindowController) -> Option<bool> {
-    let tabs = controller.open_tabs();
+    let tabs = controller.tabs().all();
     let (a, b) = (tabs.first()?, tabs.get(1)?);
     let (window_a, window_b) = (a.window(), b.window());
     shell::trade(a, b);

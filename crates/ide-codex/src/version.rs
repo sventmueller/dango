@@ -7,7 +7,7 @@ use std::path::Path;
 use ide_process::Supervisor;
 
 use crate::CodexError;
-use crate::session::SessionError;
+use crate::error::SessionError;
 pub use ide_agent_core::Version;
 use ide_agent_core::version::Since;
 
@@ -21,7 +21,7 @@ pub const TESTED: Version = Version {
 /// The newest release whose release notes were read for changes to this path (`docs/codex.md`).
 pub const NEWEST_CHECKED: Version = Version {
     major: 0,
-    minor: 179,
+    minor: 180,
     patch: 0,
 };
 

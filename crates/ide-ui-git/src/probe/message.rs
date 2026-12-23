@@ -34,15 +34,14 @@ pub fn message(controller: &(impl AsWorkspace + ?Sized)) -> MessageSeen {
         return MessageSeen::default();
     };
     let ui = panel.built_ui();
-    let state = panel.read();
     MessageSeen {
         text: ui.message.text(),
         editable: ui.message.isEditable(),
         written: !ui.ai_box.view.isHidden() && !ui.ai_box.written.isHidden(),
-        sent: state.message.sent.as_ref().map(|(text, _)| text.clone()),
+        sent: panel.writer().sent().map(|(text, _)| text),
         button: ui.ai.isEnabled(),
         tip: ui.ai.toolTip().map(|t| t.to_string()).unwrap_or_default(),
-        running: state.message.running.is_some(),
+        running: panel.writer().is_running(),
         progress: ui.progress_label.stringValue().to_string(),
     }
 }
@@ -51,7 +50,7 @@ pub fn message(controller: &(impl AsWorkspace + ?Sized)) -> MessageSeen {
 pub fn generate(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
-        panel.generate_message();
+        panel.writer().generate(&panel);
     }
 }
 
@@ -80,7 +79,7 @@ pub fn type_text(controller: &(impl AsWorkspace + ?Sized), text: &str) {
 pub fn undo(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
-        panel.undo_message();
+        panel.writer().undo(&panel);
     }
 }
 
@@ -88,7 +87,7 @@ pub fn undo(controller: &(impl AsWorkspace + ?Sized)) {
 pub fn show_sent(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
-        panel.show_sent();
+        panel.writer().show_sent(&panel);
     }
 }
 
@@ -96,6 +95,6 @@ pub fn show_sent(controller: &(impl AsWorkspace + ?Sized)) {
 pub fn cancel(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
-        panel.cancel_message();
+        panel.writer().cancel();
     }
 }

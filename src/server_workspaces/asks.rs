@@ -6,9 +6,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use ide_server::CallError;
-use ide_wire::{Call, Refusal, Reply};
-use splat_i18n::t;
+use ide_servers::failure::{Failure, answer};
+use ide_wire::{Call, Reply};
 
 use crate::context::AppContext;
 use crate::leitstand::Back;
@@ -27,30 +26,6 @@ type Then = Box<dyn FnOnce(&Rc<AppContext>, Result<Reply, Failure>)>;
 pub(crate) struct Asks {
     waiting: RefCell<HashMap<u64, Then>>,
     next: Cell<u64>,
-}
-
-/// Why a call about the list has no answer.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Failure {
-    /// No server answered in time.
-    Unreachable,
-    /// The server said no, for this reason.
-    Refused(Refusal),
-}
-
-impl Failure {
-    pub(crate) fn unexpected(reply: &Reply) -> Failure {
-        Failure::Refused(format!("{reply:?}").into())
-    }
-}
-
-impl std::fmt::Display for Failure {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Failure::Unreachable => f.write_str(t("Der Server ist nicht erreichbar.")),
-            Failure::Refused(why) => f.write_str(&why.reason),
-        }
-    }
 }
 
 impl Asks {
@@ -79,20 +54,8 @@ pub(crate) fn ask_on(
     call: Call,
     then: impl FnOnce(&Rc<AppContext>, Result<Reply, Failure>) + 'static,
 ) {
-    let id = cx.server_workspaces().asks.wait(Box::new(then));
+    let id = cx.server_asks().wait(Box::new(then));
     send(cx.back(), server, id, call, Instant::now() + WAIT);
-}
-
-/// Sends `call` if the server answers now, else lets it go.
-pub(super) fn ask_now(
-    cx: &AppContext,
-    call: Call,
-    then: impl FnOnce(&Rc<AppContext>, Result<Reply, Failure>) + 'static,
-) {
-    if cx.server().client().is_none() {
-        return;
-    }
-    ask(cx, call, then);
 }
 
 fn send(back: Back, server: Option<String>, id: u64, call: Call, deadline: Instant) {
@@ -134,16 +97,8 @@ fn client_of(cx: &AppContext, server: Option<&str>) -> Option<std::sync::Arc<ide
     }
 }
 
-pub(crate) fn answer(result: Result<Reply, CallError>) -> Result<Reply, Failure> {
-    match result {
-        Ok(Reply::Refused(why)) | Err(CallError::Refused(why)) => Err(Failure::Refused(why)),
-        Ok(reply) => Ok(reply),
-        Err(CallError::Closed | CallError::Expired) => Err(Failure::Unreachable),
-    }
-}
-
 fn answered(cx: &Rc<AppContext>, id: u64, answer: Result<Reply, Failure>) {
-    if let Some(then) = cx.server_workspaces().asks.take(id) {
+    if let Some(then) = cx.server_asks().take(id) {
         then(cx, answer);
     }
 }

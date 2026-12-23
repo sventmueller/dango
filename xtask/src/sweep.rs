@@ -233,10 +233,12 @@ pub(crate) fn age(now: SystemTime, then: SystemTime) -> Duration {
     now.duration_since(then).unwrap_or_default()
 }
 
+/// The file in a filled build folder that names its worktree, so that the sweep removes the folder with the worktree.
+pub(crate) const WORKTREE: &str = ".xtask-worktree";
+
 /// Whether `folder` was filled for a worktree (`cargo xtask seed`) that no longer exists.
 fn worktree_gone(folder: &Path) -> bool {
-    fs::read(folder.join(crate::seed::WORKTREE))
-        .is_ok_and(|path| !Path::new(OsStr::from_bytes(&path)).join("Cargo.toml").exists())
+    fs::read(folder.join(WORKTREE)).is_ok_and(|path| !Path::new(OsStr::from_bytes(&path)).join("Cargo.toml").exists())
 }
 
 /// The build folders under `root`: `<2 hex digits>/<the rest of the hash>`, some with a suffix such as the coverage

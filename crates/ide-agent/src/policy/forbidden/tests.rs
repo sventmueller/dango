@@ -31,6 +31,12 @@ fn deleting_the_root_the_home_folder_or_the_project_recursively_is_refused() {
         ("cd && rm -rf .", "/nonexistent-home/me"),
         ("sh -c 'rm -rf ~'", "/nonexistent-home/me"),
         ("echo x; bash -lc \"eval rm -rf /\"", "/"),
+        ("bash -euo pipefail -c 'rm -rf ~'", "/nonexistent-home/me"),
+        ("ls # don't\nrm -rf /", "/"),
+        ("rm \\\n  -rf /", "/"),
+        ("for f in a; do rm -rf /; done", "/"),
+        ("(cd /tmp); rm -rf .", "/nonexistent-work/shop"),
+        ("rm -rf / 'open", "/"),
     ] {
         assert_eq!(refused(command), Some(Forbidden::Delete(path.to_string())), "{command}");
     }
@@ -48,6 +54,7 @@ fn deleting_inside_the_project_or_without_recursion_runs_on() {
         "rm -rf ~/Library/Caches/shop",
         "cargo clean && rm -rf node_modules 2>/dev/null",
         "echo rm -rf /",
+        "cat > notes.md <<'EOF'\nrm -rf /\nEOF",
         "chmod -R u+w target",
         "chmod 644 /",
         "dd if=/dev/zero of=out.img bs=1m count=1",
@@ -167,4 +174,73 @@ fn wrappers_with_valued_options_and_shortened_long_options_are_seen_through() {
         "xargs names the targets only when it runs"
     );
     assert_eq!(refused("timeout 5 rm -rf target"), None);
+}
+
+#[test]
+fn a_redirection_onto_a_device_is_refused_as_dd_is() {
+    for command in [
+        "cat x > /dev/disk4",
+        "cat x >> /dev/disk4",
+        "cat x >| /dev/disk4",
+        "cat x &> /dev/disk4",
+        "cat x >& /dev/disk4",
+        "cat x 1<> /dev/disk4",
+        "> /dev/disk4",
+        "echo ok; { cat x; } > /dev/disk4",
+        "(cat x) 2>/dev/disk4",
+        "bash -c '{ cat x; } > /dev/disk4'",
+        "sudo sh -c 'cat x > /dev/disk4'",
+        "cat x > /dev/../dev/disk4",
+        "cat x > //dev/disk4",
+        "cd /dev && cat x > disk4",
+        "cat x > \"/dev/disk4\"",
+    ] {
+        assert_eq!(
+            refused(command),
+            Some(Forbidden::Device("/dev/disk4".into())),
+            "{command}"
+        );
+    }
+    for command in ["cat x > /dev/$DISK", "cat x > \"/dev/disk$N\"", "cat x >& /dev/$DISK"] {
+        assert!(matches!(refused(command), Some(Forbidden::Device(_))), "{command}");
+    }
+}
+
+#[test]
+fn redirections_to_streams_and_files_run_on() {
+    for command in [
+        "make > /dev/null 2>&1",
+        "make &>/dev/null",
+        "echo no > /dev/stderr",
+        "echo yes >> /dev/stdout",
+        "echo hi > /dev/tty",
+        "echo hi > /dev/fd/3",
+        "echo hi > /dev/fd/$FD",
+        "echo > /dev/tcp/localhost/80",
+        "echo x > /dev/shm/cache",
+        "cd /dev && ls 2>&1",
+        "head -c 512 < /dev/disk4",
+        "make > \"$LOG\"",
+        "cd \"$DIR\" && make > build.log",
+        "echo '> /dev/disk4'",
+        "cat <<EOF\n> /dev/disk4\nEOF",
+    ] {
+        assert_eq!(refused(command), None, "{command}");
+    }
+}
+
+#[test]
+fn a_program_behind_options_in_one_word_is_seen() {
+    for command in [
+        "sudo -nu root rm -rf /",
+        "env -iu HOME rm -rf /",
+        "env -iS 'rm -rf /'",
+        "env -S \"bash -c 'rm -rf /'\"",
+        "timeout -vk 5 10 rm -rf /",
+        "nice -n5 rm -rf /",
+        "gtimeout 5 rm -rf /",
+        "xargs -0n 1 rm -rf /",
+    ] {
+        assert_eq!(refused(command), Some(Forbidden::Delete("/".into())), "{command}");
+    }
 }

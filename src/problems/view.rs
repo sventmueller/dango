@@ -19,10 +19,10 @@ use objc2_app_kit::{
 use objc2_foundation::{NSEdgeInsets, NSNotification, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
-use super::model::{Filter, Group, Level, Problem, Problems, Severity, Source};
 use super::rows;
 use crate::util::{activate, guarded, ns, set_action, set_double_action, set_label};
 use crate::window::WindowController;
+use ide_window_model::problems::{Filter, Group, Level, Problem, Problems, Severity, Source};
 
 /// What a row of the list stands for; a problem by its content, so a row keeps its object while it stays.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -198,7 +198,7 @@ impl ProblemsPanel {
         for (count, segment) in counts.iter().zip(0..) {
             views.levels.setLabel_forSegment(&ns(&count.to_string()), segment);
         }
-        let groups = problems.groups(&self.ivars().root, &filter);
+        let groups = problems.groups(&self.ivars().root, &filter, ide_ui_common::panel::display_path);
         views.none.setHidden(!problems.is_empty());
         views.hidden.setHidden(problems.is_empty() || !groups.is_empty());
         views.scroll.setHidden(groups.is_empty());

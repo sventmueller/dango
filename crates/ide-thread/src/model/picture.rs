@@ -13,7 +13,7 @@ const CALL_PICTURES: usize = 12;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Picture {
     media_type: String,
-    #[serde(with = "ide_core::image_text")]
+    #[serde(with = "ide_base::image_text")]
     data: Arc<[u8]>,
 }
 
@@ -40,7 +40,7 @@ impl Picture {
         if text.len() / 4 * 3 > PICTURE_BYTES + 2 {
             return None;
         }
-        Picture::of(ide_core::image_text::decode(text)?)
+        Picture::of(ide_base::image_text::decode(text)?)
     }
 
     /// The picture in the file at `path`, which an agent named instead of sending it; blocks.

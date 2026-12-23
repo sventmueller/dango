@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "इस प्रविष्टि के लिए ऐप का नया संस्करण चाहिए।";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "संदेश इस Mac पर सहेजा नहीं जा सका, इसलिए वह नहीं भेजा गया। ख़ाली जगह जाँचें और संदेश फिर से भेजें।";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "सर्वर इस कमांड को नहीं जानता। सर्वर अपडेट करें।";
+"Auf claude.ai verbinden" = "claude.ai पर कनेक्ट करें";
+"Nichts gefunden" = "कुछ नहीं मिला";
+"Regel „{}“ entfernen?" = "नियम “{}” हटाएँ?";
+"Standard (empfohlen)" = "डिफ़ॉल्ट (अनुशंसित)";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "ब्राउज़र में सर्वर कनेक्ट करें, फिर यहाँ “फिर से कनेक्ट करें” पर क्लिक करें।";
+"Weitere anzeigen ({})" = "और दिखाएँ ({})";
+"„{}“ liegt in der Zwischenablage." = "“{}” क्लिपबोर्ड पर है।";

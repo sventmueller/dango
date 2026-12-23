@@ -56,7 +56,7 @@ pub fn system_active() -> bool {
 pub(crate) fn refresh() {
     let focused = super::all_views()
         .into_iter()
-        .find(|view| view.ivars().state.focused.get());
+        .find(|view| view.ivars().presence.focused());
     let wanted = focused.is_some_and(|view| {
         manual()
             || view

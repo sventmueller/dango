@@ -84,7 +84,8 @@ fn listed(controller: Retained<WindowController>) {
 /// palette left open; each checked a moment later, as focus moving back would close the palette after it opened.
 fn over_terminal(controller: Retained<WindowController>) {
     let terminal = controller
-        .selected_tab()
+        .tabs()
+        .selected()
         .and_then(|tab| crate::terminal::of_document(&controller, tab));
     let Some((terminal, window)) = terminal.and_then(|view| view.window().map(|window| (view, window))) else {
         return give_up(NAME, "the terminal tab is in front");
@@ -107,10 +108,10 @@ fn over_terminal(controller: Retained<WindowController>) {
 
 /// ⇧⌘P in the first tab while the palette is open in the terminal's.
 fn in_first_tab(controller: &WindowController) {
-    let Some(first) = controller.tab_ids().first().copied() else {
+    let Some(first) = controller.tabs().ids().first().copied() else {
         return give_up(NAME, "the first tab is open");
     };
-    controller.select_tab_by_id(first);
+    controller.tabs().select(first);
     let Some(window) = controller.window() else {
         return give_up(NAME, "the first tab's window shows");
     };
@@ -146,6 +147,7 @@ fn settled(what: &'static str, next: impl FnOnce() + 'static) {
 
 fn front_is_terminal(controller: &WindowController) -> bool {
     controller
-        .selected_tab()
+        .tabs()
+        .selected()
         .is_some_and(|tab| crate::terminal::of_document(controller, tab).is_some())
 }

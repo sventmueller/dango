@@ -8,9 +8,6 @@ use crate::*;
 /// The cargo profile of the distributed programs, in `Cargo.toml`.
 const PROFILE: &str = "dist";
 
-/// Each processor's target for cargo and its architecture for `lipo`.
-pub(crate) const UNIVERSAL: [(&str, &str); 2] = [("aarch64-apple-darwin", "arm64"), ("x86_64-apple-darwin", "x86_64")];
-
 /// Builds the release of the programs `names` of the app's package with `features` for each processor and joins each
 /// into `target/universal/<name>`, through rustup with the toolchain rust-toolchain.toml names, since Homebrew's Rust
 /// ships the standard library for the host processor alone.
@@ -147,24 +144,6 @@ pub(crate) fn missing_architectures(listed: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// A program without the code for one processor goes unnoticed on the other and keeps the app from starting there:
-/// checks the app's program, its services' and Sparkle's.
-pub(crate) fn check_universal(sh: &mut dyn Shell, app: &Path) -> Result<(), String> {
-    let mut programs = vec![executable(app)];
-    programs.extend(SERVICES.iter().map(|service| service.executable(app)));
-    programs.push(bundle::server_app::executable(app, Build::Distribution));
-    if updates::framework(app).exists() {
-        programs.extend(updates::sparkle_programs(app));
-    }
-    for program in programs {
-        let missing = missing_architectures(&sh.stdout(Command::new("lipo").arg("-archs").arg(&program))?);
-        if !missing.is_empty() {
-            return Err(format!("{} lacks {}", program.display(), missing.join(" and ")));
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -274,22 +253,6 @@ mod tests {
         let missing = universal_programs(&mut sh, &["ide"], &[]).unwrap_err();
         assert_eq!(missing, "this needs rustup; install it with `brew install rustup`");
         assert_eq!(sh.commands, ["rustup --version", "brew --prefix rustup"]);
-    }
-
-    #[test]
-    fn a_program_without_the_code_for_one_processor_stops_the_release() {
-        let app = Path::new("/r/Dango.app");
-        let mut sh = Fake::new(|_: &Command, line: &str| {
-            if line.ends_with("/MacOS/Dango") {
-                (0, "x86_64 arm64\n".into())
-            } else {
-                (0, "arm64\n".into())
-            }
-        });
-        let failed = check_universal(&mut sh, app).unwrap_err();
-        let service = SERVICES[0].executable(app);
-        assert_eq!(failed, format!("{} lacks x86_64", service.display()));
-        assert_eq!(sh.commands[0], format!("lipo -archs {}", executable(app).display()));
     }
 
     #[test]

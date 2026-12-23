@@ -8,28 +8,24 @@ use objc2_app_kit::{NSResponder, NSTextInputClient, NSView};
 use objc2_foundation::NSObjectProtocol;
 
 use super::WindowController;
+use super::tabs::TabWindow;
 use crate::editor::EditorTextView;
 
-impl WindowController {
-    /// The editor that takes `action` for the window: the one in front of the active pane, unless the window answers
-    /// `action` itself or the keyboard focus is in another view that takes typing.
-    pub(super) fn editor_for_action(&self, action: Sel) -> Option<Retained<EditorTextView>> {
-        if !is_own_command(action) || Self::class().responds_to(action) {
-            return None;
-        }
-        if self
-            .window()?
-            .firstResponder()
-            .is_some_and(|focus| takes_typing(&focus))
-        {
-            return None;
-        }
-        let document = self.current_tab()?.focused()?;
-        if !matches!(document.kind, super::TabKind::Editor) || !EditorTextView::class().responds_to(action) {
-            return None;
-        }
-        editor_in(&document.view)
+/// The editor that takes `action` for the window whose tab `front` is in front: the one in front of the active pane,
+/// unless the window answers `action` itself or the keyboard focus is in another view that takes typing.
+pub(super) fn editor_for(front: Option<&TabWindow>, action: Sel) -> Option<Retained<EditorTextView>> {
+    if !is_own_command(action) || WindowController::class().responds_to(action) {
+        return None;
     }
+    let tab = front?;
+    if tab.window().firstResponder().is_some_and(|focus| takes_typing(&focus)) {
+        return None;
+    }
+    let document = tab.focused()?;
+    if !matches!(document.kind, super::TabKind::Editor) || !EditorTextView::class().responds_to(action) {
+        return None;
+    }
+    editor_in(&document.view)
 }
 
 /// The editor somewhere in `view`, the container of an editor tab.

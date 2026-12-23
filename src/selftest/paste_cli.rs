@@ -1,7 +1,7 @@
-//! The `paste-cli` scenario, run by hand for the acceptance of E9: every coding agent's CLI that is installed starts in
-//! a terminal tab, gets an image pasted while it waits for input and must show it as an attachment. No prompt is ever
-//! sent; folder-trust questions at start are answered with their default. The user's pasteboard is put back
-//! afterwards, also when a step fails.
+//! The `paste-cli` scenario, run by hand (E9): every coding agent's CLI that is installed starts in a terminal tab,
+//! gets an image pasted while it waits for input and must show it as an attachment. No prompt is ever sent;
+//! folder-trust questions at start are answered with their default. The user's pasteboard is put back afterwards, also
+//! when a step fails.
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -384,7 +384,7 @@ fn close(runs: &[Run], root: &Path) {
             };
             pids.extend(view.shell());
             if let Some(tab) = crate::probe::tab_of_view(run.id) {
-                controller.close_tab(tab);
+                controller.tabs().close(tab);
             }
         }
     }

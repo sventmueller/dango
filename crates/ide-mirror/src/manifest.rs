@@ -73,14 +73,22 @@ pub(crate) struct Manifest {
 impl Manifest {
     /// The manifest at `path`, or an empty one where there is none or it is of another version.
     pub(crate) fn load(path: &Path) -> Manifest {
-        std::fs::read(path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok())
-            .filter(|manifest| manifest.version == VERSION)
-            .unwrap_or(Manifest {
-                version: VERSION,
-                ..Manifest::default()
-            })
+        let read = match std::fs::read(path) {
+            Ok(bytes) => serde_json::from_slice::<Manifest>(&bytes).map_err(std::io::Error::other),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Manifest::default()),
+            Err(error) => Err(error),
+        };
+        let manifest = read.unwrap_or_else(|error| {
+            ide_core::diag::report("reading a remote copy's manifest", error);
+            Manifest::default()
+        });
+        if manifest.version == VERSION {
+            return manifest;
+        }
+        Manifest {
+            version: VERSION,
+            ..Manifest::default()
+        }
     }
 
     /// Writes it to `path` as a whole.

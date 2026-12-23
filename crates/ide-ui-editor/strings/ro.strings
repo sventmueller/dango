@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Nerulat de niciun test";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Rulat de teste; fișierul s-a modificat între timp";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Nerulat de niciun test; fișierul s-a modificat între timp";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "Restul mesajului de commit nu a putut fi citit. {}";

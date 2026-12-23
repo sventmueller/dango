@@ -12,7 +12,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Map, Value};
+use splat_i18n::{t, tf};
 
+use crate::explain::Explain;
 use crate::lane::Lane;
 use crate::stamp::Stamp;
 use crate::sync::LockIgnoringPoison;
@@ -204,6 +206,38 @@ pub enum Locked {
     Unreadable,
 }
 
+impl Explain for Locked {
+    fn explain(&self) -> String {
+        match self {
+            Locked::Damaged => t("Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst."),
+            Locked::Newer => t("Die Datei stammt von einer neueren Version und bleibt unverändert."),
+            Locked::Unreadable => t("Die Datei lässt sich nicht lesen und bleibt unverändert."),
+        }
+        .to_string()
+    }
+}
+
+/// The change of a file that stays as it is, inside the `io::Error` a refused write gives.
+#[derive(Debug)]
+pub(crate) struct StaysLocked {
+    path: PathBuf,
+    locked: Locked,
+}
+
+impl std::fmt::Display for StaysLocked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} stays as it is: {:?}", self.path.display(), self.locked)
+    }
+}
+
+impl std::error::Error for StaysLocked {}
+
+impl Explain for StaysLocked {
+    fn explain(&self) -> String {
+        tf("{}: {}", &[&self.path.display().to_string(), &self.locked.explain()])
+    }
+}
+
 /// Whether every change made by a store written behind is on disk.
 pub(crate) fn all_written() -> bool {
     with_files(|files| files.values().all(|entry| !entry.unwritten()))
@@ -326,10 +360,10 @@ impl Store {
         change: &dyn Fn(&mut Map<String, Value>),
     ) -> io::Result<Arc<Values>> {
         if let Some(locked) = base.locked.or(self.values.locked) {
-            return Err(io::Error::other(format!(
-                "{} stays as it is: {locked:?}",
-                self.path.display()
-            )));
+            return Err(io::Error::other(StaysLocked {
+                path: self.path.clone(),
+                locked,
+            }));
         }
         Ok(Arc::new(with_change(&base.values, migrations, change)))
     }
@@ -527,9 +561,25 @@ fn write_behind(path: &Path) {
         }
     });
     let _writing = WRITING.lock_ignoring_poison();
+    let snapshot = with_files(|files| files.get(path).map(|entry| entry.values.clone()));
     if let Err(error) = write_out(path) {
-        crate::diag::report(&format!("writing {}", path.display()), error);
+        crate::diag::report(&format!("writing {}", path.display()), &error);
+        let lost = snapshot.map_or_else(Vec::new, |values| lost(&values.values, path));
+        crate::settings::unwritten(path, &lost, &error);
     }
+}
+
+/// The names whose value in `values`, which did not reach the file at `path`, differs from what the file holds.
+fn lost(values: &Map<String, Value>, path: &Path) -> Vec<String> {
+    let kept = Store::read(path, &[]).values;
+    values
+        .keys()
+        .chain(kept.keys())
+        .filter(|name| *name != VERSION_FIELD && values.get(*name) != kept.get(*name))
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }
 
 fn current_version(migrations: &[Migration]) -> u64 {

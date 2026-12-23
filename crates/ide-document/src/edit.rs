@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use similar::{Algorithm, DiffOp};
 
 use crate::disk::ReadOnly;
-use crate::document::Revision;
+use crate::revision::Revision;
 use crate::text::{Point, PositionError, Text};
 
 /// How long the line comparison behind `Document::replace_all` may search before it settles for larger edits.
@@ -223,20 +223,20 @@ impl Old for Text {
 /// Edits that turn `old` into `new`, from the end of the text to its start, so each keeps its offsets in `old`. Lines
 /// that stay are left alone, and a changed run of lines shrinks to what differs between its first and last byte.
 pub(crate) fn edits_between<O: Old + ?Sized>(old: &O, new: &str) -> Vec<ByteEdit> {
-    edits(old, new, false)
+    edits(old, new, false, Instant::now() + DIFF_TIME)
 }
 
 /// Edits like `edits_between`, but a changed run of lines splits further into the characters that differ, so a
 /// formatter that rewrote every line still leaves the cursor among the characters it kept.
 pub(crate) fn fine_edits_between<O: Old + ?Sized>(old: &O, new: &str) -> Vec<ByteEdit> {
-    let fine = edits(old, new, true);
+    let fine = edits(old, new, true, Instant::now() + DIFF_TIME);
     if fine.len() > FINE_EDITS {
-        return edits(old, new, false);
+        return edits_between(old, new);
     }
     fine
 }
 
-fn edits<O: Old + ?Sized>(old: &O, new: &str, fine: bool) -> Vec<ByteEdit> {
+fn edits<O: Old + ?Sized>(old: &O, new: &str, fine: bool, deadline: Instant) -> Vec<ByteEdit> {
     if old.is(new) {
         return Vec::new();
     }
@@ -244,7 +244,6 @@ fn edits<O: Old + ?Sized>(old: &O, new: &str, fine: bool) -> Vec<ByteEdit> {
     let new_lines: Vec<Cow<'_, str>> = new.split_inclusive('\n').map(Cow::Borrowed).collect();
     let old_starts = line_starts(&old_lines);
     let new_starts = line_starts(&new_lines);
-    let deadline = Instant::now() + DIFF_TIME;
     let ops = similar::capture_diff_slices_deadline(Algorithm::Myers, &old_lines, &new_lines, Some(deadline));
     drop((old_lines, new_lines));
     let mut edits = Vec::new();
@@ -451,7 +450,8 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig { cases: 128, ..ProptestConfig::default() })]
 
-        /// The edits a document's text gets in place are those of its copy as a string, the slower path E323 replaced.
+        /// The edits a document's text gets in place are those of its copy as a string, made by a slower and simpler
+        /// path.
         #[test]
         fn a_text_compared_in_place_gets_the_edits_of_its_copy(
             old in lines(),
@@ -466,9 +466,14 @@ mod tests {
             let (old, new) = (old.concat(), new.concat());
             let text = Text::new(&old);
             let copy = text.to_string();
-            prop_assert_eq!(edits_between(&text, &new), edits_between(copy.as_str(), &new));
-            let fine = fine_edits_between(&text, &new);
-            prop_assert_eq!(&fine, &fine_edits_between(copy.as_str(), &new));
+            // Far enough away that a busy machine cuts neither comparison short.
+            let deadline = Instant::now() + Duration::from_secs(600);
+            prop_assert_eq!(
+                edits(&text, &new, false, deadline),
+                edits(copy.as_str(), &new, false, deadline)
+            );
+            let fine = edits(&text, &new, true, deadline);
+            prop_assert_eq!(&fine, &edits(copy.as_str(), &new, true, deadline));
             prop_assert_eq!(apply(&old, &fine), new);
         }
     }

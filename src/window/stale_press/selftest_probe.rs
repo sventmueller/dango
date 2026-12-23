@@ -10,9 +10,10 @@ use crate::window::WindowController;
 /// window numbers: the tab it was addressed to, the tab in front and where it went, if its release goes there too; and
 /// whether a press on the tab in front stays there.
 pub(crate) fn press_behind_front(controller: &WindowController) -> Option<(isize, isize, Option<isize>, bool)> {
-    let front = controller.current_tab()?.window().clone();
+    let front = controller.tabs().current()?.window().clone();
     let behind = controller
-        .ordered_tabs()
+        .tabs()
+        .ordered()
         .into_iter()
         .map(|tab| tab.window().clone())
         .find(|window| !std::ptr::eq(&**window, &*front))?;

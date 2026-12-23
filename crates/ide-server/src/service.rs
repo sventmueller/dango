@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use crate::CliError;
+use crate::cli_error::CliError;
 
 /// The unit's name, neutral like the program's (E18).
 const UNIT: &str = "ide-server.service";
@@ -41,7 +41,26 @@ pub(crate) fn start() -> Result<(), CliError> {
     if system.unit().exists() && system.systemctl(&["start", UNIT]) {
         return Ok(());
     }
-    crate::start_detached()
+    start_detached()
+}
+
+/// Starts `serve` in a session of its own, so it outlives the terminal and the ssh connection that started it.
+pub(crate) fn start_detached() -> Result<(), CliError> {
+    let program = std::env::current_exe()?;
+    Ok(detached(program).spawn().map(drop)?)
+}
+
+/// `program serve` in a process group of its own, without the terminal's input and output.
+pub(crate) fn detached(program: PathBuf) -> Command {
+    use std::os::unix::process::CommandExt as _;
+    let mut command = Command::new(program);
+    command
+        .arg("serve")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0);
+    command
 }
 
 /// Whether systemd runs this process as a service, which then restarts it.

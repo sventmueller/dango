@@ -7,7 +7,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use ide_ui_common::workspace_host::WorkspaceId;
-use ide_ui_workspaces::panel::{Host, RemoteAction, Row, Section, Status, WorkspacesPanel};
+use ide_ui_workspaces::panel::{
+    Host, OpenHost, RemoteAction, Row, RowsHost, Section, ServersHost, Status, WorkspacesHost, WorkspacesPanel,
+};
 use ide_ui_workspaces::{Connection, Remote};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -37,10 +39,16 @@ struct Window {
     asked: RefCell<Vec<Asked>>,
 }
 
-impl Host for Window {
+impl RowsHost for Window {
     fn rows(&self) -> Vec<Row> {
         self.rows.clone()
     }
+    fn sections(&self) -> Vec<Section> {
+        self.sections.clone()
+    }
+}
+
+impl WorkspacesHost for Window {
     fn show(&self, _workspace: WorkspaceId) {}
     fn name(&self, _workspace: WorkspaceId) -> Option<String> {
         None
@@ -48,23 +56,26 @@ impl Host for Window {
     fn rename(&self, _workspace: WorkspaceId, _name: &str) {}
     fn move_to(&self, _workspace: WorkspaceId, _index: usize) {}
     fn remove(&self, _workspace: WorkspaceId) {}
+    fn connection(&self, _workspace: WorkspaceId, _action: RemoteAction) {}
+    fn revoke_trust(&self, workspace: WorkspaceId) {
+        self.asked.borrow_mut().push(Asked::Revoked(workspace.get()));
+    }
+}
+
+impl OpenHost for Window {
     fn open(&self, _folder: PathBuf) {}
     fn recent_folders(&self) -> Vec<PathBuf> {
         Vec::new()
     }
     fn open_remote(&self) {}
-    fn connection(&self, _workspace: WorkspaceId, _action: RemoteAction) {}
-    fn sections(&self) -> Vec<Section> {
-        self.sections.clone()
-    }
+}
+
+impl ServersHost for Window {
     fn add_server(&self) {
         self.asked.borrow_mut().push(Asked::AddServer);
     }
     fn create_on(&self, server: &str) {
         self.asked.borrow_mut().push(Asked::CreateOn(server.into()));
-    }
-    fn revoke_trust(&self, workspace: WorkspaceId) {
-        self.asked.borrow_mut().push(Asked::Revoked(workspace.get()));
     }
     fn remove_server(&self, server: &str) {
         self.asked.borrow_mut().push(Asked::RemovedServer(server.into()));
@@ -74,10 +85,13 @@ impl Host for Window {
 /// A window that knows nothing of servers or the iPhone, as the host of a window before them.
 struct Plain(Vec<Row>);
 
-impl Host for Plain {
+impl RowsHost for Plain {
     fn rows(&self) -> Vec<Row> {
         self.0.clone()
     }
+}
+
+impl WorkspacesHost for Plain {
     fn show(&self, _workspace: WorkspaceId) {}
     fn name(&self, _workspace: WorkspaceId) -> Option<String> {
         None
@@ -85,13 +99,18 @@ impl Host for Plain {
     fn rename(&self, _workspace: WorkspaceId, _name: &str) {}
     fn move_to(&self, _workspace: WorkspaceId, _index: usize) {}
     fn remove(&self, _workspace: WorkspaceId) {}
+    fn connection(&self, _workspace: WorkspaceId, _action: RemoteAction) {}
+}
+
+impl OpenHost for Plain {
     fn open(&self, _folder: PathBuf) {}
     fn recent_folders(&self) -> Vec<PathBuf> {
         Vec::new()
     }
     fn open_remote(&self) {}
-    fn connection(&self, _workspace: WorkspaceId, _action: RemoteAction) {}
 }
+
+impl ServersHost for Plain {}
 
 fn row(id: u64, title: &str, trusted_on_phone: bool) -> Row {
     Row {

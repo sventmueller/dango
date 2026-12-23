@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "ลงชื่อเข้าโดยเรียกใช้ claude ในเทอร์มินัล: {}";
 "Unerwartete Antwort: {}" = "การตอบกลับที่ไม่คาดคิด: {}";
 "{} wurde nicht gefunden." = "ไม่พบ {}";
+"Der Agent arbeitet noch." = "เอเจนต์ยังทำงานอยู่";

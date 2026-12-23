@@ -27,6 +27,7 @@ stand-ins = ["dep:ide-acp", "ide-acp/testing"]
 
 [dependencies]
 ide-core.workspace = true
+libc.workspace = true
 ide-product.workspace = true
 ide-rpc = { path = "../ide-rpc" }
 ide-server-agents.workspace = true
@@ -53,7 +54,7 @@ ide-agent-host = { workspace = true, features = ["checkpoints", "companion", "fi
 ide-git = { workspace = true, features = ["checkpoints"] }
 base64.workspace = true
 ide-acp = { workspace = true, optional = true }
-rustix = { version = "1.1.6", features = ["termios"] }
+rustix = { version = "1.1.7", features = ["process", "termios"] }
 serde_json.workspace = true
 ide-cloud = { path = "../ide-cloud" }
 ide-companion.workspace = true

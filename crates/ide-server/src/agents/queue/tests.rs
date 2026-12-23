@@ -4,7 +4,7 @@ use ide_wire::refusal::{BUSY, NOT_RUN, UNCLEAR};
 
 use super::*;
 
-fn answer() -> (Pending, mpsc::Receiver<Reply>) {
+fn answer() -> (Pending<()>, mpsc::Receiver<Result<(), Refusal>>) {
     let (tell, heard) = mpsc::channel();
     let pending = Pending::new(Box::new(move |reply| {
         let _ = tell.send(reply);
@@ -13,14 +13,11 @@ fn answer() -> (Pending, mpsc::Receiver<Reply>) {
 }
 
 /// The code of the refusal `reply`.
-fn code(reply: Reply) -> String {
-    match reply {
-        Reply::Refused(why) => why.code,
-        other => panic!("not refused: {other:?}"),
-    }
+fn code(reply: Result<(), Refusal>) -> String {
+    reply.expect_err("refused").code
 }
 
-fn request(kind: Kind) -> (Queued, mpsc::Receiver<Reply>) {
+fn request(kind: Kind) -> (Queued, mpsc::Receiver<Result<(), Refusal>>) {
     let (pending, heard) = answer();
     (Queued::answered(kind, pending, |_, _| {}), heard)
 }
@@ -40,8 +37,8 @@ fn a_pending_answer_says_whether_its_request_ran() {
     assert_eq!(code(heard.recv().unwrap()), UNCLEAR);
 
     let (pending, heard) = answer();
-    pending.begin().send(Reply::Done);
-    assert_eq!(heard.recv().unwrap(), Reply::Done);
+    pending.begin().send(());
+    assert_eq!(heard.recv().unwrap(), Ok(()));
     assert!(heard.recv().is_err(), "a request is answered once");
 }
 

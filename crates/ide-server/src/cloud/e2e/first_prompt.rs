@@ -6,11 +6,11 @@ use std::path::PathBuf;
 
 use ide_companion::{Action, Command, Outcome};
 
-use super::super::bridge::now_ms;
 use super::super::commands::Handled;
 use super::super::open::{NewThread, agent_with};
 use super::World;
 use super::tabs::new_thread;
+use ide_core::clock::now_ms_f64 as now_ms;
 
 /// A `git` that stands still, so each prompt waits for the checkpoint before it.
 struct HeldGit {
@@ -43,8 +43,7 @@ impl World {
         std::fs::set_permissions(&git, std::os::unix::fs::PermissionsExt::from_mode(0o755)).expect("executable");
         self.launch.checkpoints = true;
         self.launch.env = vec![("PATH".into(), format!("{}:/usr/bin:/bin", bin.display()))];
-        let companion = self.server().hub.companion();
-        companion.use_stand_in(self.launch.clone());
+        self.server().hub.work().use_stand_in(self.launch.clone());
         HeldGit { hold, pipe }
     }
 
@@ -70,7 +69,7 @@ impl World {
         };
         let hub = &self.server().hub;
         let identity = hub.companion().identity();
-        let agents = super::super::state::running(hub).expect("the agents answer");
+        let agents = crate::sessions::running(hub.agents()).expect("the agents answer");
         let new = NewThread {
             workspace,
             agent,
@@ -164,7 +163,10 @@ fn a_first_prompt_kept_before_its_note_does_not_run_beside_itself() {
     let journal = "server-commands.json";
     let before = std::fs::read(world.server_dir().join(journal)).expect("the iPhone's commands");
     world.opens_unended(&command);
-    world.crash_with(|dir| std::fs::write(dir.join(journal), before).expect("as before the note"));
+    world.crash_with(|dir| {
+        std::fs::write(dir.join(journal), before).expect("as before the note");
+        super::tabbed::forget_logs(&dir.join(journal));
+    });
     world.runs_once(&mut git, &command, "kept without a note");
 }
 

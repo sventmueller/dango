@@ -94,7 +94,7 @@ fn open_companions(state: &LspState, view: &dyn Editor, workspace: &Rc<Workspace
 
 /// Whether Emmet's abbreviations show in completion (E109).
 fn emmet_on() -> bool {
-    Settings::load_user().get(&ide_core::settings::keys::EMMET)
+    Settings::load_user().get(&crate::keys::EMMET)
 }
 
 /// The slot that serves `path`: within the folder the one of its project root, started if new; outside, as for a

@@ -8,14 +8,14 @@
 use std::path::Path;
 
 use ide_factory::{InputKind, OrderId, SessionEvent};
-use ide_session::{Driver, Launch, LaunchError, PathKind, SessionId};
+use ide_session::{Driver, Launch, LaunchError, SessionId};
 use splat_i18n::tf;
 
 use super::Sessions;
 use crate::{Host, Leitstand};
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
+pub(crate) mod selftest_probe;
 
 /// An order's session as its AI tab shows it.
 #[derive(Debug, Clone)]
@@ -36,7 +36,7 @@ impl Sessions {
     fn found(&self, id: SessionId) -> Option<Found> {
         let link = self.links.get(&id)?;
         let driver = self.registry.as_ref()?.get(id)?;
-        if driver.is_ended() || !matches!(driver.kind(), PathKind::Claude | PathKind::Scripted) {
+        if driver.is_ended() || !driver.kind().traits().shows_orders {
             return None;
         }
         Some(Found {

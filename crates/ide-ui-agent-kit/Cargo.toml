@@ -16,6 +16,7 @@ workspace = true
 block2.workspace = true
 dispatch2.workspace = true
 ide-core.workspace = true
+ide-health.workspace = true
 ide-thread.workspace = true
 ide-ui-common.workspace = true
 splat-decoder.workspace = true

@@ -1,11 +1,9 @@
-//! The frames of an attached terminal (E496): one byte of kind, four of length, big-endian, then the payload.
+//! What the live view hears and says over the framed stream of an attached terminal.
 
 use std::io::{self, Read, Write};
 
-use serde::Deserialize;
-
-/// The largest payload either side sends.
-const MOST: usize = 1 << 20;
+use ide_wire_types::TerminalFront;
+use ide_wire_types::frames::{self, InFront};
 
 /// What the server sends.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,88 +48,70 @@ pub(super) struct Front {
 
 impl Front {
     fn read(json: &[u8]) -> Front {
-        #[derive(Deserialize)]
-        struct Raw {
-            front: serde_json::Value,
-            #[serde(default)]
-            password: bool,
-        }
-        let Ok(raw) = serde_json::from_slice::<Raw>(json) else {
+        let Ok(InFront { front, password }) = serde_json::from_slice(json) else {
             return Front::default();
         };
-        let named = raw.front.as_object().and_then(|sorts| sorts.iter().next());
         Front {
-            program: match named.map(|(sort, _)| sort.as_str()) {
-                Some("agent") => Program::Agent,
-                Some("shell") => Program::Shell,
-                _ => Program::Other,
+            program: match front {
+                TerminalFront::Agent(_) => Program::Agent,
+                TerminalFront::Shell(_) => Program::Shell,
+                TerminalFront::Remote(_) | TerminalFront::Other(_) | TerminalFront::Unknown => Program::Other,
             },
-            name: named.and_then(|(_, name)| name.as_str()).map(str::to_owned),
-            password: raw.password,
+            name: front.name().map(str::to_owned),
+            password,
         }
     }
 
     /// What runs by the name a [`ide_companion::TextTail`] gives, `None` while the shell waits.
     pub(super) fn of_running(running: Option<&str>) -> Front {
-        const AGENTS: [&str; 5] = ["claude", "codex", "gemini", "antigravity", "opencode"];
+        const AGENTS: [&str; 6] = ["claude", "codex", "gemini", "antigravity", "agy", "opencode"];
+        // A Mac gives the whole command.
+        let program = running
+            .and_then(|command| command.split_whitespace().next()?.rsplit('/').next())
+            .map(str::to_lowercase)
+            .filter(|program| AGENTS.contains(&program.as_str()));
         Front {
-            program: match running {
-                None => Program::Shell,
-                Some(name) if AGENTS.contains(&name.to_lowercase().as_str()) => Program::Agent,
-                Some(_) => Program::Other,
+            program: match (running, &program) {
+                (None, _) => Program::Shell,
+                (_, Some(_)) => Program::Agent,
+                _ => Program::Other,
             },
-            name: running.map(str::to_owned),
+            name: program.or_else(|| running.map(str::to_owned)),
             password: false,
+        }
+    }
+
+    /// The command to show: the whole one the list named, `listed`, else the program's name; `None` for an agent and
+    /// while the shell waits, whatever the list still says.
+    pub(super) fn command<'a>(&'a self, listed: Option<&'a str>) -> Option<&'a str> {
+        match self.program {
+            Program::Agent | Program::Shell => None,
+            Program::Other => listed.or(self.name.as_deref()),
         }
     }
 }
 
 /// The next frame; `None` once the server hung up between two.
 pub(super) fn read(from: &mut impl Read) -> io::Result<Option<Heard>> {
-    let mut head = [0u8; 5];
-    if from.read(&mut head[..1])? == 0 {
+    let Some((kind, payload)) = frames::read(from)? else {
         return Ok(None);
-    }
-    from.read_exact(&mut head[1..])?;
-    let [kind, length @ ..] = head;
-    let length = usize::try_from(u32::from_be_bytes(length)).map_err(io::Error::other)?;
-    if length > MOST {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "a frame larger than any"));
-    }
-    let mut payload = vec![0u8; length];
-    from.read_exact(&mut payload)?;
-    Ok(Some(match (kind, payload.as_slice()) {
-        (0, _) => Heard::Output(payload),
-        (1, &[a, b, c, d]) => Heard::Size(u16::from_be_bytes([a, b]), u16::from_be_bytes([c, d])),
-        (2, json) => Heard::Front(Front::read(json)),
-        (3, _) => Heard::Ended,
+    };
+    Ok(Some(match kind {
+        frames::OUTPUT => Heard::Output(payload),
+        frames::SIZE => frames::size_of(&payload).map_or(Heard::Other, |(columns, rows)| Heard::Size(columns, rows)),
+        frames::FRONT => Heard::Front(Front::read(&payload)),
+        frames::ENDED => Heard::Ended,
         _ => Heard::Other,
     }))
 }
 
 /// Sends `said`, a long input in as many frames as it takes.
 pub(super) fn write(to: &mut impl Write, said: &Said) -> io::Result<()> {
-    match said {
-        Said::Input(bytes) => {
-            for piece in bytes.chunks(MOST) {
-                frame(to, 0, piece)?;
-            }
-        }
-        Said::Size(columns, rows) => {
-            let ([a, b], [c, d]) = (columns.to_be_bytes(), rows.to_be_bytes());
-            frame(to, 1, &[a, b, c, d])?;
-        }
-        Said::Claim => frame(to, 2, &[])?,
-        Said::Alive => frame(to, 3, &[])?,
-    }
+    to.write_all(&match said {
+        Said::Input(bytes) => frames::frames(frames::INPUT, bytes),
+        Said::Size(columns, rows) => frames::frames(frames::OWN_SIZE, &frames::of_size((*columns, *rows))),
+        Said::Claim => frames::frames(frames::TAKE_SIZE, &[]),
+        Said::Alive => frames::frames(frames::ALIVE, &[]),
+    })?;
     to.flush()
-}
-
-fn frame(to: &mut impl Write, kind: u8, payload: &[u8]) -> io::Result<()> {
-    let length = u32::try_from(payload.len()).map_err(io::Error::other)?;
-    let mut whole = Vec::with_capacity(payload.len() + 5);
-    whole.push(kind);
-    whole.extend_from_slice(&length.to_be_bytes());
-    whole.extend_from_slice(payload);
-    to.write_all(&whole)
 }

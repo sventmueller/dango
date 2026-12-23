@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "يحتاج هذا الإدخال إلى إصدار أحدث من التطبيق.";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "تعذّر حفظ الرسالة على جهاز Mac هذا، لذلك لم تُرسَل. تحقق من المساحة المتوفرة وأرسلها مرة أخرى.";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "لا يعرف الخادم هذا الأمر. حدّث الخادم.";
+"Auf claude.ai verbinden" = "الاتصال على claude.ai";
+"Nichts gefunden" = "لم يُعثر على شيء";
+"Regel „{}“ entfernen?" = "هل تريد إزالة القاعدة “{}”؟";
+"Standard (empfohlen)" = "افتراضي (مستحسن)";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "اربط الخادم في المتصفح، ثم انقر هنا على “إعادة الاتصال”.";
+"Weitere anzeigen ({})" = "عرض المزيد ({})";
+"„{}“ liegt in der Zwischenablage." = "الأمر “{}” في الحافظة.";

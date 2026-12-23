@@ -3,6 +3,7 @@
 //! "Letzten Task wiederholen", enabled only once a task ran, runs it again. A task whose variable needs an open file
 //! says so instead of starting, and a folder without tasks, or with a broken file, says where tasks go.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -106,7 +107,11 @@ fn offered(controller: Retained<WindowController>, root: PathBuf) {
             enabled(sel!(ideRunLastTask:))
         ),
     );
-    let shown = perform(sel!(ideRunTask:)) && palette::is_open();
+    perform(sel!(ideRunTask:));
+    wait_until(palette::is_open, move |shown| listed(controller, root, shown));
+}
+
+fn listed(controller: Retained<WindowController>, root: PathBuf, shown: bool) {
     let listed = ide_ui_terminal::probe::palette::drive("", false);
     check(
         "the palette offers the folder's tasks, the imported ones and the user's own",
@@ -153,16 +158,23 @@ fn again(controller: Retained<WindowController>, root: PathBuf) {
     let can = enabled(sel!(ideRunLastTask:));
     let titled = named(&controller, RUNS);
     let ran = perform(sel!(ideRunLastTask:));
-    let named_so = named(&controller, RUNS) == titled + 1;
+    let opened = controller.clone();
+    wait_until(
+        move || named(&opened, RUNS) == titled + 1,
+        move |named_so| ran_again(controller, root, can && ran, named_so),
+    );
+}
+
+fn ran_again(controller: Retained<WindowController>, root: PathBuf, ran: bool, named_so: bool) {
     let wrote = root.clone();
     wait_until(
         move || written(&wrote) == 2,
         move |ok| {
             check(
                 "Letzten Task wiederholen is enabled after a task ran and runs it again in a new terminal named after it",
-                can && ran && named_so && ok,
+                ran && named_so && ok,
                 format!(
-                    "enabled {can}, named {named_so}, {} lines, tabs {:?}",
+                    "enabled and run {ran}, named {named_so}, {} lines, tabs {:?}",
                     written(&root),
                     crate::probe::tab_titles(&controller)
                 ),
@@ -178,6 +190,10 @@ fn refused(root: PathBuf) {
     let message = tf("Der Task „{}“ startet nicht: {}", &[NEEDS_FILE, &why]);
     let answered = answer_alert_saying(message, NSAlertFirstButtonReturn);
     perform(sel!(ideRunTask:));
+    wait_until(palette::is_open, move |_| refusal(root, answered));
+}
+
+fn refusal(root: PathBuf, answered: Rc<Cell<bool>>) {
     let found = ide_ui_terminal::probe::palette::drive(NEEDS_FILE, true);
     let seen = Rc::clone(&answered);
     wait_until(
@@ -188,31 +204,34 @@ fn refused(root: PathBuf) {
                 ok && found.first().map(String::as_str) == Some(NEEDS_FILE),
                 format!("answered {}, {found:?}", answered.get()),
             );
-            none(&root);
-            finish(NAME);
+            broken(&root);
         },
     );
 }
 
 /// A broken tasks file and then none at all: no palette, an alert that says so.
-fn none(root: &Path) {
+fn broken(root: &Path) {
     let project = ide_core::identity().project_dir(root).join(ide_project::tasks::FILE);
     let _ = std::fs::write(&project, "{ kaputt");
     let _ = std::fs::remove_file(root.join(".vscode").join(ide_project::tasks::FILE));
     let _ = std::fs::remove_file(ide_core::paths::data_dir().join(ide_project::tasks::FILE));
-    let broken = answer_alert_saying(t("Keine Tasks").to_string(), NSAlertFirstButtonReturn);
+    let what = "a broken tasks file and no other tasks: an alert instead of the palette";
+    without_tasks(what, move || {
+        let _ = std::fs::remove_file(&project);
+        let what = "a folder without tasks gets an alert that says where tasks go";
+        without_tasks(what, || finish(NAME));
+    });
+}
+
+fn without_tasks(what: &'static str, then: impl FnOnce() + 'static) {
+    let answered = answer_alert_saying(t("Keine Tasks").to_string(), NSAlertFirstButtonReturn);
     perform(sel!(ideRunTask:));
-    check(
-        "a broken tasks file and no other tasks: an alert instead of the palette",
-        broken.get() && !palette::is_open(),
-        format!("answered {}", broken.get()),
-    );
-    let _ = std::fs::remove_file(&project);
-    let empty = answer_alert_saying(t("Keine Tasks").to_string(), NSAlertFirstButtonReturn);
-    perform(sel!(ideRunTask:));
-    check(
-        "a folder without tasks gets an alert that says where tasks go",
-        empty.get() && !palette::is_open(),
-        format!("answered {}", empty.get()),
+    let seen = Rc::clone(&answered);
+    wait_until(
+        move || seen.get(),
+        move |ok| {
+            check(what, ok && !palette::is_open(), format!("answered {}", answered.get()));
+            then();
+        },
     );
 }

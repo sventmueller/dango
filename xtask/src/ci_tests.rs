@@ -135,8 +135,8 @@ fn a_change_beside_a_stages_crates_does_not_run_it_again() {
 
 #[test]
 fn a_locked_screen_leaves_out_only_the_window_tests_and_seals_nothing() {
-    assert!(screen_locked(&session(true)) && !screen_locked(&session(false)));
-    assert!(!screen_locked("<dict></dict>"), "no key, no lock");
+    assert!(screen::screen_locked(&session(true)) && !screen::screen_locked(&session(false)));
+    assert!(!screen::screen_locked("<dict></dict>"), "no key, no lock");
     let passed = scratch("ci-locked");
     let mut sh = shell(&[true], &[], "");
     assert_eq!(run(&mut sh, &passed), Err(format!("nothing sealed: {LOCKED}")));

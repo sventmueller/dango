@@ -1,13 +1,13 @@
 //! The next step of an order that runs and waits for nothing (E166): from its station and what its log says is done.
 //! A station counts as done only when its gate passes; no agent can declare it done.
 
-use super::ledger::Ledger;
+use super::ledger::{Ledger, Pace, Relay};
 use super::{Cx, Factory};
 use crate::criteria::Criterion;
 use crate::effect::{Effect, SandboxRun, ScanRange};
 use crate::event::{Action, Event, Phase, PromptKind, SkipWhy};
 use crate::gates::scopes_overlap;
-use crate::ids::OrderId;
+use crate::ids::{OperationId, OrderId};
 use crate::order::Order;
 use crate::relevance::AGENT_CONFIG;
 use crate::station::{Condition, FailReason, PauseReason, RiskClass, Role, Station, WaitReason};
@@ -27,12 +27,14 @@ impl Factory {
             return;
         }
         let station = order.station();
-        let fresh = self.ledger.scratch.get(id).is_some_and(|s| s.fresh);
-        if fresh && station != Station::Intake && !self.errors.is_empty() {
+        let fresh = self.ledger.scratch.get(id).is_some_and(|s| s.pace == Pace::Fresh);
+        if fresh && station != Station::Intake && !self.regime.errors().is_empty() {
             self.ledger.pause(cx, id, PauseReason::InvalidWorkflow);
             return;
         }
-        self.ledger.scratch(id).fresh = false;
+        if fresh {
+            self.ledger.scratch(id).pace = Pace::Underway;
+        }
         match station {
             Station::Intake => self.intake(cx, id),
             Station::Spec => self.spec(cx, id),
@@ -49,7 +51,7 @@ impl Factory {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        if !self.ledger.build_free(order, self.parallel_limit()) {
+        if !self.ledger.build_free(order, self.regime.parallel_limit()) {
             self.ledger.set_phase(cx, id, Phase::Slot);
             return;
         }
@@ -64,7 +66,7 @@ impl Factory {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        if !self.ledger.slot_free(self.parallel_limit()) {
+        if !self.ledger.slot_free(self.regime.parallel_limit()) {
             self.ledger.set_phase(cx, id, Phase::Slot);
             return;
         }
@@ -114,7 +116,7 @@ impl Factory {
             super::parts::parts_next(self, cx, id);
             return;
         }
-        if !self.ledger.ready(cx, &self.rules, id) {
+        if !self.ledger.ready(cx, self.regime.rules(), id) {
             return;
         }
         let Some(order) = self.ledger.orders.get(id) else {
@@ -171,7 +173,12 @@ impl Factory {
             return;
         };
         if order.options().scope.is_empty() && !spec.scope.is_empty() {
-            let change = crate::options::OptionChange::Scope(spec.scope);
+            let scope = spec
+                .scope
+                .iter()
+                .map(|pattern| crate::gates::readable(pattern))
+                .collect();
+            let change = crate::options::OptionChange::Scope(scope);
             self.ledger.emit(cx, id, Event::OptionChanged { change });
         }
         let Some(order) = self.ledger.orders.get(id) else {
@@ -180,7 +187,7 @@ impl Factory {
         let skip = order.options().skip_spec_approval
             && order.options().issue.is_none()
             && !order.options().rule_proposal
-            && self.rules.skip_spec_approval()
+            && self.regime.rules().skip_spec_approval()
             && order.expected_risk() == RiskClass::Low;
         self.ledger.set_phase(cx, id, Phase::Idle);
         if skip {
@@ -197,21 +204,21 @@ impl Factory {
     }
 
     fn build(&mut self, cx: &mut Cx, id: &OrderId) {
-        if !self.ledger.ready(cx, &self.rules, id) {
+        if !self.ledger.ready(cx, self.regime.rules(), id) {
             return;
         }
-        if !self.rules.has_gates() {
+        if !self.regime.rules().has_gates() {
             self.ledger.wait(cx, id, WaitReason::NoGatePlan);
             return;
         }
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        if order.crew().visit_turns() >= self.rules.limits().turns_per_station() {
+        if order.crew().visit_turns() >= self.regime.rules().limits().turns_per_station() {
             self.ledger.fail(cx, id, FailReason::TurnsSpent);
             return;
         }
-        let kind = if self.ledger.scratch.get(id).is_some_and(|s| s.handoff) {
+        let kind = if self.ledger.scratch.get(id).is_some_and(|s| s.relay == Relay::Due) {
             PromptKind::Handoff
         } else if order.review().findings().is_some() || order.review().comment().is_some() {
             PromptKind::Rework
@@ -294,7 +301,7 @@ impl Factory {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        let phase = order.phase().clone();
+        let phase = order.phase();
         let open = |op| order.work().open_ops().get(op).cloned();
         match phase {
             Phase::Preparing { op }
@@ -414,10 +421,10 @@ impl Ledger {
             return false;
         }
         if order.work().worktree().is_none() {
-            let op = order.next_op();
+            let base = order.base().commit.clone();
             let action = Action::PrepareWorktree {
                 branch: id.branch(),
-                base: order.base().commit.clone(),
+                base: base.clone(),
                 location: rules.location(),
             };
             let setup = rules.setup().map(|command| SandboxRun {
@@ -430,17 +437,17 @@ impl Ledger {
                 deadline_ms: rules.limits().setup_ms(),
                 output_limit: rules.limits().gate_output_bytes(),
             });
-            let effect = Effect::PrepareWorktree {
-                order: id.clone(),
-                op: op.clone(),
-                branch: id.branch(),
-                base: order.base().commit.clone(),
-                location: rules.location(),
-                copy: rules.copy().to_vec(),
-                setup,
-            };
-            self.begin(cx, id, action, Phase::Preparing { op: op.clone() });
-            cx.effect(effect);
+            if let Some(op) = self.begin(cx, id, action, |op| Phase::Preparing { op }) {
+                cx.effect(Effect::PrepareWorktree {
+                    order: id.clone(),
+                    op,
+                    branch: id.branch(),
+                    base,
+                    location: rules.location(),
+                    copy: rules.copy().to_vec(),
+                    setup,
+                });
+            }
             return false;
         }
         if order.work().frozen().is_none() {
@@ -454,23 +461,29 @@ impl Ledger {
         true
     }
 
-    /// Records the start of `action` with its operation id and enters `phase`.
-    pub(super) fn begin(&mut self, cx: &mut Cx, id: &OrderId, action: Action, phase: Phase) {
-        let Some(op) = self.orders.get(id).map(Order::next_op) else {
-            return;
-        };
+    /// Records the start of `action` and enters the `phase` that waits for it; the operation's id, which its effect
+    /// carries.
+    pub(super) fn begin(
+        &mut self,
+        cx: &mut Cx,
+        id: &OrderId,
+        action: Action,
+        phase: impl FnOnce(OperationId) -> Phase,
+    ) -> Option<OperationId> {
+        let op = self.orders.get(id)?.next_op();
         let (pre, target) = (action.pre(), action.target(&op));
         self.emit(
             cx,
             id,
             Event::Begun {
-                op,
+                op: op.clone(),
                 action,
                 pre,
                 target,
             },
         );
-        self.set_phase(cx, id, phase);
+        self.set_phase(cx, id, phase(op.clone()));
+        Some(op)
     }
 
     /// After a successful turn of the builder, or the user's work by hand: scan the changes before committing them
@@ -499,18 +512,18 @@ impl Ledger {
             .work()
             .head()
             .map_or_else(|| order.base().commit.clone(), |(c, _)| c.to_string());
-        let op = order.next_op();
         let action = Action::Commit {
             branch: id.branch(),
             parent: parent.clone(),
         };
-        self.begin(cx, id, action, Phase::Committing { op: op.clone() });
-        cx.effect(Effect::Commit {
-            order: id.clone(),
-            op,
-            message,
-            parent,
-        });
+        if let Some(op) = self.begin(cx, id, action, |op| Phase::Committing { op }) {
+            cx.effect(Effect::Commit {
+                order: id.clone(),
+                op,
+                message,
+                parent,
+            });
+        }
     }
 }
 

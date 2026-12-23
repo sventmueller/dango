@@ -14,7 +14,7 @@ use ide_thread::{Thread, ThreadId};
 
 use crate::backend::Backend;
 use crate::inbox::Inbox;
-use crate::launch::{AgentPath, Launch, LaunchError, UserChoices};
+use crate::launch::{AgentPath, Common, Launch, LaunchError};
 
 /// The program of `path` where `folder` is a remote workspace's and the program is not one of its stand-ins: it would
 /// run on this Mac instead of the other machine (phase 15 G4).
@@ -88,9 +88,9 @@ pub(crate) fn start(launch: Launch, supervisor: &Supervisor, inbox: &Arc<Inbox>)
         AgentPath::OpenCode { program, version } => opencode(program, version, common, supervisor, inbox),
         AgentPath::Acp(launch) => acp(*launch, common, supervisor, inbox),
         #[cfg(feature = "own-agent")]
-        AgentPath::Own(config) => crate::own_agent::start(*config, None, common, inbox),
+        AgentPath::Own(config) => own(*config, None, common, inbox),
         #[cfg(feature = "own-agent")]
-        AgentPath::OwnStored(config, stored) => crate::own_agent::start(*config, Some(*stored), common, inbox),
+        AgentPath::OwnStored(config, stored) => own(*config, Some(*stored), common, inbox),
         #[cfg(any(test, feature = "selftest"))]
         AgentPath::Scripted(script) => Ok(Backend::new(crate::script::Session::start(
             script,
@@ -105,22 +105,21 @@ pub(crate) fn start(launch: Launch, supervisor: &Supervisor, inbox: &Arc<Inbox>)
     }
 }
 
-/// What every path takes from the launch.
-pub(crate) struct Common {
-    pub(crate) folder: std::path::PathBuf,
-    pub(crate) env: Vec<(String, String)>,
-    pub(crate) model: Option<String>,
-    pub(crate) effort: Option<String>,
-    pub(crate) resume: Option<String>,
-    pub(crate) session_id: Option<String>,
-    pub(crate) thread: Thread,
-    pub(crate) trusted: bool,
-    pub(crate) choices: UserChoices,
-    /// The paths of the remote workspace the session works in, as the client names them.
-    pub(crate) there: Option<ide_remote::path_map::PathMap>,
-    pub(crate) record_traffic: bool,
+/// Starts the own agent, going on with `stored` where there is one, within an order's bounds where it works on one.
+#[cfg(feature = "own-agent")]
+fn own(
+    config: ide_agent::Config,
+    stored: Option<ide_agent::store::Stored>,
+    common: Common,
+    inbox: &Arc<Inbox>,
+) -> Result<Backend, LaunchError> {
     #[cfg(feature = "orders")]
-    pub(crate) order: Option<order::Order>,
+    let config = {
+        let mut config = config;
+        order::own(&mut config, &common)?;
+        config
+    };
+    crate::own_agent::start(config, stored, common, inbox)
 }
 
 /// The agent a new thread names, as the agent tab names it for the same path.
@@ -280,6 +279,7 @@ fn acp(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::launch::UserChoices;
 
     fn common(trusted: bool) -> Common {
         Common {

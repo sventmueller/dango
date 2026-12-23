@@ -264,3 +264,5 @@
 "Konflikte lösen" = "충돌 해결";
 "Ausschnitt schließen" = "발췌 닫기";
 "{} annehmen" = "{} 수락";
+"Die Liste ist unvollständig oder veraltet. {}" = "목록이 불완전하거나 오래되었습니다. {}";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "{}의 웹 페이지 구조를 알 수 없습니다. 자체 GitHub, GitLab, Forgejo 또는 Gitea 서버라면 CI 설정의 호스트 규칙이 도움이 됩니다.";

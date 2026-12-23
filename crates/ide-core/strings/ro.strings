@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "Cealaltă parte a refuzat conexiunea.";
 "Ein Teil des Pfads ist kein Ordner." = "O parte a căii nu este un dosar.";
 "Es gibt dort schon eine Datei dieses Namens." = "Acolo există deja un fișier cu acest nume.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "Fișierul este deteriorat și rămâne neschimbat până când îl reparați.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Fișierul nu poate fi citit și rămâne neschimbat.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "Fișierul provine dintr-o versiune mai nouă și rămâne neschimbat.";

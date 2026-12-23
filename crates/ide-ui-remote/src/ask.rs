@@ -19,7 +19,7 @@ use objc2_app_kit::{NSButton, NSSecureTextField, NSTextField, NSView};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use crate::host::{Passwords, Read, host};
+use crate::host::{Passwords, Read, remotes_host, secrets_host, windows_host};
 use crate::remote::{Remote, Shared};
 use ide_remote::Target;
 
@@ -41,7 +41,7 @@ pub(crate) type Asking = (Retained<objc2_app_kit::NSAlert>, Option<Retained<NSTe
 
 /// Answers `question`: the kept password once per opening, else whatever the user says.
 pub(crate) fn answer(question: Question) {
-    let Some(remote) = host().by_token(&question.token) else {
+    let Some(remote) = remotes_host().by_token(&question.token) else {
         answer_for_server(question);
         return;
     };
@@ -50,9 +50,9 @@ pub(crate) fn answer(question: Question) {
         let account = account(&remote.target());
         if !remote.shared.refused.borrow().contains(&account) {
             let reading = account.clone();
-            let passwords = host().passwords();
+            let passwords = secrets_host().passwords();
             first_of(
-                host().keychain_lane(),
+                secrets_host().keychain_lane(),
                 move || passwords.get(&reading),
                 KEPT_WAIT,
                 move |read| {
@@ -68,19 +68,23 @@ pub(crate) fn answer(question: Question) {
 /// Answers `question` of a server connection without a workspace with the password kept for its machine, else not:
 /// such a connection has no window to ask in, so an unknown host key is never taken.
 fn answer_for_server(question: Question) {
-    let target = host().server_by_token(&question.token);
+    let target = remotes_host().server_by_token(&question.token);
     let Some(target) = target.filter(|_| ide_remote::askpass::kind(&question.prompt) == Kind::Secret) else {
         question.answer(None);
         return;
     };
     let reading = account(&target);
-    let passwords = host().passwords();
+    let passwords = secrets_host().passwords();
     first_of(
-        host().keychain_lane(),
+        secrets_host().keychain_lane(),
         move || passwords.get(&reading),
         KEPT_WAIT,
         move |read| {
-            question.answer(read.and_then(Result::ok).flatten());
+            let kept = read.transpose().unwrap_or_else(|error| {
+                ide_core::diag::report("reading a server's password", error);
+                None
+            });
+            question.answer(kept.flatten());
         },
     );
 }
@@ -112,7 +116,7 @@ fn first_of(
 
 /// Answers `question` with the password the keychain gave for `account`, or has the user answer it.
 fn kept(question: Question, account: &str, read: Option<Read>) {
-    let Some(remote) = host().by_token(&question.token) else {
+    let Some(remote) = remotes_host().by_token(&question.token) else {
         question.answer(None);
         return;
     };
@@ -133,7 +137,13 @@ fn account(target: &Target) -> String {
 pub(crate) fn keep_for(shared: &Shared, target: &Target, password: &str) {
     let account = account(target);
     shared.refused.borrow_mut().remove(&account);
-    keep(host().keychain_lane(), host().passwords(), account, password, KEEP_WAIT);
+    keep(
+        secrets_host().keychain_lane(),
+        secrets_host().passwords(),
+        account,
+        password,
+        KEEP_WAIT,
+    );
 }
 
 /// Keeps `password` for `account` in `store` on the keychain's `lane`, or forgets the one kept for an empty one,
@@ -200,7 +210,7 @@ fn password(read: Option<Read>, account: &str, refused: &mut HashSet<String>) ->
 }
 
 fn ask_user(remote: &Rc<Remote>, kind: Kind, question: Question) {
-    let Some(window) = host().window_of(&remote.base) else {
+    let Some(window) = windows_host().window_of(&remote.base) else {
         question.answer(None);
         return;
     };

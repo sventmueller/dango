@@ -12,8 +12,8 @@ use objc2_app_kit::{
 use objc2_foundation::NSData;
 use splat_i18n::t;
 
-use super::super::check;
-use super::{Run, after_prompt, command, empty_line, menu_item, pasteboard_text, pasted_text, screen, stop, wait};
+use super::super::{check, helpers};
+use super::{Run, after_prompt, command, empty_line, pasteboard_text, pasted_text, screen, stop, wait};
 use crate::terminal::TerminalView;
 use crate::util::constant;
 use ide_ui_terminal::probe::TerminalProbe;
@@ -220,7 +220,10 @@ fn secure_entry(run: Run) {
     let Some(mtm) = MainThreadMarker::new() else {
         return stop(&run, "the scenario runs on the main thread");
     };
-    let (Some(item), Some(delegate)) = (menu_item(mtm, sel!(ideSecureKeyboardEntry:), |_| true), delegate(mtm)) else {
+    let (Some(item), Some(delegate)) = (
+        helpers::menu_item(mtm, sel!(ideSecureKeyboardEntry:), |_| true),
+        delegate(mtm),
+    ) else {
         return stop(&run, "the app menu has Secure Keyboard Entry");
     };
     let before = ide_ui_terminal::secure::manual();

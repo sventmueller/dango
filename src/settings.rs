@@ -173,6 +173,7 @@ impl ide_ui_settings::SyncHost for AppHost {
             settings_sync::Status::NoICloud => Status::NoICloud,
             settings_sync::Status::Running => Status::Running,
             settings_sync::Status::Paused => Status::Paused,
+            settings_sync::Status::Waits(why) => Status::Waits(why),
             settings_sync::Status::Failed(why) => Status::Failed(why),
         }
     }

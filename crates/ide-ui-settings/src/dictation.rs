@@ -17,6 +17,7 @@ use objc2_foundation::{NSArray, NSNumber, NSNumberFormatter, NSNumberFormatterSt
 use splat_i18n::{t, tf};
 
 use super::form::{self, Row};
+use ide_core::explain::Explain;
 use ide_ui_common::util::{guarded, label, ns, set_action};
 use ide_ui_dictation::{self as dictation, FnState, PROVIDERS};
 
@@ -71,9 +72,7 @@ define_class!(
             guarded((), || {
                 let take = tag_of(sender) == Some(1);
                 let mut settings = ide_core::settings::Settings::load_user();
-                if let Err(error) = crate::host::host().answer_lowspeak_offer(&mut settings, &dictation::lowspeak_choices(), take) {
-                    ide_ui_common::diag::report("settings", error);
-                }
+                ide_ui_common::unsaved::kept("settings", crate::host::host().answer_lowspeak_offer(&mut settings, &dictation::lowspeak_choices(), take));
                 self.reload();
             });
         }
@@ -173,7 +172,9 @@ define_class!(
             guarded((), || {
                 let Some(provider) = provider_of(sender) else { return };
                 if let Err(error) = dictation::remove_key(provider) {
-                    ide_ui_common::diag::report("dictation", error);
+                    ide_ui_common::diag::report("dictation", &error);
+                    let title = t("Der Schlüssel ließ sich nicht aus dem Schlüsselbund entfernen.");
+                    ide_ui_common::alert::notice(self.mtm(), "key-not-removed", title, &error.explain());
                 }
                 self.reload();
             });
@@ -184,10 +185,10 @@ define_class!(
             guarded((), || {
                 let on = form::is_on(sender);
                 let mut settings = ide_core::settings::Settings::load_user();
-                if let Err(error) = settings.set(crate::host::host().dictate_with_fn(), &on) {
-                    ide_ui_common::diag::report("settings", error);
+                let written = settings.set(crate::host::host().dictate_with_fn(), &on);
+                if ide_ui_common::unsaved::kept("settings", written) {
+                    dictation::fn_setting_changed(on);
                 }
-                dictation::fn_setting_changed(on);
                 self.reload();
             });
         }
@@ -252,9 +253,7 @@ impl DictationSettings {
 
     /// Changes the app's dictation choices with `change`, writes them and shows them.
     fn change(&self, change: impl FnOnce(&mut Choices)) {
-        if let Err(error) = crate::host::host().change_dictation(Box::new(change)) {
-            ide_ui_common::diag::report("settings", error);
-        }
+        ide_ui_common::unsaved::kept("settings", crate::host::host().change_dictation(Box::new(change)));
         self.reload();
     }
 

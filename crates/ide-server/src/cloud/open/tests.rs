@@ -1,21 +1,13 @@
 use super::*;
 
-#[test]
-fn a_new_claude_session_gets_a_version_4_uuid() {
-    let id = new_uuid();
-    let parts: Vec<&str> = id.split('-').collect();
-    assert_eq!(parts.iter().map(|p| p.len()).collect::<Vec<_>>(), [8, 4, 4, 4, 12]);
-    assert!(parts[2].starts_with('4'));
-    assert_ne!(new_uuid(), id);
-}
-
 use std::path::Path;
 use std::sync::Arc;
 
 use ide_companion::{Device, Report, ReportedWorkspace};
 use ide_thread::actor::{self, Actor};
 
-use crate::cloud::snapshot::tests::{agent as session, claude_stand_in, identity, open_terminal};
+use crate::Hub;
+use crate::cloud::snapshot::tests::{agent as session, identity, open_terminal};
 use crate::origin::local;
 use crate::tabs::workspace_list::{Remembered, Trust as _};
 
@@ -24,7 +16,7 @@ fn mac() -> Identity {
 }
 
 fn agent(
-    hub: &Hub,
+    hub: &Arc<Hub>,
     identity: &Identity,
     agents: &[Agent],
     workspace: &str,
@@ -45,7 +37,7 @@ fn agent(
     agent_with(hub, identity, agents, new)
 }
 
-fn terminal(hub: &Hub, identity: &Identity, agents: &[Agent], workspace: &str, command: Option<&str>) -> Handled {
+fn terminal(hub: &Arc<Hub>, identity: &Identity, agents: &[Agent], workspace: &str, command: Option<&str>) -> Handled {
     let by = By {
         key: None,
         actor: Actor::of(actor::PHONE),
@@ -100,7 +92,7 @@ fn nothing_starts_in_a_folder_the_user_does_not_trust_on_any_system() {
         assert_eq!(agent(&hub, &identity, &[], &at, "claude", Some("hi")), why);
         assert_eq!(terminal(&hub, &identity, &[], &at, Some("ls")), why);
     }
-    assert!(hub.terminals().list().is_empty() && state::agents(&hub).is_empty());
+    assert!(hub.terminals().list().is_empty() && sessions::agents(hub.agents()).is_empty());
 }
 
 #[test]
@@ -175,101 +167,7 @@ fn a_reported_workspace_runs_what_its_trust_allows() {
     let hub = hub_with("/w/app", None, true);
     let found = place(&hub, &mac(), &[], &workspace("/w/app")).expect("found");
     assert_eq!(found.folder, Path::new("/w/app"));
-    assert!(found.runs && found.trusted);
-}
-
-#[test]
-fn the_server_launches_claude_codex_and_opencode_in_the_folder() {
-    let place = Place {
-        folder: "/w/app".into(),
-        trusted: true,
-        runs: true,
-    };
-    let hub = Hub::new("9.9.9", |_| {});
-    let claude = launch(&hub, "claude", &place).expect("claude");
-    assert!(matches!(claude.path, PortablePath::Claude { .. }));
-    assert_eq!(claude.session_id.as_deref().map(str::len), Some(36));
-    assert_eq!(claude.folder, Path::new("/w/app"));
-    assert!(claude.trusted);
-    assert_eq!(claude.there, Some(("/w/app".into(), "/w/app".into())));
-    let codex = launch(&hub, "codex", &place).expect("codex");
-    assert!(matches!(codex.path, PortablePath::Codex { shared: false, .. }));
-    assert!(
-        launch(&hub, "codex-acp", &place).is_some(),
-        "the id the Mac offers Codex by"
-    );
-    assert_eq!(codex.session_id, None);
-    assert_eq!((codex.model, codex.effort), (None, None), "set as options once it runs");
-    let opencode = launch(&hub, "opencode", &place).expect("opencode");
-    assert!(matches!(opencode.path, PortablePath::OpenCode { .. }));
-    assert!(
-        launch(&hub, "gemini", &place).is_none(),
-        "an agent new tabs do not offer"
-    );
-}
-
-#[test]
-fn a_launch_starts_on_the_agents_thread_or_says_it_did_not() {
-    let dir = ide_core::testing::Scratch::new("open-start");
-    let hub = Hub::new("9.9.9", |_| {});
-    hub.tabs().list_for_test(dir.path(), true);
-    let mut missing = claude_stand_in(dir.path());
-    missing.path = PortablePath::Claude {
-        program: dir.path().join("nowhere"),
-        remote_control: None,
-        rewind: None,
-    };
-    assert!(matches!(start(&hub, &missing), Launched::NotStarted(_)));
-    let Launched::Started(session) = start(&hub, &claude_stand_in(dir.path())) else {
-        panic!("the stand-in starts");
-    };
-    assert_eq!(state::agents(&hub).iter().map(|a| a.id).collect::<Vec<_>>(), [session]);
-    let (tell, heard) = mpsc::channel();
-    hub.agents().end(
-        session,
-        Box::new(move |reply| {
-            let _ = tell.send(reply);
-        }),
-    );
-    assert_eq!(heard.recv_timeout(START).ok(), Some(Reply::Done));
-}
-
-#[test]
-fn the_iphones_mode_without_a_client_wins_over_the_apps_and_the_rest_stays() {
-    let picked = AgentChoice {
-        model: Some("opus".into()),
-        effort: Some("high".into()),
-        mode: Some("plan".into()),
-        remote: None,
-    };
-    let kept = with_mode(picked.clone(), None);
-    assert_eq!(kept, picked);
-    let switched = with_mode(picked, Some("auto".into()));
-    assert_eq!(switched.mode.as_deref(), Some("auto"));
-    assert_eq!(switched.model.as_deref(), Some("opus"));
-    assert_eq!(
-        with_mode(AgentChoice::default(), None),
-        AgentChoice::default(),
-        "Linux: the agent's defaults"
-    );
-}
-
-#[test]
-fn a_start_whose_answer_comes_late_is_unclear_and_its_session_ended() {
-    let dir = ide_core::testing::Scratch::new("open-start-late");
-    let hub = Hub::new("9.9.9", |_| {});
-    hub.tabs().list_for_test(dir.path(), true);
-    let held = hub.agents().hold();
-    let (launched, late) = start_within(&hub, &claude_stand_in(dir.path()), Duration::from_millis(1));
-    assert_eq!(launched, Launched::Unclear, "no answer in time is no refusal (C14)");
-    drop(held);
-    late.expect("a thread waits for the late answer")
-        .join()
-        .expect("joined");
-    assert!(
-        state::agents(&hub).is_empty(),
-        "what started after the caller gave up was ended"
-    );
+    assert!(found.runs() && found.trusted);
 }
 
 #[test]
@@ -292,7 +190,7 @@ fn a_new_thread_or_terminal_repeated_under_its_command_opens_one_tab() {
     assert_eq!(lists[0].tabs[0].once.as_deref(), Some("c-1"));
     let tab = opened_by(&hub, "c-1").expect("found by the command");
     assert_eq!(tab, lists[0].tabs[0].id);
-    crate::tabs::serve::close(&hub, &tab, &local());
+    tab_calls::close(hub.work(), &tab, &local());
     assert_eq!(
         open(),
         Handled::Refused(t("Die Sitzung gibt es auf dem Server nicht mehr.").to_owned()),

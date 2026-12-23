@@ -1,20 +1,18 @@
 //! Each call a Mac client sends under an id of its own runs once on the server (E424, E428), as the iPhone's commands
-//! do (E416, `ide_server_cloud::run_once`): the server keeps the ids it took with the answer each got, in a file over a
+//! do (E416, `ide_server_cloud::run_once`), both by [`ide_server_common::kept_calls`]: the server keeps the ids it took with the answer each got, in a file over a
 //! restart, so a client that lost the answer asks again and hears it, or hears that the call still runs or ended
 //! unclear. A call runs only once its id is on the disk (C6); an id is kept its whole lifetime, and while the table is
 //! full a new call is refused as not run rather than an id forgotten early (C24, F12).
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::path::PathBuf;
+use std::sync::MutexGuard;
 
-use ide_core::LockRepairing;
+use ide_server_common::journal::Record;
+use ide_server_common::kept_calls::{self, Calls, Room};
 use ide_thread::actor::Actor;
 use ide_wire::{Refusal, Reply, refusal};
 use serde::{Deserialize, Serialize};
 use splat_i18n::t;
-
-use ide_server_common::journal::{self, Journal};
 
 /// How long the server remembers a call, in milliseconds; a client asks again under an id only well within it.
 pub const LIFETIME: u64 = 6 * 60 * 60 * 1000;
@@ -26,7 +24,7 @@ pub const REMEMBERED: usize = 4096;
 /// How many bytes of calls the server remembers at most, without their answers.
 pub const REMEMBERED_BYTES: usize = 16 << 20;
 
-/// What calls that stop or answer something find beyond that, so a table full of others does not hold them up.
+/// What calls that stop or answer something find beyond that.
 const RESERVED: usize = 512;
 const RESERVED_BYTES: usize = 1 << 20;
 
@@ -191,70 +189,61 @@ impl Entry {
     }
 }
 
-#[derive(Default)]
-struct Table {
-    taken: HashMap<String, Entry>,
-    /// Rises with every change, so the writer lands the newest state only.
-    number: u64,
-    /// The file could not be read, so what it holds is unknown: no call that changes anything is taken until it is.
-    blind: Option<PathBuf>,
-    /// When the file was found damaged: a call from before it that the table does not know may have run (E476).
-    unsure: Option<f64>,
+impl Record for Entry {
+    fn key(&self) -> &str {
+        &self.key
+    }
 }
 
-impl Table {
-    fn snapshot(&mut self) -> (u64, Vec<u8>) {
-        self.number += 1;
-        let kept: Vec<&Entry> = self.taken.values().collect();
-        (self.number, serde_json::to_vec(&kept).unwrap_or_default())
+impl kept_calls::Entry for Entry {
+    type Kept = Entry;
+
+    const WHAT: &'static str = "the calls the clients sent once";
+    const LIFETIME_MS: f64 = LIFETIME_MS;
+    const UNSURE_MS: f64 = LIFETIME_MS;
+    const ROOM: Room = Room {
+        calls: REMEMBERED,
+        bytes: REMEMBERED_BYTES,
+    };
+    const RESERVED: Room = Room {
+        calls: RESERVED,
+        bytes: RESERVED_BYTES,
+    };
+
+    fn at(&self) -> f64 {
+        self.at
     }
 
-    fn take_in(&mut self, kept: Vec<Entry>, now: f64) {
-        let kept = kept.into_iter().filter(|entry| now - entry.at <= LIFETIME_MS);
-        for mut entry in kept.filter(|entry| entry.reply.is_some() || !settles_itself(&entry.key)) {
-            (entry.reply).get_or_insert_with(|| unclear(STOPPED));
-            self.taken.entry(entry.key.clone()).or_insert_with(|| entry.weighed());
+    fn weight(&self) -> usize {
+        self.weight.1
+    }
+
+    fn kept(&self, _: &str) -> Option<Entry> {
+        Some(self.clone())
+    }
+
+    fn after_restart(mut kept: Entry) -> Option<Entry> {
+        if kept.reply.is_none() && settles_itself(&kept.key) {
+            return None;
         }
+        kept.reply.get_or_insert_with(|| unclear(STOPPED));
+        Some(kept.weighed())
     }
+}
 
-    /// Reads `file`, or again the one that could not be read, at `now`; whether what it holds is known now.
-    fn read(&mut self, file: &Path, now: f64) -> bool {
-        match journal::load::<Vec<Entry>>(file, now, LIFETIME_MS) {
-            journal::Loaded::Known { held, unsure } => {
-                self.take_in(held.unwrap_or_default(), now);
-                self.unsure = unsure;
-                self.blind = None;
-                true
-            }
-            journal::Loaded::Unreadable => {
-                self.blind = Some(file.to_owned());
-                false
-            }
-        }
-    }
+type Table = kept_calls::Table<Entry>;
 
-    /// Whether call `key`, which the table does not know, may have run before the file that held it was damaged; one
-    /// that seems made in the future was made by a clock that tells nothing.
-    fn may_have_run(&self, key: &str, now: f64, clock: Clock) -> bool {
-        let Some(at) = (self.unsure).filter(|at| now - at <= LIFETIME_MS && !settles_itself(key)) else {
-            return false;
-        };
-        made_at(key).is_none_or(|made| {
-            let made = made + clock.behind;
-            let told_before = (clock.told).is_some_and(|told| told >= at && made >= told);
-            made > now + clock.within || (made <= at + clock.within && !told_before)
-        })
-    }
-
-    /// Whether `entry` finds room, one of an `urgent` call also in what is kept for those.
-    fn has_room(&self, entry: &Entry, urgent: bool) -> bool {
-        let bytes: usize = self.taken.values().map(|entry| entry.weight.1).sum();
-        let (calls, most) = match urgent {
-            true => (REMEMBERED + RESERVED, REMEMBERED_BYTES + RESERVED_BYTES),
-            false => (REMEMBERED, REMEMBERED_BYTES),
-        };
-        self.taken.len() < calls && bytes + entry.weight.1 <= most
-    }
+/// Whether call `key`, which the table does not know, may have run before the file that held it was damaged; one that
+/// seems made in the future was made by a clock that tells nothing.
+fn may_have_run(table: &Table, key: &str, now: f64, clock: Clock) -> bool {
+    let Some(at) = table.unsure(now).filter(|_| !settles_itself(key)) else {
+        return false;
+    };
+    made_at(key).is_none_or(|made| {
+        let made = made + clock.behind;
+        let told_before = (clock.told).is_some_and(|told| told >= at && made >= told);
+        made > now + clock.within || (made <= at + clock.within && !told_before)
+    })
 }
 
 /// When the client made the id in `key`, in milliseconds since 1970, as the id begins with it before a dash or as a
@@ -277,32 +266,18 @@ fn made_at(key: &str) -> Option<f64> {
 /// The calls the server took under the clients' ids.
 #[derive(Default)]
 pub struct Once {
-    table: Mutex<Table>,
-    journal: Journal,
+    calls: Calls<Entry>,
 }
 
 impl Once {
-    fn lock(&self) -> std::sync::MutexGuard<'_, Table> {
-        self.table.lock_repairing("the calls the clients sent once", |_| {})
+    fn lock(&self) -> MutexGuard<'_, Table> {
+        self.calls.lock()
     }
 
     /// Keeps the calls in `file` from now on, taking in those it holds that did not expire at `now`; one that ran
     /// when the file was written ended unclear. A file that cannot be read is not written over (C25).
     pub fn keep_in(&self, file: PathBuf, now: f64) {
-        let mut table = self.lock();
-        let known = table.read(&file, now);
-        self.journal.keep_in(file);
-        if !known {
-            return;
-        }
-        let (number, bytes) = table.snapshot();
-        drop(table);
-        if let Err(error) = self.journal.write_now(number, &bytes) {
-            ide_core::diag::report(
-                "server",
-                format!("the calls the clients sent once were not kept: {error}"),
-            );
-        }
+        self.calls.keep_in(file, now);
     }
 
     /// Takes the call `key` of `by`, made by `clock`, at `now`, in milliseconds since 1970, unless it was taken before;
@@ -319,26 +294,23 @@ impl Once {
 
     fn take(&self, key: &str, now: f64, clock: Clock, by: Option<Actor>, urgent: bool) -> Begun {
         let mut table = self.lock();
-        if let Some(file) = table.blind.clone()
-            && !table.read(&file, now)
-            && !urgent
-        {
+        if !self.calls.is_known(&mut table, now) && !urgent {
             return Begun::Refused(unkept());
         }
-        table.taken.retain(|_, entry| now - entry.at <= LIFETIME_MS);
+        table.expire(now);
         if let Some(entry) = table.taken.get(key) {
             return entry.stands();
         }
         if key.len() > KEY_BYTES {
             return Begun::Refused(too_long());
         }
-        if table.may_have_run(key, now, clock) {
+        if may_have_run(&table, key, now, clock) {
             let reply = unclear(LOST);
             let entry = Entry::new(key, now, by, Some(reply.clone()));
             // Without room a repeat is judged anew by the time its id was made, which tells the same.
             if table.has_room(&entry, urgent) {
                 table.taken.insert(key.to_owned(), entry);
-                self.change(table);
+                self.calls.change(table, key);
             }
             return Begun::Ended(Box::new(reply));
         }
@@ -346,18 +318,8 @@ impl Once {
         if !table.has_room(&entry, urgent) {
             return Begun::Refused(full());
         }
-        table.taken.insert(key.to_owned(), entry);
-        if table.blind.is_some() {
-            return Begun::New;
-        }
-        let (number, bytes) = table.snapshot();
-        drop(table);
-        if let Err(error) = self.journal.write_now(number, &bytes) {
-            if urgent {
-                return Begun::New;
-            }
+        if let Err(error) = self.calls.take(table, key, entry, urgent) {
             ide_core::diag::report("server", format!("a call was not kept, so it does not run: {error}"));
-            self.lock().taken.remove(key);
             return Begun::Refused(unkept());
         }
         Begun::New
@@ -366,24 +328,13 @@ impl Once {
     /// How call `key`, made by `clock`, stands at `now`, without taking it; `None` where the server does not know it.
     pub fn look(&self, key: &str, now: f64, clock: Clock) -> Option<Begun> {
         let mut table = self.lock();
-        if let Some(file) = table.blind.clone()
-            && !table.read(&file, now)
-        {
+        if !self.calls.is_known(&mut table, now) {
             return Some(Begun::Refused(unkept()));
         }
         if let Some(entry) = table.taken.get(key).filter(|entry| now - entry.at <= LIFETIME_MS) {
             return Some(entry.stands());
         }
-        (table.may_have_run(key, now, clock)).then(|| Begun::Ended(Box::new(unclear(LOST))))
-    }
-
-    fn change(&self, mut table: std::sync::MutexGuard<'_, Table>) {
-        if table.blind.is_some() {
-            return;
-        }
-        let (number, bytes) = table.snapshot();
-        drop(table);
-        self.journal.write_soon(number, bytes);
+        may_have_run(&table, key, now, clock).then(|| Begun::Ended(Box::new(unclear(LOST))))
     }
 
     /// Records the answer of call `key`; of one that finds no room, only that the call ran.
@@ -400,7 +351,7 @@ impl Once {
             }
             table.taken.insert(key.to_owned(), entry);
         }
-        self.change(table);
+        self.calls.change(table, key);
     }
 
     /// Notes what call `key`, which runs, sent as a prompt. The note may follow on the disk, as the prompt itself is
@@ -412,7 +363,7 @@ impl Once {
         };
         entry.prompt = Some(prompt);
         table.taken.insert(key.to_owned(), entry.weighed());
-        self.change(table);
+        self.calls.change(table, key);
     }
 
     /// What call `key` sent as a prompt, where it noted it.
@@ -424,7 +375,7 @@ impl Once {
     pub fn drop_it(&self, key: &str) {
         let mut table = self.lock();
         table.taken.remove(key);
-        self.change(table);
+        self.calls.change(table, key);
     }
 
     /// Forgets call `key` where it ended as `reply`, so it may come again.
@@ -432,13 +383,13 @@ impl Once {
         let mut table = self.lock();
         if (table.taken.get(key)).is_some_and(|entry| entry.reply.as_ref() == Some(reply)) {
             table.taken.remove(key);
-            self.change(table);
+            self.calls.change(table, key);
         }
     }
 
     /// Writes the calls' ends that wait for the disk.
     pub fn flush(&self) {
-        self.journal.flush();
+        self.calls.flush();
     }
 }
 

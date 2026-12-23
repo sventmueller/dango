@@ -131,7 +131,7 @@ impl Ci {
         }
         Section {
             header: Some(run.title.clone()),
-            footer: None,
+            footer: run.jobs_reason.clone(),
             rows,
         }
     }

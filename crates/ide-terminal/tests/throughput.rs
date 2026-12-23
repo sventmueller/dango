@@ -1,4 +1,4 @@
-//! Dango E25: `cat` of a large file must not freeze the view. The reader keeps up with the PTY whether or not anyone
+//! `cat` of a large file must not freeze the view. The reader keeps up with the PTY whether or not anyone
 //! draws, and however much arrives, the view hears of it once until it draws again.
 
 #![expect(

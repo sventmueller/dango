@@ -14,3 +14,8 @@
 "Voller Zugriff" = "完全访问";
 "Zusammenarbeit" = "协作";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "不清楚智能体是否已接受该消息。重新发送前，请先查看对话内容。";
+"Der Agent kennt die Einstellung {} nicht." = "智能体不认识设置“{}”。";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "智能体目前不再接受更多请求。";
+"Die Antwort auf {} passt nicht zum Formular." = "对“{}”的回答与表单不符。";
+"Der Befehl ließ sich nicht vollständig lesen" = "无法完整读取该命令";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "无法完整读取该权限请求";

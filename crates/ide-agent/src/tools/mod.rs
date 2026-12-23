@@ -22,7 +22,6 @@ use crate::chat::{Cancel, ToolSpec};
 use crate::notes::{Problem, ToolNote};
 use crate::policy::{Action, Grant, Profile};
 use crate::workspace::Workspace;
-pub(crate) use language::Language;
 
 /// What the model reads when a search finds nothing.
 pub(crate) const NO_MATCHES: &str = "No matches.";

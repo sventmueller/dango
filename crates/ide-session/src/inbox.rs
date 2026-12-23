@@ -10,7 +10,19 @@ use ide_core::LockRepairing;
 use ide_thread::Change;
 
 use crate::id::SessionId;
-use crate::registry::Wake;
+
+/// The app's hop onto the main thread (E142): asked from any thread, it has `Registry::flush` run for `session`
+/// on the main thread soon after, and once is enough until that flush ran.
+pub trait Wake: Send + Sync {
+    /// Asks for a flush of `session` on the main thread.
+    fn wake(&self, session: SessionId);
+}
+
+impl<F: Fn(SessionId) + Send + Sync> Wake for F {
+    fn wake(&self, session: SessionId) {
+        self(session);
+    }
+}
 
 /// Above this many distinct invalidations a view redraws from the snapshot instead (C71).
 pub(crate) const MAX_CHANGES: usize = 4096;
@@ -91,10 +103,32 @@ pub(crate) enum Inbound {
         outcome: Result<(), Option<String>>,
     },
     #[cfg(feature = "checkpoints")]
-    Checkpoint(crate::checkpoint::Report),
+    Checkpoint(Report),
     /// The user stored a rule of the own agent for the project, which the app keeps.
     #[cfg(feature = "own-agent")]
     RuleAdded(ide_agent::Rule),
+}
+
+/// What a worker reports of a checkpoint.
+#[cfg(feature = "checkpoints")]
+#[derive(Debug)]
+pub(crate) enum Report {
+    /// The checkpoint before the prompt of `turn` was taken, or not.
+    Taken {
+        turn: crate::id::TurnId,
+        /// The checkpoint, or why there is none.
+        result: ide_git::Result<ide_git::Checkpoint>,
+    },
+    /// Recording the end of `turn` in its checkpoint failed.
+    FinishFailed { turn: crate::id::TurnId, message: String },
+    /// The end of `turn` is recorded in its checkpoint.
+    Finished {
+        turn: crate::id::TurnId,
+        /// The commit of the checkpoint taken before the turn.
+        started: ide_git::CommitId,
+        /// The checkpoint with the end recorded.
+        finished: ide_git::Checkpoint,
+    },
 }
 
 #[derive(Debug, Default)]

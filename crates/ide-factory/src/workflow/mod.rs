@@ -281,7 +281,7 @@ impl Workflow {
         self.intake.as_ref()
     }
 
-    /// Tools switched on per role against E191's default, such as an MCP server.
+    /// Tools switched on per role that are off by default, such as an MCP server (E191).
     pub fn tools(&self, role: Role) -> &[String] {
         self.tools.get(&role).map_or(&[], Vec::as_slice)
     }

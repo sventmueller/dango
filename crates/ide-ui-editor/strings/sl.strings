@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Ni ga izvedel noben test";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Izvedeno s testi; datoteka se je medtem spremenila";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Ni ga izvedel noben test; datoteka se je medtem spremenila";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "Preostanka sporočila commita ni bilo mogoče prebrati. {}";

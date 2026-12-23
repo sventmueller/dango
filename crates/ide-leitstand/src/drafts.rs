@@ -7,11 +7,13 @@ use std::path::{Path, PathBuf};
 
 use crate::model::draft::KeptFile;
 use crate::model::draft::{Draft, DraftFile};
+use ide_core::explain::Explain;
 use ide_factory::OrderId;
 use ide_factory::options::{Attachment, OptionProblem};
 use ide_factory::order_files::{self, Source};
 use sha2::{Digest, Sha256};
 
+use super::owed::Owed;
 use super::{Delivery, Leitstand, store};
 use crate::Host;
 
@@ -25,7 +27,11 @@ fn folder(project: &Path, id: &str) -> PathBuf {
 pub(super) fn read(project: &Path) -> Vec<Draft> {
     let mut drafts: Vec<Draft> = order_files::read_each(&store::drafts(project), DRAFT_FILE)
         .into_iter()
-        .filter_map(|bytes| serde_json::from_slice::<Draft>(&bytes).ok())
+        .filter_map(|bytes| {
+            serde_json::from_slice::<Draft>(&bytes)
+                .map_err(|error| ide_core::diag::report("reading a draft", error))
+                .ok()
+        })
         .collect();
     drafts.sort_by(|a, b| (a.created(), a.id()).cmp(&(b.created(), b.id())));
     drafts
@@ -121,15 +127,6 @@ pub(super) fn freeze(
     }
 }
 
-/// The gitleaks rules of the user's working copy at `root`.
-fn rules(root: &Path) -> ide_git::FrozenRules {
-    let file = |name: &str| Some(root.join(name)).filter(|path| path.is_file());
-    ide_git::FrozenRules {
-        config: file(".gitleaks.toml"),
-        ignore: file(".gitleaksignore"),
-    }
-}
-
 /// The drafts of `root`, oldest first.
 pub fn drafts(leitstand: &Leitstand, root: &Path) -> Vec<Draft> {
     leitstand
@@ -209,19 +206,34 @@ pub fn start_draft(leitstand: &Leitstand, root: &Path, draft: Draft) {
         return;
     };
     let order = leitstand.order_id(root);
-    let back = leitstand.back();
+    let owed = {
+        let kept = (root.to_path_buf(), draft.clone(), order.clone());
+        Owed::new(leitstand.back(), move |why| {
+            let (root, draft, order) = kept;
+            Delivery::DraftFrozen(Box::new((root, draft, order, Err(vec![why.explain()]))))
+        })
+    };
     let root = root.to_path_buf();
     leitstand.bridge.with_environment(move |login| {
         let queued = ide_core::lane::DISK.try_run(move || {
             let git = ide_git::Git::new(ide_process::Supervisor::global(), login.to_vec());
-            let rules = rules(&root);
-            let scan = |text: &str| match git.scan_text_frozen(text, &rules) {
-                Ok(ide_git::SecretScan::Found(_)) => Some(true),
-                Ok(ide_git::SecretScan::Clean) => Some(false),
-                Ok(ide_git::SecretScan::NotInstalled) | Err(_) => None,
+            let scan = |text: &str| {
+                let found = super::freeze::frozen_rules(&root)
+                    .map_err(ide_git::Error::from)
+                    .and_then(|rules| git.scan_text_frozen(text, &rules));
+                match found {
+                    Ok(ide_git::SecretScan::Found(_)) => Some(true),
+                    Ok(ide_git::SecretScan::Clean) => Some(false),
+                    Ok(ide_git::SecretScan::NotInstalled) => None,
+                    Err(error) => {
+                        ide_core::diag::report("checking a draft's file for secrets", error);
+                        None
+                    }
+                }
             };
-            let frozen = freeze(&root, &project, &order, &draft, &scan);
-            back.deliver(Delivery::DraftFrozen(Box::new((root, draft, order, frozen))));
+            let frozen = freeze(&root, &project, &order, &draft, &scan)
+                .map_err(|problems| crate::model::draft::start_problems(&problems));
+            owed.answer(Delivery::DraftFrozen(Box::new((root, draft, order, frozen))));
         });
         if queued.is_err() {
             ide_core::diag::report("starting a draft", "the disk lane took no more work");
@@ -241,7 +253,7 @@ pub(super) fn draft_frozen(leitstand: &Leitstand, cx: &dyn Host, frozen: (PathBu
             discard_draft(leitstand, &root, draft.id());
             Ok(order)
         }
-        Err(problems) => Err(crate::model::draft::start_problems(&problems)),
+        Err(problems) => Err(problems),
     };
     cx.draft_started(&root, draft.id(), outcome);
 }
@@ -261,8 +273,8 @@ pub fn draft_context(leitstand: &Leitstand, root: &Path) -> crate::model::draft:
     crate::model::draft::DraftContext::new(stage, rules, false, agents).with_setup(setup)
 }
 
-/// The frozen files of a draft, or what keeps it from starting.
-pub(super) type Frozen = Result<Vec<Attachment>, Vec<OptionProblem>>;
+/// The frozen files of a draft, or what keeps it from starting, in words.
+pub(super) type Frozen = Result<Vec<Attachment>, Vec<String>>;
 
 #[cfg(test)]
 #[path = "drafts_tests.rs"]

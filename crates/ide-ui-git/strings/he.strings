@@ -264,3 +264,5 @@
 "Konflikte lösen" = "פתרון התנגשויות";
 "Ausschnitt schließen" = "סגירת המובאה";
 "{} annehmen" = "קבלת {}";
+"Die Liste ist unvollständig oder veraltet. {}" = "הרשימה אינה מלאה או אינה עדכנית. {}";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "לא ידוע כיצד בנויים דפי האינטרנט של {}. לשרת GitHub, GitLab, Forgejo או Gitea באירוח עצמי, כלל מארח בהגדרות ה-CI יכול לעזור.";

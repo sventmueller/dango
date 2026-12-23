@@ -12,25 +12,25 @@ use ide_process::Supervisor;
 use ide_session::{Launch, LaunchError, PortableLaunch};
 use ide_wire::{Content, capability};
 
-use crate::hub::Hub;
+use super::Host;
 
 /// How long one client may take to answer.
 const WAIT: Duration = Duration::from_secs(2);
 
 /// The language servers' diagnostics of a project as the editor of a Mac client knows them.
 struct ClientDiagnostics {
-    hub: Weak<Hub>,
+    host: Weak<dyn Host>,
     root: PathBuf,
 }
 
 impl Diagnostics for ClientDiagnostics {
     fn diagnostics(&self, path: Option<&Path>) -> Option<Vec<Diagnostic>> {
-        let hub = self.hub.upgrade()?;
+        let host = self.host.upgrade()?;
         let asked = Content::of(&WindowEvent::Diagnostics {
             root: self.root.clone(),
             path: path.map(Path::to_path_buf),
         });
-        let answer = hub.ask_windows(capability::WINDOW, &asked.ok()?, WAIT)?;
+        let answer = (host.connected()).ask_windows(capability::WINDOW, &asked.ok()?, WAIT)?;
         answer.read::<Option<Vec<Diagnostic>>>().ok().flatten()
     }
 }
@@ -48,18 +48,18 @@ pub(super) fn login(kept: &mut Option<Vec<(String, String)>>) -> &[(String, Stri
     })
 }
 
-/// The launch `portable` describes, its own agent reading diagnostics from the clients of `hub`; a remote workspace's
+/// The launch `portable` describes, its own agent reading diagnostics from the clients of `host`; a remote workspace's
 /// session takes this machine's login environment `login` and the programs found there.
 pub(super) fn launch(
     mut portable: PortableLaunch,
-    hub: &Weak<Hub>,
+    host: &Weak<dyn Host>,
     login: &mut Option<Vec<(String, String)>>,
 ) -> Result<Launch, LaunchError> {
     if portable.there.is_some() {
         portable.settle(self::login(login));
     }
     let diagnostics = Arc::new(ClientDiagnostics {
-        hub: hub.clone(),
+        host: Weak::clone(host),
         root: portable.folder.clone(),
     });
     portable.into_launch_with(Supervisor::global(), diagnostics)
@@ -96,12 +96,14 @@ mod tests {
     }
 
     fn until_greeted(hub: &Hub, macs: usize) {
-        ide_core::testing::eventually(WAIT, "the Macs greeted", || hub.window_clients().len() >= macs);
+        ide_core::testing::eventually(WAIT, "the Macs greeted", || {
+            hub.connected().with_windows().len() >= macs
+        });
     }
 
     fn diagnostics(hub: &Arc<Hub>) -> ClientDiagnostics {
         ClientDiagnostics {
-            hub: Arc::downgrade(hub),
+            host: Arc::downgrade(hub) as Weak<dyn Host>,
             root: "/w".into(),
         }
     }
@@ -117,7 +119,7 @@ mod tests {
     #[test]
     fn without_a_client_the_own_agent_reads_no_diagnostics() {
         let (_dir, _endpoint, hub) = server("ask-alone");
-        assert_eq!(hub.ask_windows(capability::WINDOW, &asked(), WAIT), None);
+        assert_eq!(hub.connected().ask_windows(capability::WINDOW, &asked(), WAIT), None);
         assert_eq!(diagnostics(&hub).diagnostics(None), None);
     }
 
@@ -158,7 +160,7 @@ mod tests {
         until_greeted(&hub, 1);
         let _second = answering(&endpoint, None);
         until_greeted(&hub, 2);
-        let answer = hub.ask_windows(capability::WINDOW, &asked(), WAIT);
+        let answer = hub.connected().ask_windows(capability::WINDOW, &asked(), WAIT);
         assert_eq!(answer, Some(Content::of("older").unwrap()));
     }
 }

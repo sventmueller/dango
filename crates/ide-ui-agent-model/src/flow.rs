@@ -50,7 +50,7 @@ pub trait Shell: 'static {
 }
 
 /// Whether a message sent now goes into the turn that runs, where the agent `joins` messages to it
-/// ([`ide_session::PathKind::joins_turn`]) and none `waits` before it; else it goes into the queue.
+/// ([`ide_session::PathTraits::joins_turn`]) and none `waits` before it; else it goes into the queue.
 pub fn reaches_turn(status: ide_thread::Status, sending: bool, joins: bool, waits: bool) -> bool {
     joins && status == ide_thread::Status::Running && !sending && !waits
 }
@@ -77,7 +77,7 @@ pub fn route(state: &State) -> Route {
         return Route::Deliver;
     }
     let source = state.source();
-    let joins = source.is_live() && source.handle().is_some_and(|handle| handle.kind().joins_turn());
+    let joins = source.is_live() && source.handle().is_some_and(|handle| handle.kind().traits().joins_turn);
     if reaches_turn(state.status(), state.is_sending(), joins, !state.queue().is_empty()) {
         return Route::Deliver;
     }

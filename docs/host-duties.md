@@ -9,7 +9,7 @@ Was eine App, die Dangos gemeinsame Crates nutzt (Dango selbst und Tapa), selbst
 
 ## Diagnose
 
-- `ide_core::app_log::append` — der Diagnose-Hook (`ide_core::diag::install`) schreibt jede Meldung auch nach `app.log` (E300).
+- `ide_health::app_log::append` — der Diagnose-Hook (`ide_core::diag::install`) schreibt jede Meldung auch nach `app.log` (E300).
 - `ide_claude::record::prune` — beim Start die Aufzeichnungen des Agenten-Verkehrs (`RecordAgentTraffic`) nach 7 Tagen löschen (E300).
 
 ## Speicher
@@ -26,4 +26,4 @@ Was eine App, die Dangos gemeinsame Crates nutzt (Dango selbst und Tapa), selbst
 
 ## Eingabe zuerst
 
-- `ide_core::defer::Queue` — die `defer`-Methode der Hosts von `ide-ui-terminal` und `ide-ui-agent` stellt ihre Updates in eine Warteschlange, die der Eingabe des letzten Frames den Vortritt lässt (E331); ohne sie laufen sie sofort.
+- `ide_ui_common::defer::Queue` — die `defer`-Methode der Hosts von `ide-ui-terminal` und `ide-ui-agent` stellt ihre Updates in eine Warteschlange, die der Eingabe des letzten Frames den Vortritt lässt (E331); ohne sie laufen sie sofort.

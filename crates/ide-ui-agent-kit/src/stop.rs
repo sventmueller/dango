@@ -80,7 +80,7 @@ fn write(path: &std::path::Path, line: &str) -> std::io::Result<()> {
             std::fs::remove_file(log)?;
         }
     }
-    ide_core::log_file::append(path, line, LOG_BYTES)
+    ide_health::log_file::append(path, line, LOG_BYTES)
 }
 
 /// Whether a key with `code` pressed with `flags` means stop: Esc on its own, or ⌘.
@@ -131,8 +131,8 @@ mod tests {
         );
     }
 
-    /// E17: the log names the agent and its thread, not the tab's title, which for an agent tab is its first prompt,
-    /// and a log an older version wrote with titles in it goes.
+    /// The log names the agent and its thread, not the tab's title, which for an agent tab is its first prompt, and a
+    /// log an older version wrote with titles in it goes.
     #[test]
     fn a_stop_is_written_down_without_the_tabs_title_and_for_the_user_alone() {
         use std::os::unix::fs::PermissionsExt;

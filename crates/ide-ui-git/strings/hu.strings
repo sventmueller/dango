@@ -264,3 +264,5 @@
 "Konflikte lösen" = "Ütközések feloldása";
 "Ausschnitt schließen" = "Részlet bezárása";
 "{} annehmen" = "{} elfogadása";
+"Die Liste ist unvollständig oder veraltet. {}" = "A lista hiányos vagy elavult. {}";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Nem ismert, hogyan épülnek fel a(z) {} weboldalai. Saját GitHub-, GitLab-, Forgejo- vagy Gitea-szerverhez a CI-beállítások egy hosztszabálya segít.";

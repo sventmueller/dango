@@ -8,7 +8,7 @@ use ide_core::LockIgnoringPoison;
 use ide_mirror::{Listing, Trigger};
 use ide_remote::{State, Target};
 
-use super::{Remote, changed, from_home};
+use super::{Remote, changed, from_home, heard};
 use crate::testing::{Bench, Copy, calls, set_quitting, windows_asked};
 
 #[test]
@@ -99,6 +99,40 @@ fn connecting_shows_at_once_and_closing_ends_it() {
     remote.disconnect();
     assert_eq!(remote.state(), State::Closed);
     assert_eq!(calls(), ["changed", "changed"]);
+}
+
+#[test]
+fn connecting_right_after_disconnecting_connects() {
+    let bench = Bench::new("remote-quick", "box", "app");
+    let remote = &bench.remote;
+    for _ in 0..3 {
+        remote.connect();
+        remote.disconnect();
+        assert_eq!(
+            (remote.state(), remote.connection().state()),
+            (State::Closed, State::Closed)
+        );
+    }
+    calls();
+    remote.connect();
+    assert_eq!(calls(), ["changed"], "the click is taken though ssh still ends");
+    assert_eq!(remote.state(), State::Connecting);
+    remote.disconnect();
+}
+
+#[test]
+fn a_state_that_is_over_once_the_main_thread_hears_it_does_not_show() {
+    let bench = Bench::new("remote-late", "box", "app");
+    let remote = &bench.remote;
+    let (token, of) = (remote.token.clone(), Arc::downgrade(&remote.connection()));
+    calls();
+    heard(&token, &of, State::Connected);
+    assert_eq!((remote.state(), calls().len()), (State::Closed, 0));
+    heard(&token, &of, State::Closed);
+    assert_eq!(calls(), ["changed"]);
+    let other = Bench::new("remote-late-other", "box", "app");
+    heard(&token, &Arc::downgrade(&other.remote.connection()), State::Closed);
+    assert_eq!(calls().len(), 0, "another connection's state");
 }
 
 #[test]

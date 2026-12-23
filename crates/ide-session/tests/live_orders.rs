@@ -904,7 +904,7 @@ const LARGE_GOAL: &str = "The repository holds only its README so far, so all of
                           that writes all notes into one page through the store. Each step is built, reviewed and \
                           taken over on its own, so split the order into these three sub-orders.";
 
-/// A29: the planner answers the factory's prompt for a large order with a split the factory reads.
+/// The planner answers the factory's prompt for a large order with a split the factory reads.
 fn planner_splits(live: &mut Live, session: SessionId) -> Row {
     let values = BTreeMap::from([
         ("title", "Notes in three steps".to_string()),

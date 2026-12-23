@@ -1,11 +1,10 @@
 //! Applying a user message only after the writer has accepted it.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::SystemTime;
 
 use ide_agent_core::{Acceptance, Prompts};
-use ide_thread::{Change, Thread, Update, UserMessage};
+use ide_thread::{Thread, Update, UserMessage};
 
 use crate::protocol::Message;
 
@@ -16,7 +15,6 @@ impl State {
         Self {
             mapper: mapper_for(launch),
             thread: Arc::new(thread),
-            asks: HashMap::new(),
             capabilities: Capabilities::default(),
             context_refused: false,
             remote: RemoteControl::Unavailable,
@@ -33,7 +31,7 @@ impl State {
         message: UserMessage,
         uuid: &str,
         enqueue: impl FnOnce() -> Result<(), SessionError>,
-    ) -> Result<Vec<Change>, SessionError> {
+    ) -> Result<Vec<Update>, SessionError> {
         enqueue()?;
         self.prompts.hand(uuid);
         let mut updates: Vec<_> = message
@@ -41,14 +39,9 @@ impl State {
             .map(|key| Update::Remove { key })
             .into_iter()
             .collect();
-        if self.thread.title().is_empty() {
-            let title = ide_thread::title_from(&message.text);
-            if !title.is_empty() {
-                updates.push(Update::Title(title));
-            }
-        }
+        updates.extend(ide_agent_core::mapping::title_from_prompt(&self.thread, &message));
         updates.extend(self.mapper.user_message(message, uuid, SystemTime::now()));
-        Ok(Arc::make_mut(&mut self.thread).apply_all(updates))
+        Ok(updates)
     }
 
     /// Whether `frame` shows that the CLI took a prompt not known as taken yet: it names the prompt's id as begun, or
@@ -74,6 +67,14 @@ mod tests {
     use super::*;
     use ide_thread::{Lane, Status, ThreadId};
 
+    /// Whether `message` went out as `uuid`, with what the thread shows of it applied as the session does.
+    fn went_out(state: &mut State, message: UserMessage, uuid: &str, written: Result<(), SessionError>) -> bool {
+        let submitted = state.submit(message, uuid, || written);
+        let went = submitted.is_ok();
+        Arc::make_mut(&mut state.thread).apply_all(submitted.unwrap_or_default());
+        went
+    }
+
     #[test]
     fn a_refused_line_leaves_the_model_idle_and_can_be_retried() {
         let launch = Launch::new("/bin/false", Vec::new(), "/tmp");
@@ -85,7 +86,7 @@ mod tests {
         };
 
         for error in [SessionError::Own(crate::ClaudeError::Congested), SessionError::Closed] {
-            assert!(state.submit(message.clone(), "refused", || Err(error)).is_err());
+            assert!(!went_out(&mut state, message.clone(), "refused", Err(error)));
             assert_eq!(state.thread.status(), Status::Idle);
             assert!(state.thread.title().is_empty());
             assert!(state.thread.entries(&Lane::Main).is_empty());
@@ -93,7 +94,7 @@ mod tests {
         }
 
         assert!(state.prompts.newest().is_none(), "a refused one was never handed over");
-        assert!(state.submit(message, "accepted", || Ok(())).is_ok());
+        assert!(went_out(&mut state, message, "accepted", Ok(())));
         assert_eq!(state.thread.status(), Status::Running);
         assert_eq!(state.thread.entries(&Lane::Main).len(), 1);
         assert_eq!(state.mapper.prompts(), 1);
@@ -106,7 +107,7 @@ mod tests {
         let recorded = include_str!("../../tests/fixtures/recorded_interrupted_tools.ndjson");
         let first = "58e2d9fd-22a5-4b1e-b100-ba5dbde7a298";
         let message = UserMessage::default();
-        assert!(state.submit(message.clone(), first, || Ok(())).is_ok());
+        assert!(went_out(&mut state, message.clone(), first, Ok(())));
         let mut states = Vec::new();
         for line in recorded.lines().filter(|line| line.starts_with('{')) {
             let Ok(frame) = crate::protocol::parse(line) else {
@@ -129,7 +130,7 @@ mod tests {
         );
         assert_eq!(state.prompts.get(first), Acceptance::Taken);
 
-        assert!(state.submit(message, "echoed", || Ok(())).is_ok());
+        assert!(went_out(&mut state, message, "echoed", Ok(())));
         let echo = r#"{"type":"user","uuid":"echoed","isReplay":true,"message":{"role":"user","content":"x"}}"#;
         assert!(crate::protocol::parse(echo).is_ok_and(|frame| state.shows(&frame)));
         assert!(

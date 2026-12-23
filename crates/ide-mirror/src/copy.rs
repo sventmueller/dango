@@ -244,10 +244,10 @@ impl Round {
         })
     }
 
-    /// The copy's file or link `rel` as it is now, read from the copy.
+    /// The copy's file `rel` as it is now, read from the copy and never through a link.
     pub(crate) fn read(&self, rel: &str) -> io::Result<Vec<u8>> {
         let path = self.root.join(rel);
-        if !self.inside_without_links(path.parent().unwrap_or(&self.root)) {
+        if !self.inside_without_links(path.parent().unwrap_or(&self.root)) || !fs::symlink_metadata(&path)?.is_file() {
             return Err(io::Error::from(io::ErrorKind::NotFound));
         }
         fs::read(path)
@@ -257,7 +257,11 @@ impl Round {
 impl Drop for Round {
     fn drop(&mut self) {
         for dir in self.opened.drain(..) {
-            let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(FOLDER_MODE));
+            if let Err(error) = fs::set_permissions(&dir, fs::Permissions::from_mode(FOLDER_MODE))
+                && error.kind() != io::ErrorKind::NotFound
+            {
+                ide_core::diag::report("closing a folder of a remote copy", error);
+            }
         }
         let _ = fs::remove_dir_all(&self.staging);
     }
@@ -313,6 +317,14 @@ mod tests {
         round.link("l", "sub").unwrap();
         round.file("sub/keep.txt", b"x", 0o644).unwrap();
         assert!(round.file("l/evil.txt", b"x", 0o644).is_err());
+        assert!(round.link("l/evil", "keep.txt").is_err());
+        assert!(round.make_folder("l/evil").is_err());
+        assert!(round.rename("sub/keep.txt", "l/evil.txt").is_err());
+        round.delete("l/keep.txt").unwrap();
+        round.delete_all("l/keep.txt").unwrap();
+        round.rename("l/keep.txt", "taken.txt").unwrap();
+        assert!(round.read("l/keep.txt").is_err() && round.read("l").is_err());
+        assert_eq!(round.read("sub/keep.txt").unwrap(), b"x");
         drop(round);
         assert!(!root.join("sub/evil.txt").exists());
         remove(&dir).unwrap();

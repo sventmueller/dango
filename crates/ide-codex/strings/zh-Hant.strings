@@ -14,3 +14,8 @@
 "Voller Zugriff" = "完整存取";
 "Zusammenarbeit" = "協作";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "不清楚代理程式是否已接受該訊息。重新傳送前，請先查看對話內容。";
+"Der Agent kennt die Einstellung {} nicht." = "代理程式不認得設定「{}」。";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "代理程式目前不再接受更多請求。";
+"Die Antwort auf {} passt nicht zum Formular." = "對「{}」的回答與表單不符。";
+"Der Befehl ließ sich nicht vollständig lesen" = "無法完整讀取該指令";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "無法完整讀取該權限請求";

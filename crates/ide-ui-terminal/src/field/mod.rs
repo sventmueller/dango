@@ -68,7 +68,7 @@ define_class!(
             // SAFETY: The overridden method, as AppKit calls it.
             let accepted: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
             if accepted {
-                guarded((), || crate::host().changed(self.ivars().view, crate::Change::Focused));
+                guarded((), || crate::host::events_host().changed(self.ivars().view, crate::Change::Focused));
             }
             accepted
         }

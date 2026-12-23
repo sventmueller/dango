@@ -119,7 +119,7 @@ fn tabs(folders: Rc<Vec<PathBuf>>, readings: Readings) {
             return give_up(NAME, "every workspace is open");
         };
         crate::terminal::open_tab(&controller, None);
-        controller.open_file(&folder.join("main.rs"));
+        controller.tabs().open_file(&folder.join("main.rs"));
         crate::browser::open_tab(&controller, Some(&url));
     }
     let Some(first) = helpers::window_of(&folders[0]) else {

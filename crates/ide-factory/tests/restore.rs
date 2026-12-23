@@ -83,7 +83,7 @@ fn a_commit_that_happened_before_its_end_was_logged_is_not_made_again() {
         tree: "t1".into(),
     }));
     next.settle();
-    assert_eq!(*next.get(&id).phase(), Phase::Refs);
+    assert_eq!(next.get(&id).phase(), Phase::Refs);
     assert_eq!(next.get(&id).work().head(), Some(("c1", "t1")));
     next.send(InputKind::Resume(Some(id.clone())));
     next.settle();
@@ -97,7 +97,7 @@ fn a_commit_that_did_not_happen_is_scanned_and_made_again() {
     let mut next = restart(&app);
     next.verified.push_back(None);
     next.settle();
-    assert_eq!(*next.get(&id).phase(), Phase::TurnScan);
+    assert_eq!(next.get(&id).phase(), Phase::TurnScan);
     next.send(InputKind::Resume(Some(id.clone())));
     next.settle();
     assert_eq!(next.asked("commit"), 1);
@@ -110,7 +110,7 @@ fn a_failed_log_write_starts_no_side_effect_and_pauses() {
     app.hold.insert("scan_secrets");
     let id = app.order("o1");
     app.settle();
-    assert_eq!(*app.get(&id).phase(), Phase::TurnScan);
+    assert_eq!(app.get(&id).phase(), Phase::TurnScan);
     let scan = app.take("scan_secrets").unwrap();
     let reply = app.reply(&scan).unwrap();
     app.unwritable.insert(id.clone());
@@ -122,7 +122,7 @@ fn a_failed_log_write_starts_no_side_effect_and_pauses() {
     );
     assert_eq!(app.condition(&id), Condition::Paused(PauseReason::LogUnwritable));
     assert_eq!(app.get(&id).work().open_operations(), 0);
-    assert_eq!(*app.get(&id).phase(), Phase::TurnScan);
+    assert_eq!(app.get(&id).phase(), Phase::TurnScan);
     app.unwritable.clear();
     app.hold.clear();
     app.send(InputKind::Resume(Some(id.clone())));
@@ -184,7 +184,7 @@ fn rejecting() -> (App, ide_factory::OrderId) {
         rejected: vec![ide_factory::HunkId("src/lib.rs#2".into())],
     });
     app.settle();
-    assert_eq!(*app.get(&id).phase(), Phase::Rejecting);
+    assert_eq!(app.get(&id).phase(), Phase::Rejecting);
     assert_eq!(app.get(&id).work().open_operations(), 1);
     (app, id)
 }
@@ -216,12 +216,126 @@ fn hunks_not_reversed_before_a_crash_are_reversed_once() {
     let mut next = restart(&app);
     next.verified.push_back(None);
     next.settle();
-    assert_eq!(*next.get(&id).phase(), Phase::Rejecting);
+    assert_eq!(next.get(&id).phase(), Phase::Rejecting);
     next.send(InputKind::Resume(Some(id.clone())));
     next.settle();
     assert_eq!(next.asked("reject_hunks"), 1);
     assert_eq!(next.station(&id), Station::Done);
     next.assert_replays();
+}
+
+#[test]
+fn an_order_sent_back_while_its_hunks_were_being_reversed_reverses_none_at_the_build() {
+    let (mut app, id) = rejecting();
+    app.hold.insert("send_prompt");
+    app.send(InputKind::BackToBuilder(id.clone(), "Do it differently.".into()));
+    app.settle();
+    let mut next = restart(&app);
+    next.verified.push_back(None);
+    next.settle();
+    assert_eq!(
+        (next.station(&id), next.get(&id).phase()),
+        (Station::Build, Phase::Idle)
+    );
+    next.send(InputKind::Resume(Some(id.clone())));
+    next.settle();
+    assert_eq!(next.asked("reject_hunks"), 0);
+    next.assert_replays();
+}
+
+/// The log `text` as if a newer build wrote its last line.
+fn continued_by_a_newer_build(text: &str) -> String {
+    let start = text.trim_end().rfind('\n').map_or(0, |n| n + 1);
+    format!("{}{}", &text[..start], text[start..].replacen("\"v\":1", "\"v\":2", 1))
+}
+
+#[test]
+fn an_order_a_newer_build_went_on_with_is_only_shown() {
+    let mut app = App::new(Stage::One, rules(WORKFLOW));
+    app.hold.insert("commit");
+    let id = app.order("o1");
+    app.settle();
+    let text = continued_by_a_newer_build(&app.logs[&id]);
+    let at = Stamp::new(1, app.wall + 1);
+    let mut defaults = ide_factory::workflow::UserDefaults::default();
+    defaults.set_resume_after_restart(true);
+    let restored = Factory::restore(Stage::One, support::rules_with(&defaults, WORKFLOW), &[text], at);
+    assert!(restored.problems[0].newer && !restored.problems[0].cut);
+    assert!(restored.step.log.is_empty() && restored.step.effects.is_empty());
+    let mut next = App::with(restored.factory);
+    let before = next.get(&id).clone();
+    assert!(before.newer() && before.station() == Station::Build);
+    for command in [
+        InputKind::Resume(Some(id.clone())),
+        InputKind::Continue(id.clone()),
+        InputKind::Abort(id.clone()),
+        InputKind::Delete(id.clone()),
+    ] {
+        let step = next.send(command);
+        assert_eq!(step.refusals.len(), 1);
+        assert!(step.log.is_empty() && step.effects.is_empty());
+    }
+    for input in [
+        InputKind::Resume(None),
+        InputKind::Windows(false),
+        InputKind::Windows(true),
+        InputKind::Quit,
+        InputKind::Tick,
+    ] {
+        let step = next.send(input);
+        assert!(step.log.is_empty() && step.effects.is_empty());
+    }
+    assert_eq!(*next.get(&id), before);
+}
+
+#[test]
+fn an_order_only_a_newer_build_wrote_is_named() {
+    let text = full_log().replace("\"v\":1", "\"v\":2");
+    let restored = Factory::restore(Stage::One, rules(WORKFLOW), &[text], Stamp::new(1, 1));
+    let id = ide_factory::OrderId("o1".into());
+    assert_eq!(restored.problems[0].order, Some(id.clone()));
+    assert!(restored.problems[0].newer);
+    assert!(restored.factory.order(&id).is_some_and(ide_factory::Order::newer));
+}
+
+/// A log as builds before the phase belonged to its station wrote it, with a failure in the app's own words.
+const OLD_LOG: &str = r#"{"v":1,"order":"o1","seq":0,"at":{"mono":1,"wall":1001},"event":{"event":"created","title":"Export","goal":"CSV","criteria":[],"options":{"risk":RISK,"scope":[],"budget":null,"casting":{},"skip_spec_approval":false},"base":{"branch":"main","commit":"base0"},"stage":"one"}}
+{"v":1,"order":"o1","seq":1,"at":{"mono":2,"wall":1002},"event":{"event":"phase","phase":{"phase":"slot"}}}
+{"v":1,"order":"o1","seq":2,"at":{"mono":3,"wall":1003},"event":{"event":"entered","station":"build"}}
+{"v":1,"order":"o1","seq":3,"at":{"mono":3,"wall":1003},"event":{"event":"phase","phase":{"phase":"idle"}}}
+{"v":1,"order":"o1","seq":4,"at":{"mono":3,"wall":1003},"event":{"event":"begun","op":"o1-1","action":{"action":"prepare_worktree","branch":"order/o1","base":"base0","location":LOCATION},"pre":{"pre":"commit","commit":"base0"},"target":{"target":"worktree_ready","branch":"order/o1"}}}
+{"v":1,"order":"o1","seq":5,"at":{"mono":3,"wall":1003},"event":{"event":"phase","phase":{"phase":"preparing","op":"o1-1"}}}
+{"v":1,"order":"o1","seq":6,"at":{"mono":4,"wall":1004},"event":{"event":"finished","op":"o1-1","result":{"result":"failed","detail":"Git ist fehlgeschlagen."}}}
+{"v":1,"order":"o1","seq":7,"at":{"mono":4,"wall":1004},"event":{"event":"phase","phase":{"phase":"idle"}}}
+{"v":1,"order":"o1","seq":8,"at":{"mono":4,"wall":1004},"event":{"event":"condition","condition":{"condition":"failed","why":{"reason":"effect","effect":"prepare worktree","detail":"Git ist fehlgeschlagen."}}}}
+"#;
+
+#[test]
+fn a_log_from_before_the_typed_phases_and_faults_replays_to_the_same_state() {
+    let risk = serde_json::to_string(&ide_factory::options::RiskChoice::default()).unwrap();
+    let location = serde_json::to_string(&ide_factory::workflow::WorktreeLocation::default()).unwrap();
+    let text = OLD_LOG.replace("RISK", &risk).replace("LOCATION", &location);
+    let log = read(&text);
+    assert_eq!((log.entries.len(), log.stopped_at), (9, None));
+    let replayed = |n: usize| ide_factory::Order::replay(&log.entries[..n]).unwrap();
+    let id = ide_factory::OperationId("o1-1".into());
+    assert_eq!(
+        (replayed(2).station(), replayed(2).phase()),
+        (Station::Intake, Phase::Slot)
+    );
+    assert_eq!(
+        (replayed(3).station(), replayed(3).phase()),
+        (Station::Build, Phase::Idle)
+    );
+    assert_eq!(replayed(6).phase(), Phase::Preparing { op: id });
+    let failed = ide_factory::FailReason::Effect {
+        effect: "prepare worktree".into(),
+        fault: ide_factory::fault::Fault::said("Git ist fehlgeschlagen."),
+    };
+    assert_eq!(
+        (replayed(9).phase(), replayed(9).condition()),
+        (Phase::Idle, &Condition::Failed(failed))
+    );
 }
 
 /// The log of one order taken through every station.

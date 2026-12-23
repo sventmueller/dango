@@ -81,7 +81,10 @@ fn change(option: &ConfigOption, value: String) -> Option<(String, String)> {
 
 /// Applies what session `session` still wants once its agent offers settings, telling the waiter at the first offer.
 pub(super) fn settle(book: &mut Book, session: SessionId) {
-    let Some(wanted) = book.choices.get_mut(&session) else {
+    let Some(record) = book.sessions.get_mut(session) else {
+        return;
+    };
+    let Some(wanted) = &mut record.wanted else {
         return;
     };
     let Some(driver) = book.registry.get_mut(session) else {
@@ -104,7 +107,7 @@ pub(super) fn settle(book: &mut Book, session: SessionId) {
         let _ = offered.send(());
     }
     if wanted.is_done() {
-        book.choices.remove(&session);
+        record.wanted = None;
     }
 }
 

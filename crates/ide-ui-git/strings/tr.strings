@@ -264,3 +264,5 @@
 "Konflikte lösen" = "Çakışmaları Çöz";
 "Ausschnitt schließen" = "Alıntıyı Kapat";
 "{} annehmen" = "Kabul Et: {}";
+"Die Liste ist unvollständig oder veraltet. {}" = "Liste eksik veya eski. {}";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Şu sunucunun web sayfalarının yapısı bilinmiyor: {}. Kendi GitHub, GitLab, Forgejo veya Gitea sunucunuz için CI ayarlarındaki bir ana makine kuralı yardımcı olur.";

@@ -237,15 +237,16 @@ pub fn remember_threads(handle: &Handle, cwd: &Path) {
         }
     };
     match handle.inner() {
-        Inner::Remote(remote) if remote.kind == crate::launch::PathKind::Codex => remote.then(
-            crate::handle::HandleCall::CodexThreads(cwd.to_path_buf()),
-            |reply| match reply {
-                Some(crate::handle::HandleReply::Threads(threads)) => threads,
-                _ => None,
-            },
-            keep,
-        ),
-        _ => listed_threads(handle, cwd, keep),
+        Inner::Remote(remote) => {
+            if remote.kind.traits().lists_threads {
+                let read = |reply| match reply {
+                    Some(crate::handle::HandleReply::Threads(threads)) => threads,
+                    _ => None,
+                };
+                remote.then(crate::handle::HandleCall::CodexThreads(cwd.to_path_buf()), read, keep);
+            }
+        }
+        Inner::Claude(_) | Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) => listed_threads(handle, cwd, keep),
     }
 }
 
@@ -256,8 +257,9 @@ pub(crate) fn listed_threads(
     cwd: &Path,
     done: impl FnOnce(Option<Vec<serde_json::Value>>) + Send + 'static,
 ) {
-    let Inner::Codex(session) = handle.inner() else {
-        return;
+    let session = match handle.inner() {
+        Inner::Codex(session) => session,
+        Inner::Claude(_) | Inner::OpenCode(_) | Inner::Acp(_) | Inner::Remote(_) => return,
     };
     let query = ide_codex::ThreadQuery {
         cwd: Some(cwd.to_path_buf()),

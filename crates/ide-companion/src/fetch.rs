@@ -205,7 +205,7 @@ pub enum Detail {
     Order(OrderView),
     /// For [`Want::Folders`].
     #[serde(alias = "Folders")]
-    Folders(crate::FolderList),
+    Folders(FolderList),
     /// For a [`crate::Action::RemoveWorkspace`] that did not end what runs in the workspace: its terminals and agent
     /// sessions by name.
     #[serde(alias = "Busy")]
@@ -404,6 +404,9 @@ pub struct CiRun {
     pub at: Option<u64>,
     #[serde(deserialize_with = "lenient::entries")]
     pub jobs: Vec<CiJob>,
+    /// Why its jobs could not be read, when `jobs` lacks them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jobs_reason: Option<String>,
 }
 
 /// The CI of a workspace's branch, newest run first.
@@ -466,6 +469,19 @@ pub struct Listing {
     pub entries: Vec<Entry>,
     /// Why there are none.
     pub reason: Option<String>,
+}
+
+/// The folders inside one folder of a server, for picking a new workspace's folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FolderList {
+    /// The folder's path on the server, which the next [`crate::Want::Folders`] and a new workspace name.
+    pub folder: String,
+    /// The path as the server shows it, with `~` for the home folder.
+    pub shown: String,
+    /// The folder above, `None` at the home folder, above which nothing is shown.
+    pub parent: Option<String>,
+    /// The names of the folders in it, without hidden ones.
+    pub folders: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

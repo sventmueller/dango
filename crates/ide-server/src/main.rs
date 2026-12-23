@@ -9,19 +9,20 @@ use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use ide_server::{Client, ConnectError, Ending, Hub, handover};
-use ide_wire::{Call, ClientKind, Endpoint, Listening, Reply, Status};
+use ide_wire::{Call, Endpoint, Listening, Reply};
 
 mod cli_error;
 mod net_cli;
+mod reach;
 mod restart;
 mod run;
 mod service;
 mod workspace_cli;
 
 use cli_error::CliError;
+use reach::{ASK, ask_older, connect, status_of, wait_for_server};
 
 const USAGE: &str = "usage: ide-server serve | status | terminals | stop | restart | restart-if-idle | bridge | run [--name <name>] -- <program> … | run --id <terminal id> | close --name <name> | pair | grant | devices | revoke <device> | network [on|off] [--port <port>] [--local on|off] | workspace … | setup | uninstall | version";
-const ASK: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
     ide_core::identity::set_identity(identity());
@@ -95,7 +96,7 @@ fn serve(endpoint: &Endpoint) -> Result<(), CliError> {
         let _ = ended.send(ending);
     });
     ide_server::end_when_idle_in_selftests(&hub);
-    ide_server::cloud::start(&hub);
+    hub.keep_tabs(ide_server::state_file());
     // The Mac's server app runs the factory itself; this program serves alone only off the Mac (E303).
     let factory = cfg!(not(target_vendor = "apple")).then(|| ide_server::factory::standalone::start(&hub));
     let ending = serve_until_ended(listening, &hub, &end);
@@ -121,41 +122,7 @@ fn restart() -> Result<(), CliError> {
     if service::managed() {
         std::process::exit(i32::from(service::RESTART_CODE));
     }
-    start_detached()
-}
-
-/// Starts `serve` in a session of its own, so it outlives the terminal and the ssh connection that started it.
-fn start_detached() -> Result<(), CliError> {
-    let program = std::env::current_exe()?;
-    Ok(detached(program).spawn().map(drop)?)
-}
-
-/// `program serve` in a process group of its own, without the terminal's input and output.
-fn detached(program: std::path::PathBuf) -> std::process::Command {
-    use std::os::unix::process::CommandExt as _;
-    let mut command = std::process::Command::new(program);
-    command
-        .arg("serve")
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .process_group(0);
-    command
-}
-
-fn connect(endpoint: &Endpoint) -> Result<Client, CliError> {
-    Client::connect(endpoint, ClientKind::Cli, ide_product::VERSION).map_err(CliError::NoServer)
-}
-
-/// The server at `endpoint`, started by `start` where none answers, as on a host without `systemd --user` (E296).
-fn connect_or_start(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), CliError>) -> Result<Client, CliError> {
-    match connect(endpoint) {
-        Err(error) if !error.is_of_another_version() => {
-            start()?;
-            net_cli::wait_for_server(|| connect(endpoint))
-        }
-        connected => connected,
-    }
+    service::start_detached()
 }
 
 fn status(endpoint: &Endpoint) -> Result<(), CliError> {
@@ -165,14 +132,6 @@ fn status(endpoint: &Endpoint) -> Result<(), CliError> {
     };
     println!("{}", serde_json::to_string_pretty(&status)?);
     Ok(())
-}
-
-/// What the server `client` talks to says of itself.
-fn status_of(client: &Client) -> Result<Status, CliError> {
-    match client.call(Call::Status, ASK)? {
-        Reply::Status(status) => Ok(status),
-        _ => Err(CliError::Unexpected),
-    }
 }
 
 fn terminals(endpoint: &Endpoint) -> Result<(), CliError> {
@@ -199,12 +158,6 @@ fn stop_at(client: &Client) -> Result<(), CliError> {
     Ok(client.call(Call::Shutdown, ASK).map(drop)?)
 }
 
-/// Has the server of 1.0.48 at `endpoint` carry out `ask`; what it says of itself where it answers with that.
-fn ask_older(endpoint: &Endpoint, ask: &handover::Ask) -> Result<Option<Status>, CliError> {
-    let stream = endpoint.connect()?;
-    Ok(handover::ask(stream, ClientKind::Cli, ide_product::VERSION, ask)?)
-}
-
 /// `restart`: ends the server running at `endpoint` and lets `start` start this program in its place, so an installed
 /// update takes effect; a server's own restart would start the program it was started from, which the update replaced.
 fn restart_at(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), CliError>) -> Result<(), CliError> {
@@ -223,7 +176,7 @@ fn restart_at(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), CliError>)
         }
     }
     start()?;
-    net_cli::wait_for_server(|| connect(endpoint)).map(drop)
+    wait_for_server(|| connect(endpoint)).map(drop)
 }
 
 /// The socket of the server at `endpoint`, after `start` where none answers, as an agent session of a remote workspace

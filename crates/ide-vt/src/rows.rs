@@ -11,6 +11,10 @@ use crate::cell::Row;
 pub struct Rows {
     order: VecDeque<u32>,
     slots: Vec<Row>,
+    /// The version of each slot's row: another one each time the row was handed out to change.
+    versions: Vec<u64>,
+    /// The version given last; it outlives the rows, so none is ever given twice.
+    clock: u64,
 }
 
 impl Rows {
@@ -28,8 +32,15 @@ impl Rows {
 
     /// Row `line` from the top, to change.
     pub fn get_mut(&mut self, line: usize) -> Option<&mut Row> {
-        let slot = *self.order.get(line)?;
-        self.slots.get_mut(slot as usize)
+        let slot = *self.order.get(line)? as usize;
+        self.clock += 1;
+        self.versions[slot] = self.clock;
+        self.slots.get_mut(slot)
+    }
+
+    /// The version of row `line`: while it stays the same, the row's cells and extras do too, wherever the row moves.
+    pub fn version(&self, line: usize) -> Option<u64> {
+        self.order.get(line).map(|&slot| self.versions[slot as usize])
     }
 
     /// The rows, top first.
@@ -39,7 +50,12 @@ impl Rows {
 
     /// Every row to change, in no particular order.
     pub fn each_mut(&mut self) -> impl Iterator<Item = &mut Row> {
-        self.slots.iter_mut()
+        let clock = &mut self.clock;
+        self.slots.iter_mut().zip(&mut self.versions).map(|(row, version)| {
+            *clock += 1;
+            *version = *clock;
+            row
+        })
     }
 
     pub fn push_back(&mut self, row: Row) {
@@ -58,6 +74,7 @@ impl Rows {
         let slot = self.order.remove(line)? as usize;
         let last = u32::try_from(self.slots.len() - 1).unwrap_or(u32::MAX);
         let row = self.slots.swap_remove(slot);
+        self.versions.swap_remove(slot);
         if let Some(moved) = self.order.iter_mut().find(|other| **other == last) {
             *moved = u32::try_from(slot).unwrap_or(u32::MAX);
         }
@@ -74,6 +91,7 @@ impl Rows {
 
     /// Takes all rows, top first.
     pub fn take_all(&mut self) -> Vec<Row> {
+        self.versions.clear();
         let mut slots: Vec<Option<Row>> = std::mem::take(&mut self.slots).into_iter().map(Some).collect();
         self.order
             .drain(..)
@@ -101,6 +119,8 @@ impl Rows {
 
     fn slot_for(&mut self, row: Row) -> u32 {
         self.slots.push(row);
+        self.clock += 1;
+        self.versions.push(self.clock);
         u32::try_from(self.slots.len() - 1).unwrap_or(u32::MAX)
     }
 }
@@ -116,17 +136,23 @@ impl Index<usize> for Rows {
 impl IndexMut<usize> for Rows {
     fn index_mut(&mut self, line: usize) -> &mut Row {
         let slot = self.order[line] as usize;
+        self.clock += 1;
+        self.versions[slot] = self.clock;
         &mut self.slots[slot]
     }
 }
 
 impl FromIterator<Row> for Rows {
     fn from_iter<I: IntoIterator<Item = Row>>(rows: I) -> Rows {
-        let slots: Vec<Row> = rows.into_iter().collect();
-        let order = (0..slots.len())
-            .map(|slot| u32::try_from(slot).unwrap_or(u32::MAX))
-            .collect();
-        Rows { order, slots }
+        let mut screen = Rows::default();
+        screen.extend(rows);
+        screen
+    }
+}
+
+impl Extend<Row> for Rows {
+    fn extend<I: IntoIterator<Item = Row>>(&mut self, rows: I) {
+        rows.into_iter().for_each(|row| self.push_back(row));
     }
 }
 
@@ -175,5 +201,34 @@ mod tests {
             screen.take_all().iter().map(|row| row.cells[0].c).collect::<String>(),
             "xfz"
         );
+    }
+
+    #[test]
+    fn a_version_stays_with_its_row_until_the_row_is_handed_out_to_change_and_never_comes_back() {
+        let mut screen = rows("abcd");
+        let versions = |screen: &Rows| {
+            (0..screen.len())
+                .filter_map(|line| screen.version(line))
+                .collect::<Vec<_>>()
+        };
+        let before = versions(&screen);
+        screen.rotate_up(0..4, 1);
+        screen.rotate_down(1..3, 1);
+        assert_eq!(versions(&screen), [before[1], before[3], before[2], before[0]]);
+        screen.remove(1);
+        assert_eq!(versions(&screen), [before[1], before[2], before[0]]);
+        screen[1].cells[0].c = 'x';
+        let changed = versions(&screen);
+        assert_eq!((changed[0], changed[2]), (before[1], before[0]));
+        assert!(!before.contains(&changed[1]));
+        screen.each_mut().for_each(|row| row.cells[0].c = 'y');
+        let all = versions(&screen);
+        assert!(
+            all.iter()
+                .all(|version| !before.contains(version) && !changed.contains(version))
+        );
+        let taken = screen.take_all();
+        screen.extend(taken);
+        assert!(versions(&screen).iter().all(|version| !all.contains(version)));
     }
 }

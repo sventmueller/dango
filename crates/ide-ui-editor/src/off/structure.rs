@@ -1,14 +1,9 @@
 //! The editor without Tree-sitter's parse: folds come from the language server or the indentation.
 
-use ide_document::Change;
 use objc2_app_kit::NSMenuItem;
 
 use crate::EditorTextView;
 use crate::fold::Lines;
-
-pub(crate) fn edited(_view: &EditorTextView, _change: &Change) {}
-
-pub(crate) fn restart(_view: &EditorTextView) {}
 
 pub(crate) fn schedule(_view: &EditorTextView) {}
 

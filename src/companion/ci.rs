@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use ide_ci::{Client, Job, Run};
 use ide_companion::{CiJob, CiRun, CiView, Detail, TextTail};
-use ide_core::explain::Explained;
+use ide_core::explain::{Explain, Explained};
 use splat_i18n::t;
 
 use ide_ui_companion::{Answer, At, Off, no_workspace, not_trusted};
@@ -57,9 +57,10 @@ impl Ci {
     /// The branch and HEAD commit; blocks.
     fn head(&self) -> Result<(Option<String>, String), Explained> {
         let repo = self.at.repo()?;
-        let sha = repo.head().ok().flatten().map(|c| c.to_string());
-        let sha = sha.ok_or_else(|| Explained(t("Das Repository hat noch keinen Commit.").to_owned()))?;
-        Ok((repo.current_branch().ok().flatten(), sha))
+        let unread = |error: ide_git::Error| Explained(error.explain());
+        let sha = (repo.head().map_err(unread)?)
+            .ok_or_else(|| Explained(t("Das Repository hat noch keinen Commit.").to_owned()))?;
+        Ok((repo.current_branch().map_err(unread)?, sha.to_string()))
     }
 
     /// The runs of the branch, newest first; blocks on the network.
@@ -105,10 +106,7 @@ fn pick(client: &Client, runs: Vec<Run>, run: u64, job: Option<u64>) -> Result<(
 
 /// The iPhone's view of `runs` of `branch`, each with its jobs; blocks on the network.
 fn ci_view(client: &Client, branch: Option<String>, runs: &[Run]) -> Detail {
-    let runs: Vec<CiRun> = runs
-        .iter()
-        .map(|run| run_view(run, &client.jobs(run).unwrap_or_default()))
-        .collect();
+    let runs: Vec<CiRun> = runs.iter().map(|run| run_view(run, client.jobs(run))).collect();
     let reason = runs
         .is_empty()
         .then(|| t("Für diesen Branch gibt es keine CI-Läufe.").to_owned());
@@ -172,7 +170,11 @@ fn parse_job(id: &str) -> Option<(u64, u64)> {
 }
 
 /// The run as the iPhone lists it.
-fn run_view(run: &Run, jobs: &[Job]) -> CiRun {
+fn run_view(run: &Run, jobs: Result<Vec<Job>, ide_ci::Error>) -> CiRun {
+    let (jobs, jobs_reason) = match jobs {
+        Ok(jobs) => (jobs, None),
+        Err(error) => (Vec::new(), Some(crate::ci_panel::problem(&error))),
+    };
     CiRun {
         id: run.id.to_string(),
         title: format!("{} #{}", run.name, run.number),
@@ -189,6 +191,7 @@ fn run_view(run: &Run, jobs: &[Job]) -> CiRun {
                 end: ci_end(job.state),
             })
             .collect(),
+        jobs_reason,
     }
 }
 

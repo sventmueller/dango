@@ -22,7 +22,8 @@ use objc2_ui_kit::{
 use splat_i18n::{t, tf};
 
 use crate::appearance::{
-    Drawn, cell, guarded, kind_title, lowercase_first, ns, session_image, status_colour, status_word,
+    Drawn, cell, guarded, kind_title, lowercase_first, ns, session_detail, session_image, session_name, status_colour,
+    status_word,
 };
 use crate::compose;
 use crate::order::OrderController;
@@ -364,7 +365,7 @@ impl SessionsController {
                 .sessions(&self.ivars().workspace.id, Instant::now()),
         );
         let old = self.ivars().sections.replace(sections(&all));
-        self.pass_on();
+        self.name_command();
         let Some(table) = self.tableView() else { return };
         let project_rows = self.ivars().project.borrow().len();
         let changed = match project_before {
@@ -452,13 +453,13 @@ impl SessionsController {
         let id = session.id.clone();
         let (title, message, button, action) = match session.kind {
             Kind::Terminal => (
-                tf("„{}“ schließen?", &[&session.title]),
+                tf("„{}“ schließen?", &[&session_name(session)]),
                 self.place().closing(),
                 t("Schließen"),
                 Action::Close { session: id.clone() },
             ),
             Kind::Agent => (
-                tf("„{}“ schließen?", &[&session.title]),
+                tf("„{}“ schließen?", &[&session_name(session)]),
                 match crate::direct::server_of(&self.ivars().workspace).as_deref() {
                     Some(server) => tf(
                         "Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab.",
@@ -521,7 +522,7 @@ impl SessionsController {
         let content = UIListContentConfiguration::subtitleCellConfiguration(mtm);
         let mut opens = true;
         if let Some(session) = self.session(path) {
-            content.setText(Some(&ns(&session.title)));
+            content.setText(Some(&ns(&session_name(&session))));
             content.textProperties().setNumberOfLines(2);
             content.secondaryTextProperties().setNumberOfLines(1);
             content
@@ -550,7 +551,7 @@ impl SessionsController {
                 (false, status, _) if session.detail.is_empty() => status_word(status),
                 // The Mac's line of an order starts with where it stands, such as "Erledigt".
                 (false, _, _) if session.kind == ide_companion::Kind::Order => session.detail.clone(),
-                (false, status, _) => format!("{} · {}", status_word(status), session.detail),
+                (false, status, _) => format!("{} · {}", status_word(status), session_detail(&session)),
             };
             content.setSecondaryText(Some(&ns(&line)));
             content

@@ -1,9 +1,11 @@
-- Terminaler på iPhone er live: i farver, uden mærkbar forsinkelse, med en tastelinje til pile, Retur og Esc og et felt til længere tekst. Hvis din Mac eller server ikke kan nås direkte, går input til en Mac med forsinkelse via iCloud.
-- iPhone kan oprette direkte forbindelse på dit eget netværk, også uden Tailscale. Det er slået fra, indtil du slår “Også på det lokale netværk” til i indstillingerne; kun parrede enheder får adgang.
-- Billeder, som værktøjer returnerer, f.eks. skærmbilleder og læste billedfiler, vises under deres kort på Mac og iPhone og kan åbnes i stor størrelse. iPhone viser også de fotos, du har sendt, og billeder fra underagenter.
-- Agenternes dialoger, f.eks. tilladelser, MCP-servere, hooks, skills og plugins, har et fælles, tydeligere layout; bekræftelser vises i det vindue, de hører til.
-- Codex viser de tilladelser, det faktisk arbejder med, appen hænger ikke længere, når du slutter og gemmer ikke-gemt tekst, og serveren skriver ikke længere dine terminalers miljøvariabler, som kan indeholde hemmeligheder, til disken.
-- Faner beholder deres rækkefølge efter en genstart, gendannede terminaler vises ikke længere dobbelt, og et arbejdsområde, hvis mappe er væk, åbner ikke længere det ene vindue efter det andet. Mange faner i en delt rude ruller i stedet for at gøre vinduet bredere.
-- ⌘Esc skifter pålideligt mellem editoren og inputfeltet for den agent, der er forrest.
-- Arbejdsområder i baggrunden bruger mindre hukommelse, og den installerede app fylder mindre på disken.
-- CI med Forgejo, Gitea, GitHub og GitLab virker også, når dine remotes angiver et SSH-alias: Angiv det rigtige navn under “API-vært” i indstillingerne.
+- Når du gemmer, overskrives det, et andet program, f.eks. en agent, har skrevet til samme arkiv i samme øjeblik, ikke længere. Ændringer udefra sammenlignes i baggrunden, så store åbne arkiver ikke længere får editoren til at hakke.
+- Dango forstår shellkommandoer mere præcist, før de køres for en agent: indstillinger, der skjuler en destruktiv kommando, genkendes, skrivning til en diskenhed afvises, og det, Dango ikke forstår, spørger det først om. Ved sjældne indstillinger spørger det derfor oftere end før.
+- Anmodninger om godkendelse, der ikke kan læses helt, siger det og tilbyder ingen permanent tilladelse. Codex’ anmodninger om netværksadgang nævner adressen.
+- Software Factory skelner mellem en fejl og et tomt resultat: arbejdsordrer stopper med årsagen i stedet for at fortsætte, korte Git-fejl forsøges igen, og projekter venter ikke længere på hinanden. Tilbagevendende arbejdsordrer starter ikke længere alle på én gang, når deres tidsplanfil er beskadiget.
+- Arbejdsordrer skrevet af en nyere version af Dango vises, men ændres eller afkortes aldrig af en ældre.
+- Appen fryser ikke længere, når du gemmer Software Factory-indstillingerne for et fjernprojekt, og den spørger, før den erstatter ændringer, som en anden har foretaget i mellemtiden.
+- Kladden til en ny arbejdsordre i Software Factory lukker ikke længere af sig selv, og en ældre version erstatter ikke længere det, du lige har skrevet.
+- En agent, der er gået galt, viser “Mislykkedes” i stedet for “Venter på dig”, og en agent, der går ned, efterlader ikke længere sin fane optaget.
+- En terminal, der ikke kan tegne, holder ikke længere de andre tilbage.
+- Du forbliver logget ind på GitLab, når flere dele af Dango fornyer login på samme tid, og det virker at oprette forbindelse igen, lige efter du har afbrudt et fjernarbejdsområde.
+- En ny mappe til synkronisering af indstillinger gælder med det samme, en genvejsfil, der ikke kan læses, overskrives aldrig, og indstillinger, der ikke kunne gemmes, siger det.

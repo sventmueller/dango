@@ -1,7 +1,7 @@
 use std::sync::mpsc::channel;
 
 use ide_agent_core::testing;
-use ide_thread::ThreadId;
+use ide_thread::{RequestState, ThreadId, ToolStatus};
 use transport::WRITE_QUEUE;
 
 use super::*;
@@ -115,7 +115,7 @@ fn an_answer_that_cannot_be_sent_leaves_the_request_waiting() {
     h.shared.writer.close();
     assert!(h.session().answer("p1-1", Choice::Option(0)).is_err());
     assert_eq!(h.state_of("permission-p1-1"), Some(RequestState::Pending));
-    assert!(h.shared.core.state().asks.contains_key("p1-1"));
+    assert!(h.shared.core.state().asks.contains("p1-1"));
 }
 
 #[test]
@@ -283,6 +283,29 @@ fn the_end_of_the_server_withdraws_everything_and_ends_compaction_even_when_idle
     assert!(!state.thread.busy());
 }
 
+#[test]
+fn the_end_of_the_server_ends_the_command_that_ran() {
+    let h = Harness::new("codex-eof-command", false);
+    h.note("turn/started", json!({"threadId": "main", "turn": {"id": "u"}}));
+    let command = json!({"type": "commandExecution", "id": "c1", "command": "sleep 60", "cwd": "/w",
+        "status": "inProgress", "commandActions": []});
+    h.note(
+        "item/started",
+        json!({"threadId": "main", "turnId": "u", "item": command}),
+    );
+    let status = || {
+        let state = h.shared.core.state();
+        match state.thread.entry_by_key("item:u:c1").map(|entry| &entry.kind) {
+            Some(ide_thread::EntryKind::ToolCall(call)) => Some(call.status.clone()),
+            _ => None,
+        }
+    };
+    assert_eq!(status(), Some(ToolStatus::InProgress));
+    h.shared.finish();
+    assert_eq!(status(), Some(ToolStatus::Failed));
+    assert!(!h.shared.core.state().thread.busy());
+}
+
 /// Sends `words` and gives the id of its request and the key it is known by.
 fn sent(h: &Harness, words: &str) -> (i64, String) {
     let message = UserMessage {
@@ -395,4 +418,40 @@ fn a_message_into_a_turn_is_unclear_after_a_timeout_and_absent_where_codex_refus
         Acceptance::Absent,
         "Codex provably has not taken it"
     );
+}
+
+#[test]
+fn a_message_beside_one_that_starts_a_turn_starts_no_second_one() {
+    let h = Harness::new("codex-two-prompts", false);
+    let (id, _) = sent(&h, "one");
+    let second = || h.session().send(testing::message("two"));
+    assert_eq!(second(), Err(SessionError::Busy));
+    h.shared.answered(id, Ok(json!({"turn": {"id": "u1"}})));
+    assert!(second().is_ok());
+    let request = h.written().pop().expect("a request");
+    assert_eq!(request["method"], method::TURN_STEER, "it joins the accepted turn");
+}
+
+#[test]
+fn a_stop_before_the_turn_begins_goes_out_once_it_did() {
+    let h = Harness::new("codex-stop-early", false);
+    sent(&h, "one");
+    h.session().cancel();
+    assert!(h.written().is_empty(), "no turn to name yet");
+    h.note("turn/started", json!({"threadId": "main", "turn": {"id": "u1"}}));
+    let stops = h.written();
+    assert_eq!(stops.len(), 1, "{stops:?}");
+    assert_eq!(stops[0]["method"], method::TURN_INTERRUPT);
+    assert_eq!(stops[0]["params"]["turnId"], "u1");
+}
+
+#[test]
+fn an_answer_lost_after_the_turn_began_leaves_the_turn_running() {
+    let h = Harness::new("codex-answer-lost", false);
+    let (id, _) = sent(&h, "one");
+    h.note("turn/started", json!({"threadId": "main", "turn": {"id": "u1"}}));
+    h.shared.answered(id, Err(SessionError::Timeout));
+    let state = h.shared.core.state();
+    assert_eq!(state.thread.status(), Status::Running);
+    assert_eq!(state.mapper.turn(), Some("u1"));
 }

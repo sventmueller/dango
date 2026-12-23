@@ -16,10 +16,7 @@ fn a_conversation_goes_on_in_a_new_session_and_the_hung_turn_before_reaches_it_n
     run.session.cancel();
     assert!(run.session.is_running(), "its call hangs");
 
-    let events = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let sink = events.clone();
-    let session = run.session.renew(move |event| sink.lock().unwrap().push(event));
-    let renewed = Run { session, events };
+    let renewed = Run::of(|hear| run.session.renew(hear));
     assert!(!renewed.session.is_running());
     assert_eq!(tool(&renewed.session.snapshot(), "d0").status, ToolStatus::Failed);
     send(&renewed, "go on");

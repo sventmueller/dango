@@ -15,12 +15,14 @@ pub(crate) fn list_workspace_at_once(cx: &AppContext, folder: &Path) {
         return;
     };
     let new = NewWorkspace {
-        folder: resolved(folder),
+        folder: cx.server_workspaces().resolved(folder),
         name: None,
         make_folder: false,
         trust: false,
     };
-    if let Ok(Reply::Workspace(entry)) = asks::answer(client.call(Call::CreateWorkspace(new), LISTED_WITHIN)) {
+    if let Ok(Reply::Workspace(entry)) =
+        ide_servers::failure::answer(client.call(Call::CreateWorkspace(new), LISTED_WITHIN))
+    {
         cx.server_workspaces().note(entry);
     }
 }

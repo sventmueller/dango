@@ -138,7 +138,7 @@ fn sent(root: PathBuf, key: AgentKey, shot: Option<Vec<u8>>, then: fn(PathBuf)) 
         return give_up(NAME, "the AI tab is open");
     };
     enlarge(&controller, &tab);
-    let idle = crate::host::status_colour(tab.agent_status());
+    let idle = crate::window::tab_status::colour(tab.agent_status());
     if let Some(png) = &shot {
         let frame = serde_json::json!({"type": "user", "uuid": "picture-sent", "message": {"role": "user", "content": [
             {"type": "text", "text": "Was fehlt hier?"},
@@ -146,7 +146,7 @@ fn sent(root: PathBuf, key: AgentKey, shot: Option<Vec<u8>>, then: fn(PathBuf)) 
         ]}});
         ide_ui_agent::probe::tab(&tab).feed(&format!("{}{frame}", ide_claude::replay::SENT));
     }
-    let working = crate::host::status_colour(tab.agent_status());
+    let working = crate::window::tab_status::colour(tab.agent_status());
     check(
         "an idle AI tab has no dot, one that works a green one",
         idle.is_none() && working.as_deref() == Some(&*objc2_app_kit::NSColor::systemGreenColor()),
@@ -188,8 +188,8 @@ fn sent_pictures(root: PathBuf, key: AgentKey, sent: Option<Vec<(f64, f64)>>, th
         };
         picture(&controller, "agent-outside-dark");
         appearance(&controller, constant!(NSAppearanceNameAqua));
-        if let Some(id) = tab_of(key).and_then(|tab| controller.tab_with_key(&tab.tab_key())) {
-            controller.close_tab(id);
+        if let Some(id) = tab_of(key).and_then(|tab| controller.tabs().with_key(&tab.tab_key())) {
+            controller.tabs().close(id);
         }
         helpers::wait_until(move || tab_of(key).is_none(), move |_| then(root));
     });

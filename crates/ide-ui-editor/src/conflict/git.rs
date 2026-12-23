@@ -68,9 +68,12 @@ pub(crate) fn start(view: &EditorTextView) {
 }
 
 fn read(path: &Path) -> Option<ConflictStages> {
-    let repository = ide_ui_git::git()?.discover(path, Policy::Trusted).ok()?;
-    match ide_git::conflict_stages(&repository, path) {
+    let read = ide_ui_git::git()?
+        .discover(path, Policy::Trusted)
+        .and_then(|repository| ide_git::conflict_stages(&repository, path));
+    match read {
         Ok(stages) => stages,
+        Err(ide_git::Error::NotARepository { .. }) => None,
         Err(error) => {
             ide_core::diag::report("reading a file's conflicts", error);
             None
@@ -161,6 +164,7 @@ pub(crate) fn caret_moved(view: &EditorTextView) {
     let caret = view.selectedRange().location;
     let moved = {
         let Ok(mut state) = view.ivars().file.conflict.try_borrow_mut() else {
+            view.once_free(caret_moved);
             return;
         };
         let Some(State::Git(resolving)) = state.as_mut() else {
@@ -301,7 +305,7 @@ fn saved(view: &EditorTextView) {
     }
     let checked = view.document().written_bytes();
     if let (Some(workspace), Some(path)) = (view.workspace(), view.document().path()) {
-        crate::host::host().stage_resolved(workspace.id(), path, checked);
+        crate::host::events_host().stage_resolved(workspace.id(), path, checked);
     }
     set(view, None);
 }
@@ -331,7 +335,7 @@ pub(crate) fn delete_file(view: &EditorTextView) {
         ide_ui_common::alert::warn(view.mtm(), t("Die Datei ließ sich nicht löschen."), &detail);
         return;
     }
-    crate::host::host().stage_resolved(workspace.id(), &path, None);
+    crate::host::events_host().stage_resolved(workspace.id(), &path, None);
     set(view, None);
     crate::closing::give_up(view.cx(), view);
     if let Some(tab) = view.ivars().tab.get() {

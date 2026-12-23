@@ -516,7 +516,7 @@ impl Surface {
 
 #[cfg(test)]
 mod tests {
-    use ide_terminal::{Cell, CellFlags, Cursor, CursorShape, Damage, Highlight, InputModes, Point, Snapshot};
+    use ide_terminal::{Cell, CellFlags, Cursor, CursorShape, Highlight, InputModes, Point, Snapshot};
 
     use super::*;
     use crate::images::{ImageTextures, Layers};
@@ -594,7 +594,7 @@ mod tests {
                 }
                 row.resize(columns, cell(' ', fg, bg, CellFlags::default()));
                 row.truncate(columns);
-                row
+                row.into()
             })
             .collect();
         Snapshot {
@@ -615,7 +615,6 @@ mod tests {
             }),
             display_offset: 0,
             history: 0,
-            damage: Damage::Full,
             background: bg,
             modes: InputModes::default(),
             images: Default::default(),
@@ -800,13 +799,13 @@ mod tests {
         let theme = palette::theme(true, false);
         let (fg, bg) = (theme.palette.foreground, theme.palette.background);
         let mut snapshot = screen(fg, bg, 12);
-        let mut blank = vec![cell(' ', fg, bg, CellFlags::default()); 12];
-        for row in &mut snapshot.rows {
-            row.clone_from(&blank);
+        let blank = vec![cell(' ', fg, bg, CellFlags::default()); 12];
+        snapshot.rows.fill(blank.clone().into());
+        for (line, column) in [(1, 2), (0, 8)] {
+            let mut row = blank.clone();
+            row[column] = cell('█', fg, bg, CellFlags::default());
+            snapshot.rows[line] = row.into();
         }
-        blank[2] = cell('█', fg, bg, CellFlags::default());
-        snapshot.rows[1] = blank;
-        snapshot.rows[0][8] = cell('█', fg, bg, CellFlags::default());
         snapshot.cursor.visible = false;
         snapshot.selection = None;
         let measured = (f64::from(m.pixels(m.cell_width)), f64::from(m.pixels(m.cell_height)));
@@ -931,9 +930,9 @@ mod tests {
         row[3] = cell(red, fg, bg, CellFlags::default());
         for (index, line) in snapshot.rows.iter_mut().enumerate() {
             *line = if index == 0 {
-                row.clone()
+                row.clone().into()
             } else {
-                vec![cell(' ', fg, bg, CellFlags::default()); 8]
+                vec![cell(' ', fg, bg, CellFlags::default()); 8].into()
             };
         }
         snapshot.cursor.visible = false;

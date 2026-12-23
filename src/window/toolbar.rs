@@ -158,7 +158,7 @@ pub(crate) fn validate(controller: &WindowController, item: &NSToolbarItem) -> b
 /// Shows on the switch in the toolbar of `controller`'s window tab in front what the field of its terminal does now,
 /// which changes without an event that would have AppKit ask.
 pub(crate) fn show_field(controller: &WindowController) {
-    if let Some(toolbar) = controller.current_tab().and_then(|tab| tab.window().toolbar()) {
+    if let Some(toolbar) = controller.tabs().current().and_then(|tab| tab.window().toolbar()) {
         toolbar.validateVisibleItems();
     }
 }
@@ -174,7 +174,8 @@ pub(crate) fn toggle_field(controller: &WindowController, item: &NSToolbarItem) 
 fn terminal_of(controller: &WindowController, item: &NSToolbarItem) -> Option<Retained<TerminalView>> {
     let toolbar = item.toolbar()?;
     let tab = controller
-        .open_tabs()
+        .tabs()
+        .all()
         .into_iter()
         .find(|tab| tab.window().toolbar().is_some_and(|own| std::ptr::eq(&*own, &*toolbar)))?;
     crate::terminal::of_document(controller, tab.focused()?.id)
@@ -314,7 +315,13 @@ pub(crate) fn agent_clicked_in(controller: &WindowController, view: &NSView) {
 }
 
 fn open_only(controller: &WindowController, agent: OnlyAgent) {
-    controller.at_end(|| {
+    controller
+        .folder()
+        .when_ready(move |controller| open_only_now(controller, agent));
+}
+
+fn open_only_now(controller: &WindowController, agent: OnlyAgent) {
+    controller.tabs().at_end(|| {
         let tab = match agent {
             OnlyAgent::Claude => ide_ui_agent::open_tab(controller, None),
             OnlyAgent::Preset(index) => ide_ui_agent::open_preset(controller, index),

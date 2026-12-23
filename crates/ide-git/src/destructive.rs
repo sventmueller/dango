@@ -77,7 +77,7 @@ impl Destructive<'_> {
     /// Deletes the stash entry `stash`; `Error::StashMoved` when it is no longer at its place.
     pub fn drop_stash(&self, stash: &Stash) -> Result<()> {
         let repository = self.repository;
-        let name = repository.checked_name(stash)?;
+        let name = repository.stashes().checked_name(stash)?;
         repository
             .git()
             .ok(repository.call(["stash", "drop", "--quiet", name.as_str()]))
@@ -93,7 +93,7 @@ impl Destructive<'_> {
     /// Abandons the stash apply that waits at its conflicts and puts back the index and working tree from before it,
     /// dropping the conflict resolutions made so far; the entry stays in the stash.
     pub fn abort_stash_apply(&self) -> Result<()> {
-        self.repository.abort_stash_apply_with()
+        self.repository.stashes().abort()
     }
 
     fn clean_with(&self, mode: &str, prefix: &str) -> Result<Vec<PathBuf>> {

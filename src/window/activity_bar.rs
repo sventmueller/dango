@@ -2,7 +2,8 @@
 //! symbol, for every window and the next start. The Problems symbol sits apart above the settings and shows only while
 //! there are errors or warnings, or its panel shows.
 
-use ide_core::settings::{Settings, keys};
+use ide_core::settings::Settings;
+use ide_ui_settings::keys;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
@@ -282,6 +283,13 @@ pub(crate) fn choosable() -> impl Iterator<Item = Panel> {
     Panel::ALL.into_iter().filter(|panel| *panel != Panel::Problems)
 }
 
+/// Whether the symbol of `panel` can go while those of `hidden` are gone: one panel's symbol stays. The workspaces'
+/// symbol switches workspaces on and off and does not count among the panels'.
+pub(crate) fn may_hide(panel: Panel, hidden: &[Panel]) -> bool {
+    let panels = |panel: &Panel| *panel != Panel::Workspaces;
+    panel == Panel::Workspaces || hidden.iter().copied().filter(panels).count() + 1 < choosable().filter(panels).count()
+}
+
 /// The panels whose symbol the user hid, in the order of the bar.
 pub(crate) fn hidden() -> Vec<Panel> {
     let ids = Settings::load_user().get(&keys::HIDDEN_PANELS);
@@ -293,9 +301,10 @@ pub(crate) fn hidden() -> Vec<Panel> {
 /// Remembers `hidden` as the panels whose symbol stays out.
 pub(crate) fn store_hidden(hidden: &[Panel]) {
     let ids: Vec<String> = hidden.iter().map(|panel| panel.id().to_string()).collect();
-    if let Err(error) = Settings::load_user().set(&keys::HIDDEN_PANELS, &ids) {
-        crate::diag::report("saving the hidden sidebar symbols", error);
-    }
+    ide_ui_common::unsaved::kept(
+        "saving the hidden sidebar symbols",
+        Settings::load_user().set(&keys::HIDDEN_PANELS, &ids),
+    );
 }
 
 /// One item per panel, ticked while its symbol shows; the window controller validates and answers them.
@@ -384,7 +393,7 @@ fn sized(button: &NSButton) {
 
 #[cfg(test)]
 mod tests {
-    use super::count_text;
+    use super::{Panel, choosable, count_text, may_hide};
 
     #[test]
     fn the_number_beside_the_git_symbol_counts_thousands_past_999() {
@@ -395,5 +404,17 @@ mod tests {
         assert_eq!(count_text(2999), "2k+");
         assert_eq!(count_text(9_999), "9k+");
         assert_eq!(count_text(123_456), "9k+");
+    }
+
+    #[test]
+    fn one_panels_symbol_stays_whether_or_not_the_workspaces_show() {
+        let mut hidden: Vec<Panel> = choosable().filter(|panel| *panel != Panel::Workspaces).collect();
+        let last = hidden.pop().unwrap();
+        assert!(!may_hide(last, &hidden));
+        assert!(may_hide(Panel::Workspaces, &hidden));
+        hidden.push(Panel::Workspaces);
+        assert!(!may_hide(last, &hidden));
+        hidden.remove(0);
+        assert!(may_hide(last, &hidden));
     }
 }

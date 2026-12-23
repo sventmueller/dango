@@ -64,6 +64,7 @@ pub(crate) fn open_remote(
         WindowController::open_new(&cx, front.mtm(), Some(remote.base.clone()))
     };
     let welcome: Vec<_> = controller
+        .tabs()
         .documents()
         .into_iter()
         .filter(|document| document.kind == TabKind::Welcome)
@@ -71,7 +72,7 @@ pub(crate) fn open_remote(
         .collect();
     crate::terminal::open_tab(&controller, None);
     for id in welcome {
-        controller.close_tab(id);
+        controller.tabs().close(id);
     }
     crate::session::changed();
     controller

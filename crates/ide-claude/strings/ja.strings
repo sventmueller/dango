@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "ターミナルでclaudeを実行してサインインしてください: {}";
 "Unerwartete Antwort: {}" = "予期しない応答: {}";
 "{} wurde nicht gefunden." = "{}が見つかりませんでした。";
+"Der Agent arbeitet noch." = "エージェントはまだ作業中です。";

@@ -8,21 +8,24 @@
 
 use std::cell::Cell;
 
-use ide_document::{Edit, Unit};
+use ide_document::{Edit, EditError, Revision, Unit};
 use ide_vim::{Effect, Mode, Note, Outcome, Vim};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{NSColor, NSEvent, NSEventModifierFlags, NSMenuItem, NSTextField};
 use objc2_foundation::{NSRange, NSString};
-use splat_i18n::{t, tf};
 
 use super::view::EditorTextView;
+use crate::followers::{Follower, Turn};
 use crate::util::OnDrop;
 
 mod closing;
 mod keyboard;
 mod mark;
+mod words;
+
+use words::{mode_name, say};
 
 /// Whether editors use Vim's keys, as the user last chose; read from the settings once.
 #[derive(Default)]
@@ -48,6 +51,8 @@ impl Enabled {
 #[derive(Default)]
 pub(crate) struct State {
     vim: Option<Vim>,
+    /// The document's revision whose text Vim's copy holds, but for what is typed in Insert mode since.
+    seen: Option<Revision>,
     /// Vim's own edits are being applied, which its copy already has.
     applying: bool,
     /// An undo group of an insert pass is open.
@@ -73,7 +78,7 @@ pub(crate) fn toggle(cx: &crate::State) {
     let enabled = &cx.editor().vim;
     let value = !enabled.get();
     enabled.0.set(Some(value));
-    crate::host::host().set_vim_mode(value);
+    crate::host::settings_host().set_vim_mode(value);
     for view in cx.editors().live() {
         attach(&view);
     }
@@ -105,6 +110,7 @@ pub(crate) fn attach(view: &EditorTextView) {
     let mut state = view.ivars().vim.borrow_mut();
     state.crlf = vim.as_ref().is_some_and(|(_, crlf)| *crlf);
     state.vim = vim.map(|(vim, _)| vim);
+    state.seen = Some(view.document().revision());
     drop(state);
     objects_found(view);
     show(view);
@@ -289,6 +295,12 @@ pub(crate) fn control_key(view: &EditorTextView, event: &NSEvent) -> bool {
     true
 }
 
+/// Vim's copy of the text takes what Vim did not do itself.
+pub(crate) const COPY: Follower = Follower::once(ide_core::signpost::name!("edit: vim"), Turn::Mirror, |view, _| {
+    changed(view)
+})
+.restarting(changed);
+
 /// The editor's text changed by something other than Vim, such as the agent, the file or the user typing in Insert
 /// mode: Vim's copy follows, but not keystroke by keystroke while it types along in Insert mode.
 pub(crate) fn changed(view: &EditorTextView) {
@@ -338,6 +350,7 @@ fn sync_copy(view: &EditorTextView) {
     let (line, column) = line_column(view, view.selectedRange().location);
     let mut state = view.ivars().vim.borrow_mut();
     state.crlf = ide_vim::has_crlf(&text);
+    state.seen = Some(view.document().revision());
     if let Some(vim) = state.vim.as_mut() {
         let _ = vim.resync_rope(&text);
         vim.set_cursor(line, column);
@@ -366,13 +379,19 @@ fn load_clipboard(view: &EditorTextView) {
     }
 }
 
-/// Runs `f` on `view`'s Vim and applies what it did to the editor.
+/// Runs `f` on `view`'s Vim and applies what it did to the editor. Vim's copy takes the document's text before where it
+/// missed a change, so that no key works on an old one.
 fn run(view: &EditorTextView, f: impl FnOnce(&mut Vim) -> Outcome) {
     load_clipboard(view);
+    if view.ivars().vim.borrow().seen != Some(view.document().revision()) {
+        sync_copy(view);
+    }
+    let read_only = view.document().read_only().is_some();
     let before = mode(view);
     let outcome = {
         let mut state = view.ivars().vim.borrow_mut();
         let Some(vim) = state.vim.as_mut() else { return };
+        vim.set_read_only(read_only);
         f(vim)
     };
     let after = mode(view);
@@ -386,7 +405,8 @@ fn run(view: &EditorTextView, f: impl FnOnce(&mut Vim) -> Outcome) {
     show(view);
 }
 
-/// Makes Vim's replacements in the editor's document, each an undo step unless an insert pass groups them.
+/// Makes Vim's replacements in the editor's document, each an undo step unless an insert pass groups them. Vim's copy has
+/// them already, so it takes the text again where the editor refuses one.
 fn apply(view: &EditorTextView, outcome: &Outcome) {
     if outcome.replacements.is_empty() {
         return;
@@ -400,6 +420,19 @@ fn apply(view: &EditorTextView, outcome: &Outcome) {
         take_text(view);
         return;
     }
+    if let Err(error) = make(view, outcome) {
+        take_text(view);
+        match error {
+            EditError::ReadOnly(_) => perform(view, Effect::Note(Note::ReadOnly)),
+            EditError::Position(_) => {
+                objc2_app_kit::NSBeep();
+                ide_core::diag::report("applying a Vim edit", error);
+            }
+        }
+    }
+}
+
+fn make(view: &EditorTextView, outcome: &Outcome) -> Result<(), EditError> {
     let ending = if view.ivars().vim.borrow().crlf { "\r\n" } else { "\n" };
     view.ivars().vim.borrow_mut().applying = true;
     let _applying = OnDrop::new(|| view.ivars().vim.borrow_mut().applying = false);
@@ -410,12 +443,11 @@ fn apply(view: &EditorTextView, outcome: &Outcome) {
         let change = view.document_mut().apply(Edit {
             range_utf16: start..end,
             text,
-        });
-        match change {
-            Ok(change) => view.apply_vim_change(&change),
-            Err(error) => ide_core::diag::report("applying a Vim edit", error),
-        }
+        })?;
+        view.apply_vim_changes(std::slice::from_ref(&change));
+        view.ivars().vim.borrow_mut().seen = Some(change.revision);
     }
+    Ok(())
 }
 
 /// Vim takes the editor's text again, with the cursor where the first difference begins.
@@ -423,6 +455,7 @@ fn take_text(view: &EditorTextView) {
     let text = view.document().text().rope().clone();
     let mut state = view.ivars().vim.borrow_mut();
     state.crlf = ide_vim::has_crlf(&text);
+    state.seen = Some(view.document().revision());
     if let Some(vim) = state.vim.as_mut()
         && let Some((line, column)) = vim.resync_rope(&text)
     {
@@ -457,33 +490,13 @@ fn perform(view: &EditorTextView, effect: Effect) {
             view.ivars().vim.borrow_mut().clipboard = pasteboard.changeCount();
         }
         Effect::Highlight(found) => mark::show(view, found),
+        Effect::Indent(ref lines, _) | Effect::Reindent(ref lines)
+            if !crate::excerpt::allows_lines(view, lines.clone().map(|line| (line, line, line))) =>
+        {
+            objc2_app_kit::NSBeep();
+        }
         Effect::Indent(lines, levels) => super::indent::shift_lines(view, lines, levels),
         Effect::Reindent(lines) => super::indent::reindent_lines(view, lines),
-    }
-}
-
-/// What `note` says in the user's language: Vim's words, with Vim's error number where Vim has the message so that
-/// `:help` finds it.
-fn say(note: &Note) -> String {
-    match note {
-        Note::PatternNotFound(pattern) => tf("E486: Muster nicht gefunden: {}", &[pattern.as_str()]),
-        Note::NoPreviousPattern => t("E35: Kein vorheriger regulärer Ausdruck").to_string(),
-        Note::InvalidPattern { pattern, detail } => {
-            ide_core::diag::report("a Vim pattern", detail);
-            tf("E383: Unzulässiges Suchmuster: {}", &[pattern.as_str()])
-        }
-        Note::UnsupportedCommand(command) => tf("Befehl nicht unterstützt: {}", &[command.as_str()]),
-        Note::NoWordUnderCursor => t("E348: Keine Zeichenkette unter dem Cursor").to_string(),
-        Note::NoSelection => t("Keine Auswahl").to_string(),
-        Note::MarkNotSet => t("E20: Markierung nicht gesetzt").to_string(),
-        Note::ReadOnly => t("E21: Kann keine Änderungen machen").to_string(),
-        Note::NoPreviousMacro => t("E748: Kein bereits verwendetes Register").to_string(),
-        Note::UnsupportedRegister => t("E354: Ungültiger Registername").to_string(),
-        Note::InvalidDigraph(first, second) => tf("Unbekannter Digraph: {}", &[&format!("{first}{second}")]),
-        Note::Other(detail) => {
-            ide_core::diag::report("a Vim command", detail);
-            t("Das kann der Vim-Modus nicht").to_string()
-        }
     }
 }
 
@@ -532,18 +545,6 @@ fn show(view: &EditorTextView) {
         ide_ui_common::panel::announce(view.mtm(), mode_name(mode));
     }
     super::overlay::redraw(view);
-}
-
-fn mode_name(mode: Mode) -> &'static str {
-    match mode {
-        Mode::Normal => t("NORMAL"),
-        Mode::Insert => t("EINFÜGEN"),
-        Mode::Replace => t("ERSETZEN"),
-        Mode::Visual => t("VISUELL"),
-        Mode::VisualLine => t("VISUELL ZEILE"),
-        Mode::VisualBlock => t("VISUELL BLOCK"),
-        Mode::Prompt => "",
-    }
 }
 
 /// Adds the mode's label to the editor's status bar `stack`, hidden while the Vim mode is off.

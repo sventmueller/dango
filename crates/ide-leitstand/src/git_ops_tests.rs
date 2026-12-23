@@ -39,16 +39,12 @@ fn a_worktree_is_not_made_from_a_missing_base_nor_on_a_branch_another_has() {
     let missing = make_worktree(&repos, &root, &OrderId("o-1".into()), "order/o-1", "nope");
     assert_eq!(
         missing.map(|t| t.branch),
-        Err(Box::new(OpResult::Failed {
-            detail: splat_i18n::tf("Den Branch „{}“ gibt es nicht.", &["nope"]),
-        }))
+        Err(Box::new(stopped(Stopped::NoBranch("nope".into()))))
     );
     let taken = make_worktree(&repos, &root, &OrderId("o-2".into()), "custom", "main");
     assert_eq!(
         taken.map(|t| t.branch),
-        Err(Box::new(OpResult::Failed {
-            detail: splat_i18n::tf("Der Branch „{}“ ist schon vergeben.", &["custom"]),
-        }))
+        Err(Box::new(stopped(Stopped::BranchTaken("custom".into()))))
     );
     assert!(tree_of(&root, &OrderId("o-9".into())).is_none());
 }
@@ -128,18 +124,8 @@ fn a_take_over_waits_for_a_clean_base_and_the_accepted_commit_then_merges_it() {
     let (_scratch, root, repos) = repository("take-over");
     let order = OrderId("o-1".into());
     let (tree, parent, made) = committed(&repos, &root, &order, "b.txt", "b\n");
-    assert_eq!(
-        take_over(&repos, &tree, "not a commit"),
-        OpResult::Failed {
-            detail: splat_i18n::t("Der abgenommene Stand ist kein Commit.").into(),
-        }
-    );
-    assert_eq!(
-        take_over(&repos, &tree, &parent),
-        OpResult::Failed {
-            detail: splat_i18n::t("Der Branch des Auftrags steht nicht mehr auf dem abgenommenen Stand.").into(),
-        }
-    );
+    assert_eq!(take_over(&repos, &tree, "not a commit"), stopped(Stopped::NotACommit));
+    assert_eq!(take_over(&repos, &tree, &parent), stopped(Stopped::BranchMoved));
     std::fs::write(root.join("a.txt"), "changed by the user\n").unwrap();
     assert_eq!(
         take_over(&repos, &tree, &made),
@@ -235,4 +221,38 @@ fn the_reviewer_reads_the_diff_and_the_messages_without_the_operation_trailer() 
         failed(&ide_git::Error::NothingToCommit),
         OpResult::Failed { .. }
     ));
+}
+
+#[test]
+fn a_commit_waits_for_a_lock_another_git_holds() {
+    let (_scratch, root, repos) = repository("held-lock");
+    let order = OrderId("o-1".into());
+    let tree = make_worktree(&repos, &root, &order, "order/o-1", "main").unwrap();
+    let copy = open_in(&repos, &tree.path).unwrap();
+    let parent = copy.head().unwrap().unwrap().to_string();
+    std::fs::write(tree.path.join("b.txt"), "b\n").unwrap();
+    let lock = copy.git_dir().join("index.lock");
+    std::fs::write(&lock, "").unwrap();
+    let op = OperationId("op-1".into());
+    let failed = commit(&copy, "order/o-1", &op, "Add b", &parent);
+    let fault = |result: &OpResult| match result {
+        OpResult::Failed { fault } => Some(fault.clone()),
+        _ => None,
+    };
+    let held = fault(&failed).expect("git refuses while the lock is held");
+    assert!(held.transient(), "{held:?}");
+    assert!(
+        held.detail().contains("index.lock"),
+        "the log keeps git's own words: {held:?}"
+    );
+    let done = crate::retry::patiently(
+        |again| {
+            if again {
+                let _ = std::fs::remove_file(&lock);
+            }
+            commit(&copy, "order/o-1", &op, "Add b", &parent)
+        },
+        fault,
+    );
+    assert!(matches!(done, OpResult::Committed { .. }), "{done:?}");
 }

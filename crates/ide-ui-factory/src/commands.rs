@@ -136,7 +136,7 @@ impl OrderCommands {
             };
             return self
                 .front_order()
-                .and_then(|(target, id)| host().order(target.root(), &id))
+                .and_then(|(target, id)| host().factory(target.root()).order(&id))
                 .is_some_and(|detail| detail.can(command));
         }
         if action == sel!(ideFactoryMenuOpen:) {

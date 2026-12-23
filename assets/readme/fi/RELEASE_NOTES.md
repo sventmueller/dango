@@ -1,9 +1,11 @@
-- iPhonen päätteet ovat reaaliaikaisia: värillisiä, ilman havaittavaa viivettä, ja niissä on näppäinpalkki nuolille, rivinvaihdolle ja Escille sekä kenttä pidemmille teksteille. Jos Maciin tai palvelimeen ei saada suoraa yhteyttä, Macille menevä syöte kulkee viiveellä iCloudin kautta.
-- iPhone voi muodostaa suoran yhteyden omassa verkossasi myös ilman Tailscalea. Se on pois päältä, kunnes otat asetuksissa käyttöön kohdan ”Myös lähiverkossa”; vain laiteparin muodostaneet laitteet pääsevät sisään.
-- Työkalujen palauttamat kuvat, kuten näyttökuvat ja luetut kuvatiedostot, näkyvät korttinsa alla Macissa ja iPhonessa ja avautuvat suurina. iPhone näyttää myös lähettämäsi kuvat ja aliagenttien kuvat.
-- Agenttien valintaikkunoilla, kuten käyttöoikeuksilla, MCP-palvelimilla, hookeilla, skilleillä ja liitännäisillä, on yhteinen, selkeämpi asettelu; vahvistukset näkyvät siinä ikkunassa, johon ne kuuluvat.
-- Codex näyttää oikeudet, joilla se todella toimii, lopettaminen ja tallentamattoman tekstin tallennus ei enää jumiudu, eikä palvelin enää kirjoita levylle pääteistuntojesi ympäristömuuttujia, joissa voi olla salaisuuksia.
-- Välilehdet säilyttävät järjestyksensä uudelleenkäynnistyksessä, palautetut päätteet eivät enää näy kahteen kertaan, eikä työtila, jonka kansio puuttuu, enää avaa ikkunaa toisensa perään. Jaetun osan monet välilehdet vierivät sen sijaan, että ne leventäisivät ikkunaa.
-- ⌘Esc vaihtaa luotettavasti editorin ja edessä olevan agentin syötekentän välillä.
-- Taustalla olevat työtilat käyttävät vähemmän muistia, ja asennettu appi vie vähemmän levytilaa.
-- CI toimii Forgejon, Gitean, GitHubin ja GitLabin kanssa myös silloin, kun etävarastosi käyttävät SSH-aliasta: anna oikea nimi asetusten kohdassa ”API-palvelin”.
+- Tallentaminen ei enää korvaa sitä, mitä toinen ohjelma, kuten agentti, on samalla hetkellä kirjoittanut samaan tiedostoon. Ulkopuoliset muutokset verrataan taustalla, joten suuret avoimet tiedostot eivät enää saa editoria nykimään.
+- Dango ymmärtää komentotulkin komennot tarkemmin ennen kuin suorittaa ne agentin puolesta: tuhoisan komennon peittävät valitsimet tunnistetaan, levylaitteelle kirjoittaminen estetään, ja mitä Dango ei ymmärrä, siitä se kysyy ensin. Siksi harvinaisten valitsimien kohdalla se kysyy nyt aiempaa useammin.
+- Hyväksymispyynnöt, joita ei voi lukea kokonaan, kertovat sen eivätkä tarjoa pysyvää lupaa. Codexin verkkoyhteyttä koskevissa pyynnöissä mainitaan osoite.
+- Software Factory erottaa virheen tyhjästä tuloksesta: työtilaukset pysähtyvät ja kertovat syyn sen sijaan, että jatkaisivat, lyhyet Git-häiriöt yritetään uudelleen, eivätkä projektit enää odota toisiaan. Toistuvat työtilaukset eivät enää käynnisty kaikki kerralla, kun niiden aikataulutiedosto on vioittunut.
+- Uudemman Dango-version kirjoittamat työtilaukset näytetään, mutta vanhempi versio ei koskaan muuta eikä lyhennä niitä.
+- Etäprojektin Software Factory -asetusten tallentaminen ei enää jumita appia, ja se kysyy ennen kuin korvaa jonkun muun sillä välin tekemät muutokset.
+- Uuden työtilauksen luonnos ei enää sulkeudu itsestään Software Factoryssa, eikä vanhempi versio enää korvaa juuri kirjoittamaasi tekstiä.
+- Epäonnistunut agentti näyttää ”Epäonnistui” eikä ”Odottaa sinua”, ja kaatunut agentti ei enää jätä välilehteään varatuksi.
+- Pääte, joka ei pysty piirtämään, ei enää pidättele muita.
+- GitLab-kirjautuminen säilyy, kun useat Dangon osat uusivat sen yhtä aikaa, ja yhteyden muodostaminen uudelleen heti etätyötilan yhteyden katkaisun jälkeen toimii.
+- Asetusten synkronoinnin kansion vaihtaminen tulee voimaan heti, lukukelvotonta pikanäppäintiedostoa ei koskaan korvata, ja asetukset, joita ei voitu tallentaa, ilmoittavat siitä.

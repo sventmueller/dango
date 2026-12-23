@@ -61,19 +61,17 @@ fn wait(id: u64, hash: CommitId, pages: usize, before: usize, until: Instant) {
 }
 
 fn select(panel: &GitPanel, hash: &CommitId) {
-    panel.state().collapsed.remove(&Section::Commits);
+    let commits = RowKey::Section(Section::Commits);
+    let _ = panel.state().open.note(commits.clone(), true);
     let Some(ui) = panel.ui() else { return };
     let outline = &ui.outline;
-    let section = panel.item_for(&RowKey::Section(Section::Commits));
-    // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-    unsafe { outline.expandItem(Some(&section)) };
-    // SAFETY: `item_for` returns the panel's cached item for the key, the same object the data source gave the view.
-    let row = unsafe { outline.rowForItem(Some(&panel.item_for(&RowKey::Commit(hash.clone())))) };
-    let Ok(index) = usize::try_from(row) else {
+    let tree = panel.list().tree();
+    tree.set_open(outline, &commits, true);
+    let Some(index) = tree.row_of(outline, &RowKey::Commit(hash.clone())) else {
         return;
     };
     outline.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(index), false);
-    outline.scrollRowToVisible(row);
+    outline.scrollRowToVisible(index.cast_signed());
     if let Some(window) = outline.window() {
         window.makeFirstResponder(Some(outline));
     }

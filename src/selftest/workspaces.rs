@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use ide_layout::{Editor, Layout, Node, Pane, Tab, WindowTab};
+use ide_ui_common::workspace_host::AgentStatus;
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSAlertFirstButtonReturn, NSColor, NSPasteboard, NSPasteboardTypeString};
+use objc2_app_kit::{NSAlertFirstButtonReturn, NSPasteboard, NSPasteboardTypeString};
 use splat_i18n::t;
 
 use super::helpers::on_screen as shown;
@@ -169,7 +170,7 @@ fn keep_tabs_and_place(controller: &WindowController, folder: &Path) {
 fn picture_with_dot(controller: &WindowController) {
     let (Some(window), Some(tab), Some(panel)) = (
         controller.window(),
-        controller.selected_tab(),
+        controller.tabs().selected(),
         controller.workspace().panel(),
     ) else {
         return;
@@ -181,10 +182,10 @@ fn picture_with_dot(controller: &WindowController) {
             .position(|text| text.starts_with('*'))
             .and_then(|row| statuses.get(row).copied())
     };
-    controller.set_tab_status(tab, Some(&NSColor::systemRedColor()));
+    controller.tabs().set_status(tab, AgentStatus::Waiting);
     let waiting = shown(&panel);
     snapshot(&window, "workspaces-dot");
-    controller.set_tab_status(tab, None);
+    controller.tabs().set_status(tab, AgentStatus::Idle);
     let quiet = shown(&panel);
     check(
         "a tab's dot reaches its workspace's row at once, red when it comes and gone when it goes",
@@ -261,7 +262,7 @@ fn switched_back(f: Folders, tabs: Vec<String>) {
     );
     let extra = f.b.join("four.rs");
     let _ = std::fs::write(&extra, "// four\n");
-    b.open_file(&extra);
+    b.tabs().open_file(&extra);
     check(
         "a file opened in a workspace off screen leaves it off screen",
         b.workspace().is_away() && crate::probe::windows_on_screen(&b) == 0 && shown(&a),
@@ -272,8 +273,8 @@ fn switched_back(f: Folders, tabs: Vec<String>) {
         ),
     );
     let front = crate::probe::tab_titles(&b).iter().position(|title| title == TABS[0]);
-    if let Some(id) = front.and_then(|at| b.tab_ids().get(at).copied()) {
-        b.close_tab(id);
+    if let Some(id) = front.and_then(|at| b.tabs().ids().get(at).copied()) {
+        b.tabs().close(id);
     }
     check(
         "closing the tab in front of a workspace off screen leaves it off screen",
@@ -348,8 +349,8 @@ fn arrange(f: Folders) {
         published == listed,
         format!("{published:?} / {listed:?}"),
     );
-    for id in a.tab_ids() {
-        a.close_tab(id);
+    for id in a.tabs().ids() {
+        a.tabs().close(id);
     }
     let probe = f.a.clone();
     wait_until(
@@ -451,10 +452,10 @@ fn tab_closed_by(f: Folders, how: Closing) {
     let Some(a) = window_of(&f.a) else {
         return give_up(SCENARIO, "the workspace stays");
     };
-    let welcome = a.tab_ids();
+    let welcome = a.tabs().ids();
     crate::terminal::open_tab(&a, None);
     for id in welcome {
-        a.close_tab(id);
+        a.tabs().close(id);
     }
     check(
         "the terminal is the workspace's only tab",

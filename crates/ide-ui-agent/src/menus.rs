@@ -42,7 +42,7 @@ pub(crate) fn keep_confirmed(tab: &AgentTab) {
     if confirmed.is_empty() {
         return;
     }
-    super::choices::remember(tab.agent.id(), |choice| {
+    super::choices::remember(tab.identity.agent().id(), |choice| {
         for (setting, value) in confirmed {
             let slot = match setting {
                 Setting::Model => &mut choice.model,
@@ -104,7 +104,7 @@ pub(crate) fn menu_item(
 ) -> Retained<objc2_app_kit::NSMenuItem> {
     let entry = item(tab.mtm, title, Some(action), "");
     entry.setTag(tag);
-    set_target(&entry, &tab.target);
+    set_target(&entry, tab.views.target());
     menu.addItem(&entry);
     entry
 }
@@ -127,11 +127,11 @@ impl Menus {
         if let Some(commands) = handle.and_then(|handle| handle.commands()) {
             return commands;
         }
-        if tab.agent.is_acp() {
+        if tab.identity.agent().is_acp() {
             return self.acp_commands(tab);
         }
         #[cfg(feature = "own-agent")]
-        if tab.agent.is_own() {
+        if tab.identity.agent().is_own() {
             return vec![(
                 "compact".to_string(),
                 t("Ältere Züge zu einer Zusammenfassung verdichten").to_string(),
@@ -176,7 +176,7 @@ impl Menus {
         let Some(name) = self.offered.borrow().commands.get(index).cloned() else {
             return;
         };
-        tab.composer.set_text(&format!("/{name} "));
+        tab.views.composer().set_text(&format!("/{name} "));
         tab.focus_composer();
         tab.refresh_composer();
     }
@@ -188,11 +188,11 @@ impl Menus {
 
     /// The model pill's menu, without showing it.
     pub(super) fn model_items(&self, tab: &AgentTab) -> Retained<NSMenu> {
-        if tab.agent.is_acp() {
+        if tab.identity.agent().is_acp() {
             return self.acp_model_items(tab);
         }
         #[cfg(feature = "own-agent")]
-        if tab.agent.is_own() {
+        if tab.identity.agent().is_own() {
             return crate::own::own_model_items(tab);
         }
         let menu = NSMenu::new(tab.mtm);
@@ -266,11 +266,11 @@ impl Menus {
     }
 
     pub(crate) fn pick_model(&self, tab: &AgentTab, index: usize) {
-        if tab.agent.is_acp() {
+        if tab.identity.agent().is_acp() {
             return self.acp_pick_model(tab, index);
         }
         #[cfg(feature = "own-agent")]
-        if tab.agent.is_own() {
+        if tab.identity.agent().is_own() {
             return crate::own::own_pick_model(tab, index);
         }
         let Some(model) = self.offered.borrow().models.get(index).cloned() else {
@@ -289,7 +289,7 @@ impl Menus {
             return;
         }
         #[cfg(feature = "own-agent")]
-        if tab.agent.is_own() {
+        if tab.identity.agent().is_own() {
             return crate::own::own_pick_effort(tab, index);
         }
         let Some(level) = self.offered.borrow().efforts.get(index).cloned() else {
@@ -308,11 +308,11 @@ impl Menus {
 
     /// The mode pill's menu, without showing it.
     pub(super) fn mode_items(&self, tab: &AgentTab) -> Retained<NSMenu> {
-        if tab.agent.is_acp() {
+        if tab.identity.agent().is_acp() {
             return self.acp_mode_items(tab);
         }
         #[cfg(feature = "own-agent")]
-        if tab.agent.is_own() {
+        if tab.identity.agent().is_own() {
             return crate::own::own_mode_items(tab);
         }
         let menu = NSMenu::new(tab.mtm);
@@ -341,11 +341,11 @@ impl Menus {
     /// Picks mode `index` of the pill's menu as a click does; `alert` has a refusal of the CLI shown on this Mac, which
     /// a pick from the iPhone leaves to the thread's state (E400).
     pub(crate) fn pick_mode_from(&self, tab: &AgentTab, index: usize, alert: bool) {
-        if tab.agent.is_acp() {
+        if tab.identity.agent().is_acp() {
             return self.acp_pick_mode(tab, index);
         }
         #[cfg(feature = "own-agent")]
-        if tab.agent.is_own() {
+        if tab.identity.agent().is_own() {
             return crate::own::own_pick_mode(tab, index);
         }
         if tab.is_driven() {
@@ -380,7 +380,7 @@ impl Menus {
             None | Some("manual") => "default".to_string(),
             Some(mode) => mode.to_string(),
         };
-        super::choices::remember(tab.agent.id(), |choice| choice.mode = Some(now.clone()));
+        super::choices::remember(tab.identity.agent().id(), |choice| choice.mode = Some(now.clone()));
         tab.state.borrow_mut().refuse(Setting::Mode);
         tab.state.borrow_mut().pick_mode(now);
         tab.refresh_composer();
@@ -400,7 +400,7 @@ impl Menus {
         let menu = NSMenu::new(tab.mtm);
         menu.setAutoenablesItems(false);
         let past = (tab.agents())
-            .map(|state| crate::agent_panel::past_sessions_cached(&state, &tab.cwd, 20))
+            .map(|state| crate::agent_panel::past_sessions_cached(&state, tab.cwd(), 20))
             .unwrap_or_default();
         if past.is_empty() {
             let none = menu_item(tab, &menu, t("Keine früheren Sitzungen"), sel!(ideAgentOpenPast:), -1);
@@ -471,7 +471,7 @@ impl Menus {
     /// Connects or disconnects, and keeps the choice for when the thread's session starts again.
     pub(crate) fn set_remote_control(&self, tab: &AgentTab, session: &Handle, on: bool) {
         tab.state.borrow_mut().set_remote(on);
-        crate::choices::remember(tab.agent.id(), |choice| choice.remote = Some(on));
+        crate::choices::remember(tab.identity.agent().id(), |choice| choice.remote = Some(on));
         session.set_remote_control(on);
     }
 
@@ -536,7 +536,7 @@ impl Menus {
         let menu = NSMenu::new(tab.mtm);
         menu.setAutoenablesItems(false);
         let caps = tab.state.borrow().acp_caps().cloned().unwrap_or_default();
-        let agent = tab.agent.id().to_string();
+        let agent = tab.identity.agent().id().to_string();
         for (n, mode) in caps.modes.iter().enumerate() {
             let own = ide_session::words::mode(&agent, &mode.id);
             let name = own.map_or_else(|| mode.name.clone(), |(name, _)| name.to_string());

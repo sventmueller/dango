@@ -11,8 +11,9 @@ use super::answer::Answer;
 use ide_ui_common::workspace_host::{TabId, Workspace};
 
 use super::commands::{find_workspace, no_workspace, not_trusted, runs};
+use crate::State;
+use crate::host::{sidebar_host, terminals_host};
 use crate::snapshot::workspace_id;
-use crate::{State, host};
 
 /// How many bytes of the terminal's lines the Mac reads at most.
 const TAIL_BYTES: usize = 256 * 1024;
@@ -23,9 +24,9 @@ fn gone() -> &'static str {
 
 /// The workspace, the tab and the title of the terminal the iPhone knows as `session`.
 pub(super) fn find(cx: &State, prefix: &str, session: &str) -> Option<(Workspace, TabId, String)> {
-    host().workspaces().into_iter().find_map(|workspace| {
+    sidebar_host().workspaces().into_iter().find_map(|workspace| {
         let id = workspace_id(cx, prefix, workspace);
-        let terminal = host()
+        let terminal = terminals_host()
             .terminals(workspace)
             .into_iter()
             .find(|t| format!("{id}-{}", t.tab.get()) == session)?;
@@ -35,7 +36,7 @@ pub(super) fn find(cx: &State, prefix: &str, session: &str) -> Option<(Workspace
 
 /// The view of terminal `tab`, its shell started if the workspace restored it and it never showed.
 fn live(workspace: Workspace, tab: TabId) -> Option<Retained<TerminalView>> {
-    host().terminal_view(workspace, tab)
+    terminals_host().terminal_view(workspace, tab)
 }
 
 /// Answers with the last lines of terminal `session` and has the Mac keep them in its live record for a while, which
@@ -72,7 +73,7 @@ pub(super) fn interrupt(cx: &State, prefix: &str, session: &str, answer: Answer)
 
 /// The program terminal `tab` runs in place of a waiting shell, as the iPhone is shown it.
 fn running_of(workspace: Workspace, tab: TabId) -> Option<String> {
-    host()
+    terminals_host()
         .running(workspace, tab)
         .map(|running| ide_core::redact::redact(&running).into_owned())
 }
@@ -153,10 +154,13 @@ pub(super) fn open(cx: &State, prefix: &str, workspace: &str, command: Option<&s
     if let Some(why) = command.and_then(|command| refusal(command, None, None)) {
         return answer.refuse(why);
     }
-    let Some(cwd) = workspace.project_root().filter(|dir| dir.is_dir()) else {
+    let Some(cwd) = workspace
+        .project_root()
+        .filter(|dir| !ide_ui_common::disk::folder_gone(dir))
+    else {
         return answer.refuse(no_workspace());
     };
-    let Some(tab) = host().open_terminal(workspace, &cwd, command.map(str::to_owned)) else {
+    let Some(tab) = terminals_host().open_terminal(workspace, &cwd, command.map(str::to_owned)) else {
         return answer.refuse(gone());
     };
     let mut tail = TextTail::of(t("Terminal"), Vec::new(), TERMINAL_LINES);

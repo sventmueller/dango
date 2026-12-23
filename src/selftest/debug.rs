@@ -152,7 +152,7 @@ fn focus(root: PathBuf) {
         format!("{:?}", seen.configurations),
     );
     layout(&controller);
-    controller.open_file(&root.join("src/main.rs"));
+    controller.tabs().open_file(&root.join("src/main.rs"));
     let probe = root.clone();
     wait_until(
         move || front(&probe).and_then(|c| editor(&c, "main.rs")).is_some(),
@@ -347,8 +347,8 @@ fn inspector_seen(root: PathBuf, width: f64) {
     if let Some(window) = controller.window() {
         snapshot(&window, "debug-inspector-key");
     }
-    let editor_tab = controller.selected_tab();
-    controller.open_welcome();
+    let editor_tab = controller.tabs().selected();
+    crate::window::open_welcome(&controller);
     let moved = debug::inspector_place(&controller)
         .and_then(|(window, _)| window)
         .zip(controller.window())
@@ -366,7 +366,7 @@ fn inspector_seen(root: PathBuf, width: f64) {
         snapshot(&window, "debug-inspector");
     }
     if let Some(tab) = editor_tab {
-        controller.select_tab_by_id(tab);
+        controller.tabs().select(tab);
     }
     let folded = controller.window().map(|w| {
         press(

@@ -1,12 +1,12 @@
 //! What the self-test does with the panes' commands, kept out of their production code.
 
 use super::{Side, TabId, WindowController};
-use crate::window::documents::Target;
 
 /// The panes of the tab in front in a line, as `Panes::shape` writes them.
 pub(crate) fn pane_shape(controller: &WindowController) -> String {
     controller
-        .current_tab()
+        .tabs()
+        .current()
         .map(|tab| tab.panes.shape())
         .unwrap_or_default()
 }
@@ -14,7 +14,8 @@ pub(crate) fn pane_shape(controller: &WindowController) -> String {
 /// Whether each pane of the tab in front shows its bar and shows at all.
 pub(crate) fn pane_bars(controller: &WindowController) -> Vec<(bool, bool)> {
     controller
-        .current_tab()
+        .tabs()
+        .current()
         .map(|tab| tab.panes.bars_and_shown())
         .unwrap_or_default()
 }
@@ -37,7 +38,8 @@ pub(crate) fn close_pane(controller: &WindowController) {
 /// Lets go of the tab of `id` dragged to `x` and `y` of the documents of the pane `number`.
 pub(crate) fn drop_tab_on_pane(controller: &WindowController, id: TabId, number: usize, x: f64, y: f64) {
     let point = controller
-        .current_tab()
+        .tabs()
+        .current()
         .and_then(|tab| tab.panes.point_in(number, x, y));
     if let Some(point) = point {
         controller.panes().drag_tab(id, point);
@@ -48,7 +50,8 @@ pub(crate) fn drop_tab_on_pane(controller: &WindowController, id: TabId, number:
 /// The number of the pane of the tab in front that holds `id`.
 pub(crate) fn pane_of(controller: &WindowController, id: TabId) -> Option<usize> {
     controller
-        .current_tab()?
+        .tabs()
+        .current()?
         .panes
         .of_document(id)
         .map(|pane| pane.number())
@@ -111,7 +114,9 @@ pub(crate) fn step_pane_tab(controller: &WindowController, step: isize) {
 
 /// The panes of the tab in front, the documents of the active one and whether it fills the tab, as the menu asks.
 pub(crate) fn pane_menu_state(controller: &WindowController) -> Option<(usize, usize, bool)> {
-    controller.panes().commands()
+    let room = controller.panes().room();
+    controller.tabs().current()?;
+    Some((room.panes, room.documents, room.zoomed))
 }
 
 /// The side a split from the toolbar goes to with the keys held now.
@@ -121,13 +126,6 @@ pub(crate) fn split_side() -> Side {
 
 /// Runs `open`, which opens a document, so that the document shows in a new pane right of the document `anchor`.
 pub(crate) fn open_beside(controller: &WindowController, anchor: TabId, open: impl FnOnce()) {
-    controller.open_at(
-        Target::Beside {
-            anchor,
-            side: Side::Right,
-            companion: false,
-        },
-        open,
-    );
-    controller.settle_split();
+    controller.tabs().open_split(anchor, Side::Right, open);
+    controller.tabs().settle_split();
 }

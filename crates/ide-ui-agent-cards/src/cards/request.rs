@@ -1,5 +1,6 @@
 //! What the agent asks the user: permission to run a tool, questions with options, approval of a plan.
 
+use ide_thread::shell::{self, AlwaysAsk, Destructive};
 use ide_thread::{
     Decision, EntryId, EntryKind, Lane, PermissionOption, PermissionRequest, PlanApproval, Question, QuestionItem,
     RequestState, RuleScope, Subagent, ToolView,
@@ -87,12 +88,12 @@ pub fn edited_input(tool: &str, original: &Value, text: &str) -> Option<Value> {
     }
 }
 
-/// How the request's command throws work away, if it runs a destructive git command, which needs a question every
-/// time: the command of the input, or for an agent that names it only there, of the title.
-pub fn destructive(request: &PermissionRequest) -> Option<ide_thread::shell::Destructive> {
-    match ide_thread::shell::command_of(&request.input) {
-        Some(command) => ide_thread::shell::destructive_git(&command),
-        None => ide_thread::shell::destructive_git(request.title.as_deref()?),
+/// Why the request's command needs a question every time, if it does: the command of the input, or for an agent that
+/// names it only there, of the title, which may be prose and so counts only for a destructive git command in it.
+pub fn always_asks(request: &PermissionRequest) -> Option<AlwaysAsk> {
+    match shell::command_of(&request.input) {
+        Some(_) => shell::always_asks_input(&request.input),
+        None => shell::destructive_git(request.title.as_deref()?).map(AlwaysAsk::Destructive),
     }
 }
 
@@ -192,7 +193,7 @@ fn pending_permission(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
     if let Some(description) = request.description.as_ref().filter(|d| !repeats(d)) {
         note(description.clone());
     }
-    let reason = destructive(request).map(destructive_text);
+    let reason = always_asks(request).map(always_asks_text);
     if let Some(reason) = reason.as_ref().or(request.reason.as_ref()) {
         note(tf("Grund: {}", &[reason]));
     }
@@ -327,7 +328,7 @@ fn permission_buttons(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
         .iter()
         .filter(|o| matches!(o, PermissionOption::AllowAlways { .. }))
         .collect();
-    if !rules.is_empty() && destructive(request).is_none() {
+    if !rules.is_empty() && always_asks(request).is_none() {
         let title = if let [PermissionOption::AllowAlways { rule, scope, .. }] = rules.as_slice() {
             let rule = format::first_line(rule, RULE_LENGTH);
             if for_this_thread(ctx, scope) {
@@ -761,15 +762,15 @@ fn plan_answers(ctx: &Ctx<'_>, id: EntryId, waiting: bool, noted: bool) -> Retai
     ui::row(mtm, 8.0, &[&approve, &revise, &reject, &spacer])
 }
 
-/// Why a git command in a request cannot be undone, in the user's words.
-fn destructive_text(why: ide_thread::shell::Destructive) -> String {
-    use ide_thread::shell::Destructive;
+/// Why a command in a request asks every time, in the user's words.
+fn always_asks_text(why: AlwaysAsk) -> String {
     match why {
-        Destructive::ForcePush => t("git push --force überschreibt den Verlauf auf dem Server"),
-        Destructive::ResetHard => t("git reset --hard verwirft nicht gesicherte Änderungen"),
-        Destructive::Clean => t("git clean -f löscht Dateien, die git nicht verfolgt"),
-        Destructive::StashDrop => t("git stash drop löscht einen Stash endgültig"),
-        Destructive::StashClear => t("git stash clear löscht alle Stashes endgültig"),
+        AlwaysAsk::Destructive(Destructive::ForcePush) => t("git push --force überschreibt den Verlauf auf dem Server"),
+        AlwaysAsk::Destructive(Destructive::ResetHard) => t("git reset --hard verwirft nicht gesicherte Änderungen"),
+        AlwaysAsk::Destructive(Destructive::Clean) => t("git clean -f löscht Dateien, die git nicht verfolgt"),
+        AlwaysAsk::Destructive(Destructive::StashDrop) => t("git stash drop löscht einen Stash endgültig"),
+        AlwaysAsk::Destructive(Destructive::StashClear) => t("git stash clear löscht alle Stashes endgültig"),
+        AlwaysAsk::NotUnderstood => t("Der Befehl ließ sich nicht vollständig lesen"),
     }
     .to_string()
 }
@@ -828,19 +829,20 @@ mod tests {
             answered_by: None,
         };
         let bash = |c: &str| request("Bash", None, json!({ "command": c }));
-        assert!(destructive(&bash("git push --force origin main")).is_some());
-        assert!(destructive(&bash("cd x && git reset --hard HEAD~1")).is_some());
-        assert!(destructive(&bash("git clean -fd")).is_some());
-        assert!(destructive(&bash("sh -c 'git push -f'")).is_some());
-        assert!(destructive(&bash("git status")).is_none());
-        assert!(destructive(&bash("git push origin main")).is_none());
+        assert!(always_asks(&bash("git push --force origin main")).is_some());
+        assert!(always_asks(&bash("cd x && git reset --hard HEAD~1")).is_some());
+        assert!(always_asks(&bash("git clean -fd")).is_some());
+        assert!(always_asks(&bash("sh -c 'git push -f'")).is_some());
+        assert!(always_asks(&bash("git status")).is_none());
+        assert!(always_asks(&bash("git push origin main")).is_none());
+        assert_eq!(always_asks(&bash("echo 'x")), Some(AlwaysAsk::NotUnderstood));
         let acp = request("execute", Some("git -C repo reset --hard"), Value::Null);
-        assert!(destructive(&acp).is_some());
+        assert!(always_asks(&acp).is_some());
         let write = request(
             "Write",
             Some("Write notes.md"),
             json!({"file_path": "notes.md", "content": "git clean -fd"}),
         );
-        assert!(destructive(&write).is_none());
+        assert!(always_asks(&write).is_none());
     }
 }

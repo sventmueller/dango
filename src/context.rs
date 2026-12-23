@@ -39,9 +39,13 @@ struct Access {
     remotes: ide_ui_remote::Remotes,
     server: crate::server_link::Link,
     server_agents: Rc<crate::server_agents::Agents>,
+    server_wake: crate::server_agents::Wake,
     server_workspaces: crate::server_workspaces::Lists,
+    server_asks: crate::server_workspaces::Asks,
     server_tabs: crate::server_tabs::ServerTabs,
     servers: crate::servers::Servers,
+    server_browsing: crate::servers::Browsing,
+    trust: crate::trust::Questions,
 }
 
 /// What the app keeps beside its windows: the files asked to open before launch ended, the watch on its memory, the
@@ -274,6 +278,10 @@ impl AppContext {
         &self.access.server
     }
 
+    pub(crate) fn server_wake(&self) -> &crate::server_agents::Wake {
+        &self.access.server_wake
+    }
+
     /// What the app keeps of the agent sessions servers run for its tabs (E425, E426, E430).
     pub(crate) fn server_agents(&self) -> &Rc<crate::server_agents::Agents> {
         &self.access.server_agents
@@ -289,7 +297,21 @@ impl AppContext {
         &self.access.server_tabs
     }
 
+    /// The questions to the disk whether the user trusts a folder (E22).
+    pub(crate) fn trust(&self) -> &crate::trust::Questions {
+        &self.access.trust
+    }
+
     /// The servers on other machines the user added (E385).
+    pub(crate) fn server_asks(&self) -> &crate::server_workspaces::Asks {
+        &self.access.server_asks
+    }
+
+    /// The sheet that picks a new workspace's folder on an added server.
+    pub(crate) fn server_browsing(&self) -> &crate::servers::Browsing {
+        &self.access.server_browsing
+    }
+
     pub(crate) fn servers(&self) -> &crate::servers::Servers {
         &self.access.servers
     }

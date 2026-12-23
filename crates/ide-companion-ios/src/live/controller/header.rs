@@ -1,4 +1,4 @@
-//! The head of the terminal's screen: the program in front with its mark, the workspace and the state of the
+//! The head of the terminal's screen: its agent, command or title with a mark, the workspace and the state of the
 //! connection below, and the menu of what else there is to do.
 
 use ide_companion::{Action, agent_colour};
@@ -12,14 +12,11 @@ use objc2_ui_kit::{
 };
 use splat_i18n::{t, tf};
 
-use super::super::chips::chips;
 use super::super::frames::Program;
 use super::super::screen::Screen;
-use super::super::switcher::Chosen;
 use super::LiveController;
 use crate::appearance::{agent_name, ns};
 use crate::screen;
-use crate::sessions::SessionsController;
 use crate::view_kit::{Text, activate, label, round, stack};
 
 /// The side of the program's mark.
@@ -31,8 +28,6 @@ pub(crate) struct Place {
     pub(crate) workspace: String,
     /// The server it runs on, `None` for a Mac.
     pub(crate) server: Option<String>,
-    /// The list of the workspace's sessions it was opened from.
-    pub(crate) list: Weak<SessionsController>,
 }
 
 impl Place {
@@ -97,8 +92,8 @@ impl Header {
         }
     }
 
-    fn show(&self, program: Program, name: Option<&str>, title: &str, below: &str) {
-        let agent = name.filter(|_| program == Program::Agent);
+    /// Shows `agent`, else the terminal as `title`.
+    fn show(&self, agent: Option<&str>, title: &str, below: &str) {
         let (symbol, colour) = match agent {
             Some(agent) => (
                 "sparkle",
@@ -108,7 +103,7 @@ impl Header {
         };
         self.mark.setImage(UIImage::systemImageNamed(&ns(symbol)).as_deref());
         self.mark.setBackgroundColor(Some(&colour));
-        let title = agent.map_or_else(|| name.unwrap_or(title).to_owned(), agent_name);
+        let title = agent.map_or_else(|| title.to_owned(), agent_name);
         self.title.setText(Some(&ns(&title)));
         self.below.setText(Some(&ns(below)));
     }
@@ -152,7 +147,10 @@ impl LiveController {
 
     fn confirm_close(&self) {
         let ivars = self.ivars();
-        let title = self.title().map(|title| title.to_string()).unwrap_or_default();
+        let title = (ivars.parts.get())
+            .and_then(|parts| parts.header.title.text())
+            .map(|title| title.to_string())
+            .unwrap_or_default();
         let weak = Weak::from(self);
         screen::confirm(
             self,
@@ -174,7 +172,21 @@ impl LiveController {
         );
     }
 
-    /// Names the program in front, the workspace and the state of the connection.
+    /// The id of the terminal it shows.
+    pub(crate) fn session(&self) -> &str {
+        &self.ivars().session
+    }
+
+    /// Takes in the command the list names for the terminal.
+    pub(crate) fn runs(&self, command: Option<String>) {
+        if self.ivars().command.replace(command.clone()) != command
+            && let Some(parts) = self.ivars().parts.get()
+        {
+            self.name(&parts.header);
+        }
+    }
+
+    /// Names the agent or command in front, else the terminal, the workspace and the state of the connection.
     pub(super) fn name(&self, header: &Header) {
         let ivars = self.ivars();
         let front = ivars.front.borrow();
@@ -183,26 +195,11 @@ impl LiveController {
             .filter(|text| !text.is_empty())
             .collect();
         let title = self.title().map(|title| title.to_string()).unwrap_or_default();
-        header.show(front.program, front.name.as_deref(), &title, &below.join(" · "));
-    }
-
-    /// Offers the workspace's terminals to switch to.
-    pub(crate) fn offer_terminals(&self) {
-        let ivars = self.ivars();
-        let (Some(parts), Some(list)) = (ivars.parts.get(), ivars.place.list.load()) else {
-            return;
-        };
-        let chips = chips(&list.terminals(), &ivars.session, agent_name);
-        parts.switcher.show(chips, list.starts());
-    }
-
-    pub(super) fn chosen(&self, chosen: Chosen) {
-        let Some(list) = self.ivars().place.list.load() else {
-            return;
-        };
-        match chosen {
-            Chosen::Terminal(session, title) => list.show_terminal(&session, &title, false),
-            Chosen::New => list.new_terminal(self),
-        }
+        let command = ivars.command.borrow();
+        header.show(
+            front.name.as_deref().filter(|_| front.program == Program::Agent),
+            front.command(command.as_deref()).unwrap_or(&title),
+            &below.join(" · "),
+        );
     }
 }

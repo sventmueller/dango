@@ -16,6 +16,7 @@ mod archive;
 mod atlas;
 mod atlases;
 pub mod boxdraw;
+mod drawables;
 mod encoding;
 pub mod ghost;
 mod glyph_art;

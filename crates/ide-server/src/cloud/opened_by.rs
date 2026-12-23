@@ -8,10 +8,10 @@ use std::sync::Mutex;
 use ide_companion::{Action, Born};
 use ide_core::LockRepairing;
 
-use super::bridge::now_ms;
+use super::Host;
 use super::commands::Handled;
-use super::state;
-use crate::hub::Hub;
+use crate::sessions;
+use ide_core::clock::now_ms_f64 as now_ms;
 
 /// The sessions opened by an iPhone's command lately.
 #[derive(Default)]
@@ -34,7 +34,7 @@ impl Opened {
 
 /// Carries out `action` of command `command` with `carry`; the one agent session a new thread adds is noted as
 /// opened by the command. Two that start at once leave it open which, so neither is noted.
-pub(crate) fn noting(hub: &Hub, command: &str, action: &Action, carry: impl FnOnce() -> Handled) -> Handled {
+pub(crate) fn noting(hub: &dyn Host, command: &str, action: &Action, carry: impl FnOnce() -> Handled) -> Handled {
     if !matches!(action, Action::NewThread { .. }) {
         return carry();
     }
@@ -49,8 +49,8 @@ pub(crate) fn noting(hub: &Hub, command: &str, action: &Action, carry: impl FnOn
     handled
 }
 
-fn running(hub: &Hub) -> Option<HashSet<u64>> {
-    state::running(hub).map(|agents| agents.iter().map(|agent| agent.id).collect())
+fn running(hub: &dyn Host) -> Option<HashSet<u64>> {
+    sessions::running(hub.agents()).map(|agents| agents.iter().map(|agent| agent.id).collect())
 }
 
 /// The one id of `after` that `before` lacks.

@@ -3,21 +3,13 @@
 
 use ide_companion::Workspace;
 use ide_wire_net::Fingerprint;
+use ide_wire_types::Refusal;
+use ide_wire_types::refusal::NO_COMMON_PROTOCOL;
 
-use super::{Server, routes};
+use super::Server;
+use super::route::{Route, routes};
 
-/// The paired server whose ids start with `prefix` if iCloud does not lead to it, whether it answers or not.
-pub(crate) fn direct_only(prefix: &str) -> Option<Server> {
-    routes().direct_only(prefix).cloned()
-}
-
-/// Whether a Mac with ids that start with `prefix` is known to read iCloud. No Linux server ever is, also one this app
-/// has not told apart yet, as where it ended before it noted which servers are.
-pub(crate) fn icloud_leads_to(prefix: &str) -> bool {
-    super::known_ids().is_ok_and(|ids| ids.has_mac(prefix))
-}
-
-/// The `sessions` iCloud may name, those of the Macs [`icloud_leads_to`].
+/// The `sessions` iCloud may name, those of the Macs known to read it.
 pub(crate) fn for_icloud(sessions: Vec<String>) -> Vec<String> {
     super::known_ids().map_or_else(|_| Vec::new(), |ids| ids.of_macs(sessions))
 }
@@ -42,12 +34,12 @@ pub(crate) fn were_direct_only(kept: &[(String, Fingerprint)], servers: &[Server
 
 /// Whether `error` is a refusal of what was asked, rather than of the app's version.
 pub(crate) fn is_refusal(error: &std::io::Error) -> bool {
-    super::Refused::of(error).is_some_and(|refused| refused.code.as_deref() != Some(super::fit::NO_COMMON_PROTOCOL))
+    Refusal::of_error(error).is_some_and(|refused| !refused.is(NO_COMMON_PROTOCOL))
 }
 
 /// The name of the server `workspace` runs on, `None` for one on the Mac itself.
 pub(crate) fn server_of(workspace: &Workspace) -> Option<String> {
-    let own = || direct_only(ide_companion::mac_prefix(&workspace.id)).map(|_| workspace.mac.clone());
+    let own = || Route::to(&workspace.id).is_direct_only().then(|| workspace.mac.clone());
     workspace.remote.clone().or_else(own)
 }
 

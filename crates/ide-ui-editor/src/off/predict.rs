@@ -6,15 +6,11 @@ use objc2_app_kit::{NSMenuItem, NSStackView};
 
 use crate::EditorTextView;
 
-pub(crate) fn changed(_cx: &crate::State, _view: &EditorTextView) {}
-
 pub(crate) fn before_edit(_view: &EditorTextView) {}
 
 pub(crate) fn before_command(_view: &EditorTextView, _command: Sel) {}
 
 pub(crate) fn moved(_view: &EditorTextView) {}
-
-pub(crate) fn forget(_view: &EditorTextView) {}
 
 pub(crate) fn command(_view: &EditorTextView, _command: Sel) -> bool {
     false

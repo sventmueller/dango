@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Nie uruchomił go żaden test";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Uruchomione przez testy; plik od tego czasu się zmienił";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Nie uruchomił go żaden test; plik od tego czasu się zmienił";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "Nie można odczytać reszty wiadomości commitu. {}";

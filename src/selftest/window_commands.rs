@@ -45,8 +45,8 @@ pub(crate) fn run() {
     ];
     open_project(NAME, PROJECT, &files, |controller| {
         let root = helpers::root(PROJECT);
-        controller.open_file(&root.join("src/main.rs"));
-        controller.open_file(&root.join("src/lib.rs"));
+        controller.tabs().open_file(&root.join("src/main.rs"));
+        controller.tabs().open_file(&root.join("src/lib.rs"));
         let probe = root.clone();
         wait_until(
             move || controller_front(&probe).as_deref() == Some("lib.rs"),
@@ -100,7 +100,7 @@ fn tabs(root: PathBuf) {
     item.setTag(Panel::Git.tag());
     let hidden = || {
         ide_core::settings::Settings::load_user()
-            .get(&ide_core::settings::keys::HIDDEN_PANELS)
+            .get(&ide_ui_settings::keys::HIDDEN_PANELS)
             .contains(&Panel::Git.id().to_string())
     };
     let before = hidden();
@@ -322,7 +322,7 @@ fn files_menu_shown(root: PathBuf) {
         format!("{menu:?} {absolute}"),
     );
     several_rows(&c, &root);
-    c.open_file(&root.join("src/main.rs"));
+    c.tabs().open_file(&root.join("src/main.rs"));
     let beside = tree_command(&c, &lib, "Daneben öffnen").is_some();
     check(
         "\"Daneben öffnen\" brings the file to the front",

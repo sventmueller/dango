@@ -1,21 +1,16 @@
-//! The branch popup, the distance to the upstream, and what the panel shows while something runs.
+//! What the panel shows while something runs or a merge waits: the progress row, the banner, and which buttons can be
+//! pressed meanwhile.
 
 use std::time::Instant;
 
 use ide_git::{Operation, Progress};
-use objc2::MainThreadOnly;
-use objc2_app_kit::{NSAccessibility, NSControlStateValueOn, NSMenuItem};
+use objc2_app_kit::{NSAccessibility, NSControlStateValueOn};
 use splat_i18n::{t, tf};
 
 use super::model::{State, Task};
 use super::panel::{GitPanel, with_panel};
 use super::ui::Ui;
-use ide_ui_common::util::{item, main_soon, ns, separator, set_target};
-
-/// The tag of the menu item that asks for a new branch.
-pub(crate) const NEW_BRANCH_TAG: isize = 1;
-/// The tag of the menu item that asks for a new worktree.
-pub(crate) const NEW_WORKTREE_TAG: isize = 2;
+use ide_ui_common::util::{main_soon, ns};
 
 /// Hands git's progress to the panel `id`, as often as [`model::Throttle`] lets it.
 pub(crate) fn sink(id: u64) -> impl FnMut(&Progress) {
@@ -38,101 +33,19 @@ pub(crate) fn sink(id: u64) -> impl FnMut(&Progress) {
 }
 
 impl GitPanel {
-    /// The branch popup with the branches the panel read; the distance to the upstream; which remote operations make
-    /// sense.
-    pub(crate) fn update_header(&self) {
-        let Some(ui) = self.ui() else { return };
-        let popup = &ui.branch;
-        popup.removeAllItems();
-        let Some(menu) = popup.menu() else { return };
-        for item in self.branch_items() {
-            menu.addItem(&item);
-        }
-        menu.setAutoenablesItems(false);
-        let state = self.read();
-        let current = state.branch.head.clone();
-        let selected = current
-            .as_deref()
-            .and_then(|name| popup.itemArray().iter().find(|i| i.title().to_string() == name));
-        match selected {
-            Some(item) => popup.selectItem(Some(&item)),
-            None => popup.selectItemAtIndex(0),
-        }
-        let detached = current.is_none();
-        let ahead_behind = state.branch.ahead_behind;
-        drop(state);
-        ui.show_distance(ahead_behind);
-        ui.pull.setEnabled(!detached);
-        ui.push.setEnabled(!detached);
-        self.refresh_toolbar();
-    }
-
-    /// What the branch popup and the toolbar's pull-down offer: local branches, remote ones without a local branch,
-    /// "New Branch" and, where the app offers it, "New Worktree".
-    pub(crate) fn branch_items(&self) -> Vec<objc2::rc::Retained<NSMenuItem>> {
-        let state = self.read();
-        let mtm = self.mtm();
-        let mut items = Vec::new();
-        let current = state.branch.head.clone();
-        if current.is_none() {
-            let short = state.branch.commit.as_ref().map_or("", ide_git::CommitId::short);
-            let detached = item(mtm, &tf("Losgelöst bei {}", &[short]), None, "");
-            detached.setEnabled(false);
-            items.push(detached);
-        }
-        let branches = state.branches.iter().map(|b| (b.name.as_str(), b.remote));
-        let model::BranchMenu { locals, remotes } = model::branch_menu(branches, current.as_deref());
-        for name in locals {
-            items.push(self.branch_item(name, name, current.as_deref()));
-        }
-        if !remotes.is_empty() {
-            items.push(separator(mtm));
-            let header = item(mtm, t("Remote-Branches"), None, "");
-            header.setEnabled(false);
-            items.push(header);
-            for name in remotes {
-                items.push(self.branch_item(name, name, current.as_deref()));
-            }
-        }
-        items.push(separator(mtm));
-        let new = item(mtm, t("Neuer Branch …"), Some(objc2::sel!(ideGitBranch:)), "");
-        new.setTag(NEW_BRANCH_TAG);
-        set_target(&new, self);
-        items.push(new);
-        if crate::host::style().new_worktrees {
-            let tree = item(mtm, t("Neuer Worktree …"), Some(objc2::sel!(ideGitBranch:)), "");
-            tree.setTag(NEW_WORKTREE_TAG);
-            tree.setEnabled(state.branch.commit.is_some());
-            set_target(&tree, self);
-            items.push(tree);
-        }
-        items
-    }
-
-    fn branch_item(&self, title: &str, name: &str, current: Option<&str>) -> objc2::rc::Retained<NSMenuItem> {
-        let entry = item(self.mtm(), title, Some(objc2::sel!(ideGitBranch:)), "");
-        // SAFETY: A menu item can represent an object of any type.
-        unsafe { entry.setRepresentedObject(Some(&ns(name))) };
-        set_target(&entry, self);
-        if current == Some(name) {
-            entry.setState(NSControlStateValueOn);
-        }
-        entry
-    }
-
     /// Disables what may not start while something runs and shows the progress row for it.
     pub(crate) fn update_busy(&self) {
         if let Some(ui) = self.ui() {
             ui.show_busy(&self.read());
         }
         #[cfg(feature = "messages")]
-        self.update_message_controls();
+        self.writer().update_controls(self);
     }
 }
 
 impl Ui {
     /// How far the branch is ahead of its upstream and behind it, while it is either.
-    fn show_distance(&self, ahead_behind: Option<(u32, u32)>) {
+    pub(crate) fn show_distance(&self, ahead_behind: Option<(u32, u32)>) {
         let distance = &self.distance;
         match ahead_behind.zip(model::distance(ahead_behind)) {
             Some(((ahead, behind), shown)) => {
@@ -185,7 +98,7 @@ impl Ui {
             #[cfg(feature = "worktrees")]
             Task::TakeOver => t("Worktree wird übernommen …"),
             #[cfg(feature = "messages")]
-            Task::Message => state.message.progress.as_str(),
+            Task::Message => state.busy.as_ref().map_or("", |busy| busy.note.as_str()),
         };
         self.progress_label.setStringValue(&ns(text));
         ide_ui_common::util::set_label(&self.progress_label, Some(text));
@@ -289,3 +202,4 @@ pub(crate) fn abort_question(operation: Operation) -> &'static str {
 }
 
 mod model;
+pub(crate) use model::{BranchMenu, branch_menu};

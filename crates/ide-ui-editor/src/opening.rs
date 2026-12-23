@@ -69,7 +69,7 @@ pub(super) fn opened(
         preview,
         RecoveryId::new(),
     );
-    crate::host::host().opened(workspace.id(), view.serial(), path);
+    crate::host::events_host().opened(workspace.id(), view.serial(), path);
 }
 
 /// Opens the text a crash left unsaved in a new editor tab of `workspace`, marked unsaved; its copy stays until the
@@ -154,7 +154,7 @@ pub(super) fn add_tab(
 ) -> Retained<EditorTextView> {
     let (view, container) = build_editor(workspace, document, font_size, recovery);
     let id = if preview {
-        crate::host::host().add_preview_tab(workspace.id(), key, title, container)
+        crate::host::previews_host().add_preview_tab(workspace.id(), key, title, container)
     } else {
         workspace.add_tab(crate::host::style().tab, key, title, container)
     };

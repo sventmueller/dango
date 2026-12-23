@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "Αυτή η καταχώριση χρειάζεται νεότερη έκδοση της εφαρμογής.";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Δεν ήταν δυνατή η αποθήκευση του μηνύματος σε αυτό το Mac, γι’ αυτό δεν στάλθηκε. Ελέγξτε τον ελεύθερο χώρο και στείλτε το ξανά.";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Ο διακομιστής δεν γνωρίζει αυτή την εντολή. Ενημερώστε τον διακομιστή.";
+"Auf claude.ai verbinden" = "Σύνδεση στο claude.ai";
+"Nichts gefunden" = "Δεν βρέθηκε τίποτα";
+"Regel „{}“ entfernen?" = "Αφαίρεση του κανόνα «{}»;";
+"Standard (empfohlen)" = "Προεπιλογή (συνιστάται)";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Συνδέστε τον διακομιστή στο πρόγραμμα περιήγησης και μετά κάντε κλικ εδώ στο «Επανασύνδεση».";
+"Weitere anzeigen ({})" = "Εμφάνιση περισσότερων ({})";
+"„{}“ liegt in der Zwischenablage." = "Το «{}» βρίσκεται στο πρόχειρο.";

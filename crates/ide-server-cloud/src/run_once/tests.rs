@@ -1,3 +1,5 @@
+use ide_server_common::journal;
+
 use super::*;
 
 #[test]
@@ -130,16 +132,14 @@ fn the_lines_a_prompt_went_after_are_kept_over_a_restart() {
 #[test]
 fn a_prompt_whose_note_cannot_be_written_does_not_go() {
     let scratch = ide_core::testing::Scratch::new("server-once-note");
-    let dir = scratch.path().join("locked");
-    std::fs::create_dir(&dir).expect("a folder");
+    let file = scratch.path().join("server-commands.json");
     let once = Once::default();
-    once.keep_in(dir.join("server-commands.json"), 0.0);
+    once.keep_in(file.clone(), 0.0);
     assert_eq!(once.begin("p", (1_000.0, 1_000.0), Sort::Lasting), Begun::New);
     use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o500)).expect("locked");
-    let noted = once.note_matching("p", Noted::default());
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).expect("unlocked");
-    assert!(noted.is_err());
+    let [_, log] = journal::logs_of(&file);
+    std::fs::set_permissions(&log, std::fs::Permissions::from_mode(0o400)).expect("locked");
+    assert!(once.note_matching("p", Noted::default()).is_err());
 }
 
 #[test]
@@ -176,11 +176,11 @@ fn a_damaged_file_leaves_what_came_before_it_unclear_and_an_unreadable_one_lasti
         "a clock that far ahead tells nothing"
     );
     assert_eq!(once.begin("c-1", (later, later), Sort::Lasting), Begun::New);
-    let journal::Read::Held(kept) = journal::read::<Vec<KeptEntry>>(&file) else {
+    let journal::Loaded::Known { held, .. } = journal::load::<KeptEntry>(&file, later, 0.0) else {
         panic!("the file reads again");
     };
     assert!(
-        kept.iter()
+        held.iter()
             .any(|kept| kept.id == "c-1" && kept.outcome == Kept::Running),
         "on the disk before it runs"
     );
@@ -236,6 +236,7 @@ fn a_file_that_reads_again_is_looked_up_before_a_command_runs_and_a_damage_outli
         Begun::Ended(Box::new(Handled::Done), false),
         "it ran before, so it does not run again"
     );
+    once.flush();
 
     std::fs::write(&file, b"{damaged").unwrap();
     let damaged = Once::default();
@@ -316,12 +317,11 @@ fn a_command_runs_only_once_its_id_is_on_the_disk() {
 
 /// Has `once` hold the commands `f-0` to the one before `f-{count}`, sent at 0.
 fn fill(once: &Once, count: usize) {
-    let running = || Entry {
-        sent: 0.0,
-        taken: Taken::Running,
-        noted: Noted::default(),
-    };
-    (once.lock().taken).extend((0..count).map(|n| (format!("f-{n}"), running())));
+    (once.lock().taken).extend((0..count).map(|n| {
+        let id = format!("f-{n}");
+        let entry = Entry::new(&id, 0.0, Taken::Running, Noted::default());
+        (id, entry)
+    }));
 }
 
 #[test]

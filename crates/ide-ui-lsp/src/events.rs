@@ -9,7 +9,7 @@ pub(super) fn deliver(folder: PathBuf, id: u64, event: Event) {
     let Event::Diagnostics { uri, .. } = &event else {
         return event_arrived(&folder, id, event);
     };
-    let key = ide_core::defer::Key::Diagnostics {
+    let key = ide_ui_common::defer::Key::Diagnostics {
         folder: folder.clone(),
         slot: id,
         uri: uri.as_str().to_string(),

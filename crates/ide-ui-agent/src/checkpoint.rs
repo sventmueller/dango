@@ -62,7 +62,7 @@ pub(crate) fn turn_ended(tab: &AgentTab) {
         {
             let key = tab.key;
             let started = checkpoint.commit.clone();
-            store_for(&state, &tab.cwd).finish(checkpoint, move |finished| {
+            store_for(&state, tab.cwd()).finish(checkpoint, move |finished| {
                 ide_ui_common::util::main_soon(move || {
                     if let Some(tab) = crate::get(key) {
                         tab.state.borrow_mut().checkpoint_finished(&started, &finished);
@@ -110,7 +110,7 @@ mod restoring {
         let Some(state) = tab.agents() else { return };
         let key = tab.key;
         let again = checkpoint.clone();
-        store_for(&state, &tab.cwd).restore(checkpoint, options, move |outcome| {
+        store_for(&state, tab.cwd()).restore(checkpoint, options, move |outcome| {
             main_soon(move || {
                 let state = crate::host::state();
                 if let Some(tab) = state.tab(key) {
@@ -204,7 +204,7 @@ pub fn with_checkpoints<R: Send + 'static>(
     done: impl FnOnce(Result<R, ide_core::explain::Explained>) + Send + 'static,
 ) {
     match tab.agents() {
-        Some(state) => store_for(&state, &tab.cwd).read(work, done),
+        Some(state) => store_for(&state, tab.cwd()).read(work, done),
         None => done(Err(ide_core::explain::Explained(
             splat_i18n::t("Den Thread gibt es auf dem Mac nicht mehr.").to_owned(),
         ))),
@@ -227,7 +227,7 @@ pub fn restore_checkpoint(
         )));
     };
     let workspace = tab.controller();
-    store_for(&state, &tab.cwd).restore(checkpoint, Default::default(), move |outcome| {
+    store_for(&state, tab.cwd()).restore(checkpoint, Default::default(), move |outcome| {
         ide_ui_common::util::main_soon(move || {
             done(match outcome {
                 Ok(Restore::UserChanges(files)) => Err(Explained(splat_i18n::tf(

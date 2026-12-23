@@ -1,6 +1,6 @@
-//! The `editor-insets` scenario, the gate of E81: text that is not in the file, shown at a line's end and in gaps of
-//! a line, checked point by point against the list in docs/phase-11.md before any consumer builds on it. Every point
-//! names itself in its check; a point that cannot hold reports how the inset fell back instead.
+//! The `editor-insets` scenario (E81): text that is not in the file, shown at a line's end and in gaps of a line,
+//! checked point by point against the list in docs/phase-11.md before any consumer builds on it. Every point names
+//! itself in its check; a point that cannot hold reports how the inset fell back instead.
 
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -194,7 +194,7 @@ fn empty_shown(undo_before: bool) {
     picture("insets-empty");
     insets::clear(&view, Layer::Inlay);
     if let Some(controller) = controller() {
-        controller.open_file(&root().join(FILE));
+        controller.tabs().open_file(&root().join(FILE));
     }
     wait_until(|| gate_view().is_some(), |_| gate());
 }
@@ -684,9 +684,9 @@ fn fold() {
     });
 }
 
-/// Light, dark and increased contrast: the text of an inset stands out from its box by E66's ratio, 3:1 and 4.5:1
-/// with increased contrast; a picture of each. AppKit gives a window the appearances of increased contrast only through
-/// the system setting, not by name, so those two measure the colours the app picks for the setting.
+/// Light, dark and increased contrast: the text of an inset stands out from its box by 3:1, and by 4.5:1 with increased
+/// contrast (E66); a picture of each. AppKit gives a window the appearances of increased contrast only through the
+/// system setting, not by name, so those two measure the colours the app picks for the setting.
 fn appearances(view: &EditorTextView) {
     use objc2_app_kit::{
         NSAppearanceNameAccessibilityHighContrastAqua, NSAppearanceNameAccessibilityHighContrastDarkAqua,
@@ -731,7 +731,7 @@ fn appearances(view: &EditorTextView) {
     );
 }
 
-/// The median CPU time a keystroke in 10 000 lines may take, E197's 3 ms: well below the frame, so that a step back
+/// The median CPU time a keystroke in 10 000 lines may take, 3 ms (E197): well below the frame, so that a step back
 /// shows before the user feels it.
 const KEYSTROKE: Duration = Duration::from_millis(3);
 
@@ -800,7 +800,7 @@ fn budget() {
     let Some(window) = controller() else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    window.open_file(&path);
+    window.tabs().open_file(&path);
     let opened = path.clone();
     let laid_out = move || {
         controller()

@@ -254,7 +254,6 @@ fn the_snapshot_has_resolved_colours_attributes_cursor_and_selection() {
     assert_eq!(snapshot.rows[0][3].bg, palette.background);
     assert_eq!(snapshot.cursor.point, Point { line: 0, column: 8 });
     assert!(snapshot.cursor.visible);
-    assert_eq!(snapshot.damage, ide_terminal::Damage::Full);
 
     harness
         .session
@@ -565,7 +564,6 @@ fn a_new_palette_colours_the_next_snapshot() {
     };
     harness.session.set_palette(palette.clone());
     let snapshot = harness.session.snapshot();
-    assert_eq!(snapshot.damage, ide_terminal::Damage::Full);
     assert_eq!(
         (snapshot.rows[0][0].fg, snapshot.background),
         (palette.foreground, palette.background)
@@ -646,7 +644,12 @@ fn the_reader_thread_builds_frames_for_the_renderer_and_the_next_once_one_is_tak
         let mut seen = String::new();
         ide_core::testing::eventually(common::PATIENCE, &format!("a frame with {text}"), || {
             if let Some(frame) = source.take() {
-                seen = frame.rows.iter().flatten().map(|cell| cell.ch).collect();
+                seen = frame
+                    .rows
+                    .iter()
+                    .flat_map(|row| row.iter())
+                    .map(|cell| cell.ch)
+                    .collect();
             }
             seen.contains(text)
         });
@@ -680,7 +683,12 @@ fn replacing_a_renderer_keeps_the_terminal_and_invalidates_the_old_frame_source(
     assert!(old.latest().is_none());
     assert!(old.take().is_none());
     let frame = new.take().expect("the old source cannot take the new frame");
-    let text: String = frame.rows.iter().flatten().map(|cell| cell.ch).collect();
+    let text: String = frame
+        .rows
+        .iter()
+        .flat_map(|row| row.iter())
+        .map(|cell| cell.ch)
+        .collect();
     assert!(text.contains("detached output"), "{text:?}");
 }
 
@@ -695,7 +703,12 @@ fn attaching_to_an_exited_terminal_announces_its_last_frame_to_the_view() {
         .session
         .render_to_when_ready(std::sync::Arc::new(Counting::default()));
     let frame = source.take().expect("the reader has already stopped");
-    let text: String = frame.rows.iter().flatten().map(|cell| cell.ch).collect();
+    let text: String = frame
+        .rows
+        .iter()
+        .flat_map(|row| row.iter())
+        .map(|cell| cell.ch)
+        .collect();
     assert!(text.contains("last frame"), "{text:?}");
     assert!(harness.wait_until(|h| h.saw(&Event::Redraw)));
 }

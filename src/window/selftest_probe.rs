@@ -27,19 +27,20 @@ pub(crate) use super::toolbar::selftest_probe::*;
 pub(crate) use super::welcome::selftest_probe::*;
 pub(crate) use super::workspaces::selftest_probe::*;
 
+/// What `read` says of each window tab of `controller`, in the order of the tab bar.
+fn of_each_tab<T>(controller: &WindowController, read: impl Fn(&tabs::TabWindow) -> T) -> Vec<T> {
+    controller.tabs().ordered().iter().map(|tab| read(tab)).collect()
+}
+
 /// Where each window tab's window of `controller` stands, in the order of the tab bar.
 pub(crate) fn tab_frames(controller: &WindowController) -> Vec<objc2_foundation::NSRect> {
-    controller
-        .ordered_tabs()
-        .iter()
-        .map(|tab| tab.window().frame())
-        .collect()
+    of_each_tab(controller, |tab| tab.window().frame())
 }
 
 /// Moves the window of `controller`'s tab in front by `by` points right and down, as dragging its title bar does;
 /// the other tabs' windows follow only once they come to the front.
 pub(crate) fn move_front_tab(controller: &WindowController, by: f64) {
-    if let Some(tab) = controller.current_tab() {
+    if let Some(tab) = controller.tabs().current() {
         let mut frame = tab.window().frame();
         frame.origin.x += by;
         frame.origin.y -= by;
@@ -50,6 +51,7 @@ pub(crate) fn move_front_tab(controller: &WindowController, by: f64) {
 /// The kind and the view of each tab of `controller`, in the order of the tab bar.
 pub(crate) fn tab_views(controller: &WindowController) -> Vec<(super::TabKind, Retained<NSView>)> {
     controller
+        .tabs()
         .documents()
         .iter()
         .map(|document| (document.kind, document.view.clone()))
@@ -58,17 +60,20 @@ pub(crate) fn tab_views(controller: &WindowController) -> Vec<(super::TabKind, R
 
 /// "Alle Fenster zusammenführen" as the window menu sends it to `controller`.
 pub(crate) fn merge_all_windows(controller: &WindowController) {
-    super::documents::merge_tabs(controller);
+    controller.tabs().merge();
 }
 
-/// The colour of the dot the document `id` has for its window tab.
-pub(crate) fn tab_dot(controller: &WindowController, id: TabId) -> Option<Retained<objc2_app_kit::NSColor>> {
-    controller.tab_of_document(id)?.document(id)?.status_colour()
+/// The status the document `id` has for the dot of its window tab.
+pub(crate) fn tab_status(
+    controller: &WindowController,
+    id: TabId,
+) -> Option<ide_ui_common::workspace_host::AgentStatus> {
+    Some(controller.tabs().holding(id)?.document(id)?.status())
 }
 
 /// The progress ring the window tab of the document `id` shows beside its title.
 pub(crate) fn tab_ring(controller: &WindowController, id: TabId) -> Option<crate::terminal::Ring> {
-    controller.tab_of_document(id)?.shown_ring()
+    controller.tabs().holding(id)?.shown_ring()
 }
 
 /// The agents the menu of new tabs lists under "In eigenem Worktree".
@@ -83,7 +88,7 @@ pub(crate) fn inspect(controller: &WindowController) -> Inspection {
         panel_title: panel_title(controller),
         tabs: tab_count(controller),
         new_tab_items: menu_titles(&new_tab_menu(controller), &[]),
-        sidebar_width: controller.current_tab().map_or(0.0, |tab| tab.sidebar_width()),
+        sidebar_width: controller.tabs().current().map_or(0.0, |tab| tab.sidebar_width()),
     }
 }
 
@@ -111,79 +116,61 @@ pub(crate) fn has_sheet(controller: &WindowController) -> bool {
 }
 
 pub(crate) fn tab_count(controller: &WindowController) -> usize {
-    controller.documents().len()
+    controller.tabs().documents().len()
 }
 
 /// The view of the document commands act on.
 pub(crate) fn selected_view(controller: &WindowController) -> Option<Retained<NSView>> {
-    controller.current_tab()?.focused().map(|doc| doc.view.clone())
+    controller.tabs().current()?.focused().map(|doc| doc.view.clone())
 }
 
 /// The titles of all documents, tab by tab.
 pub(crate) fn tab_titles(controller: &WindowController) -> Vec<String> {
-    controller.documents().iter().map(|doc| doc.title()).collect()
+    controller.tabs().documents().iter().map(|doc| doc.title()).collect()
 }
 
 /// The titles of each window tab's documents, in the order of the tab bar.
 pub(crate) fn window_tabs(controller: &WindowController) -> Vec<Vec<String>> {
-    controller
-        .ordered_tabs()
-        .iter()
-        .map(|tab| tab.documents().iter().map(|doc| doc.title()).collect())
-        .collect()
+    of_each_tab(controller, |tab| {
+        tab.documents().iter().map(|doc| doc.title()).collect()
+    })
 }
 
 /// The numbers of each window tab's documents.
 pub(crate) fn window_tab_ids(controller: &WindowController) -> Vec<Vec<TabId>> {
-    controller
-        .ordered_tabs()
-        .iter()
-        .map(|tab| tab.documents().iter().map(|doc| doc.id).collect())
-        .collect()
+    of_each_tab(controller, |tab| tab.documents().iter().map(|doc| doc.id).collect())
 }
 
 /// What each native tab says: its title, its tooltip and whether it shows unsaved changes.
 pub(crate) fn native_tabs(controller: &WindowController) -> Vec<(String, String, bool)> {
-    controller
-        .ordered_tabs()
-        .iter()
-        .map(|tab| {
-            let native = tab.window().tab();
-            (
-                native.title().to_string(),
-                native.toolTip().to_string(),
-                tab.window().isDocumentEdited(),
-            )
-        })
-        .collect()
+    of_each_tab(controller, |tab| {
+        let native = tab.window().tab();
+        (
+            native.title().to_string(),
+            native.toolTip().to_string(),
+            tab.window().isDocumentEdited(),
+        )
+    })
 }
 
 /// Whether each tab, in the order of the tab bar, shows an icon before its title.
 pub(crate) fn tab_icons(controller: &WindowController) -> Vec<bool> {
-    controller
-        .ordered_tabs()
-        .iter()
-        .map(|tab| {
-            tab.window()
-                .tab()
-                .attributedTitle()
-                .is_some_and(|title| title.string().to_string().starts_with('\u{fffc}'))
-        })
-        .collect()
+    of_each_tab(controller, |tab| {
+        tab.window()
+            .tab()
+            .attributedTitle()
+            .is_some_and(|title| title.string().to_string().starts_with('\u{fffc}'))
+    })
 }
 
 /// The left document's share of each window tab that shows two.
 pub(crate) fn tab_shares(controller: &WindowController) -> Vec<Option<f64>> {
-    controller.ordered_tabs().iter().map(|tab| tab.share()).collect()
+    of_each_tab(controller, |tab| tab.share())
 }
 
 /// Whether each tab, in the order of the tab bar, shows the picture of the sidebar in its place.
 pub(crate) fn sidebar_pictures(controller: &WindowController) -> Vec<bool> {
-    controller
-        .ordered_tabs()
-        .iter()
-        .map(|tab| tab.shows_picture())
-        .collect()
+    of_each_tab(controller, |tab| tab.shows_picture())
 }
 
 /// Whether the window in front shows its tab bar.
@@ -201,7 +188,7 @@ pub(crate) fn open_new_tab_menu(controller: &WindowController) {
 
 /// Brings the next tab to the front, as ⇧⌘] does.
 pub(crate) fn select_next_tab(controller: &WindowController) {
-    controller.select_relative(true);
+    controller.tabs().select_relative(true);
 }
 
 /// The titles the tab bar of `controller`'s window shows from left to right, without their icons; AppKit can leave them
@@ -232,7 +219,7 @@ pub(crate) fn tab_bar_titles(controller: &WindowController) -> Vec<String> {
 
 /// Moves the window tab in front to place `index` of its tab bar, as dragging its tab there does.
 pub(crate) fn move_front_tab_to(controller: &WindowController, index: usize) {
-    let Some(tab) = controller.current_tab() else { return };
+    let Some(tab) = controller.tabs().current() else { return };
     if let Some(group) = tab.window().tabGroup() {
         group.insertWindow_atIndex(&tab.window(), isize::try_from(index).unwrap_or(0));
     }
@@ -260,7 +247,7 @@ pub(crate) fn click_close_button(controller: &WindowController) -> bool {
 
 /// Sets the left document's share of the tab that shows the document `id` beside another.
 pub(crate) fn set_share_of(controller: &WindowController, id: TabId, share: f64) {
-    if let Some(tab) = controller.tab_of_document(id) {
+    if let Some(tab) = controller.tabs().holding(id) {
         tab.set_share(share);
     }
 }
@@ -289,7 +276,7 @@ pub(crate) fn new_tab_menu_recorded(controller: &WindowController) -> Option<boo
 
 /// Moves the keyboard focus to the other document of the tab in front, as the menu command does.
 pub(crate) fn focus_next_panel(controller: &WindowController) {
-    if let Some(tab) = controller.current_tab() {
+    if let Some(tab) = controller.tabs().current() {
         tab.focus_next_pane();
     }
 }
@@ -297,7 +284,8 @@ pub(crate) fn focus_next_panel(controller: &WindowController) {
 /// The title of each document, tab by tab, whether it is the preview document, and the tooltip of its tab.
 pub(crate) fn tab_previews(controller: &WindowController) -> Vec<(String, bool, String)> {
     controller
-        .ordered_tabs()
+        .tabs()
+        .ordered()
         .iter()
         .flat_map(|tab| {
             let tip = tab.window().tab().toolTip().to_string();
@@ -316,7 +304,8 @@ pub(crate) fn file_tree_outline(controller: &WindowController) -> Option<Retaine
 /// The size of the text of the title of the native tab in front.
 pub(crate) fn tab_title_points(controller: &WindowController) -> f64 {
     let Some(title) = controller
-        .current_tab()
+        .tabs()
+        .current()
         .and_then(|tab| tab.window().tab().attributedTitle())
     else {
         return 0.0;
@@ -333,27 +322,28 @@ pub(crate) fn tab_title_points(controller: &WindowController) -> f64 {
 
 /// The narrowest and widest the user may drag the sidebar of the window tab of document `id` to now.
 pub(crate) fn sidebar_range_of(controller: &WindowController, id: TabId) -> Option<(f64, f64)> {
-    controller.tab_of_document(id).map(|tab| tab.sidebar_range())
+    controller.tabs().holding(id).map(|tab| tab.sidebar_range())
 }
 
 /// Moves the sidebar's edge in the window tab in front to `width`, as a drag of it does, and gives the width the
 /// sidebar took and the narrowest it may take.
 pub(crate) fn drag_sidebar(controller: &WindowController, width: f64) -> Option<(f64, f64)> {
     controller
-        .current_tab()
+        .tabs()
+        .current()
         .map(|tab| (tab.drag_sidebar(width), tab.sidebar_range().0))
 }
 
 /// Folds the sidebar away or back, as ⌃⌘S does.
 pub(crate) fn toggle_sidebar(controller: &WindowController) {
-    if let Some(tab) = controller.current_tab() {
+    if let Some(tab) = controller.tabs().current() {
         tab.toggle_sidebar();
     }
 }
 
 /// Whether the sidebar of the tab in front is folded away.
 pub(crate) fn sidebar_folded(controller: &WindowController) -> bool {
-    controller.current_tab().is_some_and(|tab| tab.sidebar_collapsed())
+    controller.tabs().current().is_some_and(|tab| tab.sidebar_collapsed())
 }
 
 /// Clicks the tab bar's "+" with the mouse, a press and a release at once, as the user does.
@@ -404,8 +394,9 @@ pub(crate) fn plus_menu_entries(controller: &WindowController) -> Vec<(Vec<Strin
 
 /// The title of the document in front.
 pub(crate) fn front_title(controller: &WindowController) -> Option<String> {
-    let id = controller.selected_tab()?;
+    let id = controller.tabs().selected()?;
     controller
+        .tabs()
         .documents()
         .into_iter()
         .find(|doc| doc.id == id)
@@ -436,27 +427,24 @@ pub(crate) fn choose_from_plus_menu(controller: &WindowController, path: &[&str]
 
 /// The left document's share of the tab that shows the document `id` beside another.
 pub(crate) fn share_of(controller: &WindowController, id: TabId) -> Option<f64> {
-    controller.tab_of_document(id)?.share()
+    controller.tabs().holding(id)?.share()
 }
 
 /// What the badges in the tab of the document `id` say, left to right.
 pub(crate) fn badges_of(controller: &WindowController, id: TabId) -> Vec<Option<(String, String)>> {
-    controller
-        .tab_of_document(id)
-        .map(|tab| tab.badges())
-        .unwrap_or_default()
+    (controller.tabs().holding(id)).map_or_else(Vec::new, |tab| tab.badges())
 }
 
 /// Moves the divider of the tab of the document `id` to `share`, as a drag does.
 pub(crate) fn drag_share_of(controller: &WindowController, id: TabId, share: f64) {
-    if let Some(tab) = controller.tab_of_document(id) {
+    if let Some(tab) = controller.tabs().holding(id) {
         tab.drag_share(share);
     }
 }
 
 /// The title of the format bar over the tab of the document `id`, while it shows.
 pub(crate) fn format_bar_title(controller: &WindowController, id: TabId) -> Option<String> {
-    ide_ui_editor::probe::markdown::bar_title(controller.tab_of_document(id)?.format_bar())
+    ide_ui_editor::probe::markdown::bar_title(controller.tabs().holding(id)?.format_bar())
 }
 
 /// Clicks the button of the format bar over the tab of the document `id` that runs `command`; whether it shows one.
@@ -466,14 +454,15 @@ pub(crate) fn press_format_bar_button(
     command: crate::markdown::Command,
 ) -> bool {
     controller
-        .tab_of_document(id)
+        .tabs()
+        .holding(id)
         .is_some_and(|tab| ide_ui_editor::probe::markdown::press_bar_button(tab.format_bar(), command))
 }
 
 /// The entries of the export menu in the format bar over the tab of the document `id`, and whether it opens.
 pub(crate) fn format_bar_export(controller: &WindowController, id: TabId) -> Option<(Vec<String>, bool)> {
     Some(ide_ui_editor::probe::markdown::bar_export(
-        controller.tab_of_document(id)?.format_bar(),
+        controller.tabs().holding(id)?.format_bar(),
     ))
 }
 
@@ -486,15 +475,12 @@ pub(crate) fn toolbar_slide(controller: &WindowController) -> f64 {
 
 /// Whether each document, tab by tab, has unsaved changes as its tab shows them.
 pub(crate) fn tab_dirty_marks(controller: &WindowController) -> Vec<bool> {
-    controller.documents().iter().map(|doc| doc.is_dirty()).collect()
+    controller.tabs().documents().iter().map(|doc| doc.is_dirty()).collect()
 }
 
 /// The note at the foot of the documents, while it shows.
 pub(crate) fn notice(controller: &WindowController) -> Option<String> {
-    let notice = controller.ivars().notice.borrow();
-    let (note, text) = notice.as_ref()?;
-    // SAFETY: Asking for the superview only reads; the note is alive as the ivar holds it.
-    unsafe { note.superview() }.map(|_| text.clone())
+    controller.ivars().notice.shown()
 }
 
 /// What the self-test reads from a window.
@@ -540,7 +526,8 @@ pub(crate) fn pane_frames(
     Option<objc2_foundation::NSRect>,
 ) {
     controller
-        .current_tab()
+        .tabs()
+        .current()
         .map(|tab| (tab.panes.frames(), tab.format_bar_frame()))
         .unwrap_or_default()
 }

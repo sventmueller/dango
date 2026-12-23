@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "किसी टेस्ट ने नहीं चलाया";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "टेस्ट द्वारा चलाया गया; तब से फ़ाइल बदल गई है";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "किसी टेस्ट ने नहीं चलाया; तब से फ़ाइल बदल गई है";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "कमिट संदेश का शेष भाग पढ़ा नहीं जा सका। {}";

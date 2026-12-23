@@ -11,6 +11,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use dispatch2::MainThreadBound;
+use ide_core::lane::READS;
 use ide_lsp::lsp_types::{
     DocumentChangeOperation, DocumentChanges, OneOf, OptionalVersionedTextDocumentIdentifier, TextDocumentEdit, Uri,
     WorkspaceEdit,
@@ -48,11 +49,26 @@ type Shared = Rc<RefCell<Option<Pending>>>;
 /// Renames `from` to `to` below the window folder `root` with `rename`, after the edits the servers of `root` in
 /// `state` want for it, and tells `done`.
 pub fn rename_following(state: &Rc<LspState>, root: &Path, from: &Path, to: &Path, rename: Rename, done: Done) {
-    let renamed = vec![Renamed {
-        from: from.to_path_buf(),
-        to: to.to_path_buf(),
-        folder: from.is_dir(),
-    }];
+    let Some(mtm) = ide_core::main_thread::marker() else {
+        return;
+    };
+    let (state, root) = (state.clone(), root.to_path_buf());
+    let (from, to) = (from.to_path_buf(), to.to_path_buf());
+    ide_ui_common::disk::asked_here(
+        mtm,
+        &READS,
+        "looking at what is renamed",
+        move || Renamed {
+            folder: from.is_dir(),
+            from,
+            to,
+        },
+        move |renamed| rename_with_edits(&state, &root, vec![renamed], rename, done),
+    );
+}
+
+/// Renames `renamed` with `rename` after the edits the servers want for it, and tells `done`.
+fn rename_with_edits(state: &Rc<LspState>, root: &Path, renamed: Vec<Renamed>, rename: Rename, done: Done) {
     let servers = running(state, root);
     let asked: Vec<Server> = servers
         .into_iter()
@@ -269,6 +285,7 @@ fn when_movable(renamed: &[Renamed], done: Done, then: impl FnOnce(Done) + 'stat
 /// Why the renames of `renamed` cannot work now: a source is gone, or something else lies at a target already, which
 /// the rename would replace without a word.
 fn movable(renamed: &[Renamed]) -> io::Result<()> {
+    ide_core::main_guard::blocking("looking whether a rename can work");
     use std::os::unix::fs::MetadataExt;
     for Renamed { from, to, .. } in renamed {
         let source = from.symlink_metadata()?;

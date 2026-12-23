@@ -1,4 +1,4 @@
-//! The ratchet of E335 on errors as a bare `String` across the workspace's crates and the app: a `Result<_, String>`
+//! The ratchet (E335) on errors as a bare `String` across the workspace's crates and the app: a `Result<_, String>`
 //! loses the cause on the way up, so every crate boundary carries a typed error instead.
 
 use std::collections::BTreeMap;
@@ -23,8 +23,8 @@ pub(super) fn count(ws: &Workspace) -> BTreeMap<String, usize> {
     found
 }
 
-/// The crate folder of the file at `relative` the ratchet covers, `src` for the app's own code.
-fn owner(relative: &str) -> Option<String> {
+/// The crate folder of the file at `relative` that the ratchets on errors cover, `src` for the app's own code.
+pub(super) fn owner(relative: &str) -> Option<String> {
     if relative.starts_with("src/") {
         return Some("src".to_string());
     }

@@ -1,9 +1,11 @@
-- Terminal di iPhone kini langsung: berwarna, tanpa jeda yang terasa, dengan bilah tombol untuk panah, Return, dan Esc serta kolom untuk teks yang lebih panjang. Jika Mac atau server tidak dapat dijangkau langsung, masukan untuk Mac dikirim lewat iCloud dengan jeda.
-- iPhone dapat terhubung langsung di jaringan Anda sendiri, bahkan tanpa Tailscale. Fitur ini mati hingga Anda menyalakan “Juga di Jaringan Lokal” di pengaturan; hanya perangkat yang dipasangkan yang bisa masuk.
-- Gambar yang dikembalikan alat, seperti tangkapan layar dan file gambar yang dibaca, muncul di bawah kartunya di Mac dan iPhone dan dapat dibuka besar. iPhone juga menampilkan foto yang Anda kirim dan gambar dari subagen.
-- Dialog agen, seperti izin, server MCP, hook, skill, dan plugin, memakai tata letak bersama yang lebih jelas; konfirmasi muncul di jendela tempatnya berada.
-- Codex menampilkan izin yang benar-benar dipakainya, keluar sambil menyimpan teks yang belum disimpan tidak lagi macet, dan server tidak lagi menulis variabel lingkungan terminal Anda, yang mungkin berisi rahasia, ke disk.
-- Tab mempertahankan urutannya setelah dimulai ulang, terminal yang dipulihkan tidak lagi muncul dua kali, dan ruang kerja yang foldernya hilang tidak lagi membuka jendela satu demi satu. Banyak tab di panel terpisah bisa digulir alih-alih melebarkan jendela.
-- ⌘Esc beralih dengan andal antara editor dan masukan agen yang ada di depan.
-- Ruang kerja di latar belakang memakai lebih sedikit memori, dan aplikasi yang terpasang memakan lebih sedikit ruang disk.
-- CI dengan Forgejo, Gitea, GitHub, dan GitLab juga berfungsi saat remote Anda memakai alias SSH: masukkan nama aslinya di “Host API” di pengaturan.
+- Menyimpan tidak lagi menimpa apa yang ditulis program lain, misalnya agen, ke file yang sama pada saat yang sama. Perubahan dari luar dibandingkan di latar belakang, sehingga file besar yang terbuka tidak lagi membuat editor tersendat.
+- Dango memahami perintah shell dengan lebih tepat sebelum menjalankannya untuk agen: opsi yang menyembunyikan perintah perusak dikenali, penulisan ke perangkat disk ditolak, dan yang tidak dipahaminya akan ditanyakan dulu. Karena itu, untuk opsi yang jarang dipakai kini ia lebih sering bertanya daripada sebelumnya.
+- Permintaan persetujuan yang tidak dapat dibaca seluruhnya menyatakan hal itu dan tidak menawarkan izin permanen. Permintaan Codex untuk akses jaringan menyebutkan alamatnya.
+- Software Factory membedakan kesalahan dari hasil kosong: order kerja berhenti disertai alasannya alih-alih terus berjalan, gangguan Git yang singkat dicoba lagi, dan proyek tidak lagi saling menunggu. Order kerja berulang tidak lagi mulai semuanya sekaligus saat file jadwalnya rusak.
+- Order kerja yang ditulis oleh versi Dango yang lebih baru ditampilkan, tetapi tidak pernah diubah atau dipotong oleh versi yang lebih lama.
+- Menyimpan pengaturan Software Factory proyek jarak jauh tidak lagi membuat aplikasi macet, dan Anda ditanya dulu sebelum perubahan yang sementara itu dibuat orang lain diganti.
+- Draf order kerja baru di Software Factory tidak lagi tertutup sendiri, dan versi lama tidak lagi menggantikan teks yang baru saja Anda ketik.
+- Agen yang gagal menampilkan “Gagal” alih-alih “Menunggu Anda”, dan agen yang mogok tidak lagi membiarkan tabnya sibuk.
+- Terminal yang tidak dapat menggambar tidak lagi menahan terminal lainnya.
+- Login ke GitLab tetap bertahan saat beberapa bagian Dango memperbaruinya bersamaan, dan menyambung kembali tepat setelah memutus ruang kerja jarak jauh kini berfungsi.
+- Perubahan folder sinkronisasi pengaturan langsung berlaku, file pintasan yang tidak dapat dibaca tidak pernah ditimpa, dan pengaturan yang tidak dapat disimpan akan memberitahukannya.

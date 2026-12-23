@@ -16,7 +16,7 @@ pub fn detail(thread: &Thread, entry: u64, index: usize) -> Result<Detail, Expla
         .ok_or_else(|| Explained(t("Nichts zu zeigen.").to_owned()))?;
     Ok(Detail::Picture(ide_companion::Picture {
         media_type: media_type.to_owned(),
-        data: ide_core::image_text::encode(data),
+        data: ide_base::image_text::encode(data),
     }))
 }
 

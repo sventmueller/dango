@@ -1,16 +1,15 @@
 //! Joining a terminal of a paired server, whose connection then carries the terminal alone in frames (E496).
 
-use std::io::{self, Write as _};
+use std::io;
 use std::os::unix::net::UnixStream;
 
-use serde_json::json;
+use ide_wire_types::capability::FRAMES;
+use ide_wire_types::{Call, Exchange, Frames};
 
-use super::answer::Awaited;
-use super::capability::FRAMES;
-use super::{ASK, Came, Refused, Server, dialed, pool, request};
+use super::{ASK, Server, dialed, pool};
 
 /// The history a terminal starts with, which a phone's network carries in a moment.
-const HISTORY: usize = 256 * 1024;
+const HISTORY: u32 = 256 * 1024;
 
 /// The server's number of the terminal the snapshot calls `session`; `None` for a tab nothing runs behind.
 fn terminal_of(session: &str) -> Option<u64> {
@@ -44,6 +43,9 @@ impl std::fmt::Display for NoStream {
 
 impl std::error::Error for NoStream {}
 
+/// The largest answer to an attach, which says no more than whether it was taken.
+const ANSWER: usize = 64 * 1024;
+
 /// Joins the terminal the snapshot calls `session` on the paired server it runs on, whether that one answered the last
 /// time or not; [`NoStream`] where there is none to join.
 #[cfg(target_os = "ios")]
@@ -56,7 +58,9 @@ pub(crate) fn open(session: &str, version: &str, room: (u16, u16)) -> io::Result
         None => match (super::saved()?.into_iter()).find(|server| server.prefix.as_deref() == Some(prefix)) {
             Some(server) => server,
             // Another try finds it once every server was asked for its ids.
-            None if super::undecided(prefix) => return Err(io::ErrorKind::NotConnected.into()),
+            None if super::route::Route::of_prefix(prefix).undecided() => {
+                return Err(io::ErrorKind::NotConnected.into());
+            }
             None => return Err(none(false)),
         },
     };
@@ -74,24 +78,16 @@ fn attach(server: &Server, terminal: u64, (columns, rows): (u16, u16)) -> io::Re
     join(stream, terminal, (columns, rows))
 }
 
-pub(super) fn join(mut stream: UnixStream, terminal: u64, (columns, rows): (u16, u16)) -> io::Result<UnixStream> {
-    let params = json!({
-        "terminal": terminal,
-        "columns": columns,
-        "rows": rows,
-        "frames": { "history_bytes": HISTORY },
-    });
-    let body = serde_json::to_vec(&request(1, "terminal/attach", &params))?;
+fn join(stream: UnixStream, terminal: u64, (columns, rows): (u16, u16)) -> io::Result<UnixStream> {
     stream.set_read_timeout(Some(ASK))?;
-    ide_wire_net::write_frame(&mut stream, &body)?;
-    stream.flush()?;
-    let answer = Awaited::on(&stream)?
-        .frame(64 * 1024)?
-        .ok_or(io::ErrorKind::UnexpectedEof)?;
-    let came: Came = serde_json::from_slice(&answer)?;
-    if let Some(problem) = came.error {
-        return Err(Refused::from(problem).error());
-    }
+    let mut exchange = Exchange::over(stream, ANSWER);
+    exchange.result(Call::Attach {
+        id: terminal,
+        columns,
+        rows,
+        frames: Some(Frames { history_bytes: HISTORY }),
+    })?;
+    let stream = exchange.into_stream();
     // A terminal nobody types in is silent for hours.
     stream.set_read_timeout(None)?;
     Ok(stream)
@@ -110,7 +106,7 @@ mod tests {
 
     #[test]
     fn an_attach_leaves_the_frames_after_its_answer_in_the_stream() {
-        use std::io::Read as _;
+        use std::io::{Read as _, Write as _};
         let (app, mut server) = UnixStream::pair().unwrap();
         let answering = std::thread::spawn(move || {
             let asked = ide_wire_net::read_frame(&mut server).unwrap().unwrap();

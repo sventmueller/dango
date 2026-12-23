@@ -1,5 +1,6 @@
-//! The routes E203 added against the OpenCode installed on this Mac, with its own sign-ins: the lists and the
-//! commands, read only, no prompt and no generated text, so nothing is paid. `make test-integration` runs it.
+//! The routes behind the agent's own commands (E203) against the OpenCode installed on this Mac, with its own sign-ins:
+//! the lists and the commands, read only, no prompt and no generated text, so nothing is paid. `make test-integration`
+//! runs it.
 
 use std::path::PathBuf;
 use std::sync::Arc;

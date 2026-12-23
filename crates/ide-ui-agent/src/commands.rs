@@ -16,15 +16,19 @@ use crate::tab::AgentTab;
 /// their own servers, which it starts where it can.
 pub(crate) fn route(tab: &AgentTab) -> Route {
     let path = tab.state.borrow().source().handle().map(|handle| handle.kind());
-    match (&tab.agent, path) {
+    let served = match path {
+        Some(PathKind::Codex) => Some(Route::Codex),
+        Some(PathKind::OpenCode) => Some(Route::OpenCode),
+        Some(PathKind::Acp) => Some(Route::Acp),
+        None | Some(PathKind::Claude | PathKind::Own | PathKind::Scripted | PathKind::Replay) => None,
+    };
+    match (tab.identity.agent(), served) {
         (Agent::Claude, _) => Route::Claude,
         #[cfg(feature = "own-agent")]
         (Agent::Own, _) => Route::Own,
-        (_, Some(PathKind::Codex)) => Route::Codex,
-        (_, Some(PathKind::OpenCode)) => Route::OpenCode,
-        (_, Some(PathKind::Acp)) => Route::Acp,
-        (Agent::Codex, _) => Route::Codex,
-        (Agent::OpenCode, _) => Route::OpenCode,
+        (_, Some(route)) => route,
+        (Agent::Codex, None) => Route::Codex,
+        (Agent::OpenCode, None) => Route::OpenCode,
         _ => Route::Acp,
     }
 }
@@ -40,12 +44,12 @@ pub(crate) fn resolve_typed(tab: &AgentTab, typed: &str) -> Typed {
 pub(crate) fn run_typed(tab: &AgentTab, typed: &str) -> bool {
     match resolve_typed(tab, typed) {
         Typed::Dialog(dialog, rest) => {
-            tab.composer.clear();
+            tab.views.composer().clear();
             tab.overlays.open_with(tab, dialog, &rest);
             true
         }
         Typed::Action(action, rest) => {
-            tab.composer.clear();
+            tab.views.composer().clear();
             run_command(tab, action, &rest);
             true
         }
@@ -64,7 +68,7 @@ fn send_command(tab: &AgentTab, name: &str, text: &str) -> bool {
     });
     let runs = tab.state.borrow().source().send_command_then(name, text, done);
     if runs {
-        tab.composer.clear();
+        tab.views.composer().clear();
     }
     runs
 }
@@ -121,7 +125,7 @@ fn compact(tab: &AgentTab) {
     tab.refresh_queue();
     let done = on_main(tab, |tab, result: Result<(), Explained>| match result {
         Ok(()) => {
-            let bound = MainThreadBound::new(tab.me.borrow().clone(), tab.mtm);
+            let bound = MainThreadBound::new(tab.identity.weak(), tab.mtm);
             ide_ui_common::util::main_after(COMPACT_SHOWS_WITHIN, move || {
                 let Some(mtm) = ide_core::main_thread::marker() else {
                     return;
@@ -144,7 +148,7 @@ fn compact_ended(tab: &AgentTab) {
     tab.state.borrow_mut().set_compact_asked(false);
     tab.refresh_composer();
     tab.refresh_queue();
-    tab.send_queued();
+    crate::sending::send_queued(tab);
 }
 
 /// Runs `work` on the agent's actions; `then` once it is done, or the reason it failed as a notice.
@@ -165,7 +169,7 @@ fn on_main<T: Send + 'static>(
     tab: &AgentTab,
     then: impl FnOnce(&AgentTab, T) + 'static,
 ) -> impl FnOnce(T) + Send + 'static {
-    let bound = MainThreadBound::new((tab.me.borrow().clone(), then), tab.mtm);
+    let bound = MainThreadBound::new((tab.identity.weak(), then), tab.mtm);
     move |value| {
         main_soon(move || {
             let Some(mtm) = ide_core::main_thread::marker() else {
@@ -189,7 +193,7 @@ fn tell(tab: &AgentTab, text: &str) {
 /// Opens a new session of the tab's agent in another tab and moves the keyboard focus to its composer.
 fn open_new_session(tab: &AgentTab) {
     if let Some(controller) = tab.controller()
-        && let Some(tab) = crate::open_agent(&controller, tab.agent.clone(), None)
+        && let Some(tab) = crate::open_agent(&controller, tab.identity.agent().clone(), None)
     {
         tab.focus_composer();
     }
@@ -202,7 +206,7 @@ fn fork(tab: &AgentTab) {
         |tab, result: Result<crate::source::Resume, Explained>| match result {
             Ok(resume) => {
                 if let Some(controller) = tab.controller() {
-                    crate::open_agent(&controller, tab.agent.clone(), Some(resume));
+                    crate::open_agent(&controller, tab.identity.agent().clone(), Some(resume));
                 }
             }
             Err(why) => tell(tab, &why.0),
@@ -256,7 +260,7 @@ fn on_shared_codex(tab: &AgentTab) -> bool {
 
 /// Closes the tab, after its session was archived or deleted.
 fn close_own_tab(tab: &AgentTab) {
-    if let (Some(controller), Some(id)) = (tab.controller(), tab.tab_id.get()) {
+    if let (Some(controller), Some(id)) = (tab.controller(), tab.tab()) {
         use ide_ui_common::workspace_host::Tabs;
         controller.close_tab(id);
     }

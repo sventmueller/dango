@@ -53,7 +53,7 @@ fn completions(labels: &[&str]) -> ide_lsp::Completions {
 
 /// Opens the list for `view` with items of `labels`, as an answer of its server would.
 pub fn show(view: &dyn Editor, labels: &[&str]) {
-    crate::complete::list(&crate::host::state().completion, view.mtm()).show(view, completions(labels));
+    crate::complete::list(&crate::host::state().completion, view.mtm()).show(view, None, completions(labels));
 }
 
 /// Opens the list for `view` as the servers of a file answer one request, each with its labels in `answers`.

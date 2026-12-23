@@ -1,6 +1,7 @@
-//! The editor's layout fragments: TextKit 2 lays out and draws each paragraph as one, and these draw the insets of
-//! E81 that fall in their paragraph right after its text. Drawn with the text, the insets scroll and render with it;
-//! a view of their own over the text fell behind TextKit's scrolling and showed the gaps without them.
+//! The editor's layout fragments: TextKit 2 lays out and draws each paragraph as one, and these draw the insets (text
+//! that is not in the file, E81) that fall in their paragraph right after its text. Drawn with the text, the insets
+//! scroll and render with it; a view of their own over the text fell behind TextKit's scrolling and showed the gaps
+//! without them.
 
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{NSObject, ProtocolObject};

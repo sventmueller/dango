@@ -3,8 +3,8 @@
 
 use block2::RcBlock;
 use dispatch2::{DispatchQueue, MainThreadBound};
-use ide_cloud::{Value, fields_of_push, record_of_push};
-use ide_companion::{ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY, ASK_TOKEN, Action, Notice, WAIT_SESSION};
+use ide_cloud::{fields_of_push, record_of_push};
+use ide_companion::{ASK_CATEGORY, Action, Notice};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::{Bool, ProtocolObject};
@@ -19,8 +19,8 @@ use splat_i18n::{t, tf};
 
 use crate::app::with_cloud;
 use crate::appearance::{guarded, ns};
-use crate::link;
 use crate::workspaces::WorkspacesController;
+use crate::{link, notice};
 
 /// The identifier of the button that allows a request once.
 const ALLOW: &str = "ask-allow";
@@ -86,22 +86,21 @@ pub(crate) fn answer(mtm: MainThreadMarker, response: &UNNotificationResponse, d
         failed(mtm, &title, finish);
         return true;
     };
-    if let Some(action) = action_of(&fields_of_push(&info), allow, &record) {
+    if let Some(action) = notice::answer(&fields_of_push(&info), allow, &record) {
         send(mtm, action, title, finish);
         return true;
     }
     let mut pending = Some((title, finish));
     with_cloud(mtm, |cloud| {
         let Some((title, finish)) = pending.take() else { return };
-        let fields = [WAIT_SESSION, ASK_ENTRY, ASK_ALLOW, ASK_DENY, ASK_TOKEN];
         let name = record.clone();
-        cloud.fetch(&record, &fields, move |found| {
+        cloud.fetch(&record, &notice::ANSWER_FIELDS, move |found| {
             DispatchQueue::main().exec_async(move || {
                 let Some(mtm) = MainThreadMarker::new() else { return };
                 match found {
                     // The Mac removed the record as the request no longer waits, so there is nothing to answer.
                     Ok(None) => finish.into_inner(mtm).call(()),
-                    Ok(Some(fields)) => match action_of(&fields, allow, &name) {
+                    Ok(Some(fields)) => match notice::answer(&fields, allow, &name) {
                         Some(action) => send(mtm, action, title, finish),
                         None => failed(mtm, &title, finish),
                     },
@@ -115,34 +114,6 @@ pub(crate) fn answer(mtm: MainThreadMarker, response: &UNNotificationResponse, d
         failed(mtm, &title, finish);
     }
     true
-}
-
-/// The answer that `fields` of `Ask` record `record` give, allowing when `allow`; `None` while one of them is missing.
-/// A push carries no token, which the record's name holds as well.
-fn action_of(fields: &[(String, Value)], allow: bool, record: &str) -> Option<Action> {
-    let text = |key: &str| {
-        fields.iter().find_map(|(k, v)| match v {
-            Value::Text(text) if k == key => Some(text.clone()),
-            _ => None,
-        })
-    };
-    let entry = fields.iter().find_map(|(k, v)| match v {
-        Value::Number(n) if k == ASK_ENTRY && *n >= 0.0 => Some(entry_id(*n)),
-        _ => None,
-    })?;
-    let session = text(WAIT_SESSION)?;
-    let named = (record.strip_prefix("wait-"))
-        .and_then(|rest| rest.strip_prefix(session.as_str()))
-        .and_then(|rest| rest.strip_prefix('-'))
-        .map(str::to_owned);
-    Some(Action::Answer {
-        token: text(ASK_TOKEN).or(named).unwrap_or_default(),
-        session,
-        entry,
-        choice: text(if allow { ASK_ALLOW } else { ASK_DENY })?,
-        text: None,
-        answers: Vec::new(),
-    })
 }
 
 /// Writes `action` for the Mac, telling the user when it does not arrive for request `title`; `finish` runs after.
@@ -171,15 +142,6 @@ fn send(mtm: MainThreadMarker, action: Action, title: String, finish: MainThread
 fn failed(mtm: MainThreadMarker, title: &str, finish: MainThreadBound<RcBlock<dyn Fn()>>) {
     not_arrived(title);
     finish.into_inner(mtm).call(());
-}
-
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "CloudKit keeps the entry id, a whole number, as a double"
-)]
-fn entry_id(n: f64) -> u64 {
-    n as u64
 }
 
 /// Tells the user with a notice of its own that the answer to request `title` did not reach iCloud (R111).
@@ -211,7 +173,7 @@ pub(crate) fn withdraw(open: Vec<(String, Vec<String>)>) {
             .filter_map(|notification| {
                 let request = notification.request();
                 let record = record_of_push(&request.content().userInfo())?;
-                stale(&record, &open).then(|| request.identifier())
+                notice::stale(&record, &open).then(|| request.identifier())
             })
             .collect();
         if !gone.is_empty() {
@@ -220,16 +182,6 @@ pub(crate) fn withdraw(open: Vec<(String, Vec<String>)>) {
         }
     });
     UNUserNotificationCenter::currentNotificationCenter().getDeliveredNotificationsWithCompletionHandler(&found);
-}
-
-/// Whether `record` is the notice of a request of a session of `open` that is not among its open tokens.
-fn stale(record: &str, open: &[(String, Vec<String>)]) -> bool {
-    open.iter().any(|(session, tokens)| {
-        (record.strip_prefix("wait-"))
-            .and_then(|rest| rest.strip_prefix(session.as_str()))
-            .and_then(|rest| rest.strip_prefix('-'))
-            .is_some_and(|token| !token.contains('-') && !tokens.iter().any(|open| open == token))
-    })
 }
 
 /// Shows what `notice` is about over the workspace list; `false` while no window is there to show it in.
@@ -253,53 +205,4 @@ fn navigation(mtm: MainThreadMarker) -> Option<Retained<UINavigationController>>
         .flat_map(|scene| scene.windows().to_vec())
         .filter_map(|window| window.rootViewController())
         .find_map(|root| root.downcast::<UINavigationController>().ok())
-}
-
-#[cfg(test)]
-mod tests {
-    use ide_companion::wait_record;
-
-    use super::*;
-
-    #[test]
-    fn only_the_notices_of_requests_that_no_longer_wait_go() {
-        let open = vec![
-            ("m-1".to_owned(), vec!["11".to_owned()]),
-            ("m-3".to_owned(), Vec::new()),
-        ];
-        assert!(!stale(&wait_record("m-1", "11"), &open));
-        assert!(stale(&wait_record("m-1", "12"), &open));
-        assert!(stale(&wait_record("m-3", "5"), &open));
-        assert!(
-            !stale(&wait_record("m-1-2", "5"), &open),
-            "another session that starts alike"
-        );
-        assert!(!stale(&wait_record("m-2", "5"), &open), "a session nobody looked at");
-        assert!(!stale("done-m-3-5", &open));
-    }
-
-    #[test]
-    fn an_answer_from_a_push_takes_its_token_from_the_record_name() {
-        let fields = vec![
-            (WAIT_SESSION.to_owned(), Value::Text("m-1".into())),
-            (ASK_ENTRY.to_owned(), Value::Number(4.0)),
-            (ASK_ALLOW.to_owned(), Value::Text("p0".into())),
-        ];
-        let token = |action: Option<Action>| match action {
-            Some(Action::Answer { token, .. }) => Some(token),
-            _ => None,
-        };
-        assert_eq!(
-            token(action_of(&fields, true, &wait_record("m-1", "77"))).as_deref(),
-            Some("77")
-        );
-        assert_eq!(
-            token(action_of(&fields, false, &wait_record("m-1", "77"))),
-            None,
-            "the refusal is read from the record"
-        );
-        let mut read = fields;
-        read.push((ASK_TOKEN.to_owned(), Value::Text("88".into())));
-        assert_eq!(token(action_of(&read, true, "wait-m-1-77")).as_deref(), Some("88"));
-    }
 }

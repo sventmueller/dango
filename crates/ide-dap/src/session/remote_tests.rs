@@ -14,9 +14,9 @@ use serde_json::Map;
 use super::{dial, socket_of, spawn};
 use crate::adapter::AdapterKind;
 use crate::launch::LaunchConfig;
-use crate::remote::There;
 use crate::session::progress::Course;
 use crate::session::{Inner, Reach, STDERR_KEPT, Setup, Shared, Sink};
+use crate::there::There;
 use crate::types::{Capabilities, Request, SessionId, State};
 
 /// A server whose second client prints the socket it was asked for and then echoes what it gets.

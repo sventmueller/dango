@@ -6,16 +6,13 @@ mod audio;
 mod bar;
 mod dictate;
 mod key;
-mod listen;
 mod push;
-mod realtime;
 mod settings;
 mod socket;
 mod talk;
 mod tools;
-mod work;
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::ffi::c_void;
 use std::ptr;
 use std::rc::Rc;
@@ -38,7 +35,8 @@ use splat_i18n::t;
 use talk::Talk;
 
 use crate::appearance::ns;
-use crate::dictating::{self, Stage, Tap};
+use crate::speech::dictating::{self, Tap, Tapped, Worth};
+use crate::speech::state::{self, Phase, Shown};
 
 /// The thread of session `old` goes on under the id `new`; a dictation into it stays with it.
 pub(crate) fn rebind_dictation(mtm: MainThreadMarker, old: &str, new: &str) {
@@ -70,46 +68,14 @@ pub(crate) fn locked(mtm: MainThreadMarker) {
     }
 }
 
-/// Where the conversation stands, as the buttons show it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Phase {
-    /// No conversation.
-    Idle,
-    /// The connection or the sound is being set up.
-    Connecting,
-    /// The microphone is open for the user.
-    Listening,
-    /// The model works on an answer or a function runs.
-    Thinking,
-    /// The answer plays.
-    Speaking,
-    /// The conversation ended, shown for a moment.
-    Ended,
-    /// The conversation failed; the reason is kept for the user.
-    Failed,
-}
-
-impl From<Stage> for Phase {
-    fn from(stage: Stage) -> Phase {
-        match stage {
-            Stage::Connecting => Phase::Connecting,
-            Stage::Listening => Phase::Listening,
-            Stage::Thinking => Phase::Thinking,
-        }
-    }
-}
-
-type Dictation = dictating::Dictation<dictate::Recording>;
+type Dictations = dictating::Dictations<dictate::Recording>;
 
 /// The one conversation of the app, the one dictation, and the buttons that show them.
 pub(crate) struct Hub {
     mtm: MainThreadMarker,
     talk: RefCell<Option<Rc<Talk>>>,
-    phase: Cell<Phase>,
-    reason: RefCell<String>,
-    dictation: RefCell<Option<Dictation>>,
-    /// The thread whose last dictation failed, and why.
-    failed: RefCell<Option<(String, String)>>,
+    shown: RefCell<Shown>,
+    dictations: RefCell<Dictations>,
     bars: RefCell<Vec<Weak<bar::BarButton>>>,
     pushes: RefCell<Vec<Weak<push::PushButton>>>,
 }
@@ -142,10 +108,8 @@ pub(crate) fn hub(mtm: MainThreadMarker) -> Rc<Hub> {
     let hub = Rc::new(Hub {
         mtm,
         talk: RefCell::new(None),
-        phase: Cell::new(Phase::Idle),
-        reason: RefCell::new(String::new()),
-        dictation: RefCell::new(None),
-        failed: RefCell::new(None),
+        shown: RefCell::new(Shown::default()),
+        dictations: RefCell::new(Dictations::default()),
         bars: RefCell::new(Vec::new()),
         pushes: RefCell::new(Vec::new()),
     });
@@ -185,7 +149,7 @@ impl Back {
 impl Hub {
     fn add_bar(&self, button: &bar::BarButton) {
         self.bars.borrow_mut().push(Weak::from(button));
-        button.show(self.phase.get());
+        button.show(self.shown.borrow().phase());
     }
 
     fn add_push(&self, button: &push::PushButton) {
@@ -195,16 +159,7 @@ impl Hub {
 
     /// What thread `session`'s dictation button shows.
     fn phase_for(&self, session: &str) -> Phase {
-        if let Some(dictation) = self.dictation.borrow().as_ref()
-            && dictation.session == session
-        {
-            return dictation.stage.into();
-        }
-        if self.failed.borrow().as_ref().is_some_and(|(s, _)| s == session) {
-            Phase::Failed
-        } else {
-            Phase::Idle
-        }
+        self.dictations.borrow().standing(session).into()
     }
 
     fn pushes(&self) -> Vec<Retained<push::PushButton>> {
@@ -219,10 +174,7 @@ impl Hub {
     }
 
     fn show(&self, phase: Phase, reason: &str) {
-        self.phase.set(phase);
-        if !reason.is_empty() {
-            *self.reason.borrow_mut() = reason.to_string();
-        }
+        self.shown.borrow_mut().show(phase, reason);
         self.bars.borrow_mut().retain(|b| b.load().is_some());
         for button in self.bars.borrow().iter().filter_map(Weak::load) {
             button.show(phase);
@@ -249,7 +201,7 @@ impl Hub {
             let _ = DispatchQueue::main().after(when, move || {
                 let Some(mtm) = MainThreadMarker::new() else { return };
                 if let Some(hub) = me.get(mtm).upgrade()
-                    && hub.phase.get() == Phase::Ended
+                    && hub.shown.borrow().phase() == Phase::Ended
                 {
                     hub.show(Phase::Idle, "");
                 }
@@ -260,23 +212,22 @@ impl Hub {
     /// The app-wide button: starts a conversation, ends the running one, or explains a failure.
     fn toggle(self: &Rc<Self>, from: &UIView) {
         let running = self.talk.borrow().clone();
-        if let Some(talk) = running {
-            talk.end(Phase::Ended, "");
-            return;
-        }
-        if self.phase.get() == Phase::Failed {
-            let reason = self.reason.borrow().clone();
-            self.show(Phase::Idle, "");
-            self.explain(from, t("Das Gespräch ist fehlgeschlagen"), &reason);
-            return;
-        }
-        let Some(secret) = key::load() else {
-            settings::present(from);
-            return;
+        let tapped = (self.shown.borrow()).tapped(running.is_some(), self.dictations.borrow().runs(), key::load);
+        let secret = match tapped {
+            state::Tapped::End => {
+                if let Some(talk) = running {
+                    talk.end(Phase::Ended, "");
+                }
+                return;
+            }
+            state::Tapped::Explain(reason) => {
+                self.show(Phase::Idle, "");
+                return self.explain(from, t("Das Gespräch ist fehlgeschlagen"), &reason);
+            }
+            state::Tapped::AskKey => return settings::present(from),
+            state::Tapped::Ignored => return,
+            state::Tapped::Begin(secret) => secret,
         };
-        if self.dictation.borrow().is_some() {
-            return;
-        }
         self.show(Phase::Connecting, "");
         let back = Back::of(self);
         audio::permitted(move |granted| back.run(move |hub| hub.permitted(granted, &secret)));
@@ -306,22 +257,16 @@ impl Hub {
     /// Thread `session`'s dictation button was tapped: the first tap opens the microphone, ending a conversation that
     /// holds it, the second takes the text into the input field.
     fn tap(self: &Rc<Self>, from: &UIView, session: &str) {
-        let running = self
-            .dictation
-            .borrow()
-            .as_ref()
-            .map(|d| (d.session == session, d.stage));
-        match running {
-            Some((true, Stage::Listening)) => return self.finish(false),
-            Some((true, Stage::Connecting)) => return self.cancel(session),
-            Some(_) => return,
-            None => {}
-        }
-        let failed = self.failed.borrow_mut().take_if(|(s, _)| s == session);
-        if let Some((_, reason)) = failed {
-            self.show_pushes();
-            self.explain(from, t("Die Spracheingabe ist fehlgeschlagen"), &reason);
-            return;
+        let tapped = self.dictations.borrow_mut().tapped(session);
+        match tapped {
+            Tapped::Finish => return self.finish(false),
+            Tapped::Cancel => return self.cancel(session),
+            Tapped::Ignored => return,
+            Tapped::Explain(reason) => {
+                self.show_pushes();
+                return self.explain(from, t("Die Spracheingabe ist fehlgeschlagen"), &reason);
+            }
+            Tapped::Begin => {}
         }
         let Some(key) = key::load() else {
             settings::present(from);
@@ -331,20 +276,14 @@ impl Hub {
         if let Some(talk) = talk {
             talk.end(Phase::Ended, "");
         }
-        *self.dictation.borrow_mut() = Some(Dictation {
-            session: session.to_string(),
-            key,
-            stage: Stage::Connecting,
-            recording: None,
-            send: false,
-        });
+        self.dictations.borrow_mut().begin(session, key);
         self.show_pushes();
         let back = Back::of(self);
         audio::permitted(move |granted| back.run(move |hub| hub.may_record(granted)));
     }
 
     fn may_record(self: &Rc<Self>, granted: bool) {
-        if self.dictation.borrow().is_none() {
+        if !self.dictations.borrow().runs() {
             return;
         }
         if !granted {
@@ -361,10 +300,7 @@ impl Hub {
         };
         match dictate::Recording::start(full) {
             Ok(recording) => {
-                if let Some(dictation) = self.dictation.borrow_mut().as_mut() {
-                    dictation.recording = Some(recording);
-                    dictation.stage = Stage::Listening;
-                }
+                self.dictations.borrow_mut().listens(recording);
                 self.show_pushes();
             }
             Err(why) => self.dictation_failed(&why),
@@ -373,9 +309,7 @@ impl Hub {
 
     /// A recording reached its longest: it ends as a second tap would.
     fn full(self: &Rc<Self>) {
-        let full = (self.dictation.borrow().as_ref())
-            .and_then(|d| d.recording.as_ref())
-            .is_some_and(dictate::Recording::is_full);
+        let full = (self.dictations.borrow().recording()).is_some_and(dictate::Recording::is_full);
         if full {
             self.finish(false);
         }
@@ -383,22 +317,17 @@ impl Hub {
 
     /// Ends the dictation without sending: what was heard goes into the field, one still connecting is dropped.
     fn stop_dictation(self: &Rc<Self>) {
-        let running = self.dictation.borrow().as_ref().map(|d| (d.session.clone(), d.stage));
-        match running {
-            Some((_, Stage::Listening)) => self.finish(false),
-            Some((session, Stage::Connecting)) => self.cancel(&session),
+        let stopped = self.dictations.borrow().stopped();
+        match stopped {
+            Some((_, Tapped::Finish)) => self.finish(false),
+            Some((session, Tapped::Cancel)) => self.cancel(&session),
             _ => {}
         }
     }
 
     /// The thread of session `old` goes on under the id `new`, and so do its button and its dictation.
     fn rebind(&self, old: &str, new: &str) {
-        dictating::rebind(
-            &mut self.dictation.borrow_mut(),
-            &mut self.failed.borrow_mut(),
-            old,
-            new,
-        );
+        self.dictations.borrow_mut().rebind(old, new);
         for button in self.pushes().iter().filter(|b| b.session() == old) {
             button.set_session(new);
         }
@@ -408,7 +337,7 @@ impl Hub {
     /// The thread's send button while it dictates: the text goes into the field and out at once. Whether a dictation
     /// took the tap; one whose microphone is not open yet heard nothing and is dropped, so what is typed goes out.
     fn send(self: &Rc<Self>, session: &str) -> bool {
-        let tap = dictating::send(&mut self.dictation.borrow_mut(), session);
+        let tap = self.dictations.borrow_mut().send(session);
         match tap {
             Tap::Finish => self.finish(true),
             Tap::Drop => self.cancel(session),
@@ -419,8 +348,8 @@ impl Hub {
 
     /// Thread `session` went away: its dictation stops and is dropped.
     fn cancel(&self, session: &str) {
-        let dictation = self.dictation.borrow_mut().take_if(|d| d.session == session);
-        if let Some(recording) = dictation.and_then(|d| d.recording) {
+        let recording = self.dictations.borrow_mut().cancel(session);
+        if let Some(recording) = recording {
             let _ = recording.finish();
         }
         self.show_pushes();
@@ -428,23 +357,16 @@ impl Hub {
 
     /// The microphone closes and what it heard goes to OpenAI, to be sent on when `send`; a slip is dropped.
     fn finish(self: &Rc<Self>, send: bool) {
-        let (recording, key) = {
-            let mut dictation = self.dictation.borrow_mut();
-            let Some(dictation) = dictation.as_mut() else { return };
-            dictation.send = send;
-            (dictation.recording.take(), dictation.key.clone())
-        };
+        let recording = self.dictations.borrow_mut().finish(send);
         let Some(recording) = recording else { return };
-        let Some(pcm) = recording.finish() else {
-            return self.transcribed(Ok(String::new()));
-        };
-        if pcm.len() < dictate::FEWEST_SAMPLES {
-            self.dictation_failed(t("Das Mikrofon hat nichts aufgenommen."));
-            return;
+        let (ran, pcm) = recording.finish();
+        match dictating::worth(ran, pcm.len()) {
+            Worth::Slip => return self.transcribed(Ok(String::new())),
+            Worth::Nothing => return self.dictation_failed(t("Das Mikrofon hat nichts aufgenommen.")),
+            Worth::Speech => {}
         }
-        if let Some(dictation) = self.dictation.borrow_mut().as_mut() {
-            dictation.stage = Stage::Thinking;
-        }
+        let key = self.dictations.borrow_mut().thinks();
+        let Some(key) = key else { return };
         self.show_pushes();
         let back = Back::of(self);
         dictate::transcribe(&key, &pcm, move |result| back.run(move |hub| hub.transcribed(result)));
@@ -453,14 +375,11 @@ impl Hub {
     fn transcribed(&self, result: Result<String, String>) {
         match result {
             Ok(text) => {
-                let Some(dictation) = self.dictation.borrow_mut().take() else {
-                    return;
-                };
+                let dictated = self.dictations.borrow_mut().transcribed(text);
                 self.show_pushes();
-                if !text.is_empty() || dictation.send {
-                    for button in self.pushes().iter().filter(|b| b.session() == dictation.session) {
-                        button.deliver(&text, dictation.send);
-                    }
+                let Some(dictated) = dictated else { return };
+                for button in self.pushes().iter().filter(|b| b.session() == dictated.session) {
+                    button.deliver(&dictated.text, dictated.send);
                 }
             }
             Err(why) => self.dictation_failed(&why),
@@ -469,9 +388,7 @@ impl Hub {
 
     fn dictation_failed(&self, why: &str) {
         eprintln!("companion: dictation failed: {why}");
-        if let Some(dictation) = self.dictation.borrow_mut().take() {
-            *self.failed.borrow_mut() = Some((dictation.session, why.to_string()));
-        }
+        self.dictations.borrow_mut().fail(why);
         self.show_pushes();
     }
 

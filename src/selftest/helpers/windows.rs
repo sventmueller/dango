@@ -66,7 +66,7 @@ pub(crate) fn drawn_and_given_back(then: impl FnOnce() + 'static) {
 
 /// The tab of `controller` that shows the file `name` of `root`.
 pub(crate) fn tab_of_file(controller: &WindowController, root: &Path, name: &str) -> Option<TabId> {
-    controller.tab_with_key(&root.join(name).to_string_lossy())
+    controller.tabs().with_key(&root.join(name).to_string_lossy())
 }
 
 /// The rows the folder tree of the window of `root` lists, none without a window.

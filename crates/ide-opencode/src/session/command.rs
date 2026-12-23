@@ -5,7 +5,8 @@ use ide_agent_core::AgentSession;
 use ide_thread::{Update, UserMessage};
 use serde_json::{Value, json};
 
-use super::{After, Reply, SLOW_CALL, Session, SessionError, begin, turn_after, unit};
+use super::turns::{Sent, begin, turn_after};
+use super::{After, Reply, SLOW_CALL, Session, SessionError, reply, unit};
 use crate::manage;
 
 /// What the thread shows the user typed for the command `name` with `text`.
@@ -32,21 +33,17 @@ impl Session {
             text: typed(name, text),
             ..UserMessage::default()
         };
-        let updates = {
-            let mut state = self.shared.core.state();
-            if state.starting || state.mapper.is_running() {
+        let key = self.shared.core.try_change(|state| {
+            if !state.mapper.turn.is_idle() {
                 return Err(SessionError::Busy);
             }
-            let updates = begin(&mut state, &message);
-            state.command = crate::mapping::user_key(&updates);
-            updates
-        };
-        self.shared.core.apply(updates);
+            let (key, updates) = begin(state, &message);
+            state.command = Some(key.clone());
+            Ok((updates, key))
+        })?;
         let body = json!({"name": name, "text": text});
-        drop(
-            self.shared
-                .call("POST", path, Some(body), Some(turn_after(false, None)), unit),
-        );
+        let after = turn_after(Sent::Command, key);
+        drop(self.shared.call("POST", path, Some(body), Some(after), unit));
         Ok(())
     }
 
@@ -62,7 +59,7 @@ impl Session {
                 manage::generated,
                 SLOW_CALL,
             ),
-            Err(error) => Reply::failed(error, manage::generated),
+            Err(error) => reply::failed(error, manage::generated),
         }
     }
 
@@ -71,14 +68,12 @@ impl Session {
     pub fn compact(&self) -> Reply<()> {
         let path = match self.shared.session_path("/compact") {
             Ok(path) => path,
-            Err(error) => return Reply::failed(error, unit),
+            Err(error) => return reply::failed(error, unit),
         };
-        let updates = self.shared.core.state().mapper.set_compacting(true);
-        self.shared.core.apply(updates);
+        self.shared.core.update(|state| state.mapper.set_compacting(true));
         let after: After = Box::new(|result, shared| {
             if result.is_err() {
-                let updates = shared.core.state().mapper.set_compacting(false);
-                shared.core.apply(updates);
+                shared.core.update(|state| state.mapper.set_compacting(false));
             }
         });
         self.shared.call("POST", path, Some(json!({})), Some(after), unit)
@@ -87,7 +82,7 @@ impl Session {
     fn update(&self, body: Value, after: Option<After>) -> Reply<()> {
         match self.shared.session_path("") {
             Ok(path) => self.shared.call("PATCH", path, Some(body), after, unit),
-            Err(error) => Reply::failed(error, unit),
+            Err(error) => reply::failed(error, unit),
         }
     }
 

@@ -54,7 +54,7 @@ fn writable(cx: &State, prefix: &str, workspace: &str) -> Result<(), &'static st
     if !workspace.is_trusted() {
         return Err(not_trusted());
     }
-    if crate::host().remote(workspace).is_some() {
+    if crate::host::places_host().remote(workspace).is_some() {
         return Err(t(
             "In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien.",
         ));
@@ -102,18 +102,33 @@ pub(super) fn save(
     if text.len() > MAX_FILE_BYTES {
         return answer.refuse(t("Der Text ist zu lang für eine Datei vom iPhone."));
     }
-    let file = root.join(&path);
-    let same = |p: &Path| p == file || p.canonicalize().ok() == file.canonicalize().ok();
-    if crate::host().unsaved_below(&root).iter().any(|p| same(p)) {
-        return answer.refuse(t("Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet."));
+    let unsaved = crate::host::summaries_host().unsaved_below(&root);
+    if unsaved.contains(&root.join(&path)) {
+        return answer.refuse(open_unsaved());
     }
     let bytes = text.as_bytes().to_vec();
     let revision = revision.to_owned();
     answer.after(
         Off::Lane(&ide_core::lane::DISK),
-        move || write_over(&root, &path, &bytes, &revision, Here::Mac),
+        move || {
+            if is_among(&root.join(&path), &unsaved) {
+                return Err(Explained(open_unsaved().to_owned()));
+            }
+            write_over(&root, &path, &bytes, &revision, Here::Mac)
+        },
         |_, written, answer| answer.done(written),
     );
+}
+
+fn open_unsaved() -> &'static str {
+    t("Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet.")
+}
+
+/// Whether `file` is one of `open`, also by another name that links lead to it.
+fn is_among(file: &Path, open: &[PathBuf]) -> bool {
+    ide_core::main_guard::blocking("looking for a file among the open ones");
+    let real = file.canonicalize().ok();
+    (open.iter()).any(|open| open == file || real.is_some() && open.canonicalize().ok() == real)
 }
 
 pub(super) fn preview(cx: &State, prefix: &str, workspace: &str, path: &str, answer: Answer) {

@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "Увійдіть, запустивши claude у терміналі: {}";
 "Unerwartete Antwort: {}" = "Неочікувана відповідь: {}";
 "{} wurde nicht gefunden." = "Не знайдено: {}.";
+"Der Agent arbeitet noch." = "Агент ще працює.";

@@ -25,6 +25,7 @@ pub use dialogs::{
     SkillsDialog, StatusReport, StatusRow, StatusSection, WorkspaceFolder,
 };
 pub use error::ControlError;
+use ide_agent_core::Unreadable;
 pub use ide_agent_core::{PermissionAnswer, PlanAnswer};
 use unreadable::null_default;
 pub(crate) use unreadable::unreadable_ask_payload;
@@ -557,10 +558,22 @@ impl Suggestion {
 
 impl PermissionAsk {
     /// Whether the user may keep a rule for this call: not where the CLI says so, nor for a destructive git
-    /// command (E27).
+    /// command (E27) or one that could not be read or understood (E516).
     pub(crate) fn keeps_rules(&self) -> bool {
-        !self.suppress_always_allow_rule
-            && !(self.tool_name == "Bash" && ide_thread::shell::destructive_input(&self.input).is_some())
+        !self.suppress_always_allow_rule && !self.always_asks()
+    }
+
+    /// What of the call could not be read.
+    pub(crate) fn unreadable(&self) -> Option<Unreadable> {
+        (self.tool_name == "Bash")
+            .then(|| ide_agent_core::unreadable::command(&self.input).err())
+            .flatten()
+    }
+
+    /// Whether the command needs a question every time.
+    pub(crate) fn always_asks(&self) -> bool {
+        self.unreadable().is_some()
+            || (self.tool_name == "Bash" && ide_thread::shell::always_asks_input(&self.input).is_some())
     }
 }
 

@@ -1,6 +1,9 @@
 //! How a terminal view's grid fits the view, and the grid's size in its middle while its window is resized (F218).
 
-use std::cell::{Cell, OnceCell};
+mod model;
+
+use std::cell::OnceCell;
+use std::time::Instant;
 
 use ide_terminal::Size;
 use ide_ui_terminal_render::constant;
@@ -8,18 +11,21 @@ use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::{NSColor, NSTextField};
 
+use self::model::{Fit, GridSize};
 use crate::TerminalView;
-use crate::model;
+use crate::pace::Latest;
 use ide_ui_common::{
     util::live,
     util::{main_after, ns},
 };
 
-/// The label that shows the grid's size, and which showing of it is the last.
+/// The grid's size and the label that shows it.
 #[derive(Default)]
 pub(crate) struct Grid {
+    size: GridSize,
     label: OnceCell<Retained<NSTextField>>,
-    shown: Cell<u64>,
+    /// Counts the times the label showed, so that only the last one hides it.
+    shown: Latest,
 }
 
 impl Grid {
@@ -31,7 +37,7 @@ impl Grid {
         }
         let m = view.metrics();
         let (columns, lines) = m.fit(bounds.width, bounds.height);
-        let lines = view.ivars().state.grid_lines(lines);
+        let lines = model::lines(lines, view.ivars().process.exited());
         Some(Size {
             columns,
             lines,
@@ -40,41 +46,44 @@ impl Grid {
         })
     }
 
-    /// Fits the grid to the view and tells the program of a new size; while a size is dragged, at most every 100 ms,
+    /// The size the program was told last.
+    pub(crate) fn size(&self) -> Option<Size> {
+        self.size.get()
+    }
+
+    /// Takes the size that fits `view` for a program that starts in it.
+    pub(crate) fn start(&self, view: &TerminalView) {
+        if let Some(size) = Self::fit(view) {
+            self.size.start(size);
+        }
+    }
+
+    /// Fits the grid to the view and tells the program of a new size; while a size is dragged, only every so often,
     /// as each fit reflows the scrollback, and the frames between draw the grid as it is.
     pub(crate) fn layout(&self, view: &TerminalView) {
         let Some(size) = Self::fit(view) else { return };
-        let state = &view.ivars().state;
-        if state.size.get() == Some(size) {
-            state.size_waits.set(false);
-            return;
-        }
-        // A window out of sight changes size as it leaves or joins a tab group, as on every switch of workspaces; its
-        // program hears only of the size it shows at.
-        if state.size.get().is_some()
-            && view
-                .window()
+        let out_of_sight = || {
+            view.window()
                 .is_some_and(|window| !ide_ui_common::util::window_in_front(&window))
+        };
+        let first = match self
+            .size
+            .fit(size, Instant::now(), out_of_sight, || live::dragging(view))
         {
-            state.size_waits.set(true);
-            return;
-        }
-        state.size_waits.set(false);
-        match state.resize(std::time::Instant::now(), live::dragging(view)) {
-            model::Frame::Now => {}
-            model::Frame::After(wait) => {
+            Fit::Keep => return,
+            Fit::Later(wait) => {
                 let id = view.id();
                 main_after(wait, move || {
                     if let Some(view) = crate::find(id) {
-                        view.ivars().state.resizes.pending.set(false);
-                        view.ivars().grid.layout(&view);
+                        let grid = &view.ivars().grid;
+                        grid.size.waited();
+                        grid.layout(&view);
                     }
                 });
                 return;
             }
-            model::Frame::Pending | model::Frame::Stale => return,
-        }
-        let had = state.size.replace(Some(size));
+            Fit::Take { first } => first,
+        };
         if !view
             .with_session(|session| session.request_resize(size))
             .unwrap_or(false)
@@ -82,8 +91,15 @@ impl Grid {
             view.with_session(|session| session.resize(size));
             view.ivars().screen.refresh(view, true);
         }
-        if had.is_some() && live::dragging(view) {
+        if !first && live::dragging(view) {
             self.show_size(view, size);
+        }
+    }
+
+    /// Fits the grid to a size it could not take while the window was out of sight.
+    pub(crate) fn take_waiting(&self, view: &TerminalView) {
+        if self.size.waits() {
+            self.layout(view);
         }
     }
 
@@ -107,13 +123,12 @@ impl Grid {
             ((bounds.size.height - fitted.height) / 2.0).round(),
         ));
         label.setHidden(false);
-        let shown = self.shown.get() + 1;
-        self.shown.set(shown);
+        let shown = self.shown.next();
         let id = view.id();
         main_after(std::time::Duration::from_millis(900), move || {
             let Some(view) = crate::find(id) else { return };
             let grid = &view.ivars().grid;
-            if grid.shown.get() == shown
+            if grid.shown.is(shown)
                 && let Some(label) = grid.label.get()
             {
                 label.setHidden(true);

@@ -325,7 +325,7 @@ fn send(root: PathBuf, key: AgentKey) {
         format!("{model} / {mode} / {sandbox}"),
     );
     if let Some(controller) = controller_of(&root) {
-        controller.open_file(&root.join(NOTES));
+        controller.tabs().open_file(&root.join(NOTES));
         set_notes(&root, UNSAVED);
     }
     ide_ui_agent::probe::tab(&tab).type_and_send("Mach die Antwort 42");
@@ -520,8 +520,8 @@ fn close_and_reopen(root: PathBuf, key: AgentKey) {
         sandbox.starts_with("Sandbox an"),
         sandbox,
     );
-    if let Some(id) = controller.tab_with_key(&tab.tab_key()) {
-        controller.close_tab(id);
+    if let Some(id) = controller.tabs().with_key(&tab.tab_key()) {
+        controller.tabs().close(id);
     }
     let key = tab.key;
     helpers::wait_until(move || tab_of(key).is_none(), move |_| reopen(root, thread_id));

@@ -63,7 +63,7 @@ pub(super) fn run(root: &Path) {
     let file = root.join("lang.md");
     let _ = std::fs::write(&file, format!("{}\n", SENTENCE.repeat(12)));
     let Some(controller) = window_of(root) else { return };
-    controller.open_file(&file);
+    controller.tabs().open_file(&file);
     let Some(view) = editor(&controller, "lang.md") else {
         return check(
             "a long Markdown line wraps at the editor's visible edge",

@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::mpsc;
 
 use ide_core::testing::Scratch;
-use ide_wire::{Listen, NetworkSettings};
+use ide_wire::{ClientKind, Listen, NetworkSettings};
 
 use super::*;
 
@@ -135,7 +135,7 @@ fn the_commands_print_what_the_server_tells() {
 
 #[test]
 fn the_server_is_started_detached_as_serve_of_the_same_program() {
-    let command = detached("/opt/ide-server".into());
+    let command = service::detached("/opt/ide-server".into());
     assert_eq!(command.get_program(), std::ffi::OsStr::new("/opt/ide-server"));
     assert_eq!(command.get_args().collect::<Vec<_>>(), [std::ffi::OsStr::new("serve")]);
 }

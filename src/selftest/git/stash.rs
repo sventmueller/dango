@@ -97,8 +97,8 @@ fn open(folder: PathBuf) {
     let Some((root, controller)) = super::open_repository(&folder, SCENARIO) else {
         return;
     };
-    controller.open_file(&root.join(LIBRARY));
-    controller.open_file(&root.join(README));
+    controller.tabs().open_file(&root.join(LIBRARY));
+    controller.tabs().open_file(&root.join(README));
     wait_on(
         root,
         |c| {

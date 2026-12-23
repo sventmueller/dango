@@ -4,6 +4,7 @@
 use ide_server::Client;
 use ide_wire::{Call, DeviceInfo, Listen, NetworkSettings, NetworkState, Reply};
 
+use super::connection;
 use crate::context::AppContext;
 
 /// The listener and the devices as the server reported them last.
@@ -20,17 +21,13 @@ pub(crate) fn show(_cx: &AppContext) {
 
 /// Reads the listener and the devices anew, off the main thread.
 pub(super) fn refresh(cx: &AppContext) {
-    let Some(client) = cx.server().client() else { return };
-    let back = cx.back();
-    super::off_main(move || {
-        let network = read(&client);
-        ide_core::main_thread::main_soon(move || {
-            back.with(|cx| {
-                *cx.server().network.borrow_mut() = network;
-                super::changed();
-            });
-        });
-    });
+    connection::ask(cx, |client| read(client), |cx, network| took(cx, network));
+}
+
+/// The server reported `network`, `None` for no listener.
+pub(super) fn took(cx: &AppContext, network: Option<Network>) {
+    *cx.server().network.borrow_mut() = network;
+    super::changed();
 }
 
 /// The listener and the devices as the server reports them now; blocks, and `None` while it reports no listener.
@@ -86,14 +83,11 @@ fn in_local_network(mut settings: NetworkSettings, allowed: bool) -> NetworkSett
 
 /// Sends `call` off the main thread and reads the listener anew once it was answered.
 fn ask(cx: &AppContext, call: Call) {
-    let Some(client) = cx.server().client() else { return };
-    let back = cx.back();
-    super::off_main(move || {
-        let _ = client.call(call, super::ASK);
-        ide_core::main_thread::main_soon(move || {
-            back.with(|cx| refresh(cx));
-        });
-    });
+    connection::ask(
+        cx,
+        move |client| drop(client.call(call, super::ASK)),
+        |cx, ()| refresh(cx),
+    );
 }
 
 #[cfg(test)]

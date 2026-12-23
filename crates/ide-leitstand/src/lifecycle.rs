@@ -8,13 +8,14 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use ide_factory::budget::DailyAccount;
 use ide_factory::quota::{QuotaBook, QuotaObservation};
 use ide_factory::routing::{Agent, AgentStatus, Readiness};
+use ide_factory::workflow::UserDefaults;
 use ide_factory::workflow::rules::{Confirmations, Rules};
-use ide_factory::{Factory, InputKind, OrderId};
+use ide_factory::{Factory, InputKind, OrderId, Restored, Stamp};
 
-use super::{Back, Delivery, Folder, Leitstand, power, store};
+use super::delivery::{BookNews, Delivery, Kept, LogNews};
+use super::{Back, Folder, Leitstand, day, power, store};
 use crate::Host;
 
 /// How long quitting waits for the last log entries to reach the disk.
@@ -26,8 +27,8 @@ pub(super) struct Shared {
     pub(super) quitting: bool,
     pub(super) ticking: bool,
     pub(super) ticks: u64,
-    /// The daily account across projects (E168), once read.
-    pub(super) day: DailyAccount,
+    /// The daily account across projects (E168).
+    pub(super) day: day::Day,
     /// The quotas across projects (C65), once read.
     pub(super) quotas: QuotaBook,
     read: bool,
@@ -89,99 +90,69 @@ impl Leitstand {
             return;
         }
         self.loading.borrow_mut().push(root.to_path_buf());
-        self.shared.borrow_mut().read_shared(&self.back());
+        if self.shared.borrow_mut().read_quotas(&self.back()) {
+            day::read_day(self, false);
+        }
         power::watch_sleep(self, cx);
         let project = store::project(&store::base(), root);
-        let root = root.to_path_buf();
-        let back = self.back();
+        let (root, loading) = (root.to_path_buf(), root.to_path_buf());
+        let (back, wall) = (self.back(), self.clock.now().wall);
         let queued = ide_core::lane::DISK.try_run(move || {
-            let logs = store::read_logs(&project);
-            let confirmations = store::load_confirmations(&project);
-            let schedule = store::load_schedule(&project);
-            let taken = logged_orders(&store::orders(&project));
-            let drafts = super::drafts::read(&project);
-            back.deliver(Delivery::Loaded {
-                root,
-                logs,
-                confirmations,
-                schedule,
-                taken,
-                drafts,
-            });
+            let kept = kept(&root, &project, wall);
+            back.deliver(Delivery::Logs(root, LogNews::Read(Box::new(kept))));
         });
         if queued.is_err() {
+            // The next window of the folder tries again.
+            self.loading.borrow_mut().retain(|r| *r != loading);
             ide_core::diag::report("reading the order logs", "the disk lane took no more work");
         }
     }
 
-    /// The daily account and the quotas were read: what was observed since stays, and every folder hears of them.
-    pub(super) fn shared_read(&self, cx: &dyn Host, (day, mut quotas): (DailyAccount, QuotaBook)) {
-        let (day, observations) = {
+    /// The quotas were read: what was observed since stays, and every folder hears of them.
+    pub(super) fn quotas_read(&self, cx: &dyn Host, mut quotas: QuotaBook) {
+        let observations = {
             let mut shared = self.shared.borrow_mut();
             for observation in shared.quotas.observations() {
                 quotas.observe(observation.clone());
             }
             shared.quotas = quotas;
-            if shared.day == DailyAccount::default() {
-                shared.day = day;
-            }
             let observations: Vec<QuotaObservation> = shared.quotas.observations().cloned().collect();
-            (shared.day.clone(), observations)
+            observations
         };
-        self.broadcast(cx, &InputKind::Day(day));
         for observation in observations {
             self.broadcast(cx, &InputKind::Quota(observation));
         }
     }
 
-    /// The logs of `root` were read: its factory comes back as they say, running orders paused (E167).
-    pub(super) fn loaded(
-        &self,
-        cx: &dyn Host,
-        root: PathBuf,
-        logs: &[String],
-        confirmations: Confirmations,
-        schedule: ide_factory::workflow::recurring::Schedule,
-        (taken, drafts): (BTreeSet<OrderId>, Vec<crate::model::draft::Draft>),
-    ) {
+    /// What was kept of `root` was read: its factory comes back as the logs say, running orders paused (E167).
+    pub(super) fn loaded(&self, cx: &dyn Host, root: PathBuf, kept: Kept) {
         self.loading.borrow_mut().retain(|r| *r != root);
         if self.folders.borrow().contains_key(&root) || self.shared.borrow().quitting {
             return;
         }
-        let defaults = self.defaults();
-        let first = Rules::new(&defaults, None, &confirmations);
-        let restored = Factory::restore(ide_factory::Stage::One, first, logs, self.clock.now());
-        for problem in &restored.problems {
-            ide_core::diag::report(
-                "restoring an order log",
-                format!(
-                    "log {}: cut {}, unreadable {}, stopped at line {}",
-                    problem.log,
-                    problem.cut,
-                    problem.unreadable,
-                    problem.stopped_at.unwrap_or_default()
-                ),
-            );
-        }
+        self.bridge.git.found(&root, kept.repository);
+        let restored = restored(&self.defaults(), &kept.confirmations, &kept.logs, self.clock.now());
+        let mut problems = restored.problems;
+        problems.extend(kept.problems);
         let project = store::project(&store::base(), &root);
         self.folders.borrow_mut().insert(
             root.clone(),
             Folder {
                 factory: restored.factory,
                 project,
-                confirmations,
+                confirmations: kept.confirmations,
                 revision: 0,
                 refusals: Vec::new(),
-                problems: restored.problems,
+                problems,
                 work: super::effects::Work::default(),
                 worktree_bytes: 0,
                 agents: BTreeMap::new(),
-                sections: BTreeMap::new(),
-                taken,
-                drafts,
+                diffs: super::diffs::Diffs::default(),
+                taken: kept.taken,
+                drafts: kept.drafts,
                 setups: BTreeMap::new(),
                 setup: None,
-                learned: super::learning::Learned::new(schedule),
+                learned: super::learning::Learned::new(kept.dates),
                 forge: super::publish::Forge::default(),
             },
         );
@@ -190,9 +161,9 @@ impl Leitstand {
         self.shared.borrow_mut().keep_recurring(&self.back());
         let (day, quotas) = {
             let mut shared = self.shared.borrow_mut();
-            shared.day = super::clock::today(&shared.day, self.clock.now().wall);
+            shared.day.roll(self.clock.now().wall);
             (
-                shared.day.clone(),
+                shared.day.known(),
                 shared.quotas.observations().cloned().collect::<Vec<_>>(),
             )
         };
@@ -284,21 +255,59 @@ impl Leitstand {
 }
 
 impl Shared {
-    /// Reads the daily account and the quotas once, on the disk lane ahead of the first folder's logs.
-    pub(super) fn read_shared(&mut self, back: &Back) {
+    /// Reads the quotas once, on the disk lane ahead of the first folder's logs; whether this was that once.
+    pub(super) fn read_quotas(&mut self, back: &Back) -> bool {
         if std::mem::replace(&mut self.read, true) {
-            return;
+            return false;
         }
         let back = back.clone();
         let queued = ide_core::lane::DISK.try_run(move || {
-            let base = store::base();
-            let shared = (store::load_day(&base), store::load_quotas(&base));
-            back.deliver(Delivery::Shared(Box::new(shared)));
+            let quotas = store::load_quotas(&store::base(), super::clock::wall_now());
+            back.deliver(Delivery::Books(BookNews::Quotas(Box::new(quotas))));
         });
         if queued.is_err() {
-            ide_core::diag::report("reading the daily account", "the disk lane took no more work");
+            ide_core::diag::report("reading the quotas", "the disk lane took no more work");
         }
+        true
     }
+}
+
+/// What an earlier run kept of the folder `root` in `project`. Blocks.
+fn kept(root: &Path, project: &Path, wall: u64) -> Kept {
+    let (logs, mut problems) = store::read_logs(project);
+    let (confirmations, unconfirmed) = store::load_confirmations(project, wall);
+    let (dates, undated) = store::load_dates(project, wall);
+    problems.extend(unconfirmed);
+    problems.extend(undated);
+    Kept {
+        logs,
+        problems,
+        confirmations,
+        dates,
+        taken: logged_orders(&store::orders(project)),
+        drafts: super::drafts::read(project),
+        repository: super::lanes::repository_of(root),
+    }
+}
+
+/// The factory the `logs` make; what is wrong with them is reported.
+fn restored(defaults: &UserDefaults, confirmations: &Confirmations, logs: &[String], now: Stamp) -> Restored {
+    let first = Rules::new(defaults, None, confirmations);
+    let restored = Factory::restore(ide_factory::Stage::One, first, logs, now);
+    for problem in &restored.problems {
+        ide_core::diag::report(
+            "restoring an order log",
+            format!(
+                "log {}: cut {}, unreadable {}, newer {}, stopped at line {}",
+                problem.log,
+                problem.cut,
+                problem.unreadable,
+                problem.newer,
+                problem.stopped_at.unwrap_or_default()
+            ),
+        );
+    }
+    restored
 }
 
 /// The orders whose log is in `folder`, readable or not.

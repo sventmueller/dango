@@ -180,6 +180,15 @@ pub struct PatternError {
     pub message: String,
 }
 
+impl std::fmt::Display for PatternError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.pattern.is_empty() {
+            return f.write_str(&self.message);
+        }
+        write!(f, "`{}`: {}", self.pattern, self.message)
+    }
+}
+
 /// Builds one set from `patterns`; `*` does not cross `/`, `**` does.
 pub fn glob_set<'a>(patterns: impl IntoIterator<Item = &'a str>) -> Result<GlobSet, PatternError> {
     build_set(patterns, false)

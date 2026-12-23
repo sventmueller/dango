@@ -23,8 +23,8 @@ pub struct ViewIvars {
     pub(super) _content: RefCell<Option<Retained<NSTextContentStorage>>>,
     /// Set while the model changes the view's text, so the change is not fed back into the model.
     pub(crate) applying: Cell<bool>,
-    /// Whether a panic in one of its callbacks left the editor to be put back in step (Review B9).
-    pub(super) recovering: crate::resync::Recovery,
+    /// Whether it is in step with its document.
+    pub(super) sync: super::sync::Sync,
     pub(crate) workspace: WorkspaceId,
     pub(crate) tab: Cell<Option<TabId>>,
     pub(crate) font_size: Cell<f64>,
@@ -87,6 +87,8 @@ pub(crate) struct Added {
     pub(crate) insets: RefCell<crate::insets::Insets>,
     /// The code lenses above its lines (E372).
     pub(crate) lenses: RefCell<crate::lenses::Lenses>,
+    pub(crate) late_insets: crate::late::Late,
+    pub(crate) late_lenses: crate::late::Late,
 }
 
 /// What an editor does later than when it is asked for.
@@ -94,6 +96,8 @@ pub(crate) struct Added {
 pub(crate) struct Due {
     /// Whether what follows a move of the selection after the frame waits to run.
     pub(super) selection: Cell<bool>,
+    /// The edits the carets beyond the first have yet to follow.
+    pub(crate) carets: crate::late::Late,
     /// Whether the view waits for its next layout pass to take its scroll view's new width (SN-S3).
     pub(crate) width: Cell<bool>,
 }
@@ -116,10 +120,10 @@ impl EditorTextView {
         let serial = ide_ui_common::text_view::new_serial();
         let ivars = ViewIvars {
             cx,
+            sync: super::sync::Sync::of(&document),
             document: RefCell::new(document),
             _content: RefCell::new(Some(content)),
             applying: Cell::new(false),
-            recovering: crate::resync::Recovery::default(),
             workspace,
             tab: Cell::new(None),
             font_size: Cell::new(13.0),

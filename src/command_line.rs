@@ -32,10 +32,13 @@ enum Refusal {
 }
 
 fn write_command(path: &Path, bundle_id: &str) -> Result<(), Refusal> {
-    if let Ok(existing) = std::fs::read_to_string(path)
-        && !existing.contains(MARK)
-    {
-        return Err(Refusal::Foreign(path.to_path_buf()));
+    match std::fs::read(path) {
+        Ok(existing) if !String::from_utf8_lossy(&existing).contains(MARK) => {
+            return Err(Refusal::Foreign(path.to_path_buf()));
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(Refusal::Io(error)),
     }
     let dir = path.parent().unwrap_or(Path::new("/"));
     std::fs::create_dir_all(dir).map_err(Refusal::Io)?;
@@ -114,6 +117,19 @@ mod tests {
             Err(Refusal::Foreign(_))
         ));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "#!/bin/sh\necho mine\n");
+    }
+
+    #[test]
+    fn a_program_that_is_no_text_or_cannot_be_read_is_never_replaced() {
+        let dir = scratch("binary");
+        let path = dir.join("cmd");
+        std::fs::write(&path, [0xCF, 0xFA, 0xED, 0xFE]).unwrap();
+        assert!(matches!(
+            write_command(&path, "local.example"),
+            Err(Refusal::Foreign(_))
+        ));
+        assert_eq!(std::fs::read(&path).unwrap(), [0xCF, 0xFA, 0xED, 0xFE]);
+        assert!(matches!(write_command(&dir, "local.example"), Err(Refusal::Io(_))));
     }
 
     #[test]

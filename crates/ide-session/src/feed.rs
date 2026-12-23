@@ -13,11 +13,14 @@ use ide_thread::{Change, Held, Thread};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-use crate::command::{Delta, Marked};
 use crate::id::{SubscriberId, TurnId};
 use crate::inbox::Coalesced;
 use crate::rule::{RequestKind, Verdict};
 use crate::turn::TurnEnd;
+
+mod marked;
+
+pub use marked::{Delta, Marked};
 
 /// A control event of a session, which every subscriber gets in order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

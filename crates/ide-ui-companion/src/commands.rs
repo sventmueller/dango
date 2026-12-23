@@ -25,15 +25,18 @@ use super::answer::{Answer, Failed};
 use ide_ui_common::workspace_host::{Tabs, Trust, Workspace};
 
 mod images;
+mod opening;
 mod ran;
 mod reply;
 mod taking;
 
 pub(crate) use images::carried;
+pub(crate) use opening::execute;
 
+use crate::host::{extras_host, sidebar_host, trust_policy_host};
 use crate::snapshot::{agent_session, workspace_id};
 use crate::viewers::{Viewers, Want, is_watch};
-use crate::{Back, State, host};
+use crate::{Back, State};
 
 /// How often the Mac reads the commands that wait, in case a push did not come.
 const POLL: Duration = Duration::from_secs(30);
@@ -585,7 +588,7 @@ pub fn latency(what: &str) {
     let line = format!("{now} {what}");
     let log = std::env::temp_dir().join(format!("{}-latency.log", ide_core::identity::identity().bundle_id));
     let _ = ide_core::lane::DISK.try_run(move || {
-        let _ = ide_core::log_file::append(&log, &line, LATENCY_LOG_BYTES);
+        let _ = ide_health::log_file::append(&log, &line, LATENCY_LOG_BYTES);
     });
 }
 
@@ -609,7 +612,7 @@ fn prompt(tab: &ide_ui_agent::AgentTab, text: &str, attachments: Vec<Attachment>
     });
 }
 
-pub(crate) fn execute(cx: &State, prefix: &str, action: &Action, attachments: Vec<Attachment>, answer: Answer) {
+fn execute_now(cx: &State, prefix: &str, action: &Action, attachments: Vec<Attachment>, answer: Answer) {
     let gone = || Explained(t("Den Thread gibt es auf dem Mac nicht mehr.").to_owned());
     match action {
         Action::Prompt { session, text, .. } => match find_tab(cx, prefix, session) {
@@ -708,7 +711,7 @@ pub(crate) fn execute(cx: &State, prefix: &str, action: &Action, attachments: Ve
         Action::Watch { .. } => {}
         Action::UseAccount { agent, account, .. } => super::accounts::use_account(agent, account, answer),
         Action::ReadUsage { .. } => super::accounts::read_usage(answer),
-        other => host().act(prefix, other, answer),
+        other => extras_host().act(prefix, other, answer),
     }
 }
 
@@ -760,7 +763,7 @@ pub fn no_workspace() -> &'static str {
 
 /// Whether a new thread or terminal may start in `workspace` and its terminals take lines.
 pub(crate) fn runs(workspace: Workspace) -> bool {
-    workspace.is_trusted() || host().runs_untrusted()
+    workspace.is_trusted() || trust_policy_host().runs_untrusted()
 }
 
 /// Why a command that runs something in a workspace was refused.
@@ -770,7 +773,7 @@ pub fn not_trusted() -> &'static str {
 
 /// The open workspace the iPhone knows as `workspace`.
 pub fn find_workspace(cx: &State, prefix: &str, workspace: &str) -> Option<Workspace> {
-    host()
+    sidebar_host()
         .workspaces()
         .into_iter()
         .find(|w| workspace_id(cx, prefix, *w) == workspace)
@@ -778,7 +781,7 @@ pub fn find_workspace(cx: &State, prefix: &str, workspace: &str) -> Option<Works
 
 /// The agent tab the iPhone knows as `session`, with its workspace.
 pub fn find_tab(cx: &State, prefix: &str, session: &str) -> Option<(Workspace, Rc<ide_ui_agent::AgentTab>)> {
-    host().workspaces().into_iter().find_map(|workspace| {
+    sidebar_host().workspaces().into_iter().find_map(|workspace| {
         let id = workspace_id(cx, prefix, workspace);
         ide_ui_agent::of_workspace(&workspace)
             .into_iter()

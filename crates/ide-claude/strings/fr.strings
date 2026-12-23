@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "Connectez-vous en lançant claude dans un terminal : {}";
 "Unerwartete Antwort: {}" = "Réponse inattendue : {}";
 "{} wurde nicht gefunden." = "{} est introuvable.";
+"Der Agent arbeitet noch." = "L’agent travaille encore.";

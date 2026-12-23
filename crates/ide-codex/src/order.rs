@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use ide_process::Supervisor;
 use serde_json::{Value, json};
 
-use crate::launch::{ApprovalPolicy, SandboxMode, toml_string};
-use crate::session::SessionError;
+use crate::error::SessionError;
+use crate::policy::{ApprovalPolicy, SandboxMode, toml_string};
 
 /// The most of the output kept, far more than `codex mcp list --json` prints; the rest is read and dropped.
 const OUTPUT_LIMIT: u64 = 4 << 20;

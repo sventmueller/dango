@@ -9,6 +9,7 @@ use objc2_app_kit::{NSScrollView, NSSplitView, NSSplitViewDividerStyle, NSView};
 
 use super::view::EditorTextView;
 use super::{blame_column, conflict, find_editor, minimap, overlay, ruler, sticky, viewport, whitespace};
+use crate::followers::{Follower, Turn};
 use crate::lsp::status;
 use crate::util::{activate, auto_layout, pin_sides};
 
@@ -40,6 +41,26 @@ pub(crate) struct Around {
     pub(super) split: RefCell<Option<Weak<NSSplitView>>>,
     /// The sheet of its local history while it shows.
     pub(crate) history: RefCell<Option<Retained<crate::local_history::HistorySheet>>>,
+}
+
+/// The line numbers follow edits that add or take lines.
+pub(crate) const NUMBERS: Follower =
+    Follower::once(ide_core::signpost::name!("edit: gutter"), Turn::Show, |view, edits| {
+        if edits.lines
+            && let Some(gutter) = gutter(view)
+        {
+            gutter.fit();
+            gutter.redraw();
+        }
+    })
+    .restarting(|view| {
+        if let Some(gutter) = gutter(view) {
+            gutter.fit();
+        }
+    });
+
+fn gutter(view: &EditorTextView) -> Option<Retained<ruler::LineNumbers>> {
+    view.ivars().around.gutter.borrow().as_ref().and_then(Weak::load)
 }
 
 /// The scroll view with the columns beside it, the bars above and the status bar below.

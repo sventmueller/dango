@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "L’host remoto ha rifiutato la connessione.";
 "Ein Teil des Pfads ist kein Ordner." = "Una parte del percorso non è una cartella.";
 "Es gibt dort schon eine Datei dieses Namens." = "Esiste già un file con questo nome in quella posizione.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "Il file è danneggiato e resta invariato finché non lo ripari.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Il file non è leggibile e resta invariato.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "Il file proviene da una versione più recente e resta invariato.";

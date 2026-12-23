@@ -38,13 +38,16 @@ impl Change {
 
     fn named(name: &str) -> Option<Self> {
         [
-            (keys::MINIMAP.declared().name, Self::Minimap),
-            (keys::STICKY_SCROLL_LINES.declared().name, Self::StickyLines),
-            (keys::DIAGNOSTICS_AT_LINE_END.declared().name, Self::LineDiagnostics),
-            (keys::SHOW_WHITESPACE.declared().name, Self::Whitespace),
-            (keys::BLAME_AT_LINE_END.declared().name, Self::Blame),
-            (keys::VIM_MODE.declared().name, Self::Vim),
-            (keys::BRACKET_COLORS.declared().name, Self::BracketColors),
+            (crate::keys::MINIMAP.declared().name, Self::Minimap),
+            (crate::keys::STICKY_SCROLL_LINES.declared().name, Self::StickyLines),
+            (
+                crate::keys::DIAGNOSTICS_AT_LINE_END.declared().name,
+                Self::LineDiagnostics,
+            ),
+            (crate::keys::SHOW_WHITESPACE.declared().name, Self::Whitespace),
+            (crate::keys::BLAME_AT_LINE_END.declared().name, Self::Blame),
+            (crate::keys::VIM_MODE.declared().name, Self::Vim),
+            (crate::keys::BRACKET_COLORS.declared().name, Self::BracketColors),
         ]
         .into_iter()
         .find_map(|(key, change)| (key == name).then_some(change))

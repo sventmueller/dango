@@ -12,7 +12,7 @@ use ide_process::ProcessId;
 use serde::{Deserialize, Serialize};
 use splat_i18n::t;
 
-use crate::launch::PathKind;
+use crate::path::PathKind;
 
 mod remote;
 
@@ -108,7 +108,7 @@ impl Handle {
         match &self.0 {
             Inner::Claude(session) => session.set_remote_control(on),
             Inner::Remote(remote) => remote.send(HandleCall::SetRemoteControl(on)),
-            _ => {}
+            Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) => {}
         }
     }
 
@@ -125,22 +125,23 @@ impl Handle {
                 Ok(reply) => reply.then(move |result| done(result.map(drop).map_err(|error| Explained::of(&error)))),
                 Err(error) => done(Err(Explained::of(&error))),
             },
-            _ => done(Err(crate::manage::unavailable())),
+            Inner::OpenCode(_) | Inner::Acp(_) | Inner::Remote(_) => done(Err(crate::manage::unavailable())),
         }
     }
 
     /// Asks for the plan's usage windows and hands them to `done` on another thread; none where the path cannot tell
     /// them or the answer failed.
     pub fn usage(&self, done: impl FnOnce(Option<Vec<UsageWindow>>) + Send + 'static) {
-        if let Inner::Remote(remote) = &self.0 {
-            let read = |reply| match reply {
-                Some(HandleReply::Usage(usage)) => usage,
-                _ => None,
-            };
-            return remote.then(HandleCall::Usage, read, done);
-        }
-        let Inner::Claude(session) = &self.0 else {
-            return done(None);
+        let session = match &self.0 {
+            Inner::Claude(session) => session,
+            Inner::Remote(remote) => {
+                let read = |reply| match reply {
+                    Some(HandleReply::Usage(usage)) => usage,
+                    _ => None,
+                };
+                return remote.then(HandleCall::Usage, read, done);
+            }
+            Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) => return done(None),
         };
         session.usage().then(move |result| {
             done(result.ok().map(|report| {
@@ -162,26 +163,26 @@ impl Handle {
         match &self.0 {
             Inner::Claude(session) => drop(session.context_usage(ide_claude::control::ContextCount::Exact)),
             Inner::Remote(remote) => remote.send(HandleCall::RefreshContext),
-            _ => {}
+            Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) => {}
         }
     }
 
     /// Asks for the output of the background task `task` and hands it to `done` on another thread; none where the
     /// path cannot tell it or the answer failed.
     pub fn task_output(&self, task: &str, done: impl FnOnce(Option<String>) + Send + 'static) {
-        if let Inner::Remote(remote) = &self.0 {
-            let read = |reply| match reply {
-                Some(HandleReply::Text(output)) => output,
-                _ => None,
-            };
-            return remote.then(HandleCall::TaskOutput(task.to_string()), read, done);
+        match &self.0 {
+            Inner::Claude(session) => session
+                .task_output(task)
+                .then(move |output| done(output.ok().map(|o| o.output))),
+            Inner::Remote(remote) => {
+                let read = |reply| match reply {
+                    Some(HandleReply::Text(output)) => output,
+                    _ => None,
+                };
+                remote.then(HandleCall::TaskOutput(task.to_string()), read, done);
+            }
+            Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) => done(None),
         }
-        let Inner::Claude(session) = &self.0 else {
-            return done(None);
-        };
-        session
-            .task_output(task)
-            .then(move |output| done(output.ok().map(|o| o.output)));
     }
 
     /// Moves the running tool call `call` to the background, where the path can.
@@ -189,33 +190,34 @@ impl Handle {
         match &self.0 {
             Inner::Claude(session) => session.report(session.background(Some(call))),
             Inner::Remote(remote) => remote.send(HandleCall::Background(call.to_string())),
-            _ => {}
+            Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) => {}
         }
     }
 
     /// Switches the session's permission mode to `mode`, as the CLI names it; `refused` gets the reason in the user's
     /// words when the session says no.
     pub fn set_permission_mode(&self, mode: &str, refused: impl FnOnce(String) + Send + 'static) {
-        if let Inner::Remote(remote) = &self.0 {
-            let read = |reply| match reply {
-                Some(HandleReply::Refused(why)) => Some(why),
-                _ => None,
-            };
-            let refused = |why: Option<String>| {
-                if let Some(why) = why {
-                    refused(why);
-                }
-            };
-            return remote.then(HandleCall::SetPermissionMode(mode.to_string()), read, refused);
-        }
-        if let Inner::Claude(session) = &self.0 {
-            session
+        match &self.0 {
+            Inner::Claude(session) => session
                 .set_permission_mode(ide_claude::PermissionMode::from(mode))
                 .then(move |answer| {
                     if let Err(error) = answer {
                         refused(error.explain());
                     }
-                });
+                }),
+            Inner::Remote(remote) => {
+                let read = |reply| match reply {
+                    Some(HandleReply::Refused(why)) => Some(why),
+                    _ => None,
+                };
+                let refused = |why: Option<String>| {
+                    if let Some(why) = why {
+                        refused(why);
+                    }
+                };
+                remote.then(HandleCall::SetPermissionMode(mode.to_string()), read, refused);
+            }
+            Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) => {}
         }
     }
 
@@ -224,7 +226,7 @@ impl Handle {
         match &self.0 {
             Inner::Claude(session) => session.report(session.set_effort(ide_claude::Effort::from(level))),
             Inner::Remote(remote) => remote.send(HandleCall::SetEffort(level.to_string())),
-            _ => {}
+            Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) => {}
         }
     }
 
@@ -232,9 +234,9 @@ impl Handle {
     /// session had ended.
     pub fn authenticate(&self, method: &str) -> Result<(), AgentError> {
         match &self.0 {
-            Inner::Acp(session) => session.authenticate(method).map_err(|e| AgentError::said(&e)),
+            Inner::Acp(session) => session.authenticate(method).map_err(|e| AgentError::explained(&e)),
             Inner::Remote(remote) => remote.authenticate(method),
-            _ => Err(not_signed_in()),
+            Inner::Claude(_) | Inner::Codex(_) | Inner::OpenCode(_) => Err(not_signed_in()),
         }
     }
 
@@ -243,24 +245,27 @@ impl Handle {
     pub fn authenticate_then(&self, method: &str, done: impl FnOnce(Result<(), AgentError>) + Send + 'static) {
         match &self.0 {
             Inner::Remote(remote) => remote.then(HandleCall::Authenticate(method.to_string()), signed_in, done),
-            _ => done(self.authenticate(method)),
+            Inner::Claude(_) | Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) => done(self.authenticate(method)),
         }
     }
 
     /// Whether the session may be released while it rests and resumed later.
     pub(crate) fn can_park(&self) -> bool {
-        matches!(&self.0, Inner::Claude(session) if session.can_park())
+        match &self.0 {
+            Inner::Claude(session) => session.can_park(),
+            Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) | Inner::Remote(_) => false,
+        }
     }
 
     /// Whether another process, the server, runs the session.
     pub fn runs_elsewhere(&self) -> bool {
-        matches!(self.0, Inner::Remote(_))
+        self.session().is_err()
     }
 
     pub fn process_id(&self) -> Option<ProcessId> {
         match &self.0 {
             Inner::Claude(session) => Some(session.process_id()),
-            _ => None,
+            Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) | Inner::Remote(_) => None,
         }
     }
 
@@ -270,13 +275,14 @@ impl Handle {
         match &self.0 {
             Inner::Claude(session) => session.has_process_work(),
             Inner::Remote(remote) => remote.call(HandleCall::HasProcessWork) != Some(HandleReply::Flag(false)),
-            _ => false,
+            Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) => false,
         }
     }
 
     /// Has the server that runs the session end it if it rests; whether it did. This waits for the server.
     pub fn release(&self) -> bool {
-        matches!(&self.0, Inner::Remote(remote) if remote.flag(HandleCall::Release))
+        self.session()
+            .map_or_else(|remote| remote.flag(HandleCall::Release), |_| false)
     }
 
     /// Whether the session runs in the shared server Remote Control reaches.
@@ -284,7 +290,7 @@ impl Handle {
         match &self.0 {
             Inner::Codex(session) => session.launch().shared,
             Inner::Remote(remote) => remote.flag(HandleCall::SharesRemote),
-            _ => false,
+            Inner::Claude(_) | Inner::OpenCode(_) | Inner::Acp(_) => false,
         }
     }
 
@@ -299,7 +305,7 @@ impl Handle {
                     .map_err(|error| Explained::of(&error))
             }
             Inner::Remote(remote) => remote.start_remote(),
-            _ => Err(crate::words::gone()),
+            Inner::Claude(_) | Inner::OpenCode(_) | Inner::Acp(_) => Err(crate::words::gone()),
         }
     }
 
@@ -314,49 +320,52 @@ impl Handle {
                         code: pairing.code,
                         expires: pairing.expires,
                     })
-                    .map_err(|error| AgentError::new(ErrorKind::Failed, error.explain()))
+                    .map_err(|error| AgentError::explained(&error))
             }
             Inner::Remote(remote) => remote.pair_phone(),
-            _ => Err(AgentError::new(ErrorKind::Closed, crate::words::gone().0)),
+            Inner::Claude(_) | Inner::OpenCode(_) | Inner::Acp(_) => {
+                Err(AgentError::new(ErrorKind::Closed, crate::words::gone().0))
+            }
         }
     }
 
     /// Turns the shared server's Remote Control off; `failed` gets the reason in the user's words where it did not.
     /// False where the session cannot.
     pub fn disable_remote(&self, failed: impl FnOnce(String) + Send + 'static) -> bool {
-        if let Inner::Remote(remote) = &self.0 {
-            if remote.kind != PathKind::Codex {
-                return false;
+        match &self.0 {
+            Inner::Codex(session) => {
+                let Ok(reply) = session.disable_remote_control() else {
+                    return false;
+                };
+                reply.then(move |result| {
+                    if let Err(error) = result {
+                        failed(error.explain());
+                    }
+                });
+                true
             }
-            remote.then(HandleCall::SetRemoteControl(false), remote::outcome, |switched| {
-                if let Err(why) = switched {
-                    failed(why.0);
+            Inner::Remote(remote) => {
+                let shares = remote.kind.traits().shares_server;
+                if shares {
+                    remote.then(HandleCall::SetRemoteControl(false), outcome, |switched| {
+                        if let Err(why) = switched {
+                            failed(why.0);
+                        }
+                    });
                 }
-            });
-            return true;
-        }
-        let Inner::Codex(session) = &self.0 else {
-            return false;
-        };
-        let Ok(reply) = session.disable_remote_control() else {
-            return false;
-        };
-        reply.then(move |result| {
-            if let Err(error) = result {
-                failed(error.explain());
+                shares
             }
-        });
-        true
+            Inner::Claude(_) | Inner::OpenCode(_) | Inner::Acp(_) => false,
+        }
     }
 
     /// The agent's own commands where its path lists them apart from its settings, as OpenCode does, each with what
     /// it does.
     pub fn commands(&self) -> Option<Vec<(String, String)>> {
-        if let Inner::Remote(remote) = &self.0 {
-            return remote.commands();
-        }
-        let Inner::OpenCode(session) = &self.0 else {
-            return None;
+        let session = match &self.0 {
+            Inner::OpenCode(session) => session,
+            Inner::Remote(remote) => return remote.commands(),
+            Inner::Claude(_) | Inner::Codex(_) | Inner::Acp(_) => return None,
         };
         let caps = session.capabilities();
         Some(
@@ -369,22 +378,16 @@ impl Handle {
     /// Runs the agent's own command `name` with `text` as a turn; none where the path has no way for commands, so the
     /// command goes to the agent as typed text.
     pub fn run_command(&self, name: &str, text: &str) -> Option<Result<(), Explained>> {
-        if let Inner::Remote(remote) = &self.0 {
-            return remote.run_command(name, text);
+        match &self.0 {
+            Inner::OpenCode(session) => Some(session.run_command(name, text).map_err(|error| Explained::of(&error))),
+            Inner::Remote(remote) => remote.run_command(name, text),
+            Inner::Claude(_) | Inner::Codex(_) | Inner::Acp(_) => None,
         }
-        let Inner::OpenCode(session) = &self.0 else {
-            return None;
-        };
-        Some(session.run_command(name, text).map_err(|error| Explained::of(&error)))
     }
 
     /// Whether the agent's own commands run through [`Handle::run_command_then`] rather than as typed text.
     pub fn runs_commands(&self) -> bool {
-        match &self.0 {
-            Inner::OpenCode(_) => true,
-            Inner::Remote(remote) => remote.kind == PathKind::OpenCode,
-            _ => false,
-        }
+        self.kind().traits().runs_commands
     }
 
     /// As [`Handle::run_command`], with the outcome for `done`: at once in this process, from another thread where
@@ -395,7 +398,7 @@ impl Handle {
         text: &str,
         done: impl FnOnce(Option<Result<(), Explained>>) + Send + 'static,
     ) {
-        let Inner::Remote(remote) = &self.0 else {
+        let Err(remote) = self.session() else {
             return done(self.run_command(name, text));
         };
         let call = HandleCall::RunCommand {
@@ -430,7 +433,7 @@ impl Handle {
                 });
                 true
             }
-            Inner::Remote(remote) if matches!(remote.kind, PathKind::Codex | PathKind::OpenCode) => {
+            Inner::Remote(remote) if remote.kind.traits().reverts => {
                 remote.then(HandleCall::Revert(turn.to_string()), outcome, done);
                 true
             }
@@ -445,19 +448,17 @@ impl Handle {
         message: &str,
         done: impl FnOnce(Result<Vec<String>, Explained>) + Send + 'static,
     ) -> bool {
-        if let Inner::Remote(remote) = &self.0 {
-            if remote.kind != PathKind::Claude {
-                return false;
+        let session = match &self.0 {
+            Inner::Claude(session) => session,
+            Inner::Remote(remote) if remote.kind.traits().rewinds_files => {
+                let read = |reply| match reply {
+                    Some(HandleReply::Files(result)) => result,
+                    _ => Err(crate::words::gone()),
+                };
+                remote.then(HandleCall::RewindFiles(message.to_string()), read, done);
+                return true;
             }
-            let read = |reply| match reply {
-                Some(HandleReply::Files(result)) => result,
-                _ => Err(crate::words::gone()),
-            };
-            remote.then(HandleCall::RewindFiles(message.to_string()), read, done);
-            return true;
-        }
-        let Inner::Claude(session) = &self.0 else {
-            return false;
+            Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) | Inner::Remote(_) => return false,
         };
         session.rewind_files(message).then(move |result| {
             done(match result {
@@ -472,7 +473,7 @@ impl Handle {
 
 /// What an ACP session that is not there says to a sign-in.
 fn not_signed_in() -> AgentError {
-    AgentError::said(&ide_acp::SessionError::Closed)
+    AgentError::explained(&ide_acp::SessionError::Closed)
 }
 
 /// What a sign-in says when no session is there to take it.

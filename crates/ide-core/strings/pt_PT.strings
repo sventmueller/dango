@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "O outro lado recusou a ligação.";
 "Ein Teil des Pfads ist kein Ordner." = "Parte do caminho não é uma pasta.";
 "Es gibt dort schon eine Datei dieses Namens." = "Já existe um ficheiro com este nome nesse local.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "O ficheiro está danificado e permanece inalterado até o reparar.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Não é possível ler o ficheiro e este permanece inalterado.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "O ficheiro provém de uma versão mais recente e permanece inalterado.";

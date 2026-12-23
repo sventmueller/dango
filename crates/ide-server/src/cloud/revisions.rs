@@ -67,8 +67,8 @@ impl Revisions {
 }
 
 /// [`Revisions::stamped`] at the current time.
-pub(crate) fn stamped(hub: &crate::hub::Hub, session: &str, json: &str) -> String {
-    let now = super::bridge::now_ms();
+pub(crate) fn stamped(hub: &dyn super::Host, session: &str, json: &str) -> String {
+    let now = ide_core::clock::now_ms_f64();
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,

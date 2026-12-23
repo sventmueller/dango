@@ -24,6 +24,9 @@ pub enum Unavailable {
     Failed(Error),
 }
 
+/// A run with its jobs, or why they could not be read.
+pub type Listed = (Run, Result<Vec<Job>, Unavailable>);
+
 impl std::fmt::Display for Unavailable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -120,13 +123,13 @@ impl FolderCi {
     }
 
     /// The newest `limit` runs with their jobs; a run whose jobs cannot be read lists none.
-    pub fn listed(&self, limit: usize) -> Result<Vec<(Run, Vec<Job>)>, Unavailable> {
+    pub fn listed(&self, limit: usize) -> Result<Vec<Listed>, Unavailable> {
         let mut runs = self.runs()?;
         runs.truncate(limit);
         Ok(runs
             .into_iter()
             .map(|run| {
-                let jobs = self.client.jobs(&run).unwrap_or_default();
+                let jobs = self.client.jobs(&run).map_err(|error| self.refused(error));
                 (run, jobs)
             })
             .collect())
@@ -257,14 +260,29 @@ mod tests {
         assert_eq!(ci.source(), Some(&Source::Environment("GH_TOKEN")));
         assert_eq!(ci.summary().unwrap(), Some(State::Failed));
         let listed = ci.listed(10).unwrap();
-        let ids: Vec<_> = listed.iter().map(|(run, jobs)| (run.id, jobs.len())).collect();
-        assert_eq!(ids, [(8, 0), (7, 1)]);
+        let ids: Vec<_> = listed
+            .iter()
+            .map(|(run, jobs)| (run.id, jobs.as_ref().map(Vec::len).ok()))
+            .collect();
+        assert_eq!(ids, [(8, Some(0)), (7, Some(1))]);
         let (run, job) = ci.find(7, Some(42)).unwrap();
         assert_eq!((run.id, job.map(|j| j.name)), (7, Some("test".into())));
         assert!(matches!(
             ci.find(9, None),
             Err(Unavailable::Failed(Error::NotFound { .. }))
         ));
+    }
+
+    #[test]
+    fn a_run_whose_jobs_cannot_be_read_says_why_instead_of_having_none() {
+        let runs = r#"{"workflow_runs":[{"id":7,"name":"CI","status":"completed","conclusion":"failure","html_url":"u",
+             "head_branch":"main","head_sha":"abc","run_number":3,"created_at":"2026-12-01T10:00:00Z"}]}"#;
+        let transport =
+            Recorded::new()
+                .answer(Method::Get, RUNS, 200, runs, &[])
+                .answer(Method::Get, JOBS_7, 500, "", &[]);
+        let listed = open(transport, &[("GH_TOKEN", "t")]).unwrap().listed(10).unwrap();
+        assert!(matches!(&listed[..], [(run, Err(Unavailable::Failed(_)))] if run.id == 7));
     }
 
     #[test]

@@ -14,10 +14,12 @@ use objc2_app_kit::NSColor;
 use splat_i18n::{t, tf};
 
 use super::acp_install::Availability;
+use super::composer::{ModePill, ModelPill, Pills, SandboxPill};
+use super::model::State;
 use super::model::settings::Setting;
 use super::source::{Problem, Source};
 use super::tab::AgentTab;
-use ide_ui_common::util::{main_soon, ns};
+use ide_ui_common::util::main_soon;
 mod start;
 
 #[cfg(feature = "selftest")]
@@ -89,9 +91,8 @@ fn rgb_of(hex: &str) -> Option<super::style::Rgb> {
     Some(super::style::Rgb(part(16), part(8), part(0)))
 }
 
-/// The model and mode pills, the sandbox switch and its explanation, from what the agent offers.
-pub(crate) fn refresh_acp_pills(tab: &AgentTab, agent: &AcpAgent) {
-    let state = tab.state.borrow();
+/// The composer's pills of the tab in `state`, from what `agent` offers.
+pub(crate) fn pills(state: &State, agent: &AcpAgent) -> Pills {
     let caps = state.acp_caps().cloned().unwrap_or_default();
     let model = caps
         .model()
@@ -100,10 +101,6 @@ pub(crate) fn refresh_acp_pills(tab: &AgentTab, agent: &AcpAgent) {
         Some(level) => tf("{} · {}", &[&model, &ide_session::words::current(level)]),
         None => model,
     };
-    tab.composer.model.setTitle(&ns(&pill));
-    tab.composer
-        .model
-        .setEnabled(caps.model().is_some() || caps.thought_level().is_some());
     let mode = caps
         .mode
         .as_ref()
@@ -114,11 +111,6 @@ pub(crate) fn refresh_acp_pills(tab: &AgentTab, agent: &AcpAgent) {
                 ide_session::words::mode(agent.id(), &m.id).map_or_else(|| m.name.clone(), |(name, _)| name.to_string())
             },
         );
-    tab.composer.mode.setTitle(&ns(&mode));
-    tab.composer.mode.setEnabled(!caps.modes.is_empty());
-    tab.composer
-        .mode
-        .setImage(ide_ui_common::util::symbol("slider.horizontal.3", &mode).as_deref());
     let available = agent.sandbox_available();
     let (symbol, tint, tip) = match (available, state.sandbox()) {
         (false, _) => (
@@ -137,12 +129,26 @@ pub(crate) fn refresh_acp_pills(tab: &AgentTab, agent: &AcpAgent) {
             tf("Sandbox aus; eingeschaltet gilt: {}", &[&effect_text(agent.effect())]),
         ),
     };
-    tab.composer.sandbox.setEnabled(available);
-    tab.composer
-        .sandbox
-        .setImage(ide_ui_common::util::symbol(symbol, &tip).as_deref());
-    tab.composer.sandbox.setContentTintColor(Some(&tint));
-    tab.composer.sandbox.setToolTip(Some(&ns(&tip)));
+    Pills {
+        model: ModelPill {
+            title: pill,
+            enabled: caps.model().is_some() || caps.thought_level().is_some(),
+        },
+        mode: ModePill {
+            title: mode,
+            symbol: "slider.horizontal.3",
+            symbol_leads: false,
+            enabled: !caps.modes.is_empty(),
+            tip: None,
+        },
+        sandbox: SandboxPill {
+            symbol,
+            tint,
+            says: tip.clone(),
+            enabled: available,
+            tip,
+        },
+    }
 }
 
 /// Sets the agent's option `option`, its model or how much it thinks, to `value`, which wins over the pick of the
@@ -163,7 +169,7 @@ pub(crate) fn acp_set_option(tab: &AgentTab, option: &str, value: &str) {
             return ide_core::diag::report("choosing a model", &error);
         }
         if let Some(tab) = back.get() {
-            super::choices::remember(tab.agent.id(), |choice| {
+            super::choices::remember(tab.identity.agent().id(), |choice| {
                 let slot = if effort { &mut choice.effort } else { &mut choice.model };
                 *slot = Some(value);
             });
@@ -233,7 +239,7 @@ pub(crate) fn acp_apply_choice(tab: &AgentTab) {
     let Some((caps, open)) = tab.state.borrow().apply_picks() else {
         return;
     };
-    let (puts, hold) = puts(&caps, &super::choices::of(tab.agent.id()), &open);
+    let (puts, hold) = puts(&caps, &super::choices::of(tab.identity.agent().id()), &open);
     for setting in hold {
         tab.state.borrow_mut().pick_applied(setting, true);
     }
@@ -270,7 +276,7 @@ pub(crate) fn acp_set_mode(tab: &AgentTab, mode: String) {
             return ide_core::diag::report("choosing a mode", &error);
         }
         if let Some(tab) = back.get() {
-            super::choices::remember(tab.agent.id(), |choice| choice.mode = Some(mode));
+            super::choices::remember(tab.identity.agent().id(), |choice| choice.mode = Some(mode));
         }
     });
 }

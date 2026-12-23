@@ -8,7 +8,7 @@ use super::{Cx, Factory, Refused};
 use crate::effect::Effect;
 use crate::event::{Action, Event, OpResult, Phase};
 use crate::gates::SecretScan;
-use crate::ids::OrderId;
+use crate::ids::{OperationId, OrderId};
 use crate::order::Order;
 use crate::publish::{CHANGE_PLACEHOLDER, Outgoing, PublishFailure, PublishStep, marked, marker};
 use crate::station::Station;
@@ -63,96 +63,50 @@ impl Ledger {
     }
 
     /// The scan of the outgoing text: only a clean one lets anything go out; without gitleaks nothing does (F75).
-    pub(super) fn publish_scanned(&mut self, cx: &mut Cx, id: &OrderId, scan: SecretScan) {
+    pub(super) fn publish_scanned(
+        &mut self,
+        cx: &mut Cx,
+        id: &OrderId,
+        scan: Result<SecretScan, crate::checks::Cause>,
+    ) {
         match scan {
-            SecretScan::Clean => self.publish_next(cx, id),
-            SecretScan::NotInstalled => self.publish_failed(cx, id, PublishFailure::ScanUnavailable),
-            SecretScan::Found { count, .. } => self.publish_failed(cx, id, PublishFailure::SecretsFound { count }),
+            Ok(SecretScan::Clean) => self.publish_next(cx, id),
+            Ok(SecretScan::NotInstalled) => self.publish_failed(cx, id, PublishFailure::ScanUnavailable),
+            Ok(SecretScan::Found { count, .. }) => self.publish_failed(cx, id, PublishFailure::SecretsFound { count }),
+            Err(why) => {
+                let (step, fault) = (PublishStep::Push, why.fault());
+                self.publish_failed(cx, id, PublishFailure::Step { step, fault });
+            }
         }
     }
 
     /// Begins the first step not done yet: push, merge request, comment; with all done, publishing rests.
     pub(super) fn publish_next(&mut self, cx: &mut Cx, id: &OrderId) {
-        let Some(order) = self.orders.get(id) else { return };
-        let Some(publication) = order.work().publication() else {
+        let Some(order) = self.orders.get(id).filter(|o| o.work().publication().is_some()) else {
             return;
         };
-        let (op, branch, marker) = (order.next_op(), id.branch(), marker(id));
-        let (action, effect) = if !publication.pushed() {
-            let Some(commit) = accepted_commit(order) else {
-                return self.publish_failed(cx, id, PublishFailure::NoAcceptedCommit);
-            };
-            let action = Action::Push {
-                branch: branch.clone(),
-                commit: commit.clone(),
-            };
-            let order = id.clone();
-            (
-                action,
-                Effect::Push {
-                    order,
-                    op: op.clone(),
-                    branch,
-                    commit,
-                },
-            )
-        } else if publication.change().is_none() {
-            let base = order.base().branch.clone();
-            let action = Action::OpenChange {
-                branch: branch.clone(),
-                base: base.clone(),
-                marker: marker.clone(),
-            };
-            let effect = Effect::OpenChange {
-                order: id.clone(),
-                op: op.clone(),
-                branch,
-                base,
-                title: publication.texts().title().to_string(),
-                body: marked(publication.texts().body(), id),
-                marker,
-            };
-            (action, effect)
-        } else if let (Some(issue), None, Some(change)) = (
-            order.options().issue.as_ref(),
-            publication.comment(),
-            publication.change(),
-        ) {
-            let issue = issue.number;
-            let text = publication.texts().comment().replace(CHANGE_PLACEHOLDER, change.url());
-            let action = Action::CommentIssue {
-                issue,
-                marker: marker.clone(),
-            };
-            let body = marked(&text, id);
-            let order = id.clone();
-            (
-                action,
-                Effect::CommentIssue {
-                    order,
-                    op: op.clone(),
-                    issue,
-                    body,
-                    marker,
-                },
-            )
-        } else {
-            self.set_phase(cx, id, Phase::Idle);
+        let action = match next_step(order) {
+            Ok(Some(action)) => action,
+            Ok(None) => return self.set_phase(cx, id, Phase::Idle),
+            Err(failure) => return self.publish_failed(cx, id, failure),
+        };
+        let Some(op) = self.begin(cx, id, action.clone(), |op| Phase::Publishing { op }) else {
             return;
         };
-        self.begin(cx, id, action, Phase::Publishing { op });
-        cx.effect(effect);
+        if let Some(effect) = self.orders.get(id).and_then(|order| carry_out(order, action, op)) {
+            cx.effect(effect);
+        }
     }
 
-    /// A step's result: a failure stops publishing with the app's words, success goes on to the next step.
+    /// A step's result: a failure stops publishing, success goes on to the next step.
     pub(super) fn published_step(&mut self, cx: &mut Cx, id: &OrderId, action: &Action, result: OpResult) {
-        if let OpResult::Failed { detail } = result {
+        if let OpResult::Failed { fault } = result {
             let step = match action {
                 Action::Push { .. } => PublishStep::Push,
                 Action::OpenChange { .. } => PublishStep::Change,
                 _ => PublishStep::Comment,
             };
-            self.publish_failed(cx, id, PublishFailure::Step { step, detail });
+            self.publish_failed(cx, id, PublishFailure::Step { step, fault });
             return;
         }
         self.set_phase(cx, id, Phase::Idle);
@@ -165,13 +119,7 @@ impl Ledger {
     }
 
     /// After a restart: a step's target state is recorded as it was found, and publishing rests until the next click.
-    pub(super) fn publish_verified(
-        &mut self,
-        cx: &mut Cx,
-        id: &OrderId,
-        op: crate::ids::OperationId,
-        reached: Option<OpResult>,
-    ) {
+    pub(super) fn publish_verified(&mut self, cx: &mut Cx, id: &OrderId, op: OperationId, reached: Option<OpResult>) {
         match reached {
             Some(result) => self.emit(cx, id, Event::Finished { op, result }),
             None => self.emit(cx, id, Event::Dropped { op }),
@@ -191,6 +139,65 @@ impl Ledger {
             self.publish_start(cx, id);
         }
     }
+}
+
+/// The first step of publishing `order` not done yet, `None` once everything is out.
+fn next_step(order: &Order) -> Result<Option<Action>, PublishFailure> {
+    let Some(publication) = order.work().publication() else {
+        return Ok(None);
+    };
+    let (branch, marker) = (order.id().branch(), marker(order.id()));
+    if !publication.pushed() {
+        let commit = accepted_commit(order).ok_or(PublishFailure::NoAcceptedCommit)?;
+        return Ok(Some(Action::Push { branch, commit }));
+    }
+    if publication.change().is_none() {
+        let base = order.base().branch.clone();
+        return Ok(Some(Action::OpenChange { branch, base, marker }));
+    }
+    let issue = order
+        .options()
+        .issue
+        .as_ref()
+        .filter(|_| publication.comment().is_none());
+    Ok(issue.map(|issue| Action::CommentIssue {
+        issue: issue.number,
+        marker,
+    }))
+}
+
+/// The effect that carries out the step `action` of publishing `order` as operation `op`.
+fn carry_out(order: &Order, action: Action, op: OperationId) -> Option<Effect> {
+    let publication = order.work().publication()?;
+    let (id, texts) = (order.id().clone(), publication.texts());
+    Some(match action {
+        Action::Push { branch, commit } => Effect::Push {
+            order: id,
+            op,
+            branch,
+            commit,
+        },
+        Action::OpenChange { branch, base, marker } => Effect::OpenChange {
+            title: texts.title().to_string(),
+            body: marked(texts.body(), &id),
+            order: id,
+            op,
+            branch,
+            base,
+            marker,
+        },
+        Action::CommentIssue { issue, marker } => {
+            let text = texts.comment().replace(CHANGE_PLACEHOLDER, publication.change()?.url());
+            Effect::CommentIssue {
+                body: marked(&text, &id),
+                order: id,
+                op,
+                issue,
+                marker,
+            }
+        }
+        _ => return None,
+    })
 }
 
 /// The commit G2 accepted: the evidence's, which a kept branch still points at.

@@ -6,7 +6,8 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 
-use ide_core::settings::{Settings, keys};
+use crate::keys;
+use ide_core::settings::Settings;
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
@@ -17,6 +18,7 @@ use objc2_foundation::{NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize};
 
 use super::view::EditorTextView;
 use crate::State;
+use crate::followers::{Follower, Turn};
 use crate::util::{constant, guarded};
 
 /// The column's width while it shows.
@@ -47,11 +49,11 @@ impl Shown {
 pub(crate) fn toggle(cx: &State) {
     let shown = &cx.editor().minimap;
     let value = !shown.get();
-    shown.0.set(Some(value));
     let mut settings = Settings::load_user();
-    if let Err(error) = settings.set(&keys::MINIMAP, &value) {
-        ide_core::diag::report("saving the minimap setting", error);
+    if !ide_ui_common::unsaved::kept("saving the minimap setting", settings.set(&keys::MINIMAP, &value)) {
+        return;
     }
+    shown.0.set(Some(value));
     for view in cx.editors().live() {
         if let Some(map) = of(&view) {
             map.fit_to(value);
@@ -100,6 +102,12 @@ pub(crate) fn column(
     map.set_width_constraint(width);
     Some(Retained::into_super(map))
 }
+
+/// The overview of the text is drawn again.
+pub(crate) const MAP: Follower = Follower::once(ide_core::signpost::name!("edit: minimap"), Turn::Show, |view, _| {
+    redraw(view)
+})
+.restarting(redraw);
 
 /// Draws the minimap of `view` again, if it shows.
 pub(crate) fn redraw(view: &EditorTextView) {

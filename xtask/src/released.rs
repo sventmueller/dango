@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
-use crate::seal::Git;
+use crate::git::Git;
 use crate::*;
 
 /// Where the folders are, relative to the checkout.

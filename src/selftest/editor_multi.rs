@@ -36,7 +36,7 @@ fn project_window() -> Option<Retained<WindowController>> {
 fn open(file: &str) -> Option<Retained<EditorTextView>> {
     let controller = project_window()?;
     let path = root().join(file);
-    controller.open_file(&path);
+    controller.tabs().open_file(&path);
     editor::editor_for(&controller, &path)
 }
 

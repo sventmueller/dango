@@ -3,10 +3,10 @@
 
 use std::path::Path;
 
-use crate::launch::{LaunchError, PathKind};
+use crate::launch::{Common, LaunchError};
 pub(crate) use crate::order::Order;
 use crate::order::same_folder;
-use crate::start::Common;
+use crate::path::PathKind;
 
 /// What an order needs that the path lacks: a list of domains it may reach, where it can only switch the network
 /// on or off.

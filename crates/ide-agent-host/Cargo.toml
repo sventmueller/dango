@@ -25,6 +25,7 @@ secrets = ["companion", "ide-git/secrets"]
 [dependencies]
 ide-companion = { path = "../ide-companion", optional = true }
 ide-core = { path = "../ide-core" }
+ide-base.workspace = true
 ide-git = { path = "../ide-git", optional = true }
 ide-project = { path = "../ide-project", optional = true }
 ide-session = { path = "../ide-session" }

@@ -15,7 +15,7 @@ use ide_session::{End, Script, ScriptTurn, Step};
 
 use super::super::helpers::{wait_within, window_of};
 use super::super::{check, finish, give_up, give_up_saying};
-use crate::leitstand::Command;
+use ide_leitstand::Command;
 
 const SCENARIO: &str = "leitstand-setup";
 const PROJECT: &str = "leitstand-setup-project";
@@ -100,7 +100,7 @@ fn abort_during_setup(root: PathBuf, id: OrderId) {
         move || {
             !setup_runs(&probe.1)
                 && order_is(&probe.0, &probe.1, |o| {
-                    *o.condition() == Condition::Aborted && *o.phase() == Phase::Idle
+                    *o.condition() == Condition::Aborted && o.phase() == Phase::Idle
                 })
         },
         move |stopped| {
@@ -127,7 +127,7 @@ fn pause_during_setup(root: PathBuf, id: OrderId) {
         move || {
             !setup_runs(&probe.1)
                 && order_is(&probe.0, &probe.1, |o| {
-                    *o.condition() == Condition::Paused(PauseReason::NoWindow) && *o.phase() == Phase::Idle
+                    *o.condition() == Condition::Paused(PauseReason::NoWindow) && o.phase() == Phase::Idle
                 })
         },
         move |stopped| {

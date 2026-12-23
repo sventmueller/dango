@@ -24,6 +24,29 @@ pub const OPENCODE_PRESET: &str = "opencode";
 /// The preset of Claude over ACP, which no tab runs: Claude runs through its own CLI.
 const CLAUDE_ACP: &str = "claude-acp";
 
+/// The `claude` executable on the login shell's PATH, else in the places its installers use.
+pub fn find_claude(env: &[(String, String)]) -> Option<PathBuf> {
+    #[cfg(feature = "selftest")]
+    if crate::stand_in::in_selftest() {
+        // A remote workspace's stand-in starts the stand-in the self-test puts on the machine there.
+        let remote = ide_process::tool::which("claude", ide_process::tool::var(env, "PATH"))
+            .filter(|found| ide_remote::registry::is_stand_in(found));
+        return remote.or_else(crate::stand_in::test_program);
+    }
+    ide_process::tool::which("claude", ide_process::tool::var(env, "PATH")).or_else(|| {
+        let home = ide_core::home();
+        [
+            home.join(".local/bin"),
+            home.join(".claude/local"),
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/usr/local/bin"),
+        ]
+        .into_iter()
+        .map(|dir| dir.join("claude"))
+        .find(|candidate| ide_process::tool::is_executable(candidate))
+    })
+}
+
 /// What switching an agent's sandbox on limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SandboxEffect {
@@ -66,7 +89,7 @@ impl AcpAgent {
         if let Some(preset) = register::preset(id) {
             return Some(AcpAgent::of_preset(preset));
         }
-        let (register, _) = crate::install::cached_register()?;
+        let (register, _) = crate::installs::cached_register()?;
         let entry = register.entry(id)?;
         Some(AcpAgent::of_entry(entry))
     }
@@ -84,10 +107,10 @@ impl AcpAgent {
 
     /// The agents of the registry last fetched that the app installed, beside the presets.
     pub fn installed_entries() -> Vec<AcpAgent> {
-        let Some((register, _)) = crate::install::cached_register() else {
+        let Some((register, _)) = crate::installs::cached_register() else {
             return Vec::new();
         };
-        let installs = crate::install::installs();
+        let installs = crate::installs::installs();
         register
             .entries
             .iter()
@@ -293,9 +316,9 @@ impl Agent {
             };
             return Some(bin.join(name)).filter(|program| ide_process::tool::is_executable(program));
         }
-        let installs = crate::install::installs();
+        let installs = crate::installs::installs();
         match self {
-            Agent::Claude => crate::prepare::find_claude(env)
+            Agent::Claude => find_claude(env)
                 .filter(|program| !ide_process::tool::lies_in(program, base) || is_test_program(program)),
             Agent::Codex => test_codex(base)
                 .or_else(|| ide_process::tool::which_outside("codex", path, base))

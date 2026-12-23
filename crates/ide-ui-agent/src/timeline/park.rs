@@ -49,7 +49,7 @@ impl Timeline {
 
     /// Whether some of the timeline shows on a screen, for the app's watch of tabs out of view.
     pub(crate) fn seen(&self) -> bool {
-        self.is_seen()
+        self.screen.is_seen()
     }
 
     /// Lets go of the cards now, as staying out of view does, under memory pressure; a timeline in view keeps them.
@@ -60,49 +60,38 @@ impl Timeline {
     /// The entries, counted once however many timelines, cards and bridges share them, a version the thread replaced
     /// that a card still holds apart; and the layout kept for the rows.
     pub(crate) fn held(&self, parts: &mut Vec<Part>) {
-        for entry in self.list.borrow().iter() {
+        let entries = self.entries.borrow();
+        for entry in entries.rows() {
             parts.push(Part::of_arc(Kind::Timelines, entry, json_bytes));
         }
-        self.inline.held(parts);
-        let layout = self.heights.borrow().capacity() * size_of::<(u64, (f64, f64))>()
-            + self.positions.borrow().capacity() * size_of::<(ide_thread::EntryId, usize)>()
-            + self.rows.borrow().capacity() * size_of::<ide_thread::EntryId>();
+        self.stock.held(parts);
+        let layout = self.heights.borrow().layout_bytes() + entries.layout_bytes();
         parts.push(Part::own(Kind::Layout, layout));
-    }
-
-    /// Whether some of the timeline shows on a screen: in front, and its window not covered or on another Space.
-    fn is_seen(&self) -> bool {
-        self.is_visible() && self.on_display()
     }
 
     /// Out of view: the table lets go of its rows, after noting where it was and whether it followed the end.
     fn park(&self) {
-        if self.backlog.is_parked() || self.is_seen() || self.count() == 0 {
+        if self.backlog.is_parked() || self.screen.is_seen() || self.count() == 0 {
             return;
         }
         self.backlog.hold(self.follows());
-        self.backlog.park(self.scroll.contentView().bounds().origin.y);
+        self.backlog.park(self.screen.bounds().origin.y);
         self.table.reloadData();
-        self.live.borrow_mut().clear();
-        self.kept.clear();
-        self.inline.clear();
-        self.corrections.borrow_mut().clear();
+        self.stock.let_go();
+        self.heights.borrow_mut().forget_corrections();
         ide_core::memory::give_back_soon();
     }
 
     /// The tab closes: lets go of the cards and what they hold, which nothing shows again, even while something still
     /// holds the tab (E327).
     pub(crate) fn closed(&self) {
-        self.live.borrow_mut().clear();
-        self.kept.clear();
-        self.inline.clear();
-        self.corrections.borrow_mut().clear();
-        self.figures.by_entry.borrow_mut().clear();
+        self.stock.close();
+        self.heights.borrow_mut().forget_corrections();
     }
 
     /// In view again: builds the cards in view, at the end if it followed it, else where it was.
     pub(super) fn unpark(&self) {
-        if self.is_seen() {
+        if self.screen.is_seen() {
             self.show_parked();
         }
     }
@@ -112,8 +101,7 @@ impl Timeline {
         let follows = self.backlog.follows();
         self.catch_up();
         if !follows {
-            self.table.tile();
-            self.scroll_ours(at);
+            self.screen.return_to(at);
         }
     }
 }

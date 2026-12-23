@@ -1,5 +1,5 @@
-//! The ratchets of E197 on work that may wait on the main thread in the app's AppKit code: direct calls into
-//! `std::fs` and `.recv()` on a channel, counted in production code however they are named.
+//! The ratchets (E197) on work that may wait on the main thread in the app's AppKit code: direct calls into `std::fs`
+//! and `.recv()` on a channel, counted in production code however they are named.
 
 use std::collections::BTreeMap;
 

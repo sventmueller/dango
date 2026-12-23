@@ -9,7 +9,7 @@ use std::time::Duration;
 use ide_process::{Kind, ProcessId};
 
 use super::Inner;
-use crate::remote::scripts::SOCKET_MARK;
+use crate::there::scripts::SOCKET_MARK;
 
 /// The streams of a connection to an adapter there.
 pub(super) type Streams = (Box<dyn Read + Send>, Box<dyn Write + Send>);

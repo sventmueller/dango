@@ -74,6 +74,11 @@ impl Work {
         &self.ops
     }
 
+    /// What the operation `op` does, while it is begun and not finished.
+    pub fn open_operation(&self, op: &OperationId) -> Option<&Action> {
+        self.ops.get(op)
+    }
+
     /// How many operations are begun and not finished.
     pub fn open_operations(&self) -> usize {
         self.ops.len()

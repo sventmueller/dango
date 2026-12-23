@@ -2,6 +2,8 @@
 //! choose, and the settings files to open in an editor. Only what the agent's writer takes can be changed
 //! here; the rest is read-only and opens in its file.
 
+use std::path::PathBuf;
+
 use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 use splat_i18n::t;
@@ -47,7 +49,7 @@ fn show(tab: &AgentTab, open: &Open, settings: &Settings) {
     if !settings.files.is_empty() {
         views.push(rows::section(mtm, t("Einstellungsdateien")));
     }
-    for (label, path) in &settings.files {
+    for ((label, path), gone) in settings.files.iter().zip(gone(settings)) {
         let opened = path.clone();
         let button = rows::button(mtm, open, t("Datei öffnen"), move |tab| {
             if let Some(controller) = tab.controller() {
@@ -55,7 +57,7 @@ fn show(tab: &AgentTab, open: &Open, settings: &Settings) {
             }
             tab.overlays.close(tab);
         });
-        rows::block(&button, (!path.exists()).then(|| t("Die Datei gibt es noch nicht.")));
+        rows::block(&button, gone.then(|| t("Die Datei gibt es noch nicht.")));
         views.push(rows::labelled(
             mtm,
             label,
@@ -63,6 +65,16 @@ fn show(tab: &AgentTab, open: &Open, settings: &Settings) {
         ));
     }
     open.frame.set_rows(&views);
+}
+
+/// Which of the settings' files are not there yet; a disk that takes too long to say counts as having them.
+fn gone(settings: &Settings) -> Vec<bool> {
+    let files: Vec<PathBuf> = settings.files.iter().map(|(_, path)| path.clone()).collect();
+    let all_there = vec![false; files.len()];
+    ide_ui_common::disk::asked_within(&ide_core::lane::READS, move || {
+        files.iter().map(|path| !path.exists()).collect()
+    })
+    .unwrap_or(all_there)
 }
 
 /// The output style's head, its choice and Apply, greyed with the reason when the agent offers none to choose.

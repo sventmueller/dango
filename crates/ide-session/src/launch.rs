@@ -5,14 +5,37 @@
 use std::path::PathBuf;
 
 use ide_core::json::named_field;
-use ide_core::unknown::reads_unknown_as;
 use ide_thread::Thread;
 use serde::{Deserialize, Serialize};
+
+use crate::path::PathKind;
 
 mod portable;
 
 pub(crate) use portable::confirmed;
 pub use portable::{PortableLaunch, PortablePath};
+
+/// The model a session goes on with.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PickedModel {
+    pub model: String,
+    /// Its price as its endpoint lists it, which only the app's own agent counts with.
+    #[cfg(feature = "own-agent")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price: Option<ide_agent::Price>,
+    /// Its context window in tokens as its endpoint lists it, which only the app's own agent counts with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<u64>,
+}
+
+impl From<String> for PickedModel {
+    fn from(model: String) -> PickedModel {
+        PickedModel {
+            model,
+            ..PickedModel::default()
+        }
+    }
+}
 
 /// The four paths to an agent, the own agent, and the scripted session of the tests.
 pub enum AgentPath {
@@ -58,43 +81,6 @@ pub enum AgentPath {
     /// self-test's AI tabs; it takes no prompts.
     #[cfg(any(test, feature = "selftest"))]
     Replay(Box<ide_claude::replay::Replay>),
-}
-
-/// Which path a session takes, without what it needs to start; one a newer version added reads as ACP, whose sessions
-/// offer only what they say themselves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", remote = "Self")]
-pub enum PathKind {
-    Claude,
-    Codex,
-    OpenCode,
-    Acp,
-    /// The own agent.
-    #[cfg(feature = "own-agent")]
-    Own,
-    Scripted,
-    /// A played recording of Claude Code.
-    Replay,
-}
-
-reads_unknown_as!(PathKind, |_| PathKind::Acp);
-
-impl PathKind {
-    /// Whether the agent takes a message into the turn that runs, where it reads it at its next step; the others take
-    /// one prompt at a time.
-    pub fn joins_turn(self) -> bool {
-        matches!(self, PathKind::Claude | PathKind::Codex)
-    }
-
-    /// Whether the session itself tells of every prompt that it was taken, so the end of a turn is no sign of it: the
-    /// own agent may answer a prompt it could not keep, and Codex rests as well where a turn never began.
-    pub(crate) fn proves_taking(self) -> bool {
-        match self {
-            #[cfg(feature = "own-agent")]
-            PathKind::Own => true,
-            kind => kind == PathKind::Codex,
-        }
-    }
 }
 
 impl AgentPath {
@@ -294,9 +280,62 @@ impl std::fmt::Display for LaunchError {
             LaunchError::NotFound(program) => write!(f, "{} is not there", program.display()),
             LaunchError::Start(why) => write!(f, "the session did not start: {why}"),
             #[cfg(feature = "orders")]
-            order => crate::order::describe(order, f),
+            LaunchError::NoRole { path } => write!(f, "{path:?} takes no role in work orders: it has no sandbox"),
+            #[cfg(feature = "orders")]
+            LaunchError::Unsupported { path, missing } => write!(f, "{path:?} offers no {missing}"),
+            #[cfg(feature = "orders")]
+            LaunchError::Folder { folder, worktree } => write!(
+                f,
+                "an order's session works in {}, not in {}",
+                worktree.display(),
+                folder.display()
+            ),
         }
     }
 }
 
 impl std::error::Error for LaunchError {}
+
+#[cfg(feature = "orders")]
+impl Launch {
+    /// A launch of `path` in `folder`, the order's worktree, with `env` for `order`, with the path's own model and no
+    /// checkpoints.
+    pub fn ordered(
+        path: AgentPath,
+        folder: impl Into<PathBuf>,
+        env: Vec<(String, String)>,
+        order: crate::order::Order,
+    ) -> Launch {
+        let mut launch = Launch::new(path, folder, env, UserChoices::default());
+        launch.order = Some(order);
+        launch
+    }
+
+    /// The rule the launch implies: the order's, or the user's.
+    pub fn rule(&self) -> Box<dyn crate::rule::RequestRule> {
+        match &self.order {
+            None => Box::new(crate::rule::UserRule),
+            Some(order) => Box::new(crate::order::OrderRule {
+                refuse_outside: order.refuse_outside,
+            }),
+        }
+    }
+}
+
+/// What every path takes from the launch.
+pub(crate) struct Common {
+    pub(crate) folder: PathBuf,
+    pub(crate) env: Vec<(String, String)>,
+    pub(crate) model: Option<String>,
+    pub(crate) effort: Option<String>,
+    pub(crate) resume: Option<String>,
+    pub(crate) session_id: Option<String>,
+    pub(crate) thread: Thread,
+    pub(crate) trusted: bool,
+    pub(crate) choices: UserChoices,
+    /// The paths of the remote workspace the session works in, as the client names them.
+    pub(crate) there: Option<ide_remote::path_map::PathMap>,
+    pub(crate) record_traffic: bool,
+    #[cfg(feature = "orders")]
+    pub(crate) order: Option<crate::order::Order>,
+}

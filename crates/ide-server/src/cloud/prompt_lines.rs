@@ -12,11 +12,12 @@ use ide_core::LockRepairing;
 use ide_session::{Command as SessionCommand, Delivery, Reply as SessionReply, TurnId};
 use ide_thread::{Attachment, EntryKind, Lane, Thread, UserMessage};
 
-use super::bridge::now_ms;
+use super::Host;
 use super::commands::Handled;
-use super::run_once::Noted;
-use super::state::{self, Agent, Ids};
-use crate::hub::Hub;
+use super::ids::Ids;
+use super::run_once::{Noted, Once};
+use crate::sessions::{self, Agent};
+use ide_core::clock::now_ms_f64 as now_ms;
 
 /// How many turns back a reconcile looks for a prompt still waiting in its session.
 const TURNS: u64 = 256;
@@ -222,7 +223,7 @@ fn print_of(action: &Action) -> Option<String> {
 }
 
 /// The agent session prompt `action` goes to, if it is one of the server's that runs.
-fn target<'a>(hub: &Hub, ids: &Ids, agents: &'a [Agent], action: &Action) -> Option<&'a Agent> {
+fn target<'a>(hub: &dyn Host, ids: &Ids, agents: &'a [Agent], action: &Action) -> Option<&'a Agent> {
     let Action::Prompt { session, .. } = action else {
         return None;
     };
@@ -235,7 +236,7 @@ fn target<'a>(hub: &Hub, ids: &Ids, agents: &'a [Agent], action: &Action) -> Opt
 /// the lines of its session were like, so the line it becomes names the command and a reconcile after a restart can
 /// count it (F8); a prompt whose note was not written does not go. Other actions just run.
 pub(crate) fn noting(
-    hub: &Hub,
+    hub: &dyn Host,
     ids: &Ids,
     agents: &[Agent],
     (command, action, images): (&str, &Action, &[Attachment]),
@@ -250,7 +251,7 @@ pub(crate) fn noting(
         None => super::saved::Saved::whole(hub, ids, agents, session).map(|(thread, _)| thread),
     };
     let thread = read.as_ref().or(agent.map(|agent| &agent.thread));
-    let Some(print) = note_first(hub, command, thread, (text, images)) else {
+    let Some(print) = note_first(hub.companion().once(), command, thread, (text, images)) else {
         return Handled::NotRun(super::run_once::unkept());
     };
     let prompted = hub.companion().prompted();
@@ -268,7 +269,7 @@ pub(crate) fn noting(
 /// with `images` of command `command` before it goes, so a reconcile after a restart can count it and one without a
 /// note knows it never went (F8); its print, `None` when the note could not be written, so it must not go.
 pub(crate) fn note_first(
-    hub: &Hub,
+    once: &Once,
     command: &str,
     thread: Option<&Thread>,
     (text, images): (&str, &[Attachment]),
@@ -287,7 +288,7 @@ pub(crate) fn note_first(
             ..Noted::default()
         },
     };
-    match hub.companion().once().note_matching(command, noted) {
+    match once.note_matching(command, noted) {
         Ok(()) => Some(print),
         Err(error) => {
             ide_core::diag::report(
@@ -301,21 +302,21 @@ pub(crate) fn note_first(
 
 /// Notes `prompt` of command `command`, which waits on the disk, where the server stopped before its note: a first
 /// prompt is kept before it is noted, and without a note the command would run again beside the kept prompt (E455).
-pub(crate) fn note_waiting(hub: &Hub, command: &str, prompt: &ide_session::Prompt) {
-    if !hub.companion().once().matching(command).none_went() {
+pub(crate) fn note_waiting(once: &Once, command: &str, prompt: &ide_session::Prompt) {
+    if !once.matching(command).none_went() {
         return;
     }
     let empty = Thread::new(ide_thread::ThreadId::from(command), "", "");
     let message = &prompt.message;
-    let _ = note_first(hub, command, Some(&empty), (&message.text, &message.attachments));
+    let _ = note_first(once, command, Some(&empty), (&message.text, &message.attachments));
 }
 
 /// What became of prompt `action` of command `command`, whose outcome stayed unclear.
-pub(crate) fn reconcile(hub: &Hub, ids: &Ids, command: &str, action: &Action) -> Reconciled {
+pub(crate) fn reconcile(hub: &dyn Host, ids: &Ids, command: &str, action: &Action) -> Reconciled {
     if hub.agents().holds_prompt(command) {
         return Reconciled::Busy;
     }
-    let Some(agents) = state::running(hub) else {
+    let Some(agents) = sessions::running(hub.agents()) else {
         return Reconciled::Busy;
     };
     let Some(shown) = print_of(action) else {
@@ -329,7 +330,7 @@ pub(crate) fn reconcile(hub: &Hub, ids: &Ids, command: &str, action: &Action) ->
         return stopped(hub, ids, &agents, action, (&shown, &noted));
     };
     let knows = hub.companion().prompted().knows_in(command, agent.id);
-    let view = crate::bridge::thread_view(hub, ids, agent);
+    let view = super::threads::thread_view(hub, ids, agent);
     if user_lines(&view).any(|line| line.command.as_deref() == Some(command)) {
         return Reconciled::Arrived;
     }
@@ -344,7 +345,12 @@ pub(crate) fn reconcile(hub: &Hub, ids: &Ids, command: &str, action: &Action) ->
 /// `noted` whose lines before this run of the server did not note, as after a restart: a resumed session's live thread
 /// lacks the lines of earlier runs, so only its whole transcript proves the prompt missing, and without one it stays
 /// unknown rather than run twice.
-fn unnoted(hub: &Hub, agent: &Agent, (view, busy): (&ThreadView, bool), (shown, noted): (&str, &Noted)) -> Reconciled {
+fn unnoted(
+    hub: &dyn Host,
+    agent: &Agent,
+    (view, busy): (&ThreadView, bool),
+    (shown, noted): (&str, &Noted),
+) -> Reconciled {
     let whole = super::saved::transcript_of(hub, agent);
     let found = match &whole {
         Some(thread) => counted(thread, &super::view::view("", "", thread), shown, noted),
@@ -360,7 +366,7 @@ fn unnoted(hub: &Hub, agent: &Agent, (view, busy): (&ThreadView, bool), (shown, 
 
 /// What the transcript of the tab prompt `action` went to says while no session runs it: its line arrived, two could
 /// be it, or none with its print came, which proves it missing; without a transcript it stays unknown.
-fn stopped(hub: &Hub, ids: &Ids, agents: &[Agent], action: &Action, (shown, noted): (&str, &Noted)) -> Reconciled {
+fn stopped(hub: &dyn Host, ids: &Ids, agents: &[Agent], action: &Action, (shown, noted): (&str, &Noted)) -> Reconciled {
     let Action::Prompt { session, .. } = action else {
         return Reconciled::Unknown;
     };
@@ -378,11 +384,11 @@ fn judged(whole: Option<(&Thread, &ThreadView)>, shown: &str, noted: &Noted) -> 
 }
 
 /// Whether a prompt waits in agent session `agent` for its turn.
-fn waits(hub: &Hub, agent: u64) -> bool {
+fn waits(hub: &dyn Host, agent: u64) -> bool {
     (1..=TURNS)
         .map(|turn| {
             let turn: Option<TurnId> = serde_json::from_str(&turn.to_string()).ok();
-            turn.and_then(|turn| state::command(hub, agent, &SessionCommand::Delivery(turn)))
+            turn.and_then(|turn| sessions::command(hub.agents(), agent, SessionCommand::Delivery(turn)))
         })
         .take_while(|reply| !matches!(reply, Some(SessionReply::Delivery(Delivery::Unknown)) | None))
         .any(|reply| matches!(reply, Some(SessionReply::Delivery(Delivery::Waiting))))
@@ -391,7 +397,7 @@ fn waits(hub: &Hub, agent: u64) -> bool {
 /// What to do with `command`, which ended as `handled` before and came again under its id: a prompt or new thread
 /// whose outcome stayed unclear is reconciled with its thread by the one way that takes it, and run again only where
 /// it provably did not arrive.
-pub(crate) fn again(hub: &Hub, ids: &Ids, command: &Command, handled: Handled) -> Again {
+pub(crate) fn again(hub: &dyn Host, ids: &Ids, command: &Command, handled: Handled) -> Again {
     if !matches!(handled, Handled::Unclear(_)) {
         return Again::Answer(Box::new(handled));
     }

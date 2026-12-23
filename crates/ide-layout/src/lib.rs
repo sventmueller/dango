@@ -1,5 +1,8 @@
 //! The window tabs of a project's window, their panes and the documents they show, kept per project in the app's data
-//! folder rather than in the project, since a layout is the user's and not the repository's.
+//! folder rather than in the project, since a layout is the user's and not the repository's; and the tree of a window
+//! tab's [`panes`] with its rules, which an app that keeps its tabs elsewhere uses alone.
+
+pub mod panes;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -9,7 +12,6 @@ use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
-use ide_core::panes::layout as panes;
 use ide_core::paths;
 use ide_core::store::{Migration, Store};
 
@@ -125,16 +127,16 @@ impl Kind for Untitled {
 }
 
 /// Documents stacked in one part of a window tab, one of them in front, as Xcode's editor areas do (E145).
-pub type Pane = panes::Pane<Tab>;
+pub type Pane = panes::layout::Pane<Tab>;
 
 /// How a window tab is divided: a pane, or parts side by side or one above the other.
-pub type Node = panes::Node<Tab>;
+pub type Node = panes::layout::Node<Tab>;
 
 /// A window tab and how its documents are divided into panes.
-pub type WindowTab = panes::WindowTab<Tab>;
+pub type WindowTab = panes::layout::WindowTab<Tab>;
 
 /// The window tabs of a project's window, in the order of its tab bar, and the one in front.
-pub type Layout = panes::Layout<Tab>;
+pub type Layout = panes::layout::Layout<Tab>;
 
 /// The file that keeps the layout of the project at `root`, named by [`paths::project_key`].
 pub fn file_of(root: &Path) -> PathBuf {

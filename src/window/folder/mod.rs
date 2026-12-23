@@ -1,19 +1,21 @@
 //! The folder a window shows (E22, E56): reading it, asking once whether the user trusts it, naming it in the title
 //! bar, and what reads it while the window shows it, its tree, the project search and Open Quickly. The parts that
 //! live as long as the folder are in `lifecycle`, finding in it in `finding`, putting another folder in its place in
-//! `replace`.
+//! `replace`, and reading it off the main thread, and what waits for that, in `reading`.
 
 mod finding;
 pub(super) mod lifecycle;
+mod reading;
 pub(super) mod replace;
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_window_model::question::Question;
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::NSWindow;
@@ -22,7 +24,7 @@ use splat_i18n::t;
 use super::files::FileTree;
 use super::quick_open::QuickOpenPanel;
 use super::{Panel, SearchPanel, WindowController};
-use crate::project::Project;
+use crate::project::{Opened, Project};
 use crate::util::ns;
 use ide_ui_files::Listing;
 
@@ -37,15 +39,9 @@ pub(super) struct State {
     files: RefCell<Option<FileTree>>,
     search: RefCell<Option<Retained<SearchPanel>>>,
     quick_open: RefCell<Option<Retained<QuickOpenPanel>>>,
-    /// The parts that wait to attach, as bits by their place in `lifecycle::PARTS`.
-    waiting_parts: Cell<u32>,
-    /// Counts the folders the window took up, so a part waiting for an earlier one does not attach.
-    attachments: Cell<u64>,
-    /// Whether the question whether the user trusts the folder waits for the window to show (`ask_waiting_trust`).
-    trust_waits: Cell<bool>,
-    /// Whether that question waits for the user to come to the window, which opened behind the others; its sheet would
-    /// bring the window forward.
-    trust_waits_for_key: Cell<bool>,
+    attachments: lifecycle::Attachments,
+    reading: reading::Reading<reading::Waiting>,
+    trust: Question,
 }
 
 impl State {
@@ -57,10 +53,9 @@ impl State {
             files: RefCell::default(),
             search: RefCell::default(),
             quick_open: RefCell::default(),
-            waiting_parts: Cell::default(),
-            attachments: Cell::default(),
-            trust_waits: Cell::default(),
-            trust_waits_for_key: Cell::default(),
+            attachments: lifecycle::Attachments::default(),
+            reading: reading::Reading::default(),
+            trust: Question::default(),
         }
     }
 }
@@ -81,7 +76,8 @@ impl WindowController {
 }
 
 impl Folder<'_> {
-    /// Reads the folder, shows its tree and asks once whether the user trusts it.
+    /// Lets go of the folder before and reads the window's; once it is there, the window shows its tree and asks once
+    /// whether the user trusts it.
     pub(super) fn load_project(&self) {
         let state = self.state;
         if let Some(search) = state.search.borrow_mut().take() {
@@ -102,21 +98,24 @@ impl Folder<'_> {
         {
             before.forget();
         }
-        let Some(root) = self.project() else { return };
-        let copy = crate::window::remote_of(self.controller).map(|remote| remote.watcher_hook());
-        let project = match Project::open(&root, copy) {
-            Ok(project) => Rc::new(project),
-            Err(error) => {
-                crate::diag::report("opening a folder", error);
-                return;
-            }
-        };
+        match self.project() {
+            Some(root) => self.read(root),
+            None => state.reading.end(),
+        }
+    }
+
+    /// Shows the folder `opened`, whose tree reads its root from now on; `late` when the window showed without it.
+    fn take_up(&self, opened: Opened, late: bool) {
+        let state = self.state;
+        let trusted = opened.is_trusted();
+        let project = Rc::new(Project::of(opened));
+        let root = project.root().to_path_buf();
         let tree = ide_ui_files::attach(
             self.controller.context().files(),
             self.controller,
             project.folder().clone(),
         );
-        let search = SearchPanel::new(self.controller.mtm(), self.controller, project.root());
+        let search = SearchPanel::new(self.controller.mtm(), self.controller, &root);
         self.controller.sidebar().set_files_page(&tree.page(), &tree.buttons());
         if let Some(page) = search.page() {
             self.controller.sidebar().set_panel_page(Panel::Search, page);
@@ -129,26 +128,58 @@ impl Folder<'_> {
         *state.workspace.borrow_mut() = Some(project);
         self.folder_attached();
         super::welcome::came_back(self.controller);
-        super::sidebar::follow_remote(self.controller);
-        if !crate::project::is_trusted(&root) {
+        self.controller.sidebar().follow_remote();
+        if late {
+            lifecycle::came_late(self.controller, &root, trusted);
+        }
+        if !trusted {
             self.ask_trust(root);
         }
     }
 
-    /// The sheet that asks whether the folder may run what it configures itself (E22).
+    /// Asks whether the folder at `root`, unless the user trusts it by now, may run what it configures itself (E22).
     fn ask_trust(&self, root: PathBuf) {
         // What a remote workspace starts runs on its machine; nothing of it may run on this Mac (E209).
         if crate::window::remote_of(self.controller).is_some() {
             return;
         }
-        let Some(window) = self.controller.window() else { return };
         // AppKit turns off the tab bars of all windows while a sheet shows, so one on a window off screen, as a
         // workspace's that does not show, would leave the tabs on screen ignoring clicks.
         if !self.controller.workspace().is_on_screen() {
-            self.state.trust_waits.set(true);
+            self.state.trust.wait();
             return;
         }
-        if crate::project::too_broad(&root) {
+        let (back, id) = (self.controller.context().back(), self.controller.id().get());
+        let asked = root.clone();
+        let asking = ide_ui_common::disk::asked(
+            &ide_core::lane::READS,
+            "asking whether a folder is trusted",
+            move || (!crate::project::is_trusted(&asked)).then(|| crate::project::too_broad(&asked)),
+            move |untrusted: Option<bool>| {
+                back.with(|cx| {
+                    let controller = cx.windows().get(id).filter(|controller| !controller.is_closed());
+                    if let (Some(too_broad), Some(controller)) = (untrusted, controller)
+                        && controller.folder().project_root().as_ref() == Some(&root)
+                    {
+                        controller.folder().show_trust_question(root, too_broad);
+                    }
+                });
+            },
+        );
+        if !asking {
+            self.state.trust.wait();
+        }
+    }
+
+    /// The sheet that asks whether the folder may run what it configures itself, or says that it is `too_broad` for that.
+    fn show_trust_question(&self, root: PathBuf, too_broad: bool) {
+        let Some(window) = self.controller.window() else { return };
+        // The window may have left the screen or shown another sheet while the disk was asked.
+        if !self.controller.workspace().is_on_screen() || window.attachedSheet().is_some() {
+            self.state.trust.wait();
+            return;
+        }
+        if too_broad {
             let message = splat_i18n::tf("„{}“ lässt sich nicht als Ganzes vertrauen", &[&folder_name(&root)]);
             Alert::new(self.controller.mtm(), &message)
                 .informative(t(
@@ -193,15 +224,14 @@ impl Folder<'_> {
         }
     }
 
-    /// The folder's root, if the window has one open.
+    /// The folder's root, if the window has one open and read; [`Folder::when_ready`] waits for it.
     pub(crate) fn project_root(&self) -> Option<PathBuf> {
-        self.controller
-            .ivars()
-            .folder
-            .workspace
-            .borrow()
-            .as_ref()
-            .map(|p| p.root().to_path_buf())
+        self.state.workspace.borrow().as_ref().map(|p| p.root().to_path_buf())
+    }
+
+    /// The session `session` as it was found when the folder was opened.
+    pub(super) fn past_session(&self, session: &str) -> Option<ide_ui_agent::PastSession> {
+        self.state.workspace.borrow().as_ref()?.past_session(session)
     }
 
     /// Whether the window has its folder open and read.
@@ -211,7 +241,7 @@ impl Folder<'_> {
 
     pub(crate) fn is_trusted(&self) -> bool {
         self.project_root()
-            .is_some_and(|root| crate::project::is_trusted(&root))
+            .is_some_and(|root| crate::trust::is_trusted(self.controller.context(), &root))
     }
 
     pub(crate) fn project(&self) -> Option<PathBuf> {
@@ -227,7 +257,7 @@ impl Folder<'_> {
     }
 
     pub(crate) fn update_title(&self) {
-        for tab in self.controller.open_tabs() {
+        for tab in self.controller.tabs().all() {
             self.update_title_of(&tab.window());
         }
         super::welcome::renamed(self.controller);
@@ -236,25 +266,16 @@ impl Folder<'_> {
     /// Names the workspace in the title bar of `window`, as its row does, over its folder; the tabs name their documents.
     pub(super) fn update_title_of(&self, window: &NSWindow) {
         let name = crate::window::workspaces::name_of(self.controller);
-        if let Some(remote) = crate::window::remote_of(self.controller) {
-            window.setTitle(&ns(&name.unwrap_or_else(|| remote.target().folder_name())));
-            window.setSubtitle(&ns(&remote.place(None)));
-            window.setRepresentedURL(None);
-            return;
-        }
-        match self.project() {
-            Some(path) => {
-                window.setTitle(&ns(&name.unwrap_or_else(|| folder_name(&path))));
-                window.setSubtitle(&ns(&crate::app::display_path(&path)));
-                window.setRepresentedURL(Some(&objc2_foundation::NSURL::fileURLWithPath(&ns(
-                    &path.to_string_lossy()
-                ))));
-            }
-            None => {
-                window.setTitle(&ns(name.as_deref().unwrap_or(ide_product::NAME)));
-                window.setSubtitle(&ns(""));
-            }
-        }
+        let bar = match crate::window::remote_of(self.controller) {
+            Some(remote) => TitleBar::remote(name, remote.target().folder_name(), remote.place(None)),
+            None => TitleBar::local(name, self.project()),
+        };
+        window.setTitle(&ns(&bar.title));
+        window.setSubtitle(&ns(&bar.subtitle));
+        let url = bar
+            .file
+            .map(|file| objc2_foundation::NSURL::fileURLWithPath(&ns(&file.to_string_lossy())));
+        window.setRepresentedURL(url.as_deref());
     }
 
     /// Shows the folders the tree of `root` read, if the window has `root` open.
@@ -279,6 +300,40 @@ impl Folder<'_> {
     }
 }
 
+/// What the title bar of a window says.
+#[derive(Debug, PartialEq, Eq)]
+struct TitleBar {
+    title: String,
+    subtitle: String,
+    /// The folder behind the title's icon.
+    file: Option<PathBuf>,
+}
+
+impl TitleBar {
+    /// Of a workspace on another machine, named `name` by the user or after its folder, which is at `place`; its copy
+    /// on this Mac is not what the user works in, so the title offers no folder.
+    fn remote(name: Option<String>, folder: String, place: String) -> TitleBar {
+        TitleBar {
+            title: name.unwrap_or(folder),
+            subtitle: place,
+            file: None,
+        }
+    }
+
+    /// Of the folder `project` on this Mac, or of a window without one.
+    fn local(name: Option<String>, project: Option<PathBuf>) -> TitleBar {
+        TitleBar {
+            title: name.unwrap_or_else(|| {
+                project
+                    .as_deref()
+                    .map_or_else(|| ide_product::NAME.to_owned(), folder_name)
+            }),
+            subtitle: project.as_deref().map(crate::app::display_path).unwrap_or_default(),
+            file: project,
+        }
+    }
+}
+
 /// The name of the folder at `path`, which its window bears.
 pub(crate) fn folder_name(path: &Path) -> String {
     path.file_name().map_or_else(
@@ -298,52 +353,69 @@ pub(crate) fn trust_folder(controller: &WindowController, folder: &Path) {
 /// Reads the folder of `controller`'s window again as a whole, as a remote workspace's copy changed more at once than
 /// its watcher reports (E210).
 pub(crate) fn rescan_folder(controller: &WindowController) {
-    if let Some(project) = controller.ivars().folder.workspace.borrow().as_ref() {
+    if let Some(project) = controller.folder().state.workspace.borrow().as_ref() {
         project.rescan();
     }
 }
 
 /// Lets the question whether the user trusts the folder of `controller`'s window wait until the window has the focus.
 pub(in crate::window) fn ask_trust_once_key(controller: &WindowController) {
-    controller.ivars().folder.trust_waits_for_key.set(true);
+    controller.folder().state.trust.wait_for_key();
 }
 
 /// Asks whether the user trusts the folder of `controller`'s window once the window shows, if the question waited for
 /// that.
 pub(in crate::window) fn ask_waiting_trust(controller: &WindowController) {
-    let waits = &controller.ivars().folder.trust_waits;
-    if !waits.get() || !controller.workspace().is_on_screen() {
+    let on_screen = || controller.workspace().is_on_screen();
+    let is_key = || controller.window().is_some_and(|window| window.isKeyWindow());
+    if !controller.folder().state.trust.is_due(on_screen, is_key) {
         return;
     }
-    let for_key = &controller.ivars().folder.trust_waits_for_key;
-    if for_key.get() && !controller.window().is_some_and(|window| window.isKeyWindow()) {
-        return;
-    }
-    for_key.set(false);
-    waits.set(false);
-    if let Some(root) = controller
-        .folder()
-        .project_root()
-        .filter(|root| !crate::project::is_trusted(root))
-    {
+    if let Some(root) = controller.folder().project_root() {
         controller.folder().ask_trust(root);
     }
 }
 
 /// The machine of the remote workspace `controller`'s window shows, if it shows one (E25).
 pub(crate) fn remote_of(controller: &WindowController) -> Option<Rc<ide_ui_remote::Remote>> {
-    controller.ivars().folder.remote.borrow().clone()
+    controller.folder().state.remote.borrow().clone()
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
-    use super::folder_name;
+    use super::{TitleBar, folder_name};
 
     #[test]
     fn a_window_is_named_after_its_folder_and_the_root_after_itself() {
         assert_eq!(folder_name(Path::new("/Users/a/dango")), "dango");
         assert_eq!(folder_name(Path::new("/")), "/");
+    }
+
+    #[test]
+    fn the_title_bar_names_the_workspace_over_its_folder() {
+        let path = Path::new("/Volumes/x/dango");
+        let bar = TitleBar::local(None, Some(path.into()));
+        assert_eq!((&*bar.title, &*bar.subtitle), ("dango", "/Volumes/x/dango"));
+        assert_eq!(bar.file.as_deref(), Some(path));
+        let named = TitleBar::local(Some("Editor".into()), Some(path.into()));
+        assert_eq!((named.title, named.subtitle), ("Editor".into(), bar.subtitle));
+    }
+
+    #[test]
+    fn a_window_without_a_folder_bears_the_products_name() {
+        let bar = TitleBar::local(None, None);
+        assert_eq!((&*bar.title, &*bar.subtitle, bar.file), (ide_product::NAME, "", None));
+    }
+
+    #[test]
+    fn a_remote_workspace_says_where_it_is_and_offers_no_folder_of_this_mac() {
+        let bar = TitleBar::remote(None, "api".into(), "box:/srv/api".into());
+        assert_eq!((&*bar.title, &*bar.subtitle, bar.file), ("api", "box:/srv/api", None));
+        assert_eq!(
+            TitleBar::remote(Some("Dienst".into()), "api".into(), String::new()).title,
+            "Dienst"
+        );
     }
 }

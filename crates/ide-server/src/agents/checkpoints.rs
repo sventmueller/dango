@@ -8,6 +8,7 @@ use ide_git::Checkpoint;
 use ide_session::{Driver, SessionId, Signal, SubscriberId, TurnId};
 
 use super::Book;
+use super::sessions::Session;
 
 /// How long the checkpoints of an ended session may take their turns' ends in before they no longer count as work.
 const FINISHING: Duration = Duration::from_secs(60);
@@ -22,7 +23,7 @@ pub(super) struct Closing {
 impl Closing {
     /// What the session is called.
     pub(super) fn name(&self) -> String {
-        crate::cloud::state::name_of(self.driver.thread())
+        crate::naming::name_of(self.driver.thread())
     }
 
     /// Takes in what its workers reported; whether one still runs.
@@ -38,19 +39,21 @@ impl Closing {
 /// Lets go of `driver`, which ended `session`, once its checkpoints took the ends of its turns in, also that of the
 /// turn its end cut off.
 pub(super) fn close(book: &mut Book, session: SessionId, driver: Driver) {
-    let finishing = book.finishing.remove(&session).unwrap_or_default();
-    let Some(keeper) = book.keepers.get(&session).copied() else {
+    let running = book.sessions.get_mut(session).and_then(Session::running_mut);
+    let kept = running.and_then(|running| Some((running.keeper?, std::mem::take(&mut running.finishing))));
+    let closing = kept.and_then(|(keeper, finishing)| {
+        let mut closing = Closing {
+            driver,
+            keeper,
+            finishing,
+        };
+        closing.goes_on().then_some(closing)
+    });
+    let Some(closing) = closing else {
+        book.sessions.remove(session);
         return;
     };
-    let mut closing = Closing {
-        driver,
-        keeper,
-        finishing,
-    };
-    if !closing.goes_on() {
-        return;
-    }
-    book.closing.insert(session, closing);
+    book.sessions.close(session, closing);
     let jobs = book.jobs.clone();
     ide_core::timer::after(FINISHING, move || {
         jobs.send_of(session, Box::new(move |book| give_up(book, session)));
@@ -59,25 +62,26 @@ pub(super) fn close(book: &mut Book, session: SessionId, driver: Driver) {
 
 /// Takes in that a worker of `session` reported, where it ended already.
 pub(super) fn closes(book: &mut Book, session: SessionId) {
-    if book.closing.get_mut(&session).is_some_and(|closing| !closing.goes_on()) {
-        book.closing.remove(&session);
+    if (book.sessions.closing_mut(session)).is_some_and(|closing| !closing.goes_on()) {
+        book.sessions.remove(session);
     }
 }
 
 fn give_up(book: &mut Book, session: SessionId) {
-    if book.closing.remove(&session).is_some() {
+    if book.sessions.closing_mut(session).is_some() {
+        book.sessions.remove(session);
         ide_core::diag::report("server", "a checkpoint of an ended session did not finish in time");
     }
 }
 
 /// Notes the checkpoints `signals` of `session` report: one taken before a prompt, then the same with its turn's end.
 pub(super) fn heard(book: &mut Book, session: SessionId, signals: &[Signal]) {
-    let kept = book.checkpoints.entry(session).or_default();
-    note(kept, signals);
-    let finishing = book.finishing.entry(session).or_default();
-    note_finishing(finishing, signals);
-    if finishing.is_empty() {
-        book.finishing.remove(&session);
+    let Some(record) = book.sessions.get_mut(session) else {
+        return;
+    };
+    note(&mut record.checkpoints, signals);
+    if let Some(running) = record.running_mut() {
+        note_finishing(&mut running.finishing, signals);
     }
 }
 
@@ -117,8 +121,8 @@ fn note(kept: &mut Vec<Checkpoint>, signals: &[Signal]) {
 }
 
 /// `kept` newest first.
-pub(super) fn newest_first(kept: Option<&Vec<Checkpoint>>) -> Vec<Checkpoint> {
-    let mut all = kept.cloned().unwrap_or_default();
+pub(super) fn newest_first(kept: &[Checkpoint]) -> Vec<Checkpoint> {
+    let mut all = kept.to_vec();
     all.sort_by_key(|checkpoint| std::cmp::Reverse(checkpoint.number));
     all
 }
@@ -177,8 +181,8 @@ mod tests {
                 finished: finished.clone(),
             }],
         );
-        assert_eq!(newest_first(Some(&kept)), vec![second, finished]);
-        assert!(newest_first(None).is_empty());
+        assert_eq!(newest_first(&kept), vec![second, finished]);
+        assert!(newest_first(&[]).is_empty());
     }
 
     #[test]
@@ -254,12 +258,12 @@ mod tests {
         launch.env = vec![("PATH".into(), format!("{}:/usr/bin:/bin", bin.display()))];
         let session = crate::cloud::snapshot::tests::start_launch(hub, &launch);
         let prompt = ide_session::Command::Send(ide_session::Prompt::new("go"));
-        let _ = crate::cloud::state::command(hub, session, &prompt);
+        let _ = crate::sessions::command(hub.agents(), session, prompt);
         eventually(
             Duration::from_secs(30),
             "the prompt goes out after its checkpoint",
             || {
-                let thread = crate::cloud::state::command(hub, session, &ide_session::Command::Thread);
+                let thread = crate::sessions::command(hub.agents(), session, ide_session::Command::Thread);
                 matches!(thread, Some(ide_session::Reply::Thread(thread))
                 if super::super::count_prints(&thread, "go") == 1)
             },
@@ -273,7 +277,7 @@ mod tests {
             let _ = tell.send(reply);
         };
         hub.agents().end(session, Box::new(answer));
-        assert_eq!(ended.recv_timeout(WAIT), Ok(ide_wire::Reply::Done));
+        assert_eq!(ended.recv_timeout(WAIT), Ok(Ok(())));
     }
 
     #[test]

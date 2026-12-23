@@ -12,7 +12,7 @@ use objc2_core_foundation::{CFData, CFRetained};
 use objc2_foundation::{NSURLAuthenticationChallenge, NSURLCredential, NSURLSessionAuthChallengeDisposition};
 use objc2_security::SecTrust;
 
-use super::address;
+use ide_browser::address;
 
 type Server = (String, u16);
 

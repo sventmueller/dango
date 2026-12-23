@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::reading::Changes;
+use crate::changes::Changes;
 use crate::{Command, Report, Scope, State, Test, TestId, command};
 
 #[derive(Deserialize)]

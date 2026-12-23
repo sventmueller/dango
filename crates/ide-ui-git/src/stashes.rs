@@ -198,7 +198,7 @@ impl Stashes {
         };
         let (id, theirs, mine) = (panel.id(), hash.clone(), hash.clone());
         let queued = work::local(
-            move || repo.stash_changes(&theirs),
+            move || repo.stashes().changes(&theirs),
             move |result| with_panel(id, |panel| panel.stashes().changes_read(panel, &mine, result)),
         );
         if !queued {
@@ -221,20 +221,7 @@ impl Stashes {
         if !panel.state().note_stash_changes(hash, files) {
             return;
         }
-        let item = panel.item_for(&RowKey::Stash(hash.clone()));
-        let Some(ui) = panel.ui() else { return };
-        let outline = &ui.outline;
-        // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-        let row = unsafe { outline.rowForItem(Some(&item)) };
-        if row < 0 {
-            return;
-        }
-        // SAFETY: The item comes from the panel's item cache, which the outline view already knows and the panel keeps alive.
-        unsafe { outline.reloadItem_reloadChildren(Some(&item), true) };
-        if panel.read().open_stashes.contains(hash) {
-            // SAFETY: The same cached item, which the reload just above kept in the view.
-            unsafe { outline.expandItem(Some(&item)) };
-        }
+        panel.list().show_below(panel, &RowKey::Stash(hash.clone()));
     }
 
     /// Shows what the stash entry `hash` changed in `file` in a diff tab.
@@ -300,7 +287,7 @@ impl Stashes {
             }
             let id = panel.id();
             work::long(
-                move || repo.apply_stash(&stash, how),
+                move || repo.stashes().apply(&stash, how),
                 move |result| with_panel(id, |panel| applied(panel, result)),
             );
         });
@@ -330,7 +317,7 @@ impl Stashes {
 
     /// "Fertig": the conflicts of the stash apply count as resolved.
     pub(crate) fn finish_conflict(&self, panel: &GitPanel) {
-        before_stash(panel, |panel| run_stash(panel, ide_git::Repository::finish_stash_apply));
+        before_stash(panel, |panel| run_stash(panel, |repo| repo.stashes().finish()));
     }
 
     /// Asks, then puts back the state from before the stash apply that met conflicts.
@@ -406,7 +393,7 @@ fn stash_now(panel: &GitPanel, options: StashOptions) {
     }
     let id = panel.id();
     work::long(
-        move || repo.stash(&options),
+        move || repo.stashes().push(&options),
         move |result| {
             with_panel(id, |panel| {
                 panel.end();

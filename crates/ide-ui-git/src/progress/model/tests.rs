@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use ide_git::{EntryKind, FileState, Operation, StatusEntry};
 
 use super::*;
-use crate::model::{Busy, FileRow, Mark, State, Task};
+use crate::model::{FileRow, Mark, Phase, State, Task};
 
 fn on(head: Option<&str>) -> State {
     let mut state = State::default();
@@ -93,10 +93,8 @@ fn an_idle_panel_on_a_branch_offers_everything() {
 #[test]
 fn nothing_starts_while_something_runs() {
     let mut state = on(Some("main"));
-    state.busy = Some(Busy {
-        task: Task::Fetch,
-        cancel: None,
-    });
+    state.phase = Phase::Ready;
+    assert!(state.begin(Task::Fetch, None));
     let enabled = enabled(&state);
     assert!(!enabled.fetch && !enabled.commit && !enabled.resume && !enabled.abort);
     assert!(!enabled.remote && !enabled.branch);

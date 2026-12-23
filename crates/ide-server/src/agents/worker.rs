@@ -2,7 +2,7 @@
 //! works on and no other (E450); where even that fails, every session of the book ends before a fresh book takes the
 //! jobs that wait. No request runs twice and none stays unanswered.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -13,8 +13,8 @@ use ide_session::{Registry, SessionId};
 use ide_wire::refusal::NOT_RUN;
 
 use super::queue::{Poster, Queue};
-use super::{Book, Finishes, SharedNotifier, flush, watch};
-use crate::hub::Hub;
+use super::sessions::Sessions;
+use super::{Book, Finishes, Host, SharedNotifier, flush, watch};
 
 /// How the registry's thread starts; a test hands in one that fails.
 pub(super) type Spawner = fn(Box<dyn FnOnce() + Send>) -> std::io::Result<()>;
@@ -22,7 +22,7 @@ pub(super) type Spawner = fn(Box<dyn FnOnce() + Send>) -> std::io::Result<()>;
 /// What every book of the registry's thread shares.
 #[derive(Clone)]
 pub(super) struct Setup {
-    pub(super) hub: Weak<Hub>,
+    pub(super) host: Weak<dyn Host>,
     pub(super) notifier: SharedNotifier,
     pub(super) finishes: Finishes,
     /// The highest session number given, which a later book numbers after so no client meets an id again.
@@ -34,10 +34,7 @@ pub(super) struct Setup {
 /// What a failed book leaves its successor: the released sessions, which hold no process.
 #[derive(Default)]
 struct Carried {
-    parked: HashMap<SessionId, watch::Parked>,
-    launches: HashMap<SessionId, ide_session::PortableLaunch>,
-    vouched: HashSet<SessionId>,
-    checkpoints: HashMap<SessionId, Vec<ide_git::Checkpoint>>,
+    sessions: Sessions,
     login: Option<Vec<(String, String)>>,
 }
 
@@ -88,36 +85,27 @@ fn run(queue: &Arc<Queue>, setup: &Setup) {
 fn book(queue: &Arc<Queue>, setup: &Setup, generation: u64, carried: Carried) -> Book {
     let poster = Poster::of(queue);
     let pending: Arc<Mutex<HashSet<SessionId>>> = Arc::default();
-    let (woken, hub) = (poster.clone(), setup.hub.clone());
+    let woken = poster.clone();
     let wake = move |session: SessionId| {
         if !pending.lock_ignoring_poison().insert(session) {
             return;
         }
-        let (pending, hub) = (Arc::clone(&pending), hub.clone());
+        let pending = Arc::clone(&pending);
         let job = move |book: &mut Book| {
             pending.lock_ignoring_poison().remove(&session);
-            flush(book, session, &hub);
+            flush(book, session);
         };
         woken.send_of(session, Box::new(job));
     };
-    let earlier = setup.hub.upgrade().map_or(0, |hub| hub.tabs().kept().sessions);
+    let earlier = setup.host.upgrade().map_or(0, |host| host.tabs().kept().sessions);
     let numbered = (setup.numbered.load(Ordering::Relaxed))
         .max(earlier)
         .max(ide_wire::SERVER_SESSIONS);
     poster.send(watch::parking(generation));
     Book {
         registry: Registry::new(Supervisor::global().clone(), Arc::new(wake)).numbered_after(numbered),
-        keepers: HashMap::new(),
-        followers: HashMap::new(),
-        launches: carried.launches,
-        vouched: carried.vouched,
-        watches: HashMap::new(),
-        parked: carried.parked,
-        checkpoints: carried.checkpoints,
-        finishing: HashMap::new(),
-        closing: HashMap::new(),
-        choices: HashMap::new(),
-        hub: setup.hub.clone(),
+        sessions: carried.sessions,
+        host: Weak::clone(&setup.host),
         jobs: poster,
         notifier: Arc::clone(&setup.notifier),
         finishes: Arc::clone(&setup.finishes),
@@ -162,26 +150,14 @@ fn contain(book: &mut Book, failed: Option<SessionId>) {
         |session| format!("a job of session {} failed; it ends, the others run on", session.get()),
     );
     ide_core::diag::report("server", what);
-    let half_made = (book.registry.ids().into_iter()).filter(|session| !book.launches.contains_key(session));
+    let half_made = (book.registry.ids().into_iter()).filter(|session| !book.sessions.contains(*session));
     let ending: HashSet<SessionId> = half_made.chain(failed).collect();
     for session in ending {
         let_go(book, session);
-        book.keepers.remove(&session);
-        book.watches.remove(&session);
-        book.choices.remove(&session);
-        // No later signal of the failed session would take them out.
-        book.finishing.remove(&session);
-        book.closing.remove(&session);
-        for followed in book.followers.values_mut() {
-            followed.retain(|(followed, _)| *followed != session);
-        }
-        if !book.parked.contains_key(&session) {
-            book.launches.remove(&session);
-            book.vouched.remove(&session);
-            book.checkpoints.remove(&session);
-        }
-        if let Some(hub) = book.hub.upgrade() {
-            hub.broadcast(&ide_wire::Event::SessionFed { id: session.get() });
+        book.sessions.recover(session);
+        if let Some(host) = book.host.upgrade() {
+            host.connected()
+                .broadcast(&ide_wire::Event::SessionFed { id: session.get() });
         }
     }
 }
@@ -189,11 +165,10 @@ fn contain(book: &mut Book, failed: Option<SessionId>) {
 /// Ends the running `session`; one nobody follows whose agent can resume it is released, so a client turning to it
 /// later starts it again without repeating what it did.
 fn let_go(book: &mut Book, session: SessionId) {
-    let followed = (book.followers.values().flatten()).any(|(followed, _)| *followed == session);
-    let resumable = book.registry.get(session).is_some_and(|driver| {
-        !driver.is_ended() && driver.session_id().is_some() && book.launches.contains_key(&session)
-    });
-    if resumable && !followed {
+    let resumable =
+        (book.registry.get(session)).is_some_and(|driver| !driver.is_ended() && driver.session_id().is_some());
+    let alone = (book.sessions.get(session)).is_some_and(|record| record.clients().is_empty());
+    if resumable && alone {
         watch::park(book, session);
     } else {
         super::prompt_handover::released(book, session);
@@ -206,18 +181,8 @@ fn salvage(mut book: Book) -> Carried {
     for session in book.registry.ids() {
         let_go(&mut book, session);
     }
-    let parked = std::mem::take(&mut book.parked);
-    let mut launches = std::mem::take(&mut book.launches);
-    let mut checkpoints = std::mem::take(&mut book.checkpoints);
-    let mut vouched = std::mem::take(&mut book.vouched);
-    launches.retain(|session, _| parked.contains_key(session));
-    checkpoints.retain(|session, _| parked.contains_key(session));
-    vouched.retain(|session| parked.contains_key(session));
     Carried {
-        parked,
-        launches,
-        vouched,
-        checkpoints,
+        sessions: std::mem::take(&mut book.sessions).left_by_a_failed_book(),
         login: book.login.take(),
     }
 }

@@ -178,10 +178,6 @@ impl ide_leitstand::ForgeHost for ServerServices {
     fn default_branch(&self, root: &Path) -> Option<String> {
         ide_ui_ci::default_branch(root)
     }
-
-    fn problem(&self, error: &ide_ci::Error) -> String {
-        ide_ui_ci::problem(error)
-    }
 }
 
 impl ide_leitstand::OwnAgentHost for ServerServices {
@@ -346,17 +342,13 @@ mod tests {
     }
 
     #[test]
-    fn forge_work_runs_on_a_lane_of_its_own_and_problems_read_as_the_ci_panel_says() {
+    fn forge_work_runs_on_a_lane_of_its_own() {
         let services = services();
         let (tell, heard) = std::sync::mpsc::channel();
         assert!(services.on_lane(Box::new(move || {
             let _ = tell.send(());
         })));
         assert!(heard.recv_timeout(Duration::from_secs(5)).is_ok());
-        let error = ide_ci::Error::Unauthorized {
-            host: "gitlab.example.com".into(),
-        };
-        assert_eq!(services.problem(&error), ide_ui_ci::problem(&error));
     }
 
     struct Nothing;

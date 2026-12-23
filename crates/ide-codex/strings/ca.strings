@@ -14,3 +14,8 @@
 "Voller Zugriff" = "Accés complet";
 "Zusammenarbeit" = "Col·laboració";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "No queda clar si l’agent ha acceptat el missatge. Consulta la conversa abans de tornar‑lo a enviar.";
+"Der Agent kennt die Einstellung {} nicht." = "L’agent no coneix la configuració {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Ara mateix l’agent no accepta més sol·licituds.";
+"Die Antwort auf {} passt nicht zum Formular." = "La resposta per a {} no correspon al formulari.";
+"Der Befehl ließ sich nicht vollständig lesen" = "No s’ha pogut llegir l’ordre completa";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "No s’ha pogut llegir la sol·licitud de permís completa";

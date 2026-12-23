@@ -9,6 +9,12 @@ pub(crate) fn open_session_tab(cx: &AppContext, controller: &WindowController, i
     };
     let missed = std::rc::Rc::new(std::cell::Cell::new(false));
     let heard = std::rc::Rc::clone(&missed);
-    attach_tab(cx, controller, found, move || heard.set(true));
+    let tab = OrderTab {
+        session: found.id,
+        badge: found.badge,
+        title: found.title,
+        sessions: tab_sessions(cx.back()),
+    };
+    attach_tab(cx, controller, tab, move || heard.set(true));
     !missed.get()
 }

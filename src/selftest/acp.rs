@@ -360,9 +360,9 @@ fn remembered(root: PathBuf, key: AgentKey) {
                 "",
             );
             if let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(other))
-                && let Some(id) = controller.tab_with_key(&tab.tab_key())
+                && let Some(id) = controller.tabs().with_key(&tab.tab_key())
             {
-                controller.close_tab(id);
+                controller.tabs().close(id);
             }
             cancel(root, key);
         },
@@ -435,20 +435,31 @@ fn panel(root: PathBuf) {
         };
         picture(&controller, "acp-panel");
         ide_ui_settings::probe::show_agents(MainThreadMarker::from(&*controller));
-        let lines = ide_ui_settings::probe::agents_lines();
-        check(
-            "the settings list every offered agent's state, not Gemini any more, and the loaded registry",
-            lines.iter().any(|l| l.starts_with("Codex Bereit"))
-                && !lines.iter().any(|l| l.starts_with("Gemini"))
-                && lines.iter().any(|l| l.starts_with("Claude über ACP"))
-                && lines.iter().any(|l| l.starts_with("ACP-Register 9 Agenten")),
-            lines.join(" | "),
-        );
-        helpers::wait_until(
-            || ide_ui_settings::probe::window().is_some_and(|w| w.isVisible()),
-            move |_| registry(root),
-        );
+        let looked = || {
+            ide_ui_settings::probe::agents_lines()
+                .iter()
+                .any(|l| l.starts_with("Codex Bereit"))
+        };
+        helpers::wait_until(looked, move |_| {
+            settings_list_the_agents();
+            helpers::wait_until(
+                || ide_ui_settings::probe::window().is_some_and(|w| w.isVisible()),
+                move |_| registry(root),
+            );
+        });
     });
+}
+
+fn settings_list_the_agents() {
+    let lines = ide_ui_settings::probe::agents_lines();
+    check(
+        "the settings list every offered agent's state, not Gemini any more, and the loaded registry",
+        lines.iter().any(|l| l.starts_with("Codex Bereit"))
+            && !lines.iter().any(|l| l.starts_with("Gemini"))
+            && lines.iter().any(|l| l.starts_with("Claude über ACP"))
+            && lines.iter().any(|l| l.starts_with("ACP-Register 9 Agenten")),
+        lines.join(" | "),
+    );
 }
 
 /// The registry's window from the settings' Agents tab; "Tab schließen" closes it in front of the folder's window,
@@ -482,7 +493,7 @@ fn close_in_front(root: PathBuf) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let before = controller.tab_ids().len();
+    let before = controller.tabs().ids().len();
     let fronts = [
         (
             "\"Tab schließen\" closes the registry's panel in front, not a tab of the folder's window behind it",
@@ -497,7 +508,7 @@ fn close_in_front(root: PathBuf) {
         let front = window.clone().and_then(crate::window::closable);
         crate::window::close_tab_or_front(&controller, front.clone());
         let open = window.is_some_and(|window| window.isVisible());
-        let after = controller.tab_ids().len();
+        let after = controller.tabs().ids().len();
         check(
             name,
             front.is_some() && !open && after == before,

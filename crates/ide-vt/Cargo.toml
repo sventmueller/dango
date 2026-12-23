@@ -18,7 +18,7 @@ fuzzing = ["dep:base64"]
 
 [dependencies]
 base64 = { workspace = true, optional = true }
-libc.workspace = true
+rustix = { version = "1.1.7", features = ["system"] }
 memchr.workspace = true
 unicode-width = "0.2"
 miniz_oxide = "0.9"

@@ -123,6 +123,8 @@ pub trait Host: Send + Sync + 'static {
     fn login_environment(&self) -> Vec<(String, String)>;
     /// The user's rules for CI hosts whose name does not tell the service or is an SSH alias.
     fn ci_host_rules(&self) -> Vec<ide_ci::HostRule>;
+    /// The renewed CI tokens of this process the keychain did not take.
+    fn unsaved_tokens(&self) -> ide_ci::Unsaved;
     /// Posts `notice` as the server's agent sessions post theirs.
     fn post_notice(&self, notice: &Notice);
 }

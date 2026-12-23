@@ -29,8 +29,9 @@ pub fn draw(view: &EditorTextView, dirty: NSRect) {
     ) else {
         return;
     };
-    if let Ok(mut state) = view.ivars().added.insets.try_borrow_mut() {
-        state.shown = shown;
+    match view.ivars().added.insets.try_borrow_mut() {
+        Ok(mut state) => state.shown = shown,
+        Err(_) => view.once_free(crate::overlay::redraw),
     }
 }
 

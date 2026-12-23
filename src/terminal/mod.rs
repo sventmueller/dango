@@ -4,8 +4,6 @@
 //! rest of the app asks of them.
 
 mod agent;
-mod allowance;
-mod asked;
 mod changes;
 mod commands;
 mod config;
@@ -15,7 +13,6 @@ mod held;
 pub(crate) mod keys;
 mod problems;
 mod processes;
-mod progress;
 mod signals;
 mod state;
 
@@ -23,6 +20,7 @@ use crate::window::TabId;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use ide_core::lane::Answer;
 use ide_terminal::{Foreground, Session};
 use ide_ui_terminal::{all_views, find};
 use objc2::MainThreadOnly;
@@ -39,9 +37,9 @@ pub(crate) use commands::{
 };
 pub(crate) use config::{settings_changed, switch_off};
 pub(crate) use ide_ui_terminal::{TerminalView, set_option_as_meta};
+pub(crate) use ide_window_model::terminals::progress::{Ring, Tone};
 pub(crate) use problems::{finished as command_finished, opened as editor_opened};
 pub(crate) use processes::port_holder;
-pub(crate) use progress::{Ring, Tone};
 pub(crate) use signals::{came_to_front, follow_clicks};
 pub(crate) use state::Terminals;
 
@@ -218,7 +216,7 @@ fn open_in(
         .map(Path::to_path_buf)
         .or_else(|| controller.folder().project_root())
         .or_else(|| controller.folder().project())
-        .filter(|dir| dir.is_dir())
+        .filter(|dir| !ide_ui_common::disk::folder_gone(dir))
         .unwrap_or_else(ide_core::paths::home);
     let cx = controller.context();
     cx.terminals().read_history(cx.back());
@@ -250,7 +248,7 @@ fn open_in(
     let banner = dev_server::DevServerBanner::new(mtm, controller);
     let cover = held::HeldCover::over(mtm, controller, &root);
     let content = dev_server::above(mtm, &banner, &root);
-    let restored = controller.restoring().restoring_editor_tabs();
+    let restored = controller.restoring().is_restoring();
     if restored {
         let id = view.id();
         let back = cx.back();
@@ -260,7 +258,7 @@ fn open_in(
             }
         });
     }
-    let tab = controller.add_tab(TabKind::Terminal, None, t("Terminal"), content);
+    let tab = controller.tabs().add(TabKind::Terminal, None, t("Terminal"), content);
     cx.terminals().add(view.id(), tab, (&banner, &cover), cwd, cx.back());
     if mirrored_there {
         cx.terminals().set_passing(view.id());
@@ -295,7 +293,7 @@ pub(crate) fn open_passing(controller: &WindowController, cwd: &Path, title: &st
     let terminals = controller.context().terminals();
     terminals.set_passing(view.id());
     if let Some(tab) = terminals.tab_of(view.id()) {
-        controller.set_tab_title(tab, title);
+        controller.tabs().set_title(tab, title);
     }
     type_when_started(view.id(), line + "\n", Box::new(|_| {}), Instant::now() + TYPE_WAIT);
 }
@@ -394,7 +392,7 @@ fn start(cx: &AppContext, view: &TerminalView) {
 /// or mise off the main thread first (E376).
 fn start_now(cx: &AppContext, view: &TerminalView) {
     let cwd = view.cwd();
-    if let Some(env) = crate::environment::known_in(&cwd) {
+    if let Some(env) = environment_at_once(&cwd) {
         spawn(cx, view, &env);
         return;
     }
@@ -470,12 +468,24 @@ fn cancel_when_closed(id: u64, cancel: ide_core::Cancel) {
     crate::util::main_after(Duration::from_millis(500), move || cancel_when_closed(id, cancel));
 }
 
+/// How long a terminal waits for the disk to say which direnv or mise files apply to its folder.
+const FOLDER_WAIT: Duration = Duration::from_millis(100);
+
+/// The environment for `folder`, if it is known and the disk answers in time.
+fn environment_at_once(folder: &Path) -> Option<Vec<(String, String)>> {
+    let folder = folder.to_path_buf();
+    match ide_core::lane::READS.ask_within(FOLDER_WAIT, move || crate::environment::known_in(&folder)) {
+        Ok(Answer::Now(known)) => known.flatten(),
+        Ok(Answer::Later(_)) | Err(_) => None,
+    }
+}
+
 /// Starts the shells of `controller`'s terminals again that ended, as those of a remote workspace do with its
 /// connection.
 pub(crate) fn restart_ended(controller: &WindowController) {
     let Some(login) = crate::environment::get() else { return };
     for view in of_window(controller).iter().filter(|view| view.has_exited()) {
-        match crate::environment::known_in(&view.cwd()) {
+        match environment_at_once(&view.cwd()) {
             Some(env) => view.restart(&env),
             None => view.restart(login),
         }

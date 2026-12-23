@@ -14,8 +14,9 @@ use ide_wire::{
     Event, OpenedTerminal, TerminalFront, TerminalInfo, TerminalList, TerminalProgram, TerminalSpec, frames,
 };
 
-use crate::hub::Hub;
+use crate::clients::Clients;
 use crate::roster::Roster;
+use crate::tabs::Tabs;
 
 mod heard;
 mod sizes;
@@ -33,8 +34,17 @@ const CAPTURE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How often the server looks what runs in front of its terminals.
 const FRONT_CHECK: Duration = Duration::from_millis(250);
 
+/// What the terminals reach of the server around them, which may go before their programs do.
+pub(crate) trait Host: Send + Sync {
+    fn terminals(&self) -> &Terminals;
+
+    fn tabs(&self) -> &Tabs;
+
+    fn connected(&self) -> &Clients;
+}
+
 pub(crate) struct Terminals {
-    hub: Weak<Hub>,
+    host: Weak<dyn Host>,
     next: AtomicU64,
     next_view: AtomicU64,
     held: Mutex<HashMap<u64, Arc<Held>>>,
@@ -175,9 +185,9 @@ impl Relay {
 }
 
 impl Terminals {
-    pub(crate) fn new(hub: Weak<Hub>) -> Terminals {
+    pub(crate) fn new(host: Weak<dyn Host>) -> Terminals {
         Terminals {
-            hub,
+            host,
             next: AtomicU64::new(first_id()),
             next_view: AtomicU64::new(1),
             held: Mutex::new(HashMap::new()),
@@ -222,25 +232,25 @@ impl Terminals {
         let pid = session.pid();
         let _ = held.session.set(session);
         self.watch_fronts();
-        if let Some(hub) = self.hub.upgrade() {
-            self.tell_changes(&hub);
-        }
+        self.tell_changes();
         Ok(OpenedTerminal { id, pid })
     }
 
     /// Tells the clients where the list shows something else than they know.
-    fn tell_changes(&self, hub: &Hub) {
-        if let Some(revision) = self.listed.look(|| self.list()) {
-            hub.broadcast(&Event::TerminalsChanged { revision });
+    fn tell_changes(&self) {
+        self.tell_revision(self.listed.look(|| self.list()));
+    }
+
+    fn tell_revision(&self, news: Option<u64>) {
+        if let (Some(revision), Some(host)) = (news, self.host.upgrade()) {
+            host.connected().broadcast(&Event::TerminalsChanged { revision });
         }
     }
 
     /// The list for a client that asks for it.
-    pub(crate) fn asked(&self, hub: &Hub) -> TerminalList {
+    pub(crate) fn asked(&self) -> TerminalList {
         let (revision, terminals, news) = self.listed.ask(|| self.list());
-        if let Some(revision) = news {
-            hub.broadcast(&Event::TerminalsChanged { revision });
-        }
+        self.tell_revision(news);
         TerminalList { revision, terminals }
     }
 
@@ -249,20 +259,20 @@ impl Terminals {
         if self.watching.set(()).is_err() {
             return;
         }
-        let hub = self.hub.clone();
+        let host = Weak::clone(&self.host);
         let spawned = std::thread::Builder::new()
             .name("terminal-fronts".into())
             .spawn(move || {
                 loop {
                     std::thread::sleep(FRONT_CHECK);
-                    let Some(hub) = hub.upgrade() else { return };
-                    let terminals = hub.terminals();
+                    let Some(host) = host.upgrade() else { return };
+                    let terminals = host.terminals();
                     let changes = terminals.front_changes();
                     if terminals.retitled.swap(false, Ordering::Relaxed) || !changes.is_empty() {
-                        terminals.tell_changes(&hub);
+                        terminals.tell_changes();
                     }
                     for event in changes {
-                        hub.broadcast(&event);
+                        host.connected().broadcast(&event);
                     }
                 }
             });
@@ -314,26 +324,26 @@ impl Terminals {
     }
 
     fn listener(&self, id: u64, held: Weak<Held>) -> impl Fn(TerminalEvent) + Send + Sync + 'static {
-        let hub = self.hub.clone();
+        let host = Weak::clone(&self.host);
         move |event| match event {
             TerminalEvent::Title(title) => {
                 if let Some(held) = held.upgrade() {
                     *held.title.lock_ignoring_poison() = title.unwrap_or_default();
                 }
-                if let Some(hub) = hub.upgrade() {
-                    hub.terminals().retitled.store(true, Ordering::Relaxed);
+                if let Some(host) = host.upgrade() {
+                    host.terminals().retitled.store(true, Ordering::Relaxed);
                 }
             }
             TerminalEvent::Exited(ending) => {
-                if let Some(hub) = hub.upgrade() {
-                    hub.terminals().ended(&hub, id, ending);
+                if let Some(host) = host.upgrade() {
+                    host.terminals().ended(&*host, id, ending);
                 }
             }
             _ => {}
         }
     }
 
-    fn ended(&self, hub: &Hub, id: u64, ending: Ending) {
+    fn ended(&self, host: &dyn Host, id: u64, ending: Ending) {
         let Some(held) = self.registry().remove(&id) else {
             return;
         };
@@ -342,9 +352,9 @@ impl Terminals {
             Ending::Code(code) => Some(code),
             Ending::Signal(_) | Ending::Unknown => None,
         };
-        hub.tabs().terminal_ended(id);
-        hub.broadcast(&Event::TerminalEnded { id, code });
-        self.tell_changes(hub);
+        host.tabs().terminal_ended(id);
+        host.connected().broadcast(&Event::TerminalEnded { id, code });
+        self.tell_changes();
     }
 
     /// The login shell's environment, captured once; the server's own where that fails.
@@ -355,6 +365,24 @@ impl Terminals {
             ide_process::shell_env::capture(ide_process::Supervisor::global(), &shell, &home, CAPTURE_TIMEOUT)
                 .unwrap_or_else(|_| std::env::vars().collect())
         })
+    }
+
+    /// Holds the capture of the login shell's environment, and with it each start of a terminal that needs it, until the
+    /// returned sender is dropped.
+    #[cfg(test)]
+    pub(crate) fn hold_environment(&self) -> std::sync::mpsc::Sender<()> {
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        let (started, running) = std::sync::mpsc::channel();
+        let host = self.host.upgrade().expect("the server runs");
+        std::thread::spawn(move || {
+            host.terminals().environment.get_or_init(|| {
+                let _ = started.send(());
+                let _ = gate.recv();
+                vec![("PATH".to_owned(), "/usr/bin:/bin".to_owned())]
+            });
+        });
+        (running.recv_timeout(Duration::from_secs(10))).expect("the capture runs");
+        release
     }
 
     pub(crate) fn list(&self) -> Vec<TerminalInfo> {
@@ -448,8 +476,8 @@ impl Terminals {
         if let Some(session) = held.session.get() {
             session.close();
         }
-        if let Some(hub) = self.hub.upgrade() {
-            self.ended(&hub, id, Ending::Unknown);
+        if let Some(host) = self.host.upgrade() {
+            self.ended(&*host, id, Ending::Unknown);
         }
         true
     }

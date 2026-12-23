@@ -129,7 +129,7 @@ fn replace(shared: &Shared, kept: Vec<Message>, manual: bool, before: u64) {
             tokens_before: before,
         });
     }
-    let mut usage = crate::turn::usage(shared);
+    let mut usage = crate::turn::usage(&shared.lock());
     usage.context_used = Some(after);
     shared.apply(vec![
         Update::Put {

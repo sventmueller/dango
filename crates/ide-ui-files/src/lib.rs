@@ -24,14 +24,15 @@ use objc2_app_kit::NSView;
 use ide_ui_common::workspace_host::AsWorkspace;
 
 pub use folder::{Folder, Follower, Listing};
-pub use host::{Host, Side, State, Style, install};
+pub use host::{DiskHost, EventsHost, Host, OpenHost, Side, State, StateHost, Style, install};
 pub use panel::{FileTree, attach, detach, of, show_ignored_changed, watch_narrowly};
 
 #[cfg(feature = "selftest")]
 pub mod probe;
 
 /// The view of the workspace's file list, built for its base path the first time, which starts its watcher, and the
-/// same view after; `None` once the workspace closed or its folder cannot be read.
+/// same view after; `None` once the workspace closed or its folder cannot be read, and while the disk takes long to
+/// open it, after which [`EventsHost::list_ready`] says that the view is there.
 pub fn panel_view(state: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NSView>> {
     Some(panel::attach_watching(state, workspace.as_workspace())?.page())
 }

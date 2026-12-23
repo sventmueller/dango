@@ -11,18 +11,19 @@ use ide_core::LockRepairing;
 use ide_core::explain::Explained;
 use ide_process::{ProcessId, Supervisor};
 use ide_session::{
-    Acceptance, Command, Delivery, Driver, PathKind, PortableLaunch, Prompt, Reply as SessionReply, SessionId, TurnId,
+    Acceptance, Command, Delivery, Driver, PortableLaunch, Prompt, Reply as SessionReply, SessionId, TurnId,
 };
 use ide_thread::actor::{self, Actor};
 use ide_thread::{EntryKind, InfoLevel, Lane, Notice, Update, UserMessage};
 use ide_wire::Refusal;
 use splat_i18n::{t, tf};
 
+use crate::tabs::Tabs;
+
 use super::kept_prompts::{self, Due, Place, Process, Stand};
-use super::queue::Kind;
+use super::queue::{Kind, Queued};
 use super::run_once::Prompted;
-use super::{Agents, Answer, Book, Caller};
-use crate::hub::Hub;
+use super::{Agents, Answer, Book, CLIENT, Caller, Host};
 
 mod handed_back;
 
@@ -55,12 +56,12 @@ impl Agents {
         let places = {
             let mut kept = super::kept_prompts::lock(&self.kept);
             kept.keep_in(dir);
-            if let Some(hub) = self.hub.upgrade() {
+            if let Some(host) = self.host.upgrade() {
                 if let Some(before) = SystemTime::now().checked_sub(GIVEN_UP) {
-                    kept.give_up(before, |tab| hub.tabs().tab(tab).is_some());
+                    kept.give_up(before, |tab| host.tabs().tab(tab).is_some());
                 }
                 for (key, prompt) in kept.prompts() {
-                    crate::cloud::prompt_lines::note_waiting(&hub, key, prompt);
+                    host.prompt_waits(key, prompt);
                 }
             }
             kept.places()
@@ -68,11 +69,11 @@ impl Agents {
         if places.is_empty() {
             return;
         }
-        let (hub, admitted) = (self.hub.clone(), gate.enter());
+        let (host, admitted) = (Weak::clone(&self.host), gate.enter());
         let spawned = std::thread::Builder::new()
             .name("server-prompts-resume".into())
             .spawn(move || {
-                resume(&hub, places);
+                resume(&host, places);
                 drop(admitted);
             });
         match spawned {
@@ -95,29 +96,42 @@ impl Agents {
 
     /// Sends `prompt` of `actor` to session `id` under the iPhone's command `key`, into the turn that runs where its
     /// agent takes it there, else kept until its agent takes it.
-    pub(crate) fn send_keyed(&self, id: u64, prompt: Prompt, (key, actor): (&str, &Actor), answer: Answer) {
-        let bytes = prompt.message.text.len();
+    pub(crate) fn send_keyed(
+        &self,
+        id: u64,
+        prompt: Prompt,
+        (key, actor): (&str, &Actor),
+        answer: Answer<SessionReply>,
+    ) {
         let keyed = Keyed {
             key: key.to_owned(),
             once: None,
             first: None,
         };
-        let command = (Command::Join(prompt), Some(keyed));
-        self.run_command(Caller::server(actor), id, bytes, command, answer);
+        self.keyed(Caller::server(actor), id, (Command::Join(prompt), keyed), answer);
     }
 
     /// Sends `prompt` of `actor`, the first of session `id`, under the iPhone's command `key` once `note` noted it:
     /// where the session does not take prompts yet, the prompt is on the disk before its note, so a restart at any point either
     /// finds neither, and the command runs again, or sends the prompt itself.
-    pub(crate) fn send_first(&self, id: u64, prompt: Prompt, (key, note, actor): (&str, Note, &Actor), answer: Answer) {
-        let bytes = prompt.message.text.len();
+    pub(crate) fn send_first(
+        &self,
+        id: u64,
+        prompt: Prompt,
+        (key, note, actor): (&str, Note, &Actor),
+        answer: Answer<SessionReply>,
+    ) {
         let keyed = Keyed {
             key: key.to_owned(),
             once: None,
             first: Some(note),
         };
-        let command = (Command::Send(prompt), Some(keyed));
-        self.run_command(Caller::server(actor), id, bytes, command, answer);
+        self.keyed(Caller::server(actor), id, (Command::Send(prompt), keyed), answer);
+    }
+
+    fn keyed(&self, caller: Caller, id: u64, (command, keyed): (Command, Keyed), answer: Answer<SessionReply>) {
+        let bytes = super::weight(&command);
+        self.run_command(caller, id, bytes, (command, Some(keyed)), answer);
     }
 
     /// Whether the server keeps the prompt of call `key`, which waits, goes out, is found out about or stayed unclear.
@@ -141,7 +155,7 @@ impl Agents {
     /// the returned end closes once that is done.
     pub(crate) fn requeue(&self, session: u64, place: Place) -> std::sync::mpsc::Receiver<()> {
         let (tell, done) = std::sync::mpsc::channel::<()>();
-        self.post(super::queue::Queued::plain(
+        self.post(Queued::plain(
             Kind::Internal,
             Box::new(move |book| {
                 requeue(book, SessionId::new(session), &place);
@@ -154,36 +168,34 @@ impl Agents {
 
 /// Starts each kept tab whose prompts wait and sends them; a place without a tab waits for a client to start its
 /// conversation.
-fn resume(hub: &Weak<Hub>, places: Vec<(Place, Vec<Process>)>) {
+fn resume(host: &Weak<dyn Host>, places: Vec<(Place, Vec<Process>)>) {
     let until = Instant::now() + LEFT_BEHIND;
     for (place, agents) in places {
         // An agent the crash left may still write what tells whether it took the prompt.
         while agents.iter().any(|agent| agent.runs()) && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(50));
         }
-        let Some(hub) = hub.upgrade() else {
+        let Some(host) = host.upgrade() else {
             return;
         };
-        let Some(tab) = tab_of(&hub, &place) else {
+        let Some(tab) = tab_of(host.tabs(), &place) else {
             continue;
         };
-        match crate::tabs::serve::start(&hub, &tab, None, &Actor::of(actor::SERVER)) {
-            Ok(opened) => {
-                if let Some(session) = opened.session {
-                    let _ = hub.agents().requeue(session, place).recv();
-                }
+        match host.start_tab(&tab, &Actor::of(actor::SERVER)) {
+            Ok(Some(session)) => {
+                let _ = host.agents().requeue(session, place).recv();
             }
-            Err(why) => ide_core::diag::report(
-                "server",
-                format!("a tab with waiting prompts did not start: {}", why.reason()),
-            ),
+            Ok(None) => {}
+            Err(why) => {
+                ide_core::diag::report("server", format!("a tab with waiting prompts did not start: {}", why.0))
+            }
         }
     }
 }
 
 /// The kept tab prompts for `place` go to.
-fn tab_of(hub: &Hub, place: &Place) -> Option<String> {
-    let kept = hub.tabs().kept();
+fn tab_of(tabs: &Tabs, place: &Place) -> Option<String> {
+    let kept = tabs.kept();
     let mut tabs = kept.workspaces.iter().flat_map(|workspace| workspace.tabs.iter());
     tabs.find(|tab| {
         !tab.id.is_empty()
@@ -208,7 +220,7 @@ pub(super) fn place_of(launch: &PortableLaunch) -> Place {
 /// Takes up the kept prompts for `place` in `session`, which runs it again, in their order.
 pub(super) fn requeue(book: &mut Book, session: SessionId, place: &Place) {
     let due = kept_prompts::lock(&book.kept).due(place);
-    let hub = book.hub.upgrade();
+    let host = book.host.upgrade();
     for due in due {
         let Some(driver) = book.registry.get_mut(session) else {
             return;
@@ -216,9 +228,9 @@ pub(super) fn requeue(book: &mut Book, session: SessionId, place: &Place) {
         match judged(driver, &due) {
             Stand::Taken => kept_prompts::lock(&book.kept).forget(&due.key),
             Stand::Absent | Stand::Waits => {
-                if let Some(hub) = &hub {
+                if let Some(host) = &host {
                     let print = kept_prompts::print(&due.prompt.message);
-                    (hub.companion().prompted()).note(&due.key, session.get(), &print, driver.thread());
+                    host.prompt_goes(&due.key, session.get(), &print, driver.thread());
                 }
                 let turn = driver.upcoming_turn();
                 kept_prompts::lock(&book.kept).queued(&due.key, Some((session.get(), turn)));
@@ -250,7 +262,7 @@ fn judged(driver: &Driver, due: &Due) -> Stand {
         return Stand::Waits;
     };
     let gone = handed.agent.is_some_and(|agent| !agent.runs());
-    let named = (driver.kind() == PathKind::Claude && gone)
+    let named = (driver.kind().traits().records_prompts && gone)
         .then(|| due.conversation.as_deref().zip(due.prompt.message.goes_as()))
         .flatten();
     let recorded =
@@ -264,7 +276,7 @@ fn judged(driver: &Driver, due: &Due) -> Stand {
 
 /// The words for `message`, of which nobody can tell whether its agent took it.
 fn unclear(message: &UserMessage) -> String {
-    let shown = crate::cloud::view::shown_user_text(&message.text, message.attachments.len());
+    let shown = ide_server_cloud::view::shown_user_text(&message.text, message.attachments.len());
     tf(
         "Ob der Agent diese Nachricht noch annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest: {}",
         &[&shown],
@@ -291,10 +303,8 @@ fn notice(key: &str, text: String) -> Update {
 /// folder is still trusted before its agent starts again.
 pub(super) fn gate(book: &mut Book, session: SessionId) {
     let kept = Arc::clone(&book.kept);
-    let trust = (book.launches.get(&session)).map(|launch| {
-        let vouched = book.vouched.contains(&session);
-        super::trust::gate(book.hub.clone(), launch.folder.clone(), vouched)
-    });
+    let trust = (book.sessions.get(session))
+        .map(|record| super::trust::gate(Weak::clone(&book.host), record.launch.folder.clone(), record.vouched));
     if let Some(driver) = book.registry.get_mut(session) {
         runs_as(&mut kept_prompts::lock(&kept), session, driver);
         if let Some(trust) = trust {
@@ -325,17 +335,17 @@ pub(super) fn before(
     command: &mut Command,
 ) -> Result<String, Refusal> {
     let place = place_in(book, session);
-    let returned = matches!(command, Command::Send(_) | Command::Join(_)) && client != crate::cloud::state::CLIENT;
+    let returned = matches!(command, Command::Send(_) | Command::Join(_)) && client != CLIENT;
     let Some(message) = message_of(command) else {
         return Ok(keyed.key);
     };
-    let (Some(driver), Some(hub)) = (book.registry.get_mut(session), book.hub.upgrade()) else {
+    let (Some(driver), Some(host)) = (book.registry.get_mut(session), book.host.upgrade()) else {
         return Ok(keyed.key);
     };
     if let Some(once) = &keyed.once {
         let print = kept_prompts::noted_print(kept_prompts::print(message));
         let before = kept_prompts::count_noted(driver.thread(), &print);
-        hub.agents().once.note_prompt(
+        host.agents().once.note_prompt(
             once,
             Prompted {
                 print,
@@ -344,9 +354,9 @@ pub(super) fn before(
             },
         );
     }
-    if client == crate::cloud::state::CLIENT {
+    if client == CLIENT {
         let print = kept_prompts::print(message);
-        (hub.companion().prompted()).note(&keyed.key, session.get(), &print, driver.thread());
+        host.prompt_goes(&keyed.key, session.get(), &print, driver.thread());
     }
     if let Some(id) = driver.prompt_id() {
         message.go_as(&id);
@@ -388,11 +398,11 @@ pub(super) fn place_in(book: &Book, session: SessionId) -> Place {
     let conversation = driver
         .and_then(|driver| driver.session_id().map(str::to_owned))
         .or_else(|| {
-            let launch = book.launches.get(&session)?;
+            let launch = &book.sessions.get(session)?.launch;
             launch.resume.clone().or_else(|| launch.session_id.clone())
         });
-    let tab = book.hub.upgrade().and_then(|hub| {
-        let kept = hub.tabs().kept();
+    let tab = book.host.upgrade().and_then(|host| {
+        let kept = host.tabs().kept();
         let mut tabs = kept.workspaces.iter().flat_map(|workspace| workspace.tabs.iter());
         tabs.find(|tab| !tab.id.is_empty() && tab.session == Some(session.get()))
             .map(|tab| tab.id.clone())
@@ -450,8 +460,8 @@ pub(super) fn heard(book: &mut Book, session: SessionId) {
         return;
     };
     if driver.is_ended() {
-        let followers = &book.followers;
-        let follows = |client| handed_back::follows(followers, client, session);
+        let sessions = &book.sessions;
+        let follows = |client| sessions.follows(client, session);
         let open = kept_prompts::lock(&book.kept).gone(session.get(), |turn| stand(driver, turn), follows);
         return if open {
             tell_open(book, session)

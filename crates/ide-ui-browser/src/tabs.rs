@@ -8,9 +8,9 @@ use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 use splat_i18n::t;
 
-use super::address::{self, Address};
 use super::host::{State, host, state};
 use super::view::{BrowserView, Loader, TITLE_LIMIT, Wake};
+use ide_browser::address::{self, Address};
 use ide_ui_common::util::main_soon;
 use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace, WorkspaceId};
 #[cfg(feature = "selftest")]

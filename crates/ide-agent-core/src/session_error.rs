@@ -130,6 +130,28 @@ impl<X: PathFailure> SessionError<X> {
     }
 }
 
+/// The user's words for a failure every path shares, or `own` of one the path has words of its own for.
+pub fn explain_shared<X>(error: &SessionError<X>, own: impl FnOnce(OwnWords<'_, X>) -> String) -> String {
+    use splat_i18n::{t, tf};
+    match error {
+        SessionError::NotFound(path) => tf("{} wurde nicht gefunden.", &[&path.display().to_string()]),
+        SessionError::NotStarted(why) => tf("Der Agent ist nicht gestartet: {}", &[&why.to_string()]),
+        SessionError::UnknownRequest(_) => t("Diese Anfrage wartet nicht mehr auf eine Antwort.").to_string(),
+        SessionError::Busy => t("Der Agent arbeitet noch.").to_string(),
+        SessionError::Timeout => t("Die Sitzung hat nicht rechtzeitig geantwortet.").to_string(),
+        SessionError::Closed => t("Die Sitzung ist beendet.").to_string(),
+        SessionError::SignIn(why) => own(OwnWords::SignIn(why.as_deref())),
+        SessionError::Own(error) => own(OwnWords::Own(error)),
+    }
+}
+
+/// What [`explain_shared`] leaves to the path.
+pub enum OwnWords<'a, X> {
+    /// The sign-in the agent wants, with its own words, where it gave any.
+    SignIn(Option<&'a str>),
+    Own(&'a X),
+}
+
 impl<X> From<StartError> for SessionError<X> {
     fn from(error: StartError) -> SessionError<X> {
         match error {

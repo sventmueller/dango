@@ -65,7 +65,7 @@ pub enum Unstash {
 pub enum Applied {
     /// Its changes are in the working tree; a pop removed the entry.
     Clean,
-    /// Its changes met conflicts in these files; the entry stays, a pop's too, and [`Repository::stash_apply`] reports
+    /// Its changes met conflicts in these files; the entry stays, a pop's too, and [`Stashes::waiting`] reports
     /// the apply until it is finished or abandoned.
     Conflicts(Vec<PathBuf>),
 }
@@ -86,12 +86,26 @@ pub struct StashApply {
     brought: Vec<PathBuf>,
 }
 
+/// The stash of a repository.
+#[derive(Debug, Clone, Copy)]
+pub struct Stashes<'a> {
+    repo: &'a Repository,
+}
+
 impl Repository {
+    /// The repository's stash.
+    pub fn stashes(&self) -> Stashes<'_> {
+        Stashes { repo: self }
+    }
+}
+
+impl Stashes<'_> {
     /// The entries of the stash, newest first.
-    pub fn stashes(&self) -> Result<Vec<Stash>> {
+    pub fn list(&self) -> Result<Vec<Stash>> {
         let output = self
+            .repo
             .git()
-            .ok(self.call(["stash", "list", "-z", "--format=%H%x1f%ct%x1f%gs"]))?;
+            .ok(self.repo.call(["stash", "list", "-z", "--format=%H%x1f%ct%x1f%gs"]))?;
         Ok(nul_fields(&output.stdout)
             .enumerate()
             .filter_map(|(index, record)| parse_stash(index, record))
@@ -100,7 +114,7 @@ impl Repository {
 
     /// Parks the changes `options` names in a new entry and takes them out of the working tree; false when there was
     /// nothing to park.
-    pub fn stash(&self, options: &StashOptions) -> Result<bool> {
+    pub fn push(&self, options: &StashOptions) -> Result<bool> {
         let mut args: Vec<OsString> = ["stash", "push", "--quiet"].map(OsString::from).to_vec();
         if options.untracked {
             args.push("--include-untracked".into());
@@ -113,41 +127,42 @@ impl Repository {
             args.push("--message".into());
             args.push(message.into());
         }
-        let before = self.resolve("refs/stash")?;
-        self.git().ok(self.call(args))?;
-        Ok(self.resolve("refs/stash")? != before)
+        let before = self.repo.resolve("refs/stash")?;
+        self.repo.git().ok(self.repo.call(args))?;
+        Ok(self.repo.resolve("refs/stash")? != before)
     }
 
     /// Brings the changes of `stash` back into the working tree, keeping or removing the entry as `how` says.
     /// Local changes it would overwrite give `Error::LocalChanges` and leave everything as it was; an entry that is no
     /// longer at its place gives `Error::StashMoved`.
-    pub fn apply_stash(&self, stash: &Stash, how: Unstash) -> Result<Applied> {
+    pub fn apply(&self, stash: &Stash, how: Unstash) -> Result<Applied> {
         let name = self.checked_name(stash)?;
         let state = StashApply {
             stash: stash.hash.clone(),
             message: stash.message.clone(),
             pop: how == Unstash::Pop,
-            head: self.head()?,
+            head: self.repo.head()?,
             before: self.snapshot()?,
             brought: self.untracked_of(&stash.hash)?,
         };
-        write_apply_state(self.git(), self.git_dir(), &state)?;
+        write_apply_state(self.repo.git(), self.repo.git_dir(), &state)?;
         let command = match how {
             Unstash::Apply => "apply",
             Unstash::Pop => "pop",
         };
         let output = self
+            .repo
             .git()
-            .run(self.call(["stash", command, "--quiet", name.as_str()]).unlimited())?;
+            .run(self.repo.call(["stash", command, "--quiet", name.as_str()]).unlimited())?;
         if output.code == 0 {
-            clear_apply_state(self.git(), self.git_dir())?;
+            clear_apply_state(self.repo.git(), self.repo.git_dir())?;
             return Ok(Applied::Clean);
         }
-        let conflicts = self.unmerged_paths()?;
+        let conflicts = self.repo.unmerged_paths()?;
         if !conflicts.is_empty() {
             return Ok(Applied::Conflicts(conflicts));
         }
-        clear_apply_state(self.git(), self.git_dir())?;
+        clear_apply_state(self.repo.git(), self.repo.git_dir())?;
         let said = output.said();
         if Said::LocalChanges.in_text(&said) {
             return Err(Error::LocalChanges {
@@ -159,33 +174,33 @@ impl Repository {
     }
 
     /// The apply that waits at its conflicts, if one does.
-    pub fn stash_apply(&self) -> Result<Option<StashApply>> {
-        let Some(text) = apply_state_text(self.git(), self.git_dir())? else {
+    pub fn waiting(&self) -> Result<Option<StashApply>> {
+        let Some(text) = apply_state_text(self.repo.git(), self.repo.git_dir())? else {
             return Ok(None);
         };
         match serde_json::from_str::<StashApply>(&text) {
-            Ok(state) if state.head == self.head()? => Ok(Some(state)),
+            Ok(state) if state.head == self.repo.head()? => Ok(Some(state)),
             _ => {
-                clear_apply_state(self.git(), self.git_dir())?;
+                clear_apply_state(self.repo.git(), self.repo.git_dir())?;
                 Ok(None)
             }
         }
     }
 
     /// Ends the apply that waits: its conflicts count as resolved, which stages the files as they are now.
-    pub fn finish_stash_apply(&self) -> Result<()> {
-        let conflicts = self.unmerged_paths()?;
+    pub fn finish(&self) -> Result<()> {
+        let conflicts = self.repo.unmerged_paths()?;
         if !conflicts.is_empty() {
-            self.stage(&conflicts)?;
+            self.repo.stage(&conflicts)?;
         }
-        clear_apply_state(self.git(), self.git_dir())
+        clear_apply_state(self.repo.git(), self.repo.git_dir())
     }
 
     /// The files `stash` changed against the commit it was made on, its untracked files as added ones.
-    pub fn stash_changes(&self, stash: &CommitId) -> Result<Vec<ChangedFile>> {
+    pub fn changes(&self, stash: &CommitId) -> Result<Vec<ChangedFile>> {
         let commit = stash.as_str();
         let base = format!("{commit}^1");
-        let names = self.git().ok(self.call([
+        let names = self.repo.git().ok(self.repo.call([
             "diff",
             "--name-status",
             "-z",
@@ -206,9 +221,9 @@ impl Repository {
     }
 
     /// The diff of `path`, relative to the root, as `stash` changed it; `None` when it did not touch the file.
-    pub fn diff_stash(&self, stash: &CommitId, path: &Path) -> Result<Option<FileDiff>> {
+    pub fn diff(&self, stash: &CommitId, path: &Path) -> Result<Option<FileDiff>> {
         let commit = stash.as_str();
-        let path = relative(self.root(), path)?;
+        let path = relative(self.repo.root(), path)?;
         let mut args = diff_args();
         args.extend([
             OsString::from("-M"),
@@ -217,73 +232,77 @@ impl Repository {
             OsString::from("--"),
         ]);
         args.extend(literal_args(std::slice::from_ref(&path)));
-        let output = self.git().ok(self.call(args))?;
+        let output = self.repo.git().ok(self.repo.call(args))?;
         if let Some(diff) = parse(&output.stdout)?.into_iter().find(|d| d.path() == path) {
             return Ok(Some(diff));
         }
-        let Some(untracked) = self.resolve(&format!("{commit}^3"))? else {
+        let Some(untracked) = self.repo.resolve(&format!("{commit}^3"))? else {
             return Ok(None);
         };
         let mut args = diff_args();
         args.extend([
-            self.empty_tree()?.into(),
+            self.repo.empty_tree()?.into(),
             untracked.as_str().into(),
             OsString::from("--"),
         ]);
         args.extend(literal_args(std::slice::from_ref(&path)));
-        let output = self.git().ok(self.call(args))?;
+        let output = self.repo.git().ok(self.repo.call(args))?;
         Ok(parse(&output.stdout)?.into_iter().find(|d| d.path() == path))
     }
 
     /// `stash@{n}` for `stash`, once it is sure the entry is still at its place.
     pub(crate) fn checked_name(&self, stash: &Stash) -> Result<String> {
         let name = format!("stash@{{{}}}", stash.index);
-        if self.resolve(&name)?.as_ref() != Some(&stash.hash) {
+        if self.repo.resolve(&name)?.as_ref() != Some(&stash.hash) {
             return Err(Error::StashMoved);
         }
         Ok(name)
     }
 
     /// Puts back the working tree as it was before the apply that waits, and forgets the apply.
-    pub(crate) fn abort_stash_apply_with(&self) -> Result<()> {
-        let Some(state) = self.stash_apply()? else {
+    pub(crate) fn abort(&self) -> Result<()> {
+        let Some(state) = self.waiting()? else {
             return Ok(());
         };
-        self.git().ok(self.call(["reset", "--hard", "--quiet", "HEAD", "--"]))?;
+        self.repo
+            .git()
+            .ok(self.repo.call(["reset", "--hard", "--quiet", "HEAD", "--"]))?;
         for path in &state.brought {
             // The record lies in the git folder, so a path in it that leads outside the working tree is left alone.
-            let Ok(inside) = relative(self.root(), path) else {
+            let Ok(inside) = relative(self.repo.root(), path) else {
                 continue;
             };
-            match self.git().files().remove_file(&self.root().join(inside)) {
+            match self.repo.git().files().remove_file(&self.repo.root().join(inside)) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
                 _ => {}
             }
         }
         if let Some(before) = &state.before {
-            self.git()
-                .ok(self.call(["stash", "apply", "--index", "--quiet", before.as_str()]))?;
+            self.repo.git().ok(self
+                .repo
+                .call(["stash", "apply", "--index", "--quiet", before.as_str()]))?;
         }
-        clear_apply_state(self.git(), self.git_dir())
+        clear_apply_state(self.repo.git(), self.repo.git_dir())
     }
 
     /// The index and tracked files as a commit that no ref keeps, or `None` when they match HEAD.
     fn snapshot(&self) -> Result<Option<CommitId>> {
-        if self.head()?.is_none() {
+        if self.repo.head()?.is_none() {
             return Ok(None);
         }
-        let hash = self.git().ok(self.call(["stash", "create"]))?.text();
+        let hash = self.repo.git().ok(self.repo.call(["stash", "create"]))?.text();
         Ok((!hash.is_empty()).then(|| CommitId::from_git(hash)))
     }
 
     /// The untracked files kept in the stash commit `stash`, which git stores as its third parent.
     fn untracked_of(&self, stash: &CommitId) -> Result<Vec<PathBuf>> {
-        let Some(tree) = self.resolve(&format!("{stash}^3"))? else {
+        let Some(tree) = self.repo.resolve(&format!("{stash}^3"))? else {
             return Ok(Vec::new());
         };
         let output = self
+            .repo
             .git()
-            .ok(self.call(["ls-tree", "-r", "-z", "--name-only", tree.as_str()]))?;
+            .ok(self.repo.call(["ls-tree", "-r", "-z", "--name-only", tree.as_str()]))?;
         Ok(nul_fields(&output.stdout).map(from_bytes).collect())
     }
 }

@@ -26,8 +26,8 @@ mod tabs;
 
 use std::sync::Arc;
 
+pub use crate::glyph::Glossary;
 pub use blocks::{Block, BlockState};
-pub use glyphs::Glossary;
 pub use images::PLACEHOLDER;
 pub use marks::{Mark, MarkKind, Shell, TypedLine};
 pub use modes::Modes;

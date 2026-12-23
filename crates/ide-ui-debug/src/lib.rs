@@ -14,16 +14,23 @@
 //! ```
 
 mod actions;
+mod asks;
 mod commands;
+mod configurations;
 mod console;
+mod consoles;
 mod controller;
 pub mod gutter;
 mod host;
 pub use ide_dap::model;
+mod lists;
 mod panel;
+mod redraw;
 mod rows;
+mod running;
 mod session;
 mod sheets;
+mod start;
 mod there;
 mod ui;
 mod values;
@@ -35,8 +42,8 @@ use ide_ui_common::{
     workbench::{Panel, Panels},
     workspace_host::{TabId, Workspace},
 };
-use objc2::MainThreadMarker;
 use objc2::rc::Retained;
+use objc2::{DefinedClass, MainThreadMarker};
 use objc2_app_kit::NSMenuItem;
 
 pub use host::{Host, State, install};
@@ -97,23 +104,24 @@ pub fn debug_test(window: Workspace, name: String, program: ide_dap::TestProgram
 /// The document `tab` of `window` closes; a console among them is forgotten.
 pub fn closing(state: &State, window: Workspace, tab: TabId) {
     if let Some(panel) = state.panels.of(window) {
-        panel.console_closed(tab);
+        panel.ivars().consoles.closed(tab);
     }
 }
 
 /// The name and history of the console in tab `tab`, for the layout (Review C18).
 pub fn console_of_tab(state: &State, window: Workspace, tab: TabId) -> Option<(String, Vec<ConsoleLine>)> {
-    let console = state.panels.of(window)?.console_of_tab(tab)?;
+    let console = state.panels.of(window)?.ivars().consoles.of_tab(tab)?;
     let title = console.title.borrow().clone();
     Some((title, console.lines()))
 }
 
 /// Opens a console that came back with the layout, finished and only to read; no session starts (Review C18).
 pub fn reopen_console(state: &State, window: Workspace, title: &str, history: Vec<ConsoleLine>) -> bool {
-    state
-        .panels
-        .of(window)
-        .is_some_and(|panel| panel.reopen_console(title, history))
+    let Some(panel) = state.panels.of(window).filter(|_| window.is_open()) else {
+        return false;
+    };
+    panel.ivars().consoles.reopen(&panel, &window, title, history);
+    true
 }
 
 /// The debug sessions of `window` for the activity view: id, name and how it stands.
@@ -137,7 +145,7 @@ pub fn show(window: Workspace) {
 
 /// Stops the session `id` of `window`, as the activity view's "Stopp" does.
 pub fn stop(state: &State, window: Workspace, id: u64) {
-    if let Some(session) = state.panels.of(window).and_then(|p| p.session(id)) {
+    if let Some(session) = state.panels.of(window).and_then(|p| p.ivars().running.get(id)) {
         session.stop();
     }
 }

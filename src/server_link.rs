@@ -6,7 +6,7 @@ use ide_core::explain::Explained;
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ide_server::handover::Ask;
 use ide_server::{Client, ConnectError};
@@ -19,7 +19,9 @@ use objc2_service_management::{SMAppService, SMAppServiceStatus};
 use crate::context::AppContext;
 use crate::leitstand::Back;
 use crate::leitstand::remote::is_factory;
-use crate::server_agents::Backoff;
+use crate::server_agents::Reconnects;
+pub(crate) use crate::server_agents::off_main;
+pub(crate) use connection::{Connection, ask};
 
 /// How long a server the app started may take until it answers; a Mac busy at login takes more than ten seconds,
 /// and tabs opened after the app gave up run without the server.
@@ -39,7 +41,7 @@ pub(crate) const CHANGED: &str = "IDEServerChanged";
 pub(crate) struct Link {
     client: RefCell<Option<Arc<Client>>>,
     status: RefCell<Option<Status>>,
-    fronts: Arc<crate::server_terminal::Fronts>,
+    fronts: Arc<ide_servers::terminals::Fronts>,
     /// The first look for the server at launch is over, connected or not.
     settled: Cell<bool>,
     /// What waits for that, such as the terminals the window restores.
@@ -61,37 +63,6 @@ pub(crate) struct Link {
     /// A look for the server is under way.
     looking: Cell<bool>,
     reconnects: Reconnects,
-}
-
-/// When the server is looked for again after its connection ended.
-#[derive(Default)]
-struct Reconnects {
-    /// When the connection was made.
-    since: Cell<Option<Instant>>,
-    backoff: RefCell<Backoff>,
-    /// The generation whose pause runs.
-    pausing: Cell<Option<u64>>,
-}
-
-impl Reconnects {
-    /// The pause after the connection before `generation` ended, while a session on it was still `joining` or not.
-    fn pause(&self, generation: u64, joining: bool) -> Duration {
-        let up = self.since.take().map_or(Duration::ZERO, |since| since.elapsed());
-        self.pausing.set(Some(generation));
-        let mut backoff = self.backoff.take().after(up, joining);
-        let pause = backoff.next();
-        self.backoff.replace(backoff);
-        pause
-    }
-
-    /// Whether the pause of `generation` ended without another look cutting it short.
-    fn is_due(&self, generation: u64) -> bool {
-        let due = self.pausing.get() == Some(generation);
-        if due {
-            self.pausing.set(None);
-        }
-        due
-    }
 }
 
 impl Link {
@@ -120,7 +91,7 @@ impl Link {
         self.network.borrow().clone()
     }
 
-    pub(crate) fn fronts(&self) -> Arc<crate::server_terminal::Fronts> {
+    pub(crate) fn fronts(&self) -> Arc<ide_servers::terminals::Fronts> {
         Arc::clone(&self.fronts)
     }
 }
@@ -188,16 +159,10 @@ fn call(cx: &AppContext, call: Call) {
     }
 }
 
-pub(crate) fn off_main(f: impl FnOnce() + Send + 'static) {
-    if let Err(error) = ide_ui_common::util::spawn("server-call", f) {
-        ide_core::diag::report("server", format!("cannot ask the server: {}", error.0));
-    }
-}
-
 fn connect(back: Back, start: bool) {
     let _ = back.with(|cx| {
         cx.server().looking.set(true);
-        cx.server().reconnects.pausing.set(None);
+        cx.server().reconnects.cut_short();
     });
     let spawned = ide_ui_common::util::spawn("server-connect", move || look(back, start, Older::Replace));
     if let Err(error) = spawned {
@@ -290,7 +255,7 @@ fn not_connected(back: Back, error: &ConnectError) {
             *cx.server().failure.borrow_mut() = failure;
             changed();
             settle(cx);
-            crate::server_agents::unreachable(cx, mismatch);
+            crate::server_agents::unreachable(&**cx, mismatch);
         });
     });
 }
@@ -362,10 +327,10 @@ fn listed(cx: &AppContext, news: &ide_wire::Event) {
 fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
     let back = cx.back();
     let fronts = cx.server().fronts();
-    let generation = cx.server().generation.get() + 1;
-    cx.server().generation.set(generation);
+    let connection = Connection::begin(cx);
     cx.server().looking.set(false);
-    cx.server().reconnects.since.set(Some(Instant::now()));
+    cx.server().reconnects.connected();
+    let current = connection.clone();
     client.on_event(move |event| {
         if crate::leitstand::remote::on_event(&back, event.as_ref()) {
             return;
@@ -382,63 +347,46 @@ fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
             }
             Some(ide_wire::Event::TerminalEnded { id, .. }) => fronts.ended(*id),
             Some(ide_wire::Event::SessionFed { id }) => {
-                let (back, id) = (back.clone(), *id);
-                ide_core::main_thread::main_soon(move || {
-                    back.with(|cx| match SessionId::new(id) {
-                        session if is_factory(session) => crate::server_agents::factory_fed(cx, session),
-                        _ => crate::server_agents::fed(cx, id),
-                    });
+                let id = *id;
+                current.apply_soon(move |cx| match SessionId::new(id) {
+                    session if is_factory(session) => crate::server_agents::factory_fed(&**cx, session),
+                    _ => crate::server_agents::fed(&**cx, id),
                 });
                 return;
             }
             Some(news @ (ide_wire::Event::SessionsChanged { .. } | ide_wire::Event::DevicesChanged { .. })) => {
-                let (back, news) = (back.clone(), news.clone());
-                ide_core::main_thread::main_soon(move || {
-                    back.with(|cx| {
-                        if cx.server().generation.get() == generation {
-                            listed(cx, &news);
-                        }
-                    });
-                });
+                let news = news.clone();
+                current.apply_soon(move |cx| listed(cx, &news));
                 return;
             }
             // No view of the app keeps the list of the terminals.
             Some(ide_wire::Event::TerminalsChanged { .. }) => return,
             _ => {}
         }
-        let back = back.clone();
-        let ended = event.is_none();
-        ide_core::main_thread::main_soon(move || {
-            back.with(|cx| {
-                if ended {
-                    if cx.server().generation.get() == generation {
-                        dropped(cx);
-                    }
-                } else if !crate::companion::server::heard(cx, event.as_ref())
-                    && !crate::server_workspaces::heard(cx, event.as_ref())
-                    && !crate::server_tabs::heard(cx, event.as_ref())
-                {
-                    refresh(cx);
-                }
-            });
+        current.apply_soon(move |cx| {
+            if event.is_none() {
+                dropped(cx);
+            } else if !crate::companion::server::heard(cx, event.as_ref())
+                && !crate::server_workspaces::heard(cx, event.as_ref())
+                && !crate::server_tabs::heard(cx, event.as_ref())
+            {
+                refresh(cx);
+            }
         });
     });
-    let back = cx.back();
+    let current = connection.clone();
     client.on_question(move |question| {
-        let back = back.clone();
-        ide_core::main_thread::main_soon(move || {
-            back.with(|cx| match taker(&question.addon) {
-                Some(asked) => asked(cx, question),
-                None => unanswered(cx, question),
-            });
+        current.apply_soon(move |cx| match taker(&question.addon) {
+            Some(asked) => asked(cx, question),
+            None => unanswered(cx, question),
         });
     });
     let client = Arc::new(client);
-    crate::server_agents::follow_health(cx, &client, |cx, client| {
-        if cx.server().client().is_some_and(|now| Arc::ptr_eq(&now, &client)) {
+    crate::server_agents::follow_health(cx, &client, move |_, _| {
+        connection.apply_now(|cx| {
             ide_core::diag::report("server", "the server stopped answering");
             dropped(cx);
-        }
+        });
     });
     crate::ci_rules::tell_aside(Arc::clone(&client));
     *cx.server().client.borrow_mut() = Some(client);
@@ -463,8 +411,7 @@ fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
 /// The connection to the server ended, or stopped answering (E434): the app lets it go, tells what depends on it and
 /// looks for the server again after a pause, which grows while the connections keep ending soon (E425).
 fn dropped(cx: &AppContext) {
-    let generation = cx.server().generation.get() + 1;
-    cx.server().generation.set(generation);
+    let generation = Connection::begin(cx).generation();
     let pause = (cx.server().reconnects).pause(generation, crate::server_agents::joining_own(cx));
     *cx.server().client.borrow_mut() = None;
     *cx.server().status.borrow_mut() = None;
@@ -494,27 +441,21 @@ pub(crate) fn retry(cx: &AppContext) {
 
 /// [`retry`] once no pause runs, as the tabs on the server's sessions wait for it.
 pub(crate) fn retry_after_pause(cx: &AppContext) {
-    if cx.server().reconnects.pausing.get().is_none() {
+    if !cx.server().reconnects.is_pausing() {
         retry(cx);
     }
 }
 
 /// Reads the server's state anew, off the main thread.
 fn refresh(cx: &AppContext) {
-    let Some(client) = cx.server().client.borrow().clone() else {
-        return;
-    };
-    let back = cx.back();
-    off_main(move || {
-        let status = status_of(&client);
-        ide_core::main_thread::main_soon(move || {
-            back.with(|cx| {
-                *cx.server().status.borrow_mut() = status;
-                changed();
-                network::refresh(cx);
-            });
-        });
-    });
+    connection::ask(cx, |client| status_of(client), |cx, status| took_status(cx, status));
+}
+
+/// The server reported `status` when it was asked again.
+fn took_status(cx: &AppContext, status: Option<Status>) {
+    *cx.server().status.borrow_mut() = status;
+    changed();
+    network::refresh(cx);
 }
 
 fn changed() {
@@ -627,6 +568,7 @@ fn refused_by_user(error: &objc2_foundation::NSError) -> bool {
         || isize::try_from(objc2_service_management::kSMErrorLaunchDeniedByUser) == Ok(code)
 }
 
+mod connection;
 pub(crate) mod network;
 mod update;
 
@@ -656,25 +598,6 @@ mod tests {
             Arc::ptr_eq(&link.fronts(), &link.fronts()),
             "every terminal shares the fronts"
         );
-    }
-
-    #[test]
-    fn the_server_is_looked_for_further_apart_while_its_connections_keep_ending_soon() {
-        let reconnects = Reconnects::default();
-        let pauses: Vec<u64> = (0..3)
-            .map(|generation| {
-                reconnects.since.set(Some(Instant::now()));
-                let pause = reconnects.pause(generation, false).as_secs();
-                assert!(reconnects.is_due(generation));
-                pause
-            })
-            .collect();
-        assert_eq!(pauses, [1, 2, 4], "a new connection alone does not start them anew");
-        reconnects.pause(4, false);
-        reconnects.pausing.set(None);
-        assert!(!reconnects.is_due(4), "a look the user asked for cut it short");
-        reconnects.pause(5, false);
-        assert!(!reconnects.is_due(4) && reconnects.is_due(5));
     }
 
     #[test]

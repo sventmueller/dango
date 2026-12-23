@@ -8,9 +8,9 @@ use ide_agent_host::notices::{Cycle, between};
 use ide_cloud::{Priority, Value};
 use ide_companion::{Snapshot, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE};
 
+use super::super::Host;
 use super::super::store::{Error, Save, Store};
 use super::Bridge;
-use crate::hub::Hub;
 
 /// What the notices remember between two snapshots.
 #[derive(Default)]
@@ -21,7 +21,7 @@ pub(super) struct Notices {
 
 impl<S: Store> Bridge<S> {
     /// Writes the notices the step to `shown` at `now` gives, deleted again with the other notices.
-    pub(super) fn tell(&mut self, hub: &Hub, shown: &Snapshot, now: f64) -> Result<(), Error> {
+    pub(super) fn tell(&mut self, hub: &dyn Host, shown: &Snapshot, now: f64) -> Result<(), Error> {
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
@@ -31,7 +31,7 @@ impl<S: Store> Bridge<S> {
         let notices = &mut self.notices;
         let told = between(notices.before.as_ref(), shown, &mut notices.running, millis);
         notices.before = Some(shown.clone());
-        if told.is_empty() || !hub.window_clients().is_empty() {
+        if told.is_empty() || !hub.connected().with_windows().is_empty() {
             return Ok(());
         }
         let saves: Vec<Save> = (millis..)

@@ -302,7 +302,10 @@ fn a_slow_subscriber_at_a_high_event_rate_gets_every_control_event_in_order_and_
 fn a_view_that_joins_mid_run_writes_into_the_queue_stops_one_task_and_leaves_without_ending_the_session() {
     let scratch = folder("attach");
     let turns = vec![
-        ScriptTurn::new(vec![Step::Background("watcher".into())], End::Succeed),
+        ScriptTurn::new(
+            vec![Step::Background("watcher".into()), Step::Say("It watches.".into())],
+            End::Succeed,
+        ),
         ScriptTurn::new(vec![Step::Say("Semicolons too.".into())], End::Succeed),
     ];
     let mut harness = Harness::new();

@@ -158,8 +158,7 @@ impl Account {
     }
 }
 
-/// `CKErrorUnknownItem`: the record does not exist.
-#[cfg(any(test, target_vendor = "apple"))]
+/// `CKErrorUnknownItem`: the record does not exist, or the type a query asks for.
 const UNKNOWN_ITEM: isize = 11;
 /// CloudKit's error code for a request of several records of which some failed; each says why in its own error.
 #[cfg(target_vendor = "apple")]
@@ -200,6 +199,15 @@ impl CloudError {
             CloudError::CloudKit { description, .. }
             | CloudError::RetryAfter { description, .. }
             | CloudError::Other { description, .. } => description,
+        }
+    }
+
+    /// Whether CloudKit does not know what the request named: a record that does not exist, or in a query, which names
+    /// no record, a record type the schema lacks until its first record.
+    pub fn is_unknown_item(&self) -> bool {
+        match self {
+            CloudError::CloudKit { code, .. } | CloudError::RetryAfter { code, .. } => *code == UNKNOWN_ITEM,
+            CloudError::Other { .. } => false,
         }
     }
 
@@ -321,6 +329,22 @@ mod tests {
         assert_eq!(Account::from_status(3), Account::NoAccount);
         assert_eq!(Account::from_status(4), Account::TemporarilyUnavailable);
         assert_eq!(Account::from_status(99), Account::Unknown);
+    }
+
+    #[test]
+    fn an_unknown_item_is_told_by_cloudkits_code_and_not_by_the_words() {
+        let error = |code, description: &str| CloudError::CloudKit {
+            code,
+            description: description.into(),
+        };
+        assert!(error(UNKNOWN_ITEM, "Der Eintragstyp wurde nicht gefunden").is_unknown_item());
+        assert!(!error(12, "Field is not queryable for this record type").is_unknown_item());
+        let foreign = CloudError::Other {
+            domain: "NSPOSIXErrorDomain".into(),
+            code: UNKNOWN_ITEM,
+            description: "Did not find record type: Grant".into(),
+        };
+        assert!(!foreign.is_unknown_item());
     }
 
     #[test]

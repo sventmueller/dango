@@ -5,11 +5,11 @@
 use super::*;
 
 /// The breaches, each a real file and the code appended to it.
-const PLANTED: [(&str, &str); 5] = [
+const PLANTED: [(&str, &str); 7] = [
     (
         "src/host.rs",
         "fn control_app() {\n    std::mem::forget(x);\n    let b = RcBlock::new(|| go());\n    \
-         std::thread::spawn(h);\n    let c = crate::context::app();\n    let d = std::fs::read(p);\n    \
+         std::thread::spawn(h);\n    let c = crate::context::app();\n    let d = std::fs::read(p);\n    let g = p.is_dir();\n    \
          let e = r.recv();\n    let f = a.lock_ignoring_poison();\n}\n\
          static CONTROL_STATE: Mutex<u8> = Mutex::new(0);\nfn control_error() -> Result<(), String> { Ok(()) }\n",
     ),
@@ -23,11 +23,20 @@ const PLANTED: [(&str, &str); 5] = [
          fn control_state() { crate::host::state(); }\n",
     ),
     (
+        "crates/ide-session/src/handle.rs",
+        "fn control_path(kind: PathKind) -> bool {\n    match kind {\n        PathKind::Codex => true,\n        \
+         _ => false,\n    }\n}\n",
+    ),
+    (
         "crates/ide-core/src/lib.rs",
         "fn control_spawn() { let _ = std::thread::Builder::new().spawn(g); }\n\
          #[expect(clippy::unwrap_used, reason = \"control\")]\nfn control_unwraps() { a(); b(); }\n\
-         fn control_unsafe() { unsafe { f() } }\n\
+         fn control_unsafe() { unsafe { f() } }\nfn control_swallowed() { std::fs::read(p).unwrap_or_default(); }\n\
          #[cfg(test)]\nmod control_waits {\n    fn t() { std::thread::sleep(d); }\n}\n",
+    ),
+    (
+        "crates/ide-companion-ios/src/link.rs",
+        "#[cfg(test)]\nmod control_ios {\n    #[test]\n    fn t() {}\n}\n",
     ),
     (
         "src/selftest/scenarios.rs",
@@ -37,7 +46,7 @@ const PLANTED: [(&str, &str); 5] = [
 ];
 
 /// What the review must say of the breaches: two parts of the same line each.
-const EXPECTED: [(&str, &str); 20] = [
+const EXPECTED: [(&str, &str); 24] = [
     ("src/host.rs:", "mem::forget"),
     ("src/host.rs:", "the body of a block"),
     ("src/host.rs:", "a thread started past"),
@@ -52,14 +61,21 @@ const EXPECTED: [(&str, &str); 20] = [
         "crates/ide-ui-git/src/lib.rs:",
         "public module `control_undocumented` without a doc comment",
     ),
+    (
+        "crates/ide-session/src/handle.rs:",
+        "a match over the agents' paths with a catch-all arm",
+    ),
     ("crates/ide-core/src/lib.rs:", "the result of spawning"),
+    ("crates/ide-companion-ios/src/link.rs:", "never runs"),
     ("src/selftest/scenarios.rs:", "finish after return"),
     ("lookups of the app context", "at most"),
     ("lookups of a UI crate's state", "at most"),
     ("calls into std::fs", "at most"),
+    ("questions to the disk on the main thread", "at most"),
     (".recv() calls", "at most"),
     ("calls of lock_ignoring_poison", "at most"),
     ("errors as a bare String (", "at most"),
+    ("errors dropped unseen (", "at most"),
     ("fixed pauses in the self-test", "at most"),
     ("polls and sleeps in test code", "at most"),
     ("exceptions from the panic lints on a whole body", "at most"),

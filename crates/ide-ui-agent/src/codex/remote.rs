@@ -4,7 +4,7 @@ use std::cell::RefCell;
 
 use ide_core::explain::Explained;
 use ide_core::main_thread::main_on_run_loop;
-use ide_session::{Handle, PathKind, RemoteControl};
+use ide_session::{Handle, RemoteControl};
 use ide_ui_common::alert::{Alert, Role, first};
 use ide_ui_common::workspace_host::{Notices, Trust};
 use objc2::rc::Retained;
@@ -36,10 +36,11 @@ pub(crate) enum Turning {
 impl CodexRemote {
     /// A native Codex session which can run on this Mac's daemon.
     pub(crate) fn session(&self, tab: &AgentTab) -> Option<Handle> {
-        if crate::remote_transcript::is_remote(&tab.cwd) {
+        if crate::remote_transcript::is_remote(tab.cwd()) {
             return None;
         }
-        (tab.state.borrow().source().handle()).filter(|handle| handle.kind() == PathKind::Codex && handle.is_ready())
+        (tab.state.borrow().source().handle())
+            .filter(|handle| handle.kind().traits().shares_server && handle.is_ready())
     }
 
     pub(crate) fn shown(&self, session: &Handle) -> Remote {
@@ -54,7 +55,7 @@ impl CodexRemote {
     pub(crate) fn click(&self, tab: &AgentTab, session: &Handle, view: &NSView) {
         let taken = self.turning.borrow().is_none() && matches!(session.remote_control(), RemoteControl::Taken(_));
         match self.shown(session) {
-            Remote::Off | Remote::Failed(_) if !tab.controller.is_trusted() => tab.trust_workspace(),
+            Remote::Off | Remote::Failed(_) if !tab.place.workspace().is_trusted() => tab.trust_workspace(),
             Remote::Failed(_) if taken => self.taken(tab, session),
             Remote::Off | Remote::Failed(_) => self.on(tab, session),
             Remote::Connected => crate::actions::pop_up(&self.items(tab), view),
@@ -93,7 +94,7 @@ impl CodexRemote {
     }
 
     fn on(&self, tab: &AgentTab, session: &Handle) {
-        crate::choices::remember(tab.agent.id(), |choice| choice.remote = Some(true));
+        crate::choices::remember(tab.identity.agent().id(), |choice| choice.remote = Some(true));
         *self.turning.borrow_mut() = Some(Turning::On);
         tab.refresh_remote();
         let session = session.clone();
@@ -111,7 +112,8 @@ impl CodexRemote {
     }
 
     fn started(&self, tab: &AgentTab, started: Result<(), Explained>) {
-        let moving = tab.controller.is_trusted() && self.session(tab).is_some_and(|session| !session.shares_remote());
+        let moving =
+            tab.place.workspace().is_trusted() && self.session(tab).is_some_and(|session| !session.shares_remote());
         *self.turning.borrow_mut() = match started {
             Err(why) => Some(Turning::Failed(why.0)),
             Ok(()) if moving => Some(Turning::Moving),
@@ -127,7 +129,7 @@ impl CodexRemote {
             return;
         }
         self.turning.borrow_mut().take();
-        if tab.controller.is_trusted() && self.session(tab).is_some() {
+        if tab.place.workspace().is_trusted() && self.session(tab).is_some() {
             tab.launcher.start(tab);
         } else {
             tab.refresh_remote();
@@ -141,7 +143,7 @@ impl CodexRemote {
     }
 
     fn off(&self, tab: &AgentTab, session: &Handle) {
-        crate::choices::remember(tab.agent.id(), |choice| choice.remote = Some(false));
+        crate::choices::remember(tab.identity.agent().id(), |choice| choice.remote = Some(false));
         let key = tab.key;
         session.disable_remote(move |why| {
             main_soon(move || {
@@ -171,7 +173,7 @@ impl CodexRemote {
                 }
             });
         }) {
-            tab.controller.show_notice(&why.0);
+            tab.place.workspace().show_notice(&why.0);
         }
     }
 }

@@ -5,7 +5,6 @@
 mod bar;
 #[cfg(target_os = "ios")]
 mod canvas;
-mod chips;
 #[cfg(target_os = "ios")]
 mod controller;
 mod fold;
@@ -13,8 +12,6 @@ mod frames;
 mod keys;
 mod screen;
 mod stream;
-#[cfg(target_os = "ios")]
-mod switcher;
 
 #[cfg(target_os = "ios")]
 pub(crate) use controller::{LiveController, Place};

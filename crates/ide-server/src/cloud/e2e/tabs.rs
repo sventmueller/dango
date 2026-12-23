@@ -32,7 +32,7 @@ impl World {
 
     /// Waits until the agents' thread did what was asked of it before, as a question to it is answered after.
     pub(super) fn agents_caught_up(&self, session: u64) {
-        let _ = super::super::state::command(&self.server().hub, session, &SessionCommand::Thread);
+        let _ = crate::sessions::command(self.server().hub.agents(), session, SessionCommand::Thread);
     }
 
     /// Waits until the agent of `session` said that it took the prompt of command `id`, which the server then lets go
@@ -63,7 +63,7 @@ impl World {
                 let _ = tell.send(reply);
             }),
         );
-        ended.recv_timeout(Duration::from_secs(30)).expect("ended");
+        assert_eq!(ended.recv_timeout(Duration::from_secs(30)), Ok(Ok(())), "ended");
     }
 
     /// The text of the user lines the screen shows, in their order.
@@ -98,7 +98,7 @@ fn a_new_thread_cut_off_while_it_starts_opens_one_tab_and_sends_its_prompt_once(
     let once = world.server().hub.companion().once();
     once.begin(
         &early.id,
-        (early.sent, super::super::bridge::now_ms()),
+        (early.sent, ide_core::clock::now_ms_f64()),
         crate::cloud::run_once::Sort::Lasting,
     );
     world.crash();
@@ -118,7 +118,7 @@ fn a_new_thread_cut_off_while_it_starts_opens_one_tab_and_sends_its_prompt_once(
     let once = world.server().hub.companion().once();
     once.begin(
         &started.id,
-        (started.sent, super::super::bridge::now_ms()),
+        (started.sent, ide_core::clock::now_ms_f64()),
         crate::cloud::run_once::Sort::Lasting,
     );
     world.open_tab(&workspace, &started.id);
@@ -277,16 +277,19 @@ fn a_mode_switch_the_restart_cut_off_stays_unclear_and_starts_nothing_in_it() {
     let once = world.server().hub.companion().once();
     once.begin(
         &switch.id,
-        (switch.sent, super::super::bridge::now_ms()),
+        (switch.sent, ide_core::clock::now_ms_f64()),
         crate::cloud::run_once::Sort::Lasting,
     );
-    let call = ide_wire::Content::of(&HandleCall::SetPermissionMode("plan".into())).expect("serializes");
-    world.server().hub.agents().handle(session, &call, Box::new(|_| {}));
+    let call = HandleCall::SetPermissionMode("plan".into());
+    world.server().hub.agents().handle(session, call, Box::new(|_| {}));
     world.agents_caught_up(session);
     world.crash();
     std::fs::remove_file(&mute).expect("unmuted");
 
-    assert_eq!(super::super::modes::remembered(&world.server().hub, "claude"), None);
+    assert_eq!(
+        crate::launching::remembered_mode(world.server().hub.tabs(), "claude"),
+        None
+    );
     assert_ne!(
         world.kept_mode(&tab.id).as_deref(),
         Some("plan"),
@@ -308,7 +311,7 @@ fn a_mode_switch_the_restart_cut_off_stays_unclear_and_starts_nothing_in_it() {
     };
     assert_eq!(world.command("m-fresh", fresh).1.outcome, Outcome::Done);
     assert_eq!(
-        super::super::modes::remembered(&world.server().hub, "claude").as_deref(),
+        crate::launching::remembered_mode(world.server().hub.tabs(), "claude").as_deref(),
         Some("plan")
     );
     world.verdict();
@@ -405,6 +408,7 @@ fn damaged_and_unreadable_files_at_a_restart_run_nothing_twice_and_lose_no_tab()
     let number = tab.session.expect("runs");
     world.crash_with(|dir| {
         std::fs::write(dir.join("server-commands.json"), b"{ not json").expect("damaged");
+        super::tabbed::forget_logs(&dir.join("server-commands.json"));
         std::fs::write(dir.join("server-state.json"), b"{ not json").expect("damaged");
     });
     assert_eq!(
@@ -425,7 +429,7 @@ fn damaged_and_unreadable_files_at_a_restart_run_nothing_twice_and_lose_no_tab()
     assert_eq!(row, Some(Sending::Unclear), "the direct way says the same");
     // Long enough ago that no difference of the clocks puts what the iPhone sends now before it.
     world.crash_with(|dir| {
-        let long_ago = crate::cloud::bridge::now_ms() - 10.0 * 60.0 * 1000.0;
+        let long_ago = ide_core::clock::now_ms_f64() - 10.0 * 60.0 * 1000.0;
         let note = crate::journal::unsure_note(&dir.join("server-commands.json"));
         std::fs::write(note, long_ago.to_string()).expect("aged");
     });

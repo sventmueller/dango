@@ -8,39 +8,27 @@
 //! certificate, and hands on no address outside the tailnet and private networks (E465, E500) and no prefix of another server's ids.
 
 mod ask;
-mod phones;
-mod plan;
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
 
 use std::cell::{Cell, RefCell};
-use std::sync::mpsc;
-use std::sync::{Arc, Weak};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
-use ide_cloud::{Cloud, CloudError, Fields, Priority, Value};
-use ide_companion::{GRANT_FIELD, GRANT_TYPE, to_json};
-use ide_core::explain::Explained;
-use ide_core::settings::{Settings, State, StateKey};
+use ide_cloud::{Cloud, Priority};
+use ide_companion::{GRANT_FIELD, GRANT_TYPE};
+use ide_core::settings::{Settings, State};
+pub(super) use ide_grant::Own;
+pub(crate) use ide_grant::PHONES;
+use ide_grant::{Asked, Found, LOOK_UP, Outcome, Phones, REMOVED, Way, change_removed, hand_on, held, settled};
 use ide_remote::Connection;
 use ide_server::Client;
-use ide_server::grant::{Enroll, Reachable};
-
-pub(crate) use phones::PHONES;
-pub(super) use plan::Own;
 
 use crate::context::AppContext;
 use crate::leitstand::Back;
-use phones::{Asked, Phones};
-use plan::{Answered, Found, Plan};
 
 /// How often the Mac looks for iPhones that came, as nothing tells it when one leaves its key.
 const LOOK: Duration = Duration::from_secs(2 * 60);
-/// How long iCloud may take to say which Macs there are.
-const LOOK_UP: Duration = Duration::from_secs(20);
-
-/// The names of the servers the user removed, whose records in iCloud are still to go.
-const REMOVED: StateKey<Vec<String>> = StateKey::new("iphoneServersRemoved", Vec::new);
 
 /// The servers this Mac is connected to and the look at what the iPhones lack there.
 #[derive(Default)]
@@ -57,79 +45,14 @@ pub(crate) struct Looks {
     pending: RefCell<Vec<Asked>>,
 }
 
-/// The way to a server this Mac is connected to, as long as it is.
-#[derive(Clone)]
-enum Way {
-    /// This Mac's own server, with the computer's name.
-    Local(Weak<Client>, String),
-    Remote {
-        connection: Weak<Connection>,
-        own: Own,
-        /// What it answered last over this connection, which it is not asked again each time.
-        answered: Option<Enroll>,
-    },
-}
-
-impl Way {
-    fn is_open(&self) -> bool {
-        match self {
-            Way::Local(client, _) => client.strong_count() > 0,
-            Way::Remote { connection, .. } => connection.strong_count() > 0,
-        }
-    }
-
-    /// Whether `other` is a newer way to the same server.
-    fn is_replaced_by(&self, other: &Way) -> bool {
-        match (self, other) {
-            (Way::Local(..), Way::Local(..)) => true,
-            (Way::Remote { own, .. }, Way::Remote { own: newer, .. }) => own.fingerprint == newer.fingerprint,
-            _ => false,
-        }
-    }
-
-    /// The server it leads to; blocks for this Mac's own.
-    fn own(&self) -> Option<Own> {
-        match self {
-            Way::Local(client, name) => Own::here(&*client.upgrade()?, name.clone()),
-            Way::Remote { own, .. } => Some(own.clone()),
-        }
-    }
-
-    /// What the server makes of `wanted`, `None` where no iPhone reaches it; blocks.
-    fn make(&self, wanted: &Enroll) -> Result<Option<Reachable>, Explained> {
-        match self {
-            Way::Local(client, _) => {
-                let Some(client) = client.upgrade() else {
-                    return Ok(None);
-                };
-                ide_server::grant::enroll(&client, wanted).map_err(|error| Explained(error.to_string()))
-            }
-            Way::Remote {
-                connection, answered, ..
-            } => {
-                let Some(connection) = connection.upgrade().filter(|_| answered.as_ref() != Some(wanted)) else {
-                    return Ok(None);
-                };
-                let script = ide_remote::with_server(r#""$_ide_server" grant"#);
-                let printed = super::served::run(&connection, &script, &to_json(wanted))?;
-                Ok(plan::parsed(&printed))
-            }
-        }
-    }
-}
-
 /// Hands the iPhones this Mac's own server, reached through `client`, known by the computer's name `name`.
 pub(super) fn local(cx: &AppContext, client: &Arc<Client>, name: String) {
-    reached(cx, Way::Local(Arc::downgrade(client), name));
+    reached(cx, Way::local(client, name));
 }
 
 /// Hands the iPhones the server of a remote host, reached through `connection` and known as `own`.
 pub(super) fn remote(back: &Back, connection: &Arc<Connection>, own: Own) {
-    let way = Way::Remote {
-        connection: Arc::downgrade(connection),
-        own,
-        answered: None,
-    };
+    let way = Way::remote(connection, own);
     let back = back.clone();
     ide_core::main_thread::main_soon(move || {
         back.with(|cx| reached(cx, way));
@@ -189,7 +112,16 @@ pub(super) fn look(cx: &AppContext) {
         };
         ide_core::thread::detach_or_run("making a device for the iPhone", move || {
             let look_up = |records: &[String]| published(&then, records);
-            let mut outcome = hand_on(&ways, &removed, found, phones, now, &Way::make, look_up);
+            let mac = ide_ui_companion::host_id();
+            let mut outcome = hand_on(
+                &ways,
+                &removed,
+                found,
+                phones,
+                (now, mac.as_deref()),
+                &Way::make,
+                look_up,
+            );
             let kept = settled(
                 &outcome.changes,
                 |(record, _)| record,
@@ -207,163 +139,6 @@ pub(super) fn look(cx: &AppContext) {
             ended(&back, Some((outcome, removed)));
         });
     });
-}
-
-/// What hears how a change of a record went.
-type Saved = Box<dyn FnOnce(Result<(), CloudError>) + Send>;
-
-/// Asks iCloud through `ask` for something about each of `items`, whose record `name` names, and gives the names of
-/// the records it did it with within [`LOOK_UP`]; the others it reports as `what`. Blocks.
-fn settled<T>(items: &[T], name: impl Fn(&T) -> &str, what: &'static str, ask: impl Fn(&T, Saved)) -> Vec<String> {
-    let (told, heard) = mpsc::channel();
-    for item in items {
-        let (told, name) = (told.clone(), name(item).to_owned());
-        let done = move |done: Result<(), CloudError>| match done {
-            Ok(()) => drop(told.send(name)),
-            Err(why) => ide_core::diag::report(what, why),
-        };
-        ask(item, Box::new(done));
-    }
-    drop(told);
-    let until = Instant::now() + LOOK_UP;
-    std::iter::from_fn(|| heard.recv_timeout(until.saturating_duration_since(Instant::now())).ok()).collect()
-}
-
-/// What a look came to.
-struct Outcome {
-    /// What iCloud held before it, and when it was read.
-    found: Found,
-    at: u64,
-    /// The devices this Mac's own server let in, with its certificate; `None` while it was not among the servers, as a
-    /// first look takes its word alone.
-    here: Option<Vec<(String, Vec<String>)>>,
-    /// The names and texts of the records to write.
-    changes: Vec<(String, String)>,
-    /// The names of the records to delete.
-    gone: Vec<String>,
-    /// The certificates of servers with a public key that has a device there now.
-    enrolled: Vec<(String, String)>,
-    /// What came of it for the iPhones.
-    told: Answered,
-    /// What each server, by its certificate, answered.
-    answered: Vec<(String, Enroll)>,
-}
-
-/// Does at the servers `ways` lead to what the iPhones `found` lack there at `now` and the user lets them have; the
-/// servers called `removed` are no longer handed on, and `look_up` tells which of the snapshots it gets iCloud holds, or
-/// nothing when that cannot be told.
-fn hand_on(
-    ways: &[Way],
-    removed: &[String],
-    found: Found,
-    mut phones: Phones,
-    now: u64,
-    make: &Make<'_>,
-    look_up: impl FnOnce(&[String]) -> Option<Vec<String>>,
-) -> Outcome {
-    let mut servers: Vec<(Own, &Way)> = Vec::new();
-    let (local, remote): (Vec<&Way>, Vec<&Way>) = ways.iter().partition(|way| matches!(way, Way::Local(..)));
-    for way in local.into_iter().chain(remote) {
-        let own = way.own();
-        servers.extend(
-            own.filter(|own| (servers.iter()).all(|(known, _)| known.fingerprint != own.fingerprint))
-                .map(|own| (own, way)),
-        );
-    }
-    let connected: Vec<&Own> = servers.iter().map(|(own, _)| own).collect();
-    let live: Vec<(String, Vec<String>)> = (connected.iter())
-        .map(|own| (own.fingerprint.clone(), own.devices.clone()))
-        .collect();
-    let here = (connected.iter().find(|own| own.here)).map(|own| vec![(own.fingerprint.clone(), own.devices.clone())]);
-    if let Some(here) = &here {
-        phones.first_look(&found, here, now);
-    }
-    phones.confirm(&live);
-    let mut after = found.clone();
-    after.remove(removed, &connected);
-    after.retire(&connected);
-    let mut outcome = Outcome {
-        found,
-        at: now,
-        here,
-        changes: Vec::new(),
-        gone: Vec::new(),
-        enrolled: Vec::new(),
-        told: Answered::default(),
-        answered: Vec::new(),
-    };
-    // A server's plan depends on its own record alone, which the others' answers leave as it is.
-    let plans: Vec<(&Way, Plan)> = (servers.iter())
-        .map(|(own, way)| (*way, plan::plan(&after, &phones, own, now)))
-        .collect();
-    let answers = side_by_side(&plans, |(way, plan)| match plan.asked() {
-        Some(wanted) => make(way, &wanted),
-        None => Ok(None),
-    });
-    for (((own, _), (_, plan)), made) in servers.iter().zip(&plans).zip(answers) {
-        let done = made.and_then(|made| carry_out(own, plan, made, &mut after, &mut outcome));
-        if let Err(why) = done {
-            ide_core::diag::report("making a device for the iPhone", format!("{}: {}", own.name, why.0));
-        }
-        after.replace_stale(own, &connected);
-    }
-    let records: Vec<String> = (servers.iter()).filter_map(|(own, _)| after.to_look_up(own)).collect();
-    let published = if records.is_empty() {
-        Some(Vec::new())
-    } else {
-        look_up(&records)
-    };
-    for (own, _) in &servers {
-        if published.is_none() && after.to_look_up(own).is_some() {
-            continue;
-        }
-        let mac = ide_ui_companion::host_id();
-        if let Err(why) = after.vouch(own, published.as_deref().unwrap_or_default(), mac.as_deref()) {
-            ide_core::diag::report("handing the iPhone a server", format!("{}: {}", own.name, why.0));
-        }
-    }
-    outcome.changes = after.changes(&outcome.found.grants);
-    outcome.gone = after.gone(&outcome.found.grants);
-    outcome
-}
-
-/// What has the server at a way do what is wanted of it.
-type Make<'a> = dyn Fn(&Way, &Enroll) -> Result<Option<Reachable>, Explained> + Sync + 'a;
-
-/// Runs `run` for each of `items` on a thread of its own, so one that takes long holds up no other, and gives what
-/// came of each in their order.
-fn side_by_side<T: Sync, R: Send>(items: &[T], run: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    std::thread::scope(|scope| {
-        let running: Vec<_> = items.iter().map(|item| scope.spawn(|| run(item))).collect();
-        (running.into_iter())
-            .map(|thread| thread.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
-            .collect()
-    })
-}
-
-/// Takes what the server `own` `made` of what `plan` wants into `after` and `outcome`.
-fn carry_out(
-    own: &Own,
-    plan: &Plan,
-    made: Option<Reachable>,
-    after: &mut Found,
-    outcome: &mut Outcome,
-) -> Result<(), Explained> {
-    if let Some(wanted) = plan.asked().filter(|_| made.is_some()) {
-        outcome.answered.push((own.fingerprint.clone(), wanted));
-    }
-    let told = plan.answered(made.as_ref());
-    if let Some(reachable) = &made {
-        let here = reachable.enrolled.iter();
-        (outcome.enrolled).extend(here.map(|public| (own.fingerprint.clone(), public.clone())));
-    }
-    outcome.told.withdrawn.extend(told.withdrawn);
-    outcome.told.list.extend(told.list);
-    plan::take_in(after, own, plan, made)?;
-    if after.can_reach(own) {
-        outcome.told.ask.extend(told.ask);
-    }
-    Ok(())
 }
 
 /// Which of the snapshots `records` iCloud holds; blocks, and `None` when it does not say.
@@ -404,81 +179,15 @@ fn ended(back: &Back, outcome: Option<(Outcome, Vec<String>)>) {
 
 fn take_in(cx: &AppContext, outcome: Outcome) {
     let looks = cx.iphones();
-    looks.note_answers(&outcome.answered);
+    for way in looks.ways.borrow_mut().iter_mut() {
+        way.note(&outcome.answered);
+    }
     let mut next = None;
     change(cx, |phones| {
-        if let Some(here) = &outcome.here {
-            phones.first_look(&outcome.found, here, outcome.at);
-        }
-        phones.note(&outcome.found, &outcome.enrolled);
-        for (phone, since) in &outcome.told.withdrawn {
-            phones.withdraw(phone, *since);
-        }
-        for asked in &outcome.told.list {
-            phones.list(asked);
-        }
-        let mut pending = looks.pending.borrow_mut();
-        next = next_question(phones, &mut pending, &outcome, seconds());
+        next = outcome.take_into(phones, &mut looks.pending.borrow_mut(), seconds());
     });
     if let Some(asked) = next {
         ask::ask(cx, asked);
-    }
-}
-
-/// The iPhone to ask about next at `now`, of those `pending` and those `outcome` adds, which all stay pending until
-/// they are answered or their key is gone; `None` while the user is left alone after a no, when the settings list them.
-fn next_question(phones: &mut Phones, pending: &mut Vec<Asked>, outcome: &Outcome, now: u64) -> Option<Asked> {
-    for asked in &outcome.told.ask {
-        if !pending.contains(asked) {
-            pending.push(asked.clone());
-        }
-    }
-    pending.retain(|asked| {
-        (outcome.found.phones.iter())
-            .any(|phone| Asked::of(phone) == *asked && phones.standing(phone) == phones::Standing::Unknown)
-    });
-    if phones.is_quiet(now) {
-        for asked in pending.iter() {
-            phones.list(asked);
-        }
-        return None;
-    }
-    pending.first().cloned()
-}
-
-impl Outcome {
-    /// Forgets the answers of the servers whose records are to change and are not among `kept`, so each is asked
-    /// again.
-    fn forget_unkept(&mut self, kept: &[String]) {
-        let is_lost = |server: &str| {
-            let record = ide_companion::grant_record(server);
-            self.changes.iter().any(|(changed, _)| *changed == record) && !kept.contains(&record)
-        };
-        self.answered.retain(|(server, _)| !is_lost(server));
-    }
-
-    /// Those of the `removed` servers that need no other look, now that iCloud `deleted` these records.
-    fn done_with(&self, mut removed: Vec<String>, deleted: &[String]) -> Vec<String> {
-        let left: Vec<String> = (self.gone.iter())
-            .filter(|record| !deleted.contains(record))
-            .cloned()
-            .collect();
-        removed.retain(|name| !self.found.hands_on(name, &left));
-        removed
-    }
-}
-
-impl Looks {
-    fn note_answers(&self, answered: &[(String, Enroll)]) {
-        for way in self.ways.borrow_mut().iter_mut() {
-            if let Way::Remote {
-                own, answered: last, ..
-            } = way
-                && let Some((_, wanted)) = answered.iter().find(|(server, _)| *server == own.fingerprint)
-            {
-                *last = Some(wanted.clone());
-            }
-        }
     }
 }
 
@@ -491,9 +200,7 @@ fn change(cx: &AppContext, change: impl FnOnce(&mut Phones)) {
     if phones == before {
         return;
     }
-    if let Err(error) = settings.set(&PHONES, &phones) {
-        ide_core::diag::report("keeping which iPhones may connect", error);
-    }
+    ide_ui_common::unsaved::kept("keeping which iPhones may connect", settings.set(&PHONES, &phones));
     crate::server_link::network::show(cx);
 }
 
@@ -522,22 +229,9 @@ pub(crate) fn removed(cx: &AppContext, name: &str) {
     look(cx);
 }
 
-/// Keeps what `change` makes of the removed servers whose records are still to go, also over a restart.
-fn change_removed(state: &mut State, change: impl FnOnce(&mut Vec<String>)) {
-    let before = state.get(&REMOVED);
-    let mut names = before.clone();
-    change(&mut names);
-    if names != before
-        && let Err(error) = state.set(&REMOVED, &names)
-    {
-        ide_core::diag::report("keeping which servers no iPhone is handed", error);
-    }
-}
-
 /// The server called `name` is gone from its machine, so no way leads to it, and no iPhone is handed it any longer.
 pub(crate) fn uninstalled(cx: &AppContext, name: &str) {
-    let leads_there = |way: &Way| matches!(way, Way::Remote { own, .. } if own.name == name);
-    cx.iphones().ways.borrow_mut().retain(|way| !leads_there(way));
+    cx.iphones().ways.borrow_mut().retain(|way| !way.leads_to(name));
     removed(cx, name);
 }
 
@@ -553,24 +247,30 @@ fn seconds() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// The names and texts of the records `found`; a text counts only from the encrypted field.
-fn held(found: Result<Vec<(String, Fields)>, CloudError>) -> Result<Vec<(String, Option<String>)>, CloudError> {
-    let records = match found {
-        Ok(records) => records,
-        // Before the first grant the development schema lacks the record type.
-        Err(why) if why.description().contains("record type") => Vec::new(),
-        Err(why) => return Err(why),
-    };
-    let sealed = |fields: Fields| {
-        fields.into_iter().find_map(|(key, value)| match value {
-            Value::Private { text, sealed: true } if key == GRANT_FIELD => Some(text),
-            _ => None,
-        })
-    };
-    Ok((records.into_iter())
-        .map(|(name, fields)| (name, sealed(fields)))
-        .collect())
-}
-
 #[cfg(test)]
-mod tests;
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mac_without_the_iphone_entitlement_hands_on_no_server() {
+        assert!(
+            !super::super::entitled(),
+            "a test binary carries no provisioning profile"
+        );
+    }
+
+    #[test]
+    fn a_question_without_a_window_to_show_it_on_is_asked_at_the_next_look() {
+        let cx = AppContext::default();
+        let asked = Asked {
+            phone: "p".into(),
+            public: "spki-sha256:00".into(),
+            name: "iPhone".into(),
+        };
+        ask::ask(&cx, asked.clone());
+        assert!(!cx.iphones().asking.get());
+        cx.iphones().asking.set(true);
+        ask::ask(&cx, asked);
+        assert!(cx.iphones().asking.get(), "one question at a time");
+    }
+}

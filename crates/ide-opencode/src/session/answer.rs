@@ -3,7 +3,8 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use ide_thread::{Answer, Decision, ErrorKind, Status, Update};
+use ide_agent_core::asks::withdrawn;
+use ide_thread::{Answer, Decision, ErrorKind, Update};
 use serde_json::{Value, json};
 
 use super::{After, Choice, Event, Session, SessionError, Shared, unit};
@@ -16,17 +17,15 @@ use crate::requests::{self, AskKind, Offer};
 fn undo(restore: impl FnOnce(&mut super::State) -> Vec<Update> + Send + 'static) -> After {
     Box::new(move |result, shared: &Arc<Shared>| {
         if let Err(error) = result {
-            let updates = {
-                let mut state = shared.core.state();
-                let mut updates = restore(&mut state);
+            shared.core.update(|state| {
+                let mut updates = restore(state);
                 updates.extend(
                     state
                         .mapper
                         .error(ErrorKind::Other, error.to_string(), SystemTime::now()),
                 );
                 updates
-            };
-            shared.core.apply(updates);
+            });
             shared.core.emit(Event::Capabilities);
         }
     })
@@ -51,28 +50,27 @@ fn gone(error: &SessionError) -> bool {
 /// the event stream told it first; on failure it waits again and the failure becomes a notice, or it is withdrawn
 /// when the server no longer has it.
 pub(super) fn answered(shared: &Shared, id: &str, result: &Result<Value, SessionError>) {
-    let updates = {
-        let mut state = shared.core.state();
-        let state = &mut *state;
+    shared.core.update(|state| {
         let Some(offer) = state.asks.get_mut(id) else {
-            return;
+            return Vec::new();
         };
         match result {
             Ok(_) => {
                 let decision = offer.sending.take().unwrap_or(Decision::Denied { message: None });
-                let Some(offer) = state.asks.remove(id) else {
-                    return;
+                let Some(offer) = state.asks.take(id) else {
+                    return Vec::new();
                 };
-                let resume = state.asks.is_empty() && state.thread.status() == Status::RequiresAction;
-                requests::decided(&offer, decision, resume)
+                let mut updates = requests::decided(&offer, decision, false);
+                updates.extend(state.asks.resumed(state.thread.status(), false));
+                updates
             }
             Err(error) => {
                 offer.sending = None;
                 let mut updates = Vec::new();
                 if gone(error)
-                    && let Some(offer) = state.asks.remove(id)
+                    && let Some(offer) = state.asks.take(id)
                 {
-                    updates.push(requests::withdrawn(offer));
+                    updates.push(withdrawn(offer.key));
                 }
                 updates.extend(
                     state
@@ -82,8 +80,7 @@ pub(super) fn answered(shared: &Shared, id: &str, result: &Result<Value, Session
                 updates
             }
         }
-    };
-    shared.core.apply(updates);
+    });
 }
 
 impl Session {
@@ -190,11 +187,10 @@ impl Session {
             return Err(SessionError::Own(OpenCodeError::UnknownOption(id.to_string())));
         }
         let path = self.shared.session_path("/agent")?;
-        let previous = {
-            let mut state = self.shared.core.state();
-            state.caps.agent.replace(id.to_string())
-        };
-        self.shared.core.apply(vec![Update::Mode(id.to_string())]);
+        let previous = self.shared.core.change(|state| {
+            let previous = state.caps.agent.replace(id.to_string());
+            (vec![Update::Mode(id.to_string())], previous)
+        });
         self.shared.core.emit(Event::Capabilities);
         let after = undo(move |state| {
             state.caps.agent.clone_from(&previous);
@@ -222,10 +218,11 @@ impl Session {
 
     fn switch_model(&self, model: ModelRef) -> Result<(), SessionError> {
         let path = self.shared.session_path("/model")?;
-        let previous = self.shared.core.state().caps.model.replace(model.clone());
-        self.shared
-            .core
-            .apply(vec![Update::Model(model.id()), Update::Effort(model.variant.clone())]);
+        let previous = self.shared.core.change(|state| {
+            let previous = state.caps.model.replace(model.clone());
+            let shown = vec![Update::Model(model.id()), Update::Effort(model.variant.clone())];
+            (shown, previous)
+        });
         self.shared.core.emit(Event::Capabilities);
         let after = undo(move |state| {
             state.caps.model.clone_from(&previous);

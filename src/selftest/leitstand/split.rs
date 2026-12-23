@@ -19,8 +19,8 @@ use super::super::helpers::{wait_within, window_of};
 use super::super::{check, finish, give_up, give_up_saying, snapshot};
 use super::queue::condition;
 use super::queue::saying;
-use crate::leitstand::Command;
 use crate::util::constant;
+use ide_leitstand::Command;
 
 const PROJECT: &str = "leitstand-split-project";
 const WORKFLOW: &str = "[[gates.command]]\nname = \"check\"\nrun = \"true\"\n";
@@ -193,7 +193,6 @@ fn approve(root: PathBuf, id: OrderId) {
         return give_up(scenario(), "the folder's window stays open");
     };
     if let Some(window) = controller.window() {
-        window.displayIfNeeded();
         snapshot(&window, scenario());
         window.setAppearance(NSAppearance::appearanceNamed(constant!(NSAppearanceNameDarkAqua)).as_deref());
         snapshot(&window, &format!("{}-dark", scenario()));
@@ -241,7 +240,7 @@ fn parts_made(root: PathBuf, id: OrderId, made: bool) {
         .skip(1)
         .map(|c| {
             cx.leitstand()
-                .with_order(&root, c, |o| *o.phase() == Phase::Predecessors && !o.finished())
+                .with_order(&root, c, |o| o.phase() == Phase::Predecessors && !o.finished())
                 .unwrap_or(false)
         })
         .collect();

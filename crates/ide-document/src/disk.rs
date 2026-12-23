@@ -1,16 +1,24 @@
 //! A file as the document reads and writes it: decoding, what makes a file read-only, its identity and its stamp, and
-//! a write that leaves either the old file or the new one.
+//! a write that leaves either the old file or the new one, or where only the file itself can be written, the old
+//! content in a file beside it.
 
-use std::fs::{self, File, Metadata, OpenOptions};
-use std::io::{self, Read, Write};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::fs::{self, File, Metadata};
+use std::io::{self, Read};
+#[cfg(test)]
+use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use splat_file_state::{Encoding, FileFormat, Fingerprint, Stamp};
 
 use crate::charset::{Charset, Unmappable};
 use crate::store::Checksum;
+
+mod exchange;
+mod write;
+
+pub(crate) use exchange::{Expected, WriteError};
+pub(crate) use write::{write, write_over};
 
 /// The largest file a document opens.
 pub(crate) const MAX_FILE_BYTES: u64 = 512 << 20;
@@ -49,7 +57,7 @@ pub enum ReadOnly {
 
 impl ReadOnly {
     /// Whether the text shown differs from the file, so that no save may write it.
-    pub(crate) fn is_lossy(self) -> bool {
+    pub fn is_lossy(self) -> bool {
         matches!(self, ReadOnly::Binary | ReadOnly::Undecodable)
     }
 
@@ -284,80 +292,6 @@ pub(crate) fn save_target(path: &Path) -> io::Result<PathBuf> {
     }
 }
 
-/// Writes `bytes` as the file at `path` and returns its new stamp. The bytes go to a new file beside it that then
-/// takes its place, with the old file's permissions, after which the folder is flushed, so a crash or a power loss
-/// leaves the old file or the new one. A file with
-/// further hard links or another owner is written in place instead, since replacing it would cut the links or
-/// change the owner.
-pub(crate) fn write(path: &Path, bytes: &[u8]) -> io::Result<Stamp> {
-    let target = save_target(path)?;
-    let existing = fs::metadata(&target).ok();
-    if existing.as_ref().is_some_and(|meta| meta.nlink() > 1) {
-        return write_in_place(&target, bytes);
-    }
-    let folder = target.parent().unwrap_or(Path::new("/"));
-    let name = target.file_name().unwrap_or_default().to_string_lossy();
-    let (temporary, mut file) = match create_beside(folder, &name) {
-        Ok(created) => created,
-        Err(error) if existing.is_some() && error.kind() == io::ErrorKind::PermissionDenied => {
-            return write_in_place(&target, bytes);
-        }
-        Err(error) => return Err(error),
-    };
-    let written = (|| {
-        if let Some(meta) = &existing {
-            let own = file.metadata()?;
-            if own.uid() != meta.uid() {
-                return Ok(false);
-            }
-            if own.gid() != meta.gid() && std::os::unix::fs::fchown(&file, None, Some(meta.gid())).is_err() {
-                return Ok(false);
-            }
-            file.set_permissions(fs::Permissions::from_mode(meta.permissions().mode() & 0o7777))?;
-        }
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        drop(file);
-        fs::rename(&temporary, &target)?;
-        Ok(true)
-    })();
-    match written {
-        Ok(true) => {
-            // Some file systems refuse to flush a folder; the file has its new content and name either way.
-            let _ = File::open(folder).and_then(|folder| folder.sync_all());
-            Ok(stamp(&target))
-        }
-        Ok(false) => {
-            let _ = fs::remove_file(&temporary);
-            write_in_place(&target, bytes)
-        }
-        Err(error) => {
-            let _ = fs::remove_file(&temporary);
-            Err(error)
-        }
-    }
-}
-
-fn write_in_place(target: &Path, bytes: &[u8]) -> io::Result<Stamp> {
-    let mut file = OpenOptions::new().write(true).truncate(true).open(target)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    Ok(stamp_of(&file.metadata()?))
-}
-
-fn create_beside(folder: &Path, name: &str) -> io::Result<(PathBuf, File)> {
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    loop {
-        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = folder.join(format!(".{name}.{}-{n}.tmp", std::process::id()));
-        match OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(file) => return Ok((path, file)),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error),
-        }
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -427,97 +361,6 @@ pub(crate) mod tests {
             encode_as(FileFormat::default(), Some(Charset::Latin1), "ü"),
             Ok(vec![0xFC])
         );
-    }
-
-    #[test]
-    fn a_save_replaces_the_file_and_keeps_its_permissions() {
-        let dir = scratch("permissions");
-        let path = dir.join("script.sh");
-        fs::write(&path, "old").unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o751)).unwrap();
-        let before = FileKey::of(&path).unwrap();
-        let stamp = write(&path, b"new").unwrap();
-        assert_eq!(fs::read(&path).unwrap(), b"new");
-        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o7777, 0o751);
-        assert_ne!(
-            FileKey::of(&path).unwrap(),
-            before,
-            "a new file took the old one's place"
-        );
-        assert_eq!(stamp, super::stamp(&path));
-        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "no temporary file stays behind");
-    }
-
-    #[test]
-    fn a_save_into_a_folder_that_cannot_be_flushed_still_replaces_the_file() {
-        let dir = scratch("unflushable");
-        let folder = dir.join("write-only");
-        fs::create_dir(&folder).unwrap();
-        let path = folder.join("file.txt");
-        fs::write(&path, "old").unwrap();
-        let before = FileKey::of(&path).unwrap();
-        fs::set_permissions(&folder, fs::Permissions::from_mode(0o300)).unwrap();
-        let written = write(&path, b"new");
-        fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
-        written.unwrap();
-        assert_eq!(fs::read(&path).unwrap(), b"new");
-        assert_ne!(
-            FileKey::of(&path).unwrap(),
-            before,
-            "a new file took the old one's place"
-        );
-        assert_eq!(
-            fs::read_dir(&folder).unwrap().count(),
-            1,
-            "no temporary file stays behind"
-        );
-    }
-
-    #[test]
-    fn a_save_through_a_symbolic_link_writes_its_target_and_keeps_the_link() {
-        let dir = scratch("symlink");
-        fs::create_dir(dir.join("real")).unwrap();
-        let target = dir.join("real/file.txt");
-        fs::write(&target, "old").unwrap();
-        let link = dir.join("link.txt");
-        symlink("real/file.txt", &link).unwrap();
-        write(&link, b"new").unwrap();
-        assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
-        assert_eq!(fs::read(&target).unwrap(), b"new");
-        assert_eq!(FileKey::of(&link).unwrap(), FileKey::of(&target).unwrap());
-
-        let dangling = dir.join("dangling.txt");
-        symlink("real/new.txt", &dangling).unwrap();
-        write(&dangling, b"born").unwrap();
-        assert_eq!(fs::read(dir.join("real/new.txt")).unwrap(), b"born");
-        assert!(fs::symlink_metadata(&dangling).unwrap().file_type().is_symlink());
-    }
-
-    #[test]
-    fn a_file_with_another_hard_link_is_written_in_place() {
-        let dir = scratch("hardlink");
-        let path = dir.join("a.txt");
-        fs::write(&path, "old").unwrap();
-        fs::hard_link(&path, dir.join("b.txt")).unwrap();
-        write(&path, b"new").unwrap();
-        assert_eq!(fs::read(dir.join("b.txt")).unwrap(), b"new");
-        assert_eq!(FileKey::of(&path).unwrap(), FileKey::of(&dir.join("b.txt")).unwrap());
-    }
-
-    #[test]
-    fn a_save_keeps_the_spelling_of_a_name_on_a_volume_that_ignores_case() {
-        let dir = scratch("case");
-        let path = dir.join("README.md");
-        fs::write(&path, "old").unwrap();
-        let other_case = dir.join("readme.md");
-        if !other_case.exists() {
-            return;
-        }
-        assert_eq!(FileKey::of(&other_case).unwrap(), FileKey::of(&path).unwrap());
-        write(&other_case, b"new").unwrap();
-        let names: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
-        assert_eq!(names, ["README.md"]);
-        assert_eq!(fs::read(&path).unwrap(), b"new");
     }
 
     #[test]

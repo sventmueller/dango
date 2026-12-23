@@ -60,6 +60,14 @@ impl Shell for System {
     }
 }
 
+pub(crate) fn run(cmd: &mut Command) -> Result<(), String> {
+    System.run(cmd)
+}
+
+pub(crate) fn stdout(cmd: &mut Command) -> Result<String, String> {
+    System.stdout(cmd)
+}
+
 #[cfg(test)]
 pub(crate) mod fake {
     use std::ffi::OsStr;

@@ -58,7 +58,7 @@ fn open_on(
             tab_state.toggle_sandbox();
         }
     }
-    tab.header.set_badge(Some(&badge));
+    tab.views.header().set_badge(Some(&badge));
     tab.add_to_window(state, controller);
     state.agent_tabs.tabs.borrow_mut().push(tab.clone());
     tab.take_feed();
@@ -142,7 +142,7 @@ impl AgentTab {
     /// Shows in the head how the registry reaches the tab's session.
     pub(crate) fn show_link(&self) {
         let link = self.state.borrow().source().link();
-        self.header.set_link(&link);
+        self.views.header().set_link(&link);
     }
 
     /// Reads the session again after its server and the app did not understand each other (E471).
@@ -263,7 +263,7 @@ fn hear(tab: &AgentTab, signal: Signal, path: PathKind, heard: &mut Heard) {
         Signal::Failed { message, kind } => heard.problem = problem_of(tab, path, message, &kind),
         Signal::SignIn { server, outcome } => super::dialogs::signed_in(tab, server.as_deref(), outcome),
         #[cfg(feature = "own-agent")]
-        Signal::RuleAdded(rule) => crate::own_agent::add_rule(&tab.cwd, rule),
+        Signal::RuleAdded(rule) => crate::own_agent::add_rule(tab.cwd(), rule),
         #[cfg(feature = "checkpoints")]
         Signal::CheckpointFinished { started, finished, .. } => {
             tab.state.borrow_mut().checkpoint_finished(&started, &finished);
@@ -284,19 +284,12 @@ fn problem_of(tab: &AgentTab, path: PathKind, message: String, kind: &FailureKin
         PathKind::Claude | PathKind::Replay => source::problem_of(kind),
         PathKind::Codex | PathKind::OpenCode => Some(Problem::Start(message)),
         PathKind::Acp => tab.launcher.acp_problem(tab, message, kind),
-        #[cfg(feature = "own-agent")]
-        PathKind::Own => {
+        PathKind::Own if cfg!(feature = "own-agent") => {
             ide_core::diag::report("the own agent", message);
             None
         }
+        PathKind::Own => Some(Problem::Start(message)),
         PathKind::Scripted => None,
-        #[cfg(not(feature = "own-agent"))]
-        #[expect(
-            clippy::allow_attributes,
-            reason = "only ide-session's feature `own-agent`, which another crate may turn on, makes it reachable"
-        )]
-        #[allow(unreachable_patterns, reason = "the own agent, which this build does not offer")]
-        _ => Some(Problem::Start(message)),
     }
 }
 
@@ -329,11 +322,11 @@ fn take_other(tab: &AgentTab, heard: Heard, thread: std::sync::Arc<ide_thread::T
         tab.state.borrow_mut().learn();
         let handle = tab.state.borrow().source().handle();
         if let Some(handle) = handle {
-            ide_session::history::remember_threads(&handle, &tab.cwd);
+            ide_session::history::remember_threads(&handle, tab.cwd());
         }
-        if tab.agent.is_acp() {
+        if tab.identity.agent().is_acp() {
             crate::acp::acp_apply_choice(tab);
-            tab.send_queued();
+            crate::sending::send_queued(tab);
         }
     }
     if heard.problem.is_some() {
@@ -392,7 +385,9 @@ fn take_batch(tab: &AgentTab, own: &Driven, batch: ide_session::Batch) {
     }
     match own.kind() {
         PathKind::Claude | PathKind::Replay => take_claude(tab, heard, batch.thread, &batch.changes),
-        _ => take_other(tab, heard, batch.thread, &batch.changes),
+        PathKind::Codex | PathKind::OpenCode | PathKind::Acp | PathKind::Own | PathKind::Scripted => {
+            take_other(tab, heard, batch.thread, &batch.changes);
+        }
     }
 }
 

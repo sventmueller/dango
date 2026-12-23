@@ -20,7 +20,7 @@ impl<'a> TimelineProbe<'a> {
 impl TimelineProbe<'_> {
     /// How many cards were built so far.
     pub fn built(&self) -> usize {
-        self.0.built.get()
+        self.0.built()
     }
 
     /// Checks the geometry of visible rows against the heights published to AppKit.
@@ -36,16 +36,16 @@ impl TimelineProbe<'_> {
 
     /// Includes deferred height correction and drawing in the streaming timing budget.
     pub fn settle(&self) {
-        if let Some(window) = self.0.scroll.window() {
+        if let Some(window) = self.0.view().window() {
             window.layoutIfNeeded();
         }
         self.0.width_changed();
         for _ in 0..32 {
             self.0.flush_corrections();
-            if let Some(window) = self.0.scroll.window() {
+            if let Some(window) = self.0.view().window() {
                 window.displayIfNeeded();
             }
-            if self.0.corrections.borrow().is_empty() {
+            if self.0.is_settled() {
                 break;
             }
         }
@@ -144,12 +144,7 @@ impl TimelineProbe<'_> {
             }
             view.subviews().iter().find_map(|child| find(&child, label))
         }
-        let row = self
-            .0
-            .positions
-            .borrow()
-            .iter()
-            .find_map(|(entry, row)| (entry.get() == id).then_some(*row));
+        let row = self.0.row_of(id);
         let Some(row) = row.and_then(|r| isize::try_from(r).ok()) else {
             return false;
         };
@@ -169,12 +164,7 @@ impl TimelineProbe<'_> {
     /// Selects the row of entry `id` and sends the table the key `key`, as typing it with the timeline focused does;
     /// whether the entry has a row.
     pub fn key_on(&self, id: u64, key: &str) -> bool {
-        let row = self
-            .0
-            .positions
-            .borrow()
-            .iter()
-            .find_map(|(entry, row)| (entry.get() == id).then_some(*row));
+        let row = self.0.row_of(id);
         let Some(row) = row else { return false };
         self.0.table.scrollRowToVisible(isize::try_from(row).unwrap_or(0));
         self.0
@@ -335,26 +325,23 @@ impl TimelineProbe<'_> {
 
     /// The height of the table of cards.
     pub fn content_height(&self) -> f64 {
-        self.0
-            .scroll
-            .documentView()
-            .map_or(0.0, |table| table.frame().size.height)
+        self.0.table.frame().size.height
     }
 
     /// The height of the part of the table in view.
     pub fn visible_height(&self) -> f64 {
-        self.0.scroll.contentView().bounds().size.height
+        self.0.view().contentView().bounds().size.height
     }
 
     /// Where the part in view begins, from the top of the table.
     pub fn scroll_offset(&self) -> f64 {
-        self.0.scroll.contentView().bounds().origin.y
+        self.0.view().contentView().bounds().origin.y
     }
 
     /// Scrolls the part in view to begin `y` from the top of the table, as the user would.
     pub fn scroll_to(&self, y: f64) {
         self.0
-            .scroll
+            .view()
             .contentView()
             .scrollToPoint(objc2_foundation::NSPoint::new(0.0, y));
     }
@@ -412,7 +399,7 @@ impl TimelineProbe<'_> {
 
     /// The scroll view of the timeline, for scrolling it as a trackpad would while frames are timed.
     pub fn scroll_view(&self) -> Retained<objc2_app_kit::NSScrollView> {
-        objc2::Message::retain(&*self.0.scroll)
+        objc2::Message::retain(self.0.view())
     }
 
     /// Gives the text of plan `id`'s card the keyboard focus in its window; whether it has a text that took it.

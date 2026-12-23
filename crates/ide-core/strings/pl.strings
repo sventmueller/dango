@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "Druga strona odrzuciła połączenie.";
 "Ein Teil des Pfads ist kein Ordner." = "Część ścieżki nie jest folderem.";
 "Es gibt dort schon eine Datei dieses Namens." = "Plik o tej nazwie już tam istnieje.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "Plik jest uszkodzony i pozostanie niezmieniony, dopóki go nie naprawisz.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Nie można odczytać pliku; pozostanie niezmieniony.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "Plik pochodzi z nowszej wersji i pozostanie niezmieniony.";

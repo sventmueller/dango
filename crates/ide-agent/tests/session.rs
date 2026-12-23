@@ -4,6 +4,8 @@
 #![expect(clippy::unwrap_used, clippy::panic, reason = "test helpers")]
 
 mod common;
+#[path = "session/panics.rs"]
+mod panics;
 #[path = "session/renew.rs"]
 mod renew;
 #[path = "session/stored.rs"]

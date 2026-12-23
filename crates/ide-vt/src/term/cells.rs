@@ -194,7 +194,7 @@ struct Run {
 #[cfg(test)]
 mod tests {
     use crate::graphics::Pixels;
-    use crate::history::COPIES;
+    use crate::history::{WORK, Work};
     use crate::term::{Size, Terminal};
 
     #[test]
@@ -223,12 +223,12 @@ mod tests {
         terminal.image_into_cells(Pixels::new(10, 20, vec![0; 800]).unwrap(), (1, 1), [10.0, 20.0]);
         terminal.advance(&b"\r\n".repeat(20));
         terminal.grid_mut().scroll_view(10);
-        COPIES.set(0);
+        WORK.set(Work::default());
         assert!(terminal.visible_images().is_empty());
-        assert_eq!(COPIES.get(), 0, "with no image in view");
+        assert_eq!(WORK.get().copies, 0, "with no image in view");
         terminal.grid_mut().scroll_view(100);
-        COPIES.set(0);
+        WORK.set(Work::default());
         assert_eq!(terminal.visible_images().len(), 1);
-        assert_eq!(COPIES.get(), 0, "with one in view");
+        assert_eq!(WORK.get().copies, 0, "with one in view");
     }
 }

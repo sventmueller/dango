@@ -20,6 +20,8 @@ use objc2_foundation::{NSDate, NSDateFormatter, NSDateFormatterStyle, NSSize};
 use splat_i18n::tf;
 
 use self::overlay::{BlockOverlay, Look};
+#[cfg(feature = "selftest")]
+pub(crate) use self::overlay::{click_folded_hint, click_offer, offer_shown};
 use super::view::TerminalView;
 use ide_ui_common::util::{main_after, ns};
 
@@ -99,7 +101,7 @@ impl Blocks {
 
     /// Shows the blocks of the screen as it is now.
     fn update(&self, view: &TerminalView) {
-        if !crate::host().config().terminal.blocks {
+        if !crate::host::settings_host().config().terminal.blocks {
             if let Some(overlay) = self.overlay() {
                 overlay.removeFromSuperview();
                 self.overlay.borrow_mut().take();
@@ -126,7 +128,7 @@ impl Blocks {
             (theme.palette.foreground, theme.palette.background)
         };
         let look = Look {
-            family: crate::host().config().face().family,
+            family: crate::host::settings_host().config().face().family,
             size: view.font_size(),
             foreground,
             background,
@@ -227,7 +229,7 @@ impl TerminalView {
 
     /// Collapses the output of block `id`, else of the current one, or shows it again (F78); whether it is collapsed.
     pub fn toggle_block(&self, id: Option<u64>) -> bool {
-        let shown = crate::host().config().terminal.blocks;
+        let shown = crate::host::settings_host().config().terminal.blocks;
         let Some(id) = Blocks::block_or_current(self, id).filter(|_| shown) else {
             NSBeep();
             return false;

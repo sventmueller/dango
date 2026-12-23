@@ -138,8 +138,8 @@ fn opened(
     status: Rc<String>,
     then: Box<dyn FnOnce()>,
 ) {
-    controller.open_file(&names.a);
-    controller.open_file(&names.b);
+    controller.tabs().open_file(&names.a);
+    controller.tabs().open_file(&names.b);
     let (probe, wanted) = (controller.clone(), names.clone());
     wait_within(
         CONNECT,

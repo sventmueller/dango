@@ -10,12 +10,12 @@ use objc2_ui_kit::{
 };
 use splat_i18n::{t, tf};
 
-use crate::appearance::{Drawn, ns, session_image, status_colour, status_word, symbol};
+use crate::appearance::{Drawn, ns, session_detail, session_image, session_name, status_colour, status_word, symbol};
 use crate::view_kit::{Text, activate, label};
 
 pub(crate) fn title_of(item: &Attention) -> String {
     match &item.session {
-        Some(session) => session.title.clone(),
+        Some(session) => session_name(session),
         None => match item.workspace.git.as_ref().and_then(|g| g.branch.as_deref()) {
             Some(branch) => tf("Pipeline auf {}", &[branch]),
             None => t("Pipeline").to_owned(),
@@ -27,7 +27,7 @@ pub(crate) fn title_of(item: &Attention) -> String {
 pub(crate) fn about_of(item: &Attention) -> String {
     let status = item.status();
     let detail = match &item.session {
-        Some(session) => session.detail.clone(),
+        Some(session) => session_detail(session).to_owned(),
         None => item.workspace.ci.as_ref().map(|c| c.text.clone()).unwrap_or_default(),
     };
     let is_order = item.session.as_ref().is_some_and(|s| s.kind == Kind::Order);

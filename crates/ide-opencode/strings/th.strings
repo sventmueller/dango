@@ -6,3 +6,4 @@
 "OpenCode: {}" = "OpenCode: {}";
 "Standard" = "ค่าเริ่มต้น";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "ไม่ชัดเจนว่าเอเจนต์รับข้อความแล้วหรือไม่ ตรวจสอบบทสนทนาก่อนที่จะส่งข้อความอีกครั้ง";
+"Der Agent ist nicht erreichbar." = "ไม่สามารถเข้าถึงเอเจนต์ได้";

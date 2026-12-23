@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "Συνδεθείτε εκκινώντας το claude στο τερματικό: {}";
 "Unerwartete Antwort: {}" = "Μη αναμενόμενη απάντηση: {}";
 "{} wurde nicht gefunden." = "Το {} δεν βρέθηκε.";
+"Der Agent arbeitet noch." = "Ο πράκτορας εργάζεται ακόμη.";

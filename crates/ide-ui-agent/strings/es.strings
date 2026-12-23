@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "Esta entrada necesita una versión más reciente de la app.";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "No se ha podido guardar el mensaje en este Mac, por lo que no se ha enviado. Comprueba el espacio libre y vuelve a enviar el mensaje.";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "El servidor no conoce este comando. Actualiza el servidor.";
+"Auf claude.ai verbinden" = "Conectar en claude.ai";
+"Nichts gefunden" = "No se ha encontrado nada";
+"Regel „{}“ entfernen?" = "¿Eliminar la regla «{}»?";
+"Standard (empfohlen)" = "Por omisión (recomendado)";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Conecta el servidor en el navegador y haz clic después aquí en «Volver a conectar».";
+"Weitere anzeigen ({})" = "Mostrar más ({})";
+"„{}“ liegt in der Zwischenablage." = "«{}» está en el portapapeles.";

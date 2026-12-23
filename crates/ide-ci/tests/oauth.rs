@@ -11,7 +11,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ide_ci::oauth::{self, LoginError, Pkce};
-use ide_ci::{Auth, Commands, HostRule, Memory, Network, Printed, Source, candidates};
+use ide_ci::{
+    Auth, Commands, Forge, HostRule, Memory, Network, Printed, SecretError, SecretStore, Source, Unsaved, candidates,
+};
 
 /// Answers each path from a queue of bodies, the last one repeating, and keeps every request's path and body.
 struct Stub {
@@ -263,7 +265,8 @@ fn a_kept_token_about_to_expire_is_renewed_and_kept_again_per_account() {
     )]);
     let rules = [HostRule::parse(&format!("127.0.0.1:{}/gitlab=gitlab", stub.port)).unwrap()];
     let forge = candidates(&format!("http://127.0.0.1:{}/gitlab/group/app.git", stub.port), &rules).remove(0);
-    let auth = Auth::new(Arc::new(Memory::default()), Arc::new(NoTools), Vec::new());
+    let locks = ide_core::testing::scratch("ci-renewal-locks");
+    let auth = Auth::new(Arc::new(Memory::default()), Arc::new(NoTools), Vec::new()).locking_in(locks.to_path_buf());
     let soon = oauth::Grant {
         token: "old".into(),
         refresh: Some("r-old".into()),
@@ -306,4 +309,137 @@ fn a_kept_token_about_to_expire_is_renewed_and_kept_again_per_account() {
     );
     auth.forget(&forge).unwrap();
     assert_eq!(auth.find(&forge), None);
+}
+
+/// Answers of a GitLab that takes each refresh token once.
+const ROTATING: [&str; 2] = [
+    r#"{"access_token":"second","expires_in":7200,"refresh_token":"r2"}"#,
+    r#"{"error":"invalid_grant"}"#,
+];
+
+fn gitlab(stub: &Stub) -> Forge {
+    let rules = [HostRule::parse(&format!("127.0.0.1:{}/gitlab=gitlab", stub.port)).unwrap()];
+    candidates(&format!("http://127.0.0.1:{}/gitlab/group/app.git", stub.port), &rules).remove(0)
+}
+
+fn about_to_expire(token: &str, refresh: &str) -> oauth::Grant {
+    oauth::Grant {
+        token: token.into(),
+        refresh: Some(refresh.into()),
+        expires: Some(ide_ci::now() + 10),
+    }
+}
+
+#[test]
+fn keepers_that_share_only_the_store_renew_a_token_once() {
+    let stub = Stub::start(&[("/gitlab/oauth/token", &ROTATING)]);
+    let forge = gitlab(&stub);
+    let locks = ide_core::testing::scratch("ci-renewal-once");
+    let store = Arc::new(Memory::default());
+    // Each is as another process: nothing but the store and the folder of the locks is shared.
+    let keeper = || Auth::new(store.clone(), Arc::new(NoTools), Vec::new()).locking_in(locks.to_path_buf());
+    keeper()
+        .save_grant(&forge, "me", &about_to_expire("first", "r1"), "app")
+        .unwrap();
+    let start = std::sync::Barrier::new(4);
+    let tokens: Vec<String> = std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..4)
+            .map(|_| {
+                let (auth, forge, start) = (keeper(), &forge, &start);
+                scope.spawn(move || {
+                    start.wait();
+                    auth.fresh(forge, &Network::new()).unwrap().token
+                })
+            })
+            .collect();
+        threads.into_iter().map(|thread| thread.join().unwrap()).collect()
+    });
+    assert_eq!(tokens, ["second"; 4]);
+    assert_eq!(stub.bodies("/gitlab/oauth/token").len(), 1);
+}
+
+/// A store that refuses to save while `locked`.
+#[derive(Default)]
+struct Lockable {
+    kept: Memory,
+    locked: std::sync::atomic::AtomicBool,
+}
+
+impl Lockable {
+    fn lock(&self, locked: bool) {
+        self.locked.store(locked, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+impl SecretStore for Lockable {
+    fn get(&self, account: &str) -> Result<Option<String>, SecretError> {
+        self.kept.get(account)
+    }
+
+    fn set(&self, account: &str, secret: &str) -> Result<(), SecretError> {
+        if self.locked.load(std::sync::atomic::Ordering::SeqCst) {
+            return ide_secrets::NotReady.set(account, secret);
+        }
+        self.kept.set(account, secret)
+    }
+
+    fn delete(&self, account: &str) -> Result<(), SecretError> {
+        self.kept.delete(account)
+    }
+
+    fn turn(&self, account: &str) -> ide_secrets::Turn<'_> {
+        self.kept.turn(account)
+    }
+}
+
+#[test]
+fn a_renewed_token_the_store_refused_stays_in_memory_and_is_saved_later() {
+    let stub = Stub::start(&[("/gitlab/oauth/token", &ROTATING)]);
+    let forge = gitlab(&stub);
+    let locks = ide_core::testing::scratch("ci-renewal-unsaved");
+    let store = Arc::new(Lockable::default());
+    let unsaved = Unsaved::default();
+    // The server makes a keeper per call, which share what is unsaved.
+    let keeper = |unsaved: &Unsaved| {
+        Auth::new(store.clone(), Arc::new(NoTools), Vec::new())
+            .sharing(unsaved.clone())
+            .locking_in(locks.to_path_buf())
+    };
+    let network = Network::new();
+    keeper(&unsaved)
+        .save_grant(&forge, "me", &about_to_expire("first", "r1"), "app")
+        .unwrap();
+    store.lock(true);
+    assert_eq!(keeper(&unsaved).fresh(&forge, &network).unwrap().token, "second");
+    assert_eq!(keeper(&unsaved).fresh(&forge, &network).unwrap().token, "second");
+    assert_eq!(keeper(&unsaved).find(&forge).unwrap().token, "second");
+    let elsewhere = Unsaved::default();
+    assert_eq!(keeper(&elsewhere).find(&forge).unwrap().token, "first", "not saved yet");
+    store.lock(false);
+    assert_eq!(keeper(&unsaved).fresh(&forge, &network).unwrap().token, "second");
+    assert_eq!(keeper(&elsewhere).find(&forge).unwrap().token, "second", "saved now");
+    assert_eq!(stub.bodies("/gitlab/oauth/token").len(), 1);
+}
+
+#[test]
+fn signing_in_or_out_wins_over_a_renewed_token_in_memory() {
+    let stub = Stub::start(&[("/gitlab/oauth/token", &ROTATING)]);
+    let forge = gitlab(&stub);
+    let locks = ide_core::testing::scratch("ci-renewal-anew");
+    let store = Arc::new(Lockable::default());
+    let auth = Auth::new(store.clone(), Arc::new(NoTools), Vec::new()).locking_in(locks.to_path_buf());
+    auth.save_grant(&forge, "me", &about_to_expire("first", "r1"), "app")
+        .unwrap();
+    store.lock(true);
+    assert_eq!(auth.fresh(&forge, &Network::new()).unwrap().token, "second");
+    store.lock(false);
+    let anew = oauth::Grant {
+        token: "anew".into(),
+        refresh: Some("r9".into()),
+        expires: Some(ide_ci::now() + 3600),
+    };
+    auth.save_grant(&forge, "me", &anew, "app").unwrap();
+    assert_eq!(auth.fresh(&forge, &Network::new()).unwrap().token, "anew");
+    auth.forget(&forge).unwrap();
+    assert_eq!(auth.fresh(&forge, &Network::new()), None);
 }

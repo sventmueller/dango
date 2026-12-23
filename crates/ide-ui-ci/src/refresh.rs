@@ -20,14 +20,13 @@ use ide_ui_common::workspace_host::{Trust, Workspace};
 const HEAD_DEBOUNCE: Duration = Duration::from_millis(1500);
 
 impl CiPanel {
-    /// Builds the panel for the window's folder `root`, puts it on the CI page and starts reading.
+    /// Builds the panel for the window's folder `root`, its links resolved, puts it on the CI page and starts reading.
     pub(crate) fn attach(
         state: &Rc<crate::State>,
         window: Workspace,
         root: std::path::PathBuf,
         remote: Option<Rc<ide_ui_remote::Remote>>,
     ) {
-        let root = root.canonicalize().unwrap_or(root);
         state.panels.detach(window);
         let panel = CiPanel::new(
             window.mtm(),
@@ -40,7 +39,7 @@ impl CiPanel {
         window.set_panel_page(Panel::Ci, &panel.ui().page);
         let id = panel.id();
         HeldReload::watch(&panel.ui().page, move || {
-            with_panel(id, CiPanel::came_into_view);
+            with_panel(id, |panel| panel.list().came_into_view(panel));
         });
         window.set_panel_accessory(Panel::Ci, &panel.ui().header);
         state.panels.insert(panel.id(), panel.clone());
@@ -125,11 +124,13 @@ impl CiPanel {
         let place = self.git_place();
         let id = self.id();
         let queued = work::run(
-            move || load::head_at(&root, &place).ok().map(|(_, head)| head),
+            move || load::head_at(&root, &place).map(|(_, head)| head).map_err(|_| ()),
             move |head| {
                 with_panel(id, |panel| {
-                    let moved = panel.state().head_read(head.flatten());
-                    if moved {
+                    // A HEAD that could not be read may have moved; the read that follows shows why.
+                    let failed = matches!(head, Some(Err(())));
+                    let moved = panel.state().head_read(head.and_then(Result::ok));
+                    if moved || failed {
                         panel.refresh(true);
                     }
                 });
@@ -146,13 +147,7 @@ impl CiPanel {
         self.ui().show_phase(self, &phase);
         if phase == Phase::Ready {
             self.ui().show_ready(self);
-            if self.ivars().shown_revision.get() == Some(self.read().revision()) {
-                self.ui().show_empty_list(self);
-                self.retime_shown();
-            } else {
-                self.reload_outline();
-            }
-            self.start_clock();
+            self.list().show(self);
         }
         self.ui().show_problem(self.read().problem.as_deref());
         let summary = ide_ci::Run::current_state(self.read().runs.iter().map(|r| &r.run));

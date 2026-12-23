@@ -32,6 +32,7 @@ impl Grid {
         empty: Empty<'_>,
         styles: &Styles,
     ) {
+        self.history_edits += 1;
         match self.lines().cmp(&lines) {
             std::cmp::Ordering::Less => self.grow_lines(lines, cursor, saved),
             std::cmp::Ordering::Greater => self.shrink_lines(lines, cursor, saved, styles),

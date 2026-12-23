@@ -12,36 +12,14 @@ use crate::agent_tree::AgentTree;
 
 mod descendants;
 mod fence;
+mod govern;
 mod repair;
 
 use repair::Locked;
 
+pub use crate::kind::Kind;
 pub(crate) use descendants::WeakSupervisor;
 pub use ide_core::{Ending, ProcessId};
-
-/// What a process is there for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Kind {
-    /// A shell in a terminal tab.
-    Terminal,
-    /// A language server.
-    LanguageServer,
-    /// A coding agent or its adapter.
-    Agent,
-    /// A web server a project runs while it is developed.
-    DevServer,
-    Git,
-    /// A debug adapter, such as lldb-dap.
-    DebugAdapter,
-    /// A test run of the Tests panel (E110).
-    Test,
-    /// Anything else, such as an installer.
-    Tool,
-    /// A command an agent runs through the app, such as the own agent's shell tool.
-    AgentCommand,
-    /// A check a work order must pass, such as its `make check`, run by the orchestrator in the gate sandbox (E187).
-    Gate,
-}
 
 /// How the supervisor knows a process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,7 +95,7 @@ struct Register {
     /// Processes whose caller waits for their end, which is kept beyond `ENDINGS_KEPT` until `wait` reports it.
     awaited: HashSet<ProcessId>,
     kept: HashMap<ProcessId, Ending>,
-    /// Whether a thread lowers the commands agents run.
+    /// Whether a thread lowers the commands agents run, which it does as long as there is an agent.
     governed: bool,
     fences: fence::Fences,
 }
@@ -153,9 +131,6 @@ impl std::fmt::Debug for Subscription {
             .finish_non_exhaustive()
     }
 }
-
-/// How often the commands agents started are looked for.
-const GOVERN_EVERY: Duration = Duration::from_secs(1);
 
 /// Keeps every process the app starts, each in a process group of its own so that ending it also ends what it started.
 ///
@@ -519,55 +494,6 @@ impl Supervisor {
             self.govern();
         }
         info
-    }
-
-    /// Lowers, from now on, everything every agent starts (see `priority::lower_agent_commands`), until the
-    /// supervisor goes.
-    fn govern(&self) {
-        let register = Arc::downgrade(&self.register);
-        let started = ide_core::thread::detach("agent-commands", move || {
-            ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
-            let mut lowered = std::collections::HashSet::new();
-            while let Some(register) = register.upgrade() {
-                let agents: Vec<u32> = register
-                    .0
-                    .locked()
-                    .entries
-                    .values()
-                    .filter(|e| e.info.kind == Kind::Agent)
-                    .map(|e| e.info.pid)
-                    .collect();
-                let trees: Vec<_> = register
-                    .0
-                    .locked()
-                    .agent_trees
-                    .iter()
-                    .map(|(&id, tree)| (id, tree.clone()))
-                    .collect();
-                let gone: Vec<_> = trees
-                    .into_iter()
-                    .filter_map(|(id, tree)| {
-                        let mut tree = tree.lock_ignoring_poison();
-                        tree.refresh();
-                        tree.empty().then_some(id)
-                    })
-                    .collect();
-                if !gone.is_empty() {
-                    let mut state = register.0.locked();
-                    for id in gone {
-                        state.agent_trees.remove(&id);
-                    }
-                }
-                drop(register);
-                if !agents.is_empty() || !lowered.is_empty() {
-                    crate::priority::lower_agent_commands(&agents, &mut lowered);
-                }
-                std::thread::sleep(GOVERN_EVERY);
-            }
-        });
-        if let Err(unstarted) = started {
-            ide_core::diag::report("lowering agent commands", unstarted.error);
-        }
     }
 
     /// Kills and reaps a started process nobody can wait for, and takes it off the list unannounced.

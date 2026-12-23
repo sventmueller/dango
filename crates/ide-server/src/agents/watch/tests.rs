@@ -1,10 +1,11 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex, Weak};
 
 use ide_agent_host::notify::{Notice, Notifier};
 use ide_process::Supervisor;
 use ide_session::{AgentPath, Launch, PortableLaunch, Registry, SessionId, UserChoices, UserRule};
 
+use super::super::Host;
 use super::*;
 use crate::Hub;
 
@@ -18,24 +19,15 @@ impl Notifier for Told {
     }
 }
 
-fn book(hub: Weak<Hub>, told: &Arc<Told>) -> (Book, Arc<super::super::Queue>) {
+fn book(host: Weak<dyn Host>, told: &Arc<Told>) -> (Book, Arc<super::super::Queue>) {
     let inbox = Arc::new(super::super::Queue::default());
     let jobs = super::super::Poster::of(&inbox);
     let notifier: Arc<dyn Notifier> = told.clone();
     let book = Book {
         registry: Registry::new(Supervisor::global().clone(), Arc::new(|_: SessionId| {}))
             .numbered_after(ide_wire::SERVER_SESSIONS),
-        keepers: HashMap::new(),
-        followers: HashMap::new(),
-        launches: HashMap::new(),
-        vouched: HashSet::new(),
-        watches: HashMap::new(),
-        parked: HashMap::new(),
-        checkpoints: HashMap::new(),
-        finishing: HashMap::new(),
-        closing: HashMap::new(),
-        choices: HashMap::new(),
-        hub,
+        sessions: super::super::sessions::Sessions::default(),
+        host,
         jobs,
         notifier: Arc::new(Mutex::new(notifier)),
         finishes: Arc::default(),
@@ -65,19 +57,23 @@ fn silent(dir: &std::path::Path, program: &str) -> PortableLaunch {
 }
 
 fn start(book: &mut Book, portable: PortableLaunch) -> SessionId {
-    let launch = super::super::editor_queries::launch(portable.clone(), &book.hub, &mut book.login).unwrap();
+    let launch = super::super::editor_queries::launch(portable.clone(), &book.host, &mut book.login).unwrap();
     let session = book.registry.start(launch, Box::new(UserRule)).unwrap();
-    book.launches.insert(session, portable);
-    book.vouched.insert(session);
+    book.sessions.started(session, portable, true);
     keep(book, session);
     session
+}
+
+/// Whether the server keeps `session` alive with a subscriber of its own.
+fn kept(book: &Book, session: SessionId) -> bool {
+    (book.sessions.get(session).and_then(Session::running)).is_some_and(|running| running.keeper.is_some())
 }
 
 #[test]
 fn a_session_the_server_does_not_run_is_neither_told_nor_parked_nor_woken() {
     let hub = Hub::new("9.9.9", |_| {});
     let told = Arc::new(Told::default());
-    let (mut book, _inbox) = book(Arc::downgrade(&hub), &told);
+    let (mut book, _inbox) = book(Arc::downgrade(&hub) as Weak<dyn Host>, &told);
     let session = SessionId::new(ide_wire::SERVER_SESSIONS + 1);
     observe(&mut book, session);
     settled(&mut book, session, 0);
@@ -88,13 +84,13 @@ fn a_session_the_server_does_not_run_is_neither_told_nor_parked_nor_woken() {
     assert!(book.registry.ids().is_empty());
     consider_parking(&mut book);
     assert!(told.0.lock().unwrap().is_empty());
-    assert!(book.parked.is_empty() && book.watches.is_empty());
+    assert!(!book.sessions.contains(session));
 }
 
 #[test]
 fn without_the_hub_nothing_is_told() {
     let told = Arc::new(Told::default());
-    let (book, _inbox) = book(Weak::new(), &told);
+    let (book, _inbox) = book(Weak::<Hub>::new(), &told);
     tell(&book, SessionId::new(1), Notice::waits);
     assert!(told.0.lock().unwrap().is_empty());
 }
@@ -103,7 +99,7 @@ fn without_the_hub_nothing_is_told() {
 fn a_released_session_that_cannot_start_again_stays_released() {
     let dir = ide_core::testing::Scratch::new("server-wake-missing");
     let told = Arc::new(Told::default());
-    let (mut book, _inbox) = book(Weak::new(), &told);
+    let (mut book, _inbox) = book(Weak::<Hub>::new(), &told);
     let session = SessionId::new(ide_wire::SERVER_SESSIONS + 1);
     let mut launch = silent(dir.path(), "/bin/sleep");
     launch.resume = Some("agent-session".into());
@@ -111,24 +107,15 @@ fn a_released_session_that_cannot_start_again_stays_released() {
     if let PortablePath::Acp(agent) = &mut launch.path {
         agent.program = missing;
     }
-    let parked = Parked {
-        launch: launch.clone(),
-        offer: None,
-        settings: None,
-    };
-    assert_eq!(parked.session_id().as_deref(), Some("agent-session"));
-    assert!(parked.thread().is_none());
-    book.parked.insert(session, parked);
-    book.launches.insert(session, launch);
+    book.sessions.released(session, launch);
     assert_eq!(wake(&mut book, session), Err(Refusal::of(refusal::NOT_WOKEN)));
     assert!(
-        book.parked.contains_key(&session),
+        book.sessions.parked(session).is_some(),
         "it keeps its thread and is not lost"
     );
-    assert!(book.launches.contains_key(&session));
     assert!(book.registry.ids().is_empty());
     assert!(wake(&mut book, session).is_err(), "each turn tries again");
-    assert!(book.parked.contains_key(&session));
+    assert!(book.sessions.parked(session).is_some());
 }
 
 #[test]
@@ -136,9 +123,9 @@ fn a_session_without_a_mac_client_is_told_parked_and_woken_under_its_id() {
     let dir = ide_core::testing::Scratch::new("server-watch");
     let hub = Hub::new("9.9.9", |_| {});
     let told = Arc::new(Told::default());
-    let (mut book, _inbox) = book(Arc::downgrade(&hub), &told);
+    let (mut book, _inbox) = book(Arc::downgrade(&hub) as Weak<dyn Host>, &told);
     let session = start(&mut book, silent(dir.path(), "/bin/sleep"));
-    assert!(book.keepers.contains_key(&session));
+    assert!(kept(&book, session));
 
     tell(&book, session, Notice::waits);
     let notices = told.0.lock().unwrap().clone();
@@ -147,28 +134,26 @@ fn a_session_without_a_mac_client_is_told_parked_and_woken_under_its_id() {
     assert!(!notices[0].1.is_empty(), "an untitled thread is named by its folder");
 
     observe(&mut book, session);
-    assert!(book.watches.contains_key(&session));
     settled(&mut book, session, u64::MAX);
     assert!(
         !releasable(&book, session),
         "a session without its agent's id cannot be resumed"
     );
     consider_parking(&mut book);
-    assert!(book.parked.is_empty());
+    assert!(book.sessions.parked(session).is_none());
     assert_eq!(book.registry.ids(), vec![session]);
 
     park(&mut book, session);
     assert!(book.registry.ids().is_empty());
-    assert!(!book.keepers.contains_key(&session));
-    let parked = book.parked.get(&session).unwrap();
-    assert_eq!(parked.session_id(), None);
-    assert!(parked.thread().is_some());
+    assert!(!kept(&book, session));
+    let parked = book.sessions.parked(session).unwrap();
+    assert_eq!(parked.launch.resume, None);
+    assert!(parked.launch.thread.is_some());
 
     assert_eq!(wake(&mut book, session), Ok(()));
-    assert!(book.parked.is_empty());
+    assert!(book.sessions.parked(session).is_none());
     assert_eq!(book.registry.ids(), vec![session]);
-    assert!(book.keepers.contains_key(&session));
-    assert!(book.launches.contains_key(&session));
+    assert!(kept(&book, session));
     book.registry.remove(session);
 }
 
@@ -178,26 +163,21 @@ fn a_released_session_starts_again_with_no_more_trust_than_its_folder_has_by_the
     let hub = Hub::new("9.9.9", |_| {});
     let workspace = hub.tabs().list_for_test(dir.path(), true);
     let told = Arc::new(Told::default());
-    let (mut book, _inbox) = book(Arc::downgrade(&hub), &told);
+    let (mut book, _inbox) = book(Arc::downgrade(&hub) as Weak<dyn Host>, &told);
     let session = SessionId::new(ide_wire::SERVER_SESSIONS + 1);
     book.registry =
         Registry::new(Supervisor::global().clone(), Arc::new(|_: SessionId| {})).numbered_after(session.get());
     let mut launch = crate::cloud::snapshot::tests::claude_stand_in(dir.path());
     launch.resume = Some("agent-session".into());
-    let parked = Parked {
-        launch,
-        offer: None,
-        settings: None,
-    };
-    book.parked.insert(session, parked);
+    book.sessions.released(session, launch);
     let client = crate::origin::client();
     hub.tabs().set_trusted(&workspace, false, &client).unwrap();
     assert!(wake(&mut book, session).is_err_and(|why| why.is(refusal::UNTRUSTED)));
-    assert!(book.parked.contains_key(&session), "its thread stays");
+    assert!(book.sessions.parked(session).is_some(), "its thread stays");
     assert!(book.registry.ids().is_empty(), "no agent starts");
     hub.tabs().let_run_for_test(dir.path());
     assert_eq!(wake(&mut book, session), Ok(()));
-    assert!(!book.launches[&session].trusted);
+    assert!(book.sessions.get(session).is_some_and(|record| !record.launch.trusted));
     book.registry.remove(session);
 }
 
@@ -205,7 +185,7 @@ fn a_released_session_starts_again_with_no_more_trust_than_its_folder_has_by_the
 fn a_released_session_keeps_what_its_agent_offered() {
     let dir = ide_core::testing::Scratch::new("server-park-offer");
     let told = Arc::new(Told::default());
-    let (mut book, _inbox) = book(Weak::new(), &told);
+    let (mut book, _inbox) = book(Weak::<Hub>::new(), &told);
     let (woke, batches) = std::sync::mpsc::channel();
     book.registry = Registry::new(
         Supervisor::global().clone(),
@@ -224,9 +204,9 @@ fn a_released_session_keeps_what_its_agent_offered() {
         (batches.recv_timeout(std::time::Duration::from_secs(10))).expect("Claude's initialize was not heard");
     }
     park(&mut book, session);
-    let parked = book.parked.get(&session).expect("released");
-    assert!(parked.offer().is_some(), "the picker shows while it sleeps");
-    assert!(parked.settings().is_none(), "Claude lists no ACP settings");
+    let parked = book.sessions.get(session).and_then(Session::parked).expect("released");
+    assert!(parked.offer.is_some(), "the picker shows while it sleeps");
+    assert!(parked.settings.is_none(), "Claude lists no ACP settings");
 }
 
 #[test]
@@ -240,7 +220,7 @@ fn a_client_releases_a_session_only_without_background_tasks_and_other_clients()
     ] {
         let dir = ide_core::testing::Scratch::new("server-background-work");
         let told = Arc::new(Told::default());
-        let (mut book, _inbox) = book(Weak::new(), &told);
+        let (mut book, _inbox) = book(Weak::<Hub>::new(), &told);
         let (woke, batches) = std::sync::mpsc::channel();
         book.registry = Registry::new(
             Supervisor::global().clone(),
@@ -281,17 +261,21 @@ fn a_client_releases_a_session_only_without_background_tasks_and_other_clients()
         }
         let follower = serde_json::from_str(&session.get().to_string()).unwrap();
         for client in [1, 2] {
-            book.followers.entry(client).or_default().insert((session, follower));
+            book.sessions.get_mut(session).unwrap().follow(client, follower);
         }
         assert!(!release(&mut book, session), "another client follows it");
-        book.followers.remove(&2);
+        book.sessions.leave(2);
         let turn = serde_json::from_str(&1.to_string()).unwrap();
-        book.finishing.entry(session).or_default().insert(turn);
+        let finishing = |book: &mut Book, turns| {
+            let running = book.sessions.get_mut(session).and_then(Session::running_mut);
+            running.expect("runs").finishing = turns;
+        };
+        finishing(&mut book, HashSet::from([turn]));
         assert!(
             !release(&mut book, session),
             "its checkpoint takes the end of a turn in"
         );
-        book.finishing.remove(&session);
+        finishing(&mut book, HashSet::new());
         assert_eq!(release(&mut book, session), !busy, "{tasks}");
         assert_eq!(book.registry.get(session).is_some(), busy);
         book.registry.remove(session);
@@ -302,7 +286,7 @@ fn a_client_releases_a_session_only_without_background_tasks_and_other_clients()
 fn a_job_that_fails_ends_its_session_alone() {
     let dir = ide_core::testing::Scratch::new("server-failed-job");
     let told = Arc::new(Told::default());
-    let (mut book, inbox) = book(Weak::new(), &told);
+    let (mut book, inbox) = book(Weak::<Hub>::new(), &told);
     let failed = start(&mut book, silent(dir.path(), "/bin/sleep"));
     let other = start(&mut book, silent(dir.path(), "/bin/sleep"));
     let push = |job: super::super::Queued| assert!(inbox.push(job).is_ok());
@@ -319,7 +303,7 @@ fn a_job_that_fails_ends_its_session_alone() {
     ));
     assert!(!super::super::worker::serve(&inbox, &mut book), "the book stays in use");
     assert_eq!(book.registry.ids(), [other]);
-    assert!(!book.launches.contains_key(&failed) && !book.keepers.contains_key(&failed));
-    assert!(book.keepers.contains_key(&other));
+    assert!(!book.sessions.contains(failed));
+    assert!(kept(&book, other));
     book.registry.remove(other);
 }

@@ -11,7 +11,7 @@ use std::time::Duration;
 use ide_core::LockRepairing;
 use ide_git::{Git, Policy, Repository, Status, StatusOptions};
 
-use super::model::{Loaded, Model, Phase, RowKey, Section};
+use super::model::{Loaded, Model, Phase, RowKey, Section, Unread};
 use super::panel::{GitPanel, with_panel};
 use super::text::{Problem, problem};
 use super::work;
@@ -251,9 +251,8 @@ impl Watch {
             return false;
         }
         if !panel.read().model.commits.is_empty() {
-            let item = panel.item_for(&RowKey::Section(Section::Commits));
-            // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-            unsafe { ui.outline.reloadItem_reloadChildren(Some(&item), true) };
+            let commits = RowKey::Section(Section::Commits);
+            panel.list().tree().reload_below(&ui.outline, &commits);
         }
         true
     }
@@ -266,7 +265,7 @@ impl GitPanel {
             return Some(panel);
         }
         let root = workspace.project_root()?;
-        let root = root.canonicalize().unwrap_or(root);
+        let root = ide_ui_common::disk::real_path(&root);
         let panel = GitPanel::new(workspace.mtm(), shared, workspace, root);
         shared.panels.insert(panel.id(), panel.clone());
         panel.start_refresh();
@@ -309,7 +308,7 @@ impl GitPanel {
         if phase == Phase::Ready
             && let Some(ui) = self.ui()
         {
-            self.update_header();
+            super::branches::update_header(self);
             self.list().reload(self);
             self.update_busy();
             ui.show_banner(&self.read());
@@ -330,13 +329,13 @@ impl GitPanel {
 
     /// Shows `problem` above the list, or hides it.
     pub(crate) fn set_problem(&self, problem: Option<Problem>) {
-        self.state().problem = problem;
+        self.state().notice.show(problem);
         self.show_problem();
     }
 
     /// Shows the problem the state holds above the list, or hides it.
     pub(crate) fn show_problem(&self) {
-        let problem = self.read().problem.clone();
+        let problem = self.read().notice.shown().cloned();
         if let Some(ui) = self.ui() {
             ui.show_problem(problem.as_ref());
         }
@@ -350,7 +349,7 @@ impl GitPanel {
         let hook = problem.hook;
         self.set_problem(Some(problem));
         if hook {
-            self.show_problem_output();
+            super::ops::show_problem_output(self);
         }
     }
 }
@@ -465,22 +464,30 @@ fn read_repository(
         Ok(status) => status,
         Err(error) => return Loaded::Failed(problem(&error)),
     };
-    let branches = repo.branches().unwrap_or_default();
-    let lines = ide_git::uncommitted_lines(&repo).ok();
-    let log = repo
-        .history(limit, status.branch.upstream.as_deref())
-        .unwrap_or_default();
-    let operation = repo.operation().unwrap_or(None);
-    // A remote workspace has no worktrees of its own yet (phase 16).
+    let mut unread = Unread::default();
+    let branches;
+    (branches, unread.branches) = unread.take(repo.branches());
+    let (lines, _) = unread.take(ide_git::uncommitted_lines(&repo).map(Some));
+    let log;
+    (log, unread.history) = unread.take(repo.history(limit, status.branch.upstream.as_deref()));
+    let operation;
+    (operation, unread.operation) = unread.take(repo.operation());
+    // A remote workspace has no worktrees of its own yet (phase 16), and a worktree is told by its branches.
     #[cfg(feature = "worktrees")]
-    let worktrees = if git.is_there() {
+    let worktrees = if git.is_there() || unread.branches {
+        unread.worktrees = unread.branches;
         Vec::new()
     } else {
-        crate::worktrees::read(git, &repo, root, &branches)
+        let worktrees;
+        (worktrees, unread.worktrees) = unread.take(crate::worktrees::read(git, &repo, root, &branches));
+        worktrees
     };
     #[cfg(not(feature = "worktrees"))]
     let worktrees = Vec::new();
-    let stashes = repo.stashes().unwrap_or_default();
+    let stashes;
+    (stashes, unread.stashes) = unread.take(repo.stashes().list());
+    let stash_apply;
+    (stash_apply, unread.stash_apply) = unread.take(repo.stashes().waiting());
     let model = Box::new(Model::new(&status, log, worktrees, stashes, limit));
     // The rows hold what the panel shows; the entries, which a large tree has by the thousand, stay off the main thread.
     let status = Status {
@@ -488,13 +495,14 @@ fn read_repository(
         ..status
     };
     Loaded::Ready {
-        stash_apply: repo.stash_apply().unwrap_or(None).map(Box::new),
+        stash_apply: stash_apply.map(Box::new),
         repo,
         status: Box::new(status),
         branches,
         lines,
         model,
         operation,
+        unread,
     }
 }
 

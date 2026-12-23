@@ -85,9 +85,7 @@ fn an_order_commits_without_hooks_and_a_restart_finds_its_commit_and_worktree() 
     );
     assert_eq!(
         commit(&copy, "order/o-1", &op, "Turn 2", &parent),
-        OpResult::Failed {
-            detail: splat_i18n::t("Der Worktree steht nicht mehr auf dem erwarteten Commit.").into(),
-        }
+        stopped(Stopped::OtherCommit)
     );
     let action = Action::Commit {
         branch: "order/o-1".into(),
@@ -459,7 +457,7 @@ fn git_inside_a_gate_reads_a_private_copy_of_the_repository_and_none_of_its_conf
         label: "gate".into(),
         cancel: ide_core::Cancel::new(),
     };
-    let outcome = crate::gates::run(&job, Some(&copy));
+    let outcome = crate::gates::run(&job, Some(&copy)).unwrap();
     let output = &outcome.excerpt;
     assert_eq!(outcome.exit, Some(0), "{output}");
     assert_eq!(printed(output, "head"), Some(head.as_str()), "{output}");
@@ -530,7 +528,7 @@ fn git_inside_a_gate_reads_a_repository_without_credentials_itself_and_a_tests_o
         label: "gate".into(),
         cancel: ide_core::Cancel::new(),
     };
-    let outcome = crate::gates::run(&job, Some(&copy));
+    let outcome = crate::gates::run(&job, Some(&copy)).unwrap();
     let output = &outcome.excerpt;
     assert_eq!(outcome.exit, Some(0), "{output}");
     assert_eq!(printed(output, "head"), Some(head.as_str()), "{output}");
@@ -548,3 +546,6 @@ fn git_inside_a_gate_reads_a_repository_without_credentials_itself_and_a_tests_o
 
 #[path = "git_ops_tests.rs"]
 mod ops;
+
+#[path = "git_failure_tests.rs"]
+mod failures;

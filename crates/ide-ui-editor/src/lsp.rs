@@ -30,10 +30,5 @@ pub(crate) fn repaint(view: &EditorTextView, _range: &Range<usize>) {
         paint(view);
         return;
     }
-    let serial = view.serial();
-    crate::util::main_soon(move || {
-        if let Some(view) = crate::find_editor(serial) {
-            paint(&*view);
-        }
-    });
+    view.once_free(|view| paint(view));
 }

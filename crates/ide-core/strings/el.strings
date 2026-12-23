@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "Η άλλη πλευρά απέρριψε τη σύνδεση.";
 "Ein Teil des Pfads ist kein Ordner." = "Μέρος της διαδρομής δεν είναι φάκελος.";
 "Es gibt dort schon eine Datei dieses Namens." = "Υπάρχει ήδη εκεί αρχείο με αυτό το όνομα.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "Το αρχείο είναι κατεστραμμένο και μένει αμετάβλητο μέχρι να το επιδιορθώσετε.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Το αρχείο δεν μπορεί να διαβαστεί και μένει αμετάβλητο.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "Το αρχείο προέρχεται από νεότερη έκδοση και μένει αμετάβλητο.";

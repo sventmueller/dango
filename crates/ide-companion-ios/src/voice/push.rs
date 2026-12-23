@@ -17,8 +17,9 @@ use objc2_ui_kit::{
 };
 use splat_i18n::t;
 
-use super::{Phase, hub};
+use super::hub;
 use crate::appearance::{guarded, ns};
+use crate::speech::state::Phase;
 
 /// The side of the button as drawn.
 const SIDE: f64 = 36.0;

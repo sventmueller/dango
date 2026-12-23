@@ -112,7 +112,7 @@ pub use repo::{Repository, asking};
 pub use run::{Cancel, Git};
 #[cfg(feature = "secrets")]
 pub use secrets::{Finding, FrozenRules, SecretScan};
-pub use stash::{Applied, Stash, StashApply, StashOptions, Unstash};
+pub use stash::{Applied, Stash, StashApply, StashOptions, Stashes, Unstash};
 pub use status::{
     BranchStatus, Conflict, EntryKind, FileState, MOST_SCOPED_PATHS, Status, StatusEntry, StatusOptions, Submodule,
     Untracked, status_of_paths,

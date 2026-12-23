@@ -409,8 +409,8 @@ fn aborted(root: PathBuf, ok: bool) {
 /// Closes the AI tab that works in `path`, as its close button does.
 fn close_thread(controller: &WindowController, path: &Path) {
     let tab = ide_ui_agent::all().into_iter().find(|tab| tab.cwd() == path);
-    if let Some(id) = tab.and_then(|tab| controller.tab_with_key(&tab.tab_key())) {
-        controller.close_tab(id);
+    if let Some(id) = tab.and_then(|tab| controller.tabs().with_key(&tab.tab_key())) {
+        controller.tabs().close(id);
     }
 }
 

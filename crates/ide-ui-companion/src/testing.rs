@@ -76,6 +76,8 @@ struct Scene {
     state: Option<Rc<State>>,
     runs_untrusted: bool,
     heard: Vec<String>,
+    opening: bool,
+    held: Vec<Box<dyn FnOnce()>>,
 }
 
 // SAFETY: a scene is keyed by the id of the thread that made it, and only that thread reads it and removes it.
@@ -150,6 +152,16 @@ impl Stage {
     /// Lets threads and terminals start in a workspace the user does not trust.
     pub(crate) fn runs_untrusted(&self) {
         with_scene(|scene| scene.runs_untrusted = true);
+    }
+
+    /// Has every workspace's folder still be read, or not any more.
+    pub(crate) fn opens(&self, opening: bool) {
+        with_scene(|scene| scene.opening = opening);
+    }
+
+    /// What waits for a workspace's folder.
+    pub(crate) fn held(&self) -> Vec<Box<dyn FnOnce()>> {
+        with_scene(|scene| std::mem::take(&mut scene.held))
     }
 
     /// What the app was asked to do, oldest first.
@@ -228,19 +240,32 @@ pub(crate) fn repository(name: &str) -> PathBuf {
 
 struct App;
 
-impl crate::Host for App {
+impl crate::host::StateHost for App {
     fn state(&self) -> Rc<State> {
         with_scene(|scene| scene.state.clone()).unwrap_or_default()
     }
     fn container(&self) -> &str {
         "iCloud.test"
     }
+}
+
+impl crate::host::SidebarHost for App {
     fn workspaces(&self) -> Vec<Workspace> {
         with_scene(|scene| scene.rooms.iter().map(Room::workspace).collect())
     }
     fn title(&self, workspace: Workspace) -> String {
         format!("Workspace {}", workspace.id().get())
     }
+    fn is_opening(&self, _workspace: Workspace) -> bool {
+        with_scene(|scene| scene.opening)
+    }
+
+    fn when_opened(&self, _workspace: Workspace, then: Box<dyn FnOnce()>) {
+        with_scene(|scene| scene.held.push(then));
+    }
+}
+
+impl crate::host::PlacesHost for App {
     fn remote(&self, workspace: Workspace) -> Option<Remote> {
         let remote = with_room(workspace.id(), |room| room.remote.then(|| room.root.clone()));
         remote.flatten().map(|base| Remote {
@@ -249,9 +274,9 @@ impl crate::Host for App {
             folder: String::new(),
         })
     }
-    fn git(&self, _: Workspace) -> Option<GitSummary> {
-        None
-    }
+}
+
+impl crate::host::TerminalsHost for App {
     fn terminals(&self, workspace: Workspace) -> Vec<Terminal> {
         let terminals = with_room(workspace.id(), |room| room.terminals.clone()).unwrap_or_default();
         (terminals.into_iter())
@@ -282,6 +307,12 @@ impl crate::Host for App {
         ));
         Some(TabId::new(90))
     }
+}
+
+impl crate::host::SummariesHost for App {
+    fn git(&self, _: Workspace) -> Option<GitSummary> {
+        None
+    }
     fn unsaved_below(&self, root: &Path) -> Vec<PathBuf> {
         with_scene(|scene| {
             (scene.rooms.iter())
@@ -291,10 +322,17 @@ impl crate::Host for App {
                 .collect()
         })
     }
+}
+
+impl crate::host::TrustPolicyHost for App {
     fn runs_untrusted(&self) -> bool {
         with_scene(|scene| scene.runs_untrusted)
     }
 }
+
+impl crate::host::AccountsHost for App {}
+
+impl crate::host::ExtrasHost for App {}
 
 impl IdentityHost for App {
     fn is_open(&self, workspace: WorkspaceId) -> bool {

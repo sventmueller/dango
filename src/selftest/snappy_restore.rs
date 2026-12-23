@@ -29,7 +29,7 @@ pub(crate) fn run() {
 fn restore(controller: &WindowController, paths: &[PathBuf]) {
     let before = memory();
     let started = Instant::now();
-    controller.clear_tabs();
+    controller.tabs().clear();
     controller.restoring().restore_editor_tabs(|| {
         for path in paths {
             controller.restoring().restore_editor(path, 13.0);
@@ -63,7 +63,7 @@ fn switch_to(window: ide_ui_common::workspace_host::WindowId, path: PathBuf) {
         return give_up(NAME, "the restored window is open");
     };
     let started = Instant::now();
-    controller.open_file(&path);
+    controller.tabs().open_file(&path);
     let edit = path.clone();
     let queued = controller.restoring().when_restored_editor(&path, move |_| {
         show(window);

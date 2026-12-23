@@ -1,4 +1,5 @@
-//! The wall clock as the milliseconds since 1970 that files, the wire and CloudKit records carry.
+//! The wall clock as the milliseconds since 1970 that files, the wire and CloudKit records carry, and in the user's time
+//! zone.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -10,6 +11,16 @@ pub fn now_ms() -> u64 {
 /// The milliseconds since 1970 with their fraction, as a JavaScript or CloudKit time; 0 on a clock set before it.
 pub fn now_ms_f64() -> f64 {
     since_epoch().as_secs_f64() * 1000.0
+}
+
+/// `seconds` since 1970 broken down in the user's time zone by `localtime_r`; none where it cannot.
+pub fn local_tm(seconds: u64) -> Option<libc::tm> {
+    let seconds = libc::time_t::try_from(seconds).unwrap_or(0);
+    // SAFETY: An all-zero `tm` is a valid value of the plain C struct, which `localtime_r` overwrites.
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    // SAFETY: Both pointers are to live locals of the right types for the call, which keeps neither.
+    let filled = unsafe { libc::localtime_r(&raw const seconds, &raw mut tm) };
+    (!filled.is_null()).then_some(tm)
 }
 
 fn since_epoch() -> Duration {

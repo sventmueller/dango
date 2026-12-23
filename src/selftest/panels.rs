@@ -64,7 +64,7 @@ fn shown(controller: &WindowController) -> String {
 
 fn select(controller: &WindowController, tab: Option<TabId>) {
     if let Some(tab) = tab {
-        controller.select_tab_by_id(tab);
+        controller.tabs().select(tab);
     }
 }
 
@@ -89,21 +89,22 @@ fn opened(root: PathBuf) {
     let Some(controller) = window_or_give_up(SCENARIO, &root) else {
         return;
     };
-    let welcome = controller.selected_tab();
+    let welcome = controller.tabs().selected();
     for name in &FILES[..3] {
-        controller.open_file(&root.join(name));
+        controller.tabs().open_file(&root.join(name));
     }
     if let Some(welcome) = welcome {
-        controller.close_tab(welcome);
+        controller.tabs().close(welcome);
     }
     crate::terminal::open_tab(&controller, None);
-    TERMINAL_TAB.store(controller.selected_tab().map_or(-1, TabId::tag), Ordering::SeqCst);
+    TERMINAL_TAB.store(controller.tabs().selected().map_or(-1, TabId::tag), Ordering::SeqCst);
     if let Some((id, _)) = ide_ui_terminal::probe::latest() {
         TERMINAL.store(id, Ordering::SeqCst);
     }
     let tabs = crate::probe::window_tabs(&controller);
     let grouped = controller
-        .tab_windows()
+        .tabs()
+        .windows()
         .first()
         .and_then(|window| window.tabbedWindows())
         .map_or(0, |tabbed| tabbed.count());
@@ -164,8 +165,8 @@ fn switching(root: PathBuf) {
     crate::probe::select_next_tab(&controller);
     check(
         "⇧⌘] brings the next tab to the front, with the sidebar",
-        next.is_some() && controller.selected_tab() == next && sidebar_in_front(&controller),
-        format!("{:?} after {ids:?}", controller.selected_tab()),
+        next.is_some() && controller.tabs().selected() == next && sidebar_in_front(&controller),
+        format!("{:?} after {ids:?}", controller.tabs().selected()),
     );
     dragged_out(&controller, &root);
     select(&controller, tab_of(&controller, &root, "a.rs"));
@@ -202,7 +203,7 @@ fn dragged_out(controller: &WindowController, root: &Path) {
     select(controller, c);
     check(
         "a tab moved to a window of its own keeps a picture of the sidebar and gets the sidebar in front",
-        apart_ok && sidebar_in_front(controller) && controller.tab_windows().len() == 4,
+        apart_ok && sidebar_in_front(controller) && controller.tabs().windows().len() == 4,
         format!("alone {alone}, pictures {pictures:?}, {}", shown(controller)),
     );
     crate::probe::merge_all_windows(controller);
@@ -223,13 +224,15 @@ fn beside(root: PathBuf) {
         snapshot(&window, "panels-tabs");
     }
     let a = tab_of(&controller, &root, "a.rs");
-    let windows = controller.tab_windows().len();
-    controller.open_file_beside(&root.join("d.rs"), crate::window::panes::Side::Right);
+    let windows = controller.tabs().windows().len();
+    controller
+        .tabs()
+        .open_file_beside(&root.join("d.rs"), crate::window::panes::Side::Right);
     let d = tab_of(&controller, &root, "d.rs");
     check(
         "a file opens beside the one in front, which takes the window's tabs into the panes and hides its tab bar (E145)",
         windows > 1
-            && controller.tab_windows().len() == 1
+            && controller.tabs().windows().len() == 1
             && crate::probe::pane_bars(&controller).len() == 2
             && !crate::probe::tab_bar_visible(&controller)
             && crate::probe::window_tabs(&controller)
@@ -241,8 +244,8 @@ fn beside(root: PathBuf) {
     crate::probe::focus_next_panel(&controller);
     check(
         "the focus moves on to the other document of the tab",
-        d.is_some() && controller.selected_tab() == d,
-        format!("{:?}", controller.selected_tab()),
+        d.is_some() && controller.tabs().selected() == d,
+        format!("{:?}", controller.tabs().selected()),
     );
     if let Some(a) = a {
         crate::probe::set_share_of(&controller, a, SHARE);
@@ -266,30 +269,32 @@ fn closing_side(root: PathBuf) {
         snapshot(&window, "panels-beside");
     }
     if let Some(b) = tab_of(&controller, &root, "b.rs") {
-        controller.close_tab(b);
+        controller.tabs().close(b);
     }
     check(
         "closing a document of a pane leaves the pane and the split",
-        controller.tab_windows().len() == 1
+        controller.tabs().windows().len() == 1
             && tab_of(&controller, &root, "b.rs").is_none()
             && crate::probe::pane_bars(&controller).len() == 2,
         format!("{} {}", shown(&controller), crate::probe::pane_shape(&controller)),
     );
     if let Some(d) = tab_of(&controller, &root, "d.rs") {
-        controller.close_tab(d);
+        controller.tabs().close(d);
     }
     check(
         "closing the other pane's only document gives every document a native tab of its own again",
         crate::probe::window_tabs(&controller)
             .iter()
             .all(|docs| docs.len() == 1)
-            && controller.tab_windows().len() == 3
+            && controller.tabs().windows().len() == 3
             && crate::probe::tab_bar_visible(&controller),
         shown(&controller),
     );
     let a = tab_of(&controller, &root, "a.rs");
     select(&controller, a);
-    controller.open_file_beside(&root.join("d.rs"), crate::window::panes::Side::Right);
+    controller
+        .tabs()
+        .open_file_beside(&root.join("d.rs"), crate::window::panes::Side::Right);
     if let Some(a) = a {
         crate::probe::set_share_of(&controller, a, SHARE);
     }
@@ -300,7 +305,8 @@ fn closing_side(root: PathBuf) {
             && crate::probe::window_tabs(&controller).len() == 1
             && tab_of(&controller, &root, "a.rs").and_then(|a| crate::probe::pane_of(&controller, a))
                 == controller
-                    .selected_tab()
+                    .tabs()
+                    .selected()
                     .and_then(|agent| crate::probe::pane_of(&controller, agent)),
         shown(&controller),
     );

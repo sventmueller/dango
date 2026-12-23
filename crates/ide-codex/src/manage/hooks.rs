@@ -81,7 +81,7 @@ mod tests {
 
     #[test]
     fn a_hook_reads_into_its_type() {
-        let hook: Hook = crate::session::typed(json!({"key": "k", "eventName": "preToolUse", "matcher": "Bash",
+        let hook: Hook = crate::reply::typed(json!({"key": "k", "eventName": "preToolUse", "matcher": "Bash",
             "handlerType": "command", "command": "./check.sh", "sourcePath": "/w/.codex/hooks.json",
             "source": "project", "trustStatus": "untrusted", "enabled": true, "isManaged": false,
             "currentHash": "h", "displayOrder": 0, "timeoutSec": 30}))

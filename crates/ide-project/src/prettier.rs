@@ -4,7 +4,19 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use ide_core::settings::FormatterChoice;
+use serde::{Deserialize, Serialize};
+
+/// Who formats a language, as the setting `formatter` names it (E133).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FormatterChoice {
+    /// The language server.
+    Server,
+    Prettier,
+    /// A word the app does not know, kept as written; the language then follows the project's configuration.
+    #[serde(untagged)]
+    Other(String),
+}
 
 /// Who formats a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -169,6 +181,17 @@ mod tests {
             std::fs::write(file, text).unwrap();
         }
         root
+    }
+
+    #[test]
+    fn the_formatter_setting_reads_and_writes_as_stored() {
+        let stored = serde_json::json!({"typescript": "prettier", "rust": "server", "css": "biome"});
+        let read: BTreeMap<String, FormatterChoice> = serde_json::from_value(stored.clone()).unwrap();
+        assert_eq!(read["typescript"], FormatterChoice::Prettier);
+        assert_eq!(read["rust"], FormatterChoice::Server);
+        assert_eq!(read["css"], FormatterChoice::Other("biome".into()));
+        assert_eq!(serde_json::to_value(&read).unwrap(), stored);
+        assert!(serde_json::from_value::<FormatterChoice>(serde_json::json!(2)).is_err());
     }
 
     #[test]

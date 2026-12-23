@@ -170,7 +170,8 @@ fn scroll_to_end(plain: Duration) {
                     .map(|v| format!("{:?}", ide_ui_editor::probe::visible_line_range(&v)))
                     .unwrap_or_default(),
             );
-            // The jump draws a whole new screen, which E197 holds to its jump budget, as `snappy-recolor-markdown` does.
+            // The jump draws a whole new screen, which has the budget of a jump (E197), as `snappy-recolor-markdown`
+            // does.
             super::snappy::measured_within(
                 "colouring the lines scrolled to never holds up input",
                 "the scroll to the end",

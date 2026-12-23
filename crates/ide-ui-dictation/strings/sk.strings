@@ -24,3 +24,4 @@
 "{} hat keinen Zugriff auf das Mikrofon. Erlaube ihn in den Systemeinstellungen unter Datenschutz & Sicherheit > Mikrofon." = "{} nemá prístup k mikrofónu. Povoľte ho v Systémových nastaveniach v časti Súkromie a bezpečnosť > Mikrofón.";
 "{} liest ihn dafür einmal, und macOS fragt nach. Wähle dort „Erlauben“, nicht „Immer erlauben“: So bleibt Lowspeaks Eintrag, wie er ist. {} legt den Schlüssel in einem eigenen Eintrag ab." = "{} ho na to raz prečíta a macOS sa najprv opýta. Vyberte tam „Povoliť“, nie „Vždy povoliť“: položka aplikácie Lowspeak tak zostane bez zmeny. {} uloží kľúč do vlastnej položky.";
 "Übernehmen" = "Použiť kľúč";
+"Der Schlüssel ließ sich nicht sichern: {}" = "Kľúč sa nepodarilo uložiť: {}";

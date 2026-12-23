@@ -10,7 +10,9 @@
 
 #![forbid(unsafe_code)]
 
+mod account;
 pub mod capabilities;
+mod error;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub mod fuzzing;
@@ -19,9 +21,11 @@ pub mod manage;
 pub mod mapping;
 #[cfg(feature = "orders")]
 pub mod order;
+mod policy;
 mod prompt;
 pub mod protocol;
 pub mod remote;
+mod reply;
 mod requests;
 pub mod session;
 #[cfg(any(test, feature = "testing"))]
@@ -31,7 +35,8 @@ pub mod version;
 pub mod wire;
 mod ws;
 
-pub use capabilities::{Account, Capabilities, Effort, MODES, Mode, Model};
+pub use account::Account;
+pub use capabilities::{AGENT, Capabilities, Effort, MODES, Mode, Model};
 pub use ide_agent_core::{
     AgentSession, Joining, OptionAnswers, PromptSigns, QuestionAnswers, SchemaPrompts, SessionSettings, TaskStops,
 };
@@ -51,9 +56,6 @@ pub use remote::RemoteControl;
 pub use session::{Choice, CodexError, Event, Reply, Session, SessionError};
 pub use usage::read_usage;
 pub use version::{TESTED, Version};
-
-/// The id of the app-server connection on its threads; the ACP adapter's preset is `codex-acp`.
-pub const AGENT: &str = "codex";
 
 /// The parameters this crate sends with `initialize`, for tests that check them against the schema.
 pub fn initialize_params() -> serde_json::Value {

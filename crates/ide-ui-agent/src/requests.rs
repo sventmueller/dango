@@ -100,11 +100,11 @@ impl RequestCard<'_> {
         let id = self.id;
         let (entry, request) = waiting_permission(self.tab, id)?;
         let rules = always_rules(&request.options);
-        if self.tab.agent.is_acp() && !(what == ALLOW_ALWAYS && rules.len() > 1) {
+        if self.tab.identity.agent().is_acp() && !(what == ALLOW_ALWAYS && rules.len() > 1) {
             return self.acp_permission(what, None);
         }
         #[cfg(feature = "own-agent")]
-        if self.tab.agent.is_own() {
+        if self.tab.identity.agent().is_own() {
             return crate::own::own_permission(self.tab, id, what);
         }
         let answer = match what {
@@ -164,7 +164,7 @@ impl RequestCard<'_> {
 
     /// Allows request `id` and stores the rule of suggestion `suggestion`.
     pub(crate) fn allow_rule(&self, suggestion: usize) -> Result<(), Refused> {
-        if self.tab.agent.is_acp() {
+        if self.tab.identity.agent().is_acp() {
             return self.acp_permission(ALLOW_ALWAYS, Some(suggestion));
         }
         let (_, request) = waiting_permission(self.tab, self.id)?;
@@ -535,7 +535,7 @@ pub(crate) fn option_of(options: &[PermissionOption], what: u8) -> Option<usize>
 /// Whether the agent of `tab` hears why the user refused a tool: Claude does, an ACP agent and the own one only
 /// get the refusal.
 pub fn hears_reasons(tab: &AgentTab) -> bool {
-    !tab.agent.is_acp() && !tab.agent.is_own()
+    !tab.identity.agent().is_acp() && !tab.identity.agent().is_own()
 }
 
 #[cfg(test)]

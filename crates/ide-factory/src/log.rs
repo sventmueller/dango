@@ -1,7 +1,8 @@
 //! The order log as JSON lines (E167): one file per order in the app's data folder, appended only, each line versioned
 //! and numbered. A cut last line, as a crash in the middle of a write leaves it, is dropped; reading stops at a damaged
 //! line in the middle, and at a line whose number does not follow the one before, since the lines after it build on
-//! what is missing.
+//! what is missing. A line this build does not know, of a newer version or with an event of its own, is no damage: such
+//! a log is kept whole, and its order is only shown (E519).
 
 use std::collections::BTreeMap;
 
@@ -11,7 +12,8 @@ use crate::event::Event;
 use crate::ids::OrderId;
 use crate::time::Stamp;
 
-/// The version of the log entries this build writes.
+/// The version of the log entries this build writes. Builds up to 1.0.53 take an entry of a higher version for damage
+/// and cut the log there, so it rises only for what they would misread, not for fields they pass over.
 pub const LOG_VERSION: u32 = 1;
 
 /// One line of an order's log.
@@ -57,6 +59,10 @@ pub struct Read {
     pub kept: usize,
     /// The last entry read ends the text without a line break.
     pub unbroken: bool,
+    /// A newer build wrote in the log, so nothing of it may be cut.
+    pub newer: bool,
+    /// The order of the line reading stopped at, where that names one.
+    pub stopped_for: Option<OrderId>,
 }
 
 /// Lifts an entry of an older version to [`LOG_VERSION`]; there is none older yet.
@@ -64,22 +70,55 @@ fn upgrade(value: serde_json::Value, _from: u64) -> serde_json::Value {
     value
 }
 
-fn entry(line: &str) -> Option<LogEntry> {
-    let value: serde_json::Value = serde_json::from_str(line).ok()?;
-    let version = value.get("v")?.as_u64()?;
+/// What a line holds.
+enum Line {
+    Entry(LogEntry),
+    /// An entry only a newer build can read, of the order it names; the creation of an order is taken as far as this
+    /// build knows it.
+    Newer(Option<OrderId>, Option<LogEntry>),
+    Damaged,
+}
+
+fn line(text: &str) -> Line {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
+        return Line::Damaged;
+    };
+    let Some(version) = value.get("v").and_then(serde_json::Value::as_u64) else {
+        return Line::Damaged;
+    };
     if version > u64::from(LOG_VERSION) {
-        return None;
+        let order = value.get("order").and_then(|o| OrderId::deserialize(o).ok());
+        let created = serde_json::from_value(value)
+            .ok()
+            .filter(|entry: &LogEntry| matches!(entry.event, Event::Created { .. }));
+        return Line::Newer(order, created);
     }
     let value = if version < u64::from(LOG_VERSION) {
         upgrade(value, version)
     } else {
         value
     };
-    let mut entry: LogEntry = serde_json::from_value(value).ok()?;
-    entry.v = LOG_VERSION;
-    Some(entry)
+    if let Ok(mut entry) = LogEntry::deserialize(&value) {
+        entry.v = LOG_VERSION;
+        return Line::Entry(entry);
+    }
+    match serde_json::from_value::<Envelope>(value) {
+        Ok(envelope) if envelope.event.contains_key("event") => Line::Newer(Some(envelope.order), None),
+        _ => Line::Damaged,
+    }
 }
 
+/// What every entry has around its event, whatever build wrote it.
+#[derive(Deserialize)]
+#[expect(dead_code, reason = "a line without them is no entry")]
+struct Envelope {
+    order: OrderId,
+    seq: u64,
+    at: Stamp,
+    event: serde_json::Map<String, serde_json::Value>,
+}
+
+/// Reads the log's `text` as far as this build can.
 pub fn read(text: &str) -> Read {
     let mut out = Read::default();
     let mut next: BTreeMap<OrderId, u64> = BTreeMap::new();
@@ -87,22 +126,29 @@ pub fn read(text: &str) -> Read {
     let mut number = 0;
     while start < text.len() {
         number += 1;
-        let (line, end, broken) = match text[start..].find('\n') {
+        let (content, end, broken) = match text[start..].find('\n') {
             Some(at) => (&text[start..start + at], start + at + 1, true),
             None => (&text[start..], text.len(), false),
         };
-        if !line.trim().is_empty() {
-            let read = entry(line).filter(|e| next.get(&e.order).is_none_or(|seq| *seq == e.seq));
-            match read {
-                Some(entry) => {
+        if !content.trim().is_empty() {
+            match line(content) {
+                Line::Entry(entry) if next.get(&entry.order).is_none_or(|seq| *seq == entry.seq) => {
                     next.insert(entry.order.clone(), entry.seq + 1);
                     out.entries.push(entry);
                     out.kept = end;
                     out.unbroken = !broken;
                 }
-                None if !broken && entry(line).is_none() => out.cut = true,
-                None => {
+                Line::Damaged if !broken => out.cut = true,
+                Line::Newer(order, created) => {
+                    out.newer = true;
                     out.stopped_at = Some(number);
+                    out.stopped_for = order;
+                    out.entries.extend(created.filter(|_| number == 1));
+                    break;
+                }
+                Line::Entry(_) | Line::Damaged => {
+                    out.stopped_at = Some(number);
+                    out.newer = text[end..].lines().any(|rest| matches!(line(rest), Line::Newer(..)));
                     break;
                 }
             }
@@ -122,10 +168,11 @@ pub struct Repair {
 }
 
 /// How to put a log's `text` back in shape, or `None` when it is: an append after a cut line or without a line break
-/// would glue the next entry to it, and entries after a damaged line would never be read again.
+/// would glue the next entry to it, and entries after a damaged line would never be read again. A log a newer build wrote
+/// in is left as it is.
 pub fn repair(text: &str) -> Option<Repair> {
     let read = read(text);
-    if read.kept == text.len() && !read.unbroken {
+    if read.newer || (read.kept == text.len() && !read.unbroken) {
         return None;
     }
     let mut kept = text[..read.kept].to_string();
@@ -140,8 +187,10 @@ pub fn repair(text: &str) -> Option<Repair> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{LOG_VERSION, LogEntry, read, repair};
     use crate::event::{Event, Phase};
+    use crate::ids::OrderId;
+    use crate::time::Stamp;
 
     fn line(seq: u64) -> String {
         LogEntry {
@@ -173,10 +222,39 @@ mod tests {
     }
 
     #[test]
-    fn a_newer_entry_is_not_read() {
+    fn a_newer_entry_is_not_read_and_never_cut() {
         let newer = line(1).replace("\"v\":1", "\"v\":9");
-        let got = read(&format!("{}{newer}", line(0)));
-        assert_eq!((got.entries.len(), got.stopped_at), (1, Some(2)));
+        let text = format!("{}{newer}", line(0));
+        let got = read(&text);
+        assert_eq!((got.entries.len(), got.stopped_at, got.newer), (1, Some(2), true));
+        assert_eq!(got.stopped_for, Some(OrderId("o1".into())));
+        assert_eq!(repair(&text), None);
+        assert_eq!(repair(&text[..text.len() - 1]), None, "without its last line break");
+    }
+
+    #[test]
+    fn an_event_this_build_does_not_know_is_a_newer_builds_not_damage() {
+        let unknown = line(1).replace("\"event\":\"phase\"", "\"event\":\"teleported\"");
+        let text = format!("{}{unknown}{}", line(0), line(2));
+        let got = read(&text);
+        assert_eq!((got.entries.len(), got.stopped_at, got.newer), (1, Some(2), true));
+        assert_eq!(repair(&text), None);
+    }
+
+    #[test]
+    fn a_damaged_line_before_a_newer_one_is_not_cut_either() {
+        let newer = line(2).replace("\"v\":1", "\"v\":2");
+        let text = format!("{}garbage\n{newer}", line(0));
+        assert!(read(&text).newer);
+        assert_eq!(repair(&text), None);
+    }
+
+    #[test]
+    fn json_that_is_no_entry_is_damage() {
+        for damaged in ["{\"v\":1}", "{\"v\":1,\"order\":\"o1\",\"seq\":1,\"at\":4}", "[]", "{}"] {
+            let got = read(&format!("{}{damaged}\n{}", line(0), line(1)));
+            assert_eq!((got.entries.len(), got.newer), (1, false), "{damaged}");
+        }
     }
 
     #[test]

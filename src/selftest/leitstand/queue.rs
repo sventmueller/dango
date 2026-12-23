@@ -14,18 +14,15 @@ use ide_factory::routing::{Agent, AgentStatus};
 use ide_factory::{Condition, OrderId, Role, Station, WaitReason};
 use ide_session::{End, Script, ScriptTurn, Step};
 
-use super::super::helpers::{self, wait_within};
+use super::super::helpers::wait_within;
 use super::super::{check, finish, give_up, give_up_saying};
-use super::order::commit;
-use crate::leitstand::Command;
-use crate::util::main_soon;
+use ide_leitstand::Command;
 
 const SCENARIO: &str = "leitstand-queue";
 const PROJECT: &str = "leitstand-queue-project";
 const WORKFLOW: &str = "[[gates.command]]\nname = \"check\"\nrun = \"true\"\n";
 /// How long a phase of the scenario may take: planner, builder, gate and reviewer of two orders, under load.
 const PHASE: Duration = Duration::from_secs(240);
-const SHORT: Duration = Duration::from_secs(20);
 const CRITERION: &str = "the file says hello";
 
 /// The orders: title, path scope and the file its builder writes.
@@ -41,17 +38,7 @@ pub(crate) fn run() {
     let ready = [Agent::Claude, Agent::Codex].map(|a| (a.clone(), AgentStatus::ready(&a)));
     ide_leitstand::probe::use_agents(cx.leitstand(), Some(BTreeMap::from(ready)));
     let files = [("README.md", "# Queue\n"), (".dango/factory.toml", WORKFLOW)];
-    let root = match helpers::make_project(PROJECT, &files) {
-        Ok(root) => root,
-        Err(error) => return give_up_saying(SCENARIO, "the scenario's folder is made", error.to_string()),
-    };
-    std::thread::spawn(move || {
-        let made = commit(&root);
-        main_soon(move || match made {
-            Ok(()) => opened(root),
-            Err(error) => give_up_saying(SCENARIO, "the test repository has its first commit", error),
-        });
-    });
+    super::folder::ready(SCENARIO, PROJECT, &files, overlapping);
 }
 
 /// A turn that says `text` and succeeds.
@@ -85,38 +72,6 @@ fn scripts() -> BTreeMap<(String, Role), Script> {
         scripts.insert((title.to_string(), Role::Builder), Script::new(vec![turn]));
     }
     scripts
-}
-
-/// Opens the repository trusted, waits for its factory to read the workflow file and confirms the gate command.
-fn opened(root: PathBuf) {
-    let root = helpers::open_trusted(&root);
-    let probe = root.clone();
-    wait_within(
-        PHASE,
-        move || ide_leitstand::probe::has_gates(crate::context::app().leitstand(), &probe),
-        move |ready| {
-            if !ready {
-                return give_up(SCENARIO, "the folder's factory reads the workflow file");
-            }
-            let cx = crate::context::app();
-            let Some((hash, _)) = cx.leitstand().gates(&root) else {
-                return give_up(SCENARIO, "the folder has a factory");
-            };
-            cx.leitstand().command(&*cx, &root, Command::ConfirmGates(hash));
-            let probe = root.clone();
-            wait_within(
-                SHORT,
-                move || {
-                    let gates = crate::context::app().leitstand().gates(&probe);
-                    gates.is_some_and(|(_, confirmed)| confirmed)
-                },
-                move |confirmed| match confirmed {
-                    true => overlapping(root),
-                    false => give_up(SCENARIO, "the gate command is confirmed"),
-                },
-            );
-        },
-    );
 }
 
 /// Starts the orders of `orders` and hands their ids to `then` once each waits for its specification's approval (G1).
@@ -215,7 +170,7 @@ fn overlapping(root: PathBuf) {
         approve(&root, &ids);
         let held = crate::context::app()
             .leitstand()
-            .with_order(&root, &ids[1], |o| (o.station(), o.phase().clone()));
+            .with_order(&root, &ids[1], |o| (o.station(), o.phase()));
         check(
             "of two orders whose path scopes overlap, the first builds and the second waits in its slot",
             entered(&root, &ids[0], Station::Build).is_some() && held == Some((Station::Spec, Phase::Slot)),
@@ -300,7 +255,7 @@ fn take_over_all(root: PathBuf) {
     }
     let queued = ids
         .iter()
-        .filter(|id| cx.leitstand().with_order(&root, id, |o| *o.phase() == Phase::Queue) == Some(true))
+        .filter(|id| cx.leitstand().with_order(&root, id, |o| o.phase() == Phase::Queue) == Some(true))
         .count();
     check(
         "accepting four orders at once takes one over and queues the other three",

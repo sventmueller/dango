@@ -396,7 +396,7 @@ fn dialogs() {
 
 fn tab_ids() -> Vec<crate::window::TabId> {
     first_window()
-        .map(|controller| controller.tab_ids())
+        .map(|controller| controller.tabs().ids())
         .unwrap_or_default()
 }
 

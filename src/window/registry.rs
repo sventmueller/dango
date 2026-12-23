@@ -4,11 +4,11 @@
 use ide_ui_common::workspace_host::WindowId;
 use std::path::{Path, PathBuf};
 
+use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2::{DefinedClass, MainThreadMarker};
 use objc2_app_kit::NSWindow;
 
-use super::{Panel, WindowController, activity_bar, layout};
+use super::{Panel, WindowController, activity_bar, frame, layout};
 use crate::context::AppContext;
 use crate::util::main_soon;
 use ide_ui_files::Listing;
@@ -40,11 +40,9 @@ pub(crate) fn toggle_activity_symbol(cx: &AppContext, panel: Panel) {
     if panel == Panel::Workspaces {
         return super::workspaces::set_enabled(cx, hidden.contains(&panel));
     }
-    // The workspaces' symbol switches workspaces on and off, and does not count among the panels' (E202).
-    let panels_hidden = hidden.iter().filter(|p| **p != Panel::Workspaces).count();
     if hidden.contains(&panel) {
         hidden.retain(|p| *p != panel);
-    } else if panels_hidden + 1 < activity_bar::choosable().count() - 1 {
+    } else if activity_bar::may_hide(panel, &hidden) {
         hidden.push(panel);
     } else {
         return;
@@ -80,9 +78,9 @@ pub(super) fn quick_open_answered(root: &Path, asked: u64, hits: Vec<ide_project
 /// Saves the window tabs of every window for its folder, and where the window is, as the app quits.
 pub(crate) fn save_layouts(cx: &AppContext) {
     for window in cx.windows().all() {
-        if !window.ivars().closed.get() {
+        if !window.is_closed() {
             layout::save(&window);
-            window.save_frame();
+            frame::save(&window);
         }
     }
 }
@@ -101,12 +99,12 @@ pub(crate) fn frontmost(mtm: MainThreadMarker) -> Option<Retained<WindowControll
 pub(crate) fn frontmost_in(cx: &AppContext, mtm: MainThreadMarker) -> Option<Retained<WindowController>> {
     let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
     let mut controllers = cx.windows().all();
-    controllers.retain(|w| !w.ivars().closed.get());
+    controllers.retain(|w| !w.is_closed());
     let mut order: Vec<Retained<NSWindow>> = app.mainWindow().into_iter().collect();
     order.extend(app.orderedWindows().iter());
     order
         .iter()
-        .find_map(|window| controllers.iter().find(|c| c.owns_window(window)).cloned())
+        .find_map(|window| controllers.iter().find(|c| c.tabs().owns(window)).cloned())
 }
 
 pub(crate) fn for_project(root: &Path) -> Option<Retained<WindowController>> {
@@ -129,14 +127,14 @@ pub(crate) fn records(cx: &AppContext) -> Vec<crate::session::WindowRecord> {
         }
         let Some(index) = groups.iter().position(|group| group.contains(id)) else {
             placed.push(id);
-            records.push(window.record());
+            records.push(layout::record(window));
             continue;
         };
         let group = &groups[index];
         for member in group.members() {
             if let Some(controller) = open.iter().find(|w| w.id().get() == member.id()) {
                 placed.push(member.id());
-                let mut record = controller.record();
+                let mut record = layout::record(controller);
                 record.group = Some(index);
                 record.name = member.name();
                 record.shown = group.selected() == Some(member.id());

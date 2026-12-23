@@ -3,8 +3,8 @@
 
 use std::rc::Rc;
 
-use ide_core::search_engine::SearchEngine;
-use ide_core::settings::{Settings, keys};
+use ide_browser::SearchEngine;
+use ide_core::settings::Settings;
 use ide_keymap::Keymap;
 use ide_ui_browser::{FilesRead, Host, Keys, Limits, State};
 use objc2::MainThreadOnly;
@@ -29,7 +29,7 @@ impl ide_layout::Kind for KeptPage {
 /// reloads, since a dev server that called it has new content. A tab the window restores loads once it first shows.
 pub(crate) fn open_tab(controller: &WindowController, url: Option<&str>) {
     match url {
-        Some(url) if controller.restoring().restoring_editor_tabs() => {
+        Some(url) if controller.restoring().is_restoring() => {
             let _ = ide_ui_browser::open_restored_tab(controller.mtm(), controller.handle().id(), url);
         }
         _ => {
@@ -69,7 +69,7 @@ impl Host for crate::host::AppHost {
     }
 
     fn search_engine(&self) -> SearchEngine {
-        Settings::load_user().get(&keys::SEARCH_ENGINE)
+        Settings::load_user().get(&ide_browser::SEARCH_ENGINE)
     }
 
     fn keys(&self) -> Keys {

@@ -1,6 +1,6 @@
-//! Budgets in the three units of E168 (F59): dollars where a path reports or prices them, tokens where the count is
-//! reliable, and the share of a subscription window. A path that reports usage only after a turn can overshoot by
-//! that one turn (C64), which the evidence names.
+//! Budgets in three units (E168, F59): dollars where a path reports or prices them, tokens where the count is reliable,
+//! and the share of a subscription window. A path that reports usage only after a turn can overshoot by that one turn
+//! (C64), which the evidence names.
 
 use std::collections::BTreeMap;
 
@@ -111,7 +111,7 @@ impl Budget {
     }
 }
 
-/// The budgets of E183: per order, per day and per billing service and day.
+/// The budgets per order, per day and per billing service and day (E183).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Budgets {
@@ -292,6 +292,14 @@ impl DailyAccount {
         self.total.add(spend);
         if let Some(service) = service {
             self.providers.entry(service.to_string()).or_default().add(spend);
+        }
+    }
+
+    /// Adds what `other` counted of the same day.
+    pub fn include(&mut self, other: &DailyAccount) {
+        self.total.add(&other.total);
+        for (service, spend) in &other.providers {
+            self.providers.entry(service.clone()).or_default().add(spend);
         }
     }
 }

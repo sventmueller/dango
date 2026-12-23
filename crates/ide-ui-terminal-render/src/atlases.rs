@@ -97,7 +97,7 @@ pub(crate) fn shared(device: &ProtocolObject<dyn MTLDevice>, face: &Face, scale:
 
 #[cfg(test)]
 mod tests {
-    use ide_terminal::{Cell, CellFlags, Cursor, CursorShape, Damage, InputModes, Point, Snapshot};
+    use ide_terminal::{Cell, CellFlags, Cursor, CursorShape, InputModes, Point, Snapshot};
 
     use super::*;
     use crate::lines::Lines;
@@ -126,7 +126,7 @@ mod tests {
         Snapshot {
             columns: row.len(),
             lines: 1,
-            rows: vec![row],
+            rows: vec![row.into()],
             cursor: Cursor {
                 point: Point { line: 0, column: 0 },
                 shape: CursorShape::Block,
@@ -137,7 +137,6 @@ mod tests {
             selection: None,
             display_offset: 0,
             history: 0,
-            damage: Damage::Full,
             background: theme.palette.background,
             modes: InputModes::default(),
             images: Default::default(),

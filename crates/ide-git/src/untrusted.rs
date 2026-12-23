@@ -10,21 +10,22 @@
 //!   submodule its index records at any depth (listed by `git ls-files`, which runs nothing) and every file these
 //!   include (`include.path`, `includeIf.*.path`), read here without git: the user's own system or global value of
 //!   that key, or a value that runs nothing. Credential helpers are reset and the user's system and global ones added
-//!   back.
+//!   back. A conditional include counts whatever its condition says, as a checkout or a submodule may turn it true for
+//!   a git started meanwhile; one whose path cannot be resolved as git resolves it stops the command.
 //!
 //! The settings go to git through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` rather than
 //! `-c`, which cannot name a subsection holding `=`; git hands them on to the git processes it starts itself.
 //! [`Policy::Trusted`] adds nothing: git runs as the user's own git would, hooks included.
 #![deny(clippy::indexing_slicing)]
 
-use std::ffi::OsString;
-use std::io::Read;
+use std::ffi::{OsStr, OsString};
+use std::io::{ErrorKind, Read};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-use ide_core::git_files::config::{self, Entry};
-use ide_core::git_files::{self, Found};
+use ide_git_files::config::{self, Entry};
+use ide_git_files::{self as git_files, Found};
 
 use crate::error::{Error, Result};
 
@@ -54,6 +55,10 @@ const FIXED: [(&str, &str); 13] = [
     ("maintenance.auto", "false"),
     ("safe.barerepository", "explicit"),
 ];
+
+/// Why no command runs in an untrusted folder with a git before 2.31, which ignores `GIT_CONFIG_COUNT`.
+pub(crate) const IGNORES_SETTINGS: &str =
+    "git is older than 2.31 and ignores the settings that keep it from running a repository's programs";
 
 /// How deep includes and nested submodules are followed; git itself stops including at 10.
 const MAX_DEPTH: usize = 10;
@@ -255,11 +260,10 @@ fn repository_entries(
     let Ok(dir) = dir.canonicalize() else {
         return Ok(Vec::new());
     };
-    let Some(found) = git_files::find(&dir).map_err(|error| unchecked(&dir.join(".git"), &error))? else {
-        return Ok(Vec::new());
-    };
-    let mut files = Vec::new();
-    repository_files(&found, gitlinks, 0, &mut files)?;
+    let mut files = bare_configs(&dir)?;
+    if let Some(found) = git_files::find(&dir).map_err(|error| unchecked(&dir.join(".git"), &error))? {
+        repository_files(&found, gitlinks, 0, &mut files)?;
+    }
     let mut reader = Files {
         home,
         read: Vec::new(),
@@ -271,6 +275,34 @@ fn repository_entries(
         reader.read(&file, 0)?;
     }
     Ok(reader.entries)
+}
+
+/// The configuration files of the bare repositories between `dir` and the nearest `.git`: git before 2.38 does not know
+/// `safe.bareRepository` and uses the first it meets.
+fn bare_configs(dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    for root in dir.ancestors() {
+        if std::fs::symlink_metadata(root.join(".git")).is_ok() {
+            break;
+        }
+        if std::fs::symlink_metadata(root.join("HEAD")).is_err() {
+            continue;
+        }
+        let commondir = root.join("commondir");
+        let common = git_files::pointer(&commondir).map_err(|error| unchecked(&commondir, &error))?;
+        let common = common.map_or_else(
+            || root.to_path_buf(),
+            |text| git_files::relative_to(root, git_files::git_path(&text)),
+        );
+        if common.join("objects").is_dir() && common.join("refs").is_dir() {
+            files.extend([
+                common.join("config"),
+                root.join("config.worktree"),
+                common.join("config.worktree"),
+            ]);
+        }
+    }
+    Ok(files)
 }
 
 /// A pointer file that cannot be read the way git would read it, so what it points to cannot be checked.
@@ -322,10 +354,17 @@ fn repository_files(
 
 /// The configuration of every git folder below `modules`, where git keeps the submodules it cloned.
 fn submodule_configs(modules: &Path, depth: usize, files: &mut Vec<PathBuf>) -> Result<()> {
-    let Ok(listing) = std::fs::read_dir(modules) else {
-        return Ok(());
+    let unlisted = |_| Error::UncheckedConfig {
+        path: modules.to_path_buf(),
+        why: "a folder of submodules that cannot be listed",
     };
-    for entry in listing.flatten() {
+    let listing = match std::fs::read_dir(modules) {
+        Ok(listing) => listing,
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => return Ok(()),
+        Err(error) => return Err(unlisted(error)),
+    };
+    for entry in listing {
+        let entry = entry.map_err(unlisted)?;
         if depth > MAX_DEPTH || files.len() > MAX_FILES {
             return Err(Error::UncheckedConfig {
                 path: modules.to_path_buf(),
@@ -333,7 +372,7 @@ fn submodule_configs(modules: &Path, depth: usize, files: &mut Vec<PathBuf>) -> 
             });
         }
         let path = entry.path();
-        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+        if !entry.file_type().map_err(unlisted)?.is_dir() {
             continue;
         }
         if path.join("HEAD").is_file() {
@@ -360,7 +399,7 @@ pub(crate) fn gitlinks(listing: &[u8]) -> Vec<PathBuf> {
         if record.starts_with(b"160000 ")
             && let Some(name) = record.get(tab + 1..)
         {
-            let path = PathBuf::from(std::ffi::OsStr::from_bytes(name));
+            let path = PathBuf::from(OsStr::from_bytes(name));
             if links.last() != Some(&path) {
                 links.push(path);
             }
@@ -445,24 +484,35 @@ impl Files<'_> {
         for (before, path) in includes {
             self.entries.extend(entries.drain(..before - at));
             at = before;
-            if let Some(target) = path.as_deref().and_then(|path| self.resolved(file, path)) {
-                self.read(&target, depth + 1)?;
-            }
+            let target = path.as_deref().and_then(|path| self.resolved(file, path));
+            let target = target.ok_or_else(|| refused("an include whose path cannot be resolved"))?;
+            self.read(&target, depth + 1)?;
         }
         self.entries.append(&mut entries);
         Ok(())
     }
 
-    /// Where an include in `file` points: `~/` is the home folder, a relative path starts beside `file`.
+    /// Where an include of `path` in `file` points, as git's `interpolate_path` and `handle_path_include` have it: `~/`
+    /// is the home folder, `~user/` that user's, and any other relative path starts beside `file`. `%(prefix)/` is the
+    /// folder that git was installed in, which only git itself knows. `None` is a path git does not expand either.
     fn resolved(&self, file: &Path, path: &[u8]) -> Option<PathBuf> {
-        let path = Path::new(std::ffi::OsStr::from_bytes(path));
-        if let Ok(below) = path.strip_prefix("~") {
-            return Some(self.home?.join(below));
-        }
-        if path.as_os_str().is_empty() || path.starts_with("%(prefix)") {
+        if path.is_empty() || path.starts_with(b"%(prefix)/") {
             return None;
         }
-        Some(file.parent()?.join(path))
+        let Some(of_user) = path.strip_prefix(b"~") else {
+            return Some(file.parent()?.join(OsStr::from_bytes(path)));
+        };
+        let end = of_user.iter().position(|&byte| byte == b'/').unwrap_or(of_user.len());
+        let (user, below) = of_user.split_at(end);
+        let home = if user.is_empty() {
+            self.home?.to_path_buf()
+        } else {
+            ide_core::shell_env::home_of(user)?
+        };
+        let mut expanded = home.into_os_string();
+        expanded.push(OsStr::from_bytes(below));
+        // An empty HOME leaves the rest of the path, and git takes `~` alone then for a path beside `file`.
+        Some(file.parent()?.join(expanded))
     }
 }
 

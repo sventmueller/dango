@@ -37,16 +37,16 @@ pub(crate) fn finish_by(scenario: &str, quit: impl FnOnce(&NSApplication)) {
         }
     }
     // A quit that hangs fails the run with its own exit status instead of the runner's two-minute timeout.
-    let main = ide_core::main_stack::MainThread::current();
+    let main = ide_health::main_stack::MainThread::current();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(10));
         let frames: Vec<String> = main
             .as_ref()
-            .map(ide_core::main_stack::MainThread::sample)
+            .map(ide_health::main_stack::MainThread::sample)
             .unwrap_or_default()
             .into_iter()
             .take(40)
-            .map(ide_core::main_stack::describe)
+            .map(ide_health::main_stack::describe)
             .collect();
         let stack = frames.join(" | ");
         crate::diag::report(

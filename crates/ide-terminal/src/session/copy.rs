@@ -3,7 +3,6 @@
 //! Rows are numbered as the own core numbers them, so a number stays with its row while the history drops its oldest.
 
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
 
 use ide_vt::cell::{CellFlags as VtFlags, Row};
 use ide_vt::selection::{Anchor, Kind, Side};
@@ -187,47 +186,38 @@ impl Session {
 
     /// Scrolls as little as shows row `row`; whether the view moved.
     pub fn scroll_to_row(&self, row: u64) -> bool {
-        let moved = {
-            let mut own = self.shared.own.lock();
-            let grid = own.terminal.grid_mut();
-            let history = grid.history().len();
-            let index = usize::try_from(row.saturating_sub(grid.dropped()))
-                .unwrap_or(usize::MAX)
-                .min(history + grid.lines() - 1);
-            let wanted = offset_showing(index, history, grid.lines(), grid.display_offset());
-            let moved = wanted != grid.display_offset();
-            grid.set_display_offset(wanted);
-            moved
-        };
-        if moved {
-            self.shared.full_redraw.store(true, Ordering::Release);
-        }
+        let mut own = self.shared.own.lock();
+        let grid = own.terminal.grid_mut();
+        let history = grid.history().len();
+        let index = usize::try_from(row.saturating_sub(grid.dropped()))
+            .unwrap_or(usize::MAX)
+            .min(history + grid.lines() - 1);
+        let wanted = offset_showing(index, history, grid.lines(), grid.display_offset());
+        let moved = wanted != grid.display_offset();
+        grid.set_display_offset(wanted);
         moved
     }
 
     /// Selects from the cell `from` to the cell `to`, each a row's number and a cell, both included; whole rows for
     /// `SelectionKind::Line`, the rectangle between them for `SelectionKind::Block`.
     pub fn select_rows(&self, kind: SelectionKind, from: (u64, usize), to: (u64, usize)) {
-        {
-            let mut own = self.shared.own.lock();
-            let last = own.terminal.grid().columns() - 1;
-            let anchor = |(line, column): (u64, usize)| Anchor {
-                line,
-                column: column.min(last),
-            };
-            let kind = match kind {
-                SelectionKind::Simple => Kind::Simple,
-                SelectionKind::Block => Kind::Block,
-                SelectionKind::Word => Kind::Word,
-                SelectionKind::Line => Kind::Line,
-            };
-            own.selection = Some(ide_vt::selection::Selection {
-                kind,
-                start: (anchor(from), Side::Left),
-                end: (anchor(to), Side::Right),
-            });
-        }
-        self.shared.full_redraw.store(true, Ordering::Release);
+        let mut own = self.shared.own.lock();
+        let last = own.terminal.grid().columns() - 1;
+        let anchor = |(line, column): (u64, usize)| Anchor {
+            line,
+            column: column.min(last),
+        };
+        let kind = match kind {
+            SelectionKind::Simple => Kind::Simple,
+            SelectionKind::Block => Kind::Block,
+            SelectionKind::Word => Kind::Word,
+            SelectionKind::Line => Kind::Line,
+        };
+        own.selection = Some(ide_vt::selection::Selection {
+            kind,
+            start: (anchor(from), Side::Left),
+            end: (anchor(to), Side::Right),
+        });
     }
 }
 

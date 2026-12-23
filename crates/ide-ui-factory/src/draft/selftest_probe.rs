@@ -97,7 +97,11 @@ impl DraftTab {
         }
         let mut labels = Vec::new();
         collect_labels(&setup.column, &mut labels);
-        let line = host().setup(self.root()).map(|s| s.trial_line()).unwrap_or_default();
+        let line = host()
+            .factory(self.root())
+            .setup()
+            .map(|s| s.trial_line())
+            .unwrap_or_default();
         Some(SetupSeen {
             commands: self
                 .setup_fields()

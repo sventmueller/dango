@@ -112,6 +112,61 @@ fn a_stored_prefix_allows_only_commands_whose_every_part_it_covers() {
 }
 
 #[test]
+fn a_stored_rule_covers_nothing_a_comment_a_here_document_or_an_unknown_name_hides() {
+    let manual = policy(
+        Approval::Manual,
+        ["cargo test", "cat", "bash", "git", "tail"]
+            .map(|prefix| Rule::Command { prefix: prefix.into() })
+            .to_vec(),
+    );
+    let decide = |command: &str| manual.decide(&Action::Command(command.into()));
+    for command in [
+        "cargo test # don't\nrm -rf src",
+        "cat <<'EOF'\nit's\nEOF\nrm -rf src",
+        "PATH=. cargo test",
+        "PATH=.; cargo test",
+        "for PATH in .; do cargo test; done",
+        "cargo() { rm -rf src; }; cargo test",
+        "$X; cargo test",
+        "git $SUB",
+        "bash -c \"$SCRIPT\"",
+        "cargo test | bash",
+    ] {
+        assert!(matches!(decide(command), Verdict::Ask { .. }), "{command}");
+    }
+    for command in [
+        "cargo test 2>&1 | tail -5",
+        "cargo test # don't",
+        "cat <<'EOF'\nit's\nrm -rf src\nEOF",
+        "for t in a b; do cargo test $t; done",
+        "bash -euo pipefail -c 'make'",
+        "cargo \\\n  test > /tmp/log",
+    ] {
+        assert_eq!(decide(command), Verdict::Allow, "{command}");
+    }
+}
+
+#[test]
+fn a_command_that_could_not_be_understood_asks_even_when_everything_is_allowed() {
+    let stored = vec![Rule::Command { prefix: "echo".into() }];
+    for approval in [Approval::Manual, Approval::Edits, Approval::All] {
+        assert_eq!(
+            policy(approval, stored.clone()).decide(&Action::Command("echo 'open".into())),
+            Verdict::Ask {
+                rule: None,
+                reason: Some(Reason::NotUnderstood),
+                blocked_path: None,
+                risky: true,
+                widen: None,
+            },
+            "{approval:?}"
+        );
+    }
+    let all = policy(Approval::All, vec![]);
+    assert_eq!(all.decide(&Action::Command("$CC a.c".into())), Verdict::Allow);
+}
+
+#[test]
 fn the_offered_rule_is_the_program_and_its_subcommand() {
     let manual = policy(Approval::Manual, vec![]);
     let offered = |command: &str| match manual.decide(&Action::Command(command.into())) {
@@ -128,7 +183,15 @@ fn the_offered_rule_is_the_program_and_its_subcommand() {
         offered("RUST_LOG=1 ls -la"),
         Some(Rule::Command { prefix: "ls".into() })
     );
-    assert_eq!(offered("ls && pwd"), None);
+    assert_eq!(
+        offered("for t in a b; do cargo test $t; done"),
+        Some(Rule::Command {
+            prefix: "cargo test".into()
+        })
+    );
+    for command in ["ls && pwd", "$CMD x", "'a b' c"] {
+        assert_eq!(offered(command), None, "{command}");
+    }
 }
 
 #[test]
@@ -242,6 +305,10 @@ fn only_git_that_discards_the_folders_own_work_counts_as_such() {
         "command cd ../main && git reset --hard",
         "builtin pushd ../main; git clean -fd",
         "git -c core.worktree=../main clean -fd",
+        "export GIT_DIR=../main/.git; git reset --hard",
+        "git() { command git -C ../main \"$@\"; }; git reset --hard",
+        "eval 'cd ../main'; git reset --hard",
+        "git reset --hard; echo 'open",
         "GIT_CONFIG_KEY_0=core.worktree GIT_CONFIG_VALUE_0=../main GIT_CONFIG_COUNT=1 git reset --hard",
     ] {
         assert!(!discards_only_own_work(command), "{command}");

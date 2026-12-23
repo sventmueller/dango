@@ -13,7 +13,6 @@ use super::super::model::{
 use super::super::{Done, Manage, Unavailable};
 use super::{Carried, Facts, ManageCall, PlaceSpec};
 use crate::handle::{HandleCall, HandleReply, Remote};
-use crate::launch::PathKind;
 
 pub(super) struct Forward {
     remote: Remote,
@@ -77,7 +76,7 @@ impl Manage for Forward {
         let ended = self.remote.call(HandleCall::IsEnded);
         // Claude's management works from the start, the others' once their agent opened the conversation.
         ended == Some(HandleReply::Flag(false))
-            && (self.remote.kind == PathKind::Claude || self.remote.flag(HandleCall::IsReady))
+            && (self.remote.kind.traits().manages_unopened || self.remote.flag(HandleCall::IsReady))
     }
 
     fn status(&self, done: Done<Vec<StatusSection>>) {

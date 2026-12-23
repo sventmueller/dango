@@ -8,7 +8,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ide_core::git_files;
+use ide_git_files as git_files;
 
 use crate::rules::GIT_DIR;
 

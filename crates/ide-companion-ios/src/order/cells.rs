@@ -19,7 +19,7 @@ use crate::appearance::{cell, ns, status_colour, status_text, symbol};
 use crate::ui_helpers::action;
 use crate::view_kit::{Text, activate, label, stack, symbol as image_view};
 
-pub(crate) fn status_symbol(status: Status) -> &'static str {
+fn status_symbol(status: Status) -> &'static str {
     match status {
         Status::Running => "play.circle.fill",
         Status::Waiting => "hand.raised.circle.fill",

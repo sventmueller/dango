@@ -58,7 +58,7 @@ fn a_failed_answer_leaves_the_request_waiting_and_answerable_with_a_notice() {
         "the failure is told"
     );
     assert!(
-        session.shared.core.state().asks.contains_key("per_1"),
+        session.shared.core.state().asks.contains("per_1"),
         "it takes another answer"
     );
 }

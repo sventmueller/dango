@@ -55,7 +55,7 @@ pub(crate) fn open(controller: &WindowController, page: &Path) {
         .folder()
         .project()
         .unwrap_or_else(|| page.parent().map(Path::to_path_buf).unwrap_or_default());
-    if !crate::project::is_trusted(&root) {
+    if !crate::trust::is_trusted(controller.context(), &root) {
         ide_ui_common::alert::warn(
             mtm,
             t("Vorschau nur in vertrauten Ordnern"),
@@ -64,7 +64,7 @@ pub(crate) fn open(controller: &WindowController, page: &Path) {
         return;
     }
     let window = controller.handle().id();
-    if controller.restoring().restoring_editor_tabs() {
+    if controller.restoring().is_restoring() {
         let title = page
             .file_name()
             .map_or_else(|| t("Browser").to_string(), |name| name.to_string_lossy().into_owned());
@@ -93,12 +93,10 @@ pub(crate) fn open(controller: &WindowController, page: &Path) {
 
 /// The address of `page` on the server of `root`, which starts unless it runs, and the server's port and secret.
 fn serve(cx: &AppContext, root: &Path, page: &Path) -> Option<(String, u16, String)> {
+    let real = ide_ui_common::disk::real_path(root);
     let started = {
         let mut sites = cx.site_previews().sites.borrow_mut();
-        match sites
-            .iter()
-            .position(|site| root.canonicalize().is_ok_and(|r| site.root() == r))
-        {
+        match sites.iter().position(|site| site.root() == real) {
             Some(index) => Ok(index),
             None => secret()
                 .ok_or_else(|| std::io::Error::other("the system's random source gave nothing"))
@@ -152,7 +150,7 @@ fn waiting_page(url: &str) -> Option<PathBuf> {
     url.strip_prefix(WAITING).map(PathBuf::from)
 }
 
-/// Files below `root` changed on disk: the previews of that folder reload once they rest.
+/// Files below `root`, a folder with its links resolved as its watcher names it, changed on disk: the previews of that folder reload once they rest.
 pub(crate) fn files_changed(mtm: MainThreadMarker, root: &Path, files: &[PathBuf]) {
     let cx = AppContext::get(mtm);
     let origins: Vec<String> = {
@@ -160,11 +158,10 @@ pub(crate) fn files_changed(mtm: MainThreadMarker, root: &Path, files: &[PathBuf
         if sites.is_empty() {
             return;
         }
-        let canonical = root.canonicalize().ok();
         sites
             .iter()
             .filter(|site| {
-                let same_root = canonical.as_deref() == Some(site.root());
+                let same_root = site.root() == root;
                 files.iter().any(|file| {
                     file.starts_with(site.root())
                         || same_root

@@ -52,7 +52,7 @@ mod tests {
     use crate::session::Scroll;
     use crate::snapshot::Palette;
 
-    fn rows(own: &Own) -> Vec<String> {
+    fn rows(own: &mut Own) -> Vec<String> {
         own.snapshot(&Palette::default())
             .rows
             .iter()
@@ -111,27 +111,27 @@ mod tests {
     #[test]
     fn at_the_bottom_the_lines_above_move_down_into_the_prompts_place() {
         let mut own = own(4, &[2, 2]);
-        assert_eq!(rows(&own), ["c0.1", "$ c1", "c1.0", "c1.1"]);
+        assert_eq!(rows(&mut own), ["c0.1", "$ c1", "c1.0", "c1.1"]);
         assert!(
             !own.snapshot(&Palette::default()).cursor.visible,
             "the cursor is in the field"
         );
         own.scroll(Scroll::Lines(1));
-        assert_eq!(rows(&own), ["c0.0", "c0.1", "$ c1", "c1.0"]);
+        assert_eq!(rows(&mut own), ["c0.0", "c0.1", "$ c1", "c1.0"]);
         own.scroll(Scroll::Lines(-1));
-        assert_eq!(rows(&own), ["c0.1", "$ c1", "c1.0", "c1.1"]);
+        assert_eq!(rows(&mut own), ["c0.1", "$ c1", "c1.0", "c1.1"]);
         assert_eq!(own.terminal.grid().display_offset(), 0);
         own.hide_prompt = false;
-        assert_eq!(rows(&own), ["$ c1", "c1.0", "c1.1", "$"]);
+        assert_eq!(rows(&mut own), ["$ c1", "c1.0", "c1.1", "$"]);
     }
 
     #[test]
     fn above_blank_lines_the_prompt_goes_and_the_rest_stays() {
         let mut own = own(4, &[0]);
-        assert_eq!(rows(&own), ["$ c0", "", "", ""]);
+        assert_eq!(rows(&mut own), ["$ c0", "", "", ""]);
         own.terminal.advance(b"ls\r\n\x1b]133;C\x07");
         assert_eq!(
-            rows(&own),
+            rows(&mut own),
             ["$ c0", "$ ls", "", ""],
             "the command and its prompt go into the history"
         );
@@ -141,6 +141,6 @@ mod tests {
     fn a_full_screen_program_shows_its_own_screen() {
         let mut own = own(4, &[2, 2]);
         own.terminal.advance(b"\x1b[?1049h\x1b[Hfull");
-        assert_eq!(rows(&own), ["full", "", "", ""]);
+        assert_eq!(rows(&mut own), ["full", "", "", ""]);
     }
 }

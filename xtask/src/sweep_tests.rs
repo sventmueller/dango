@@ -217,14 +217,10 @@ fn the_build_folder_of_a_worktree_that_is_gone_goes_whole_however_recently_read(
     let worktree = root.join("worktree");
     file(&worktree.join("Cargo.toml"), now, now);
     let live = folder(&root, "d5df618857e9c689");
-    fs::write(live.join(crate::seed::WORKTREE), worktree.as_os_str().as_bytes()).unwrap();
+    fs::write(live.join(WORKTREE), worktree.as_os_str().as_bytes()).unwrap();
     let used = unit(&live.join("debug"), "serde", "faba822365272399", now, now);
     let orphan = folder(&root, "9b0c3d64e1f2a7b8");
-    fs::write(
-        orphan.join(crate::seed::WORKTREE),
-        root.join("removed").as_os_str().as_bytes(),
-    )
-    .unwrap();
+    fs::write(orphan.join(WORKTREE), root.join("removed").as_os_str().as_bytes()).unwrap();
     unit(&orphan.join("debug"), "serde", "faba822365272399", now, now);
 
     let report = sweep_under(&root, UNCAPPED, now, false);

@@ -18,6 +18,7 @@ pub(super) mod order;
 pub(super) mod pause;
 pub(super) mod queue;
 pub(super) mod review;
+pub(super) mod server;
 pub(super) mod setup;
 pub(super) mod split;
 pub(super) mod trial;
@@ -62,7 +63,6 @@ fn empty_panel(controller: &Retained<WindowController>) {
         format!("{tip:?}"),
     );
     if let Some(window) = controller.window() {
-        window.displayIfNeeded();
         snapshot(&window, "leitstand-panel");
     }
     let shown = ide_ui_factory::show_leitstand(controller.handle(), controller.context().factory_ui());
@@ -91,7 +91,6 @@ fn empty_tab(controller: &Retained<WindowController>) {
     let Some(window) = controller.window() else {
         return give_up(SCENARIO, "the window is there");
     };
-    window.displayIfNeeded();
     snapshot(&window, "leitstand-tab");
     let findings = super::a11y::audit::findings(&super::a11y::audit::elements(&window));
     check(

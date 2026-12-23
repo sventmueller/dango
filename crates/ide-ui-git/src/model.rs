@@ -3,11 +3,18 @@
 
 pub(crate) use ide_git::panel::{FileRow, Mark, Model, RowKey, Section};
 
+mod notice;
+mod open;
+
+pub(crate) use notice::Notice;
+pub(crate) use open::{OpenRows, Read};
+
 use std::collections::{HashMap, HashSet};
 
 use ide_git::{Branch, BranchStatus, Cancel, CommitId, Operation, Repository, StashApply, Status};
 
 use super::text::Problem;
+use splat_i18n::tf;
 
 /// How many commits the graph shows at first, and how many more each time the user asks.
 #[cfg_attr(
@@ -59,6 +66,9 @@ pub(crate) enum Task {
 pub(crate) struct Busy {
     pub(crate) task: Task,
     pub(crate) cancel: Option<Cancel>,
+    /// What the progress row says while a model writes the commit message.
+    #[cfg(feature = "messages")]
+    pub(crate) note: String,
 }
 
 #[derive(Default)]
@@ -73,26 +83,16 @@ pub(crate) struct State {
     pub(crate) operation: Option<Operation>,
     /// The stash apply that stopped at conflicts.
     pub(crate) stash_apply: Option<StashApply>,
-    /// The stash entries whose files show.
-    pub(crate) open_stashes: HashSet<CommitId>,
     /// What stash entries changed, by commit, as far as read.
     pub(crate) stash_changes: HashMap<CommitId, Vec<ide_git::ChangedFile>>,
-    /// The commit message a model writes or wrote (E88).
-    #[cfg(feature = "messages")]
-    pub(crate) message: super::message::MessageState,
     pub(crate) model: Model,
-    pub(crate) collapsed: HashSet<Section>,
-    /// The thread worktrees whose files show.
-    #[cfg(feature = "worktrees")]
-    pub(crate) open_trees: HashSet<std::path::PathBuf>,
-    /// The commits whose files show.
-    pub(crate) open_commits: HashSet<CommitId>,
+    pub(crate) open: OpenRows,
     /// What commits changed, by hash, as far as read.
     pub(crate) commit_changes: HashMap<CommitId, ide_git::CommitChanges>,
     /// How many more pages of history the user asked for.
     pub(crate) more_pages: usize,
     pub(crate) busy: Option<Busy>,
-    pub(crate) problem: Option<Problem>,
+    pub(crate) notice: Notice,
     /// The only rows the last refresh changed, when no other row did; the list then reloads just these.
     pub(crate) reload_only: Option<Vec<RowKey>>,
 }
@@ -113,21 +113,64 @@ pub(crate) enum Loaded {
         operation: Option<Operation>,
         /// The stash apply that waits at its conflicts.
         stash_apply: Option<Box<StashApply>>,
+        unread: Unread,
     },
 }
 
-/// What the controller reads when a row opens.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Read {
-    /// The files a commit changed, by hash.
-    CommitChanges(CommitId),
-    /// The files a stash entry changed, by its commit.
-    StashChanges(CommitId),
+/// What git did not give although the rest of a refresh was read; the panel keeps what it had of it.
+#[derive(Debug, Default)]
+pub(crate) struct Unread {
+    pub(crate) branches: bool,
+    pub(crate) history: bool,
+    pub(crate) worktrees: bool,
+    pub(crate) stashes: bool,
+    pub(crate) operation: bool,
+    pub(crate) stash_apply: bool,
+    /// Why, for the first of them.
+    pub(crate) reason: Option<Problem>,
+}
+
+impl Unread {
+    /// What `read` gave, or nothing and why; the second is whether it is missing.
+    pub(crate) fn take<T: Default>(&mut self, read: ide_git::Result<T>) -> (T, bool) {
+        match read {
+            Ok(found) => (found, false),
+            Err(error) => {
+                self.reason.get_or_insert_with(|| super::text::problem(&error));
+                (T::default(), true)
+            }
+        }
+    }
+
+    /// What the panel says about it; `None` when nothing is missing.
+    fn problem(self) -> Option<Problem> {
+        self.reason.map(|reason| Problem {
+            message: tf("Die Liste ist unvollständig oder veraltet. {}", &[&reason.message]),
+            conflicts: false,
+            ..reason
+        })
+    }
 }
 
 impl State {
     pub(crate) fn history_limit(&self) -> usize {
         HISTORY_PAGE * (self.more_pages + 1)
+    }
+
+    /// Marks `task` as running and takes the shown problem away, or refuses when something else runs or git is not
+    /// ready.
+    pub(crate) fn begin(&mut self, task: Task, cancel: Option<Cancel>) -> bool {
+        if self.busy.is_some() || self.phase != Phase::Ready {
+            return false;
+        }
+        self.busy = Some(Busy {
+            task,
+            cancel,
+            #[cfg(feature = "messages")]
+            note: String::new(),
+        });
+        self.notice.show(None);
+        true
     }
 
     /// Takes what a refresh read; whether anything the panel shows changed.
@@ -138,24 +181,41 @@ impl State {
             Loaded::NoGit => (self.phase, self.repo) = (Phase::NoGit, None),
             Loaded::NotRepository => (self.phase, self.repo) = (Phase::NotRepository, None),
             Loaded::WaitsForServer => (self.phase, self.repo) = (Phase::WaitsForServer, None),
-            Loaded::Failed(problem) if was_ready => self.problem = Some(problem),
+            Loaded::Failed(problem) if was_ready => self.notice.show(Some(problem)),
             Loaded::Failed(problem) => (self.phase, self.repo) = (Phase::Failed(problem.message), None),
             Loaded::Ready {
                 repo,
                 status,
-                branches,
+                mut branches,
                 lines,
                 model,
-                operation,
+                mut operation,
                 stash_apply: apply,
+                unread,
             } => {
                 self.lines = lines;
-                let model = *model;
-                let apply = apply.map(|apply| *apply);
+                let mut model = *model;
+                let mut apply = apply.map(|apply| *apply);
+                if was_ready {
+                    self.keep_unread(&unread, &mut model);
+                    if unread.branches {
+                        branches.clone_from(&self.branches);
+                    }
+                    if unread.operation {
+                        operation = self.operation;
+                    }
+                    if unread.stash_apply {
+                        apply.clone_from(&self.stash_apply);
+                    }
+                }
+                let told = self.notice.note_unread(unread.problem());
                 if was_ready && self.shows_already(&model, &status.branch, &branches, &operation, &apply) {
                     // A change of trust dropped the repository found under the old policy.
                     self.repo = Some(repo);
-                    return false;
+                    if told {
+                        self.reload_only = Some(Vec::new());
+                    }
+                    return told;
                 }
                 let heads_alike = self.branch == status.branch
                     && self.branches == branches
@@ -172,17 +232,32 @@ impl State {
                 self.branches = branches;
                 self.model = model;
                 let kept: HashSet<&CommitId> = self.model.stashes.iter().map(|s| &s.hash).collect();
-                self.open_stashes.retain(|hash| kept.contains(hash));
+                self.open.keep_stashes(|hash| kept.contains(hash));
             }
         }
         if self.phase != Phase::Ready {
             self.model = Model::default();
         }
         self.forget_gone_changes();
-        if self.model.conflicts.is_empty() && self.problem.as_ref().is_some_and(|p| p.conflicts) {
-            self.problem = None;
+        if self.model.conflicts.is_empty() {
+            self.notice.conflicts_gone();
         }
         true
+    }
+
+    /// Puts the rows `unread` says git did not give into `model` as they are now.
+    fn keep_unread(&self, unread: &Unread, model: &mut Model) {
+        if unread.history {
+            model.commits.clone_from(&self.model.commits);
+            model.graph.clone_from(&self.model.graph);
+            model.more = self.model.more;
+        }
+        if unread.worktrees {
+            model.worktrees.clone_from(&self.model.worktrees);
+        }
+        if unread.stashes {
+            model.stashes.clone_from(&self.model.stashes);
+        }
     }
 
     /// Forgets what the commits and stash entries changed that the history and the stash no longer hold.
@@ -268,43 +343,6 @@ impl State {
             _ => false,
         }
     }
-
-    /// Notes that the row of `key` opened or closed; what the controller has to read for it.
-    pub(crate) fn expansion(&mut self, key: RowKey, expanded: bool) -> Option<Read> {
-        match key {
-            RowKey::Section(section) => {
-                if expanded {
-                    self.collapsed.remove(&section);
-                } else {
-                    self.collapsed.insert(section);
-                }
-            }
-            #[cfg(feature = "worktrees")]
-            RowKey::Worktree(path) => {
-                if expanded {
-                    self.open_trees.insert(path);
-                } else {
-                    self.open_trees.remove(&path);
-                }
-            }
-            RowKey::Commit(hash) => {
-                if expanded {
-                    self.open_commits.insert(hash.clone());
-                    return Some(Read::CommitChanges(hash));
-                }
-                self.open_commits.remove(&hash);
-            }
-            RowKey::Stash(hash) => {
-                if expanded {
-                    self.open_stashes.insert(hash.clone());
-                    return Some(Read::StashChanges(hash));
-                }
-                self.open_stashes.remove(&hash);
-            }
-            _ => {}
-        }
-        None
-    }
 }
 
 /// The file rows that changed from `old` to `new` when nothing else did and every section kept its files in their
@@ -370,31 +408,24 @@ mod tests {
         state.phase = Phase::Ready;
         assert!(state.apply(Loaded::Failed(Problem::plain("again"))));
         assert_eq!(state.phase, Phase::Ready);
-        assert_eq!(state.problem.as_ref().map(|p| p.message.as_str()), Some("again"));
+        assert_eq!(state.notice.shown().map(|p| p.message.as_str()), Some("again"));
         assert!(state.apply(Loaded::NoGit));
         assert_eq!(state.phase, Phase::NoGit);
         assert_eq!(state.model, Model::default());
     }
 
     #[test]
-    fn opening_a_commit_or_stash_reads_its_files_and_closing_forgets_it() {
+    fn one_task_runs_at_a_time_and_only_once_git_is_ready() {
         let mut state = State::default();
-        let commit = RowKey::Commit(id('a'));
-        assert_eq!(
-            state.expansion(commit.clone(), true),
-            Some(Read::CommitChanges(id('a')))
-        );
-        assert!(state.open_commits.contains(&id('a')));
-        assert_eq!(state.expansion(commit, false), None);
-        assert!(state.open_commits.is_empty());
-        assert_eq!(
-            state.expansion(RowKey::Stash(id('5')), true),
-            Some(Read::StashChanges(id('5')))
-        );
-        assert_eq!(state.expansion(RowKey::Section(Section::Staged), false), None);
-        assert!(state.collapsed.contains(&Section::Staged));
-        assert_eq!(state.expansion(RowKey::Section(Section::Staged), true), None);
-        assert!(state.collapsed.is_empty());
+        assert!(!state.begin(Task::Fetch, None), "nothing is read yet");
+        state.phase = Phase::Ready;
+        state.notice.show(Some(Problem::plain("push refused")));
+        assert!(state.begin(Task::Fetch, None));
+        assert!(state.notice.shown().is_none(), "a new task takes the old problem away");
+        assert!(!state.begin(Task::Commit, None));
+        assert_eq!(state.busy.as_ref().map(|busy| busy.task), Some(Task::Fetch));
+        state.busy = None;
+        assert!(state.begin(Task::Commit, None));
     }
 
     fn commit(digit: char) -> Commit {
@@ -470,18 +501,39 @@ mod tests {
 
     #[test]
     fn a_problem_about_conflicts_goes_once_none_are_left_and_others_stay() {
-        let mut state = State {
-            problem: Some(Problem {
-                conflicts: true,
-                ..Problem::plain("merge stopped")
-            }),
-            ..State::default()
-        };
+        let mut state = State::default();
+        state.notice.show(Some(Problem {
+            conflicts: true,
+            ..Problem::plain("merge stopped")
+        }));
         assert!(state.apply(Loaded::NoGit));
-        assert!(state.problem.is_none());
-        state.problem = Some(Problem::plain("push refused"));
+        assert!(state.notice.shown().is_none());
+        state.notice.show(Some(Problem::plain("push refused")));
         assert!(state.apply(Loaded::NotRepository));
-        assert_eq!(state.problem.as_ref().map(|p| p.message.as_str()), Some("push refused"));
+        assert_eq!(state.notice.shown().map(|p| p.message.as_str()), Some("push refused"));
+    }
+
+    #[test]
+    fn rows_git_did_not_give_stay_and_the_panel_says_why() {
+        let mut state = State::default();
+        state.model.commits = vec![commit('a')];
+        state.model.stashes = vec![stash('5')];
+        let mut unread = Unread::default();
+        let (commits, missing) = unread.take(Err::<Vec<Commit>, _>(ide_git::Error::TimedOut));
+        unread.history = missing;
+        assert!(commits.is_empty() && missing);
+        let mut model = Model::default();
+        state.keep_unread(&unread, &mut model);
+        assert_eq!(model.commits, state.model.commits);
+        assert!(model.stashes.is_empty(), "what was read as empty is empty");
+
+        assert!(state.notice.note_unread(unread.problem()));
+        let shown = state.notice.shown().cloned().unwrap();
+        assert!(
+            shown
+                .message
+                .contains(&crate::text::problem(&ide_git::Error::TimedOut).message)
+        );
     }
 
     fn changed(path: &str) -> ide_git::ChangedFile {
@@ -539,18 +591,6 @@ mod tests {
         assert!(state.expandable(&RowKey::Stash(id('5'))));
         assert!(!state.expandable(&RowKey::File(Section::Changes, "a.rs".into())));
         assert!(!state.expandable(&RowKey::Rest(Section::Changes)));
-    }
-
-    #[test]
-    fn opening_a_file_row_reads_nothing_and_changes_nothing() {
-        let mut state = State::default();
-        assert_eq!(
-            state.expansion(RowKey::File(Section::Changes, "a.rs".into()), true),
-            None
-        );
-        assert_eq!(state.expansion(RowKey::More, true), None);
-        assert!(state.collapsed.is_empty() && state.open_commits.is_empty() && state.open_stashes.is_empty());
-        assert_eq!(state.expansion(RowKey::Stash(id('5')), false), None);
     }
 }
 

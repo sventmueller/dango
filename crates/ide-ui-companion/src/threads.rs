@@ -29,11 +29,12 @@ use self::build::{Built, Job, Key, Wait, Write};
 use self::mask::Masks;
 use super::view::Head;
 use crate::Link;
+use crate::State;
 use crate::awake::Awake;
+use crate::host::sidebar_host;
 use crate::settle::Settle;
 use crate::snapshot::{agent_session, agent_status, workspace_id};
 use crate::viewers::Want;
-use crate::{State, host};
 
 /// How often the Mac writes the threads at most; the first change after a quiet window goes at once.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -113,7 +114,7 @@ pub(crate) fn changed(cx: &State) {
 
 /// Whether an agent tab of an open workspace waits for the user.
 fn any_waits() -> bool {
-    host().workspaces().into_iter().any(|workspace| {
+    sidebar_host().workspaces().into_iter().any(|workspace| {
         ide_ui_agent::of_workspace(&workspace)
             .iter()
             .any(|tab| agent_status(tab) == ide_companion::Status::Waiting)
@@ -173,9 +174,9 @@ fn publish(cx: &State) {
     let want = super::commands::want(cx);
     let mut open = HashSet::new();
     let mut later = false;
-    for workspace in host().workspaces() {
+    for workspace in sidebar_host().workspaces() {
         let id = workspace_id(cx, &link.prefix, workspace);
-        let name = host().title(workspace);
+        let name = sidebar_host().title(workspace);
         for tab in ide_ui_agent::of_workspace(&workspace) {
             let Some(session) = agent_session(&id, &tab) else {
                 continue;

@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use ide_companion::Device;
 
 use super::*;
+use crate::Hub;
 use crate::cloud::snapshot::tests::identity;
 
 fn git(dir: &Path, args: &[&str]) -> String {

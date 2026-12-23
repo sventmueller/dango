@@ -6,7 +6,7 @@ use objc2::{MainThreadOnly, sel};
 use objc2_app_kit::{NSButton, NSControl, NSView, NSWindow};
 use splat_i18n::{t, tf};
 
-use super::{NAME, act, collect_labels, control_for, controls, tab_view};
+use super::{NAME, act, control_for, controls, tab_view, texts_in};
 use crate::companion::grant;
 use crate::selftest::helpers::wait_until;
 use crate::selftest::{check, drawn_snapshot, finish, give_up, snapshot};
@@ -35,7 +35,7 @@ fn asked(window: &NSWindow, ready: bool) {
     };
     let mut labels = Vec::new();
     if let Some(content) = sheet.contentView() {
-        collect_labels(&content, &mut labels);
+        texts_in(&content, &mut labels);
     }
     let question = tf("Darf sich „{}“ mit deinen Servern verbinden?", &[IPHONE]);
     check(
@@ -61,7 +61,7 @@ fn asked(window: &NSWindow, ready: bool) {
 fn refused(shown: bool) {
     let mut labels = Vec::new();
     if let Some(view) = tab_view(SERVER_PAGE) {
-        collect_labels(&view, &mut labels);
+        texts_in(&view, &mut labels);
     }
     check(
         "a refused iPhone is listed on the Server page with its code",
@@ -95,7 +95,7 @@ fn refused(shown: bool) {
 fn listed() -> bool {
     let mut labels = Vec::new();
     if let Some(view) = tab_view(SERVER_PAGE) {
-        collect_labels(&view, &mut labels);
+        texts_in(&view, &mut labels);
     }
     labels.contains(&tf("Nicht erlaubt · Code {}", &[CODE]))
 }

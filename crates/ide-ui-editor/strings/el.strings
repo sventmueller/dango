@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Δεν εκτελέστηκε από καμία δοκιμή";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Εκτελέστηκε από δοκιμές· το αρχείο έχει αλλάξει από τότε";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Δεν εκτελέστηκε από καμία δοκιμή· το αρχείο έχει αλλάξει από τότε";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "Δεν ήταν δυνατή η ανάγνωση του υπόλοιπου μηνύματος commit. {}";

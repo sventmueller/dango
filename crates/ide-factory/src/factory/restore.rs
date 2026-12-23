@@ -26,6 +26,31 @@ pub struct RestoreProblem {
     pub stopped_at: Option<usize>,
     /// The log does not begin with the order's creation, so nothing of it could be restored.
     pub unreadable: bool,
+    /// A newer build wrote in the log: it is kept whole, and its order is only shown (E519).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub newer: bool,
+    /// It is no log but another file kept for the folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<UnreadFile>,
+}
+
+/// A file kept beside the logs that could not be read, so nothing is started by it (E519).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct UnreadFile {
+    pub name: String,
+    /// The name it was moved away under; `None` when it stays where it is.
+    pub aside: Option<String>,
+}
+
+impl UnreadFile {
+    /// When each recurring order last came.
+    pub const DATES: &str = "recurring.json";
+    /// What the user confirmed for the folder.
+    pub const CONFIRMATIONS: &str = "confirmations.json";
+
+    pub fn dates(&self) -> bool {
+        self.name == UnreadFile::DATES
+    }
 }
 
 /// The factory restored, the step its reconciliation leads to, and what went wrong.
@@ -47,18 +72,23 @@ impl Factory {
         for (index, text) in logs.iter().enumerate() {
             let read = read(text);
             let order = Order::replay(&read.entries);
-            let id = order.as_ref().map(|o| o.id().clone());
+            let id = order.as_ref().map(|o| o.id().clone()).or(read.stopped_for);
             if read.cut || read.stopped_at.is_some() || order.is_none() {
                 problems.push(RestoreProblem {
                     log: index,
-                    order: id.clone(),
+                    order: id,
                     cut: read.cut,
                     stopped_at: read.stopped_at,
                     unreadable: order.is_none(),
+                    newer: read.newer,
+                    file: None,
                 });
             }
             let Some(mut order) = order else { continue };
             order.forget_processes();
+            if read.newer {
+                order.hold_for_newer();
+            }
             factory.ledger.scratch.insert(order.id().clone(), Scratch::default());
             factory.ledger.orders.insert(order.id().clone(), order);
         }
@@ -67,7 +97,7 @@ impl Factory {
         let running = factory.ledger.running();
         factory
             .power
-            .update_lock(&mut cx, running, factory.rules.awake_on_battery());
+            .update_lock(&mut cx, running, factory.regime.rules().awake_on_battery());
         Restored {
             factory,
             step: cx.step,
@@ -84,11 +114,11 @@ impl Factory {
                 .ledger
                 .orders
                 .get(id)
-                .is_some_and(|o| *o.phase() == Phase::PublishScan)
+                .is_some_and(|o| o.phase() == Phase::PublishScan)
             {
                 self.ledger.set_phase(cx, id, Phase::Idle);
             }
-            let Some(order) = self.ledger.orders.get(id) else {
+            let Some(order) = self.ledger.orders.get(id).filter(|o| !o.newer()) else {
                 continue;
             };
             if order.finished() && order.work().open_ops().is_empty() && order.work().worktree().is_none() {
@@ -100,8 +130,8 @@ impl Factory {
             let Some(order) = self.ledger.orders.get(id) else {
                 continue;
             };
-            let resumes =
-                self.rules.resume_after_restart() && *order.condition() == Condition::Paused(PauseReason::AppEnded);
+            let resumes = self.regime.rules().resume_after_restart()
+                && *order.condition() == Condition::Paused(PauseReason::AppEnded);
             if resumes {
                 continue;
             }
@@ -128,7 +158,7 @@ impl Factory {
                 self.cleanup_next(cx, id, false);
             }
         }
-        if self.rules.resume_after_restart() {
+        if self.regime.rules().resume_after_restart() {
             for id in ids {
                 let paused = self
                     .ledger

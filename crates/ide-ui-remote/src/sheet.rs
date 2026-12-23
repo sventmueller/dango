@@ -14,7 +14,7 @@ use objc2_app_kit::{NSComboBox, NSSecureTextField, NSTextField, NSView, NSWindow
 use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
-use crate::host::host;
+use crate::host::windows_host;
 use crate::remote::Shared;
 
 #[cfg(feature = "selftest")]
@@ -99,7 +99,7 @@ fn refuse(window: &NSWindow, again: Option<Target>, shared: Rc<Shared>, done: im
             main_soon(move || {
                 let Some(mtm) = objc2::MainThreadMarker::new() else { return };
                 let (again, shared, done) = again.into_inner(mtm);
-                if let Some(window) = host().front_window() {
+                if let Some(window) = windows_host().front_window() {
                     ask(&window, again.as_ref(), &shared, done);
                 }
             });
@@ -110,7 +110,7 @@ fn refuse(window: &NSWindow, again: Option<Target>, shared: Rc<Shared>, done: im
 fn fields(mtm: objc2::MainThreadMarker, current: Option<&Target>) -> Vec<Retained<NSTextField>> {
     let frame = || NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(FIELD_WIDTH, FIELD_HEIGHT));
     let host = NSComboBox::initWithFrame(NSComboBox::alloc(mtm), frame());
-    let hosts: Vec<Retained<objc2::runtime::AnyObject>> = crate::host::host()
+    let hosts: Vec<Retained<objc2::runtime::AnyObject>> = crate::host::ssh_host()
         .ssh_hosts()
         .iter()
         .map(|host| ns(host).into())

@@ -3,10 +3,11 @@
 
 use std::collections::BTreeMap;
 
-use super::Cx;
+use super::{Cx, Refused};
 use crate::effect::{Effect, Notice};
 use crate::event::{Event, Phase};
 use crate::evidence::Manifest;
+use crate::fault::Fault;
 use crate::ids::{OrderId, RunId};
 use crate::input::InputKind;
 use crate::log::LogFailure;
@@ -15,6 +16,68 @@ use crate::relevance::Change;
 use crate::routing::Choice;
 use crate::station::{Condition, FailReason, PauseReason, Station, WaitReason};
 use crate::time::Millis;
+use crate::workflow::GateCommand;
+
+/// How far the target was merged in during this take-over.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) enum Merge {
+    #[default]
+    Due,
+    /// The order's base and head before the merge, for comparing the diffs (C56).
+    Running {
+        base: String,
+        head: String,
+    },
+    Done,
+}
+
+/// Where routing got the entry of the session being started from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Origin {
+    /// It goes on with the role's earlier thread, which this resumes.
+    Resumed(String),
+    /// The entry is new to the role; whether it is of a builder's vendor.
+    Routed { same_vendor: bool },
+}
+
+/// The session being started.
+#[derive(Debug, Clone)]
+pub(super) struct Starting {
+    pub(super) choice: Choice,
+    pub(super) origin: Origin,
+}
+
+/// Whether the station passes to another entry (E170).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Relay {
+    #[default]
+    None,
+    /// The running session's quota ran out; another entry takes over at the turn's end.
+    AtTurnEnd,
+    /// The next prompt hands the station over.
+    Due,
+}
+
+/// The gate command that runs, as it was when it started.
+#[derive(Debug, Clone)]
+pub(super) struct RunningGate {
+    pub(super) command: GateCommand,
+    /// For the guard over its deadline.
+    pub(super) started: Millis,
+    /// A stop was asked for.
+    pub(super) stopping: bool,
+}
+
+/// How the order gets to its next step.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Pace {
+    #[default]
+    Underway,
+    /// The station began and nothing of it has run yet.
+    Fresh,
+    /// A result arrived while the order did not run, and its next step waits for it to run again.
+    Held,
+}
 
 /// What the factory remembers about an order only while the app runs: none of it is needed after a restart, where
 /// every step it serves is done again.
@@ -26,30 +89,13 @@ pub(super) struct Scratch {
     pub(super) review_input: Option<(String, String)>,
     /// The manifest read last.
     pub(super) manifest: Option<Manifest>,
-    /// The target was merged in during this take-over.
-    pub(super) merged: bool,
-    /// The head and base before the merge, for comparing the diffs (C56).
-    pub(super) before_merge: Option<(String, String)>,
-    /// The choice routing made for the session being started.
-    pub(super) choice: Option<(Choice, bool)>,
-    /// The session being started goes on with the role's earlier thread.
-    pub(super) resuming: bool,
+    pub(super) merge: Merge,
+    pub(super) starting: Option<Starting>,
     /// The run whose result the order waits for; results of other runs are stale.
     pub(super) run: Option<RunId>,
-    /// The station began and nothing of it has run yet.
-    pub(super) fresh: bool,
-    /// The next prompt hands the station over from another entry (E170).
-    pub(super) handoff: bool,
-    /// The current session's quota ran out; hand over at the turn's end.
-    pub(super) switch: bool,
-    /// When the running gate started, for the guard over its deadline.
-    pub(super) gate_started: Option<Millis>,
-    /// A stop of the running gate was asked for.
-    pub(super) gate_stopping: bool,
-    /// The gate command that runs, as it was when it started.
-    pub(super) gate_running: Option<crate::workflow::GateCommand>,
-    /// A result arrived while the order did not run, and its next step waits for it to run again.
-    pub(super) held: bool,
+    pub(super) relay: Relay,
+    pub(super) gate: Option<RunningGate>,
+    pub(super) pace: Pace,
 }
 
 /// An order and what the factory remembers about it, as they were before a step.
@@ -78,7 +124,9 @@ impl Ledger {
 
     /// Records `event` for order `id` and applies it.
     pub(super) fn emit(&mut self, cx: &mut Cx, id: &OrderId, event: Event) {
-        let Some(order) = self.orders.get_mut(id) else { return };
+        let Some(order) = self.orders.get_mut(id).filter(|o| !o.newer()) else {
+            return;
+        };
         if cx.kept.insert(id.clone()) {
             let kept = Kept {
                 seq: order.seq(),
@@ -99,6 +147,18 @@ impl Ledger {
         run
     }
 
+    /// Whether `kind` is for an order whose log a newer build wrote in, for which nothing runs; a command of the user is
+    /// refused.
+    pub(super) fn only_shown(&self, cx: &mut Cx, kind: &InputKind) -> bool {
+        let Some(id) = kind.order().filter(|id| self.orders.get(id).is_some_and(Order::newer)) else {
+            return false;
+        };
+        if kind.commands() {
+            cx.refuse(Some(id), Refused::NotNow);
+        }
+        true
+    }
+
     /// Whether `kind` is the result of a run the order no longer waits for.
     pub(super) fn stale(&self, kind: &InputKind) -> bool {
         let (id, run) = match kind {
@@ -110,7 +170,9 @@ impl Ledger {
     }
 
     pub(super) fn set_phase(&mut self, cx: &mut Cx, id: &OrderId, phase: Phase) {
-        if self.orders.get(id).is_some_and(|o| *o.phase() != phase) {
+        let Some(order) = self.orders.get(id) else { return };
+        let phase = order.phase_here(phase);
+        if order.phase() != phase {
             self.emit(cx, id, Event::Phase { phase });
         }
     }
@@ -167,6 +229,16 @@ impl Ledger {
         });
     }
 
+    /// Stops order `id` because its check `check` could not run, without a result of the check or a review round. An
+    /// order that does not run keeps its phase, from which resuming asks for the check again.
+    pub(super) fn not_run(&mut self, cx: &mut Cx, id: &OrderId, check: &str, fault: Fault) {
+        if !self.moves(id) {
+            return;
+        }
+        let effect = check.to_string();
+        self.fail(cx, id, FailReason::Effect { effect, fault });
+    }
+
     /// Stops the running turn and gate of order `id`, if any.
     pub(super) fn stop_work(&mut self, cx: &mut Cx, id: &OrderId) {
         let Some(order) = self.orders.get(id) else { return };
@@ -188,13 +260,17 @@ impl Ledger {
 
     /// Enters `station`; the next step comes from [`Factory::advance`].
     pub(super) fn enter(&mut self, cx: &mut Cx, id: &OrderId, station: Station) {
+        let busy = self.orders.get(id).is_some_and(|o| o.phase() != Phase::Idle);
         self.emit(cx, id, Event::Entered { station });
-        self.set_phase(cx, id, Phase::Idle);
+        if busy {
+            // Entering a station is idle already, but builds from before the phase belonged to it wait for the entry.
+            self.emit(cx, id, Event::Phase { phase: Phase::Idle });
+        }
         let scratch = self.scratch(id);
-        scratch.fresh = true;
+        scratch.pace = Pace::Fresh;
         scratch.diff = None;
         scratch.review_input = None;
-        scratch.merged = false;
+        scratch.merge = Merge::Due;
         scratch.manifest = None;
     }
 
@@ -205,7 +281,7 @@ impl Ledger {
             .values()
             .filter(|o| o.station() != Station::Intake && !o.finished() && *o.condition() == Condition::Running)
             .filter(|o| !o.family().is_parent())
-            .filter(|o| *o.phase() != Phase::Slot)
+            .filter(|o| o.phase() != Phase::Slot)
             .count()
     }
 
@@ -216,7 +292,12 @@ impl Ledger {
             .orders
             .get(id)
             .is_some_and(|o| matches!(o.condition(), Condition::Running | Condition::Aborted));
-        self.scratch(id).held = !moves;
+        let pace = &mut self.scratch(id).pace;
+        if !moves {
+            *pace = Pace::Held;
+        } else if *pace == Pace::Held {
+            *pace = Pace::Underway;
+        }
         moves
     }
 

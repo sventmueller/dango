@@ -22,8 +22,8 @@ use splat_i18n::t;
 use super::rows::{self, Look};
 use crate::AgentKey;
 use crate::{AgentTab, Resume};
-use ide_ui_common::panel::{KeptCells, RowItem, RowItems};
-use ide_ui_common::source::{OutlineRows, OutlineSource};
+use ide_ui_common::panel::{Fold, KeyedTree, TreeOwner, tree_rows};
+use ide_ui_common::source::OutlineSource;
 use ide_ui_common::util::{guarded, item, ns, set_action, set_target};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -186,8 +186,7 @@ pub(crate) struct SourceIvars {
     /// The state that holds the panels and the agent tabs.
     agents: RefCell<std::rc::Weak<crate::State>>,
     model: RefCell<Model>,
-    items: RowItems<String>,
-    cells: KeptCells<String>,
+    tree: KeyedTree<String>,
     /// The id of the row the context menu was opened on.
     clicked: RefCell<Option<String>>,
 }
@@ -216,8 +215,7 @@ define_class!(
         fn open(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let Some(view) = sender.and_then(|s| s.downcast_ref::<NSOutlineView>()) else { return };
-                let Some(item) = view.itemAtRow(view.clickedRow()) else { return };
-                if let Some(id) = id_of(&item).cloned()
+                if let Some(id) = KeyedTree::<String>::key_at(view, view.clickedRow())
                     && let Some(state) = self.agents()
                 {
                     self.open_id(&state, &id);
@@ -296,17 +294,12 @@ fn minutes_ago(when: SystemTime) -> u64 {
     SystemTime::now().duration_since(when).unwrap_or_default().as_secs() / 60
 }
 
-fn id_of(item: &AnyObject) -> Option<&String> {
-    item.downcast_ref::<RowItem>()?.ivars().downcast_ref::<String>()
-}
-
 pub(super) fn outline(mtm: MainThreadMarker) -> (Retained<NSOutlineView>, Retained<Source>) {
     let ivars = SourceIvars {
         panel: Cell::new(0),
         agents: RefCell::default(),
         model: RefCell::new(Model::default()),
-        items: RowItems::default(),
-        cells: KeptCells::default(),
+        tree: KeyedTree::default(),
         clicked: RefCell::new(None),
     };
     // SAFETY: NSObject's initializer, called once on the newly allocated object.
@@ -327,39 +320,44 @@ pub(super) fn outline(mtm: MainThreadMarker) -> (Retained<NSOutlineView>, Retain
     view.setColumnAutoresizingStyle(
         objc2_app_kit::NSTableViewColumnAutoresizingStyle::FirstColumnOnlyAutoresizingStyle,
     );
-    OutlineSource::attach(&view, &*source, rows());
+    OutlineSource::attach(&view, &*source, tree_rows());
     set_action(&view, &source, sel!(ideAgentPanelOpen:));
     ide_ui_common::util::context_menu(mtm, &view, &*source);
     (view, source)
 }
 
-/// The list's rows: the sessions of the model, none below them.
-fn rows() -> OutlineRows<Source> {
-    OutlineRows::new(
-        |source: &Source, _, item| match item {
-            None => source.ivars().model.borrow().order.len(),
-            Some(_) => 0,
-        },
-        |source, _, _, index| {
-            let model = source.ivars().model.borrow();
-            let id = model.order.get(index)?;
-            Some(source.ivars().items.item(source.mtm(), id).into())
-        },
-        |_, _, _| false,
-        |source, _, item| {
-            let id = id_of(item)?;
-            let model = source.ivars().model.borrow();
-            let shown = shown(model.nodes.get(id)?);
-            let look = (
-                shown.open,
-                shown.title,
-                shown.dim,
-                minutes_ago(shown.when),
-                shown.bookmarked,
-            );
-            source.ivars().cells.cell(id, &look, || Some(source.cell(&shown)))
-        },
-    )
+impl TreeOwner for Source {
+    type Key = String;
+
+    fn tree(&self) -> &KeyedTree<String> {
+        &self.ivars().tree
+    }
+
+    fn with_children<R>(&self, parent: Option<&String>, read: impl FnOnce(&[String]) -> R) -> R {
+        match parent {
+            None => read(&self.ivars().model.borrow().order),
+            Some(_) => read(&[]),
+        }
+    }
+
+    fn cell(&self, id: &String) -> Option<Retained<NSView>> {
+        let model = self.ivars().model.borrow();
+        let shown = shown(model.nodes.get(id)?);
+        let look = (
+            shown.open,
+            shown.title,
+            shown.dim,
+            minutes_ago(shown.when),
+            shown.bookmarked,
+        );
+        self.ivars().tree.cell(id, &look, || Some(self.build_cell(&shown)))
+    }
+
+    fn fold(&self, _id: &String, _place: usize) -> Fold {
+        Fold::Leaf
+    }
+
+    fn user_toggled(&self, _id: String, _open: bool) {}
 }
 
 impl Source {
@@ -382,17 +380,15 @@ impl Source {
 
     pub(super) fn show(&self, view: &NSOutlineView, model: Model) {
         *self.ivars().model.borrow_mut() = model;
-        self.ivars().cells.keep_shown();
-        ide_ui_common::panel::reload(view);
+        self.ivars().tree.reload(view);
         let model = self.ivars().model.borrow();
-        self.ivars().items.keep(|id| model.nodes.contains_key(id));
-        self.ivars().cells.keep(|id| model.nodes.contains_key(id));
+        self.ivars().tree.keep(|id| model.nodes.contains_key(id));
         drop(model);
         view.sizeLastColumnToFit();
     }
 
     /// The row of what `shown` holds: whether it is open, its title and how long ago it was used.
-    fn cell(&self, shown: &Shown<'_>) -> Retained<NSView> {
+    fn build_cell(&self, shown: &Shown<'_>) -> Retained<NSView> {
         rows::cell(
             self.mtm(),
             &Look {
@@ -473,7 +469,7 @@ impl Source {
     fn fill_menu_for(&self, state: &crate::State, menu: &NSMenu, panel: &super::AgentPanel, row: isize) {
         menu.removeAllItems();
         menu.setAutoenablesItems(false);
-        let id = panel.sessions.itemAtRow(row).and_then(|item| id_of(&item).cloned());
+        let id = KeyedTree::key_at(&panel.sessions, row);
         *self.ivars().clicked.borrow_mut() = id;
         let mtm = self.mtm();
         let add = |title: &str, action: objc2::runtime::Sel| {

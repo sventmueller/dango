@@ -5,9 +5,10 @@
 
 use std::ops::Range;
 
-use crate::document::{Document, Revision};
+use crate::document::Document;
 use crate::edit::{Change, Edit, EditError};
 use crate::merge::{self, Reconciliation};
+use crate::revision::Revision;
 
 /// The versions git keeps of the file, as text; a side without the file has none.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

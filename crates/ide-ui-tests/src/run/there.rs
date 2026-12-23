@@ -121,7 +121,7 @@ pub(crate) fn start_there(
     ide_ui_common::util::spawn("test-results", move || {
         each_line(started.stderr, &paths, |line| {
             if let Some(file) = &file {
-                let _ = ide_core::log_file::append(file, line.trim_end_matches('\n'), u64::MAX);
+                let _ = ide_health::log_file::append(file, line.trim_end_matches('\n'), u64::MAX);
             }
         });
     })

@@ -67,3 +67,8 @@ impl Composer {
         seen
     }
 }
+
+/// The model, the mode, the sandbox and the send button of `composer`.
+pub(crate) fn buttons(composer: &Composer) -> [&NSButton; 4] {
+    [&composer.model, &composer.mode, &composer.sandbox, &composer.send]
+}

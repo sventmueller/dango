@@ -4,6 +4,7 @@
 use ide_document::{Change, Text};
 
 use super::EditorTextView;
+use crate::followers::{Follower, Turn};
 
 /// As long as the longest line the syntax colouring still lexes.
 const LONGEST: usize = 20_000;
@@ -14,6 +15,13 @@ pub(super) fn opened(view: &EditorTextView) {
         super::opening::set_wrap(view, true);
     }
 }
+
+/// A line that grew too long not to wrap has the text wrap.
+pub(crate) const WRAP: Follower = Follower::once(
+    ide_core::signpost::name!("edit: long lines"),
+    Turn::Schedule,
+    |view, edits| edited(view, edits.changes),
+);
 
 /// `changes` went into `view`: it wraps on the next turn if they made a line too long not to, as the storage is still
 /// processing the edit.

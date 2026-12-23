@@ -17,13 +17,14 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
-use ide_core::settings::{Key, Settings, keys};
+use ide_core::settings::{Key, Settings};
+use ide_terminal_config::keys;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadMarker, Message, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSMenu, NSMenuItem, NSPasteboard, NSPasteboardType,
-    NSPasteboardTypeString, NSSwitch, NSView,
+    NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSPasteboard, NSPasteboardType, NSPasteboardTypeString,
+    NSSwitch, NSView,
 };
 use objc2_foundation::{NSPoint, NSString};
 use serde_json::Value;
@@ -168,27 +169,14 @@ fn after_prompt(run: Run, before: usize, next: fn(Run)) {
     );
 }
 
-/// The item of the menu bar that sends `action` and that `wanted` picks.
-fn menu_item(mtm: MainThreadMarker, action: Sel, wanted: impl Fn(&NSMenuItem) -> bool) -> Option<Retained<NSMenuItem>> {
-    fn within(menu: &NSMenu, action: Sel, wanted: &dyn Fn(&NSMenuItem) -> bool) -> Option<Retained<NSMenuItem>> {
-        menu.itemArray().iter().find_map(|item| {
-            if item.action() == Some(action) && wanted(&item) {
-                return Some(item);
-            }
-            item.submenu().and_then(|inner| within(&inner, action, wanted))
-        })
-    }
-    let bar = NSApplication::sharedApplication(mtm).mainMenu()?;
-    within(&bar, action, &wanted)
-}
-
 /// Chooses the terminal's command titled `title` from the menu bar for the window of `run`, as a click on the item
 /// does; whether the menu bar has it.
 fn command(run: &Run, title: &str) -> bool {
     let (Some(controller), Some(mtm)) = (controller_of(run), MainThreadMarker::new()) else {
         return false;
     };
-    let Some(item) = menu_item(mtm, sel!(ideTerminalCommand:), |item| item.title().to_string() == title) else {
+    let Some(item) = helpers::menu_item(mtm, sel!(ideTerminalCommand:), |item| item.title().to_string() == title)
+    else {
         return false;
     };
     // SAFETY: The window answers `ideTerminalCommand:`, which takes the menu item that sends it.
@@ -202,7 +190,7 @@ fn bring_back(run: &Run) {
     let (Some(controller), Some(view)) = (controller_of(run), ide_ui_terminal::probe::view(run.id)) else {
         return;
     };
-    controller.select_tab_by_id(run.tab);
+    controller.tabs().select(run.tab);
     if let Some(window) = view.window() {
         window.makeFirstResponder(None);
         window.makeFirstResponder(Some(&view));

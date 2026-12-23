@@ -4,7 +4,8 @@
 
 use std::cell::{Cell, RefCell};
 
-use ide_core::settings::{Settings, keys};
+use crate::keys;
+use ide_core::settings::Settings;
 use objc2::rc::{Retained, Weak};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
@@ -18,6 +19,7 @@ use objc2_foundation::{NSMutableAttributedString, NSObjectProtocol, NSPoint, NSR
 
 use super::view::EditorTextView;
 use crate::State;
+use crate::followers::{Follower, Turn};
 use crate::util::{constant, guarded};
 
 /// The headers' number when the menu item turns Sticky Scroll on.
@@ -50,11 +52,14 @@ pub(crate) fn lines(cx: &State) -> usize {
 pub(crate) fn toggle(cx: &State) {
     let lines = &cx.editor().sticky;
     let value = if lines.get() > 0 { 0 } else { DEFAULT_LINES };
-    lines.0.set(Some(value));
     let mut settings = Settings::load_user();
-    if let Err(error) = settings.set(&keys::STICKY_SCROLL_LINES, &value) {
-        ide_core::diag::report("saving the sticky scroll setting", error);
+    if !ide_ui_common::unsaved::kept(
+        "saving the sticky scroll setting",
+        settings.set(&keys::STICKY_SCROLL_LINES, &value),
+    ) {
+        return;
     }
+    lines.0.set(Some(value));
     for view in cx.editors().live() {
         refresh(&view);
     }
@@ -108,6 +113,14 @@ pub(crate) fn edited(view: &EditorTextView) {
         sticky.update(Fetch::Kept);
     }
 }
+
+/// The headers of the enclosing blocks follow on the next turn.
+pub(crate) const HEADERS: Follower = Follower::once(
+    ide_core::signpost::name!("edit: sticky"),
+    Turn::Schedule,
+    |view, edits| schedule(view, edits.lines),
+)
+.restarting(|view| schedule(view, true));
 
 /// `view` changed: its headers follow on the next turn of the run loop, since they read the layout, which TextKit
 /// forbids while the edit is still under way; with `lines` the blocks are found again, else they keep the lines they

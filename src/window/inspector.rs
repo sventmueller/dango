@@ -1,6 +1,6 @@
-//! The inspector at the window's trailing edge (E94, E101): an `NSSplitViewItem` of the inspector kind in every window
+//! The inspector at the window's trailing edge: an `NSSplitViewItem` of the inspector kind in every window
 //! tab, folded away until ⌥⌘I (`ideToggleInspector:`) shows it. Like the sidebar there is one per folder, which moves into
-//! the tab in front with its width and whether it shows (E60); the width is read from the item's view controller, as
+//! the tab in front with its width and whether it shows; the width is read from the item's view controller, as
 //! the split view has more subviews than items on macOS 27.
 
 use std::cell::{Cell, RefCell};
@@ -35,6 +35,29 @@ impl Default for State {
             shown: Cell::new(false),
             width: Cell::new(DEFAULT_WIDTH),
         }
+    }
+}
+
+impl State {
+    /// Takes what an inspector `width` wide says: one folded away, not on screen or narrower than any the user can drag
+    /// it to has no width of its own to keep.
+    fn follow(&self, shown: bool, width: f64, on_screen: bool) {
+        self.shown.set(shown);
+        if shown && on_screen && width >= MIN_WIDTH - 1.0 {
+            self.set_width(width);
+        }
+    }
+
+    /// Takes what the last save kept, whose width is zero if it kept none.
+    fn take_saved(&self, shown: bool, width: f64) {
+        self.shown.set(shown);
+        if width > 0.0 {
+            self.set_width(width);
+        }
+    }
+
+    fn set_width(&self, width: f64) {
+        self.width.set(width.clamp(MIN_WIDTH, MAX_WIDTH));
     }
 }
 
@@ -121,7 +144,7 @@ impl Inspector<'_> {
     /// Shows `view` in the folder's inspector, in whichever tab is in front.
     pub(crate) fn set_content(&self, view: &NSView) {
         *self.state.content.borrow_mut() = Some(objc2::Message::retain(view));
-        if let Some(tab) = self.controller.current_tab() {
+        if let Some(tab) = self.controller.tabs().current() {
             tab.adopt_inspector(view);
         }
     }
@@ -130,30 +153,29 @@ impl Inspector<'_> {
     pub(crate) fn show(&self, shown: bool) {
         let state = self.state;
         state.shown.set(shown);
-        for tab in &self.controller.open_tabs() {
+        for tab in &self.controller.tabs().all() {
             tab.set_inspector(shown, state.width.get());
         }
         self.controller.later(|controller| {
-            for tab in &controller.open_tabs() {
+            for tab in &controller.tabs().all() {
                 tab.release_inspector();
             }
         });
     }
 
     pub(crate) fn toggle(&self) {
-        let shown = self.controller.current_tab().is_some_and(|tab| tab.inspector_shown());
+        let shown = self
+            .controller
+            .tabs()
+            .current()
+            .is_some_and(|tab| tab.inspector_shown());
         self.show(!shown);
     }
 
     /// The width and whether it shows, as the tab `tab` had them, for the next tab and the next launch.
     pub(super) fn remember(&self, tab: &TabWindow) {
-        let state = self.state;
-        let shown = tab.inspector_shown();
-        state.shown.set(shown);
-        let width = tab.inspector_width();
-        if shown && tab.window().isVisible() && width >= MIN_WIDTH - 1.0 {
-            state.width.set(width.clamp(MIN_WIDTH, MAX_WIDTH));
-        }
+        self.state
+            .follow(tab.inspector_shown(), tab.inspector_width(), tab.window().isVisible());
     }
 
     /// Moves the folder's inspector into `tab`, which comes to the front, as wide and as shown as it was.
@@ -165,7 +187,7 @@ impl Inspector<'_> {
         tab.set_inspector(state.shown.get(), state.width.get());
         let window = Retained::as_ptr(&tab.window()) as usize;
         self.controller.later(move |controller| {
-            if let Some(tab) = controller.tab_at(window) {
+            if let Some(tab) = controller.tabs().at(window) {
                 tab.release_inspector();
             }
         });
@@ -193,19 +215,45 @@ impl Inspector<'_> {
 
     /// Takes what the folder's inspector looked like at the last save.
     pub(super) fn set_saved(&self, shown: bool, width: f64) {
-        let state = self.state;
-        state.shown.set(shown);
-        if width > 0.0 {
-            state.width.set(width.clamp(MIN_WIDTH, MAX_WIDTH));
-        }
+        self.state.take_saved(shown, width);
     }
 
     /// Whether it shows and how wide, for the next launch.
     pub(super) fn saved(&self) -> (bool, f64) {
-        if let Some(tab) = self.controller.current_tab() {
+        if let Some(tab) = self.controller.tabs().current() {
             self.remember(&tab);
         }
         let state = self.state;
         (state.shown.get(), state.width.get())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folded_inspector_keeps_the_width_it_had() {
+        let state = State::default();
+        state.follow(true, 300.0, true);
+        state.follow(false, 0.0, true);
+        assert_eq!((state.shown.get(), state.width.get()), (false, 300.0));
+    }
+
+    #[test]
+    fn one_not_laid_out_on_screen_says_nothing_about_its_width() {
+        let state = State::default();
+        state.follow(true, 300.0, false);
+        state.follow(true, 10.0, true);
+        assert_eq!((state.shown.get(), state.width.get()), (true, DEFAULT_WIDTH));
+    }
+
+    #[test]
+    fn a_save_without_a_width_leaves_the_usual_one_and_a_strange_one_is_brought_into_range() {
+        let state = State::default();
+        state.take_saved(true, 0.0);
+        assert_eq!((state.shown.get(), state.width.get()), (true, DEFAULT_WIDTH));
+        state.take_saved(false, 9000.0);
+        assert_eq!((state.shown.get(), state.width.get()), (false, MAX_WIDTH));
     }
 }

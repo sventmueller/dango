@@ -24,3 +24,4 @@
 "{} hat keinen Zugriff auf das Mikrofon. Erlaube ihn in den Systemeinstellungen unter Datenschutz & Sicherheit > Mikrofon." = "{} के पास माइक्रोफ़ोन का ऐक्सेस नहीं है। सिस्टम सेटिंग्ज़ में गोपनीयता और सुरक्षा > माइक्रोफ़ोन के अंतर्गत इसकी अनुमति दें।";
 "{} liest ihn dafür einmal, und macOS fragt nach. Wähle dort „Erlauben“, nicht „Immer erlauben“: So bleibt Lowspeaks Eintrag, wie er ist. {} legt den Schlüssel in einem eigenen Eintrag ab." = "इसके लिए {} इसे एक बार पढ़ता है, और macOS पहले अनुमति माँगता है। वहाँ “अनुमति दें” चुनें, “हमेशा अनुमति दें” नहीं, ताकि Lowspeak का आइटम जैसा है वैसा ही रहे। {} कुंजी को अपने अलग आइटम में रखता है।";
 "Übernehmen" = "कुंजी उपयोग करें";
+"Der Schlüssel ließ sich nicht sichern: {}" = "कुंजी सहेजी नहीं जा सकी : {}";

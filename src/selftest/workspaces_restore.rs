@@ -85,9 +85,9 @@ fn open_files(folder: &Path) {
         return give_up(SCENARIO, "the first folder is open");
     };
     for file in FILES {
-        controller.open_file(&folder.join(file));
+        controller.tabs().open_file(&folder.join(file));
     }
-    controller.select_tab(&folder.join(FILES[0]).to_string_lossy());
+    controller.tabs().select_key(&folder.join(FILES[0]).to_string_lossy());
     check(
         "the first workspace has the welcome tab and both files in their order",
         crate::probe::window_tabs(&controller) == expected_tabs(),
@@ -108,8 +108,8 @@ fn arrange(folders: [PathBuf; 4]) {
     let (Some(_), Some(b_window), Some(c_window)) = (window_of(a), window_of(b), window_of(c)) else {
         return give_up(SCENARIO, "each folder joins the window");
     };
-    for id in c_window.tab_ids() {
-        c_window.close_tab(id);
+    for id in c_window.tabs().ids() {
+        c_window.tabs().close(id);
     }
     workspaces::rename(&b_window, NAME);
     let named = crate::probe::title_bars(&b_window);

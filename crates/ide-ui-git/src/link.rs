@@ -95,6 +95,7 @@ fn locate(
 
 /// `path` relative to `root`, with `/` between its folders, also where one of them goes through a link.
 fn relative(root: &Path, path: &Path) -> Option<String> {
+    ide_core::main_guard::blocking("looking for a file in its repository");
     let inside = path.strip_prefix(root).map(Path::to_path_buf).or_else(|_| {
         let real = path.canonicalize().map_err(drop)?;
         let root = root.canonicalize().map_err(drop)?;

@@ -78,7 +78,7 @@ fn park(root: PathBuf, key: AgentKey) {
         );
     };
     let before = physical_footprint(pid);
-    controller.open_file(&root.join("editor.txt"));
+    controller.tabs().open_file(&root.join("editor.txt"));
     ide_ui_agent::probe::tab(&tab).check_parking_for_selftest();
     helpers::wait_until(
         move || {
@@ -251,8 +251,8 @@ fn rest(root: PathBuf, key: AgentKey) {
     };
     let started = starts(&root);
     let shown = tab.view_snapshot().entries(&ide_thread::Lane::Main).len();
-    controller.open_file(&root.join("editor.txt"));
-    let rests = crate::probe::rest_on_the_only_session(controller.context(), tab.view_snapshot());
+    controller.tabs().open_file(&root.join("editor.txt"));
+    let rests = ide_server_sessions::probe::rest_on_the_only_session(&**controller.context(), tab.view_snapshot());
     let kept = tab.view_snapshot().entries(&ide_thread::Lane::Main).len();
     check(
         "a tab out of view rests on its sleeping session and keeps showing the conversation",

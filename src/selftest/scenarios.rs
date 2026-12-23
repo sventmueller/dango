@@ -275,6 +275,7 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     limited("leitstand-intake", leitstand::intake::run, GIT),
     limited("leitstand-setup", leitstand::setup::run, GIT),
     limited("leitstand-trial", leitstand::trial::run, GIT),
+    limited("leitstand-server", leitstand::server::run, GIT),
     Scenario {
         limit: Duration::from_secs(960),
         ..outside("leitstand-live-claude", leitstand::live::claude)

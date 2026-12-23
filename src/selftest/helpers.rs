@@ -23,7 +23,9 @@ use crate::editor::EditorTextView;
 use crate::util::{guarded, main_after};
 use crate::window::{TabId, WindowController};
 
+mod menus;
 mod windows;
+pub(crate) use menus::menu_item;
 pub(crate) use windows::*;
 
 /// How long a condition wait gives up after.
@@ -295,7 +297,7 @@ pub(crate) fn wait_for_editor(
         move || {
             let controller = window_of(&folder)?;
             crate::editor::editor_for(&controller, &file).or_else(|| {
-                controller.open_file(&file);
+                controller.tabs().open_file(&file);
                 crate::editor::editor_for(&controller, &file)
             })
         },
@@ -366,7 +368,9 @@ pub(crate) fn open_beside(mtm: MainThreadMarker, folder: &Path) {
     let root = folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf());
     let cx = crate::context::app();
     crate::probe::list_workspace_at_once(&cx, &root);
-    WindowController::open_new(&cx, mtm, Some(root)).restore_layout();
+    WindowController::open_new(&cx, mtm, Some(root))
+        .restoring()
+        .open_layout();
 }
 
 /// The editor of the tab titled `title`.
@@ -381,7 +385,7 @@ pub(crate) fn editor(controller: &WindowController, title: &str) -> Option<Retai
 pub(crate) fn tab(controller: &WindowController, title: &str) -> Option<TabId> {
     let titles = crate::probe::tab_titles(controller);
     let index = titles.iter().position(|t| t == title)?;
-    controller.tab_ids().get(index).copied()
+    controller.tabs().ids().get(index).copied()
 }
 
 /// Selects `range` of `view` and types `text` over it, a character at a time as the keyboard does, then lets an event
@@ -609,7 +613,8 @@ pub(super) fn alert_texts() -> Vec<String> {
     found
 }
 
-fn texts_in(view: &NSView, out: &mut Vec<String>) {
+/// Adds the text of every field in `view` to `out`.
+pub(super) fn texts_in(view: &NSView, out: &mut Vec<String>) {
     if let Some(field) = view.downcast_ref::<NSTextField>() {
         out.push(field.stringValue().to_string());
     }

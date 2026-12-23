@@ -10,8 +10,9 @@ use std::time::{Duration, Instant};
 use ide_companion::Backing;
 use ide_core::LockRepairing;
 
-use super::state::{Agent, Ids};
-use crate::hub::Hub;
+use super::Host;
+use super::ids::Ids;
+use crate::sessions::Agent;
 use crate::tabs::Tab;
 
 /// How long a name outlives the last snapshot or thread record that used it.
@@ -90,7 +91,7 @@ pub(crate) fn agent_keys(ids: &Ids, agent: &Agent) -> Vec<String> {
 
 /// The id the iPhone knows session `agent` by, `tab` the tab that shows it if one does. A session of a tab the server
 /// keeps goes by the tab's id, which stays over its starts and the server's restarts (F7).
-pub(crate) fn of_agent(hub: &Hub, ids: &Ids, agent: &Agent, tab: Option<&Tab>) -> String {
+pub(crate) fn of_agent(hub: &dyn Host, ids: &Ids, agent: &Agent, tab: Option<&Tab>) -> String {
     let own = match tab {
         Some(tab) => tab.kept().then(|| tab.clone()),
         None => kept_tab_of(hub, agent),
@@ -102,26 +103,26 @@ pub(crate) fn of_agent(hub: &Hub, ids: &Ids, agent: &Agent, tab: Option<&Tab>) -
 }
 
 /// The tab of the server's own that `agent` runs behind.
-fn kept_tab_of(hub: &Hub, agent: &Agent) -> Option<Tab> {
+fn kept_tab_of(hub: &dyn Host, agent: &Agent) -> Option<Tab> {
     let kept = hub.tabs().kept();
     let mut tabs = kept.workspaces.into_iter().flat_map(|workspace| workspace.tabs);
     tabs.find(|tab| tab.kept() && super::snapshot::runs(std::slice::from_ref(agent), tab))
 }
 
 /// The id the iPhone knows `tab` by, which only its client has.
-pub(crate) fn of_client_tab(hub: &Hub, ids: &Ids, tab: &Tab, client: &str) -> String {
+pub(crate) fn of_client_tab(hub: &dyn Host, ids: &Ids, tab: &Tab, client: &str) -> String {
     hub.companion().names().sticky(&tab_keys(ids, tab), ids.client(client))
 }
 
 /// The id the iPhone knows the server's tab `tab` by while nothing of it runs (docs/phase-30.md, E442).
-pub(crate) fn of_kept_tab(hub: &Hub, ids: &Ids, tab: &Tab) -> String {
+pub(crate) fn of_kept_tab(hub: &dyn Host, ids: &Ids, tab: &Tab) -> String {
     hub.companion().names().sticky(&tab_keys(ids, tab), ids.tab(&tab.id));
     ids.tab(&tab.id)
 }
 
 /// What `target`, an id the iPhone knows, names now: the server's session of the thread it was first shown as, else
 /// the client's tab of it; `target` itself for an id the server did not name a thread by.
-pub(crate) fn resolve(hub: &Hub, ids: &Ids, agents: &[Agent], target: &str) -> String {
+pub(crate) fn resolve(hub: &dyn Host, ids: &Ids, agents: &[Agent], target: &str) -> String {
     if let Some(id) = ids.tab_of(target) {
         return of_tab_now(hub, ids, agents, id).unwrap_or_else(|| target.to_owned());
     }
@@ -158,7 +159,7 @@ pub(crate) fn resolve(hub: &Hub, ids: &Ids, agents: &[Agent], target: &str) -> S
 }
 
 /// What runs now behind the server's tab `id`: its session or its terminal.
-fn of_tab_now(hub: &Hub, ids: &Ids, agents: &[Agent], id: &str) -> Option<String> {
+fn of_tab_now(hub: &dyn Host, ids: &Ids, agents: &[Agent], id: &str) -> Option<String> {
     let (_, tab) = hub.tabs().tab(id)?;
     if let Some(agent) = super::snapshot::backing(agents, &tab) {
         return Some(ids.agent(agent.id));

@@ -6,6 +6,7 @@
 
 mod support;
 
+use ide_agent_core::AgentSession;
 use ide_session::rule::UserRule;
 use ide_session::{
     AgentPath, AnswerError, Launch, LaunchError, Outcome, Prompt, Registry, SessionId, Signal, StreamState, UserChoices,
@@ -270,4 +271,46 @@ fn codex_tells_how_a_sign_in_it_started_ended() {
     harness.until(watcher, "the ends of the sign-ins", |s| {
         wanted.iter().all(|w| s.contains(w))
     });
+}
+
+/// Whether the session of `launch` takes messages into its turn, as it says itself and as its path's table says.
+fn joining<S: AgentSession>(launch: Launch) -> (bool, bool) {
+    let mut harness = Harness::new();
+    let session = start(&mut harness, launch);
+    let driver = harness.registry.get(session).unwrap();
+    let says = driver.session::<S>().unwrap().joining().is_some();
+    (says, driver.kind().traits().joins_turn)
+}
+
+#[test]
+fn a_view_and_the_session_agree_on_where_a_message_joins_the_turn() {
+    let scratch = folder("joining");
+    let log = scratch.join("sent.ndjson");
+    let (path, env) = claude(&scratch, &[], &[], false);
+    let launch = Launch::new(path, &*scratch, env, user());
+    assert_eq!(joining::<ide_claude::Session>(launch), (true, true));
+    let path = AgentPath::Codex {
+        program: stand_in(),
+        version: None,
+        shared: false,
+    };
+    let launch = Launch::new(path, &*scratch, stand_in_env("codex", &log), user());
+    assert_eq!(joining::<ide_codex::Session>(launch), (true, true));
+    let path = AgentPath::OpenCode {
+        program: stand_in(),
+        version: None,
+    };
+    let launch = Launch::new(path, &*scratch, stand_in_env("opencode", &log), user());
+    assert_eq!(joining::<ide_opencode::Session>(launch), (false, false));
+    let acp = ide_acp::Launch::new(
+        "stand-in",
+        "Stand-in",
+        stand_in(),
+        Vec::new(),
+        stand_in_env("acp", &log),
+        &*scratch,
+    );
+    let mut launch = Launch::new(AgentPath::Acp(Box::new(acp)), &*scratch, Vec::new(), user());
+    launch.trusted = true;
+    assert_eq!(joining::<ide_acp::Session>(launch), (false, false));
 }

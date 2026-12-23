@@ -17,6 +17,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSDictionary, NSPoint, NSRange, NSRect, NSSize, NSString};
 
 use crate::EditorTextView;
+use crate::followers::{Follower, Turn};
 use crate::lsp::editor::LensLine;
 use crate::util::{constant, ns, with_editing};
 
@@ -100,6 +101,7 @@ pub(crate) fn set(view: &EditorTextView, lines: Vec<LensLine>) {
     let rows = merged(rows);
     let lines: Vec<usize> = rows.iter().map(|row| row.line).collect();
     {
+        view.ivars().added.late_lenses.clear();
         let mut lenses = view.ivars().added.lenses.borrow_mut();
         lenses.band = (font.ascender() - font.descender() + font.leading()).ceil() + 4.0;
         lenses.gap = width(SEPARATOR, &measure);
@@ -109,13 +111,27 @@ pub(crate) fn set(view: &EditorTextView, lines: Vec<LensLine>) {
     redraw_lines(view, &lines);
 }
 
+/// The lenses stay above their lines.
+pub(crate) const PLACED: Follower = Follower::each(ide_core::signpost::name!("edit: lenses"), Turn::Track, shift);
+
 /// Keeps the lenses on their lines while the text changes: lines below an edit move with it, and a lens whose line
 /// the edit took in goes until the server's next answer.
 pub(crate) fn shift(view: &EditorTextView, change: &Change) {
-    let Ok(mut lenses) = view.ivars().added.lenses.try_borrow_mut() else {
-        return;
-    };
-    shift_rows(&mut lenses.rows, change);
+    follow(view, Some(change));
+}
+
+/// Moves the lenses with the changes that waited for them, and with `change`; whether they could.
+fn follow(view: &EditorTextView, change: Option<&Change>) {
+    let added = &view.ivars().added;
+    let followed = added.late_lenses.follow(&added.lenses, change, |lenses, change| {
+        shift_rows(&mut lenses.rows, change);
+    });
+    if !followed {
+        view.once_free(|view| {
+            follow(view, None);
+            restyle(view);
+        });
+    }
 }
 
 fn shift_rows(rows: &mut Vec<Row>, change: &Change) {

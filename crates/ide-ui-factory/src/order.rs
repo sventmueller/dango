@@ -191,7 +191,7 @@ define_class!(
 
 /// Opens the tab of the order `id` in `target`'s window, or brings it to the front; whether it shows.
 pub(crate) fn open(target: &Target, id: &OrderId) -> bool {
-    host().check_issue(target.root(), id);
+    host().factory(target.root()).check_issue(id);
     let window = target.window();
     let key = tab_key(id);
     if window.select_tab(&key) {
@@ -203,7 +203,8 @@ pub(crate) fn open(target: &Target, id: &OrderId) -> bool {
     let Some(state) = target.state() else { return false };
     let tab = OrderTab::new(window.mtm(), target.clone(), id.clone());
     let title = host()
-        .order(target.root(), id)
+        .factory(target.root())
+        .order(id)
         .map_or_else(|| id.to_string(), |d| d.title().to_string());
     let Some(tab_id) = window.add_tab(TabKind::Order, Some(key), &title, Retained::into_super(tab.clone())) else {
         return false;
@@ -367,7 +368,7 @@ impl OrderTab {
         if !away {
             self.read_order();
             self.show_detail();
-        } else if let Some(board) = host().board(self.root())
+        } else if let Some(board) = host().factory(self.root()).board()
             && let Some(row) = board.rows().into_iter().find(|row| row.id() == self.order())
         {
             self.mark_tab(row.title(), Tone::of(row.station(), row.condition()));
@@ -376,8 +377,8 @@ impl OrderTab {
 
     /// Reads the order again; while the folder's orders cannot be read, as before a server answered, the last stays.
     fn read_order(&self) {
-        let detail = host().order(self.root(), self.order());
-        if detail.is_none() && self.ivars().detail.borrow().is_some() && !host().loaded(self.root()) {
+        let detail = host().factory(self.root()).order(self.order());
+        if detail.is_none() && self.ivars().detail.borrow().is_some() && !host().factory(self.root()).loaded() {
             return;
         }
         if let Some(detail) = &detail {
@@ -667,7 +668,9 @@ impl OrderTab {
         };
         let target = &self.ivars().target;
         let then = crate::actions::told(target);
-        crate::host::host().decide(target.root(), detail.id(), &request, allow, then);
+        crate::host::host()
+            .factory(target.root())
+            .decide(detail.id(), &request, allow, then);
     }
 
     /// Whether the test report shows its details.

@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Nespuštěno žádným testem";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Spuštěno testy; soubor se mezitím změnil";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Nespuštěno žádným testem; soubor se mezitím změnil";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "Zbytek zprávy commitu se nepodařilo přečíst. {}";

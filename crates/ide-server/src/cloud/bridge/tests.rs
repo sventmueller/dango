@@ -1,4 +1,5 @@
 use super::*;
+use crate::Hub;
 
 fn found(name: &str, fields: Fields) -> Found {
     Found {
@@ -137,7 +138,7 @@ fn command_found(command: &Command) -> Found {
     )
 }
 
-fn ids() -> crate::cloud::state::Ids {
+fn ids() -> crate::cloud::ids::Ids {
     identity(Device::Mac).ids()
 }
 
@@ -343,6 +344,32 @@ fn what_only_the_mac_can_do_is_handed_on_and_answered_through_the_wakes() {
     assert_eq!(store.deleted(), [(Priority::Control, vec![push.record()])]);
     bridge.carry_out(&hub, &[], &push.record(), &push).expect("found again");
     assert_eq!(receipts(&store).len(), 1, "answered once, not handed on again");
+}
+
+#[test]
+fn a_command_no_thread_hands_on_waits_for_the_next_round_instead_of_running_forever() {
+    let hub = Hub::new("9.9.9", |_| {});
+    hub.tabs().report(1, report(Vec::new()));
+    let store = Fake::ready();
+    let (mut bridge, wakes) = bridge(&store, Device::Mac);
+    let push = command(
+        "c1",
+        now_ms(),
+        Action::Push {
+            workspace: ids().workspace(std::path::Path::new("/w/app")),
+            head: "h".into(),
+        },
+    );
+    bridge.spawner = |_| Err(std::io::Error::other("no threads"));
+    bridge.carry_out(&hub, &[], &push.record(), &push).expect("not run");
+    assert!(!hub.companion().once().taken("c1"), "it does not count as running");
+    assert!(store.deleted().is_empty(), "its record stays");
+    assert!(receipts(&store).is_empty());
+
+    bridge.spawner = spawn;
+    bridge.carry_out(&hub, &[], &push.record(), &push).expect("handed on");
+    let answered = wakes.recv_timeout(Duration::from_secs(10));
+    assert!(matches!(answered, Ok(Wake::Answered { command, .. }) if command == "c1"));
 }
 
 #[test]
@@ -606,8 +633,11 @@ fn a_fetched_terminal_is_watched_live() {
     let store = Fake::ready();
     let (mut bridge, _wakes) = bridge(&store, Device::Mac);
     let session = ids().terminal(id);
-    ide_core::testing::eventually(Duration::from_secs(10), "the terminal said ready", || {
-        commands::tail(&hub, &ids(), &session).is_some_and(|tail| tail.lines.iter().any(|line| line.contains("ready")))
+    ide_core::testing::eventually(Duration::from_secs(10), "the terminal said ready and runs cat", || {
+        commands::tail(&hub, &ids(), &session).is_some_and(|tail| {
+            tail.lines.iter().any(|line| line.contains("ready"))
+                && tail.running.as_ref().is_some_and(|running| running.contains("cat"))
+        })
     });
     let fetch = command(
         "c1",
@@ -636,13 +666,35 @@ fn a_fetched_terminal_is_watched_live() {
 }
 
 #[test]
+fn lines_of_a_watched_terminal_whose_save_failed_are_written_with_the_next_round() {
+    let dir = ide_core::testing::Scratch::new("bridge-live-unsaved");
+    let hub = Hub::new("9.9.9", |_| {});
+    let id = open_terminal(&hub, dir.path(), "echo ready; exec cat");
+    let store = Fake::ready();
+    let (mut bridge, _wakes) = bridge(&store, Device::Mac);
+    let session = ids().terminal(id);
+    bridge
+        .live
+        .insert(session.clone(), (now_ms() + LIVE_WATCH_MS, String::new()));
+    store.script().unsaved = true;
+    assert!(bridge.write_live(&hub, now_ms()).is_err());
+    assert_eq!(bridge.live[&session].1, "", "nothing counts as written");
+    store.script().unsaved = false;
+    bridge.write_live(&hub, now_ms()).expect("written");
+    let live = store.saved(DETAIL_TYPE);
+    assert_eq!(live.len(), 1);
+    assert_eq!(live[0].1.1, live_record(&session));
+    hub.terminals().close(id);
+}
+
+#[test]
 fn the_bridge_writes_answers_while_icloud_is_not_ready_and_ends_with_the_hub() {
     let hub = Hub::new("9.9.9", |_| {});
     let store = Fake::default();
     let (answers, wakes) = mpsc::channel();
     let tell = answers.clone();
     let (weak, kept) = (Arc::downgrade(&hub), store.clone());
-    let running = std::thread::spawn(move || run(kept, weak, identity(Device::Mac), (answers, wakes)));
+    let running = std::thread::spawn(move || run(kept, &weak, identity(Device::Mac), (answers, wakes)));
     tell.send(Wake::Answered {
         command: "c1".into(),
         handled: Box::new(Handled::Done),

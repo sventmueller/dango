@@ -2,12 +2,11 @@
 //! settings, the tab as a stored layout keeps it, the MCP servers an ACP agent gets with the user's own list and its
 //! secret values (R42), and dictation into its composer.
 
-use std::path::Path;
-
 use ide_acp::mcp::{McpServerSpec, McpTransport};
 use ide_acp::mcp_servers::{self, SWITCHED_OFF, StoredMcpServer, USER_SERVERS, secret_account};
 use ide_core::explain::Explained;
-use ide_core::settings::{Declared, Key, Settings, Sharing, State, remembered};
+use ide_core::settings::{Declared, Key, Settings, Sharing, State};
+use ide_session::choices::{AGENT_CHOICES, CLAUDE_MODELS, KnownModel};
 use ide_session::manage::McpStore;
 use ide_session::manage::model::{Blocked, McpDraft, Transport};
 use serde_json::{Value, json};
@@ -36,32 +35,15 @@ impl ide_layout::Kind for KeptAgent {
 
 /// What the user picked last for the agent with the id `agent`.
 pub(crate) fn choice(agent: &str) -> ide_ui_agent::AgentChoice {
-    let kept = State::load_user()
-        .get(&remembered::AGENT_CHOICES)
-        .remove(agent)
-        .unwrap_or_default();
-    ide_ui_agent::AgentChoice {
-        model: kept.model,
-        effort: kept.effort,
-        mode: kept.mode,
-        remote: kept.remote,
-    }
+    State::load_user().get(&AGENT_CHOICES).remove(agent).unwrap_or_default()
 }
 
 /// Keeps `choice` as what the user picked last for the agent with the id `agent`.
 pub(crate) fn remember_choice(agent: &str, choice: ide_ui_agent::AgentChoice) {
     let mut state = State::load_user();
-    let mut choices = state.get(&remembered::AGENT_CHOICES);
-    choices.insert(
-        agent.to_string(),
-        ide_core::settings::AgentChoice {
-            model: choice.model,
-            effort: choice.effort,
-            mode: choice.mode,
-            remote: choice.remote,
-        },
-    );
-    if let Err(error) = state.set(&remembered::AGENT_CHOICES, &choices) {
+    let mut choices = state.get(&AGENT_CHOICES);
+    choices.insert(agent.to_string(), choice);
+    if let Err(error) = state.set(&AGENT_CHOICES, &choices) {
         crate::diag::report("remembering an agent's model and mode", &error);
     }
 }
@@ -71,25 +53,20 @@ pub(crate) fn learned_models(agent: &str, models: &[ide_session::ModelChoice]) {
     if agent != ide_session::agents::CLAUDE || models.is_empty() {
         return;
     }
-    let models: Vec<ide_core::settings::KnownModel> = models
+    let models: Vec<KnownModel> = models
         .iter()
-        .map(|m| ide_core::settings::KnownModel {
+        .map(|m| KnownModel {
             value: m.value.clone(),
             efforts: m.efforts.clone(),
         })
         .collect();
     let mut state = State::load_user();
-    if state.get(&remembered::CLAUDE_MODELS) == models {
+    if state.get(&CLAUDE_MODELS) == models {
         return;
     }
-    if let Err(error) = state.set(&remembered::CLAUDE_MODELS, &models) {
+    if let Err(error) = state.set(&CLAUDE_MODELS, &models) {
         crate::diag::report("remembering Claude's models", &error);
     }
-}
-
-/// Whether the app refuses to trust `folder` at all, as one too broad to be a project.
-pub(crate) fn refuses_trust(folder: &Path) -> bool {
-    ide_project::TrustStore::open().refuses(folder)
 }
 
 /// The app's store of the MCP servers an ACP agent gets: the switched-off project servers and the user's own list in
@@ -114,9 +91,14 @@ impl McpStore for AppMcpStore {
             .map(|stored| {
                 let secrets = store
                     .get(&secret_account(&stored.name))
+                    .inspect_err(|error| crate::diag::report("reading the secrets of an MCP server", error))
                     .ok()
                     .flatten()
-                    .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+                    .and_then(|text| {
+                        serde_json::from_str::<Value>(&text)
+                            .inspect_err(|error| crate::diag::report("reading the secrets of an MCP server", error))
+                            .ok()
+                    })
                     .unwrap_or(Value::Null);
                 mcp_servers::user_server(stored, &secrets)
             })

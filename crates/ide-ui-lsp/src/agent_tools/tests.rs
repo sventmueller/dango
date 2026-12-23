@@ -61,7 +61,7 @@ fn the_project_is_named_as_the_window_names_it_and_by_its_real_path() {
     std::os::unix::fs::symlink(dir.join("real"), dir.join("linked")).unwrap();
     let paths = Paths {
         root: dir.join("linked"),
-        real_root: OnceLock::new(),
+        real_root: RealPaths::default(),
     };
     let real = dir.path().canonicalize().unwrap().join("real/src/a.rs");
     assert_eq!(paths.to_window(&real), dir.join("linked/src/a.rs"));
@@ -191,7 +191,7 @@ pub(super) fn inner(root: &Path, owner: u64) -> Arc<Inner> {
         owner,
         paths: Arc::new(Paths {
             root: root.to_path_buf(),
-            real_root: OnceLock::new(),
+            real_root: RealPaths::default(),
         }),
         state: MainThreadBound::new(Rc::new(LspState::default()), mtm),
     });

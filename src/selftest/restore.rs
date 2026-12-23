@@ -1,7 +1,8 @@
 //! The `restore` scenario, run twice in one home: the first launch sets up two folder windows, one with documents
 //! of every kind that comes back, a frame of its own, a wider sidebar and the Git panel, the other with its sidebar
 //! folded away, and quits as the user does; the second checks that both come back that way, and that a folder opened
-//! for the first time takes the frame of the window saved last.
+//! for the first time takes the frame of the window saved last; at last a folder whose read takes longer than its
+//! window waits for it.
 
 use std::path::{Path, PathBuf};
 
@@ -84,8 +85,8 @@ fn arrange(a: PathBuf, b: PathBuf) {
     let (Some(first), Some(second)) = (window_of(&a), window_of(&b)) else {
         return give_up(SCENARIO, "both folders get their windows");
     };
-    first.open_file(&a.join("main.rs"));
-    first.open_file(&a.join("notes.md"));
+    first.tabs().open_file(&a.join("main.rs"));
+    first.tabs().open_file(&a.join("notes.md"));
     crate::terminal::open_tab(&first, Some(&a));
     let replayed = crate::selftest::replay_agent(&first, SESSION);
     if let Some(tab) = ide_ui_agent::of_workspace(&first).first() {
@@ -98,7 +99,7 @@ fn arrange(a: PathBuf, b: PathBuf) {
         let origin = NSPoint::new(visible.origin.x + FRAME.origin.x, visible.origin.y + FRAME.origin.y);
         window.setFrame_display(NSRect::new(origin, FRAME.size), true);
     }
-    second.open_file(&b.join("lib.rs"));
+    second.tabs().open_file(&b.join("lib.rs"));
     crate::probe::toggle_sidebar(&second);
     check("the AI thread plays its recording before the quit", replayed, "");
     let probe = (a.clone(), b.clone());
@@ -218,7 +219,7 @@ fn came_back(a: PathBuf, b: PathBuf, c: PathBuf, saved: Option<[f64; 4]>) {
     let notes = a.join("notes.md");
     let canonical = notes.canonicalize().unwrap_or_else(|_| notes.clone());
     for key in [notes, canonical] {
-        if first.select_tab(&key.to_string_lossy()) {
+        if first.tabs().select_key(&key.to_string_lossy()) {
             break;
         }
     }
@@ -273,7 +274,7 @@ fn whole(a: PathBuf, b: PathBuf, c: PathBuf, saved: Option<[f64; 4]>, before: &B
         ),
     );
     newcomer(&c, before);
-    finish(SCENARIO);
+    late_folder();
 }
 
 /// The AI thread that came back: its session, the panel's one row for it, the agent of another agent's session, the
@@ -379,7 +380,72 @@ fn other_agents_session(folder: &Path) -> Option<String> {
     if let Err(error) = recorded {
         return Some(format!("not recorded: {error}"));
     }
-    crate::window::layout::past_session(folder, session).map(|(agent, _)| agent.id().to_string())
+    ide_ui_agent::past_session_in_time(folder, session).map(|(agent, _)| agent.id().to_string())
+}
+
+/// A folder that comes later than its window: the window shows its page at once, and what is asked of it before the
+/// folder is there, saved tabs, a file and the project search, all comes about.
+fn late_folder() {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let files = [("saved.rs", "fn saved() {}\n"), ("wanted.rs", "fn wanted() {}\n")];
+    let folder = helpers::make_project("restore-late", &files).unwrap_or_else(|_| helpers::root("restore-late"));
+    let folder = folder.canonicalize().unwrap_or(folder);
+    crate::project::trust(&folder);
+    let saved = ide_layout::Editor {
+        path: folder.join("saved.rs"),
+    };
+    let layout = ide_layout::Layout {
+        tabs: (ide_layout::Tab::new(&saved)
+            .map(ide_layout::WindowTab::single)
+            .into_iter())
+        .collect(),
+        selected: Some(0),
+    };
+    let kept = ide_layout::save(&folder, &layout);
+    open_beside(mtm, &folder);
+    let Some(controller) = window_of(&folder) else {
+        return give_up(SCENARIO, "a folder that comes late gets its window at once");
+    };
+    let page = crate::probe::welcome_seen(&controller).map(|seen| seen.title);
+    check(
+        "a window shows before its folder is there, with the folder's page and not the one of a window without",
+        kept.is_ok() && controller.folder().is_loading() && page.as_deref() == Some("restore-late"),
+        format!("{kept:?}, loading {}, page {page:?}", controller.folder().is_loading()),
+    );
+    controller.tabs().open_file(&folder.join("wanted.rs"));
+    controller.folder().show_search();
+    let probe = folder.clone();
+    let came = move || {
+        window_of(&probe).is_some_and(|controller| {
+            let titles = crate::probe::tab_titles(&controller);
+            let has = |name: &str| titles.iter().filter(|title| *title == name).count() == 1;
+            !controller.folder().is_loading()
+                && has("saved.rs")
+                && has("wanted.rs")
+                && titles.len() == 2
+                && crate::probe::search_panel(&controller).is_some()
+                && crate::probe::tree_rows(&controller) == 2
+        })
+    };
+    wait_until(came, move |ok| {
+        let seen = window_of(&folder).map(|controller| {
+            let front = (controller.tabs().selected()).and_then(|id| {
+                let ids = controller.tabs().ids();
+                let titles = crate::probe::tab_titles(&controller);
+                titles.get(ids.iter().position(|open| *open == id)?).cloned()
+            });
+            let panel = crate::probe::inspect(&controller).panel;
+            (crate::probe::tab_titles(&controller), front, panel)
+        });
+        check(
+            "once the folder is there its tree and saved tabs come, behind the file opened meanwhile, and the search",
+            ok && (seen.as_ref()).is_some_and(|(_, front, panel)| {
+                front.as_deref() == Some("wanted.rs") && *panel == Some(Panel::Search)
+            }),
+            format!("{seen:?}"),
+        );
+        finish(SCENARIO);
+    });
 }
 
 /// A folder without a frame of its own opens as large as the window saved last, a step aside of it.

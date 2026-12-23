@@ -6,3 +6,4 @@
 "OpenCode: {}" = "OpenCode: {}";
 "Standard" = "Типове";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Незрозуміло, чи прийняв агент повідомлення. Перегляньте діалог, перш ніж надсилати його ще раз.";
+"Der Agent ist nicht erreichbar." = "Агент недоступний.";

@@ -58,8 +58,7 @@ impl ide_dap::There for Server {
 /// The server of the remote workspace whose copy `root` is; `None` for a folder of this Mac.
 pub(crate) fn server_of(root: &Path) -> Option<Arc<dyn ide_dap::There>> {
     let remote = ide_ui_remote::remote_of(root)?;
-    let same = |a: &Path, b: &Path| a == b || (a.canonicalize().ok().is_some_and(|a| b.canonicalize().ok() == Some(a)));
-    let root = if same(root, &remote.base) {
+    let root = if remote.is_base(root) {
         root.to_path_buf()
     } else {
         remote.base.clone()

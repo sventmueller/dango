@@ -3,8 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-use ide_core::git_files::{self, Head};
 pub use ide_core::shell_quote::quote_any_shell as quote;
+use ide_git_files::{self as git_files, Head};
 
 use super::{Kind, Task};
 use crate::variables::{VariableError, Variables, expand, for_shell};

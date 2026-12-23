@@ -24,3 +24,4 @@
 "{} hat keinen Zugriff auf das Mikrofon. Erlaube ihn in den Systemeinstellungen unter Datenschutz & Sicherheit > Mikrofon." = "ל-{} אין גישה למיקרופון. ניתן לאשר אותה בהגדרות המערכת, תחת ״פרטיות ואבטחה״ > ״מיקרופון״.";
 "{} liest ihn dafür einmal, und macOS fragt nach. Wähle dort „Erlauben“, nicht „Immer erlauben“: So bleibt Lowspeaks Eintrag, wie er ist. {} legt den Schlüssel in einem eigenen Eintrag ab." = "לשם כך {} יקרא אותו פעם אחת, ו-macOS יבקש אישור. יש לבחור שם ״אישור״, לא ״הרשאה קבועה״: כך הפריט של Lowspeak יישאר כפי שהוא. {} שומר את המפתח בפריט משלו.";
 "Übernehmen" = "שימוש במפתח";
+"Der Schlüssel ließ sich nicht sichern: {}" = "לא ניתן היה לשמור את המפתח: {}";

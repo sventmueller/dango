@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use super::*;
 
 fn answer_of<T: serde::Serialize>(value: &T) -> Reply {
@@ -209,6 +211,7 @@ fn a_damaged_file_tells_the_calls_by_the_server_s_clock_however_wrong_the_client
         let look = once.look(&key(made + ahead), now, clock);
         let begun = once.begin(&key(made + ahead), now, clock, None);
         assert_eq!(look.is_none(), begun == Begun::New, "a look tells the same");
+        drop(once);
         let _ = std::fs::write(&file, b"{damaged");
         begun == Begun::New
     };

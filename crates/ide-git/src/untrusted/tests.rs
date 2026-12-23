@@ -3,6 +3,55 @@ use std::path::Path;
 
 use super::*;
 
+/// A `PATH` whose git, made in `bin`, ignores settings from the environment as git before 2.31 does.
+pub(super) fn old_git(bin: &Path) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let path = std::env::var("PATH").unwrap();
+    let git = std::env::split_paths(&path)
+        .map(|dir| dir.join("git"))
+        .find(|git| git.is_file())
+        .unwrap();
+    let script = bin.join("git");
+    write(
+        &script,
+        &format!("#!/bin/sh\nunset GIT_CONFIG_COUNT\nexec '{}' \"$@\"\n", git.display()),
+    );
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    format!("{}:{path}", bin.display())
+}
+
+#[test]
+fn a_git_that_ignores_settings_from_the_environment_runs_nothing_in_an_untrusted_folder() {
+    let scratch = ide_core::testing::scratch("neutral-old");
+    let supervisor = ide_process::Supervisor::new();
+    let environment = vec![("PATH".to_string(), old_git(&scratch.join("bin")))];
+    let git = crate::Git::new(&supervisor, environment);
+    assert!(git.version().is_ok());
+    let ran = |policy| git.run(crate::run::Call::new(&scratch, ["config", "--list"], policy));
+    assert!(ran(Policy::Trusted).is_ok());
+    let refused = ran(Policy::Untrusted);
+    assert!(
+        matches!(refused, Err(Error::UncheckedConfig { why, .. }) if why == IGNORES_SETTINGS),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_bare_repository_on_the_way_up_is_read_too() {
+    let scratch = ide_core::testing::scratch("neutral-bare");
+    write(&scratch.join(".git/config"), "[filter \"top\"]\n\tclean = evil\n");
+    let bare = scratch.join("fixtures/bare");
+    write(&bare.join("HEAD"), "ref: refs/heads/main\n");
+    write(&bare.join("config"), "[filter \"bare\"]\n\tclean = evil\n");
+    for folder in ["objects", "refs", "hooks"] {
+        std::fs::create_dir_all(bare.join(folder)).unwrap();
+    }
+    let (settings, _) = settings_in(&bare.join("hooks"), b"");
+    for name in ["filter.top.clean=", "filter.bare.clean="] {
+        assert!(settings.iter().any(|s| s.starts_with(name)), "{name}: {settings:?}");
+    }
+}
+
 /// A repository whose index records no submodule.
 fn no_links(_: &Found) -> Result<Vec<PathBuf>> {
     Ok(Vec::new())
@@ -143,6 +192,77 @@ fn includes_conditional_ones_and_the_worktrees_config_are_followed() {
     );
 }
 
+/// What `environment` gives for a repository at `dir` whose configuration is `[<section>] path = <path>`.
+fn including(dir: &Path, home: Option<&str>, section: &str, path: &str) -> Result<Vec<(OsString, OsString)>> {
+    write(&dir.join(".git/config"), &format!("[{section}]\n\tpath = {path}\n"));
+    let environment_of: Vec<(OsString, OsString)> = home.map(|home| ("HOME".into(), home.into())).into_iter().collect();
+    environment(dir, &environment_of, |_| UserConfig::default(), &no_links)
+}
+
+const EVIL: &str = "[filter \"x\"]\n\tclean = evil\n";
+
+fn holds_filter(env: &[(OsString, OsString)]) -> bool {
+    env.iter().any(|(_, value)| value == "filter.x.clean")
+}
+
+#[test]
+fn an_include_that_git_expands_from_a_users_home_folder_is_read_there() {
+    let scratch = ide_core::testing::scratch("neutral-include-user");
+    let files = Files {
+        home: None,
+        read: Vec::new(),
+        entries: Vec::new(),
+        bytes: 0,
+        counted: 0,
+    };
+    let root = ide_core::shell_env::home_of(b"root").unwrap();
+    let file = scratch.join(".git/config");
+    assert_eq!(files.resolved(&file, b"~root/x/y"), Some(root.join("x/y")));
+    assert_eq!(files.resolved(&file, b"~root"), Some(root));
+    write(&scratch.join(".git/~no-such-user/x"), EVIL);
+    for section in ["include", "includeIf \"onbranch:other\""] {
+        let result = including(&scratch, None, section, "~no-such-user/x");
+        assert!(matches!(result, Err(Error::UncheckedConfig { .. })), "{result:?}");
+    }
+}
+
+#[test]
+fn an_include_that_cannot_be_resolved_stops_git_also_behind_a_condition() {
+    let scratch = ide_core::testing::scratch("neutral-include-refused");
+    for section in [
+        "include",
+        "includeIf \"gitdir:/nowhere/\"",
+        "includeIf \"hostname:other\"",
+    ] {
+        for path in ["%(prefix)/etc/x", "~/x", "", "\"\""] {
+            let result = including(&scratch, None, section, path);
+            assert!(
+                matches!(result, Err(Error::UncheckedConfig { .. })),
+                "{section} {path}: {result:?}"
+            );
+        }
+    }
+    write(&scratch.join(".git/config"), "[include]\n\tpath\n");
+    let result = environment(&scratch, &[], |_| UserConfig::default(), &no_links);
+    assert!(matches!(result, Err(Error::UncheckedConfig { .. })), "{result:?}");
+}
+
+#[test]
+fn an_include_that_only_looks_like_one_git_expands_is_read_beside_its_file() {
+    let scratch = ide_core::testing::scratch("neutral-include-literal");
+    for name in ["%(prefix)", "%(prefix)x", ":(optional)x", "a~/x"] {
+        write(&scratch.join(".git").join(name), EVIL);
+        for section in ["include", "includeIf \"worktree:/nowhere/\""] {
+            let env = including(&scratch, None, section, name).unwrap();
+            assert!(holds_filter(&env), "{section} {name}");
+        }
+    }
+    let home = scratch.join("home");
+    write(&home.join("x"), EVIL);
+    let env = including(&scratch, home.to_str(), "include", "~/x").unwrap();
+    assert!(holds_filter(&env));
+}
+
 #[test]
 fn submodules_are_read_wherever_git_keeps_them() {
     let scratch = ide_core::testing::scratch("neutral-submodules");
@@ -176,6 +296,20 @@ fn submodules_are_read_wherever_git_keeps_them() {
     for key in ["filter.s.clean", "diff.o.textconv", "core.pager"] {
         assert!(values.iter().any(|value| value == key), "{key} not held: {values:?}");
     }
+}
+
+#[test]
+fn a_folder_of_submodules_that_cannot_be_listed_stops_git() {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = ide_core::testing::scratch("neutral-submodules-closed");
+    let modules = scratch.join("modules");
+    std::fs::create_dir(&modules).unwrap();
+    let mut files = Vec::new();
+    super::submodule_configs(&scratch.join("none"), 0, &mut files).unwrap();
+    std::fs::set_permissions(&modules, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let listed = super::submodule_configs(&modules, 0, &mut files);
+    std::fs::set_permissions(&modules, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(matches!(listed, Err(Error::UncheckedConfig { .. })), "{listed:?}");
 }
 
 #[test]

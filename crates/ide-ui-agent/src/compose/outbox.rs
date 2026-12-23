@@ -9,8 +9,6 @@ use std::time::{Duration, Instant};
 use ide_core::lane::InOrder;
 use ide_thread::UserMessage;
 use ide_ui_common::util::{main_after, main_soon};
-use ide_ui_common::workspace_host::Notices;
-use splat_i18n::t;
 
 use crate::model::keeping::{Keeping, Kept};
 use crate::model::outbox::{self, Draft, Found, Saved};
@@ -47,11 +45,11 @@ impl Default for OutboxFile {
 
 impl OutboxFile {
     fn file(tab: &AgentTab) -> Option<std::path::PathBuf> {
-        outbox::file_in(&outbox::dir(), tab.thread_id.as_str())
+        outbox::file_in(&outbox::dir(), tab.thread_id().as_str())
     }
 
     fn draft(tab: &AgentTab) -> Draft {
-        Draft::new(tab.composer.text(), tab.composer.field.attachments())
+        Draft::new(tab.views.composer().text(), tab.views.composer().field.attachments())
     }
 
     /// Writes the outbox when its prompts changed since the last write; the draft goes along.
@@ -73,7 +71,7 @@ impl OutboxFile {
 
     fn now(tab: &AgentTab) -> Saved {
         let saved = tab.state.borrow().outbox(OutboxFile::draft(tab));
-        saved.in_folder(tab.cwd.clone())
+        saved.in_folder(tab.cwd().to_path_buf())
     }
 
     /// Writes the outbox where [`Keeping::due`] asks for it.
@@ -91,7 +89,7 @@ impl OutboxFile {
             }
             main_soon(move || {
                 if let Some(tab) = back.get() {
-                    tab.composer.outbox.wrote(number, kept);
+                    tab.outbox.wrote(number, kept);
                 }
             });
         });
@@ -112,8 +110,8 @@ impl OutboxFile {
         let back = TabRef::of(tab);
         main_after(DRAFT_PAUSE, move || {
             if let Some(tab) = back.get() {
-                tab.composer.outbox.draft_due.set(false);
-                tab.composer.outbox.write(&tab, true);
+                tab.outbox.draft_due.set(false);
+                tab.outbox.write(&tab, true);
             }
         });
     }
@@ -124,7 +122,7 @@ impl OutboxFile {
         let back = TabRef::of(tab);
         main_soon(move || {
             if let Some(tab) = back.get() {
-                tab.composer.outbox.find(&tab);
+                tab.outbox.find(&tab);
             }
         });
     }
@@ -137,7 +135,7 @@ impl OutboxFile {
             move |found| {
                 main_soon(move || {
                     if let Some(tab) = back.get() {
-                        tab.composer.outbox.restored(&tab, found.unwrap_or(Found::Nothing));
+                        tab.outbox.restored(&tab, found.unwrap_or(Found::Nothing));
                     }
                 });
             },
@@ -152,7 +150,7 @@ impl OutboxFile {
         let back = TabRef::of(tab);
         main_after(READ_AGAIN, move || {
             if let Some(tab) = back.get() {
-                tab.composer.outbox.find(&tab);
+                tab.outbox.find(&tab);
             }
         });
     }
@@ -179,7 +177,7 @@ impl OutboxFile {
             .map(|cx| {
                 (cx.agent_tabs.tabs.borrow().iter())
                     .filter(|other| other.key != tab.key)
-                    .map(|other| other.thread_id.as_str().to_string())
+                    .map(|other| other.thread_id().as_str().to_string())
                     .collect()
             })
             .unwrap_or_default();
@@ -187,12 +185,12 @@ impl OutboxFile {
             (state.resume().map(|resume| resume.session.clone())).or_else(|| thread.session().map(str::to_string));
         let fresh = session.is_none() && thread.entries(&ide_thread::Lane::Main).is_empty();
         outbox::Wanted::new(
-            tab.thread_id.as_str().to_string(),
+            tab.thread_id().as_str().to_string(),
             session,
             fresh,
-            (tab.cwd.clone(), tab.agent.id().to_string()),
+            (tab.cwd().to_path_buf(), tab.identity.agent().id().to_string()),
             open,
-            tab.composer.outbox.unread.get() >= READS,
+            tab.outbox.unread.get() >= READS,
         )
     }
 
@@ -216,18 +214,21 @@ impl OutboxFile {
             }
         };
         let (give_back, draft) = tab.state.borrow_mut().restore_outbox(saved);
-        if tab.composer.text().trim().is_empty() && !tab.composer.field.has_attachments() && !draft.is_empty() {
-            tab.composer.set_text(draft.text());
-            tab.composer.field.set_attachments(draft.attachments().to_vec());
+        if tab.views.composer().text().trim().is_empty()
+            && !tab.views.composer().field.has_attachments()
+            && !draft.is_empty()
+        {
+            tab.views.composer().set_text(draft.text());
+            tab.views.composer().field.set_attachments(draft.attachments().to_vec());
         }
         for message in &give_back {
-            tab.give_back(message);
+            crate::sending::give_back(tab, message);
         }
         self.keeping.borrow_mut().read_back();
         self.write(tab, true);
         self.drop_moved(tab, moved);
         tab.refresh_queue();
-        tab.send_queued();
+        crate::sending::send_queued(tab);
         tab.parking.prompts_restored(tab);
     }
 
@@ -270,16 +271,20 @@ impl OutboxFile {
         let Some(own) = OutboxFile::file(tab).filter(|_| !moved.is_empty()) else {
             return;
         };
-        self.writes.run(move || {
-            if !own.exists() {
-                return;
-            }
-            for file in moved {
-                if let Err(error) = ide_core::atomic_write::remove(&file) {
-                    ide_core::diag::report("moving the prompts that had not gone out", error);
-                }
-            }
-        });
+        self.writes.run(move || remove_moved(&own, &moved));
+    }
+}
+
+/// Takes the files `moved` away if `own`, which holds what they did, is there.
+fn remove_moved(own: &std::path::Path, moved: &[std::path::PathBuf]) {
+    ide_core::main_guard::blocking("moving the prompts that had not gone out");
+    if !own.exists() {
+        return;
+    }
+    for file in moved {
+        if let Err(error) = ide_core::atomic_write::remove(file) {
+            ide_core::diag::report("moving the prompts that had not gone out", error);
+        }
     }
 }
 
@@ -300,9 +305,9 @@ pub fn keep_for_next_start(state: &crate::State) -> LastWrites {
         } else {
             &draft
         };
-        tab.composer.outbox.keep(&tab);
+        tab.outbox.keep(&tab);
         let done: Sender<Infallible> = done.clone();
-        tab.composer.outbox.writes.run(move || drop(done));
+        tab.outbox.writes.run(move || drop(done));
     }
     LastWrites { prompts, drafts }
 }
@@ -326,49 +331,17 @@ fn ended(writes: &Receiver<Infallible>, until: Instant) -> bool {
 /// Gives every prompt and the draft of `saved`, an outbox of another conversation, back to the composer.
 fn give_back_orphan(tab: &AgentTab, saved: &Saved) {
     for pending in saved.pending() {
-        tab.give_back(pending.message());
+        crate::sending::give_back(tab, pending.message());
     }
     if !saved.draft().is_empty() {
-        tab.give_back(&UserMessage {
-            text: saved.draft().text().to_string(),
-            attachments: saved.draft().attachments().to_vec(),
-            message_id: None,
-            actor: None,
-        });
-    }
-}
-
-impl AgentTab {
-    /// Puts the text and attachments of `message`, which did not go out, back into the composer, before what the user
-    /// typed since.
-    pub(crate) fn give_back(&self, message: &UserMessage) {
-        let typed = self.composer.text();
-        let text = match (message.text.trim().is_empty(), typed.trim().is_empty()) {
-            (_, true) => message.text.clone(),
-            (true, false) => typed,
-            (false, false) => format!("{}\n\n{typed}", message.text),
-        };
-        self.composer.set_text(&text);
-        let mut attachments = message.attachments.clone();
-        attachments.extend(
-            self.composer
-                .field
-                .attachments()
-                .into_iter()
-                .filter(|a| !message.attachments.contains(a)),
+        crate::sending::give_back(
+            tab,
+            &UserMessage {
+                text: saved.draft().text().to_string(),
+                attachments: saved.draft().attachments().to_vec(),
+                message_id: None,
+                actor: None,
+            },
         );
-        self.composer.field.set_attachments(attachments);
-        self.refresh_chips();
-    }
-
-    /// Whether `message` fits into the outbox; if not, it goes back to the composer and the window says why (E435).
-    pub(super) fn makes_room(&self, message: &UserMessage) -> bool {
-        if self.state.borrow().has_room(message) {
-            return true;
-        }
-        self.give_back(message);
-        self.controller
-            .show_notice(t("Die Warteschlange ist voll; die Nachricht wurde nicht gesendet"));
-        false
     }
 }

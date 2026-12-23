@@ -8,9 +8,9 @@ use ide_thread::actor::Actor;
 use ide_thread::{Capabilities, ConfigOption, OptionValue, Thread};
 use splat_i18n::t;
 
+use super::Host;
 use super::commands::{Handled, refused};
-use super::state;
-use crate::hub::Hub;
+use crate::sessions;
 
 /// What joins an ACP setting's id and its value's in a choice's id.
 const JOIN: char = '\u{1f}';
@@ -51,15 +51,15 @@ fn setting(id: &str, label: &str) -> Setting {
 
 /// What session `agent` runs with and offers, with the modes its client's tab reports where one shows it; a released
 /// session offers what it offered when it was released.
-pub(crate) fn offered(hub: &Hub, agent: &state::Agent) -> Offered {
+pub(crate) fn offered(hub: &dyn Host, agent: &sessions::Agent) -> Offered {
     let (id, thread) = (agent.id, &agent.thread);
     let client = super::snapshot::client_modes(hub, agent);
-    if let Some(SessionReply::Offer(Some(offer))) = state::command(hub, id, &Command::Offer) {
+    if let Some(SessionReply::Offer(Some(offer))) = sessions::command(hub.agents(), id, Command::Offer) {
         let mut offered = of_claude(&offer, thread);
         offered.modes = client.unwrap_or_else(|| super::modes::of_claude(thread));
         return offered;
     }
-    if let Some(SessionReply::Settings(Some(caps))) = state::command(hub, id, &Command::Settings) {
+    if let Some(SessionReply::Settings(Some(caps))) = sessions::command(hub.agents(), id, Command::Settings) {
         let mut offered = of_acp(&caps);
         offered.modes = client.unwrap_or_else(|| super::modes::of_acp(thread, &caps));
         return offered;
@@ -148,8 +148,8 @@ pub(crate) fn of_acp(caps: &Capabilities) -> Offered {
 
 /// Has session `id` run with `model` and `effort` for `by`, ids the iPhone read from [`offered`]; `None` keeps what it runs
 /// with, one no longer offered is refused.
-pub(crate) fn configure(hub: &Hub, id: u64, (model, effort): (Option<&str>, Option<&str>), by: &Actor) -> Handled {
-    let Some(agent) = state::agent(hub, id) else {
+pub(crate) fn configure(hub: &dyn Host, id: u64, (model, effort): (Option<&str>, Option<&str>), by: &Actor) -> Handled {
+    let Some(agent) = sessions::agent(hub.agents(), id) else {
         return refused(t("Die Sitzung gibt es auf dem Server nicht mehr."));
     };
     let offered = offered(hub, &agent);
@@ -169,13 +169,13 @@ pub(crate) fn configure(hub: &Hub, id: u64, (model, effort): (Option<&str>, Opti
                 option: option.to_owned(),
                 value: value.to_owned(),
             };
-            super::commands::took_by(state::ask_command(hub, id, &command, by), applied)
+            super::commands::took_by(sessions::ask_command(hub.agents(), id, command, by), applied)
         } else {
             let command = match is_effort {
                 true => Command::SetEffort(Some(wanted.to_owned())),
                 false => Command::SetModel(wanted.to_owned().into()),
             };
-            super::commands::took_by(state::ask_command(hub, id, &command, by), applied)
+            super::commands::took_by(sessions::ask_command(hub.agents(), id, command, by), applied)
         };
         // A switch whose answer did not come is unclear rather than refused, as it may have taken effect (F18).
         if took != Handled::Done {

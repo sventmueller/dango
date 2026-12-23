@@ -88,6 +88,7 @@ impl Loader for ViewLoader {
 /// process folders, opened without waiting and without following a link swapped in since, and judged by what was
 /// opened, as opening a special file may already do something.
 fn regular_file(name: &str) -> Option<(PathBuf, std::fs::File)> {
+    ide_core::main_guard::blocking("opening a program's image file");
     use std::os::unix::fs::OpenOptionsExt;
     let path = Path::new(name);
     if !path.is_absolute() {
@@ -108,6 +109,7 @@ fn regular_file(name: &str) -> Option<(PathBuf, std::fs::File)> {
 
 /// Whether `path` lies in a temporary folder and says it was written for the graphics protocol.
 fn temporary(path: &Path) -> bool {
+    ide_core::main_guard::blocking("looking where a program's image file lies");
     let mut folders = vec![
         PathBuf::from("/tmp"),
         PathBuf::from("/private/tmp"),
@@ -159,6 +161,7 @@ fn read_file(mut file: std::fs::File, offset: u64, size: u64) -> Option<Vec<u8>>
 
 /// The bytes of the POSIX shared memory object `name`, which is unlinked once read, as the protocol asks.
 fn shared_memory(name: &str, offset: u64, size: u64) -> Option<Vec<u8>> {
+    ide_core::main_guard::blocking("reading a program's shared memory");
     let name = std::ffi::CString::new(name).ok()?;
     // SAFETY: `name` is a valid C string; the descriptor is closed below on every path.
     let descriptor = unsafe { libc::shm_open(name.as_ptr(), libc::O_RDONLY) };

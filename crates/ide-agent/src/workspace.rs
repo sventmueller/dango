@@ -2,7 +2,7 @@
 //! login shell's environment, the supervisor its commands run under and the language servers' diagnostics and
 //! answers.
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub use ide_agent_core::buffers::Buffers;
@@ -11,7 +11,8 @@ pub use ide_agent_core::language::LanguageTools;
 use ide_process::Supervisor;
 
 use crate::http::Http;
-use crate::tools::Language;
+use crate::language::Language;
+use crate::real_path::real;
 
 #[derive(Clone)]
 pub struct Workspace {
@@ -230,64 +231,6 @@ impl Workspace {
 /// Whether `path` is or lies in one of `secrets`.
 pub(crate) fn secret(path: &Path, secrets: &[PathBuf]) -> bool {
     secrets.iter().any(|secret| path.starts_with(secret))
-}
-
-/// How many links one path may lead through before it names nothing; macOS itself follows 32.
-const MAX_LINKS: usize = 40;
-
-/// `path` with `.` and `..` resolved by name and symbolic links resolved through its longest existing part, also a
-/// link to something that does not exist yet, which a write through it would create; empty when its links do not end.
-pub(crate) fn real(path: &Path) -> PathBuf {
-    let mut plain = lexical(path);
-    for _ in 0..=MAX_LINKS {
-        let mut existing = plain.clone();
-        let mut rest = Vec::new();
-        while std::fs::symlink_metadata(&existing).is_err() {
-            let Some(name) = existing.file_name().map(std::ffi::OsStr::to_os_string) else {
-                break;
-            };
-            rest.push(name);
-            if !existing.pop() {
-                break;
-            }
-        }
-        let mut out = match existing.canonicalize() {
-            Ok(real) => real,
-            Err(_) => match dangling_target(&existing) {
-                Some(target) => {
-                    plain = target;
-                    plain.extend(rest.iter().rev());
-                    continue;
-                }
-                None => existing,
-            },
-        };
-        out.extend(rest.iter().rev());
-        return out;
-    }
-    PathBuf::new()
-}
-
-/// Where the link at `link`, which does not resolve, points: its target against the real folder it lies in.
-fn dangling_target(link: &Path) -> Option<PathBuf> {
-    let target = std::fs::read_link(link).ok()?;
-    let folder = link.parent()?.canonicalize().ok()?;
-    Some(lexical(&folder.join(target)))
-}
-
-/// `path` with `.` and `..` resolved by name.
-fn lexical(path: &Path) -> PathBuf {
-    let mut plain = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::ParentDir => {
-                plain.pop();
-            }
-            Component::CurDir => {}
-            other => plain.push(other),
-        }
-    }
-    plain
 }
 
 #[cfg(test)]

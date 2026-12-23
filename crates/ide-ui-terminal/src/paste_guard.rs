@@ -19,7 +19,7 @@ const PREVIEW_WIDTH: usize = 60;
 impl Process {
     /// Pastes `text`, first asking in a sheet on `view`'s window when it is risky; whether a sheet asks.
     pub(crate) fn paste_text(&self, view: &TerminalView, text: &str) -> bool {
-        let protect = super::host().config().terminal.paste_protection;
+        let protect = crate::host::settings_host().config().terminal.paste_protection;
         let risk = self
             .with(|session| paste_risk(text, session.input_modes().bracketed_paste))
             .flatten();
@@ -64,7 +64,7 @@ impl Process {
                         .suppressionButton()
                         .is_some_and(|button| button.state() == objc2_app_kit::NSControlStateValueOn);
                     if suppressed {
-                        super::host().switch_off(&["terminal", "paste_protection"]);
+                        crate::host::settings_host().switch_off(&["terminal", "paste_protection"]);
                     }
                 }
             });

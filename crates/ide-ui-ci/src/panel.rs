@@ -1,12 +1,10 @@
 //! The CI panel of one window: what it read, when it reads again, and the AppKit callbacks of its views.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use ide_ci::State as RunState;
-use ide_ui_common::panel::{HeldReload, KeptCells, RowItem, RowItems};
 use ide_ui_common::workspace_host::{Trust, Workspace, WorkspaceId};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
@@ -14,10 +12,11 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_app_kit::{NSMenu, NSMenuDelegate, NSView};
 use objc2_foundation::{NSObjectProtocol, NSPoint};
 
-use super::model::{Key, PanelState as State, Tab};
+use super::list::RunList;
+use super::login::SignIn;
+use super::model::{PanelState as State, Tab};
 use super::ui::Ui;
 use ide_ui_common::registry::WorkspacePart;
-use ide_ui_common::source::OutlineRows;
 use ide_ui_common::util::guarded;
 
 pub(crate) struct PanelIvars {
@@ -30,22 +29,11 @@ pub(crate) struct PanelIvars {
     remote: Option<Rc<ide_ui_remote::Remote>>,
     ui: OnceCell<Ui>,
     state: RefCell<State>,
-    /// The panel itself opens and closes rows, so the user's choices are not touched.
-    pub(crate) unfolding: Cell<bool>,
-    items: RowItems<Key>,
-    pub(crate) cells: KeptCells<Key>,
-    pub(crate) held: HeldReload,
+    list: RunList,
+    sign_in: SignIn,
     /// Whether the panel reads nothing until it shows, as its symbol is hidden (E80) and the state of the runs, which
     /// its tooltip names (E69), is seen nowhere else.
     pub(crate) idle: Cell<bool>,
-    /// The revision of the rows the list last reloaded with.
-    pub(crate) shown_revision: Cell<Option<u64>>,
-    /// Counts the ticks that bring the times the rows show up to now.
-    pub(crate) clock: Cell<u64>,
-    /// The tick each kept cell's times are as of.
-    pub(crate) timed: RefCell<HashMap<Key, u64>>,
-    /// Whether ticks are planned.
-    pub(crate) ticking: Cell<bool>,
 }
 
 define_class!(
@@ -234,16 +222,10 @@ impl CiPanel {
             root,
             remote,
             ui: OnceCell::new(),
-            unfolding: Cell::new(false),
             state: RefCell::new(State::new()),
-            items: RowItems::default(),
-            cells: KeptCells::default(),
-            held: HeldReload::default(),
+            list: RunList::default(),
+            sign_in: SignIn::default(),
             idle: Cell::new(false),
-            shown_revision: Cell::new(None),
-            clock: Cell::new(0),
-            timed: RefCell::new(HashMap::new()),
-            ticking: Cell::new(false),
         };
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         let panel: Retained<CiPanel> = unsafe { msg_send![super(CiPanel::alloc(mtm).set_ivars(ivars)), init] };
@@ -289,42 +271,12 @@ impl CiPanel {
         self.ivars().remote.as_ref()
     }
 
-    /// The rows below `item`: runs at the top, then GitLab's stages, then jobs, then steps; or the open merge requests
-    /// or issues.
-    pub(crate) fn children(&self, item: Option<&AnyObject>) -> Vec<Key> {
-        self.with_children(item, <[Key]>::to_vec)
+    pub(crate) fn list(&self) -> &RunList {
+        &self.ivars().list
     }
 
-    pub(crate) fn child_count(&self, item: Option<&AnyObject>) -> usize {
-        self.with_children(item, <[Key]>::len)
+    /// The sign-in through the browser, while one waits.
+    pub(crate) fn sign_in_waiting(&self) -> &SignIn {
+        &self.ivars().sign_in
     }
-
-    /// Runs `f` with the rows below `item`, which the state keeps worked out.
-    fn with_children<T>(&self, item: Option<&AnyObject>, f: impl FnOnce(&[Key]) -> T) -> T {
-        match item.map(super::rows::key_of) {
-            None => f(self.read().children(None)),
-            Some(Some(key)) => f(self.read().children(Some(key))),
-            Some(None) => f(&[]),
-        }
-    }
-
-    /// The object that stands for `key`, the same one for as long as the panel lives.
-    pub(crate) fn item_for(&self, key: &Key) -> Retained<RowItem> {
-        self.ivars().items.item(self.mtm(), key)
-    }
-}
-
-/// The rows of the panel's outline: runs or items with their jobs, each as tall as its kind.
-pub(crate) fn ci_rows() -> OutlineRows<CiPanel> {
-    OutlineRows::new(
-        |panel: &CiPanel, _, item| panel.child_count(item),
-        |panel, _, item, index| {
-            let key = panel.with_children(item, |children| children.get(index).copied())?;
-            Some(panel.item_for(&key).into())
-        },
-        |panel, _, item| panel.child_count(Some(item)) > 0,
-        |panel, _, item| panel.kept_row_view(&super::rows::key_of(item)?),
-    )
-    .heights(|_, _, item| super::rows::height(super::rows::key_of(item).as_ref()))
-    .on_expansion(CiPanel::note_expansion)
 }

@@ -10,21 +10,9 @@ use ide_process::Supervisor;
 
 use crate::driver::Driver;
 use crate::id::{SessionId, SubscriberId};
+use crate::inbox::Wake;
 use crate::launch::{Launch, LaunchError};
 use crate::rule::RequestRule;
-
-/// The app's hop onto the main thread (E142): asked from any thread, it has `Registry::flush` run for `session`
-/// on the main thread soon after, and once is enough until that flush ran.
-pub trait Wake: Send + Sync {
-    /// Asks for a flush of `session` on the main thread.
-    fn wake(&self, session: SessionId);
-}
-
-impl<F: Fn(SessionId) + Send + Sync> Wake for F {
-    fn wake(&self, session: SessionId) {
-        self(session);
-    }
-}
 
 pub struct Registry {
     supervisor: Supervisor,

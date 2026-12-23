@@ -16,6 +16,10 @@ use super::{Panel, WindowController};
 use crate::util::{activate, auto_layout};
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
+mod shape;
+
+use shape::Shape;
+pub(super) use shape::first_shown;
 
 /// How far the activity bar and the panel reach above the sidebar's safe area, which puts their first symbol and title
 /// level with the top edge of the tabs, which start where the safe area does.
@@ -25,8 +29,6 @@ pub(crate) const SIDEBAR_RAISE: f64 = 11.0;
 const PANEL_UNDER_ACTIVITY: f64 = 8.5;
 /// The width of the activity bar at the default interface size, which stays when the panel beside it is closed.
 pub(crate) const ACTIVITY_WIDTH: f64 = 44.0;
-pub(super) const PANEL_MIN_WIDTH: f64 = 200.0;
-pub(super) const PANEL_MAX_WIDTH: f64 = 560.0;
 pub(crate) const PANEL_DEFAULT_WIDTH: f64 = 260.0;
 
 /// How long a panel's page stays in the sidebar after another panel showed, so switching back and forth is cheap and
@@ -38,43 +40,16 @@ pub(crate) fn activity_width() -> f64 {
     ide_ui_common::ui_size::scaled(ACTIVITY_WIDTH)
 }
 
-/// The folder's sidebar: its views, which panel shows, whether the panel beside the activity bar is open and how wide.
+/// The folder's sidebar: how it looks and its views.
+#[derive(Default)]
 pub(super) struct State {
-    panel: Cell<Option<Panel>>,
-    panel_open: Cell<bool>,
-    panel_width: Cell<f64>,
+    shape: Shape,
     activity: RefCell<Option<ActivityBar>>,
     panels: RefCell<Option<Panels>>,
     /// The activity bar and the panel beside it, which the window tab in front shows.
     view: RefCell<Option<Retained<NSView>>>,
     /// Keeps the sidebar's top below the toolbar, which in full screen reaches further down than its safe area.
     below_toolbar: RefCell<Option<Retained<NSLayoutConstraint>>>,
-}
-
-impl Default for State {
-    fn default() -> State {
-        State {
-            panel: Cell::default(),
-            panel_open: Cell::default(),
-            panel_width: Cell::new(PANEL_DEFAULT_WIDTH),
-            activity: RefCell::default(),
-            panels: RefCell::default(),
-            view: RefCell::default(),
-            below_toolbar: RefCell::default(),
-        }
-    }
-}
-
-/// `panel` unless its symbol is among `hidden`, else the first panel whose symbol shows.
-pub(super) fn first_shown(panel: Panel, hidden: &[Panel]) -> Panel {
-    if !hidden.contains(&panel) {
-        return panel;
-    }
-    // A folder's panels come before the workspaces', which a hidden panel does not give way to (E202).
-    let mut candidates = super::activity_bar::choosable()
-        .filter(|p| *p != Panel::Workspaces)
-        .chain([Panel::Workspaces]);
-    candidates.find(|p| !hidden.contains(p)).unwrap_or(panel)
 }
 
 /// Whether the user hid the activity bar's symbol of `panel` (E80).
@@ -166,7 +141,7 @@ impl Sidebar<'_> {
             width.setConstant(activity_width());
             if !first.replace(false)
                 && let Some(controller) = controller.load()
-                && let Some(tab) = controller.current_tab()
+                && let Some(tab) = controller.tabs().current()
             {
                 controller.sidebar().fit(&tab, tab.sidebar_collapsed());
             }
@@ -175,7 +150,7 @@ impl Sidebar<'_> {
 
     /// Moves the sidebar's first symbol and title below the toolbar of the window tab in front, as far as it reaches now.
     pub(super) fn follow_toolbar(&self) {
-        let reach = self.controller.current_tab().map_or(0.0, |tab| tab.toolbar_reach());
+        let reach = self.controller.tabs().current().map_or(0.0, |tab| tab.toolbar_reach());
         self.keep_below_toolbar(reach);
     }
 
@@ -244,74 +219,60 @@ impl Sidebar<'_> {
 
     /// The width of the panel beside the activity bar, as the user left it.
     pub(super) fn panel_width(&self) -> f64 {
-        self.state.panel_width.get()
+        self.state.shape.width()
     }
 
     /// Takes the panel width of the last save, `width` of the whole sidebar.
     pub(super) fn set_saved_panel_width(&self, width: f64) {
-        self.controller
-            .ivars()
-            .sidebar
-            .panel_width
-            .set((width - activity_width()).clamp(PANEL_MIN_WIDTH, PANEL_MAX_WIDTH));
+        self.state.shape.take_width(width, activity_width());
     }
 
     /// The panel picked last, whether or not the sidebar shows it.
     pub(super) fn picked_panel(&self) -> Option<Panel> {
-        self.state.panel.get()
+        self.state.shape.picked()
     }
 
     /// Whether the panel beside the activity bar is open.
     pub(super) fn panel_open(&self) -> bool {
-        self.state.panel_open.get()
+        self.state.shape.is_open()
     }
 
     /// Counts the panel beside the activity bar as open, which a new window starts with before it shows.
     pub(super) fn start_with_panel_open(&self) {
-        self.state.panel_open.set(true);
+        self.state.shape.set_open(true);
     }
 
     /// Keeps the width the user gave the sidebar in `tab`.
     pub(super) fn remember_width(&self, tab: &TabWindow) {
-        let ivars = self.state;
-        let width = tab.sidebar_width();
-        if ivars.panel_open.get() && tab.window().isVisible() && width > activity_width() + PANEL_MIN_WIDTH - 1.0 {
-            ivars
-                .panel_width
-                .set((width - activity_width()).clamp(PANEL_MIN_WIDTH, PANEL_MAX_WIDTH));
-        }
+        self.state
+            .shape
+            .follow(tab.sidebar_width(), activity_width(), tab.window().isVisible());
     }
 
     /// Gives the sidebar of `tab` the width it has in the other tabs, which a tab that has not shown yet takes only
     /// held there; the user may drag it again once the tab is laid out.
     pub(super) fn fit(&self, tab: &TabWindow, collapsed: bool) {
-        let ivars = self.state;
-        let open = ivars.panel_open.get();
-        let width = if open {
-            activity_width() + ivars.panel_width.get()
-        } else {
-            activity_width()
-        };
+        let shape = &self.state.shape;
+        let width = shape.sidebar_width(activity_width());
         // A tab laid out at that width already keeps it, and pinning it again would lay out its window anew; one that
         // came laid out so, as a new window tab does, still needs the range the user may drag it in.
         if tab.sidebar_collapsed() == collapsed && (tab.sidebar_width() - width).abs() < 0.5 {
-            if open {
-                tab.release_sidebar(activity_width() + PANEL_MIN_WIDTH, activity_width() + PANEL_MAX_WIDTH);
-            } else {
-                tab.release_sidebar(width, width);
-            }
+            let (narrowest, widest) = shape.range(activity_width());
+            tab.release_sidebar(narrowest, widest);
             return;
         }
         tab.pin_sidebar(width, collapsed);
-        if open {
+        if shape.is_open() {
             // The tab itself, not the one in front then: another may come to the front meanwhile, and the held one
             // would stay held.
             let window = Retained::as_ptr(&tab.window()) as usize;
             self.controller.later(move |controller| {
-                if controller.sidebar().panel_open()
-                    && let Some(tab) = controller.tab_at(window)
+                let sidebar = controller.sidebar();
+                if sidebar.panel_open()
+                    && let Some(tab) = controller.tabs().at(window)
                 {
-                    tab.release_sidebar(activity_width() + PANEL_MIN_WIDTH, activity_width() + PANEL_MAX_WIDTH);
+                    let (narrowest, widest) = sidebar.state.shape.range(activity_width());
+                    tab.release_sidebar(narrowest, widest);
                 }
             });
         }
@@ -338,14 +299,14 @@ impl Sidebar<'_> {
         };
         self.controller.folder().attach_panel(panel);
         let state = self.state;
-        state.panel.set(Some(panel));
+        state.shape.pick(panel);
         if let Some(panels) = state.panels.borrow().as_ref() {
             panels.show(panel);
         }
         let id = self.controller.id();
         crate::util::main_after(LEAVE_OUT, move || {
             if let Some(controller) = crate::host::window(id)
-                && let Some(panels) = controller.ivars().sidebar.panels.borrow().as_ref()
+                && let Some(panels) = controller.sidebar().state.panels.borrow().as_ref()
             {
                 panels.leave_out_hidden();
             }
@@ -370,21 +331,19 @@ impl Sidebar<'_> {
 
     /// The panel the sidebar shows, if it is open.
     pub(crate) fn shown_panel(&self) -> Option<Panel> {
-        let ivars = self.state;
-        ivars.panel_open.get().then(|| ivars.panel.get()).flatten()
+        self.state.shape.shown()
     }
 
     /// Hides the activity bar's symbols of `hidden`; a hidden panel that showed gives way to the first that still has
     /// its symbol.
     pub(super) fn leave_out_symbols(&self, hidden: &[Panel]) {
-        let ivars = self.state;
-        if let Some(activity) = ivars.activity.borrow().as_ref() {
+        if let Some(activity) = self.state.activity.borrow().as_ref() {
             activity.leave_out(hidden);
         }
-        if let Some(shown) = ivars.panel.get().filter(|panel| hidden.contains(panel)) {
-            let open = ivars.panel_open.get();
-            self.show_panel(first_shown(shown, hidden));
-            if !open && let Some(activity) = ivars.activity.borrow().as_ref() {
+        if let Some(next) = self.state.shape.gives_way(hidden) {
+            let open = self.panel_open();
+            self.show_panel(next);
+            if !open && let Some(activity) = self.state.activity.borrow().as_ref() {
                 activity.select(None);
             }
         }
@@ -393,15 +352,23 @@ impl Sidebar<'_> {
     /// Puts the keyboard focus into the panel beside the activity bar while it shows, else back into the active tab.
     pub(super) fn focus_panel(&self) {
         let Some(window) = self.controller.window() else { return };
-        let ivars = self.state;
         // The search's first view that takes the focus is the replace chevron before its field.
-        if self.shown_panel() == Some(Panel::Search) && self.controller.folder().focus_search() {
-            return;
+        if self.shown_panel() == Some(Panel::Search) {
+            if self.controller.folder().is_loading() {
+                return self.controller.folder().when_ready(|controller| {
+                    if controller.sidebar().shown_panel() == Some(Panel::Search) {
+                        controller.folder().focus_search();
+                    }
+                });
+            }
+            if self.controller.folder().focus_search() {
+                return;
+            }
         }
-        let page = ivars.panels.borrow().as_ref().and_then(Panels::shown_page);
+        let page = self.state.panels.borrow().as_ref().and_then(Panels::shown_page);
         let target = page
             .as_deref()
-            .filter(|_| ivars.panel_open.get())
+            .filter(|_| self.panel_open())
             .and_then(tabs::first_responder_in);
         if let Some(view) = target {
             window.makeFirstResponder(Some(&view));
@@ -410,13 +377,14 @@ impl Sidebar<'_> {
         let focus = window
             .firstResponder()
             .and_then(|responder| Retained::downcast::<NSView>(responder).ok());
-        let in_panel = ivars
+        let in_panel = self
+            .state
             .panels
             .borrow()
             .as_ref()
             .is_some_and(|panels| focus.is_some_and(|focus| focus.isDescendantOf(panels.view())));
         if in_panel
-            && let Some(tab) = self.controller.current_tab()
+            && let Some(tab) = self.controller.tabs().current()
             && let Some(document) = tab.focused()
         {
             tab.activate(document.id);
@@ -425,23 +393,22 @@ impl Sidebar<'_> {
 
     /// Opens or closes the panel beside the activity bar, which stays.
     pub(super) fn set_panel_open(&self, open: bool) {
-        let ivars = self.state;
-        let Some(tab) = self.controller.current_tab() else {
+        let Some(tab) = self.controller.tabs().current() else {
             return;
         };
-        if let Some(panels) = ivars.panels.borrow().as_ref() {
+        if let Some(panels) = self.state.panels.borrow().as_ref() {
             panels.view().setHidden(!open);
         }
         if !open {
             self.remember_width(&tab);
         }
-        ivars.panel_open.set(open);
+        self.state.shape.set_open(open);
         if open {
             self.panel_came_into_view();
         }
         self.fit(&tab, tab.sidebar_collapsed());
-        if let Some(activity) = ivars.activity.borrow().as_ref() {
-            activity.select(open.then(|| ivars.panel.get()).flatten());
+        if let Some(activity) = self.state.activity.borrow().as_ref() {
+            activity.select(self.shown_panel());
         }
     }
 
@@ -472,6 +439,19 @@ impl Sidebar<'_> {
         }
     }
 
+    /// Greys the symbols of the panels a remote workspace does not offer yet, with the reason, and shows its agents in
+    /// place of such a panel; a folder of this Mac offers them all again (E215).
+    pub(super) fn follow_remote(&self) {
+        let remote = crate::window::remote_of(self.controller).is_some();
+        let offered = |panel: Panel| !remote || crate::remote::offers(panel);
+        if let Some(activity) = self.state.activity.borrow().as_ref() {
+            activity.offer_only(&offered, crate::remote::unavailable());
+        }
+        if self.picked_panel().is_some_and(|panel| !offered(panel)) {
+            self.show_panel(Panel::Agents);
+        }
+    }
+
     pub(crate) fn set_panel_page(&self, panel: Panel, view: &NSView) {
         if let Some(panels) = self.state.panels.borrow().as_ref() {
             panels.set_page(panel, view);
@@ -498,18 +478,4 @@ impl Sidebar<'_> {
 fn stays_on_screen(previous: &TabWindow, next: &TabWindow) -> bool {
     let group = |tab: &TabWindow| tab.window().tabGroup().map(|group| Retained::as_ptr(&group));
     previous.window().isVisible() && (group(previous).is_none() || group(previous) != group(next))
-}
-
-/// Greys the symbols of the panels a remote workspace does not offer yet, with the reason, and shows its agents in place
-/// of such a panel; a folder of this Mac offers them all again (E215).
-pub(super) fn follow_remote(controller: &WindowController) {
-    let remote = crate::window::remote_of(controller).is_some();
-    if let Some(activity) = controller.ivars().sidebar.activity.borrow().as_ref() {
-        let offered = |panel: Panel| !remote || crate::remote::offers(panel);
-        activity.offer_only(&offered, crate::remote::unavailable());
-    }
-    let selected = controller.ivars().sidebar.panel.get();
-    if remote && selected.is_some_and(|panel| !crate::remote::offers(panel)) {
-        controller.sidebar().show_panel(Panel::Agents);
-    }
 }

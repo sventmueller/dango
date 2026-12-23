@@ -1,26 +1,29 @@
-//! The rows of the CI list: runs with their number and age, GitLab's stages, jobs with how long they took, steps;
-//! which of them stand open, the context menu and what a row's action acts on.
+//! The rows of the CI list as AppKit shows them: runs with their number and age, GitLab's stages, jobs with how long
+//! they took, steps; the context menu, and handing what a row's action acts on to the panel.
 
-use std::hash::{DefaultHasher, Hash, Hasher};
+pub(crate) mod rules;
 
 use ide_ci::{Item, Job, Run, State};
 use ide_ui_common::style::{BODY, small_system, space};
 use ide_ui_common::ui_size::{self, Aspect};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSColor, NSEvent, NSFont, NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute,
     NSLayoutConstraintOrientation, NSLineBreakMode, NSMenu, NSMenuItem, NSOutlineView, NSStackView, NSTableCellView,
     NSUserInterfaceItemIdentification, NSUserInterfaceLayoutOrientation, NSView,
 };
-use objc2_foundation::{NSNotification, NSObjectProtocol, NSRect};
+use objc2_foundation::{NSObjectProtocol, NSRect};
 use splat_i18n::{t, tf};
 
 use super::model;
-use super::model::{Key, Tab};
+use super::model::{Key, PanelState, Tab};
 use super::panel::CiPanel;
-use ide_ui_common::util::{FlagGuard, activate, item, label, ns, separator, set_target, symbol};
+use ide_ui_common::panel::KeyedTree;
+use ide_ui_common::util::{activate, item, label, ns, separator, set_target, symbol};
+
+use rules::{Command, Entry};
 
 /// Return and the keypad's Enter.
 const RETURN_KEYS: [u16; 2] = [36, 76];
@@ -111,11 +114,6 @@ impl CiOutlineView {
     }
 }
 
-/// The key `item` of the outline view stands for.
-pub(crate) fn key_of(item: &AnyObject) -> Option<Key> {
-    ide_ui_common::panel::RowItems::<Key>::key_of(item)
-}
-
 /// The height of the row of `key` at the interface size.
 pub(crate) fn height(key: Option<&Key>) -> f64 {
     ui_size::scaled(match key {
@@ -127,121 +125,11 @@ pub(crate) fn height(key: Option<&Key>) -> f64 {
 
 impl CiPanel {
     pub(crate) fn find_run(&self, id: u64) -> Option<Run> {
-        self.read().runs.iter().find(|r| r.run.id == id).map(|r| r.run.clone())
+        rules::run(&self.read(), id).cloned()
     }
 
     pub(crate) fn find_job(&self, run: u64, job: u64) -> Option<Job> {
-        let state = self.read();
-        let row = state.runs.iter().find(|r| r.run.id == run)?;
-        row.jobs.iter().find(|j| j.id == job).cloned()
-    }
-
-    pub(crate) fn find_item(&self, number: u64) -> Option<Item> {
-        self.read().items.iter().find(|i| i.number == number).cloned()
-    }
-
-    /// Whether the service runs workflow files and calls its changes pull requests, unlike GitLab.
-    pub(crate) fn runs_workflows(&self) -> bool {
-        self.read().forge.as_ref().is_some_and(|f| f.kind.runs_workflows())
-    }
-
-    /// A hash of what the row of `key` shows apart from the times, which [`CiPanel::retime`] keeps current in place;
-    /// the cell stays while this does.
-    pub(crate) fn look(&self, key: &Key) -> Option<u64> {
-        let state = self.read();
-        let mut hasher = DefaultHasher::new();
-        match *key {
-            Key::Run(id) => {
-                let run = &state.runs.iter().find(|r| r.run.id == id)?.run;
-                let dated = run.updated.or(run.created).is_some();
-                (run.state, &run.name, run.number, &run.event, dated).hash(&mut hasher);
-            }
-            Key::Stage(run, index) => state.stage(run, index)?.hash(&mut hasher),
-            Key::Job(run, id) => {
-                let job = job_in(&state, run, id)?;
-                (job.state, &job.name, job.started.is_some()).hash(&mut hasher);
-            }
-            Key::Item(number) => {
-                let item = state.items.iter().find(|i| i.number == number)?;
-                let pulls = state.forge.as_ref().is_some_and(|f| f.kind.runs_workflows());
-                let seen = (
-                    &item.title,
-                    &item.author,
-                    &item.branch,
-                    item.draft,
-                    item.updated.is_some(),
-                );
-                (seen, state.tab, pulls).hash(&mut hasher);
-            }
-            Key::Step(run, job, number) => {
-                let step = job_in(&state, run, job)?.steps.iter().find(|s| s.number == number)?;
-                (step.number, &step.name, step.state).hash(&mut hasher);
-            }
-        }
-        Some(hasher.finish())
-    }
-
-    /// The cell of `key`'s row, the one built before while the row shows the same, with its times brought up to now.
-    pub(crate) fn kept_row_view(&self, key: &Key) -> Option<Retained<NSView>> {
-        let look = self.look(key)?;
-        let mut built = false;
-        let cell = self.ivars().cells.cell(key, &look, || {
-            built = true;
-            self.row_view(key)
-        })?;
-        if built {
-            self.note_timed(key);
-        } else if self.is_stale(key) {
-            self.retime(key, &cell);
-        }
-        Some(cell)
-    }
-
-    pub(crate) fn row_view(&self, key: &Key) -> Option<Retained<NSView>> {
-        Some(styled_cell(self.mtm(), &self.texts(key)?))
-    }
-
-    pub(crate) fn texts(&self, key: &Key) -> Option<Texts> {
-        let state = self.read();
-        Some(match *key {
-            Key::Run(id) => {
-                let run = &state.runs.iter().find(|r| r.run.id == id)?.run;
-                let detail = [run.event.clone(), run.updated.or(run.created).map(model::ago)]
-                    .into_iter()
-                    .flatten()
-                    .collect::<Vec<_>>()
-                    .join(" · ");
-                let title = format!("{} #{}", run.name, run.number);
-                Texts::of(run.state, title, Some(detail), None)
-            }
-            Key::Stage(run, index) => {
-                let (name, stage) = state.stage(run, index)?;
-                Texts::of(stage, name.to_string(), None, None)
-            }
-            Key::Job(run, id) => {
-                let job = job_in(&state, run, id)?;
-                let took = job.seconds(ide_ci::now()).map(model::took);
-                Texts::of(job.state, job.name.clone(), None, took)
-            }
-            Key::Item(number) => {
-                let item = state.items.iter().find(|i| i.number == number)?;
-                let pulls = state.forge.as_ref().is_some_and(|f| f.kind.runs_workflows());
-                item_texts(item, state.tab == Tab::Changes, pulls)
-            }
-            Key::Step(run, job, number) => {
-                let step = job_in(&state, run, job)?.steps.iter().find(|s| s.number == number)?;
-                Texts::of(step.state, format!("{}  {}", step.number, step.name), None, None)
-            }
-        })
-    }
-
-    pub(crate) fn selected_keys(&self) -> Vec<Key> {
-        let outline = &self.ui().outline;
-        (0..outline.numberOfRows())
-            .filter(|row| outline.isRowSelected(*row))
-            .filter_map(|row| outline.itemAtRow(row))
-            .filter_map(|item| key_of(&item))
-            .collect()
+        rules::job(&self.read(), run, job).cloned()
     }
 
     /// What an action acts on: the context menu's row, else the selection.
@@ -249,167 +137,37 @@ impl CiPanel {
         if sender.is_some_and(|s| s.downcast_ref::<NSMenuItem>().is_some()) {
             return self.read().menu_keys.clone();
         }
-        self.selected_keys()
+        KeyedTree::selected(&self.ui().outline)
     }
 
     /// The run an action means: the one of the row it came from, else the first run in `state` or still running.
     pub(crate) fn run_for(&self, sender: Option<&AnyObject>, state: State) -> Option<Run> {
-        let picked = self.keys_for(sender).into_iter().find_map(|key| match key {
-            Key::Run(run) | Key::Stage(run, _) | Key::Job(run, _) | Key::Step(run, _, _) => self.find_run(run),
-            Key::Item(_) => None,
-        });
-        picked.or_else(|| {
-            self.read()
-                .runs
-                .iter()
-                .map(|r| &r.run)
-                .find(|r| match state {
-                    State::Failed => r.state == State::Failed,
-                    State::Running => r.state.is_active(),
-                    _ => !r.state.is_active(),
-                })
-                .cloned()
-        })
+        rules::run_meant(&self.read(), &self.keys_for(sender), state)
     }
 
     /// The job an action means: the one of the row it came from.
     pub(crate) fn job_for(&self, sender: Option<&AnyObject>) -> Option<Job> {
-        self.keys_for(sender).into_iter().find_map(|key| match key {
-            Key::Job(run, job) | Key::Step(run, job, _) => self.find_job(run, job),
-            Key::Run(_) | Key::Stage(..) | Key::Item(_) => None,
-        })
+        rules::job_meant(&self.read(), &self.keys_for(sender))
     }
 
     /// The merge request or issue an action means: the one of the row it came from.
     pub(crate) fn item_for_action(&self, sender: Option<&AnyObject>) -> Option<Item> {
-        self.keys_for(sender).into_iter().find_map(|key| match key {
-            Key::Item(number) => self.find_item(number),
-            _ => None,
-        })
+        rules::item_meant(&self.read(), &self.keys_for(sender))
     }
 
     /// Return or a double click: a job or step opens its log, a run or stage opens or closes.
     pub(crate) fn activate_row(&self, row: isize) {
         let outline = &self.ui().outline;
-        let Some(item) = (row >= 0).then(|| outline.itemAtRow(row)).flatten() else {
-            return;
-        };
-        match key_of(&item) {
+        match KeyedTree::key_at(outline, row) {
             Some(Key::Job(run, job) | Key::Step(run, job, _)) => self.open_log(self.find_job(run, job)),
             Some(Key::Item(number)) => {
-                if let Some(item) = self.find_item(number) {
-                    self.open_url(&item.url);
+                let url = rules::item(&self.read(), number).map(|item| item.url.clone());
+                if let Some(url) = url {
+                    self.open_url(&url);
                 }
             }
-            Some(Key::Run(_) | Key::Stage(..)) => {
-                // SAFETY: The item came from this outline view, which knows it.
-                unsafe {
-                    if outline.isItemExpanded(Some(&item)) {
-                        outline.collapseItem(Some(&item));
-                    } else {
-                        outline.expandItem(Some(&item));
-                    }
-                }
-            }
+            Some(Key::Run(_) | Key::Stage(..)) => KeyedTree::<Key>::toggle(outline, row),
             None => {}
-        }
-    }
-
-    /// The page came into view: the list catches up with what changed while it was away.
-    pub(crate) fn came_into_view(&self) {
-        if self.ivars().held.catch_up(&self.ui().page) {
-            self.reload_outline();
-        }
-        self.retime_shown();
-        self.start_clock();
-    }
-
-    /// Reloads the list, keeping the selection and what the user opened or closed; out of view it waits.
-    pub(crate) fn reload_outline(&self) {
-        if self.ivars().held.holds(&self.ui().page) {
-            return;
-        }
-        let outline = &self.ui().outline;
-        let selected = self.selected_keys();
-        self.ivars().cells.keep_shown();
-        self.ivars().shown_revision.set(Some(self.read().revision()));
-        self.forget_times();
-        ide_ui_common::panel::reload(outline);
-        self.unfold(None);
-        let rows = objc2_foundation::NSMutableIndexSet::new();
-        for key in &selected {
-            // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-            let row = unsafe { outline.rowForItem(Some(&self.item_for(key))) };
-            if let Ok(row) = usize::try_from(row) {
-                rows.addIndex(row);
-            }
-        }
-        outline.selectRowIndexes_byExtendingSelection(&rows, false);
-        self.ui().show_empty_list(self);
-    }
-
-    /// Opens and closes the rows below `parent` as the user left them, else as their state asks for.
-    fn unfold(&self, parent: Option<&Key>) {
-        let outline = &self.ui().outline;
-        let parent = parent.map(|key| self.item_for(key));
-        let children = self.children(parent.as_deref().map(|item| item as &AnyObject));
-        for (index, key) in children.into_iter().enumerate() {
-            let item = self.item_for(&key);
-            if self.child_count(Some(&item)) == 0 {
-                continue;
-            }
-            let chosen = self.read().chosen.get(&key).copied();
-            let open = chosen.unwrap_or_else(|| self.opens_by_itself(key, index));
-            {
-                let _unfolding = FlagGuard::raise(&self.ivars().unfolding);
-                // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-                unsafe {
-                    if open {
-                        outline.expandItem(Some(&item));
-                    } else {
-                        outline.collapseItem(Some(&item));
-                    }
-                }
-            }
-            if open {
-                self.unfold(Some(&key));
-            }
-        }
-    }
-
-    /// Whether a row the user has not opened or closed stands open: the newest run and the ones that failed or still
-    /// run, and the stages that failed or run.
-    fn opens_by_itself(&self, key: Key, index: usize) -> bool {
-        match key {
-            Key::Run(run) => {
-                index == 0
-                    || self
-                        .find_run(run)
-                        .is_some_and(|r| r.state == State::Failed || r.state.is_active())
-            }
-            Key::Stage(run, stage) => self
-                .read()
-                .stage(run, stage)
-                .is_some_and(|(_, state)| matches!(state, State::Failed | State::Running)),
-            Key::Job(..) | Key::Step(..) | Key::Item(_) => false,
-        }
-    }
-
-    /// The user opened or closed a row, which it stays from now on; what it shows opens as its states ask for.
-    pub(crate) fn note_expansion(&self, notification: &NSNotification, open: bool) {
-        if self.ivars().unfolding.get() {
-            return;
-        }
-        let Some(key) = notification
-            .userInfo()
-            .and_then(|info| info.objectForKey(&ns("NSObject")))
-            .and_then(|item| key_of(&item))
-        else {
-            return;
-        };
-        self.state().chosen.insert(key, open);
-        if open {
-            self.unfold(Some(&key));
         }
     }
 
@@ -418,96 +176,82 @@ impl CiPanel {
         menu.removeAllItems();
         menu.setAutoenablesItems(false);
         let outline = &self.ui().outline;
-        let clicked = outline.clickedRow();
-        let key = (clicked >= 0)
-            .then(|| outline.itemAtRow(clicked))
-            .flatten()
-            .and_then(|item| key_of(&item));
-        let Some(key) = key else { return };
+        let Some(key) = KeyedTree::key_at(outline, outline.clickedRow()) else {
+            return;
+        };
         self.state().menu_keys = vec![key];
         let mtm = self.mtm();
-        for (title, action, enabled) in self.menu_entries(key) {
-            let Some(action) = action else {
+        for line in self.menu_entries(key) {
+            let Entry::Command {
+                title,
+                command,
+                enabled,
+            } = line
+            else {
                 menu.addItem(&separator(mtm));
                 continue;
             };
-            let entry = item(mtm, title, Some(action), "");
+            let entry = item(mtm, title, Some(action(command)), "");
             set_target(&entry, self);
             entry.setEnabled(enabled);
             menu.addItem(&entry);
         }
     }
 
-    fn menu_entries(&self, key: Key) -> Vec<(&'static str, Option<Sel>, bool)> {
-        let busy = self.read().busy;
-        match key {
-            Key::Run(id) | Key::Stage(id, _) => {
-                let state = self.find_run(id).map_or(State::Neutral, |r| r.state);
-                let mut entries = vec![(
-                    t("Fehlgeschlagene Jobs neu starten"),
-                    Some(sel!(ideCiRerun:)),
-                    state == State::Failed && !busy,
-                )];
-                if self.runs_workflows() {
-                    entries.push((
-                        t("Alle Jobs neu starten"),
-                        Some(sel!(ideCiRerunAll:)),
-                        !state.is_active() && !busy,
-                    ));
-                }
-                entries.extend([
-                    (
-                        t("Lauf abbrechen …"),
-                        Some(sel!(ideCiCancel:)),
-                        state.is_active() && !busy,
-                    ),
-                    ("", None, false),
-                    (t("Im Browser öffnen"), Some(sel!(ideCiOpenWeb:)), true),
-                ]);
-                entries
-            }
-            Key::Job(run, job) | Key::Step(run, job, _) => self.job_entries(run, job, busy),
-            Key::Item(_) => {
-                let mut entries = vec![
-                    (t("Im Browser öffnen"), Some(sel!(ideCiOpenWeb:)), true),
-                    (t("Link kopieren"), Some(sel!(ideCiCopyLink:)), true),
-                ];
-                if self.read().tab == Tab::Issues && self.has_leitstand() {
-                    entries.extend([
-                        ("", None, false),
-                        (t("Als Auftrag übernehmen"), Some(sel!(ideCiTakeAsOrder:)), !busy),
-                    ]);
-                }
-                entries
-            }
-        }
+    fn menu_entries(&self, key: Key) -> Vec<Entry> {
+        let takes_orders = matches!(key, Key::Item(_)) && self.has_leitstand();
+        rules::menu(&self.read(), key, takes_orders)
     }
+}
 
-    fn job_entries(&self, run: u64, job: u64, busy: bool) -> Vec<(&'static str, Option<Sel>, bool)> {
-        let state = self.find_job(run, job).map_or(State::Neutral, |j| j.state);
-        let run_active = self.find_run(run).is_some_and(|r| r.state.is_active());
-        // GitHub, Forgejo and Gitea re-run a job only once its whole run has ended.
-        let finished = matches!(state, State::Failed | State::Success | State::Cancelled)
-            && !(self.runs_workflows() && run_active);
-        let start = if self.runs_workflows() {
-            t("Deployment freigeben")
-        } else {
-            t("Job starten")
-        };
-        vec![
-            (t("Log öffnen"), Some(sel!(ideCiOpenLog:)), true),
-            (
-                t("An Agent senden"),
-                Some(sel!(ideCiSendToAgent:)),
-                state == State::Failed,
-            ),
-            ("", None, false),
-            (t("Job neu starten"), Some(sel!(ideCiRetryJob:)), finished && !busy),
-            (start, Some(sel!(ideCiStartJob:)), state == State::Manual && !busy),
-            ("", None, false),
-            (t("Im Browser öffnen"), Some(sel!(ideCiOpenWeb:)), true),
-        ]
+fn action(command: Command) -> Sel {
+    match command {
+        Command::Rerun => sel!(ideCiRerun:),
+        Command::RerunAll => sel!(ideCiRerunAll:),
+        Command::Cancel => sel!(ideCiCancel:),
+        Command::OpenWeb => sel!(ideCiOpenWeb:),
+        Command::CopyLink => sel!(ideCiCopyLink:),
+        Command::TakeAsOrder => sel!(ideCiTakeAsOrder:),
+        Command::OpenLog => sel!(ideCiOpenLog:),
+        Command::SendToAgent => sel!(ideCiSendToAgent:),
+        Command::RetryJob => sel!(ideCiRetryJob:),
+        Command::StartJob => sel!(ideCiStartJob:),
     }
+}
+
+/// What the row of `key` shows.
+pub(crate) fn texts(state: &PanelState, key: &Key) -> Option<Texts> {
+    Some(match *key {
+        Key::Run(id) => {
+            let run = rules::run(state, id)?;
+            let detail = [run.event.clone(), run.updated.or(run.created).map(model::ago)]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" · ");
+            let title = format!("{} #{}", run.name, run.number);
+            Texts::of(run.state, title, Some(detail), None)
+        }
+        Key::Stage(run, index) => {
+            let (name, stage) = state.stage(run, index)?;
+            Texts::of(stage, name.to_string(), None, None)
+        }
+        Key::Job(run, id) => {
+            let job = rules::job(state, run, id)?;
+            let took = job.seconds(ide_ci::now()).map(model::took);
+            Texts::of(job.state, job.name.clone(), None, took)
+        }
+        Key::Item(number) => item_texts(
+            rules::item(state, number)?,
+            state.tab == Tab::Changes,
+            rules::runs_workflows(state),
+        ),
+        Key::Step(run, job, number) => {
+            let steps = &rules::job(state, run, job)?.steps;
+            let step = steps.iter().find(|s| s.number == number)?;
+            Texts::of(step.state, format!("{}  {}", step.number, step.name), None, None)
+        }
+    })
 }
 
 /// The colour of `state`, which its symbol and word say too.
@@ -519,11 +263,6 @@ pub(crate) fn color(state: State) -> Retained<NSColor> {
         State::Queued | State::Manual => NSColor::systemBlueColor(),
         State::Cancelled | State::Skipped | State::Neutral => NSColor::secondaryLabelColor(),
     }
-}
-
-fn job_in(state: &super::model::PanelState, run: u64, id: u64) -> Option<&Job> {
-    let row = state.runs.iter().find(|r| r.run.id == run)?;
-    row.jobs.iter().find(|j| j.id == id)
 }
 
 /// What a row shows: its symbol, the word it stands for and its colour, the title, maybe a second line, and maybe a
@@ -593,7 +332,7 @@ fn item_texts(item: &Item, change: bool, pulls: bool) -> Texts {
     }
 }
 
-fn styled_cell(mtm: MainThreadMarker, texts: &Texts) -> Retained<NSView> {
+pub(crate) fn styled_cell(mtm: MainThreadMarker, texts: &Texts) -> Retained<NSView> {
     let cell = NSTableCellView::new(mtm);
     let icon = NSImageView::new(mtm);
     if let Some(image) = symbol(texts.symbol, texts.word) {

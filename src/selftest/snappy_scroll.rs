@@ -98,7 +98,7 @@ pub(crate) fn run() {
     let text = text();
     helpers::open_project(NAME, PROJECT, &[(FILE, text.as_str())], |controller| {
         let root = helpers::root(PROJECT);
-        controller.open_file(&root.join(FILE));
+        controller.tabs().open_file(&root.join(FILE));
         let probe = root.clone();
         helpers::wait_until(
             move || view(&probe).is_some_and(|v| v.line_start(BLOCKS * LINES - 1).is_some()),

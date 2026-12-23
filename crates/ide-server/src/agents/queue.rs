@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 
 use ide_core::LockRepairing;
-use ide_wire::{Refusal, Reply, refusal};
+use ide_wire::{Refusal, refusal};
 
 use ide_session::SessionId;
 
@@ -31,49 +31,72 @@ pub(super) enum Kind {
 }
 
 /// The answer a request owes, which says that the request ended without one when it is dropped unanswered.
-pub(super) struct Pending {
-    answer: Option<Answer>,
+pub(super) struct Pending<T> {
+    answer: Option<Answer<T>>,
     begun: bool,
 }
 
-impl Pending {
-    pub(super) fn new(answer: Answer) -> Pending {
+impl<T> Pending<T> {
+    pub(super) fn new(answer: Answer<T>) -> Pending<T> {
         Pending {
             answer: Some(answer),
             begun: false,
         }
     }
 
-    pub(super) fn send(mut self, reply: Reply) {
-        if let Some(answer) = self.answer.take() {
-            answer(reply);
-        }
+    pub(super) fn send(self, reply: T) {
+        self.settle(Ok(reply));
     }
 
     pub(super) fn refuse(self, why: Refusal) {
-        self.send(Reply::Refused(why));
+        self.settle(Err(why));
     }
 
-    fn begin(mut self) -> Pending {
+    pub(super) fn settle(mut self, answered: Result<T, Refusal>) {
+        if let Some(answer) = self.answer.take() {
+            answer(answered);
+        }
+    }
+
+    fn begin(mut self) -> Pending<T> {
         self.begun = true;
         self
     }
 }
 
-impl Drop for Pending {
+impl<T> Drop for Pending<T> {
     fn drop(&mut self) {
         if let Some(answer) = self.answer.take() {
             let code = if self.begun { refusal::UNCLEAR } else { refusal::NOT_RUN };
-            answer(Reply::Refused(Refusal::of(code)));
+            answer(Err(Refusal::of(code)));
         }
     }
 }
 
-type AnsweredJob = Box<dyn FnOnce(&mut Book, Pending) + Send>;
+/// A job that owes an answer, whatever the answer is.
+trait Owing: Send {
+    fn run(self: Box<Self>, book: &mut Book);
+    fn refuse(self: Box<Self>, why: Refusal);
+}
+
+struct Answered<T, F> {
+    pending: Pending<T>,
+    job: F,
+}
+
+impl<T, F: FnOnce(&mut Book, Pending<T>) + Send> Owing for Answered<T, F> {
+    fn run(self: Box<Self>, book: &mut Book) {
+        (self.job)(book, self.pending.begin());
+    }
+
+    fn refuse(self: Box<Self>, why: Refusal) {
+        self.pending.refuse(why);
+    }
+}
 
 enum Run {
     Plain(Job),
-    Answered(Pending, AnsweredJob),
+    Answered(Box<dyn Owing>),
 }
 
 /// A job as it waits in the queue.
@@ -107,13 +130,13 @@ impl Queued {
     }
 
     /// A job that owes `pending` its answer.
-    pub(super) fn answered(
+    pub(super) fn answered<T: 'static>(
         kind: Kind,
-        pending: Pending,
-        job: impl FnOnce(&mut Book, Pending) + Send + 'static,
+        pending: Pending<T>,
+        job: impl FnOnce(&mut Book, Pending<T>) + Send + 'static,
     ) -> Queued {
         Queued {
-            run: Run::Answered(pending, Box::new(job)),
+            run: Run::Answered(Box::new(Answered { pending, job })),
             kind,
             session: None,
         }
@@ -122,7 +145,7 @@ impl Queued {
     pub(super) fn run(self, book: &mut Book) {
         match self.run {
             Run::Plain(job) => job(book),
-            Run::Answered(pending, job) => job(book, pending.begin()),
+            Run::Answered(owing) => owing.run(book),
         }
     }
 
@@ -130,7 +153,7 @@ impl Queued {
     pub(super) fn refuse(self, code: &str) {
         match self.run {
             Run::Plain(_) => {}
-            Run::Answered(pending, _) => pending.refuse(Refusal::of(code)),
+            Run::Answered(owing) => owing.refuse(Refusal::of(code)),
         }
     }
 }

@@ -6,7 +6,7 @@
 use std::cell::{OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 
-use ide_project::tasks::{self, LineError, Origin, Task};
+use ide_project::tasks::{self, LineError, Origin, Problem, Task};
 use ide_project::variables::{VariableError, Variables};
 use ide_ui_terminal::palette::Entry;
 use objc2::rc::Retained;
@@ -45,7 +45,7 @@ define_class!(
                 let Some(controller) = MainThreadMarker::new().and_then(crate::window::frontmost) else {
                     return false;
                 };
-                let has_folder = controller.folder().project_root().is_some();
+                let has_folder = controller.folder().project_root().is_some() || controller.folder().is_loading();
                 if item.action() == Some(sel!(ideRunLastTask:)) {
                     has_folder && last_of(&controller).is_some()
                 } else {
@@ -58,7 +58,7 @@ define_class!(
     impl TaskTarget {
         #[unsafe(method(ideRunTask:))]
         fn run_task(&self, _sender: Option<&AnyObject>) {
-            guarded((), || front(offer));
+            guarded((), || front(|controller| controller.folder().when_ready(offer)));
         }
 
         #[unsafe(method(ideRunLastTask:))]
@@ -66,7 +66,7 @@ define_class!(
             guarded((), || {
                 front(|controller| {
                     if let Some(task) = last_of(controller) {
-                        run(controller, &task);
+                        controller.folder().when_ready(move |controller| run(controller, &task));
                     }
                 });
             });
@@ -113,22 +113,56 @@ fn last_of(controller: &WindowController) -> Option<Task> {
         .map(|(_, task)| task.clone())
 }
 
-/// Whether the folder `root` may run what it configures: trusted, or a remote workspace allowed to run programs on its
-/// server (E22).
-fn allowed(root: &Path) -> bool {
-    crate::debug::runs_there(root).unwrap_or_else(|| crate::project::is_trusted(root))
+/// Reads with `read` off the main thread, which also hears whether the folder `root` of `controller` may run what it
+/// configures: trusted, or a remote workspace allowed to run programs on its server (E22). `then` gets the answer
+/// unless the window closed or shows another folder by then.
+fn ask<T: Send + 'static>(
+    controller: &WindowController,
+    root: &Path,
+    read: impl FnOnce(&Path, bool) -> T + Send + 'static,
+    then: impl FnOnce(&WindowController, &Path, T) + 'static,
+) {
+    let (back, id) = (controller.context().back(), controller.id().get());
+    let runs_there = crate::debug::runs_there(root);
+    let (root, asked) = (root.to_path_buf(), root.to_path_buf());
+    ide_ui_common::disk::asked_here(
+        controller.mtm(),
+        &ide_core::lane::READS,
+        "reading a folder's tasks",
+        move || {
+            let allowed = runs_there.unwrap_or_else(|| crate::project::is_trusted(&asked));
+            read(&asked, allowed)
+        },
+        move |answer| {
+            back.with(|cx| {
+                let controller = cx.windows().get(id).filter(|controller| !controller.is_closed());
+                if let Some(controller) = controller
+                    && controller.folder().project_root().as_ref() == Some(&root)
+                {
+                    then(&controller, &root, answer);
+                }
+            });
+        },
+    );
 }
 
 /// The tasks of `controller`'s folder in a palette; the one chosen runs.
 fn offer(controller: &WindowController) {
-    let mtm = controller.mtm();
     let Some(root) = controller.folder().project_root() else {
         return;
     };
-    let project_dir = ide_core::identity().project_dir(&root);
-    let data_dir = ide_core::paths::data_dir();
-    let (found, problems) = tasks::load(&root, &project_dir, &data_dir, allowed(&root));
-    for problem in &problems {
+    let read = |root: &Path, allowed: bool| {
+        let project_dir = ide_core::identity().project_dir(root);
+        tasks::load(root, &project_dir, &ide_core::paths::data_dir(), allowed)
+    };
+    ask(controller, &root, read, |controller, root, (found, problems)| {
+        show(controller, root, found, &problems);
+    });
+}
+
+/// The tasks `found` in the folder `root` in a palette, or why there are none.
+fn show(controller: &WindowController, root: &Path, found: Vec<Task>, problems: &[Problem]) {
+    for problem in problems {
         crate::diag::report("tasks", format!("{}: {}", problem.file.display(), problem.why));
     }
     if found.is_empty() {
@@ -140,12 +174,16 @@ fn offer(controller: &WindowController) {
             None => tf(
                 "Tasks stehen in {} oder in {}.",
                 &[
-                    &project_dir.join(tasks::FILE).display().to_string(),
-                    &data_dir.join(tasks::FILE).display().to_string(),
+                    &ide_core::identity()
+                        .project_dir(root)
+                        .join(tasks::FILE)
+                        .display()
+                        .to_string(),
+                    &ide_core::paths::data_dir().join(tasks::FILE).display().to_string(),
                 ],
             ),
         };
-        ide_ui_common::alert::warn(mtm, t("Keine Tasks"), &detail);
+        ide_ui_common::alert::warn(controller.mtm(), t("Keine Tasks"), &detail);
         return;
     }
     let entries = found
@@ -188,7 +226,22 @@ fn run(controller: &WindowController, task: &Task) {
     let Some(root) = controller.folder().project_root() else {
         return;
     };
-    if task.origin != Origin::Global && !allowed(&root) {
+    let (task, mut variables) = (task.clone(), variables(controller, &root));
+    ask(
+        controller,
+        &root,
+        |root, allowed| (allowed, tasks::git_head(root)),
+        move |controller, root, (allowed, head)| {
+            (variables.git_sha, variables.git_branch) = head;
+            start(controller, root, &task, allowed, &variables);
+        },
+    );
+}
+
+/// Runs `task` with `variables` in the folder `root`, if it comes from the user or the folder is `allowed` to run what
+/// it configures.
+fn start(controller: &WindowController, root: &Path, task: &Task, allowed: bool, variables: &Variables) {
+    if task.origin != Origin::Global && !allowed {
         ide_ui_common::alert::warn(
             controller.mtm(),
             &tf(
@@ -199,7 +252,7 @@ fn run(controller: &WindowController, task: &Task) {
         );
         return;
     }
-    let line = match tasks::command_line(task, &variables(controller, &root)) {
+    let line = match tasks::command_line(task, variables) {
         Ok(line) => line,
         Err(error) => {
             let why = explain(&error);
@@ -217,13 +270,13 @@ fn run(controller: &WindowController, task: &Task) {
         last.retain(|(window, _)| *window != id);
         last.push((id, task.clone()));
     }
-    if let Some(tab) = crate::terminal::open_with(controller, &root, Some(line)) {
-        controller.set_tab_title(tab, &task.label);
+    if let Some(tab) = crate::terminal::open_with(controller, root, Some(line)) {
+        controller.tabs().set_title(tab, &task.label);
     }
 }
 
-/// What the variables stand for in `controller`'s window: its folder, the editor in front and the repository, with
-/// the paths of the machine a remote workspace runs on.
+/// What the variables stand for in `controller`'s window: its folder and the editor in front, with the paths of the
+/// machine a remote workspace runs on; those of the repository are read later.
 fn variables(controller: &WindowController, root: &Path) -> Variables {
     let there = |path: &Path| -> PathBuf {
         match crate::window::remote_of(controller) {
@@ -237,7 +290,6 @@ fn variables(controller: &WindowController, root: &Path) -> Variables {
         }
     };
     let caret = ide_ui_editor::focused_editor(controller).map(|view| ide_ui_editor::caret(&view));
-    let (git_sha, git_branch) = tasks::git_head(root);
     let env = match crate::window::remote_of(controller) {
         None => crate::environment::get().map(<[_]>::to_vec).unwrap_or_default(),
         Some(_) => Vec::new(),
@@ -250,9 +302,8 @@ fn variables(controller: &WindowController, root: &Path) -> Variables {
         column: caret.path.is_some().then_some(caret.column),
         selected_text: caret.selection,
         symbol: caret.symbol,
-        git_sha,
-        git_branch,
         env,
+        ..Variables::default()
     }
 }
 

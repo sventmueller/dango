@@ -96,7 +96,7 @@ impl Folder<'_> {
     fn replace_project(&self, folder: PathBuf) {
         let controller = self.controller;
         let target = folder.clone();
-        let ids = controller.tab_ids().into_iter().map(|id| (controller, id));
+        let ids = controller.tabs().ids().into_iter().map(|id| (controller, id));
         if !crate::server_tabs::keep_before(controller, ids, move |controller| {
             controller.folder().replace_project(target);
         }) {
@@ -104,12 +104,12 @@ impl Folder<'_> {
         }
         layout::save(self.controller);
         crate::editor::discard_changes(self.controller);
-        self.controller.clear_tabs();
+        self.controller.tabs().clear();
         self.closes();
         self.set_project(Some(folder));
-        self.controller.restore_layout();
-        if self.controller.tab_ids().is_empty() {
-            self.controller.open_welcome();
+        self.controller.restoring().open_layout();
+        if self.controller.tabs().ids().is_empty() {
+            crate::window::welcome::open(self.controller);
         }
         crate::session::changed();
     }
@@ -118,5 +118,5 @@ impl Folder<'_> {
 /// Opens `folder` in a window of its own beside `controller`'s.
 fn open_beside(controller: &WindowController, folder: PathBuf) {
     let opened = WindowController::open_new(controller.context(), controller.mtm(), Some(folder));
-    opened.restore_layout();
+    opened.restoring().open_layout();
 }

@@ -17,7 +17,10 @@ use objc2_ui_kit::{
     UIImageRenderingMode, UIImageSymbolConfiguration, UIImageSymbolScale, UIListContentConfiguration, UITableView,
     UITableViewCell, UITableViewCellAccessoryType, UITableViewCellStyle,
 };
-use splat_i18n::t;
+
+pub(crate) use crate::words::{
+    agent_name, kind_title, lowercase_first, session_detail, session_name, status_text, status_word,
+};
 
 /// Runs `f` for a call from UIKit, giving `fallback` instead of letting a panic unwind into Objective-C.
 pub(crate) fn guarded<T>(fallback: T, f: impl FnOnce() -> T) -> T {
@@ -45,36 +48,6 @@ pub(crate) fn language() -> String {
         .map_or_else(|| "en".to_string(), |l| l.to_string())
 }
 
-pub(crate) fn kind_title(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Terminal => t("Terminal"),
-        Kind::Agent => t("Agenten"),
-        Kind::Order => t("Aufträge"),
-    }
-}
-
-pub(crate) fn status_text(status: Status) -> &'static str {
-    match status {
-        Status::Running => t("Läuft"),
-        Status::Waiting => t("Wartet"),
-        Status::Idle => t("Bereit"),
-        Status::Failed => t("Fehlgeschlagen"),
-    }
-}
-
-/// The status as the word after a name or at the head of a second line, such as "läuft", lowercase as a verb there.
-pub(crate) fn status_word(status: Status) -> String {
-    lowercase_first(status_text(status))
-}
-
-pub(crate) fn lowercase_first(text: &str) -> String {
-    let mut chars = text.chars();
-    chars
-        .next()
-        .map(|first| first.to_lowercase().chain(chars).collect())
-        .unwrap_or_default()
-}
-
 pub(crate) fn status_colour(status: Status) -> Retained<UIColor> {
     match status {
         Status::Running => UIColor::systemGreenColor(),
@@ -84,30 +57,18 @@ pub(crate) fn status_colour(status: Status) -> Retained<UIColor> {
     }
 }
 
-/// The name agent `id` goes by, such as Claude for `claude-acp`.
-pub(crate) fn agent_name(id: &str) -> String {
-    if id == "opencode" {
-        return "OpenCode".into();
-    }
-    let base = id.strip_suffix("-acp").unwrap_or(id);
-    let mut chars = base.chars();
-    chars
-        .next()
-        .map(|first| first.to_uppercase().chain(chars).collect())
-        .unwrap_or_default()
-}
-
 pub(crate) fn rgb((r, g, b): (u8, u8, u8)) -> Retained<UIColor> {
     UIColor::colorWithRed_green_blue_alpha(f64::from(r) / 255.0, f64::from(g) / 255.0, f64::from(b) / 255.0, 1.0)
 }
 
-/// The symbol a session's row shows: a terminal's prompt, or the sparkle of an agent thread and the shipping box of
-/// an order in the agent's colour.
+/// The symbol a session's row shows: a terminal's prompt, or the sparkle of an agent and the shipping box of an order
+/// in the agent's colour.
 pub(crate) fn session_symbol(session: &Session) -> (&'static str, Retained<UIColor>) {
-    let tint = session.agent.as_deref().and_then(agent_colour).map(rgb);
+    let agent = session.agent_at_work();
+    let tint = agent.and_then(agent_colour).map(rgb);
     match session.kind {
-        Kind::Terminal => ("apple.terminal", UIColor::labelColor()),
-        Kind::Agent => ("sparkle", tint.unwrap_or_else(UIColor::tintColor)),
+        Kind::Terminal if agent.is_none() => ("apple.terminal", UIColor::labelColor()),
+        Kind::Agent | Kind::Terminal => ("sparkle", tint.unwrap_or_else(UIColor::tintColor)),
         Kind::Order => ("shippingbox", tint.unwrap_or_else(UIColor::tintColor)),
     }
 }
@@ -119,11 +80,7 @@ pub(crate) type Drawn = HashMap<(String, &'static str, u64), Option<Retained<UII
 /// else in the agent's colour.
 pub(crate) fn session_image(content: &UIListContentConfiguration, session: &Session, drawn: &mut Drawn) {
     let (name, tint) = session_symbol(session);
-    let agent = match session.kind {
-        Kind::Terminal => None,
-        Kind::Agent | Kind::Order => session.agent.as_deref(),
-    };
-    let four = agent.and_then(|agent| {
+    let four = session.agent_at_work().and_then(|agent| {
         let colours = agent_four_colours(agent)?;
         // SAFETY: the text style is a constant of UIKit.
         let style = unsafe { objc2_ui_kit::UIFontTextStyleBody };

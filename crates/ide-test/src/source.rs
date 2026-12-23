@@ -58,6 +58,12 @@ struct Scan {
     children: Vec<Child>,
 }
 
+pub(crate) fn function_name(line: &str, keyword: &str) -> Option<String> {
+    let rest = line.split(keyword).nth(1)?;
+    let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+    (!name.is_empty()).then_some(name)
+}
+
 pub(crate) fn tests(tool: Tool, root: &Path) -> Vec<Test> {
     let mut out = Vec::new();
     for dir in packages(root) {
@@ -160,7 +166,7 @@ fn scan(text: &str) -> Scan {
             }),
             Some(_) => {}
             None if !left_out && attributes.iter().any(|a| attribute_path(a).ends_with("test")) => {
-                if let Some(name) = crate::board::function_name(trimmed, "fn ") {
+                if let Some(name) = function_name(trimmed, "fn ") {
                     let mut path = inline();
                     path.push(name);
                     out.tests.push((path, u32::try_from(n + 1).unwrap_or(u32::MAX)));

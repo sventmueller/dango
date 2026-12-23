@@ -177,8 +177,12 @@ pub enum FailReason {
     AttemptsSpent,
     /// The station used up its turns (E168).
     TurnsSpent,
-    /// A side effect failed, with the app's words for it.
-    Effect { effect: String, detail: String },
+    /// A side effect failed.
+    Effect {
+        effect: String,
+        #[serde(flatten)]
+        fault: crate::fault::Fault,
+    },
 }
 
 /// A risk class (E163).

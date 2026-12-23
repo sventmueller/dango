@@ -5,15 +5,21 @@ use ide_core::settings::{Declared, Sharing};
 /// The settings of each crate and of the app, as their declarations say.
 const SETTINGS: &[&[Declared]] = &[
     ide_core::settings::keys::SETTINGS,
+    ide_browser::SETTINGS,
     ide_ui_agent::own_agent::SETTINGS,
     crate::agent_tab::SETTINGS,
     crate::agent_accounts::SETTINGS,
     crate::companion::SETTINGS,
     ide_ui_git::SETTINGS,
     ide_ui_lsp::SETTINGS,
+    ide_ui_lsp::keys::SETTINGS,
+    ide_ui_editor::keys::SETTINGS,
+    ide_terminal_config::keys::SETTINGS,
+    ide_ui_settings::keys::SETTINGS,
     #[cfg(feature = "dictation")]
     crate::dictation::SETTINGS,
     &[
+        ide_ui_common::ui_size::INTERFACE_FONT_SIZE.declared(),
         super::ENABLED.declared(),
         super::FOLDER.declared(),
         crate::ci_panel::CI_HOSTS.declared(),
@@ -45,7 +51,7 @@ mod tests {
 
     use super::*;
 
-    /// The settings that follow the user to their other Macs, as docs/phase-12.md lists them for E113.
+    /// The settings that follow the user to their other Macs, as docs/phase-12.md lists them (E113).
     const SHARED: &[&str] = &[
         "agentEffort",
         "agentModel",

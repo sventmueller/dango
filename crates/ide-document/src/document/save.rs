@@ -9,7 +9,7 @@ use splat_file_state::{FileFormat, Fingerprint, Stamp};
 
 use super::{Document, OnDisk, Revision, agreeing, fresh_generation};
 use crate::charset::{Charset, Unmappable};
-use crate::disk::{self, ReadOnly};
+use crate::disk::{self, Expected, ReadOnly, WriteError};
 use crate::store::{self, Checksum, Store, StoreError};
 use crate::text::Text;
 
@@ -72,12 +72,21 @@ impl From<StoreError> for SaveError {
     }
 }
 
+impl From<WriteError> for SaveError {
+    fn from(error: WriteError) -> SaveError {
+        match error {
+            WriteError::Changed => SaveError::ChangedOnDisk,
+            WriteError::Io(error) => SaveError::Io(error),
+        }
+    }
+}
+
 /// What the file held when the document last looked.
 #[derive(Debug, Clone, Copy)]
 struct Known {
-    stamp: Stamp,
-    fingerprint: Fingerprint,
-    checksum: Checksum,
+    file: Expected,
+    /// `None` for a file that was gone, which a server is to write anew.
+    checksum: Option<Checksum>,
 }
 
 /// A save under way, with the text it writes, so the writing can happen on another thread while editing goes on.
@@ -118,21 +127,13 @@ impl SaveJob {
             disk::encode_as(self.format, self.charset, &self.text.to_string()).map_err(SaveError::Unmappable)?;
         let stamp = match &self.store {
             Some(store) => {
-                store.write(&self.path, &bytes, self.known.map(|known| known.checksum))?;
+                store.write(&self.path, &bytes, self.known.and_then(|known| known.checksum))?;
                 disk::stamp(&self.path)
             }
-            None => {
-                if let Some(known) = self.known {
-                    let now = disk::stamp(&self.path);
-                    if now.is_reached() && now != known.stamp {
-                        let held = std::fs::read(&self.path).map_err(SaveError::Io)?;
-                        if Fingerprint::of(&held) != known.fingerprint {
-                            return Err(SaveError::ChangedOnDisk);
-                        }
-                    }
-                }
-                disk::write(&self.path, &bytes).map_err(SaveError::Io)?
-            }
+            None => match &self.known {
+                Some(known) => disk::write_over(&self.path, &bytes, &known.file)?,
+                None => disk::write(&self.path, &bytes).map_err(SaveError::Io)?,
+            },
         };
         Ok(Saved {
             copy: self.store.is_some(),
@@ -159,30 +160,15 @@ impl SaveJob {
 /// A save that wrote its file, for `Document::end_save`.
 #[derive(Debug, Clone)]
 pub struct Saved {
-    path: PathBuf,
-    text: Text,
-    format: FileFormat,
-    charset: Option<Charset>,
-    revision: Revision,
+    pub(crate) path: PathBuf,
+    pub(crate) text: Text,
+    pub(crate) format: FileFormat,
+    pub(crate) charset: Option<Charset>,
+    pub(crate) revision: Revision,
     stamp: Stamp,
     fingerprint: Fingerprint,
     checksum: Checksum,
-    copy: bool,
-}
-
-impl Saved {
-    /// What the file now holds, for its local history (E347).
-    pub fn version(&self) -> crate::history::Version {
-        crate::history::Version {
-            path: self.path.clone(),
-            text: self.text.clone(),
-            format: self.format,
-            charset: self.charset,
-            revision: self.revision,
-            copy: self.copy,
-            reason: crate::history::Reason::Saved,
-        }
-    }
+    pub(crate) copy: bool,
 }
 
 impl Document {
@@ -199,11 +185,13 @@ impl Document {
         let known = self
             .disk
             .as_ref()
-            .filter(|disk| changed == ChangedOnDisk::Refuse && !disk.removed)
+            .filter(|_| changed == ChangedOnDisk::Refuse)
             .map(|disk| Known {
-                stamp: disk.stamp,
-                fingerprint: disk.fingerprint,
-                checksum: disk.checksum,
+                file: Expected {
+                    stamp: disk.stamp,
+                    fingerprint: disk.fingerprint,
+                },
+                checksum: (!disk.removed).then_some(disk.checksum),
             });
         Ok(self.job(path, known, store))
     }

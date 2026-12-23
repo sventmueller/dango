@@ -4,5 +4,5 @@ use super::*;
 
 /// The number of the terminal view opened last.
 pub(crate) fn latest_id() -> Option<u64> {
-    host().state().views.borrow().keys().max().copied()
+    state().views.borrow().keys().max().copied()
 }

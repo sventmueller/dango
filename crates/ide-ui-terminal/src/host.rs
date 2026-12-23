@@ -73,47 +73,37 @@ pub enum Change {
     Field,
 }
 
-/// The app the terminal views live in, as far as they need it.
-pub trait Host {
+/// The registry of the open views, which the app keeps.
+pub trait StateHost {
     /// The terminal views of the running app.
     fn state(&self) -> Rc<State>;
     /// The terminal views unless the app has none (yet), for code such as `Drop` that must not fail.
     fn try_state(&self) -> Option<Rc<State>>;
-    /// Shows what the user opened from a terminal in window `window`.
-    fn opened(&self, window: WindowId, what: Opened);
-    /// Keeps the shells the views start.
-    fn spawner(&self) -> Arc<dyn Spawner>;
+}
+
+/// The terminals' settings.
+pub trait SettingsHost {
     /// The settings in force.
     fn config(&self) -> Rc<Config>;
     /// The themes the settings can name.
     fn themes(&self) -> Rc<Themes>;
-    /// Tells the app what the session of view `view` reported.
-    fn changed(&self, view: u64, change: Change);
-    /// The command the history suggests after `prefix` in view `view`'s folder, or without a prefix the command most
-    /// likely to come next (E8).
-    fn suggest(&self, view: u64, prefix: &str) -> Option<String>;
-    /// Where the user types in view `view`, for the delayed stage's next command (F210); none while suggestions are
-    /// off.
-    fn context(&self, view: u64) -> Option<ide_suggest::Context> {
-        let _ = view;
-        None
-    }
     /// Switches off the setting at `path` in the settings file, as a warning's "do not ask again" asks.
     fn switch_off(&self, path: &[&str]) {
         let _ = path;
     }
-    /// The budget the images of all terminals share (E27, E202), usually `State::image_budget`; without one each
-    /// terminal keeps to its own quota alone.
-    fn image_budget(&self) -> Option<ide_terminal::graphics::ImageBudget> {
-        None
-    }
+}
+
+/// What a session runs with.
+pub trait SessionsHost {
+    /// Keeps the shells the views start.
+    fn spawner(&self) -> Arc<dyn Spawner>;
     /// Starts the program `options` describes in the app's server so it outlives the app, or joins terminal `known`
     /// the server already holds (E290); `None` keeps the program in the view, as without a server.
     fn relay(&self, options: &ide_terminal::Options, env: &[(String, String)], known: Option<u64>) -> Option<Relay> {
         let _ = (options, env, known);
         None
     }
-    /// [`Host::relay`] for the program of view `view`, which an app that keeps track of its views' places in the
+    /// [`SessionsHost::relay`] for the program of view `view`, which an app that keeps track of its views' places in the
     /// server tells apart.
     fn relay_view(
         &self,
@@ -125,22 +115,56 @@ pub trait Host {
         let _ = view;
         self.relay(options, env, known)
     }
-    /// Entries the app adds below the terminal's own in the context menu of view `view`.
-    fn context_items(&self, view: u64) -> Vec<ContextItem> {
-        let _ = view;
-        Vec::new()
+    /// The budget the images of all terminals share (E27, E202), usually `State::image_budget`; without one each
+    /// terminal keeps to its own quota alone.
+    fn image_budget(&self) -> Option<ide_terminal::graphics::ImageBudget> {
+        None
     }
     /// Runs `job`, an update that may wait while the user gives input, in place of one of `key` that has not run yet
     /// (E331); at once where the app has no such queue.
-    fn defer(&self, key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
+    fn defer(&self, key: ide_ui_common::defer::Key, job: Box<dyn FnOnce()>) {
         let _ = key;
         job();
     }
+}
+
+/// What the app hears of a view and shows for it.
+pub trait EventsHost {
+    /// Shows what the user opened from a terminal in window `window`.
+    fn opened(&self, window: WindowId, what: Opened);
+    /// Tells the app what the session of view `view` reported.
+    fn changed(&self, view: u64, change: Change);
     /// A command in view `view` finished, with the problems it printed if it failed, for marks in the editor (E349);
     /// an app without an editor ignores it.
     fn command_finished(&self, view: u64, finished: Finished) {
         let _ = (view, finished);
     }
+}
+
+/// What the input field completes from.
+pub trait SuggestHost {
+    /// The command the history suggests after `prefix` in view `view`'s folder, or without a prefix the command most
+    /// likely to come next (E8).
+    fn suggest(&self, view: u64, prefix: &str) -> Option<String>;
+    /// Where the user types in view `view`, for the delayed stage's next command (F210); none while suggestions are
+    /// off.
+    fn context(&self, view: u64) -> Option<ide_suggest::Context> {
+        let _ = view;
+        None
+    }
+}
+
+/// What the app adds to the context menu.
+pub trait MenuHost {
+    /// Entries the app adds below the terminal's own in the context menu of view `view`.
+    fn context_items(&self, view: u64) -> Vec<ContextItem> {
+        let _ = view;
+        Vec::new()
+    }
+}
+
+/// The programs that hold a port.
+pub trait PortsHost {
     /// Finds the program that listens on `port` of this Mac and hands it to `answer` on the main thread, for the
     /// suggestion after a command found the port taken (E348); `None` where the app does not look.
     fn port_holder(&self, port: u16, answer: Box<dyn FnOnce(Option<PortHolder>)>) {
@@ -148,6 +172,11 @@ pub trait Host {
         answer(None);
     }
 }
+
+/// The app the terminal views live in, as far as they need it.
+pub trait Host: StateHost + SettingsHost + SessionsHost + EventsHost + SuggestHost + MenuHost + PortsHost {}
+
+impl<T: StateHost + SettingsHost + SessionsHost + EventsHost + SuggestHost + MenuHost + PortsHost> Host for T {}
 
 /// A command that finished, as `Host::command_finished` hears of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -202,7 +231,31 @@ pub struct ContextItem {
 ide_ui_common::host_slot! {
     /// Makes `host` the app the terminal views belong to; once, before the first terminal opens.
     pub fn install(Host);
-    pub(super) fn host() expects "the app installs its host before the first terminal opens";
+    fn host() expects "the app installs its host before the first terminal opens";
+}
+
+pub(crate) fn settings_host() -> &'static dyn SettingsHost {
+    host()
+}
+
+pub(crate) fn sessions_host() -> &'static dyn SessionsHost {
+    host()
+}
+
+pub(crate) fn events_host() -> &'static dyn EventsHost {
+    host()
+}
+
+pub(crate) fn suggest_host() -> &'static dyn SuggestHost {
+    host()
+}
+
+pub(crate) fn menu_host() -> &'static dyn MenuHost {
+    host()
+}
+
+pub(crate) fn ports_host() -> &'static dyn PortsHost {
+    host()
 }
 
 /// The terminal views of every window by id.
@@ -293,14 +346,14 @@ pub(super) fn listener(id: u64) -> impl Fn(Event) + Send + Sync + 'static {
     move |event| {
         main_soon(move || {
             let Some(view) = find(id) else { return };
-            if event == Event::Redraw && !view.ivars().state.focused.get() {
+            if event == Event::Redraw && !view.ivars().presence.focused() {
                 let view = Weak::from(&*view);
                 let redraw = move || {
                     if let Some(view) = view.load() {
                         view.ivars().process.handle(&view, Event::Redraw);
                     }
                 };
-                return host().defer(ide_core::defer::Key::Terminal(id), Box::new(redraw));
+                return host().defer(ide_ui_common::defer::Key::Terminal(id), Box::new(redraw));
             }
             view.ivars().process.handle(&view, event);
         });

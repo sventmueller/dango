@@ -6,6 +6,7 @@
 use std::cell::Cell;
 use std::ffi::c_void;
 
+use ide_core::settings::{Key, Sharing};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
@@ -23,6 +24,9 @@ pub const DEFAULT: f64 = 13.0;
 pub const MIN: f64 = 10.0;
 /// The largest size the settings offer; the native tab bar keeps its height, so a larger title would be cut.
 pub const MAX: f64 = 18.0;
+
+/// The size of the text of the sidebar and the tab bars, in points; their symbols, rows and room follow it.
+pub const INTERFACE_FONT_SIZE: Key<f64> = Key::user("interfaceFontSize", Sharing::Shared, || DEFAULT);
 
 /// The notification that tells the views made at the interface size that it changed.
 const CHANGED: &str = "IDEInterfaceTextSizeChanged";

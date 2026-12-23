@@ -51,7 +51,7 @@ mod tests {
     #[test]
     fn usage_without_daily_buckets_reads_as_empty() {
         let usage: Usage =
-            crate::session::typed(json!({"summary": {"lifetimeTokens": 9}, "dailyUsageBuckets": null})).unwrap();
+            crate::reply::typed(json!({"summary": {"lifetimeTokens": 9}, "dailyUsageBuckets": null})).unwrap();
         assert_eq!(usage.summary.lifetime_tokens, Some(9));
         assert!(usage.daily.is_empty());
     }

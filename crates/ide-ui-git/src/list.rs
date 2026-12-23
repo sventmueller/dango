@@ -2,28 +2,23 @@
 //! each one, what the context menu acts on, and what a click, Return or opening a row does.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 
+use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSMenu, NSView};
 use objc2_foundation::{NSDateFormatter, NSNotification};
 
 use super::model::{Read, RowKey};
-use super::panel::{GitPanel, key_of};
-use ide_ui_common::panel::{KeptCells, RowItem, RowItems};
-use ide_ui_common::util::ns;
+use super::panel::GitPanel;
+use ide_ui_common::panel::KeyedTree;
 use model::RowAction;
 
 #[derive(Default)]
 pub(crate) struct List {
-    /// The objects that stand for rows in the outline view, which keeps no reference of its own; the same object
-    /// for a key for as long as the row exists, so the view keeps it open and selected.
-    items: RowItems<RowKey>,
-    /// The cells built for rows, kept while the rows show the same.
-    cells: KeptCells<RowKey>,
+    tree: KeyedTree<RowKey>,
     /// Writes the times of commits in their tooltips.
     dates: OnceCell<Retained<NSDateFormatter>>,
     /// The keys below each row the outline asked for, kept until the state changes.
@@ -35,19 +30,17 @@ pub(crate) struct List {
 }
 
 impl List {
-    /// The rows below `item`, the sections for the top; `read` reads them from the state when they are not kept.
+    pub(crate) fn tree(&self) -> &KeyedTree<RowKey> {
+        &self.tree
+    }
+
+    /// The rows below `parent`, the sections for the top; `read` reads them from the state when they are not kept.
     pub(crate) fn children(
         &self,
-        item: Option<&AnyObject>,
+        parent: Option<&RowKey>,
         read: impl FnOnce(Option<&RowKey>) -> Vec<RowKey>,
     ) -> Rc<[RowKey]> {
-        let parent = match item {
-            None => None,
-            Some(item) => match key_of(item) {
-                Some(key) => Some(key),
-                None => return Rc::from([]),
-            },
-        };
+        let parent = parent.cloned();
         if let Some(found) = self.children.borrow().get(&parent) {
             return found.clone();
         }
@@ -61,18 +54,13 @@ impl List {
         self.children.borrow_mut().clear();
     }
 
-    /// The object that stands for `key`, the same one for as long as its row exists.
-    pub(crate) fn item(&self, mtm: MainThreadMarker, key: &RowKey) -> Retained<RowItem> {
-        self.items.item(mtm, key)
-    }
-
     /// The cell of `key`'s row, the one built before while the row shows the same.
     pub(crate) fn cell(&self, panel: &GitPanel, key: &RowKey) -> Option<Retained<NSView>> {
         let look = super::kept::look(&panel.read(), key);
         let Some(look) = look else {
             return super::rows::cell(panel, key);
         };
-        self.cells.cell(key, &look, || super::rows::cell(panel, key))
+        self.tree.cell(key, &look, || super::rows::cell(panel, key))
     }
 
     /// The formatter of the day and time in the user's format.
@@ -87,8 +75,7 @@ impl List {
 
     /// Lets go of the rows' objects and cells along with the views.
     pub(crate) fn release(&self) {
-        self.items.keep(|_| false);
-        self.cells.keep(|_| false);
+        self.tree.keep(|_| false);
         self.children.borrow_mut().clear();
         self.stale.set(false);
     }
@@ -113,71 +100,42 @@ impl List {
         let outline = &ui.outline;
         if let Some(keys) = only {
             for key in keys {
-                // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-                unsafe { outline.reloadItem(Some(&panel.item_for(&key))) };
+                self.tree.reload_row(outline, &key);
             }
             return;
         }
-        let selected = panel.selected_keys();
-        self.cells.keep_shown();
-        ide_ui_common::panel::reload(outline);
-        let (sections, collapsed) = {
-            let state = panel.read();
-            (state.model.sections(), state.collapsed.clone())
-        };
-        for section in sections.into_iter().filter(|s| !collapsed.contains(s)) {
-            let item = panel.item_for(&RowKey::Section(section));
-            // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-            unsafe { outline.expandItem(Some(&item)) };
-        }
-        #[cfg(feature = "worktrees")]
-        let trees: Vec<_> = panel.read().open_trees.iter().cloned().map(RowKey::Worktree).collect();
-        #[cfg(not(feature = "worktrees"))]
-        let trees: Vec<RowKey> = Vec::new();
-        let (commits, stashes): (Vec<_>, Vec<_>) = {
-            let state = panel.read();
-            let shown = |hash: &&ide_git::CommitId| state.model.commit(hash).is_some();
-            let stashed = |hash: &&ide_git::CommitId| state.model.stash(hash).is_some();
-            (
-                state.open_commits.iter().filter(shown).cloned().collect(),
-                state.open_stashes.iter().filter(stashed).cloned().collect(),
-            )
-        };
-        let keys = trees
-            .into_iter()
-            .chain(commits.into_iter().map(RowKey::Commit))
-            .chain(stashes.into_iter().map(RowKey::Stash));
-        for key in keys {
-            let item = panel.item_for(&key);
-            // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-            unsafe { outline.expandItem(Some(&item)) };
-        }
-        let rows = objc2_foundation::NSMutableIndexSet::new();
-        for key in &selected {
-            // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-            let row = unsafe { outline.rowForItem(Some(&panel.item_for(key))) };
-            if let Ok(row) = usize::try_from(row) {
-                rows.addIndex(row);
-            }
-        }
-        outline.selectRowIndexes_byExtendingSelection(&rows, false);
+        let selected = KeyedTree::selected(outline);
+        self.tree.reload(outline);
+        self.tree.unfold(
+            outline,
+            None,
+            |parent| panel.children(parent),
+            |key, _| panel.read().open.fold(key),
+        );
+        self.tree.select(outline, &selected);
         let live = panel.read().all_keys();
-        self.forget_gone(&live);
+        self.tree.keep(|key| live.contains(key));
     }
 
-    /// Lets go of the items and cells of rows the panel no longer has, after the outline view read the rows anew.
-    fn forget_gone(&self, live: &HashSet<RowKey>) {
-        self.items.keep(|key| live.contains(key));
-        self.cells.keep(|key| live.contains(key));
+    /// The rows below the row of `key` were read: shows them where the list has that row, which opens if it should.
+    pub(crate) fn show_below(&self, panel: &GitPanel, key: &RowKey) {
+        let Some(ui) = panel.ui() else { return };
+        let outline = &ui.outline;
+        if self.tree.row_of(outline, key).is_none() {
+            return;
+        }
+        self.tree.reload_below(outline, key);
+        if panel.read().open.is_open(key) {
+            self.tree.set_open(outline, key, true);
+        }
     }
 
-    /// A row opened or closed: the panel notes it, and reads the files of a commit or stash entry that opened.
+    /// A row opened or closed, by the user or the list itself: the panel notes it, and reads the files of a commit or stash entry that opened.
     pub(crate) fn note_expansion(&self, panel: &GitPanel, notification: &NSNotification, expanded: bool) {
-        let Some(info) = notification.userInfo() else { return };
-        let Some(key) = info.objectForKey(&ns("NSObject")).and_then(|item| key_of(&item)) else {
+        let Some(toggled) = self.tree.toggled(notification, expanded) else {
             return;
         };
-        let read = panel.state().expansion(key, expanded);
+        let read = panel.state().open.note(toggled.key, expanded);
         match read {
             Some(Read::CommitChanges(hash)) => panel.history().read_changes(panel, &hash),
             Some(Read::StashChanges(hash)) => panel.stashes().read_changes(panel, &hash),
@@ -229,8 +187,7 @@ impl List {
     /// A single click: a file shows its diff in the preview tab, unless the click adds to the selection.
     pub(crate) fn preview(&self, panel: &GitPanel, row: isize) {
         let Some(ui) = panel.ui() else { return };
-        let outline = &ui.outline;
-        let Some(item) = (row >= 0).then(|| outline.itemAtRow(row)).flatten() else {
+        let Some(key) = KeyedTree::key_at(&ui.outline, row) else {
             return;
         };
         let modifiers = objc2_app_kit::NSApplication::sharedApplication(panel.mtm())
@@ -239,38 +196,30 @@ impl List {
         let extends = modifiers.is_some_and(|flags| {
             flags.intersects(objc2_app_kit::NSEventModifierFlags::Shift | objc2_app_kit::NSEventModifierFlags::Command)
         });
-        if extends {
-            return;
-        }
-        if let Some(key) = key_of(&item) {
-            self.act(panel, &item, &key, model::click(&key, false));
-        }
+        act(panel, row, &key, model::click(&key, extends));
     }
 
     /// Return or a double click: a file shows its diff, a section opens or closes.
     pub(crate) fn activate(&self, panel: &GitPanel, row: isize) {
         let Some(ui) = panel.ui() else { return };
-        let outline = &ui.outline;
-        let Some(item) = (row >= 0).then(|| outline.itemAtRow(row)).flatten() else {
-            return;
-        };
-        if let Some(key) = key_of(&item) {
-            self.act(panel, &item, &key, model::activate(&key));
+        if let Some(key) = KeyedTree::key_at(&ui.outline, row) {
+            act(panel, row, &key, model::activate(&key));
         }
     }
+}
 
-    fn act(&self, panel: &GitPanel, item: &AnyObject, key: &RowKey, action: RowAction) {
-        match action {
-            RowAction::Diff { preview } => panel.show_diff(key, preview),
-            RowAction::Open => panel.open(vec![key.clone()]),
-            RowAction::Toggle => {
-                if let Some(ui) = panel.ui() {
-                    ui.outline.toggle(item);
-                }
+/// Does `action` for the row of `key` at `row`.
+fn act(panel: &GitPanel, row: isize, key: &RowKey, action: RowAction) {
+    match action {
+        RowAction::Diff { preview } => super::ops::show_diff(panel, key, preview),
+        RowAction::Open => super::ops::open(panel, vec![key.clone()]),
+        RowAction::Toggle => {
+            if let Some(ui) = panel.ui() {
+                KeyedTree::<RowKey>::toggle(&ui.outline, row);
             }
-            RowAction::ReadMore => panel.history().read_more(panel),
-            RowAction::Nothing => {}
         }
+        RowAction::ReadMore => panel.history().read_more(panel),
+        RowAction::Nothing => {}
     }
 }
 

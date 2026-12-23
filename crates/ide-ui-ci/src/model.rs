@@ -1,5 +1,5 @@
-//! What the CI panel decides without AppKit (E98): the panel's state from `ide_ci::panel`, with a sign-in through the
-//! browser while one waits, and how it words states, ages, token sources and errors.
+//! What the CI panel decides without AppKit (E98): the panel's state from `ide_ci::panel`, which buttons apply, why the
+//! list is empty, and how it words states, ages, token sources and errors.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -8,8 +8,56 @@ use splat_i18n::{t, tf};
 
 pub(crate) use ide_ci::panel::*;
 
-/// The panel's state, with a sign-in through the browser while one waits.
-pub(crate) type PanelState = ide_ci::panel::State<crate::login::Login>;
+use crate::rows::rules::runs_workflows;
+
+pub(crate) type PanelState = ide_ci::panel::State;
+
+/// Which of the header's buttons can be pressed.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Abilities {
+    pub(crate) rerun: bool,
+    pub(crate) cancel: bool,
+    pub(crate) start: bool,
+    pub(crate) add: bool,
+    /// Why no run can be started, or what the button does.
+    pub(crate) start_tip: &'static str,
+}
+
+impl Abilities {
+    pub(crate) fn of(state: &PanelState) -> Abilities {
+        let workflows = runs_workflows(state);
+        let on_branch = state.head.branch.is_some();
+        let startable = on_branch && (!workflows || !state.workflows.is_empty());
+        let ready = !state.busy && state.client.is_some();
+        Abilities {
+            rerun: ready && state.runs.iter().any(|r| r.run.state == State::Failed),
+            cancel: ready && state.runs.iter().any(|r| r.run.state.is_active()),
+            start: ready && startable,
+            add: state.client.is_some() && (on_branch || state.tab != Tab::Changes),
+            start_tip: match (workflows, startable) {
+                (true, false) if on_branch => {
+                    t("Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch).")
+                }
+                (_, false) => t("Ohne Branch lässt sich kein Lauf starten."),
+                _ => t("Lauf starten …"),
+            },
+        }
+    }
+}
+
+/// Why the list is empty, unless it shows rows.
+pub(crate) fn empty_note(state: &PanelState) -> Option<String> {
+    let none = match state.tab {
+        Tab::Runs if state.runs.is_empty() => t("Für diesen Commit gibt es keine Läufe."),
+        Tab::Runs => return None,
+        _ if state.items_problem.is_some() => return state.items_problem.clone(),
+        _ if !state.items.is_empty() => return None,
+        Tab::Changes if runs_workflows(state) => t("Keine offenen Pull Requests."),
+        Tab::Changes => t("Keine offenen Merge Requests."),
+        Tab::Issues => t("Keine offenen Issues."),
+    };
+    Some(none.to_string())
+}
 
 /// The symbol of `state`; its colour and word say the same for those who do not see the colour.
 pub(crate) fn symbol(state: State) -> &'static str {
@@ -78,6 +126,7 @@ pub fn problem(error: &Error) -> String {
         Error::Http { status, message } => tf("Der Dienst meldet {}: {}", &[&status.to_string(), message]),
         Error::Network(message) => tf("Der Dienst ist nicht erreichbar: {}", &[message]),
         Error::Decode(message) => tf("Unerwartete Antwort: {}", &[message]),
+        Error::Git(reason) => tf("Git konnte das Repository nicht lesen. {}", &[reason]),
     }
 }
 
@@ -102,6 +151,37 @@ mod tests {
         let words: std::collections::HashSet<_> = STATES.iter().map(|s| word(*s)).collect();
         assert_eq!(symbols.len(), STATES.len());
         assert_eq!(words.len(), STATES.len());
+    }
+
+    #[test]
+    fn nothing_can_be_done_without_a_client_and_the_start_button_says_why_not() {
+        let mut state = crate::rows::rules::testing::state();
+        let without = Abilities::of(&state);
+        assert!(!without.rerun && !without.cancel && !without.start && !without.add);
+        assert_eq!(without.start_tip, t("Ohne Branch lässt sich kein Lauf starten."));
+        state.head.branch = Some("main".into());
+        assert_eq!(
+            Abilities::of(&state).start_tip,
+            t("Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch).")
+        );
+        let mut gitlab = crate::rows::rules::testing::state_on("https://gitlab.com/a/b.git");
+        gitlab.head.branch = Some("main".into());
+        assert_eq!(Abilities::of(&gitlab).start_tip, t("Lauf starten …"));
+    }
+
+    #[test]
+    fn an_empty_list_says_what_there_is_none_of_and_a_failed_read_why() {
+        let mut state = crate::rows::rules::testing::state();
+        assert_eq!(empty_note(&state), None);
+        state.runs.clear();
+        assert_eq!(
+            empty_note(&state).as_deref(),
+            Some(t("Für diesen Commit gibt es keine Läufe."))
+        );
+        state.tab = Tab::Changes;
+        assert_eq!(empty_note(&state).as_deref(), Some(t("Keine offenen Pull Requests.")));
+        state.items_problem = Some("503".into());
+        assert_eq!(empty_note(&state).as_deref(), Some("503"));
     }
 
     #[test]

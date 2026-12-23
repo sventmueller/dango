@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "टर्मिनल में claude चलाकर साइन इन करें : {}";
 "Unerwartete Antwort: {}" = "अनपेक्षित जवाब : {}";
 "{} wurde nicht gefunden." = "{} नहीं मिला।";
+"Der Agent arbeitet noch." = "एजेंट अभी काम कर रहा है।";

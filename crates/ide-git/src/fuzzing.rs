@@ -7,7 +7,7 @@
 
 use std::ffi::OsString;
 
-use ide_core::git_files::config;
+use ide_git_files::config;
 
 use crate::diff::{Change, Hunk, LineKind};
 use crate::panel::{GraphRow, Model, Section};

@@ -23,6 +23,7 @@ use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
 use super::view::EditorTextView;
+use crate::followers::{Follower, Turn};
 use crate::util::main_soon;
 use compare::{Head, Index, Since, Source};
 
@@ -173,6 +174,21 @@ pub(crate) fn reload(view: &EditorTextView, force: bool) {
         clear(view);
     }
 }
+
+/// The marks of the lines an edit touched are stale at once.
+pub(crate) const STALE: Follower = Follower::each(
+    ide_core::signpost::name!("edit: stale change marks"),
+    Turn::Track,
+    edited,
+);
+
+/// The text is compared with its last commit once typing rests.
+pub(crate) const MARKS: Follower = Follower::once(
+    ide_core::signpost::name!("edit: change marks"),
+    Turn::Schedule,
+    |view, _| schedule(view),
+)
+.restarting(schedule);
 
 /// Compares the text with the commit once typing pauses.
 pub(crate) fn schedule(view: &EditorTextView) {

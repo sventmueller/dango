@@ -24,3 +24,4 @@
 "{} hat keinen Zugriff auf das Mikrofon. Erlaube ihn in den Systemeinstellungen unter Datenschutz & Sicherheit > Mikrofon." = "{} nu are acces la microfon. Permiteți accesul în Configurări sistem > Intimitate și securitate > Microfon.";
 "{} liest ihn dafür einmal, und macOS fragt nach. Wähle dort „Erlauben“, nicht „Immer erlauben“: So bleibt Lowspeaks Eintrag, wie er ist. {} legt den Schlüssel in einem eigenen Eintrag ab." = "{} o citește o dată în acest scop, iar macOS cere mai întâi confirmarea. Alegeți „Permiteți”, nu „Permiteți întotdeauna”: astfel, elementul Lowspeak rămâne neschimbat. {} păstrează cheia într-un element propriu.";
 "Übernehmen" = "Folosiți cheia";
+"Der Schlüssel ließ sich nicht sichern: {}" = "Cheia nu a putut fi salvată: {}";

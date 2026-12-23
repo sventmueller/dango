@@ -37,6 +37,7 @@ mod install;
 mod joint;
 pub use joint::held as undo_held;
 mod kept;
+pub mod keys;
 mod lease;
 pub mod lens;
 mod lifecycle;

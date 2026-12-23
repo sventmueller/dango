@@ -6,7 +6,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::ptr::NonNull;
 
 use block2::RcBlock;
-use ide_companion::{Asked, Request};
+use ide_companion::Request;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::NSObject;
 use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -21,31 +21,20 @@ use objc2_ui_kit::{
 use splat_i18n::{t, tf};
 
 use crate::appearance::{guarded, ns};
-use crate::ask_model::Picks;
+use crate::ask_model::{Decided, Panel};
 use crate::view_kit::{Text, activate, hug, label, stack, symbol};
-
-/// What the user decided in the panel.
-pub(super) enum Decided {
-    /// The answer to each question in turn.
-    Answers(Vec<String>),
-    /// The question is declined.
-    Cancel,
-}
 
 /// The row of an option and its checkmark.
 type OptionRow = (Retained<UIControl>, Retained<UIView>);
 
 pub(crate) struct Ivars {
-    request: Request,
-    picks: RefCell<Picks>,
+    panel: RefCell<Panel>,
     /// The option rows of each question with their checkmarks.
     rows: RefCell<Vec<Vec<OptionRow>>>,
     fields: RefCell<Vec<Retained<UITextField>>>,
     send: OnceCell<Retained<UIButton>>,
     /// The buttons that decline the question, which a question the agent cannot decline lacks.
     declines: RefCell<Vec<Retained<UIButton>>>,
-    /// The answer is on its way to the Mac, which leaves the panel as it is until the receipt.
-    sending: Cell<bool>,
     /// The demo's `-ask` has filled it.
     filled: Cell<bool>,
     decide: Box<dyn Fn(Decided)>,
@@ -66,18 +55,16 @@ define_class!(
 /// `decide` gets what the user sent or that they cancelled.
 pub(super) fn embed(
     parent: &UIViewController,
-    request: &Request,
+    request: Request,
     decide: impl Fn(Decided) + 'static,
 ) -> Retained<AskController> {
     let mtm = parent.mtm();
     let this = AskController::alloc(mtm).set_ivars(Ivars {
-        request: request.clone(),
-        picks: RefCell::new(Picks::new(&request.questions)),
+        panel: RefCell::new(Panel::new(request)),
         rows: RefCell::new(Vec::new()),
         fields: RefCell::new(Vec::new()),
         send: OnceCell::new(),
         declines: RefCell::new(Vec::new()),
-        sending: Cell::new(false),
         filled: Cell::new(false),
         decide: Box::new(decide),
     });
@@ -103,12 +90,13 @@ pub(super) fn embed(
 impl AskController {
     /// The entry of the request the panel answers.
     pub(super) fn entry(&self) -> u64 {
-        self.ivars().request.entry
+        self.ivars().panel.borrow().entry()
     }
 
     /// Shows the answer as on its way to the Mac while `sending`, with every button off, or takes input again.
     pub(super) fn set_sending(&self, sending: bool) {
-        if self.ivars().sending.replace(sending) != sending {
+        let changed = self.ivars().panel.borrow_mut().set_sending(sending);
+        if changed {
             self.refresh();
         }
     }
@@ -121,17 +109,14 @@ impl AskController {
         self.removeFromParentViewController();
     }
 
-    fn questions(&self) -> &[Asked] {
-        &self.ivars().request.questions
-    }
-
     fn build(&self, mtm: MainThreadMarker) {
         let Some(view) = self.view() else { return };
+        let questions = self.ivars().panel.borrow().questions().len();
         view.setBackgroundColor(Some(&UIColor::systemBackgroundColor()));
         let close = UIButton::buttonWithType(UIButtonType::Close, mtm);
         close.addAction_forControlEvents(&self.action(Self::cancel), UIControlEvents::PrimaryActionTriggered);
         close.setAccessibilityLabel(Some(&ns(t("Abbrechen"))), mtm);
-        close.setHidden(!self.ivars().request.declinable);
+        close.setHidden(!self.ivars().panel.borrow().declinable());
         self.ivars().declines.borrow_mut().push(close.clone());
         hug(&close);
         let content = stack(
@@ -141,7 +126,7 @@ impl AskController {
             28.0,
             UIStackViewAlignment::Fill,
         );
-        for n in 0..self.questions().len() {
+        for n in 0..questions {
             content.addArrangedSubview(&self.question(mtm, n));
         }
         let scroll = UIScrollView::new(mtm);
@@ -204,7 +189,8 @@ impl AskController {
 
     /// Question `n`: which of how many and its title, the question in full, its options and the own answer's field.
     fn question(&self, mtm: MainThreadMarker, n: usize) -> Retained<UIView> {
-        let questions = self.questions();
+        let panel = self.ivars().panel.borrow();
+        let questions = panel.questions();
         let Some(asked) = questions.get(n) else {
             return UIView::new(mtm);
         };
@@ -341,7 +327,7 @@ impl AskController {
         background.setStrokeColor(Some(&UIColor::separatorColor()));
         background.setStrokeWidth(1.0);
         skip.setBackground(&background);
-        let several = self.questions().len() > 1;
+        let several = self.ivars().panel.borrow().questions().len() > 1;
         let send = UIButtonConfiguration::filledButtonConfiguration(mtm);
         let buttons: Vec<Retained<UIButton>> = [
             (skip, t("Abbrechen"), Self::cancel as fn(&Self)),
@@ -367,7 +353,7 @@ impl AskController {
         })
         .collect();
         let _ = self.ivars().send.set(buttons[1].clone());
-        buttons[0].setHidden(!self.ivars().request.declinable);
+        buttons[0].setHidden(!self.ivars().panel.borrow().declinable());
         self.ivars().declines.borrow_mut().push(buttons[0].clone());
         let row = stack(
             mtm,
@@ -400,7 +386,8 @@ impl AskController {
         }
         match how {
             "pick" => {
-                for (n, asked) in self.questions().iter().enumerate() {
+                let questions = self.ivars().panel.borrow().questions().to_vec();
+                for (n, asked) in questions.iter().enumerate() {
                     let last = asked.options.len().saturating_sub(1);
                     let picks = if asked.multi { vec![0, last] } else { vec![0] };
                     for o in picks {
@@ -422,12 +409,11 @@ impl AskController {
     }
 
     fn pick(&self, n: usize, o: usize) {
-        self.ivars().picks.borrow_mut().toggle(self.questions(), n, o);
-        if let Some(field) = self.ivars().fields.borrow().get(n) {
-            let own = self.ivars().picks.borrow().own(n).to_owned();
-            if field.text().is_some_and(|text| text.to_string() != own) {
-                field.setText(Some(&ns(&own)));
-            }
+        let own = self.ivars().panel.borrow_mut().pick(n, o).to_owned();
+        if let Some(field) = self.ivars().fields.borrow().get(n)
+            && field.text().is_some_and(|text| text.to_string() != own)
+        {
+            field.setText(Some(&ns(&own)));
         }
         self.refresh();
     }
@@ -437,21 +423,21 @@ impl AskController {
             .and_then(|field| field.text())
             .map(|text| text.to_string())
             .unwrap_or_default();
-        self.ivars().picks.borrow_mut().type_own(self.questions(), n, &text);
+        self.ivars().panel.borrow_mut().type_own(n, &text);
         self.refresh();
     }
 
     /// Shows which options are picked, and allows sending once every question has an answer and none is on its way.
     fn refresh(&self) {
-        let picks = self.ivars().picks.borrow();
-        let sending = self.ivars().sending.get();
+        let panel = self.ivars().panel.borrow();
+        let sending = panel.sending();
         for field in self.ivars().fields.borrow().iter() {
             field.setEnabled(!sending);
         }
         for (n, rows) in self.ivars().rows.borrow().iter().enumerate() {
             for (o, (row, check)) in rows.iter().enumerate() {
                 row.setEnabled(!sending);
-                let picked = picks.picked(n, o);
+                let picked = panel.picked(n, o);
                 check.setAlpha(if picked { 1.0 } else { 0.0 });
                 // SAFETY: the traits are constants UIKit exports.
                 let traits = unsafe {
@@ -466,7 +452,7 @@ impl AskController {
             }
         }
         if let Some(send) = self.ivars().send.get() {
-            send.setEnabled(!sending && picks.answers(self.questions()).is_some());
+            send.setEnabled(panel.submit().is_some());
             if let Some(config) = send.configuration() {
                 config.setShowsActivityIndicator(sending);
                 send.setConfiguration(Some(&config));
@@ -478,19 +464,19 @@ impl AskController {
     }
 
     fn submit(&self) {
-        if self.ivars().sending.get() {
-            return;
-        }
-        let answers = self.ivars().picks.borrow().answers(self.questions());
-        let Some(answers) = answers else { return };
-        (self.ivars().decide)(Decided::Answers(answers));
+        let decided = self.ivars().panel.borrow().submit();
+        self.decide(decided);
     }
 
     fn cancel(&self) {
-        if self.ivars().sending.get() || !self.ivars().request.declinable {
-            return;
+        let decided = self.ivars().panel.borrow().cancel();
+        self.decide(decided);
+    }
+
+    fn decide(&self, decided: Option<Decided>) {
+        if let Some(decided) = decided {
+            (self.ivars().decide)(decided);
         }
-        (self.ivars().decide)(Decided::Cancel);
     }
 }
 

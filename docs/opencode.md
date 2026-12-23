@@ -75,8 +75,8 @@ On the thread `opencode-open`, in this order:
 
 | Dango | OpenCode |
 |---|---|
-| `Session::send` | `POST /api/session/{id}/prompt` with `text`, images as `files` of `data:` URIs; while a turn runs with `delivery: "steer"` |
-| `Session::cancel` | open requests refused, then `POST /api/session/{id}/interrupt` |
+| `Session::send` | `POST /api/session/{id}/prompt` with `text`, images as `files` of `data:` URIs; from the answer to a turn's first prompt until the turn ends with `delivery: "steer"`; a prompt beside one still on its way out is refused as busy, so two never start two turns (`session/turns.rs`) |
+| `Session::cancel` | open requests refused, then `POST /api/session/{id}/interrupt`; before the turn began, once `session.execution.started` arrives |
 | Mode (`Session::set_mode`, option `mode`) | the agent: `POST /api/session/{id}/agent`; the modes are the agents that are neither subagents nor hidden, such as `build` and `plan`, the ids `opencode acp` uses |
 | Option `model` (`provider/model`) | `POST /api/session/{id}/model` with a `Model.Ref` |
 | Option `effort` (also `variant`) | the model's variant, the same call |
@@ -109,7 +109,7 @@ The stream is server-sent events, each `data` one `V2Event` (`{id, created, type
 | `session.usage.updated` | the session's tokens and cost in US dollars |
 | `session.renamed` | the title |
 | `session.agent.selected`, `session.model.selected` | mode, model and effort, and the capabilities |
-| `permission.asked` | a permission request (`once`, `always` with the request's `save` patterns as the rule, `reject`; no `always` for a git command that destroys work, E27), its tool card pending, status waiting |
+| `permission.asked` | a permission request (`once`, `always` with the request's `save` patterns as the rule, `reject`; no `always` for a git command that destroys work, E27, nor for a request that cannot be read in full, E516), its tool card pending, status waiting |
 | `permission.replied`, `form.replied`, `form.cancelled` | a request answered elsewhere is resolved |
 | `form.created` | a question entry, one item per visible field, options from the field's options |
 | `mcp.status.changed` | `Event::McpChanged` |

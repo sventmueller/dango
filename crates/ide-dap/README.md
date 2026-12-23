@@ -22,7 +22,7 @@ flowchart TB
     stop --> adapter
     waiter["thread dap-wait: Supervisor::wait on the adapter"] -->|"adapter ended: crash or stop"| finish["Event::Ended; a launched program left over goes with its group"]
     quit["app quits"] -->|"stop_all, then Supervisor::shutdown with each session's graceful step"| stop
-    app -->|"kept::load, kept::save: breakpoints, watches, exception filters"| kept[("the project's layout file, its part debugging, through ide_core::layout")]
+    app -->|"kept::load, kept::save: breakpoints, watches, exception filters"| kept[("the project's layout file, its part debugging, through ide-layout")]
     app -->|"prepare_there, current_program_there: a remote workspace"| there["There: the server's shell, its socket, the path map"]
     there -->|"Supervisor::spawn of ssh: guard script, adapter there"| remote(["dlv, node, debugpy, lldb-dap on the server"])
     fake["fake::Script and replay: adapters on threads, for tests and the self-test"] -.-> session

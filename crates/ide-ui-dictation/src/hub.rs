@@ -9,6 +9,7 @@ mod desk;
 mod engine;
 mod fn_key;
 mod keys;
+mod later;
 mod microphone;
 mod models;
 #[cfg(feature = "selftest")]
@@ -17,7 +18,7 @@ pub(crate) mod selftest_probe;
 mod tests;
 
 use std::cell::{OnceCell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -42,6 +43,7 @@ use desk::{Act, Desk, Phase};
 pub use engine::EngineError;
 pub use fn_key::{FnState, ask_permission as ask_fn_permission, fn_state, setting_changed as fn_setting_changed};
 pub use keys::{KeyError, PROVIDERS, Refused, Secrets};
+use later::{IN_USE, in_use, later};
 pub use models::{cancel_download, download, download_failed, downloading, installed};
 
 use crate::DictationField;
@@ -102,6 +104,9 @@ thread_local! {
 #[derive(Default)]
 pub struct State {
     hub: RefCell<Option<Hub>>,
+    /// What lowspeak reported and the hub has yet to take, in its order.
+    events: RefCell<VecDeque<Event>>,
+    later: later::Later,
     fn_key: RefCell<fn_key::FnKey>,
     models: RefCell<models::Downloads>,
     /// What to call once the keychain answered for a provider's key.
@@ -354,7 +359,10 @@ pub fn menu_item(mtm: MainThreadMarker, key: &str) -> Retained<NSMenuItem> {
 
 /// The shortcut changed in the settings; the tooltips of fields registered from now on show it.
 pub fn shortcut_changed() {
-    with_hub(&state(), |hub| hub.shortcut.clear());
+    let state = state();
+    if !in_use(&state, |_| shortcut_changed()) {
+        with_hub(&state, |hub| hub.shortcut.clear());
+    }
 }
 
 /// The menu action and its shortcut: the field with the focus starts or ends; without one, a recording elsewhere ends.
@@ -441,6 +449,9 @@ fn validate(mtm: MainThreadMarker, item: &NSMenuItem) -> bool {
 
 /// A start or a stop for the field `target`.
 fn press(state: &State, target: Target, via: Via) {
+    if in_use(state, move |state| press(state, target, via)) {
+        return;
+    }
     let running = with_hub(state, |hub| hub.desk.recording() == Some(target)).unwrap_or(false);
     if running {
         let acts = with_hub(state, |hub| hub.desk.toggle(target)).unwrap_or_default();
@@ -511,6 +522,13 @@ fn begin(state: &State, target: Target, via: Via) {
 
 /// Carries out the acts of the desk, and the acts they lead to.
 fn run(state: &State, acts: Vec<Act>) {
+    if acts.is_empty() {
+        return;
+    }
+    if state.hub.try_borrow_mut().is_err() {
+        later(state, IN_USE, move |state| run(state, acts));
+        return;
+    }
     for act in acts {
         match act {
             Act::Start(target) => {
@@ -557,6 +575,9 @@ fn run(state: &State, acts: Vec<Act>) {
 /// Asks lowspeak again for a start the busy microphone refused, a limited number of times.
 fn retry(target: Target) {
     let state = state();
+    if in_use(&state, move |_| retry(target)) {
+        return;
+    }
     let again = with_hub(&state, |hub| {
         if !hub.desk.retry_due(target) {
             return false;
@@ -580,12 +601,27 @@ fn retry(target: Target) {
 
 fn on_event(event: Event) {
     let state = state();
-    let acts = with_hub(&state, |hub| hub.desk.event(event)).unwrap_or_default();
-    run(&state, acts);
+    state.events.borrow_mut().push_back(event);
+    take_events(&state);
+}
+
+fn take_events(state: &State) {
+    while !state.events.borrow().is_empty() {
+        if in_use(state, take_events) {
+            return;
+        }
+        let event = state.events.borrow_mut().pop_front();
+        let Some(event) = event else { return };
+        let acts = with_hub(state, |hub| hub.desk.event(event)).unwrap_or_default();
+        run(state, acts);
+    }
 }
 
 /// Brings the controls of `target` up to date, and keeps its button pulsing while it listens.
 fn show(state: &State, target: Target) {
+    if in_use(state, move |state| show(state, target)) {
+        return;
+    }
     let seen = with_hub(state, |hub| {
         let shown = hub.shown(target);
         let busy = hub.desk.is_busy(target);
@@ -610,7 +646,11 @@ fn show(state: &State, target: Target) {
 }
 
 fn pulse_step(target: Target, bright: bool) {
-    let going = with_hub(&state(), |hub| {
+    let state = state();
+    if in_use(&state, move |_| pulse_step(target, bright)) {
+        return;
+    }
+    let going = with_hub(&state, |hub| {
         let listening = hub.desk.phase(target) == Phase::Listening;
         let place = hub.places.get_mut(&target)?;
         place.pulsing = listening;
@@ -639,17 +679,21 @@ fn note(state: &State, target: Target, text: String, error: bool) {
     });
     show(state, target);
     let Some(id) = id else { return };
-    main_after(NOTE, move || {
-        let state = self::state();
-        with_hub(&state, |hub| {
-            if let Some(place) = hub.places.get_mut(&target)
-                && place.note.as_ref().is_some_and(|n| n.id == id)
-            {
-                place.note = None;
-            }
-        });
-        show(&state, target);
+    later(state, NOTE, move |state| end_note(state, target, id));
+}
+
+fn end_note(state: &State, target: Target, id: u64) {
+    if in_use(state, move |state| end_note(state, target, id)) {
+        return;
+    }
+    with_hub(state, |hub| {
+        if let Some(place) = hub.places.get_mut(&target)
+            && place.note.as_ref().is_some_and(|n| n.id == id)
+        {
+            place.note = None;
+        }
     });
+    show(state, target);
 }
 
 /// The texts of lowspeak in the language of the interface texts the app loaded.

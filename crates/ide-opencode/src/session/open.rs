@@ -152,9 +152,7 @@ fn open_session(shared: &Arc<Shared>) -> Result<(), SessionError> {
     };
     let head: SessionHead = read(&info);
     let id = head.id().unwrap_or_default().to_string();
-    let updates = {
-        let mut state = shared.core.state();
-        let state = &mut *state;
+    shared.core.update(|state| {
         state.caps.learn_session(&info);
         state.mapper.set_session(&id);
         let mut updates = Vec::new();
@@ -167,8 +165,7 @@ fn open_session(shared: &Arc<Shared>) -> Result<(), SessionError> {
         updates.extend(header(&mut state.mapper, &state.caps, &id));
         state.session_id = Some(id);
         updates
-    };
-    shared.core.apply(updates);
+    });
     Ok(())
 }
 

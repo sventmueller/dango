@@ -27,7 +27,7 @@ pub(crate) fn start(cx: &AppContext, view: &TerminalView, env: &[(String, String
     let tab = tabs.tab_of(&Local::Terminal(id));
     if let Some((tab, bin)) = tab
         .clone()
-        .and_then(|tab| Some((tab.clone(), tabs.hosted.borrow().get(&tab)?.clone())))
+        .and_then(|tab| Some((tab.clone(), tabs.bindings.host_of(&tab)?)))
     {
         start_there(cx, id, env, tab, &bin);
         return true;
@@ -49,7 +49,7 @@ pub(crate) fn start(cx: &AppContext, view: &TerminalView, env: &[(String, String
             };
             TerminalAsk::Open(
                 entry.id,
-                crate::server_terminal::spec(&ide_ui_terminal::spawn_options(view), env),
+                ide_servers::terminals::spec(&ide_ui_terminal::spawn_options(view), env),
             )
         }
     };
@@ -60,7 +60,7 @@ pub(crate) fn start(cx: &AppContext, view: &TerminalView, env: &[(String, String
         back.with(|cx| answered_with(cx, id, opens, &env, answered));
     });
     let key = match opens {
-        true => super::open_key(cx, &Local::Terminal(id)),
+        true => tabs.bindings.open_key(&Local::Terminal(id)),
         false => format!("terminal-{}", ide_thread::ThreadId::new()),
     };
     if !crate::server_agents::terminal_tab(client, ask, key, then) {
@@ -84,7 +84,7 @@ fn start_apart(cx: &AppContext, view: &TerminalView, env: &[(String, String)], o
     let key = (tabs.apart.borrow_mut().entry(id))
         .or_insert_with(|| format!("terminal-{}", ide_thread::ThreadId::new()))
         .clone();
-    let spec = opens.then(|| crate::server_terminal::spec(&ide_ui_terminal::spawn_options(view), env));
+    let spec = opens.then(|| ide_servers::terminals::spec(&ide_ui_terminal::spawn_options(view), env));
     let back = cx.back();
     let env = env.to_vec();
     let then = crate::server_agents::on_main(move |joined: Joined| {
@@ -164,14 +164,14 @@ fn answered_with(cx: &AppContext, id: u64, opens: bool, env: &[(String, String)]
         answered,
         Err(ide_ui_agent::Unreached::Unanswered | ide_ui_agent::Unreached::Unknowable)
     ) {
-        tabs.kept.borrow_mut().keys.remove(&local);
+        tabs.bindings.kept_mut().keys.remove(&local);
     }
     let entry = match &answered {
         Ok(Ok(entry)) => Some(entry),
         _ => None,
     };
     if let Some(entry) = entry.filter(|_| opens) {
-        tabs.bind(&entry.id, local.clone(), None);
+        tabs.bindings.bind(&entry.id, local.clone(), None);
     }
     super::began(cx, None, None);
     let Some(view) = find(id) else {
@@ -270,13 +270,13 @@ fn trusted(cx: &AppContext, view: &TerminalView) -> bool {
         .windows()
         .get(view.window_id().get())
         .and_then(|c| c.folder().project_root());
-    root.is_some_and(|root| crate::project::is_trusted(&root))
+    root.is_some_and(|root| crate::trust::is_trusted(cx, &root))
 }
 
 /// Whether the folder of `view`'s window is one the user does not trust; a window without a folder has none.
 fn distrusted(cx: &AppContext, view: &TerminalView) -> bool {
     let controller = cx.windows().get(view.window_id().get());
-    (controller.and_then(|c| c.folder().project_root())).is_some_and(|root| !crate::project::is_trusted(&root))
+    (controller.and_then(|c| c.folder().project_root())).is_some_and(|root| !crate::trust::is_trusted(cx, &root))
 }
 
 /// Shows view `id` locked until its folder is trusted (E441).
@@ -309,7 +309,7 @@ pub(crate) fn trust_changed(cx: &AppContext, root: &std::path::Path) {
 
 /// The title of the server's tab that terminal view `view` shows, which its tab carries until the shell names it.
 pub(crate) fn title_of(cx: &AppContext, view: u64) -> Option<String> {
-    let kept = cx.server_tabs().kept.borrow();
+    let kept = cx.server_tabs().bindings.kept();
     let id = kept.tab_of(&Local::Terminal(view))?;
     kept.titles.get(&id).cloned()
 }

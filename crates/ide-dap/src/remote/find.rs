@@ -10,12 +10,13 @@ use std::time::{Duration, Instant};
 use ide_net::Cancel;
 use ide_process::{Ending, Kind};
 
-use super::scripts::{self, Launch, quote};
-use super::{LOOK_TIMEOUT, There, value, values};
+use super::LOOK_TIMEOUT;
 use crate::adapter::{Adapter, AdapterKind, Transport};
 use crate::discover::{Adapters, Install, Missing};
-use crate::install::{self, JS_DEBUG};
+use crate::js_debug::{JS_DEBUG, js_debug_server};
 use crate::prepare::StartError;
+use crate::there::scripts::{self, Launch, quote};
+use crate::there::{There, value, values};
 
 /// How long copying js-debug to the server may take.
 const UPLOAD_TIMEOUT: Duration = Duration::from_secs(10 * 60);
@@ -121,7 +122,7 @@ impl Adapters {
     /// Copies the pinned js-debug of this Mac's tools folder into the tools folder there and returns its server
     /// there; without it on this Mac the app offers to install it here first.
     fn upload_js_debug(&self, there: &dyn There, cancel: &Cancel) -> Result<String, StartError> {
-        let local = install::js_debug_server(self.tools());
+        let local = js_debug_server(self.tools());
         if !local.is_file() {
             // Installed on this Mac first, after the user agreed, then copied.
             return Err(StartError::Missing(missing_js_debug(None)));

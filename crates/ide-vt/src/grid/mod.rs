@@ -15,6 +15,16 @@ use crate::style::{StyleId, Styles};
 /// How many of the newest history rows stay unpacked, as those are the ones scrolled back to most.
 const OPEN_ROWS: usize = 500;
 
+/// What tells the contents of one grid's rows apart: two rows, now or at different times, with the same version hold the
+/// same cells and extras, in styles that look the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RowVersion {
+    /// A row of the screen, by `Rows::version`.
+    Screen(u64),
+    /// A row of the history, by its global line; its rows only change with `edits`.
+    History { edits: u64, line: u64 },
+}
+
 /// The rows of one screen and its history.
 #[derive(Debug, Clone)]
 pub struct Grid {
@@ -33,6 +43,8 @@ pub struct Grid {
     display_offset: usize,
     /// The serial the next new row gets.
     serial: u64,
+    /// Counts what changed rows of the history in place or gave them other global lines.
+    history_edits: u64,
     /// Rewraps with all rows unpacked at hand, as the tests compare against.
     #[cfg(test)]
     reflow_whole: bool,
@@ -58,6 +70,7 @@ impl Grid {
             dropped: 0,
             display_offset: 0,
             serial,
+            history_edits: 0,
             #[cfg(test)]
             reflow_whole: false,
         }
@@ -142,6 +155,7 @@ impl Grid {
 
     /// Clears `flag` of the last cell of the history's newest row.
     pub(crate) fn clear_history_flag(&mut self, flag: CellFlags) {
+        self.history_edits += 1;
         self.history.clear_last_flag(flag);
     }
 
@@ -281,12 +295,31 @@ impl Grid {
         }
     }
 
+    /// The rows from row `line` counted from the top of the history on, the screen's rows after it.
+    pub fn rows_from(&self, line: usize) -> impl Iterator<Item = Cow<'_, Row>> {
+        let on_screen = line.saturating_sub(self.history.len());
+        let screen = self.rows.iter().skip(on_screen).map(Cow::Borrowed);
+        self.history.iter_from(line).chain(screen)
+    }
+
     /// The serial of row `line` counted from the top of the history, the screen's rows after it, without copying the
     /// row.
     pub fn serial_in_all(&self, line: usize) -> Option<u64> {
         match line.checked_sub(self.history.len()) {
             None => self.history.serial(line),
             Some(screen) => self.rows.get(screen).map(|row| row.serial),
+        }
+    }
+
+    /// The version of the row with global number `line`, if the grid still has it, without copying the row.
+    pub fn version_global(&self, line: u64) -> Option<RowVersion> {
+        let index = usize::try_from(line.checked_sub(self.dropped)?).ok()?;
+        match index.checked_sub(self.history.len()) {
+            None => Some(RowVersion::History {
+                edits: self.history_edits,
+                line,
+            }),
+            Some(screen) => self.rows.version(screen).map(RowVersion::Screen),
         }
     }
 

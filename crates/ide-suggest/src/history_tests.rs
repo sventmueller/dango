@@ -293,8 +293,8 @@ fn on_disk(dir: &Path, secret: &str) -> bool {
     })
 }
 
-/// E17, F180: a command's secrets reach neither the file nor the memory, and a suggestion ends before a masked one,
-/// so that taking it never types the mask.
+/// A command's secrets reach neither the file nor the memory, and a suggestion ends before a masked one, so that taking
+/// it never types the mask.
 #[test]
 fn secrets_are_masked_before_they_are_kept_and_a_suggestion_stops_at_one() {
     let dir = ide_core::testing::scratch("suggest-history-secrets");
@@ -360,8 +360,8 @@ fn commands_an_older_version_stored_unmasked_are_masked_in_the_file() {
     assert!(!on_disk(&dir, TOKEN), "the older rows still hold the token");
 }
 
-/// O68: the memory holds each line, folder and branch once however many runs have it, the line a run followed being
-/// the same string as that line's own runs, and lets go of it with the last run kept that has it.
+/// The memory holds each line, folder and branch once however many runs have it, the line a run followed being the same
+/// string as that line's own runs, and lets go of it with the last run kept that has it.
 #[test]
 fn each_distinct_string_is_held_once_and_goes_with_its_last_run() {
     let mut history = History::in_memory();

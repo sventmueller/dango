@@ -23,7 +23,7 @@ pub fn git_files(bytes: &[u8]) {
         }
     }
     if let Some(Some(file)) = files.next()
-        && let Some(path) = ide_core::git_files::gitdir_of(file)
+        && let Some(path) = ide_git_files::gitdir_of(file)
     {
         written(dir, path);
     }
@@ -31,7 +31,7 @@ pub fn git_files(bytes: &[u8]) {
 }
 
 fn written(dir: &Path, path: &str) {
-    let resolved = ide_core::git_files::relative_to(dir, path);
+    let resolved = ide_git_files::relative_to(dir, path);
     if Path::new(path).is_absolute() {
         assert_eq!(resolved, Path::new(path));
     } else {

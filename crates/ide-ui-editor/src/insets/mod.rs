@@ -5,13 +5,13 @@
 //! draws into the gap. Where no character precedes it on its line, it goes to the line's end.
 
 mod draw;
+mod follow;
 mod measure;
 mod rotor;
 
 use std::ops::Range;
 use std::rc::Rc;
 
-use ide_document::Change;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{AnyThread, DefinedClass, define_class, msg_send, sel};
@@ -21,6 +21,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSObjectProtocol, NSRange, NSRect, NSString, NSValue};
 
 use super::view::EditorTextView;
+use crate::followers::{Follower, Turn};
 use crate::util::{constant, with_editing};
 #[cfg(feature = "selftest")]
 use draw::fill;
@@ -29,6 +30,8 @@ use rotor::Rotor;
 pub(crate) use draw::line_fragments;
 pub(crate) use draw::{click, click_gap, draw_fragment, offers, retarget, width_after_text};
 pub use draw::{draw, hits, shown, tooltip};
+use follow::follow;
+pub(crate) use follow::shift;
 pub(crate) use rotor::attach;
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
@@ -220,6 +223,9 @@ fn shown_text(inset: &Inset) -> String {
 
 /// Shows `insets` for `layer` in `view`, in place of the ones it had.
 pub fn set(view: &EditorTextView, layer: Layer, mut insets: Vec<Inset>) {
+    if view.ivars().added.late_insets.waits() {
+        follow(view, None);
+    }
     let font_size = view.ivars().font_size.get();
     let attributes = attributes(font_size, &NSColor::secondaryLabelColor());
     {
@@ -324,60 +330,6 @@ pub fn of(view: &EditorTextView, layer: Layer) -> Vec<Inset> {
         .find(|(l, _)| *l == layer)
         .map(|(_, insets)| insets.clone())
         .unwrap_or_default()
-}
-
-/// Moves an offset with an edit; false when the edit replaced the character before it, which the inset belonged to.
-fn follow_point(at: &mut usize, change: &Change) -> bool {
-    let old = &change.utf16;
-    if *at <= old.start {
-        return true;
-    }
-    if *at <= old.end {
-        return false;
-    }
-    *at = *at - (old.end - old.start) + change.text_utf16;
-    true
-}
-
-/// Moves a kerned code point with an edit; false when the edit replaced it.
-fn follow_range(range: &mut Range<usize>, change: &Change) -> bool {
-    let old = &change.utf16;
-    if range.end <= old.start {
-        return true;
-    }
-    if range.start >= old.end {
-        let shift = |x: usize| x - (old.end - old.start) + change.text_utf16;
-        *range = shift(range.start)..shift(range.end);
-        return true;
-    }
-    false
-}
-
-/// Keeps the insets on their text while it changes; an inset whose character went goes too, until its layer sets it
-/// again.
-pub(crate) fn shift(view: &EditorTextView, change: &Change) {
-    let Ok(mut state) = view.ivars().added.insets.try_borrow_mut() else {
-        return;
-    };
-    if state.layers.is_empty() && state.kerned.is_empty() {
-        return;
-    }
-    for (_, insets) in &mut state.layers {
-        insets.retain_mut(|inset| follow_point(&mut inset.at, change));
-    }
-    state.layers.retain(|(_, insets)| !insets.is_empty());
-    state
-        .kerned
-        .retain_mut(|kerned| follow_range(&mut kerned.range, change));
-    publish(view, &state.kerned);
-    let added = change.utf16.start..change.utf16.start + change.text_utf16;
-    state.sweep = Some(match state.sweep.take() {
-        Some(sweep) => sweep.start.min(added.start)..sweep.end.max(added.end),
-        None => added,
-    });
-    drop(state);
-    view.later(sel!(ideInsets), 0.0);
-    super::overlay::redraw(view);
 }
 
 /// The code point before UTF-16 offset `at` that a gap there kerns, and `at` moved to the end of the grapheme it lies
@@ -555,25 +507,30 @@ pub fn settle(view: &EditorTextView) {
         return;
     }
     let Some(storage) = view.storage() else { return };
-    let Ok(mut state) = view.ivars().added.insets.try_borrow_mut() else {
-        return;
-    };
+    let insets = &view.ivars().added.insets;
     let length = storage.length();
-    let sweep = state.sweep.take();
-    let window = if std::mem::take(&mut state.full) || state.kerned.is_empty() {
-        0..length
-    } else {
-        match &sweep {
-            Some(sweep) => sweep.start.saturating_sub(2)..(sweep.end + 2).min(length),
-            None => return,
-        }
+    let (sweep, window) = {
+        let Ok(mut state) = insets.try_borrow_mut() else {
+            view.later(sel!(ideInsets), 0.0);
+            return;
+        };
+        let sweep = state.sweep.take();
+        let window = if std::mem::take(&mut state.full) || state.kerned.is_empty() {
+            0..length
+        } else {
+            match &sweep {
+                Some(sweep) => sweep.start.saturating_sub(2)..(sweep.end + 2).min(length),
+                None => return,
+            }
+        };
+        (sweep, window)
     };
-    let wanted: Vec<Kerned> = wanted(&resolve(view, &state, &storage.string(), &window))
+    let wanted: Vec<Kerned> = wanted(&resolve(view, &insets.borrow(), &storage.string(), &window))
         .into_iter()
         .filter(|k| k.range.end <= length)
         .collect();
     let inside = |k: &Kerned| k.range.start >= window.start && k.range.start <= window.end;
-    let mut kerned = std::mem::take(&mut state.kerned);
+    let mut kerned = std::mem::take(&mut insets.borrow_mut().kerned);
     kerned.sort_by_key(|k| (k.range.start, k.range.end));
     let old: Vec<Kerned> = kerned.iter().filter(|k| inside(k)).cloned().collect();
     kerned.retain(|k| !inside(k));
@@ -591,12 +548,12 @@ pub fn settle(view: &EditorTextView) {
         );
     }
     remove.sort_by_key(|r| r.start);
+    // TextKit asks for the insets while it takes the attributes, so none of them is borrowed here.
     apply(&storage, &remove, &wanted, &old);
     kerned.extend(wanted);
     kerned.sort_by_key(|k| (k.range.start, k.range.end));
-    state.kerned = kerned;
-    publish(view, &state.kerned);
-    drop(state);
+    publish(view, &kerned);
+    insets.borrow_mut().kerned = kerned;
     strip_typing(view);
     super::overlay::redraw(view);
 }
@@ -627,9 +584,24 @@ fn apply(storage: &NSTextStorage, remove: &[Range<usize>], wanted: &[Kerned], ol
     });
 }
 
+/// The insets stay on their places; after a restart each comes back from where it came from.
+pub(crate) const PLACED: Follower =
+    Follower::each(ide_core::signpost::name!("edit: insets"), Turn::Track, shift).restarting(start_over);
+
+fn start_over(view: &EditorTextView) {
+    for layer in [Layer::Inlay, Layer::Diagnostics, Layer::Blame] {
+        clear(view, layer);
+    }
+    reset(view);
+}
+
 /// The text of `view` was put in whole, without its attributes: every gap needs its kern again.
-pub(crate) fn reset(view: &EditorTextView) {
-    if let Ok(mut state) = view.ivars().added.insets.try_borrow_mut() {
+fn reset(view: &EditorTextView) {
+    {
+        let Ok(mut state) = view.ivars().added.insets.try_borrow_mut() else {
+            view.once_free(reset);
+            return;
+        };
         state.kerned.clear();
         state.full = true;
     }
@@ -899,47 +871,6 @@ mod tests {
         assert_eq!(anchor_in("😀y", 1), Some((0..2, 2)));
     }
 
-    fn change(utf16: Range<usize>, text: &str) -> Change {
-        let point = ide_document::Point {
-            line: 0,
-            utf8: 0,
-            utf16: 0,
-            utf32: 0,
-        };
-        Change {
-            revision: ide_document::Revision::new(1),
-            bytes: utf16.clone(),
-            utf16,
-            start: point,
-            old_end: point,
-            new_end: point,
-            text_utf16: text.encode_utf16().count(),
-            text: text.into(),
-        }
-    }
-
-    #[test]
-    fn an_offset_follows_edits_and_goes_with_its_character() {
-        let mut at = 5;
-        assert!(
-            follow_point(&mut at, &change(5..5, "yz")),
-            "typing at the gap keeps it before the typing"
-        );
-        assert_eq!(at, 5);
-        assert!(follow_point(&mut at, &change(0..0, "ab")));
-        assert_eq!(at, 7);
-        assert!(
-            !follow_point(&mut at, &change(6..7, "")),
-            "the character before it went"
-        );
-        let mut at = 5;
-        assert!(
-            follow_point(&mut at, &change(5..9, "")),
-            "text after it does not matter"
-        );
-        assert_eq!(at, 5);
-    }
-
     #[test]
     fn the_caret_stands_right_of_an_inlay_gap_and_left_of_ghost_text() {
         let rect = |x: f64, width: f64| {
@@ -958,18 +889,5 @@ mod tests {
             (60.0, 20.0),
             "a selection after it starts past the gap"
         );
-    }
-
-    #[test]
-    fn a_kerned_code_point_follows_edits_and_goes_when_replaced() {
-        let mut range = 4..5;
-        assert!(follow_range(&mut range, &change(5..5, "x")));
-        assert_eq!(range, 4..5);
-        assert!(
-            follow_range(&mut range, &change(4..4, "ab")),
-            "typing before it moves it"
-        );
-        assert_eq!(range, 6..7);
-        assert!(!follow_range(&mut range, &change(6..7, "q")));
     }
 }

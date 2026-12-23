@@ -464,7 +464,7 @@ fn render_licenses(js: &Path) -> Result<Vec<(String, String)>, String> {
         let entry = entry.map_err(|e| format!("{}: {e}", js.display()))?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if let Some(library) = name.strip_prefix("LICENSE-")
-            && !crate::bundle::FORMULA_FIELD.contains(&name.as_str())
+            && !render_page::FORMULA_FIELD.contains(&name.as_str())
         {
             found.push((library.to_string(), files::read_to_string(entry.path())?));
         }

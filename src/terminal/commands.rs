@@ -187,7 +187,7 @@ fn toggle_field(cx: &AppContext, view: &TerminalView) {
     if cx.terminals().config().input.field == on {
         return;
     }
-    let key = ide_core::settings::keys::TERMINAL_INPUT_FIELD;
+    let key = ide_terminal_config::keys::TERMINAL_INPUT_FIELD;
     if let Err(error) = ide_core::settings::Settings::load_user().set(&key, &on) {
         crate::diag::report("the input field setting", error);
     }

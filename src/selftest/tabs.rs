@@ -4,7 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use ide_core::settings::{Settings, keys};
+use ide_core::settings::Settings;
+use ide_ui_settings::keys;
 use objc2::rc::Retained;
 use splat_i18n::t;
 
@@ -125,10 +126,10 @@ fn variety(root: PathBuf) {
     };
     let _ = std::fs::write(root.join("site.css"), "h1 { color: red }\n");
     let _ = std::fs::write(root.join("notiz.md"), "# Notiz\n\nText.\n");
-    controller.open_file(&root.join("site.css"));
+    controller.tabs().open_file(&root.join("site.css"));
     crate::browser::open_tab(&controller, None);
     let replayed = super::panels::replay_agent(&controller, "51e1f7e5-0000-4000-8000-0000000000cc");
-    controller.open_file(&root.join("notiz.md"));
+    controller.tabs().open_file(&root.join("notiz.md"));
     let icons = crate::probe::tab_icons(&controller);
     check(
         "every tab shows a small icon before its title: files, the browser, the AI thread, the preview",
@@ -136,7 +137,8 @@ fn variety(root: PathBuf) {
         format!("{icons:?} for {:?}", crate::probe::window_tabs(&controller)),
     );
     let listed: Vec<bool> = controller
-        .tab_windows()
+        .tabs()
+        .windows()
         .iter()
         .map(|window| !window.isExcludedFromWindowsMenu())
         .collect();
@@ -184,7 +186,7 @@ fn plus(root: PathBuf) {
             .first()
             .and_then(|ids| ids.first())
         {
-            controller.select_tab_by_id(first);
+            controller.tabs().select(first);
         }
         crate::probe::move_front_tab(&controller, 40.0);
         let moved = crate::probe::tab_frames(&controller).first().copied();
@@ -226,7 +228,7 @@ fn line_start(line: usize) -> usize {
 
 /// Where the cursor of the editor in front is, by file name and offset.
 fn front_place(controller: &WindowController) -> Option<(String, usize)> {
-    let view = crate::editor::editor_of_tab(controller, controller.selected_tab()?)?;
+    let view = crate::editor::editor_of_tab(controller, controller.tabs().selected()?)?;
     let name = view.document().path()?.file_name()?.to_string_lossy().into_owned();
     Some((name, view.selectedRange().location))
 }
@@ -242,7 +244,7 @@ fn navigation(root: PathBuf) {
     let _ = std::fs::write(&long, &text);
     let _ = std::fs::write(&other, "other\n");
     let put = |path: &Path, offset: usize| {
-        controller.open_file(path);
+        controller.tabs().open_file(path);
         if let Some(view) = ide_ui_editor::probe::editor_of(&controller, path) {
             if let Some(window) = view.window() {
                 window.makeFirstResponder(Some(&view));
@@ -421,7 +423,7 @@ fn kept(controller: &WindowController, root: &Path, before: usize, editor: Optio
         tabs_of(controller),
     );
     crate::probe::click_in_tree(controller, &root.join("a.rs"), false);
-    controller.open_file(&root.join("a.rs"));
+    controller.tabs().open_file(&root.join("a.rs"));
     check(
         "opening the previewed file for good keeps its tab",
         crate::probe::tab_count(controller) == before + 3 && has(controller, "a.rs", false),

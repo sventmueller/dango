@@ -1,5 +1,5 @@
 //! The registry of the factory in the server as the AI tabs reach it: the tab on an order's session and the user's
-//! own Claude sessions started from it. The server numbers these sessions after [`FACTORY_SESSIONS`], so they never meet
+//! own Claude sessions started from it. The server numbers these sessions after [`ide_wire::FACTORY_SESSIONS`], so they never meet
 //! the app's own or the server's agent sessions, and takes their commands as those of every session. As with the server's
 //! agent sessions, a tab reads what the app keeps of the session and every call goes off the main thread on the session's
 //! lane (E430), the factory's events starting the reads.
@@ -13,11 +13,12 @@ use ide_core::lane::Step;
 use ide_leitstand::wire::{Call, StartedSession, TabEvent};
 use ide_remote::path_map::PathMap;
 use ide_server::{Client, Expected, Front, SessionOutcome, Turn};
+use ide_server_sessions::numbers::{session_of, there_of};
 use ide_session::{
     Command, Driver, Handle, HandleCall, HandleReply, Launch, LaunchError, PathKind, Reply, SessionId, SubscriberId,
 };
 use ide_ui_agent::{Link, Then, Unreached};
-use ide_wire::{Content, FACTORY_SESSIONS};
+use ide_wire::Content;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -42,7 +43,7 @@ pub(crate) fn host_factory_sessions(back: Back, slot: u64) -> Rc<dyn ide_ui_agen
 }
 
 fn factory_sessions_in(back: Back, slot: Option<u64>) -> Rc<dyn ide_ui_agent::Sessions> {
-    let Some(served) = back.with(|cx| Served::new(cx)) else {
+    let Some(served) = back.with(|cx| Served::new(&**cx)) else {
         return Rc::new(Gone);
     };
     Rc::new(FactorySessions { back, served, slot })
@@ -57,22 +58,12 @@ struct FactorySessions {
 
 /// The server's number of the tabs' session `session`.
 pub(super) fn there(session: SessionId) -> u64 {
-    super::hosts::there_of(session).map_or(session.get(), |(_, id)| id)
-}
-
-/// Whether `session` is one of a factory's in a server, the own one's or a remote machine's.
-pub(crate) fn is_factory(session: SessionId) -> bool {
-    (FACTORY_SESSIONS..=ide_wire::SERVER_SESSIONS).contains(&session.get())
-}
-
-/// Whether `session` is one of a remote machine's factory's.
-pub(crate) fn is_host_factory(session: SessionId) -> bool {
-    super::hosts::there_of(session).is_some()
+    there_of(session).map_or(session.get(), |(_, id)| id)
 }
 
 /// The way to the factory's session `session` and its number there, while its server answers.
 pub(crate) fn factory_way(cx: &AppContext, session: SessionId) -> Option<(Arc<dyn Way>, u64)> {
-    let slot = super::hosts::there_of(session).map(|(slot, _)| slot);
+    let slot = there_of(session).map(|(slot, _)| slot);
     let way: Arc<dyn Way> = Arc::new(factory_of(cx, slot)?);
     Some((way, there(session)))
 }
@@ -84,7 +75,7 @@ fn factory_of(cx: &AppContext, slot: Option<u64>) -> Option<Factory> {
             let there = cx.leitstand_runtime().remote().hosts().there_in(cx, slot)?;
             Some(Factory {
                 client: there.client,
-                map: Some(there.map),
+                map: there.map,
             })
         }
         None => Some(Factory {
@@ -113,14 +104,14 @@ pub(super) struct Factory {
 impl Factory {
     /// `value` with the paths as they are there.
     fn there<T: Serialize + DeserializeOwned>(&self, value: &T) -> Option<T> {
-        let there = super::hosts::outgoing(value, self.map.as_ref()?)?;
+        let there = ide_factory_client::outgoing(value, self.map.as_ref()?)?;
         serde_json::from_value(there).ok()
     }
 
     /// `value`, which came from there, with the paths as on this Mac.
     fn here<T: Serialize + DeserializeOwned>(&self, value: T) -> Option<T> {
         match &self.map {
-            Some(map) => super::hosts::incoming(&Content::of(&value).ok()?, map),
+            Some(map) => ide_factory_client::incoming(&Content::of(&value).ok()?, map),
             None => Some(value),
         }
     }
@@ -147,12 +138,12 @@ impl Factory {
     /// The factory's answer to `call`, read as `T`.
     fn ask<T: DeserializeOwned>(&self, call: &Call, wait: Duration) -> Result<T, Unreached> {
         let Some(map) = &self.map else {
-            let answer = super::asked_factory(&self.client, call, wait)?;
+            let answer = ide_factory_client::asked(&self.client, call, wait)?;
             return answer.read().map_err(|_| Unreached::Mismatch);
         };
-        let call = super::hosts::outgoing(call, map).ok_or(Unreached::Mismatch)?;
-        let answer = super::asked_factory(&self.client, &call, wait)?;
-        super::hosts::incoming(&answer, map).ok_or(Unreached::Mismatch)
+        let call = ide_factory_client::outgoing(call, map).ok_or(Unreached::Mismatch)?;
+        let answer = ide_factory_client::asked(&self.client, &call, wait)?;
+        ide_factory_client::incoming(&answer, map).ok_or(Unreached::Mismatch)
     }
 
     /// Tells the factory `call`, whose answer is nothing.
@@ -222,7 +213,7 @@ impl FactorySessions {
     /// The tabs' session of the factory's session `id`.
     fn session_of(&self, id: u64) -> SessionId {
         match self.slot {
-            Some(slot) => super::hosts::session_of(slot, id),
+            Some(slot) => session_of(slot, id),
             None => SessionId::new(id),
         }
     }
@@ -322,7 +313,7 @@ impl ide_ui_agent::Sessions for FactorySessions {
         });
         let start = Call::StartUserSession {
             launch: Box::new(portable),
-            once: super::new_id(),
+            once: ide_factory_client::new_id(),
         };
         let job = Box::new(move || {
             let answer = (0..STARTS)
@@ -392,18 +383,20 @@ impl ide_ui_agent::Sessions for Gone {
 
 #[cfg(test)]
 mod tests {
+    use ide_wire::FACTORY_SESSIONS;
+
     use super::*;
 
     #[test]
     fn a_prompt_into_an_order_whose_answer_was_lost_waits_for_its_server_instead_of_going_back() {
         let back = Back::unbound();
         let sessions = FactorySessions {
-            served: Served::unbound(back.clone()),
+            served: Served::unbound(back.clone().into()),
             back,
             slot: Some(0),
         };
         let sessions: &dyn ide_ui_agent::Sessions = &sessions;
-        let session = super::super::hosts::session_of(0, FACTORY_SESSIONS + 3);
+        let session = session_of(0, FACTORY_SESSIONS + 3);
         assert!(
             sessions.runs_once(session),
             "its connection is away, and its id stays good"

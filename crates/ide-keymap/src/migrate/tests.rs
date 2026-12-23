@@ -134,3 +134,37 @@ fn a_file_that_cannot_be_rewritten_still_gives_its_migrated_entries() {
         json!({"panel.tests": "cmd+5"})
     );
 }
+
+#[test]
+fn a_file_that_is_there_but_cannot_be_read_is_no_missing_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = ide_core::testing::scratch("keymap-unreadable");
+    let locked = dir.join("locked.json");
+    fs::write(&locked, r#"{"tab.new": "alt+cmd+t"}"#).unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    let latin = dir.join("latin.json");
+    fs::write(&latin, b"{\"tab.new\": \"\xe4\"}").unwrap();
+    let dangling = dir.join("dangling.json");
+    std::os::unix::fs::symlink(dir.join("gone/keybindings.json"), &dangling).unwrap();
+    for path in [locked, latin, dangling] {
+        let error = read_entries(&path).unwrap_err();
+        assert!(matches!(error, ReadError::Unreadable { .. }), "{error:?}");
+        assert!(error.explain().contains(&path.display().to_string()));
+        assert!(error.migrated().is_none());
+        let (_, problems) = crate::Keymap::load(&path);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+    }
+}
+
+#[test]
+fn entries_make_a_new_file_and_never_turn_a_dangling_link_into_one() {
+    let dir = ide_core::testing::scratch("keymap-write");
+    let entries = object(json!({"tab.new": "alt+cmd+t"}));
+    let path = dir.join("data/keybindings.json");
+    write_entries(&path, &entries).unwrap();
+    assert_eq!(read_entries(&path).unwrap().unwrap(), entries);
+    let link = dir.join("link.json");
+    std::os::unix::fs::symlink(dir.join("gone/keybindings.json"), &link).unwrap();
+    assert!(write_entries(&link, &entries).is_err());
+    assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+}

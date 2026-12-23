@@ -16,16 +16,18 @@ use ide_companion::{
     SEEN_FIELD, THREAD_FIELD, THREAD_TYPE, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, Want, detail_record, fit,
     from_json, live_record, receipt_record, thread_record, to_json, wait_record,
 };
-pub(crate) use ide_core::clock::now_ms_f64 as now_ms;
+use ide_core::clock::now_ms_f64 as now_ms;
 
+use super::Host;
 use super::commands::{self, Handled};
+use super::companion::{Identity, Wake};
+use super::ids::Ids;
 use super::prompt_lines::Again;
 use super::run_once::Begun;
-use super::state::{self, Ids};
 use super::store::Store;
+use super::threads::thread_view;
 use super::{images, snapshot};
-use crate::bridge::{Identity, Wake};
-use crate::hub::Hub;
+use crate::sessions;
 
 /// How long the bridge waits before it looks again whether iCloud is ready.
 const NOT_READY_LOOK: Duration = Duration::from_secs(5);
@@ -42,6 +44,16 @@ mod takeover;
 /// How long changes gather before the round they wake.
 const GATHER: Duration = Duration::from_millis(500);
 
+/// How a thread for a command handed to a client starts; a test hands in one that fails.
+type Spawner = fn(Box<dyn FnOnce() + Send>) -> std::io::Result<()>;
+
+fn spawn(work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+    std::thread::Builder::new()
+        .name("server-cloud-forward".into())
+        .spawn(work)
+        .map(drop)
+}
+
 /// What the bridge keeps between rounds.
 pub(super) struct Bridge<S: Store> {
     cloud: S,
@@ -49,6 +61,7 @@ pub(super) struct Bridge<S: Store> {
     identity: Identity,
     /// Where a command handed to a client sends its answer.
     answers: Sender<Wake>,
+    spawner: Spawner,
     record: String,
     cadence: Cadence,
     launched: f64,
@@ -103,9 +116,9 @@ fn wait_save(name: String, title: String, session: &str, request: &ide_companion
 
 /// Records whether the bridge writes, and tells the Mac apps when that changes: one that connected before the bridge
 /// started has to stop writing itself, or the iPhone lists this Mac twice.
-fn bridging(hub: &Hub, on: bool) {
+fn bridging(hub: &dyn Host, on: bool) {
     if hub.companion().set_bridging(on) {
-        hub.tell_windows(
+        hub.connected().tell_windows(
             ide_wire::capability::PHONE,
             &ide_companion::wire::PhoneEvent::Bridge { on },
         );
@@ -115,26 +128,26 @@ fn bridging(hub: &Hub, on: bool) {
 /// Runs rounds as long as the hub lives; a round starts early when `wakes` says something changed.
 pub(crate) fn run<S: Store>(
     cloud: S,
-    hub: Weak<Hub>,
+    hub: &Weak<impl Host>,
     identity: Identity,
     (answers, wakes): (Sender<Wake>, Receiver<Wake>),
 ) {
     let mut bridge = Bridge::new(cloud, identity, answers);
     loop {
         let wait = match hub.upgrade() {
-            Some(hub) if bridge.cloud.ready() && bridge.allowed(&hub) => {
-                bridging(&hub, true);
+            Some(hub) if bridge.cloud.ready() && bridge.allowed(&*hub) => {
+                bridging(&*hub, true);
                 bridge.round(&hub)
             }
             Some(hub) => {
-                bridging(&hub, false);
+                bridging(&*hub, false);
                 NOT_READY_LOOK
             }
             None => return,
         };
         match wakes.recv_timeout(wait) {
             Ok(Wake::Answered { command, handled }) => {
-                let written = hub.upgrade().map(|hub| bridge.answered(&hub, &command, *handled));
+                let written = hub.upgrade().map(|hub| bridge.answered(&*hub, &command, *handled));
                 if let Some(Err(error)) = written {
                     eprintln!("ide-server: iCloud: an answer was not written: {error:?}");
                 }
@@ -159,6 +172,7 @@ impl<S: Store> Bridge<S> {
             ids: identity.ids(),
             identity,
             answers,
+            spawner: spawn,
             cadence: Cadence::new(Duration::from_secs_f64(HERE_LIFETIME_MS / 1000.0)),
             launched: now_ms(),
             last_snapshot: String::new(),
@@ -175,7 +189,7 @@ impl<S: Store> Bridge<S> {
     }
 
     /// Whether the user lets the iPhone see this machine, as its app said last.
-    fn allowed(&mut self, hub: &Hub) -> bool {
+    fn allowed(&mut self, hub: &dyn Host) -> bool {
         let allowed = hub.tabs().kept().companion.unwrap_or(false);
         if !allowed && !self.last_snapshot.is_empty() {
             // Turned off: this machine leaves the iPhone at once.
@@ -191,7 +205,7 @@ impl<S: Store> Bridge<S> {
     }
 
     /// One round; how long until the next.
-    pub(super) fn round(&mut self, hub: &Arc<Hub>) -> Duration {
+    pub(super) fn round(&mut self, hub: &Arc<impl Host>) -> Duration {
         match self.try_round(hub) {
             Ok(wait) => wait,
             Err(Error::Failed(why)) => {
@@ -201,7 +215,8 @@ impl<S: Store> Bridge<S> {
         }
     }
 
-    fn try_round(&mut self, hub: &Arc<Hub>) -> Result<Duration, Error> {
+    fn try_round(&mut self, held: &Arc<impl Host>) -> Result<Duration, Error> {
+        let hub: &dyn Host = &**held;
         if let Err(error) = self.take_over() {
             eprintln!("ide-server: iCloud: the records of an earlier run were not taken over: {error:?}");
         }
@@ -211,11 +226,11 @@ impl<S: Store> Bridge<S> {
         let fresh = self.cadence.is_fresh(seen, now);
         let commands = self.commands(hub, found)?;
         // Without an answer from the agents' thread the commands wait for the next round (E405).
-        if let Some(agents) = state::running(hub).filter(|_| !commands.is_empty()) {
+        if let Some(agents) = sessions::running(hub.agents()).filter(|_| !commands.is_empty()) {
             for (record, command) in commands {
                 // While a restart is decided the commands wait for the next round, here or on the next server (E454).
-                let Some(_admitted) = hub.gate().try_enter() else { break };
-                self.carry_out(hub, &agents, &record, &command)?;
+                let Some(_admitted) = hub.try_enter() else { break };
+                self.carry_out(held, &agents, &record, &command)?;
             }
         }
         if fresh && now - self.alive >= ALIVE_EVERY_MS {
@@ -229,7 +244,7 @@ impl<S: Store> Bridge<S> {
             )?;
         }
         // No answer is no list of sessions: what the iPhone has of them stays for a round rather than going (E405).
-        if let Some(agents) = state::running(hub) {
+        if let Some(agents) = sessions::running(hub.agents()) {
             snapshot::prune(hub, &agents);
             snapshot::name_conversations(hub, &agents);
             self.publish(hub, &agents, now)?;
@@ -242,7 +257,7 @@ impl<S: Store> Bridge<S> {
 
     /// The commands of `found` and of the presence records' hints that are for this server and new, oldest first;
     /// one an earlier run may have answered already is looked up by its receipt first.
-    fn commands(&mut self, hub: &Hub, found: Vec<Found>) -> Result<Vec<(String, Command)>, Error> {
+    fn commands(&mut self, hub: &dyn Host, found: Vec<Found>) -> Result<Vec<(String, Command)>, Error> {
         let mut commands: Vec<(String, Command)> = Vec::new();
         self.stored.clear();
         for record in found {
@@ -282,11 +297,12 @@ impl<S: Store> Bridge<S> {
 
     fn carry_out(
         &mut self,
-        hub: &Arc<Hub>,
-        agents: &[state::Agent],
+        held: &Arc<impl Host>,
+        agents: &[sessions::Agent],
         record: &str,
         command: &Command,
     ) -> Result<(), Error> {
+        let hub: &dyn Host = &**held;
         let now = now_ms();
         // One command runs once, whichever way it came first (E410).
         let sort = super::run_once::Sort::of(&command.action);
@@ -353,7 +369,10 @@ impl<S: Store> Bridge<S> {
         if let Handled::Forward { connection, mut action } = done {
             images::carry(&mut action, &files);
             // The record stays until the Mac answered, so a command another round finds is not lost meanwhile.
-            self.hand_on(hub, &command.id, connection, action);
+            if let Err(error) = self.hand_on(held, &command.id, connection, action) {
+                eprintln!("ide-server: iCloud: a command waits for the next round, no thread to hand it on: {error}");
+                hub.companion().once().drop_it(&command.id);
+            }
             return Ok(());
         }
         if let Action::Fetch(Want::Terminal { session }) = &command.action
@@ -366,7 +385,7 @@ impl<S: Store> Bridge<S> {
     }
 
     /// Writes the receipt of command `id`, which ended as `done`, and deletes the command's record.
-    fn answered(&mut self, hub: &Hub, id: &str, done: Handled) -> Result<(), Error> {
+    fn answered(&mut self, hub: &dyn Host, id: &str, done: Handled) -> Result<(), Error> {
         self.answer(id, done)?;
         hub.companion().once().written(id);
         self.cloud
@@ -398,26 +417,27 @@ impl<S: Store> Bridge<S> {
 
     /// Hands command `id` to the Mac client of `connection` on a thread of its own, whose answer comes back through
     /// the bridge's wakes; a client can take minutes, as for a push.
-    fn hand_on(&self, hub: &Arc<Hub>, id: &str, connection: u64, action: ide_companion::Action) {
+    fn hand_on(
+        &self,
+        hub: &Arc<impl Host>,
+        id: &str,
+        connection: u64,
+        action: ide_companion::Action,
+    ) -> std::io::Result<()> {
         let (hub, identity, answers, command) = (
             Arc::clone(hub),
             self.identity.clone(),
             self.answers.clone(),
             id.to_owned(),
         );
-        let spawned = std::thread::Builder::new()
-            .name("server-cloud-forward".into())
-            .spawn(move || {
-                let handled = crate::bridge::forward(&hub, &identity, connection, action, &command);
-                hub.companion().once().end(&command, &handled);
-                let _ = answers.send(Wake::Answered {
-                    command,
-                    handled: Box::new(handled),
-                });
+        (self.spawner)(Box::new(move || {
+            let handled = super::forward::forward(&*hub, &identity, connection, action, &command);
+            hub.companion().once().end(&command, &handled);
+            let _ = answers.send(Wake::Answered {
+                command,
+                handled: Box::new(handled),
             });
-        if let Err(error) = spawned {
-            eprintln!("ide-server: no thread to hand a command on: {error}");
-        }
+        }))
     }
 
     /// Writes the receipt of command `id`, after the detail it fetched in the same request.
@@ -471,7 +491,7 @@ impl<S: Store> Bridge<S> {
     }
 
     /// Writes the state record when it changed or its heartbeat is due.
-    fn publish(&mut self, hub: &Hub, agents: &[state::Agent], now: f64) -> Result<(), Error> {
+    fn publish(&mut self, hub: &dyn Host, agents: &[sessions::Agent], now: f64) -> Result<(), Error> {
         let shown = snapshot::snapshot(hub, agents, &self.identity);
         self.tell(hub, &shown, now)?;
         let json = shown.to_json();
@@ -492,10 +512,10 @@ impl<S: Store> Bridge<S> {
 
     /// Writes the threads that changed, a notice for each request that newly waits, and deletes those of sessions
     /// that ended; what was written counts as written only once the save succeeded (E405).
-    fn write_threads(&mut self, hub: &Hub, agents: &[state::Agent]) -> Result<(), Error> {
+    fn write_threads(&mut self, hub: &dyn Host, agents: &[sessions::Agent]) -> Result<(), Error> {
         let mut staged = Staged::default();
         for agent in agents {
-            let mut shown = crate::bridge::thread_view(hub, &self.ids, agent);
+            let mut shown = thread_view(hub, &self.ids, agent);
             let session = shown.session.clone();
             // A question still streaming in has no answers yet, and its notice would stay without its text.
             for request in shown.requests.iter().filter(|request| !request.choices.is_empty()) {
@@ -547,26 +567,31 @@ impl<S: Store> Bridge<S> {
         }
     }
 
-    /// Writes the last lines of each terminal the iPhone watches, when they changed.
-    fn write_live(&mut self, hub: &Hub, now: f64) -> Result<(), Error> {
+    /// Writes the last lines of each terminal the iPhone watches, when they changed; lines count as written only once
+    /// the save succeeded.
+    fn write_live(&mut self, hub: &dyn Host, now: f64) -> Result<(), Error> {
         self.live.retain(|_, (until, _)| *until > now);
-        let mut changed: Vec<(String, Detail)> = Vec::new();
-        for (session, (_, last)) in &mut self.live {
+        let mut changed: Vec<(String, String)> = Vec::new();
+        let mut saves: Vec<Save> = Vec::new();
+        for (session, (_, last)) in &self.live {
             let detail = commands::tail(hub, &self.ids, session).map(Detail::Text);
             let Some(detail) = detail else { continue };
             let json = to_json(&detail);
             if *last != json {
-                changed.push((live_record(session), detail));
-                *last = json;
+                saves.push(self.detail_save(&live_record(session), &detail, None, now));
+                changed.push((session.clone(), json));
             }
         }
-        let saves: Vec<Save> = (changed.iter())
-            .map(|(record, detail)| self.detail_save(record, detail, None, now))
-            .collect();
         if saves.is_empty() {
             return Ok(());
         }
-        self.cloud.save_all(Priority::Watched, &saves)
+        self.cloud.save_all(Priority::Watched, &saves)?;
+        for (session, json) in changed {
+            if let Some((_, last)) = self.live.get_mut(&session) {
+                *last = json;
+            }
+        }
+        Ok(())
     }
 
     /// Deletes the details, receipts and notices whose lifetime ended.

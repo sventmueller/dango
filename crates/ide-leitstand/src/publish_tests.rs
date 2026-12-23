@@ -1,6 +1,6 @@
 //! Publishing's service calls answered from recordings (E177): a merge request found again by its marker or opened, a
 //! comment found again or made, the checks a restart makes (C66), the secrets scan as the factory takes it, and the
-//! failures in the CI panel's words.
+//! failures as the log keeps them.
 
 use std::sync::Arc;
 
@@ -20,7 +20,7 @@ macro_rules! fixture {
     };
 }
 
-/// The app's services as publishing's calls reach them: no folder is trusted, and a refusal reads as its debug form.
+/// The app's services as publishing's calls reach them: no folder is trusted.
 struct Untrusting;
 
 impl crate::LoginHost for Untrusting {
@@ -62,10 +62,6 @@ impl ForgeHost for Untrusting {
 
     fn default_branch(&self, _: &Path) -> Option<String> {
         None
-    }
-
-    fn problem(&self, error: &ide_ci::Error) -> String {
-        format!("{error:?}")
     }
 }
 
@@ -208,30 +204,14 @@ fn only_the_steps_that_reach_the_service_are_publishings() {
 fn a_merge_request_with_the_orders_marker_is_taken_and_otherwise_opened() {
     let (client, recorded) = service();
     assert_eq!(
-        open_change(
-            &client,
-            &Untrusting,
-            "order/o-1",
-            "main",
-            "Parse nested tables",
-            "Summary",
-            MARKER
-        ),
+        open_change(&client, "order/o-1", "main", "Parse nested tables", "Summary", MARKER),
         OpResult::ChangeOpened {
             change: ChangeRef::new(32, "https://github.com/acme/widget/pull/32", true),
         }
     );
     assert!(posts(&recorded).is_empty());
     assert_eq!(
-        open_change(
-            &client,
-            &Untrusting,
-            "order/o-1",
-            "main",
-            "Parse nested tables",
-            "Summary",
-            OTHER
-        ),
+        open_change(&client, "order/o-1", "main", "Parse nested tables", "Summary", OTHER),
         OpResult::ChangeOpened {
             change: ChangeRef::new(32, "https://github.com/acme/widget/pull/32", false),
         }
@@ -244,29 +224,28 @@ fn the_issue_is_commented_once_by_the_marker() {
     let (client, recorded) = service();
     let page = "https://github.com/acme/widget/issues/28#issuecomment-555";
     assert_eq!(
-        comment(&client, &Untrusting, 28, "Done in #32", MARKER),
+        comment(&client, 28, "Done in #32", MARKER),
         OpResult::Commented { url: page.into() }
     );
     assert!(posts(&recorded).is_empty());
     assert_eq!(
-        comment(&client, &Untrusting, 28, "Done in #32", OTHER),
+        comment(&client, 28, "Done in #32", OTHER),
         OpResult::Commented { url: page.into() }
     );
     assert_eq!(posts(&recorded), [format!("{GITHUB}/issues/28/comments")]);
 }
 
 #[test]
-fn a_refusal_of_the_service_fails_the_step_in_the_ci_panels_words() {
+fn a_refusal_of_the_service_fails_the_step_and_is_kept_untranslated() {
     let (client, recorded) = refusing();
-    let words = Untrusting.problem(&ide_ci::Error::Unauthorized {
+    let error = ide_ci::Error::Unauthorized {
         host: "github.com".into(),
-    });
-    let refused = OpResult::Failed { detail: words };
-    assert_eq!(
-        open_change(&client, &Untrusting, "order/o-1", "main", "t", "b", MARKER),
-        refused
-    );
-    assert_eq!(comment(&client, &Untrusting, 28, "b", MARKER), refused);
+    };
+    let fault = faults::of_ci(&error);
+    assert_eq!(fault.detail(), error.to_string());
+    let refused = OpResult::Failed { fault };
+    assert_eq!(open_change(&client, "order/o-1", "main", "t", "b", MARKER), refused);
+    assert_eq!(comment(&client, 28, "b", MARKER), refused);
     assert!(posts(&recorded).is_empty());
     let (client, _) = github(Recorded::new().answer(
         Method::Get,
@@ -276,7 +255,7 @@ fn a_refusal_of_the_service_fails_the_step_in_the_ci_panels_words() {
         &[],
     ));
     assert!(matches!(
-        open_change(&client, &Untrusting, "order/o-1", "main", "t", "b", MARKER),
+        open_change(&client, "order/o-1", "main", "t", "b", MARKER),
         OpResult::Failed { .. }
     ));
 }
@@ -330,7 +309,7 @@ fn after_a_restart_the_service_tells_which_steps_happened() {
 }
 
 #[test]
-fn a_scan_that_could_not_run_counts_as_gitleaks_missing() {
+fn a_scan_that_could_not_run_is_no_missing_gitleaks() {
     let finding = |line| ide_git::Finding {
         rule: "github-pat".into(),
         description: "GitHub token".into(),
@@ -339,23 +318,28 @@ fn a_scan_that_could_not_run_counts_as_gitleaks_missing() {
         end_line: line,
         commit: None,
     };
-    assert_eq!(scanned(Ok(ide_git::SecretScan::Clean)), SecretScan::Clean);
+    assert_eq!(scanned(Ok(ide_git::SecretScan::Clean)), Ok(SecretScan::Clean));
     assert_eq!(
         scanned(Ok(ide_git::SecretScan::Found(vec![finding(3), finding(7)]))),
-        SecretScan::Found {
+        Ok(SecretScan::Found {
             count: 2,
             places: vec!["3".into(), "7".into()],
-        }
+        })
     );
-    assert_eq!(scanned(Ok(ide_git::SecretScan::NotInstalled)), SecretScan::NotInstalled);
-    assert_eq!(scanned(Err(ide_git::Error::GitMissing)), SecretScan::NotInstalled);
+    assert_eq!(
+        scanned(Ok(ide_git::SecretScan::NotInstalled)),
+        Ok(SecretScan::NotInstalled)
+    );
+    let missing = ide_git::Error::GitMissing;
+    let why = faults::words(&faults::of_git(&missing));
+    assert!(scanned(Err(missing)).is_err_and(|said| faults::words(&said.fault()).contains(&why)));
 }
 
 #[test]
 fn nothing_is_pushed_from_a_folder_that_is_not_trusted() {
     let folder = ide_core::testing::scratch("leitstand-publish-untrusted");
     assert_eq!(pushed(&Untrusting, &folder, "order/o-1", SHA), untrusted());
-    assert!(matches!(untrusted(), OpResult::Failed { detail } if !detail.is_empty()));
-    assert!(matches!(not_run(), OpResult::Failed { detail } if !detail.is_empty()));
-    assert_ne!(untrusted(), not_run());
+    assert!(matches!(untrusted(), OpResult::Failed { fault } if !faults::words(&fault).is_empty()));
+    assert!(matches!(step_not_run(), OpResult::Failed { fault } if !faults::words(&fault).is_empty()));
+    assert_ne!(untrusted(), step_not_run());
 }

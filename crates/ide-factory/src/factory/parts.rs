@@ -38,7 +38,7 @@ pub struct Families<'a> {
 
 impl<'a> Families<'a> {
     pub fn of(factory: &'a Factory) -> Families<'a> {
-        Families::over(&factory.ledger.orders, &factory.rules)
+        Families::over(&factory.ledger.orders, factory.regime.rules())
     }
 
     /// The families of `orders`, whose budgets default to those of `rules`.
@@ -306,7 +306,7 @@ pub(super) fn predecessors_done(factory: &mut Factory, cx: &mut Cx, id: &OrderId
             if let Some(base) = newer {
                 factory.ledger.emit(cx, id, Event::Rebased { base });
             }
-            if factory.ledger.orders.get(id).map(Order::phase) == Some(&Phase::Predecessors) {
+            if factory.ledger.orders.get(id).map(Order::phase) == Some(Phase::Predecessors) {
                 factory.ledger.set_phase(cx, id, Phase::Idle);
             }
             true
@@ -355,7 +355,7 @@ pub(super) fn release_parts(factory: &mut Factory, cx: &mut Cx) {
         .ledger
         .orders
         .values()
-        .filter(|o| o.family().is_parent() && !o.finished() && *o.phase() == Phase::Parts)
+        .filter(|o| o.family().is_parent() && !o.finished() && o.phase() == Phase::Parts)
         .filter(|o| {
             o.family()
                 .children()
@@ -403,7 +403,12 @@ pub(super) fn abort_parts(factory: &mut Factory, cx: &mut Cx, id: &OrderId) {
         .map(|o| o.family().children().to_vec())
         .unwrap_or_default();
     for child in children {
-        if factory.ledger.orders.get(&child).is_some_and(|o| !o.finished()) {
+        if factory
+            .ledger
+            .orders
+            .get(&child)
+            .is_some_and(|o| !o.finished() && !o.newer())
+        {
             factory.ledger.stop_work(cx, &child);
             factory.ledger.set_condition(cx, &child, Condition::Aborted);
             factory.cleanup_next(cx, &child, false);

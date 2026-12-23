@@ -108,6 +108,82 @@ fn a_write_replaces_the_file_there_with_its_mode_and_the_copy_follows_without_a_
     );
 }
 
+/// Has the server's `tar` pack first, then say so at the pipe `packed` in `dir` and send nothing before `go` is
+/// opened, so a test acts while an archive with the older content is on its way.
+fn hold_archives(bench: &Bench, dir: &Path) {
+    std::fs::create_dir_all(dir).unwrap();
+    let path = std::env::var("PATH").unwrap();
+    let real = std::env::split_paths(&path)
+        .map(|folder| folder.join("tar"))
+        .find(|tar| tar.is_file())
+        .unwrap();
+    let wrapper = format!(
+        "#!/bin/sh\n{} \"$@\" >\"$HOLD/archive\"\necho >\"$HOLD/packed\"\ncat \"$HOLD/go\" >/dev/null\ncat \"$HOLD/archive\"",
+        real.display()
+    );
+    ide_core::testing::script(dir, "tar", &wrapper);
+    for pipe in ["packed", "go"] {
+        ide_core::testing::named_pipe(&dir.join(pipe));
+    }
+    let path = format!("{}:{path}", dir.display());
+    // The first round kept the `PATH` it found, which the probe of a new connection starts from.
+    bench.mirror.inner.short.keep_path(&path);
+    bench.mirror.inner.long.keep_path(&path);
+    *bench.local.env.lock_ignoring_poison() = vec![
+        ("HOLD".into(), dir.to_string_lossy().into_owned()),
+        ("PATH".into(), path),
+    ];
+}
+
+#[test]
+fn a_save_during_a_copy_neither_waits_for_the_line_nor_is_undone_by_what_it_brings() {
+    let bench = Bench::new("write-during-copy", &[]);
+    bench.mirror.close();
+    let hold = bench.dir.join("hold");
+    hold_archives(&bench, &hold);
+    for name in ["saved.txt", "deleted.txt", "old/moved.txt", "other.txt"] {
+        let path = bench.server.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "older\n").unwrap();
+    }
+    bench.mirror.sync(Trigger::Connected);
+    std::fs::read(hold.join("packed")).unwrap();
+    // The round that runs is the last, so nothing sets its mistakes right.
+    bench.mirror.inner.control.lock_ignoring_poison().paused = true;
+    let (done, saved) = std::sync::mpsc::channel();
+    let (mirror, root) = (bench.mirror.clone(), bench.root.clone());
+    let saving = std::thread::spawn(move || {
+        mirror.write(&root.join("saved.txt"), b"mine\n", None).unwrap();
+        mirror.delete(&root.join("deleted.txt")).unwrap();
+        mirror.rename(&root.join("old"), &root.join("new")).unwrap();
+        done.send(()).unwrap();
+    });
+    let in_time = saved.recv_timeout(std::time::Duration::from_secs(20));
+    let during = bench.here("saved.txt");
+    std::fs::write(hold.join("go"), "").unwrap();
+    saving.join().unwrap();
+    bench.mirror.wait();
+    assert!(in_time.is_ok(), "the save waited for the archive");
+    assert_eq!(during.as_deref(), Some("mine\n"));
+    assert_eq!(bench.here("saved.txt").as_deref(), Some("mine\n"));
+    assert_eq!(bench.here("deleted.txt"), None);
+    assert_eq!(bench.here("old/moved.txt"), None);
+    assert_eq!(bench.here("other.txt").as_deref(), Some("older\n"));
+}
+
+#[test]
+fn a_link_that_would_lead_out_from_its_new_place_does_not_move_along() {
+    let bench = Bench::new("write-move-link", &[("a.txt", "a\n"), ("x/y/b.txt", "b\n")]);
+    std::os::unix::fs::symlink("../../a.txt", bench.server.join("x/y/l")).unwrap();
+    bench.mirror.sync_now(Trigger::Focus);
+    assert_eq!(bench.here("x/y/l").as_deref(), Some("a\n"));
+    bench.mirror.inner.control.lock_ignoring_poison().paused = true;
+    bench.mirror.rename(&bench.copy("x/y"), &bench.copy("z")).unwrap();
+    assert_eq!(bench.here("z/b.txt").as_deref(), Some("b\n"));
+    assert!(std::fs::symlink_metadata(bench.copy("z/l")).is_err());
+    assert!(!bench.mirror.holds(&bench.copy("z/l")) && !bench.mirror.holds(&bench.copy("x/y/l")));
+}
+
 #[test]
 fn a_file_changed_there_since_it_was_read_is_not_overwritten() {
     let bench = Bench::new("write-conflict", &[("a.txt", "read\n")]);

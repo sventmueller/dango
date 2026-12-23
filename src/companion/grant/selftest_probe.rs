@@ -3,8 +3,8 @@
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSWindow;
 
-use super::phones::Asked;
 use super::{AppContext, ask, change};
+use ide_grant::Asked;
 
 /// Shows the question about an iPhone called `name` on `window` and remembers the answer, as a new one would have it.
 pub(crate) fn ask_about_iphone(cx: &AppContext, mtm: MainThreadMarker, window: &NSWindow, name: &str) {

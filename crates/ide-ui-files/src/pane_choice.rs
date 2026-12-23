@@ -7,7 +7,7 @@ use objc2::{DefinedClass, MainThreadOnly, sel};
 use objc2_app_kit::{NSMenu, NSOutlineView};
 use splat_i18n::{t, tf};
 
-use crate::host::{Side, host};
+use crate::host::{Side, open_host};
 use crate::view::{FileTreeSource, path_of};
 use ide_project::files_panel::Kind;
 use ide_ui_common::util::{item, separator, set_target};
@@ -23,12 +23,12 @@ impl FileTreeSource {
         else {
             return false;
         };
-        if path.is_dir() {
+        if self.kind_of(&path) == Some(Kind::Folder) {
             return false;
         }
         let workspace = self.ivars().workspace;
         if !choose {
-            host().open_beside(workspace, &path, Side::Right);
+            open_host().open_beside(workspace, &path, Side::Right);
             return true;
         }
         if let Ok(row) = usize::try_from(row) {
@@ -39,7 +39,7 @@ impl FileTreeSource {
             .model
             .borrow_mut()
             .open_menu(Some(&path), Some(Kind::File), &[]);
-        let menu = self.pane_menu(&host().pane_choices(workspace));
+        let menu = self.pane_menu(&open_host().pane_choices(workspace));
         let rect = view.rectOfRow(row);
         let point = objc2_foundation::NSPoint::new(rect.origin.x + 24.0, rect.origin.y + rect.size.height);
         menu.popUpMenuPositioningItem_atLocation_inView(None, point, Some(view));
@@ -70,7 +70,7 @@ impl FileTreeSource {
         let Some(path) = self.ivars().model.borrow().clicked().map(std::path::Path::to_path_buf) else {
             return;
         };
-        host().open_in_pane(self.ivars().workspace, &path, chosen_pane(number));
+        open_host().open_in_pane(self.ivars().workspace, &path, chosen_pane(number));
     }
 }
 

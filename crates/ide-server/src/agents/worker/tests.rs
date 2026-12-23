@@ -2,8 +2,8 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use ide_wire::Reply;
 use ide_wire::refusal::{BUSY, NO_WORKER, NOT_RUN, UNCLEAR};
+use ide_wire::{Refusal, SessionList};
 
 use super::super::queue::{Kind, Pending, Queued, REQUESTS};
 use super::super::{Agents, Answer};
@@ -11,53 +11,50 @@ use super::*;
 
 const WAIT: Duration = Duration::from_secs(10);
 
-fn reply() -> (Answer, mpsc::Receiver<Reply>) {
+/// What a question about a `T` hears.
+type Heard<T> = mpsc::Receiver<Result<T, Refusal>>;
+
+fn reply<T: Send + 'static>() -> (Answer<T>, Heard<T>) {
     let (tell, heard) = mpsc::channel();
-    let answer: Answer = Box::new(move |reply| {
+    let answer: Answer<T> = Box::new(move |reply| {
         let _ = tell.send(reply);
     });
     (answer, heard)
 }
 
 /// The code of the refusal `reply`.
-fn code(reply: Reply) -> String {
-    match reply {
-        Reply::Refused(why) => why.code,
-        other => panic!("not refused: {other:?}"),
-    }
+fn code<T: std::fmt::Debug>(reply: Result<T, Refusal>) -> String {
+    reply.expect_err("refused").code
 }
 
 fn hold(agents: &Agents) -> mpsc::Sender<()> {
     agents.hold()
 }
 
-fn sessions(agents: &Agents) -> Reply {
+fn sessions(agents: &Agents) -> Result<SessionList, Refusal> {
     let (answer, heard) = reply();
     agents.session_list(answer);
     heard.recv_timeout(WAIT).expect("the list is answered")
 }
 
 fn listed(agents: &Agents) -> Vec<ide_wire::SessionEntry> {
-    match sessions(agents) {
-        Reply::SessionList(list) => list.sessions,
-        other => panic!("no list: {other:?}"),
-    }
+    sessions(agents).expect("a list").sessions
 }
 
-/// A request that counts how often it ran and answers `Done`.
-fn counted(agents: &Agents, kind: Kind, runs: &Arc<AtomicUsize>) -> mpsc::Receiver<Reply> {
+/// A request that counts how often it ran and answers.
+fn counted(agents: &Agents, kind: Kind, runs: &Arc<AtomicUsize>) -> Heard<()> {
     let (answer, heard) = reply();
     let runs = Arc::clone(runs);
-    agents.answered(kind, answer, move |_, answer: Pending| {
+    agents.answered(kind, answer, move |_, answer: Pending<()>| {
         runs.fetch_add(1, Ordering::SeqCst);
-        answer.send(Reply::Done);
+        answer.send(());
     });
     heard
 }
 
 #[test]
 fn a_thread_that_does_not_start_refuses_and_the_next_call_starts_one() {
-    let mut agents = Agents::new(Weak::new());
+    let mut agents = Agents::new(Weak::<crate::Hub>::new());
     agents.spawner = |_| Err(std::io::Error::other("no thread"));
     assert_eq!(code(sessions(&agents)), NO_WORKER);
     assert!(agents.worker.lock_ignoring_poison().is_none());
@@ -68,12 +65,12 @@ fn a_thread_that_does_not_start_refuses_and_the_next_call_starts_one() {
 
 #[test]
 fn a_job_that_panics_is_answered_once_and_those_behind_it_run_on() {
-    let agents = Agents::new(Weak::new());
+    let agents = Agents::new(Weak::<crate::Hub>::new());
     let release = hold(&agents);
     let (panicked, runs) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
     let (answer, failed) = reply();
     let ran = Arc::clone(&panicked);
-    agents.answered(Kind::Request(10), answer, move |_, _answer: Pending| {
+    agents.answered(Kind::Request(10), answer, move |_, _answer: Pending<()>| {
         ran.fetch_add(1, Ordering::SeqCst);
         panic!("a job of the agents fails");
     });
@@ -86,8 +83,8 @@ fn a_job_that_panics_is_answered_once_and_those_behind_it_run_on() {
         failed.recv_timeout(Duration::from_millis(100)).is_err(),
         "answered once"
     );
-    assert_eq!(behind.recv_timeout(WAIT).unwrap(), Reply::Done);
-    assert_eq!(ended.recv_timeout(WAIT).unwrap(), Reply::Done);
+    assert_eq!(behind.recv_timeout(WAIT).unwrap(), Ok(()));
+    assert_eq!(ended.recv_timeout(WAIT).unwrap(), Ok(()));
 
     let (tell, generation) = mpsc::channel();
     agents.post(Queued::plain(
@@ -104,11 +101,11 @@ fn a_job_that_panics_is_answered_once_and_those_behind_it_run_on() {
 
 #[test]
 fn a_session_whose_agent_goes_away_mid_call_ends_the_call_without_an_answer() {
-    let agents = Agents::new(Weak::new());
+    let agents = Agents::new(Weak::<crate::Hub>::new());
     let (answer, heard) = reply();
     let (keep, kept) = mpsc::channel::<Box<dyn FnOnce() + Send>>();
-    agents.answered(Kind::Request(0), answer, move |_, answer: Pending| {
-        let _ = keep.send(Box::new(move || answer.send(Reply::Done)));
+    agents.answered(Kind::Request(0), answer, move |_, answer: Pending<()>| {
+        let _ = keep.send(Box::new(move || answer.send(())));
     });
     let callback = kept.recv_timeout(WAIT).unwrap();
     assert!(heard.recv_timeout(Duration::from_millis(100)).is_err());
@@ -118,9 +115,9 @@ fn a_session_whose_agent_goes_away_mid_call_ends_the_call_without_an_answer() {
 
 #[test]
 fn a_thread_that_ended_refuses_what_waited_and_the_next_call_starts_one() {
-    let agents = Agents::new(Weak::new());
+    let agents = Agents::new(Weak::<crate::Hub>::new());
     let queue = Arc::new(Queue::default());
-    let (answer, heard) = reply();
+    let (answer, heard) = reply::<()>();
     queue
         .push(Queued::answered(Kind::Request(1), Pending::new(answer), |_, _| {}))
         .ok()
@@ -133,16 +130,16 @@ fn a_thread_that_ended_refuses_what_waited_and_the_next_call_starts_one() {
 
 #[test]
 fn under_backpressure_the_limits_hold_order_is_kept_and_ending_gets_through() {
-    let agents = Agents::new(Weak::new());
+    let agents = Agents::new(Weak::<crate::Hub>::new());
     let release = hold(&agents);
     let order = Arc::new(Mutex::new(Vec::new()));
     let mut answers = Vec::new();
     for index in 0..REQUESTS {
         let (answer, heard) = reply();
         let order = Arc::clone(&order);
-        agents.answered(Kind::Request(1), answer, move |_, answer: Pending| {
+        agents.answered(Kind::Request(1), answer, move |_, answer: Pending<()>| {
             order.lock_ignoring_poison().push(index);
-            answer.send(Reply::Done);
+            answer.send(());
         });
         answers.push(heard);
     }
@@ -158,9 +155,9 @@ fn under_backpressure_the_limits_hold_order_is_kept_and_ending_gets_through() {
     drop(release);
 
     for heard in answers {
-        assert_eq!(heard.recv_timeout(WAIT).unwrap(), Reply::Done);
+        assert_eq!(heard.recv_timeout(WAIT).unwrap(), Ok(()));
     }
-    assert_eq!(ended.recv_timeout(WAIT).unwrap(), Reply::Done);
+    assert_eq!(ended.recv_timeout(WAIT).unwrap(), Ok(()));
     assert_eq!(*order.lock_ignoring_poison(), (0..REQUESTS).collect::<Vec<_>>());
 }
 
@@ -191,7 +188,7 @@ fn not_free(started: &Result<(), ide_session::LaunchError>) -> bool {
 
 #[test]
 fn a_fresh_book_numbers_after_every_session_given_before() {
-    let agents = Agents::new(Weak::new());
+    let agents = Agents::new(Weak::<crate::Hub>::new());
     agents.numbered.store(ide_wire::SERVER_SESSIONS + 41, Ordering::Relaxed);
     let given = start_at(&agents, ide_wire::SERVER_SESSIONS + 41);
     assert!(!not_free(&given), "an id given before counts as this book's: {given:?}");

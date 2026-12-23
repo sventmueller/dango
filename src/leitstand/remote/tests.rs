@@ -1,8 +1,10 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use ide_server::factory::OnSession;
 use ide_session::SessionId;
 use ide_wire::FACTORY_SESSIONS;
+use serde::Serialize;
 
 use super::*;
 
@@ -12,6 +14,7 @@ const WAIT: Duration = Duration::from_secs(10);
 fn services() -> crate::host::LeitstandServices {
     crate::host::LeitstandServices {
         secrets: Arc::new(ide_secrets::Memory::default()),
+        back: crate::leitstand::Back::unbound(),
     }
 }
 
@@ -29,13 +32,9 @@ fn an_account_answer_crosses_as_the_json_the_server_reads() {
 /// What [`Heard`] heard of its sessions: the number and the call.
 type HeardCall = (u64, ide_server::factory::OnSession);
 
-/// A factory that keeps the calls it hears, counts those the server's journal lets through, and answers each call on a
-/// session with `reply`.
+/// A factory that keeps the calls on sessions it hears and answers each call with `reply`.
 struct Heard {
     sessions: std::sync::Mutex<Vec<HeardCall>>,
-    calls: std::sync::Mutex<Vec<Content>>,
-    /// What its answer to a call of its own waits for, if anything.
-    held: Option<std::sync::Mutex<std::sync::mpsc::Receiver<()>>>,
     reply: Option<Content>,
 }
 
@@ -43,19 +42,13 @@ impl Heard {
     fn replying(reply: &impl Serialize) -> Arc<Heard> {
         Arc::new(Heard {
             sessions: std::sync::Mutex::default(),
-            calls: std::sync::Mutex::default(),
-            held: None,
             reply: Content::of(reply).ok(),
         })
     }
 }
 
 impl ide_server::factory::Factory for Heard {
-    fn call(&self, call: ide_leitstand::wire::Call, answer: ide_server::factory::Answer) {
-        self.calls.lock().unwrap().push(Content::of(&call).unwrap());
-        if let Some(held) = &self.held {
-            let _ = held.lock().unwrap().recv_timeout(WAIT);
-        }
+    fn call(&self, _call: ide_leitstand::wire::Call, answer: ide_server::factory::Answer) {
         answer(self.reply.clone());
     }
 
@@ -103,30 +96,6 @@ fn a_command_of_an_orders_session_comes_twice_and_runs_once() {
     assert_eq!(heard.sessions.lock().unwrap().len(), 1);
 }
 
-#[test]
-fn a_call_that_changes_an_order_runs_once_though_its_answer_was_late() {
-    let (let_go, held) = std::sync::mpsc::channel();
-    let heard = Arc::new(Heard {
-        held: Some(std::sync::Mutex::new(held)),
-        ..Arc::into_inner(Heard::replying(&"o7")).unwrap()
-    });
-    let (_dir, client) = factory_client("lr-late", heard.clone());
-    let call = Call::StartDraft {
-        root: "/work/app".into(),
-        draft: ide_leitstand::model::draft::Draft::default(),
-        once: new_id(),
-    };
-    let first = asked_factory(&client, &call, Duration::from_millis(20));
-    assert_eq!(first.err(), Some(Unreached::Unanswered));
-    let_go.send(()).unwrap();
-    let mut again = Err(Unreached::Unanswered);
-    while again == Err(Unreached::Unanswered) {
-        again = asked_factory(&client, &call, WAIT).map(|answer| answer.read::<String>().unwrap());
-    }
-    assert_eq!(again, Ok("o7".to_owned()));
-    assert_eq!(heard.calls.lock().unwrap().len(), 1);
-}
-
 /// A factory that answers every call with nothing.
 struct Silent;
 
@@ -166,15 +135,10 @@ fn a_factory_without_an_answer_gives_the_handle_none_and_runs_no_such_session() 
 }
 
 #[test]
-fn the_factorys_sessions_lie_between_the_apps_and_the_servers_agents() {
+fn a_factorys_session_has_its_servers_number_there() {
     let own = SessionId::new(FACTORY_SESSIONS + 5);
-    assert!(sessions::is_factory(own) && !sessions::is_host_factory(own));
     assert_eq!(sessions::there(own), own.get(), "the own server's number is the tabs'");
-    assert!(!sessions::is_factory(SessionId::new(7)));
-    assert!(!sessions::is_factory(SessionId::new(ide_wire::SERVER_SESSIONS + 1)));
-    let elsewhere = hosts::session_of(2, own.get());
-    assert!(sessions::is_factory(elsewhere) && sessions::is_host_factory(elsewhere));
-    assert_ne!(elsewhere, hosts::session_of(1, own.get()));
+    let elsewhere = ide_server_sessions::numbers::session_of(2, own.get());
     assert_eq!(sessions::there(elsewhere), own.get(), "a machine's number is its own");
 }
 
@@ -189,35 +153,12 @@ fn no_answer_to_a_start_means_no_server() {
 }
 
 #[test]
-fn a_call_names_the_folder_that_decides_its_server_and_without_one_the_app_keeps_the_orders() {
+fn without_a_server_app_the_app_keeps_the_orders_and_no_server_comes_or_goes() {
     let cx = AppContext::default();
-    let here = PathBuf::from("/work/app");
-    let order = ide_factory::OrderId("o1".into());
-    assert_eq!(root_of(&Call::Attach(here.clone())), Some(here.as_path()));
-    assert_eq!(
-        root_of(&Call::Detail {
-            root: here.clone(),
-            order
-        }),
-        Some(here.as_path())
-    );
-    assert_eq!(root_of(&Call::Running), None);
-    assert_eq!(root_of(&settings_call()), None, "the defaults are no folder's");
+    let here = Path::new("/work/app");
     assert!(!served(&cx), "a test binary has no server app");
-    assert!(!served_for(&cx, &Call::Panel(here.clone())));
-    assert!(!served_for(&cx, &Call::Running));
-    assert!(!served_at(&cx, &here));
-}
-
-#[test]
-fn without_a_server_a_call_has_no_answer_and_its_coming_and_going_changes_nothing() {
-    let cx = AppContext::default();
-    let here = PathBuf::from("/work/app");
-    assert!(matches!(
-        read::<Option<ide_factory::panel::Panel>>(&cx, &Call::Panel(here.clone())),
-        Read::Waiting
-    ));
-    tell(&cx, &Call::Attach(here));
+    assert!(!served_at(&cx, here));
+    assert!(route(&cx, here).is_none());
     connected(&cx);
     lost(&cx);
     send_settings(&cx);

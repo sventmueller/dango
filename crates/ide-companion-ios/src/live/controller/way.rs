@@ -18,6 +18,7 @@ use super::super::stream::{News, Stream};
 use super::LiveController;
 use crate::appearance::{guarded, ns};
 use crate::direct::attach::{self, NoStream};
+use crate::direct::route::Route;
 use crate::{direct, remote, screen};
 
 /// How long the first connection may take before the terminal's lines show in the meantime.
@@ -51,7 +52,7 @@ impl LiveController {
         if ivars.begun.get() || !self.watched() || ivars.way.get() == Way::Ended || ivars.room.get().is_none() {
             return;
         }
-        if let Some(why) = direct::only_listed(&ivars.session) {
+        if let Some(why) = Route::to(&ivars.session).only_listed() {
             ivars.way.set(Way::Ended);
             self.arrange();
             return screen::empty(self, "terminal", why, None);
@@ -232,14 +233,13 @@ impl LiveController {
     /// What the header says of the way.
     pub(super) fn state(&self) -> &'static str {
         let ivars = self.ivars();
-        let prefix = ide_companion::mac_prefix(&ivars.session);
         match ivars.way.get() {
             _ if ivars.demo => "",
             Way::Joining => t("Verbindet …"),
             Way::Live => t("Live"),
             Way::Ended => t("Beendet"),
             Way::Lines if ivars.lost.borrow().is_some() => t("Keine Verbindung"),
-            Way::Lines if direct::route(prefix).is_some() => t("Verzögert"),
+            Way::Lines if Route::to(&ivars.session).answers() => t("Verzögert"),
             Way::Lines => t("Über iCloud, verzögert"),
         }
     }

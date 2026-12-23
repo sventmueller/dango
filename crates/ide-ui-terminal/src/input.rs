@@ -6,6 +6,9 @@
 //! the menus: a ⌘ key reaches the view only when no menu item took it, and then only programs that asked for ⌘ via the
 //! kitty keyboard protocol get it.
 
+mod latency;
+mod model;
+
 use std::cell::{Cell, Ref, RefCell};
 
 use ide_terminal::input::ModifierKey;
@@ -16,31 +19,25 @@ use objc2::{DefinedClass, Message, sel};
 use objc2_app_kit::{NSCursor, NSEvent, NSEventModifierFlags};
 use objc2_foundation::{NSArray, NSAttributedString, NSRange, NSRect, NSString, NSUInteger};
 
+pub(crate) use self::latency::Latency;
+use self::model::{Composition, direct, moves_by_words};
 use super::view::TerminalView;
 use crate::keys;
 
 /// AppKit's `NSNotFound`, which ranges use to say "none".
 pub(crate) const NOT_FOUND: NSUInteger = NSUInteger::MAX >> 1;
 
-/// The keyboard of a terminal view: what an input method composes, the key being interpreted, and how long a key takes
-/// to show.
+/// The keyboard of a terminal view: what an input method composes and the key being interpreted.
 #[derive(Default)]
 pub(crate) struct KeyState {
-    /// Text an input method is composing.
-    marked: RefCell<String>,
-    /// The part of `marked` the input method selected, as location and length.
-    selection: Cell<(usize, usize)>,
+    composition: Composition,
     /// The key being interpreted while `interpretKeyEvents:` runs.
     event: RefCell<Option<Retained<NSEvent>>>,
     /// An input method or the text system answered the key being interpreted.
     answered: Cell<bool>,
-    /// The interval from the first key since the last snapshot of the screen until the frame that draws the next one.
-    typed: RefCell<Option<ide_core::signpost::Interval>>,
-    /// That interval once the snapshot is taken, until its frame is drawn.
-    typed_shown: RefCell<Option<ide_core::signpost::Interval>>,
 }
 
-fn modifiers(flags: NSEventModifierFlags) -> Modifiers {
+pub(crate) fn modifiers(flags: NSEventModifierFlags) -> Modifiers {
     Modifiers {
         shift: flags.contains(NSEventModifierFlags::Shift),
         control: flags.contains(NSEventModifierFlags::Control),
@@ -184,14 +181,14 @@ fn text_navigation(view: &TerminalView, event: &NSEvent) -> Option<&'static [u8]
     if alternate {
         return None;
     }
-    let flags = event.modifierFlags();
-    let held = |flag| flags.contains(flag);
-    let alt = held(NSEventModifierFlags::Option);
-    let command = held(NSEventModifierFlags::Command);
-    if held(NSEventModifierFlags::Control) || held(NSEventModifierFlags::Shift) || alt == command {
-        return None;
-    }
-    keys::text_navigation(keys::named(event.keyCode())?, alt)
+    let by_words = moves_by_words(modifiers(event.modifierFlags()))?;
+    keys::text_navigation(keys::named(event.keyCode())?, by_words)
+}
+
+/// The location and length `part` as AppKit's range, which says "none" with a location of its own.
+fn range(part: Option<(usize, usize)>) -> NSRange {
+    let (location, length) = part.unwrap_or((NOT_FOUND, 0));
+    NSRange::new(location, length)
 }
 
 impl KeyState {
@@ -209,11 +206,7 @@ impl KeyState {
             return true;
         }
         view.mark_key();
-        let mut typed = self.typed.borrow_mut();
-        if typed.is_none() {
-            *typed = ide_core::signpost::begin(ide_core::signpost::name!("term-key"));
-        }
-        drop(typed);
+        ivars.latency.key_pressed();
         ivars.screen.wake_cursor(view);
         let action = action_of(event);
         if !self.has_marked()
@@ -227,9 +220,7 @@ impl KeyState {
             if event.modifierFlags().contains(NSEventModifierFlags::Command) {
                 return key_of(event, action).is_some_and(|key| send(view, &key));
             }
-            if let Some(key) = key_of(event, action).filter(|key| {
-                matches!(key.code, KeyCode::Named(_)) || key.keypad || key.modifiers.control || key.modifiers.alt
-            }) {
+            if let Some(key) = key_of(event, action).filter(direct) {
                 send(view, &key);
                 return true;
             }
@@ -324,8 +315,8 @@ impl KeyState {
 
     pub(crate) fn set_marked(&self, view: &TerminalView, string: &AnyObject, selected: NSRange) {
         self.answered.set(true);
-        *self.marked.borrow_mut() = text_of(string);
-        self.selection.set((selected.location, selected.length));
+        self.composition
+            .set(text_of(string), (selected.location, selected.length));
         view.ivars().screen.invalidate_cursor(view);
     }
 
@@ -344,54 +335,25 @@ impl KeyState {
     }
 
     fn clear_marked(&self, view: &TerminalView) {
-        let had = !std::mem::take(&mut *self.marked.borrow_mut()).is_empty();
-        if had {
+        if self.composition.end() {
             view.ivars().screen.invalidate_cursor(view);
         }
     }
 
     pub(crate) fn has_marked(&self) -> bool {
-        !self.marked.borrow().is_empty()
+        self.composition.is_on()
     }
 
     pub(crate) fn marked(&self) -> Ref<'_, String> {
-        self.marked.borrow()
+        self.composition.text()
     }
 
     pub(crate) fn marked_selection(&self) -> NSRange {
-        if !self.has_marked() {
-            return NSRange::new(NOT_FOUND, 0);
-        }
-        let (location, length) = self.selection.get();
-        NSRange::new(location, length)
+        range(self.composition.selection())
     }
 
     pub(crate) fn marked_range(&self) -> NSRange {
-        let length = self.marked.borrow().encode_utf16().count();
-        if length == 0 {
-            NSRange::new(NOT_FOUND, 0)
-        } else {
-            NSRange::new(0, length)
-        }
-    }
-
-    /// A snapshot was taken since the first key: its interval runs on until that frame is drawn.
-    pub(crate) fn typed_taken(&self) {
-        if let Some(typed) = self.typed.borrow_mut().take() {
-            *self.typed_shown.borrow_mut() = Some(typed);
-        }
-    }
-
-    /// Ends the interval of the keys since the last frame, which the render thread draws on its own.
-    pub(crate) fn end_typed(&self) {
-        if let Some(typed) = self.typed.borrow_mut().take() {
-            drop(typed);
-        }
-    }
-
-    /// Ends the interval of the keys whose frame was drawn.
-    pub(crate) fn typed_drawn(&self) {
-        drop(self.typed_shown.borrow_mut().take());
+        range(self.composition.range())
     }
 
     /// The cursor's cell on the screen, where input methods put their candidate window.

@@ -9,7 +9,9 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use crate::coverage::minutes;
-use crate::seal::{Content, Git, Seal, fingerprint, mint};
+use crate::git::Git;
+use crate::screen::locked;
+use crate::seal::{Content, Seal, fingerprint, mint};
 use crate::*;
 
 /// What a stage's result depends on.
@@ -102,23 +104,6 @@ pub(crate) fn ci(args: &[String]) -> Result<(), String> {
         folders: &|names| affected::folders(&root(), names),
     };
     ci_in(&mut System, &Git::at(&root()), &here)
-}
-
-/// Whether `ioreg -n Root -d1 -a` says the login session's screen is locked.
-fn screen_locked(plist: &str) -> bool {
-    plist
-        .split_once("<key>CGSSessionScreenIsLocked</key>")
-        .is_some_and(|(_, rest)| rest.trim_start().starts_with("<true/>"))
-}
-
-/// Whether the login session's screen is locked now; false where `ioreg` cannot tell.
-pub(crate) fn locked_now() -> bool {
-    locked(&mut System).unwrap_or(false)
-}
-
-fn locked(sh: &mut dyn Shell) -> Result<bool, String> {
-    let session = sh.stdout(Command::new("ioreg").args(["-n", "Root", "-d1", "-a"]))?;
-    Ok(screen_locked(&session))
 }
 
 fn command(git: &Git, args: &[&str]) -> Command {

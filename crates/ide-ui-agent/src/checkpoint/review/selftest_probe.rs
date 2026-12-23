@@ -50,7 +50,7 @@ pub fn turn_review_parts(tab: &AgentTab) -> Vec<(std::path::PathBuf, String, boo
 pub fn toggle_turn_part(tab: &AgentTab, id: &str, accepted: bool) {
     use ide_ui_git::review::ReviewOwner;
     let owner = super::ThreadReviewer {
-        tab: tab.me.borrow().clone(),
+        tab: tab.identity.weak(),
     };
     owner.hunk_toggled(id, accepted);
 }

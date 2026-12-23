@@ -13,9 +13,9 @@ use objc2_ui_kit::{
     UIButtonConfigurationCornerStyle, UIButtonConfigurationSize, UIButtonType, UIColor, UIFontDescriptorSymbolicTraits,
     UILayoutConstraintAxis, UIStackViewAlignment, UIStackViewDistribution, UIView,
 };
-use splat_i18n::t;
 
 use crate::appearance::ns;
+use crate::thread_model::requests::{self, Layout};
 use crate::view_kit::{Text, hug, label, round, stack, symbol};
 
 /// The card of `request`; a tap on a button calls `choose` with its choice's id or [`CANCEL_CHOICE`],
@@ -26,11 +26,7 @@ pub(super) fn card(
     answered: Option<&str>,
     choose: impl Fn(&str) + Clone + 'static,
 ) -> Retained<UIView> {
-    let (name, kind) = match request.kind {
-        RequestKind::Permission => ("hand.raised.fill", t("Freigabe")),
-        RequestKind::Question => ("questionmark.bubble.fill", t("Frage")),
-        RequestKind::Plan => ("list.bullet.clipboard.fill", t("Plan")),
-    };
+    let (name, kind) = requests::head(request.kind);
     let kind_label = label(mtm, kind, &Text::Footnote.font(), &UIColor::secondaryLabelColor(), 1);
     kind_label.setContentHuggingPriority_forAxis(1.0, UILayoutConstraintAxis::Horizontal);
     let head = stack(
@@ -86,24 +82,20 @@ pub(super) fn card(
     column.into_super()
 }
 
-/// The answers side by side when they fit one row; of three longer ones the first that allows fills the top row; more
-/// go one above the other. The first that allows is the filled one and those that refuse are red.
+/// The answers as [`requests::layout`] lays them; the first that allows is the filled one and those that refuse are red.
 fn buttons(
     mtm: MainThreadMarker,
     request: &Request,
     answered: Option<&str>,
     choose: impl Fn(&str) + Clone + 'static,
 ) -> Retained<UIView> {
-    let primary = request.choices.iter().position(|c| c.allows);
+    let primary = requests::primary(&request.choices);
     let mut buttons: Vec<Retained<UIView>> = request
         .choices
         .iter()
         .enumerate()
         .map(|(n, choice)| button(mtm, choice, primary == Some(n), answered, choose.clone()))
         .collect();
-    let lengths = request.choices.iter().map(|c| c.label.chars().count());
-    let short = lengths.clone().all(|n| n <= 14);
-    let one_row = buttons.len() <= 3 && lengths.sum::<usize>() <= 30 && short;
     let column = stack(
         mtm,
         &[],
@@ -111,15 +103,13 @@ fn buttons(
         8.0,
         UIStackViewAlignment::Fill,
     );
-    match (buttons.len(), short) {
-        _ if one_row => column.addArrangedSubview(&row(mtm, &buttons)),
-        (1 | 2, true) => column.addArrangedSubview(&row(mtm, &buttons)),
-        (3, true) => {
-            let top = buttons.remove(primary.unwrap_or(0));
-            column.addArrangedSubview(&top);
+    match requests::layout(&request.choices) {
+        Layout::Row => column.addArrangedSubview(&row(mtm, &buttons)),
+        Layout::Over(top) => {
+            column.addArrangedSubview(&buttons.remove(top));
             column.addArrangedSubview(&row(mtm, &buttons));
         }
-        _ => {
+        Layout::Column => {
             for button in &buttons {
                 column.addArrangedSubview(button);
             }
@@ -171,11 +161,6 @@ fn button(
     button.into_super().into_super()
 }
 
-/// Whether `request` is answered in its panel, which needs a Mac that describes its questions and takes the answers.
-pub(super) fn sheet(request: &Request) -> bool {
-    request.kind == RequestKind::Question && request.takes_text && !request.questions.is_empty()
-}
-
 /// The round close button at the card's top trailing corner, which declines the request and never stops the turn.
 fn close(
     mtm: MainThreadMarker,
@@ -188,11 +173,7 @@ fn close(
     let action = unsafe { UIAction::actionWithHandler(RcBlock::as_ptr(&block), mtm) };
     let button = UIButton::buttonWithType(UIButtonType::Close, mtm);
     button.addAction_forControlEvents(&action, objc2_ui_kit::UIControlEvents::PrimaryActionTriggered);
-    let what = match request.kind {
-        RequestKind::Question => t("Abbrechen"),
-        RequestKind::Permission | RequestKind::Plan => t("Ablehnen"),
-    };
-    button.setAccessibilityLabel(Some(&ns(what)), mtm);
+    button.setAccessibilityLabel(Some(&ns(requests::decline(request.kind))), mtm);
     button.setEnabled(answered.is_none());
     hug(&button);
     button.into_super().into_super()

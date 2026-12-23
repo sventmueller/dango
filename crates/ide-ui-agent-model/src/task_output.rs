@@ -67,13 +67,15 @@ pub fn find(
             read,
             change,
         },
-        Err(_) => Found::Nothing,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Found::Nothing,
+        Err(error) => Found::Text(ide_core::explain::Explain::explain(&error)),
     }
 }
 
 /// The one of `logs` written last, the later in the command on a tie, leaving out those last written before `since`:
 /// a command that writes several logs one after the other finds the earlier ones of its last run there still.
 fn written_last(logs: &[PathBuf], since: Option<SystemTime>) -> Option<&PathBuf> {
+    ide_core::main_guard::blocking("looking for a task's log");
     let since = since.map(|since| since.checked_sub(SLACK).unwrap_or(since));
     logs.iter()
         .filter_map(|path| {
@@ -93,6 +95,7 @@ const SLACK: Duration = Duration::from_secs(2);
 /// the file shrank, or when more came than a tab shows. How far it read and what it adds, without a character cut in
 /// half at the end.
 pub fn read_from(path: &Path, from: Option<u64>) -> std::io::Result<(u64, Change)> {
+    ide_core::main_guard::blocking("reading a task's output");
     let mut file = std::fs::File::open(path)?;
     let length = file.metadata()?.len();
     let from = from.filter(|&from| from <= length && length - from <= MAX_SHOWN);

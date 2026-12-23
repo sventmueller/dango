@@ -99,7 +99,7 @@ fn answer(view: &EditorTextView, then: Then, outcome: Outcome) {
 
 /// The job that writes `view` to `target`; how the save ended, which the user was told, if there is none.
 fn begin(view: &EditorTextView, target: Option<&Path>, changed: ChangedOnDisk) -> Result<SaveJob, Outcome> {
-    let host = crate::host::host();
+    let host = crate::host::disk_host();
     let job = match target {
         Some(path) => view.document().begin_save_as(path.to_path_buf(), host.store(path)),
         None => {
@@ -243,6 +243,7 @@ fn ended(view: &EditorTextView, outcome: Outcome) {
     for then in thens {
         answer(view, then, outcome);
     }
+    crate::on_disk::written(view.cx(), view);
 }
 
 /// Takes what the write of `view`, an editor of `cx`, to `target` brought, on the server where `remote`: how the save
@@ -329,7 +330,7 @@ fn saved(cx: &State, view: &EditorTextView, new_path: Option<&Path>) {
     crate::lsp::saved(view);
     crate::excerpt::saved(view);
     if let (Some(path), Some(workspace)) = (view.document().path().map(Path::to_path_buf), view.workspace()) {
-        crate::host::host().saved(workspace.id(), &path, new_path.is_some());
+        crate::host::events_host().saved(workspace.id(), &path, new_path.is_some());
     }
 }
 

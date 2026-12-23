@@ -5,6 +5,7 @@ use std::time::Duration;
 use ide_companion::{Backing, Device, Kind, Outcome, TypedKey};
 
 use super::*;
+use crate::Hub;
 use crate::cloud::snapshot::tests::{
     agent, claude_stand_in, identity, open_terminal, report, start_claude, start_launch, tab,
 };
@@ -186,7 +187,7 @@ fn the_servers_own_session_takes_stops_and_refuses_answers_nothing_waits_for() {
     let id = start_claude(&hub, dir.path());
     let ids = mac().ids();
     let session = ids.agent(id);
-    let agents = state::agents(&hub);
+    let agents = crate::sessions::agents(hub.agents());
     assert_eq!(agents.iter().map(|agent| agent.id).collect::<Vec<_>>(), [id]);
     let stop = Action::Stop {
         session: session.clone(),
@@ -219,7 +220,7 @@ fn the_servers_own_session_takes_stops_and_refuses_answers_nothing_waits_for() {
     );
     let close = Action::Close { session };
     assert_eq!(carry(&hub, &mac(), &agents, &close), Handled::Done);
-    assert!(state::agents(&hub).is_empty(), "the session ended");
+    assert!(crate::sessions::agents(hub.agents()).is_empty(), "the session ended");
     assert!(hub.tabs().kept().workspaces.is_empty(), "its tab went with it");
 }
 
@@ -474,8 +475,8 @@ fn a_session_no_client_shows_lists_and_switches_its_modes_without_plan_plus() {
     let id = start_claude(&hub, dir.path());
     let ids = mac().ids();
     let session = ids.agent(id);
-    let agents = state::agents(&hub);
-    let view = crate::bridge::thread_view(&hub, &ids, &agents[0]);
+    let agents = crate::sessions::agents(hub.agents());
+    let view = crate::cloud::threads::thread_view(&hub, &ids, &agents[0]);
     assert_eq!(
         mode_ids(&view),
         ["default", "acceptEdits", "plan", "auto", "bypassPermissions"]
@@ -504,7 +505,7 @@ fn a_session_no_client_shows_lists_and_switches_its_modes_without_plan_plus() {
         "the stand-in never confirms the switch, so it stays unclear (C9, F18)"
     );
     assert_eq!(
-        super::super::modes::remembered(&hub, "claude"),
+        crate::launching::remembered_mode(hub.tabs(), "claude"),
         None,
         "only a confirmed mode is remembered"
     );
@@ -519,7 +520,7 @@ fn a_shown_session_lists_its_clients_modes_and_hands_the_switch_to_it() {
     let hub = Hub::new("9.9.9", |_| {});
     let id = start_claude(&hub, dir.path());
     let ids = mac().ids();
-    let agents = state::agents(&hub);
+    let agents = crate::sessions::agents(hub.agents());
     let modes: Vec<ide_companion::ModeChoice> = (ide_session::modes::claude("planPlus", true).into_iter())
         .map(|mode| ide_companion::ModeChoice {
             id: mode.id,
@@ -534,7 +535,7 @@ fn a_shown_session_lists_its_clients_modes_and_hands_the_switch_to_it() {
     shown.thread = Some(agents[0].thread.id().to_string());
     shown.modes = modes.clone();
     hub.tabs().report(1, report(vec![shown]));
-    let view = crate::bridge::thread_view(&hub, &ids, &agents[0]);
+    let view = crate::cloud::threads::thread_view(&hub, &ids, &agents[0]);
     assert_eq!(view.modes, modes, "the tab's list, with Plan+");
     let switch = set_mode(&ids.agent(id), ide_session::modes::PLAN_PLUS);
     assert_eq!(
@@ -588,13 +589,13 @@ done
 fn stoppable(dir: &Path) -> (Arc<Hub>, u64, f64) {
     let hub = Hub::new("9.9.9", |_| {});
     let id = start_launch(&hub, &stopping_stand_in(dir));
-    let sent = state::command(&hub, id, &Command::Send(Prompt::new("go")));
+    let sent = crate::sessions::command(hub.agents(), id, Command::Send(Prompt::new("go")));
     assert!(matches!(sent, Some(SessionReply::Sent(Ok(_)))), "{sent:?}");
     eventually(Duration::from_secs(30), "a turn and a task run", || {
-        let thread = state::agent(&hub, id).expect("runs").thread;
+        let thread = crate::sessions::agent(hub.agents(), id).expect("runs").thread;
         thread.working_since().is_some() && !thread.background().is_empty()
     });
-    (hub, id, crate::cloud::bridge::now_ms())
+    (hub, id, ide_core::clock::now_ms_f64())
 }
 
 /// How the hub ended `action`, which the iPhone sent at `sent` under `id`.
@@ -604,7 +605,7 @@ fn sent_at(hub: &Hub, (id, sent): (&str, f64), action: Action) -> Outcome {
         sent,
         action,
     };
-    crate::bridge::carry_out_now(hub, &command, Actor::of(ide_thread::actor::PHONE)).outcome
+    crate::cloud::direct::carry_out_now(hub, &command, Actor::of(ide_thread::actor::PHONE)).outcome
 }
 
 /// Stops to session `id` go by what runs, though `hub` cannot tell which commands it took before.

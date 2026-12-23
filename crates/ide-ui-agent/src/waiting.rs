@@ -13,7 +13,7 @@ impl Launcher {
     /// Whether a message sent now waits for the session to start rather than for a turn to end.
     pub(super) fn waits_for_start(&self, tab: &AgentTab) -> bool {
         let state = tab.state.borrow();
-        matches!(tab.agent, Agent::Claude) && !state.running() && !state.source().is_live()
+        matches!(tab.identity.agent(), Agent::Claude) && !state.running() && !state.source().is_live()
     }
 
     /// Queues `message` for the session that starts and shows it in the timeline at once.

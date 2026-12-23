@@ -1,14 +1,10 @@
 //! The end of the `leitstand` scenario (E219, E220, E176): "Neuer Auftrag" opens a draft in a tab, which keeps
-//! "Starten" off while the title or a readable budget is missing and says why, needs criteria where the order goes
-//! without planning, shows the course with the chain of agents or why planning cannot run, offers no specification
-//! without approval where the project does not allow it, and leaves nothing behind once discarded. Taken from an
-//! issue, it starts with the issue's title and text, says that the text is the issue's and offers its open tasks as
-//! criteria.
+//! "Starten" off while it is empty and says why, shows why planning cannot run, offers no specification without approval
+//! where the project does not allow it, and leaves nothing behind once discarded. Taken from an issue, it starts with
+//! the issue's title and text, says that the text is the issue's and offers its open tasks as criteria.
 
 use ide_factory::intake::{IssueOrigin, task_list};
-use ide_factory::options::OptionProblem;
 use ide_ui_factory::model::draft::Prefill;
-use ide_ui_factory::model::words;
 use ide_ui_factory::probe::{DraftControl, DraftSeen, DraftTyped};
 use objc2::rc::Retained;
 use splat_i18n::t;
@@ -48,51 +44,26 @@ fn press(controller: &WindowController, control: DraftControl) -> bool {
     ide_ui_factory::probe::press_draft(controller.handle(), controller.context().factory_ui(), control)
 }
 
-fn typing(budget: &str, criteria: &[&str]) -> DraftTyped {
-    DraftTyped {
-        title: "CSV-Export".into(),
-        description: "Export the table as CSV.".into(),
-        criteria: criteria.iter().map(|c| (*c).to_string()).collect(),
-        scope: "src/export/**".into(),
-        budget: budget.into(),
-        setup_command: None,
-    }
-}
-
-/// An empty draft, then one whose budget is no amount, then one that goes directly and needs its criteria.
+/// A draft filled in to go directly; what keeps an unfinished one back is the draft model's own test.
 fn typed(controller: &Retained<WindowController>) {
     let empty = seen(controller);
-    let no_title = words::problem(&OptionProblem::MissingTitle);
     check(
-        "the empty draft keeps \"Starten\" off and says that the title is missing",
-        empty
-            .as_ref()
-            .is_some_and(|s| !s.start && s.messages.contains(&no_title)),
+        "the empty draft keeps \"Starten\" off and says why",
+        empty.as_ref().is_some_and(|s| !s.start && !s.messages.is_empty()),
         format!("{empty:?}"),
     );
-    type_in(controller, &typing("zwei", &[]));
-    let unreadable = seen(controller);
-    let no_amount = t("Das Budget ist kein Betrag in Dollar.").to_string();
-    check(
-        "a budget that is no amount keeps \"Starten\" off and says so, the title no longer missing",
-        unreadable
-            .as_ref()
-            .is_some_and(|s| !s.start && s.messages.contains(&no_amount) && !s.messages.contains(&no_title)),
-        format!("{unreadable:?}"),
+    press(controller, DraftControl::Direct);
+    type_in(
+        controller,
+        &DraftTyped {
+            title: "CSV-Export".into(),
+            description: "Export the table as CSV.".into(),
+            criteria: vec!["the export holds every row".into()],
+            scope: "src/export/**".into(),
+            budget: "2,50".into(),
+            setup_command: None,
+        },
     );
-    let pressed = press(controller, DraftControl::Direct);
-    type_in(controller, &typing("2,50", &[]));
-    let bare = seen(controller);
-    let no_criteria = words::problem(&OptionProblem::MissingCriteria);
-    check(
-        "without planning the draft needs a criterion and names the chain of agents without a planner",
-        pressed
-            && bare.as_ref().is_some_and(|s| {
-                !s.planned && !s.start && s.messages.contains(&no_criteria) && !s.chain.contains(t("Planer"))
-            }),
-        format!("{bare:?}"),
-    );
-    type_in(controller, &typing("2,50", &["the export holds every row"]));
     let ready = seen(controller);
     let only_low = t("Spezifikation ohne Freigabe");
     check(
@@ -114,7 +85,7 @@ fn typed(controller: &Retained<WindowController>) {
 fn course(controller: &Retained<WindowController>) {
     let shown = seen(controller);
     let root = controller.folder().project_root().unwrap_or_default();
-    let why = crate::leitstand::draft_context(crate::context::app().leitstand(), &root).why_no_planning();
+    let why = ide_leitstand::draft_context(crate::context::app().leitstand(), &root).why_no_planning();
     check(
         "\"Mit Planung\" can be chosen, or is off and says why",
         shown
@@ -123,7 +94,6 @@ fn course(controller: &Retained<WindowController>) {
         format!("{shown:?}"),
     );
     if let Some(window) = controller.window() {
-        window.displayIfNeeded();
         snapshot(&window, "leitstand-new-order");
     }
     discard(controller, from_issue);
@@ -141,7 +111,7 @@ fn discard(controller: &Retained<WindowController>, then: fn(&Retained<WindowCon
         move || seen(&probe).is_none(),
         move |gone| {
             let root = controller.folder().project_root().unwrap_or_default();
-            let kept = crate::leitstand::drafts(crate::context::app().leitstand(), &root);
+            let kept = ide_leitstand::drafts(crate::context::app().leitstand(), &root);
             if !pressed || !gone {
                 return give_up(SCENARIO, "\"Verwerfen\" closes the draft's tab");
             }

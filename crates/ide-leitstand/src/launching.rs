@@ -5,13 +5,16 @@
 
 use std::path::PathBuf;
 
-use ide_factory::routing::{Agent, RankEntry};
-use ide_factory::{OrderId, Role};
+use ide_core::explain::Explain;
+use ide_factory::routing::{Agent, RankEntry, Readiness};
+use ide_factory::{InputKind, OrderId, Role};
 use sha2::{Digest, Sha256};
 
+use super::delivery::{Delivery, SessionNews};
 use super::effects::login;
+use super::owed::Owed;
 use super::sessions::{Program, Ready};
-use super::{Delivery, Leitstand, own_agent, siblings};
+use super::{Leitstand, own_agent, siblings};
 
 /// What an order asked of a session to start.
 pub(super) struct Wanted {
@@ -34,7 +37,10 @@ impl Leitstand {
     /// Looks for the session's program and environment off the main thread, then launches it there.
     pub(super) fn start_session(&self, root: &std::path::Path, wanted: Wanted) {
         let order = self.with_order(root, &wanted.order, |o| {
-            (o.title().to_string(), super::sessions::starting(o.phase(), wanted.role))
+            (
+                o.title().to_string(),
+                super::sessions::starting(&o.phase(), wanted.role),
+            )
         });
         let Some((title, Some(index))) = order else {
             return;
@@ -45,7 +51,18 @@ impl Leitstand {
             .then(|| self.folders.desk_folder(root, &wanted.order))
             .flatten();
         let root = root.to_path_buf();
-        let (back, services) = (self.back(), self.bridge.services());
+        let services = self.bridge.services();
+        let owed = {
+            let (root, order, role) = (root.clone(), wanted.order.clone(), wanted.role);
+            Owed::new(self.back(), move |why| {
+                let failed = InputKind::SessionFailed {
+                    order,
+                    role,
+                    readiness: Readiness::StartFailed(why.explain()),
+                };
+                Delivery::Input(root, Box::new(failed))
+            })
+        };
         let started = crate::spawn("order-session", move || {
             let login = login(&*services);
             let mut env = ide_process::order_env::for_orders(&login, &[]);
@@ -58,6 +75,7 @@ impl Leitstand {
                 },
                 None => found,
             };
+            let mut found = found;
             // Each agent gets only its own account, so none sees another's key.
             let harness = match found.program {
                 Program::Claude(_) => Some(ide_session::accounts::Harness::Claude),
@@ -67,7 +85,8 @@ impl Leitstand {
             if let Some(chosen) = harness.and_then(|harness| services.agent_account(harness))
                 && let Err(why) = chosen.prepare(&mut env)
             {
-                ide_core::diag::report("readying an agent account", why);
+                // Without the chosen account the agent would work on whatever account it finds.
+                found.program = Program::Unready(why.to_string());
             }
             let mut read_roots = siblings::targets(&root);
             read_roots.extend(siblings::links(&root, &wanted.worktree));
@@ -82,7 +101,7 @@ impl Leitstand {
                     false
                 }
             });
-            back.deliver(Delivery::Launch(Box::new(Ready {
+            owed.answer(Delivery::Session(SessionNews::Launch(Box::new(Ready {
                 order: wanted.order,
                 title,
                 role: wanted.role,
@@ -98,7 +117,7 @@ impl Leitstand {
                 login,
                 env,
                 desk,
-            })));
+            }))));
         });
         if let Err(why) = started {
             ide_core::diag::report("starting an order's session", why);

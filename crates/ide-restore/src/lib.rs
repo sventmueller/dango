@@ -14,7 +14,7 @@ pub mod store;
 
 use std::path::PathBuf;
 
-use ide_core::panes::layout::Layout;
+use ide_layout::panes::layout::Layout;
 use serde::{Deserialize, Serialize};
 
 /// The layout of the stored file; the one before workspaces is taken over, another one is not read.
@@ -272,7 +272,7 @@ pub fn read(plain: &[u8]) -> Result<Saved, String> {
 
 #[cfg(test)]
 mod tests {
-    use ide_core::panes::layout::{Node, Pane, WindowTab};
+    use ide_layout::panes::layout::{Node, Pane, WindowTab};
 
     use super::*;
 

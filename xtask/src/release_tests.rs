@@ -62,7 +62,7 @@ fn assembled(test: &str) -> (PathBuf, PathBuf) {
     let dir = scratch(test);
     let app = dir.join(format!("{NAME}.app"));
     std::fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
-    let server = crate::bundle::server_app::bundle(&app, crate::bundle::Build::Distribution);
+    let server = crate::bundle::server_app::bundle(&app, Build::Distribution);
     std::fs::create_dir_all(server.join("Contents")).unwrap();
     (dir, app)
 }

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem, NSStandardKeyBindingResponding};
+use objc2_app_kit::NSStandardKeyBindingResponding;
 use objc2_foundation::{NSPoint, NSRange};
 
 use super::helpers::utf16_offset_of as offset_of;
@@ -141,7 +141,7 @@ pub(crate) fn run() {
     let Some(controller) = window::for_project(&root) else {
         return give_up(SCENARIO, "the project opens");
     };
-    controller.open_file(&root.join("src/main.rs"));
+    controller.tabs().open_file(&root.join("src/main.rs"));
     poll(
         WAIT,
         Some((root.clone(), "src/main.rs")),
@@ -288,7 +288,7 @@ fn jump(view: &EditorTextView) {
             ),
         );
         if let Some(controller) = window::for_project(&rust_root()) {
-            controller.open_file(&rust_root().join("src/main.rs"));
+            controller.tabs().open_file(&rust_root().join("src/main.rs"));
         }
         edit();
     });
@@ -319,21 +319,10 @@ fn edit() {
     );
 }
 
-fn find_item(menu: &NSMenu, action: objc2::runtime::Sel) -> Option<Retained<NSMenuItem>> {
-    menu.itemArray().iter().find_map(|item| {
-        if item.action() == Some(action) {
-            return Some(item);
-        }
-        item.submenu().and_then(|submenu| find_item(&submenu, action))
-    })
-}
-
 /// The View menu's item for `action`, validated by `view` as the menu bar does: its title, whether it is ticked and
 /// whether it is enabled.
 fn menu_state(view: &EditorTextView, action: objc2::runtime::Sel) -> Option<(String, bool, bool)> {
-    let mtm = MainThreadMarker::new()?;
-    let main = NSApplication::sharedApplication(mtm).mainMenu()?;
-    let item = find_item(&main, action)?;
+    let item = helpers::menu_item(MainThreadMarker::from(view), action, |_| true)?;
     // SAFETY: The editor answers validateMenuItem: with a bool for the item, which lives for the call.
     let enabled: bool = unsafe { objc2::msg_send![view, validateMenuItem: &*item] };
     Some((
@@ -408,7 +397,7 @@ fn scroll_and_budget() {
     let Some(controller) = window::for_project(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    controller.open_file(&root.join("src/big.rs"));
+    controller.tabs().open_file(&root.join("src/big.rs"));
     let Some(big) = view(&root, "src/big.rs") else {
         check("the big file opens", false, "");
         return go();
@@ -571,7 +560,7 @@ fn go() {
     let Some(controller) = window::for_project(&root) else {
         return give_up(SCENARIO, "the Go module opens");
     };
-    controller.open_file(&root.join("main.go"));
+    controller.tabs().open_file(&root.join("main.go"));
     poll(
         WAIT,
         Some((root.clone(), "main.go")),

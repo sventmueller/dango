@@ -5,7 +5,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use ide_core::defer::Stats;
+use ide_ui_common::defer::Stats;
 
 use super::{Mark, Phase, Run, check, mark, pace, record_value};
 

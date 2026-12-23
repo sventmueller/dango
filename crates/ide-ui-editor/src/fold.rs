@@ -12,6 +12,7 @@ use objc2_app_kit::{NSTextContentManager, NSTextElement, NSTextElementProvider, 
 use objc2_foundation::{NSPoint, NSRange, NSRect, NSSize};
 
 use super::view::EditorTextView;
+use crate::followers::{Follower, Turn};
 mod indents;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -119,26 +120,31 @@ fn line_of(view: &EditorTextView, offset: usize) -> usize {
         .map_or(0, |byte| text.line_of(byte))
 }
 
-/// Folds lines `start + 1 ..= end` under line `start`.
-fn fold(view: &EditorTextView, start: usize, end: usize) {
-    let hidden = line_offset(view, start + 1)..line_offset(view, end + 1);
-    if hidden.is_empty() {
+/// Folds each of `blocks`, whose lines `start + 1 ..= end` go under line `start`, and lays out once for all of them.
+fn fold(view: &EditorTextView, blocks: &[(usize, usize)]) {
+    let ranges: Vec<Range<usize>> = blocks
+        .iter()
+        .map(|&(start, end)| line_offset(view, start + 1)..line_offset(view, end + 1))
+        .collect();
+    if !hide(&mut view.ivars().folds.borrow_mut().hidden, ranges) {
         return;
     }
-    {
-        let mut folds = view.ivars().folds.borrow_mut();
-        if folds.hidden.contains(&hidden) {
-            return;
-        }
-        folds.hidden.push(hidden.clone());
-        folds.hidden.sort_by_key(|r| (r.start, std::cmp::Reverse(r.end)));
-    }
-    let selection = view.selectedRange();
-    if selection.location >= hidden.start && selection.location < hidden.end {
+    let selected = view.selectedRange().location;
+    let around = outermost(view).into_iter().find(|hidden| hidden.contains(&selected));
+    if let Some(hidden) = around {
         let header_end = hidden.start.saturating_sub(newline_before(view, hidden.start));
         view.setSelectedRange(NSRange::new(header_end, 0));
     }
     relayout(view);
+}
+
+/// Adds `ranges` to the folds `hidden`, which stay sorted by start and longest first; whether any was new.
+fn hide(hidden: &mut Vec<Range<usize>>, ranges: impl IntoIterator<Item = Range<usize>>) -> bool {
+    let before = hidden.len();
+    hidden.extend(ranges.into_iter().filter(|range| !range.is_empty()));
+    hidden.sort_by_key(|r| (r.start, std::cmp::Reverse(r.end)));
+    hidden.dedup();
+    hidden.len() != before
 }
 
 /// The length of the line break that ends just before UTF-16 offset `at`.
@@ -210,7 +216,7 @@ pub fn fold_at_cursor(view: &EditorTextView) {
         .filter(|(start, end)| *start <= line && line <= *end)
         .min_by_key(|(start, end)| (usize::from(*start != line), end - start));
     if let Some(&(start, end)) = found {
-        fold(view, start, end);
+        fold(view, &[(start, end)]);
     }
 }
 
@@ -227,9 +233,7 @@ pub(crate) fn unfold_at_cursor(view: &EditorTextView) {
     expect(unreachable_pub, reason = "the self-test re-exports it")
 )]
 pub fn fold_all(view: &EditorTextView) {
-    for &(start, end) in available(view).iter() {
-        fold(view, start, end);
-    }
+    fold(view, &available(view));
 }
 
 #[cfg_attr(
@@ -251,9 +255,16 @@ pub fn toggle(view: &EditorTextView, line: usize) {
         return;
     }
     if let Some(&(start, end)) = available(view).iter().find(|(start, _)| *start == line) {
-        fold(view, start, end);
+        fold(view, &[(start, end)]);
     }
 }
+
+/// The folds stay on their lines.
+pub(crate) const FOLDED: Follower = Follower::each(ide_core::signpost::name!("edit: folds"), Turn::Track, shift);
+
+/// The text is laid out again, after everything that changes how.
+pub(crate) const LAYOUT: Follower =
+    Follower::on_restart(ide_core::signpost::name!("edit: layout"), Turn::Show, relayout);
 
 /// Keeps folds on their lines while the text changes, and unfolds one that an edit reaches into.
 pub(crate) fn shift(view: &EditorTextView, change: &Change) {
@@ -460,6 +471,14 @@ mod tests {
         );
         assert!(!reaches_into(&(20..25), &hidden));
         assert!(!reaches_into(&(0..10), &hidden));
+    }
+
+    #[test]
+    fn folding_many_ranges_adds_the_new_ones_once_and_keeps_their_order() {
+        let mut hidden = vec![10..20, 60..70];
+        assert!(hide(&mut hidden, [30..40, 0..50, 10..20, 5..5, 0..80]));
+        assert_eq!(hidden, [0..80, 0..50, 10..20, 30..40, 60..70]);
+        assert!(!hide(&mut hidden, [0..50, 60..70]), "nothing new needs no layout");
     }
 
     #[test]

@@ -8,8 +8,8 @@ use ide_agent_core::attach::{data_uri, fenced, file};
 use ide_thread::{Attachment, UserMessage};
 use serde_json::{Value, json};
 
-/// The prompt body for `message`; `images` says whether the model takes them, `steer` adds it to the running turn.
-pub(crate) fn body(message: &UserMessage, images: bool, cwd: &Path, steer: bool) -> Value {
+/// The prompt body for `message`; `images` says whether the model takes them.
+pub(crate) fn body(message: &UserMessage, images: bool, cwd: &Path) -> Value {
     let mut parts = vec![message.text.clone()];
     let mut files = Vec::new();
     for attachment in &message.attachments {
@@ -36,9 +36,6 @@ pub(crate) fn body(message: &UserMessage, images: bool, cwd: &Path, steer: bool)
     let mut body = json!({"text": parts.join("\n\n")});
     if !files.is_empty() {
         body["files"] = Value::Array(files);
-    }
-    if steer {
-        body["delivery"] = json!("steer");
     }
     body
 }
@@ -75,7 +72,7 @@ mod tests {
             message_id: None,
             actor: None,
         };
-        let sent = body(&message, true, &dir, false);
+        let sent = body(&message, true, &dir);
         assert_eq!(
             sent["text"],
             "Look\n\na.rs:2-3\n```\ntwo\nthree\n```\n\nb.rs:4-4\n```\nlet x = 1;\n```"
@@ -85,8 +82,7 @@ mod tests {
             json!([{"uri": "data:image/png;base64,YWJj", "name": "shot.png"}])
         );
         assert!(sent.get("delivery").is_none());
-        let steered = body(&message, false, &dir, true);
-        assert!(steered.get("files").is_none());
-        assert_eq!(steered["delivery"], "steer");
+        let plain = body(&message, false, &dir);
+        assert!(plain.get("files").is_none());
     }
 }

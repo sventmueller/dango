@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "Sign in by running claude in a terminal: {}";
 "Unerwartete Antwort: {}" = "Unexpected answer: {}";
 "{} wurde nicht gefunden." = "{} was not found.";
+"Der Agent arbeitet noch." = "The agent is still working.";

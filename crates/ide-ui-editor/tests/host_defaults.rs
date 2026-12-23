@@ -13,7 +13,7 @@ use std::rc::Rc;
 use ide_core::LockIgnoringPoison;
 use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::workspace_host::{TabsHost, Workspace};
-use ide_ui_editor::{EditorTextView, Host, Settings};
+use ide_ui_editor::{CopiesHost, DiskHost, EditorTextView, EventsHost, PreviewsHost, Settings, ToolsHost};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSMenuItem, NSTextInputClient, NSView};
 use objc2_core_foundation::{CFRunLoop, CFString, kCFRunLoopDefaultMode};

@@ -53,9 +53,7 @@ fn run_for(view: &dyn Editor) -> Option<Run> {
         .language()
         .map(|l| l.name().to_string())
         .unwrap_or_default();
-    let setting = Settings::load_user()
-        .in_project(&root)
-        .get(&ide_core::settings::keys::FORMATTER);
+    let setting = Settings::load_user().in_project(&root).get(&crate::keys::FORMATTER);
     if prettier::choose(&file, &root, &language, &setting) != Formatter::Prettier {
         return None;
     }

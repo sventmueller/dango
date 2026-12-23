@@ -67,7 +67,7 @@ pub fn tree_action(controller: &(impl AsWorkspace + ?Sized), tree: &Path, action
         TreeAction::ShowOrder => sel!(ideGitShowOrder:),
     };
     if let Some(panel) = panel::of(controller) {
-        panel.run_row_action(selector, vec![RowKey::Worktree(tree.to_path_buf())]);
+        crate::ops::run_row_action(&panel, selector, vec![RowKey::Worktree(tree.to_path_buf())]);
     }
 }
 
@@ -79,7 +79,7 @@ pub fn show_tree_diff(controller: &(impl AsWorkspace + ?Sized), tree: &Path, fil
     // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
     unsafe { panel.built_ui().outline.expandItem(Some(&item)) };
     let key = RowKey::WorktreeFile(tree.to_path_buf(), file.to_path_buf());
-    panel.run_row_action(sel!(ideGitDiff:), vec![key]);
+    crate::ops::run_row_action(&panel, sel!(ideGitDiff:), vec![key]);
 }
 
 /// Opens the worktree's `file` in the editor, as its menu item does.
@@ -87,7 +87,7 @@ pub fn open_tree_file(controller: &(impl AsWorkspace + ?Sized), tree: &Path, fil
     let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
         let key = RowKey::WorktreeFile(tree.to_path_buf(), file.to_path_buf());
-        panel.run_row_action(sel!(ideGitOpen:), vec![key]);
+        crate::ops::run_row_action(&panel, sel!(ideGitOpen:), vec![key]);
     }
 }
 

@@ -273,6 +273,7 @@ pub(crate) enum Read {
 /// The commands file `file` keeps, read at `now`. Of a damaged one a copy stays beside it, and the time of it is on the
 /// disk before this returns, so a later launch still knows it.
 pub(crate) fn read(file: &Path, now: f64) -> Read {
+    ide_core::main_guard::blocking("reading the commands this Mac took");
     let note = unsure_note(file);
     let damaged = |why: &dyn std::fmt::Display| {
         ide_core::diag::report("the commands this Mac took were damaged", why);

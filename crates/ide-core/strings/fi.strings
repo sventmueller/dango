@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "Vastapuoli torjui yhteyden.";
 "Ein Teil des Pfads ist kein Ordner." = "Osa polusta ei ole kansio.";
 "Es gibt dort schon eine Datei dieses Namens." = "Siellä on jo samanniminen tiedosto.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "Tiedosto on vahingoittunut, eikä sitä muuteta ennen kuin korjaat sen.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Tiedostoa ei voi lukea, eikä sitä muuteta.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "Tiedosto on peräisin uudemmasta versiosta, eikä sitä muuteta.";

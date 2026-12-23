@@ -9,7 +9,7 @@ flowchart LR
     app["app: tabs, menus, settings, restore"] -->|"open_tab, may_close, settings_changed, bring_back"| editor["EditorTextView in a tab"]
     editor -->|"Document::apply per edit"| doc["ide_document"]
     editor -->|"reads and saves on the disk lane"| disk[("the file")]
-    editor -->|"copies on their own lane"| copies[("the place Host::copies names")]
+    editor -->|"copies on their own lane"| copies[("the place CopiesHost::copies names")]
     editor -->|"Tabs, Trust, Files"| workspace["ide_ui_common::workspace_host"]
     editor -->|"Host: state, settings, style, saved, edited, toggle_preview"| app
     editor -->|"Tools: gutter marks, tests, hover, menu items"| app

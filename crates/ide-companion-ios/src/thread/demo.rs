@@ -18,7 +18,7 @@ use objc2_ui_kit::{
 };
 use splat_i18n::t;
 
-use super::ThreadController;
+use super::{ThreadController, unclear};
 use crate::feed::{Row, Sending};
 use crate::link;
 
@@ -34,97 +34,112 @@ fn argument(name: &str) -> Option<Option<String>> {
     Some(arguments.get(at + 1).filter(|next| !next.starts_with('-')).cloned())
 }
 
-impl ThreadController {
-    /// The demo's thread of this session, ending in a line that arrived with an own photo under `-rows`; under
-    /// `-unreachable` the footer says the last read failed.
-    pub(super) fn demo_thread(&self) -> Option<ThreadView> {
-        let mut view = Demo.thread(&self.session())?;
-        if argument("-unreachable").is_some() {
-            self.ivars().footer.set_reason(Some(t("Nicht erreichbar").to_owned()));
-        }
-        if argument(ROWS).is_some() {
-            if let Some(folder) = crate::sent_images::folder() {
-                let path = crate::sent_images::file(&folder, PHOTO_COMMAND, 0);
-                self.ivars().thumbs.borrow_mut().insert(path, photo());
-            }
-            let id = view.lines.iter().map(|line| line.id).max().unwrap_or(0) + 100;
-            view.lines.push(Line {
-                id,
-                role: Role::User,
-                text: with_images("Make the button match this screenshot.", "1 image"),
-                tool: None,
-                streaming: false,
-                command: Some(PHOTO_COMMAND.into()),
-                pictures: 0,
-                below: Vec::new(),
-            });
-        }
-        Some(view)
+/// The demo's thread of the session of `thread`, ending in a line that arrived with an own photo under `-rows`; under
+/// `-unreachable` the footer says the last read failed.
+pub(super) fn view(thread: &ThreadController) -> Option<ThreadView> {
+    let mut view = Demo.thread(&thread.session())?;
+    if argument("-unreachable").is_some() {
+        thread.ivars().footer.set_reason(Some(t("Nicht erreichbar").to_owned()));
     }
-
-    /// Scrolls to the tools' pictures under `-pictures`, and opens the first under `-pictures open`.
-    pub(super) fn demo_pictures(&self) {
-        let Some(open) = argument(PICTURES) else { return };
-        let weak = Weak::from(self);
-        crate::remote::after(self.mtm(), SETTLES, move |mtm| {
-            let Some(this) = weak.load() else { return };
-            let found = (this.ivars().rows.borrow().iter().enumerate()).find_map(|(at, row)| match row {
-                Row::Pictures { all, sent: false } => Some((isize::try_from(at).ok()?, *all.first()?)),
-                _ => None,
-            });
-            let Some((at, first)) = found else { return };
-            let path = NSIndexPath::indexPathForRow_inSection(at, 0);
-            let Some(table) = this.ivars().table.get() else { return };
-            this.ivars().stuck.set(false);
-            table.scrollToRowAtIndexPath_atScrollPosition_animated(&path, UITableViewScrollPosition::Middle, false);
-            if open.as_deref() == Some("open") {
-                crate::remote::after(mtm, SETTLES, move |_| {
-                    if let Some(this) = weak.load().filter(|this| this.presentedViewController().is_none()) {
-                        this.picture_tapped(first);
-                    }
-                });
-            }
+    if argument(ROWS).is_some() {
+        if let Some(folder) = crate::sent_images::folder() {
+            let path = crate::sent_images::file(&folder, PHOTO_COMMAND, 0);
+            thread.ivars().composer.photos.borrow_mut().put(path, photo());
+        }
+        let id = view.lines.iter().map(|line| line.id).max().unwrap_or(0) + 100;
+        view.lines.push(Line {
+            id,
+            role: Role::User,
+            text: with_images("Make the button match this screenshot.", "1 image"),
+            tool: None,
+            streaming: false,
+            command: Some(PHOTO_COMMAND.into()),
+            pictures: 0,
+            below: Vec::new(),
         });
     }
+    Some(view)
+}
 
-    /// Adds the demo's prompt rows once under `-rows`, and opens the unclear one's choices under `-rows unclear`.
-    pub(super) fn demo_rows(&self) {
-        let Some(open) = argument(ROWS) else { return };
-        if self.ivars().feed.borrow().sent("demo-sending").is_some() {
+/// Scrolls to the tools' pictures under `-pictures`, and opens the first under `-pictures open`.
+fn show_pictures(thread: &ThreadController) {
+    let Some(open) = argument(PICTURES) else { return };
+    let weak = Weak::from(thread);
+    crate::remote::after(thread.mtm(), SETTLES, move |mtm| {
+        let Some(thread) = weak.load() else { return };
+        let Some(history) = thread.ivars().history.get() else {
             return;
-        }
-        let now = link::now();
-        let states = [
-            (
-                "demo-expired",
-                "Also check the signup form.",
-                Sending::Unsent(Unsent::Expired),
-            ),
-            (
-                "demo-refused",
-                "Run the tests again.",
-                Sending::Refused(t("Die Sitzung ist beendet.").to_owned()),
-            ),
-            ("demo-unclear", "Commit the fix.", Sending::Unclear),
-            ("demo-sending", "Then open a pull request.", Sending::Pending),
-        ];
-        {
-            let mut feed = self.ivars().feed.borrow_mut();
-            for (id, text, state) in states {
-                feed.prompt(id, text, Vec::new(), now);
-                if state != Sending::Pending {
-                    feed.failed(id, state);
+        };
+        let found = history.find(|row| match row {
+            Row::Pictures { all, sent: false } => all.first().copied(),
+            _ => None,
+        });
+        let Some((at, first)) = found else { return };
+        let path = NSIndexPath::indexPathForRow_inSection(at, 0);
+        history.set_stuck(false);
+        history
+            .table
+            .scrollToRowAtIndexPath_atScrollPosition_animated(&path, UITableViewScrollPosition::Middle, false);
+        if open.as_deref() == Some("open") {
+            crate::remote::after(mtm, SETTLES, move |_| {
+                if let Some(thread) = weak.load().filter(|thread| thread.presentedViewController().is_none()) {
+                    thread.ivars().strips.tapped(&thread, first);
                 }
+            });
+        }
+    });
+}
+
+/// Adds the demo's prompt rows once under `-rows`, and opens the unclear one's choices under `-rows unclear`.
+fn show_rows(thread: &ThreadController) {
+    let Some(open) = argument(ROWS) else { return };
+    if thread.ivars().feed.borrow().sent("demo-sending").is_some() {
+        return;
+    }
+    let now = link::now();
+    let states = [
+        (
+            "demo-expired",
+            "Also check the signup form.",
+            Sending::Unsent(Unsent::Expired),
+        ),
+        (
+            "demo-refused",
+            "Run the tests again.",
+            Sending::Refused(t("Die Sitzung ist beendet.").to_owned()),
+        ),
+        ("demo-unclear", "Commit the fix.", Sending::Unclear),
+        ("demo-sending", "Then open a pull request.", Sending::Pending),
+    ];
+    {
+        let mut feed = thread.ivars().feed.borrow_mut();
+        for (id, text, state) in states {
+            feed.prompt(id, text, Vec::new(), now);
+            if state != Sending::Pending {
+                feed.failed(id, state);
             }
         }
-        self.redraw();
-        if open.as_deref() == Some("unclear") {
-            let at = (self.ivars().rows.borrow().iter())
-                .position(|row| matches!(row, Row::Prompt { id, .. } if id == "demo-unclear"));
-            if let Some(at) = at.and_then(|at| isize::try_from(at).ok()) {
-                self.offer_unclear("demo-unclear", &NSIndexPath::indexPathForRow_inSection(at, 0));
-            }
+    }
+    thread.redraw();
+    if open.as_deref() == Some("unclear") {
+        let found = (thread.ivars().history.get()).and_then(|history| {
+            history.find(|row| matches!(row, Row::Prompt { id, .. } if id == "demo-unclear").then_some(()))
+        });
+        if let Some((at, ())) = found {
+            unclear::offer(thread, "demo-unclear", &NSIndexPath::indexPathForRow_inSection(at, 0));
         }
+    }
+}
+
+/// Once the demo's `thread` appeared: fills the waiting question's panel when launched with `-ask [empty|pick|type]`,
+/// adds the prompt rows with `-rows` and shows the tools' pictures with `-pictures`, as `cargo xtask companion --demo`
+/// pictures them without taps.
+pub(super) fn fill(thread: &ThreadController) {
+    show_rows(thread);
+    show_pictures(thread);
+    let Some(how) = argument("-ask") else { return };
+    if let Some(panel) = thread.ivars().asks.panel() {
+        panel.fill(how.as_deref().unwrap_or("empty"));
     }
 }
 

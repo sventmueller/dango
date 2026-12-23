@@ -120,7 +120,8 @@ impl Session {
             (3, Ok(result)) => self.caps.learn_account(result),
             (4, Ok(result)) => {
                 if let Some(turn) = result.get("turn").and_then(|t| text(t, "id")) {
-                    self.mapper.turn_answered(turn);
+                    let key = self.mapper.turn_state().awaited().key.unwrap_or_default();
+                    self.mapper.turn_answered(&key, turn);
                 }
             }
             (4, Err(error)) => {
@@ -224,10 +225,10 @@ impl Session {
             state: RequestState::Withdrawn,
         }];
         if self.asks.is_empty() && self.replay.thread().status() == Status::RequiresAction {
-            updates.push(Update::Status(if self.mapper.turn().is_some() {
-                Status::Running
-            } else {
+            updates.push(Update::Status(if self.mapper.turn_state().is_idle() {
                 Status::Idle
+            } else {
+                Status::Running
             }));
         }
         self.apply(updates);
@@ -246,7 +247,7 @@ impl Session {
             let decision = pick.map_or(ide_thread::Decision::Denied { message: None }, |p| p.decision());
             let still_asking = !self.asks.is_empty();
             let mut updates = requests::decided(&offer, decision, still_asking);
-            if !still_asking && self.mapper.turn().is_none() {
+            if !still_asking && self.mapper.turn_state().is_idle() {
                 updates.push(Update::Status(Status::Idle));
             }
             self.apply(updates);
@@ -258,8 +259,10 @@ impl Session {
         };
         let updates = if self.mapper.turn().is_some() {
             self.mapper.steered(&message, now).1
-        } else {
+        } else if self.mapper.turn_state().is_idle() {
             self.mapper.begin_turn(&message, now).1
+        } else {
+            return;
         };
         self.apply(updates);
     }

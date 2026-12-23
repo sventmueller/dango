@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use dispatch2::MainThreadBound;
 use ide_factory::{OrderId, RequestId, SessionEvent};
+use ide_factory_client::{Backend, Local, OrderTab, Server};
 use ide_session::{Driver, Launch, LaunchError, Reply, SessionId};
 use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::workspace_host::WindowId;
@@ -17,10 +18,7 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::NSAlertSecondButtonReturn;
 use splat_i18n::{t, tf};
 
-pub(crate) use ide_leitstand::{
-    Command, DEFAULTS, Found, Leitstand, choose_setup, confirm_setup, discard_draft, draft_context, draft_id, drafts,
-    keep_file, review_files, save_draft, setup, start_draft, try_setup,
-};
+pub(crate) use ide_leitstand::{DEFAULTS, Leitstand};
 
 use crate::context::AppContext;
 use crate::window::WindowController;
@@ -53,6 +51,14 @@ impl Runtime {
             .get()
             .cloned()
             .expect("the app delegate binds the Leitstand before any window opens")
+    }
+
+    /// The way back for a factory, which leads nowhere before the Leitstand is bound.
+    pub(crate) fn factory_back(&self) -> ide_factory_client::Back {
+        self.back
+            .get()
+            .cloned()
+            .map_or_else(ide_factory_client::Back::nowhere, Into::into)
     }
 }
 
@@ -104,6 +110,7 @@ pub(crate) fn bind(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
         host,
         Arc::new(crate::host::LeitstandServices {
             secrets: cx.secrets().store(),
+            back: cx.back(),
         }),
         0,
         mtm,
@@ -121,35 +128,31 @@ pub(crate) fn bind(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
     }
 }
 
+/// The factory of `root`, wherever its orders run: in a server where one runs them, else in the app's own runtime
+/// (E520). Views and app reach a folder's orders only through this.
+pub(crate) fn factory(cx: &AppContext, root: &Path) -> Box<dyn Backend> {
+    let back = cx.leitstand_runtime().factory_back();
+    if remote::served_at(cx, root) {
+        Box::new(Server::new(back, root))
+    } else {
+        Box::new(Local::new(back, root))
+    }
+}
+
 /// A window shows `controller`'s folder now; a trusted folder's factory starts, or hears that it has a window.
 pub(crate) fn attached(cx: &AppContext, controller: &WindowController) {
     let Some(root) = controller.folder().project_root() else {
         return;
     };
-    if remote::is_remote(&root) {
-        // Attaches now or, while the machine's server is being reached, once it answers.
-        if remote::runs_orders(&root) {
-            remote::tell(cx, &ide_leitstand::wire::Call::Attach(root));
-        }
-        return;
-    }
-    if controller.folder().is_trusted() {
-        if !remote::served(cx) {
-            cx.leitstand().attached(cx, &root);
-        } else if cx.server().client().is_some() {
-            // Without a connection the folder attaches once the server answers (`remote::connected`).
-            remote::tell(cx, &ide_leitstand::wire::Call::Attach(root));
-        }
+    // Whether a remote workspace's folder is trusted is its own machine's to say.
+    if remote::is_remote(&root) || controller.folder().is_trusted() {
+        factory(cx, &root).attach();
     }
 }
 
 /// The user trusts `root` now (E22): its factory starts where a window shows it.
 pub(crate) fn trust_changed(cx: &AppContext, root: &Path) {
-    if remote::served(cx) {
-        remote::tell(cx, &ide_leitstand::wire::Call::TrustChanged(root.to_path_buf()));
-    } else {
-        cx.leitstand().trust_changed(cx, root);
-    }
+    factory(cx, root).trust_changed();
 }
 
 /// `controller`'s window lets its folder go, closing or showing another; without another window of the folder its
@@ -158,26 +161,16 @@ pub(crate) fn folder_closed(cx: &AppContext, controller: &WindowController) {
     let Some(root) = controller.folder().project_root() else {
         return;
     };
-    // In the server the orders run on without a window (E289).
-    if remote::served_at(cx, &root) {
-        return;
-    }
-    cx.leitstand()
-        .folder_closed(cx, &root, shown_elsewhere(cx, controller, &root));
+    factory(cx, &root).folder_closed(shown_elsewhere(cx, controller, &root));
 }
 
 /// The names of the running orders of `controller`'s folder, which would pause if it lost this window: none when
 /// another window shows the folder.
 pub(crate) fn would_pause(cx: &AppContext, controller: &WindowController) -> Vec<String> {
-    let Some(root) = controller
-        .folder()
-        .project_root()
-        .filter(|root| !remote::served_at(cx, root))
-    else {
+    let Some(root) = controller.folder().project_root() else {
         return Vec::new();
     };
-    cx.leitstand()
-        .would_pause(&root, shown_elsewhere(cx, controller, &root))
+    factory(cx, &root).would_pause(shown_elsewhere(cx, controller, &root))
 }
 
 /// Whether `controller`'s window may close as far as orders go: none would pause, or the user agrees (E166, E56).
@@ -217,142 +210,38 @@ pub(crate) fn open_tab(
     order: &OrderId,
     missed: impl FnOnce() + 'static,
 ) {
-    let Some(controller) = cx.windows().get(window.get()) else {
-        return missed();
+    let way = cx.leitstand_runtime().back.get().cloned();
+    let opening = move |tab: Option<OrderTab>| {
+        let Some((way, tab)) = way.zip(tab) else {
+            return missed();
+        };
+        let mut missed = Some(missed);
+        way.with(|cx| {
+            if let Some(controller) = cx.windows().get(window.get())
+                && let Some(missed) = missed.take()
+            {
+                attach_tab(cx, &controller, tab, missed);
+            }
+        });
+        if let Some(missed) = missed {
+            missed();
+        }
     };
-    if remote::served_at(cx, root) {
-        return attach_server_tab(cx, window, root, order, missed);
-    }
-    let Some(found) = cx.leitstand().order_session(root, order) else {
-        return missed();
-    };
-    attach_tab(cx, &controller, found, missed);
+    factory(cx, root).order_tab(order, Box::new(opening));
 }
 
-fn attach_tab(cx: &AppContext, controller: &WindowController, found: Found, missed: impl FnOnce() + 'static) {
+fn attach_tab(cx: &AppContext, controller: &WindowController, tab: OrderTab, missed: impl FnOnce() + 'static) {
     let attach = ide_ui_agent::Attach {
-        session: found.id,
-        badge: found.badge,
-        title: found.title,
-        sessions: tab_sessions(cx.back()),
+        session: tab.session,
+        badge: tab.badge,
+        title: tab.title,
+        sessions: tab.sessions,
     };
-    ide_ui_agent::attach(controller, cx.agent(), attach, opened_or(missed));
-}
-
-/// What hands an attach's outcome on: nothing once the tab opened, `missed` where it did not.
-fn opened_or(missed: impl FnOnce() + 'static) -> impl FnOnce(Option<std::rc::Rc<ide_ui_agent::AgentTab>>) + 'static {
-    move |tab| {
+    ide_ui_agent::attach(controller, cx.agent(), attach, |tab| {
         if tab.is_none() {
             missed();
         }
-    }
-}
-
-/// Opens the AI tab on the session of `order` in the server's factory, once the factory named it (E430).
-fn attach_server_tab(cx: &AppContext, window: WindowId, root: &Path, order: &OrderId, missed: impl FnOnce() + 'static) {
-    let call = ide_leitstand::wire::Call::OrderSession {
-        root: root.to_path_buf(),
-        order: order.clone(),
-    };
-    let root = root.to_path_buf();
-    remote::call_then(cx, call, move |cx, answer| {
-        let found = answer
-            .ok()
-            .and_then(|value| serde_json::from_value(value).ok())
-            .flatten();
-        let controller = cx.windows().get(window.get());
-        match (found, controller) {
-            (Some(found), Some(controller)) => attach_found(cx, &controller, &root, found, missed),
-            _ => missed(),
-        }
     });
-}
-
-fn attach_found(
-    cx: &AppContext,
-    controller: &WindowController,
-    root: &Path,
-    found: ide_leitstand::wire::FoundSession,
-    missed: impl FnOnce() + 'static,
-) {
-    let (session, sessions) = match remote::is_remote(root) {
-        true => {
-            let Some(there) = remote::there(cx, root) else {
-                return missed();
-            };
-            let slot = there.slot;
-            (
-                remote::host_session(slot, found.id),
-                remote::host_factory_sessions(cx.back(), slot),
-            )
-        }
-        false => (SessionId::new(found.id), remote::factory_sessions(cx.back())),
-    };
-    let attach = ide_ui_agent::Attach {
-        session,
-        badge: found.badge,
-        title: found.title,
-        sessions,
-    };
-    ide_ui_agent::attach(controller, cx.agent(), attach, opened_or(missed));
-}
-
-/// The panel's list of `root`'s orders, from the runtime that runs them.
-pub(crate) fn panel(cx: &AppContext, root: &Path) -> Option<ide_factory::panel::Panel> {
-    if remote::served_at(cx, root) {
-        return remote::read::<Option<_>>(cx, &ide_leitstand::wire::Call::Panel(root.to_path_buf()))
-            .answer()
-            .flatten();
-    }
-    cx.leitstand().panel(root)
-}
-
-/// Whether the factory of `root` read its logs, in the runtime that runs its orders.
-pub(crate) fn has(cx: &AppContext, root: &Path) -> bool {
-    if remote::served_at(cx, root) {
-        return remote::read(cx, &ide_leitstand::wire::Call::Has(root.to_path_buf()))
-            .answer()
-            .unwrap_or(false);
-    }
-    cx.leitstand().has(root)
-}
-
-/// Whether a session of an order works in `folder` or below it.
-pub(crate) fn working_in(cx: &AppContext, folder: &Path) -> bool {
-    if remote::served_at(cx, folder) {
-        return remote::read(cx, &ide_leitstand::wire::Call::WorkingIn(folder.to_path_buf()))
-            .answer()
-            .unwrap_or(false);
-    }
-    ide_leitstand::SessionAccess(cx.leitstand()).working_in(folder)
-}
-
-/// The sessions of `root`'s orders that work now, for the activity view.
-pub(crate) fn activity(cx: &AppContext, root: &Path) -> Vec<(String, ide_factory::Role, ide_factory::SessionKey)> {
-    if remote::served_at(cx, root) {
-        return remote::read(cx, &ide_leitstand::wire::Call::Activity(root.to_path_buf()))
-            .answer()
-            .map_or_else(Vec::new, |ide_leitstand::wire::Working(sessions)| sessions);
-    }
-    ide_leitstand::SessionAccess(cx.leitstand()).activity(root)
-}
-
-/// Stops the turn of the session `key` of an order of `root`, from the activity view.
-pub(crate) fn stop_turn(cx: &AppContext, root: &Path, key: &ide_factory::SessionKey) {
-    let call = ide_leitstand::wire::Call::StopTurn {
-        key: key.clone(),
-        once: remote::new_id(),
-    };
-    if remote::is_remote(root) {
-        if let Some(there) = remote::there(cx, root) {
-            remote::tell_there(cx, there, call);
-        }
-        return;
-    }
-    if remote::served(cx) {
-        return remote::tell(cx, &call);
-    }
-    ide_leitstand::SessionAccess(cx.leitstand()).stop_turn(key);
 }
 
 /// The registry of the orders' sessions as the AI tabs reach it: for the sessions of orders and for their own Claude
@@ -443,13 +332,14 @@ mod tests {
     fn a_folder_without_a_factory_has_no_orders_sessions_or_tab_to_open() {
         let cx = AppContext::default();
         let root = Path::new("/no/such/folder");
-        assert!(panel(&cx, root).is_none());
-        assert!(!has(&cx, root));
-        assert!(!working_in(&cx, root));
-        assert!(activity(&cx, root).is_empty());
-        stop_turn(&cx, root, &ide_factory::SessionKey("s1".into()));
-        let missed = std::rc::Rc::new(std::cell::Cell::new(false));
-        let heard = std::rc::Rc::clone(&missed);
+        let factory = factory(&cx, root);
+        assert!(factory.panel().is_none());
+        assert!(!factory.loaded());
+        assert!(!factory.working_in());
+        assert!(factory.activity().is_empty());
+        factory.stop_turn(&ide_factory::SessionKey("s1".into()));
+        let missed = Rc::new(std::cell::Cell::new(false));
+        let heard = Rc::clone(&missed);
         open_tab(&cx, WindowId::new(1), root, &OrderId("o1".into()), move || {
             heard.set(true)
         });

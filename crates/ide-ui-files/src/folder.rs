@@ -28,9 +28,11 @@ pub struct Folder {
 }
 
 impl Folder {
-    /// Starts reading the top of `root`; what is read reaches `show` on the main thread with the root, its links
-    /// resolved. `watch` starts the watcher of that root, which keeps the tree current through the [`Follower`];
-    /// without one the list follows only what the user opens.
+    /// Opens `root`, asking the disk, so on a worker where the folder may lie on a volume that hangs. Nothing is read
+    /// yet: the list that shows the folder has it [`expand`](Folder::expand) its root once it is in place, and what is
+    /// read reaches `show` on the main thread with the root, its links resolved. `watch` starts the watcher of that
+    /// root, which keeps the tree current through the [`Follower`]; without one the list follows only what the user
+    /// opens.
     pub fn open(
         root: &Path,
         options: TreeOptions,
@@ -45,15 +47,13 @@ impl Folder {
         let watcher = watch(&root, follower)
             .inspect_err(|error| ide_core::diag::report("file watcher", error))
             .ok();
-        let folder = Folder {
+        Ok(Folder {
             root,
             tree,
             show,
             watcher,
             refused: Arc::default(),
-        };
-        folder.expand(&folder.root);
-        Ok(folder)
+        })
     }
 
     /// Whether the watcher runs, which an app's watcher may refuse for `/` and the home folder.
@@ -150,6 +150,7 @@ impl Follower {
 
 /// The folders to show once more after a look whether `root`, which was gone, is back.
 fn recheck(tree: &mut Tree, root: PathBuf) -> Vec<PathBuf> {
+    ide_core::main_guard::blocking("looking for a list's folder");
     if !root.is_dir() {
         return vec![root];
     }
@@ -163,6 +164,7 @@ fn recheck(tree: &mut Tree, root: PathBuf) -> Vec<PathBuf> {
 }
 
 fn listings(tree: &Tree, dirs: Vec<PathBuf>) -> Vec<Listing> {
+    ide_core::main_guard::blocking("listing a folder");
     dirs.into_iter()
         .map(|dir| {
             // The root that went away reads as empty once its entries left with it; it lists as none, as it is gone.

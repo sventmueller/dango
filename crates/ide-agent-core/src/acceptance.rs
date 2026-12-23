@@ -17,6 +17,13 @@ pub enum Acceptance {
     Absent,
 }
 
+/// That nobody can tell whether the agent took a prompt, so the user decides whether it goes again (E474).
+pub fn unclear_words() -> &'static str {
+    splat_i18n::t(
+        "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest.",
+    )
+}
+
 /// How many prompts a session remembers.
 const REMEMBERED: usize = 256;
 

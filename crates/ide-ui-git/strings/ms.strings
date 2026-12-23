@@ -264,3 +264,5 @@
 "Konflikte lösen" = "Selesaikan Konflik";
 "Ausschnitt schließen" = "Tutup Petikan";
 "{} annehmen" = "Terima {}";
+"Die Liste ist unvollständig oder veraltet. {}" = "Senarai tidak lengkap atau lapuk. {}";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Struktur halaman web {} tidak diketahui. Untuk pelayan GitHub, GitLab, Forgejo atau Gitea anda sendiri, peraturan hos dalam seting CI boleh membantu.";

@@ -181,7 +181,7 @@ impl RankEntry {
     }
 }
 
-/// What a path can do in an order, per E173's table; the app may feed what it found out per path.
+/// What a path can do in an order (E173); the app may feed what it found out per path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Capabilities {
     /// It can build: writing is confined to the worktree by a sandbox.
@@ -279,7 +279,7 @@ pub struct AgentStatus {
 }
 
 impl AgentStatus {
-    /// A ready path with E173's capabilities and no known account.
+    /// A ready path with what `agent` can do in orders and no known account.
     pub fn ready(agent: &Agent) -> AgentStatus {
         AgentStatus {
             readiness: Readiness::Ready,

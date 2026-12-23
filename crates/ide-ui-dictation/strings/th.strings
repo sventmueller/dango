@@ -24,3 +24,4 @@
 "{} hat keinen Zugriff auf das Mikrofon. Erlaube ihn in den Systemeinstellungen unter Datenschutz & Sicherheit > Mikrofon." = "{} ไม่มีสิทธิ์เข้าถึงไมโครโฟน ให้อนุญาตในการตั้งค่าระบบ > ความเป็นส่วนตัวและความปลอดภัย > ไมโครโฟน";
 "{} liest ihn dafür einmal, und macOS fragt nach. Wähle dort „Erlauben“, nicht „Immer erlauben“: So bleibt Lowspeaks Eintrag, wie er ist. {} legt den Schlüssel in einem eigenen Eintrag ab." = "{} จะอ่านคีย์นี้หนึ่งครั้ง และ macOS จะถามก่อน ให้เลือก “อนุญาต” ไม่ใช่ “อนุญาตเสมอ”: รายการของ Lowspeak จะยังคงเหมือนเดิม {} จะเก็บคีย์ไว้ในรายการของตัวเอง";
 "Übernehmen" = "ใช้คีย์นี้";
+"Der Schlüssel ließ sich nicht sichern: {}" = "ไม่สามารถบันทึกคีย์ได้: {}";

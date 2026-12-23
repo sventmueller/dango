@@ -1,19 +1,14 @@
 //! The direct way to a Dango server (docs/phase-22.md, E292, E293): over the network, with the Tailscale app's VPN on
-//! or through a tunnel, the iPhone pairs once with the code the server shows and then talks `ide-wire` over TLS with
-//! the server's pinned certificate. The app uses it first and iCloud when no paired server answers.
+//! or through a tunnel, the iPhone pairs once with the code the server shows and then talks to it over TLS with the
+//! server's pinned certificate, in the messages of `ide-wire-types` every client shares. The app uses it first and
+//! iCloud when no paired server answers.
 //!
 //! While a paired server answers, the app reads its snapshot and threads and sends it its commands this way, in the
 //! very shape iCloud brings them and under the same ids, so a server seen both ways is listed once (`routes`); a
 //! server that does not answer, or a command that cannot go this way, takes iCloud. A server without the add-on for the
 //! iPhone is shown with its terminals only.
 
-mod answer;
 pub(crate) mod attach;
-/// What a server can do, by name: the one table of `ide-wire`, which as a whole does not build for iOS.
-#[path = "../../ide-wire/src/capability.rs"]
-#[cfg_attr(not(test), expect(dead_code, reason = "the iPhone asks for a few of the names only"))]
-#[expect(unreachable_pub, reason = "the module is another crate's")]
-mod capability;
 mod fit;
 mod identity;
 mod ids;
@@ -23,6 +18,7 @@ mod known;
 mod near;
 pub(crate) mod pool;
 mod rounds;
+pub(crate) mod route;
 #[cfg(target_os = "ios")]
 pub(crate) mod screen;
 #[cfg(any(target_os = "ios", test))]
@@ -30,38 +26,31 @@ mod stored;
 mod without_icloud;
 
 use std::collections::BTreeMap;
-use std::io::{self, Write as _};
+use std::io;
 use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use ide_companion::wire::{PhoneCall, UNKNOWN_COMMAND};
 use ide_companion::{Action, Answered, Command, Detail, Device, Kind, Publication, Session, Snapshot, Workspace};
 use ide_wire_net::dial::Keyring;
 use ide_wire_net::{Credentials, Fingerprint};
-use serde::de::{DeserializeOwned, IgnoredAny};
+use ide_wire_types::capability::{HEARTBEAT, PHONE, TERMINALS};
+use ide_wire_types::refusal::FAILED;
+use ide_wire_types::{
+    Call, Capabilities, ClientKind, Exchange, Hello, Limits, OLDEST_PROTOCOL, PROTOCOL, Protocols, Refusal, Reply,
+    Status, TerminalInfo,
+};
 use serde::{Deserialize, Serialize};
-use serde_json::value::RawValue;
-use serde_json::{Value, json};
 
-use self::answer::Awaited;
-use self::capability::{Capabilities, HEARTBEAT, PHONE, TERMINALS};
-use self::fit::{LISTED, Protocols};
+use self::fit::LISTED;
 #[cfg(target_os = "ios")]
-pub(crate) use self::fit::{only_listed, unfit, why_silent};
+pub(crate) use self::fit::unfit;
 use self::ids::Ids;
 pub(crate) use self::rounds::Heard;
-use self::rounds::Routes;
+use self::route::routes;
 #[cfg(target_os = "ios")]
-pub(crate) use self::without_icloud::{
-    direct_only, for_icloud, icloud_leads_to, is_refusal, lost_one, server_of, were_direct_only,
-};
-
-/// The `ide-wire` protocol this app speaks; it follows `ide_wire::PROTOCOL`, which a test on the Mac compares.
-pub(crate) const PROTOCOL: u32 = 6;
-
-/// The oldest protocol it still speaks, so it reaches a server that was not updated yet (R120).
-const OLDEST_PROTOCOL: u32 = 6;
+pub(crate) use self::without_icloud::{for_icloud, lost_one, server_of, were_direct_only};
 
 /// How long a server may take to admit the iPhone.
 const DIAL: Duration = Duration::from_secs(4);
@@ -124,149 +113,13 @@ pub(crate) fn with_port(address: &str) -> String {
     }
 }
 
-/// The server's state, as much of `ide_wire::Status` as the app shows.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub(crate) struct Status {
-    pub(crate) instance: String,
-    pub(crate) version: String,
-    /// The server's clock when it answered, in milliseconds since 1970.
-    pub(crate) now_ms: u64,
-}
-
-/// The name of the program in front, which stands under its sort.
-fn name_in_front<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
-    let front = Value::deserialize(deserializer)?;
-    let name = front.as_object().and_then(|sorts| sorts.values().next());
-    Ok(name.and_then(Value::as_str).map(str::to_owned))
-}
-
-/// One terminal, as much of `ide_wire::TerminalInfo` as the app shows.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub(crate) struct Terminal {
-    #[serde(rename = "terminal")]
-    pub(crate) id: u64,
-    #[serde(rename = "folder")]
-    pub(crate) cwd: PathBuf,
-    pub(crate) title: String,
-    #[serde(deserialize_with = "name_in_front")]
-    pub(crate) front: Option<String>,
-    pub(crate) running: bool,
-    #[serde(default)]
-    pub(crate) name: Option<String>,
-}
-
 /// A conversation with a paired server.
 pub(crate) struct Connection {
-    stream: UnixStream,
-    next: i64,
+    exchange: Exchange,
     /// The address that answered.
     pub(crate) address: String,
     /// What the server offers.
     can: Capabilities,
-    /// What it takes at most.
-    limits: Limits,
-}
-
-/// A server's refusal, the source of an error of the kind [`io::ErrorKind::PermissionDenied`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct Refused {
-    /// Why, in words.
-    reason: String,
-    /// The reason's name, where the server gives it one.
-    code: Option<String>,
-    /// It may pass, so the same call may be taken later.
-    passing: bool,
-    /// The protocols the server speaks, where it shares none with the app.
-    protocols: Option<Protocols>,
-}
-
-impl std::fmt::Display for Refused {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.reason)
-    }
-}
-
-impl std::error::Error for Refused {}
-
-impl Refused {
-    fn error(self) -> io::Error {
-        io::Error::new(io::ErrorKind::PermissionDenied, self)
-    }
-
-    fn of(error: &io::Error) -> Option<&Refused> {
-        error.get_ref()?.downcast_ref()
-    }
-}
-
-/// What came from a server: the answer to a call has its id and no method.
-#[derive(Deserialize)]
-struct Came {
-    #[serde(default)]
-    id: Value,
-    #[serde(default)]
-    method: Option<String>,
-    #[serde(default)]
-    result: Option<Box<RawValue>>,
-    #[serde(default)]
-    error: Option<Problem>,
-}
-
-/// A refusal as it comes, the `error` of a JSON-RPC response.
-#[derive(Deserialize)]
-struct Problem {
-    #[serde(default)]
-    message: String,
-    #[serde(default)]
-    data: Details,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Details {
-    code: Option<String>,
-    passing: bool,
-    protocols: Value,
-}
-
-impl From<Problem> for Refused {
-    fn from(problem: Problem) -> Refused {
-        Refused {
-            reason: problem.message,
-            code: problem.data.code,
-            passing: problem.data.passing,
-            protocols: Protocols::deserialize(problem.data.protocols).ok(),
-        }
-    }
-}
-
-/// The server's terminals as it lists them.
-#[derive(Deserialize)]
-struct TerminalList {
-    terminals: Vec<Terminal>,
-}
-
-/// What an add-on of the server answered.
-#[derive(Deserialize)]
-struct AddonAnswer {
-    #[serde(default)]
-    answer: Option<Box<RawValue>>,
-}
-
-/// The server's side of the greeting, as much of `ide_wire::Welcome` as the app needs.
-#[derive(Deserialize)]
-struct Welcome {
-    #[serde(default)]
-    capabilities: Capabilities,
-    #[serde(default)]
-    limits: Limits,
-}
-
-/// What a server takes at most, as much of `ide_wire::Limits` as concerns the app.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(default)]
-struct Limits {
-    message_bytes: Option<u64>,
-    silence_ms: Option<u64>,
 }
 
 fn invalid(why: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> io::Error {
@@ -299,56 +152,58 @@ impl Connection {
     pub(crate) fn open(server: &Server, version: &str) -> io::Result<Connection> {
         let (stream, address) = dialed(server)?;
         stream.set_read_timeout(Some(ASK))?;
-        let mut connection = Connection {
-            stream,
-            next: 0,
-            address,
-            can: Capabilities::default(),
-            limits: Limits::default(),
+        let mut exchange = Exchange::over(stream, MAX_FRAME);
+        let welcome = match exchange.ask(Call::Hello(hello(version))) {
+            Ok(Reply::Welcome(welcome)) => welcome,
+            Ok(_) => return Err(other_answer()),
+            Err(error) => return Err(fit::greeted(&mut routes(), server, error)),
         };
-        let welcome: Welcome = (connection.call("connection/hello", &hello(version)))
-            .map_err(|error| fit::greeted(&mut routes(), server, error))?;
-        (connection.can, connection.limits) = (welcome.capabilities, welcome.limits);
-        routes().reached(server, &connection.address);
-        Ok(connection)
+        exchange.limits = welcome.limits;
+        routes().reached(server, &address);
+        Ok(Connection {
+            exchange,
+            address,
+            can: welcome.capabilities,
+        })
     }
 
     /// Asks for a sign of life, which the server answers without looking at anything (E472).
     fn ping(&mut self) -> io::Result<()> {
-        self.call::<IgnoredAny>("connection/ping", &json!({})).map(drop)
+        self.exchange.result(Call::Ping).map(drop)
     }
 
     /// How long the app may stay silent before the server ends the connection, where it says so.
     fn silence(&self) -> Option<Duration> {
-        self.limits.silence_ms.map(Duration::from_millis)
+        self.exchange.limits.silence_ms.map(Duration::from_millis)
     }
 
     pub(crate) fn status(&mut self) -> io::Result<Status> {
-        self.call("server/status", &json!({}))
+        match self.exchange.ask(Call::Status)? {
+            Reply::Status(status) => Ok(status),
+            _ => Err(other_answer()),
+        }
     }
 
     /// Its terminals; none on a server that holds none.
-    pub(crate) fn terminals(&mut self) -> io::Result<Vec<Terminal>> {
+    pub(crate) fn terminals(&mut self) -> io::Result<Vec<TerminalInfo>> {
         if !self.can.can(TERMINALS) {
             return Ok(Vec::new());
         }
-        let list: TerminalList = self.call("terminal/list", &json!({}))?;
-        Ok(list.terminals)
+        match self.exchange.ask(Call::Terminals)? {
+            Reply::Terminals(list) => Ok(list.terminals),
+            _ => Err(other_answer()),
+        }
     }
 
     /// The JSON of the server's answer to `call` of its add-on for the iPhone; a server without it is not asked.
     fn companion(&mut self, call: &PhoneCall) -> io::Result<String> {
         if !self.can.can(PHONE) {
-            let refused = Refused {
-                reason: fit::no_phone().to_owned(),
-                code: Some("unsupported".to_owned()),
-                ..Refused::default()
-            };
-            return Err(refused.error());
+            return Err(Refusal::coded("unsupported", fit::no_phone()).into());
         }
-        let (method, params) = addon_call(call)?;
-        let answered: AddonAnswer = self.call(&method, &params)?;
-        Ok((answered.answer).map_or_else(|| "null".to_owned(), |answer| answer.get().to_owned()))
+        match self.exchange.ask(Call::addon(PHONE, call)?)? {
+            Reply::Answer(answer) => Ok(answer.map_or_else(|| "null".to_owned(), |answer| answer.text().to_owned())),
+            _ => Err(other_answer()),
+        }
     }
 
     /// The server's snapshot, as it writes it to iCloud.
@@ -367,73 +222,38 @@ impl Connection {
     /// Has the server carry out `command`, answered as its receipt and detail would, waiting as long as
     /// [`patience`] gives it.
     pub(crate) fn companion_command(&mut self, command: &Command) -> io::Result<Answered> {
-        self.stream.set_read_timeout(Some(patience(&command.action)))?;
+        self.exchange
+            .stream()
+            .set_read_timeout(Some(patience(&command.action)))?;
         let json = self.companion(&PhoneCall::Command(command.clone()));
         // The answer counts also where the server ended the connection right after it.
-        let _ = self.stream.set_read_timeout(Some(ASK));
+        let _ = self.exchange.stream().set_read_timeout(Some(ASK));
         ide_companion::from_json(&json?).ok_or_else(|| invalid("not an answer"))
-    }
-
-    /// Sends the request `method` and waits for its result, while the server sends something at least as often as the
-    /// stream's read timeout says ([`Awaited`]); what else comes in between is passed over.
-    fn call<T: DeserializeOwned>(&mut self, method: &str, params: &Value) -> io::Result<T> {
-        self.next += 1;
-        let id = self.next;
-        let body = serde_json::to_vec(&request(id, method, params))?;
-        if (self.limits.message_bytes).is_some_and(|most| u64::try_from(body.len()).is_ok_and(|length| length > most)) {
-            let refused = Refused {
-                reason: "the message is larger than the server takes".to_owned(),
-                code: Some("too_large".to_owned()),
-                ..Refused::default()
-            };
-            return Err(refused.error());
-        }
-        ide_wire_net::write_frame(&mut self.stream, &body)?;
-        self.stream.flush()?;
-        let awaited = Awaited::on(&self.stream)?;
-        loop {
-            let body = (awaited.frame(MAX_FRAME)?)
-                .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "the server hung up"))?;
-            let came: Came = serde_json::from_slice(&body).map_err(invalid)?;
-            if came.method.is_some() {
-                continue;
-            }
-            match (came.error, came.result) {
-                // A refusal without an id is one of a frame the server could not read, and only one is under way.
-                (Some(problem), _) if came.id == id || came.id.is_null() => return Err(Refused::from(problem).error()),
-                (None, Some(result)) if came.id == id => return serde_json::from_str(result.get()).map_err(invalid),
-                _ => {}
-            }
-        }
     }
 }
 
-/// A request of JSON-RPC 2.0, the envelope of `ide-wire`.
-fn request(id: i64, method: &str, params: &Value) -> Value {
-    json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
+fn other_answer() -> io::Error {
+    invalid("not an answer to the call")
 }
 
 /// What introduces the app at `version` and says what it reads; of capabilities only the heartbeat, so a server
 /// sends nothing of its own accord and nothing in pieces.
-fn hello(version: &str) -> Value {
-    json!({
-        "kind": "phone",
-        "version": version,
-        "protocols": { "oldest": OLDEST_PROTOCOL, "newest": PROTOCOL },
-        "capabilities": [HEARTBEAT],
-        "limits": { "message_bytes": MAX_FRAME },
-    })
-}
-
-/// The method and params of `call`, one of the add-on for the iPhone.
-fn addon_call(call: &PhoneCall) -> io::Result<(String, Value)> {
-    let mut call = serde_json::to_value(call)?;
-    let method = format!("{PHONE}/{}", call["method"].as_str().unwrap_or_default());
-    let params = match call["params"].take() {
-        Value::Null => json!({}),
-        params => params,
-    };
-    Ok((method, params))
+fn hello(version: &str) -> Hello {
+    Hello {
+        kind: ClientKind::Phone,
+        version: version.to_owned(),
+        protocols: Protocols {
+            oldest: OLDEST_PROTOCOL,
+            newest: PROTOCOL,
+        },
+        now_ms: None,
+        capabilities: Capabilities::default().with(&[HEARTBEAT]),
+        limits: Limits {
+            message_bytes: Some(MAX_FRAME as u64),
+            ..Limits::default()
+        },
+        more: Box::default(),
+    }
 }
 
 /// Where the connections to `server` find its credentials, and keep the new ones they move to.
@@ -546,31 +366,9 @@ pub(crate) fn standing() -> Option<identity::Standing> {
     routes().own.clone()
 }
 
-/// The paired servers as the direct reads found them.
-static ROUTES: std::sync::Mutex<Routes> = std::sync::Mutex::new(Routes::new());
-
-fn routes() -> std::sync::MutexGuard<'static, Routes> {
-    rounds::lock(&ROUTES)
-}
-
-/// The paired server whose ids start with `prefix`, if it answered when it was last tried.
-pub(crate) fn route(prefix: &str) -> Option<Server> {
-    routes().route(prefix).cloned()
-}
-
 /// Whether `server` answered when it was last tried.
 pub(crate) fn connected(server: &Server) -> bool {
     routes().connected(server)
-}
-
-/// Whether no paired server with the ids `prefix` answers, rather than that it was not tried yet.
-pub(crate) fn silent(prefix: &str) -> bool {
-    routes().silent(prefix)
-}
-
-/// Whether a paired server with the ids `prefix` may still turn out to answer, as not all were tried since launch.
-pub(crate) fn undecided(prefix: &str) -> bool {
-    routes().undecided(prefix)
 }
 
 /// Remembers that `server` answered at `address` with `snapshot` outside a read of all servers, `servers`; an error
@@ -646,7 +444,7 @@ pub(crate) fn read_all(servers: &[Server], version: &str, now: impl Fn() -> f64 
         });
         Some(publication(server, read.ok()?, at))
     };
-    rounds::read(&ROUTES, servers, &read, &heard);
+    rounds::read(route::shared(), servers, &read, &heard);
 }
 
 /// Measures this iPhone's clock against the server's when a measure is due (E422).
@@ -675,16 +473,12 @@ fn read_one(server: &Server, connection: &mut Connection) -> io::Result<Snapshot
 
 /// Whether `error` is a server's refusal of a command it does not know.
 pub(crate) fn too_old(error: &io::Error) -> bool {
-    Refused::of(error).is_some_and(|refused| refused.code.as_deref() == Some(UNKNOWN_COMMAND))
+    Refusal::of_error(error).is_some_and(|refused| refused.is(UNKNOWN_COMMAND))
 }
-
-/// The code of a refusal that says nothing beyond its words, as `ide_wire::refusal::FAILED`.
-const FAILED: &str = "failed";
 
 /// The words of a server's refusal that no other way or try changes.
 pub(crate) fn refused_for_good(error: &io::Error) -> Option<&str> {
-    let refused = Refused::of(error)
-        .filter(|refused| refused.code.as_deref().is_some_and(|code| code != FAILED) && !refused.passing)?;
+    let refused = Refusal::of_error(error).filter(|refused| !refused.is(FAILED) && !refused.passing)?;
     Some(&refused.reason)
 }
 
@@ -726,7 +520,7 @@ pub(crate) fn live(server: &Server, version: &str, session: &str, now: f64) -> O
 
 /// The server's terminals as a snapshot of `server`, one workspace per folder, in the shape iCloud brings; ids start
 /// with [`LISTED`] so they never meet those of a snapshot from iCloud.
-pub(crate) fn snapshot(server: &str, status: &Status, terminals: &[Terminal]) -> Snapshot {
+pub(crate) fn snapshot(server: &str, status: &Status, terminals: &[TerminalInfo]) -> Snapshot {
     let mut folders: BTreeMap<&Path, Vec<Session>> = BTreeMap::new();
     for terminal in terminals {
         let title = if terminal.title.is_empty() {
@@ -739,7 +533,7 @@ pub(crate) fn snapshot(server: &str, status: &Status, terminals: &[Terminal]) ->
             workspace: workspace_id(status, &terminal.cwd),
             kind: Kind::Terminal,
             title,
-            detail: terminal.front.clone().unwrap_or_default(),
+            detail: terminal.front.name().unwrap_or_default().to_owned(),
             status: if terminal.running {
                 ide_companion::Status::Running
             } else {

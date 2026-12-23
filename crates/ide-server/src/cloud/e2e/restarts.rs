@@ -39,7 +39,7 @@ impl World {
     /// run of the server does not know it.
     pub(super) fn hold_queue(&self, session: u64) {
         let prompt = ide_session::Prompt::new("holds the queue");
-        let held = super::super::state::command(&self.server().hub, session, &ide_session::Command::Send(prompt));
+        let held = crate::sessions::command(self.server().hub.agents(), session, ide_session::Command::Send(prompt));
         assert!(matches!(held, Some(ide_session::Reply::Sent(Ok(_)))), "{held:?}");
     }
 
@@ -49,7 +49,7 @@ impl World {
         let once = self.server().hub.companion().once();
         let begun = once.begin(
             id,
-            (sent, super::super::bridge::now_ms()),
+            (sent, ide_core::clock::now_ms_f64()),
             crate::cloud::run_once::Sort::Lasting,
         );
         assert_eq!(begun, super::super::run_once::Begun::New);
@@ -62,7 +62,7 @@ impl World {
         let command = super::tabbed::carried(&entry.command, &entry.assets());
         let hub = &self.server().hub;
         let identity = hub.companion().identity();
-        let agents = super::super::state::running(hub).expect("the agents answer");
+        let agents = crate::sessions::running(hub.agents()).expect("the agents answer");
         let files = super::super::images::inline(&command.action);
         let images = super::super::images::attachments(&command.action, files);
         let sent = images.clone();
@@ -208,7 +208,7 @@ fn a_prompt_its_idle_agent_took_before_the_crash_does_not_run_again_once_its_tab
     assert_eq!(world.hand_over(&id), Handled::Done, "the idle agent took it");
     world.server().hub.companion().once().flush();
     world.crash();
-    crate::tabs::serve::start(&world.server().hub, &tab.id, None, &crate::origin::local())
+    crate::tab_calls::start(world.server().hub.work(), &tab.id, None, &crate::origin::local())
         .expect("a client starts the tab again");
     world.settle(Way::Direct);
     assert_eq!(
@@ -230,7 +230,7 @@ fn a_prompt_that_joined_the_running_turn_before_the_crash_does_not_run_again() {
     world.agent_takes(&id, tab.session.expect("runs"));
     world.server().hub.companion().once().flush();
     world.crash();
-    crate::tabs::serve::start(&world.server().hub, &tab.id, None, &crate::origin::local())
+    crate::tab_calls::start(world.server().hub.work(), &tab.id, None, &crate::origin::local())
         .expect("a client starts the tab again");
     world.settle(Way::Direct);
     assert_eq!(
@@ -243,7 +243,7 @@ fn a_prompt_that_joined_the_running_turn_before_the_crash_does_not_run_again() {
 
 /// Command `command` the direct way on `hub`, from another thread than the bridge's.
 fn direct_on(hub: &Hub, command: &ide_companion::Command) -> Answered {
-    crate::bridge::carry_out_now(hub, command, ide_thread::actor::Actor::of(ide_thread::actor::PHONE))
+    crate::cloud::direct::carry_out_now(hub, command, ide_thread::actor::Actor::of(ide_thread::actor::PHONE))
 }
 
 #[test]
@@ -254,7 +254,7 @@ fn both_ways_asking_again_for_an_unclear_prompt_at_once_run_it_once() {
     assert!(world.sky().has(&command_record(&id)), "in iCloud for the bridge");
     world.begin(&id);
     world.crash();
-    let started = crate::tabs::serve::start(&world.server().hub, &tab.id, None, &crate::origin::local())
+    let started = crate::tab_calls::start(world.server().hub.work(), &tab.id, None, &crate::origin::local())
         .expect("the tab starts idle");
     assert!(started.session.is_some());
     let entry = world.phone.outbox.get(&id).expect("waits").clone();

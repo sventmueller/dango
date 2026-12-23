@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "どのテストでも実行されていません";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "テストで実行済み。その後ファイルが変更されています";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "どのテストでも実行されていません。その後ファイルが変更されています";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "コミットメッセージの残りを読み込めませんでした。{}";

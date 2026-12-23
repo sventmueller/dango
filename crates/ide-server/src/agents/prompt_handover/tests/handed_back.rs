@@ -11,7 +11,7 @@ fn by(hub: &Hub, client: u64, session: u64, command: &Command) -> SessionReply {
         let _ = tell.send(reply);
     };
     hub.agents()
-        .command(caller(client), session, &content, Box::new(answer));
+        .command_told(caller(client), session, &content, Box::new(answer));
     match heard.recv_timeout(WAIT) {
         Ok(Reply::Answer(Some(reply))) => reply.read().expect("a reply"),
         other => panic!("no reply: {other:?}"),
@@ -88,10 +88,10 @@ fn die(hub: &Hub, dir: &Path, session: u64) {
         text: "more".into(),
         ..ide_thread::UserMessage::default()
     };
-    let _ = crate::cloud::state::command(hub, session, &Command::Steer(message));
+    let _ = crate::sessions::command(hub.agents(), session, Command::Steer(message));
     let deadline = std::time::Instant::now() + WAIT;
     loop {
-        match crate::cloud::state::command(hub, session, &Command::State) {
+        match crate::sessions::command(hub.agents(), session, Command::State) {
             Some(SessionReply::State(state)) if state.ended => break,
             _ => assert!(std::time::Instant::now() < deadline, "its agent went away"),
         }
@@ -180,7 +180,7 @@ fn a_client_that_missed_the_end_asks_for_its_prompt_and_gets_it_back_once() {
     let (hub, launch) = hub(dir.path());
     let (session, turn) = busy(&hub, &launch, 1, "a-1");
     die(&hub, dir.path(), session);
-    by(&hub, crate::cloud::state::CLIENT, session, &Command::Delivery(turn));
+    by(&hub, crate::agents::CLIENT, session, &Command::Delivery(turn));
     assert!(
         hub.agents().holds_prompt("session:a-1"),
         "a look for the iPhone leaves it to its client"
@@ -221,7 +221,7 @@ fn a_start_nobody_waits_for_any_more_leaves_the_prompts_it_took_up() {
         let _ = tell.send(reply);
     };
     hub.agents().abandon(late, Box::new(answer));
-    assert_eq!(ended.recv_timeout(WAIT), Ok(Reply::Done));
+    assert_eq!(ended.recv_timeout(WAIT), Ok(Ok(())));
     assert!(hub.agents().holds_prompt("session:l-1"), "nobody cancelled it");
     assert_eq!(hub.agents().prompt_queued_in("session:l-1"), None);
     end(&hub, first);
@@ -241,7 +241,7 @@ fn a_session_ended_by_the_prompts_client_takes_it_along_and_by_another_one_does_
             let _ = tell.send(reply);
         };
         hub.agents().end_by(caller(by), session, Box::new(answer));
-        assert_eq!(ended.recv_timeout(WAIT), Ok(Reply::Done));
+        assert_eq!(ended.recv_timeout(WAIT), Ok(Ok(())));
         assert_eq!(hub.agents().holds_prompt("session:e-1"), kept);
         let again = start_launch(&hub, &again(&launch));
         if kept {

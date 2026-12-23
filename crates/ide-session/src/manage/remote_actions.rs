@@ -14,10 +14,9 @@ use serde::{Deserialize, Serialize};
 
 use super::Done;
 use super::actions::{ActionPlace, ActionTab, Actions};
-use crate::agents::{Agent, CODEX_PRESET, OPENCODE_PRESET};
+use crate::agents::Agent;
 use crate::handle::{Handle, HandleCall, HandleReply, Inner, Remote};
 use crate::history::Resume;
-use crate::launch::PathKind;
 
 named_field!(of_task, task);
 
@@ -97,13 +96,13 @@ impl RemoteActions {
     fn end(&self, call: ActCall, archived: bool, done: Done<()>) {
         let agent_id = self.remote.text(HandleCall::SessionId);
         let (cwd, thread_id, forget) = (self.cwd.clone(), self.thread_id.clone(), self.forget);
-        let codex = self.remote.kind == PathKind::Codex;
+        let lists = self.remote.kind.traits().lists_threads;
         self.send(
             call,
             drop,
             Box::new(move |result: Result<(), Explained>| {
                 if result.is_ok() {
-                    if let Some(id) = agent_id.filter(|_| codex) {
+                    if let Some(id) = agent_id.filter(|_| lists) {
                         crate::history::forget_thread(&cwd, &id);
                     }
                     main_soon(move || forget(&thread_id, archived));
@@ -143,10 +142,7 @@ impl Actions for RemoteActions {
     }
 
     fn fork(&self, done: Done<Resume>) {
-        let agent = match self.remote.kind {
-            PathKind::OpenCode => OPENCODE_PRESET,
-            _ => CODEX_PRESET,
-        };
+        let agent = self.remote.kind.traits().actions;
         self.send(
             ActCall::Fork,
             move |fork| Resume {
@@ -154,7 +150,7 @@ impl Actions for RemoteActions {
                 thread: None,
                 title: fork.title,
                 transcript: None,
-                agent: Some(agent.to_string()),
+                agent: agent.map(str::to_string),
             },
             done,
         );
@@ -215,7 +211,7 @@ pub(crate) fn serve(call: ActCall, handle: &Handle, done: Box<dyn FnOnce(HandleR
     let actions: Box<dyn Actions> = match handle.inner() {
         Inner::Codex(session) => Box::new(super::codex_actions::CodexActions::serving(session.clone(), place)),
         Inner::OpenCode(session) => Box::new(super::opencode_actions::OpenCodeActions::new(session.clone())),
-        _ => super::actions::actions(None, place),
+        Inner::Claude(_) | Inner::Acp(_) | Inner::Remote(_) => Box::new(super::actions::NoActions),
     };
     let reply = |result: Result<(), Explained>| HandleReply::Acted(result.map(|()| Acted::default()));
     match call {
@@ -253,6 +249,8 @@ pub(crate) fn serve(call: ActCall, handle: &Handle, done: Box<dyn FnOnce(HandleR
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agents::{CODEX_PRESET, OPENCODE_PRESET};
+    use crate::path::PathKind;
 
     #[test]
     fn a_process_that_does_not_answer_counts_as_a_closed_session() {

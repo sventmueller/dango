@@ -1,5 +1,6 @@
 pub(crate) mod palette;
 
+use ide_core::explain::Explain;
 use ide_keymap::Keymap;
 use objc2::rc::Retained;
 use objc2::runtime::{ProtocolObject, Sel};
@@ -21,11 +22,20 @@ impl Keys {
 }
 
 pub(crate) fn install(app: &NSApplication, delegate: &AppDelegate, mtm: MainThreadMarker) {
-    let (keymap, problems) = Keymap::load(&Keymap::user_path());
+    let path = Keymap::user_path();
+    let (keymap, problems) = Keymap::load(&path);
+    let unreadable = (!problems.is_empty())
+        .then(|| ide_keymap::read_entries(&path).err())
+        .flatten()
+        .and_then(|error| {
+            let why = error.explain();
+            error.migrated().is_none().then_some(why)
+        });
     for problem in problems {
         crate::diag::report("keybindings", problem);
     }
     let cx = delegate.context();
+    crate::settings_sync::shortcuts_readable(&cx, unreadable.as_deref());
     *cx.keymap().borrow_mut() = keymap.clone();
     let keys = Keys(keymap);
     let main = NSMenu::initWithTitle(NSMenu::alloc(mtm), &ns(""));

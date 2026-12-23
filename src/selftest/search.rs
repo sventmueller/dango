@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu};
+use objc2_app_kit::NSEventModifierFlags;
 use splat_i18n::{t, tf};
 
 use super::helpers::wait_until;
@@ -61,8 +61,7 @@ fn searching(root: PathBuf) {
 
 /// The menu item behind ⌘⇧F: Bearbeiten ▸ Suchen ▸ Im Projekt suchen …
 fn check_menu(mtm: MainThreadMarker) {
-    let menu = NSApplication::sharedApplication(mtm).mainMenu();
-    let item = menu.and_then(|m| find_item(&m, objc2::sel!(ideSearchProject:)));
+    let item = helpers::menu_item(mtm, objc2::sel!(ideSearchProject:), |_| true);
     let shortcut = item.as_ref().map(|i| {
         let mask = i.keyEquivalentModifierMask();
         (
@@ -78,15 +77,6 @@ fn check_menu(mtm: MainThreadMarker) {
             .is_some_and(|(key, mask, title)| key == "f" && *mask && title == t("Im Projekt suchen …")),
         format!("{shortcut:?}"),
     );
-}
-
-fn find_item(menu: &NSMenu, action: objc2::runtime::Sel) -> Option<Retained<objc2_app_kit::NSMenuItem>> {
-    menu.itemArray().iter().find_map(|item| {
-        if item.action() == Some(action) {
-            return Some(item.clone());
-        }
-        item.submenu().and_then(|sub| find_item(&sub, action))
-    })
 }
 
 fn window_of(root: &Path) -> Option<Retained<WindowController>> {

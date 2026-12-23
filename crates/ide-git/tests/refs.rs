@@ -32,7 +32,7 @@ fn a_snapshot_holds_every_ref_and_a_comparison_names_what_moved() {
         untracked: false,
         staged_only: false,
     };
-    assert!(repository.stash(&options).unwrap());
+    assert!(repository.stashes().push(&options).unwrap());
     scratch.raw(&root, &["branch", "-D", "doomed"]);
     let copy = repository.add_worktree(&scratch.path("wt"), "order/x", None).unwrap();
     write(copy.root(), "w.txt", "w\n");

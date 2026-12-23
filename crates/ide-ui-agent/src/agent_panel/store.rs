@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
+use ide_core::lane::{Answer, READS};
 use ide_thread::{IndexEntry, ThreadId, ThreadIndex};
 
 use crate::{Agent, Resume};
@@ -162,13 +163,33 @@ pub(crate) fn past_sessions_cached(state: &crate::State, cwd: &Path, limit: usiz
         .unwrap_or_default()
 }
 
+/// A past session and the agent that ran it.
+pub type PastSession = (Agent, Resume);
+
 /// The session `session` of the folder `root` and the agent that ran it: the agent its thread names, else Claude, whose
 /// sessions started in a terminal have no thread. Reads the disk.
-pub fn past_session(root: &Path, session: &str) -> Option<(Agent, Resume)> {
+pub fn past_session(root: &Path, session: &str) -> Option<PastSession> {
+    ide_core::main_guard::blocking("looking for a past session");
     let index = ThreadIndex::open(&ThreadIndex::default_dir());
     let resume = super::find_past_session(&index, root, session)?;
     let agent = Agent::of_thread(&agent_id_of(&index, &resume));
     Some((agent, resume))
+}
+
+/// How long the main thread waits for a past session, well past what a busy local disk takes.
+const SESSION_WAIT: Duration = Duration::from_millis(250);
+
+/// As [`past_session`] for the main thread, which waits for the disk only so long: a workspace coming back opens its
+/// tabs in their saved order.
+pub fn past_session_in_time(root: &Path, session: &str) -> Option<PastSession> {
+    let (root, wanted) = (root.to_path_buf(), session.to_string());
+    match READS.ask_within(SESSION_WAIT, move || past_session(&root, &wanted)) {
+        Ok(Answer::Now(found)) => found.flatten(),
+        Ok(Answer::Later(_)) | Err(_) => {
+            ide_core::diag::report("looking for a past session", format!("{session} was not read in time"));
+            None
+        }
+    }
 }
 
 /// The id of the agent that ran `resume`: the one its thread in `index` names, else Claude's, whose sessions started in

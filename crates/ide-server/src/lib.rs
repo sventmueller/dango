@@ -9,25 +9,36 @@
 mod agents;
 pub mod attach;
 pub mod bridge;
+mod build_stamp;
+mod calls;
+mod catalogue;
 mod ci_hosts;
+mod clients;
 pub mod cloud;
 mod connection;
 pub mod factory;
 mod hub;
+mod launching;
+mod naming;
 #[cfg(test)]
 mod net_tests;
 mod origin;
-mod reading;
+mod private_data;
 mod restart_gate;
 mod serve;
+mod sessions;
+mod tab_calls;
 pub mod tabs;
 mod terminals;
+mod trust;
+mod work;
 mod workspaces;
 
 #[cfg(test)]
 use ide_server_common::journal;
 use ide_server_common::{limits, roster, send_order};
 
+pub use build_stamp::build_stamp;
 pub use hub::{Ending, Hub};
 pub use ide_server_client::{
     AskError, CallError, Client, ConnectError, Expected, Front, Question, SessionOutcome, TabChange, TabOpening, Turn,
@@ -48,19 +59,6 @@ pub fn state_file() -> std::path::PathBuf {
 
 /// The variable that moves the server's data under another home folder, as self-tests set it for the app too.
 pub const HOME_VAR: &str = "IDE_SELFTEST_HOME";
-
-/// Tells the executable at `path` from another build: its size and when it was written.
-pub fn build_stamp(path: &std::path::Path) -> String {
-    let Ok(meta) = std::fs::metadata(path) else {
-        return String::new();
-    };
-    let written = meta
-        .modified()
-        .ok()
-        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-        .map_or(0, |since| since.as_nanos());
-    format!("{}-{written}", meta.len())
-}
 
 /// How long a self-test's server waits without a client before it ends: longer than its app takes to launch again, as
 /// scenarios that quit or crash and then launch once more do.
@@ -93,9 +91,9 @@ pub fn keep_data_private() {
             ide_core::diag::report("closing the data folder to others", error.to_string());
         }
     };
-    report(ide_core::private_data::close(&data));
+    report(private_data::close(&data));
     ide_core::thread::detach_or_run("server-data-private", move || {
-        report(ide_core::private_data::close_contents(&data, &APART));
+        report(private_data::close_contents(&data, &APART));
     });
 }
 

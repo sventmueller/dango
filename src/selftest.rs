@@ -251,10 +251,10 @@ pub(crate) fn prepare() {
 /// as before them (E202): with them on, a second folder joins the window and closing the last window quits.
 fn workspaces_off() {
     let mut settings = ide_core::settings::Settings::load_user();
-    let mut hidden = settings.get(&ide_core::settings::keys::HIDDEN_PANELS);
+    let mut hidden = settings.get(&ide_ui_settings::keys::HIDDEN_PANELS);
     if !hidden.iter().any(|id| id == Panel::Workspaces.id()) {
         hidden.push(Panel::Workspaces.id().to_string());
-        if let Err(error) = settings.set(&ide_core::settings::keys::HIDDEN_PANELS, &hidden) {
+        if let Err(error) = settings.set(&ide_ui_settings::keys::HIDDEN_PANELS, &hidden) {
             crate::diag::report("turning workspaces off for the self-test", error);
         }
     }
@@ -320,7 +320,7 @@ fn show() {
     helpers::wait_for_window(&canonical.clone(), move |controller| {
         if let Some(controller) = controller {
             if std::env::var_os("IDE_SHOW_FILE").is_some() {
-                controller.open_file(&canonical.join("src/main.rs"));
+                controller.tabs().open_file(&canonical.join("src/main.rs"));
             }
             let number = controller.window().map_or(0, |w| w.windowNumber());
             check("the window shows", number > 0, number.to_string());
@@ -518,7 +518,7 @@ fn probe_symbol_menu(controller: &window::WindowController) {
     );
     controller.sidebar().activate_panel(Panel::Git);
     window::toggle_activity_symbol(&crate::context::app(), Panel::Git);
-    let stored = ide_core::settings::Settings::load_user().get(&ide_core::settings::keys::HIDDEN_PANELS);
+    let stored = ide_core::settings::Settings::load_user().get(&ide_ui_settings::keys::HIDDEN_PANELS);
     let after = crate::probe::inspect(controller).panel;
     check(
         "hiding the shown panel's symbol hides it, remembers that and shows the first panel left",
@@ -680,14 +680,14 @@ fn probe_project(root: PathBuf, rows_before: isize) {
         hits.join(", "),
     );
     let tabs = crate::probe::tab_count(&controller);
-    controller.open_file(&root.join("src/main.rs"));
-    controller.open_file(&root.join("src/main.rs"));
+    controller.tabs().open_file(&root.join("src/main.rs"));
+    controller.tabs().open_file(&root.join("src/main.rs"));
     check(
         "a file opens once in an editor tab",
         crate::probe::tab_count(&controller) == tabs + 1,
         format!("{tabs} then {}", crate::probe::tab_count(&controller)),
     );
-    let windows = controller.tab_windows();
+    let windows = controller.tabs().windows();
     let front = controller.window();
     let sidebar = crate::probe::sidebar_window(&controller);
     check(

@@ -1,5 +1,6 @@
 //! Why a session cannot do what was asked.
 
+use ide_agent_core::session_error::{OwnWords, explain_shared};
 use ide_agent_core::{ErrorKind, FailureKind, PathFailure};
 
 use super::ServerError;
@@ -63,16 +64,19 @@ impl PathFailure for OpenCodeError {
 
     fn explain(error: &SessionError) -> String {
         use splat_i18n::{t, tf};
-        match error {
-            SessionError::SignIn(_) => {
+        explain_shared(error, |own| match own {
+            OwnWords::SignIn(_) => {
                 t("OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal.")
                     .to_string()
             }
-            SessionError::Own(OpenCodeError::Unsupported { tested, .. }) => {
+            OwnWords::Own(OpenCodeError::Unsupported { tested, .. }) => {
                 tf("Diese Version von OpenCode ist älter als {}.", &[&tested.to_string()])
             }
-            other => tf("OpenCode: {}", &[&other.to_string()]),
-        }
+            OwnWords::Own(OpenCodeError::Server(error)) => tf("OpenCode: {}", &[&error.to_string()]),
+            OwnWords::Own(OpenCodeError::Malformed(why)) => tf("Unerwartete Antwort: {}", &[why]),
+            OwnWords::Own(OpenCodeError::UnknownOption(id)) => tf("Der Agent kennt die Einstellung {} nicht.", &[id]),
+            OwnWords::Own(OpenCodeError::Http(_)) => t("Der Agent ist nicht erreichbar.").to_string(),
+        })
     }
 
     fn kind(&self) -> FailureKind {
@@ -107,5 +111,33 @@ impl PathFailure for OpenCodeError {
             OpenCodeError::Http(error) => Some(error),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_core::explain::Explain;
+
+    use super::*;
+
+    #[test]
+    fn a_failure_reads_in_the_users_words_and_the_servers_own_stay() {
+        assert_eq!(
+            SessionError::Timeout.explain(),
+            "Die Sitzung hat nicht rechtzeitig geantwortet."
+        );
+        assert_eq!(
+            SessionError::Own(OpenCodeError::Malformed("no id".into())).explain(),
+            "Unerwartete Antwort: no id"
+        );
+        let refused = ServerError {
+            status: 409,
+            tag: None,
+            message: "busy elsewhere".into(),
+        };
+        assert_eq!(
+            SessionError::Own(OpenCodeError::Server(refused)).explain(),
+            "OpenCode: busy elsewhere (409)"
+        );
     }
 }

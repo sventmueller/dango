@@ -37,7 +37,6 @@ fn source() -> String {
 
 fn picture(name: &str) {
     if let Some(window) = window::for_project(&root()).and_then(|c| c.window()) {
-        window.displayIfNeeded();
         snapshot(&window, name);
     }
 }
@@ -70,7 +69,7 @@ pub(crate) fn run() {
         let Some(controller) = controller else {
             return give_up(SCENARIO, "the project's window opens");
         };
-        controller.open_file(&root().join(FILE));
+        controller.tabs().open_file(&root().join(FILE));
         wait_until(
             || view().is_some_and(|v| v.document().is_highlighted() && v.line_start(150).is_some()),
             |_| headers(),

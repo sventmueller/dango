@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use ide_core::git_files::{self, config};
 use ide_core::small_file::{self, Links};
+use ide_git_files::{self as git_files, config};
 
 /// The most names a source gives.
 pub(crate) const MOST: usize = 500;

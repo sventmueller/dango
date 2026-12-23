@@ -1,0 +1,73 @@
+//! Factories for the models' tests, driven as the app drives them.
+
+use std::collections::VecDeque;
+
+use ide_factory::event::{BaseRef, OpResult};
+use ide_factory::options::NewOrder;
+use ide_factory::workflow::rules::Rules;
+use ide_factory::{Effect, Factory, Input, InputKind, OrderId, Stage, Stamp};
+
+/// The factory of [`waiting`] restored from its log, in which a newer build wrote the last entry.
+pub(crate) fn continued_by_a_newer_build() -> Factory {
+    let (_, mut log) = waiting_with_log();
+    let mut last = log.last().expect("the order came in").clone();
+    last.seq += 1;
+    let newer = last.line().expect("an entry is JSON");
+    let mut text: String = log
+        .drain(..)
+        .map(|entry| entry.line().expect("an entry is JSON"))
+        .collect();
+    text.push_str(&newer.replace("\"v\":1", "\"v\":2"));
+    let at = Stamp::new(1, 1_700_000_100_000);
+    Factory::restore(Stage::One, Rules::default(), &[text], at).factory
+}
+
+/// A factory whose one order, "CSV export", waits for the user, as nothing is ready to build it.
+pub(crate) fn waiting() -> Factory {
+    waiting_with_log().0
+}
+
+fn waiting_with_log() -> (Factory, Vec<ide_factory::log::LogEntry>) {
+    let mut log = Vec::new();
+    let mut factory = Factory::new(Stage::One, Rules::default());
+    let mut wall = 1_700_000_000_000;
+    let mut pending = VecDeque::from([InputKind::NewOrder {
+        id: OrderId("o1".into()),
+        order: NewOrder {
+            title: "CSV export".into(),
+            goal: "Export the table as CSV.".into(),
+            criteria: "- exports CSV\n".into(),
+            ..NewOrder::default()
+        },
+        base: BaseRef {
+            branch: "main".into(),
+            commit: "c0".into(),
+        },
+        dirty: false,
+    }]);
+    while let Some(kind) = pending.pop_front() {
+        wall += 1;
+        let step = factory.handle(Input::new(Stamp::new(wall, wall), kind));
+        log.extend(step.log);
+        for effect in step.effects {
+            match effect {
+                Effect::PrepareWorktree { order, op, .. } => pending.push_back(InputKind::Done {
+                    result: OpResult::Prepared {
+                        path: format!("/tmp/{order}"),
+                        tree: "tree-base".into(),
+                        setup: None,
+                        copied: Vec::new(),
+                    },
+                    order,
+                    op,
+                }),
+                Effect::FreezeConfig { order, .. } => {
+                    let frozen = format!("/tmp/frozen-{order}");
+                    pending.push_back(InputKind::Frozen(order, Ok(frozen)));
+                }
+                _ => {}
+            }
+        }
+    }
+    (factory, log)
+}

@@ -10,8 +10,7 @@ use ide_thread::{Thread, Update, UserMessage};
 
 use crate::backend::Backend;
 use crate::inbox::{Inbound, Inbox};
-use crate::launch::LaunchError;
-use crate::start::Common;
+use crate::launch::{Common, LaunchError};
 
 ide_core::json::named_field!(switched, on);
 ide_core::json::named_field!(of_profile, profile);
@@ -148,8 +147,6 @@ pub(crate) fn start(
     common: Common,
     inbox: &Arc<Inbox>,
 ) -> Result<Backend, LaunchError> {
-    #[cfg(feature = "orders")]
-    crate::start::order::own(&mut config, &common)?;
     if let Some(model) = common.model {
         config.model = model;
     }

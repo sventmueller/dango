@@ -21,7 +21,7 @@ pub fn of(
 
 /// The models Claude Code offered in an AI tab's last session, as this process's state holds them.
 pub fn told_here() -> Vec<(String, Vec<String>)> {
-    let told = ide_core::settings::State::load_user().get(&ide_core::settings::remembered::CLAUDE_MODELS);
+    let told = ide_core::settings::State::load_user().get(&ide_session::choices::CLAUDE_MODELS);
     told.into_iter().map(|m| (m.value, m.efforts)).collect()
 }
 

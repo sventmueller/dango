@@ -169,7 +169,7 @@
 "Abgewiesen: {} enthält Zugangsdaten oder Schlüssel, die der Agent nicht liest." = "Abgewiesen: {} enthält Zugangsdaten oder Schlüssel, die der Agent nicht liest.";
 "Immer abgewiesen: Der Befehl löscht {} samt Inhalt und damit das Wurzelverzeichnis, den Benutzerordner oder das Projekt." = "Immer abgewiesen: Der Befehl löscht {} samt Inhalt und damit das Wurzelverzeichnis, den Benutzerordner oder das Projekt.";
 "Immer abgewiesen: Der Befehl legt ein Dateisystem an oder löscht ein Laufwerk." = "Immer abgewiesen: Der Befehl legt ein Dateisystem an oder löscht ein Laufwerk.";
-"Immer abgewiesen: dd schreibt auf das Gerät {}." = "Immer abgewiesen: dd schreibt auf das Gerät {}.";
+"Immer abgewiesen: Der Befehl schreibt auf das Gerät {}." = "Immer abgewiesen: Der Befehl schreibt auf das Gerät {}.";
 "Immer abgewiesen: Der Befehl ändert Rechte oder Besitzer von allem unter {}." = "Immer abgewiesen: Der Befehl ändert Rechte oder Besitzer von allem unter {}.";
 "Immer abgewiesen: {} wirkt hier auf einen Pfad, den erst die Shell beim Ausführen festlegt." = "Immer abgewiesen: {} wirkt hier auf einen Pfad, den erst die Shell beim Ausführen festlegt.";
 "Der Befehl braucht mehr, als die Sandbox gibt: {}" = "Der Befehl braucht mehr, als die Sandbox gibt: {}";

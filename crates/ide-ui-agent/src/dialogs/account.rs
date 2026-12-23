@@ -41,8 +41,8 @@ fn show(tab: &AgentTab, open: &Open, account: &Account) {
     }
     open.frame.set_rows(&views);
     let leave = rows::button(mtm, open, t("Abmelden"), |tab| {
-        let name = if tab.agent.is_acp() {
-            tab.agent.name()
+        let name = if tab.identity.agent().is_acp() {
+            tab.identity.agent().name()
         } else {
             "Claude Code"
         };
@@ -55,9 +55,9 @@ fn show(tab: &AgentTab, open: &Open, account: &Account) {
 
 /// Ends the sessions of `agent` in every tab, whose credentials are gone now.
 fn signed_out(tab: &AgentTab) {
-    let agent = &tab.agent;
+    let agent = tab.identity.agent();
     let tabs = tab.agents().map(|state| state.tabs()).unwrap_or_default();
-    for other in tabs.into_iter().filter(|other| &other.agent == agent) {
+    for other in tabs.into_iter().filter(|other| other.identity.agent() == agent) {
         let source = other.state.borrow_mut().end();
         source.end();
         let problem = if agent.is_acp() {

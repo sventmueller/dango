@@ -21,8 +21,8 @@ use super::super::helpers::{self, wait_within, window_of};
 use super::super::{check, finish, give_up, give_up_saying};
 use super::setup::order_is;
 use super::setup::state;
-use crate::leitstand::Command;
 use crate::util::{main_on_run_loop, main_soon};
+use ide_leitstand::Command;
 
 const SCENARIO: &str = "leitstand-pause";
 const PROJECT: &str = "leitstand-pause-project";
@@ -291,7 +291,7 @@ fn came_back(root: &Path, id: &OrderId) {
         state(root, id),
     );
     let started = ide_leitstand::probe::started_at(cx.leitstand());
-    let written: Vec<u64> = ide_leitstand::probe::order_log(cx.leitstand(), root, id)
+    let written: Vec<u64> = ide_leitstand::probe::order_log(root, id)
         .into_iter()
         .filter(|entry| {
             matches!(

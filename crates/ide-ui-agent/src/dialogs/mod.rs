@@ -300,7 +300,7 @@ impl Overlays {
     /// starts at once, or a goal's objective, which is set at once. The overlay fills itself again without it.
     pub(crate) fn open_with(&self, tab: &AgentTab, dialog: Dialog, rest: &str) {
         self.close(tab);
-        let weak = tab.me.borrow().clone();
+        let weak = tab.identity.weak();
         let frame = Frame::new(tab.mtm, weak.clone(), dialog.title(), dialog.symbol());
         let generation = self.opened.get() + 1;
         self.opened.set(generation);
@@ -486,7 +486,7 @@ pub(crate) fn session_ready(tab: &AgentTab) {
 /// A sign-in the agent started ended, to an MCP server or with none to its account: the workspace says how it went,
 /// and an open overlay, such as `/mcp`, shows the new state.
 pub(crate) fn signed_in(tab: &AgentTab, server: Option<&str>, outcome: Result<(), Option<String>>) {
-    let text = sign_in_words(server.unwrap_or_else(|| tab.agent.name()), outcome);
+    let text = sign_in_words(server.unwrap_or_else(|| tab.identity.agent().name()), outcome);
     if let Some(controller) = tab.controller() {
         ide_ui_common::workspace_host::Notices::show_notice(&controller, &text);
     }
@@ -522,7 +522,7 @@ pub(crate) fn open_terminal(tab: &AgentTab, cli: &str) {
         ide_ui_common::constant!(objc2_app_kit::NSPasteboardTypeString),
     );
     if let Some(controller) = tab.controller() {
-        crate::host::host().open_terminal(controller.id(), &tab.cwd);
+        crate::host::host().open_terminal(controller.id(), tab.cwd());
         let said = tf("„{}“ liegt in der Zwischenablage.", &[cli]);
         ide_ui_common::workspace_host::Notices::show_notice(&controller, &said);
     }

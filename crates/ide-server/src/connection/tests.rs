@@ -196,7 +196,7 @@ fn after_the_calls_were_lost_a_client_is_judged_by_its_own_clock_and_one_without
     let hub = hub();
     let now = Hello::new(ClientKind::Mac, "1").now_ms.unwrap();
     // The damage was found five minutes ago.
-    (hub.agents()).keep_once_in(file, crate::cloud::bridge::now_ms() - 5.0 * 60_000.0);
+    (hub.agents()).keep_once_in(file, ide_core::clock::now_ms_f64() - 5.0 * 60_000.0);
     let made = |at: u64, n: u32| format!("prompt-t{:x}-1-{n}", u128::from(at) * 1_000_000);
     let ahead = 90 * MINUTE;
     let told = Some(now + ahead);
@@ -234,7 +234,8 @@ fn greeted(origin: Origin, hello: Hello) -> (Arc<Connection>, BufReader<UnixStre
     client
         .write_all(&Message::Call { id: 1, call }.to_frame().unwrap())
         .unwrap();
-    crate::serve::accept(&hub, server, origin, crate::serve::seat()).unwrap();
+    let input = server.try_clone().unwrap();
+    let connection = crate::serve::converse(&hub, input, server, (origin, crate::serve::seat())).unwrap();
     let mut reader = BufReader::new(client.try_clone().unwrap());
     let body = framing::read(&mut reader).unwrap().unwrap();
     assert!(matches!(
@@ -244,7 +245,6 @@ fn greeted(origin: Origin, hello: Hello) -> (Arc<Connection>, BufReader<UnixStre
             reply: Answered(Ok(_))
         }
     ));
-    let connection = hub.client(1).unwrap();
     // The hub must outlive the test's calls, which the connection alone does not see to.
     std::mem::forget(hub);
     (connection, reader, client)
@@ -460,7 +460,7 @@ fn a_question_above_the_clients_limit_is_not_asked_and_such_news_end_the_connect
 #[test]
 fn a_message_without_an_once_reaches_no_session() {
     let (_connection, mut reader, mut client) = greeted(Origin::Local, Hello::new(ClientKind::Mac, "1"));
-    for session in [7, FACTORY_SESSIONS + 1] {
+    for session in [7, ide_wire::FACTORY_SESSIONS + 1] {
         for method in ["session/send", "session/steer"] {
             let params = serde_json::json!({"session": session, "message": {"text": "x"}});
             let call = serde_json::json!({"jsonrpc": "2.0", "id": 2, "method": method, "params": params});
@@ -469,4 +469,71 @@ fn a_message_without_an_once_reaches_no_session() {
             assert!(matches!(reply.0, Err(why) if why.is(refusal::MALFORMED)), "{method}");
         }
     }
+}
+
+/// The next answer from `reader` with its call's id, past the events before it.
+fn next_answer(reader: &mut BufReader<UnixStream>) -> (i64, Answered) {
+    loop {
+        let body = framing::read(reader).unwrap().unwrap();
+        if let Incoming::Reply { id, reply } = Incoming::read(&body) {
+            return (id, reply);
+        }
+    }
+}
+
+#[test]
+fn a_terminal_that_waits_for_the_login_shell_holds_up_no_other_call_of_its_client() {
+    let hub = hub();
+    let held = hub.terminals().hold_environment();
+    let dir = ide_core::testing::Scratch::new("connection-terminal-aside");
+    let open = Call::OpenTerminal {
+        spec: ide_wire::TerminalSpec {
+            program: ide_wire::TerminalProgram::Command {
+                program: "/bin/cat".into(),
+                args: Vec::new(),
+            },
+            cwd: dir.path().to_path_buf(),
+            columns: 80,
+            rows: 24,
+            env: Vec::new(),
+            shell_integration: false,
+            ssh_integration: false,
+            scrollback: 100,
+            name: None,
+        },
+        once: "t-1".into(),
+    };
+    let (server, mut client) = UnixStream::pair().unwrap();
+    client.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let calls = [
+        Call::Hello(Hello::new(ClientKind::Mac, "1")),
+        open.clone(),
+        Call::Ping,
+        open.clone(),
+    ];
+    for (id, call) in (1..).zip(calls) {
+        client
+            .write_all(&Message::Call { id, call }.to_frame().unwrap())
+            .unwrap();
+    }
+    crate::serve::accept(&hub, server, Origin::Local, crate::serve::seat()).unwrap();
+    let mut reader = BufReader::new(client);
+    assert_eq!(next_answer(&mut reader).0, 1);
+    let (id, pong) = next_answer(&mut reader);
+    assert_eq!(id, 3, "the sign of life is answered while the shell is asked");
+    assert!(pong.0.is_ok());
+    let (id, repeat) = next_answer(&mut reader);
+    assert_eq!(id, 4);
+    assert!(
+        repeat.0.is_err_and(|why| why.is(refusal::RUNNING)),
+        "a repeat finds the first under way and starts no second terminal"
+    );
+    drop(held);
+    let (id, opened) = next_answer(&mut reader);
+    assert_eq!(id, 2);
+    let Ok(Reply::Terminal(opened)) = opened.read(open.expects()) else {
+        panic!("no terminal");
+    };
+    assert_eq!(hub.terminals().list().len(), 1);
+    hub.terminals().close(opened.id);
 }

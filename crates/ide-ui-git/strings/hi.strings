@@ -264,3 +264,5 @@
 "Konflikte lösen" = "कॉन्फ़्लिक्ट हल करें";
 "Ausschnitt schließen" = "अंश बंद करें";
 "{} annehmen" = "{} स्वीकार करें";
+"Die Liste ist unvollständig oder veraltet. {}" = "सूची अधूरी या पुरानी है। {}";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "{} के वेब पेज कैसे बने हैं, यह पता नहीं है। अपने GitHub, GitLab, Forgejo या Gitea सर्वर के लिए CI सेटिंग्ज़ में होस्ट नियम मदद करता है।";

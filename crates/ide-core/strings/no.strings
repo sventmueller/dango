@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "Motparten avviste tilkoblingen.";
 "Ein Teil des Pfads ist kein Ordner." = "En del av banen er ikke en mappe.";
 "Es gibt dort schon eine Datei dieses Namens." = "Det finnes allerede en fil med dette navnet der.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "Filen er skadet og forblir uendret til du reparerer den.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Filen kan ikke leses og forblir uendret.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "Filen kommer fra en nyere versjon og forblir uendret.";

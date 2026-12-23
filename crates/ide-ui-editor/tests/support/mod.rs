@@ -11,7 +11,7 @@ use ide_ui_common::workspace_host::{
     AgentStatus, AppEnvHost, FilesHost, IdentityHost, NoticesHost, TabDecorHost, TabId, TabKind, TabsHost, TrustHost,
     Workspace, WorkspaceId,
 };
-use ide_ui_editor::{Host, NoCopies, Settings, State, Style};
+use ide_ui_editor::{NoCopies, Settings, State, Style};
 use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSView, NSWindow};
 
@@ -143,11 +143,13 @@ impl AppEnvHost for Stub {
     }
 }
 
-impl Host for Stub {
+impl ide_ui_editor::StateHost for Stub {
     fn state(&self) -> Rc<State> {
         STATE.with(Rc::clone)
     }
+}
 
+impl ide_ui_editor::SettingsHost for Stub {
     fn style(&self) -> Style {
         Style {
             tab: TabKind::Editor,
@@ -167,15 +169,25 @@ impl Host for Stub {
     fn set_vim_mode(&self, _on: bool) {}
 
     fn set_show_whitespace(&self, _on: bool) {}
+}
 
+impl ide_ui_editor::CopiesHost for Stub {
     fn copies(&self) -> Result<Recovery, NoCopies> {
         Err(NoCopies::Never("no copies in this test".into()))
     }
+}
 
+impl ide_ui_editor::DiskHost for Stub {}
+
+impl ide_ui_editor::EventsHost for Stub {
     fn set_tab_dirty(&self, _workspace: WorkspaceId, _tab: TabId, _dirty: bool) {}
 
     fn saved(&self, _workspace: WorkspaceId, _path: &Path, _renamed: bool) {}
 }
+
+impl ide_ui_editor::PreviewsHost for Stub {}
+
+impl ide_ui_editor::ToolsHost for Stub {}
 
 #[cfg(feature = "lsp")]
 impl ide_ui_lsp::EditorsHost for Stub {

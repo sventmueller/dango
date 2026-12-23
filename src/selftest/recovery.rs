@@ -80,7 +80,7 @@ fn before_crash() {
     };
     let root = folder.canonicalize().unwrap_or(folder);
     for path in [MAIN, NOTES, MERGED, KEPT] {
-        controller.open_file(&root.join(path));
+        controller.tabs().open_file(&root.join(path));
     }
     crate::editor::new_untitled(&controller, 13.0);
     if let Some(view) = editor(&controller, "main.rs") {
@@ -99,7 +99,7 @@ fn before_crash() {
     if let Some(view) = editor(&controller, t("Ohne Titel")) {
         type_at(&view, NSRange::new(0, 0), UNTITLED_TYPED);
     }
-    controller.open_file(&root.join(MAIN));
+    controller.tabs().open_file(&root.join(MAIN));
     wait_until(copies_and_record_written, move |ok| {
         let pending = Recovery::in_data_dir().pending().map(|p| p.len()).unwrap_or(0);
         check(
@@ -169,8 +169,9 @@ fn after_crash(shown: bool) {
         titles.join(", "),
     );
     let selected = controller
-        .selected_tab()
-        .and_then(|id| controller.tab_ids().iter().position(|tab| *tab == id))
+        .tabs()
+        .selected()
+        .and_then(|id| controller.tabs().ids().iter().position(|tab| *tab == id))
         .and_then(|index| titles.get(index).cloned())
         .unwrap_or_default();
     check("the tab in front comes back", selected == "main.rs", selected);
@@ -214,7 +215,7 @@ fn after_crash(shown: bool) {
         format!("{bars:?}"),
     );
     if let Some(id) = tab(&controller, KEPT) {
-        controller.select_tab_by_id(id);
+        controller.tabs().select(id);
     }
     let window = controller.id();
     wait_until(
@@ -236,7 +237,7 @@ fn after_crash(shown: bool) {
 
 fn restored(controller: &crate::window::WindowController) {
     if let Some(id) = tab(controller, NOTES) {
-        controller.select_tab_by_id(id);
+        controller.tabs().select(id);
     }
     if let Some(window) = controller.window() {
         snapshot(&window, "recovery-restored");
@@ -275,6 +276,23 @@ fn check_set_aside_and_orphan() {
 fn merge_both(controller: &crate::window::WindowController) {
     if let Some(view) = editor(controller, MERGED) {
         ide_ui_editor::probe::press_conflict_button(&view, t("Zusammenführen"));
+    }
+    wait_until(|| !changed(MERGED), |_| merged_clean());
+}
+
+/// Whether the bar of the editor of `name` still offers to merge.
+fn changed(name: &str) -> bool {
+    window_of(&folder())
+        .and_then(|controller| editor(&controller, name))
+        .and_then(|view| ide_ui_editor::probe::conflict_bar(&view))
+        .is_some_and(|(_, buttons)| buttons.iter().any(|title| title == t("Zusammenführen")))
+}
+
+fn merged_clean() {
+    let Some(controller) = window_of(&folder()) else {
+        return give_up(SCENARIO, "the folder's window is open");
+    };
+    if let Some(view) = editor(&controller, MERGED) {
         let merged = text_of(&view);
         let dirty = view.document().is_dirty();
         let bar = ide_ui_editor::probe::conflict_bar(&view);
@@ -292,15 +310,19 @@ fn merge_both(controller: &crate::window::WindowController) {
             format!("{merged:?}, dirty {dirty}, bar {bar:?}, undone {undone:?}"),
         );
     }
-    let Some(view) = editor(controller, NOTES) else {
+    let Some(view) = editor(&controller, NOTES) else {
         give_up(SCENARIO, "the editor is open");
         return;
     };
     ide_ui_editor::probe::press_conflict_button(&view, t("Zusammenführen"));
+    wait_until(|| !changed(NOTES), move |_| merged_with_markers(&controller, &view));
+}
+
+fn merged_with_markers(controller: &crate::window::WindowController, view: &crate::editor::EditorTextView) {
     let marked = NOTES_MARKED
         .replace("{mine}", t("deine Fassung"))
         .replace("{disk}", t("Fassung auf der Platte"));
-    let bar = ide_ui_editor::probe::conflict_bar(&view);
+    let bar = ide_ui_editor::probe::conflict_bar(view);
     let expected_bar = (
         tf("„{}“: ein Konflikt beim Zusammenführen", &[NOTES]),
         vec![t("Vorheriger Konflikt").to_string(), t("Nächster Konflikt").to_string()],
@@ -308,8 +330,8 @@ fn merge_both(controller: &crate::window::WindowController) {
     let at_marker = view.selectedRange().location == utf16_len("eins\n");
     check(
         "overlapping changes come in between conflict markers, counted on the bar",
-        text_of(&view) == marked && bar == Some(expected_bar) && at_marker,
-        format!("{:?}, {bar:?}, selection {:?}", text_of(&view), view.selectedRange()),
+        text_of(view) == marked && bar == Some(expected_bar) && at_marker,
+        format!("{:?}, {bar:?}, selection {:?}", text_of(view), view.selectedRange()),
     );
     if let Some(window) = controller.window() {
         snapshot(&window, "recovery-merge-conflict");
@@ -317,7 +339,7 @@ fn merge_both(controller: &crate::window::WindowController) {
     let block_end = marked.find("\ndrei").unwrap_or(marked.len());
     let start = utf16_len("eins\n");
     type_at(
-        &view,
+        view,
         NSRange::new(start, utf16_len(&marked[..block_end]) - start),
         "ZWEI",
     );
@@ -356,7 +378,7 @@ fn save_and_close() {
     if let Some(id) = tab(&controller, NOTES) {
         let question = tf("Änderungen an „{}“ sichern?", &[NOTES]);
         answer_alert_saying(question, NSAlertSecondButtonReturn);
-        controller.close_tab(id);
+        controller.tabs().close(id);
     }
     let gone = [main, notes];
     let kept = untitled.clone();

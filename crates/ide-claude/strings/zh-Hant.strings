@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "請在終端機中執行 claude 來登入：{}";
 "Unerwartete Antwort: {}" = "非預期的回應：{}";
 "{} wurde nicht gefunden." = "找不到 {}。";
+"Der Agent arbeitet noch." = "代理程式仍在工作。";

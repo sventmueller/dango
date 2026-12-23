@@ -7,7 +7,22 @@ use ide_thread::Capabilities;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
-use crate::{Driver, Marked, Offer, SessionState, SubscriberId};
+use crate::{Driver, Marked, Offer, PathKind, SubscriberId};
+
+/// The flags of a session a view reads together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionState {
+    pub kind: PathKind,
+    /// Whether it has ended or is being stopped.
+    pub ended: bool,
+    /// Whether its agent has opened the conversation.
+    #[serde(default)]
+    pub ready: bool,
+    /// Whether it takes prompts now.
+    pub takes_prompts: bool,
+    /// Whether a recording plays instead of an agent.
+    pub replay: bool,
+}
 
 /// A feed to read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

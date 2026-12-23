@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "Vpišite se tako, da v terminalu zaženete claude: {}";
 "Unerwartete Antwort: {}" = "Nepričakovan odgovor: {}";
 "{} wurde nicht gefunden." = "{} ni bilo najdeno.";
+"Der Agent arbeitet noch." = "Agent še dela.";

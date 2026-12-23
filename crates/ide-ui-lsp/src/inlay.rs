@@ -8,7 +8,8 @@ use ide_document::{Anchor, Bias, DocumentId, Revision};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
-use ide_core::settings::{Settings, keys};
+use crate::keys;
+use ide_core::settings::Settings;
 use ide_lsp::lsp_types::{
     InlayHint, InlayHintLabel, InlayHintLabelPartTooltip, InlayHintTooltip, MarkupContent, Range as LspRange,
 };
@@ -79,9 +80,10 @@ pub(crate) fn settings_changed() {
 /// Turns inlay hints on or off for every editor and remembers the choice.
 pub fn toggle() {
     let mut settings = Settings::load_user();
-    if let Err(error) = settings.set(&keys::INLAY_HINTS, &!enabled()) {
-        ide_ui_common::diag::report("saving the inlay hints setting", error);
-    }
+    ide_ui_common::unsaved::kept(
+        "saving the inlay hints setting",
+        settings.set(&keys::INLAY_HINTS, &!enabled()),
+    );
     settings_changed();
 }
 
@@ -95,9 +97,10 @@ pub fn toggle_language(language: &str) {
         off.sort();
     }
     let mut settings = Settings::load_user();
-    if let Err(error) = settings.set(&keys::INLAY_HINTS_OFF, &off) {
-        ide_ui_common::diag::report("saving the inlay hints setting", error);
-    }
+    ide_ui_common::unsaved::kept(
+        "saving the inlay hints setting",
+        settings.set(&keys::INLAY_HINTS_OFF, &off),
+    );
     settings_changed();
 }
 

@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "Phía bên kia đã từ chối kết nối.";
 "Ein Teil des Pfads ist kein Ordner." = "Một phần của đường dẫn không phải là thư mục.";
 "Es gibt dort schon eine Datei dieses Namens." = "Đã có một tệp cùng tên ở đó.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "Tệp bị hỏng và được giữ nguyên cho đến khi bạn sửa tệp.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Không thể đọc tệp và tệp được giữ nguyên.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "Tệp đến từ một phiên bản mới hơn và được giữ nguyên.";

@@ -192,6 +192,7 @@ fn ci() -> CiView {
                     job("4402", "build", Status::Idle),
                     job("4403", "test", Status::Failed),
                 ],
+                jobs_reason: None,
             },
             CiRun {
                 id: "809".into(),
@@ -201,6 +202,7 @@ fn ci() -> CiView {
                 commit: "9a8b7c6".into(),
                 at: Some(ago(95)),
                 jobs: vec![job("4390", "lint", Status::Idle), job("4391", "build", Status::Idle)],
+                jobs_reason: None,
             },
         ],
         reason: None,

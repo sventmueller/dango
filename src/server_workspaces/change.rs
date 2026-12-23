@@ -5,6 +5,7 @@
 use std::path::Path;
 use std::rc::Rc;
 
+use ide_servers::listed::place;
 use ide_ui_common::alert::{Alert, Role, first};
 use ide_wire::{Call, Reply, refusal};
 use splat_i18n::{t, tf};
@@ -61,10 +62,10 @@ fn reopened(cx: &AppContext, server: Option<&str>, entry: &ide_wire::WorkspaceEn
                 target.account() == key
                     && (target.folder == entry.shown || std::path::Path::new(&target.folder) == entry.folder)
             }
-            (None, None) => window
-                .folder()
-                .project()
-                .is_some_and(|folder| super::resolved(&folder) == super::resolved(&entry.folder)),
+            (None, None) => window.folder().project().is_some_and(|folder| {
+                let lists = cx.server_workspaces();
+                lists.resolved(&folder) == lists.resolved(&entry.folder)
+            }),
             _ => false,
         }
     })
@@ -159,17 +160,9 @@ pub(crate) fn rename(cx: &AppContext, id: &str, name: &str) {
         "" => crate::window::folder_name(&entry.folder),
         name => name.to_owned(),
     };
-    let mut noted = entry.clone();
-    noted.name.clone_from(&name);
-    cx.server_workspaces().note(noted);
-    let mut renaming = cx.server_workspaces().renaming.borrow_mut();
-    if let Some(next) = renaming.get_mut(id) {
-        *next = Some(name);
-        return;
+    if cx.server_workspaces().rename(id, &name) {
+        send_name(cx, id.to_owned(), name);
     }
-    renaming.insert(id.to_owned(), None);
-    drop(renaming);
-    send_name(cx, id.to_owned(), name);
 }
 
 /// Sends the name of workspace `id`, then the one the user gave while the server answered, if any.
@@ -181,9 +174,7 @@ fn send_name(cx: &AppContext, id: String, name: String) {
         revision,
     };
     let done = Box::new(move |cx: &AppContext| {
-        let next = cx.server_workspaces().renaming.borrow_mut().remove(&id).flatten();
-        if let Some(next) = next {
-            cx.server_workspaces().renaming.borrow_mut().insert(id.clone(), None);
+        if let Some(next) = cx.server_workspaces().renamed(&id) {
             send_name(cx, id, next);
         }
     });
@@ -209,21 +200,6 @@ pub(crate) fn move_to(cx: &AppContext, id: &str, after: Option<&str>, before: Op
         true,
         Box::new(|_| {}),
     );
-}
-
-/// The place `to` that [`Call::MoveWorkspace`] takes to put `id` right before `before`, else right after `after`,
-/// among `ids` without it; `None` when `id` is not among them.
-pub(crate) fn place(ids: &[String], id: &str, after: Option<&str>, before: Option<&str>) -> Option<usize> {
-    if !ids.iter().any(|known| known == id) {
-        return None;
-    }
-    let others: Vec<&String> = ids.iter().filter(|known| *known != id).collect();
-    let at = |wanted: &str| others.iter().position(|known| *known == wanted);
-    Some(match (before.and_then(at), after.and_then(at)) {
-        (Some(before), _) => before,
-        (None, Some(after)) => after + 1,
-        (None, None) => others.len(),
-    })
 }
 
 type AtRevision = Box<dyn Fn(u64) -> Call>;
@@ -263,8 +239,7 @@ fn at_revision(cx: &AppContext, revision: u64, call: AtRevision, again: bool, do
 /// Trusts `folder` through the server when it is a listed workspace's, else on this Mac, then runs `then`.
 pub(crate) fn trust(cx: &Rc<AppContext>, folder: &Path, then: impl FnOnce(&Rc<AppContext>) + 'static) {
     let Some(entry) = cx.server_workspaces().entry_of(folder) else {
-        crate::project::trust(folder);
-        then(cx);
+        crate::trust::grant(cx, folder, then);
         return;
     };
     let folder = folder.to_path_buf();
@@ -274,10 +249,11 @@ pub(crate) fn trust(cx: &Rc<AppContext>, folder: &Path, then: impl FnOnce(&Rc<Ap
     };
     asks::ask(cx, call, move |cx, answer| {
         // The server writes the same trust store, so a server that is gone leaves it to the app.
-        if !matches!(answer, Ok(Reply::Done)) {
-            crate::project::trust(&folder);
+        if matches!(answer, Ok(Reply::Done)) {
+            then(cx);
+        } else {
+            crate::trust::grant(cx, &folder, then);
         }
-        then(cx);
     });
 }
 

@@ -20,9 +20,11 @@ use splat_i18n::{t, tf};
 use super::Side;
 use super::strip::Strip;
 use crate::util::{activate, constant, guarded, item, ns, pin_sides, separator, set_target, symbol, symbol_button};
+use crate::window::tab_status;
 use crate::window::tabs::Document;
 use crate::window::{TabId, WindowController};
 use ide_ui_common::ui_size;
+use ide_ui_common::workspace_host::AgentStatus;
 
 /// The height of a pane's bar, the window's own tab bar's: its capsule and the room around it.
 pub(super) const BAR_HEIGHT: f64 = 40.0;
@@ -46,6 +48,8 @@ pub(crate) struct TabIvars {
     close: Retained<NSButton>,
     /// The dot that tells whether an agent works or waits.
     status: Retained<NSImageView>,
+    /// What the dot stands for.
+    shown_status: Cell<AgentStatus>,
     selected: Cell<bool>,
     hovered: Cell<bool>,
     dirty: Cell<bool>,
@@ -102,7 +106,7 @@ define_class!(
 
         #[unsafe(method(otherMouseUp:))]
         fn other_mouse_up(&self, _event: &NSEvent) {
-            guarded((), || self.with_target(|target, id| target.close_tab(id)));
+            guarded((), || self.with_target(|target, id| target.tabs().close(id)));
         }
 
         #[unsafe(method(mouseEntered:))]
@@ -129,12 +133,12 @@ define_class!(
 
         #[unsafe(method(ideKeepThisTab:))]
         fn keep_this(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.with_target(|target, id| target.keep_tab(id)));
+            guarded((), || self.with_target(|target, id| target.tabs().keep(id)));
         }
 
         #[unsafe(method(ideCloseThisTab:))]
         fn close_this(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.with_target(|target, id| target.close_tab(id)));
+            guarded((), || self.with_target(|target, id| target.tabs().close(id)));
         }
 
         #[unsafe(method(ideCloseOtherTabs:))]
@@ -192,6 +196,7 @@ impl PaneTab {
             icon,
             close,
             status,
+            shown_status: Cell::default(),
             selected: Cell::new(false),
             hovered: Cell::new(false),
             dirty: Cell::new(false),
@@ -298,11 +303,10 @@ impl PaneTab {
         if ivars.preview.replace(preview) != preview {
             ivars.title.setFont(Some(&self.title_font()));
         }
-        let status = document.status_colour();
-        ivars.status.setHidden(status.is_none());
-        if let Some(color) = &status {
-            ivars.status.setContentTintColor(Some(color));
-        }
+        ivars.shown_status.set(document.status());
+        let color = tab_status::colour(document.status());
+        ivars.status.setHidden(color.is_none());
+        ivars.status.setContentTintColor(color.as_deref());
         ivars.selected.set(selected);
         ivars.active_bar.set(active);
         self.speak_selected(selected);
@@ -332,10 +336,8 @@ impl PaneTab {
     fn describe(&self) {
         let ivars = self.ivars();
         let mut title = ivars.title.stringValue().to_string();
-        if !ivars.status.isHidden()
-            && let Some(color) = ivars.status.contentTintColor()
-        {
-            title = format!("{title}, {}", crate::window::tabs::status_words(&color));
+        if let Some(words) = tab_status::words(ivars.shown_status.get()) {
+            title = format!("{title}, {words}");
         }
         if ivars.preview.get() {
             self.setAccessibilityLabel(Some(&ns(&tf("{}, Vorschau", &[&title]))));

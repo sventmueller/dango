@@ -14,3 +14,8 @@
 "Voller Zugriff" = "Acces complet";
 "Zusammenarbeit" = "Colaborare";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Nu este clar dacă agentul a acceptat mesajul. Verificați discuția înainte de a-l trimite din nou.";
+"Der Agent kennt die Einstellung {} nicht." = "Agentul nu cunoaște configurarea {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Agentul nu mai acceptă cereri momentan.";
+"Die Antwort auf {} passt nicht zum Formular." = "Răspunsul pentru {} nu se potrivește formularului.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Comanda nu a putut fi citită în întregime";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Cererea de permisiune nu a putut fi citită în întregime";

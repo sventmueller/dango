@@ -13,7 +13,9 @@ use objc2_app_kit::{NSColor, NSControlStateValueOn, NSMenu};
 use splat_i18n::{t, tf};
 
 use super::cards::request::ALLOW_ALWAYS;
+use super::composer::{ModePill, ModelPill, Pills, SandboxPill};
 use super::driven::Driven;
+use super::model::State;
 use super::model::settings::Setting;
 use super::source::Problem;
 use super::tab::AgentTab;
@@ -129,8 +131,8 @@ pub(crate) fn start_own(tab: &AgentTab, cancel: ide_core::Cancel) {
         .borrow()
         .own_choice()
         .cloned()
-        .or_else(|| picked_model(tab.agent.id()));
-    let (key, cwd, thread_id) = (tab.key, tab.cwd.clone(), tab.thread_id.clone());
+        .or_else(|| picked_model(tab.identity.agent().id()));
+    let (key, cwd, thread_id) = (tab.key, tab.cwd().to_path_buf(), tab.thread_id().clone());
     let sandbox = tab.state.borrow().sandbox();
     let diagnostics = crate::host::host().agent_diagnostics(&cwd);
     let language = MainThreadMarker::new().and_then(|mtm| crate::host::host().agent_language(&cwd, mtm));
@@ -193,8 +195,8 @@ pub(crate) fn launch_own(
         Some(stored) => AgentPath::OwnStored(Box::new(config), Box::new(stored)),
         None => AgentPath::Own(Box::new(config)),
     };
-    let thread = ide_thread::Thread::new(tab.thread_id.clone(), tab.agent.id(), &tab.cwd);
-    let mut launch = Launch::new(path, &tab.cwd, Vec::new(), UserChoices::default());
+    let thread = ide_thread::Thread::new(tab.thread_id().clone(), tab.identity.agent().id(), tab.cwd());
+    let mut launch = Launch::new(path, tab.cwd(), Vec::new(), UserChoices::default());
     launch.thread = Some(thread);
     launch.git = git;
     let (driven, first) = match Driven::start(&sessions, launch) {
@@ -203,7 +205,7 @@ pub(crate) fn launch_own(
         Err(other) => return tab.start_failed(Problem::Start(other.to_string())),
     };
     if let Some(session) = driven.own_agent() {
-        apply_choice(&session, &super::choices::of(tab.agent.id()));
+        apply_choice(&session, &super::choices::of(tab.identity.agent().id()));
     }
     let snapshot = first.map(|batch| batch.thread);
     tab.state.borrow_mut().pick_own(choice);
@@ -213,23 +215,8 @@ pub(crate) fn launch_own(
     }
 }
 
-/// The pills, the placeholder and the send button, as the state is.
-pub(crate) fn refresh_own_composer(tab: &AgentTab) {
-    crate::own::refresh_own_pills(tab);
-    let state = tab.state.borrow();
-    let placeholder = if state.is_sending() {
-        t("Sicherungspunkt wird angelegt …").to_string()
-    } else {
-        t("⌘Esc zum Fokussieren oder Verlassen").to_string()
-    };
-    tab.composer.set_placeholder(&placeholder);
-    drop(state);
-    tab.refresh_send(&tab.composer.text());
-}
-
-/// The model, mode and sandbox pills, and the warning of a thread that allows everything without a sandbox.
-pub(crate) fn refresh_own_pills(tab: &AgentTab) {
-    let state = tab.state.borrow();
+/// The composer's pills of the tab in `state`.
+pub(crate) fn pills(state: &State) -> Pills {
     let model = state
         .thread()
         .model()
@@ -240,8 +227,6 @@ pub(crate) fn refresh_own_pills(tab: &AgentTab) {
         Some(effort) => tf("{} · {}", &[&model, effort]),
         None => model,
     };
-    tab.composer.model.setTitle(&ns(&pill));
-    tab.composer.model.setEnabled(true);
     let policy = state.source().own_agent().and_then(|session| session.policy());
     let (profile, approval) = policy
         .as_ref()
@@ -256,12 +241,7 @@ pub(crate) fn refresh_own_pills(tab: &AgentTab) {
                 ((*name).to_string(), *symbol)
             })
     };
-    tab.composer.mode.setTitle(&ns(&title));
-    tab.composer.mode.setEnabled(true);
-    tab.composer
-        .mode
-        .setImage(ide_ui_common::util::symbol(symbol, &title).as_deref());
-    let (symbol, tint, tip) = if state.sandbox() {
+    let (shield, tint, tip) = if state.sandbox() {
         (
             "checkmark.shield.fill",
             NSColor::systemGreenColor(),
@@ -274,12 +254,26 @@ pub(crate) fn refresh_own_pills(tab: &AgentTab) {
             tf("Sandbox aus; eingeschaltet gilt: {}", &[&sandbox_effect()]),
         )
     };
-    tab.composer.sandbox.setEnabled(true);
-    tab.composer
-        .sandbox
-        .setImage(ide_ui_common::util::symbol(symbol, &tip).as_deref());
-    tab.composer.sandbox.setContentTintColor(Some(&tint));
-    tab.composer.sandbox.setToolTip(Some(&ns(&tip)));
+    Pills {
+        model: ModelPill {
+            title: pill,
+            enabled: true,
+        },
+        mode: ModePill {
+            title,
+            symbol,
+            symbol_leads: false,
+            enabled: true,
+            tip: None,
+        },
+        sandbox: SandboxPill {
+            symbol: shield,
+            tint,
+            says: tip.clone(),
+            enabled: true,
+            tip,
+        },
+    }
 }
 
 /// The model pill's menu: the endpoint's models as last loaded, then the effort levels.
@@ -499,7 +493,7 @@ pub(crate) fn own_pick_mode(tab: &AgentTab, index: usize) {
             _ => session.set_approval(Approval::Manual),
         }
         if let Some(policy) = session.policy() {
-            super::choices::remember(tab.agent.id(), |choice| {
+            super::choices::remember(tab.identity.agent().id(), |choice| {
                 choice.mode = Some(mode_of(policy.profile, policy.approval));
             });
         }

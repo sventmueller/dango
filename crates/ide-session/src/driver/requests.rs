@@ -24,7 +24,10 @@ pub enum AnswerError {
 }
 
 reads_unknown_as!(AnswerError, |unknown| {
-    AnswerError::Path(AgentError::new(ErrorKind::Failed, unknown.kind()))
+    AnswerError::Path(AgentError::new(
+        ErrorKind::Failed,
+        splat_i18n::tf("Unerwartete Antwort: {}", &[unknown.kind()]),
+    ))
 });
 
 impl std::fmt::Display for AnswerError {
@@ -37,6 +40,15 @@ impl std::fmt::Display for AnswerError {
 }
 
 impl std::error::Error for AnswerError {}
+
+impl ide_core::explain::Explain for AnswerError {
+    fn explain(&self) -> String {
+        match self {
+            AnswerError::NoRequest(_) => splat_i18n::t("Diese Anfrage wartet nicht mehr auf eine Antwort.").to_owned(),
+            AnswerError::Path(why) => why.explain(),
+        }
+    }
+}
 
 named_field!(of_index, index);
 
@@ -193,7 +205,7 @@ impl Requests {
                 Some(Err(error)) => {
                     signals.push(Signal::AnswerFailed {
                         request: id.clone(),
-                        message: error.text,
+                        message: super::told("answering a request", error),
                     });
                     self.left.insert(id.clone());
                     signals.push(Signal::Waiting { request: id, kind });
@@ -218,33 +230,29 @@ pub(super) fn pending(agent: &Backend, request: &str) -> Option<EntryKind> {
 impl Driver {
     /// Whether a request the rule left to the user waits for them.
     pub fn waits_for_user(&self) -> bool {
-        (self.thread.pending_requests().iter())
+        (self.thread().pending_requests().iter())
             .any(|e| request_id(&e.kind).is_some_and(|id| self.requests.left.contains(&id)))
     }
 
     /// Allows the permission request `request` once, or refuses it, telling the agent `reason` where the path can.
     pub fn answer_permission(&mut self, request: &str, allow: bool, reason: Option<&str>) -> Result<(), AnswerError> {
-        let Some(EntryKind::PermissionRequest(asked)) = pending(&self.backend, request) else {
+        let Some(EntryKind::PermissionRequest(asked)) = pending(&self.agent, request) else {
             return Err(AnswerError::NoRequest(request.into()));
         };
-        self.backend
-            .permission(&asked, allow, reason)
-            .map_err(AnswerError::Path)
+        self.agent.permission(&asked, allow, reason).map_err(AnswerError::Path)
     }
 
     pub fn answer_questions(&mut self, request: &str, answers: Vec<Answer>) -> Result<(), AnswerError> {
-        let Some(EntryKind::Question(_)) = pending(&self.backend, request) else {
+        let Some(EntryKind::Question(_)) = pending(&self.agent, request) else {
             return Err(AnswerError::NoRequest(request.into()));
         };
-        self.backend
-            .answer_questions(request, answers)
-            .map_err(AnswerError::Path)
+        self.agent.answer_questions(request, answers).map_err(AnswerError::Path)
     }
 
     pub fn answer_plan(&mut self, request: &str, reply: PlanAnswer) -> Result<(), AnswerError> {
-        let Some(EntryKind::PlanApproval(_)) = pending(&self.backend, request) else {
+        let Some(EntryKind::PlanApproval(_)) = pending(&self.agent, request) else {
             return Err(AnswerError::NoRequest(request.into()));
         };
-        self.backend.answer_plan(request, reply).map_err(AnswerError::Path)
+        self.agent.answer_plan(request, reply).map_err(AnswerError::Path)
     }
 }

@@ -10,8 +10,8 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackViewGravity, NSView};
 use splat_i18n::{t, tf};
 
-use super::model::{Group, Problem, Severity, Source};
 use crate::util::{label, ns};
+use ide_window_model::problems::{Group, Problem, Severity, Source};
 
 /// The SF Symbol, the colour (E66) and the spoken name of `severity`.
 pub(super) fn look(severity: Severity) -> (&'static str, Retained<NSColor>, &'static str) {

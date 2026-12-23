@@ -16,6 +16,7 @@ use objc2_foundation::NSRange;
 
 use crate::EditorTextView;
 use crate::fold::Lines;
+use crate::followers::{Follower, Turn};
 
 /// The largest text parsed, in bytes: a larger one folds by indentation and takes its symbols from the server only, as
 /// other editors turn their syntax features off for large files.
@@ -28,6 +29,16 @@ pub(crate) struct Parse {
     /// The folds of the latest structure.
     folds: Option<Lines>,
 }
+
+/// The parse so far moves with the text.
+pub(crate) const EDITED: Follower =
+    Follower::each(ide_core::signpost::name!("edit: structure"), Turn::Track, edited).restarting(restart);
+
+/// The text is parsed again on a worker.
+pub(crate) const PARSE: Follower =
+    Follower::once(ide_core::signpost::name!("edit: parse"), Turn::Schedule, |view, _| {
+        schedule(view)
+    });
 
 pub(crate) fn edited(view: &EditorTextView, change: &Change) {
     view.ivars().parse.borrow_mut().syntax.edited(change);

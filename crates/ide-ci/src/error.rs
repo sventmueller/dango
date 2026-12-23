@@ -45,6 +45,8 @@ pub enum Error {
     Network(String),
     /// The answer was not what the service documents.
     Decode(String),
+    /// Git did not say what the repository's commit, branch or remote is; its reason, worded for the user.
+    Git(String),
 }
 
 impl fmt::Display for Error {
@@ -62,6 +64,7 @@ impl fmt::Display for Error {
             Error::Http { status, message } => write!(f, "HTTP {status}: {message}"),
             Error::Network(message) => write!(f, "network: {message}"),
             Error::Decode(message) => write!(f, "unexpected answer: {message}"),
+            Error::Git(reason) => write!(f, "git: {reason}"),
         }
     }
 }

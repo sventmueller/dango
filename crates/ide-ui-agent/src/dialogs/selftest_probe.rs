@@ -135,7 +135,9 @@ impl TabProbe<'_> {
 
     /// Presses Esc where the keyboard focus is, as the user does with the overlay open.
     pub fn press_escape(&self) {
-        let Some(window) = self.tab().root.window() else { return };
+        let Some(window) = self.tab().views.window() else {
+            return;
+        };
         let event = objc2_app_kit::NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
             objc2_app_kit::NSEventType::KeyDown,
             objc2_foundation::NSPoint::new(0.0, 0.0),
@@ -227,7 +229,7 @@ impl TabProbe<'_> {
     pub fn search_dialog(&self, text: &str) -> bool {
         // The menu item sends its action along the key window's responder chain; the self-test's window need not be
         // key, so the chain starts at the focus of the tab's window.
-        let responder = self.tab().root.window().and_then(|w| w.firstResponder());
+        let responder = self.tab().views.window().and_then(|w| w.firstResponder());
         // SAFETY: The selector names an action method taking a sender, sent without one as the menu may.
         let sent =
             responder.is_some_and(|r| unsafe { r.tryToPerform_with(objc2::sel!(performTextFinderAction:), None) });

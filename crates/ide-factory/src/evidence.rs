@@ -102,7 +102,8 @@ pub enum Invalidation {
     PartialAcceptance,
 }
 
-/// A deviation, shown before everything else in the evidence; [`Deviation::rank`] is the order E163 lists them in.
+/// A deviation, shown before everything else in the evidence; [`Deviation::rank`] is their order there, what weighs
+/// most first (E163).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "deviation")]
 pub enum Deviation {

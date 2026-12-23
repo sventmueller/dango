@@ -1,14 +1,21 @@
 //! A window's folder: its tree, kept current by the file system watcher, quick open and whether the user trusts it.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
+#[cfg(not(feature = "selftest"))]
+use std::time::Duration;
 
 use ide_core::LockIgnoringPoison;
-use ide_core::settings::{Settings, keys};
+use ide_core::lane::{Answer, Lane, Refused};
+use ide_core::settings::Settings;
 use ide_project::{QuickOpen, RescanReason, TreeOptions, TrustStore, WatchEvent, Watcher};
+use ide_ui_agent::PastSession;
 use ide_ui_files::{Folder, Follower};
+use ide_ui_settings::keys;
 
+use crate::agent_tab::KeptAgent;
 use crate::util::main_soon;
 
 pub(crate) struct Project {
@@ -19,6 +26,61 @@ pub(crate) struct Project {
     heard: Option<Heard>,
     /// The project's settings and layout trust the watcher while it runs.
     _watched: Option<ide_core::settings::Watched>,
+    sessions: Sessions,
+}
+
+/// A folder opened off the main thread, which a window takes up with [`Project::of`].
+pub(crate) struct Opened {
+    folder: Folder,
+    quick_open: Option<Arc<QuickOpen>>,
+    heard: Option<Heard>,
+    watched: Option<ide_core::settings::Watched>,
+    options: TreeOptions,
+    /// Whether the user trusted the folder as it was opened.
+    trusted: bool,
+    sessions: Sessions,
+}
+
+/// The sessions of the agent tabs a folder's layout keeps, as far as they were found when the folder was opened.
+type Sessions = HashMap<String, PastSession>;
+
+/// Reads the layout kept for `root`, which leaves it in memory for the window, and looks up the sessions of its agent
+/// tabs.
+fn kept_sessions(root: &Path) -> Sessions {
+    let Some(layout) = ide_layout::load(root) else {
+        return Sessions::new();
+    };
+    (layout.tabs.iter())
+        .flat_map(ide_layout::WindowTab::documents)
+        .filter_map(ide_layout::Tab::read)
+        .filter_map(|KeptAgent(kept)| {
+            let found = ide_ui_agent::past_session(root, &kept.session)?;
+            Some((kept.session, found))
+        })
+        .collect()
+}
+
+impl Opened {
+    pub(crate) fn is_trusted(&self) -> bool {
+        self.trusted
+    }
+}
+
+/// The threads that open the folders of windows, apart from those that read files: a folder on a network volume that
+/// hangs holds its thread for good.
+static FOLDERS: Lane = Lane::with_start("ide-folders", 8, 64, ide_core::priority::user_initiated);
+
+/// How long a window waits for its folder before it shows without it.
+#[cfg(not(feature = "selftest"))]
+fn patience(_folder: &Path) -> Duration {
+    Duration::from_millis(4)
+}
+#[cfg(feature = "selftest")]
+use selftest_probe::patience;
+
+/// Opens `root` as [`Project::open`] does, off the main thread.
+pub(crate) fn open_soon(root: PathBuf, copy: Option<CopyHook>) -> Result<Answer<std::io::Result<Opened>>, Refused> {
+    FOLDERS.ask_within(patience(&root), move || Project::open(&root, copy))
 }
 
 type Heard = Arc<Mutex<dyn FnMut(WatchEvent) + Send>>;
@@ -27,13 +89,14 @@ type Heard = Arc<Mutex<dyn FnMut(WatchEvent) + Send>>;
 pub(crate) type CopyHook = ide_ui_remote::WatcherHook;
 
 impl Project {
-    /// Starts reading the top of `root` and watching it; folders read reach `crate::window::tree_listed`, changed
+    /// Opens `root` and starts watching it, asking the disk; folders read reach `crate::window::tree_listed`, changed
     /// folders the tree, the open editors and the project search, changed files `ide_ui_lsp::files_changed`, every
     /// change outside what git ignores `ide_ui_git::changed` and `crate::ci_panel::changed`, a changed `.vscode/launch.json` the debugger's
     /// configurations, and a change in `.git` the editors' change marks,
     /// all on the main thread; a missed change reaches the language servers too. In a remote workspace `copy` hears
     /// of changed files, so that what someone else changed in the copy is set right.
-    pub(crate) fn open(root: &Path, copy: Option<CopyHook>) -> std::io::Result<Project> {
+    pub(crate) fn open(root: &Path, copy: Option<CopyHook>) -> std::io::Result<Opened> {
+        ide_core::main_guard::blocking("opening a folder");
         let options = TreeOptions {
             show_ignored: Settings::load_user().get(&keys::SHOW_IGNORED_FILES),
         };
@@ -51,12 +114,30 @@ impl Project {
         let watched = folder
             .is_watching()
             .then(|| ide_core::settings::Watched::new(folder.root()));
-        Ok(Project {
-            folder: Rc::new(folder),
+        Ok(Opened {
+            trusted: is_trusted(folder.root()),
+            sessions: kept_sessions(folder.root()),
+            folder,
             quick_open,
             heard,
-            _watched: watched,
+            watched,
+            options,
         })
+    }
+
+    /// Takes up `opened` on the main thread, with the setting of the ignored files as it is now.
+    pub(crate) fn of(opened: Opened) -> Project {
+        let show_ignored = Settings::load_user().get(&keys::SHOW_IGNORED_FILES);
+        if opened.options.show_ignored != show_ignored {
+            opened.folder.set_options(TreeOptions { show_ignored });
+        }
+        Project {
+            folder: Rc::new(opened.folder),
+            quick_open: opened.quick_open,
+            heard: opened.heard,
+            _watched: opened.watched,
+            sessions: opened.sessions,
+        }
     }
 
     /// Reads the whole folder again, as after missed changes, such as when a remote workspace's copy changed more at
@@ -69,6 +150,11 @@ impl Project {
         if let Err(unstarted) = started {
             crate::diag::report("rescanning a folder", unstarted.error);
         }
+    }
+
+    /// The session `session` as it was found when the folder was opened.
+    pub(crate) fn past_session(&self, session: &str) -> Option<PastSession> {
+        self.sessions.get(session).cloned()
     }
 
     pub(crate) fn root(&self) -> &Path {
@@ -191,13 +277,15 @@ fn editors_follow(root: &Path, event: &WatchEvent) {
     });
 }
 
-/// Whether the user trusts `folder` or a folder above it.
+/// Whether the user trusts `folder` or a folder above it, asking the disk; the main thread asks `crate::trust`.
 pub(crate) fn is_trusted(folder: &Path) -> bool {
+    ide_core::main_guard::blocking("whether a folder is trusted");
     TrustStore::open().is_trusted(folder)
 }
 
-/// Whether `folder` holds too much to be trusted as a whole, like the home folder or Downloads (E22).
+/// Whether `folder` holds too much to be trusted as a whole, like the home folder or Downloads (E22), asking the disk.
 pub(crate) fn too_broad(folder: &Path) -> bool {
+    ide_core::main_guard::blocking("whether a folder is too broad to trust");
     TrustStore::open().refuses(folder)
 }
 

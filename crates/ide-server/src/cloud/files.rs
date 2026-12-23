@@ -7,15 +7,16 @@ use ide_companion::{Action, Detail, MAX_FILE_BYTES, Want, relative_path};
 use ide_core::explain::Explained;
 use splat_i18n::t;
 
+use super::Host;
 use super::commands::{Handled, refused};
+use super::companion::Identity;
 use super::git::in_git;
-use super::open::{not_trusted, place};
-use super::state::Agent;
-use crate::bridge::Identity;
-use crate::hub::Hub;
+use super::open::place;
+use crate::sessions::Agent;
+use crate::trust::not_trusted;
 
 /// What the server does with `action` about a workspace's files, `None` for any other action.
-pub(crate) fn carry_out(hub: &Hub, identity: &Identity, agents: &[Agent], action: &Action) -> Option<Handled> {
+pub(crate) fn carry_out(hub: &dyn Host, identity: &Identity, agents: &[Agent], action: &Action) -> Option<Handled> {
     let (workspace, path) = match action {
         Action::Fetch(
             Want::Folder { workspace, path } | Want::File { workspace, path } | Want::Preview { workspace, path },

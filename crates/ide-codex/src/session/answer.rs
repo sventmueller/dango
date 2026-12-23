@@ -16,8 +16,7 @@ impl Session {
         request: &str,
         answer: impl FnOnce(&Ask) -> Result<(Value, Decision), SessionError>,
     ) -> Result<(), SessionError> {
-        let updates = {
-            let mut state = self.shared.core.state();
+        self.shared.core.try_change(|state| {
             let Some(ask) = state.asks.get(request) else {
                 return Err(SessionError::UnknownRequest(request.to_string()));
             };
@@ -28,14 +27,12 @@ impl Session {
             }
             let still_asking = state.asks.len() > 1;
             let mut updates = requests::decided(&ask.offer, decision, still_asking);
-            state.asks.remove(request);
-            if !still_asking && state.mapper.turn().is_none() && !state.starting {
+            state.asks.take(request);
+            if !still_asking && state.mapper.turn_state().is_idle() {
                 updates.push(Update::Status(Status::Idle));
             }
-            updates
-        };
-        self.shared.core.apply(updates);
-        Ok(())
+            Ok((updates, ()))
+        })
     }
 
     /// Answers the permission request `request` with `choice`; for a question, only `Dismiss` fits.
@@ -97,8 +94,7 @@ impl Session {
         if self.is_ended() {
             return Err(SessionError::Closed);
         }
-        let updates = update(&mut self.shared.core.state());
-        self.shared.core.apply(updates);
+        self.shared.core.update(update);
         self.shared.core.emit(Event::Capabilities);
         Ok(())
     }

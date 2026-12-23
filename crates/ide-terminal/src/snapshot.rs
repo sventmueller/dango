@@ -1,4 +1,4 @@
-//! What the view draws: the visible cells with their final colours, the cursor, the selection and what changed.
+//! What the view draws: the visible cells with their final colours, the cursor and the selection.
 
 use std::sync::Arc;
 
@@ -212,22 +212,50 @@ pub struct Highlight {
     pub block: bool,
 }
 
-/// What changed since the previous snapshot.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Damage {
-    /// Draw everything.
-    Full,
-    /// Draw these parts of lines; the rest is unchanged.
-    Lines(Vec<LineDamage>),
+/// The cells of a line, shared by the snapshots between which the line did not change.
+#[derive(Debug, Clone)]
+pub struct SharedRow(Arc<[Cell]>);
+
+impl SharedRow {
+    /// Whether both are the same cells in memory, which tells without looking at them that they are equal.
+    pub fn shares(&self, other: &SharedRow) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
-/// The changed columns of a line, `left` to `right` inclusive.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct LineDamage {
-    pub line: usize,
-    pub(crate) left: usize,
-    pub(crate) right: usize,
+impl std::ops::Deref for SharedRow {
+    type Target = [Cell];
+
+    fn deref(&self) -> &[Cell] {
+        &self.0
+    }
 }
+
+impl AsRef<[Cell]> for SharedRow {
+    fn as_ref(&self) -> &[Cell] {
+        &self.0
+    }
+}
+
+impl From<Vec<Cell>> for SharedRow {
+    fn from(cells: Vec<Cell>) -> SharedRow {
+        SharedRow(cells.into())
+    }
+}
+
+impl FromIterator<Cell> for SharedRow {
+    fn from_iter<I: IntoIterator<Item = Cell>>(cells: I) -> SharedRow {
+        SharedRow(cells.into_iter().collect())
+    }
+}
+
+impl PartialEq for SharedRow {
+    fn eq(&self, other: &SharedRow) -> bool {
+        self.shares(other) || self.0 == other.0
+    }
+}
+
+impl Eq for SharedRow {}
 
 /// The visible screen at one moment.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -235,7 +263,7 @@ pub struct Snapshot {
     pub columns: usize,
     pub lines: usize,
     /// The visible lines, top first, each `columns` cells long.
-    pub rows: Vec<Vec<Cell>>,
+    pub rows: Vec<SharedRow>,
     pub cursor: Cursor,
     /// The selection where it is visible.
     pub selection: Option<Highlight>,
@@ -243,8 +271,6 @@ pub struct Snapshot {
     pub display_offset: usize,
     /// How many lines the history holds.
     pub history: usize,
-    /// What changed since the previous snapshot.
-    pub damage: Damage,
     /// The background the screen is cleared to.
     pub background: Rgb,
     /// The input modes, such as whether the program takes the mouse.
@@ -260,6 +286,27 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// The lines whose cells differ from those of `before`; none where more than single lines changed, such as the size,
+    /// the background around the cells or an image, so everything draws again. The cursor and the selection, which lie
+    /// over the cells, are the caller's to compare.
+    pub fn changed_lines(&self, before: &Snapshot) -> Option<Vec<usize>> {
+        let flat = self.camera.0.kind == ide_vt::term::ratty::CameraKind::Flat;
+        let same = flat
+            && (self.columns, self.lines) == (before.columns, before.lines)
+            && self.rows.len() == before.rows.len()
+            && self.background == before.background
+            && self.images == before.images
+            && self.glyphs == before.glyphs
+            && self.objects == before.objects
+            && self.camera == before.camera;
+        same.then(|| {
+            let rows = self.rows.iter().zip(&before.rows).enumerate();
+            rows.filter(|(_, (now, old))| now != old)
+                .map(|(line, _)| line)
+                .collect()
+        })
+    }
+
     /// The visible lines as plain text without their trailing blanks, as `Session::visible_text` gives them, for
     /// VoiceOver without the screen's lock.
     pub fn visible_text(&self) -> Vec<String> {

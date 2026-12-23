@@ -3,6 +3,7 @@ use std::path::Path;
 use ide_companion::Device;
 
 use super::*;
+use crate::Hub;
 use crate::cloud::snapshot::tests::identity;
 
 fn held(folder: &Path, trusted: bool) -> std::sync::Arc<Hub> {

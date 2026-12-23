@@ -13,10 +13,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ide_core::LockRepairing;
-use ide_core::liveness::Heartbeat;
-use ide_core::settings::{Settings, keys};
-use ide_core::unclean_exit::{self, Run, Sources};
+use ide_core::settings::Settings;
+use ide_health::liveness::Heartbeat;
+use ide_health::unclean_exit::{self, Run, Sources};
 use ide_process::{Ending, Event, Kind, ProcessId, ProcessInfo, Subscription, Supervisor};
+use ide_ui_settings::keys;
 
 use crate::context::AppContext;
 
@@ -33,7 +34,7 @@ pub(crate) struct Health {
 pub(crate) fn watch_main_thread(cx: &AppContext, stall: Duration) {
     let heartbeat = &cx.health().heartbeat;
     ide_ui_common::util::stall::install(Arc::clone(heartbeat), stall);
-    ide_core::liveness::watch(Arc::clone(heartbeat), ide_core::main_stack::MainThread::current());
+    ide_health::liveness::watch(Arc::clone(heartbeat), ide_health::main_stack::MainThread::current());
 }
 
 /// Marks this run, follows the verbose log's setting and offers the report of an earlier run that ended without
@@ -89,7 +90,7 @@ fn follow_verbose_log(cx: &AppContext) {
     let subscription = Supervisor::global().subscribe(move |event| {
         let line = lifecycle_line(event, &mut running.lock_or_reset("running processes"));
         if let Some(line) = line.filter(|_| verbose.load(Ordering::Relaxed)) {
-            ide_core::app_log::append("process", &line);
+            ide_health::app_log::append("process", &line);
         }
     });
     *health.lifecycle.borrow_mut() = Some(subscription);

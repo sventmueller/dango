@@ -76,7 +76,7 @@ pub(crate) struct QuickIvars {
     table: RefCell<Option<Retained<NSTableView>>>,
     /// Counts queries, so a late answer to an older one is dropped.
     asked: std::cell::Cell<u64>,
-    prewarm: ide_core::prewarm::Prewarm,
+    prewarm: ide_project::prewarm::Prewarm,
     /// From the query typed last until its results show.
     searching: RefCell<Option<ide_core::signpost::Interval>>,
 }
@@ -139,7 +139,7 @@ impl QuickOpenPanel {
             field: RefCell::new(None),
             table: RefCell::new(None),
             asked: std::cell::Cell::new(0),
-            prewarm: ide_core::prewarm::Prewarm::default(),
+            prewarm: ide_project::prewarm::Prewarm::default(),
             searching: RefCell::new(None),
         };
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
@@ -462,7 +462,7 @@ impl QuickOpenPanel {
             let path = self.ivars().root.join(&hit.path);
             match line {
                 Some(line) => crate::host::reveal_line_in(&controller, &path, line - 1),
-                None => controller.open_file(&path),
+                None => controller.tabs().open_file(&path),
             }
         }
     }
@@ -480,7 +480,7 @@ impl QuickOpenPanel {
 
 /// The file of the editor in front of `controller`'s window, if one is.
 fn active_file(controller: &WindowController) -> Option<PathBuf> {
-    let document = controller.current_tab()?.focused()?;
+    let document = controller.tabs().current()?.focused()?;
     matches!(document.kind, super::TabKind::Editor)
         .then(|| document.key().map(PathBuf::from))
         .flatten()

@@ -22,22 +22,8 @@ const NAME_FIELD: NSSize = NSSize::new(260.0, 24.0);
 pub(super) fn new_workspace_menu(panel: &WorkspacesPanel) -> Retained<NSMenu> {
     let mtm = panel.mtm();
     let menu = NSMenu::new(mtm);
-    let recent = panel.host().recent_folders();
-    for folder in recent.iter().filter(|folder| folder.is_dir()) {
-        let entry = item(
-            mtm,
-            &ide_ui_common::panel::display_path(folder),
-            Some(sel!(ideWorkspaceOpenRecent:)),
-            "",
-        );
-        // SAFETY: A menu item can represent an object of any type.
-        unsafe { entry.setRepresentedObject(Some(&ns(&folder.to_string_lossy()))) };
-        set_target(&entry, panel);
-        menu.addItem(&entry);
-    }
-    if menu.numberOfItems() > 0 {
-        menu.addItem(&separator(mtm));
-    }
+    let recent = panel.open_host().recent_folders();
+    ide_ui_common::recent::add_folders(mtm, &menu, recent, sel!(ideWorkspaceOpenRecent:), panel);
     let choose = item(mtm, t("Ordner wählen …"), Some(sel!(ideWorkspaceChooseFolder:)), "");
     set_target(&choose, panel);
     menu.addItem(&choose);
@@ -118,7 +104,7 @@ impl WorkspacesPanel {
 /// Asks for a new name of `target`'s workspace; an empty one goes back to the folder's.
 pub(super) fn rename(panel: &WorkspacesPanel, target: &Row) {
     let mtm = panel.mtm();
-    let current = panel.host().name(target.id).unwrap_or_default();
+    let current = panel.workspaces_host().name(target.id).unwrap_or_default();
     let field = NSTextField::textFieldWithString(&ns(&current), mtm);
     field.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NAME_FIELD));
     if let Some(folder) = target.folder.as_deref().and_then(Path::file_name) {
@@ -132,7 +118,9 @@ pub(super) fn rename(panel: &WorkspacesPanel, target: &Row) {
         .focus(&field)
         .run_modal();
     if first(response) {
-        panel.host().rename(target.id, &field.stringValue().to_string());
+        panel
+            .workspaces_host()
+            .rename(target.id, &field.stringValue().to_string());
     }
 }
 

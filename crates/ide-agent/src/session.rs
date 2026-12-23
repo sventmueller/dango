@@ -3,14 +3,13 @@
 //! both alike.
 
 use ide_core::LockRepairing;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::SystemTime;
 
 use base64::Engine;
-use ide_agent_core::{Acceptance, Prompts};
+use ide_agent_core::{Acceptance, Prompts, Turn};
 use ide_thread::{Change, EntryKind, Lane, Status, Thread, ThreadId, Update, UserMessage};
 
 use crate::Provider;
@@ -21,6 +20,10 @@ use crate::policy::{Approval, Policy, Profile, Rule};
 use crate::prices::{Price, PriceTable};
 use crate::store::{self, LoadError, Store, Stored, Totals};
 use crate::workspace::Workspace;
+
+mod running;
+
+use running::{Running, Work};
 
 /// The agent's id in the thread index.
 pub const AGENT_ID: &str = "own-agent";
@@ -118,19 +121,23 @@ pub(crate) struct State {
     pub(crate) compacted: Option<Compacted>,
     pub(crate) totals: Totals,
     pub(crate) by_model: BTreeMap<String, Totals>,
-    pub(crate) running: bool,
-    pub(crate) closed: bool,
-    /// Another session took the conversation over, so a turn that still hangs here keeps nothing any more.
-    pub(crate) handed_on: bool,
-    pub(crate) cancel: Cancel,
-    pub(crate) asks: HashMap<String, Sender<Choice>>,
-    /// The model's message of the running tool step is in the conversation but not yet in the store.
-    pub(crate) step_unsaved: bool,
+    /// The turn that runs; reserved while a stored conversation is shown again.
+    turn: Turn<Running>,
+    life: Life,
     /// Numbers the entries of the timeline.
-    pub(crate) counter: u64,
+    counter: u64,
     prompts: Prompts,
     /// The prompts in the conversation that no save took to the disk yet.
     unkept: Vec<String>,
+}
+
+/// Whether a session still takes messages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Life {
+    Open,
+    Closed,
+    /// Another session took the conversation over, so a turn that still hangs here keeps nothing any more.
+    HandedOn,
 }
 
 /// A compaction's notice, until the next answer tells how full the context window is after it.
@@ -145,7 +152,7 @@ type Sink = Box<dyn Fn(Event) + Send + Sync>;
 
 pub(crate) struct Shared {
     pub(crate) state: Mutex<State>,
-    pub(crate) sink: Sink,
+    sink: Sink,
     pub(crate) workspace: Workspace,
     pub(crate) prices: PriceTable,
     pub(crate) max_tokens: Option<u64>,
@@ -164,16 +171,24 @@ impl Shared {
     /// Applies `updates` to the thread and tells the UI what changed.
     pub(crate) fn apply(&self, updates: Vec<Update>) {
         let changes = self.lock().thread.apply_all(updates);
+        self.tell_changes(changes);
+    }
+
+    /// Tells `changes`, unless there are none.
+    fn tell_changes(&self, changes: Vec<Change>) {
         if !changes.is_empty() {
-            (self.sink)(Event::Changed(changes));
+            self.tell(Event::Changed(changes));
         }
+    }
+
+    /// Tells `event`; a panic of the one who hears it costs that event, not the turn, and is reported.
+    pub(crate) fn tell(&self, event: Event) {
+        ide_core::panic::contain("own agent: telling an event", || (self.sink)(event), || {});
     }
 
     /// A key no entry has yet.
     pub(crate) fn key(&self, prefix: &str) -> String {
-        let mut state = self.lock();
-        state.counter += 1;
-        format!("{prefix}{}", state.counter)
+        self.lock().next_key(prefix)
     }
 
     /// Puts the user's `message` into the conversation as the model reads it, with what is attached to it, and keeps
@@ -209,7 +224,7 @@ impl Shared {
         let mut keys = Vec::new();
         let mut take = || {
             let state = self.lock();
-            if state.handed_on {
+            if state.life == Life::HandedOn {
                 return None;
             }
             keys.clone_from(&state.unkept);
@@ -230,7 +245,7 @@ impl Shared {
         match kept {
             Ok(true) => self.kept(&keys),
             Ok(false) => {}
-            Err(error) => (self.sink)(Event::Failed(error.to_string())),
+            Err(error) => self.tell(Event::Failed(error.to_string())),
         }
     }
 
@@ -243,19 +258,32 @@ impl Shared {
             keys.iter().map(settle).fold(false, |any, one| any | one)
         };
         if settled {
-            (self.sink)(Event::Changed(Vec::new()));
+            self.tell(Event::Changed(Vec::new()));
         }
     }
 }
 
-/// Shows `messages` as the timeline after `updates` and puts them in place as the conversation that goes on; ends the
-/// busy mark of a replay behind the caller's back.
+/// Shows `messages` as the timeline after `updates` and puts them in place as the conversation that goes on, also when
+/// showing them fails; gives the turn back that a replay behind the caller's back reserved.
 fn replay(shared: &Shared, messages: Vec<Message>, mut updates: Vec<Update>) {
-    updates.extend(crate::replay::updates(&messages, &shared.workspace, &*shared.wording));
-    shared.lock().conversation = messages;
-    updates.push(Update::Usage(crate::turn::usage(shared)));
-    shared.apply(updates);
-    shared.lock().running = false;
+    let mut timeline = None;
+    ide_core::panic::contain(
+        "own agent: showing a stored thread",
+        || timeline = Some(crate::replay::updates(&messages, &shared.workspace, &*shared.wording)),
+        || {},
+    );
+    let changes = {
+        let mut state = shared.lock();
+        updates.extend(timeline.unwrap_or_else(|| {
+            let key = state.next_key("n");
+            vec![crate::turn::put_notice(key, shared.crashed())]
+        }));
+        state.conversation = messages;
+        updates.push(Update::Usage(crate::turn::usage(&state)));
+        state.turn.release();
+        state.thread.apply_all(updates)
+    };
+    shared.tell_changes(changes);
 }
 
 /// A running thread of the own agent; clones share it.
@@ -300,12 +328,8 @@ impl Session {
             compacted: None,
             totals: stored.totals,
             by_model: stored.by_model.clone(),
-            running: false,
-            closed: false,
-            handed_on: false,
-            cancel: Cancel::new(),
-            asks: HashMap::new(),
-            step_unsaved: false,
+            turn: Turn::Idle,
+            life: Life::Open,
             counter: 0,
             prompts: Prompts::default(),
             unkept: Vec::new(),
@@ -339,7 +363,7 @@ impl Session {
             return session;
         }
         session.shared.apply(updates);
-        session.shared.lock().running = true;
+        session.shared.lock().turn.reserve();
         let shared = session.shared.clone();
         ide_core::thread::detach_or_run("own-agent-replay", move || {
             replay(&shared, messages, Vec::new());
@@ -357,7 +381,7 @@ impl Session {
     }
 
     pub fn is_running(&self) -> bool {
-        self.shared.lock().running
+        !self.shared.lock().turn.is_idle()
     }
 
     /// The key of the message sent last, by which [`Session::acceptance`] tells of it.
@@ -376,19 +400,19 @@ impl Session {
         if let Some(focus) = compact_command(&message.text) {
             return self.compact(focus);
         }
-        let cancel = self.begin()?;
-        let key = self.shared.key("u");
-        self.shared.lock().prompts.hand(&key);
-        let mut updates = vec![Update::Put {
-            lane: Lane::Main,
-            key: Some(key.clone()),
-            at: SystemTime::now(),
-            entry: EntryKind::UserMessage(message.clone()),
-        }];
-        if self.shared.lock().thread.title().is_empty() {
-            updates.push(Update::Title(ide_thread::title_from(&message.text)));
-        }
-        self.shared.apply(updates);
+        let (key, cancel) = self.begin("u", Work::Answer, |state, key| {
+            state.prompts.hand(key);
+            let mut updates = vec![Update::Put {
+                lane: Lane::Main,
+                key: Some(key.to_owned()),
+                at: SystemTime::now(),
+                entry: EntryKind::UserMessage(message.clone()),
+            }];
+            if state.thread.title().is_empty() {
+                updates.push(Update::Title(ide_thread::title_from(&message.text)));
+            }
+            updates
+        })?;
         // Reading the attached files and writing the whole conversation wait for the disk, which the caller, the
         // main thread, must not; the turn's thread does both before its first request.
         let message = Arc::new(message);
@@ -399,66 +423,76 @@ impl Session {
         };
         if !self.spawn("own-agent-turn", work, cancel) {
             self.shared.take_message(&key, &message);
+            self.shared.break_off_turn();
         }
         Ok(())
     }
 
     /// Compacts the conversation now, keeping `focus` in mind (E42).
     pub fn compact(&self, focus: Option<String>) -> Result<(), SessionError> {
-        let cancel = self.begin()?;
-        let key = self.shared.key("c");
-        {
+        let (_, cancel) = self.begin("c", Work::Compact, |state, key| {
             // Compacting runs in this process and leaves nothing a later start could take up.
-            let mut state = self.shared.lock();
-            state.prompts.hand(&key);
-            state.prompts.settle(&key, Acceptance::Taken);
+            state.prompts.hand(key);
+            state.prompts.settle(key, Acceptance::Taken);
+            Vec::new()
+        })?;
+        let work = move |shared: &Shared, cancel: &Cancel| {
+            crate::compact::run(shared, cancel, true, focus.as_deref());
+        };
+        if !self.spawn("own-agent-compact", work, cancel) {
+            self.shared.break_off_turn();
         }
-        self.spawn(
-            "own-agent-compact",
-            move |shared, cancel| crate::turn::compact(shared, cancel, focus.as_deref()),
-            cancel,
-        );
         Ok(())
     }
 
-    /// Marks the session busy for a turn of its own; why it cannot start one.
-    fn begin(&self) -> Result<Cancel, SessionError> {
-        let mut state = self.shared.lock();
-        if state.closed {
-            return Err(SessionError::Closed);
-        }
-        if state.running {
-            return Err(SessionError::Busy);
-        }
-        state.running = true;
-        state.cancel = Cancel::new();
-        state.provider = state.provider.separate();
-        Ok(state.cancel.clone())
+    /// Begins a turn that does `work`, together with the thread's status and what `prepare` puts into the thread for
+    /// the turn's new key, which starts with `prefix`; why it cannot begin.
+    fn begin(
+        &self,
+        prefix: &str,
+        work: Work,
+        prepare: impl FnOnce(&mut State, &str) -> Vec<Update>,
+    ) -> Result<(String, Cancel), SessionError> {
+        let (key, cancel, changes) = {
+            let mut state = self.shared.lock();
+            let cancel = state.begin(work)?;
+            let key = state.next_key(prefix);
+            let mut updates = prepare(&mut state, &key);
+            updates.push(Update::Status(Status::Running));
+            (key, cancel, state.thread.apply_all(updates))
+        };
+        self.shared.tell_changes(changes);
+        Ok((key, cancel))
     }
 
-    /// Runs `work` on a thread of its own; whether it started.
+    /// Runs the turn's `work` on a thread of its own, which ends the turn whatever happens; whether it started.
     fn spawn(&self, name: &str, work: impl FnOnce(&Shared, &Cancel) + Send + 'static, cancel: Cancel) -> bool {
         let shared = self.shared.clone();
-        let started = std::thread::Builder::new()
-            .name(name.into())
-            .spawn(move || work(&shared, &cancel));
-        if started.is_err() {
-            self.shared.lock().running = false;
+        let turn = move || {
+            let body = || {
+                work(&shared, &cancel);
+                shared.end_turn();
+            };
+            ide_core::panic::contain("own agent: running a turn", body, || shared.break_off_turn());
+        };
+        match ide_core::thread::detach(name, turn) {
+            Ok(()) => true,
+            Err(unstarted) => {
+                ide_core::diag::report("own agent: starting a turn", &unstarted.error);
+                false
+            }
         }
-        started.is_ok()
     }
 
     /// Stops the running turn: the stream ends at once, as its connection is closed, a waiting request is withdrawn,
     /// a command is stopped.
     pub fn cancel(&self) {
-        let state = self.shared.lock();
-        state.cancel.cancel();
-        state.provider.close();
+        self.shared.lock().cancel();
     }
 
     /// Answers the permission request `request` with `choice`.
     pub fn answer(&self, request: &str, choice: Choice) -> Result<(), SessionError> {
-        let sender = self.shared.lock().asks.remove(request).ok_or(SessionError::NoRequest)?;
+        let sender = (self.shared.lock().take_request(request)).ok_or(SessionError::NoRequest)?;
         sender.send(choice).map_err(|_| SessionError::NoRequest)
     }
 
@@ -507,7 +541,7 @@ impl Session {
 
     /// Ends the session; a running turn is cancelled.
     pub fn stop(&self) {
-        self.shared.lock().close();
+        self.shared.lock().close(Life::Closed);
     }
 
     /// Applies `updates` to the thread, as a notice the app adds.
@@ -521,8 +555,7 @@ impl Session {
         let old = &self.shared;
         let state = {
             let mut state = old.lock();
-            state.close();
-            state.handed_on = true;
+            state.close(Life::HandedOn);
             let mut thread = state.thread.clone();
             thread.apply_all(thread.unfinished(SystemTime::now()));
             let mut conversation = state.conversation.clone();
@@ -540,12 +573,8 @@ impl Session {
                 compacted: None,
                 totals: state.totals,
                 by_model: state.by_model.clone(),
-                running: false,
-                closed: false,
-                handed_on: false,
-                cancel: Cancel::new(),
-                asks: HashMap::new(),
-                step_unsaved: false,
+                turn: Turn::Idle,
+                life: Life::Open,
                 counter: state.counter,
                 prompts: Prompts::default(),
                 unkept: Vec::new(),
@@ -567,11 +596,19 @@ impl Session {
 }
 
 impl State {
-    fn close(&mut self) {
-        self.closed = true;
-        self.cancel.cancel();
-        self.provider.close();
-        self.asks.clear();
+    /// A key no entry has yet.
+    fn next_key(&mut self, prefix: &str) -> String {
+        self.counter += 1;
+        format!("{prefix}{}", self.counter)
+    }
+
+    fn close(&mut self, life: Life) {
+        // A session whose conversation went on elsewhere never keeps it again.
+        if self.life != Life::HandedOn {
+            self.life = life;
+        }
+        self.cancel();
+        self.withdraw_requests();
     }
 }
 

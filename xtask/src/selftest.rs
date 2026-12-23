@@ -107,43 +107,24 @@ pub(crate) fn resolve(asked: &[String], table: &[Listed]) -> Result<Vec<Listed>,
     Ok(chosen)
 }
 
+/// The scenarios the arguments name, or the default one.
+pub(crate) fn scenarios(args: &[String]) -> Result<Vec<String>, String> {
+    if let Some(odd) = args.iter().find(|a| !is_scenario(a) && *a != OFFLINE && *a != EXCEPT) {
+        return Err(format!("{odd:?} is no scenario name\n{USAGE}"));
+    }
+    if args.is_empty() {
+        Ok(vec![DEFAULT_SCENARIO.to_string()])
+    } else {
+        Ok(args.to_vec())
+    }
+}
+
 /// The signal a crashing launch ends with, which neither runs any of the app's code nor asks macOS for a crash report.
 pub(crate) const SIGKILL: i32 = 9;
 
 /// How UIFoundation's line on a failed TextKit 2 assertion begins; the app carries on after it, so only its error
 /// output shows that the text system's state went wrong.
 const TEXTKIT_ASSERTION: &str = "Make a symbolic breakpoint at NSText";
-
-/// What the app writes to `IDE_SELFTEST_REPORT` at the end of a scenario.
-#[derive(Debug, Deserialize)]
-pub(crate) struct Report {
-    pub(crate) scenario: String,
-    pub(crate) ending: Ending,
-    pub(crate) checks: Vec<Check>,
-    /// `light` or `dark`, which the window pictures were taken in, with `-dictation` from a build with dictation.
-    #[serde(default)]
-    pub(crate) appearance: Option<String>,
-}
-
-/// How a scenario ended, as `finish`, `skip` and `give_up` in `src/selftest.rs` tell.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Ending {
-    /// It ran to its end.
-    Ran,
-    /// It ended before its end on purpose, for the reason given.
-    Skipped(String),
-    /// It ended before its end because something it needed was missing, which a failed check names.
-    GaveUp(String),
-}
-
-/// One thing a scenario checked.
-#[derive(Debug, Deserialize)]
-pub(crate) struct Check {
-    pub(crate) name: String,
-    pub(crate) ok: bool,
-    pub(crate) detail: String,
-}
 
 /// How the app's process ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -196,14 +177,14 @@ pub(crate) fn selftest_with(scenarios: &[String], env: &[(String, String)], rele
     let reports =
         std::env::var_os("DANGO_SELFTEST_OUTPUT_DIR").map_or_else(|| target_dir().join("selftest"), PathBuf::from);
     files::create_dir_all(&reports)?;
-    let locked = crate::ci::locked_now();
+    let locked = screen::locked_now();
     if locked {
         eprintln!("selftest: {SCREEN_LOCKED}");
     }
     let failed = run::run_all(&program, &chosen, &reports, env, release);
     if failed.is_empty() {
         Ok(())
-    } else if locked || crate::ci::locked_now() {
+    } else if locked || screen::locked_now() {
         Err(format!("selftest failed: {} ({SCREEN_LOCKED})", failed.join(", ")))
     } else {
         Err(format!("selftest failed: {}", failed.join(", ")))
@@ -224,20 +205,6 @@ fn is_build_only(name: &str) -> bool {
 
 fn is_textkit_assertion(line: &str) -> bool {
     line.contains(TEXTKIT_ASSERTION)
-}
-
-/// The report of `scenario` from what the app wrote, if it wrote anything. A report without checks or without how
-/// the scenario ended is refused, since it would pass a run that checked nothing or stopped halfway.
-pub(crate) fn parse_report(scenario: &str, written: Option<&[u8]>) -> Result<Report, String> {
-    let written = written.ok_or("the app wrote no report")?;
-    let report: Report = serde_json::from_slice(written).map_err(|e| format!("the report is unreadable: {e}"))?;
-    if report.scenario != scenario {
-        return Err(format!("the report is of scenario {:?}", report.scenario));
-    }
-    if report.checks.is_empty() {
-        return Err("the report lists no checks".into());
-    }
-    Ok(report)
 }
 
 /// What failed in a run; none when the app ended by itself as `expected`, with status 0 or by the signal of a crash
@@ -285,6 +252,26 @@ pub(crate) fn check_line(check: &Check) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn strings(args: &[&str]) -> Vec<String> {
+        args.iter().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn the_selftest_runs_the_probe_unless_told_otherwise() {
+        assert_eq!(scenarios(&[]).unwrap(), ["probe"]);
+        assert_eq!(
+            scenarios(&strings(&["probe", "editor-typing"])).unwrap(),
+            ["probe", "editor-typing"]
+        );
+        assert!(scenarios(&strings(&["--release"])).is_err());
+        assert_eq!(scenarios(&strings(&[OFFLINE])).unwrap(), [OFFLINE]);
+        assert_eq!(
+            scenarios(&strings(&[OFFLINE, EXCEPT, "probe"])).unwrap(),
+            [OFFLINE, EXCEPT, "probe"]
+        );
+        assert!(scenarios(&strings(&["../escape"])).is_err());
+    }
 
     const PASSING: &str = r#"{"scenario": "probe", "ending": "ran", "checks": [
         {"name": "window opens", "ok": true, "detail": "1 window"},

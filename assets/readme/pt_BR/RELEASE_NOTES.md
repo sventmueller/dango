@@ -1,9 +1,11 @@
-- Os terminais no iPhone são ao vivo: em cores, sem atraso perceptível, com uma barra de teclas para setas, Return e Esc e um campo para textos mais longos. Se o seu Mac ou servidor não puder ser acessado diretamente, a entrada para um Mac passa pelo iCloud com atraso.
-- O iPhone pode se conectar diretamente na sua própria rede, mesmo sem o Tailscale. O recurso fica desativado até você ativar “Também na rede local” nos ajustes; só dispositivos emparelhados entram.
-- As imagens que as ferramentas retornam, como capturas de tela e arquivos de imagem lidos, aparecem abaixo do cartão no Mac e no iPhone e abrem em tamanho grande. O iPhone também mostra as fotos que você enviou e as imagens de subagentes.
-- Os diálogos dos agentes, como permissões, servidores MCP, hooks, skills e plug-ins, têm um layout comum e mais claro; as confirmações aparecem na janela a que pertencem.
-- O Codex mostra as permissões com que realmente trabalha, encerrar salvando texto não salvo não trava mais e o servidor não grava mais no disco as variáveis de ambiente dos seus terminais, que podem conter segredos.
-- As abas mantêm a ordem após reiniciar, os terminais restaurados não aparecem mais em dobro e um espaço de trabalho cuja pasta sumiu não abre mais uma janela após a outra. Muitas abas em um painel dividido rolam em vez de alargar a janela.
-- ⌘Esc alterna de forma confiável entre o editor e a entrada do agente que está à frente.
-- Os espaços de trabalho em segundo plano usam menos memória, e o app instalado ocupa menos espaço em disco.
-- A CI com Forgejo, Gitea, GitHub e GitLab também funciona quando seus remotos usam um alias SSH: digite o nome real em “Host da API” nos ajustes.
+- Salvar não sobrescreve mais o que outro programa, como um agente, gravou no mesmo arquivo no mesmo instante. As alterações externas são comparadas em segundo plano, então arquivos grandes abertos não fazem mais o editor engasgar.
+- O Dango entende os comandos de shell com mais precisão antes de executá-los para um agente: reconhece opções que escondem um comando destrutivo, recusa gravar em um dispositivo de disco e pergunta antes sobre o que não entende. Por isso, com opções raras, agora pergunta mais do que antes.
+- Os pedidos de aprovação que não podem ser lidos por completo avisam isso e não oferecem permissão permanente. Os pedidos do Codex de acesso à rede informam o endereço.
+- A Software Factory distingue um erro de um resultado vazio: as ordens de serviço param informando o motivo em vez de continuar, falhas breves do Git são tentadas de novo e os projetos não esperam mais uns pelos outros. As ordens de serviço recorrentes não começam mais todas de uma vez quando o arquivo de agendamento está danificado.
+- As ordens de serviço gravadas por uma versão mais nova do Dango são exibidas, mas uma versão antiga nunca as altera nem as corta.
+- Salvar os ajustes da Software Factory de um projeto remoto não congela mais o app, e agora ele pergunta antes de substituir alterações que outra pessoa fez nesse meio-tempo.
+- O rascunho de uma nova ordem de serviço na Software Factory não se fecha mais sozinho, e uma versão mais antiga não substitui mais o que você acabou de digitar.
+- Um agente que falhou mostra “Falhou” em vez de “Aguardando você”, e um agente que trava não deixa mais a aba ocupada.
+- Um terminal que não consegue desenhar não segura mais os outros.
+- O login no GitLab se mantém quando várias partes do Dango o renovam ao mesmo tempo, e reconectar logo após desconectar um espaço de trabalho remoto funciona.
+- A mudança da pasta de sincronização dos ajustes vale na hora, um arquivo de atalhos que não pode ser lido nunca é sobrescrito, e os ajustes que não puderam ser salvos avisam.

@@ -24,3 +24,4 @@
 "{} hat keinen Zugriff auf das Mikrofon. Erlaube ihn in den Systemeinstellungen unter Datenschutz & Sicherheit > Mikrofon." = "Το {} δεν έχει πρόσβαση στο μικρόφωνο. Επιτρέψτε την στις Ρυθμίσεις συστήματος, στην ενότητα Απόρρητο και ασφάλεια > Μικρόφωνο.";
 "{} liest ihn dafür einmal, und macOS fragt nach. Wähle dort „Erlauben“, nicht „Immer erlauben“: So bleibt Lowspeaks Eintrag, wie er ist. {} legt den Schlüssel in einem eigenen Eintrag ab." = "Το {} θα το διαβάσει μία φορά και το macOS θα ζητήσει επιβεβαίωση. Επιλέξτε «Να επιτρέπεται» και όχι «Να επιτρέπεται πάντα», ώστε το στοιχείο του Lowspeak να μείνει ως έχει. Το {} αποθηκεύει το κλειδί σε δικό του στοιχείο.";
 "Übernehmen" = "Χρήση κλειδιού";
+"Der Schlüssel ließ sich nicht sichern: {}" = "Δεν ήταν δυνατή η αποθήκευση του κλειδιού: {}";

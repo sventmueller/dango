@@ -1,5 +1,6 @@
 //! Why a session cannot do what was asked, and how it reads, for logs and for the user.
 
+use ide_agent_core::session_error::{OwnWords, explain_shared};
 use ide_agent_core::{ErrorKind, FailureKind, PathFailure};
 
 /// Why a session cannot do what was asked. A sign-in the agent wants before it opens a session has its methods in
@@ -38,26 +39,20 @@ impl PathFailure for AcpError {
 
     fn explain(error: &SessionError) -> String {
         use splat_i18n::{t, tf};
-        match error {
-            SessionError::NotFound(path) => tf("{} wurde nicht gefunden.", &[&path.display().to_string()]),
-            SessionError::NotStarted(why) => tf("Der Agent ist nicht gestartet: {}", &[&why.to_string()]),
-            SessionError::SignIn(_) => t("Der Agent verlangt eine Anmeldung.").to_string(),
-            SessionError::UnknownRequest(_) => t("Diese Anfrage wartet nicht mehr auf eine Antwort.").to_string(),
-            SessionError::Busy => t("Der Agent arbeitet noch.").to_string(),
-            SessionError::Timeout => t("Die Sitzung hat nicht rechtzeitig geantwortet.").to_string(),
-            SessionError::Closed => t("Die Sitzung ist beendet.").to_string(),
-            SessionError::Own(AcpError::Untrusted(name)) => {
+        explain_shared(error, |own| match own {
+            OwnWords::SignIn(_) => t("Der Agent verlangt eine Anmeldung.").to_string(),
+            OwnWords::Own(AcpError::Untrusted(name)) => {
                 tf("{} startet nur in einem vertrauten Arbeitsbereich.", &[name])
             }
-            SessionError::Own(AcpError::Version(version)) => tf(
+            OwnWords::Own(AcpError::Version(version)) => tf(
                 "Der Agent spricht die Protokollversion {}, diese App Version 1",
                 &[&version.to_string()],
             ),
-            SessionError::Own(AcpError::Agent(why)) => why.clone(),
-            SessionError::Own(AcpError::Timeout(method)) => {
+            OwnWords::Own(AcpError::Agent(why)) => why.clone(),
+            OwnWords::Own(AcpError::Timeout(method)) => {
                 tf("Der Agent hat auf {} nicht rechtzeitig geantwortet.", &[method])
             }
-        }
+        })
     }
 
     fn kind(&self) -> FailureKind {

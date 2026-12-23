@@ -14,8 +14,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ide_core::LockIgnoringPoison;
-use ide_core::settings::{Settings, keys};
+use ide_core::settings::Settings;
 use ide_test::{Scope, State, Tool};
+use ide_ui_lsp::keys;
 use ide_ui_remote::{Remote, Start};
 use ide_ui_tests::probe as tests;
 use objc2::rc::Retained;
@@ -191,7 +192,7 @@ fn formatted(part: Part) {
         return give_up_saying(SCENARIO, "format on save is turned on", error.to_string());
     }
     let file = part.here("web/src/a.js");
-    part.controller.open_file(&file);
+    part.controller.tabs().open_file(&file);
     let (probe, wanted) = (part.controller.clone(), file.clone());
     wait_within(
         CONNECT,

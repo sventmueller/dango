@@ -1,11 +1,26 @@
 //! The visible screen as VoiceOver reads a text area: one string of lines, with offsets counted in UTF-16 code units as
-//! AppKit's ranges are.
+//! AppKit's ranges are; and the word to VoiceOver that it changed.
 
-use ide_terminal::{CellFlags, Session};
+use std::cell::Cell;
+use std::time::{Duration, Instant};
+
+use ide_terminal::{CellFlags, Session, Snapshot};
+use objc2::DefinedClass;
+use objc2::runtime::AnyObject;
+use objc2_app_kit::NSAccessibilityValueChangedNotification;
 use objc2_foundation::{NSRange, NSRect};
 
 use super::view::TerminalView;
-use crate::frame::Screen;
+use ide_ui_terminal_render::constant;
+
+/// VoiceOver hears of new output at most this often.
+const ANNOUNCE_GAP: Duration = Duration::from_millis(500);
+
+/// What VoiceOver reads of a terminal view, and when it heard of new output last.
+#[derive(Default)]
+pub(crate) struct Voice {
+    announced: Cell<Option<Instant>>,
+}
 
 /// The visible lines joined by line breaks.
 pub(crate) struct ScreenText {
@@ -83,37 +98,42 @@ impl ScreenText {
     }
 }
 
-impl Screen {
+/// The cursor of `screen` as an offset into its `text`.
+fn cursor_offset(text: &ScreenText, screen: &Snapshot) -> usize {
+    let point = screen.cursor.point;
+    let chars = screen.rows.get(point.line).map_or(0, |row| {
+        row.iter()
+            .take(point.column)
+            .filter(|cell| !cell.flags.contains(CellFlags::WIDE_SPACER))
+            .map(|cell| 1 + cell.zero_width.len())
+            .sum()
+    });
+    text.offset(point.line, chars)
+}
+
+impl Voice {
     /// The text of the frame the view shows, which VoiceOver asks for many times a change, so it takes no lock; the
     /// session's screen only while there is no frame yet.
-    pub(crate) fn text(&self, view: &TerminalView) -> ScreenText {
-        let shown = self.snapshot().map(|screen| screen.visible_text());
+    pub(crate) fn text(view: &TerminalView) -> ScreenText {
+        let shown = view.ivars().screen.snapshot().map(|screen| screen.visible_text());
         ScreenText::new(&shown.unwrap_or_else(|| view.with_session(Session::visible_text).unwrap_or_default()))
     }
 
     /// The cursor as an offset into `text`.
-    pub(crate) fn cursor_offset(&self, view: &TerminalView) -> usize {
-        let text = self.text(view);
-        let Some(screen) = self.snapshot() else { return 0 };
-        let point = screen.cursor.point;
-        let chars = screen.rows.get(point.line).map_or(0, |row| {
-            row.iter()
-                .take(point.column)
-                .filter(|cell| !cell.flags.contains(CellFlags::WIDE_SPACER))
-                .map(|cell| 1 + cell.zero_width.len())
-                .sum()
-        });
-        text.offset(point.line, chars)
+    pub(crate) fn cursor_offset(view: &TerminalView) -> usize {
+        let text = Self::text(view);
+        let screen = view.ivars().screen.snapshot();
+        screen.map_or(0, |screen| cursor_offset(&text, &screen))
     }
 
-    pub(crate) fn cursor_line(&self) -> isize {
-        let line = self.snapshot().map_or(0, |s| s.cursor.point.line);
+    pub(crate) fn cursor_line(view: &TerminalView) -> isize {
+        let line = view.ivars().screen.snapshot().map_or(0, |s| s.cursor.point.line);
         isize::try_from(line).unwrap_or(0)
     }
 
     /// The lines `range` touches, in screen coordinates.
-    pub(crate) fn frame_for_range(&self, view: &TerminalView, range: NSRange) -> NSRect {
-        let text = self.text(view);
+    pub(crate) fn frame_for_range(view: &TerminalView, range: NSRange) -> NSRect {
+        let text = Self::text(view);
         let first = text.line_of(range.location);
         let last = text.line_of(range.location + range.length.saturating_sub(1)).max(first);
         let m = view.metrics();
@@ -124,11 +144,41 @@ impl Screen {
         view.window()
             .map_or(in_window, |window| window.convertRectToScreen(in_window))
     }
+
+    /// Lets VoiceOver know the text changed.
+    pub(crate) fn announce(&self, view: &TerminalView) {
+        if !self.due(Instant::now(), view.ivars().presence.focused()) {
+            return;
+        }
+        let element: &AnyObject = view;
+        let changed = constant!(NSAccessibilityValueChangedNotification);
+        // SAFETY: The element is this view and the name AppKit's value-changed notification.
+        unsafe { objc2_app_kit::NSAccessibilityPostNotification(element, changed) };
+    }
+
+    /// Whether VoiceOver hears of the output at `now`: while the view is `focused`, at most every `ANNOUNCE_GAP`.
+    fn due(&self, now: Instant, focused: bool) -> bool {
+        if !focused || self.announced.get().is_some_and(|last| now - last < ANNOUNCE_GAP) {
+            return false;
+        }
+        self.announced.set(Some(now));
+        true
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn voiceover_hears_of_output_only_with_the_focus_and_not_too_often() {
+        let voice = Voice::default();
+        let now = Instant::now();
+        assert!(!voice.due(now, false));
+        assert!(voice.due(now, true));
+        assert!(!voice.due(now + Duration::from_millis(200), true));
+        assert!(voice.due(now + Duration::from_millis(600), true));
+    }
 
     #[test]
     fn lines_offsets_and_ranges_count_utf16_units() {

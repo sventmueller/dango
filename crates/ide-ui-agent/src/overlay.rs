@@ -1,7 +1,9 @@
 //! What the timeline's place shows when the session cannot start: what keeps it from starting.
 
-use objc2::rc::Retained;
-use objc2::{MainThreadMarker, sel};
+use std::cell::RefCell;
+
+use objc2::rc::{Retained, Weak};
+use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{NSColor, NSLayoutAttribute, NSStackView, NSTextAlignment, NSTextField, NSView};
 use splat_i18n::{t, tf};
 
@@ -18,8 +20,57 @@ fn centered(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSStackView> {
     stack
 }
 
+/// The place in the middle of the conversation that shows what keeps the session from running, while something does.
+pub(crate) struct ProblemCard {
+    holder: Retained<NSView>,
+    /// The line that says how far an installation of the agent got, while it shows.
+    progress: RefCell<Option<Weak<NSTextField>>>,
+}
+
+impl ProblemCard {
+    pub(crate) fn new(mtm: MainThreadMarker) -> ProblemCard {
+        ProblemCard {
+            holder: NSView::new(mtm),
+            progress: RefCell::new(None),
+        }
+    }
+
+    pub(crate) fn view(&self) -> &NSView {
+        &self.holder
+    }
+
+    /// Shows `problem` of `agent`, with its ways to sign in, in place of the one before, or nothing.
+    pub(crate) fn show(
+        &self,
+        target: &AgentTarget,
+        problem: Option<(&Problem, &[ide_thread::AuthMethod])>,
+        agent: &str,
+    ) {
+        for view in self.holder.subviews().iter() {
+            view.removeFromSuperview();
+        }
+        *self.progress.borrow_mut() = None;
+        if let Some((problem, methods)) = problem {
+            let (view, progress) = overlay(self.holder.mtm(), target, problem, agent, methods);
+            *self.progress.borrow_mut() = progress.as_deref().map(Weak::from);
+            self.holder.addSubview(&view);
+            ide_ui_common::util::pin_edges(&view, &self.holder);
+        }
+        self.holder.setHidden(problem.is_none());
+    }
+
+    /// Says in the overlay how far the installation got; whether it shows one.
+    pub(crate) fn show_progress(&self, text: &str) -> bool {
+        let line = self.progress.borrow().as_ref().and_then(Weak::load);
+        if let Some(line) = &line {
+            line.setStringValue(&ns(text));
+        }
+        line.is_some()
+    }
+}
+
 /// The overlay for a problem, and the line in it that says how far an installation got.
-pub(crate) type Shown = (Retained<NSStackView>, Option<Retained<NSTextField>>);
+type Shown = (Retained<NSStackView>, Option<Retained<NSTextField>>);
 
 /// The states only an agent beside Claude has: not there, being installed, waiting for a sign-in, ended on its own.
 fn acp_problem(
@@ -107,7 +158,7 @@ fn acp_problem(
     Some((centered(mtm, &[&icon, &heading, &text, &row]), progress))
 }
 
-pub(crate) fn problem(
+fn overlay(
     mtm: MainThreadMarker,
     target: &AgentTarget,
     problem: &Problem,

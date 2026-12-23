@@ -1,6 +1,6 @@
 //! The Git panel of one workspace as AppKit sees it: the data source and delegate of its list, and the actions of its
-//! buttons and menus, which go on to the panel's parts: its list, the commit message, the reading of git, the
-//! history, the stash and the remote.
+//! buttons and menus, which go on to the panel's parts: its list, the commit message and the model that writes one, the
+//! reading of git, the history, the stash and the remote.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -19,12 +19,17 @@ use objc2_foundation::{NSNotification, NSObjectProtocol, NSUndoManager};
 use super::composer::Composer;
 use super::history::History;
 use super::list::List;
+#[cfg(feature = "messages")]
+use super::message::Writer;
 use super::model::{RowKey, State, Task};
 use super::refresh::Watch;
 use super::remote::Remote;
 use super::stashes::Stashes;
+#[cfg(feature = "worktrees")]
+use super::trees;
 use super::ui::Ui;
-use ide_ui_common::panel::{RowItem, RowItems};
+use super::{branches, ops, staging};
+use ide_ui_common::panel::{KeyedTree, RowItem};
 use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::util::guarded;
 use ide_ui_common::workspace_host::{AsWorkspace, Trust, Workspace};
@@ -43,6 +48,8 @@ pub(crate) struct PanelIvars {
     history: History,
     stashes: Stashes,
     remote: Remote,
+    #[cfg(feature = "messages")]
+    writer: Writer,
     /// The Git panels of the app, which hold this one.
     shared: std::rc::Weak<crate::State>,
 }
@@ -91,13 +98,13 @@ define_class!(
     unsafe impl NSOutlineViewDataSource for GitPanel {
         #[unsafe(method(outlineView:numberOfChildrenOfItem:))]
         fn children_count(&self, _view: &NSOutlineView, item: Option<&AnyObject>) -> isize {
-            guarded(0, || isize::try_from(self.children(item).len()).unwrap_or(0))
+            guarded(0, || isize::try_from(self.children_of(item).len()).unwrap_or(0))
         }
 
         #[unsafe(method_id(outlineView:child:ofItem:))]
         fn child(&self, _view: &NSOutlineView, index: isize, item: Option<&AnyObject>) -> Retained<AnyObject> {
             let found = guarded(None, || {
-                let children = self.children(item);
+                let children = self.children_of(item);
                 let key = children.get(usize::try_from(index).ok()?)?;
                 Some(self.item_for(key))
             });
@@ -163,7 +170,7 @@ define_class!(
                 }
                 self.composer().recheck(self);
                 #[cfg(feature = "messages")]
-                self.message_edited();
+                self.writer().edited(self);
             });
         }
     }
@@ -178,27 +185,27 @@ define_class!(
     impl GitPanel {
         #[unsafe(method(ideGitStage:))]
         fn stage_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.stage(self.keys_for(sender)));
+            guarded((), || staging::stage(self, &self.keys_for(sender)));
         }
 
         #[unsafe(method(ideGitUnstage:))]
         fn unstage_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.unstage(self.keys_for(sender)));
+            guarded((), || staging::unstage(self, &self.keys_for(sender)));
         }
 
         #[unsafe(method(ideGitDiscard:))]
         fn discard_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.discard(self.keys_for(sender)));
+            guarded((), || staging::discard(self, &self.keys_for(sender)));
         }
 
         #[unsafe(method(ideGitOpen:))]
         fn open_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.open(self.keys_for(sender)));
+            guarded((), || ops::open(self, self.keys_for(sender)));
         }
 
         #[unsafe(method(ideGitResolve:))]
         fn resolve_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.resolve(self.keys_for(sender)));
+            guarded((), || staging::resolve(self, &self.keys_for(sender)));
         }
 
         #[unsafe(method(ideGitContinue:))]
@@ -207,7 +214,7 @@ define_class!(
                 if self.read().stash_apply.is_some() {
                     self.stashes().finish_conflict(self);
                 } else {
-                    self.continue_operation();
+                    ops::continue_operation(self);
                 }
             });
         }
@@ -218,7 +225,7 @@ define_class!(
                 if self.read().stash_apply.is_some() {
                     self.stashes().abort_conflict(self);
                 } else {
-                    self.abort_operation();
+                    ops::abort_operation(self);
                 }
             });
         }
@@ -227,7 +234,7 @@ define_class!(
         fn diff_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(key) = self.keys_for(sender).first() {
-                    self.show_diff(key, false);
+                    ops::show_diff(self, key, false);
                 }
             });
         }
@@ -235,49 +242,49 @@ define_class!(
         #[cfg(feature = "worktrees")]
         #[unsafe(method(ideGitTakeOver:))]
         fn take_over_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.take_over(&self.keys_for(sender)));
+            guarded((), || trees::take_over(self, &self.keys_for(sender)));
         }
 
         #[cfg(feature = "worktrees")]
         #[unsafe(method(ideGitOpenThread:))]
         fn open_thread_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.open_thread(&self.keys_for(sender)));
+            guarded((), || trees::open_thread(self, &self.keys_for(sender)));
         }
 
         #[cfg(feature = "worktrees")]
         #[unsafe(method(ideGitShowOrder:))]
         fn show_order_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.show_order(&self.keys_for(sender)));
+            guarded((), || trees::show_order(self, &self.keys_for(sender)));
         }
 
         #[cfg(feature = "worktrees")]
         #[unsafe(method(ideGitKeepBranch:))]
         fn keep_branch_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.keep_branch(&self.keys_for(sender)));
+            guarded((), || trees::keep_branch(self, &self.keys_for(sender)));
         }
 
         #[cfg(feature = "worktrees")]
         #[unsafe(method(ideGitRemoveTree:))]
         fn remove_tree_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.remove_tree(&self.keys_for(sender)));
+            guarded((), || trees::remove(self, &self.keys_for(sender)));
         }
 
         #[cfg(feature = "messages")]
         #[unsafe(method(ideGitMessage:))]
         fn message_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.generate_message());
+            guarded((), || self.writer().generate(self));
         }
 
         #[cfg(feature = "messages")]
         #[unsafe(method(ideGitUndoMessage:))]
         fn undo_message_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.undo_message());
+            guarded((), || self.writer().undo(self));
         }
 
         #[cfg(feature = "messages")]
         #[unsafe(method(ideGitShowSent:))]
         fn show_sent_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.show_sent());
+            guarded((), || self.writer().show_sent(self));
         }
 
         #[unsafe(method(ideGitCopyHash:))]
@@ -384,12 +391,12 @@ define_class!(
 
         #[unsafe(method(ideGitStageAll:))]
         fn stage_all_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.stage_all());
+            guarded((), || staging::stage_all(self));
         }
 
         #[unsafe(method(ideGitUnstageAll:))]
         fn unstage_all_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.unstage_all());
+            guarded((), || staging::unstage_all(self));
         }
 
         #[unsafe(method(ideGitCommit:))]
@@ -428,23 +435,23 @@ define_class!(
                     cancel.cancel();
                 }
                 #[cfg(feature = "messages")]
-                self.cancel_message();
+                self.writer().cancel();
             });
         }
 
         #[unsafe(method(ideGitBranch:))]
         fn branch_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.branch_chosen(sender));
+            guarded((), || branches::branch_chosen(self, sender));
         }
 
         #[unsafe(method(ideGitNewBranch:))]
         fn new_branch_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.new_branch());
+            guarded((), || branches::new_branch(self));
         }
 
         #[unsafe(method(ideGitInit:))]
         fn init_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.init_repository());
+            guarded((), || ops::init_repository(self));
         }
 
         #[unsafe(method(ideGitRetry:))]
@@ -468,7 +475,7 @@ define_class!(
 
         #[unsafe(method(ideGitShowOutput:))]
         fn show_output_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.show_problem_output());
+            guarded((), || ops::show_problem_output(self));
         }
 
         #[unsafe(method(ideGitDismissProblem:))]
@@ -522,6 +529,8 @@ impl GitPanel {
             history: History::default(),
             stashes: Stashes::default(),
             remote: Remote::default(),
+            #[cfg(feature = "messages")]
+            writer: Writer::default(),
             shared: Rc::downgrade(shared),
         };
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
@@ -563,6 +572,11 @@ impl GitPanel {
 
     pub(crate) fn remote(&self) -> &Remote {
         &self.ivars().remote
+    }
+
+    #[cfg(feature = "messages")]
+    pub(crate) fn writer(&self) -> &Writer {
+        &self.ivars().writer
     }
 
     /// The views, while they are built.
@@ -647,18 +661,27 @@ impl GitPanel {
         self.ivars().state.borrow().repo.clone()
     }
 
-    /// The rows below `item`, the sections for the top.
-    fn children(&self, item: Option<&AnyObject>) -> Rc<[RowKey]> {
-        self.list().children(item, |parent| self.read().children(parent))
+    /// The rows below the row of `parent`, the sections for the top.
+    pub(crate) fn children(&self, parent: Option<&RowKey>) -> Rc<[RowKey]> {
+        self.list().children(parent, |parent| self.read().children(parent))
+    }
+
+    /// The rows below `item`, for the outline view; none below an object that is no row.
+    fn children_of(&self, item: Option<&AnyObject>) -> Rc<[RowKey]> {
+        match item.map(key_of) {
+            None => self.children(None),
+            Some(Some(key)) => self.children(Some(&key)),
+            Some(None) => Rc::from([]),
+        }
     }
 
     /// The object that stands for `key`, the same one for as long as its row exists.
     pub(crate) fn item_for(&self, key: &RowKey) -> Retained<RowItem> {
-        self.list().item(self.mtm(), key)
+        self.list().tree().item(self.mtm(), key)
     }
 
     pub(crate) fn selected_keys(&self) -> Vec<RowKey> {
-        self.ui().map_or_else(Vec::new, |ui| ui.outline.selected_keys())
+        self.ui().map_or_else(Vec::new, |ui| KeyedTree::selected(&ui.outline))
     }
 
     /// What the action that `sender` sent acts on: the rows of the context menu, the row of a button, or the selection.
@@ -668,5 +691,5 @@ impl GitPanel {
 }
 
 pub(crate) fn key_of(item: &AnyObject) -> Option<RowKey> {
-    RowItems::<RowKey>::key_of(item)
+    KeyedTree::key_of(item)
 }

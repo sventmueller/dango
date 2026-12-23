@@ -6,15 +6,16 @@ use std::ptr::NonNull;
 use std::rc::Rc;
 
 use block2::RcBlock;
-use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::sel;
+use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::{NSApplication, NSEventType, NSScrollView, NSScrollerStyle, NSWindowOcclusionState, NSWorkspace};
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol, NSPoint, NSRunLoop};
+use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol, NSPoint, NSRect, NSRunLoop};
 use objc2_quartz_core::CADisplayLink;
 
-use super::Timeline;
+use super::TimelineTable;
+use crate::target::AgentTarget;
 use ide_ui_common::constant;
 use ide_ui_common::util::{FlagGuard, guarded};
 
@@ -25,8 +26,25 @@ const REATTACH: f64 = 16.0;
 /// The longest a glide takes; it lands on the end when the time is up (SN-W3).
 const GLIDE: f64 = 0.15;
 
+/// The scroll view of a timeline: where it stands, whether it follows its end and the glide there.
+pub(super) struct Screen {
+    scroll: Retained<NSScrollView>,
+    table: Retained<TimelineTable>,
+    target: Retained<AgentTarget>,
+    follow: Rc<Follow>,
+    glide: Glide,
+    scrolled: Retained<ProtocolObject<dyn NSObjectProtocol>>,
+}
+
+impl Drop for Screen {
+    fn drop(&mut self) {
+        // SAFETY: An observer this center handed out.
+        unsafe { NSNotificationCenter::defaultCenter().removeObserver(self.scrolled.as_ref()) };
+    }
+}
+
 /// Whether the timeline follows its end, as the user's scrolling decided.
-pub(super) struct Follow {
+struct Follow {
     on: Cell<bool>,
     /// The scroll position the bounds observer saw last.
     last: Cell<f64>,
@@ -37,7 +55,7 @@ pub(super) struct Follow {
 }
 
 impl Follow {
-    pub(super) fn new() -> Rc<Follow> {
+    fn new() -> Rc<Follow> {
         Rc::new(Follow {
             on: Cell::new(true),
             last: Cell::new(0.0),
@@ -45,15 +63,11 @@ impl Follow {
             interrupted: Cell::new(false),
         })
     }
-
-    pub(super) fn on(&self) -> bool {
-        self.on.get()
-    }
 }
 
 /// The glide's display link and the times of its first and last frame.
 #[derive(Default)]
-pub(super) struct Glide {
+struct Glide {
     link: RefCell<Option<Retained<CADisplayLink>>>,
     started: Cell<f64>,
     last: Cell<f64>,
@@ -113,7 +127,7 @@ fn end_of(scroll: &NSScrollView) -> f64 {
 
 /// Tracks the user's scrolling, and gives the timeline its scroller back once it no longer follows its end; following
 /// hides an overlay scroller, which would otherwise show itself at each streamed line.
-pub(super) fn observe(scroll: &NSScrollView, follow: &Rc<Follow>) -> Retained<ProtocolObject<dyn NSObjectProtocol>> {
+fn observe(scroll: &NSScrollView, follow: &Rc<Follow>) -> Retained<ProtocolObject<dyn NSObjectProtocol>> {
     let clip = scroll.contentView();
     clip.setPostsBoundsChangedNotifications(true);
     let weak = objc2::rc::Weak::from(scroll);
@@ -149,30 +163,79 @@ pub(super) fn observe(scroll: &NSScrollView, follow: &Rc<Follow>) -> Retained<Pr
     }
 }
 
-impl Timeline {
-    pub(crate) fn follows(&self) -> bool {
-        self.follow.on()
+impl Screen {
+    /// The screen of `table` in `scroll`; the frames of its glide go to `target`.
+    pub(super) fn new(scroll: Retained<NSScrollView>, table: &TimelineTable, target: &AgentTarget) -> Screen {
+        let follow = Follow::new();
+        Screen {
+            scrolled: observe(&scroll, &follow),
+            scroll,
+            table: table.retain(),
+            target: target.retain(),
+            follow,
+            glide: Glide::default(),
+        }
+    }
+
+    pub(super) fn view(&self) -> &NSScrollView {
+        &self.scroll
+    }
+
+    pub(super) fn width(&self) -> f64 {
+        self.scroll.contentSize().width.max(200.0)
+    }
+
+    /// The part of the table in view.
+    pub(super) fn bounds(&self) -> NSRect {
+        self.scroll.contentView().bounds()
+    }
+
+    pub(super) fn follows(&self) -> bool {
+        self.follow.on.get()
+    }
+
+    /// Whether the timeline is in front in its window.
+    pub(super) fn is_visible(&self) -> bool {
+        !self.scroll.isHiddenOrHasHiddenAncestor() && self.scroll.window().is_some_and(|w| crate::in_view::in_front(&w))
+    }
+
+    /// Whether some part of the window shows on screen; the display link does not fire while none does, as on a
+    /// locked screen, and a glide would stop short of the end.
+    pub(super) fn on_display(&self) -> bool {
+        self.scroll
+            .window()
+            .is_some_and(|window| window.occlusionState().contains(NSWindowOcclusionState::Visible))
+    }
+
+    /// Whether some of the timeline shows on a screen: in front, and its window not covered or on another Space.
+    pub(super) fn is_seen(&self) -> bool {
+        self.is_visible() && self.on_display()
     }
 
     /// Scrolls the view to `y` as the timeline's own move.
-    pub(super) fn scroll_ours(&self, y: f64) {
+    fn scroll_ours(&self, y: f64) {
         let clip = self.scroll.contentView();
         let _ours = FlagGuard::raise(&self.follow.ours);
         clip.scrollToPoint(NSPoint::new(0.0, y));
         self.scroll.reflectScrolledClipView(&clip);
     }
 
-    /// Shifts the view by `by` points to keep the rows in view where they were.
-    pub(super) fn shift_by(&self, by: f64) {
-        let y = self.scroll.contentView().bounds().origin.y;
-        self.scroll_ours((y + by).max(0.0));
+    /// Shows the place `y` of a table that just got its rows back.
+    pub(super) fn return_to(&self, y: f64) {
+        self.table.tile();
+        self.scroll_ours(y);
     }
 
-    /// Shows the end at once and follows it from now on.
-    pub(crate) fn scroll_to_end(&self) {
+    /// Shifts the view by `by` points to keep the rows in view where they were.
+    pub(super) fn shift_by(&self, by: f64) {
+        self.scroll_ours((self.bounds().origin.y + by).max(0.0));
+    }
+
+    /// Shows the end of the timeline's `rows` rows at once and follows it from now on.
+    pub(super) fn to_end(&self, rows: usize) {
         self.follow.on.set(true);
         self.stop_glide();
-        if self.count() == 0 {
+        if rows == 0 {
             return;
         }
         // After a reload or height change the table sizes itself only on its next layout pass, too late to find the end.
@@ -181,50 +244,49 @@ impl Timeline {
         self.scroll_ours(end_of(&self.scroll));
     }
 
-    /// Brings new content at the end into view, gliding there when the timeline is on screen.
-    pub(super) fn follow_end(&self) {
-        if !self.follow.on() || self.count() == 0 {
+    /// Brings new content at the end of the timeline's `rows` rows into view, gliding there when it is on screen.
+    pub(super) fn follow_end(&self, rows: usize) {
+        if !self.follows() || rows == 0 {
             return;
         }
-        if !self.is_visible()
-            || !self.on_display()
-            || NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
-        {
-            return self.scroll_to_end();
+        if !self.is_seen() || NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion() {
+            return self.to_end(rows);
         }
         self.table.tile();
         self.hide_overlay_scroller();
-        let clip = self.scroll.contentView().bounds();
+        let clip = self.bounds();
         let distance = end_of(&self.scroll) - clip.origin.y;
         if distance < 0.5 {
             return;
         }
         // Gliding through more than a screen of new rows would only blur past them and leave the end behind.
         if distance > clip.size.height {
-            return self.scroll_to_end();
+            return self.to_end(rows);
         }
         let mut link = self.glide.link.borrow_mut();
-        let link = link.get_or_insert_with(|| {
-            // SAFETY: `ideAgentGlide:` takes the link as its one argument; the glide invalidates the link, which
-            // retains the target, when the timeline goes.
-            let link = unsafe {
-                self.scroll
-                    .displayLinkWithTarget_selector(&self.target, sel!(ideAgentGlide:))
-            };
-            let modes = constant!(objc2_foundation::NSRunLoopCommonModes);
-            // SAFETY: The main run loop in its common modes, so the glide goes on while the user drags a scroller.
-            unsafe { link.addToRunLoop_forMode(&NSRunLoop::mainRunLoop(), modes) };
-            link
-        });
+        let link = link.get_or_insert_with(|| self.make_link());
         if link.isPaused() {
             self.follow.interrupted.set(false);
             link.setPaused(false);
         }
     }
 
+    fn make_link(&self) -> Retained<CADisplayLink> {
+        // SAFETY: `ideAgentGlide:` takes the link as its one argument; the glide invalidates the link, which retains
+        // the target, when the timeline goes.
+        let link = unsafe {
+            self.scroll
+                .displayLinkWithTarget_selector(&self.target, sel!(ideAgentGlide:))
+        };
+        let modes = constant!(objc2_foundation::NSRunLoopCommonModes);
+        // SAFETY: The main run loop in its common modes, so the glide goes on while the user drags a scroller.
+        unsafe { link.addToRunLoop_forMode(&NSRunLoop::mainRunLoop(), modes) };
+        link
+    }
+
     /// Moves a glide on by one frame of `link`.
-    pub(crate) fn glide_frame(&self, link: &CADisplayLink) {
-        if !self.follow.on() || !self.is_visible() || self.follow.interrupted.get() {
+    pub(super) fn glide_frame(&self, link: &CADisplayLink) {
+        if !self.follows() || !self.is_visible() || self.follow.interrupted.get() {
             return self.stop_glide();
         }
         let now = link.timestamp();
@@ -234,21 +296,12 @@ impl Timeline {
             self.glide.started.set(now - dt);
         }
         let left = GLIDE - (last.max(self.glide.started.get()) - self.glide.started.get());
-        let y = self.scroll.contentView().bounds().origin.y;
         let end = end_of(&self.scroll);
-        let next = step(y, end, dt, left);
+        let next = step(self.bounds().origin.y, end, dt, left);
         self.scroll_ours(next);
         if next >= end {
             self.stop_glide();
         }
-    }
-
-    /// Whether some part of the window shows on screen; the display link does not fire while none does, as on a
-    /// locked screen, and a glide would stop short of the end.
-    pub(super) fn on_display(&self) -> bool {
-        self.scroll
-            .window()
-            .is_some_and(|window| window.occlusionState().contains(NSWindowOcclusionState::Visible))
     }
 
     fn stop_glide(&self) {

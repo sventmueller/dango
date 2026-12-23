@@ -372,7 +372,7 @@ fn current_program(root: PathBuf) {
     };
     let notes = root.join("notes.md");
     let _ = std::fs::write(&notes, "# Notes\n");
-    controller.open_file(&notes);
+    controller.tabs().open_file(&notes);
     let chosen = choose_in_menu(t("Aktuelles Programm debuggen"));
     let probe = root.clone();
     wait_until(
@@ -405,7 +405,7 @@ fn library_file(root: PathBuf) {
     let _ = std::fs::write(package.join("src/lib.rs"), "pub mod shape;\n");
     let shape = package.join("src/shape.rs");
     let _ = std::fs::write(&shape, "use std::fmt;\n\npub struct Shape {\n    pub sides: u8,\n}\n");
-    controller.open_file(&shape);
+    controller.tabs().open_file(&shape);
     let chosen = choose_in_menu(t("Aktuelles Programm debuggen"));
     let probe = root.clone();
     wait_until(
@@ -431,7 +431,7 @@ fn library_file(root: PathBuf) {
                     && !text.contains(t("Wartet auf Freigabe durch macOS …")),
                 format!("{text:?}, sessions {sessions:?}"),
             );
-            controller.open_welcome();
+            crate::window::open_welcome(&controller);
             let before = seen(&root).sessions;
             let chosen = choose_in_menu(t("Aktuelles Programm debuggen"));
             let (watched, unchanged) = (root.clone(), before.clone());
@@ -492,7 +492,7 @@ fn gutter_menu(root: PathBuf) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     let file = root.join("src/main.rs");
-    controller.open_file(&file);
+    controller.tabs().open_file(&file);
     let Some(view) = editor(&controller, "main.rs") else {
         return give_up(SCENARIO, "the program opens in an editor");
     };
@@ -591,13 +591,14 @@ fn rows(root: PathBuf) {
         clicked && off && again && on,
         format!("row {row:?}, off {off}, on {on}"),
     );
-    controller.open_welcome();
+    crate::window::open_welcome(&controller);
     let focused = debug::breakpoint_row(&controller, &file, 3).is_some_and(|row| debug::focus_list(&controller, row));
     let went = controller
         .window()
         .map(|w| press(&w, "\r", 36, NSEventModifierFlags::empty()).to_string());
     let shown = controller
-        .selected_tab()
+        .tabs()
+        .selected()
         .and_then(|tab| crate::editor::editor_of_tab(&controller, tab))
         .map(|view| {
             let text = super::helpers::text_of(&view);
@@ -843,11 +844,12 @@ fn restarted(root: PathBuf, ok: bool) {
         ok,
         format!("{:?}", seen(&root).paused),
     );
-    controller.open_welcome();
+    crate::window::open_welcome(&controller);
     let shown = choose_in_menu(t("Debug-Konsole zeigen"));
     let front_tab = controller
-        .selected_tab()
-        .and_then(|id| controller.tab_ids().iter().position(|t| *t == id))
+        .tabs()
+        .selected()
+        .and_then(|id| controller.tabs().ids().iter().position(|t| *t == id))
         .and_then(|index| crate::probe::tab_titles(&controller).get(index).cloned());
     check(
         "the Debug menu brings the console to the front",
@@ -941,7 +943,7 @@ fn restricted(folder: PathBuf, asked: bool) {
         return give_up(SCENARIO, "the untrusted folder opens");
     };
     controller.sidebar().activate_panel(Panel::Debug);
-    controller.open_file(&folder.join("src/main.rs"));
+    controller.tabs().open_file(&folder.join("src/main.rs"));
     let items = debug::configuration_items(&controller);
     let state = debug::trust_state(&controller);
     let menu = menu_entries();

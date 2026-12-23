@@ -13,15 +13,41 @@ use std::path::Path;
 use objc2::rc::Retained;
 use objc2::{MainThreadOnly, Message};
 use objc2_app_kit::{NSUserInterfaceItemIdentification, NSView};
+use splat_i18n::t;
 
-use super::{TabKind, WindowController};
+use super::{TabId, TabKind, WindowController};
 use crate::context::AppContext;
 pub(super) use resume::State;
 pub(super) use resume::{new_order, open_file, open_order, resume_session};
-pub(crate) use start::recent_folders;
+pub(crate) use start::folder_of;
+
+/// Brings the welcome page of `controller`'s window to the front, or opens it; its number.
+pub(crate) fn open(controller: &WindowController) -> TabId {
+    let open = controller
+        .tabs()
+        .documents()
+        .into_iter()
+        .find(|doc| doc.kind == TabKind::Welcome)
+        .map(|doc| doc.id);
+    match open {
+        Some(id) => {
+            controller.tabs().select(id);
+            came_back(controller);
+            id
+        }
+        None => add(controller),
+    }
+}
+
+/// Opens a welcome page; its number.
+pub(super) fn add(controller: &WindowController) -> TabId {
+    controller
+        .tabs()
+        .add(TabKind::Welcome, None, t("Willkommen"), view(controller))
+}
 
 /// The welcome page for `controller`'s window, which `rebuild` fills anew when the window takes up another folder.
-pub(super) fn view(controller: &WindowController) -> Retained<NSView> {
+fn view(controller: &WindowController) -> Retained<NSView> {
     let view = NSView::new(controller.mtm());
     fill(controller, &view);
     view
@@ -37,6 +63,7 @@ fn fill(controller: &WindowController, view: &NSView) {
 /// The view of the window's welcome page, while it has one.
 fn page(controller: &WindowController) -> Option<Retained<NSView>> {
     controller
+        .tabs()
         .documents()
         .into_iter()
         .find(|doc| doc.kind == TabKind::Welcome)

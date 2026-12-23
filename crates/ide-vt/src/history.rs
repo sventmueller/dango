@@ -35,6 +35,9 @@ pub struct History {
 
 #[derive(Debug, Clone)]
 struct Page {
+    /// The number of the page's first row, counted up from page to page without gaps, so that a row's page is found by
+    /// bisection.
+    first: usize,
     /// The open rows' cells one after the other; empty once packed.
     cells: Vec<Cell>,
     /// The packed rows' runs one after the other.
@@ -55,6 +58,7 @@ struct Page {
 impl Default for Page {
     fn default() -> Page {
         Page {
+            first: 0,
             cells: Vec::new(),
             runs: Vec::new(),
             lines: VecDeque::new(),
@@ -115,6 +119,7 @@ impl History {
                 cells.reserve(PAGE_CELLS.max(kept));
             }
             self.pages.push_back(Page {
+                first: self.pages.back().map_or(0, |page| page.first + page.lines.len()),
                 cells,
                 table,
                 ..Page::default()
@@ -200,6 +205,7 @@ impl History {
         let Some(page) = self.pages.front_mut() else { return };
         let before = page.bytes();
         if let Some(line) = page.lines.pop_front() {
+            page.first += 1;
             page.extra_bytes -= extras_bytes(&line.extras);
             self.len -= 1;
         }
@@ -253,14 +259,29 @@ impl History {
 
     /// Row `index` from the oldest, as a copy.
     pub fn get(&self, index: usize) -> Option<Cow<'_, Row>> {
-        let mut index = index;
-        for page in &self.pages {
-            match page.lines.get(index) {
-                Some(line) => return Some(Cow::Owned(page.row(line))),
-                None => index -= page.lines.len(),
-            }
+        let (page, line) = self.line(index)?;
+        Some(Cow::Owned(page.row(line)))
+    }
+
+    fn line(&self, index: usize) -> Option<(&Page, &Line)> {
+        let (page, line) = self.place(index)?;
+        let page = self.pages.get(page)?;
+        Some((page, page.lines.get(line)?))
+    }
+
+    /// The page of row `index` from the oldest and the row's place in it.
+    fn place(&self, index: usize) -> Option<(usize, usize)> {
+        if index >= self.len {
+            return None;
         }
-        None
+        let row = self.pages.front()?.first + index;
+        let after = self.pages.partition_point(|page| {
+            #[cfg(test)]
+            count(|work| work.looks += 1);
+            page.first <= row
+        });
+        let page = after.checked_sub(1)?;
+        Some((page, row - self.pages.get(page)?.first))
     }
 
     /// Clears `flag` on the newest row's last cell, as writing over the start of the screen's top row does for the
@@ -290,28 +311,24 @@ impl History {
             .flat_map(|page| page.lines.iter().map(|line| Cow::Owned(page.row(line))))
     }
 
+    /// The rows from row `index` from the oldest on, as copies, their pages taken in order.
+    pub fn iter_from(&self, index: usize) -> impl Iterator<Item = Cow<'_, Row>> {
+        let (first, skipped) = self.place(index).unwrap_or((self.pages.len(), 0));
+        self.pages.range(first..).enumerate().flat_map(move |(n, page)| {
+            let skipped = if n == 0 { skipped } else { 0 };
+            let lines = page.lines.iter().skip(skipped);
+            lines.map(|line| Cow::Owned(page.row(line)))
+        })
+    }
+
     /// The serial of row `index` from the oldest, without copying the row.
     pub fn serial(&self, index: usize) -> Option<u64> {
-        let mut index = index;
-        for page in &self.pages {
-            match page.lines.get(index) {
-                Some(line) => return Some(line.serial),
-                None => index -= page.lines.len(),
-            }
-        }
-        None
+        self.line(index).map(|(_, line)| line.serial)
     }
 
     /// The extras of row `index` from the oldest, without copying the row.
     pub fn extras_of(&self, index: usize) -> Option<&[(u16, Extra)]> {
-        let mut index = index;
-        for page in &self.pages {
-            match page.lines.get(index) {
-                Some(line) => return Some(&line.extras),
-                None => index -= page.lines.len(),
-            }
-        }
-        None
+        self.line(index).map(|(_, line)| &*line.extras)
     }
 
     /// The serials of the rows, oldest first.
@@ -457,8 +474,24 @@ fn page_local(styles: &mut Arc<Vec<Style>>, style: Style) -> StyleId {
 
 #[cfg(test)]
 thread_local! {
-    /// How many rows were copied out of a history.
-    pub(crate) static COPIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static WORK: std::cell::Cell<Work> = const { std::cell::Cell::new(Work { copies: 0, looks: 0 }) };
+}
+
+/// What reading a history took.
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Work {
+    /// The rows copied out of it.
+    pub(crate) copies: usize,
+    /// The pages looked at to find a row's.
+    pub(crate) looks: usize,
+}
+
+#[cfg(test)]
+fn count(add: impl FnOnce(&mut Work)) {
+    let mut work = WORK.get();
+    add(&mut work);
+    WORK.set(work);
 }
 
 impl Page {
@@ -473,7 +506,7 @@ impl Page {
 
     fn row(&self, line: &Line) -> Row {
         #[cfg(test)]
-        COPIES.set(COPIES.get() + 1);
+        count(|work| work.copies += 1);
         let columns = usize::from(line.columns);
         let mut cells = Vec::with_capacity(columns);
         if self.packed {

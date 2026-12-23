@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Egyetlen teszt sem futtatta";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Tesztek futtatták; a fájl azóta megváltozott";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Egyetlen teszt sem futtatta; a fájl azóta megváltozott";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "A commitüzenet többi része nem olvasható. {}";

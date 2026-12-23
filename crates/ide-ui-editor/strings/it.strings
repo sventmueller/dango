@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Non eseguito da alcun test";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Eseguito dai test; il file è cambiato da allora";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Non eseguito da alcun test; il file è cambiato da allora";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "Impossibile leggere il resto del messaggio del commit. {}";

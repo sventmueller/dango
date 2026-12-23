@@ -2,8 +2,6 @@
 //! configuration, and, once the trust changes, the session started again with what the trust now allows, continuing
 //! its conversation.
 
-use std::cell::Cell;
-
 use ide_ui_common::workspace_host::Trust;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
@@ -17,11 +15,9 @@ use super::tab::AgentTab;
 use super::target::AgentTarget;
 use super::{style, ui};
 
-/// The note above the composer while the workspace is not trusted, and whether a change of trust waits for the
-/// running turn to end before the session starts again.
-pub(super) struct TrustNote {
+/// The note above the composer while the workspace is not trusted.
+pub(crate) struct TrustNote {
     view: Retained<NSStackView>,
-    restart: Cell<bool>,
 }
 
 impl TrustNote {
@@ -37,59 +33,17 @@ impl TrustNote {
         ui::hug(&button);
         let row = ui::row(mtm, 6.0, &[&icon, &label, &ui::spacer(mtm), &button]);
         row.setHidden(true);
-        TrustNote {
-            view: row,
-            restart: Cell::new(false),
-        }
+        TrustNote { view: row }
     }
 
     pub(super) fn view(&self) -> &NSStackView {
         &self.view
     }
 
-    /// Shows the note while the agent of `tab` runs without the project's configuration: in an untrusted workspace
-    /// other than the home folder, which is no project, unless the overlay offers the trust already.
-    pub(super) fn show(&self, tab: &AgentTab, problem: Option<&Problem>) {
-        let hidden = trusted(tab)
-            || tab.cwd == ide_core::home()
-            || matches!(
-                problem,
-                Some(Problem::Untrusted(_) | Problem::NotTrusted | Problem::TooBroad | Problem::NotRunThere)
-            );
-        if self.view.isHidden() != hidden {
-            self.view.setHidden(hidden);
+    pub(super) fn show(&self, shown: bool) {
+        if self.view.isHidden() == shown {
+            self.view.setHidden(!shown);
         }
-    }
-
-    /// The workspace's trust changed: the session of `tab` starts again with the configuration the trust now
-    /// allows, continuing its conversation, a running turn first ending; a parked or waiting session takes the trust
-    /// when it starts.
-    pub(crate) fn moved(&self, tab: &AgentTab) {
-        tab.refresh();
-        if tab.parking.waits() {
-            return;
-        }
-        let (running, again) = {
-            let state = tab.state.borrow();
-            let again =
-                state.source().is_live() || matches!(state.source(), Source::Starting(_)) || state.problem().is_some();
-            (state.running(), again)
-        };
-        if running {
-            self.restart.set(true);
-        } else if again {
-            tab.launcher.start(tab);
-        }
-    }
-
-    /// Starts the session of `tab` again once its turn ended, where a change of trust waited for that; whether it
-    /// did.
-    pub(super) fn restart_after_turn(&self, tab: &AgentTab) -> bool {
-        if !self.restart.take() {
-            return false;
-        }
-        tab.launcher.start(tab);
-        true
     }
 
     #[cfg(feature = "selftest")]
@@ -98,17 +52,49 @@ impl TrustNote {
     }
 }
 
+/// Whether the note shows in `tab`: its agent runs without the project's configuration, in an untrusted workspace other
+/// than the home folder, which is no project, unless the overlay for `problem` offers the trust already.
+pub(super) fn wants_note(tab: &AgentTab, problem: Option<&Problem>) -> bool {
+    !(trusted(tab)
+        || tab.cwd() == ide_core::home()
+        || matches!(
+            problem,
+            Some(Problem::Untrusted(_) | Problem::NotTrusted | Problem::TooBroad | Problem::NotRunThere)
+        ))
+}
+
+/// The workspace's trust changed: the session of `tab` starts again with the configuration the trust now allows,
+/// continuing its conversation, a running turn first ending; a parked or waiting session takes the trust when it
+/// starts.
+pub(crate) fn moved(tab: &AgentTab) {
+    tab.refresh();
+    if tab.parking.waits() {
+        return;
+    }
+    let (running, again) = {
+        let state = tab.state.borrow();
+        let again =
+            state.source().is_live() || matches!(state.source(), Source::Starting(_)) || state.problem().is_some();
+        (state.running(), again)
+    };
+    if running {
+        tab.launcher.restart_after_turn();
+    } else if again {
+        tab.launcher.start(tab);
+    }
+}
+
 /// Whether the agent of `tab` runs with the project's configuration: its workspace is trusted, or it is a remote one
 /// the user let run programs on its server.
 pub(crate) fn trusted(tab: &AgentTab) -> bool {
-    tab.controller.is_trusted() || crate::host::host().runs_there(&tab.cwd) == Some(true)
+    tab.place.workspace().is_trusted() || crate::host::host().runs_there(tab.cwd()) == Some(true)
 }
 
 /// `problem` as `tab` shows it: where the server of a remote workspace refused for want of trust, the question whether
 /// programs may run there, whose answer trusts the folder on that server (E209).
 pub(crate) fn asked(tab: &AgentTab, problem: Problem) -> Problem {
     match problem {
-        Problem::Untrusted(_) if crate::host::host().runs_there(&tab.cwd).is_some() => Problem::NotRunThere,
+        Problem::Untrusted(_) if crate::host::host().runs_there(tab.cwd()).is_some() => Problem::NotRunThere,
         problem => problem,
     }
 }
@@ -120,10 +106,10 @@ pub(super) fn refused(tab: &AgentTab, controller: &Workspace) -> Option<Problem>
     if host.starts_untrusted() || controller.is_trusted() {
         return None;
     }
-    if let Some(runs) = host.runs_there(&tab.cwd) {
+    if let Some(runs) = host.runs_there(tab.cwd()) {
         return (!runs).then_some(Problem::NotRunThere);
     }
-    Some(if host.refuses_trust(&tab.cwd) {
+    Some(if host.refuses_trust(tab.cwd()) {
         Problem::TooBroad
     } else {
         Problem::NotTrusted

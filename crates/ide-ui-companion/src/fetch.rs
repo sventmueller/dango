@@ -23,7 +23,7 @@ pub(super) fn fetch(cx: &State, prefix: &str, want: &Want, answer: Answer) {
         Want::File { workspace, path } => super::files::file(cx, prefix, workspace, path, answer),
         Want::Picture { session, entry, index } => picture(cx, prefix, session, (*entry, *index), answer),
         Want::Preview { workspace, path } => super::files::preview(cx, prefix, workspace, path, answer),
-        other => crate::host().fetch(prefix, other, answer),
+        other => crate::host::extras_host().fetch(prefix, other, answer),
     }
 }
 

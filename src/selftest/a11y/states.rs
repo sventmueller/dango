@@ -121,7 +121,7 @@ fn quick_open(root: PathBuf, ok: bool) {
     }
     check("Esc closes Open Quickly", flows::child_panel(&controller).is_none(), "");
     let file = root.join(SCRIPT);
-    controller.open_file(&file);
+    controller.tabs().open_file(&file);
     when(
         root,
         move |c| crate::editor::editor_for(c, &file).is_some(),
@@ -326,7 +326,9 @@ fn browser(root: PathBuf, ok: bool) {
     check("the browser tab loads the page", ok, "");
     walk("the browser tab misses nothing");
     let Some(controller) = window_of(&root) else { return };
-    controller.open_file_beside(&root.join("notes.txt"), crate::window::panes::Side::Right);
+    controller
+        .tabs()
+        .open_file_beside(&root.join("notes.txt"), crate::window::panes::Side::Right);
     when(root, |c| crate::probe::pane_bars(c).len() == 2, beside);
 }
 

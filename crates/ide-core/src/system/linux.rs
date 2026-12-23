@@ -149,9 +149,7 @@ fn parse_boot_time(stat: &str) -> Option<u64> {
 }
 
 fn ticks_per_second() -> Option<u64> {
-    // SAFETY: sysconf only reads a constant of the system.
-    let ticks = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
-    u64::try_from(ticks).ok().filter(|&ticks| ticks > 0)
+    Some(rustix::param::clock_ticks_per_second()).filter(|&ticks| ticks > 0)
 }
 
 #[cfg(test)]

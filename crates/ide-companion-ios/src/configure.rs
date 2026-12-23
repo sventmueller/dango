@@ -5,7 +5,7 @@ use ide_companion::{Action, Setting, ThreadView};
 use serde_json::{Value, json};
 
 /// The model, effort and permission mode a call of `configure_session` names, each by id or label.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(crate) struct Wanted {
     pub(crate) model: Option<String>,
     pub(crate) effort: Option<String>,

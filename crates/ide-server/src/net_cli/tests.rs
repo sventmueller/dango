@@ -137,9 +137,10 @@ fn the_network_is_shown_turned_and_moved_by_its_words() {
 #[test]
 fn a_started_server_is_waited_for() {
     let server = Server::start("cli-wait");
-    let client =
-        wait_for_server(|| Client::connect(&server.endpoint, ClientKind::Cli, "1").map_err(CliError::NoServer))
-            .unwrap();
+    let client = crate::reach::wait_for_server(|| {
+        Client::connect(&server.endpoint, ClientKind::Cli, "1").map_err(CliError::NoServer)
+    })
+    .unwrap();
     assert!(client.is_open());
     assert!(not_started().is_err());
 }

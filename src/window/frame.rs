@@ -1,10 +1,12 @@
 //! Where a folder's window is and how its sidebar looks, kept in the defaults for the next time the folder opens; a
 //! folder that opens for the first time takes what the window saved last had.
 
+use std::path::Path;
+
 use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSScreen, NSWindow};
-use objc2_foundation::{NSPoint, NSRect, NSString, NSUserDefaults};
+use objc2_foundation::{NSPoint, NSRect, NSSize, NSString, NSUserDefaults};
 
 use super::{Panel, WindowController, tabs};
 use crate::util::ns;
@@ -36,38 +38,60 @@ fn saved_name(name: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-impl WindowController {
-    /// The name the window's frame and sidebar are kept under, the folder's.
-    fn frame_name(&self) -> String {
-        match self.folder().project() {
-            Some(path) => format!("ProjectWindow {}", path.display()),
-            None => "ProjectWindow".into(),
+impl Default for Sidebar {
+    fn default() -> Sidebar {
+        Sidebar {
+            panel: Panel::Files,
+            open: true,
+            collapsed: false,
+        }
+    }
+}
+
+/// What a save keeps of a window.
+struct Saved<'a> {
+    window: &'a NSWindow,
+    panel: Option<Panel>,
+    open: bool,
+    collapsed: bool,
+    /// Of the whole sidebar.
+    sidebar_width: f64,
+    inspector: (bool, f64),
+}
+
+/// The values kept for the window of one folder.
+pub(super) struct Kept {
+    /// The name they are kept under.
+    name: String,
+}
+
+impl Kept {
+    pub(super) fn of(project: Option<&Path>) -> Kept {
+        Kept {
+            name: match project {
+                Some(path) => format!("ProjectWindow {}", path.display()),
+                None => "ProjectWindow".into(),
+            },
         }
     }
 
-    /// The sidebar and the inspector get the widths they had.
-    pub(super) fn restore_widths(&self) {
-        if let Some(saved) = saved_name(&self.frame_name()) {
-            self.sidebar()
-                .set_saved_panel_width(NSUserDefaults::standardUserDefaults().doubleForKey(&key("Sidebar", &saved)));
-            let defaults = NSUserDefaults::standardUserDefaults();
-            self.inspector().set_saved(
-                defaults.boolForKey(&key("Inspector open", &saved)),
-                defaults.doubleForKey(&key("Inspector", &saved)),
-            );
-        }
+    /// How wide the whole sidebar was, and whether the inspector showed and how wide it was.
+    pub(super) fn widths(&self) -> Option<(f64, (bool, f64))> {
+        let name = saved_name(&self.name)?;
+        let defaults = NSUserDefaults::standardUserDefaults();
+        let inspector = (
+            defaults.boolForKey(&key("Inspector open", &name)),
+            defaults.doubleForKey(&key("Inspector", &name)),
+        );
+        Some((defaults.doubleForKey(&key("Sidebar", &name)), inspector))
     }
 
     /// How the sidebar looked when the window of this folder, or else the window saved last, was saved.
-    pub(super) fn saved_sidebar(&self) -> Sidebar {
-        let defaults = NSUserDefaults::standardUserDefaults();
-        let Some(name) = saved_name(&self.frame_name()) else {
-            return Sidebar {
-                panel: Panel::Files,
-                open: true,
-                collapsed: false,
-            };
+    pub(super) fn sidebar(&self) -> Sidebar {
+        let Some(name) = saved_name(&self.name) else {
+            return Sidebar::default();
         };
+        let defaults = NSUserDefaults::standardUserDefaults();
         let panel = defaults.integerForKey(&key("Panel", &name));
         let open = key("Panel open", &name);
         Sidebar {
@@ -77,50 +101,77 @@ impl WindowController {
         }
     }
 
-    /// Keeps where the window is and how its sidebar looks, for the next time the folder opens, and as the last
-    /// window's for a folder that opens for the first time.
-    pub(super) fn save_frame(&self) {
-        // Off screen a workspace has the place of its group, not one of its own (E202).
-        if self.workspace().is_away() {
-            return;
+    /// Puts `window` where it was for the folder, else where the window saved last was, a step aside if one of the
+    /// windows with their top left corners at `others` is there, else at its default size in the middle; a frame no
+    /// screen shows any more moves onto the main one.
+    pub(super) fn place(&self, window: &NSWindow, others: impl FnOnce() -> Vec<NSPoint>) {
+        if !window.setFrameUsingName(&ns(&self.name)) {
+            if window.setFrameUsingName(&ns(LAST)) {
+                window.setFrame_display(aside(window.frame(), &others()), false);
+            } else {
+                window.setContentSize(tabs::default_size());
+                window.center();
+            }
         }
-        let Some(tab) = self.current_tab() else { return };
-        self.sidebar().remember_width(&tab);
+        keep_on_screen(window);
+    }
+
+    /// Keeps `saved` for the folder and as the last window's.
+    fn save(&self, saved: &Saved) {
         let defaults = NSUserDefaults::standardUserDefaults();
-        let (inspector_shown, inspector_width) = self.inspector().saved();
-        for name in [self.frame_name().as_str(), LAST] {
+        let (inspector_shown, inspector_width) = saved.inspector;
+        for name in [self.name.as_str(), LAST] {
             defaults.setBool_forKey(inspector_shown, &key("Inspector open", name));
             defaults.setDouble_forKey(inspector_width, &key("Inspector", name));
-            tab.window().saveFrameUsingName(&ns(name));
-            defaults.setDouble_forKey(
-                super::sidebar::activity_width() + self.sidebar().panel_width(),
-                &key("Sidebar", name),
-            );
-            if let Some(panel) = self.sidebar().picked_panel() {
+            saved.window.saveFrameUsingName(&ns(name));
+            defaults.setDouble_forKey(saved.sidebar_width, &key("Sidebar", name));
+            if let Some(panel) = saved.panel {
                 defaults.setInteger_forKey(panel.tag(), &key("Panel", name));
             }
-            defaults.setBool_forKey(self.sidebar().panel_open(), &key("Panel open", name));
-            defaults.setBool_forKey(tab.sidebar_collapsed(), &key("Sidebar collapsed", name));
+            defaults.setBool_forKey(saved.open, &key("Panel open", name));
+            defaults.setBool_forKey(saved.collapsed, &key("Sidebar collapsed", name));
         }
     }
 }
 
-/// Moves `window` down and right while another window of the app has its top left corner.
-fn step_aside(cx: &crate::context::AppContext, window: &NSWindow) {
-    let others: Vec<NSPoint> = cx
-        .windows()
+/// Keeps where `controller`'s window is and how its sidebar looks, for the next time the folder opens, and as the last
+/// window's for a folder that opens for the first time.
+pub(super) fn save(controller: &WindowController) {
+    // Off screen a workspace has the place of its group, not one of its own.
+    if controller.workspace().is_away() {
+        return;
+    }
+    let Some(tab) = controller.tabs().current() else { return };
+    let sidebar = controller.sidebar();
+    sidebar.remember_width(&tab);
+    Kept::of(controller.folder().project().as_deref()).save(&Saved {
+        window: &tab.window(),
+        inspector: controller.inspector().saved(),
+        sidebar_width: super::sidebar::activity_width() + sidebar.panel_width(),
+        panel: sidebar.picked_panel(),
+        open: sidebar.panel_open(),
+        collapsed: tab.sidebar_collapsed(),
+    });
+}
+
+/// The top left corners of the app's windows in front but `window`.
+pub(super) fn corners_beside(cx: &crate::context::AppContext, window: &NSWindow) -> Vec<NSPoint> {
+    cx.windows()
         .all()
         .iter()
         .filter_map(|controller| controller.window())
         .filter(|other| !std::ptr::eq(&**other, window))
         .map(|other| top_left(other.frame()))
-        .collect();
-    let mut frame = window.frame();
+        .collect()
+}
+
+/// `frame` moved down and right while a window has its top left corner at the same of `others`.
+fn aside(mut frame: NSRect, others: &[NSPoint]) -> NSRect {
     while others.iter().any(|other| near(*other, top_left(frame))) {
         frame.origin.x += CASCADE;
         frame.origin.y -= CASCADE;
     }
-    window.setFrame_display(frame, false);
+    frame
 }
 
 fn top_left(frame: NSRect) -> NSPoint {
@@ -131,15 +182,19 @@ fn near(a: NSPoint, b: NSPoint) -> bool {
     (a.x - b.x).abs() < 1.0 && (a.y - b.y).abs() < 1.0
 }
 
+/// The part of `frame` the user can grab to move the window.
+fn title_bar(frame: NSRect) -> NSRect {
+    NSRect::new(
+        NSPoint::new(frame.origin.x, frame.origin.y + frame.size.height - 30.0),
+        NSSize::new(frame.size.width, 30.0),
+    )
+}
+
 /// Moves `window` onto the main screen, at most as large as it, when no screen shows its title bar.
 fn keep_on_screen(window: &NSWindow) {
     let frame = window.frame();
-    let title_bar = NSRect::new(
-        NSPoint::new(frame.origin.x, frame.origin.y + frame.size.height - 30.0),
-        objc2_foundation::NSSize::new(frame.size.width, 30.0),
-    );
-    let screens = NSScreen::screens(window.mtm());
-    let shown = screens
+    let title_bar = title_bar(frame);
+    let shown = NSScreen::screens(window.mtm())
         .iter()
         .any(|screen| objc2_foundation::NSIntersectsRect(screen.visibleFrame(), title_bar));
     if shown {
@@ -148,25 +203,59 @@ fn keep_on_screen(window: &NSWindow) {
     let Some(main) = NSScreen::mainScreen(window.mtm()) else {
         return;
     };
-    let visible = main.visibleFrame();
-    let size = objc2_foundation::NSSize::new(
-        frame.size.width.min(visible.size.width),
-        frame.size.height.min(visible.size.height),
-    );
-    window.setFrame_display(NSRect::new(visible.origin, size), false);
+    window.setFrame_display(within(frame.size, main.visibleFrame()), false);
     window.center();
 }
 
-/// Puts `controller`'s window where it was for its folder, else where the window saved last was, a step aside if a
-/// window is there, else at its default size in the middle; a frame no screen shows any more moves onto the main one.
-pub(super) fn restore_frame(controller: &WindowController, window: &NSWindow) {
-    if !window.setFrameUsingName(&ns(&controller.frame_name())) {
-        if window.setFrameUsingName(&ns(LAST)) {
-            step_aside(controller.context(), window);
-        } else {
-            window.setContentSize(tabs::default_size());
-            window.center();
-        }
+/// A frame of `size`, at most as large as `visible`, in its corner.
+fn within(size: NSSize, visible: NSRect) -> NSRect {
+    let size = NSSize::new(size.width.min(visible.size.width), size.height.min(visible.size.height));
+    NSRect::new(visible.origin, size)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(x: f64, y: f64, width: f64, height: f64) -> NSRect {
+        NSRect::new(NSPoint::new(x, y), NSSize::new(width, height))
     }
-    keep_on_screen(window);
+
+    #[test]
+    fn a_window_steps_aside_until_no_other_starts_where_it_does() {
+        let at = frame(100.0, 100.0, 800.0, 600.0);
+        assert_eq!(aside(at, &[]), at);
+        let others = [NSPoint::new(100.0, 700.0), NSPoint::new(122.4, 677.6)];
+        assert_eq!(aside(at, &others), frame(144.0, 56.0, 800.0, 600.0));
+    }
+
+    #[test]
+    fn windows_of_other_heights_are_told_apart_by_their_top_left_corner() {
+        let at = frame(0.0, 0.0, 800.0, 600.0);
+        assert_eq!(aside(at, &[top_left(frame(0.0, 0.0, 800.0, 500.0))]), at);
+        assert_ne!(aside(at, &[top_left(frame(0.0, 100.0, 800.0, 500.0))]), at);
+    }
+
+    #[test]
+    fn the_title_bar_is_the_top_of_the_frame() {
+        assert_eq!(
+            title_bar(frame(10.0, 20.0, 300.0, 200.0)),
+            frame(10.0, 190.0, 300.0, 30.0)
+        );
+    }
+
+    #[test]
+    fn a_window_that_moves_to_the_main_screen_fits_into_it() {
+        let visible = frame(0.0, 50.0, 1000.0, 700.0);
+        assert_eq!(
+            within(NSSize::new(1200.0, 400.0), visible),
+            frame(0.0, 50.0, 1000.0, 400.0)
+        );
+    }
+
+    #[test]
+    fn each_folder_keeps_its_values_under_a_name_of_its_own() {
+        assert_eq!(Kept::of(None).name, "ProjectWindow");
+        assert_eq!(Kept::of(Some(Path::new("/p/a"))).name, "ProjectWindow /p/a");
+    }
 }

@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use ide_ui_common::disk::file_gone;
 use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::workbench::window_of;
 use ide_ui_common::workspace_host::WorkspaceId;
@@ -57,13 +58,14 @@ pub(crate) fn kept(key: &str) -> Option<ide_layout::Tab> {
 /// Opens `tab` again if it is a document's or a drawing's whose file is still there; none for another kind.
 pub(crate) fn reopen(controller: &WindowController, tab: &ide_layout::Tab) -> Option<bool> {
     if let Some(KeptDocument { path }) = tab.read() {
-        return Some(path.is_file() && open_document(controller, &path, false));
+        return Some(!file_gone(&path) && open_document(controller, &path, false));
     }
     let KeptDrawing { path } = tab.read()?;
-    if path.is_file() {
+    let there = !file_gone(&path);
+    if there {
         ide_ui_preview::open_drawing(controller.handle().id(), &path);
     }
-    Some(path.is_file())
+    Some(there)
 }
 
 /// Opens `path` in a tab of `controller` that shows it, or in the preview tab; `false` for a file an editor takes.
@@ -155,7 +157,7 @@ fn open_html(controller: &WindowController, path: &Path, editor_tab: Option<TabI
 /// an editor not in a tab yet.
 fn beside(controller: &WindowController, editor_tab: Option<TabId>, open: impl FnOnce()) {
     match editor_tab {
-        Some(tab) => controller.open_companion(tab, open),
+        Some(tab) => controller.tabs().open_companion(tab, open),
         None => open(),
     }
 }
@@ -248,7 +250,7 @@ impl ide_ui_preview::Host for PreviewHost {
         let editor_tab = self.editor(editor).and_then(|view| crate::editor::tab_of(&view));
         let mut tab = None;
         beside(&controller, editor_tab, || {
-            tab = Some(controller.add_tab(TabKind::Preview, None, title, page));
+            tab = Some(controller.tabs().add(TabKind::Preview, None, title, page));
         });
         tab
     }
@@ -265,13 +267,13 @@ impl ide_ui_preview::Host for PreviewHost {
         let Some(controller) = self.window(workspace) else {
             return false;
         };
-        let Some(id) = controller.tab_with_key(key) else {
+        let Some(id) = controller.tabs().with_key(key) else {
             return false;
         };
         if !preview {
-            controller.keep_tab(id);
+            controller.tabs().keep(id);
         }
-        controller.select_tab_by_id(id);
+        controller.tabs().select(id);
         true
     }
 
@@ -280,9 +282,9 @@ impl ide_ui_preview::Host for PreviewHost {
             return;
         };
         if preview {
-            controller.add_preview_tab(TabKind::Preview, Some(key), title, view);
+            controller.tabs().add_preview(TabKind::Preview, Some(key), title, view);
         } else {
-            controller.add_tab(TabKind::Preview, Some(key), title, view);
+            controller.tabs().add(TabKind::Preview, Some(key), title, view);
         }
     }
 }

@@ -113,8 +113,11 @@ pub enum PublishFailure {
     SecretsFound { count: u32 },
     /// The log names no commit that G2 accepted, so there is nothing to push.
     NoAcceptedCommit,
-    /// A step failed, with the app's words for it.
-    Step { step: PublishStep, detail: String },
+    Step {
+        step: PublishStep,
+        #[serde(flatten)]
+        fault: crate::fault::Fault,
+    },
 }
 
 /// Where the order's way to GitHub or GitLab stands, once the user asked for it.

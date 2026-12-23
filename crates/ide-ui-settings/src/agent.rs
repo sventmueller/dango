@@ -319,9 +319,7 @@ impl AgentSettings {
                 let mut settings = Settings::load_user();
                 let mut prices = settings.get(&own_agent::PRICES);
                 prices.models.remove(&model);
-                if let Err(error) = settings.set(&own_agent::PRICES, &prices) {
-                    ide_ui_common::diag::report("saving the agent's prices", error);
-                }
+                ide_ui_common::unsaved::kept("saving the agent's prices", settings.set(&own_agent::PRICES, &prices));
             }
             List::Rules => {
                 let Some((project, index, _)) = self.ivars().rules.borrow().get(row).cloned() else {
@@ -346,18 +344,21 @@ impl AgentSettings {
 fn key_state(endpoint: &Endpoint) -> String {
     if !endpoint.kind.takes_key() {
         t("nicht nötig").to_string()
-    } else if own_agent::has_key(endpoint) {
-        t("im Schlüsselbund").to_string()
     } else {
-        "—".to_string()
+        match own_agent::key_is_kept(endpoint) {
+            Ok(true) => t("im Schlüsselbund").to_string(),
+            Ok(false) => "—".to_string(),
+            Err(_) => t("nicht lesbar").to_string(),
+        }
     }
 }
 
 fn store_folders(folders: &[PathBuf]) {
     let mut settings = Settings::load_user();
-    if let Err(error) = settings.set(&own_agent::ALLOWED, &folders.to_vec()) {
-        ide_ui_common::diag::report("saving the agent's sandbox folders", error);
-    }
+    ide_ui_common::unsaved::kept(
+        "saving the agent's sandbox folders",
+        settings.set(&own_agent::ALLOWED, &folders.to_vec()),
+    );
 }
 
 impl AgentSettings {
@@ -564,9 +565,10 @@ impl AgentSettings {
                     let mut settings = Settings::load_user();
                     let mut prices = settings.get(&own_agent::PRICES);
                     prices.models.insert(id, price);
-                    if let Err(error) = settings.set(&own_agent::PRICES, &prices) {
-                        ide_ui_common::diag::report("saving the agent's prices", error);
-                    }
+                    ide_ui_common::unsaved::kept(
+                        "saving the agent's prices",
+                        settings.set(&own_agent::PRICES, &prices),
+                    );
                     this.set_status(None, false);
                     this.reload();
                 }
@@ -661,8 +663,8 @@ impl AgentSettings {
             model,
         });
         let mut settings = Settings::load_user();
-        if let Err(error) = settings.set(&own_agent::MODEL, &choice) {
-            ide_ui_common::diag::report("saving the agent's model", error);
+        if !ide_ui_common::unsaved::kept("saving the agent's model", settings.set(&own_agent::MODEL, &choice)) {
+            self.reload();
         }
     }
 
@@ -670,8 +672,8 @@ impl AgentSettings {
         let Some(views) = self.ivars().views.get() else { return };
         let effort = agent_model::effort_at(views.effort.indexOfSelectedItem(), &own_agent::EFFORTS);
         let mut settings = Settings::load_user();
-        if let Err(error) = settings.set(&own_agent::EFFORT, &effort) {
-            ide_ui_common::diag::report("saving the agent's effort", error);
+        if !ide_ui_common::unsaved::kept("saving the agent's effort", settings.set(&own_agent::EFFORT, &effort)) {
+            self.reload();
         }
     }
 }

@@ -17,6 +17,8 @@ pub struct Row {
     pub expandable: bool,
     /// Ignored by git or hidden, drawn dimmer.
     pub ignored: bool,
+    /// What it is, or for a link what it points to; none for a link to nothing.
+    pub kind: Option<Kind>,
 }
 
 /// What a row stands for on disk, as far as the model needs to know.
@@ -168,6 +170,14 @@ impl Model {
     /// What the tree last read of `path`.
     pub fn row(&self, path: &Path) -> Option<Row> {
         self.rows.get(path).copied()
+    }
+
+    /// What `path` is on disk, the root or a row, as the tree last read it.
+    pub fn kind(&self, path: &Path) -> Option<Kind> {
+        if path == self.root {
+            return Some(Kind::Folder);
+        }
+        self.row(path)?.kind
     }
 
     /// Records what the tree last read of `path`.
@@ -471,6 +481,11 @@ impl Row {
         Row {
             expandable: entry.can_expand(),
             ignored: entry.is_ignored || entry.is_hidden,
+            kind: match entry.kind {
+                crate::tree::Kind::Dir => Some(Kind::Folder),
+                crate::tree::Kind::File => Some(Kind::File),
+                crate::tree::Kind::Other => None,
+            },
         }
     }
 }
@@ -530,6 +545,23 @@ mod tests {
             is_ignored,
             is_hidden: false,
         }
+    }
+
+    #[test]
+    fn what_a_row_is_comes_from_the_tree_and_a_link_to_nothing_is_none() {
+        let mut model = Model::new(PathBuf::from("/p"));
+        for entry in [
+            entry("sub", EntryKind::Dir, false),
+            entry("a.rs", EntryKind::File, false),
+            entry("broken", EntryKind::Other, false),
+        ] {
+            model.note(&entry.path, Row::of(&entry));
+        }
+        assert_eq!(model.kind(Path::new("/p")), Some(Kind::Folder));
+        assert_eq!(model.kind(Path::new("/p/sub")), Some(Kind::Folder));
+        assert_eq!(model.kind(Path::new("/p/a.rs")), Some(Kind::File));
+        assert_eq!(model.kind(Path::new("/p/broken")), None);
+        assert_eq!(model.kind(Path::new("/p/unread")), None);
     }
 
     #[test]

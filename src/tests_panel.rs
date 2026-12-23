@@ -15,7 +15,7 @@ use crate::window::WindowController;
 
 impl ide_ui_tests::TrustHost for crate::host::AppHost {
     fn is_trusted(&self, root: &Path) -> bool {
-        crate::project::is_trusted(root)
+        crate::trust::is_trusted_from(self.back(), root)
     }
 }
 

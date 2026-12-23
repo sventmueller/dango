@@ -9,12 +9,12 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ide_core::explain::Explain;
+use ide_core::explain::{Explain, Explained};
 use ide_docker::board::{Board, Look, Node, Row};
 use ide_docker::{Action, Compose};
-use ide_ui_common::panel::{HeldReload, KeptCells, Nesting, PanelOutline, RowItem, RowItems};
+use ide_ui_common::panel::{Fold, HeldReload, KeyedTree, Nesting, PanelOutline, TreeOwner, tree_rows};
 use ide_ui_common::registry::WorkspacePart;
-use ide_ui_common::source::{OutlineRows, OutlineSource};
+use ide_ui_common::source::OutlineSource;
 use ide_ui_common::ui_size;
 use ide_ui_common::workspace_host::{WindowId, Workspace};
 use objc2::rc::Retained;
@@ -23,12 +23,12 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_app_kit::{
     NSColor, NSMenu, NSMenuDelegate, NSOutlineView, NSPopUpButton, NSStackView, NSStackViewGravity, NSTextField, NSView,
 };
-use objc2_foundation::{NSNotification, NSObjectProtocol};
+use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
 use crate::docker;
-use crate::model::{Reach, Tree, section_title};
-use ide_ui_common::util::{FlagGuard, guarded, label, main_after, main_soon, ns, set_action};
+use crate::model::{Listing, Lists, Reach, Unread, section_title};
+use ide_ui_common::util::{guarded, label, main_after, main_soon, ns, set_action};
 
 /// How long a read waits for the login shell's environment, which the app reads once at launch.
 const ENVIRONMENT_WAIT: Duration = Duration::from_secs(30);
@@ -49,20 +49,14 @@ pub(crate) struct PanelIvars {
     context: RefCell<String>,
     contexts: RefCell<Vec<String>>,
     pub(crate) board: RefCell<Board>,
-    /// Every row of the tree, a section or project before its rows.
-    rows: RefCell<Vec<Row>>,
-    /// Where each row stands in `rows` and which rows lie one level under it, as `rows` has them now.
-    tree: RefCell<Tree>,
-    /// The object that stands for each row in the outline, by its node, the same one for as long as the row shows.
-    items: RowItems<Node>,
+    listing: RefCell<Listing>,
+    tree: KeyedTree<Node>,
     /// The sections and projects the user closed; all others show open.
     closed: RefCell<HashSet<Node>>,
-    /// Set while the panel opens rows itself, so that does not count as the user's choice.
-    unfolding: Cell<bool>,
     pub(crate) reach: RefCell<Reach>,
+    unread: RefCell<Unread>,
     table: RefCell<Option<Retained<NSOutlineView>>>,
     held: HeldReload,
-    cells: KeptCells<Node>,
     note: RefCell<Option<Retained<NSTextField>>>,
     /// The row that keeps the note off the sidebar's edges, hidden while there is no note.
     note_row: RefCell<Option<Retained<NSStackView>>>,
@@ -140,15 +134,13 @@ impl ContainersPanel {
             context: RefCell::new(String::new()),
             contexts: RefCell::new(Vec::new()),
             board: RefCell::new(Board::default()),
-            rows: RefCell::new(Vec::new()),
-            tree: RefCell::new(Tree::default()),
-            items: RowItems::default(),
+            listing: RefCell::new(Listing::default()),
+            tree: KeyedTree::default(),
             closed: RefCell::new(HashSet::new()),
-            unfolding: Cell::new(false),
             reach: RefCell::new(Reach::Unknown),
+            unread: RefCell::new(Unread::default()),
             table: RefCell::new(None),
             held: HeldReload::default(),
-            cells: KeptCells::default(),
             note: RefCell::new(None),
             note_row: RefCell::new(None),
             picker: RefCell::new(None),
@@ -211,7 +203,7 @@ impl ContainersPanel {
         header.addArrangedSubview(&refresh);
         let table: Retained<NSOutlineView> = PanelOutline::new(mtm, Nesting::UnderTitle).into_super();
         let scroll = ide_ui_common::panel::source_list_outline(mtm, &table, "containers", t("Container"));
-        OutlineSource::attach(&table, self, container_rows());
+        OutlineSource::attach(&table, self, tree_rows());
         ide_ui_common::util::context_menu(mtm, &table, self);
         let note = NSTextField::wrappingLabelWithString(&ns(""), mtm);
         ui_size::set_system_font(&note, ide_ui_common::style::BODY);
@@ -284,7 +276,8 @@ impl ContainersPanel {
             });
         });
         if let Err(error) = spawned {
-            ide_ui_common::diag::report("reading Docker", error);
+            *self.ivars().unread.borrow_mut() = Unread::everything(&error.explain());
+            self.show();
         }
     }
 
@@ -301,19 +294,26 @@ impl ContainersPanel {
         }
         *self.ivars().reach.borrow_mut() = read.reach.clone();
         self.ivars().board.borrow_mut().files = read.files;
-        if let Some(board) = read.board {
-            let mut mine = self.ivars().board.borrow_mut();
-            mine.containers = board.containers;
-            mine.images = board.images;
-            mine.volumes = board.volumes;
-        }
+        let complete = {
+            let mut unread = self.ivars().unread.borrow_mut();
+            unread.contexts = read.unread_contexts;
+            if let Some(lists) = read.lists {
+                lists.put_on(&mut self.ivars().board.borrow_mut(), &mut unread);
+            }
+            unread.is_empty()
+        };
         let started = self.ivars().started.get();
         match read.reach {
             Reach::Ready => {
-                self.ivars().failures.set(0);
+                if complete {
+                    self.ivars().failures.set(0);
+                }
                 if started {
                     self.watch();
                     self.keep_ages();
+                    if !complete {
+                        self.retry_later();
+                    }
                 }
             }
             Reach::NotRunning(_) if started => self.retry_later(),
@@ -409,13 +409,16 @@ impl ContainersPanel {
             ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
             let listed = source
                 .place(ENVIRONMENT_WAIT)
-                .run(&ide_docker::list_containers(&context));
+                .run(&ide_docker::list_containers(&context))
+                .map_err(|error| Explained::of(&error));
             main_soon(move || {
                 crate::with_panel(id, |panel| {
-                    if let Ok(out) = listed
-                        && panel.ivars().asked.get() == asked
-                    {
-                        panel.ivars().board.borrow_mut().containers = ide_docker::containers(&out);
+                    if panel.ivars().asked.get() == asked {
+                        panel.ivars().unread.borrow_mut().containers = crate::model::take(
+                            listed,
+                            ide_docker::containers,
+                            &mut panel.ivars().board.borrow_mut().containers,
+                        );
                         panel.show();
                     }
                 });
@@ -473,15 +476,15 @@ impl ContainersPanel {
         } else {
             Vec::new()
         };
-        let selected = self.selected_node();
-        let same = *self.ivars().rows.borrow() == rows;
-        if !same {
-            *self.ivars().tree.borrow_mut() = Tree::of(&rows);
-            *self.ivars().rows.borrow_mut() = rows;
-        }
-        let note = crate::model::note(&reach);
+        let changed = self.ivars().listing.borrow_mut().show(rows);
+        let note = crate::model::note(&reach, &self.ivars().unread.borrow());
         if let Some(label) = self.ivars().note.borrow().as_ref() {
             label.setStringValue(&ns(&note));
+            let reason = match &reach {
+                Reach::NotRunning(reason) if !reason.is_empty() => Some(ns(reason)),
+                _ => None,
+            };
+            label.setToolTip(reason.as_deref());
         }
         if let Some(row) = self.ivars().note_row.borrow().as_ref() {
             row.setHidden(note.is_empty());
@@ -498,108 +501,24 @@ impl ContainersPanel {
             return;
         };
         let caught_up = self.ivars().held.catch_up(&table);
-        if self.ivars().held.holds(&table) || (same && !caught_up) {
+        if self.ivars().held.holds(&table) || (!changed && !caught_up) {
             return;
         }
-        self.ivars().cells.keep_shown();
-        ide_ui_common::panel::reload(&table);
-        self.unfold(&table);
-        let again = selected.and_then(|node| self.ivars().rows.borrow().iter().find(|r| r.node == node).cloned());
-        self.select_row(&table, again.as_ref());
-    }
-
-    /// Opens every section and project the user did not close, and forgets the items of rows that went away.
-    fn unfold(&self, table: &NSOutlineView) {
-        let rows = self.ivars().rows.borrow().clone();
-        {
-            let _unfolding = FlagGuard::raise(&self.ivars().unfolding);
-            for row in &rows {
-                if !self.ivars().closed.borrow().contains(&row.node) {
-                    // SAFETY: The item is one the data source handed the outline for this row.
-                    unsafe { table.expandItem(Some(&self.item_for(row))) };
-                }
-            }
-        }
-        let live: HashSet<&Node> = rows.iter().map(|row| &row.node).collect();
-        self.ivars().items.keep(|node| live.contains(node));
-    }
-
-    fn select_row(&self, table: &NSOutlineView, row: Option<&Row>) {
-        // SAFETY: The item is one the data source handed the outline for this row.
-        let index = row.map_or(-1, |row| unsafe { table.rowForItem(Some(&self.item_for(row))) });
-        match usize::try_from(index) {
-            Ok(index) => {
-                table.selectRowIndexes_byExtendingSelection(
-                    &objc2_foundation::NSIndexSet::indexSetWithIndex(index),
-                    false,
-                );
-            }
-            Err(_) => table.selectRowIndexes_byExtendingSelection(&objc2_foundation::NSIndexSet::new(), false),
-        }
-    }
-
-    /// Runs `f` with the rows one level under the row `item` stands for, or the sections for none, as indices into
-    /// `rows`.
-    fn with_children<T>(&self, item: Option<&AnyObject>, f: impl FnOnce(&[usize]) -> T) -> T {
-        let tree = self.ivars().tree.borrow();
-        let Some(item) = item else {
-            return f(&tree.top);
-        };
-        let below = RowItems::<Node>::key_of(item)
-            .and_then(|node| tree.index.get(&node))
-            .and_then(|&at| tree.below.get(at));
-        f(below.map_or(&[], Vec::as_slice))
-    }
-
-    /// The index in `rows` of the row `item` stands for.
-    fn index_of(&self, item: &AnyObject) -> Option<usize> {
-        let node = RowItems::<Node>::key_of(item)?;
-        self.ivars().tree.borrow().index.get(&node).copied()
-    }
-
-    fn item_for(&self, row: &Row) -> Retained<RowItem> {
-        self.ivars().items.item(self.mtm(), &row.node)
-    }
-
-    /// Notes that the user opened or closed a section or project, which stays so when Docker is read again.
-    fn note_expansion(&self, notification: &NSNotification, open: bool) {
-        if self.ivars().unfolding.get() {
-            return;
-        }
-        let Some(at) = notification
-            .userInfo()
-            .and_then(|info| info.objectForKey(&ns("NSObject")))
-            .and_then(|item| self.index_of(&item))
-        else {
-            return;
-        };
-        let key = self.ivars().rows.borrow()[at].node.clone();
-        let mut closed = self.ivars().closed.borrow_mut();
-        if open {
-            closed.remove(&key);
-        } else {
-            closed.insert(key);
-        }
-    }
-
-    fn row_at(&self, table: &NSOutlineView, row: isize) -> Option<Row> {
-        let item = table.itemAtRow(row)?;
-        let at = self.index_of(&item)?;
-        self.ivars().rows.borrow().get(at).cloned()
-    }
-
-    /// What the selected row stands for, which stays selected when the rows are read again and shift.
-    fn selected_node(&self) -> Option<Node> {
-        let table = self.ivars().table.borrow().clone()?;
-        self.row_at(&table, table.selectedRow()).map(|r| r.node)
+        let tree = &self.ivars().tree;
+        let selected = KeyedTree::selected(&table);
+        tree.reload(&table);
+        self.unfold(&table, None);
+        let listing = self.ivars().listing.borrow();
+        tree.keep(|node| listing.row(node).is_some());
+        drop(listing);
+        tree.select(&table, &selected);
     }
 
     /// The row the menu or the selection is about.
     pub(crate) fn chosen(&self) -> Option<Row> {
         let table = self.ivars().table.borrow().clone()?;
-        let row = table.clickedRow();
-        let row = if row < 0 { table.selectedRow() } else { row };
-        self.row_at(&table, row)
+        let node = KeyedTree::<Node>::chosen(&table)?;
+        self.ivars().listing.borrow().row(&node).cloned()
     }
 
     /// Runs `command` and reads Docker again after it; an error shows in an alert.
@@ -618,7 +537,7 @@ impl ContainersPanel {
             });
         });
         if let Err(error) = spawned {
-            ide_ui_common::diag::report("running docker", error);
+            ide_ui_common::alert::warn(self.mtm(), t("Docker-Befehl fehlgeschlagen"), &error.explain());
         }
     }
 
@@ -693,97 +612,97 @@ impl ContainersPanel {
 /// What a read of Docker found.
 struct Read {
     contexts: Vec<ide_docker::Context>,
+    unread_contexts: Option<String>,
     reach: Reach,
-    board: Option<Board>,
+    lists: Option<Lists>,
     /// The Compose files of the folder, whatever Docker answered.
     files: Vec<PathBuf>,
 }
 
 fn read_all(place: &docker::Place, context: &str, root: &std::path::Path) -> Read {
-    let files = ide_docker::compose_files(root);
+    let mut read = Read {
+        contexts: Vec::new(),
+        unread_contexts: None,
+        reach: Reach::Missing,
+        lists: None,
+        files: ide_docker::compose_files(root),
+    };
     if !place.has_docker() {
-        return Read {
-            contexts: Vec::new(),
-            reach: Reach::Missing,
-            board: None,
-            files,
-        };
+        return read;
     }
-    let contexts = place
-        .run(&ide_docker::list_contexts())
-        .map(|out| ide_docker::contexts(&out))
-        .unwrap_or_default();
+    let ask = |command: ide_docker::Command| place.run(&command).map_err(|error| Explained::of(&error));
+    read.unread_contexts = crate::model::take(
+        ask(ide_docker::list_contexts()),
+        ide_docker::contexts,
+        &mut read.contexts,
+    );
     let context = if context.is_empty() {
-        contexts
+        read.contexts
             .iter()
             .find(|c| c.current)
-            .or(contexts.first())
+            .or(read.contexts.first())
             .map(|c| c.name.clone())
             .unwrap_or_else(|| "default".into())
     } else {
         context.to_string()
     };
-    let version = match place.run(&ide_docker::server_version(&context)) {
+    let version = match ask(ide_docker::server_version(&context)) {
         Ok(version) => version.trim().to_string(),
-        Err(error) => {
-            return Read {
-                contexts,
-                reach: Reach::NotRunning(error.explain()),
-                board: None,
-                files,
-            };
+        Err(reason) => {
+            read.reach = Reach::NotRunning(reason.0);
+            return read;
         }
     };
     if !ide_docker::supported(&version) {
-        return Read {
-            contexts,
-            reach: Reach::TooOld(version),
-            board: None,
-            files,
-        };
+        read.reach = Reach::TooOld(version);
+        return read;
     }
-    let list = |command: ide_docker::Command| place.run(&command).unwrap_or_default();
-    let board = Board {
-        containers: ide_docker::containers(&list(ide_docker::list_containers(&context))),
-        images: ide_docker::images(&list(ide_docker::list_images(&context))),
-        volumes: ide_docker::volumes(&list(ide_docker::list_volumes(&context))),
-        files: files.clone(),
-    };
-    Read {
-        contexts,
-        reach: Reach::Ready,
-        board: Some(board),
-        files,
+    read.reach = Reach::Ready;
+    read.lists = Some(Lists {
+        containers: ask(ide_docker::list_containers(&context)),
+        images: ask(ide_docker::list_images(&context)),
+        volumes: ask(ide_docker::list_volumes(&context)),
+    });
+    read
+}
+
+impl TreeOwner for ContainersPanel {
+    type Key = Node;
+
+    fn tree(&self) -> &KeyedTree<Node> {
+        &self.ivars().tree
+    }
+
+    fn with_children<R>(&self, parent: Option<&Node>, read: impl FnOnce(&[Node]) -> R) -> R {
+        read(self.ivars().listing.borrow().children(parent))
+    }
+
+    fn cell(&self, node: &Node) -> Option<Retained<NSView>> {
+        let look = look_of(self.ivars().listing.borrow().row(node)?);
+        self.ivars().tree.cell(node, &look, || {
+            Some(row_view(self.mtm(), self.ivars().listing.borrow().row(node)?))
+        })
+    }
+
+    fn fold(&self, node: &Node, _place: usize) -> Fold {
+        if self.ivars().closed.borrow().contains(node) {
+            Fold::Kept
+        } else {
+            Fold::Open
+        }
+    }
+
+    fn user_toggled(&self, node: Node, open: bool) {
+        let mut closed = self.ivars().closed.borrow_mut();
+        if open {
+            closed.remove(&node);
+        } else {
+            closed.insert(node);
+        }
     }
 }
 
 /// A hash of what the cell of `row` shows.
-/// The rows of the panel's outline: the board's sections, projects and containers.
-fn container_rows() -> OutlineRows<ContainersPanel> {
-    OutlineRows::new(
-        |panel: &ContainersPanel, _, item| panel.with_children(item, <[usize]>::len),
-        |panel, _, item, index| {
-            let at = panel.with_children(item, |children| children.get(index).copied())?;
-            let node = panel.ivars().rows.borrow().get(at)?.node.clone();
-            Some(panel.ivars().items.item(panel.mtm(), &node).into())
-        },
-        |panel, _, item| panel.with_children(Some(item), <[usize]>::len) > 0,
-        |panel, _, item| {
-            let at = panel.index_of(item)?;
-            let (node, look) = {
-                let rows = panel.ivars().rows.borrow();
-                let row = rows.get(at)?;
-                (row.node.clone(), look_of(row))
-            };
-            panel.ivars().cells.cell(&node, &look, || {
-                let rows = panel.ivars().rows.borrow();
-                Some(row_view(panel.mtm(), rows.get(at)?))
-            })
-        },
-    )
-    .on_expansion(ContainersPanel::note_expansion)
-}
-
 fn look_of(row: &Row) -> u64 {
     let mut hasher = DefaultHasher::new();
     (row.level, &row.label, &row.detail, std::mem::discriminant(&row.look)).hash(&mut hasher);

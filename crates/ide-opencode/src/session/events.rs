@@ -10,7 +10,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::time::SystemTime;
 
-use ide_thread::{Decision, RequestState, Status, Update};
+use ide_agent_core::asks::withdrawn;
+use ide_thread::{Decision, RequestState, Update};
 use serde_json::Value;
 
 use super::children::{self, Origin};
@@ -163,25 +164,25 @@ pub(super) fn on_event(shared: &Arc<Shared>, event: &Value) {
         "session.created" => children::created(shared, data),
         _ => {}
     }
-    if kind.starts_with("session.execution.")
-        && kind != "session.execution.started"
-        && ours(shared, fields.session_id.as_deref())
-    {
-        shared.core.state().command = None;
-    }
-    let (updates, learned) = {
-        let mut state = shared.core.state();
-        let super::State { mapper, caps, .. } = &mut *state;
-        mapper.event(event, caps, SystemTime::now())
-    };
-    shared.core.apply(updates);
-    if TURN_ENDS.contains(&kind) {
-        orphans(shared, fields.session_id.as_deref());
-    }
+    let session = fields.session_id.as_deref();
+    let (stop, learned) = shared.core.change(|state| {
+        let own = session.is_some() && state.session_id.as_deref() == session;
+        if own && kind.starts_with("session.execution.") && kind != "session.execution.started" {
+            state.command = None;
+        }
+        let super::State { mapper, caps, .. } = state;
+        let asked = mapper.turn.awaited().stop;
+        let (mut updates, learned) = mapper.event(event, caps, SystemTime::now());
+        let stop = asked && mapper.is_running();
+        if TURN_ENDS.contains(&kind) {
+            updates.extend(orphans(state, session));
+        }
+        (updates, (stop, learned))
+    });
     if learned {
         shared.core.emit(Event::Capabilities);
     }
-    if kind == "session.execution.started" && std::mem::take(&mut shared.core.state().interrupt) {
+    if stop {
         shared.interrupt();
     }
 }
@@ -212,51 +213,39 @@ fn asked(shared: &Arc<Shared>, data: &Value, form: bool) {
 /// Shows the request `data` asked by `origin` and keeps its offer; one that waits already keeps the offer it has,
 /// which may carry an answer on its way, and its entry is shown again, as after a rebuilt history.
 pub(super) fn ask(shared: &Shared, data: &Value, form: bool, origin: &Origin) {
-    let updates = {
-        let mut state = shared.core.state();
+    shared.core.update(|state| {
         let made = if form {
             state.mapper.form(data, SystemTime::now())
         } else {
             state.mapper.permission(data, SystemTime::now())
         };
         let Some(mut made) = made else {
-            return;
+            return Vec::new();
         };
         if let Origin::Child(session, name) = origin {
             requests::from_child(&mut made, session, name);
         }
         let (id, offer, updates) = made;
-        state.asks.entry(id).or_insert(offer);
+        state.asks.keep(id, offer);
         updates
-    };
-    shared.core.apply(updates);
+    });
 }
 
 /// The turn of `session` ended: what it asked and no answer is on its way to no longer waits, and what the thread
 /// only shows of the session's own turn is withdrawn.
-fn orphans(shared: &Shared, session: Option<&str>) {
-    let Some(session) = session else { return };
-    let updates = {
-        let mut state = shared.core.state();
-        let own = state.session_id.as_deref() == Some(session);
-        let ids: Vec<String> = (state.asks.iter())
-            .filter(|(_, offer)| offer.sending.is_none())
-            .filter(|(_, offer)| match &offer.session {
-                Some(child) => child == session,
-                None => own,
-            })
-            .map(|(id, _)| id.clone())
-            .collect();
-        let mut updates: Vec<Update> = (ids.iter())
-            .filter_map(|id| state.asks.remove(id))
-            .map(requests::withdrawn)
-            .collect();
-        if own {
-            updates.push(Update::WithdrawPreviews { lane: None });
-        }
-        updates
+fn orphans(state: &mut super::State, session: Option<&str>) -> Vec<Update> {
+    let Some(session) = session else {
+        return Vec::new();
     };
-    shared.core.apply(updates);
+    let own = state.session_id.as_deref() == Some(session);
+    let mut updates = (state.asks).withdraw(|offer| {
+        let of_session = offer.session.as_deref().map_or(own, |child| child == session);
+        offer.sending.is_none() && of_session
+    });
+    if own {
+        updates.push(Update::WithdrawPreviews { lane: None });
+    }
+    updates
 }
 
 /// A message entered the session's inbox: the first user message after a command is the one the command sent, whose
@@ -266,30 +255,26 @@ fn enqueued(shared: &Shared, data: &EventFields) {
         return;
     }
     let Some(id) = data.inbox_id.as_deref() else { return };
-    let Some(key) = shared.core.state().command.take() else {
-        return;
-    };
-    shared.core.apply(vec![crate::mapping::chain(key, id)]);
+    (shared.core).update(|state| {
+        let command = state.command.take();
+        command.map(|key| crate::mapping::chain(key, id)).into_iter().collect()
+    });
 }
 
 /// A request that was answered or withdrawn elsewhere, such as by OpenCode when its turn ended.
 fn settled(shared: &Shared, id: Option<&str>, outcome: RequestState) {
-    let updates = {
-        let mut state = shared.core.state();
-        let Some(mut offer) = id.and_then(|id| state.asks.remove(id)) else {
-            return;
+    shared.core.update(|state| {
+        let Some(mut offer) = id.and_then(|id| state.asks.take(id)) else {
+            return Vec::new();
         };
         let mut updates = match settled_as(&mut offer, outcome) {
             RequestState::Decided(decision) => requests::decided(&offer, decision, false),
-            _ => vec![requests::withdrawn(offer)],
+            _ => vec![withdrawn(offer.key)],
         };
         // A turn that ended set the status already; only one that waited goes on.
-        if state.asks.is_empty() && state.thread.status() == Status::RequiresAction {
-            updates.push(Update::Status(Status::Running));
-        }
+        updates.extend(state.asks.resumed(state.thread.status(), false));
         updates
-    };
-    shared.core.apply(updates);
+    });
 }
 
 /// What a request the server settled reads as: the user's answer when this session sent one, as the stream may tell

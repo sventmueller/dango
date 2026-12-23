@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use ide_terminal::{Cell, CellFlags, Cursor, CursorShape, Damage, InputModes, Point};
+use ide_terminal::{Cell, CellFlags, Cursor, CursorShape, InputModes, Point};
 
 use super::*;
 use crate::tint::{Kind, Span, Tint};
@@ -26,7 +26,7 @@ fn frame(column: usize) -> Snapshot {
     Snapshot {
         columns: 20,
         lines: 3,
-        rows: vec![vec![empty; 20]; 3],
+        rows: vec![vec![empty; 20].into(); 3],
         cursor: Cursor {
             point: at(column),
             shape: CursorShape::Block,
@@ -37,7 +37,6 @@ fn frame(column: usize) -> Snapshot {
         selection: None,
         display_offset: 0,
         history: 0,
-        damage: Damage::Full,
         background: theme.palette.background,
         modes: InputModes::default(),
         images: Default::default(),

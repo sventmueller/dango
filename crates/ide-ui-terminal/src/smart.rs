@@ -11,7 +11,7 @@ use crate::links::{self, Line};
 const LONGEST_QUOTE: usize = 400;
 
 /// The first and last cell of what a double click at `point` selects, if a recogniser knows it.
-pub(crate) fn range_at(rows: &[Vec<Cell>], point: Point) -> Option<(Point, Point)> {
+pub(crate) fn range_at(rows: &[impl AsRef<[Cell]>], point: Point) -> Option<(Point, Point)> {
     let line = Line::around(rows, point);
     let at = line.index_of(point)?;
     let (start, end) = recognise(&line.chars, at)?;
@@ -19,7 +19,7 @@ pub(crate) fn range_at(rows: &[Vec<Cell>], point: Point) -> Option<(Point, Point
     let mut last = line.cells[end - 1];
     let wide = rows
         .get(last.line)
-        .and_then(|row| row.get(last.column))
+        .and_then(|row| row.as_ref().get(last.column))
         .is_some_and(|cell| cell.flags.contains(CellFlags::WIDE));
     if wide {
         last.column += 1;

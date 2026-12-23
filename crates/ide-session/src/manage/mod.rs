@@ -320,19 +320,27 @@ pub struct Place {
 
 /// The management of the agent `place` names, through its running session `handle` where there is one.
 pub fn open(handle: Option<&Handle>, place: Place) -> Box<dyn Manage> {
-    if let Some(Inner::Remote(remote)) = handle.map(Handle::inner) {
-        let there = remote::open(remote.clone(), &place);
-        if remote.kind != crate::PathKind::Acp {
-            return there;
+    let claude = matches!(place.agent, Agent::Claude);
+    let session = match handle.map(Handle::inner) {
+        Some(Inner::Remote(remote)) => {
+            let there = remote::open(remote.clone(), &place);
+            if !remote.kind.traits().keeps_servers_here {
+                return there;
+            }
+            let here = acp::Acp::new(None, place);
+            return Box::new(acp_proxy::AcpThere { here, there });
         }
-        let here = acp::Acp::new(None, place);
-        return Box::new(acp_proxy::AcpThere { here, there });
-    }
-    if matches!(place.agent, Agent::Claude) {
-        let session = handle.and_then(|handle| match handle.inner() {
-            Inner::Claude(session) if !handle.is_ended() => Some(session.clone()),
-            _ => None,
-        });
+        Some(Inner::Claude(session)) => handle.is_some_and(|handle| !handle.is_ended()).then(|| session.clone()),
+        Some(Inner::Codex(session)) if !claude => {
+            return Box::new(codex::Codex::new(session.clone(), place.thread, place.cwd));
+        }
+        Some(Inner::OpenCode(session)) if !claude => {
+            return Box::new(opencode::OpenCode::new(session.clone(), place.thread, place.cwd));
+        }
+        Some(Inner::Acp(session)) if !claude => return Box::new(acp::Acp::new(Some(session.clone()), place)),
+        Some(Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_)) | None => None,
+    };
+    if claude {
         let styles = place.offer.as_ref().and_then(Offer::styles);
         return Box::new(claude::Claude::new(
             session,
@@ -341,17 +349,7 @@ pub fn open(handle: Option<&Handle>, place: Place) -> Box<dyn Manage> {
             Arc::new(place.environment),
         ));
     }
-    match handle.map(Handle::inner) {
-        Some(Inner::Codex(session)) => Box::new(codex::Codex::new(session.clone(), place.thread, place.cwd)),
-        Some(Inner::OpenCode(session)) => Box::new(opencode::OpenCode::new(session.clone(), place.thread, place.cwd)),
-        handle => {
-            let session = match handle {
-                Some(Inner::Acp(session)) => Some(session.clone()),
-                _ => None,
-            };
-            Box::new(acp::Acp::new(session, place))
-        }
-    }
+    Box::new(acp::Acp::new(None, place))
 }
 
 /// The management of an agent whose overlays are not built, such as the own agent's: its commands are not offered,

@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "Protistrana odmítla spojení.";
 "Ein Teil des Pfads ist kein Ordner." = "Část cesty není složka.";
 "Es gibt dort schon eine Datei dieses Namens." = "Soubor s tímto názvem tam již existuje.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "Soubor je poškozený a zůstane beze změny, dokud ho neopravíte.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Soubor nelze přečíst a zůstane beze změny.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "Soubor pochází z novější verze a zůstane beze změny.";

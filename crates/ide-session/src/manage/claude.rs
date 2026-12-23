@@ -82,7 +82,7 @@ impl Claude {
         super::on_work(
             move || {
                 let env = environment(ENVIRONMENT);
-                let Some(program) = crate::prepare::find_claude(&env) else {
+                let Some(program) = crate::agents::find_claude(&env) else {
                     return Err(Explained(splat_i18n::t("Claude Code nicht gefunden").to_string()));
                 };
                 work(&Cli::new(program, env, cwd)).map_err(|e| Explained::of(&e))
@@ -134,7 +134,7 @@ pub fn remove_allow_rule(
                 behavior: "allow".to_string(),
                 source: source.to_string(),
             };
-            let written = crate::prepare::find_claude(&env)
+            let written = crate::agents::find_claude(&env)
                 .map(|program| Cli::new(program, env, project.clone()).edit_permission_rules(&edit));
             match (written, file) {
                 (Some(Ok(_)), _) => Ok(()),

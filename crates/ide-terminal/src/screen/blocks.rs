@@ -453,7 +453,7 @@ mod tests {
         Own::new(terminal)
     }
 
-    fn rows(own: &Own) -> Vec<String> {
+    fn rows(own: &mut Own) -> Vec<String> {
         own.snapshot(&Palette::default())
             .rows
             .iter()
@@ -472,7 +472,7 @@ mod tests {
         let mut own = own();
         own.scroll(Scroll::Lines(4));
         let view = own.blocks_view();
-        assert_eq!(rows(&own), ["out1.0", "out1.1", "out1.2", "$ cmd2"]);
+        assert_eq!(rows(&mut own), ["out1.0", "out1.1", "out1.2", "$ cmd2"]);
         let sticky = view.sticky.expect("cmd1's prompt is above the view");
         assert_eq!(sticky.heading, "$ cmd1");
         assert_eq!(sticky.block.exit_code, Some(2));
@@ -520,20 +520,20 @@ mod tests {
         assert_eq!(newest, blocks[2].id);
         assert_eq!(own.toggle_fold(blocks[3].id), None, "a prompt has nothing to collapse");
         assert_eq!(own.toggle_fold(blocks[2].id), Some(true));
-        assert_eq!(rows(&own), ["out1.1", "out1.2", "$ cmd2", "$"]);
+        assert_eq!(rows(&mut own), ["out1.1", "out1.2", "$ cmd2", "$"]);
         assert_eq!(own.toggle_fold(blocks[1].id), Some(true));
-        assert_eq!(rows(&own), ["out0.2", "$ cmd1", "$ cmd2", "$"]);
+        assert_eq!(rows(&mut own), ["out0.2", "$ cmd1", "$ cmd2", "$"]);
         own.scroll(Scroll::Lines(1));
-        assert_eq!(rows(&own), ["out0.1", "out0.2", "$ cmd1", "$ cmd2"]);
+        assert_eq!(rows(&mut own), ["out0.1", "out0.2", "$ cmd1", "$ cmd2"]);
         own.scroll(Scroll::Lines(-1));
-        assert_eq!(rows(&own), ["out0.2", "$ cmd1", "$ cmd2", "$"]);
+        assert_eq!(rows(&mut own), ["out0.2", "$ cmd1", "$ cmd2", "$"]);
         assert_eq!(own.terminal.grid().display_offset(), 0, "back at the live screen");
         let snapshot = own.snapshot(&Palette::default());
         assert_eq!(snapshot.cursor.point.line, 3);
         let view = own.blocks_view();
         assert!(view.blocks.iter().any(|block| block.folded && block.output_lines == 3));
         assert_eq!(own.toggle_fold(blocks[1].id), Some(false));
-        assert_eq!(rows(&own), ["out1.1", "out1.2", "$ cmd2", "$"]);
+        assert_eq!(rows(&mut own), ["out1.1", "out1.2", "$ cmd2", "$"]);
     }
 
     #[test]

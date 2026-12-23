@@ -264,3 +264,5 @@
 "Konflikte lösen" = "解決衝突";
 "Ausschnitt schließen" = "關閉摘錄";
 "{} annehmen" = "接受 {}";
+"Die Liste ist unvollständig oder veraltet. {}" = "列表不完整或已過時。{}";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "尚不清楚 {} 的網頁結構。若為自架的 GitHub、GitLab、Forgejo 或 Gitea 伺服器，可在 CI 設定中加入主機規則。";

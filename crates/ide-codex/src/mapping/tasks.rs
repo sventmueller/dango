@@ -261,7 +261,7 @@ impl Mapper {
             if agent_key(thread) == task && !agent.status.is_final() {
                 return Some(Stop::Agent {
                     thread: thread.clone(),
-                    turn: agent.mapper.turn.clone()?,
+                    turn: agent.mapper.turn()?.to_owned(),
                 });
             }
         }

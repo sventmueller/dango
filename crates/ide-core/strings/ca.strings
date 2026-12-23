@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "L’altre extrem ha rebutjat la connexió.";
 "Ein Teil des Pfads ist kein Ordner." = "Una part del camí no és una carpeta.";
 "Es gibt dort schon eine Datei dieses Namens." = "Ja hi ha un fitxer amb aquest nom en aquesta ubicació.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "El fitxer està malmès i no es modificarà fins que el reparis.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "No es pot llegir el fitxer i no es modificarà.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "El fitxer és d’una versió més nova i no es modificarà.";

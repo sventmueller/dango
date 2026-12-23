@@ -193,20 +193,24 @@ pub(crate) fn safe(path: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-/// Whether the link at `path` with `target` points at a place inside the copy: relative, and never above its root.
+/// Whether the link at `path` with `target` leads to a place inside the copy whatever other links the copy has now or
+/// gets later: relative, climbing only at its start and never above the root.
+///
+/// A `..` after a name climbs from wherever that name leads, which another link decides, so such a target is refused.
+/// Without one, the climb starts in the folder that holds the link, a real one since no write goes through a link, and
+/// every name after it leads to a file, a folder or a link held to the same rule.
 pub(crate) fn link_stays_inside(path: &str, target: &str) -> bool {
     if target.is_empty() || target.starts_with('/') || target.contains('\0') {
         return false;
     }
-    let mut depth: usize = path.split('/').count().saturating_sub(1);
+    let mut depth = path.split('/').count().saturating_sub(1);
+    let mut named = false;
     for part in target.split('/') {
         match part {
             "" | "." => {}
-            ".." => match depth.checked_sub(1) {
-                Some(up) => depth = up,
-                None => return false,
-            },
-            _ => depth += 1,
+            ".." if named || depth == 0 => return false,
+            ".." => depth -= 1,
+            _ => named = true,
         }
     }
     true
@@ -303,5 +307,14 @@ pub(crate) mod tests {
         assert!(!link_stays_inside("a/l", "../../x"));
         assert!(!link_stays_inside("l", "/etc"));
         assert!(!link_stays_inside("l", ""));
+    }
+
+    #[test]
+    fn a_link_climbs_only_before_its_first_name_as_another_link_may_take_that_name() {
+        assert!(link_stays_inside("x/y/d", "../.."));
+        assert!(link_stays_inside("x/y/l", ".././../secret"));
+        assert!(!link_stays_inside("x/y/l", "d/../../secret"));
+        assert!(!link_stays_inside("x/y/l", "../d/../secret"));
+        assert!(!link_stays_inside("x/y/l", "d/.."));
     }
 }

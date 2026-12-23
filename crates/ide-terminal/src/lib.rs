@@ -43,5 +43,5 @@ pub use frames::{FrameSink, FrameSource};
 pub use input::{InputModes, Key, KeyAction, KeyCode, Modifiers, MouseAction, MouseButton, MouseEvent, NamedKey};
 pub use paste::{PasteAction, Refusal};
 pub use session::{CellSide, Found, LockTimes, Options, Program, Scroll, SelectionKind, Session, Size, TypedLine};
-pub use snapshot::{Cell, CellFlags, Cursor, CursorShape, Damage, Highlight, Palette, Point, Rgb, Snapshot};
+pub use snapshot::{Cell, CellFlags, Cursor, CursorShape, Highlight, Palette, Point, Rgb, SharedRow, Snapshot};
 pub use tap::{Front, Relayed, Tap};

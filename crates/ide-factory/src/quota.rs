@@ -60,8 +60,8 @@ pub enum QuotaState {
 }
 
 impl QuotaState {
-    /// Whether a station may start under `limit`, the share from 0 to 1 of E168's start rule (R11); unknown allows
-    /// it, as nothing says otherwise.
+    /// Whether a station may start under `limit`, the used share from 0 to 1 past which none starts (E168, R11);
+    /// unknown allows it, as nothing says otherwise.
     pub fn allows_start(&self, limit: f64) -> bool {
         match *self {
             QuotaState::Unknown => true,

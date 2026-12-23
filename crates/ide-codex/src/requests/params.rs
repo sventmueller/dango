@@ -13,9 +13,19 @@ pub(super) struct Approval {
     pub(super) kind: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
     pub(super) proposed_execpolicy_amendment: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub(super) network_approval_context: Option<NetworkContext>,
     /// Passed back as they came when they are granted; `Some` once they are there, even as `null`.
     #[serde(default, deserialize_with = "raw")]
     pub(super) permissions: Option<Value>,
+}
+
+/// What a command wants to reach through Codex' managed network; such a request may come without a command.
+#[derive(Debug, Deserialize)]
+pub(super) struct NetworkContext {
+    pub(super) host: String,
+    /// `http`, `https`, `socks5Tcp` or `socks5Udp`.
+    pub(super) protocol: String,
 }
 
 /// `item/tool/requestUserInput`.

@@ -86,7 +86,7 @@ fn baseline() {
         move || {
             let controller = helpers::window_of(&root())?;
             editor::editor_for(&controller, &probe).or_else(|| {
-                controller.open_file(&probe);
+                controller.tabs().open_file(&probe);
                 editor::editor_for(&controller, &probe)
             })
         },

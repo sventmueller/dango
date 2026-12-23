@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "Entri ini memerlukan versi app yang lebih baharu.";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Mesej tidak dapat disimpan pada Mac ini, jadi mesej itu tidak dihantar. Semak ruang kosong dan hantar mesej itu semula.";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Pelayan tidak mengenali perintah ini. Kemas kini pelayan.";
+"Auf claude.ai verbinden" = "Sambung di claude.ai";
+"Nichts gefunden" = "Tiada apa-apa ditemui";
+"Regel „{}“ entfernen?" = "Keluarkan peraturan “{}”?";
+"Standard (empfohlen)" = "Lalai (disyorkan)";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Sambungkan pelayan dalam pelayar, kemudian klik “Sambung Semula” di sini.";
+"Weitere anzeigen ({})" = "Tunjukkan Lagi ({})";
+"„{}“ liegt in der Zwischenablage." = "“{}” berada dalam papan klip.";

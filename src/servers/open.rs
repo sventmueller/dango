@@ -47,7 +47,7 @@ pub(crate) fn create_in(controller: &WindowController, key: &str) {
             let Some(folders) = folders else { return };
             let Some(cx) = shown.cx.upgrade() else { return };
             let browser = ide_ui_workspaces::browse::browse(&window, &title, folders, shown.clone());
-            *cx.servers().browsing.borrow_mut() = Some(browser);
+            *cx.server_browsing().0.borrow_mut() = Some(browser);
         }),
     );
 }
@@ -89,7 +89,7 @@ impl Browse for Picker {
 
     fn closed(&self) {
         if let Some(cx) = self.cx.upgrade() {
-            let browser: Option<Retained<FolderBrowser>> = cx.servers().browsing.borrow_mut().take();
+            let browser: Option<Retained<FolderBrowser>> = cx.server_browsing().0.borrow_mut().take();
             // The sheet's own action is still running; the browser goes once it returned.
             if let Some(browser) = browser {
                 crate::util::after_frame(move || drop(browser));

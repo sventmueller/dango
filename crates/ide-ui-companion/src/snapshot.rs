@@ -6,7 +6,8 @@ use std::path::Path;
 use ide_companion::{AgentOffer, Kind, Session, Snapshot, Status, Workspace as Shown};
 use ide_ui_common::workspace_host::{AgentStatus, Trust, Workspace};
 
-use crate::{State, host};
+use crate::State;
+use crate::host::{extras_host, places_host, sidebar_host, summaries_host, terminals_host, trust_policy_host};
 
 /// The workspaces open on this Mac, named `mac`; `prefix` keeps their ids apart from other Macs'.
 pub fn snapshot(cx: &State, mac: &str, prefix: &str) -> Snapshot {
@@ -23,7 +24,7 @@ pub fn snapshot(cx: &State, mac: &str, prefix: &str) -> Snapshot {
         snapshot.workspaces.push(shown_workspace(workspace, &id, mac));
         snapshot.sessions.extend(terminals(workspace, &id));
         snapshot.sessions.extend(agents(cx, workspace, &id));
-        snapshot.sessions.extend(host().more_sessions(workspace, &id));
+        snapshot.sessions.extend(extras_host().more_sessions(workspace, &id));
     }
     snapshot.accounts = crate::accounts::shown(prefix);
     snapshot
@@ -31,7 +32,7 @@ pub fn snapshot(cx: &State, mac: &str, prefix: &str) -> Snapshot {
 
 /// The open workspaces this Mac shows the iPhone.
 pub(crate) fn shown_here() -> Vec<Workspace> {
-    host().workspaces()
+    sidebar_host().workspaces()
 }
 
 /// The id the iPhone knows `workspace` by, `prefix` starting this Mac's ids.
@@ -55,7 +56,7 @@ pub fn agent_status(tab: &ide_ui_agent::AgentTab) -> Status {
 }
 
 pub(crate) fn shown_workspace(workspace: Workspace, id: &str, mac: &str) -> Shown {
-    let remote = host().remote(workspace);
+    let remote = places_host().remote(workspace);
     let base = remote
         .as_ref()
         .map_or_else(ide_core::home, |remote| remote.base.clone());
@@ -74,17 +75,17 @@ pub(crate) fn shown_workspace(workspace: Workspace, id: &str, mac: &str) -> Show
     };
     Shown {
         id: id.to_owned(),
-        name: host().title(workspace),
+        name: sidebar_host().title(workspace),
         path,
         mac: mac.to_owned(),
         remote: remote.map(|remote| remote.host),
         agents,
         trusted: workspace.is_trusted(),
-        runs_untrusted: host().runs_untrusted(),
-        orders: host().orders(),
-        git: host().git(workspace),
-        ci: host().ci(workspace),
-        served: host().served(workspace),
+        runs_untrusted: trust_policy_host().runs_untrusted(),
+        orders: extras_host().orders(),
+        git: summaries_host().git(workspace),
+        ci: summaries_host().ci(workspace),
+        served: places_host().served(workspace),
     }
 }
 
@@ -98,7 +99,7 @@ pub fn shown(path: &Path) -> String {
 }
 
 fn terminals(workspace: Workspace, id: &str) -> Vec<Session> {
-    host()
+    terminals_host()
         .terminals(workspace)
         .into_iter()
         .map(|terminal| Session {

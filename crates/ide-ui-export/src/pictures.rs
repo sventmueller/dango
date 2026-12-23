@@ -168,6 +168,7 @@ fn decoded_file(path: &Path, bytes: &[u8]) -> Option<Decoded> {
 /// its repository does, so a document from someone else cannot pull the user's files into what gets sent on. The rule
 /// is splat's.
 pub(crate) fn may_carry_along(path: &Path, doc_dir: Option<&Path>) -> bool {
+    ide_core::main_guard::blocking("looking where a document's picture lies");
     let Some(doc_dir) = doc_dir else { return false };
     let home = splat_markdown::url::home();
     let root = doc_dir

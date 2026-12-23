@@ -281,3 +281,21 @@ fn a_tab_that_ends_before_it_read_its_outbox_adds_to_it() {
     add(dir, &wanted, kept("second", Some("s1"), "/p")).unwrap();
     assert_eq!(texts(), ["moved", "first", "second"]);
 }
+
+#[test]
+fn a_message_that_comes_back_stands_before_what_was_typed_since_and_attaches_nothing_twice() {
+    let text = |name: &str| Attachment::File {
+        path: name.into(),
+        lines: None,
+    };
+    let back = UserMessage {
+        attachments: vec![text("a")],
+        ..message("first")
+    };
+    assert_eq!(
+        returned(&back, "then", vec![text("a"), text("b")]),
+        ("first\n\nthen".to_string(), vec![text("a"), text("b")])
+    );
+    assert_eq!(returned(&back, " ", Vec::new()).0, "first");
+    assert_eq!(returned(&message(""), "then", Vec::new()).0, "then");
+}

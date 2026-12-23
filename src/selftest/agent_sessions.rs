@@ -316,8 +316,8 @@ fn reopen(root: PathBuf, key: AgentKey) {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
     let title = tab.title();
-    if let Some(id) = controller.tab_with_key(&tab.tab_key()) {
-        controller.close_tab(id);
+    if let Some(id) = controller.tabs().with_key(&tab.tab_key()) {
+        controller.tabs().close(id);
     }
     let project = ide_ui_agent::probe::panel::claude_config_dir()
         .join("projects")

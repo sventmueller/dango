@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "The other side refused the connection.";
 "Ein Teil des Pfads ist kein Ordner." = "Part of the path is not a folder.";
 "Es gibt dort schon eine Datei dieses Namens." = "A file with this name already exists there.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "The file is damaged and stays unchanged until you repair it.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "The file cannot be read and stays unchanged.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "The file comes from a newer version and stays unchanged.";

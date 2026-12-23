@@ -17,6 +17,7 @@ use splat_i18n::{t, tf};
 
 use super::model::Tab;
 use super::panel::{CiPanel, with_panel};
+use super::rows::rules;
 use super::{log_tab, model, work};
 use ide_ui_common::constant;
 use ide_ui_common::util::ns;
@@ -71,7 +72,7 @@ impl CiPanel {
             return;
         };
         let workflows = self.read().workflows.clone();
-        let pulls = self.runs_workflows();
+        let pulls = rules::runs_workflows(&self.read());
         if pulls && workflows.is_empty() {
             return;
         }

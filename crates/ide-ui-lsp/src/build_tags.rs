@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use crate::keys;
 use dispatch2::MainThreadBound;
-use ide_core::settings::{Settings, keys};
+use ide_core::settings::Settings;
 use ide_lsp::Language;
 use ide_ui_common::util::main_soon;
 use objc2::MainThreadMarker;

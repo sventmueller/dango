@@ -2,7 +2,11 @@
 //! hunk's lines and only as tall as they are, whose edits stay within them while the lines move with what is typed.
 //! Undo, the language server and saving are the editor's own. Each editor owns its document, so an excerpt is a second
 //! copy of an open file's text; one copy at a time holds unsaved changes, and the others refuse edits until it is
-//! saved and they took it from the disk. A file open in a tab with unsaved changes gets no excerpt.
+//! saved, when they look at the file at once. A file open in a tab with unsaved changes gets no excerpt.
+//!
+//! The copies cannot share one document: AppKit's undo keeps places in the text of the view it recorded, which an edit
+//! made in another view moves without its knowing, and a language server hears of a file from one editor, so an edit
+//! two of them follow would reach it twice.
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -21,6 +25,7 @@ use objc2_foundation::{NSObjectProtocol, NSPoint, NSRange};
 use splat_i18n::{t, tf};
 
 use super::{EditorTextView, display_name, lsp, memory, multi, opening, saving};
+use crate::followers::{Follower, Turn};
 use crate::util::guarded;
 
 /// The lines, counted from 0, that the edits of an excerpt stay within: `first` up to before `end`.
@@ -150,7 +155,7 @@ pub fn excerpt(
     scroll.setHasVerticalScroller(false);
     scroll.setAutohidesScrollers(true);
     let read = path.clone();
-    let charset = crate::host::host().charset(&path);
+    let charset = crate::host::disk_host().charset(&path);
     match READS.ask_within(crate::reading::BUDGET, move || {
         crate::reading::read_file(&read, charset)
     }) {
@@ -177,18 +182,14 @@ pub fn excerpt(
 /// The path an editor of `workspace` already holds the file at `path` by, which may differ from it by a link, as a
 /// review's canonical root does; `path` when none holds it.
 fn held_path(workspace: &Workspace, path: &Path) -> PathBuf {
-    let real = path.canonicalize().ok();
-    crate::workspace_editors(workspace)
+    let mut held: Vec<PathBuf> = crate::workspace_editors(workspace)
         .iter()
-        .find_map(|v| {
-            let held = v.document().path()?.to_path_buf();
-            let same = held == path
-                || real
-                    .as_deref()
-                    .is_some_and(|real| held.canonicalize().is_ok_and(|h| h == real));
-            same.then_some(held)
-        })
-        .unwrap_or_else(|| path.to_path_buf())
+        .filter_map(|v| v.document().path().map(Path::to_path_buf))
+        .collect();
+    match ide_ui_common::disk::same_place(path, &held) {
+        Some(at) => held.swap_remove(at),
+        None => path.to_path_buf(),
+    }
 }
 
 /// The read of an excerpt's file ended after the excerpt was shown: it gets its editor, if the review still has it.
@@ -303,17 +304,24 @@ pub(crate) fn allows_lines(view: &EditorTextView, edits: impl IntoIterator<Item 
 
 /// Whether no other editor of the file of `view` holds unsaved changes, where one of the two is an excerpt.
 fn sole_copy(view: &EditorTextView) -> bool {
+    !copies(view).iter().any(|other| other.document().is_dirty())
+}
+
+/// The other editors that hold a copy of the text of `view`, where one of the two is an excerpt.
+fn copies(view: &EditorTextView) -> Vec<Retained<EditorTextView>> {
     let Some(path) = view.document().path().map(Path::to_path_buf) else {
-        return true;
+        return Vec::new();
     };
     let mine = is_excerpt(view);
-    !view.cx().editors().live().iter().any(|other| {
-        !std::ptr::eq(&**other, view)
-            && (mine || is_excerpt(other))
-            && other.document().path() == Some(path.as_path())
-            && other.document().is_dirty()
-    })
+    let mut others = view.cx().editors().live();
+    others.retain(|other| {
+        !std::ptr::eq(&**other, view) && (mine || is_excerpt(other)) && other.document().path() == Some(path.as_path())
+    });
+    others
 }
+
+/// The lines an excerpt is bound to move with the text.
+pub(crate) const BOUNDS: Follower = Follower::each(ide_core::signpost::name!("edit: excerpt"), Turn::Track, shift);
 
 /// The lines of the excerpt `view` follow `change`.
 pub(crate) fn shift(view: &EditorTextView, change: &Change) {
@@ -334,8 +342,12 @@ pub fn on_excerpt_saved(view: &NSView, then: Box<dyn Fn()>) {
     }
 }
 
-/// The excerpt `view` was saved.
+/// The editor `view` was saved: the other copies of its text take it from the file, and an excerpt tells its review. The
+/// folder's watcher would not tell them, as it reports only folders the file tree has read.
 pub(crate) fn saved(view: &EditorTextView) {
+    for copy in copies(view) {
+        crate::on_disk::look(view.cx(), &copy, crate::on_disk::Look::Changed);
+    }
     let scroll = view.enclosingScrollView();
     let then = (scroll.as_deref())
         .and_then(|scroll| scroll.downcast_ref::<ExcerptScroll>())
@@ -416,7 +428,7 @@ fn closed(view: &EditorTextView) {
     saving::closed(view);
     lsp::closed(view);
     memory::closed(view);
-    crate::host::host().closing(view.serial());
+    crate::host::events_host().closing(view.serial());
     view.cx()
         .editors()
         .retain(|w| w.load().is_some_and(|v| !std::ptr::eq(&*v, view)));

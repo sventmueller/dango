@@ -24,3 +24,4 @@
 "{} hat keinen Zugriff auf das Mikrofon. Erlaube ihn in den Systemeinstellungen unter Datenschutz & Sicherheit > Mikrofon." = "{} 無法取用麥克風。請在「系統設定」→「隱私權與安全性」→「麥克風」中允許取用。";
 "{} liest ihn dafür einmal, und macOS fragt nach. Wähle dort „Erlauben“, nicht „Immer erlauben“: So bleibt Lowspeaks Eintrag, wie er ist. {} legt den Schlüssel in einem eigenen Eintrag ab." = "{} 只會為此讀取一次，macOS 會先詢問你。請選擇「允許」，而非「永遠允許」：這樣 Lowspeak 的項目會保持不變。{} 會將金鑰存放在自己的項目中。";
 "Übernehmen" = "使用金鑰";
+"Der Schlüssel ließ sich nicht sichern: {}" = "無法儲存金鑰：{}";

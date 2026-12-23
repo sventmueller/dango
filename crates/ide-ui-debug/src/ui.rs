@@ -132,14 +132,14 @@ impl DebugOutlineView {
 
     /// Whether the row at `row` is a note or a switch right below a section.
     fn is_flush(&self, row: isize) -> bool {
+        use super::lists::RowKey;
         use super::model::rows::Key;
         use super::model::variables::Row;
-        use super::panel::RowKey;
         let Some(item) = self.itemAtRow(row) else {
             return false;
         };
         matches!(
-            super::panel::row_key(&item),
+            super::lists::row_key(&item),
             Some(
                 RowKey::Panel(Key::Empty(_) | Key::Filter(_) | Key::Breakpoint(..)) | RowKey::Inspector(Row::Empty(_))
             )

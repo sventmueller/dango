@@ -21,8 +21,9 @@ use splat_i18n::t;
 
 use super::ProjectSheet;
 use super::form::{CONTENT, Form};
-use crate::model::settings::{AGENTS, Origin, ProjectValue, agent_name, takes};
-use crate::model::{ranks, words};
+use crate::model::ranks::{self, agent_name, takes};
+use crate::model::settings::{AGENTS, Origin, ProjectValue};
+use crate::model::words;
 use crate::ui;
 use ide_ui_common::style::space;
 

@@ -272,11 +272,13 @@ impl FactoryPanel {
     /// change of runtimes alone goes into the rows' cells in place.
     pub(crate) fn reload(&self) {
         let drafts: Vec<(String, String)> = host()
-            .drafts(&self.ivars().root)
+            .factory(&self.ivars().root)
+            .drafts()
+            .unwrap_or_default()
             .iter()
             .map(|draft| (draft.id().to_string(), draft.label()))
             .collect();
-        let list = List::with_drafts(&host().panel(&self.ivars().root), &drafts);
+        let list = List::with_drafts(&host().factory(&self.ivars().root).panel().unwrap_or_default(), &drafts);
         let selected = self.selected_order();
         let words = list.symbol_words();
         let empty = list.is_empty();
@@ -423,7 +425,7 @@ impl FactoryPanel {
         let Some(id) = self.order_at(self.ui().outline.clickedRow()) else {
             return;
         };
-        let detail = host().order(&self.ivars().root, &id);
+        let detail = host().factory(&self.ivars().root).order(&id);
         let me: &AnyObject = self.as_ref();
         let open = ide_ui_common::util::item(mtm, t("Auftrag öffnen"), Some(sel!(ideFactoryOpenRow:)), "");
         // SAFETY: The panel answers the action and outlives the menu through the state's registry.

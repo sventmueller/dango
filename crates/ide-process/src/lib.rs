@@ -17,11 +17,11 @@
 mod agent_tree;
 pub mod complete;
 mod file_watch;
-pub mod framing;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub mod fuzzing;
 pub mod gate;
+mod kind;
 pub mod leftovers;
 pub mod order_env;
 pub mod pipes;
@@ -36,4 +36,5 @@ pub mod supervisor;
 pub mod tail;
 pub mod tool;
 
+pub use ide_base::framing;
 pub use supervisor::{Ending, Event, Kind, ProcessId, ProcessInfo, Spawned, Subscription, Supervisor};

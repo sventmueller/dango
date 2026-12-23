@@ -12,9 +12,8 @@ use ide_session::{
 use ide_thread::actor::Actor;
 use serde_json::{Value, json};
 
-use super::{Call, FoundSession, Notices, Ordered, ReviewFiles, StartedSession, TabEvent, Working, not_now};
-use crate::api::Command;
-use crate::{Host, Leitstand, SessionAccess};
+use super::{Call, FoundSession, Ordered, ReviewFiles, StartedSession, TabEvent, Working};
+use crate::{Host, Leitstand, SessionAccess, direct};
 
 /// What the server keeps beside the runtime for its clients.
 #[derive(Default)]
@@ -35,9 +34,7 @@ impl Served {
         let leitstand = cx.leitstand();
         match call {
             Call::Attach(root) => {
-                if leitstand.bridge.services().is_trusted(&root) {
-                    leitstand.attached(cx, &root);
-                }
+                direct::attach(cx, &root);
                 Value::Null
             }
             Call::TrustChanged(root) => {
@@ -160,26 +157,14 @@ fn read_or_command(cx: &dyn Host, call: Call) -> Value {
         Call::Detail { root, order } => to(leitstand.detail(&root, &order)),
         Call::ReviewFiles { root, order } => to(ReviewFiles(crate::review_files(leitstand, &root, &order))),
         Call::Has(root) => json!(leitstand.has(&root)),
-        Call::Notices(root) => to(Notices {
-            errors: leitstand.errors(&root),
-            loosenings: leitstand.pending_loosenings(&root),
-            problems: leitstand.restore_problems(&root),
-        }),
-        Call::New { root, order, .. } => to(Ordered(
-            leitstand.command(cx, &root, Command::New(*order)).ok_or_else(not_now),
-        )),
-        Call::Command { root, command, .. } => {
-            let command = leitstand.confirming_gates(&root, command);
-            leitstand.command(cx, &root, command);
-            to(leitstand.refusals(&root))
-        }
+        Call::Notices(root) => to(direct::notices(cx, &root)),
+        Call::New { root, order, .. } => to(Ordered(direct::new_order(cx, &root, *order))),
+        Call::Command { root, command, .. } => to(direct::command(cx, &root, command)),
         Call::CheckIssue { root, order } => {
             leitstand.check_issue(&root, &order);
             Value::Null
         }
-        Call::Spec { root, order } => to(leitstand
-            .with_order(&root, &order, |o| o.review().spec().map(str::to_string))
-            .flatten()),
+        Call::Spec { root, order } => to(direct::spec(cx, &root, &order)),
         Call::Worktree { root, order } => to(leitstand.worktree(&root, &order)),
         Call::OrderSession { root, order } => to(found(leitstand, &root, &order)),
         Call::Activity(root) => to(Working(SessionAccess(leitstand).activity(&root))),

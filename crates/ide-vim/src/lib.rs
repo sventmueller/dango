@@ -22,6 +22,8 @@
 mod diff;
 mod note;
 mod objects;
+mod outcome;
+mod read_only;
 mod restore;
 mod search;
 
@@ -45,77 +47,14 @@ use modalkit::prelude::{
 
 pub use note::Note;
 pub use objects::{Object, ObjectKind, Place};
+pub use outcome::{Effect, Mode, Outcome, Replacement};
 use search::{Found, Search, Step};
 
-/// The mode the keys are in, as the status bar shows it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Mode {
-    /// Keys move and run operators.
-    Normal,
-    /// Keys type text.
-    Insert,
-    /// Keys replace the characters under the cursor.
-    Replace,
-    /// A stretch of characters is selected.
-    Visual,
-    /// Whole lines are selected.
-    VisualLine,
-    /// A block of columns is selected.
-    VisualBlock,
-    /// A search pattern or an Ex command is being typed after `/`, `?` or `:`.
-    Prompt,
-}
-
-/// A change of the text: the characters from `start` to `end`, each a line and a column in characters counted from 0,
-/// make way for `text`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Replacement {
-    /// Where the replaced characters begin.
-    pub start: (usize, usize),
-    /// Where they end, not included.
-    pub end: (usize, usize),
-    /// What takes their place.
-    pub text: String,
-}
-
-/// What the editor does for Vim beyond replacing text.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Effect {
-    /// Undo this many steps of the editor's history.
-    Undo(usize),
-    /// Redo this many steps.
-    Redo(usize),
-    /// Save the file, as `:w` asks.
-    Save,
-    /// Close the editor's document and ask about unsaved changes as ⌘W does, as `:q` asks.
-    Close,
-    /// Close the editor's document and give its unsaved changes up, as `:q!` asks.
-    Discard,
-    /// Save the file and close the document once it is written, as `:wq` asks; with `false` only when it has unsaved
-    /// changes, and else close it as it is, as `:x` asks.
-    SaveAndClose(bool),
-    /// Say this in the status bar, such as a command Vim does not support here.
-    Note(Note),
-    /// Mark the match from the first place to the second, not included, each a line and a column in characters, or
-    /// none after `:noh`.
-    Highlight(Option<((usize, usize), (usize, usize))>),
-    /// Put this text on the system clipboard, which a command wrote into `"+` or `"*`, or into the unnamed register
-    /// while it is the clipboard.
-    Copy(String),
-    /// Indent these lines, counted from 0, by this many levels, or take as many away when negative, with the
-    /// editor's own rule for a level; `modalkit` leaves indenting to its user.
-    Indent(std::ops::Range<usize>, isize),
-    /// Indent these lines anew by the editor's rule, as `=` asks.
-    Reindent(std::ops::Range<usize>),
-}
-
-/// What a key or a run of keys did.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Outcome {
-    /// The changes of the text, in the order they apply.
-    pub replacements: Vec<Replacement>,
-    /// What else the editor does.
-    pub effects: Vec<Effect>,
+/// The copy as it was before a key.
+struct Before {
+    text: EditRope,
+    added_break: bool,
+    cursor: (usize, usize),
 }
 
 /// Vim's state for one editor.
@@ -139,6 +78,10 @@ pub struct Vim {
     line_undo: Option<(usize, String)>,
     /// The objects of the syntax for `af`, `ac` and `a/` (E373).
     finder: objects::Finder,
+    /// The text takes no changes.
+    read_only: bool,
+    /// The key fed now would have changed a text that takes no changes.
+    refused: bool,
 }
 
 impl Vim {
@@ -161,6 +104,8 @@ impl Vim {
             last_selection: None,
             line_undo: None,
             finder: objects::Finder::default(),
+            read_only: false,
+            refused: false,
         }
     }
 
@@ -288,7 +233,11 @@ impl Vim {
         let normal = self.mode() == Mode::Normal;
         let idle = normal && self.pending.is_empty();
         // A clone of the rope shares its nodes; it becomes text only when an action may have changed it.
-        let (before, before_break) = (self.buffer.get().clone(), self.added_break);
+        let before = Before {
+            text: self.buffer.get().clone(),
+            added_break: self.added_break,
+            cursor: self.cursor(),
+        };
         let unnamed = self.store.registers.unnamed_text();
         let mut effects = Vec::new();
         let mut undo_line = false;
@@ -300,7 +249,8 @@ impl Vim {
             false
         } else if idle && name == "U" {
             undo_line = true;
-            self.undo_line()
+            self.refused = self.read_only;
+            !self.read_only && self.undo_line()
         } else if normal && self.is_reselect(&name) {
             self.reselect(&mut effects);
             false
@@ -315,8 +265,11 @@ impl Vim {
                 effects.push(Effect::Copy(now));
             }
         }
+        if self.was_refused(&before, changes) {
+            return self.refuse(before, effects);
+        }
         let replacement = if changes {
-            self.changed_since(&before, before_break, !undo_line)
+            self.changed_since(&before.text, before.added_break, !undo_line)
         } else {
             None
         };
@@ -385,6 +338,9 @@ impl Vim {
 
     /// Carries out one action of the machine on the copy, or says what the editor does for it.
     fn act(&mut self, action: &Action<EmptyInfo>, context: &EditContext) -> Vec<Effect> {
+        if self.refuses(action, context) {
+            return Vec::new();
+        }
         let ctx = (self.group, &self.viewport, context);
         match action {
             Action::NoOp => Vec::new(),

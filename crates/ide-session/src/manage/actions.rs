@@ -11,7 +11,6 @@ use super::{Done, unavailable};
 use crate::agents::Agent;
 use crate::handle::{Handle, Inner};
 use crate::history::Resume;
-use crate::launch::PathKind;
 
 pub trait Actions {
     /// Compacts the conversation into a summary.
@@ -49,7 +48,7 @@ pub trait Actions {
 }
 
 /// An agent without action commands of its own.
-struct NoActions;
+pub(super) struct NoActions;
 
 impl Actions for NoActions {}
 
@@ -84,11 +83,11 @@ pub fn actions(handle: Option<&Handle>, place: ActionPlace) -> Box<dyn Actions> 
     match handle.map(Handle::inner) {
         Some(Inner::OpenCode(session)) => Box::new(super::opencode_actions::OpenCodeActions::new(session.clone())),
         Some(Inner::Codex(session)) => Box::new(super::codex_actions::CodexActions::new(Some(session.clone()), place)),
-        Some(Inner::Remote(remote)) if matches!(remote.kind, PathKind::Codex | PathKind::OpenCode) => {
+        Some(Inner::Remote(remote)) if remote.kind.traits().actions.is_some() => {
             Box::new(super::remote_actions::RemoteActions::new(remote.clone(), place))
         }
         None if place.agent == Agent::Codex => Box::new(super::codex_actions::CodexActions::new(None, place)),
-        _ => Box::new(NoActions),
+        Some(Inner::Claude(_) | Inner::Acp(_) | Inner::Remote(_)) | None => Box::new(NoActions),
     }
 }
 

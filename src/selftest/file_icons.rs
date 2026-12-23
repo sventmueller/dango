@@ -187,7 +187,6 @@ fn quick_open(root: PathBuf) {
         .and_then(|window| window.childWindows())
         .and_then(|children| children.firstObject());
     if let Some(panel) = panel {
-        panel.displayIfNeeded();
         snapshot(&panel, "file-icons-quick-open");
     }
     gone(root);

@@ -26,6 +26,7 @@ use super::WindowController;
 use super::agent_choices::AgentChoices;
 use super::panes::{PaneId, Panes, Place};
 use super::progress_ring::ProgressRing;
+use super::tab_status;
 use crate::terminal::Ring;
 use crate::util::{activate, fixed_size, item, ns, pin_edges, separator, submenu, symbol};
 use ide_ui_common::ui_size;
@@ -39,6 +40,7 @@ const ICON_HEIGHT: f64 = 14.0;
 /// The size of the symbol before a tab's title.
 const ICON_POINTS: f64 = 11.0;
 
+use ide_ui_common::workspace_host::AgentStatus;
 pub(crate) use ide_ui_common::workspace_host::{TabId, TabKind};
 mod format_place;
 #[cfg(feature = "selftest")]
@@ -62,7 +64,7 @@ pub(crate) struct Document {
     title: RefCell<String>,
     preview: Cell<bool>,
     dirty: Cell<bool>,
-    status: RefCell<Option<Retained<NSColor>>>,
+    status: Cell<AgentStatus>,
     /// How far the work of its program is, which its tab shows when no document has a dot.
     progress: Cell<Option<Ring>>,
     tint: RefCell<Option<Retained<NSColor>>>,
@@ -123,7 +125,7 @@ impl Document {
             title: RefCell::new(title.to_string()),
             preview: Cell::new(false),
             dirty: Cell::new(false),
-            status: RefCell::new(None),
+            status: Cell::default(),
             progress: Cell::new(None),
             tint: RefCell::new(None),
             four_colours: RefCell::new(None),
@@ -165,12 +167,12 @@ impl Document {
         self.dirty.get()
     }
 
-    pub(super) fn status_colour(&self) -> Option<Retained<NSColor>> {
-        self.status.borrow().clone()
+    pub(super) fn status(&self) -> AgentStatus {
+        self.status.get()
     }
 
-    pub(crate) fn set_status(&self, color: Option<&NSColor>) {
-        *self.status.borrow_mut() = color.map(objc2::Message::retain);
+    pub(crate) fn set_status(&self, status: AgentStatus) {
+        self.status.set(status);
     }
 
     pub(crate) fn set_progress(&self, ring: Option<Ring>) {
@@ -530,7 +532,7 @@ impl TabWindow {
         self.panes.set_active(pane);
         self.refresh();
         if let Some(controller) = self.controller.load() {
-            controller.restoring().load_restored_editors(self);
+            controller.restoring().load_editors_of(self);
         }
         match self.panes.focus_target(pane) {
             Some(view) => self.window().makeFirstResponder(Some(&view)),
@@ -567,7 +569,7 @@ impl TabWindow {
             return;
         };
         match self.controller.load() {
-            Some(controller) => controller.retitle_tabs(Some(self)),
+            Some(controller) => controller.tabs().retitle(Some(self)),
             None => self.show_title(&doc.title()),
         }
         let tab = self.window().tab();
@@ -594,12 +596,13 @@ impl TabWindow {
     }
 
     fn show_accessory(&self, documents: &[Rc<Document>]) {
-        let status = documents.iter().find_map(|doc| doc.status.borrow().clone());
+        let status = tab_status::first_shown(documents.iter().map(|doc| doc.status()));
         // macOS draws no mark for an edited window on its tab, so a tab in the background would hide unsaved text.
         let unsaved = documents.iter().find(|doc| doc.dirty.get());
-        if let Some(color) = &status {
-            self.status.setContentTintColor(Some(color));
-            objc2_app_kit::NSAccessibility::setAccessibilityLabel(&*self.status, Some(&ns(status_words(color))));
+        if let Some(status) = status {
+            self.status.setContentTintColor(tab_status::colour(status).as_deref());
+            let words = tab_status::words(status).map(ns);
+            objc2_app_kit::NSAccessibility::setAccessibilityLabel(&*self.status, words.as_deref());
         } else if let Some(doc) = unsaved {
             self.status.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
             let words = tf("„{}“ hat ungesicherte Änderungen.", &[&doc.title()]);
@@ -608,7 +611,7 @@ impl TabWindow {
         let progress = documents.iter().find_map(|doc| doc.progress.get());
         let dot: &NSView = &self.status;
         let ring: &NSView = &self.ring;
-        let wanted = match (&status, unsaved, progress) {
+        let wanted = match (status, unsaved, progress) {
             (Some(_), _, _) | (None, Some(_), _) => Some(dot),
             (None, None, Some(progress)) => {
                 self.ring.show(progress);
@@ -802,16 +805,6 @@ fn status_dot(mtm: MainThreadMarker) -> Retained<NSImageView> {
     status.setImage(symbol("circle.fill", "").as_deref());
     ui_size::follow_image_symbol(&status, 7.0);
     status
-}
-
-/// What a tab's dot of `color` means, for VoiceOver: red waits for the user, as an agent's question or an order does;
-/// any other colour works.
-pub(super) fn status_words(color: &NSColor) -> &'static str {
-    if *color == *NSColor::systemRedColor() {
-        t("Wartet auf dich")
-    } else {
-        t("Arbeitet")
-    }
 }
 
 /// The view at or under `view` to give the keyboard focus: a text view if there is one, first one to write in, as an

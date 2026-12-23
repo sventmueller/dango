@@ -45,6 +45,52 @@ struct FolderIntake {
     checking: BTreeSet<OrderId>,
 }
 
+/// How long the reads are held back by a rate limit that does not say until when, in seconds.
+const HELD: i64 = 15 * 60;
+
+impl FolderIntake {
+    /// Whether the folder's issues may be read at `now`; if so, their read counts as on its way.
+    fn begin(&mut self, now: i64) -> bool {
+        let may = !self.reading && now >= self.not_before;
+        self.reading |= may;
+        may
+    }
+
+    /// Whether the issue of `order` may be read again at `now`; if so, its read counts as on its way.
+    fn begin_check(&mut self, order: &OrderId, now: i64) -> bool {
+        now >= self.not_before && self.checking.insert(order.clone())
+    }
+
+    /// The read of the folder's issues ended with `error`; what to report of it, once for a failure that lasts. A rate
+    /// limit is none, it only holds the reads back.
+    fn ended(&mut self, error: Option<&ide_ci::Error>, now: i64) -> Option<String> {
+        self.reading = false;
+        let limited = self.hold_back(error, now);
+        self.failed(error.filter(|_| !limited).map(ToString::to_string))
+    }
+
+    /// The read ended without its issues for `why`; it, if it is news.
+    fn unread(&mut self, why: String) -> Option<String> {
+        self.reading = false;
+        self.failed(Some(why))
+    }
+
+    fn failed(&mut self, failure: Option<String>) -> Option<String> {
+        let news = failure != self.failure;
+        self.failure.clone_from(&failure);
+        failure.filter(|_| news)
+    }
+
+    /// Holds the reads back if `error` is a rate limit; whether it is one.
+    fn hold_back(&mut self, error: Option<&ide_ci::Error>, now: i64) -> bool {
+        let Some(ide_ci::Error::RateLimited { until }) = error else {
+            return false;
+        };
+        self.not_before = until.unwrap_or(now + HELD);
+        true
+    }
+}
+
 /// The issues taken in as orders, by their page, kept per project on this Mac.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Taken {
@@ -55,12 +101,13 @@ fn taken_file(project: &Path) -> PathBuf {
     project.join("intake.json")
 }
 
-fn load_taken(project: &Path) -> BTreeSet<String> {
-    std::fs::read(taken_file(project))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Taken>(&bytes).ok())
-        .map(|t| t.taken)
-        .unwrap_or_default()
+/// The issues taken in before. A record that cannot be read is no empty one: every issue would become an order again.
+fn load_taken(project: &Path) -> std::io::Result<BTreeSet<String>> {
+    match std::fs::read(taken_file(project)) {
+        Ok(bytes) => Ok(serde_json::from_slice::<Taken>(&bytes)?.taken),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BTreeSet::new()),
+        Err(error) => Err(error),
+    }
 }
 
 fn save_taken(project: &Path, taken: BTreeSet<String>) -> std::io::Result<()> {
@@ -71,7 +118,7 @@ fn save_taken(project: &Path, taken: BTreeSet<String>) -> std::io::Result<()> {
 /// What one read of a folder's issues found, with the issues taken before.
 struct Read {
     issues: ide_ci::Result<Vec<ide_ci::Issue>>,
-    taken: BTreeSet<String>,
+    taken: std::io::Result<BTreeSet<String>>,
 }
 
 impl Leitstand {
@@ -82,10 +129,9 @@ impl Leitstand {
         for (root, label, project) in self.folders.intake_folders() {
             let mut intake = self.intake.borrow_mut();
             let state = intake.folders.entry(root.clone()).or_default();
-            if state.reading || now < state.not_before || !services.is_trusted(&root) {
+            if !services.is_trusted(&root) || !state.begin(now) {
                 continue;
             }
-            state.reading = true;
             drop(intake);
             let back = self.back();
             let (folder, done_root, forge) = (root.clone(), root.clone(), services.clone());
@@ -110,31 +156,24 @@ impl Leitstand {
         let failure = {
             let mut intake = self.intake.borrow_mut();
             let state = intake.folders.entry(root.to_path_buf()).or_default();
-            state.reading = false;
-            let issues = match read.as_ref().map(|r| &r.issues) {
-                Some(Ok(_)) => None,
-                Some(Err(ide_ci::Error::RateLimited { until })) => {
-                    state.not_before = until.unwrap_or_else(|| ide_ci::now() + 15 * 60);
-                    None
-                }
-                Some(Err(error)) => Some(error.to_string()),
-                None => Some("the read panicked".to_string()),
-            };
-            let report = issues.is_some() && issues != state.failure;
-            state.failure.clone_from(&issues);
-            issues.filter(|_| report)
+            match read.as_ref().map(|r| (&r.issues, &r.taken)) {
+                Some((Ok(_), Err(error))) => state.unread(error.to_string()),
+                Some((issues, _)) => state.ended(issues.as_ref().err(), ide_ci::now()),
+                None => state.unread("the read panicked".to_string()),
+            }
         };
         if let Some(failure) = failure {
             ide_core::diag::report("reading issues for the Leitstand", failure);
         }
         let Some(Read {
             issues: Ok(issues),
-            mut taken,
+            taken,
         }) = read
         else {
             return;
         };
         self.issue_updates(cx, root, &issues);
+        let Ok(mut taken) = taken else { return };
         let orders = self.folders.new_issue_orders(root, &issues, &taken);
         if orders.is_empty() {
             return;
@@ -176,7 +215,7 @@ impl Folders {
     pub(super) fn intake_folders(&self) -> Vec<(PathBuf, String, PathBuf)> {
         self.borrow()
             .iter()
-            .filter(|(_, f)| f.factory.errors().is_empty())
+            .filter(|(_, f)| f.factory.regime().errors().is_empty())
             .filter_map(|(root, f)| {
                 let intake = f.factory.rules().intake()?;
                 Some((root.clone(), intake.label.clone(), f.project.clone()))
@@ -212,7 +251,9 @@ impl Folders {
                 let origin = IssueOrigin::freeze(issue.url(), issue.number(), issue.author(), issue.body());
                 issue_order(origin, issue.title())
             })
-            .filter(|order| check_new_order(order, factory.rules(), factory.stage(), false, &folder.agents).ok())
+            .filter(|order| {
+                check_new_order(order, factory.rules(), factory.regime().stage(), false, &folder.agents).ok()
+            })
             .collect()
     }
 }
@@ -260,7 +301,7 @@ impl Leitstand {
         {
             let mut intake = self.intake.borrow_mut();
             let state = intake.folders.entry(root.to_path_buf()).or_default();
-            if ide_ci::now() < state.not_before || !state.checking.insert(order.clone()) {
+            if !state.begin_check(order, ide_ci::now()) {
                 return;
             }
         }
@@ -291,9 +332,7 @@ impl Leitstand {
     ) {
         if let Some(state) = self.intake.borrow_mut().folders.get_mut(root) {
             state.checking.remove(order);
-            if let Some(Err(ide_ci::Error::RateLimited { until })) = &read {
-                state.not_before = until.unwrap_or_else(|| ide_ci::now() + 15 * 60);
-            }
+            state.hold_back(read.as_ref().and_then(|read| read.as_ref().err()), ide_ci::now());
         }
         let Some(Ok(issue)) = read else { return };
         if issue.url() == url {
@@ -342,4 +381,50 @@ fn intake_tick(back: &Back) {
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
+pub(crate) mod selftest_probe;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_reads_its_issues_once_at_a_time_and_not_before_a_rate_limit_is_over() {
+        let mut state = FolderIntake::default();
+        assert!(state.begin(100));
+        assert!(!state.begin(100), "a read is on its way");
+        assert_eq!(
+            state.ended(Some(&ide_ci::Error::RateLimited { until: Some(200) }), 100),
+            None
+        );
+        assert!(!state.begin(199) && !state.begin_check(&OrderId("o-1".into()), 199));
+        assert!(state.begin(200));
+        state.ended(Some(&ide_ci::Error::RateLimited { until: None }), 200);
+        assert!(!state.begin(200 + HELD - 1) && state.begin(200 + HELD));
+    }
+
+    #[test]
+    fn a_failure_that_lasts_is_reported_once() {
+        let mut state = FolderIntake::default();
+        assert_eq!(state.unread("no".into()).as_deref(), Some("no"));
+        assert_eq!(state.unread("no".into()), None);
+        assert_eq!(state.ended(None, 0), None);
+        assert_eq!(state.unread("no".into()).as_deref(), Some("no"));
+    }
+
+    #[test]
+    fn an_order_whose_issue_is_being_read_is_not_asked_for_again() {
+        let mut state = FolderIntake::default();
+        let order = OrderId("o-1".into());
+        assert!(state.begin_check(&order, 0) && !state.begin_check(&order, 0));
+    }
+
+    #[test]
+    fn a_damaged_record_of_taken_issues_is_not_an_empty_one() {
+        let project = ide_core::testing::scratch("leitstand-taken");
+        assert!(load_taken(&project).unwrap().is_empty(), "nothing was taken yet");
+        save_taken(&project, BTreeSet::from(["28".to_string()])).unwrap();
+        assert_eq!(load_taken(&project).unwrap().len(), 1);
+        std::fs::write(taken_file(&project), "{").unwrap();
+        assert!(load_taken(&project).is_err());
+    }
+}

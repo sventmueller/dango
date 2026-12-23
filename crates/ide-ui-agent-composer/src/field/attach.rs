@@ -18,6 +18,7 @@ use super::ComposeField;
 use crate::outside;
 use ide_ui_common::constant;
 use ide_ui_common::util::{main_soon, ns};
+use splat_i18n::t;
 
 impl ComposeField {
     /// Takes pictures, files and text from a web page from a paste or a drop as attachments; whether there were any.
@@ -131,7 +132,12 @@ impl ComposeField {
     fn arrived(&self, id: u64, attachments: Option<Vec<Attachment>>) {
         if attachments.is_none() {
             ide_core::diag::report("attaching a file or picture", "it could not be read");
-            objc2_app_kit::NSBeep();
+            ide_ui_common::alert::notice(
+                self.mtm,
+                "unread-attachment",
+                t("Der Anhang ließ sich nicht hinzufügen."),
+                t("Die Datei oder das Bild ließ sich nicht lesen."),
+            );
         }
         let send = self.attached.borrow_mut().arrived(id, attachments);
         self.attachments_changed();

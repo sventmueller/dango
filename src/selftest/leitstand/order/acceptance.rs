@@ -79,7 +79,7 @@ pub(super) fn menus(controller: &WindowController, id: &OrderId, tree: &Path) {
     let path = tree.join(REPORT);
     check(
         "\"Bericht öffnen\" from the menu opens the report the order wrote in an editor",
-        controller.tab_with_key(&path.to_string_lossy()).is_some(),
+        controller.tabs().with_key(&path.to_string_lossy()).is_some(),
         path.display().to_string(),
     );
 }

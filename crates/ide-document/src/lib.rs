@@ -22,6 +22,7 @@ pub mod history;
 pub mod line_diff;
 pub mod merge;
 pub mod recovery;
+mod revision;
 pub mod spacing;
 pub mod store;
 pub mod syntax;
@@ -32,10 +33,11 @@ pub use anchor::{Anchor, Bias, DocumentId, Resolved};
 pub use charset::{Charset, Unmappable};
 pub use disk::{FileContent, LARGE_FILE_BYTES, LONG_LINE_CHARS, ReadOnly};
 pub use document::{
-    ChangedOnDisk, DiskCheck, DiskProbe, Document, LineEnding, LineEndings, Outcome, Reformat, ReformatError, Revision,
-    SaveError, SaveJob, Saved, Snapshot,
+    ChangedOnDisk, DiskCheck, DiskFound, DiskLook, DiskProbe, Document, LineEnding, LineEndings, MergeError, MergeJob,
+    Outcome, Reformat, ReformatError, SaveError, SaveJob, Saved, Settled, Snapshot,
 };
 pub use edit::{Change, Edit, EditError, back_to_front};
+pub use revision::Revision;
 pub use splat_file_state::{Encoding, FileFormat, Fingerprint, Stamp};
 pub use store::{Checksum, New, Store, StoreError};
 pub use text::{Point, PositionError, Text, Unit};

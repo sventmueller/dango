@@ -35,8 +35,7 @@ fn collect(shared: &Arc<Shared>, method: &str, params: &Value, timeout: Duration
             page_params["cursor"] = json!(cursor);
         }
         let page = shared
-            .call(method, page_params, None, reply::raw)
-            .patient(timeout)
+            .call_within(method, page_params, None, reply::raw, timeout)
             .wait()?;
         let page: Page = read(&page);
         let items = page
@@ -60,16 +59,15 @@ impl Shared {
         timeout: Duration,
         read: reply::Read<T>,
     ) -> Reply<T> {
-        let (tx, reply) = self.detached(timeout * 4, read);
+        let (answering, reply) = reply::pair(read);
+        answering.expire_after(timeout * 4);
         let shared = self.clone();
-        let spawned = std::thread::Builder::new()
-            .name("codex-pages".into())
-            .spawn(move || drop(tx.send(collect(&shared, method, &params, timeout))));
-        if let Err(error) = spawned {
-            let (tx, failed) = self.detached(timeout, read);
-            drop(tx.send(Err(SessionError::NotStarted(ide_agent_core::Cause::new(error)))));
-            return failed;
-        }
+        ide_core::thread::detach_answering(
+            "codex-pages",
+            answering,
+            move |answering| answering.answer(collect(&shared, method, &params, timeout)),
+            |answering, error| answering.answer(Err(SessionError::NotStarted(ide_agent_core::Cause::new(error)))),
+        );
         reply
     }
 }

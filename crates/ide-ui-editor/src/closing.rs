@@ -49,7 +49,7 @@ pub(crate) fn may_close(cx: &State, workspace: &Workspace, id: TabId, again: &Ag
     if view.ivars().file.given_up.get() {
         return Answer::Yes;
     }
-    if ide_core::unattended::is() {
+    if ide_ui_common::unattended::is() {
         give_up(cx, &view);
         return Answer::Yes;
     }
@@ -103,7 +103,7 @@ pub(super) fn give_up(cx: &State, view: &EditorTextView) {
 /// cancels, every editor keeps its copy.
 pub fn confirm_quit(mtm: MainThreadMarker, again: &Again) -> Answer {
     let cx = &crate::state();
-    if ide_core::unattended::is() {
+    if ide_ui_common::unattended::is() {
         cx.editors().live().iter().for_each(|view| give_up(cx, view));
         return Answer::Yes;
     }

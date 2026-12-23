@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "רשומה זו דורשת גרסה חדשה יותר של האפליקציה.";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "לא ניתן היה לשמור את ההודעה ב-Mac הזה, ולכן היא לא נשלחה. יש לבדוק את השטח הפנוי ולשלוח אותה שוב.";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "השרת אינו מכיר את הפקודה הזו. יש לעדכן את השרת.";
+"Auf claude.ai verbinden" = "חיבור ב-claude.ai";
+"Nichts gefunden" = "לא נמצא דבר";
+"Regel „{}“ entfernen?" = "להסיר את הכלל ״{}״?";
+"Standard (empfohlen)" = "ברירת המחדל (מומלץ)";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "יש לחבר את השרת בדפדפן ואז ללחוץ כאן על ״חיבור מחדש״.";
+"Weitere anzeigen ({})" = "הצגת עוד ({})";
+"„{}“ liegt in der Zwischenablage." = "הפקודה ״{}״ נמצאת בלוח העריכה.";

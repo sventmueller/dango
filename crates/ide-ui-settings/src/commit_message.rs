@@ -74,6 +74,13 @@ pub(crate) struct CommitMessageShown {
     shown: RefCell<Option<Retained<CommitMessageSettings>>>,
 }
 
+/// Shows the part's settings as they are stored.
+pub(crate) fn reload(state: &State) {
+    if let Some(part) = state.commit_message_settings.shown.borrow().as_ref() {
+        part.fill();
+    }
+}
+
 /// The heading, notes and controls of the part, for the Agent tab's column of views.
 pub(crate) fn views(state: &State, mtm: MainThreadMarker) -> Vec<Retained<NSView>> {
     let this = CommitMessageSettings::alloc(mtm).set_ivars(Ivars {
@@ -217,8 +224,15 @@ impl CommitMessageSettings {
             };
             let Some(views) = this.ivars().views.get() else { return };
             this.fill_models();
-            if let Ok(models) = result
-                && views.model.stringValue().to_string().trim().is_empty()
+            let models = match result {
+                Ok(models) => models,
+                Err(error) => {
+                    let message = t("Die Modelle des Anbieters ließen sich nicht laden.");
+                    ide_ui_common::alert::notice(this.mtm(), "unread-models", message, &error.0);
+                    return;
+                }
+            };
+            if views.model.stringValue().to_string().trim().is_empty()
                 && let Some(first) = models.first()
             {
                 views.model.setStringValue(&ns(&first.id));
@@ -235,8 +249,8 @@ impl CommitMessageSettings {
             model,
         });
         let mut settings = Settings::load_user();
-        if let Err(error) = settings.set(&MODEL, &choice) {
-            ide_ui_common::diag::report("saving the model for commit messages", error);
+        if !ide_ui_common::unsaved::kept("saving the model for commit messages", settings.set(&MODEL, &choice)) {
+            self.fill();
         }
     }
 }

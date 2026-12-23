@@ -76,7 +76,7 @@ impl FieldPart {
             return;
         }
         let field = InputField::new(view.mtm(), view.id());
-        view.ivars().parts.add(view, field.view(), crate::parts::Place::Bottom);
+        view.ivars().pane.add(view, field.view(), crate::pane::Place::Bottom);
         let _ = self.input.set(field);
         self.style(view);
     }
@@ -267,9 +267,7 @@ impl FieldPart {
         let Some(rest) = line.strip_prefix(text.as_str()) else {
             return false;
         };
-        let spaces = rest.len() - rest.trim_start().len();
-        let word = rest[spaces..].find(char::is_whitespace).unwrap_or(rest.len() - spaces);
-        let taken = format!("{text}{}", &rest[..spaces + word]);
+        let taken = format!("{text}{}", super::raw::next_word(rest));
         view.ivars().menu.close_quietly();
         field.set_text(&taken);
         true
@@ -364,7 +362,7 @@ impl FieldPart {
     /// never built.
     pub(crate) fn font(view: &TerminalView) -> Retained<NSFont> {
         let size = view.font_size();
-        let family = crate::host().config().face().family;
+        let family = crate::host::settings_host().config().face().family;
         (!family.is_empty() && family != "SF Mono")
             .then(|| NSFont::fontWithName_size(&ide_ui_common::util::ns(&family), size))
             .flatten()

@@ -1,0 +1,86 @@
+//! What [`Git`] asks git itself before a command in an untrusted folder, for the settings of [`crate::untrusted`].
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+use ide_core::LockIgnoringPoison;
+use ide_git_files::Found;
+
+use super::{Call, GITLINKS_KEPT, Git, failure};
+use crate::error::{Error, Result};
+use crate::untrusted::{self, Policy, UserConfig};
+
+impl Git {
+    /// Fails for a git that ignores the settings [`Policy::Untrusted`] relies on.
+    pub(super) fn check_takes_settings(&self, dir: &Path) -> Result<()> {
+        if self.inner.takes_settings.get().is_some() {
+            return Ok(());
+        }
+        let probe = [
+            ("GIT_CONFIG_COUNT", "1"),
+            ("GIT_CONFIG_KEY_0", "ide.probe"),
+            ("GIT_CONFIG_VALUE_0", "1"),
+        ]
+        .map(|(name, value)| (OsString::from(name), OsString::from(value)));
+        // In a folder of no project, as its broken configuration would fail this too.
+        let root = Path::new("/");
+        let output = self.run(Call::new(root, ["config", "--get", "ide.probe"], Policy::Trusted).envs(&probe))?;
+        if output.stdout.trim_ascii() != b"1" {
+            // `config --get` says 1 and nothing else for a key that is not set.
+            if output.code != 1 || !output.stderr.is_empty() {
+                return Err(failure(&output));
+            }
+            return Err(Error::UncheckedConfig {
+                path: dir.to_path_buf(),
+                why: untrusted::IGNORES_SETTINGS,
+            });
+        }
+        let _ = self.inner.takes_settings.set(());
+        Ok(())
+    }
+
+    /// The user's system and global configuration as git reads it in `dir`, where conditional includes may apply.
+    pub(super) fn users(&self, dir: &Path) -> UserConfig {
+        let read = |scope: &str| {
+            let call = Call::new(dir, ["config", "--includes", "-z", "--list", scope], Policy::Trusted)
+                .envs(&untrusted::fixed_environment());
+            // Git fails where the file is missing, which is no news.
+            self.run(call)
+                .inspect_err(|error| ide_core::diag::report("reading the user's git configuration", error))
+                .ok()
+                .filter(|output| output.code == 0)
+                .map(|output| output.stdout)
+        };
+        UserConfig::parse(&[read("--system"), read("--global")])
+    }
+
+    /// The submodules the index of `found` records, as paths below its working tree; git's own reading of the index
+    /// with the settings that hold whatever the repository configures, as `ls-files` runs nothing else.
+    pub(super) fn gitlinks(&self, found: &Found) -> Result<Vec<PathBuf>> {
+        let stamp = std::fs::metadata(found.git_dir.join("index"))
+            .ok()
+            .and_then(|meta| Some((meta.modified().ok()?, meta.len())));
+        if let Some((known, links)) = self.inner.gitlinks.lock_ignoring_poison().get(&found.git_dir)
+            && *known == stamp
+            && stamp.is_some()
+        {
+            return Ok(links.clone());
+        }
+        let call = Call::new(&found.root, ["ls-files", "--stage", "-z"], Policy::Trusted)
+            .envs(&untrusted::fixed_environment());
+        let output = self.run(call)?;
+        if output.code != 0 {
+            return Err(Error::UncheckedConfig {
+                path: found.git_dir.join("index"),
+                why: "an index git cannot list, so its submodules cannot be checked",
+            });
+        }
+        let links = untrusted::gitlinks(&output.stdout);
+        let mut known = self.inner.gitlinks.lock_ignoring_poison();
+        if known.len() >= GITLINKS_KEPT {
+            known.clear();
+        }
+        known.insert(found.git_dir.clone(), (stamp, links.clone()));
+        Ok(links)
+    }
+}

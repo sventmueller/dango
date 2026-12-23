@@ -7,14 +7,16 @@ use std::collections::BTreeMap;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
-use ide_factory::OrderId;
 use ide_factory::budget::DailyAccount;
 use ide_factory::log::{LogEntry, LogFailure};
 use ide_factory::quota::QuotaBook;
 use ide_factory::workflow::recurring::Schedule;
 use ide_factory::workflow::rules::Confirmations;
+use ide_factory::{OrderId, RestoreProblem, UnreadFile};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+
+use super::learning::Dates;
 
 /// The folder of everything the Leitstand keeps.
 pub(super) fn base() -> PathBuf {
@@ -81,11 +83,11 @@ pub(super) fn delete_order(project: &Path, order: &OrderId) -> io::Result<()> {
 }
 
 fn confirmations_file(project: &Path) -> PathBuf {
-    project.join("confirmations.json")
+    project.join(UnreadFile::CONFIRMATIONS)
 }
 
 fn schedule_file(project: &Path) -> PathBuf {
-    project.join("recurring.json")
+    project.join(UnreadFile::DATES)
 }
 
 fn day_file(base: &Path) -> PathBuf {
@@ -97,47 +99,77 @@ fn quotas_file(base: &Path) -> PathBuf {
 }
 
 /// The texts of every order log of the project, in the order of their names, as they were read; each log is put back
-/// in shape first, so the next entry starts a line of its own and is read after a restart (E167).
-pub(super) fn read_logs(project: &Path) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(orders(project)) else {
-        return Vec::new();
+/// in shape first, so the next entry starts a line of its own and is read after a restart (E167). With them, the logs
+/// that could not be read or put back in shape, whose orders would otherwise be missing without a word.
+pub(super) fn read_logs(project: &Path) -> (Vec<String>, Vec<RestoreProblem>) {
+    let unreadable = |log: usize, order: Option<OrderId>, error: io::Error| {
+        ide_core::diag::report("reading an order log", error);
+        RestoreProblem {
+            log,
+            order,
+            cut: false,
+            stopped_at: None,
+            unreadable: true,
+            newer: false,
+            file: None,
+        }
     };
-    let mut files: Vec<PathBuf> = entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|x| x == "jsonl"))
-        .collect();
+    let listed = std::fs::read_dir(orders(project)).and_then(|entries| {
+        entries
+            .map(|entry| entry.map(|e| e.path()))
+            .collect::<io::Result<Vec<PathBuf>>>()
+    });
+    let mut files = match listed {
+        Ok(files) => files,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Default::default(),
+        Err(error) => return (Vec::new(), vec![unreadable(0, None, error)]),
+    };
+    files.retain(|path| path.extension().is_some_and(|x| x == "jsonl"));
     files.sort();
-    files
-        .iter()
-        .filter_map(|path| match std::fs::read_to_string(path) {
-            Ok(text) => {
-                repair(path, &text);
-                Some(text)
-            }
+    let (mut logs, mut problems) = (Vec::new(), Vec::new());
+    for (index, path) in files.iter().enumerate() {
+        let read = std::fs::read_to_string(path).and_then(|text| repair(path, &text).map(|()| text));
+        match read {
+            Ok(text) => logs.push(text),
             Err(error) => {
-                ide_core::diag::report("reading an order log", error);
-                None
+                let order = path.file_stem().map(|id| OrderId(id.to_string_lossy().into_owned()));
+                problems.push(unreadable(index, order, error));
             }
-        })
-        .collect()
+        }
+    }
+    (logs, problems)
 }
 
 /// Cuts a log back to the lines a restart reads, through a file beside it; what no longer counts is kept in a file
-/// of its own for a look by hand.
-fn repair(file: &Path, text: &str) {
+/// of its own for a look by hand, and nothing is cut before it is there. A log a newer build wrote in stays whole
+/// (E519).
+fn repair(file: &Path, text: &str) -> io::Result<()> {
     let Some(repair) = ide_factory::log::repair(text) else {
-        return;
+        return Ok(());
     };
     if !repair.dropped.trim().is_empty() {
-        let aside = file.with_extension("dropped");
-        if let Err(error) = std::fs::write(&aside, repair.dropped.as_bytes()) {
-            ide_core::diag::report("keeping the damaged end of an order log", error);
-        }
+        keep_dropped(file, repair.dropped.as_bytes())?;
     }
-    if let Err(error) = write_atomically(file, repair.kept.as_bytes()) {
-        ide_core::diag::report("repairing an order log", error);
+    write_atomically(file, repair.kept.as_bytes())
+}
+
+/// Keeps `dropped` beside `log` under a name nothing has yet, unless an earlier try kept the same there.
+fn keep_dropped(log: &Path, dropped: &[u8]) -> io::Result<()> {
+    for number in 1..=u32::MAX {
+        let aside = log.with_extension(format!("{number}.dropped"));
+        let mut file = match std::fs::OpenOptions::new().write(true).create_new(true).open(&aside) {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                if std::fs::read(&aside).is_ok_and(|kept| kept == dropped) {
+                    return Ok(());
+                }
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
+        return file.write_all(dropped).and_then(|()| file.sync_all());
     }
+    Err(io::Error::from(io::ErrorKind::AlreadyExists))
 }
 
 /// One order's entries of a step, for its log.
@@ -302,37 +334,106 @@ pub(super) fn write_atomically(file: &Path, text: &[u8]) -> io::Result<()> {
     ide_core::atomic_write::write(file, text)
 }
 
-fn load<T: DeserializeOwned + Default>(file: &Path) -> T {
+/// What `file` keeps, the default where there is none yet, or why it cannot be read: `InvalidData` when it is damaged.
+fn load<T: DeserializeOwned + Default>(file: &Path) -> io::Result<T> {
     match std::fs::read(file) {
-        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
-            ide_core::diag::report("reading what the Leitstand keeps", error);
-            T::default()
-        }),
-        Err(_) => T::default(),
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(T::default()),
+        Err(error) => Err(error),
     }
 }
 
-fn save<T: Serialize>(file: &Path, value: &T) {
-    let written = serde_json::to_vec_pretty(value)
-        .map_err(io::Error::other)
-        .and_then(|bytes| write_atomically(file, &bytes));
-    if let Err(error) = written {
+/// Moves `file` out of the way under a name of the time `wall` nothing has yet, and gives that name.
+fn set_aside(file: &Path, wall: u64) -> io::Result<String> {
+    let stem = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let free = (0..=u32::MAX)
+        .map(|n| match n {
+            0 => format!("{stem}-unreadable-{wall}.json"),
+            n => format!("{stem}-unreadable-{wall}-{n}.json"),
+        })
+        .find(|name| std::fs::symlink_metadata(file.with_file_name(name)).is_err())
+        .ok_or_else(|| io::Error::from(io::ErrorKind::AlreadyExists))?;
+    std::fs::rename(file, file.with_file_name(&free))?;
+    Ok(free)
+}
+
+/// A kept file that could not be read.
+struct Unread(UnreadFile);
+
+impl Unread {
+    fn problem(self) -> RestoreProblem {
+        RestoreProblem {
+            log: 0,
+            order: None,
+            cut: false,
+            stopped_at: None,
+            unreadable: true,
+            newer: false,
+            file: Some(self.0),
+        }
+    }
+}
+
+/// What `file` keeps; a damaged one is set aside at `wall`, one the disk does not give stays where it is.
+fn load_or_set_aside<T: DeserializeOwned + Default>(file: &Path, wall: u64) -> Result<T, Unread> {
+    load(file).map_err(|error| {
+        let damaged = error.kind() == io::ErrorKind::InvalidData;
+        ide_core::diag::report("reading what the Leitstand keeps", error);
+        let aside = damaged.then(|| set_aside(file, wall)).and_then(|moved| {
+            moved
+                .inspect_err(|error| ide_core::diag::report("setting a damaged file aside", error))
+                .ok()
+        });
+        let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        Unread(UnreadFile { name, aside })
+    })
+}
+
+fn write<T: Serialize>(file: &Path, value: &T) -> io::Result<()> {
+    write_atomically(file, &serde_json::to_vec_pretty(value)?)
+}
+
+/// Writes `value` to `file`, but never over something that cannot be read, which is set aside first.
+fn save<T: Serialize + DeserializeOwned + Default>(file: &Path, value: &T) {
+    let clear = || match load::<T>(file) {
+        Ok(_) => Ok(()),
+        Err(_) => set_aside(file, super::clock::wall_now()).map(drop),
+    };
+    if let Err(error) = clear().and_then(|()| write(file, value)) {
         ide_core::diag::report("writing what the Leitstand keeps", error);
     }
 }
 
-/// The confirmations of the project (E190).
-pub(super) fn load_confirmations(project: &Path) -> Confirmations {
-    load(&confirmations_file(project))
+/// The confirmations of the project (E190); ones that cannot be read confirm nothing.
+pub(super) fn load_confirmations(project: &Path, wall: u64) -> (Confirmations, Option<RestoreProblem>) {
+    match load_or_set_aside(&confirmations_file(project), wall) {
+        Ok(confirmations) => (confirmations, None),
+        Err(unread) => (Confirmations::default(), Some(unread.problem())),
+    }
 }
 
 pub(super) fn save_confirmations(project: &Path, confirmations: &Confirmations) {
     save(&confirmations_file(project), confirmations);
 }
 
-/// When each recurring order of the project last came (B47).
-pub(super) fn load_schedule(project: &Path) -> Schedule {
-    load(&schedule_file(project))
+/// When each recurring order of the project last came (B47). Dates set aside at `wall` start anew from then, which is
+/// kept at once, as an order without a date would be due; where that fails the damaged ones go back, so the next start
+/// finds them.
+pub(super) fn load_dates(project: &Path, wall: u64) -> (Dates, Option<RestoreProblem>) {
+    let file = schedule_file(project);
+    let unread = match load_or_set_aside(&file, wall) {
+        Ok(schedule) => return (Dates::Known(schedule), None),
+        Err(unread) => unread,
+    };
+    let Some(aside) = &unread.0.aside else {
+        return (Dates::Unknown, Some(unread.problem()));
+    };
+    let schedule = Schedule::after_loss(wall);
+    if let Err(error) = write(&file, &schedule) {
+        ide_core::diag::report("starting the dates of recurring orders anew", error);
+        let _ = std::fs::rename(file.with_file_name(aside), &file);
+    }
+    (Dates::Known(schedule), Some(unread.problem()))
 }
 
 /// Keeps when each recurring order of the project last came.
@@ -341,17 +442,22 @@ pub(super) fn save_schedule(project: &Path, schedule: &Schedule) {
 }
 
 /// The daily account across projects (E168).
-pub(super) fn load_day(base: &Path) -> DailyAccount {
+pub(super) fn load_day(base: &Path) -> io::Result<DailyAccount> {
     load(&day_file(base))
 }
 
-pub(super) fn save_day(base: &Path, day: &DailyAccount) {
-    save(&day_file(base), day);
+/// Moves the daily account out of the way, under a name of the time `wall`.
+pub(super) fn set_day_aside(base: &Path, wall: u64) -> io::Result<()> {
+    set_aside(&day_file(base), wall).map(drop)
 }
 
-/// The quota book across projects (C65).
-pub(super) fn load_quotas(base: &Path) -> QuotaBook {
-    load(&quotas_file(base))
+pub(super) fn save_day(base: &Path, day: &DailyAccount) -> io::Result<()> {
+    write(&day_file(base), day)
+}
+
+/// The quota book across projects (C65); the agents' next answers fill an empty one again.
+pub(super) fn load_quotas(base: &Path, wall: u64) -> QuotaBook {
+    load_or_set_aside(&quotas_file(base), wall).unwrap_or_default()
 }
 
 pub(super) fn save_quotas(base: &Path, quotas: &QuotaBook) {
@@ -395,11 +501,23 @@ mod tests {
         let appended = append_all(&groups);
         assert_eq!(appended.written, [(OrderId("a".into()), 2), (OrderId("b".into()), 1)]);
         assert!(append_all(&group(&project, &[entry("a", 2)])).failed.is_empty());
-        let logs = read_logs(&project);
+        let (logs, unread) = read_logs(&project);
+        assert!(unread.is_empty());
         assert_eq!(logs.len(), 2);
         let a = read(&logs[0]);
         assert_eq!(a.entries.iter().map(|e| e.seq).collect::<Vec<_>>(), [0, 1, 2]);
         assert!(!a.cut && a.stopped_at.is_none());
+    }
+
+    #[test]
+    fn a_log_that_cannot_be_read_is_named_and_the_others_come_back() {
+        let project = temp("unreadable");
+        append_all(&group(&project, &[entry("a", 0), entry("b", 0)]));
+        std::fs::write(log_file(&project, &OrderId("b".into())), [0xff, 0xfe]).unwrap();
+        let (logs, unread) = read_logs(&project);
+        assert_eq!(logs.len(), 1);
+        let named: Vec<_> = unread.iter().map(|p| (p.order.clone(), p.unreadable)).collect();
+        assert_eq!(named, [(Some(OrderId("b".into())), true)]);
     }
 
     #[test]
@@ -435,7 +553,7 @@ mod tests {
 
     /// Restores the logs as the app does at its start, appends `seq` to order `a`, and reads its log back.
     fn restart_and_append(project: &Path, seq: u64) -> ide_factory::log::Read {
-        let logs = read_logs(project);
+        let (logs, _) = read_logs(project);
         assert_eq!(logs.len(), 1);
         let appended = append_all(&group(project, &[entry("a", seq)]));
         assert_eq!(appended.written, [(OrderId("a".into()), seq + 1)]);
@@ -451,7 +569,8 @@ mod tests {
         std::fs::write(&file, &whole[..whole.len() - 9]).unwrap();
         let back = restart_and_append(&project, 1);
         assert_eq!((back.entries.len(), back.cut, back.stopped_at), (2, false, None));
-        assert!(file.with_extension("dropped").exists(), "the cut line is kept aside");
+        let kept = std::fs::read_to_string(file.with_extension("1.dropped")).unwrap();
+        assert!(line("a", 1).starts_with(&kept), "the cut line is kept aside");
     }
 
     #[test]
@@ -480,6 +599,123 @@ mod tests {
         assert_eq!((back.entries.len(), back.stopped_at), (2, None));
     }
 
+    /// The log of order `a` with one entry and `rest` after it, as an earlier run left it.
+    fn log_with(project: &Path, rest: &str) -> PathBuf {
+        let file = log_file(project, &OrderId("a".into()));
+        std::fs::create_dir_all(orders(project)).unwrap();
+        std::fs::write(&file, format!("{}{rest}", line("a", 0))).unwrap();
+        file
+    }
+
+    #[test]
+    fn a_second_damage_keeps_what_the_first_one_dropped() {
+        let project = temp("dropped-twice");
+        let file = log_with(&project, "first\n");
+        read_logs(&project);
+        log_with(&project, "second\n");
+        read_logs(&project);
+        log_with(&project, "second\n");
+        read_logs(&project);
+        let kept = |n: u32| std::fs::read_to_string(file.with_extension(format!("{n}.dropped"))).ok();
+        assert_eq!(kept(1).as_deref(), Some("first\n"));
+        assert_eq!(kept(2).as_deref(), Some("second\n"));
+        assert_eq!(kept(3), None, "the same damage is kept once");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_log_whose_damaged_end_cannot_be_kept_is_not_cut_and_its_order_is_named() {
+        use std::os::unix::fs::PermissionsExt;
+        let project = temp("undroppable");
+        let file = log_with(&project, "garbage\n");
+        let before = std::fs::read(&file).unwrap();
+        let writable = |yes: bool| {
+            let mode = if yes { 0o755 } else { 0o555 };
+            std::fs::set_permissions(orders(&project), std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        writable(false);
+        let (logs, problems) = read_logs(&project);
+        writable(true);
+        assert!(
+            logs.is_empty(),
+            "its order does not run on a log that cannot be written on"
+        );
+        assert!(problems[0].unreadable && problems[0].order == Some(OrderId("a".into())));
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+    }
+
+    #[test]
+    fn a_log_a_newer_build_wrote_in_stays_whole() {
+        let project = temp("newer");
+        let newer = line("a", 1).replace("\"v\":1", "\"v\":2");
+        let file = log_with(&project, &newer);
+        let before = std::fs::read_to_string(&file).unwrap();
+        let (logs, problems) = read_logs(&project);
+        assert_eq!((logs, problems.len()), (vec![before.clone()], 0));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+        assert_eq!(
+            std::fs::read_dir(orders(&project)).unwrap().count(),
+            1,
+            "nothing is set aside"
+        );
+    }
+
+    #[test]
+    fn damaged_dates_are_set_aside_and_make_no_recurring_order_due() {
+        use ide_factory::workflow::recurring::{Interval, RecurringOrder};
+        let project = temp("dates");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(schedule_file(&project), "{\"slots\":").unwrap();
+        let (dates, problem) = load_dates(&project, 7);
+        let file = problem.and_then(|p| p.file).unwrap();
+        assert!(file.dates());
+        let aside = project.join(file.aside.unwrap());
+        assert_eq!(std::fs::read_to_string(aside).unwrap(), "{\"slots\":");
+        let list = [RecurringOrder::new(
+            "Dead code",
+            "Remove it.",
+            &["it builds"],
+            Interval::Daily,
+        )];
+        let again = load_dates(&project, 8);
+        assert!(again.1.is_none(), "told once");
+        for dates in [dates, again.0] {
+            let Dates::Known(mut schedule) = dates else {
+                panic!("they start anew");
+            };
+            assert!(schedule.due(&list, 8, |_| false).is_empty());
+        }
+    }
+
+    #[test]
+    fn dates_the_disk_does_not_give_are_unknown_and_stay_where_they_are() {
+        let project = temp("dates-unread");
+        std::fs::create_dir_all(schedule_file(&project)).unwrap();
+        let (dates, problem) = load_dates(&project, 7);
+        assert!(matches!(dates, Dates::Unknown));
+        assert_eq!(problem.and_then(|p| p.file).unwrap().aside, None);
+        assert!(schedule_file(&project).is_dir());
+    }
+
+    #[test]
+    fn damaged_confirmations_confirm_nothing_and_are_never_written_over() {
+        let project = temp("confirmations");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(confirmations_file(&project), "damaged").unwrap();
+        save_confirmations(&project, &Confirmations::new(["abc".to_string()]));
+        assert!(load_confirmations(&project, 7).0.has("abc"));
+        std::fs::write(confirmations_file(&project), "damaged again").unwrap();
+        let (none, problem) = load_confirmations(&project, 7);
+        assert_eq!(none, Confirmations::default());
+        assert!(problem.is_some_and(|p| p.file.is_some_and(|f| !f.dates() && f.aside.is_some())));
+        let mut aside: Vec<String> = std::fs::read_dir(&project)
+            .unwrap()
+            .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+            .collect();
+        aside.sort();
+        assert_eq!(aside, ["damaged", "damaged again"]);
+    }
+
     #[test]
     fn a_last_line_longer_than_what_is_read_at_once_is_found() {
         let project = temp("long");
@@ -498,8 +734,13 @@ mod tests {
         let base = temp("kept");
         let mut day = DailyAccount::new("2026-11-16");
         day.add("2026-11-16", Some("anthropic-api"), &Spend::new(1.5, 100, 0.0));
-        save_day(&base, &day);
-        assert_eq!(load_day(&base), day);
+        assert_eq!(
+            load_day(&base).unwrap(),
+            DailyAccount::default(),
+            "nothing was spent yet"
+        );
+        save_day(&base, &day).unwrap();
+        assert_eq!(load_day(&base).unwrap(), day);
         let mut quotas = QuotaBook::default();
         for (window, utilization) in [("five_hour", 0.4), ("seven_day", 0.8)] {
             quotas.observe(QuotaObservation {
@@ -516,12 +757,12 @@ mod tests {
             });
         }
         save_quotas(&base, &quotas);
-        assert_eq!(load_quotas(&base), quotas);
+        assert_eq!(load_quotas(&base, 7), quotas);
         let project = project(&base, Path::new("/work/shop"));
-        assert_eq!(load_confirmations(&project), Confirmations::default());
+        assert_eq!(load_confirmations(&project, 7), (Confirmations::default(), None));
         let confirmed = Confirmations::new(["abc".to_string()]);
         save_confirmations(&project, &confirmed);
-        assert!(load_confirmations(&project).has("abc"));
+        assert!(load_confirmations(&project, 7).0.has("abc"));
     }
 
     #[test]

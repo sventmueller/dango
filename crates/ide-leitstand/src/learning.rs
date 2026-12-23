@@ -14,28 +14,55 @@ use ide_factory::workflow::recurring::{RecurringOrder, Schedule};
 use ide_factory::{Condition, InputKind, Order, OrderId, Station, WaitReason};
 use splat_i18n::{t, tf};
 
+use super::delivery::{AppNews, Delivery, LogNews};
 use super::lifecycle::Shared;
-use super::{Back, Delivery, Leitstand, store};
+use super::{Back, Leitstand, store};
 use crate::Host;
 
 /// How often the recurring orders are looked at while the app runs.
 const RECURRING_EVERY: Duration = Duration::from_secs(5 * 60);
 
+/// When each recurring order of a folder last came.
+#[derive(Debug)]
+pub(super) enum Dates {
+    Known(Schedule),
+    /// The disk did not give them, so nobody knows which are due, and none comes until the next start (E519).
+    Unknown,
+}
+
+impl Dates {
+    /// The orders of `list` due at wall-clock `now`; `None` where nothing is to be created or kept.
+    fn due(
+        &mut self,
+        list: &[RecurringOrder],
+        now: u64,
+        open: impl Fn(&OrderId) -> bool,
+    ) -> Option<Vec<RecurringOrder>> {
+        let Dates::Known(schedule) = self else { return None };
+        // The list is empty also before the workflow file was read; the dates forgotten then would make every order due.
+        if list.is_empty() {
+            return None;
+        }
+        let before = schedule.clone();
+        let due: Vec<RecurringOrder> = schedule.due(list, now, open).into_iter().cloned().collect();
+        (!due.is_empty() || *schedule != before).then_some(due)
+    }
+}
+
 /// What the Leitstand learned from one folder's orders.
 pub(super) struct Learned {
     /// The figures as last computed; none before the first time.
     metrics: Option<Metrics>,
-    /// When each recurring order last came.
-    schedule: Schedule,
+    dates: Dates,
     /// The last rule proposal asked for, which may not have reached the factory yet.
     proposed: Option<OrderId>,
 }
 
 impl Learned {
-    pub(super) fn new(schedule: Schedule) -> Learned {
+    pub(super) fn new(dates: Dates) -> Learned {
         Learned {
             metrics: None,
-            schedule,
+            dates,
             proposed: None,
         }
     }
@@ -104,7 +131,7 @@ impl Leitstand {
         let (root, back) = (root.to_path_buf(), self.back());
         let queued = ide_core::lane::WORK.try_run(move || {
             let metrics = Metrics::new(&orders, now);
-            back.deliver(Delivery::Metrics(root, Box::new(metrics)));
+            back.deliver(Delivery::Logs(root, LogNews::Figures(Box::new(metrics))));
         });
         if queued.is_err() {
             ide_core::diag::report("computing the figures of orders", "the lane took no more work");
@@ -128,7 +155,7 @@ impl Leitstand {
             let folders = self.folders.borrow();
             let Some(folder) = folders.get(root) else { return };
             let factory = &folder.factory;
-            if !factory.rules().rule_proposals() || !factory.errors().is_empty() {
+            if !factory.rules().rule_proposals() || !factory.regime().errors().is_empty() {
                 return;
             }
             let in_flight = folder.learned.proposed.as_ref().is_some_and(|id| {
@@ -163,7 +190,8 @@ impl Leitstand {
         for root in self.folders.roots() {
             self.create_recurring(&root);
         }
-        self.back().deliver_after(RECURRING_EVERY, Delivery::Recurring);
+        self.back()
+            .deliver_after(RECURRING_EVERY, Delivery::App(AppNews::Recurring));
     }
 
     /// Creates the recurring orders of `root` that are due, each through the normal flow, and keeps their dates.
@@ -172,33 +200,30 @@ impl Leitstand {
         let due: Vec<RecurringOrder> = {
             let mut folders = self.folders.borrow_mut();
             let Some(folder) = folders.get_mut(root) else { return };
-            if !folder.factory.errors().is_empty() {
+            if !folder.factory.regime().errors().is_empty() {
                 return;
             }
             let list = folder.factory.rules().recurring().to_vec();
-            let (factory, schedule) = (&folder.factory, &mut folder.learned.schedule);
-            let before = schedule.clone();
+            let factory = &folder.factory;
             let open = |id: &OrderId| factory.order(id).is_some_and(|o| !o.finished());
-            let due: Vec<RecurringOrder> = schedule.due(&list, now, open).into_iter().cloned().collect();
-            if due.is_empty() && *schedule == before {
+            let Some(due) = folder.learned.dates.due(&list, now, open) else {
                 return;
-            }
+            };
             due
         };
         for recurring in &due {
             let id = self.new_order(root, recurring.order());
-            if let Some(folder) = self.folders.borrow_mut().get_mut(root) {
-                folder.learned.schedule.created(recurring.title(), id);
+            if let Some(folder) = self.folders.borrow_mut().get_mut(root)
+                && let Dates::Known(schedule) = &mut folder.learned.dates
+            {
+                schedule.created(recurring.title(), id);
             }
         }
-        let Some((project, schedule)) = self
-            .folders
-            .borrow()
-            .get(root)
-            .map(|f| (f.project.clone(), f.learned.schedule.clone()))
-        else {
-            return;
-        };
+        let kept = self.folders.borrow().get(root).and_then(|f| match &f.learned.dates {
+            Dates::Known(schedule) => Some((f.project.clone(), schedule.clone())),
+            Dates::Unknown => None,
+        });
+        let Some((project, schedule)) = kept else { return };
         let queued = ide_core::lane::DISK.try_run(move || store::save_schedule(&project, &schedule));
         if queued.is_err() {
             ide_core::diag::report(
@@ -215,6 +240,37 @@ impl Shared {
         if std::mem::replace(&mut self.recurring, true) {
             return;
         }
-        back.deliver_after(RECURRING_EVERY, Delivery::Recurring);
+        back.deliver_after(RECURRING_EVERY, Delivery::App(AppNews::Recurring));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_factory::workflow::recurring::Interval;
+
+    use super::*;
+
+    const NOW: u64 = 1_700_000_000_000;
+
+    fn list() -> [RecurringOrder; 1] {
+        [RecurringOrder::new(
+            "Dead code",
+            "Remove it.",
+            &["it builds"],
+            Interval::Daily,
+        )]
+    }
+
+    #[test]
+    fn dates_nobody_knows_make_no_order_due_and_are_not_kept() {
+        assert_eq!(Dates::Unknown.due(&list(), NOW, |_| false), None);
+    }
+
+    #[test]
+    fn a_workflow_file_not_read_yet_forgets_no_dates() {
+        let mut dates = Dates::Known(Schedule::default());
+        assert_eq!(dates.due(&list(), NOW, |_| false).map(|due| due.len()), Some(1));
+        assert_eq!(dates.due(&[], NOW, |_| false), None);
+        assert_eq!(dates.due(&list(), NOW + 1, |_| false), None, "it came already");
     }
 }

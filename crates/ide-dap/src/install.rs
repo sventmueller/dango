@@ -8,38 +8,9 @@ use std::time::Duration;
 use ide_net::install::{InstallError, Progress, Step};
 use ide_net::{Cancel, Net};
 
-use crate::discover::Adapters;
+use crate::discover::{Adapters, Install};
+use crate::js_debug::{JS_DEBUG, Pinned, js_debug_dir, server_in};
 use ide_process::tool::{Helper, RunError};
-
-/// A pinned release of an adapter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Pinned {
-    pub(crate) version: &'static str,
-    /// Where its archive is downloaded from.
-    pub(crate) url: &'static str,
-    /// The SHA-256 of the archive, in lowercase hex.
-    pub(crate) sha256: &'static str,
-}
-
-/// The js-debug release the app installs; a new one is pinned by hand after checking its digest.
-pub(crate) const JS_DEBUG: Pinned = Pinned {
-    version: "1.140.1",
-    url: "https://github.com/microsoft/vscode-js-debug/releases/download/v1.140.1/js-debug-dap-v1.140.1.tar.gz",
-    sha256: "c72fab31bcbfdce6ad1f42adfd28eff8d4681dd3b03b5e2e6f9e72e6f9927faf",
-};
-
-/// Where the pinned js-debug's DAP server lives in the tools folder.
-pub(crate) fn js_debug_server(tools: &Path) -> PathBuf {
-    server_in(&js_debug_dir(tools, &JS_DEBUG))
-}
-
-fn js_debug_dir(tools: &Path, release: &Pinned) -> PathBuf {
-    tools.join(format!("js-debug-{}", release.version))
-}
-
-fn server_in(dir: &Path) -> PathBuf {
-    dir.join("js-debug/src/dapDebugServer.js")
-}
 
 /// Removes a half-written file or folder when an installation stops early.
 struct Scratch(PathBuf);
@@ -54,7 +25,23 @@ impl Drop for Scratch {
     }
 }
 
-pub(crate) fn js_debug(
+impl Adapters {
+    /// Installs `what` into the tools folder and returns the adapter's main file; blocks for a while, so call it
+    /// off the main thread.
+    pub fn install(
+        &self,
+        what: Install,
+        net: &dyn Net,
+        cancel: &Cancel,
+        progress: &mut dyn FnMut(Progress),
+    ) -> Result<PathBuf, InstallError> {
+        match what {
+            Install::JsDebug => js_debug(self, net, cancel, progress),
+        }
+    }
+}
+
+fn js_debug(
     adapters: &Adapters,
     net: &dyn Net,
     cancel: &Cancel,
@@ -160,6 +147,7 @@ mod tests {
     use sha2::{Digest, Sha256};
 
     use super::*;
+    use crate::js_debug::js_debug_server;
 
     struct Served(Vec<u8>);
 

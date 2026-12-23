@@ -1,15 +1,13 @@
 //! Taking in a new state of the thread, and catching up on what changed while the timeline was hidden.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ide_thread::{Change, Entry, EntryId, EntryKind, Lane, Thread, ToolStatus};
+use ide_thread::{Change, Entry, EntryId, EntryKind, Thread, ToolStatus};
 use objc2_foundation::NSIndexSet;
 
-use super::{
-    BOTTOM, TOP, Timeline, hidden_in_focus, is_quiet_hook, is_running_hook, owner_row, pace, shown, ui_summary,
-};
+use super::{BOTTOM, TOP, Timeline, pace};
 use crate::cards;
 use crate::row::TimelineRow;
 use ide_ui_common::util::{live, main_after};
@@ -35,24 +33,23 @@ impl Timeline {
     /// Takes in a new state; content-only changes keep the row index and untouched cards.
     pub(crate) fn apply(&self, thread: Arc<Thread>, changes: &[Change]) {
         let following = self.follows() || self.count() == 0;
-        let structural = self.structure_changed(&thread, changes);
         let old_len = self.count();
-        let appended = !structural || self.append_rows(&thread, changes) || self.reindex(&thread);
-        if changes.contains(&Change::Cleared) {
-            self.kept.clear();
+        let taken = self.entries.borrow_mut().take(thread, changes);
+        if taken.structural {
+            self.rows_moved(&taken.gone);
+        }
+        let cleared = changes.contains(&Change::Cleared);
+        if cleared {
+            self.stock.forget_all();
             self.pacer.borrow_mut().clear();
         }
-        *self.thread.borrow_mut() = thread;
-        let (reload, owners) = self.changed_rows(changes);
-        if !structural && reload.is_empty() && owners.is_empty() {
+        let reloaded = !taken.appended || cleared;
+        let (reload, owners) = (taken.changed, taken.owners);
+        if !taken.structural && reload.is_empty() && owners.is_empty() {
             return;
         }
-        if !self.is_visible() {
-            let held = if !appended || changes.contains(&Change::Cleared) {
-                Held::All
-            } else {
-                Held::Changed
-            };
+        if !self.screen.is_visible() {
+            let held = if reloaded { Held::All } else { Held::Changed };
             self.hold_back(reload.into_iter().chain(owners), following, held);
             return;
         }
@@ -66,7 +63,6 @@ impl Timeline {
             self.refresh_marks();
             return;
         }
-        let reloaded = !appended || changes.contains(&Change::Cleared);
         if reloaded {
             for row in reload.iter().chain(&owners) {
                 self.forget_card(*row);
@@ -93,103 +89,19 @@ impl Timeline {
         if following && reloaded {
             self.scroll_to_end();
         } else if following {
-            self.follow_end();
+            self.screen.follow_end(self.count());
         }
     }
 
-    pub(super) fn structure_changed(&self, thread: &Thread, changes: &[Change]) -> bool {
-        if self.thread.borrow().entries(&Lane::Main).len() != thread.entries(&Lane::Main).len() {
-            return true;
-        }
-        changes.iter().any(|change| match change {
-            Change::Cleared | Change::Inserted { lane: Lane::Main, .. } | Change::Removed { lane: Lane::Main, .. } => {
-                true
-            }
-            Change::Updated { lane: Lane::Main, id } => self.reshapes(thread, *id),
-            _ => false,
-        })
-    }
-
-    /// Whether the change of the entry `id` in `thread` adds or removes rows: it shows or hides it, or it is gone.
-    pub(super) fn reshapes(&self, thread: &Thread, id: EntryId) -> bool {
-        let new = thread.entry(id);
-        let old_thread = self.thread.borrow();
-        let old = old_thread.entry(id);
-        match (old, new) {
-            (Some(old), Some(new)) => {
-                is_quiet_hook(old) != is_quiet_hook(new)
-                    || is_running_hook(old) != is_running_hook(new)
-                    || matches!(old.kind, EntryKind::UserMessage(_)) != matches!(new.kind, EntryKind::UserMessage(_))
-                    || (self.focus.get() && hidden_in_focus(old) != hidden_in_focus(new))
-            }
-            _ => true,
-        }
-    }
-
-    /// Rebuilds the filtered index only for structural edits, in linear time.
-    pub(super) fn reindex(&self, thread: &Thread) -> bool {
-        let list = shown(thread, self.focus.get());
-        let new: Vec<_> = list.iter().map(|e| e.id).collect();
-        let positions: HashMap<_, _> = new.iter().enumerate().map(|(i, id)| (*id, i)).collect();
-        let old = self.rows.borrow();
-        let appended = new.starts_with(&old);
-        for id in old.iter().filter(|id| !positions.contains_key(id)) {
-            self.kept.remove(*id);
+    /// The entries `gone` lost their row, and others may have moved.
+    pub(super) fn rows_moved(&self, gone: &[EntryId]) {
+        for id in gone {
+            self.stock.remove(*id);
             self.inputs.borrow_mut().forget(id.get());
-            self.heights.borrow_mut().remove(&id.get());
-            self.figures.by_entry.borrow_mut().remove(id);
+            self.heights.borrow_mut().forget(*id);
         }
-        drop(old);
-        // A correction waiting for its flush would otherwise be lost, and its card stay squeezed into the old height.
-        let corrections = std::mem::take(&mut *self.corrections.borrow_mut());
-        *self.corrections.borrow_mut() = corrections
-            .into_values()
-            .filter_map(|correction| positions.get(&correction.id).map(|row| (*row, correction)))
-            .collect();
-        *self.rows.borrow_mut() = new;
-        *self.positions.borrow_mut() = positions;
-        *self.list.borrow_mut() = list;
-        appended
-    }
-
-    /// The rows whose entries `changes` changed, and those of subagents' cards whose subagents did something.
-    pub(super) fn changed_rows(&self, changes: &[Change]) -> (HashSet<usize>, HashSet<usize>) {
-        let thread = self.thread.borrow();
-        let positions = self.positions.borrow();
-        let mut list = self.list.borrow_mut();
-        let mut reload = HashSet::new();
-        let mut owners = HashSet::new();
-        for change in changes {
-            match change {
-                Change::Updated { lane: Lane::Main, id } => {
-                    if let Some(&i) = positions.get(id) {
-                        if let Some((_, index)) = thread.place(*id) {
-                            list[i] = thread.entries(&Lane::Main)[index].clone();
-                        }
-                        reload.insert(i);
-                    }
-                }
-                Change::Updated {
-                    lane: Lane::Subagent(key),
-                    ..
-                }
-                | Change::Inserted {
-                    lane: Lane::Subagent(key),
-                    ..
-                }
-                | Change::Removed {
-                    lane: Lane::Subagent(key),
-                    ..
-                }
-                | Change::Subagent(key) => {
-                    if let Some(i) = owner_row(&thread, &positions, key) {
-                        owners.insert(i);
-                    }
-                }
-                _ => {}
-            }
-        }
-        (reload, owners)
+        let entries = self.entries.borrow();
+        self.heights.borrow_mut().follow_rows(|id| entries.row_of(id));
     }
 
     /// Notes `rows` as changed while the table does not show them, so showing it builds them again; every card in
@@ -205,14 +117,10 @@ impl Timeline {
         }
     }
 
-    pub(super) fn is_visible(&self) -> bool {
-        !self.scroll.isHiddenOrHasHiddenAncestor() && self.scroll.window().is_some_and(|w| crate::in_view::in_front(&w))
-    }
-
     /// A background tab catches up once, when it becomes visible again.
     pub(crate) fn show_pending(&self) {
         self.unpark();
-        if self.is_visible() && self.backlog.is_waiting() && !self.is_parked() {
+        if self.screen.is_visible() && self.backlog.is_waiting() && !self.is_parked() {
             self.catch_up();
         }
     }
@@ -221,12 +129,12 @@ impl Timeline {
     /// the cards in view built anew at the width it has now; and the end if it showed it before.
     pub(super) fn catch_up(&self) {
         // A native tab has just adopted its sidebar; hydrate at the final viewport width.
-        if let Some(window) = self.scroll.window() {
+        if let Some(window) = self.view().window() {
             window.layoutIfNeeded();
         }
         let behind = self.backlog.take();
-        let width = self.table_width();
-        let widened = (width - self.width.get()).abs() >= 0.5;
+        let width = self.screen.width();
+        let widened = !self.heights.borrow().fits(width);
         if widened {
             self.commit_width(width);
         }
@@ -235,8 +143,8 @@ impl Timeline {
             return;
         }
         // Without the rows that changed every kept card may be out of date.
-        self.kept.clear();
-        self.corrections.borrow_mut().clear();
+        self.stock.forget_all();
+        self.heights.borrow_mut().forget_corrections();
         self.table.reloadData();
         if self.backlog.follows() {
             self.scroll_to_end();
@@ -271,8 +179,7 @@ impl Timeline {
     /// built at it.
     fn commit_width(&self, width: f64) {
         self.fit_column(width);
-        self.width.set(width);
-        self.corrections.borrow_mut().clear();
+        self.heights.borrow_mut().commit(width);
     }
 
     /// The rows the table has a view for, those in view and those it prepared around them.
@@ -291,8 +198,8 @@ impl Timeline {
 
     /// Lets go of the kept card of `row`, whose entry changed in a way its pointer does not show.
     fn forget_card(&self, row: usize) {
-        if let Some(id) = self.rows.borrow().get(row) {
-            self.kept.forget(*id);
+        if let Some(entry) = self.entries.borrow().at(row) {
+            self.stock.forget(entry.id);
         }
     }
 
@@ -365,7 +272,7 @@ impl Timeline {
         }
         let (mut refresh, mut build) = (Vec::new(), Vec::new());
         for (id, rebuild) in due {
-            if let Some(row) = self.positions.borrow().get(&id).copied() {
+            if let Some(row) = self.entries.borrow().row_of(id) {
                 if rebuild {
                     build.push(row);
                 } else {
@@ -377,7 +284,7 @@ impl Timeline {
             return;
         }
         let following = self.follows();
-        if !self.is_visible() || self.is_parked() || self.backlog.is_waiting() {
+        if !self.screen.is_visible() || self.is_parked() || self.backlog.is_waiting() {
             return self.hold_back(refresh.into_iter().chain(build), following, Held::Changed);
         }
         self.refresh_rows(refresh.into_iter(), Pacing::AtOnce);
@@ -385,8 +292,30 @@ impl Timeline {
         self.correct_now();
         self.refresh_marks();
         if following {
-            self.follow_end();
+            self.screen.follow_end(self.count());
         }
+    }
+
+    /// Shows the new state of the entry in `row` in the card the table has for it, where only its text changed;
+    /// whether it could.
+    fn update_in_place(&self, row: usize, entry: &Arc<Entry>) -> bool {
+        let Some(cell) = self
+            .table
+            .viewAtColumn_row_makeIfNecessary(0, isize::try_from(row).unwrap_or(0), false)
+        else {
+            return false;
+        };
+        let open = |part| self.expanded.borrow().contains(&(entry.id.get(), part));
+        let Some(grown) = self.stock.update_in_place(entry, &cell, open) else {
+            return false;
+        };
+        let before = self.known_height(entry);
+        let now = self.heights.borrow().coming(row).unwrap_or(before) + grown;
+        self.stock.renew(entry, now);
+        if grown.abs() > 0.5 {
+            self.record_height(row, entry.id, self.screen.width(), before, now);
+        }
+        true
     }
 
     /// Brings the text of a streaming answer in `row` up to date in place; whether it did. As the answer finishes, its
@@ -414,14 +343,14 @@ impl Timeline {
             return false;
         }
         let before = self.known_height(&entry);
-        let (updated, figures) =
-            crate::figures::collect(&self.figures.shared, || text.update_markdown(&message.markdown));
+        let updated = self
+            .stock
+            .update_figures(entry.id, || text.update_markdown(&message.markdown));
         if updated {
-            self.figures.by_entry.borrow_mut().insert(entry.id, figures);
-            ui_summary(&card, &entry, &self.thread.borrow());
+            crate::ui::group(&card, &cards::summary(self.entries.borrow().thread(), &entry));
             // `measure` sizes a detached cell. Resizing a live table cell would invalidate other rows.
             let height = text.intrinsicContentSize().height.ceil() + TOP + BOTTOM;
-            self.record_height(row, entry.id, self.table_width(), before, height);
+            self.record_height(row, entry.id, self.screen.width(), before, height);
         }
         true
     }
@@ -444,12 +373,8 @@ impl Timeline {
 
     /// Builds the card of entry `id` anew.
     pub(crate) fn reload_entry(&self, id: u64) {
-        if let Some(row) = self
-            .positions
-            .borrow()
-            .iter()
-            .find_map(|(entry, row)| (entry.get() == id).then_some(*row))
-        {
+        let row = self.entries.borrow().row_of_number(id);
+        if let Some(row) = row {
             self.reload_rows(std::iter::once(row));
             self.correct_now();
         }
@@ -457,7 +382,7 @@ impl Timeline {
 
     /// Gives the rows in view the marks of their place, which change as rows are added after them.
     pub(super) fn refresh_marks(&self) {
-        let entries = self.list.borrow();
+        let entries = self.entries.borrow();
         let range = self.table.rowsInRect(self.table.visibleRect());
         for row in range.location..range.location + range.length {
             let Some(view) = self
@@ -467,20 +392,16 @@ impl Timeline {
                 continue;
             };
             if let Ok(view) = view.downcast::<TimelineRow>() {
-                view.set_mark(cards::mark(&entries, row));
+                view.set_mark(cards::mark(entries.rows(), row));
             }
         }
     }
 
     /// Builds the cards anew, as formulas and diagrams they show as code were drawn.
     pub(crate) fn figures_arrived(&self, keys: &[splat_render::js::Key]) {
-        let rows: Vec<_> = self
-            .figures
-            .by_entry
-            .borrow()
-            .iter()
-            .filter(|(_, wanted)| wanted.iter().any(|key| keys.contains(key)))
-            .filter_map(|(id, _)| self.positions.borrow().get(id).copied())
+        let waiting = self.stock.waiting_for(keys);
+        let rows: Vec<_> = (waiting.into_iter())
+            .filter_map(|id| self.entries.borrow().row_of(id))
             .collect();
         if rows.is_empty() {
             return;
@@ -488,20 +409,20 @@ impl Timeline {
         for row in &rows {
             self.forget_card(*row);
         }
-        if !self.is_visible() || self.is_parked() {
+        if !self.screen.is_visible() || self.is_parked() {
             self.backlog.hold(self.follows());
             return;
         }
         self.reload_rows(rows.into_iter());
         self.correct_now();
-        self.follow_end();
+        self.screen.follow_end(self.count());
     }
 
     /// Lays the cards out anew after the width changed.
     pub(crate) fn width_changed(&self) {
-        let width = self.table_width();
+        let width = self.screen.width();
         // `record_height` drops measurements half a point off the committed width, so a smaller change must commit.
-        if (width - self.width.get()).abs() < 0.5 || self.table.inLiveResize() {
+        if self.heights.borrow().fits(width) || self.table.inLiveResize() {
             return;
         }
         // The column follows the table by itself, so the rows in view take the width and only the heights wait.
@@ -518,7 +439,7 @@ impl Timeline {
             return;
         }
         let following = self.follows();
-        if !self.is_visible() {
+        if !self.screen.is_visible() {
             self.backlog.hold(following);
             return;
         }

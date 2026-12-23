@@ -58,7 +58,10 @@ define_class!(
 
         #[unsafe(method(ideToggleCodeLens:))]
         fn toggle_lenses(&self, sender: Option<&AnyObject>) {
-            guarded((), || ide_ui_lsp::lens::set_enabled(form::is_on(sender)));
+            guarded((), || {
+                ide_ui_lsp::lens::set_enabled(form::is_on(sender));
+                self.reload();
+            });
         }
 
         #[unsafe(method(ideToggleBlameAtLineEnd:))]
@@ -66,6 +69,7 @@ define_class!(
             guarded((), || {
                 let on = form::is_on(sender);
                 ide_ui_editor::set_blame_at_line_end(on);
+                self.reload();
             });
         }
     }

@@ -10,8 +10,8 @@ impl Launcher {
     /// where the installed release speaks them, else over ACP.
     pub(crate) fn start_acp(&self, tab: &AgentTab, thread: Thread, cancel: ide_core::Cancel) {
         let back = TabRef::of(tab);
-        let cwd = tab.cwd.clone();
-        let agent = tab.agent.clone();
+        let cwd = tab.cwd().to_path_buf();
+        let agent = tab.identity.agent().clone();
         let trusted = crate::tab_trust::trusted(tab);
         let remote = crate::choices::of(agent.id()).remote;
         // A remote workspace's session runs on its server, which knows none of this Mac's accounts.
@@ -26,7 +26,7 @@ impl Launcher {
             if let Some(chosen) = &chosen
                 && let Err(why) = chosen.prepare(&mut env)
             {
-                eprintln!("codex account {}: {why}", chosen.account.id);
+                ide_ui_common::diag::report("preparing the folder of an agent's account", why);
             }
             let prepared =
                 ide_session::prepare::prepare(&agent, &env, &cwd, trusted, remote, &*crate::host::host().mcp_store());
@@ -65,7 +65,7 @@ impl Launcher {
         let mut prepared = match prepared {
             Ok(prepared) => prepared,
             Err(missing) => {
-                if tab.agent.acp_agent().is_none() {
+                if tab.identity.agent().acp_agent().is_none() {
                     return;
                 }
                 let problem = match missing {
@@ -78,8 +78,10 @@ impl Launcher {
             }
         };
         let kind = prepared.kind();
-        if kind == PathKind::Acp {
-            let Some(agent) = tab.agent.acp_agent() else { return };
+        if kind.traits().from_preset {
+            let Some(agent) = tab.identity.agent().acp_agent() else {
+                return;
+            };
             prepared = prepared.sandboxed(&agent, tab.state.borrow().sandbox());
         }
         let resume = self.sdk_resume(tab, &thread);
@@ -115,7 +117,7 @@ impl Launcher {
         let (source, opened) = {
             let mut state = tab.state.borrow_mut();
             let path = state.source().tab_session().map(crate::driven::Driven::kind);
-            if !matches!(path, Some(PathKind::Acp | PathKind::Codex | PathKind::OpenCode)) {
+            if !path.is_some_and(|kind| kind.traits().other_program) {
                 return;
             }
             // A server's session answers the handle's reads from what it kept, so the thread says it first.
@@ -145,7 +147,7 @@ impl Launcher {
             }),
             Some(terminal) => {
                 let program = match tab.state.borrow().source() {
-                    Source::Session(driven) if driven.kind() == PathKind::Acp => self.launch_program(tab),
+                    Source::Session(driven) if driven.kind().traits().from_preset => self.launch_program(tab),
                     Source::Idle | Source::Starting(_) => self.launch_program(tab),
                     Source::Session(_) | Source::Driven(_) => None,
                 };
@@ -155,16 +157,16 @@ impl Launcher {
                 parts.extend(terminal.args.iter().cloned());
                 crate::actions::copy_text(&parts.join(" "));
                 if let Some(controller) = tab.controller() {
-                    crate::host::host().open_terminal(controller.id(), &tab.cwd);
+                    crate::host::host().open_terminal(controller.id(), tab.cwd());
                 }
             }
         }
     }
 
     pub(crate) fn launch_program(&self, tab: &AgentTab) -> Option<String> {
-        let agent = tab.agent.acp_agent()?;
-        let env = &crate::environment_for(&tab.cwd, std::time::Duration::ZERO)[..];
-        ide_session::prepare::acp_program(&agent, env, &tab.cwd, crate::tab_trust::trusted(tab))
+        let agent = tab.identity.agent().acp_agent()?;
+        let env = &crate::environment_for(tab.cwd(), std::time::Duration::ZERO)[..];
+        ide_session::prepare::acp_program(&agent, env, tab.cwd(), crate::tab_trust::trusted(tab))
             .map(|program| program.display().to_string())
     }
 }

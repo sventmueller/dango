@@ -4,7 +4,6 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::SystemTime;
 
 use ide_acp::install::{InstallError, Progress as Step, Refusal, Source};
 use ide_acp::register::FetchError;
@@ -14,15 +13,7 @@ use ide_process::Supervisor;
 use splat_i18n::{t, tf};
 
 use crate::agents::AcpAgent;
-
-/// The agents the app installed, in its data folder or, in the self-test, the folder it chose.
-pub fn installs() -> Installs {
-    #[cfg(feature = "selftest")]
-    if let Some(root) = crate::stand_in::test_installs() {
-        return Installs::new(root);
-    }
-    Installs::new(Installs::default_root())
-}
+pub use crate::installs::{cached_register, installs};
 
 /// The network installations and the registry go through; in the self-test its stand-in, which never leaves the Mac.
 fn net() -> Arc<dyn Net> {
@@ -34,15 +25,6 @@ fn net() -> Arc<dyn Net> {
     {
         Arc::new(ide_net::Http::new("agent register"))
     }
-}
-
-/// The registry as last fetched on the user's request, and when.
-pub fn cached_register() -> Option<(Register, SystemTime)> {
-    #[cfg(feature = "selftest")]
-    if let Some(register) = crate::stand_in::test_register() {
-        return Some((register, SystemTime::now()));
-    }
-    Register::cached()
 }
 
 /// Fetches the registry and keeps it, on the user's request; the number of its entries or what went wrong. This
@@ -153,6 +135,32 @@ pub fn install(
         })
 }
 
+/// How `agent` starts with the login shell's environment `env` in the workspace `cwd`: its own command on the PATH
+/// outside `cwd` (E22), else the version the app installed, or in the self-test the stand-in it set.
+pub fn launch_of(agent: &AcpAgent, env: &[(String, String)], cwd: &Path, trusted: bool) -> Option<ide_acp::Launch> {
+    let preset = ide_acp::register::preset(agent.id());
+    #[cfg(feature = "selftest")]
+    if let Some(test) = crate::stand_in::test_launch() {
+        // The self-test's installs live in its own folder, so an entry it installed there may start.
+        if test.is_none() && preset.is_none() && crate::stand_in::test_installs().is_some() {
+            return ide_acp::Launch::installed(agent.id(), agent.name(), &installs(), env, cwd, trusted);
+        }
+        return test.map(|mut launch| {
+            launch.agent = agent.id().to_string();
+            launch.name = agent.name().to_string();
+            launch.cwd = cwd.to_path_buf();
+            launch.trusted = trusted;
+            launch.untrusted = preset.map_or(ide_acp::Untrusted::Refused, |p| p.untrusted);
+            launch
+        });
+    }
+    let installs = installs();
+    match preset {
+        Some(preset) => ide_acp::Launch::of_preset(preset, &installs, env, cwd, trusted),
+        None => ide_acp::Launch::installed(agent.id(), agent.name(), &installs, env, cwd, trusted),
+    }
+}
+
 /// Whether an agent can run now, or what it takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Availability {
@@ -166,7 +174,7 @@ pub enum Availability {
 
 /// Whether `agent` runs with the login shell's environment `env` in `cwd`, or how it could.
 pub fn availability(agent: &AcpAgent, env: &[(String, String)], cwd: &Path) -> Availability {
-    if crate::prepare::launch_of(agent, env, cwd, true).is_some() {
+    if launch_of(agent, env, cwd, true).is_some() {
         return Availability::Ready;
     }
     if let Some(preset) = ide_acp::register::preset(agent.id()) {

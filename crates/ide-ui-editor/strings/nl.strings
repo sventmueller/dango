@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Door geen enkele test uitgevoerd";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Door tests uitgevoerd; het bestand is sindsdien gewijzigd";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Door geen enkele test uitgevoerd; het bestand is sindsdien gewijzigd";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "De rest van het commitbericht kon niet worden gelezen. {}";

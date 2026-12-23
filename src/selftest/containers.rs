@@ -361,7 +361,8 @@ fn container_commands() {
 
 fn browser_at(url: &str) -> bool {
     controller().is_some_and(|c| {
-        c.tab_ids()
+        c.tabs()
+            .ids()
             .into_iter()
             .any(|tab| crate::browser::url_of_tab(&c, tab).is_some_and(|u| u.starts_with(url)))
     })

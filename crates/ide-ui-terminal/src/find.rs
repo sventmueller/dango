@@ -3,6 +3,8 @@
 //! previous and next match and Done. Return goes to the next match, ⇧Return to the previous, Escape and Done close the
 //! bar; the session searches and selects the match.
 
+mod search;
+
 use std::cell::Cell;
 
 use ide_terminal::{FindOptions, Found};
@@ -22,6 +24,8 @@ use objc2_foundation::{NSArray, NSEdgeInsets, NSNotification, NSObject, NSObject
 use splat_i18n::{t, tf};
 
 use ide_ui_common::util::{guarded, label, ns, set_action, symbol};
+
+pub(crate) use search::Search;
 
 /// How many recent searches the field's menu keeps.
 const RECENTS: isize = 10;
@@ -62,7 +66,7 @@ define_class!(
     impl Delegate {
         #[unsafe(method(controlTextDidChange:))]
         fn text_changed(&self, _notification: &NSNotification) {
-            guarded((), || self.with_view(|view| view.ivars().parts.find_step(view, None)));
+            guarded((), || self.with_view(|view| view.ivars().search.step(view, None)));
         }
 
         #[unsafe(method(termFindStep:))]
@@ -71,13 +75,13 @@ define_class!(
                 let forward = sender
                     .and_then(|sender| sender.downcast_ref::<NSSegmentedControl>())
                     .is_none_or(|control| control.selectedSegment() != 0);
-                self.with_view(|view| view.ivars().parts.find_step(view, Some(forward)));
+                self.with_view(|view| view.ivars().search.step(view, Some(forward)));
             });
         }
 
         #[unsafe(method(termFindAgain:))]
         fn again(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.with_view(|view| view.ivars().parts.find_step(view, None)));
+            guarded((), || self.with_view(|view| view.ivars().search.step(view, None)));
         }
 
         #[unsafe(method(termFindOption:))]
@@ -90,7 +94,7 @@ define_class!(
                     option.set(!option.get());
                 }
                 self.refresh_menu();
-                self.with_view(|view| view.ivars().parts.find_step(view, None));
+                self.with_view(|view| view.ivars().search.step(view, None));
             });
         }
 
@@ -126,7 +130,7 @@ impl Delegate {
                 .currentEvent()
                 .is_some_and(|event| event.modifierFlags().contains(NSEventModifierFlags::Shift));
             self.remember();
-            self.with_view(|view| view.ivars().parts.find_step(view, Some(!shift)));
+            self.with_view(|view| view.ivars().search.step(view, Some(!shift)));
             return true;
         }
         if command == sel!(cancelOperation:) {
@@ -367,6 +371,12 @@ impl FindBar {
 
     pub(crate) fn options(&self) -> FindOptions {
         self.delegate.options()
+    }
+
+    /// Says that the search still runs, in place of the last one's count.
+    pub(crate) fn show_searching(&self) {
+        self.count.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        self.count.setStringValue(&ns(t("Suche läuft …")));
     }
 
     /// Shows what the search found, or why it could not run.

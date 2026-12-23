@@ -28,6 +28,7 @@ mod encoding;
 mod excerpt;
 mod file;
 mod fold;
+mod followers;
 mod highlight;
 mod host;
 mod indent;
@@ -38,10 +39,9 @@ pub mod insets;
 #[cfg(not(feature = "lsp"))]
 #[path = "off/insets.rs"]
 mod insets;
+pub mod keys;
+mod late;
 #[cfg(feature = "lsp")]
-mod lenses;
-#[cfg(not(feature = "lsp"))]
-#[path = "off/lenses.rs"]
 mod lenses;
 #[cfg(feature = "lsp")]
 mod line_diagnostics;
@@ -112,7 +112,6 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use ide_document::Change;
 use ide_document::recovery::RecoveryId;
 use ide_ui_common::registry::Registry;
 use ide_ui_common::text_view::EditorSerial;
@@ -127,7 +126,10 @@ pub use closing::{Again, Answer, confirm_quit, save_below, save_every, unsaved_b
 pub use container::redraw_gutter;
 pub use excerpt::{Excerpt, excerpt, excerpt_closed, excerpt_closing, on_excerpt_saved};
 pub use fold::hidden_by_fold;
-pub use host::{Host, LineCoverage, LineMarks, NoCopies, Settings, Style, TestMark, Then, Tools, install};
+pub use host::{
+    CopiesHost, DiskHost, EventsHost, Host, LineCoverage, LineMarks, NoCopies, PreviewsHost, Settings, SettingsHost,
+    StateHost, Style, TestMark, Then, Tools, ToolsHost, install,
+};
 #[cfg(feature = "lsp")]
 pub use lsp_editor::lsp_editor;
 pub use markdown::{format_menu, open_in_splat_item, open_in_splat_menu_item, paste_plain_item, preview_item};
@@ -150,7 +152,7 @@ pub(crate) use opening::toggle_wrap;
 pub(crate) use saving::{save_soon, save_then};
 pub(crate) use util::undo_step;
 
-/// What the editors of an app share; the app holds it and gives it to the crate through [`Host::state`].
+/// What the editors of an app share; the app holds it and gives it to the crate through [`StateHost::state`].
 #[derive(Default)]
 pub struct State {
     editors: Registry<Weak<EditorTextView>>,
@@ -168,7 +170,7 @@ impl State {
         &self.editors
     }
 
-    /// The local history of the session (E347), which `make` gives the first time, for the app's [`Host::history`].
+    /// The local history of the session (E347), which `make` gives the first time, for the app's [`CopiesHost::history`].
     pub fn local_history(
         &self,
         make: impl FnOnce() -> ide_document::history::History,
@@ -335,20 +337,15 @@ pub fn take_back_buffers(workspace: &(impl AsWorkspace + ?Sized), buffers: Vec<(
         };
         // A checkpoint names the file below its repository's root, which may differ from the editor's by a link, such
         // as `/var` for `/private/var`.
-        let real = path.canonicalize().ok();
-        let same = |held: &Path| {
-            held == path
-                || real
-                    .as_deref()
-                    .is_some_and(|real| held.canonicalize().is_ok_and(|h| h == real))
-        };
-        if let Some(view) = cx
-            .editors()
-            .live()
-            .into_iter()
-            .find(|v| v.document().path().is_some_and(same) && !excerpt::is_excerpt(v))
-        {
-            apply(&view);
+        let (views, held): (Vec<_>, Vec<PathBuf>) = (cx.editors().live().into_iter())
+            .filter(|view| !excerpt::is_excerpt(view))
+            .filter_map(|view| {
+                let held = view.document().path()?.to_path_buf();
+                Some((view, held))
+            })
+            .unzip();
+        if let Some(at) = ide_ui_common::disk::same_place(&path, &held) {
+            apply(&views[at]);
         } else {
             workspace.open_file(&path);
             reading::with_opened(&workspace, &path, apply);
@@ -496,7 +493,7 @@ pub fn attach_restored(
 }
 
 /// Shows `beside`, such as a Markdown preview, to the right of the text of `view`, or with `None` takes it away, where
-/// every editor has room for it; the format bar's preview button follows [`Host::preview_shown`].
+/// every editor has room for it; the format bar's preview button follows [`PreviewsHost::preview_shown`].
 pub fn set_beside(view: &EditorTextView, beside: Option<&objc2_app_kit::NSView>) {
     container::set_beside(view, beside);
     markdown::refresh_bar(view);
@@ -511,7 +508,7 @@ pub fn closing(workspace: &(impl AsWorkspace + ?Sized), id: TabId) {
         saving::closed(view);
         lsp::closed(view);
         memory::closed(view);
-        host::host().closing(view.serial());
+        host::events_host().closing(view.serial());
         cx.editors()
             .retain(|w| w.load().is_some_and(|v| !std::ptr::eq(&*v, view)));
     }
@@ -619,13 +616,13 @@ pub fn display_name(path: &Path) -> String {
 }
 
 pub fn tab_title(path: &Path) -> String {
-    host::host().tab_title(path)
+    host::events_host().tab_title(path)
 }
 
 /// The path an editor knows the file at `path` by.
 fn document_path(path: &Path) -> PathBuf {
     if host::style().canonical_paths {
-        path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+        ide_ui_common::disk::real_path(path)
     } else {
         path.to_path_buf()
     }
@@ -633,15 +630,6 @@ fn document_path(path: &Path) -> PathBuf {
 
 pub fn tab_key(path: &Path) -> String {
     document_path(path).to_string_lossy().into_owned()
-}
-
-/// What other parts of the app follow of an edit of `view`, an editor of `cx`: the language server, the debugger, a
-/// preview and a project search that shows unsaved text.
-fn notify_change(cx: &State, view: &EditorTextView, change: &Change) {
-    lsp::changed(view, change);
-    predict::changed(cx, view);
-    host::tools().changed(view, change);
-    host::edited(view);
 }
 
 /// Looks at the files of open editors in `dirs` and takes what changed on disk, as the folder's watcher reports it.

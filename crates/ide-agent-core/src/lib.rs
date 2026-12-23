@@ -1,8 +1,9 @@
 //! What the four agent sessions share (E204): the [`AgentSession`] trait the driver of the sessions calls without
 //! asking which path it drives, the [`Core`] of every session's life (its process under the supervisor, the thread
 //! behind the state lock, the events and one end, also after a panic), the [`Event`] each session tells and the
-//! user's answers, and the helpers each protocol needs alike: the bounded writer to an agent's input, reading its
-//! output by lines, `--version`, unified diffs and attachments as text; and the plain types both the Claude CLI and
+//! user's answers, the [`Reply`] to a request, the [`Asks`] that wait for the user, the [`Turn`] of the paths whose
+//! server confirms it apart, and the helpers each protocol needs alike: the bounded writer to an agent's input,
+//! reading its output by lines, `--version`, unified diffs and attachments as text; and the plain types both the Claude CLI and
 //! the own agent read: the Messages API's stream events, the language servers' diagnostics, the editor's unsaved
 //! documents and the contract of the own agent's language tools.
 //!
@@ -15,6 +16,7 @@
 pub mod acceptance;
 pub mod answer;
 pub mod anthropic;
+pub mod asks;
 pub mod attach;
 pub mod buffers;
 pub mod core;
@@ -31,18 +33,24 @@ pub mod session;
 pub mod session_error;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
+pub mod turn;
+pub mod unreadable;
 pub mod version;
 pub mod writer;
 
 pub use acceptance::{Acceptance, Prompts};
 pub use answer::{Choice, PermissionAnswer, PlanAnswer, can_decline};
+pub use asks::{Ask, Asks};
 pub use core::{Core, END_GRACE, Ending, SessionState, StartError, Started, spawn};
 pub use error::{AgentError, ErrorKind};
 pub use event::{Event, Failure, FailureKind};
+pub use reply::{Answering, Callback, Reply, Unanswered};
 pub use session::{
     AgentSession, Done, Joined, Joining, ModelSwitch, OptionAnswers, PlanAnswers, PromptSigns, QuestionAnswers,
     Resyncing, SchemaPrompts, SessionSettings, TaskStops,
 };
 pub use session_error::{Cause, PathFailure, SessionError};
+pub use turn::Turn;
+pub use unreadable::Unreadable;
 pub use version::Version;
 pub use writer::{WriteError, Writer};

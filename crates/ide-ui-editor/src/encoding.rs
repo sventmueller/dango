@@ -142,7 +142,7 @@ fn reread(view: &EditorTextView, path: PathBuf, charset: Charset, content: Optio
         Ok(changes) => {
             view.apply_model_changes(&changes);
             view.setEditable(view.document().read_only().is_none());
-            crate::host::host().set_charset(&path, Some(charset));
+            crate::host::disk_host().set_charset(&path, Some(charset));
             update_dirty(view);
             super::highlight::recolor_all(view);
             crate::conflict::refresh(view);
@@ -170,7 +170,7 @@ pub(crate) fn saved(view: &EditorTextView) {
     }
     view.ivars().file.converted.set(false);
     if let Some(path) = view.document().path() {
-        crate::host::host().set_charset(path, None);
+        crate::host::disk_host().set_charset(path, None);
     }
 }
 

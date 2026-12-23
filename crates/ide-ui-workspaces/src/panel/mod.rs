@@ -25,7 +25,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSArray, NSIndexSet, NSMutableIndexSet, NSObjectProtocol, NSString};
 use splat_i18n::t;
 
-pub use host::{Host, RemoteAction, Section};
+pub use host::{Host, OpenHost, RemoteAction, RowsHost, Section, ServersHost, WorkspacesHost};
 pub use menus::choose_folder;
 pub use rows::{Row, Status};
 
@@ -68,7 +68,7 @@ define_class!(
         fn clicked(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(target) = self.member_at(self.ui().table.clickedRow()) {
-                    self.host().show(target.id);
+                    self.workspaces_host().show(target.id);
                 }
             });
         }
@@ -104,7 +104,7 @@ define_class!(
         fn revoke_trust_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(target) = self.member_at(self.row_of(sender)) {
-                    self.host().revoke_trust(target.id);
+                    self.workspaces_host().revoke_trust(target.id);
                 }
             });
         }
@@ -113,7 +113,7 @@ define_class!(
         fn remove_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(target) = self.member_at(self.row_of(sender)) {
-                    self.host().remove(target.id);
+                    self.workspaces_host().remove(target.id);
                 }
             });
         }
@@ -144,7 +144,7 @@ define_class!(
 
         #[unsafe(method(ideWorkspaceRemote:))]
         fn remote_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.host().open_remote());
+            guarded((), || self.open_host().open_remote());
         }
 
         #[unsafe(method(ideWorkspaceReconnect:))]
@@ -171,7 +171,7 @@ define_class!(
         fn create_on_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(Some(server)) = self.heading_at(self.tag_of(sender)) {
-                    self.host().create_on(&server);
+                    self.servers_host().create_on(&server);
                 }
             });
         }
@@ -180,14 +180,14 @@ define_class!(
         fn remove_server_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(Some(server)) = self.heading_at(self.tag_of(sender)) {
-                    self.host().remove_server(&server);
+                    self.servers_host().remove_server(&server);
                 }
             });
         }
 
         #[unsafe(method(ideWorkspaceAddServer:))]
         fn add_server_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.host().add_server());
+            guarded((), || self.servers_host().add_server());
         }
 
         #[unsafe(method(ideWorkspaceChooseFolder:))]
@@ -241,7 +241,19 @@ impl WorkspacesPanel {
         Ui { scroll, table, header }
     }
 
-    fn host(&self) -> &dyn Host {
+    fn rows_host(&self) -> &dyn RowsHost {
+        &*self.ivars().host
+    }
+
+    fn workspaces_host(&self) -> &dyn WorkspacesHost {
+        &*self.ivars().host
+    }
+
+    fn open_host(&self) -> &dyn OpenHost {
+        &*self.ivars().host
+    }
+
+    fn servers_host(&self) -> &dyn ServersHost {
         &*self.ivars().host
     }
 
@@ -265,7 +277,7 @@ impl WorkspacesPanel {
 
     /// Lists the workspaces of the window anew, the one that shows selected.
     pub fn refresh(&self) {
-        let items = rows::items(self.host().rows(), self.host().sections());
+        let items = rows::items(self.rows_host().rows(), self.rows_host().sections());
         let shown = (items.iter()).position(|item| matches!(item, rows::Item::Row(row) if row.shown));
         let changed = rows::changed(&self.ivars().items.replace(items.clone()), &items);
         let table = &self.ui().table;
@@ -372,7 +384,7 @@ impl WorkspacesPanel {
         };
         let (from, to) = (self.place_of(from), self.place_of(to));
         let index = if from < to { to - 1 } else { to };
-        self.host().move_to(target.id, index);
+        self.workspaces_host().move_to(target.id, index);
         true
     }
 
@@ -381,13 +393,13 @@ impl WorkspacesPanel {
             .member_at(self.row_of(sender))
             .filter(|target| target.remote.is_some())
         {
-            self.host().connection(target.id, action);
+            self.workspaces_host().connection(target.id, action);
         }
     }
 
     /// Opens `folder` as the window's workspace, as "Ordner öffnen" does while workspaces are on.
     fn open(&self, folder: PathBuf) {
-        self.host().open(folder);
+        self.open_host().open(folder);
     }
 }
 

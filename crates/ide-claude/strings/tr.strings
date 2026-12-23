@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "Terminalde claude’u başlatarak giriş yapın: {}";
 "Unerwartete Antwort: {}" = "Beklenmeyen yanıt: {}";
 "{} wurde nicht gefunden." = "Bulunamadı: {}.";
+"Der Agent arbeitet noch." = "Ajan hâlâ çalışıyor.";

@@ -264,3 +264,5 @@
 "Konflikte lösen" = "Επίλυση διενέξεων";
 "Ausschnitt schließen" = "Κλείσιμο αποσπάσματος";
 "{} annehmen" = "Αποδοχή {}";
+"Die Liste ist unvollständig oder veraltet. {}" = "Η λίστα είναι ελλιπής ή παλιά. {}";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Δεν είναι γνωστό πώς είναι δομημένες οι ιστοσελίδες του {}. Για δικό σας διακομιστή GitHub, GitLab, Forgejo ή Gitea βοηθά ένας κανόνας host στις ρυθμίσεις CI.";

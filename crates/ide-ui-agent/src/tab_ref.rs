@@ -13,7 +13,7 @@ pub(crate) struct TabRef(MainThreadBound<Weak<AgentTab>>);
 
 impl TabRef {
     pub(crate) fn of(tab: &AgentTab) -> TabRef {
-        TabRef(MainThreadBound::new(tab.me.borrow().clone(), tab.mtm))
+        TabRef(MainThreadBound::new(tab.identity.weak(), tab.mtm))
     }
 
     /// The tab while it is open; none off the main thread.

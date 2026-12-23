@@ -23,7 +23,7 @@ fn selections_cover_the_right_columns_of_each_line() {
 }
 
 use crate::{palette, sprites};
-use ide_terminal::{Cursor, Damage, InputModes};
+use ide_terminal::{Cursor, InputModes};
 
 const SCALE: f64 = 2.0;
 
@@ -41,7 +41,7 @@ fn blank(theme: &Theme, shape: CursorShape) -> Snapshot {
     Snapshot {
         columns: 6,
         lines: 3,
-        rows: vec![vec![empty; 6]; 3],
+        rows: vec![vec![empty; 6].into(); 3],
         cursor: Cursor {
             point: Point { line: 1, column: 2 },
             shape,
@@ -52,7 +52,6 @@ fn blank(theme: &Theme, shape: CursorShape) -> Snapshot {
         selection: None,
         display_offset: 0,
         history: 0,
-        damage: Damage::Full,
         background: theme.palette.background,
         modes: InputModes::default(),
         images: Default::default(),

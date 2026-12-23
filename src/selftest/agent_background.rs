@@ -30,16 +30,16 @@ fn to_background(root: PathBuf, key: AgentKey, round: u32) {
     let (Some(controller), Some(tab)) = (helpers::window_of(&root), tab_of(key)) else {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
-    let ai = controller.tab_with_key(&tab.tab_key());
-    let other = controller.tab_ids().into_iter().find(|id| Some(*id) != ai);
+    let ai = controller.tabs().with_key(&tab.tab_key());
+    let other = controller.tabs().ids().into_iter().find(|id| Some(*id) != ai);
     let (Some(ai), Some(other)) = (ai, other) else {
         return give_up_saying(
             NAME,
             "the window has a second tab",
-            format!("{:?}", controller.tab_ids()),
+            format!("{:?}", controller.tabs().ids()),
         );
     };
-    controller.select_tab_by_id(other);
+    controller.tabs().select(other);
     let height = table_height(&tab);
     for n in 0..60 {
         append(
@@ -52,7 +52,7 @@ fn to_background(root: PathBuf, key: AgentKey, round: u32) {
         (table_height(&tab) - height).abs() < 0.5,
         format!("{height} → {}", table_height(&tab)),
     );
-    controller.select_tab_by_id(ai);
+    controller.tabs().select(ai);
     let back = move || followed(key, height + 100.0);
     helpers::wait_until(back, move |_| returned(root, key, round, height));
 }

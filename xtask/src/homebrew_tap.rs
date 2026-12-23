@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::seal::Git;
+use crate::git::Git;
 use crate::*;
 
 pub(crate) const TAP: &str = "homebrew-tap";
@@ -29,12 +29,12 @@ pub(crate) fn update(sh: &mut dyn Shell, tap: &Git, dist: &Path, version: &str) 
         return Err(format!("{name} is for {named}, not {version}"));
     }
     let image = updates::image_name(version);
-    let served = sh.stdout(&mut deploy::gh(&[
+    let served = sh.stdout(&mut github::gh(&[
         "release",
         "view",
         &format!("v{version}"),
         "--repo",
-        deploy::REPOSITORY,
+        github::REPOSITORY,
         "--json",
         "assets",
         "--jq",

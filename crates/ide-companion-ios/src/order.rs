@@ -3,7 +3,6 @@
 //! shows a form to edit and start it instead.
 
 mod cells;
-pub(crate) use cells::status_symbol;
 mod draft;
 
 use std::cell::{Cell, RefCell};

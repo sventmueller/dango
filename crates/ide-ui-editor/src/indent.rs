@@ -422,9 +422,7 @@ pub(crate) fn shift_lines(view: &EditorTextView, lines: std::ops::Range<usize>, 
             Err(error) => ide_core::diag::report("indenting for Vim", error),
         }
     }
-    for change in &changes {
-        view.apply_vim_change(change);
-    }
+    view.apply_vim_changes(&changes);
 }
 
 /// Indents `lines` of `view`, counted from 0, anew by the rule Return indents a new line with, as one undo step; for
@@ -453,7 +451,7 @@ pub(crate) fn reindent_lines(view: &EditorTextView, lines: std::ops::Range<usize
     };
     let applied = view.document_mut().apply(edit);
     match applied {
-        Ok(change) => view.apply_vim_change(&change),
+        Ok(change) => view.apply_vim_changes(std::slice::from_ref(&change)),
         Err(error) => ide_core::diag::report("indenting anew for Vim", error),
     }
 }

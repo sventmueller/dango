@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Exécuté par aucun test";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Exécuté par des tests ; le fichier a changé depuis";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Exécuté par aucun test ; le fichier a changé depuis";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "Impossible de lire la suite du message de commit. {}";

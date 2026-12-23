@@ -15,8 +15,9 @@ use objc2_ui_kit::{
 };
 use splat_i18n::t;
 
-use super::chip::{Choice, piece};
+use super::chip::piece;
 use crate::appearance::{guarded, ns};
+use crate::thread_model::chips::{Choice, sections};
 use crate::view_kit::Text;
 
 /// The symbol of the Mac's mode pill, for modes that bring none.
@@ -49,17 +50,9 @@ pub(super) fn show(button: &UIButton, modes: &[ModeChoice], choose: impl Fn(Choi
     button.setAccessibilityLabel(Some(&ns(t("Freigabemodus"))), mtm);
     let spoken = checked.iter().map(|m| m.label.as_str()).collect::<Vec<_>>().join(", ");
     button.setAccessibilityValue(Some(&ns(&spoken)), mtm);
-    let mut sections: Vec<u8> = modes.iter().map(|m| m.section).collect();
-    sections.sort_unstable();
-    sections.dedup();
-    let groups: Vec<Retained<UIMenuElement>> = sections
-        .into_iter()
+    let groups: Vec<Retained<UIMenuElement>> = (sections(modes).into_iter())
         .map(|section| {
-            let items: Vec<Retained<UIMenuElement>> = modes
-                .iter()
-                .filter(|m| m.section == section)
-                .map(|m| item(mtm, m, &choose))
-                .collect();
+            let items: Vec<Retained<UIMenuElement>> = section.into_iter().map(|m| item(mtm, m, &choose)).collect();
             UIMenu::menuWithTitle_image_identifier_options_children(
                 &ns(""),
                 None,

@@ -142,7 +142,7 @@ fn offer(view: &TerminalView, finished: &FinishedBlock, remote: bool) {
                     blocks.set_offer(&view, port_offer(block, port, holder));
                 }
             };
-            crate::host().port_holder(port, Box::new(answer));
+            crate::host::ports_host().port_holder(port, Box::new(answer));
         }
         None => {}
     }
@@ -184,7 +184,7 @@ fn report(view: &TerminalView, finished: FinishedBlock, folder: PathBuf) {
         problems: Vec::new(),
     };
     if !report.failed {
-        crate::host().command_finished(view.id(), report);
+        crate::host::events_host().command_finished(view.id(), report);
         return;
     }
     let id = view.id();
@@ -194,7 +194,7 @@ fn report(view: &TerminalView, finished: FinishedBlock, folder: PathBuf) {
         report.problems = found.unwrap_or_default();
         main_soon(move || {
             if crate::find(id).is_some() {
-                crate::host().command_finished(id, report);
+                crate::host::events_host().command_finished(id, report);
             }
         });
     };
@@ -222,6 +222,7 @@ fn located(found: &[problems::Problem], folder: &Path) -> Vec<FileProblem> {
 }
 
 fn existing(folder: &Path, printed: &str) -> Option<PathBuf> {
+    ide_core::main_guard::blocking("looking for a file a command named");
     let path = match printed.strip_prefix("~/") {
         Some(rest) => ide_core::home().join(rest),
         None => folder.join(printed),

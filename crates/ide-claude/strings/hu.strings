@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "Jelentkezzen be úgy, hogy elindítja a claude parancsot a terminálban: {}";
 "Unerwartete Antwort: {}" = "Váratlan válasz: {}";
 "{} wurde nicht gefunden." = "A(z) {} nem található.";
+"Der Agent arbeitet noch." = "Az ügynök még dolgozik.";

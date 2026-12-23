@@ -264,3 +264,5 @@
 "Konflikte lösen" = "Razreši konflikte";
 "Ausschnitt schließen" = "Zapri izsek";
 "{} annehmen" = "Sprejmi {}";
+"Die Liste ist unvollständig oder veraltet. {}" = "Seznam je nepopoln ali zastarel. {}";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Ni znano, kako so zgrajene spletne strani {}. Za lasten strežnik GitHub, GitLab, Forgejo ali Gitea pomaga pravilo gostitelja v nastavitvah CI.";

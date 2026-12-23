@@ -8,9 +8,8 @@
 //!
 //! 1. Never rename, remove or retype what a release sent, and neither ask for a field it may leave out nor leave out one
 //!    it needs; `shape.json` has that and the largest number of each field. Add a field or variant that a peer may skip,
-//!    or name a
-//!    capability in `crates/ide-wire/src/capability.rs` and send the new thing only to a peer that has the name; list
-//!    it in `added.rs` with the one or the other.
+//!    or name a capability in `crates/ide-wire-types/src/capability.rs` and send the new thing only to a peer that has
+//!    the name; list it in `added.rs` with the one or the other.
 //! 2. Add a message that shows it as a line of its file in the newest folder. Where that folder is released, which
 //!    `released.txt` tells, make the next one; it needs no files but those with new lines.
 //! 3. Run these tests with `RECORD_SHAPE=1`, which writes the newest folder's `shape.json`, and commit all of it.

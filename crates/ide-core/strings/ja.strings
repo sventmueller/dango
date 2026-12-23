@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "接続先が接続を拒否しました。";
 "Ein Teil des Pfads ist kein Ordner." = "パスの一部がフォルダではありません。";
 "Es gibt dort schon eine Datei dieses Namens." = "同じ名前のファイルがすでに存在します。";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "ファイルが破損しているため、修復するまで変更されません。";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "ファイルを読み込めないため、変更されません。";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "ファイルはより新しいバージョンのものなので、変更されません。";

@@ -11,11 +11,8 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::sweep::{self, POLICY};
+use crate::sweep::{self, POLICY, WORKTREE};
 use crate::{USAGE, files, stdout};
-
-/// The file in a filled build folder that names its worktree, so that the sweep removes the folder with the worktree.
-pub(crate) const WORKTREE: &str = ".xtask-worktree";
 
 /// The file in a worktree's git folder that says it was filled, whatever came of it.
 const SEEDED: &str = "xtask-seeded";

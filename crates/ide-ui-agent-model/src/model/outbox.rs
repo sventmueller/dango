@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+pub use ide_agent_host::reach::ASK_WITHIN;
 use ide_thread::{Attachment, UserMessage};
 use serde::{Deserialize, Serialize};
 
@@ -10,12 +11,22 @@ use serde::{Deserialize, Serialize};
 pub const MAX_PROMPTS: usize = 32;
 /// The most bytes of text and attachments a tab holds back at once (E435).
 pub const MAX_BYTES: usize = 64 << 20;
-/// How long the id of a call is asked after where the server does not say how long it remembers ids; it would take an id
-/// it forgot as new (F12).
-pub const ASK_WITHIN: std::time::Duration = std::time::Duration::from_secs(5 * 60 * 60);
 
 /// What a failed read is reported as.
 pub const READING: &str = "reading the prompts that had not gone out";
+
+/// What the composer holds once `message`, which did not go out, is back in it, before the text `typed` and the
+/// attachments `attached` since.
+pub fn returned(message: &UserMessage, typed: &str, attached: Vec<Attachment>) -> (String, Vec<Attachment>) {
+    let text = match (message.text.trim().is_empty(), typed.trim().is_empty()) {
+        (_, true) => message.text.clone(),
+        (true, false) => typed.to_string(),
+        (false, false) => format!("{}\n\n{typed}", message.text),
+    };
+    let mut attachments = message.attachments.clone();
+    attachments.extend(attached.into_iter().filter(|a| !message.attachments.contains(a)));
+    (text, attachments)
+}
 
 /// How far a prompt of the outbox got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -263,7 +274,8 @@ pub fn size(message: &UserMessage) -> usize {
             .sum::<usize>()
 }
 
-/// Whether `message` fits beside `held` within the bounds of E435.
+/// Whether `message` fits beside `held` within the bounds a thread's outbox keeps, so that it cannot grow without end
+/// (E435).
 pub fn has_room<'a>(held: impl IntoIterator<Item = &'a UserMessage>, message: &UserMessage) -> bool {
     let (count, bytes) = held
         .into_iter()
@@ -413,6 +425,7 @@ pub fn read(file: &Path) -> std::io::Result<Option<Saved>> {
 /// Reads the tab's own outbox `own`. A damaged one, or with `last` one that cannot be read, goes out of the way of the
 /// next write: the damaged one to the copy `read_json` keeps, the other to `aside`.
 fn read_own(own: &Path, aside: &Path, last: bool) -> std::io::Result<Option<Saved>> {
+    ide_core::main_guard::blocking("reading a kept prompt");
     let error = match read(own) {
         Ok(saved) => return Ok(saved),
         Err(error) => error,

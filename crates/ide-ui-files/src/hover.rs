@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 
-use ide_core::prewarm::Prewarm;
+use ide_project::prewarm::Prewarm;
 use objc2::rc::{Retained, Weak};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSEvent, NSOutlineView, NSTrackingArea, NSTrackingAreaOptions};

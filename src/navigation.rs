@@ -1,10 +1,13 @@
-//! Back and forward through the places the user looked at in the editors of a window, as Xcode and VS Code keep them:
-//! a place goes into the history when the user leaves it for another file or jumps more than `JUMP` lines away.
+//! Back and forward through the places of a window's [`History`]: the toolbar's arrows, the menu items and the editors
+//! that tell where the user is.
 
 use std::cell::{OnceCell, RefCell};
 use std::path::PathBuf;
 
-use ide_document::{Anchor, Bias};
+use ide_core::lane::READS;
+use ide_document::Bias;
+use ide_ui_common::disk;
+use ide_window_model::history::{History, Place};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -16,108 +19,8 @@ use crate::editor::{EditorTextView, EditorWindow};
 use crate::util::{OnDrop, guarded, ns, symbol};
 use crate::window::WindowController;
 
-/// How many lines a move must cross within a file to leave a place behind.
-const JUMP: usize = 10;
-/// How many places each direction keeps.
-const LIMIT: usize = 100;
 /// The toolbar item of the two buttons.
 pub(crate) const TOOLBAR_ID: &str = "ide.navigation";
-
-/// A cursor position in a file.
-#[derive(Clone, Debug)]
-pub(crate) struct Place {
-    pub(crate) path: PathBuf,
-    /// In UTF-16 code units, as the text view counts.
-    pub(crate) offset: usize,
-    pub(crate) line: usize,
-    /// The position in the document it was taken in, which follows the edits since (E366); the offset holds where
-    /// that document is gone.
-    pub(crate) anchor: Option<Anchor>,
-}
-
-impl PartialEq for Place {
-    fn eq(&self, other: &Place) -> bool {
-        (&self.path, self.offset, self.line) == (&other.path, other.offset, other.line)
-    }
-}
-
-impl Eq for Place {}
-
-/// The places of one window.
-#[derive(Default, Debug)]
-struct History {
-    back: Vec<Place>,
-    forward: Vec<Place>,
-    here: Option<Place>,
-    /// `here` is only where an editor was when it got the focus; the first move in it replaces it.
-    tentative: bool,
-    /// Back or forward is taking the user to a place, which records nothing.
-    moving: bool,
-}
-
-impl History {
-    /// The user is at `place` now; `focus` when an editor just got the focus rather than its cursor moving.
-    fn arrive(&mut self, place: Place, focus: bool) {
-        if self.moving {
-            self.here = Some(place);
-            self.tentative = false;
-            return;
-        }
-        let Some(here) = self.here.take() else {
-            self.here = Some(place);
-            self.tentative = focus;
-            return;
-        };
-        if here.path == place.path {
-            let jumped = here.line.abs_diff(place.line) > JUMP;
-            if focus {
-                self.here = Some(here);
-                return;
-            }
-            if jumped && !self.tentative {
-                self.leave(here);
-            }
-            self.here = Some(place);
-            self.tentative = false;
-            return;
-        }
-        self.leave(here);
-        self.here = Some(place);
-        self.tentative = focus;
-    }
-
-    fn leave(&mut self, place: Place) {
-        if self.back.last() != Some(&place) {
-            self.back.push(place);
-        }
-        if self.back.len() > LIMIT {
-            self.back.remove(0);
-        }
-        self.forward.clear();
-    }
-
-    /// The place before the one the user is at, which becomes the current one.
-    fn back(&mut self) -> Option<Place> {
-        let target = self.back.pop()?;
-        if let Some(here) = self.here.take() {
-            self.forward.push(here);
-        }
-        self.here = Some(target.clone());
-        self.tentative = false;
-        Some(target)
-    }
-
-    /// The place the last `back` left, which becomes the current one.
-    fn forward(&mut self) -> Option<Place> {
-        let target = self.forward.pop()?;
-        if let Some(here) = self.here.take() {
-            self.back.push(here);
-        }
-        self.here = Some(target.clone());
-        self.tentative = false;
-        Some(target)
-    }
-}
 
 /// The back and forward history of every window and the target of the toolbar's arrows.
 #[derive(Default)]
@@ -168,68 +71,55 @@ fn place_of(view: &EditorTextView) -> Option<Place> {
 
 /// The files the user looked at in `controller`'s window, the last one first, each once, at most `limit`.
 pub(crate) fn recent_files(controller: &WindowController, limit: usize) -> Vec<PathBuf> {
-    with_history(controller, |history| {
-        let mut files: Vec<PathBuf> = Vec::new();
-        let places = history
-            .here
-            .iter()
-            .chain(history.back.iter().rev())
-            .chain(history.forward.iter());
-        for place in places {
-            if files.len() == limit {
-                break;
-            }
-            if !files.contains(&place.path) {
-                files.push(place.path.clone());
-            }
-        }
-        files
-    })
+    with_history(controller, |history| history.recent_files(limit))
 }
 
 /// Whether `controller` has a place to go back, or forward, to.
 pub(crate) fn can_go(controller: &WindowController, back: bool) -> bool {
-    with_history(controller, |history| {
-        let places = if back { &history.back } else { &history.forward };
-        !places.is_empty()
-    })
+    with_history(controller, |history| history.can_go(back))
 }
 
 /// Takes the user back, or forward, to the next place whose file still exists.
 pub(crate) fn go(controller: &WindowController, back: bool) {
-    loop {
-        let target = with_history(
-            controller,
-            |history| {
-                if back { history.back() } else { history.forward() }
-            },
-        );
-        let Some(target) = target else { break };
-        if target.path.is_file() {
-            show(controller, &target);
-            break;
-        }
-    }
-    refresh(controller);
+    let files = with_history(controller, |history| history.ahead(back));
+    let (way, id) = (controller.context().back(), controller.id().get());
+    let asked = files.clone();
+    disk::asked(
+        &READS,
+        "looking for the file to go to",
+        move || files.into_iter().find(|file| file.is_file()),
+        move |file| {
+            let Some(controller) = way.with(|cx| cx.windows().get(id)).flatten() else {
+                return;
+            };
+            // Someone who moved on while a slow disk was asked is not taken away from where they are now.
+            if with_history(&controller, |history| history.ahead(back)) != asked {
+                return;
+            }
+            if let Some(target) = with_history(&controller, |history| history.go_to(back, file.as_deref())) {
+                show(&controller, &target);
+            }
+            refresh(&controller);
+        },
+    );
 }
 
 fn show(controller: &WindowController, place: &Place) {
-    with_history(controller, |history| history.moving = true);
-    let moving = OnDrop::new(|| with_history(controller, |history| history.moving = false));
-    controller.open_file(&place.path);
+    with_history(controller, |history| history.set_moving(true));
+    let moving = OnDrop::new(|| {
+        with_history(controller, |history| history.set_moving(false));
+    });
+    controller.tabs().open_file(&place.path);
     let (target, anchor) = (place.offset, place.anchor);
     let expected = place.clone();
     crate::editor::with_opened(controller, &place.path, move |view| {
         let Some(controller) = view.controller() else { return };
-        let previous = with_history(&controller, |history| {
-            if history.moving || history.here.as_ref() == Some(&expected) {
-                Some(std::mem::replace(&mut history.moving, true))
-            } else {
-                None
-            }
+        let Some(previous) = with_history(&controller, |history| history.resume(&expected)) else {
+            return;
+        };
+        let _moving = OnDrop::new(|| {
+            with_history(&controller, |history| history.set_moving(previous));
         });
-        let Some(previous) = previous else { return };
-        let _moving = OnDrop::new(|| with_history(&controller, |history| history.moving = previous));
         let at = {
             let document = view.document();
             let followed = anchor.and_then(|anchor| document.resolve(&anchor).position());
@@ -242,7 +132,7 @@ fn show(controller: &WindowController, place: &Place) {
         }
     });
     drop(moving);
-    with_history(controller, |history| history.here = Some(place.clone()));
+    with_history(controller, |history| history.reached(place.clone()));
 }
 
 define_class!(
@@ -383,68 +273,4 @@ pub(crate) fn actions() -> [(&'static str, Sel, &'static str); 2] {
         (t("Zurück"), sel!(ideGoBack:), "go.back"),
         (t("Vorwärts"), sel!(ideGoForward:), "go.forward"),
     ]
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn at(path: &str, line: usize) -> Place {
-        Place {
-            path: PathBuf::from(path),
-            offset: line * 10,
-            line,
-            anchor: None,
-        }
-    }
-
-    #[test]
-    fn leaving_a_file_or_jumping_far_leaves_a_place_typing_does_not() {
-        let mut history = History::default();
-        history.arrive(at("a", 0), true);
-        history.arrive(at("a", 3), false);
-        history.arrive(at("a", 5), false);
-        assert!(history.back.is_empty(), "small moves while typing");
-        history.arrive(at("a", 40), false);
-        assert_eq!(history.back, [at("a", 5)], "a jump within the file");
-        history.arrive(at("b", 0), true);
-        assert_eq!(history.back, [at("a", 5), at("a", 40)], "another file");
-        history.arrive(at("b", 120), false);
-        assert_eq!(
-            history.back.len(),
-            2,
-            "the first move in a file just opened replaces where it opened"
-        );
-        assert_eq!(history.here, Some(at("b", 120)));
-    }
-
-    #[test]
-    fn back_and_forward_walk_the_places_and_a_new_move_drops_forward() {
-        let mut history = History::default();
-        history.arrive(at("a", 0), false);
-        history.arrive(at("b", 0), false);
-        history.arrive(at("c", 0), false);
-        assert_eq!(history.back(), Some(at("b", 0)));
-        assert_eq!(history.back(), Some(at("a", 0)));
-        assert_eq!(history.back(), None);
-        assert_eq!(history.forward(), Some(at("b", 0)));
-        history.arrive(at("d", 0), false);
-        assert!(history.forward.is_empty(), "a new place ends the way forward");
-        assert_eq!(history.back(), Some(at("b", 0)));
-    }
-
-    #[test]
-    fn going_somewhere_records_nothing_on_the_way() {
-        let mut history = History::default();
-        history.arrive(at("a", 0), false);
-        history.arrive(at("b", 50), false);
-        let target = history.back();
-        history.moving = true;
-        history.arrive(at("a", 0), true);
-        history.arrive(at("a", 0), false);
-        history.moving = false;
-        assert_eq!(target, Some(at("a", 0)));
-        assert!(history.back.is_empty());
-        assert_eq!(history.forward, [at("b", 50)]);
-    }
 }

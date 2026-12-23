@@ -2,8 +2,11 @@
 
 use std::cell::RefCell;
 
-use ide_thread::{Change, EntryKind, Field, Lane, Thread, ToolCall, ToolKind, ToolStatus};
+use ide_agent_host::finish::delegates;
+use ide_thread::{Change, EntryKind, Field, Lane, Status, Thread, ToolCall, ToolKind, ToolStatus};
 use ide_ui_common::workspace_host::AgentStatus;
+
+use crate::model::State;
 
 #[derive(Default)]
 pub struct Refresh {
@@ -31,6 +34,20 @@ impl Shown {
             *self.0.borrow_mut() = Some(now);
         }
         moved
+    }
+}
+
+/// What the tab and the workspace's row in the sidebar show of the session in `state`: it waits for the user, works,
+/// also in what runs on beside its turn, could not start or ended with an error, finished a turn while the user looked
+/// elsewhere, as `unseen` tells, or rests.
+pub fn mark(state: &State, unseen: bool) -> AgentStatus {
+    match state.status() {
+        Status::RequiresAction => AgentStatus::Waiting,
+        Status::Running => AgentStatus::Running,
+        Status::Idle if state.busy() || delegates(state.thread()) => AgentStatus::Running,
+        Status::Idle if state.problem().is_some() => AgentStatus::Failed,
+        Status::Idle if unseen => AgentStatus::Attention,
+        Status::Idle => AgentStatus::Idle,
     }
 }
 
@@ -161,5 +178,19 @@ mod tests {
         assert!(shown.moved(("Fix the build".into(), AgentStatus::Waiting)));
         assert!(shown.moved(("Fix the tests".into(), AgentStatus::Waiting)));
         assert!(!shown.moved(("Fix the tests".into(), AgentStatus::Waiting)));
+    }
+
+    #[test]
+    fn a_resting_session_shows_its_problem_before_the_turn_the_user_has_not_seen() {
+        use crate::source::{Problem, Source};
+        let thread = std::sync::Arc::new(Thread::new(ThreadId::from("t"), "test", "/tmp"));
+        let choice = crate::AgentChoice::default();
+        let mut state = State::new(&crate::Agent::Claude, Source::Idle, thread, choice);
+        assert_eq!(mark(&state, false), AgentStatus::Idle);
+        assert_eq!(mark(&state, true), AgentStatus::Attention);
+        state.set_problem(Some(Problem::NotFound));
+        assert_eq!(mark(&state, true), AgentStatus::Failed);
+        state.set_compact_asked(true);
+        assert_eq!(mark(&state, true), AgentStatus::Running, "it works on what was asked");
     }
 }

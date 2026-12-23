@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "상대방이 연결을 거부했습니다.";
 "Ein Teil des Pfads ist kein Ordner." = "경로의 일부가 폴더가 아닙니다.";
 "Es gibt dort schon eine Datei dieses Namens." = "해당 위치에 같은 이름의 파일이 이미 있습니다.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "파일이 손상되어 복구할 때까지 변경되지 않습니다.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "파일을 읽을 수 없어 변경되지 않습니다.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "파일이 더 최신 버전에서 만들어져 변경되지 않습니다.";

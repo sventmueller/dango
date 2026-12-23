@@ -148,7 +148,7 @@ fn popover(root: PathBuf, key: AgentKey, terminal: Option<TabId>) {
                 .all(|part| labels.iter().any(|l| l.contains(part))),
         format!("{} (shell {shell:?}, session {session:?})", labels.join(" | ")),
     );
-    let Some(ai) = tab_of(key).and_then(|tab| controller.tab_with_key(&tab.tab_key())) else {
+    let Some(ai) = tab_of(key).and_then(|tab| controller.tabs().with_key(&tab.tab_key())) else {
         return give_up(NAME, "the AI tab is in the window");
     };
     let Some(terminal) = terminal else {
@@ -158,23 +158,23 @@ fn popover(root: PathBuf, key: AgentKey, terminal: Option<TabId>) {
     press(&controller, |label| label == format!("{show}: {shell}"));
     check(
         "Show of a terminal's process selects its tab",
-        controller.selected_tab() == Some(terminal),
-        format!("{:?}, terminal {terminal:?}", controller.selected_tab()),
+        controller.tabs().selected() == Some(terminal),
+        format!("{:?}, terminal {terminal:?}", controller.tabs().selected()),
     );
     press(&controller, |label| label == format!("{show}: {session}"));
     check(
         "Show of a session selects its AI tab",
-        controller.selected_tab() == Some(ai),
-        format!("{:?}, AI tab {ai:?}", controller.selected_tab()),
+        controller.tabs().selected() == Some(ai),
+        format!("{:?}, AI tab {ai:?}", controller.tabs().selected()),
     );
-    controller.select_tab_by_id(terminal);
+    controller.tabs().select(terminal);
     press(&controller, |label| {
         label.starts_with(show) && label.contains("list files")
     });
     check(
         "Show of a subagent brings its AI tab to the front",
-        controller.selected_tab() == Some(ai),
-        format!("{:?}, AI tab {ai:?}", controller.selected_tab()),
+        controller.tabs().selected() == Some(ai),
+        format!("{:?}, AI tab {ai:?}", controller.tabs().selected()),
     );
     let wanted = format!("{}: {shell}", splat_i18n::t("Stopp"));
     helpers::wait_until(
@@ -244,9 +244,9 @@ fn second_terminal(root: PathBuf) {
             let first_tab = titles
                 .iter()
                 .position(|title| title.contains(TITLE))
-                .and_then(|at| controller.tab_ids().get(at).copied());
+                .and_then(|at| controller.tabs().ids().get(at).copied());
             if let Some(id) = first_tab {
-                controller.select_tab_by_id(id);
+                controller.tabs().select(id);
             }
             let now = crate::terminal::recent_output(&controller).map(|(label, _)| label);
             check(

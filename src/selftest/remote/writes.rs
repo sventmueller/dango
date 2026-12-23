@@ -71,7 +71,7 @@ pub(super) fn run(controller: Retained<WindowController>, remote: Rc<Remote>, th
 
 /// The editor saves the new file on the server.
 fn saved(controller: Retained<WindowController>, remote: Rc<Remote>, names: Rc<Names>, then: impl FnOnce() + 'static) {
-    controller.open_file(&names.file);
+    controller.tabs().open_file(&names.file);
     let (probe, file) = (controller.clone(), names.file.clone());
     wait_within(
         CONNECT,

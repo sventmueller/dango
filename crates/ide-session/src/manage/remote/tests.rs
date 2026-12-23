@@ -10,7 +10,7 @@ use super::super::model::{Hook, PluginStep, Scope, StatusSection, Transport};
 use super::super::{Done, Manage, cannot};
 use super::*;
 use crate::handle::{HandleCall, HandleLink, HandleReply};
-use crate::launch::PathKind;
+use crate::path::PathKind;
 
 /// A management with a few answers of its own, which records the calls it gets.
 #[derive(Default)]

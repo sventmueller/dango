@@ -3,11 +3,13 @@
 
 mod advance;
 mod commands;
+mod day;
 mod issue;
 mod ledger;
 mod parts;
 mod plan;
 mod publish;
+mod regime;
 mod restore;
 mod review;
 mod session;
@@ -20,10 +22,11 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) use advance::overlapping;
 pub use parts::Families;
-pub use restore::{RestoreProblem, Restored};
+pub use regime::Regime;
+pub use restore::{RestoreProblem, Restored, UnreadFile};
 pub use supply::Supply;
 
-use ledger::Ledger;
+use ledger::{Ledger, Pace};
 
 use crate::effect::Effect;
 use crate::event::{Event, Phase};
@@ -34,7 +37,6 @@ use crate::options::{ChangeRefusal, SheetCheck};
 use crate::order::Order;
 use crate::station::{Condition, PauseReason, Stage, Station, WaitReason};
 use crate::time::{Millis, Stamp};
-use crate::workflow::WorkflowError;
 use crate::workflow::rules::Rules;
 
 /// What one input led to.
@@ -87,9 +89,7 @@ pub enum Refused {
 /// All orders of one project folder.
 #[derive(Debug, Clone)]
 pub struct Factory {
-    stage: Stage,
-    rules: Rules,
-    errors: Vec<WorkflowError>,
+    regime: Regime,
     supply: Supply,
     ledger: Ledger,
     power: Power,
@@ -139,9 +139,7 @@ impl Factory {
     /// An empty factory for a folder, in `stage`, under `rules`.
     pub fn new(stage: Stage, rules: Rules) -> Factory {
         Factory {
-            stage,
-            errors: rules.errors().to_vec(),
-            rules,
+            regime: Regime::new(stage, rules),
             supply: Supply::default(),
             ledger: Ledger::default(),
             power: Power {
@@ -155,23 +153,18 @@ impl Factory {
         }
     }
 
-    /// The stage new orders run in; each order keeps the stage it was created in.
-    pub fn stage(&self) -> Stage {
-        self.stage
+    /// The stage, the rule set and the workflow file's errors it runs its orders under.
+    pub fn regime(&self) -> &Regime {
+        &self.regime
+    }
+
+    pub fn rules(&self) -> &Rules {
+        self.regime.rules()
     }
 
     /// Lets new orders run in `stage`, such as once paths of two vendors are ready ([`crate::routing::stage_for`]).
     pub fn set_stage(&mut self, stage: Stage) {
-        self.stage = stage;
-    }
-
-    pub fn rules(&self) -> &Rules {
-        &self.rules
-    }
-
-    /// The workflow file's errors; while there are any, no new station starts (E190).
-    pub fn errors(&self) -> &[WorkflowError] {
-        &self.errors
+        self.regime.set_stage(stage);
     }
 
     /// Every order, by id.
@@ -202,7 +195,8 @@ impl Factory {
         parts::release_parts(self, &mut cx);
         self.fill_slots(&mut cx);
         let running = self.ledger.running();
-        self.power.update_lock(&mut cx, running, self.rules.awake_on_battery());
+        self.power
+            .update_lock(&mut cx, running, self.regime.rules().awake_on_battery());
         cx.step
     }
 
@@ -242,7 +236,7 @@ impl Factory {
             InputKind::Quit => self.ledger.pause_running(cx, PauseReason::AppEnded),
             InputKind::Tick => self.tick(cx),
             InputKind::LogFailed(failure) => self.ledger.log_failed(failure),
-            other if self.ledger.stale(&other) => {}
+            other if self.ledger.only_shown(cx, &other) || self.ledger.stale(&other) => {}
             other => self.command_or_result(cx, other),
         }
     }
@@ -257,15 +251,6 @@ impl Factory {
         }
     }
 
-    /// How many orders may run at once: the rule set's number, one while the folder runs in stage 1 (E168).
-    pub fn parallel_limit(&self) -> u32 {
-        if self.stage == Stage::One {
-            1
-        } else {
-            self.rules.limits().parallel_orders().max(1)
-        }
-    }
-
     /// Lets orders out of intake and into the build while slots are free and their path scopes allow (E168, E174),
     /// oldest first.
     fn fill_slots(&mut self, cx: &mut Cx) {
@@ -273,7 +258,7 @@ impl Factory {
             .ledger
             .orders
             .values()
-            .filter(|o| o.station() == Station::Intake || *o.phase() == Phase::Slot)
+            .filter(|o| o.station() == Station::Intake || o.phase() == Phase::Slot)
             .filter(|o| *o.condition() == Condition::Running && !o.finished())
             .map(|o| (o.created(), o.id().clone()))
             .collect();
@@ -288,13 +273,9 @@ impl Factory {
     }
 
     fn set_rules(&mut self, cx: &mut Cx, rules: Rules) {
-        if !rules.errors().is_empty() {
-            self.errors = rules.errors().to_vec();
+        let Ok(changed) = self.regime.take(rules) else {
             return;
-        }
-        let changed = rules.hash() != self.rules.hash();
-        self.errors.clear();
-        self.rules = rules;
+        };
         let ids: Vec<OrderId> = self.ledger.orders.keys().cloned().collect();
         for id in ids {
             let Some(order) = self.ledger.orders.get(&id) else {
@@ -392,8 +373,8 @@ impl Factory {
             if *order.condition() == Condition::Paused(PauseReason::Sleep) {
                 order.shift(slept);
                 self.ledger.run(cx, &id);
-                let held = self.ledger.scratch.get(&id).is_some_and(|s| s.held);
-                if held || self.ledger.orders.get(&id).is_some_and(|o| *o.phase() == Phase::Idle) {
+                let held = self.ledger.scratch.get(&id).is_some_and(|s| s.pace == Pace::Held);
+                if held || self.ledger.orders.get(&id).is_some_and(|o| o.phase() == Phase::Idle) {
                     self.redo(cx, &id);
                 }
             }
