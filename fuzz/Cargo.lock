@@ -1981,6 +1981,7 @@ dependencies = [
 name = "ide-test"
 version = "1.0.55"
 dependencies = [
+ "ide-core",
  "ide-workspace-hack",
  "serde",
  "serde_json",
