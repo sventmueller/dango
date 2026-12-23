@@ -1,0 +1,10 @@
+/* Spanish interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "La versión publicada no indica ninguna suma de comprobación con la que verificar la descarga.";
+"Das installierte Programm startet nicht: {}" = "El programa instalado no se inicia: {}";
+"Der Download ist fehlgeschlagen: {}" = "No se ha podido descargar: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "La descarga no coincide con su suma de comprobación y se ha descartado";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "No se ha podido escribir en la carpeta de herramientas: {}";
+"Die Installation wurde abgebrochen." = "Se ha cancelado la instalación.";
+"{} hat zu lange gebraucht und wurde beendet." = "{} ha tardado demasiado y se ha detenido.";
+"{} ist fehlgeschlagen: {}" = "Ha fallado {}: {}";
+"{} ist nicht installiert." = "{} no está instalado.";

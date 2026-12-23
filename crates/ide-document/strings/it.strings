@@ -1,0 +1,13 @@
+/* Italian interface texts; the keys are the German texts in the code. */
+"Das Dokument hat noch keine Datei." = "Il documento non ha ancora un file.";
+"Das Dokument ist schreibgeschützt." = "Il documento è di sola lettura.";
+"Die Datei enthält Binärdaten und wird nie gesichert." = "Il file contiene dati binari e non viene mai salvato.";
+"Die Datei ist auf dem Server schreibgeschützt." = "Il file è di sola lettura sul server.";
+"Die Datei ist schreibgeschützt." = "Il file è di sola lettura.";
+"Die Datei wurde inzwischen außerhalb geändert." = "Il file nel frattempo è stato modificato altrove.";
+"Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "La codifica del file è sconosciuta; non viene mai salvato.";
+"Die Stelle liegt außerhalb des Textes: {}" = "La posizione è fuori dal testo: {}";
+"Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Il file è una copia dal server e non c’è alcuna connessione aperta con esso.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Questo file ha righe molto lunghe, quindi è aperto in sola lettura, senza evidenziazione della sintassi, compressione dei blocchi né server di linguaggio.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Questo file è molto grande, quindi è aperto in sola lettura, senza evidenziazione della sintassi, compressione dei blocchi né server di linguaggio.";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "“{}” non può essere salvato in {}. Rimuovi il carattere o converti il file in UTF-8.";

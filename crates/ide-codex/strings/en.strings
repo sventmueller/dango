@@ -1,0 +1,21 @@
+/* English interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Effort";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex needs a sign-in. Sign in in the terminal with “codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "This version of Codex is older than {}.";
+"Frage" = "Question";
+"Im Projekt arbeiten" = "Work in the project";
+"Ja" = "Yes";
+"Modell" = "Model";
+"Nein" = "No";
+"Nur lesen" = "Read Only";
+"Planen" = "Plan";
+"Standard" = "Default";
+"Voller Zugriff" = "Full Access";
+"Zusammenarbeit" = "Collaboration";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "It is unclear whether the agent took the message. Check the conversation before you send it again.";
+"Der Agent kennt die Einstellung {} nicht." = "The agent does not know the setting {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "The agent takes no more requests right now.";
+"Die Antwort auf {} passt nicht zum Formular." = "The answer for {} does not fit the form.";
+"Der Befehl ließ sich nicht vollständig lesen" = "The command could not be read in full";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "The permission request could not be read in full";

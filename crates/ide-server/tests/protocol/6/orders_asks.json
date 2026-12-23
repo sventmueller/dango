@@ -1,0 +1,7 @@
+[
+{"method":"account","params":{"agent":"text"}},
+{"method":"own_choice"},
+{"method":"own_config","params":{"thread":"t","folder":"/home/w","choice":{"endpoint":"e","model":"m"}}},
+{"method":"forge","params":{"folder":"text"}},
+{"method":"access","params":{"folder":"text"}}
+]

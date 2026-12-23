@@ -1,0 +1,21 @@
+/* Finnish interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Ajattelun syvyys";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex vaatii kirjautumisen. Kirjaudu päätteessä komennolla ”codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Tämä Codex-versio on vanhempi kuin {}.";
+"Frage" = "Kysymys";
+"Im Projekt arbeiten" = "Työskentely projektissa";
+"Ja" = "Kyllä";
+"Modell" = "Malli";
+"Nein" = "Ei";
+"Nur lesen" = "Vain luku";
+"Planen" = "Suunnittele";
+"Standard" = "Oletus";
+"Voller Zugriff" = "Täysi pääsy";
+"Zusammenarbeit" = "Yhteistyö";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "On epäselvää, ottiko agentti viestin vastaan. Tarkista keskustelu, ennen kuin lähetät viestin uudelleen.";
+"Der Agent kennt die Einstellung {} nicht." = "Agentti ei tunne asetusta {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Agentti ei ota juuri nyt vastaan enempää pyyntöjä.";
+"Die Antwort auf {} passt nicht zum Formular." = "Vastaus kohtaan {} ei sovi lomakkeeseen.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Komentoa ei voitu lukea kokonaan";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Lupapyyntöä ei voitu lukea kokonaan";

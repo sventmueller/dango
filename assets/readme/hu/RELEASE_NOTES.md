@@ -1,0 +1,11 @@
+- A mentés már nem írja felül azt, amit egy másik program, például egy ügynök, ugyanabban a pillanatban ugyanabba a fájlba írt. A kívülről érkező módosítások összevetése a háttérben történik, így a nagy megnyitott fájlok miatt már nem akadozik a szerkesztő.
+- A Dango pontosabban érti a shell-parancsokat, mielőtt egy ügynök helyett futtatná őket: felismeri a romboló parancsot elrejtő kapcsolókat, elutasítja a lemezeszközre írást, és amit nem ért, arra előbb rákérdez. A ritka kapcsolóknál ezért most gyakrabban kérdez, mint korábban.
+- A teljes egészében el nem olvasható jóváhagyási kérések ezt jelzik, és nem kínálnak állandó engedélyt. A Codex hálózati hozzáférésre vonatkozó kérései megnevezik a címet.
+- A Software Factory megkülönbözteti a hibát az üres eredménytől: a munkarendelések a folytatás helyett az ok megadásával leállnak, a rövid Git-hibák után újabb próbálkozás következik, és a projektek már nem várnak egymásra. Az ismétlődő munkarendelések már nem indulnak el egyszerre, ha az ütemezési fájljuk sérült.
+- A Dango újabb verziója által írt munkarendeléseket a régebbi csak megjeleníti, de soha nem módosítja és nem csonkítja meg.
+- A távoli projekt Software Factory-beállításainak mentése már nem fagyasztja le az appot, és rákérdez, mielőtt lecserélné a közben más által végzett módosításokat.
+- Az új munkarendelés piszkozata a Software Factoryban már nem záródik be magától, és egy régebbi változat már nem írja felül az éppen beírt szöveget.
+- A meghiúsult ügynök „Önre vár” helyett „Sikertelen” állapotot mutat, az összeomló ügynök pedig már nem hagyja foglaltnak a lapját.
+- A rajzolni nem tudó terminál már nem tartja fel a többit.
+- A GitLab-bejelentkezés megmarad, ha a Dango több része egyszerre újítja meg, és a távoli munkaterület leválasztása utáni azonnali újracsatlakozás is működik.
+- A beállítások szinkronizálási mappájának módosítása azonnal érvénybe lép, az olvashatatlan billentyűparancs-fájlt semmi nem írja felül, és a nem menthető beállítások ezt jelzik.

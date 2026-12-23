@@ -1,0 +1,33 @@
+[package]
+name = "ide-ui-containers"
+version.workspace = true
+description = "The Containers panel: a Docker context's containers, images, volumes and Compose projects, here or on a remote workspace's server, and the Containers menu"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-core.workspace = true
+ide-docker.workspace = true
+ide-process.workspace = true
+ide-ui-common.workspace = true
+ide-ui-git.workspace = true
+ide-ui-remote.workspace = true
+splat-i18n.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }
+# A remote workspace's copy whose server is a shell of this Mac.
+ide-mirror.workspace = true
+
+[features]
+# What the self-test reads of the panel and does with it.
+selftest = []

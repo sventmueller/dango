@@ -1,0 +1,10 @@
+/* French interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "La version publiée n’indique aucune somme de contrôle permettant de vérifier le téléchargement.";
+"Das installierte Programm startet nicht: {}" = "Le programme installé ne démarre pas : {}";
+"Der Download ist fehlgeschlagen: {}" = "Le téléchargement a échoué : {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Le téléchargement ne correspond pas à sa somme de contrôle et a été rejeté";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Impossible d’écrire dans le dossier des outils : {}";
+"Die Installation wurde abgebrochen." = "L’installation a été annulée.";
+"{} hat zu lange gebraucht und wurde beendet." = "{} a mis trop de temps et a été arrêté.";
+"{} ist fehlgeschlagen: {}" = "Échec de {} : {}";
+"{} ist nicht installiert." = "{} n’est pas installé.";

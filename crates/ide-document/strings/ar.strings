@@ -1,0 +1,13 @@
+/* Arabic interface texts; the keys are the German texts in the code. */
+"Das Dokument hat noch keine Datei." = "لا يوجد ملف للمستند بعد.";
+"Das Dokument ist schreibgeschützt." = "المستند للقراءة فقط.";
+"Die Datei enthält Binärdaten und wird nie gesichert." = "يحتوي الملف على بيانات ثنائية ولن يتم حفظه أبدًا.";
+"Die Datei ist auf dem Server schreibgeschützt." = "الملف للقراءة فقط على الخادم.";
+"Die Datei ist schreibgeschützt." = "الملف للقراءة فقط.";
+"Die Datei wurde inzwischen außerhalb geändert." = "تم تغيير الملف في مكان آخر منذ ذلك الحين.";
+"Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "ترميز الملف غير معروف؛ لن يتم حفظه أبدًا.";
+"Die Stelle liegt außerhalb des Textes: {}" = "الموضع خارج النص: {}";
+"Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "الملف نسخة من الخادم، ولا يوجد اتصال مفتوح به.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "يحتوي هذا الملف على أسطر طويلة جدًا، لذا فُتح للقراءة فقط، بدون تمييز الصيغة والطي وخادم اللغة.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "هذا الملف كبير جدًا، لذا فُتح للقراءة فقط، بدون تمييز الصيغة والطي وخادم اللغة.";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "لا يمكن حفظ “{}” بترميز {}. أزل الحرف أو حوّل الملف إلى UTF-8.";

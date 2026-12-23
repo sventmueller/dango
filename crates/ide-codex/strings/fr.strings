@@ -1,0 +1,21 @@
+/* French interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Niveau de réflexion";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex nécessite une connexion. Connectez-vous dans le terminal avec « codex login ».";
+"Codex: {}" = "Codex : {}";
+"Diese Version von Codex ist älter als {}." = "Cette version de Codex est antérieure à {}.";
+"Frage" = "Question";
+"Im Projekt arbeiten" = "Travailler dans le projet";
+"Ja" = "Oui";
+"Modell" = "Modèle";
+"Nein" = "Non";
+"Nur lesen" = "Lecture seule";
+"Planen" = "Planifier";
+"Standard" = "Par défaut";
+"Voller Zugriff" = "Accès complet";
+"Zusammenarbeit" = "Collaboration";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "On ne sait pas si l’agent a accepté le message. Consultez la conversation avant de le renvoyer.";
+"Der Agent kennt die Einstellung {} nicht." = "L’agent ne connaît pas le réglage {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "L’agent n’accepte pas d’autres demandes pour le moment.";
+"Die Antwort auf {} passt nicht zum Formular." = "La réponse pour {} ne correspond pas au formulaire.";
+"Der Befehl ließ sich nicht vollständig lesen" = "La commande n’a pas pu être lue en entier";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "La demande d’autorisation n’a pas pu être lue en entier";

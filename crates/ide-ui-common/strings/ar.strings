@@ -1,0 +1,15 @@
+/* Arabic interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "إلغاء";
+"Agenten" = "الوكلاء";
+"Arbeitsbereiche" = "مساحات العمل";
+"CI" = "CI";
+"Container" = "الحاويات";
+"Dateien" = "الملفات";
+"Debuggen" = "تصحيح";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "تعذّر بدء سلسلة تنفيذ: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "بحث";
+"Tests" = "الاختبارات";
+"Probleme" = "المشكلات";
+"Die Einstellung ließ sich nicht sichern." = "تعذّر حفظ الإعداد.";

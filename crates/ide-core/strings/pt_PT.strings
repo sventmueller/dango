@@ -1,0 +1,17 @@
+/* European Portuguese interface texts; the keys are the German texts in the code. */
+"Dafür fehlt die Berechtigung." = "Falta a permissão necessária.";
+"Das ist ein Ordner, keine Datei." = "Isto é uma pasta, não um ficheiro.";
+"Der Dateiname ist ungültig." = "O nome do ficheiro não é válido.";
+"Der Datenträger ist schreibgeschützt." = "O volume é só de leitura.";
+"Der Datenträger ist voll." = "O volume está cheio.";
+"Der Ordner ist nicht leer." = "A pasta não está vazia.";
+"Der Vorgang hat zu lange gedauert." = "A operação demorou demasiado tempo.";
+"Die Datei ist gerade belegt." = "O ficheiro está em utilização neste momento.";
+"Die Datei ist zu groß." = "O ficheiro é demasiado grande.";
+"Die Datei oder der Ordner existiert nicht." = "O ficheiro ou a pasta não existe.";
+"Die Gegenstelle hat die Verbindung abgelehnt." = "O outro lado recusou a ligação.";
+"Ein Teil des Pfads ist kein Ordner." = "Parte do caminho não é uma pasta.";
+"Es gibt dort schon eine Datei dieses Namens." = "Já existe um ficheiro com este nome nesse local.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "O ficheiro está danificado e permanece inalterado até o reparar.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Não é possível ler o ficheiro e este permanece inalterado.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "O ficheiro provém de uma versão mais recente e permanece inalterado.";

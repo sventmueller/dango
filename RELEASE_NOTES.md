@@ -1,0 +1,11 @@
+- Saving no longer overwrites what another program, such as an agent, wrote to the same file at the same moment. Changes from outside are compared in the background, so large open files no longer make the editor stutter.
+- Dango understands shell commands more precisely before it runs them for an agent: options that hide a destructive command are recognized, writing to a disk device is refused, and what it does not understand asks first. Rare options therefore ask more often than before.
+- Approval requests that cannot be read completely say so and offer no lasting permission. Codex requests for network access name the address.
+- The Software Factory tells an error from an empty result: orders stop with the reason instead of going on, brief Git faults are tried again, and projects no longer wait for each other. Recurring orders no longer all start at once when their schedule file is damaged.
+- Orders written by a newer version of Dango are shown but never changed or cut by an older one.
+- Saving the Software Factory settings of a remote project no longer freezes the app, and it asks before it replaces changes someone else made meanwhile.
+- The draft of a new order in the Software Factory no longer closes by itself, and an older version no longer replaces what you just typed.
+- A failed agent reads “Failed” instead of “Waiting for you”, and an agent that crashes no longer leaves its tab busy.
+- A terminal that cannot draw no longer holds up the others.
+- Signing in to GitLab survives when several parts of Dango renew the sign-in at once, and reconnecting right after disconnecting a remote workspace works.
+- Changing the folder of the settings sync takes effect at once, a shortcuts file that cannot be read is never overwritten, and settings that could not be saved say so.

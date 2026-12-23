@@ -1,0 +1,21 @@
+/* Brazilian Portuguese interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Profundidade de raciocínio";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "O Codex precisa de um início de sessão. Inicie sessão no terminal com “codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Esta versão do Codex é anterior à {}.";
+"Frage" = "Pergunta";
+"Im Projekt arbeiten" = "Trabalhar no Projeto";
+"Ja" = "Sim";
+"Modell" = "Modelo";
+"Nein" = "Não";
+"Nur lesen" = "Somente Leitura";
+"Planen" = "Planejar";
+"Standard" = "Padrão";
+"Voller Zugriff" = "Acesso Total";
+"Zusammenarbeit" = "Colaboração";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Não está claro se o agente aceitou a mensagem. Verifique a conversa antes de enviá-la novamente.";
+"Der Agent kennt die Einstellung {} nicht." = "O agente não conhece o ajuste {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "O agente não aceita mais solicitações no momento.";
+"Die Antwort auf {} passt nicht zum Formular." = "A resposta para {} não corresponde ao formulário.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Não foi possível ler o comando por completo";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Não foi possível ler a solicitação de permissão por completo";

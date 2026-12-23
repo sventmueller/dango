@@ -1,0 +1,21 @@
+/* Thai interface texts; the keys are the German texts in the code. */
+"Aufwand" = "ระดับการคิด";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex ต้องลงชื่อเข้า ลงชื่อเข้าในเทอร์มินัลด้วย “codex login”";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Codex เวอร์ชันนี้เก่ากว่า {}";
+"Frage" = "คำถาม";
+"Im Projekt arbeiten" = "ทำงานในโปรเจ็กต์";
+"Ja" = "ใช่";
+"Modell" = "โมเดล";
+"Nein" = "ไม่ใช่";
+"Nur lesen" = "อ่านอย่างเดียว";
+"Planen" = "วางแผน";
+"Standard" = "ค่าเริ่มต้น";
+"Voller Zugriff" = "สิทธิ์เข้าถึงเต็มรูปแบบ";
+"Zusammenarbeit" = "การทำงานร่วมกัน";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "ไม่ชัดเจนว่าเอเจนต์รับข้อความแล้วหรือไม่ ตรวจสอบบทสนทนาก่อนที่จะส่งข้อความอีกครั้ง";
+"Der Agent kennt die Einstellung {} nicht." = "เอเจนต์ไม่รู้จักการตั้งค่า {}";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "ขณะนี้เอเจนต์ไม่รับคำขอเพิ่ม";
+"Die Antwort auf {} passt nicht zum Formular." = "คำตอบสำหรับ {} ไม่ตรงกับฟอร์ม";
+"Der Befehl ließ sich nicht vollständig lesen" = "อ่านคำสั่งได้ไม่ครบถ้วน";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "อ่านคำขอสิทธิ์ได้ไม่ครบถ้วน";

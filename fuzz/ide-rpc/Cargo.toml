@@ -1,0 +1,19 @@
+[package]
+name = "ide-rpc-fuzz"
+description = "Fuzz targets of ide-rpc; `cargo xtask fuzz` runs them with the nightly cargo-fuzz needs"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.10"
+ide-rpc = { path = "../../crates/ide-rpc" }
+
+[[bin]]
+name = "pieces"
+path = "fuzz_targets/pieces.rs"
+test = false
+doc = false
+bench = false

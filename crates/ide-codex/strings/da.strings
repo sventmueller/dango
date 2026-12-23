@@ -1,0 +1,21 @@
+/* Danish interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Tænkedybde";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex kræver et login. Log ind i terminalen med “codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Denne version af Codex er ældre end {}.";
+"Frage" = "Spørgsmål";
+"Im Projekt arbeiten" = "Arbejd i projektet";
+"Ja" = "Ja";
+"Modell" = "Model";
+"Nein" = "Nej";
+"Nur lesen" = "Kun læsning";
+"Planen" = "Planlæg";
+"Standard" = "Standard";
+"Voller Zugriff" = "Fuld adgang";
+"Zusammenarbeit" = "Samarbejde";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Det er uklart, om agenten modtog beskeden. Se efter i samtalen, før du sender den igen.";
+"Der Agent kennt die Einstellung {} nicht." = "Agenten kender ikke indstillingen {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Agenten modtager ikke flere anmodninger lige nu.";
+"Die Antwort auf {} passt nicht zum Formular." = "Svaret for {} passer ikke til formularen.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Kommandoen kunne ikke læses helt";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Tilladelsesanmodningen kunne ikke læses helt";

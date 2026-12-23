@@ -1,0 +1,21 @@
+/* Slovak interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Hĺbka uvažovania";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex vyžaduje prihlásenie. Prihláste sa v termináli príkazom „codex login“.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Táto verzia Codex je staršia ako {}.";
+"Frage" = "Otázka";
+"Im Projekt arbeiten" = "Práca v projekte";
+"Ja" = "Áno";
+"Modell" = "Model";
+"Nein" = "Nie";
+"Nur lesen" = "Iba na čítanie";
+"Planen" = "Plánovať";
+"Standard" = "Predvolené";
+"Voller Zugriff" = "Plný prístup";
+"Zusammenarbeit" = "Spolupráca";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Nie je jasné, či agent správu prijal. Skôr než ju odošlete znova, pozrite si konverzáciu.";
+"Der Agent kennt die Einstellung {} nicht." = "Agent nepozná nastavenie {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Agent momentálne neprijíma ďalšie žiadosti.";
+"Die Antwort auf {} passt nicht zum Formular." = "Odpoveď pre {} nezodpovedá formuláru.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Príkaz sa nepodarilo prečítať celý";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Žiadosť o povolenie sa nepodarilo prečítať celú";

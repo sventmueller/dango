@@ -1,0 +1,11 @@
+- Guardar já não sobrepõe o que outro programa, como um agente, escreveu no mesmo ficheiro no mesmo instante. As alterações externas são comparadas em segundo plano, pelo que ficheiros grandes abertos já não fazem o editor engasgar.
+- O Dango compreende os comandos de shell com mais precisão antes de os executar para um agente: reconhece opções que escondem um comando destrutivo, recusa escrever num dispositivo de disco e pergunta primeiro sobre o que não compreende. Por isso, com opções raras, pergunta agora mais vezes do que antes.
+- Os pedidos de aprovação que não podem ser lidos na íntegra indicam-no e não oferecem uma permissão permanente. Os pedidos do Codex de acesso à rede indicam o endereço.
+- A Software Factory distingue um erro de um resultado vazio: as ordens de trabalho param indicando o motivo em vez de continuar, as falhas breves do Git são tentadas novamente e os projetos já não esperam uns pelos outros. As ordens de trabalho recorrentes já não começam todas de uma vez quando o ficheiro de agendamento está danificado.
+- As ordens de trabalho escritas por uma versão mais recente do Dango são apresentadas, mas uma versão anterior nunca as altera nem as corta.
+- Guardar as definições da Software Factory de um projeto remoto já não bloqueia a app, que agora pergunta antes de substituir alterações que outra pessoa tenha feito entretanto.
+- O rascunho de uma nova ordem de trabalho na Software Factory já não se fecha sozinho e uma versão mais antiga já não substitui o que acabou de escrever.
+- Um agente que falhou mostra “Falhou” em vez de “A aguardar por si”, e um agente que vai abaixo já não deixa o separador ocupado.
+- Um terminal que não consegue desenhar já não empata os outros.
+- O início de sessão no GitLab mantém-se quando várias partes do Dango o renovam ao mesmo tempo, e voltar a ligar logo após desligar um espaço de trabalho remoto funciona.
+- A mudança da pasta de sincronização das definições tem efeito imediato, um ficheiro de atalhos que não possa ser lido nunca é sobrescrito, e as definições que não puderam ser guardadas avisam.

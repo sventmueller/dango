@@ -1,0 +1,21 @@
+/* Malay interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Kedalaman pemikiran";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex memerlukan daftar masuk. Daftar masuk dalam terminal dengan “codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Versi Codex ini lebih lama daripada {}.";
+"Frage" = "Soalan";
+"Im Projekt arbeiten" = "Bekerja dalam Projek";
+"Ja" = "Ya";
+"Modell" = "Model";
+"Nein" = "Tidak";
+"Nur lesen" = "Baca Sahaja";
+"Planen" = "Rancang";
+"Standard" = "Lalai";
+"Voller Zugriff" = "Akses Penuh";
+"Zusammenarbeit" = "Kerjasama";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Tidak jelas sama ada ejen telah menerima mesej itu. Semak perbualan sebelum anda menghantarnya semula.";
+"Der Agent kennt die Einstellung {} nicht." = "Ejen tidak mengenali seting {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Ejen tidak menerima permintaan lagi buat masa ini.";
+"Die Antwort auf {} passt nicht zum Formular." = "Jawapan untuk {} tidak sepadan dengan borang.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Perintah tidak dapat dibaca sepenuhnya";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Permintaan keizinan tidak dapat dibaca sepenuhnya";

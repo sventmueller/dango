@@ -1,0 +1,9 @@
+/* Malay interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Kedalaman pemikiran";
+"Diese Version von OpenCode ist älter als {}." = "Versi OpenCode ini lebih lama daripada {}.";
+"Modell" = "Model";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode belum mempunyai model. Sambungkan penyedia dengan “opencode auth login” dalam Terminal.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Lalai";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Tidak jelas sama ada ejen telah menerima mesej itu. Semak perbualan sebelum anda menghantarnya semula.";
+"Der Agent ist nicht erreichbar." = "Ejen tidak dapat dicapai.";

@@ -1,0 +1,2 @@
+# The width of 1Password's repository, so that `cargo fmt` leaves the copy as it is.
+max_width = 100

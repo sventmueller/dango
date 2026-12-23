@@ -1,0 +1,687 @@
+//! The Tests panel's view and controller (E111): a tree of package, file and test with each one's state as a symbol
+//! whose shape tells the state apart, not its colour alone (E101); a header to run everything, list the tests again,
+//! show failed ones only and stop; a context menu to run, debug or show a test's output.
+
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use ide_process::Ending;
+use ide_test::board::{Board, Node, Row};
+use ide_test::{Scope, State, Tool};
+use ide_ui_common::panel::{Fold, KeyedTree, Nesting, PanelOutline, TreeOwner, tree_rows};
+use ide_ui_common::registry::WorkspacePart;
+use ide_ui_common::source::OutlineSource;
+use ide_ui_common::ui_size;
+use ide_ui_common::workspace_host::{WindowId, Workspace};
+use objc2::rc::Retained;
+use objc2::runtime::{AnyObject, NSObject};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2_app_kit::{
+    NSButton, NSColor, NSControlStateValueOn, NSMenu, NSMenuDelegate, NSOutlineView, NSProgressIndicator,
+    NSProgressIndicatorStyle, NSStackView, NSStackViewGravity, NSTextField, NSView,
+};
+use objc2_foundation::{NSIndexSet, NSObjectProtocol, NSRange};
+use splat_i18n::{t, tf};
+
+use crate::model::{RowCommand, row_commands, scope_of, summary};
+use crate::outline::{Change, Listing};
+use crate::run::{self, Running};
+use ide_ui_common::util::{context_menu, guarded, main_after, main_soon, ns, set_double_action};
+
+mod coverage;
+mod poll;
+mod there;
+
+/// How often a running tool's output is read again.
+const POLL: Duration = Duration::from_millis(300);
+/// The side of the spinner of the status line, AppKit's small one.
+const SPINNER_SIDE: f64 = 16.0;
+
+pub struct PanelIvars {
+    id: u64,
+    window: WindowId,
+    root: PathBuf,
+    /// The remote workspace whose copy `root` is; its tests run on its server (E216).
+    remote: Option<std::rc::Rc<ide_ui_remote::Remote>>,
+    pub(crate) board: RefCell<Board>,
+    /// The tools found, each with the folder it runs in.
+    tools: RefCell<Vec<(Tool, PathBuf)>>,
+    runs: RefCell<Vec<(Tool, Running)>>,
+    listing: RefCell<Listing>,
+    tree: KeyedTree<Node>,
+    /// Whether the rows were last opened as the board wanted with only failed tests shown.
+    unfolded_failed_only: Cell<bool>,
+    next_run: Cell<u64>,
+    /// The runs handed to the disk lane to start.
+    starting: poll::Starting,
+    /// The board's revision the editors' marks were last shown for.
+    marked: Cell<Option<u64>>,
+    /// The gutter's test states of each file it drew.
+    pub(crate) marks: RefCell<std::collections::HashMap<PathBuf, crate::model::Marks>>,
+    table: RefCell<Option<Retained<NSOutlineView>>>,
+    scroll: RefCell<Option<Retained<NSView>>>,
+    /// What the panel shows before the first run.
+    empty: RefCell<Option<Retained<NSView>>>,
+    /// What the panel shows when the folder has no tool that runs tests.
+    none_found: RefCell<Option<Retained<NSView>>>,
+    /// Whether the last search for the folder's tools found none.
+    found_none: Cell<bool>,
+    spinner: RefCell<Option<Retained<NSProgressIndicator>>>,
+    status: RefCell<Option<Retained<NSTextField>>>,
+    /// The row of the spinner and the status, hidden while neither has anything to show.
+    status_row: RefCell<Option<Retained<NSStackView>>>,
+    failed: RefCell<Option<Retained<NSButton>>>,
+    polling: Cell<bool>,
+    /// Whether the folder's tests were listed, which waits until the panel shows or an editor needs them.
+    listed: Cell<bool>,
+    /// The output of the last run of each test, by entry index, for "show output".
+    pub(crate) output: RefCell<String>,
+    /// The last run with coverage and what shows it (E350).
+    pub(crate) coverage: crate::coverage::PanelCoverage,
+}
+
+define_class!(
+    // SAFETY: NSObject has no subclassing requirements and `TestsPanel` does not implement Drop.
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "IDETestsPanel"]
+    #[ivars = PanelIvars]
+    /// The Tests panel of one window.
+    pub struct TestsPanel;
+
+    unsafe impl NSObjectProtocol for TestsPanel {}
+
+    unsafe impl NSMenuDelegate for TestsPanel {
+        #[unsafe(method(menuNeedsUpdate:))]
+        fn menu_needs_update(&self, menu: &NSMenu) {
+            guarded((), || self.fill_menu(menu));
+        }
+    }
+
+    impl TestsPanel {
+        #[unsafe(method(ideTestsRunAll:))]
+        fn run_all(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.run_everything());
+        }
+
+        #[unsafe(method(ideTestsList:))]
+        fn list_again(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.list(true));
+        }
+
+        #[unsafe(method(ideTestsFailedOnly:))]
+        fn failed_only(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let on = sender
+                    .and_then(|s| s.downcast_ref::<NSButton>())
+                    .is_some_and(|b| b.state() == NSControlStateValueOn);
+                self.ivars().board.borrow_mut().failed_only = on;
+                self.show();
+            });
+        }
+
+        #[unsafe(method(ideTestsStop:))]
+        fn stop(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                self.cancel_starts();
+                for (_, running) in self.ivars().runs.borrow_mut().iter_mut() {
+                    run::stop(running);
+                }
+            });
+        }
+
+        #[unsafe(method(ideTestsDoubleClicked:))]
+        fn double_clicked(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.reveal_clicked());
+        }
+
+        #[unsafe(method(ideTestsRunRow:))]
+        fn run_row(&self, sender: Option<&AnyObject>) {
+            guarded((), || self.on_row(sender, false));
+        }
+
+        #[unsafe(method(ideTestsDebugRow:))]
+        fn debug_row(&self, sender: Option<&AnyObject>) {
+            guarded((), || self.on_row(sender, true));
+        }
+
+        #[unsafe(method(ideTestsShowOutput:))]
+        fn show_output(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.output_sheet());
+        }
+
+        #[unsafe(method(ideTestsRunCoverage:))]
+        fn run_coverage(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.run_with_coverage());
+        }
+
+        #[unsafe(method(ideTestsShowCoverage:))]
+        fn show_coverage(&self, sender: Option<&AnyObject>) {
+            guarded((), || self.coverage_shown(sender));
+        }
+    }
+);
+
+impl TestsPanel {
+    /// The panel `id` of the window `window` for the folder `root`.
+    pub(crate) fn new(
+        mtm: MainThreadMarker,
+        id: u64,
+        window: WindowId,
+        root: PathBuf,
+        remote: Option<std::rc::Rc<ide_ui_remote::Remote>>,
+    ) -> Retained<TestsPanel> {
+        let this = Self::alloc(mtm).set_ivars(PanelIvars {
+            id,
+            window,
+            root,
+            remote,
+            board: RefCell::new(Board::default()),
+            tools: RefCell::new(Vec::new()),
+            runs: RefCell::new(Vec::new()),
+            listing: RefCell::new(Listing::default()),
+            tree: KeyedTree::default(),
+            unfolded_failed_only: Cell::new(false),
+            next_run: Cell::new(0),
+            starting: poll::Starting::default(),
+            marked: Cell::new(None),
+            marks: RefCell::new(std::collections::HashMap::new()),
+            table: RefCell::new(None),
+            scroll: RefCell::new(None),
+            empty: RefCell::new(None),
+            none_found: RefCell::new(None),
+            found_none: Cell::new(false),
+            spinner: RefCell::new(None),
+            status: RefCell::new(None),
+            status_row: RefCell::new(None),
+            failed: RefCell::new(None),
+            polling: Cell::new(false),
+            listed: Cell::new(false),
+            output: RefCell::new(String::new()),
+            coverage: crate::coverage::PanelCoverage::new(mtm, id),
+        });
+        // SAFETY: NSObject's initializer, called once on the newly allocated object.
+        unsafe { msg_send![super(this), init] }
+    }
+
+    pub(crate) fn id(&self) -> u64 {
+        self.ivars().id
+    }
+
+    pub(crate) fn window(&self) -> WindowId {
+        self.ivars().window
+    }
+
+    pub(crate) fn root(&self) -> &std::path::Path {
+        &self.ivars().root
+    }
+
+    /// The folder `tool` runs in: where its files are, the panel's folder until the tools are found.
+    pub(crate) fn folder(&self, tool: Tool) -> PathBuf {
+        self.ivars()
+            .tools
+            .borrow()
+            .iter()
+            .find(|(found, _)| *found == tool)
+            .map_or_else(|| self.root().to_path_buf(), |(_, folder)| folder.clone())
+    }
+
+    /// The page and its header, for the window's sidebar.
+    pub(crate) fn build(&self) -> (Retained<NSView>, Retained<NSStackView>) {
+        let mtm = self.mtm();
+        let me: &AnyObject = self.as_ref();
+        let button =
+            |name: &str, title: &str, action| ide_ui_common::panel::header_button(mtm, name, title, Some(me), action);
+        let run = button("play.fill", t("Alle Tests ausführen"), sel!(ideTestsRunAll:));
+        let find = button("arrow.clockwise", t("Tests suchen"), sel!(ideTestsList:));
+        let failed = button(
+            "line.3.horizontal.decrease.circle",
+            t("Nur fehlgeschlagene"),
+            sel!(ideTestsFailedOnly:),
+        );
+        failed.setButtonType(objc2_app_kit::NSButtonType::PushOnPushOff);
+        let stop = button("stop.fill", t("Testlauf stoppen"), sel!(ideTestsStop:));
+        let header = ide_ui_common::panel::header_row(mtm);
+        let [coverage, shown] = self.coverage_buttons();
+        for button in [&run, &coverage, &find, &failed, &shown, &stop] {
+            header.addArrangedSubview(button);
+        }
+        let table: Retained<NSOutlineView> = PanelOutline::new(mtm, Nesting::Indented).into_super();
+        let scroll = ide_ui_common::panel::source_list_outline(mtm, &table, "tests", t("Tests"));
+        OutlineSource::attach(&table, self, tree_rows());
+        // A single click only selects; the double action reveals.
+        set_double_action(&table, self, sel!(ideTestsDoubleClicked:));
+        context_menu(mtm, &table, self);
+        let (status_row, status, spinner) = status_row(mtm);
+        let target: &AnyObject = self;
+        let empty = ide_ui_common::panel::empty_state(
+            mtm,
+            ide_ui_common::panel::EmptyState {
+                symbol: "checklist",
+                title: t("Noch keine Tests ausgeführt"),
+                detail: t("Führe die Tests aus, um ihre Ergebnisse hier zu sehen."),
+                width: ide_ui_common::style::EXPLANATION_WIDTH,
+                semibold: false,
+                button: Some(ide_ui_common::panel::EmptyButton::Link {
+                    title: t("Alle Tests ausführen"),
+                    target: Some(target),
+                    action: sel!(ideTestsRunAll:),
+                }),
+            },
+        );
+        let tools: Vec<&str> = Tool::ALL.iter().map(|tool| tool.name()).collect();
+        let none_found = ide_ui_common::panel::empty_state(
+            mtm,
+            ide_ui_common::panel::EmptyState {
+                symbol: "checklist",
+                title: t("Keine Tests gefunden"),
+                detail: &tf("Unterstützte Testwerkzeuge: {}", &[&tools.join(", ")]),
+                width: ide_ui_common::style::EXPLANATION_WIDTH,
+                semibold: false,
+                button: Some(ide_ui_common::panel::EmptyButton::Link {
+                    title: t("Tests suchen"),
+                    target: Some(target),
+                    action: sel!(ideTestsList:),
+                }),
+            },
+        );
+        let page = ide_ui_common::panel::panel_page(mtm);
+        scroll.setHidden(true);
+        none_found.setHidden(true);
+        page.addView_inGravity(&status_row, NSStackViewGravity::Top);
+        page.addView_inGravity(&scroll, NSStackViewGravity::Top);
+        let covered = self.ivars().coverage.list.build();
+        page.addView_inGravity(&covered, NSStackViewGravity::Top);
+        page.addView_inGravity(&empty, NSStackViewGravity::Center);
+        page.addView_inGravity(&none_found, NSStackViewGravity::Center);
+        for row in [&status_row, &covered] {
+            row.widthAnchor()
+                .constraintEqualToAnchor(&page.widthAnchor())
+                .setActive(true);
+        }
+        *self.ivars().table.borrow_mut() = Some(table);
+        *self.ivars().scroll.borrow_mut() = Some(scroll.into_super());
+        *self.ivars().empty.borrow_mut() = Some(empty.into_super());
+        *self.ivars().none_found.borrow_mut() = Some(none_found.into_super());
+        *self.ivars().spinner.borrow_mut() = Some(spinner);
+        *self.ivars().status.borrow_mut() = Some(status);
+        *self.ivars().status_row.borrow_mut() = Some(status_row);
+        *self.ivars().failed.borrow_mut() = Some(failed);
+        (Retained::into_super(page), header)
+    }
+
+    /// Finds the folder's tools and lists their tests; with `all`, also those that list by building.
+    pub fn list(&self, all: bool) {
+        self.ivars().listed.set(true);
+        self.find_tools(move |panel| panel.list_found(all));
+    }
+
+    /// Lists the folder's tests the first time something needs them.
+    pub(crate) fn needed(&self) {
+        if !self.ivars().listed.get() {
+            self.list(false);
+        }
+    }
+
+    /// The user trusts the folder now: lists its tests again if they were needed before.
+    pub(crate) fn trusted(&self) {
+        if self.ivars().listed.get() {
+            self.list(false);
+        }
+    }
+
+    /// Lists the tests of the tools found; with `all`, also those that list by building.
+    fn list_found(&self, all: bool) {
+        let tools = self.ivars().tools.borrow().clone();
+        if tools.is_empty() {
+            self.say("");
+            self.show_state();
+            return;
+        }
+        let waiting = !all && tools.iter().all(|(tool, _)| tool.lists_by_building());
+        for (tool, folder) in tools {
+            if tool.lists_by_building() && !all {
+                self.find_in_sources(tool, folder);
+                continue;
+            }
+            let command = tool.list(&folder, &self.scratch());
+            self.launch(tool, command, None, None);
+        }
+        self.show();
+        if waiting {
+            self.say(t("Auflisten baut das Projekt; dafür ↻ drücken"));
+        }
+    }
+
+    /// Reads the tests of `tool` from the sources on the disk lane, to show them until a listing or a run comes.
+    fn find_in_sources(&self, tool: Tool, folder: PathBuf) {
+        let id = self.id();
+        let _ = ide_core::lane::DISK.ask(
+            move || tool.from_source(&folder),
+            move |tests| {
+                main_soon(move || {
+                    crate::with_panel(id, |panel| panel.found_in_sources(tool, tests.unwrap_or_default()));
+                });
+            },
+        );
+    }
+
+    fn found_in_sources(&self, tool: Tool, tests: Vec<ide_test::Test>) {
+        self.ivars().board.borrow_mut().guessed(tool, tests);
+        self.show();
+        crate::gutter::marks_changed(self);
+    }
+
+    fn scratch(&self) -> PathBuf {
+        if let Some(remote) = &self.ivars().remote {
+            return PathBuf::from(remote.mirror().scratch_there());
+        }
+        std::env::temp_dir().join(format!("dango-tests-{}", self.window().get()))
+    }
+
+    pub fn run(&self, tool: Tool, scope: Scope) {
+        if !self.may_run(true) {
+            return;
+        }
+        let command = tool.run(&self.folder(tool), &scope, Some(&self.scratch()));
+        self.ivars().board.borrow_mut().started(tool, &scope);
+        self.launch(tool, command, Some(scope), None);
+        self.show();
+    }
+
+    pub(crate) fn run_everything(&self) {
+        if self.ivars().tools.borrow().is_empty() {
+            self.ivars().listed.set(true);
+            self.find_tools(|panel| {
+                panel.list_found(false);
+                panel.run_known();
+            });
+        } else {
+            self.run_known();
+        }
+    }
+
+    fn run_known(&self) {
+        let tools = self.ivars().tools.borrow().clone();
+        for (tool, _) in tools {
+            self.run(tool, Scope::All);
+        }
+    }
+
+    pub(crate) fn rerun(&self) {
+        let last = self.ivars().board.borrow().last_run.clone();
+        match last {
+            Some((tool, scope)) => self.run(tool, scope),
+            None => self.run_everything(),
+        }
+    }
+
+    /// Draws the tree as the board is now: row by row in place where the tree kept its shape, handing back the cells
+    /// of the rows that did not change.
+    pub(crate) fn show(&self) {
+        let rows = self.ivars().board.borrow().rows();
+        let change = self.ivars().listing.borrow_mut().show(rows);
+        self.show_state();
+        let Some(table) = self.ivars().table.borrow().clone() else {
+            return;
+        };
+        let tree = &self.ivars().tree;
+        match change {
+            Change::Nothing => tree.drop_hidden_cells(),
+            Change::Looks => {
+                tree.drop_hidden_cells();
+                let span = |count: isize| NSIndexSet::indexSetWithIndexesInRange(NSRange::new(0, count.unsigned_abs()));
+                table
+                    .reloadDataForRowIndexes_columnIndexes(&span(table.numberOfRows()), &span(table.numberOfColumns()));
+            }
+            Change::Shape => {
+                tree.reload(&table);
+                let listing = self.ivars().listing.borrow();
+                tree.keep(|node| listing.row(node).is_some());
+            }
+        }
+        let failed_only = self.ivars().board.borrow().failed_only;
+        let switched = self.ivars().unfolded_failed_only.replace(failed_only) != failed_only;
+        if change == Change::Shape || switched {
+            self.unfold(&table, None);
+        }
+    }
+
+    /// Shows the tree or the hint before the first run, and the spinner while tests run.
+    fn show_state(&self) {
+        let known = {
+            let board = self.ivars().board.borrow();
+            board.last_run.is_some() || !board.entries().is_empty()
+        };
+        let none = !known && self.ivars().found_none.get();
+        if let (Some(scroll), Some(empty), Some(none_found)) = (
+            self.ivars().scroll.borrow().as_ref(),
+            self.ivars().empty.borrow().as_ref(),
+            self.ivars().none_found.borrow().as_ref(),
+        ) {
+            scroll.setHidden(!known);
+            empty.setHidden(known || none);
+            none_found.setHidden(!none);
+        }
+        let busy = self.ivars().runs.borrow().iter().any(|(_, r)| !r.listing);
+        if let Some(spinner) = self.ivars().spinner.borrow().as_ref() {
+            spinner.setHidden(!busy);
+            // SAFETY: A nil sender is what AppKit's own callers pass.
+            unsafe {
+                if busy {
+                    spinner.startAnimation(None);
+                } else {
+                    spinner.stopAnimation(None);
+                }
+            }
+        }
+        self.show_status_row();
+    }
+
+    fn say(&self, text: &str) {
+        if let Some(status) = self.ivars().status.borrow().as_ref() {
+            status.setStringValue(&ns(text));
+        }
+        self.show_status_row();
+    }
+
+    fn show_status_row(&self) {
+        let said = self
+            .ivars()
+            .status
+            .borrow()
+            .as_ref()
+            .is_some_and(|status| status.stringValue().length() > 0);
+        let busy = self
+            .ivars()
+            .spinner
+            .borrow()
+            .as_ref()
+            .is_some_and(|spinner| !spinner.isHidden());
+        if let Some(row) = self.ivars().status_row.borrow().as_ref() {
+            row.setHidden(!said && !busy);
+        }
+    }
+
+    fn clicked_row(&self) -> Option<Row> {
+        let table = self.ivars().table.borrow().clone()?;
+        let node = KeyedTree::<Node>::chosen(&table)?;
+        self.ivars().listing.borrow().row(&node).cloned()
+    }
+
+    fn on_row(&self, _sender: Option<&AnyObject>, debug: bool) {
+        let Some(row) = self.clicked_row() else { return };
+        let Some((tool, scope)) = scope_of(&self.ivars().board.borrow(), &row.node) else {
+            return;
+        };
+        match (debug, scope) {
+            (true, Scope::Test(id)) => crate::debug(self, tool, &id),
+            (_, scope) => self.run(tool, scope),
+        }
+    }
+
+    fn reveal_clicked(&self) {
+        let Some(Row {
+            node: Node::Test(index),
+            ..
+        }) = self.clicked_row()
+        else {
+            return;
+        };
+        let place = {
+            let board = self.ivars().board.borrow();
+            let entry = board.entries().get(index);
+            entry.and_then(|e| e.failure.clone().or_else(|| e.test.location.clone()))
+        };
+        if let (Some(place), Some(window)) = (place, self.workspace()) {
+            ide_ui_editor::reveal_position(&window, &place.path, place.line as usize, 1);
+        }
+    }
+
+    fn fill_menu(&self, menu: &NSMenu) {
+        menu.removeAllItems();
+        let Some(row) = self.clicked_row() else { return };
+        let mtm = self.mtm();
+        let me: &AnyObject = self.as_ref();
+        let item = |title: &str, action: objc2::runtime::Sel| {
+            let entry = ide_ui_common::util::item(mtm, title, Some(action), "");
+            ide_ui_common::util::set_target(&entry, me);
+            entry
+        };
+        for command in row_commands(&row.node) {
+            menu.addItem(&item(command.title(), action(command)));
+        }
+    }
+
+    fn output_sheet(&self) {
+        let text = self.ivars().output.borrow().clone();
+        let message = match self.clicked_row().and_then(|row| match row.node {
+            Node::Test(index) => self
+                .ivars()
+                .board
+                .borrow()
+                .entries()
+                .get(index)
+                .and_then(|e| e.message.clone()),
+            _ => None,
+        }) {
+            Some(message) => format!("{message}\n\n{text}"),
+            None => text,
+        };
+        ide_ui_editor::show_text(self.mtm(), t("Ausgabe des Testlaufs"), &message);
+    }
+}
+
+impl TreeOwner for TestsPanel {
+    type Key = Node;
+
+    fn tree(&self) -> &KeyedTree<Node> {
+        &self.ivars().tree
+    }
+
+    fn with_children<R>(&self, parent: Option<&Node>, read: impl FnOnce(&[Node]) -> R) -> R {
+        read(self.ivars().listing.borrow().children(parent))
+    }
+
+    fn cell(&self, node: &Node) -> Option<Retained<NSView>> {
+        let listing = self.ivars().listing.borrow();
+        let row = listing.row(node)?;
+        self.ivars()
+            .tree
+            .cell(node, &(&row.label, row.state), || Some(row_view(self.mtm(), row)))
+    }
+
+    fn fold(&self, node: &Node, _place: usize) -> Fold {
+        if self.ivars().board.borrow().is_open(node) {
+            Fold::Open
+        } else {
+            Fold::Kept
+        }
+    }
+
+    fn user_toggled(&self, node: Node, open: bool) {
+        self.ivars().board.borrow_mut().set_open(node, open);
+    }
+}
+
+impl WorkspacePart for TestsPanel {
+    fn workspace(&self) -> Option<Workspace> {
+        Workspace::open(ide_ui_common::workbench::workspace_of(self.ivars().window))
+    }
+
+    fn root(&self) -> &Path {
+        TestsPanel::root(self)
+    }
+}
+
+fn action(command: RowCommand) -> objc2::runtime::Sel {
+    match command {
+        RowCommand::Run => sel!(ideTestsRunRow:),
+        RowCommand::Debug => sel!(ideTestsDebugRow:),
+        RowCommand::ShowOutput => sel!(ideTestsShowOutput:),
+    }
+}
+
+/// The symbol and its description for `state`; the shapes differ, so the state reads without colour (E101).
+pub fn state_symbol(state: State) -> (&'static str, &'static str, Retained<NSColor>) {
+    match state {
+        State::NotRun => ("circle", t("Nicht gelaufen"), NSColor::tertiaryLabelColor()),
+        State::Running => ("clock", t("Läuft"), NSColor::systemBlueColor()),
+        State::Passed => ("checkmark.circle.fill", t("Bestanden"), NSColor::systemGreenColor()),
+        State::Failed => ("xmark.octagon.fill", t("Fehlgeschlagen"), NSColor::systemRedColor()),
+        State::Skipped => ("minus.circle", t("Übersprungen"), NSColor::secondaryLabelColor()),
+    }
+}
+
+/// The line between the header and the list: a spinner while tests run, then what the panel last said, wrapped to
+/// the sidebar's width so it never holds the sidebar wider.
+fn status_row(
+    mtm: MainThreadMarker,
+) -> (
+    Retained<NSStackView>,
+    Retained<NSTextField>,
+    Retained<NSProgressIndicator>,
+) {
+    let status = NSTextField::wrappingLabelWithString(&ns(""), mtm);
+    status.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    ui_size::set_system_font(&status, ide_ui_common::style::SMALL);
+    status.setContentCompressionResistancePriority_forOrientation(
+        objc2_app_kit::NSLayoutPriorityDefaultLow,
+        objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
+    );
+    status.setContentHuggingPriority_forOrientation(
+        objc2_app_kit::NSLayoutPriorityDefaultLow,
+        objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
+    );
+    let spinner = NSProgressIndicator::new(mtm);
+    spinner.setStyle(NSProgressIndicatorStyle::Spinning);
+    spinner.setControlSize(objc2_app_kit::NSControlSize::Small);
+    // A spinning indicator draws to fit its frame, which AppKit's control sizes would only change in steps.
+    for side in [spinner.widthAnchor(), spinner.heightAnchor()] {
+        let constraint = side.constraintEqualToConstant(SPINNER_SIDE);
+        ui_size::follow_length(&constraint, SPINNER_SIDE);
+        constraint.setActive(true);
+    }
+    spinner.setHidden(true);
+    let row = ide_ui_common::panel::padded(mtm, &status);
+    ui_size::follow_spacing(&row, ide_ui_common::style::space::S);
+    row.insertArrangedSubview_atIndex(&spinner, 0);
+    row.setHuggingPriority_forOrientation(
+        objc2_app_kit::NSLayoutPriorityDefaultHigh,
+        objc2_app_kit::NSLayoutConstraintOrientation::Vertical,
+    );
+    row.setHidden(true);
+    (row, status, spinner)
+}
+
+fn row_view(mtm: MainThreadMarker, row: &Row) -> Retained<NSView> {
+    let (name, description, color) = state_symbol(row.state);
+    let spoken = format!("{}, {description}", row.label);
+    // The outline indents by level itself.
+    let (view, _) = ide_ui_common::panel::icon_row(mtm, (name, description, &color), &row.label, 0, &spoken);
+    view.into_super()
+}
+
+#[cfg(feature = "selftest")]
+mod selftest_probe;

@@ -1,0 +1,20 @@
+[package]
+name = "ide-secrets"
+version.workspace = true
+description = "The one place secrets are kept: the login keychain under the app's service, or memory in tests"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-core.workspace = true
+splat-i18n.workspace = true
+zeroize = "1.9.2"
+ide-workspace-hack.workspace = true
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+security-framework = "3.7.0"

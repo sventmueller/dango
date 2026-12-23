@@ -1,0 +1,11 @@
+- Salvarea nu mai suprascrie ce a scris un alt program, de exemplu un agent, în același fișier și în același moment. Modificările din exterior sunt comparate în fundal, așa că fișierele mari deschise nu mai fac editorul să sacadeze.
+- Dango înțelege mai precis comenzile shell înainte de a le executa pentru un agent: recunoaște opțiunile care ascund o comandă distructivă, refuză scrierea pe un dispozitiv de disc și întreabă mai întâi despre ce nu înțelege. De aceea, la opțiuni rare întreabă acum mai des decât înainte.
+- Cererile de aprobare care nu pot fi citite integral precizează acest lucru și nu oferă o permisiune permanentă. Cererile Codex de acces la rețea indică adresa.
+- Software Factory deosebește o eroare de un rezultat gol: ordinele de lucru se opresc indicând motivul în loc să continue, erorile Git de scurtă durată sunt reîncercate, iar proiectele nu se mai așteaptă unul pe altul. Ordinele de lucru recurente nu mai pornesc toate odată când fișierul lor de programare este deteriorat.
+- Ordinele de lucru scrise de o versiune mai nouă de Dango sunt afișate de una mai veche, dar aceasta nu le modifică și nu le trunchiază niciodată.
+- Salvarea configurărilor Software Factory ale unui proiect la distanță nu mai blochează aplicația, care întreabă înainte de a înlocui modificările făcute între timp de altcineva.
+- Ciorna unui ordin de lucru nou din Software Factory nu se mai închide singură, iar o versiune mai veche nu mai înlocuiește ce tocmai ați scris.
+- Un agent care a eșuat afișează „Eșuat” în loc de „Vă așteaptă”, iar un agent care se blochează nu își mai lasă fila ocupată.
+- Un terminal care nu poate desena nu le mai ține pe loc pe celelalte.
+- Autentificarea la GitLab se păstrează când mai multe părți din Dango o reînnoiesc simultan, iar reconectarea imediat după deconectarea unui spațiu de lucru la distanță funcționează.
+- Schimbarea dosarului pentru sincronizarea configurărilor are efect imediat, un fișier de scurtături care nu poate fi citit nu este niciodată suprascris, iar configurările care nu au putut fi salvate anunță acest lucru.

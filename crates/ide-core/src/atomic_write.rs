@@ -1,0 +1,350 @@
+//! Replacing a file as a whole, so that after a crash or a power loss it holds the old content or the new one, never
+//! a part or an empty file: the settings, the trusted folders, the thread index and the shell scripts are written so.
+//! The flush to the disk empties the drive's cache too, which takes tens of milliseconds, so the main thread hands its
+//! writes to a lane, as the settings and state stores do. Small JSON stores read their file here too, so that one that
+//! does not parse is kept rather than reset.
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// The permissions of a new file in the data folder: nobody but the user reads it (E479).
+const PRIVATE_MODE: u32 = 0o600;
+
+/// Removes the file at `path`, as a script written with `write` that a later version no longer uses; a file that is
+/// not there is no error.
+pub fn remove(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        done => done,
+    }
+}
+
+/// Writes `bytes` as the file at `path`, creating its folder: into a new file beside it that is flushed to the disk
+/// and then takes its place, after which the folder is flushed, so the new name survives a power loss too. Every
+/// write has a scratch file of its own, so two writers of one file at once leave one of the two whole. It returns once
+/// the file is on the disk, which is too long a wait for the main thread.
+pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    replace(path, bytes, None, true)
+}
+
+/// Writes `bytes` as the file at `path` as [`write`] does but without handing it to the disk: for a cache the app
+/// writes again whenever it finds it missing or different, so no reader sees a half-written file and no wait is due.
+pub fn write_cache(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    replace(path, bytes, None, false)
+}
+
+/// Writes `bytes` over the file at `path` as [`write`] does, the new file taking the old one's permissions before it
+/// takes its place, so a script stays executable throughout.
+pub fn write_keeping_permissions(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let permissions = fs::metadata(path)?.permissions();
+    replace(path, bytes, Some(permissions), true)
+}
+
+fn replace(path: &Path, bytes: &[u8], permissions: Option<fs::Permissions>, durable: bool) -> io::Result<()> {
+    let dir = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    fs::create_dir_all(dir)?;
+    let name = path.file_name().map_or_else(|| "file".into(), |n| n.to_string_lossy());
+    let (temporary, mut file) = create_beside(dir, &name)?;
+    let written = file
+        .write_all(bytes)
+        .and_then(|()| permissions.map_or(Ok(()), |p| file.set_permissions(p)))
+        .and_then(|()| if durable { flush(&file, path) } else { Ok(()) })
+        .and_then(|()| fs::rename(&temporary, path));
+    drop(file);
+    if let Err(error) = written {
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
+    // Some file systems refuse to flush a folder; the file has its new content and name either way.
+    if durable {
+        let _ = File::open(dir).and_then(|folder| flush(&folder, dir));
+    }
+    Ok(())
+}
+
+/// Adds `bytes` at the end of the file at `path`, which it makes in a folder that exists; it returns once they are on
+/// the disk, as [`write`] does. A crash meanwhile leaves a part of them, which the reader has to tell.
+pub fn append(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let dir = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    let is_new = !path.exists();
+    let mode = new_file_mode(dir, &crate::paths::data_dir());
+    let mut file = OpenOptions::new().append(true).create(true).mode(mode).open(path)?;
+    file.write_all(bytes)?;
+    flush(&file, path)?;
+    if is_new {
+        let _ = File::open(dir).and_then(|folder| flush(&folder, dir));
+    }
+    Ok(())
+}
+
+/// Hands `file` to the disk: std's `sync_all` is `F_FULLFSYNC` on macOS, which also empties the drive's cache, where a
+/// plain `fsync` leaves the data there until the drive gets to it, and a power loss before that loses or tears it.
+fn flush(file: &File, path: &Path) -> io::Result<()> {
+    crate::main_guard::blocking(&format!("a flush to the disk of {}", path.display()));
+    file.sync_all()
+}
+
+/// Writes `value` as pretty JSON with a final newline, as [`write`] does.
+pub fn write_json(path: &Path, value: &impl serde::Serialize) -> io::Result<()> {
+    let mut bytes = serde_json::to_vec_pretty(value).map_err(io::Error::other)?;
+    bytes.push(b'\n');
+    write(path, &bytes)
+}
+
+/// Whether `bytes`, a file's content, are what a write without a flush that a power loss cut off leaves: nothing, or
+/// zeros where the data never reached the disk. Such a file holds nothing to keep and may be written over.
+pub fn is_torn(bytes: &[u8]) -> bool {
+    bytes.iter().all(|b| b.is_ascii_whitespace() || *b == 0)
+}
+
+/// The content of the small store at `path`: `None` when there is no file yet or a power loss left it empty.
+pub fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes).filter(|bytes| !is_torn(bytes))),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// The value a small JSON store keeps in the file at `path`: `None` when there is no file yet or a power loss left it
+/// empty, an error when it holds something else, after a copy was kept beside it as `<name>.bad`. A store must not
+/// write over a file it could not read: a newer version may have written it, and what it holds is the user's.
+pub fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
+    let Some(bytes) = read(path)? else { return Ok(None) };
+    serde_json::from_slice(&bytes).map(Some).map_err(|error| {
+        let bad = bad_copy(path);
+        let kept = if fs::read(&bad).is_ok_and(|kept| kept == bytes) {
+            Ok(())
+        } else {
+            write(&bad, &bytes)
+        };
+        let copy = match kept {
+            Ok(()) => format!("a copy is in {}", bad.display()),
+            Err(why) => format!("no copy could be kept: {why}"),
+        };
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{} is unreadable ({error}) and stays as it is; {copy}", path.display()),
+        )
+    })
+}
+
+/// The JSON files of a store that keeps one per item in `dir`, without the copies `read_json` kept; none when there is
+/// no such folder yet.
+pub fn json_files(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    entries
+        .map(|entry| entry.map(|entry| entry.path()))
+        .filter(|path| {
+            path.as_ref()
+                .map_or(true, |path| path.extension().is_some_and(|ext| ext == "json"))
+        })
+        .collect()
+}
+
+/// Writes `bytes` as a new file at `path` in a folder that exists, whole or not at all: an error of kind
+/// `AlreadyExists` when there is a file of that name, which stays as it is.
+pub fn create(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let dir = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    let name = path.file_name().map_or_else(|| "file".into(), |n| n.to_string_lossy());
+    let (temporary, mut file) = create_beside(dir, &name)?;
+    // A hard link fails when the name is taken, so a file that appeared meanwhile is never replaced.
+    let created = file
+        .write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .and_then(|()| fs::hard_link(&temporary, path));
+    let _ = fs::remove_file(&temporary);
+    created
+}
+
+/// Moves the file at `path`, which could not be read, to `to`, out of the way of the next write.
+pub fn set_aside(path: &Path, to: &Path) -> io::Result<()> {
+    std::fs::rename(path, to)
+}
+
+/// Where [`read_json`] keeps a copy of the file at `path` it could not read.
+pub fn bad_copy(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".bad");
+    path.with_file_name(name)
+}
+
+/// Keeps the file at `path` under a second name beside it, before a store writes over it, and gives that name; earlier
+/// copies stay.
+pub fn keep_bad(path: &Path) -> io::Result<PathBuf> {
+    let bad = bad_copy(path);
+    let mut copy = bad.clone();
+    let mut number = 0_u64;
+    loop {
+        match fs::hard_link(path, &copy) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                number += 1;
+                copy = bad.with_extension(format!("bad.{number}"));
+            }
+            done => return done.map(|()| copy),
+        }
+    }
+}
+
+/// A new, empty file beside the one called `name` in `dir`, named after it, the process and a counter; in the data
+/// folder one only the user may read (E479).
+fn create_beside(dir: &Path, name: &str) -> io::Result<(PathBuf, File)> {
+    create_beside_in(dir, name, &crate::paths::data_dir())
+}
+
+/// The permissions of a new file in `dir`, before the user's mask, where `data` is the data folder.
+fn new_file_mode(dir: &Path, data: &Path) -> u32 {
+    if dir.starts_with(data) { PRIVATE_MODE } else { 0o666 }
+}
+
+/// [`create_beside`] for the data folder `data`.
+fn create_beside_in(dir: &Path, name: &str, data: &Path) -> io::Result<(PathBuf, File)> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let mode = new_file_mode(dir, data);
+    loop {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = dir.join(format!(".{name}.{}-{n}.tmp", std::process::id()));
+        match OpenOptions::new().write(true).create_new(true).mode(mode).open(&path) {
+            Ok(file) => return Ok((path, file)),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::scratch;
+
+    #[test]
+    fn a_file_is_written_into_a_new_folder_and_replaced_without_a_scratch_file_left() {
+        let dir = scratch("atomic-write");
+        let path = dir.join("nested/state.json");
+        write_json(&path, &serde_json::json!({"a": 1})).unwrap();
+        write(&path, b"second").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"second");
+        assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn what_is_appended_follows_what_is_there() {
+        let dir = scratch("atomic-write-append");
+        let path = dir.join("log");
+        append(&path, b"one\n").unwrap();
+        append(&path, b"two\n").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"one\ntwo\n");
+        assert!(append(&dir.join("no folder/log"), b"x").is_err());
+    }
+
+    #[test]
+    fn a_new_file_in_the_data_folder_is_the_users_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch("atomic-write-private");
+        let data = dir.join("data");
+        fs::create_dir_all(data.join("threads")).unwrap();
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let (inside, _) = create_beside_in(&data.join("threads"), "t.json", &data).unwrap();
+        assert_eq!(mode(&inside), 0o600);
+        let (outside, _) = create_beside_in(dir.path(), "notes.md", &data).unwrap();
+        fs::write(dir.join("plain"), "x").unwrap();
+        assert_eq!(mode(&outside), mode(&dir.join("plain")), "as any other file elsewhere");
+    }
+
+    #[test]
+    fn a_script_written_over_stays_executable() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch("atomic-write-mode");
+        let path = dir.join("run.sh");
+        write(&path, b"#!/bin/sh\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        write_keeping_permissions(&path, b"#!/bin/sh\necho ok\n").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"#!/bin/sh\necho ok\n");
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o755);
+        assert!(write_keeping_permissions(&dir.join("missing.sh"), b"x").is_err());
+    }
+
+    #[test]
+    fn a_failed_replacement_keeps_the_old_file_and_leaves_no_scratch_file() {
+        let dir = scratch("atomic-write-failed");
+        let path = dir.join("state.json");
+        fs::create_dir_all(path.join("blocker")).unwrap();
+        assert!(write(&path, b"new").is_err());
+        assert!(path.join("blocker").is_dir());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_new_file_is_created_once_and_never_replaced() {
+        let dir = scratch("atomic-create");
+        let path = dir.join("notes.md");
+        create(&path, b"first").unwrap();
+        let again = create(&path, b"second").unwrap_err();
+        assert_eq!(again.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&path).unwrap(), b"first");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_store_that_does_not_parse_is_kept_and_copied_once() {
+        let dir = scratch("atomic-read-json");
+        let path = dir.join("agents.json");
+        assert_eq!(read_json::<Vec<u32>>(&path).unwrap(), None, "no file yet");
+        fs::write(&path, b"\0\0\n").unwrap();
+        assert_eq!(read_json::<Vec<u32>>(&path).unwrap(), None, "torn by a power loss");
+        fs::write(&path, b"[1, 2]").unwrap();
+        assert_eq!(read_json::<Vec<u32>>(&path).unwrap(), Some(vec![1, 2]));
+
+        fs::write(&path, br#"{"from": "a newer version"}"#).unwrap();
+        let error = read_json::<Vec<u32>>(&path).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(fs::read(&path).unwrap(), br#"{"from": "a newer version"}"#);
+        assert_eq!(fs::read(bad_copy(&path)).unwrap(), br#"{"from": "a newer version"}"#);
+        assert!(read_json::<Vec<u32>>(&path).is_err(), "it stays unreadable");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2, "the file and one copy");
+    }
+
+    #[test]
+    fn two_writers_of_one_file_at_once_always_leave_one_of_them_whole() {
+        let dir = scratch("atomic-write-race");
+        let path = dir.join("index.json");
+        let writers: Vec<_> = b"ab"
+            .iter()
+            .map(|&byte| {
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    let content = vec![byte; 64 * 1024];
+                    for _ in 0..40 {
+                        write(&path, &content).unwrap();
+                    }
+                })
+            })
+            .collect();
+        for _ in 0..200 {
+            if let Ok(bytes) = fs::read(&path) {
+                assert_eq!(bytes.len(), 64 * 1024, "a torn file");
+                assert!(bytes.iter().all(|b| *b == bytes[0]), "two writers' bytes in one file");
+            }
+        }
+        for writer in writers {
+            writer.join().unwrap();
+        }
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+}

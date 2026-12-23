@@ -1,0 +1,20 @@
+/* Korean interface texts; the keys are the German texts in the code. */
+"Agent" = "에이전트";
+"Agent-Befehl" = "에이전트 명령";
+"Aktivität" = "활동";
+"Debug-Adapter" = "디버그 어댑터";
+"Dev-Server" = "개발 서버";
+"Gerade läuft nichts." = "실행 중인 항목이 없습니다.";
+"Git" = "Git";
+"Prüfstation" = "게이트";
+"Sprachserver" = "언어 서버";
+"Stopp" = "중단";
+"Terminal" = "터미널";
+"Test" = "테스트";
+"Was gerade läuft: {}" = "실행 중인 항목: {}";
+"Werkzeug" = "도구";
+"Zeigen" = "보기";
+"{} h" = "{}시간";
+"{} min" = "{}분";
+"{} s" = "{}초";
+"{} · {} · PID {}" = "{} · {} · PID {}";

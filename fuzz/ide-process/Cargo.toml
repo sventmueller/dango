@@ -1,0 +1,19 @@
+[package]
+name = "ide-process-fuzz"
+description = "Fuzz targets of ide-process; `make fuzz` runs them with the nightly cargo-fuzz needs"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.10"
+ide-process = { path = "../../crates/ide-process", features = ["fuzzing"] }
+
+[[bin]]
+name = "framing"
+path = "fuzz_targets/framing.rs"
+test = false
+doc = false
+bench = false

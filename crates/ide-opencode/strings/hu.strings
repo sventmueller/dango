@@ -1,0 +1,9 @@
+/* Hungarian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Gondolkodási mélység";
+"Diese Version von OpenCode ist älter als {}." = "Az OpenCode ezen verziója régebbi, mint {}.";
+"Modell" = "Modell";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "Az OpenCode-nak még nincs modellje. Csatlakoztasson egy szolgáltatót az „opencode auth login” paranccsal a Terminal alkalmazásban.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Alapértelmezett";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Nem egyértelmű, hogy az ügynök elfogadta-e az üzenetet. Nézze meg a beszélgetést, mielőtt újra elküldi.";
+"Der Agent ist nicht erreichbar." = "Az ügynök nem érhető el.";

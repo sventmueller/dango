@@ -1,0 +1,20 @@
+/* Malay interface texts; the keys are the German texts in the code. */
+"Agent" = "Ejen";
+"Agent-Befehl" = "Perintah ejen";
+"Aktivität" = "Aktiviti";
+"Debug-Adapter" = "Penyesuai nyahpepijat";
+"Dev-Server" = "Pelayan Pembangunan";
+"Gerade läuft nichts." = "Tiada apa-apa yang sedang berjalan.";
+"Git" = "Git";
+"Prüfstation" = "Gerbang";
+"Sprachserver" = "Pelayan bahasa";
+"Stopp" = "Henti";
+"Terminal" = "Terminal";
+"Test" = "Ujian";
+"Was gerade läuft: {}" = "Apa yang sedang berjalan: {}";
+"Werkzeug" = "Alat";
+"Zeigen" = "Tunjukkan";
+"{} h" = "{} jam";
+"{} min" = "{} min";
+"{} s" = "{} saat";
+"{} · {} · PID {}" = "{} · {} · PID {}";

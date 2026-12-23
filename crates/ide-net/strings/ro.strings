@@ -1,0 +1,10 @@
+/* Romanian interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Versiunea publicată nu oferă nicio sumă de control cu care să se poată verifica descărcarea.";
+"Das installierte Programm startet nicht: {}" = "Programul instalat nu pornește: {}";
+"Der Download ist fehlgeschlagen: {}" = "Descărcarea a eșuat: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Descărcarea nu corespunde sumei sale de control și a fost eliminată";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Dosarul pentru instrumente nu a putut fi scris: {}";
+"Die Installation wurde abgebrochen." = "Instalarea a fost anulată.";
+"{} hat zu lange gebraucht und wurde beendet." = "{} a durat prea mult și a fost oprit.";
+"{} ist fehlgeschlagen: {}" = "{} a eșuat: {}";
+"{} ist nicht installiert." = "{} nu este instalat.";

@@ -1,0 +1,10 @@
+/* Dutch interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "De release publiceert geen checksum waarmee de download kan worden gecontroleerd.";
+"Das installierte Programm startet nicht: {}" = "Het geïnstalleerde programma start niet: {}";
+"Der Download ist fehlgeschlagen: {}" = "De download is mislukt: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "De download komt niet overeen met de checksum en is verwijderd";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Er kon niet naar de map voor tools worden geschreven: {}";
+"Die Installation wurde abgebrochen." = "De installatie is geannuleerd.";
+"{} hat zu lange gebraucht und wurde beendet." = "{} deed er te lang over en is gestopt.";
+"{} ist fehlgeschlagen: {}" = "{} is mislukt: {}";
+"{} ist nicht installiert." = "{} is niet geïnstalleerd.";

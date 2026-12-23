@@ -1,0 +1,42 @@
+[package]
+name = "ide-opencode"
+version = "1.0.0"
+description = "OpenCode over its own v2 HTTP API (E147): the server process, its event stream, the management calls and the mapping onto the thread model"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "opencode-test-server"
+path = "src/bin/opencode-test-server.rs"
+test = false
+required-features = ["testing"]
+
+[features]
+# Entry points for the fuzz targets in `fuzz/`.
+fuzzing = ["ide-process/fuzzing", "ide-thread/fuzzing"]
+# The stand-in of `opencode serve` and its program, for tests and the self-test; not in the shipped app.
+testing = []
+
+[dependencies]
+base64 = "0.23.1"
+ide-agent-core.workspace = true
+ide-core = { path = "../ide-core" }
+ide-process = { path = "../ide-process" }
+ide-thread = { path = "../ide-thread" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+splat-i18n.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-agent-core = { workspace = true, features = ["testing"] }
+ide-core = { path = "../ide-core", features = ["testing"] }
+# Itself with the stand-in, for the integration tests.
+ide-opencode = { path = ".", features = ["testing"] }

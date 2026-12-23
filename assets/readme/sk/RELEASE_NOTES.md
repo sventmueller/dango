@@ -1,0 +1,11 @@
+- Ukladanie už neprepíše to, čo do toho istého súboru v tom istom okamihu zapísal iný program, napríklad agent. Zmeny zvonka sa porovnávajú na pozadí, takže veľké otvorené súbory už nespôsobujú sekanie editora.
+- Dango presnejšie rozumie príkazom shellu, kým ich spustí pre agenta: rozpozná voľby, ktoré skrývajú ničivý príkaz, odmietne zápis na diskové zariadenie a na to, čomu nerozumie, sa najprv opýta. Pri zriedkavých voľbách sa preto pýta častejšie než doteraz.
+- Žiadosti o schválenie, ktoré sa nedajú prečítať celé, to uvádzajú a neponúkajú trvalé povolenie. Žiadosti Codexu o prístup k sieti uvádzajú adresu.
+- Software Factory rozlišuje chybu od prázdneho výsledku: zákazky sa zastavia s uvedením dôvodu namiesto toho, aby pokračovali, krátke výpadky Gitu sa skúsia znova a projekty už na seba nečakajú. Opakované zákazky sa už nespúšťajú všetky naraz, keď je súbor s ich termínmi poškodený.
+- Zákazky zapísané novšou verziou Danga staršia verzia iba zobrazí, ale nikdy ich nezmení ani neskráti.
+- Uloženie nastavení Software Factory vo vzdialenom projekte už nezmrazí aplikáciu a pred nahradením zmien, ktoré medzitým urobil niekto iný, sa opýta.
+- Koncept novej zákazky v Software Factory sa už sám nezatvára a staršia verzia už nenahrádza to, čo ste práve napísali.
+- Agent, ktorý zlyhal, hlási „Zlyhalo“ namiesto „Čaká na vás“ a spadnutý agent už nenechá svoj tab zaneprázdnený.
+- Terminál, ktorý nedokáže vykresľovať, už nezdržuje ostatné.
+- Prihlásenie do GitLabu vydrží, aj keď ho viaceré časti Danga obnovujú súčasne, a opätovné pripojenie hneď po odpojení vzdialeného pracovného priestoru funguje.
+- Zmena priečinka na synchronizáciu nastavení sa prejaví okamžite, nečitateľný súbor so skratkami sa nikdy neprepíše a nastavenia, ktoré sa nepodarilo uložiť, to oznámia.

@@ -1,0 +1,11 @@
+- L’enregistrement n’écrase plus ce qu’un autre programme, comme un agent, a écrit au même moment dans le même fichier. Les modifications externes sont comparées en arrière-plan : les gros fichiers ouverts ne font donc plus saccader l’éditeur.
+- Dango comprend plus précisément les commandes shell avant de les exécuter pour un agent : les options qui cachent une commande destructrice sont reconnues, l’écriture sur un périphérique disque est refusée, et ce qu’il ne comprend pas fait d’abord l’objet d’une question. Les options rares donnent donc lieu à plus de questions qu’auparavant.
+- Les demandes d’approbation qui ne peuvent pas être lues en entier le signalent et ne proposent aucune autorisation permanente. Les demandes d’accès au réseau de Codex indiquent l’adresse.
+- La Software Factory distingue une erreur d’un résultat vide : les ordres de travail s’arrêtent en donnant la raison au lieu de continuer, les brèves pannes de Git sont retentées et les projets ne s’attendent plus les uns les autres. Les ordres de travail récurrents ne démarrent plus tous en même temps quand leur fichier de planification est endommagé.
+- Les ordres de travail écrits par une version plus récente de Dango sont affichés, mais une version plus ancienne ne les modifie ni ne les tronque jamais.
+- L’enregistrement des réglages de la Software Factory d’un projet distant ne fige plus l’app, et une confirmation est demandée avant de remplacer des modifications faites entre-temps par quelqu’un d’autre.
+- Le brouillon d’un nouvel ordre de travail dans la Software Factory ne se ferme plus tout seul, et une version plus ancienne ne remplace plus ce que vous venez de saisir.
+- Un agent qui a échoué affiche « Échec » au lieu de « Attend votre réponse », et un agent qui plante ne laisse plus son onglet occupé.
+- Un terminal qui ne peut pas s’afficher ne bloque plus les autres.
+- La connexion à GitLab est conservée quand plusieurs parties de Dango la renouvellent en même temps, et se reconnecter juste après avoir déconnecté un espace de travail distant fonctionne.
+- Le changement du dossier de synchronisation des réglages prend effet immédiatement, un fichier de raccourcis illisible n’est jamais écrasé, et les réglages qui n’ont pas pu être enregistrés le signalent.

@@ -1,0 +1,10 @@
+/* Korean interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "릴리스에 다운로드를 검증할 체크섬이 게시되어 있지 않습니다.";
+"Das installierte Programm startet nicht: {}" = "설치된 프로그램이 시작되지 않습니다: {}";
+"Der Download ist fehlgeschlagen: {}" = "다운로드에 실패했습니다: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "다운로드가 체크섬과 일치하지 않아 폐기되었습니다";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "도구 폴더에 쓸 수 없습니다: {}";
+"Die Installation wurde abgebrochen." = "설치가 취소되었습니다.";
+"{} hat zu lange gebraucht und wurde beendet." = "{}이(가) 너무 오래 걸려 중단되었습니다.";
+"{} ist fehlgeschlagen: {}" = "{} 실패: {}";
+"{} ist nicht installiert." = "{}이(가) 설치되어 있지 않습니다.";

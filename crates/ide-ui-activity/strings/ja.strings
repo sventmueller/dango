@@ -1,0 +1,20 @@
+/* Japanese interface texts; the keys are the German texts in the code. */
+"Agent" = "エージェント";
+"Agent-Befehl" = "エージェントのコマンド";
+"Aktivität" = "アクティビティ";
+"Debug-Adapter" = "デバッグアダプタ";
+"Dev-Server" = "開発サーバ";
+"Gerade läuft nichts." = "実行中のものはありません。";
+"Git" = "Git";
+"Prüfstation" = "ゲート";
+"Sprachserver" = "言語サーバ";
+"Stopp" = "停止";
+"Terminal" = "ターミナル";
+"Test" = "テスト";
+"Was gerade läuft: {}" = "実行中のもの: {}";
+"Werkzeug" = "ツール";
+"Zeigen" = "表示";
+"{} h" = "{}時間";
+"{} min" = "{}分";
+"{} s" = "{}秒";
+"{} · {} · PID {}" = "{} · {} · PID {}";

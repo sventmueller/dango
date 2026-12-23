@@ -1,0 +1,21 @@
+/* Romanian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Profunzimea gândirii";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex necesită autentificare. Autentificați-vă în terminal cu „codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Această versiune de Codex este mai veche decât {}.";
+"Frage" = "Întrebare";
+"Im Projekt arbeiten" = "Lucru în proiect";
+"Ja" = "Da";
+"Modell" = "Model";
+"Nein" = "Nu";
+"Nur lesen" = "Doar citire";
+"Planen" = "Planificare";
+"Standard" = "Implicit";
+"Voller Zugriff" = "Acces complet";
+"Zusammenarbeit" = "Colaborare";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Nu este clar dacă agentul a acceptat mesajul. Verificați discuția înainte de a-l trimite din nou.";
+"Der Agent kennt die Einstellung {} nicht." = "Agentul nu cunoaște configurarea {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Agentul nu mai acceptă cereri momentan.";
+"Die Antwort auf {} passt nicht zum Formular." = "Răspunsul pentru {} nu se potrivește formularului.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Comanda nu a putut fi citită în întregime";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Cererea de permisiune nu a putut fi citită în întregime";

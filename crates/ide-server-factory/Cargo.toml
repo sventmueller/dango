@@ -1,0 +1,32 @@
+[package]
+name = "ide-server-factory"
+version.workspace = true
+description = "The Software Factory in Dango's server: the runtime of ide-leitstand on the main thread, its services where no Mac is there to ask, and the iPhone's calls about orders"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-agent.workspace = true
+ide-agent-host = { workspace = true, features = ["files"] }
+ide-ci.workspace = true
+ide-companion.workspace = true
+ide-core.workspace = true
+ide-factory.workspace = true
+ide-git.workspace = true
+ide-leitstand.workspace = true
+ide-process.workspace = true
+ide-project.workspace = true
+ide-secrets.workspace = true
+ide-session.workspace = true
+ide-thread.workspace = true
+ide-wire.workspace = true
+splat-i18n.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }

@@ -1,0 +1,11 @@
+- Al guardar ya no se sobrescribe lo que otro programa, como un agente, ha escrito en el mismo archivo en el mismo momento. Los cambios externos se comparan en segundo plano, así que los archivos grandes abiertos ya no hacen que el editor vaya a trompicones.
+- Dango entiende los comandos de shell con más precisión antes de ejecutarlos para un agente: reconoce las opciones que ocultan un comando destructivo, rechaza escribir en un dispositivo de disco y pregunta primero por lo que no entiende. Por eso, con opciones poco habituales ahora pregunta más a menudo que antes.
+- Las solicitudes de aprobación que no se pueden leer por completo lo indican y no ofrecen ningún permiso permanente. Las solicitudes de acceso a la red de Codex indican la dirección.
+- La Software Factory distingue un error de un resultado vacío: las órdenes de trabajo se detienen con el motivo en lugar de continuar, los fallos breves de Git se reintentan y los proyectos ya no se esperan unos a otros. Las órdenes de trabajo periódicas ya no empiezan todas a la vez cuando su archivo de programación está dañado.
+- Las órdenes de trabajo escritas por una versión más reciente de Dango se muestran, pero una versión anterior nunca las modifica ni las recorta.
+- Guardar los ajustes de la Software Factory de un proyecto remoto ya no bloquea la app, y ahora pregunta antes de reemplazar cambios que otra persona haya hecho entretanto.
+- El borrador de una nueva orden de trabajo en la Software Factory ya no se cierra solo, y una versión anterior ya no reemplaza lo que acabas de escribir.
+- Un agente que ha fallado muestra «Fallido» en lugar de «Esperándote», y un agente que se cierra inesperadamente ya no deja su pestaña ocupada.
+- Un terminal que no puede dibujar ya no retiene a los demás.
+- La sesión de GitLab se mantiene cuando varias partes de Dango la renuevan a la vez, y volver a conectar justo después de desconectar un espacio de trabajo remoto ya funciona.
+- El cambio de la carpeta de sincronización de ajustes se aplica al instante, un archivo de atajos que no se puede leer nunca se sobrescribe, y los ajustes que no se han podido guardar lo indican.

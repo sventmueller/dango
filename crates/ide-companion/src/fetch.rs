@@ -1,0 +1,723 @@
+//! What the iPhone fetches from a Mac on demand and how the Mac acknowledges a command (E248, E249): a `Fetch`
+//! command names a [`Want`], the Mac answers with a `Detail` record holding a [`Detail`], and for every command it
+//! writes a `Receipt` record holding a [`Receipt`]. A terminal the iPhone watches also gets a `Detail` record of its
+//! own, [`live_record`], which the Mac writes again while the terminal's lines change.
+
+use serde::{Deserialize, Serialize};
+
+use crate::{CiEnd, Status, lenient};
+
+/// The record type of what a Mac fetched for a `Fetch` command; one record per command, named [`detail_record`].
+pub const DETAIL_TYPE: &str = "Detail";
+/// The field holding the [`Detail`] as JSON, when it is small enough.
+pub const DETAIL_FIELD: &str = "detail";
+/// The asset field holding the [`Detail`] as a JSON file, when it is too large for [`DETAIL_FIELD`].
+pub const DETAIL_ASSET: &str = "file";
+/// From how many bytes of JSON a detail goes as an asset; CloudKit takes at most 1 MB per record.
+pub const DETAIL_INLINE_BYTES: usize = 700_000;
+/// The record type of a command's acknowledgement; one record per command, named [`receipt_record`].
+pub const RECEIPT_TYPE: &str = "Receipt";
+/// The field holding the [`Receipt`] as JSON.
+pub const RECEIPT_FIELD: &str = "receipt";
+/// The number field of details and receipts with when the Mac wrote them, in milliseconds since 1970.
+pub const DETAIL_AT: &str = "at";
+/// How long a terminal stays watched after the iPhone last fetched it, in milliseconds; the iPhone fetches it again
+/// before, while its screen shows.
+pub const LIVE_WATCH_MS: f64 = 20_000.0;
+/// How long details and receipts stay before the Mac removes them, in milliseconds.
+pub const DETAIL_LIFETIME_MS: f64 = 10.0 * 60.0 * 1000.0;
+/// How many lines of a terminal, a log or a diff a detail carries at most.
+pub const MAX_LINES: usize = 2_000;
+/// How many lines of a terminal a [`Want::Terminal`] gets.
+pub const TERMINAL_LINES: usize = 200;
+/// How large a file a [`Want::File`] shows, in bytes.
+pub const MAX_FILE_BYTES: usize = 256 * 1024;
+
+/// The record name of the detail fetched for command `command`.
+pub fn detail_record(command: &str) -> String {
+    format!("detail-{command}")
+}
+
+/// The record name of the receipt for command `command`.
+pub fn receipt_record(command: &str) -> String {
+    format!("receipt-{command}")
+}
+
+/// The record name of the `Detail` the Mac keeps writing with the last lines of terminal `session` while the iPhone
+/// watches it; [`DETAIL_FIELD`] holds a [`Detail::Text`] and [`DETAIL_AT`] when it was written.
+pub fn live_record(session: &str) -> String {
+    format!("live-{session}")
+}
+
+/// What a `Fetch` command asks a Mac for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Want {
+    /// The checkpoints of agent thread `session` with the files each changed.
+    #[serde(alias = "Changes")]
+    Changes { session: String },
+    /// The diff of `file` in checkpoint `checkpoint` of agent thread `session`.
+    #[serde(alias = "CheckpointDiff")]
+    CheckpointDiff {
+        session: String,
+        /// The [`Checkpoint::id`].
+        checkpoint: String,
+        /// The file's path in the project.
+        file: String,
+    },
+    /// Workspace `workspace`'s branch and the files changed in its working copy.
+    #[serde(alias = "Git")]
+    Git { workspace: String },
+    /// The diff of `file` in workspace `workspace`'s working copy.
+    #[serde(alias = "WorkingDiff")]
+    WorkingDiff {
+        workspace: String,
+        /// The file's path in the project.
+        file: String,
+    },
+    /// The CI runs of workspace `workspace`'s branch with their jobs.
+    #[serde(alias = "Ci")]
+    Ci { workspace: String },
+    /// The end of the log of job `job` in workspace `workspace`'s CI.
+    #[serde(alias = "JobLog")]
+    JobLog {
+        workspace: String,
+        /// The [`CiJob::id`].
+        job: String,
+    },
+    /// The last [`TERMINAL_LINES`] lines of terminal `session`.
+    #[serde(alias = "Terminal")]
+    Terminal { session: String },
+    /// The entries of folder `path` of workspace `workspace`, `""` for the project's folder.
+    #[serde(alias = "Folder")]
+    Folder {
+        workspace: String,
+        /// The folder's path in the project.
+        path: String,
+    },
+    /// The text of file `path` of workspace `workspace`.
+    #[serde(alias = "File")]
+    File {
+        workspace: String,
+        /// The file's path in the project.
+        path: String,
+    },
+    /// File `path` of workspace `workspace` to preview, with its content (E264).
+    #[serde(alias = "Preview")]
+    Preview {
+        workspace: String,
+        /// The file's path in the project.
+        path: String,
+    },
+    /// Picture `index`, counted from 0, of those that tool call `entry` of agent thread `session` returned.
+    Picture { session: String, entry: u64, index: usize },
+    /// Order `session` of the Software Factory.
+    #[serde(alias = "Order")]
+    Order { session: String },
+    /// The diff of `file` in order `session`'s branch against its base.
+    #[serde(alias = "OrderDiff")]
+    OrderDiff {
+        session: String,
+        /// The file's path in the project.
+        file: String,
+    },
+    /// The folders inside `folder` on the server that `server` names, [`crate::server_target`]; its home folder when
+    /// `None`.
+    #[serde(alias = "Folders")]
+    Folders {
+        server: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        folder: Option<String>,
+    },
+}
+
+impl Want {
+    /// The workspace or session it is about, whose id starts with its Mac's prefix.
+    pub fn target(&self) -> &str {
+        match self {
+            Want::Changes { session }
+            | Want::CheckpointDiff { session, .. }
+            | Want::Terminal { session }
+            | Want::Picture { session, .. }
+            | Want::Order { session }
+            | Want::OrderDiff { session, .. } => session,
+            Want::Git { workspace }
+            | Want::WorkingDiff { workspace, .. }
+            | Want::Ci { workspace }
+            | Want::JobLog { workspace, .. }
+            | Want::Folder { workspace, .. }
+            | Want::File { workspace, .. }
+            | Want::Preview { workspace, .. } => workspace,
+            Want::Folders { server, .. } => server,
+        }
+    }
+
+    /// The id [`Want::target`] reads, to readdress the fetch.
+    pub fn target_mut(&mut self) -> &mut String {
+        match self {
+            Want::Changes { session }
+            | Want::CheckpointDiff { session, .. }
+            | Want::Terminal { session }
+            | Want::Picture { session, .. }
+            | Want::Order { session }
+            | Want::OrderDiff { session, .. } => session,
+            Want::Git { workspace }
+            | Want::WorkingDiff { workspace, .. }
+            | Want::Ci { workspace }
+            | Want::JobLog { workspace, .. }
+            | Want::Folder { workspace, .. }
+            | Want::File { workspace, .. }
+            | Want::Preview { workspace, .. } => workspace,
+            Want::Folders { server, .. } => server,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Detail {
+    /// For [`Want::Changes`].
+    #[serde(alias = "Changes")]
+    Changes(Changes),
+    /// For [`Want::CheckpointDiff`], [`Want::WorkingDiff`] and [`Want::OrderDiff`].
+    #[serde(alias = "Diff")]
+    Diff(FileDiff),
+    /// For [`Want::Git`].
+    #[serde(alias = "Git")]
+    Git(GitView),
+    /// For [`Want::Ci`].
+    #[serde(alias = "Ci")]
+    Ci(CiView),
+    /// For [`Want::JobLog`] and [`Want::Terminal`].
+    #[serde(alias = "Text")]
+    Text(TextTail),
+    /// For [`Want::Folder`].
+    #[serde(alias = "Folder")]
+    Folder(Listing),
+    /// For [`Want::File`].
+    #[serde(alias = "File")]
+    File(FileText),
+    /// For [`Want::Preview`].
+    #[serde(alias = "Preview")]
+    Preview(crate::FilePreview),
+    /// For [`Want::Order`].
+    #[serde(alias = "Order")]
+    Order(OrderView),
+    /// For [`Want::Folders`].
+    #[serde(alias = "Folders")]
+    Folders(FolderList),
+    /// For a [`crate::Action::RemoveWorkspace`] that did not end what runs in the workspace: its terminals and agent
+    /// sessions by name.
+    #[serde(alias = "Busy")]
+    Busy(Vec<String>),
+    /// For [`Want::Picture`].
+    Picture(Picture),
+}
+
+/// A picture an agent's tool returned.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Picture {
+    /// Its type, such as `image/png`.
+    pub media_type: String,
+    /// Its bytes in standard base64.
+    pub data: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Change {
+    #[serde(alias = "Added")]
+    Added,
+    #[serde(alias = "Modified")]
+    Modified,
+    #[serde(alias = "Deleted")]
+    Deleted,
+    /// It moved, maybe changing too.
+    #[serde(alias = "Renamed")]
+    Renamed,
+    /// Git does not track it yet.
+    #[serde(alias = "Untracked")]
+    Untracked,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileChange {
+    /// Its path in the project.
+    pub path: String,
+    pub change: Change,
+    /// Lines added, `None` when not counted, as for a binary file.
+    pub added: Option<u32>,
+    pub removed: Option<u32>,
+}
+
+/// A checkpoint of an agent thread: the project as it was before a prompt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Checkpoint {
+    /// What a [`Want::CheckpointDiff`] and an [`crate::Action::Restore`] name.
+    pub id: String,
+    /// The prompt it was taken before, shortened.
+    pub title: String,
+    /// When it was taken, in milliseconds since 1970.
+    pub at: Option<u64>,
+    /// The files changed since.
+    #[serde(deserialize_with = "lenient::entries")]
+    pub files: Vec<FileChange>,
+}
+
+/// The checkpoints of an agent thread, newest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Changes {
+    #[serde(deserialize_with = "lenient::entries")]
+    pub checkpoints: Vec<Checkpoint>,
+    /// The HEAD commit when they were read, which a restore names.
+    pub head: String,
+    /// Why there are none, such as a folder without Git.
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DiffKind {
+    /// A hunk's header, such as `@@ -1,3 +1,4 @@`.
+    #[serde(alias = "Hunk")]
+    Hunk,
+    /// Unchanged.
+    #[serde(alias = "Context")]
+    Context,
+    #[serde(alias = "Added")]
+    Added,
+    #[serde(alias = "Removed")]
+    Removed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiffLine {
+    pub kind: DiffKind,
+    /// Its text without the leading `+`, `-` or space.
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileDiff {
+    /// Its path in the project.
+    pub path: String,
+    /// Its lines, at most [`MAX_LINES`].
+    #[serde(deserialize_with = "lenient::entries")]
+    pub lines: Vec<DiffLine>,
+    /// Lines were left out.
+    pub truncated: bool,
+    /// Why there are no lines, such as a binary file or a file left out for its secrets.
+    pub reason: Option<String>,
+}
+
+impl FileDiff {
+    /// The diff of `path` read from unified diff `text`, headers before the first hunk left out.
+    pub fn parse(path: &str, text: &str) -> FileDiff {
+        let mut lines = Vec::new();
+        let mut truncated = false;
+        let mut in_hunk = false;
+        for raw in text.lines() {
+            let (kind, rest) = if raw.starts_with("@@") {
+                in_hunk = true;
+                (DiffKind::Hunk, raw)
+            } else if !in_hunk {
+                continue;
+            } else if let Some(rest) = raw.strip_prefix('+') {
+                (DiffKind::Added, rest)
+            } else if let Some(rest) = raw.strip_prefix('-') {
+                (DiffKind::Removed, rest)
+            } else if let Some(rest) = raw.strip_prefix(' ') {
+                (DiffKind::Context, rest)
+            } else if raw.starts_with('\\') {
+                continue;
+            } else {
+                (DiffKind::Context, raw)
+            };
+            if lines.len() == MAX_LINES {
+                truncated = true;
+                break;
+            }
+            lines.push(DiffLine {
+                kind,
+                text: rest.to_owned(),
+            });
+        }
+        FileDiff {
+            path: path.to_owned(),
+            lines,
+            truncated,
+            reason: None,
+        }
+    }
+}
+
+/// A workspace's branch and working copy.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GitView {
+    /// The top of the working tree, on the host that owns it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    /// The branch checked out, `None` for a detached HEAD.
+    pub branch: Option<String>,
+    /// The HEAD commit, which a commit and a push name.
+    pub head: String,
+    /// The upstream branch, such as `origin/main`.
+    pub upstream: Option<String>,
+    /// Commits the branch has that its upstream lacks.
+    pub ahead: u32,
+    /// Commits its upstream has that the branch lacks.
+    pub behind: u32,
+    /// The files changed in the working copy.
+    #[serde(deserialize_with = "lenient::entries")]
+    pub files: Vec<FileChange>,
+    /// Commit and push are allowed: the folder is trusted.
+    pub trusted: bool,
+    /// Why there is nothing, such as a folder without Git.
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CiJob {
+    /// What a [`Want::JobLog`] and an [`crate::Action::FixCi`] name.
+    pub id: String,
+    pub name: String,
+    pub status: Status,
+    /// How it ended, when it is [`Status::Idle`].
+    #[serde(default)]
+    pub end: CiEnd,
+}
+
+/// A CI run of the workspace's branch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CiRun {
+    /// What an [`crate::Action::RerunCi`] names.
+    pub id: String,
+    /// Its title, such as the commit message or the workflow.
+    pub title: String,
+    pub status: Status,
+    /// How it ended, when it is [`Status::Idle`].
+    #[serde(default)]
+    pub end: CiEnd,
+    /// The commit it ran on, shortened.
+    pub commit: String,
+    /// When it started, in milliseconds since 1970.
+    pub at: Option<u64>,
+    #[serde(deserialize_with = "lenient::entries")]
+    pub jobs: Vec<CiJob>,
+    /// Why its jobs could not be read, when `jobs` lacks them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jobs_reason: Option<String>,
+}
+
+/// The CI of a workspace's branch, newest run first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CiView {
+    pub branch: String,
+    #[serde(deserialize_with = "lenient::entries")]
+    pub runs: Vec<CiRun>,
+    /// Why there are none, such as no CI signed in.
+    pub reason: Option<String>,
+}
+
+/// The last lines of a log or a terminal.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextTail {
+    /// What it is, such as the job's or the terminal's name.
+    pub title: String,
+    /// The lines, oldest first, secrets masked.
+    pub lines: Vec<String>,
+    /// Earlier lines were left out.
+    pub truncated: bool,
+    /// The command a terminal runs, which an [`crate::Action::Interrupt`] stops.
+    pub running: Option<String>,
+    /// Why there are no lines.
+    pub reason: Option<String>,
+    /// The terminal's session id, set in the answer to an [`crate::Action::NewTerminal`].
+    #[serde(default)]
+    pub session: Option<String>,
+}
+
+impl TextTail {
+    /// The last `max` of `lines`, with [`TextTail::truncated`] set when some were left out.
+    pub fn of(title: &str, lines: Vec<String>, max: usize) -> TextTail {
+        let skip = lines.len().saturating_sub(max);
+        TextTail {
+            title: title.to_owned(),
+            truncated: skip > 0,
+            lines: lines.into_iter().skip(skip).collect(),
+            running: None,
+            reason: None,
+            session: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Entry {
+    pub name: String,
+    pub folder: bool,
+    /// Its size in bytes, for a file.
+    pub size: Option<u64>,
+}
+
+/// A folder's entries, folders first, each group by name.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listing {
+    /// The folder's path in the project, `""` for the project's folder.
+    pub path: String,
+    /// Its entries, without those `.gitignore` excludes.
+    pub entries: Vec<Entry>,
+    /// Why there are none.
+    pub reason: Option<String>,
+}
+
+/// The folders inside one folder of a server, for picking a new workspace's folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FolderList {
+    /// The folder's path on the server, which the next [`crate::Want::Folders`] and a new workspace name.
+    pub folder: String,
+    /// The path as the server shows it, with `~` for the home folder.
+    pub shown: String,
+    /// The folder above, `None` at the home folder, above which nothing is shown.
+    pub parent: Option<String>,
+    /// The names of the folders in it, without hidden ones.
+    pub folders: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileText {
+    /// Its path in the project.
+    pub path: String,
+    /// Its text, secrets masked, at most [`MAX_FILE_BYTES`].
+    pub text: String,
+    /// Its end was left out.
+    pub truncated: bool,
+    /// Why there is no text, such as a binary file or a file left out for its secrets.
+    pub reason: Option<String>,
+    /// The fingerprint of the file's content when the iPhone may change it (E263): whole, nothing masked, in a
+    /// trusted local workspace; [`crate::Action::SaveFile`] names it.
+    #[serde(default)]
+    pub revision: Option<String>,
+}
+
+/// What an order asks of the user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderRequest {
+    /// What an [`OrderAct::Answer`] or [`OrderAct::Decide`] names.
+    pub id: String,
+    /// It asks to allow something, as opposed to a question answered in words.
+    pub permission: bool,
+    /// What it asks.
+    pub text: String,
+}
+
+/// A check of an order's result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderCheck {
+    /// Its name, such as the gate's command.
+    pub name: String,
+    pub passed: bool,
+}
+
+/// What the user can do with an order in the state it is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OrderAction {
+    /// Approve the specification (G1).
+    #[serde(alias = "Approve")]
+    Approve,
+    /// Comment on the specification.
+    #[serde(alias = "Comment")]
+    Comment,
+    /// Send it back to the builder with a text.
+    #[serde(alias = "Back")]
+    Back,
+    /// Accept the result (G2).
+    #[serde(alias = "Accept")]
+    Accept,
+    /// Go on after a pause.
+    #[serde(alias = "Continue")]
+    Continue,
+    /// Resume after a failure.
+    #[serde(alias = "Resume")]
+    Resume,
+    #[serde(alias = "Abort")]
+    Abort,
+}
+
+/// An order of the Software Factory.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderView {
+    pub title: String,
+    #[serde(deserialize_with = "lenient::or_default")]
+    pub status: Status,
+    /// Its station and state in words, such as „Bau · läuft“.
+    pub state: String,
+    /// What the order asks for, as markdown.
+    pub description: String,
+    pub criteria: Vec<String>,
+    /// What waits for the user.
+    pub requests: Vec<OrderRequest>,
+    /// The checks of its result.
+    pub checks: Vec<OrderCheck>,
+    /// The files its branch changes.
+    #[serde(deserialize_with = "lenient::entries")]
+    pub files: Vec<FileChange>,
+    /// The fingerprint of the result an [`OrderAct::Accept`] names.
+    pub fingerprint: Option<String>,
+    /// The diff must be opened before it can be accepted.
+    pub needs_diff: bool,
+    /// What the user can do now.
+    #[serde(deserialize_with = "lenient::entries")]
+    pub actions: Vec<OrderAction>,
+    /// What the user may still change, while it is a draft that has not started (E219); `None` for an order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<OrderDraft>,
+}
+
+/// An order's draft as the iPhone edits it: texts and criteria in [`OrderView`], the course and what holds it back here.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderDraft {
+    /// It runs with the planner first, else straight to the builder (E220).
+    pub planned: bool,
+    /// The folder can run the course with planning.
+    pub can_plan: bool,
+    /// It can start as it reads now.
+    pub startable: bool,
+    /// What holds it back first, then its notes, in words.
+    pub messages: Vec<String>,
+    /// The names of the files it brings along, which only the Mac changes.
+    pub files: Vec<String>,
+}
+
+/// What a draft reads after the iPhone changed it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftEdit {
+    pub title: String,
+    /// What it asks for.
+    pub description: String,
+    pub criteria: Vec<String>,
+    /// It runs with the planner first.
+    pub planned: bool,
+}
+
+/// What an [`crate::Action::Order`] does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OrderAct {
+    #[serde(alias = "Approve")]
+    Approve,
+    #[serde(alias = "Comment")]
+    Comment(String),
+    /// Sends the order back to the builder.
+    #[serde(alias = "Back")]
+    Back(String),
+    /// Answers question `request` in words.
+    #[serde(alias = "Answer")]
+    Answer {
+        /// The [`OrderRequest::id`].
+        request: String,
+        text: String,
+    },
+    /// Allows or refuses request `request`.
+    #[serde(alias = "Decide")]
+    Decide {
+        /// The [`OrderRequest::id`].
+        request: String,
+        allow: bool,
+    },
+    /// The user saw the diff.
+    #[serde(alias = "DiffOpened")]
+    DiffOpened,
+    /// Accepts the result with fingerprint `fingerprint`.
+    #[serde(alias = "Accept")]
+    Accept {
+        /// The [`OrderView::fingerprint`] the user saw.
+        fingerprint: String,
+    },
+    /// Goes on after a pause.
+    #[serde(alias = "Continue")]
+    Continue,
+    /// Resumes after a failure.
+    #[serde(alias = "Resume")]
+    Resume,
+    #[serde(alias = "Abort")]
+    Abort,
+    /// Deletes the order once it finished, aborting it first while it is still open (E270); discards a draft.
+    #[serde(alias = "Delete")]
+    Delete,
+    /// Keeps a draft as the edit reads.
+    #[serde(alias = "EditDraft")]
+    EditDraft(DraftEdit),
+    /// Keeps a draft as the edit reads and starts it as an order.
+    #[serde(alias = "StartDraft")]
+    StartDraft(DraftEdit),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    /// Carried out; for a `Fetch`, its detail is there.
+    #[serde(alias = "Done")]
+    Done,
+    /// Not carried out, with why in one sentence.
+    #[serde(alias = "Refused")]
+    Refused(String),
+}
+
+/// A Mac's acknowledgement of a command.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Receipt {
+    pub command: String,
+    pub outcome: Outcome,
+    /// When, in milliseconds since 1970.
+    pub at: u64,
+    /// The refusal leaves open whether the command took effect, so the iPhone sends it again only under its id
+    /// (E412); an older iPhone reads the plain refusal.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unclear: bool,
+}
+
+/// Whether file `path` is one a Mac never hands out, as its name or a folder it lies in says it holds keys or
+/// credentials (E248).
+pub fn is_secret_file(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    let parts: Vec<&str> = lower.split('/').filter(|part| !part.is_empty()).collect();
+    let in_folder = |folder: &str, name: &str| parts.windows(2).any(|pair| pair == [folder, name]);
+    parts.iter().any(|part| is_secret_name(part)) || in_folder(".kube", "config") || in_folder(".docker", "config.json")
+}
+
+/// Whether a file or folder named `name`, in lower case, holds keys or credentials.
+fn is_secret_name(name: &str) -> bool {
+    let extension = name.rsplit_once('.').map(|(_, e)| e);
+    name.starts_with(".env")
+        || name.starts_with("id_rsa")
+        || name.starts_with("id_ed25519")
+        || name.starts_with("id_ecdsa")
+        || name.starts_with("credentials")
+        || (name.starts_with("service-account") && name.ends_with(".json"))
+        || name.ends_with(".tfvars")
+        || name.ends_with(".tfvars.json")
+        || name.contains(".tfstate")
+        || matches!(
+            name,
+            ".netrc" | ".npmrc" | ".pypirc" | ".git-credentials" | ".pgpass" | ".ssh" | ".aws" | ".gnupg"
+        )
+        || matches!(
+            extension,
+            Some("pem" | "key" | "p12" | "pfx" | "keystore" | "jks" | "p8" | "keychain-db")
+        )
+}
+
+/// Path `path` of a [`Want`] made safe to join to a project folder: relative, without `..`, `.` or empty parts;
+/// `None` for one that would leave the folder.
+pub fn relative_path(path: &str) -> Option<String> {
+    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty() && *p != ".").collect();
+    if path.starts_with('/') || parts.contains(&"..") || parts.iter().any(|p| p.contains('\0')) {
+        return None;
+    }
+    Some(parts.join("/"))
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,21 @@
+/* Slovenian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Globina razmisleka";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex potrebuje vpis. Vpišite se v terminalu z ukazom »codex login«.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Ta različica Codex je starejša od {}.";
+"Frage" = "Vprašanje";
+"Im Projekt arbeiten" = "Delo v projektu";
+"Ja" = "Da";
+"Modell" = "Model";
+"Nein" = "Ne";
+"Nur lesen" = "Samo branje";
+"Planen" = "Načrtovanje";
+"Standard" = "Privzeto";
+"Voller Zugriff" = "Poln dostop";
+"Zusammenarbeit" = "Sodelovanje";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Ni jasno, ali je agent sprejel sporočilo. Preglejte pogovor, preden ga znova pošljete.";
+"Der Agent kennt die Einstellung {} nicht." = "Agent ne pozna nastavitve {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Agent trenutno ne sprejema več zahtev.";
+"Die Antwort auf {} passt nicht zum Formular." = "Odgovor za {} se ne ujema z obrazcem.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Ukaza ni bilo mogoče prebrati v celoti";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Zahteve za dovoljenje ni bilo mogoče prebrati v celoti";

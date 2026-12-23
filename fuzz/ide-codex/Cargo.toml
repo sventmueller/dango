@@ -1,0 +1,19 @@
+[package]
+name = "ide-codex-fuzz"
+description = "Fuzz targets of ide-codex (E95); `cargo xtask fuzz` runs them with the nightly cargo-fuzz needs"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.10"
+ide-codex = { path = "../../crates/ide-codex", features = ["fuzzing"] }
+
+[[bin]]
+name = "codex_messages"
+path = "fuzz_targets/codex_messages.rs"
+test = false
+doc = false
+bench = false

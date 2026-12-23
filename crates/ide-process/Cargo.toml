@@ -1,0 +1,28 @@
+[package]
+name = "ide-process"
+version = "1.0.0"
+description = "Every process the app starts, in its own group, stopped in order and listed for the activity view"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[features]
+# Entry points for the fuzz targets in `fuzz/`.
+fuzzing = []
+
+[dependencies]
+ide-base.workspace = true
+ide-core.workspace = true
+libc.workspace = true
+rustix = { version = "1.1.7", features = ["event", "fs", "process"] }
+serde_json.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { path = "../ide-core", features = ["testing"] }

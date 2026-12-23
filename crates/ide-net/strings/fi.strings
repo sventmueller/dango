@@ -1,0 +1,10 @@
+/* Finnish interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Julkaisu ei julkaise tarkistussummaa, jota vasten latauksen voisi tarkistaa.";
+"Das installierte Programm startet nicht: {}" = "Asennettu ohjelma ei käynnisty: {}";
+"Der Download ist fehlgeschlagen: {}" = "Lataus epäonnistui: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Lataus ei vastaa tarkistussummaansa, ja se hylättiin";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Työkalujen kansioon ei voitu kirjoittaa: {}";
+"Die Installation wurde abgebrochen." = "Asennus peruttiin.";
+"{} hat zu lange gebraucht und wurde beendet." = "{} kesti liian kauan, ja se pysäytettiin.";
+"{} ist fehlgeschlagen: {}" = "{} epäonnistui: {}";
+"{} ist nicht installiert." = "{} ei ole asennettu.";

@@ -1,0 +1,46 @@
+[package]
+name = "ide-server-sessions"
+version.workspace = true
+description = "The app's side of the agent sessions that run in servers, without a window: what it keeps of them, their calls, and how it joins them again"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# What the self-test reads and brings about in the sessions of the app's server.
+selftest = []
+# A served hub and a host that is none, for this crate's tests and the app's.
+testing = ["dep:ide-server", "ide-core/testing"]
+
+[dependencies]
+ide-agent-host.workspace = true
+ide-core.workspace = true
+ide-process.workspace = true
+ide-product.workspace = true
+ide-remote.workspace = true
+ide-secrets.workspace = true
+ide-server = { workspace = true, optional = true }
+ide-server-client.workspace = true
+ide-server-net.workspace = true
+ide-session = { workspace = true, features = ["own-agent"] }
+ide-thread.workspace = true
+ide-wire.workspace = true
+splat-i18n.workspace = true
+dispatch2.workspace = true
+objc2.workspace = true
+rustix = { version = "1.1.7", features = ["system"] }
+serde.workspace = true
+serde_json.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }
+ide-server.workspace = true
+ide-session = { workspace = true, features = ["selftest"] }
+# The agent tab without its window, which the fault test of the server's sessions drives (E435).
+ide-ui-agent-model = { path = "../ide-ui-agent-model", features = ["headless", "own-agent"] }
+ide-wire = { workspace = true, features = ["testing"] }

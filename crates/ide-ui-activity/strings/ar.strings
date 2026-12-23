@@ -1,0 +1,20 @@
+/* Arabic interface texts; the keys are the German texts in the code. */
+"Agent" = "الوكيل";
+"Agent-Befehl" = "أمر الوكيل";
+"Aktivität" = "النشاط";
+"Debug-Adapter" = "محوّل التصحيح";
+"Dev-Server" = "خادم التطوير";
+"Gerade läuft nichts." = "لا يوجد شيء قيد التشغيل حاليًا.";
+"Git" = "Git";
+"Prüfstation" = "بوابة";
+"Sprachserver" = "خادم اللغة";
+"Stopp" = "إيقاف";
+"Terminal" = "الوحدة الطرفية";
+"Test" = "اختبار";
+"Was gerade läuft: {}" = "ما يجري الآن: {}";
+"Werkzeug" = "أداة";
+"Zeigen" = "إظهار";
+"{} h" = "{} س";
+"{} min" = "{} د";
+"{} s" = "{} ث";
+"{} · {} · PID {}" = "{} · {} · PID {}";

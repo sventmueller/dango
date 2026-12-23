@@ -1,0 +1,376 @@
+[workspace]
+members = ["crates/*", "xtask"]
+default-members = [".", "crates/*"]
+# Copies of third-party crates (E104, E444), which stay outside the workspace and the workspace-hack.
+exclude = ["vendor"]
+
+[patch.crates-io]
+# ropey without its default `unicode_lines`, which would make ide-document count U+2028 and others as line breaks (F1).
+modalkit = { path = "vendor/modalkit" }
+# CloudKit and Accessibility with the methods Dango calls reviewed and marked safe (E444).
+objc2-application-services = { path = "vendor/objc2-application-services" }
+objc2-cloud-kit = { path = "vendor/objc2-cloud-kit" }
+
+[workspace.dependencies]
+ide-acp = { path = "crates/ide-acp" }
+ide-agent-core = { path = "crates/ide-agent-core" }
+ide-agent = { path = "crates/ide-agent" }
+ide-agent-host = { path = "crates/ide-agent-host" }
+ide-claude = { path = "crates/ide-claude" }
+ide-ci = { path = "crates/ide-ci" }
+ide-cloud = { path = "crates/ide-cloud" }
+ide-companion = { path = "crates/ide-companion" }
+ide-codex = { path = "crates/ide-codex" }
+ide-opencode = { path = "crates/ide-opencode" }
+ide-base = { path = "crates/ide-base" }
+ide-browser = { path = "crates/ide-browser" }
+ide-core = { path = "crates/ide-core" }
+ide-keymap = { path = "crates/ide-keymap" }
+ide-inline-diff = { path = "crates/ide-inline-diff" }
+ide-layout = { path = "crates/ide-layout" }
+ide-dap = { path = "crates/ide-dap" }
+ide-document = { path = "crates/ide-document" }
+ide-syntax = { path = "crates/ide-syntax" }
+ide-factory = { path = "crates/ide-factory" }
+ide-factory-client = { path = "crates/ide-factory-client" }
+ide-session = { path = "crates/ide-session" }
+ide-settings-sync = { path = "crates/ide-settings-sync" }
+ide-git = { path = "crates/ide-git" }
+ide-git-files = { path = "crates/ide-git-files" }
+ide-health = { path = "crates/ide-health" }
+ide-grant = { path = "crates/ide-grant" }
+ide-window-model = { path = "crates/ide-window-model" }
+ide-servers = { path = "crates/ide-servers" }
+ide-accounts = { path = "crates/ide-accounts" }
+ide-settings-files = { path = "crates/ide-settings-files" }
+ide-leitstand = { path = "crates/ide-leitstand" }
+ide-leitstand-model = { path = "crates/ide-leitstand-model" }
+ide-leitstand-wire = { path = "crates/ide-leitstand-wire" }
+ide-lsp = { path = "crates/ide-lsp" }
+ide-docker = { path = "crates/ide-docker" }
+ide-test = { path = "crates/ide-test" }
+ide-vim = { path = "crates/ide-vim" }
+ide-workspace-hack = { path = "crates/ide-workspace-hack" }
+ide-net = { path = "crates/ide-net" }
+ide-predict = { path = "crates/ide-predict" }
+ide-process = { path = "crates/ide-process" }
+ide-product = { path = "crates/ide-product" }
+ide-project = { path = "crates/ide-project" }
+ide-restore = { path = "crates/ide-restore" }
+ide-secrets = { path = "crates/ide-secrets" }
+ide-thread = { path = "crates/ide-thread" }
+ide-ui-activity = { path = "crates/ide-ui-activity" }
+ide-ui-agent = { path = "crates/ide-ui-agent" }
+ide-ui-browser = { path = "crates/ide-ui-browser" }
+ide-ui-ci = { path = "crates/ide-ui-ci" }
+ide-ui-common = { path = "crates/ide-ui-common" }
+ide-ui-containers = { path = "crates/ide-ui-containers" }
+ide-ui-debug = { path = "crates/ide-ui-debug" }
+ide-ui-dictation = { path = "crates/ide-ui-dictation" }
+ide-ui-editor = { path = "crates/ide-ui-editor" }
+ide-ui-export = { path = "crates/ide-ui-export" }
+ide-ui-factory = { path = "crates/ide-ui-factory" }
+ide-ui-files = { path = "crates/ide-ui-files" }
+ide-ui-git = { path = "crates/ide-ui-git" }
+ide-ui-companion = { path = "crates/ide-ui-companion" }
+ide-ui-lsp = { path = "crates/ide-ui-lsp" }
+ide-ui-icons = { path = "crates/ide-ui-icons" }
+ide-ui-preview = { path = "crates/ide-ui-preview" }
+ide-ui-remote = { path = "crates/ide-ui-remote" }
+ide-ui-settings = { path = "crates/ide-ui-settings" }
+ide-ui-tests = { path = "crates/ide-ui-tests" }
+ide-ui-workspaces = { path = "crates/ide-ui-workspaces" }
+ide-workspaces = { path = "crates/ide-workspaces" }
+splat-decoder = { path = "../splat/crates/splat-decoder" }
+splat-editor-state = { path = "../splat/crates/splat-editor-state" }
+splat-file-state = { path = "../splat/crates/splat-file-state" }
+splat-git = { path = "../splat/crates/splat-git" }
+splat-i18n = { path = "../splat/crates/splat-i18n" }
+splat-import = { path = "../splat/crates/splat-import" }
+splat-markdown = { path = "../splat/crates/splat-markdown" }
+splat-preview = { path = "../splat/crates/splat-preview" }
+lowspeak = { path = "../lowspeak" }
+splat-render = { path = "../splat/crates/splat-render" }
+# The terminal crates, moved here from Tapa with their history (E204); Tapa builds them from here.
+ide-terminal-config = { path = "crates/ide-terminal-config" }
+ide-remote = { path = "crates/ide-remote" }
+ide-mirror = { path = "crates/ide-mirror" }
+ide-wire = { path = "crates/ide-wire" }
+ide-wire-types = { path = "crates/ide-wire-types" }
+ide-server = { path = "crates/ide-server" }
+ide-server-agents = { path = "crates/ide-server-agents" }
+ide-server-client = { path = "crates/ide-server-client" }
+ide-server-cloud = { path = "crates/ide-server-cloud" }
+ide-server-common = { path = "crates/ide-server-common" }
+ide-server-factory = { path = "crates/ide-server-factory" }
+ide-server-net = { path = "crates/ide-server-net" }
+ide-server-sessions = { path = "crates/ide-server-sessions" }
+ide-server-tabs = { path = "crates/ide-server-tabs" }
+ide-ui-server = { path = "crates/ide-ui-server" }
+ide-ui-terminal-render = { path = "crates/ide-ui-terminal-render" }
+ide-terminal = { path = "crates/ide-terminal" }
+ide-suggest = { path = "crates/ide-suggest" }
+ide-ui-terminal = { path = "crates/ide-ui-terminal" }
+ide-vt = { path = "crates/ide-vt" }
+ide-keys = { path = "crates/ide-keys" }
+block2 = "0.6.2"
+base64 = "0.23.1"
+memchr = "2"
+objc2-metal = "0.3.2"
+polling = "3"
+toml = "1.2"
+dispatch2 = "0.3"
+libc = "0.2"
+objc2 = "0.6.5"
+objc2-app-kit = "0.3.2"
+objc2-service-management = "0.3.2"
+objc2-core-foundation = "0.3.2"
+objc2-application-services = "0.3.2"
+objc2-av-foundation = "0.3.2"
+objc2-core-graphics = "0.3.2"
+objc2-core-image = "0.3.2"
+objc2-core-text = "0.3.2"
+objc2-foundation = "0.3.2"
+objc2-quartz-core = { version = "0.3.2", features = ["objc2-core-graphics", "objc2-metal"] }
+objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "block2", "bitflags", "UNUserNotificationCenter", "UNNotification", "UNNotificationAction", "UNNotificationCategory", "UNNotificationRequest", "UNNotificationContent", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationTrigger", "UNNotificationSound"] }
+objc2-security = { version = "0.3.2", default-features = false, features = ["std", "objc2", "SecBase", "SecTrust"] }
+objc2-web-kit = "0.3.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[workspace.package]
+# The one version of the project; only `cargo xtask deploy` raises it, and `cargo xtask versions` holds every other place to it.
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+# The minor version of the pin in rust-toolchain.toml; `cargo xtask toolchain` holds the two together.
+rust-version = "1.100"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unreachable_pub = "warn"
+# `cargo xtask rules` asks for docs on crates and public modules only (docs.rs there).
+missing_docs = "allow"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+too_many_lines = "warn"
+allow_attributes_without_reason = "warn"
+allow_attributes = "warn"
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_sign_loss = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+unreachable = "warn"
+
+# The workspace-hack is a dependency no code uses by design (E194), and cargo cannot exempt a single dependency.
+[workspace.lints.cargo]
+unused_dependencies = "allow"
+
+[package]
+name = "ide-app"
+version.workspace = true
+description = "Native macOS editor for working with coding agents"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "ide"
+path = "src/main.rs"
+
+# The sandboxed service that decodes pictures; it uses splat-decoder alone, so it links no WebKit.
+[[bin]]
+name = "ide-decoder"
+path = "src/decoder_main.rs"
+
+# The server app in Contents/Library/LoginItems (docs/phase-22.md, E288): the hub behind a menu bar item, no window.
+[[bin]]
+name = "ide-server-app"
+path = "src/server_app_main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-acp.workspace = true
+ide-cloud.workspace = true
+ide-companion.workspace = true
+# Work orders bound their Codex sessions (E193, phase 15 G5).
+ide-codex = { workspace = true, features = ["orders"] }
+ide-opencode.workspace = true
+ide-agent.workspace = true
+# Work orders bound their Claude sessions (E173, phase 15 G5).
+ide-claude = { workspace = true, features = ["orders"] }
+ide-ci.workspace = true
+ide-core.workspace = true
+ide-keymap.workspace = true
+ide-layout.workspace = true
+ide-settings-sync.workspace = true
+ide-health.workspace = true
+ide-grant.workspace = true
+ide-window-model.workspace = true
+ide-servers.workspace = true
+ide-accounts.workspace = true
+ide-settings-files.workspace = true
+ide-browser.workspace = true
+ide-dap.workspace = true
+ide-document.workspace = true
+ide-factory.workspace = true
+ide-factory-client.workspace = true
+ide-git = { workspace = true, features = ["orders"] }
+ide-leitstand.workspace = true
+ide-lsp.workspace = true
+ide-docker.workspace = true
+ide-test.workspace = true
+ide-vim.workspace = true
+ide-net.workspace = true
+ide-predict.workspace = true
+ide-process.workspace = true
+ide-product.workspace = true
+ide-server.workspace = true
+ide-server-sessions.workspace = true
+ide-agent-host.workspace = true
+ide-wire.workspace = true
+ide-ui-server.workspace = true
+objc2-service-management.workspace = true
+# Project search and Prettier (phase 15 G5).
+ide-project = { workspace = true, features = ["search", "prettier"] }
+ide-session = { workspace = true, features = ["orders", "own-agent"] }
+ide-thread.workspace = true
+# Dango's own agent and the checkpoints rewinding brings back (phase 15 G5).
+ide-ui-activity.workspace = true
+ide-ui-agent = { workspace = true, features = ["own-agent"] }
+ide-ui-browser.workspace = true
+ide-ui-ci.workspace = true
+ide-ui-common.workspace = true
+ide-ui-containers.workspace = true
+ide-ui-debug.workspace = true
+ide-ui-dictation = { workspace = true, optional = true }
+ide-ui-editor = { workspace = true, features = ["blame", "export", "lsp", "minimap", "prediction", "sticky", "syntax"] }
+ide-ui-export.workspace = true
+ide-ui-factory.workspace = true
+ide-ui-files.workspace = true
+ide-ui-git = { workspace = true, features = ["messages", "secrets", "worktrees"] }
+ide-ui-companion = { workspace = true, features = ["checkpoints", "secrets"] }
+ide-ui-workspaces.workspace = true
+ide-workspaces.workspace = true
+ide-ui-lsp.workspace = true
+ide-ui-icons.workspace = true
+ide-ui-preview.workspace = true
+ide-ui-remote.workspace = true
+ide-ui-settings.workspace = true
+ide-ui-tests.workspace = true
+ide-remote.workspace = true
+ide-mirror.workspace = true
+splat-decoder.workspace = true
+splat-git.workspace = true
+splat-i18n.workspace = true
+splat-markdown.workspace = true
+lowspeak = { workspace = true, optional = true }
+# The keychain items of the dictation's keys and the lane remote workspaces ask the keychain on.
+ide-secrets.workspace = true
+splat-render.workspace = true
+ide-terminal-config.workspace = true
+ide-terminal.workspace = true
+ide-suggest.workspace = true
+ide-ui-terminal.workspace = true
+block2.workspace = true
+dispatch2.workspace = true
+libc.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+objc2-app-kit.workspace = true
+objc2-core-foundation.workspace = true
+objc2-core-graphics.workspace = true
+objc2-core-image.workspace = true
+objc2-foundation.workspace = true
+objc2-quartz-core.workspace = true
+objc2-user-notifications.workspace = true
+objc2-web-kit.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde.workspace = true
+serde_json.workspace = true
+regex = "1"
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+# The scripted providers the app's own unit tests answer with.
+ide-agent = { workspace = true, features = ["testing"] }
+ide-predict = { workspace = true, features = ["testing"] }
+ide-core = { workspace = true, features = ["testing"] }
+ide-wire = { workspace = true, features = ["testing"] }
+# A remote workspace's copy whose server is a shell of this Mac.
+ide-mirror.workspace = true
+# The scripted session (F61), which the Leitstand's tests drive instead of an agent's CLI.
+ide-session = { workspace = true, features = ["selftest"] }
+# A served hub with a client, and connections to servers that need no machine.
+ide-server-sessions = { workspace = true, features = ["testing"] }
+splat-i18n.workspace = true
+
+[features]
+selftest = ["ide-acp/testing", "ide-core/testing", "ide-agent/testing", "ide-dap/testing", "ide-predict/testing", "splat-decoder/selftest", "splat-render/selftest", "ide-ui-activity/selftest", "ide-ui-agent/selftest", "ide-ui-browser/selftest", "ide-ui-ci/selftest", "ide-ui-companion/selftest", "ide-ui-containers/selftest", "ide-ui-debug/selftest", "ide-ui-editor/selftest", "ide-ui-export/selftest", "ide-ui-factory/selftest", "ide-leitstand/selftest", "ide-server-sessions/selftest", "ide-ui-files/selftest", "ide-ui-git/selftest", "ide-ui-lsp/selftest", "ide-ui-preview/selftest", "ide-ui-remote/selftest", "ide-ui-settings/selftest", "ide-ui-terminal/selftest", "ide-ui-tests/selftest", "ide-ui-workspaces/selftest", "ide-ui-dictation?/selftest", "ide-session/selftest"]
+# Speech to text through lowspeak (E13), which builds whisper.cpp with cmake; only release bundles turn it on.
+dictation = ["dep:ide-ui-dictation", "ide-ui-dictation/engine", "ide-ui-editor/dictation", "ide-ui-settings/dictation", "dep:lowspeak"]
+
+# The terminal emulator, ripgrep's searcher and JSON handling are too slow to judge without optimisation.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+overflow-checks = true
+
+# The disk image's programs; the self-tests build `release`, which links in a fraction of the time.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+# dsymutil writes the line tables into a dSYM beside each program before the strip; the release keeps it in dist/.
+debug = "line-tables-only"
+split-debuginfo = "packed"
+
+# Code off the hot paths, built for size: under fat LTO each function keeps its crate's level as an attribute, and the
+# generics a crate instantiates, such as serde's for its types, take that crate's level.
+[profile.dist.package]
+ide-browser = { opt-level = "z" }
+ide-ci = { opt-level = "z" }
+ide-cloud = { opt-level = "z" }
+ide-companion = { opt-level = "z" }
+ide-dap = { opt-level = "z" }
+ide-docker = { opt-level = "z" }
+ide-factory = { opt-level = "z" }
+ide-factory-client = { opt-level = "z" }
+ide-leitstand = { opt-level = "z" }
+ide-leitstand-model = { opt-level = "z" }
+ide-leitstand-wire = { opt-level = "z" }
+ide-restore = { opt-level = "z" }
+ide-secrets = { opt-level = "z" }
+ide-test = { opt-level = "z" }
+ide-ui-activity = { opt-level = "z" }
+ide-ui-browser = { opt-level = "z" }
+ide-ui-ci = { opt-level = "z" }
+ide-ui-companion = { opt-level = "z" }
+ide-ui-containers = { opt-level = "z" }
+ide-ui-debug = { opt-level = "z" }
+ide-ui-export = { opt-level = "z" }
+ide-ui-factory = { opt-level = "z" }
+ide-ui-remote = { opt-level = "z" }
+ide-ui-settings = { opt-level = "z" }
+ide-ui-tests = { opt-level = "z" }
+krilla = { opt-level = "z" }
+krilla-svg = { opt-level = "z" }
+pdf-writer = { opt-level = "z" }
+splat-import = { opt-level = "z" }
+splat-ooxml = { opt-level = "z" }
+subsetter = { opt-level = "z" }
+toml = { opt-level = "z" }
+toml_edit = { opt-level = "z" }
+write-fonts = { opt-level = "z" }

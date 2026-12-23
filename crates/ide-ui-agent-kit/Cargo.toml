@@ -1,0 +1,40 @@
+[package]
+name = "ide-ui-agent-kit"
+version = "1.0.0"
+description = "What the parts of the agent tab draw with: its sizes and text size, formatting, attributed text, Markdown with formulas and diagrams, pictures shown large, views coming into view, links, files from outside the project and stopping a turn"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+block2.workspace = true
+dispatch2.workspace = true
+ide-core.workspace = true
+ide-health.workspace = true
+ide-thread.workspace = true
+ide-ui-common.workspace = true
+splat-decoder.workspace = true
+splat-editor-state.workspace = true
+splat-file-state.workspace = true
+splat-i18n.workspace = true
+splat-markdown.workspace = true
+splat-preview.workspace = true
+splat-render.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+objc2-app-kit.workspace = true
+objc2-core-image.workspace = true
+objc2-foundation.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }
+
+[features]
+# What the self-test reads of the figures and the picture shown large.
+selftest = ["splat-decoder/selftest"]

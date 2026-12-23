@@ -1,0 +1,20 @@
+/* Slovak interface texts; the keys are the German texts in the code. */
+"Agent" = "Agent";
+"Agent-Befehl" = "Príkaz agenta";
+"Aktivität" = "Aktivita";
+"Debug-Adapter" = "Ladiaci adaptér";
+"Dev-Server" = "Vývojový server";
+"Gerade läuft nichts." = "Momentálne nič nebeží.";
+"Git" = "Git";
+"Prüfstation" = "Brána";
+"Sprachserver" = "Jazykový server";
+"Stopp" = "Zastaviť";
+"Terminal" = "Terminál";
+"Test" = "Test";
+"Was gerade läuft: {}" = "Čo práve beží: {}";
+"Werkzeug" = "Nástroj";
+"Zeigen" = "Zobraziť";
+"{} h" = "{} h";
+"{} min" = "{} min";
+"{} s" = "{} s";
+"{} · {} · PID {}" = "{} · {} · PID {}";

@@ -1,0 +1,11 @@
+- Sichern überschreibt nicht mehr, was ein anderes Programm, etwa ein Agent, im selben Moment in dieselbe Datei geschrieben hat. Änderungen von außen werden im Hintergrund abgeglichen, große offene Dateien bringen den Editor dadurch nicht mehr ins Stocken.
+- Dango versteht Shell-Befehle genauer, bevor es sie für einen Agenten ausführt: Optionen, die einen zerstörerischen Befehl verdecken, werden erkannt, das Schreiben auf ein Laufwerk wird abgelehnt, und was Dango nicht versteht, fragt erst nach. Bei seltenen Optionen fragt es deshalb öfter als bisher.
+- Freigabeanfragen, die sich nicht vollständig lesen lassen, sagen das und bieten keine dauerhafte Erlaubnis an. Anfragen von Codex für Netzwerkzugriffe nennen die Adresse.
+- Die Software Factory unterscheidet einen Fehler von einem leeren Ergebnis: Aufträge halten mit dem Grund an, statt weiterzulaufen, kurze Git-Störungen werden wiederholt, und Projekte warten nicht mehr aufeinander. Wiederkehrende Aufträge starten nicht mehr alle auf einmal, wenn ihre Termindatei beschädigt ist.
+- Aufträge, die eine neuere Version von Dango geschrieben hat, zeigt eine ältere nur an und ändert oder kürzt sie nie.
+- Das Sichern der Software-Factory-Einstellungen eines entfernten Projekts friert die App nicht mehr ein und fragt nach, bevor es Änderungen ersetzt, die inzwischen jemand anders gemacht hat.
+- Der Entwurf eines neuen Auftrags in der Software Factory schließt sich nicht mehr von selbst, und ein älterer Stand ersetzt nicht mehr, was du gerade getippt hast.
+- Ein gescheiterter Agent heißt „Fehlgeschlagen“ statt „Wartet auf dich“, und ein abgestürzter Agent lässt seinen Tab nicht mehr beschäftigt zurück.
+- Ein Terminal, das nicht zeichnen kann, hält die anderen nicht mehr auf.
+- Die Anmeldung bei GitLab bleibt erhalten, wenn mehrere Teile von Dango sie gleichzeitig erneuern, und das Verbinden direkt nach dem Trennen eines entfernten Arbeitsbereichs funktioniert.
+- Ein neuer Ordner für den Abgleich der Einstellungen gilt sofort, eine unlesbare Datei mit Tastenkürzeln wird nie überschrieben, und Einstellungen, die sich nicht sichern ließen, sagen es.

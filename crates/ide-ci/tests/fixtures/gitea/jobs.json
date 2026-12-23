@@ -1,0 +1,4 @@
+{"total_count": 2, "jobs": [
+  {"id": 71, "run_id": 501, "name": "test", "labels": ["ubuntu-latest"], "status": "completed", "conclusion": "failure", "html_url": "https://git.example.com/acme/widget/actions/runs/12/jobs/0", "started_at": "2026-11-09T11:00:05Z", "completed_at": "2026-11-09T11:01:05Z", "steps": [{"name": "Run make test", "number": 1, "status": "completed", "conclusion": "failure"}]},
+  {"id": 72, "run_id": 501, "name": "deploy", "labels": ["ubuntu-latest"], "status": "waiting", "conclusion": null, "html_url": "https://git.example.com/acme/widget/actions/runs/12/jobs/1", "steps": null}
+]}

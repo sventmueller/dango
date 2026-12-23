@@ -1,0 +1,8 @@
+[
+{"untrusted":{"reason":"text"}},
+{"not_found":{"program":"text"}},
+{"start":{"reason":"text"}},
+{"no_role":{"path":"acp"}},
+{"unsupported":{"path":"codex","missing":"text"}},
+{"folder":{"folder":"text","worktree":"text"}}
+]

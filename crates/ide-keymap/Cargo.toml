@@ -1,0 +1,22 @@
+[package]
+name = "ide-keymap"
+version = "1.0.0"
+description = "The shortcut of every command in one table, with the user's overrides from keybindings.json, without a window"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-core = { path = "../ide-core" }
+serde_json.workspace = true
+splat-i18n.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { path = "../ide-core", features = ["testing"] }

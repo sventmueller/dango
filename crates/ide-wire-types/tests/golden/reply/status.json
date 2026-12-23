@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":9,"result":{"instance":"5f1c","version":"1.0.51","pid":4242,"started_ms":1797684000000,"now_ms":1797684033000,"clients":[{"kind":"phone","version":"1.0.50"}],"build":"b-17","work":["claude in Garden"],"unsure":true,"addons":{"cloud":{"available":false}}}}

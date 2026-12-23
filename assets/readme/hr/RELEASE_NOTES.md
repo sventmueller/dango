@@ -1,0 +1,11 @@
+- Spremanje više ne prebrisuje ono što je drugi program, primjerice agent, u istom trenutku zapisao u istu datoteku. Vanjske promjene uspoređuju se u pozadini, pa velike otvorene datoteke više ne uzrokuju trzanje uređivača.
+- Dango preciznije razumije naredbe ljuske prije nego što ih izvrši za agenta: prepoznaje opcije koje prikrivaju destruktivnu naredbu, odbija pisanje na disk uređaj, a za ono što ne razumije prvo pita. Zato kod rijetkih opcija sada pita češće nego prije.
+- Zahtjevi za odobrenje koje nije moguće u cijelosti pročitati to i navode te ne nude trajnu dozvolu. Codexovi zahtjevi za pristup mreži navode adresu.
+- Software Factory razlikuje pogrešku od praznog rezultata: radni nalozi zaustavljaju se uz navedeni razlog umjesto da nastave, kratki kvarovi Gita pokušavaju se ponovno, a projekti više ne čekaju jedni na druge. Ponavljajući radni nalozi više ne počinju svi odjednom kada je datoteka s njihovim rasporedom oštećena.
+- Radne naloge koje je zapisala novija verzija Danga starija verzija samo prikazuje, a nikada ih ne mijenja niti skraćuje.
+- Spremanje postavki Software Factory udaljenog projekta više ne zamrzava aplikaciju, a prije zamjene promjena koje je u međuvremenu napravio netko drugi pojavljuje se pitanje.
+- Skica novog radnog naloga u Software Factory više se ne zatvara sama od sebe, a starija verzija više ne zamjenjuje ono što ste upravo upisali.
+- Neuspjeli agent prikazuje „Nije uspjelo“ umjesto „Čeka vas“, a agent koji se sruši više ne ostavlja svoju karticu zauzetom.
+- Terminal koji ne može iscrtavati više ne zadržava ostale.
+- Prijava na GitLab ostaje i kada je više dijelova Danga istodobno obnavlja, a ponovno povezivanje odmah nakon odspajanja udaljenog radnog prostora radi.
+- Promjena mape za sinkronizaciju postavki vrijedi odmah, nečitljiva datoteka s prečacima nikada se ne prebrisuje, a postavke koje se nisu mogle spremiti to i javljaju.

@@ -1,0 +1,4 @@
+[
+{"jsonrpc":"2.0","id":7,"method":"terminal/attach","params":{"terminal":7,"columns":80,"rows":24,"frames":{"history_bytes":3}}},
+{"jsonrpc":"2.0","id":7,"method":"network/set","params":{"listen":"automatic","port":3,"local_network":true}}
+]

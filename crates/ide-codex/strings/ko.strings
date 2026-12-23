@@ -1,0 +1,21 @@
+/* Korean interface texts; the keys are the German texts in the code. */
+"Aufwand" = "사고 깊이";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex에 로그인이 필요합니다. 터미널에서 ‘codex login’으로 로그인하십시오.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "이 버전의 Codex는 {}보다 오래되었습니다.";
+"Frage" = "질문";
+"Im Projekt arbeiten" = "프로젝트에서 작업";
+"Ja" = "예";
+"Modell" = "모델";
+"Nein" = "아니요";
+"Nur lesen" = "읽기 전용";
+"Planen" = "계획";
+"Standard" = "기본값";
+"Voller Zugriff" = "전체 접근";
+"Zusammenarbeit" = "협업";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "에이전트가 메시지를 받아들였는지 불분명합니다. 다시 보내기 전에 대화를 확인하십시오.";
+"Der Agent kennt die Einstellung {} nicht." = "에이전트가 {} 설정을 알지 못합니다.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "에이전트가 지금은 더 이상 요청을 받지 않습니다.";
+"Die Antwort auf {} passt nicht zum Formular." = "{}에 대한 답변이 양식과 맞지 않습니다.";
+"Der Befehl ließ sich nicht vollständig lesen" = "명령을 끝까지 읽을 수 없습니다";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "권한 요청을 끝까지 읽을 수 없습니다";

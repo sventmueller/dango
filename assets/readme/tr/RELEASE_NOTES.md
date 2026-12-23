@@ -1,0 +1,11 @@
+- Kaydetme artık başka bir programın, örneğin bir ajanın, aynı anda aynı dosyaya yazdıklarının üzerine yazmaz. Dışarıdan gelen değişiklikler arka planda karşılaştırılır, böylece açık büyük dosyalar artık düzenleyiciyi takılmaya uğratmaz.
+- Dango, kabuk komutlarını bir ajan için çalıştırmadan önce daha kesin biçimde anlıyor: yıkıcı bir komutu gizleyen seçenekler tanınır, bir disk aygıtına yazma reddedilir ve anlaşılmayanlar için önce sorulur. Bu yüzden seyrek kullanılan seçeneklerde artık eskisinden daha sık soruyor.
+- Tamamı okunamayan onay istekleri bunu belirtir ve kalıcı izin sunmaz. Codex’in ağ erişimi istekleri adresi belirtir.
+- Software Factory bir hatayı boş sonuçtan ayırıyor: iş emirleri devam etmek yerine nedenini belirterek durur, kısa süreli Git arızaları yeniden denenir ve projeler artık birbirini beklemez. Yinelenen iş emirleri, zamanlama dosyaları bozulduğunda artık hepsi birden başlamaz.
+- Dango’nun daha yeni bir sürümünün yazdığı iş emirleri eski bir sürümde gösterilir, ancak asla değiştirilmez veya kırpılmaz.
+- Uzak bir projenin Software Factory ayarlarını kaydetmek artık uygulamayı dondurmaz ve bu arada başkasının yaptığı değişikliklerin yerine geçmeden önce sorulur.
+- Software Factory’deki yeni bir iş emrinin taslağı artık kendiliğinden kapanmıyor ve daha eski bir sürüm artık az önce yazdıklarınızın yerini almıyor.
+- Başarısız olan bir ajan “Sizi bekliyor” yerine “Başarısız” gösterir ve çöken bir ajan artık sekmesini meşgul bırakmaz.
+- Çizim yapamayan bir terminal artık diğerlerini bekletmez.
+- Dango’nun birkaç bölümü aynı anda oturumu yenilediğinde GitLab oturumu korunur ve uzak bir çalışma alanının bağlantısını kestikten hemen sonra yeniden bağlanmak çalışır.
+- Ayar eşzamanlama klasörünü değiştirmek hemen etkili olur, okunamayan bir kestirme dosyasının üzerine asla yazılmaz ve kaydedilemeyen ayarlar bunu bildirir.

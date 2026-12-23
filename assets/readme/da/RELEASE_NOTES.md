@@ -1,0 +1,11 @@
+- Når du gemmer, overskrives det, et andet program, f.eks. en agent, har skrevet til samme arkiv i samme øjeblik, ikke længere. Ændringer udefra sammenlignes i baggrunden, så store åbne arkiver ikke længere får editoren til at hakke.
+- Dango forstår shellkommandoer mere præcist, før de køres for en agent: indstillinger, der skjuler en destruktiv kommando, genkendes, skrivning til en diskenhed afvises, og det, Dango ikke forstår, spørger det først om. Ved sjældne indstillinger spørger det derfor oftere end før.
+- Anmodninger om godkendelse, der ikke kan læses helt, siger det og tilbyder ingen permanent tilladelse. Codex’ anmodninger om netværksadgang nævner adressen.
+- Software Factory skelner mellem en fejl og et tomt resultat: arbejdsordrer stopper med årsagen i stedet for at fortsætte, korte Git-fejl forsøges igen, og projekter venter ikke længere på hinanden. Tilbagevendende arbejdsordrer starter ikke længere alle på én gang, når deres tidsplanfil er beskadiget.
+- Arbejdsordrer skrevet af en nyere version af Dango vises, men ændres eller afkortes aldrig af en ældre.
+- Appen fryser ikke længere, når du gemmer Software Factory-indstillingerne for et fjernprojekt, og den spørger, før den erstatter ændringer, som en anden har foretaget i mellemtiden.
+- Kladden til en ny arbejdsordre i Software Factory lukker ikke længere af sig selv, og en ældre version erstatter ikke længere det, du lige har skrevet.
+- En agent, der er gået galt, viser “Mislykkedes” i stedet for “Venter på dig”, og en agent, der går ned, efterlader ikke længere sin fane optaget.
+- En terminal, der ikke kan tegne, holder ikke længere de andre tilbage.
+- Du forbliver logget ind på GitLab, når flere dele af Dango fornyer login på samme tid, og det virker at oprette forbindelse igen, lige efter du har afbrudt et fjernarbejdsområde.
+- En ny mappe til synkronisering af indstillinger gælder med det samme, en genvejsfil, der ikke kan læses, overskrives aldrig, og indstillinger, der ikke kunne gemmes, siger det.

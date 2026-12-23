@@ -1,0 +1,11 @@
+- Tallentaminen ei enää korvaa sitä, mitä toinen ohjelma, kuten agentti, on samalla hetkellä kirjoittanut samaan tiedostoon. Ulkopuoliset muutokset verrataan taustalla, joten suuret avoimet tiedostot eivät enää saa editoria nykimään.
+- Dango ymmärtää komentotulkin komennot tarkemmin ennen kuin suorittaa ne agentin puolesta: tuhoisan komennon peittävät valitsimet tunnistetaan, levylaitteelle kirjoittaminen estetään, ja mitä Dango ei ymmärrä, siitä se kysyy ensin. Siksi harvinaisten valitsimien kohdalla se kysyy nyt aiempaa useammin.
+- Hyväksymispyynnöt, joita ei voi lukea kokonaan, kertovat sen eivätkä tarjoa pysyvää lupaa. Codexin verkkoyhteyttä koskevissa pyynnöissä mainitaan osoite.
+- Software Factory erottaa virheen tyhjästä tuloksesta: työtilaukset pysähtyvät ja kertovat syyn sen sijaan, että jatkaisivat, lyhyet Git-häiriöt yritetään uudelleen, eivätkä projektit enää odota toisiaan. Toistuvat työtilaukset eivät enää käynnisty kaikki kerralla, kun niiden aikataulutiedosto on vioittunut.
+- Uudemman Dango-version kirjoittamat työtilaukset näytetään, mutta vanhempi versio ei koskaan muuta eikä lyhennä niitä.
+- Etäprojektin Software Factory -asetusten tallentaminen ei enää jumita appia, ja se kysyy ennen kuin korvaa jonkun muun sillä välin tekemät muutokset.
+- Uuden työtilauksen luonnos ei enää sulkeudu itsestään Software Factoryssa, eikä vanhempi versio enää korvaa juuri kirjoittamaasi tekstiä.
+- Epäonnistunut agentti näyttää ”Epäonnistui” eikä ”Odottaa sinua”, ja kaatunut agentti ei enää jätä välilehteään varatuksi.
+- Pääte, joka ei pysty piirtämään, ei enää pidättele muita.
+- GitLab-kirjautuminen säilyy, kun useat Dangon osat uusivat sen yhtä aikaa, ja yhteyden muodostaminen uudelleen heti etätyötilan yhteyden katkaisun jälkeen toimii.
+- Asetusten synkronoinnin kansion vaihtaminen tulee voimaan heti, lukukelvotonta pikanäppäintiedostoa ei koskaan korvata, ja asetukset, joita ei voitu tallentaa, ilmoittavat siitä.

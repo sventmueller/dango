@@ -1,0 +1,9 @@
+/* Polish interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Głębokość myślenia";
+"Diese Version von OpenCode ist älter als {}." = "Ta wersja OpenCode jest starsza niż {}.";
+"Modell" = "Model";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode nie ma jeszcze modelu. Połącz dostawcę poleceniem „opencode auth login” w Terminalu.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Domyślne";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Nie wiadomo, czy agent przyjął wiadomość. Zajrzyj do rozmowy, zanim wyślesz ją ponownie.";
+"Der Agent ist nicht erreichbar." = "Agent jest nieosiągalny.";

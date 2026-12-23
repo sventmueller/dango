@@ -1,0 +1,80 @@
+[package]
+name = "ide-ui-agent"
+version = "1.0.0"
+description = "The agent tab with its timeline, composer and status, the activity of its session and the Agents panel, and behind features the own agent and the checkpoints"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+dispatch2.workspace = true
+ide-agent = { workspace = true, optional = true }
+ide-agent-host = { path = "../ide-agent-host" }
+ide-core.workspace = true
+ide-git = { workspace = true, optional = true }
+ide-process.workspace = true
+ide-session.workspace = true
+ide-thread.workspace = true
+ide-ui-activity.workspace = true
+ide-ui-agent-cards = { path = "../ide-ui-agent-cards" }
+ide-ui-agent-composer = { path = "../ide-ui-agent-composer" }
+ide-ui-agent-kit = { path = "../ide-ui-agent-kit" }
+ide-ui-agent-model = { path = "../ide-ui-agent-model" }
+ide-ui-agent-own = { path = "../ide-ui-agent-own", optional = true }
+ide-ui-common.workspace = true
+ide-ui-git = { workspace = true, optional = true }
+ide-remote.workspace = true
+splat-i18n.workspace = true
+splat-render.workspace = true
+block2.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+objc2-quartz-core.workspace = true
+objc2-web-kit.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+# Claude's recordings, which the tests of rewinding play.
+ide-claude.workspace = true
+ide-core = { workspace = true, features = ["testing"] }
+# The scripted session, so the tests run a tab's session in a real registry.
+ide-session = { workspace = true, features = ["selftest"] }
+
+[features]
+# The checkpoint of the folder before each prompt, which rewinding brings back (I6); only Dango takes them (phase 15
+# G5).
+checkpoints = [
+    "dep:ide-git",
+    "dep:ide-ui-git",
+    "ide-git/checkpoints",
+    "ide-session/checkpoints",
+    "ide-agent-host/checkpoints",
+    "ide-ui-agent-model/checkpoints",
+]
+# The app's own agent (E6), which only Dango has (phase 15 G5); its sessions take checkpoints.
+own-agent = [
+    "dep:ide-agent",
+    "dep:ide-ui-agent-own",
+    "ide-ui-agent-cards/own-agent",
+    "ide-ui-agent-model/own-agent",
+    "ide-session/own-agent",
+    "checkpoints",
+]
+# What the self-test reads of a tab and the panel and does with them, and the recordings and stand-ins it plays.
+selftest = [
+    "ide-ui-agent-cards/selftest",
+    "ide-ui-agent-composer/selftest",
+    "ide-ui-agent-kit/selftest",
+    "ide-ui-agent-model/selftest",
+    "ide-session/selftest",
+    "ide-agent?/testing",
+]

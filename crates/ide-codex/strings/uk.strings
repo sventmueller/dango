@@ -1,0 +1,21 @@
+/* Ukrainian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Глибина міркувань";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex потребує входу. Увійдіть у терміналі командою «codex login».";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Ця версія Codex старіша за {}.";
+"Frage" = "Запитання";
+"Im Projekt arbeiten" = "Робота в проєкті";
+"Ja" = "Так";
+"Modell" = "Модель";
+"Nein" = "Ні";
+"Nur lesen" = "Лише читання";
+"Planen" = "Планування";
+"Standard" = "Типове";
+"Voller Zugriff" = "Повний доступ";
+"Zusammenarbeit" = "Співпраця";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Незрозуміло, чи прийняв агент повідомлення. Перегляньте діалог, перш ніж надсилати його ще раз.";
+"Der Agent kennt die Einstellung {} nicht." = "Агент не знає параметра {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Наразі агент не приймає нових запитів.";
+"Die Antwort auf {} passt nicht zum Formular." = "Відповідь для {} не підходить до форми.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Не вдалося прочитати команду повністю";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Не вдалося прочитати запит дозволу повністю";

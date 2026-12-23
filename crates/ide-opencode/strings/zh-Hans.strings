@@ -1,0 +1,9 @@
+/* Simplified Chinese interface texts; the keys are the German texts in the code. */
+"Aufwand" = "思考深度";
+"Diese Version von OpenCode ist älter als {}." = "此版本的 OpenCode 早于 {}。";
+"Modell" = "模型";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode 还没有模型。请在“终端”中使用“opencode auth login”连接提供商。";
+"OpenCode: {}" = "OpenCode：{}";
+"Standard" = "默认";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "不清楚智能体是否已接受该消息。重新发送前，请先查看对话内容。";
+"Der Agent ist nicht erreichbar." = "无法连接到智能体。";

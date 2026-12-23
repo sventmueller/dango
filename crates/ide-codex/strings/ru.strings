@@ -1,0 +1,21 @@
+/* Russian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Глубина рассуждений";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex требует входа. Войдите в терминале командой «codex login».";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Эта версия Codex старше {}.";
+"Frage" = "Вопрос";
+"Im Projekt arbeiten" = "Работа в проекте";
+"Ja" = "Да";
+"Modell" = "Модель";
+"Nein" = "Нет";
+"Nur lesen" = "Только чтение";
+"Planen" = "Планирование";
+"Standard" = "По умолчанию";
+"Voller Zugriff" = "Полный доступ";
+"Zusammenarbeit" = "Совместная работа";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Неясно, принял ли агент сообщение. Проверьте диалог, прежде чем отправлять его снова.";
+"Der Agent kennt die Einstellung {} nicht." = "Агент не знает настройку {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Сейчас агент не принимает новые запросы.";
+"Die Antwort auf {} passt nicht zum Formular." = "Ответ для {} не подходит к форме.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Не удалось прочитать команду полностью";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Не удалось прочитать запрос разрешения полностью";

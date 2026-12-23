@@ -1,0 +1,17 @@
+ fn main() {
+-    let count = old_value + 1;
++    let count = new_value + 1;
+-fn moved() {
+-    first();
+-
+-    second();
+-}
+ }
+ x
++    fn moved() {
++        first();
++
++        second();
++    }
+-grüße	"alt"
++grüße	"neu"

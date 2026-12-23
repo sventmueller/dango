@@ -1,0 +1,17 @@
+/* English interface texts; the keys are the German texts in the code. */
+"Dafür fehlt die Berechtigung." = "Permission is missing for this.";
+"Das ist ein Ordner, keine Datei." = "This is a folder, not a file.";
+"Der Dateiname ist ungültig." = "The file name is not valid.";
+"Der Datenträger ist schreibgeschützt." = "The volume is read-only.";
+"Der Datenträger ist voll." = "The volume is full.";
+"Der Ordner ist nicht leer." = "The folder is not empty.";
+"Der Vorgang hat zu lange gedauert." = "The operation took too long.";
+"Die Datei ist gerade belegt." = "The file is in use right now.";
+"Die Datei ist zu groß." = "The file is too large.";
+"Die Datei oder der Ordner existiert nicht." = "The file or folder does not exist.";
+"Die Gegenstelle hat die Verbindung abgelehnt." = "The other side refused the connection.";
+"Ein Teil des Pfads ist kein Ordner." = "Part of the path is not a folder.";
+"Es gibt dort schon eine Datei dieses Namens." = "A file with this name already exists there.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "The file is damaged and stays unchanged until you repair it.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "The file cannot be read and stays unchanged.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "The file comes from a newer version and stays unchanged.";

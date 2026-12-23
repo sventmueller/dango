@@ -1,0 +1,15 @@
+/* Slovak interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Zrušiť";
+"Agenten" = "Agenti";
+"Arbeitsbereiche" = "Pracovné priestory";
+"CI" = "CI";
+"Container" = "Kontajnery";
+"Dateien" = "Súbory";
+"Debuggen" = "Ladenie";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Nepodarilo sa spustiť vlákno: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Vyhľadávanie";
+"Tests" = "Testy";
+"Probleme" = "Problémy";
+"Die Einstellung ließ sich nicht sichern." = "Nastavenie sa nepodarilo uložiť.";

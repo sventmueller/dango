@@ -1,0 +1,10 @@
+/* English interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "The release publishes no checksum to check the download against.";
+"Das installierte Programm startet nicht: {}" = "The installed program does not start: {}";
+"Der Download ist fehlgeschlagen: {}" = "The download failed: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "The download does not match its checksum and was discarded";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "The tools folder could not be written: {}";
+"Die Installation wurde abgebrochen." = "The installation was cancelled.";
+"{} hat zu lange gebraucht und wurde beendet." = "{} took too long and was ended.";
+"{} ist fehlgeschlagen: {}" = "{} failed: {}";
+"{} ist nicht installiert." = "{} is not installed.";
