@@ -4,6 +4,7 @@ use ide_ci::Auth;
 use ide_companion::Device;
 
 use super::*;
+use crate::Hub;
 use crate::cloud::snapshot::tests::identity;
 
 /// The iPhone without a command.
@@ -63,7 +64,7 @@ fn a_skipped_run_or_job_reaches_the_iphone_as_skipped_rather_than_success() {
         created: None,
         updated: None,
     };
-    let view = run_view(&run, &[skipped]);
+    let view = run_view(&run, &Ok(vec![skipped]));
     assert_eq!(view.end, CiEnd::Skipped);
     assert_eq!(view.jobs[0].end, CiEnd::Skipped);
 }

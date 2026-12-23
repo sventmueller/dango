@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use ide_core::paths;
 
-pub use migrate::{REMOVED, RENAMED, ReadError, SHIPPED, migrate, read_entries};
+pub use migrate::{REMOVED, RENAMED, ReadError, SHIPPED, migrate, read_entries, write_entries};
 
 /// A command and the shortcut it has unless the user changes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -205,17 +205,16 @@ impl Keymap {
                 }
             }
         };
-        match serde_json::from_value::<BTreeMap<String, String>>(serde_json::Value::Object(entries)) {
-            Ok(entries) => {
-                let (keymap, more) = Keymap::with(entries);
-                problems.extend(more);
-                (keymap, problems)
-            }
-            Err(e) => {
-                problems.push(format!("{}: {e}", path.display()));
-                (Keymap::default(), problems)
+        let mut shortcuts = BTreeMap::new();
+        for (command, key) in entries {
+            match key {
+                serde_json::Value::String(key) => drop(shortcuts.insert(command, key)),
+                other => problems.push(format!("{command}: {other} is no shortcut")),
             }
         }
+        let (keymap, more) = Keymap::with(shortcuts);
+        problems.extend(more);
+        (keymap, problems)
     }
 
     /// Where the user's changes are kept.
@@ -334,6 +333,17 @@ mod tests {
             keymap.conflicts(),
             vec![("cmd+1".to_string(), vec!["panel.files", "panel.git"])]
         );
+    }
+
+    #[test]
+    fn one_entry_that_is_no_text_leaves_the_others_in_force() {
+        let dir = ide_core::testing::scratch("keymap-mixed");
+        let path = dir.join("keybindings.json");
+        std::fs::write(&path, r#"{"tab.new": "alt+cmd+t", "tab.close": 5}"#).unwrap();
+        let (keymap, problems) = Keymap::load(&path);
+        assert_eq!(keymap.key("tab.new"), Some("alt+cmd+t"));
+        assert_eq!(keymap.key("tab.close"), Some("cmd+w"));
+        assert_eq!(problems, ["tab.close: 5 is no shortcut"]);
     }
 
     #[test]

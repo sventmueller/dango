@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use ide_remote::{State, Target};
 use ide_ui_common::workspace_host::WorkspaceId;
-use ide_ui_workspaces::panel::{Host, RemoteAction};
+use ide_ui_workspaces::panel::{RemoteAction, ServersHost, WorkspacesHost};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 

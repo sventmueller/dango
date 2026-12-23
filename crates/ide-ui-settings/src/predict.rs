@@ -298,7 +298,9 @@ impl PredictionSettings {
         let Some(views) = self.ivars().views.get() else { return };
         let index = usize::try_from(views.provider.indexOfSelectedItem()).unwrap_or(0);
         let choice = Choice::ALL.get(index).copied().unwrap_or_default();
-        set_choice(choice);
+        if !set_choice(choice) {
+            return self.fill();
+        }
         let chosen = provider::chosen();
         let state = self.ivars().state.upgrade();
         if !chosen.consented()
@@ -335,10 +337,11 @@ impl PredictionSettings {
             Choice::Off | Choice::Copilot => return,
         };
         let mut settings = Settings::load_user();
-        if let Err(error) = settings.set(key, &local) {
-            ide_ui_common::diag::report("saving the model for edit prediction", error);
-        }
+        let kept = ide_ui_common::unsaved::kept("saving the model for edit prediction", settings.set(key, &local));
         provider::settings_changed();
+        if !kept {
+            return self.fill();
+        }
         self.fill_model_note();
     }
 
@@ -346,10 +349,14 @@ impl PredictionSettings {
         let Some(views) = self.ivars().views.get() else { return };
         let patterns = words::patterns(&views.exclude.stringValue().to_string());
         let mut settings = Settings::load_user();
-        if let Err(error) = settings.set(&model::EXCLUDE, &patterns) {
-            ide_ui_common::diag::report("saving the exclusions of edit prediction", error);
-        }
+        let kept = ide_ui_common::unsaved::kept(
+            "saving the exclusions of edit prediction",
+            settings.set(&model::EXCLUDE, &patterns),
+        );
         provider::settings_changed();
+        if !kept {
+            self.fill();
+        }
     }
 
     /// Asks the local server for its models off the main thread and offers them in the model field.
@@ -390,12 +397,15 @@ impl PredictionSettings {
     }
 }
 
-fn set_choice(choice: Choice) {
+/// Keeps the provider `choice`; whether it was kept.
+fn set_choice(choice: Choice) -> bool {
     let mut settings = Settings::load_user();
-    if let Err(error) = settings.set(&model::PROVIDER, &choice) {
-        ide_ui_common::diag::report("saving the provider of edit prediction", error);
-    }
+    let kept = ide_ui_common::unsaved::kept(
+        "saving the provider of edit prediction",
+        settings.set(&model::PROVIDER, &choice),
+    );
     provider::settings_changed();
+    kept
 }
 
 /// Shows the tab as the settings and the providers are now.

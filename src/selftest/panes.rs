@@ -38,7 +38,7 @@ fn window_of(root: &Path) -> Option<Retained<WindowController>> {
 
 fn select(controller: &WindowController, id: Option<TabId>) {
     if let Some(id) = id {
-        controller.select_tab_by_id(id);
+        controller.tabs().select(id);
     }
 }
 
@@ -62,12 +62,12 @@ pub(super) fn run() {
 /// bar of its own; the empty new pane is the active one, which the next file fills.
 fn opened(root: PathBuf) {
     let Some(controller) = window_of(&root) else { return };
-    let welcome = controller.selected_tab();
-    controller.open_file(&root.join("a.rs"));
+    let welcome = controller.tabs().selected();
+    controller.tabs().open_file(&root.join("a.rs"));
     if let Some(welcome) = welcome {
-        controller.close_tab(welcome);
+        controller.tabs().close(welcome);
     }
-    controller.open_file(&root.join("b.rs"));
+    controller.tabs().open_file(&root.join("b.rs"));
     check(
         "a file opens in a native tab of its own while the window is not split",
         crate::probe::window_tabs(&controller) == [vec!["a.rs".to_string()], vec!["b.rs".to_string()]]
@@ -81,7 +81,7 @@ fn opened(root: PathBuf) {
     check(
         "splitting takes the window's tabs into the first pane, hides the window's tab bar and shows every pane's bar",
         empty == "H([a.rs*, b.rs] []!)"
-            && controller.tab_windows().len() == 1
+            && controller.tabs().windows().len() == 1
             && !crate::probe::tab_bar_visible(&controller)
             && crate::probe::pane_bars(&controller).iter().all(|(bar, _)| *bar),
         format!(
@@ -90,13 +90,13 @@ fn opened(root: PathBuf) {
             crate::probe::tab_bar_visible(&controller)
         ),
     );
-    controller.open_file(&root.join("c.rs"));
-    controller.open_file(&root.join("d.rs"));
+    controller.tabs().open_file(&root.join("c.rs"));
+    controller.tabs().open_file(&root.join("d.rs"));
     lay_out(&controller);
     check(
         "a file opened in a split window lands in the active pane, also the empty one",
         crate::probe::pane_shape(&controller) == "H([a.rs*, b.rs] [c.rs, d.rs*]!)"
-            && controller.tab_windows().len() == 1,
+            && controller.tabs().windows().len() == 1,
         crate::probe::pane_shape(&controller),
     );
     drawn(&root.clone(), move || format_bar(root));
@@ -113,7 +113,7 @@ fn level(a: f64, b: f64) -> bool {
 fn format_bar(root: PathBuf) {
     let Some(controller) = window_of(&root) else { return };
     let (before, _) = crate::probe::pane_frames(&controller);
-    controller.open_file(&root.join(NOTES));
+    controller.tabs().open_file(&root.join(NOTES));
     let probe = root.clone();
     helpers::wait_until(
         move || helpers::window_of(&probe).is_some_and(|controller| crate::probe::pane_frames(&controller).1.is_some()),
@@ -165,7 +165,7 @@ fn format_bar_placed(root: PathBuf, before: &[(usize, NSRect, NSRect)]) {
         format!("{bar:?} then {still:?}"),
     );
     if let Some(notes) = notes {
-        controller.close_tab(notes);
+        controller.tabs().close(notes);
     }
     select(&controller, tab_of(&controller, &root, "d.rs"));
     lay_out(&controller);
@@ -192,15 +192,15 @@ fn below(root: PathBuf) {
         crate::probe::pane_shape(&controller),
     );
     let b = tab_of(&controller, &root, "b.rs");
-    controller.open_file(&root.join("b.rs"));
+    controller.tabs().open_file(&root.join("b.rs"));
     check(
         "a file already open comes to the front of its pane",
         b.is_some()
-            && controller.selected_tab() == b
+            && controller.tabs().selected() == b
             && crate::probe::pane_shape(&controller) == "H([a.rs, b.rs*]! V([c.rs] [d.rs]))",
         format!(
             "{:?} in {}",
-            controller.selected_tab(),
+            controller.tabs().selected(),
             crate::probe::pane_shape(&controller)
         ),
     );
@@ -259,7 +259,7 @@ fn dragging(root: PathBuf) {
     crate::probe::close_pane(&controller);
     let closed = crate::probe::pane_shape(&controller);
     if let Some(c) = tab_of(&controller, &root, "c.rs") {
-        controller.close_tab(c);
+        controller.tabs().close(c);
     }
     check(
         "closing a pane gives its room and its documents to the one before, which keeps its document in front",
@@ -293,7 +293,7 @@ fn commands(root: PathBuf, a: TabId) {
         "a click on a pane's tab brings its document and pane to the front, and the menu steps to the next document",
         clicked == "H([a.rs*, b.rs]! [d.rs])"
             && crate::probe::pane_shape(&controller) == "H([a.rs, b.rs*]! [d.rs])"
-            && controller.selected_tab() == Some(b),
+            && controller.tabs().selected() == Some(b),
         format!("{clicked} then {}", crate::probe::pane_shape(&controller)),
     );
     crate::probe::split_off_pane(&controller, b, Side::Below);
@@ -314,7 +314,7 @@ fn commands(root: PathBuf, a: TabId) {
             && crate::probe::pane_shape(&controller) == "H([a.rs, b.rs*]! [d.rs])",
         format!("{split:?}, then {}", crate::probe::pane_shape(&controller)),
     );
-    controller.select_tab_by_id(d);
+    controller.tabs().select(d);
     crate::probe::split_pane(&controller, Side::Right);
     let empty = controller
         .panes()
@@ -372,7 +372,7 @@ fn from_tree(root: PathBuf, a: TabId, d: TabId) {
     lay_out(&controller);
     let heir = c.and_then(|c| crate::probe::pane_of(&controller, c));
     if let Some(c) = c {
-        controller.close_tab(c);
+        controller.tabs().close(c);
     }
     lay_out(&controller);
     check(
@@ -389,13 +389,13 @@ fn from_tree(root: PathBuf, a: TabId, d: TabId) {
 /// A terminal and an AI thread opened into a pane keep running while another document of the pane is in front.
 fn behind(root: PathBuf, a: TabId) {
     let Some(controller) = window_of(&root) else { return };
-    controller.select_tab_by_id(a);
+    controller.tabs().select(a);
     crate::terminal::open_tab(&controller, None);
-    let terminal = controller.selected_tab();
+    let terminal = controller.tabs().selected();
     let shell = ide_ui_terminal::probe::latest().map(|(id, _)| id);
     let replayed = super::panels::replay_agent(&controller, SESSION);
-    let agent = controller.selected_tab();
-    controller.select_tab_by_id(a);
+    let agent = controller.tabs().selected();
+    controller.tabs().select(a);
     let shape = crate::probe::pane_shape(&controller);
     let alive = move || {
         shell
@@ -416,7 +416,7 @@ fn behind(root: PathBuf, a: TabId) {
         move || alive() && running(),
         move |held| {
             let Some(controller) = window_of(&root) else { return };
-            let ids = controller.tab_ids();
+            let ids = controller.tabs().ids();
             let (alive, session) = (alive(), session());
             check(
                 "a terminal and an AI thread behind another document of their pane keep running",
@@ -430,13 +430,13 @@ fn behind(root: PathBuf, a: TabId) {
             );
             let closed: Vec<TabId> = [terminal, agent].into_iter().flatten().collect();
             for id in &closed {
-                controller.close_tab(*id);
+                controller.tabs().close(*id);
             }
             let probe = root.clone();
             helpers::wait_until(
                 move || {
                     helpers::window_of(&probe)
-                        .is_some_and(|controller| closed.iter().all(|id| !controller.tab_ids().contains(id)))
+                        .is_some_and(|controller| closed.iter().all(|id| !controller.tabs().ids().contains(id)))
                 },
                 move |_| saving(root),
             );
@@ -448,7 +448,7 @@ fn behind(root: PathBuf, a: TabId) {
 fn saving(root: PathBuf) {
     let Some(controller) = window_of(&root) else { return };
     select(&controller, tab_of(&controller, &root, "d.rs"));
-    controller.open_file_beside(&root.join("e.rs"), Side::Below);
+    controller.tabs().open_file_beside(&root.join("e.rs"), Side::Below);
     if let Some(a) = tab_of(&controller, &root, "a.rs") {
         crate::probe::set_share_of(&controller, a, 0.4);
     }
@@ -468,7 +468,8 @@ fn saving(root: PathBuf) {
             let probe = root.clone();
             helpers::wait_until(
                 move || {
-                    helpers::window_of(&probe).is_some_and(|c| c.tab_windows().len() == 1 && c.tab_ids().len() == 4)
+                    helpers::window_of(&probe)
+                        .is_some_and(|c| c.tabs().windows().len() == 1 && c.tabs().ids().len() == 4)
                 },
                 move |_| drawn(&root.clone(), move || restored(root, shape, share)),
             );
@@ -496,7 +497,7 @@ fn restored(root: PathBuf, shape: String, share: Option<f64>) {
     }
     for name in ["e.rs", "d.rs"] {
         if let Some(id) = tab_of(&controller, &root, name) {
-            controller.close_tab(id);
+            controller.tabs().close(id);
         }
     }
     check(

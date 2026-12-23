@@ -166,6 +166,7 @@ impl TestsPanel {
     /// Takes what the worker read of the runs.
     fn polled(&self, listing: bool, answers: Vec<run::Polled>) {
         self.ivars().polling.set(false);
+        let mut unread = None;
         let (still, refused, finished) = {
             let mut runs = self.ivars().runs.borrow_mut();
             let mut board = self.ivars().board.borrow_mut();
@@ -176,6 +177,7 @@ impl TestsPanel {
                     continue;
                 };
                 running.progress = Some(answer.progress);
+                unread = unread.or(answer.unread);
                 if answer.restarted {
                     running.reports.clear();
                     running.applied = None;
@@ -224,6 +226,8 @@ impl TestsPanel {
                 self.say(&tf("Läuft … {}", &[&summary]));
             }
             self.poll_later(listing);
+        } else if let Some(why) = unread {
+            self.say(&tf("Die Ergebnisse der Tests ließen sich nicht lesen: {}", &[&why]));
         } else if let Some(refused) = refused.first().filter(|_| listing && listed == 0) {
             self.say(refused);
         } else if listing

@@ -24,43 +24,46 @@ const SKIPPED: &[&str] = &[
 /// How deep the walk goes, which keeps a monorepo's walk short.
 const DEPTH: usize = 6;
 
-/// The patterns as one set, matching without regard to case as the Mac's volumes do; a pattern that does not parse
-/// matches nothing.
-fn set(patterns: &[String]) -> GlobSet {
+/// The patterns as one set, matching without regard to case as the Mac's volumes do.
+fn set(patterns: &[String]) -> io::Result<GlobSet> {
     let mut builder = GlobSetBuilder::new();
     for pattern in patterns {
-        if let Ok(glob) = GlobBuilder::new(pattern).case_insensitive(true).build() {
-            builder.add(glob);
-        }
+        let glob = GlobBuilder::new(pattern).case_insensitive(true).build();
+        builder.add(glob.map_err(io::Error::other)?);
     }
-    builder.build().unwrap_or_else(|_| GlobSet::empty())
+    builder.build().map_err(io::Error::other)
 }
 
 /// The files below `root` that `patterns` name, relative to it.
-pub(super) fn matching(root: &Path, patterns: &[String]) -> Vec<PathBuf> {
-    let set = set(patterns);
+pub(super) fn matching(root: &Path, patterns: &[String]) -> io::Result<Vec<PathBuf>> {
+    let set = set(patterns)?;
     let mut found = Vec::new();
-    walk(root, Path::new(""), &set, 0, &mut found);
+    walk(root, Path::new(""), &set, 0, &mut found)?;
     found.sort();
-    found
+    Ok(found)
 }
 
-fn walk(root: &Path, relative: &Path, set: &GlobSet, depth: usize, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(root.join(relative)) else {
-        return;
+fn walk(root: &Path, relative: &Path, set: &GlobSet, depth: usize, found: &mut Vec<PathBuf>) -> io::Result<()> {
+    let entries = match std::fs::read_dir(root.join(relative)) {
+        Ok(entries) => entries,
+        // A folder below that the user may not read, such as a container's data, holds no configuration agents read.
+        Err(error) if depth > 0 && error.kind() == io::ErrorKind::PermissionDenied => return Ok(()),
+        Err(error) => return Err(error),
     };
-    for entry in entries.flatten() {
+    for entry in entries {
+        let entry = entry?;
         let name = entry.file_name();
         let path = relative.join(&name);
-        let Ok(kind) = entry.file_type() else { continue };
+        let kind = entry.file_type()?;
         if kind.is_dir() {
             if depth < DEPTH && !SKIPPED.iter().any(|skipped| name == *skipped) {
-                walk(root, &path, set, depth + 1, found);
+                walk(root, &path, set, depth + 1, found)?;
             }
         } else if (kind.is_file() || kind.is_symlink()) && set.is_match(&path) {
             found.push(path);
         }
     }
+    Ok(())
 }
 
 /// Clones `from` to `to`, a file or a folder with all it holds, making `to`'s parents; `to` must not exist.
@@ -99,7 +102,7 @@ pub(super) fn clone(from: &Path, to: &Path) -> io::Result<()> {
 /// them on their own, which needs their own confirmation (C50).
 pub(super) fn copy_listed(root: &Path, into: &Path, listed: &str, copy: &[String]) -> io::Result<()> {
     let (from, target) = (root.join(listed), into.join(listed));
-    if from.is_dir() && (target.exists() || leaves_out(root, Path::new(listed), listed, copy)) {
+    if from.is_dir() && (target.exists() || leaves_out(root, Path::new(listed), listed, copy)?) {
         return copy_folder(root, into, Path::new(listed), listed, copy);
     }
     if target.exists() {
@@ -109,23 +112,26 @@ pub(super) fn copy_listed(root: &Path, into: &Path, listed: &str, copy: &[String
 }
 
 /// Whether the folder `relative` of `root` holds a file that may not go along with `listed`.
-fn leaves_out(root: &Path, relative: &Path, listed: &str, copy: &[String]) -> bool {
-    let Ok(entries) = std::fs::read_dir(root.join(relative)) else {
-        return false;
-    };
-    entries.flatten().any(|entry| {
+fn leaves_out(root: &Path, relative: &Path, listed: &str, copy: &[String]) -> io::Result<bool> {
+    for entry in std::fs::read_dir(root.join(relative))? {
+        let entry = entry?;
         let path = relative.join(entry.file_name());
-        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            leaves_out(root, &path, listed, copy)
+        let stays = if entry.file_type()?.is_dir() {
+            leaves_out(root, &path, listed, copy)?
         } else {
             !copies_along(copy, listed, &path.to_string_lossy())
+        };
+        if stays {
+            return Ok(true);
         }
-    })
+    }
+    Ok(false)
 }
 
 fn copy_folder(root: &Path, into: &Path, relative: &Path, listed: &str, copy: &[String]) -> io::Result<()> {
     std::fs::create_dir_all(into.join(relative))?;
-    for entry in std::fs::read_dir(root.join(relative))?.flatten() {
+    for entry in std::fs::read_dir(root.join(relative))? {
+        let entry = entry?;
         let path = relative.join(entry.file_name());
         if entry.file_type()?.is_dir() {
             copy_folder(root, into, &path, listed, copy)?;
@@ -151,7 +157,8 @@ fn copy_below(from: &Path, to: &Path, open: &mut Vec<PathBuf>) -> io::Result<()>
         }
         open.push(real);
         std::fs::create_dir_all(to)?;
-        for entry in std::fs::read_dir(from)?.flatten() {
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
             copy_below(&entry.path(), &to.join(entry.file_name()), open)?;
         }
         open.pop();
@@ -166,19 +173,28 @@ pub(super) fn freeze(root: &Path, patterns: &[String], into: &Path) -> io::Resul
         std::fs::remove_dir_all(into)?;
     }
     std::fs::create_dir_all(into)?;
-    for relative in matching(root, patterns) {
+    for relative in matching(root, patterns)? {
         clone(&root.join(&relative), &into.join(&relative))?;
     }
     Ok(into.to_path_buf())
 }
 
-/// The frozen gitleaks rules of an order (C52): `.gitleaks.toml` and `.gitleaksignore` from its frozen folder.
-pub(super) fn frozen_rules(frozen: &Path) -> ide_git::FrozenRules {
-    let file = |name: &str| Some(frozen.join(name)).filter(|path| path.is_file());
-    ide_git::FrozenRules {
-        config: file(".gitleaks.toml"),
-        ignore: file(".gitleaksignore"),
-    }
+/// The frozen gitleaks rules of an order (C52): `.gitleaks.toml` and `.gitleaksignore` from its frozen folder, which has
+/// to be there, as gitleaks would check by its own rules without them.
+pub(super) fn frozen_rules(frozen: &Path) -> io::Result<ide_git::FrozenRules> {
+    std::fs::metadata(frozen)?;
+    let file = |name: &str| {
+        let path = frozen.join(name);
+        match std::fs::metadata(&path) {
+            Ok(meta) => Ok(meta.is_file().then_some(path)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    };
+    Ok(ide_git::FrozenRules {
+        config: file(".gitleaks.toml")?,
+        ignore: file(".gitleaksignore")?,
+    })
 }
 
 #[cfg(test)]
@@ -207,7 +223,7 @@ mod tests {
             .map(|p| p.to_string())
             .collect();
         let into = freeze(&root, &patterns, &base.join("frozen")).unwrap();
-        let frozen = matching(&into, &["**".to_string()]);
+        let frozen = matching(&into, &["**".to_string()]).unwrap();
         let names: Vec<&str> = frozen.iter().filter_map(|p| p.to_str()).collect();
         assert_eq!(
             names,
@@ -220,13 +236,18 @@ mod tests {
             ]
         );
         assert_eq!(std::fs::read_to_string(into.join("CLAUDE.md")).unwrap(), "rules");
-        let rules = frozen_rules(&into);
+        let rules = frozen_rules(&into).unwrap();
         assert!(rules.config.is_some() && rules.ignore.is_none());
+        assert!(
+            frozen_rules(&base.join("gone")).is_err(),
+            "no rules are not the default ones"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 
     fn files(root: &Path) -> Vec<String> {
         matching(root, &["**".to_string()])
+            .unwrap()
             .iter()
             .filter_map(|p| p.to_str().map(str::to_string))
             .collect()

@@ -14,3 +14,8 @@
 "Voller Zugriff" = "Fuld adgang";
 "Zusammenarbeit" = "Samarbejde";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Det er uklart, om agenten modtog beskeden. Se efter i samtalen, før du sender den igen.";
+"Der Agent kennt die Einstellung {} nicht." = "Agenten kender ikke indstillingen {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Agenten modtager ikke flere anmodninger lige nu.";
+"Die Antwort auf {} passt nicht zum Formular." = "Svaret for {} passer ikke til formularen.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Kommandoen kunne ikke læses helt";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Tilladelsesanmodningen kunne ikke læses helt";

@@ -80,7 +80,7 @@ fn orders(controller: &WindowController) -> Vec<(OrderId, String, Station)> {
     let Some(panel) = controller
         .folder()
         .project_root()
-        .and_then(|root| crate::leitstand::panel(controller.context(), &root))
+        .and_then(|root| crate::leitstand::factory(controller.context(), &root).panel())
     else {
         return Vec::new();
     };
@@ -271,30 +271,36 @@ pub(in crate::window) fn resume_session(controller: &WindowController, index: is
     let Some((agent, resume, _)) = chosen(&state(controller).sessions, index) else {
         return;
     };
-    controller.at_end(|| {
-        if let Some(tab) = ide_ui_agent::open_agent(controller, agent, Some(resume)) {
-            tab.focus_composer();
-        }
+    controller.folder().when_ready(move |controller| {
+        controller.tabs().at_end(|| {
+            if let Some(tab) = ide_ui_agent::open_agent(controller, agent, Some(resume)) {
+                tab.focus_composer();
+            }
+        });
     });
 }
 
 pub(in crate::window) fn open_file(controller: &WindowController, index: isize) {
     if let Some(path) = chosen(&state(controller).files, index) {
-        controller.open_file(&path);
+        controller.tabs().open_file(&path);
     }
 }
 
 /// Opens the tab of the order at `index`.
 pub(in crate::window) fn open_order(controller: &WindowController, index: isize) {
     if let Some((id, _, _)) = chosen(&state(controller).orders, index) {
-        ide_ui_factory::open_order(controller.handle(), controller.context().factory_ui(), &id);
+        controller.folder().when_ready(move |controller| {
+            ide_ui_factory::open_order(controller.handle(), controller.context().factory_ui(), &id);
+        });
     }
 }
 
 /// Opens a new order's draft; a folder the user does not trust has no Leitstand, so the trust is asked first (E22).
 pub(in crate::window) fn new_order(controller: &WindowController) {
-    if !controller.folder().is_trusted() {
-        return controller.folder().ask_trust_again();
-    }
-    ide_ui_factory::new_order(controller.handle(), controller.context().factory_ui());
+    controller.folder().when_ready(|controller| {
+        if !controller.folder().is_trusted() {
+            return controller.folder().ask_trust_again();
+        }
+        ide_ui_factory::new_order(controller.handle(), controller.context().factory_ui());
+    });
 }

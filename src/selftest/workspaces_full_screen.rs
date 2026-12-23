@@ -168,7 +168,7 @@ fn second_tab(a: PathBuf, b: PathBuf) {
     let (Some(controller), Some(first)) = (window_of(&b), window(&b)) else {
         return give_up(SCENARIO, "the second workspace has a window");
     };
-    controller.open_file(&b.join("more.rs"));
+    controller.tabs().open_file(&b.join("more.rs"));
     let probe = first.clone();
     wait_until(
         move || probe.tabbedWindows().is_some_and(|tabs| tabs.count() == 2),

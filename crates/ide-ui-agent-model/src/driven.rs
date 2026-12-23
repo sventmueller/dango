@@ -15,9 +15,7 @@ use ide_session::{
 };
 use ide_thread::{Answer, Thread, UserMessage};
 
-mod sessions;
-
-pub use sessions::{Link, Rested, Sessions, Sleeper, Then, Unreached, Unsent};
+pub use ide_agent_host::reach::{Link, Rested, Sessions, Sleeper, Then, Unreached, Unsent, mismatch};
 
 /// What an agent tab attaches to: a running session of the registry, the badge that says whom it works for, and the
 /// title the tab shows.
@@ -191,8 +189,7 @@ impl Driven {
     /// Whether the session runs on another path than Claude and has not ended, such as while it opens or waits for
     /// a sign-in.
     pub fn runs_other_path(&self) -> bool {
-        matches!(self.kind, PathKind::Codex | PathKind::OpenCode | PathKind::Acp)
-            && self.state().is_some_and(|state| !state.ended)
+        self.kind.traits().other_program && self.state().is_some_and(|state| !state.ended)
     }
 
     pub fn kind(&self) -> PathKind {
@@ -248,7 +245,7 @@ impl Driven {
         }
         match self.with_local(|driver| driver.parkable()) {
             Some(local) => local,
-            None if self.kind == PathKind::Claude && self.is_live() => self.handle().filter(Handle::runs_elsewhere),
+            None if self.kind.traits().claude_code && self.is_live() => self.handle().filter(Handle::runs_elsewhere),
             None => None,
         }
     }
@@ -256,7 +253,7 @@ impl Driven {
     /// The own agent's session behind the driver, for its profiles and settings, wherever the registry runs it.
     #[cfg(feature = "own-agent")]
     pub fn own_agent(&self) -> Option<OwnAgent> {
-        (self.kind == PathKind::Own).then(|| OwnAgent(self.clone()))
+        self.kind.traits().in_process.then(|| OwnAgent(self.clone()))
     }
 
     /// The modes and settings the session offers, as an ACP agent's; `None` on Claude.
@@ -628,7 +625,7 @@ fn handed(asked: Result<Reply, Unreached>) -> Result<Handed, Unsent> {
         Ok(Reply::Sent(Ok(turn))) => Ok(Handed::Turn(turn)),
         Ok(Reply::Steered(Ok(id))) => Ok(Handed::Out(id)),
         Ok(Reply::Done) => Ok(Handed::Out(None)),
-        Ok(Reply::Sent(Err(error)) | Reply::Steered(Err(error))) => Err(Unsent::Refused(Explained(error.to_string()))),
+        Ok(Reply::Sent(Err(error)) | Reply::Steered(Err(error))) => Err(Unsent::Refused(Explained::of(&error))),
         asked => Err(not_sent(asked)),
     }
 }
@@ -663,7 +660,10 @@ fn applied(reply: Result<Reply, Unreached>) -> Result<(), Explained> {
 fn answered(reply: Result<Reply, Unreached>) -> Result<(), Unsent> {
     match reply {
         Ok(Reply::Answered(Ok(()))) => Ok(()),
-        Ok(Reply::Answered(Err(error))) => Err(Unsent::Refused(Explained(error.to_string()))),
+        Ok(Reply::Answered(Err(error))) => {
+            ide_core::diag::report("answering a request", &error);
+            Err(Unsent::Refused(Explained::of(&error)))
+        }
         unanswered @ Err(Unreached::Unanswered) => Err(not_sent(unanswered)),
         Err(Unreached::Unreachable) => Err(Unsent::Refused(unreachable())),
         Err(Unreached::Mismatch) => Err(Unsent::Refused(mismatch())),
@@ -686,11 +686,6 @@ fn not_sent(asked: Result<Reply, Unreached>) -> Unsent {
         Err(Unreached::Unsupported) => Unsent::Refused(unsupported()),
         _ => Unsent::Refused(gone()),
     }
-}
-
-/// Why a call did not take effect: the server and the app did not understand each other.
-pub fn mismatch() -> Explained {
-    Explained(splat_i18n::t("Der Server spricht eine andere Protokollversion als diese App.").to_owned())
 }
 
 /// Why a command did not take effect: the server does not know it.

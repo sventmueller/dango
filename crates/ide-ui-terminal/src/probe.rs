@@ -11,6 +11,7 @@ use objc2_app_kit::{NSEventModifierFlags, NSEventType, NSPasteboard};
 use objc2_foundation::{NSPoint, NSRect};
 
 use crate::TerminalView;
+use crate::view::selftest_probe as hooks;
 
 /// The view of the terminal opened last, by its number, and the number.
 pub fn latest() -> Option<(u64, Retained<TerminalView>)> {
@@ -87,98 +88,98 @@ pub trait TerminalProbe {
 
 impl TerminalProbe for TerminalView {
     fn modifiers(&self, code: u16, flags: NSEventModifierFlags) {
-        TerminalView::modifiers(self, code, flags);
+        hooks::modifiers(self, code, flags);
     }
 
     fn hand(&self) -> bool {
-        TerminalView::hand(self)
+        crate::mouse::hand(self)
     }
 
     fn visible_lines(&self) -> Vec<String> {
-        TerminalView::visible_lines(self)
+        hooks::visible_lines(self)
     }
 
     fn lock_times(&self) -> LockTimes {
-        TerminalView::lock_times(self)
+        hooks::lock_times(self)
     }
 
     fn prompts(&self) -> usize {
-        TerminalView::prompts(self)
+        hooks::prompts(self)
     }
 
     fn paste_image_from(&self, pasteboard: &NSPasteboard) -> Option<PasteAction> {
-        TerminalView::paste_image_from(self, pasteboard)
+        hooks::paste_image_from(self, pasteboard)
     }
 
     fn take_focus(&self) {
-        TerminalView::take_focus(self);
+        crate::presence::take_focus(self);
     }
 
     fn has_rung(&self) -> bool {
-        TerminalView::has_rung(self)
+        hooks::has_rung(self)
     }
 
     fn drawn_lines(&self) -> Vec<String> {
-        TerminalView::drawn_lines(self)
+        hooks::drawn_lines(self)
     }
 
     fn selection(&self) -> Option<String> {
-        TerminalView::selection(self)
+        hooks::selection(self)
     }
 
     fn drop_pasteboard(&self, pasteboard: &NSPasteboard) -> (bool, bool) {
-        TerminalView::drop_pasteboard(self, pasteboard)
+        hooks::drop_pasteboard(self, pasteboard)
     }
 
     fn compose(&self, text: &str, selected: usize) {
-        TerminalView::compose(self, text, selected);
+        hooks::compose(self, text, selected);
     }
 
     fn composing(&self) -> Option<(usize, usize)> {
-        TerminalView::composing(self)
+        hooks::composing(self)
     }
 
     fn candidate_rect(&self) -> NSRect {
-        TerminalView::candidate_rect(self)
+        hooks::candidate_rect(self)
     }
 
     fn ink_after_cursor(&self, cells: usize) -> usize {
-        TerminalView::ink_after_cursor(self, cells)
+        hooks::ink_after_cursor(self, cells)
     }
 
     fn scrolled_back(&self) -> usize {
-        TerminalView::scrolled_back(self)
+        hooks::scrolled_back(self)
     }
 
     fn mouse(&self, kind: NSEventType, location: NSPoint, flags: NSEventModifierFlags) {
-        TerminalView::mouse(self, kind, location, flags);
+        hooks::mouse(self, kind, location, flags);
     }
 
     fn cell_center(&self, point: Point) -> NSPoint {
-        TerminalView::cell_center(self, point)
+        hooks::cell_center(self, point)
     }
 
     fn background(&self) -> Option<Rgb> {
-        TerminalView::background(self)
+        hooks::background(self)
     }
 
     fn click_folded_hint(&self) -> bool {
-        TerminalView::click_folded_hint(self)
+        crate::blocks::click_folded_hint(self)
     }
 
     fn offer_shown(&self) -> Option<String> {
-        TerminalView::offer_shown(self)
+        crate::blocks::offer_shown(self)
     }
 
     fn click_offer(&self) -> bool {
-        TerminalView::click_offer(self)
+        crate::blocks::click_offer(self)
     }
 
     fn camera_3d(&self) -> Option<CameraKind> {
-        TerminalView::camera_3d(self)
+        crate::view3d::camera_3d(self)
     }
 
     fn flat_point(&self, location: NSPoint) -> Option<NSPoint> {
-        TerminalView::flat_point(self, location)
+        crate::view3d::flat_point(self, location)
     }
 }

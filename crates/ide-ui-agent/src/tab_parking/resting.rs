@@ -22,7 +22,7 @@ impl Parking {
         if tab.is_driven() || refused || tab.state.borrow().holds_prompts() {
             return false;
         }
-        let Some(sleeper) = sessions.rest(&tab.cwd, resume) else {
+        let Some(sleeper) = sessions.rest(tab.cwd(), resume) else {
             return false;
         };
         self.fall_asleep(tab, sleeper);

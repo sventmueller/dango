@@ -308,7 +308,7 @@ impl FormatBar {
         for control in &self.controls {
             control.setEnabled(editable);
         }
-        let shown = crate::host::host().preview_shown(editor.serial());
+        let shown = crate::host::previews_host().preview_shown(editor.serial());
         let color = if shown {
             NSColor::controlAccentColor()
         } else {

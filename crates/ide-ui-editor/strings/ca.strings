@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "No l’ha executat cap prova";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Executat per proves; el fitxer ha canviat des de llavors";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "No l’ha executat cap prova; el fitxer ha canviat des de llavors";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "No s’ha pogut llegir la resta del missatge del commit. {}";

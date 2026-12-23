@@ -2,12 +2,13 @@
 //! agent hooks: a folder is trusted when it or a folder above it is, unless that folder is [`too_broad`].
 
 use ide_core::LockIgnoringPoison;
-use ide_core::stamp::ByStamp;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
+
+use crate::by_stamp::ByStamp;
 
 /// The file in the data folder.
 const FILE: &str = "trust.json";
@@ -78,10 +79,13 @@ impl TrustStore {
         if self.is_remote(&folder) {
             return false;
         }
-        roots.iter().filter_map(|root| resolve(root)).any(|root| {
+        // Those that lie above the folder as they are spelled come first, so that a root on a volume that hangs does
+        // not hold up the answer for a folder elsewhere.
+        let (above, others): (Vec<_>, Vec<_>) = roots.iter().partition(|root| folder.starts_with(root));
+        (above.into_iter().chain(others))
+            .filter_map(|root| resolve(root))
             // Older versions stored such folders; they hold whatever lands in them, so they no longer count.
-            !too_broad(&root, &self.home) && folder.starts_with(root)
-        })
+            .any(|root| !too_broad(&root, &self.home) && folder.starts_with(root))
     }
 
     /// Whether `folder` holds too much to trust as a whole, so [`TrustStore::trust`] refuses it.

@@ -336,18 +336,30 @@ exit 1
         );
     }
 
+    /// A gate in `scratch`, which is no repository.
+    fn job(scratch: &std::path::Path, run: ide_factory::effect::SandboxRun, login: &[(String, String)]) -> Job {
+        Job {
+            run,
+            worktree: scratch.to_path_buf(),
+            folder: scratch.join("run"),
+            images: None,
+            common_dir: None,
+            dependencies: Vec::new(),
+            links: Vec::new(),
+            env: ide_process::order_env::for_orders(login, &[]),
+            docker: docker_env(login),
+            rules: ide_git::FrozenRules::default(),
+            label: "gate".into(),
+            cancel: Cancel::new(),
+        }
+    }
+
     #[test]
     fn a_service_error_cannot_show_credentials_without_a_scanner() {
         let scratch = ide_core::testing::scratch("docker-logs");
         let mut run = ide_factory::workflow::rules::Rules::default().gate_run("true");
         run.services = vec![postgres()];
-        let place = crate::gates::Place {
-            root: scratch.to_path_buf(),
-            worktree: scratch.to_path_buf(),
-            frozen: None,
-            folder: scratch.join("run"),
-        };
-        let (mut job, _) = Job::at(place, run, None, "gate".into(), Cancel::new(), &[]);
+        let mut job = job(&scratch, run, &[]);
         job.env = vec![("PATH".into(), scratch.to_string_lossy().into_owned())];
         let message = crate::gates::service_error("password=test, token=private-value".into(), &job);
         assert!(!message.contains("private-value") && !message.contains("password=test"));
@@ -370,14 +382,8 @@ exit 1
                        PeerPort => $ENV{DB_PORT}) or exit 4' && echo port=$DB_PORT";
         let mut run = rules.gate_run(connect);
         run.services = vec![postgres()];
-        let place = crate::gates::Place {
-            root: scratch.to_path_buf(),
-            worktree: scratch.to_path_buf(),
-            frozen: None,
-            folder: scratch.join("run"),
-        };
-        let (job, copy) = Job::at(place, run, None, "gate".into(), Cancel::new(), &login);
-        let outcome = crate::gates::run(&job, copy.as_ref());
+        let job = job(&scratch, run, &login);
+        let outcome = crate::gates::run(&job, None).unwrap();
         assert_eq!(outcome.exit, Some(0), "{}", outcome.excerpt);
         assert!(outcome.excerpt.contains("port="), "{}", outcome.excerpt);
         let docker = Docker::find(&job.docker, "test").unwrap();

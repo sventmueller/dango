@@ -9,8 +9,8 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_app_kit::{NSApplication, NSBezierPath, NSColor, NSGraphicsContext, NSView};
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 
-use super::progress::Ring;
 use crate::util::guarded;
+use ide_window_model::terminals::progress::Ring;
 
 /// How far the bar keeps from the icon's left and right edge, against the icon's width.
 const SIDE_INSET: f64 = 0.12;

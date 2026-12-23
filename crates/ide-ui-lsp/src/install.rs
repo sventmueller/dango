@@ -193,9 +193,7 @@ fn ask_companion(view: &dyn Editor, language: &ide_lsp::Language) -> bool {
         let mut settings = ide_core::settings::Settings::load_user();
         let mut declined = settings.get(&DECLINED);
         declined.push(language.name().to_string());
-        if let Err(error) = settings.set(&DECLINED, &declined) {
-            ide_ui_common::diag::report("remembering a declined server", error);
-        }
+        ide_ui_common::unsaved::kept("remembering a declined server", settings.set(&DECLINED, &declined));
     }
     answer == NSAlertFirstButtonReturn
 }

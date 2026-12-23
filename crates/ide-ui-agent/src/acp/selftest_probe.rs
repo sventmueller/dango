@@ -11,15 +11,11 @@ impl TabProbe<'_> {
 
     /// The titles of the model and mode pills and the sandbox switch's explanation.
     pub fn pills(&self) -> (String, String, String) {
+        let [model, mode, sandbox, _] = crate::composer::selftest_probe::buttons(self.composer());
         (
-            self.tab().composer.model.title().to_string(),
-            self.tab().composer.mode.title().to_string(),
-            self.tab()
-                .composer
-                .sandbox
-                .toolTip()
-                .map(|t| t.to_string())
-                .unwrap_or_default(),
+            model.title().to_string(),
+            mode.title().to_string(),
+            sandbox.toolTip().map(|t| t.to_string()).unwrap_or_default(),
         )
     }
 
@@ -50,6 +46,6 @@ impl TabProbe<'_> {
 
     /// The agent's name, as the tab shows it.
     pub fn agent_name(&self) -> String {
-        self.tab().agent.name().to_string()
+        self.tab().identity.agent().name().to_string()
     }
 }

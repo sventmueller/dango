@@ -30,8 +30,6 @@ use super::super::git::{append, fixture_git};
 use super::super::helpers::{self, wait_for_within, wait_within};
 use super::super::{check, finish, give_up, give_up_saying, snapshot};
 use super::drive;
-use crate::leitstand::Command;
-use crate::util::main_soon;
 use crate::window::WindowController;
 
 const SCENARIO: &str = "leitstand-order";
@@ -56,17 +54,7 @@ pub(crate) fn run() {
         Some(BTreeMap::from([(Agent::Claude, AgentStatus::ready(&Agent::Claude))])),
     );
     let files = [("README.md", "# Order\n"), (".dango/factory.toml", WORKFLOW)];
-    let root = match helpers::make_project(PROJECT, &files) {
-        Ok(root) => root,
-        Err(error) => return give_up_saying(SCENARIO, "the scenario's folder is made", error.to_string()),
-    };
-    std::thread::spawn(move || {
-        let made = commit(&root);
-        main_soon(move || match made {
-            Ok(()) => opened(root),
-            Err(error) => give_up_saying(SCENARIO, "the test repository has its first commit", error),
-        });
-    });
+    super::folder::ready(SCENARIO, PROJECT, &files, new_order);
 }
 
 /// The builder's one turn: it confirms the criteria and writes the file.
@@ -102,48 +90,6 @@ pub(super) fn commit(root: &Path) -> Result<(), String> {
         .map(|_| ())
 }
 
-/// Opens the repository trusted and waits for its factory to read the workflow file.
-fn opened(root: PathBuf) {
-    let root = helpers::open_trusted(&root);
-    let probe = root.clone();
-    wait_within(
-        STATIONS,
-        move || ide_leitstand::probe::has_gates(crate::context::app().leitstand(), &probe),
-        move |ready| {
-            if !ready {
-                return give_up(SCENARIO, "the folder's factory reads the workflow file");
-            }
-            confirm(root);
-        },
-    );
-}
-
-/// Confirms the gate command as the Leitstand's dialog does; a project file's gate commands run only once confirmed
-/// on this Mac (E190).
-fn confirm(root: PathBuf) {
-    let cx = crate::context::app();
-    let Some((hash, _)) = cx.leitstand().gates(&root) else {
-        return give_up(SCENARIO, "the folder has a factory");
-    };
-    cx.leitstand().command(&*cx, &root, Command::ConfirmGates(hash));
-    let probe = root.clone();
-    wait_within(
-        SHORT,
-        move || {
-            crate::context::app()
-                .leitstand()
-                .gates(&probe)
-                .is_some_and(|(_, confirmed)| confirmed)
-        },
-        move |confirmed| {
-            if !confirmed {
-                return give_up(SCENARIO, "the gate command is confirmed");
-            }
-            new_order(root);
-        },
-    );
-}
-
 /// Opens "Ablage ▸ Neuer Auftrag …" as the user does and waits for the sheet.
 fn new_order(root: PathBuf) {
     let Some(controller) = helpers::window_of(&root) else {
@@ -175,8 +121,8 @@ fn new_order(root: PathBuf) {
 }
 
 /// The only order of the folder, once the factory took it in.
-fn the_order(root: &Path) -> Option<OrderId> {
-    let panel = crate::context::app().leitstand().panel(root)?;
+pub(super) fn the_order(root: &Path) -> Option<OrderId> {
+    let panel = crate::leitstand::factory(&crate::context::app(), root).panel()?;
     let mut ids = (panel.groups().iter()).flat_map(|(_, rows)| rows.iter().map(|row| row.id().clone()));
     ids.next()
 }
@@ -371,7 +317,6 @@ fn acceptance_tab(root: PathBuf, id: OrderId) {
             );
             report(&controller, &id);
             if let Some(window) = controller.window() {
-                window.displayIfNeeded();
                 snapshot(&window, "leitstand-order-acceptance");
             }
             ageing(root, id);

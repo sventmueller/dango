@@ -1,18 +1,15 @@
 //! How the agents' thread learns what became of a prompt whose session ended before it went (X1): its client hands the
 //! text back to the user as it hears of the end, and until the server knows that it did, the prompt stays kept.
 
-use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-use ide_session::{Batch, Command, Delivery, Delta, Marked, Reply, SessionId, Signal, SubscriberId};
+use ide_session::{Batch, Command, Delivery, Delta, Marked, Reply, SessionId, Signal};
 use ide_thread::Update;
 
 use super::super::kept_prompts::{self, TakenBack};
 use super::super::queue::{Kind, Queued};
 use super::super::{Agents, Book};
 use super::{place_in, requeue, unclear_key};
-
-type Followers = HashMap<u64, HashSet<(SessionId, SubscriberId)>>;
 
 impl Agents {
     /// Client `client` sent a sign of life, which shows that it has what went out to it a while ago.
@@ -30,11 +27,6 @@ impl Agents {
     pub(crate) fn went_unheard(&self, client: u64) {
         kept_prompts::lock(&self.kept).went_unheard(client);
     }
-}
-
-/// Whether `client` holds a feed of `session`.
-pub(super) fn follows(followers: &Followers, client: u64, session: SessionId) -> bool {
-    (followers.get(&client)).is_some_and(|held| held.iter().any(|(followed, _)| *followed == session))
 }
 
 /// Client `client` calls on `session` again, which shows that it has the answers before. Where `command` asks for a
@@ -73,7 +65,7 @@ pub(in super::super) fn told(book: &Book, (client, session): (u64, SessionId), r
 
 /// Client `client` closed a feed of `session`.
 pub(in super::super) fn left(book: &mut Book, client: u64, session: SessionId) {
-    if !follows(&book.followers, client, session) && kept_prompts::lock(&book.kept).left(client, session.get()) {
+    if !book.sessions.follows(client, session) && kept_prompts::lock(&book.kept).left(client, session.get()) {
         settled(book);
     }
 }

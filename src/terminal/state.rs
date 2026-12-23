@@ -18,15 +18,15 @@ use objc2::MainThreadMarker;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 
-use super::allowance::Allowances;
-use super::asked::Asks;
 use super::dev_server::DevServerBanner;
 use super::dock::DockProgress;
 use super::held::HeldCover;
-use super::problems::Problems;
-use super::progress::Ring;
 use crate::leitstand::Back;
 use crate::window::TabId;
+use ide_window_model::terminals::allowance::Allowances;
+use ide_window_model::terminals::asked::Asks;
+use ide_window_model::terminals::marks::Marks;
+use ide_window_model::terminals::progress::Ring;
 
 /// The terminals of every window.
 #[derive(Default)]
@@ -44,9 +44,11 @@ pub(crate) struct Terminals {
     /// What hears of clicks on the app's notifications, from launch on; none outside a bundle.
     clicks: OnceCell<Option<Retained<Clicks>>>,
     asks: Asks,
+    #[cfg(feature = "selftest")]
+    answers: super::selftest_probe::Answers,
     allowances: Allowances,
     /// What failed commands mark in the editor (E349).
-    problems: Problems,
+    problems: Marks,
     #[cfg(feature = "selftest")]
     heard: RefCell<Vec<selftest_probe::Heard>>,
 }
@@ -97,7 +99,7 @@ impl Terminals {
     /// Makes the terminal's settings anew from the user's.
     pub(crate) fn reload_config(&self) -> Rc<Config> {
         let settings = ide_core::settings::Settings::load_user();
-        ide_ui_terminal::set_option_as_meta(settings.get(&ide_core::settings::keys::OPTION_AS_META));
+        ide_ui_terminal::set_option_as_meta(settings.get(&ide_terminal_config::keys::OPTION_AS_META));
         let config = Rc::new(super::config::of(&settings));
         *self.config.borrow_mut() = Some(Rc::clone(&config));
         config
@@ -226,6 +228,12 @@ impl Terminals {
         self.clicks.get_or_init(make);
     }
 
+    /// What the programs were answered, for the self-test.
+    #[cfg(feature = "selftest")]
+    pub(super) fn answers(&self) -> &super::selftest_probe::Answers {
+        &self.answers
+    }
+
     /// What the programs asked of their notifications of OSC 99 that still show.
     pub(super) fn asks(&self) -> &Asks {
         &self.asks
@@ -237,7 +245,7 @@ impl Terminals {
     }
 
     /// What failed commands of the terminals mark in the editor.
-    pub(crate) fn problems(&self) -> &Problems {
+    pub(crate) fn problems(&self) -> &Marks {
         &self.problems
     }
 

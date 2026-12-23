@@ -122,7 +122,7 @@ pub fn refusal_of(body: &[u8]) -> Option<Vec<u8>> {
     let (oldest, newest) = protocols
         .and_then(|said| Deserialize::deserialize(said).ok())
         .unwrap_or(PROTOCOLS);
-    let reason = crate::handshake::no_common_protocol(oldest, newest).reason;
+    let reason = crate::no_common_protocol(oldest, newest).reason;
     let message = json!({"type": "reply", "id": id, "reply": {"reply": "refused", "with": {"reason": reason}}});
     Some(ide_process::framing::frame(message.to_string().as_bytes()))
 }

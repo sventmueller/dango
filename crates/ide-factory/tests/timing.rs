@@ -1,5 +1,5 @@
-//! The timing rules of E168 with a set clock: hanging turns, the tool-call and turn limits, retries with a growing
-//! wait, the grace after waking, sleep, budgets before each turn and late usage reports, quotas and the wake lock.
+//! The timing rules (E168) with a set clock: hanging turns, the tool-call and turn limits, retries with a growing wait,
+//! the grace after waking, sleep, budgets before each turn and late usage reports, quotas and the wake lock.
 #![expect(clippy::unreachable, reason = "test support: a failure is the test's report")]
 
 mod support;
@@ -72,7 +72,7 @@ fn a_silent_turn_hangs_after_five_minutes_and_is_stopped() {
     tick(&mut app);
     assert_eq!(stopped(&app, &id), [Overdue::Stalled]);
     assert_eq!(app.asked("stop_turn"), 1);
-    assert_eq!(*app.get(&id).phase(), Phase::Retrying);
+    assert_eq!(app.get(&id).phase(), Phase::Retrying);
     assert_eq!(retries(&app, &id), [(2, true, 10 * SECOND)]);
 }
 
@@ -135,7 +135,7 @@ fn retries_wait_ten_then_twenty_seconds_and_the_third_failure_fails_the_station(
     assert_eq!(retries(&app, &id), [(2, true, 10 * SECOND)]);
     app.pass(10 * SECOND - 5);
     tick(&mut app);
-    assert_eq!(*app.get(&id).phase(), Phase::Retrying, "not yet due");
+    assert_eq!(app.get(&id).phase(), Phase::Retrying, "not yet due");
     app.pass(10);
     tick(&mut app);
     app.settle();
@@ -531,7 +531,7 @@ fn a_new_day_lifts_yesterday_s_day_budget_without_any_spending() {
     let mut day = ide_factory::budget::DailyAccount::new("2026-11-16");
     day.add("2026-11-16", None, &ide_factory::budget::Spend::new(1.0, 0, 0.0));
     let midnight = app.wall + 10 * SECOND;
-    app.send(InputKind::Day(day.until(midnight)));
+    app.send(InputKind::Day(Ok(day.until(midnight))));
     let id = app.order("o1");
     app.settle();
     assert_eq!(
@@ -545,10 +545,10 @@ fn a_new_day_lifts_yesterday_s_day_budget_without_any_spending() {
         let now = app.at();
         ide_factory::panel::Fleet::new(&app.factory, &Default::default(), now, now.wall, 0)
     };
-    assert!(fleet(&app).day_spent().dollars() > 0.0);
+    assert!(fleet(&app).day_spent().unwrap().dollars() > 0.0);
     app.pass(20 * SECOND);
     assert_eq!(
-        fleet(&app).day_spent().dollars(),
+        fleet(&app).day_spent().unwrap().dollars(),
         0.0,
         "the line shows the new day before any input"
     );

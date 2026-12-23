@@ -2,6 +2,7 @@
 //! window's undo.
 
 use objc2::AnyThread;
+use objc2::DefinedClass;
 use objc2::runtime::Sel;
 use objc2_app_kit::{NSTrackingArea, NSTrackingAreaOptions};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
@@ -55,6 +56,16 @@ impl EditorTextView {
             let modes = objc2_foundation::NSArray::from_slice(&[objc2_foundation::NSRunLoopCommonModes]);
             object.performSelector_withObject_afterDelay_inModes(selector, None, 0.0, &modes);
         }
+    }
+
+    /// Runs `f` on this view once the code that is running is done, for a part of the view that code has in use.
+    pub(crate) fn once_free(&self, f: impl FnOnce(&EditorTextView) + Send + 'static) {
+        let serial = self.ivars().serial;
+        crate::util::main_soon(move || {
+            if let Some(view) = crate::find_editor(serial) {
+                f(&view);
+            }
+        });
     }
 
     /// Whether `item` can undo or redo, as the window says, with the title it gives the item; `None` for other items.

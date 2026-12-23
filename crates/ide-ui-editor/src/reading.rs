@@ -9,10 +9,10 @@ use std::time::Duration;
 use dispatch2::MainThreadBound;
 use ide_core::lane::{Answer, READS};
 use ide_core::signpost;
-use ide_document::{Charset, DiskCheck, Document};
+use ide_document::{Charset, DiskFound, Document};
 use ide_ui_common::workspace_host::{Tabs, Workspace, WorkspaceId};
 use objc2::rc::{Retained, Weak};
-use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
 
 use super::opening::opened;
 use super::{EditorTextView, State, conflict};
@@ -23,7 +23,7 @@ use crate::host::Then;
 pub(crate) const BUDGET: Duration = Duration::from_millis(8);
 
 /// How long a read the full lane refused waits before it asks again, and how often it asks before it gives up.
-const RETRY: Duration = Duration::from_millis(50);
+pub(crate) const RETRY: Duration = Duration::from_millis(50);
 const RETRIES: u32 = 100;
 
 /// The files whose read for a tab still runs, with what waits for their editor.
@@ -89,7 +89,7 @@ pub(super) fn open(cx: &State, workspace: &Workspace, path: &Path, font_size: f6
         return;
     }
     let read = path.to_path_buf();
-    let charset = crate::host::host().charset(path);
+    let charset = crate::host::disk_host().charset(path);
     match READS.ask_within(BUDGET, move || read_file(&read, charset)) {
         Ok(Answer::Now(document)) => opened(workspace, path, finished(document), font_size, preview),
         Ok(Answer::Later(pending)) => {
@@ -120,7 +120,7 @@ fn read_later(window: WorkspaceId, path: PathBuf, font_size: f64, tries: u32) {
     crate::util::main_after(RETRY, move || {
         let read = path.clone();
         let late = path.clone();
-        let charset = crate::host::host().charset(&path);
+        let charset = crate::host::disk_host().charset(&path);
         let queued = READS.ask(
             move || read_file(&read, charset),
             move |document| arrived(window, late, document, font_size),
@@ -155,7 +155,7 @@ fn open_late(window: WorkspaceId, path: &Path, document: std::io::Result<Documen
 
 /// Runs `then` with the editor of `path` in `workspace`: now, or once its tab opens after its read.
 pub(crate) fn with_opened(workspace: &Workspace, path: &Path, then: impl FnOnce(&EditorTextView) + 'static) {
-    let Err(then) = crate::host::host().when_restored(workspace.id(), path, Box::new(then)) else {
+    let Err(then) = crate::host::copies_host().when_restored(workspace.id(), path, Box::new(then)) else {
         return;
     };
     let cx = crate::state();
@@ -173,28 +173,38 @@ fn editor_in(cx: &State, workspace: &Workspace, path: &Path) -> Option<Retained<
 }
 
 /// Takes what changed in the file of `view`, then runs `then` with it: now if the look at the file is quick, else
-/// once it is done, if the editor is still open.
-pub(super) fn take_disk(view: &EditorTextView, then: impl FnOnce(&EditorTextView) + Send + 'static) {
-    let Some(probe) = view.document().disk_probe() else {
+/// once it is done, if the editor is still open. A look the text or a save overtook begins again, and one while a write
+/// of the editor runs waits for its end.
+pub(super) fn take_disk(view: &EditorTextView, then: impl FnOnce(&EditorTextView) + 'static) {
+    let file = &view.ivars().file;
+    if file.writes.borrow().is_writing() {
+        file.writes.borrow_mut().listen(Box::new(move |view, _| {
+            if super::find_editor_in(view.cx(), view.ivars().serial).is_some() {
+                take_disk(view, then);
+            }
+        }));
+        return;
+    }
+    let Some(look) = view.document().disk_look() else {
         return then(view);
     };
-    let look = probe.clone();
-    match READS.ask_within(BUDGET, move || look.check()) {
-        Ok(Answer::Now(check)) => follow(view, check.and_then(Result::ok), then),
+    let bound = |then| MainThreadBound::new((Weak::from(view), then), view.mtm());
+    match READS.ask_within(BUDGET, move || look.run()) {
+        Ok(Answer::Now(found)) => follow(view, found.and_then(Result::ok), then),
         Ok(Answer::Later(pending)) => {
-            let editor = MainThreadBound::new(Weak::from(view), view.mtm());
-            pending.then(move |check| {
+            let waiting = bound(then);
+            pending.then(move |found| {
                 crate::util::main_soon(move || {
-                    if let Some(view) = MainThreadMarker::new().and_then(|mtm| editor.get(mtm).load()) {
-                        follow(&view, check.and_then(Result::ok), then);
+                    if let Some((view, then)) = still_open(waiting) {
+                        follow(&view, found.and_then(Result::ok), then);
                     }
                 });
             });
         }
         Err(_) => {
-            let editor = MainThreadBound::new(Weak::from(view), view.mtm());
+            let waiting = bound(then);
             crate::util::main_after(RETRY, move || {
-                if let Some(view) = MainThreadMarker::new().and_then(|mtm| editor.get(mtm).load()) {
+                if let Some((view, then)) = still_open(waiting) {
                     take_disk(&view, then);
                 }
             });
@@ -202,11 +212,19 @@ pub(super) fn take_disk(view: &EditorTextView, then: impl FnOnce(&EditorTextView
     }
 }
 
-fn follow(view: &EditorTextView, check: Option<DiskCheck>, then: impl FnOnce(&EditorTextView)) {
-    if let Some(check) = check {
-        conflict::follow(view, check);
+fn still_open<F>(waiting: MainThreadBound<(Weak<EditorTextView>, F)>) -> Option<(Retained<EditorTextView>, F)> {
+    let (view, then) = waiting.into_inner(MainThreadMarker::new()?);
+    Some((view.load()?, then))
+}
+
+fn follow(view: &EditorTextView, found: Option<DiskFound>, then: impl FnOnce(&EditorTextView) + 'static) {
+    let overtaken = view.ivars().file.writes.borrow().is_writing()
+        || found.is_some_and(|found| conflict::follow(view, found).is_err());
+    if overtaken {
+        take_disk(view, then);
+    } else {
+        then(view);
     }
-    then(view);
 }
 
 #[cfg(test)]

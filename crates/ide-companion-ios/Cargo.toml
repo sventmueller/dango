@@ -11,10 +11,13 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
+ide-cloud.workspace = true
 ide-companion = { path = "../ide-companion" }
 ide-keys.workspace = true
 ide-vt.workspace = true
 ide-wire-net = { path = "../ide-wire-net" }
+ide-wire-types.workspace = true
 ide-workspace-hack.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -22,10 +25,8 @@ splat-i18n.workspace = true
 unicode-width = "0.2"
 
 [target.'cfg(target_os = "ios")'.dependencies]
-base64.workspace = true
 block2.workspace = true
 dispatch2.workspace = true
-ide-cloud.workspace = true
 ide-product.workspace = true
 objc2.workspace = true
 objc2-avf-audio = "0.3.2"
@@ -37,7 +38,3 @@ objc2-photos-ui = { version = "0.3.2", default-features = false, features = ["st
 objc2-security = { workspace = true, features = ["SecItem"] }
 objc2-ui-kit = "0.3.2"
 objc2-user-notifications.workspace = true
-
-# The direct way speaks `ide-wire` by hand; on the Mac a test holds it to the crate, which does not build for iOS.
-[target.'cfg(not(target_os = "ios"))'.dev-dependencies]
-ide-wire.workspace = true

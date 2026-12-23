@@ -1,6 +1,6 @@
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-use ide_agent_core::language::CodeAction;
+use ide_agent_core::language::{CodeAction, LanguageTools};
 use ide_core::Cancel;
 use ide_process::Supervisor;
 

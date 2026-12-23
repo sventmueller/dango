@@ -26,11 +26,11 @@ use ide_ui_common::util::{main_after, main_soon, ns};
 use ide_ui_common::workspace_host::{AsWorkspace, Workspace};
 pub use rows::{small_label, spacer};
 use sessions::Source;
+pub use store::{PastSession, past_session, past_session_in_time, wait_for_writes};
 pub(crate) use store::{
     agent_id_of, is_bookmarked_in, past_sessions_cached, read_past, record, remove, rename, set_archived,
     set_bookmarked, upsert,
 };
-pub use store::{past_session, wait_for_writes};
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
 

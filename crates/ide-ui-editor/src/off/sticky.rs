@@ -17,6 +17,7 @@ pub(crate) fn attach(
 
 pub(crate) fn refresh(_view: &EditorTextView) {}
 
+#[cfg(feature = "syntax")]
 pub(crate) fn schedule(_view: &EditorTextView, _lines: bool) {}
 
 pub(crate) fn scrolled(_view: &EditorTextView) {}

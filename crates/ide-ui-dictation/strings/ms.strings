@@ -24,3 +24,4 @@
 "{} hat keinen Zugriff auf das Mikrofon. Erlaube ihn in den Systemeinstellungen unter Datenschutz & Sicherheit > Mikrofon." = "{} tidak mempunyai akses kepada mikrofon. Benarkannya dalam Seting Sistem > Privasi & Keselamatan > Mikrofon.";
 "{} liest ihn dafür einmal, und macOS fragt nach. Wähle dort „Erlauben“, nicht „Immer erlauben“: So bleibt Lowspeaks Eintrag, wie er ist. {} legt den Schlüssel in einem eigenen Eintrag ab." = "{} membacanya sekali untuk tujuan itu, dan macOS bertanya dahulu. Pilih “Benarkan”, bukan “Sentiasa Benarkan”: dengan itu entri Lowspeak kekal seperti sedia ada. {} menyimpan kunci dalam entrinya sendiri.";
 "Übernehmen" = "Guna Kunci";
+"Der Schlüssel ließ sich nicht sichern: {}" = "Kunci tidak dapat disimpan: {}";

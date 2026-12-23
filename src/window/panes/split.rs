@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::rc::{Rc, Weak as RcWeak};
 
-use ide_core::panes::{PaneTree, SplitId};
+use ide_layout::panes::{PaneTree, SplitId};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSLayoutConstraint, NSSplitViewDividerStyle, NSView};

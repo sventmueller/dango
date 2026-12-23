@@ -9,6 +9,7 @@
 //! ```
 
 mod chord;
+pub mod keys;
 mod profile;
 mod settings;
 pub mod theme;

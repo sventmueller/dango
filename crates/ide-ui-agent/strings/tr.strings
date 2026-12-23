@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "Bu girdi için uygulamanın daha yeni bir sürümü gerekiyor.";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Mesaj bu Mac’e kaydedilemedi, bu nedenle gönderilmedi. Boş alanı denetleyin ve mesajı yeniden gönderin.";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Sunucu bu komutu tanımıyor. Sunucuyu güncelleyin.";
+"Auf claude.ai verbinden" = "claude.ai’de Bağlan";
+"Nichts gefunden" = "Hiçbir şey bulunamadı";
+"Regel „{}“ entfernen?" = "“{}” adlı kural kaldırılsın mı?";
+"Standard (empfohlen)" = "Saptanmış (önerilen)";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Sunucuyu tarayıcıda bağlayın, sonra burada “Yeniden Bağlan” düğmesini tıklayın.";
+"Weitere anzeigen ({})" = "Daha Fazla Göster ({})";
+"„{}“ liegt in der Zwischenablage." = "“{}” panoda.";

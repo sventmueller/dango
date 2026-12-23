@@ -22,7 +22,7 @@ use ide_ui_common::workspace_host::{
     self, AgentStatus, AppEnvHost, FilesHost, IdentityHost, NoticesHost, TabDecorHost, TabId, TabKind, TabsHost,
     TrustHost, Workspace, WorkspaceId,
 };
-use ide_ui_files::{Host, Side, State, Style};
+use ide_ui_files::{DiskHost, EventsHost, OpenHost, Side, State, StateHost, Style};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly, msg_send, sel};
 use objc2_app_kit::{
@@ -49,7 +49,8 @@ static ASKED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static LANE: Lane = Lane::new("files-test-server", 1, 16);
 
 thread_local! {
-    static STATE: Rc<State> = Rc::new(State::default());
+    /// Lists that never wait for their folder, so that it opens after their place showed.
+    static STATE: Rc<State> = Rc::new(State::with_patience(Duration::ZERO));
     static ANSWERED: RefCell<Vec<Retained<NSWindow>>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -110,7 +111,7 @@ impl Store for Server {
 /// The app as the file lists see it: it notes what they tell it and is the server of the remote workspace's copy.
 struct App;
 
-impl Host for App {
+impl StateHost for App {
     fn state(&self) -> Rc<State> {
         STATE.with(Rc::clone)
     }
@@ -121,7 +122,9 @@ impl Host for App {
             outdent: 8.0,
         }
     }
+}
 
+impl OpenHost for App {
     fn open_file(&self, _workspace: WorkspaceId, path: &Path, preview: bool) {
         record(&CALLS, format!("open {} {preview}", path.display()));
     }
@@ -129,6 +132,12 @@ impl Host for App {
     fn open_as_preview(&self, _workspace: WorkspaceId, _path: &Path) {}
 
     fn open_in_browser_tab(&self, _workspace: WorkspaceId, _path: &Path) {}
+}
+
+impl EventsHost for App {
+    fn list_ready(&self, workspace: WorkspaceId) {
+        record(&CALLS, format!("list ready {}", workspace.get()));
+    }
 
     fn files_changed(&self, dirs: &[PathBuf]) {
         record(&CALLS, format!("files changed {}", dirs.len()));
@@ -146,7 +155,9 @@ impl Host for App {
         let names: Vec<String> = paths.iter().map(PathBuf::as_path).map(name).collect();
         record(&CALLS, format!("paths changed {} {}", root.display(), names.join(" ")));
     }
+}
 
+impl DiskHost for App {
     fn store(&self, root: &Path) -> Option<Arc<dyn Store>> {
         (root == roots().0).then(|| Arc::new(Server) as Arc<dyn Store>)
     }
@@ -155,7 +166,7 @@ impl Host for App {
 /// An app that gives only what it must, so the list gets the defaults.
 struct Plain(Mutex<Vec<String>>);
 
-impl Host for Plain {
+impl StateHost for Plain {
     fn state(&self) -> Rc<State> {
         Rc::new(State::default())
     }
@@ -166,7 +177,9 @@ impl Host for Plain {
             outdent: 0.0,
         }
     }
+}
 
+impl OpenHost for Plain {
     fn open_file(&self, _workspace: WorkspaceId, path: &Path, preview: bool) {
         record(&self.0, format!("open {} {preview}", path.display()));
     }
@@ -175,6 +188,10 @@ impl Host for Plain {
 
     fn open_in_browser_tab(&self, _workspace: WorkspaceId, _path: &Path) {}
 }
+
+impl EventsHost for Plain {}
+
+impl DiskHost for Plain {}
 
 /// The workspaces: the remote one's copy, the one of this Mac and one without a folder.
 struct Workspaces;
@@ -456,9 +473,38 @@ fn defaults(mtm: MainThreadMarker) {
     assert_eq!(lines(&plain.0).len(), 3, "the notes of changes do nothing by default");
 }
 
+/// The page of `workspace`'s list once the disk opened its folder.
+fn shown(state: &State, workspace: Workspace) -> Retained<NSView> {
+    spin_until("the list built", || {
+        ide_ui_files::panel_view(state, &workspace).is_some()
+    });
+    ide_ui_files::panel_view(state, &workspace).expect("the list is built")
+}
+
+/// A folder that opens after its place showed: one let go meanwhile builds nothing, else the app hears of the list.
+fn late(state: &State) {
+    let workspace = Workspace::new(LOCAL);
+    let told = || lines(&CALLS).iter().filter(|l| l.starts_with("list ready")).count();
+    if ide_ui_files::panel_view(state, &workspace).is_none() {
+        ide_ui_files::detach(state, &workspace);
+        assert!(
+            ide_ui_files::of(state, &workspace).is_none(),
+            "nothing is built for a list let go"
+        );
+    }
+    if ide_ui_files::panel_view(state, &workspace).is_none() {
+        spin_until("the app heard of the list", || told() == 1);
+        assert!(
+            ide_ui_files::of(state, &workspace).is_some(),
+            "the list is there once the app hears of it"
+        );
+    }
+    ide_ui_files::detach(state, &workspace);
+}
+
 fn remote(mtm: MainThreadMarker, state: &State) {
     let workspace = Workspace::new(REMOTE);
-    let page = ide_ui_files::panel_view(state, &workspace).expect("the copy's list");
+    let page = shown(state, workspace);
     let again = ide_ui_files::panel_view(state, &workspace).expect("the same list");
     assert!(std::ptr::eq(&*page, &*again), "the list is built once");
     let tree = ide_ui_files::of(state, &workspace).expect("the list is known");
@@ -510,7 +556,7 @@ fn remote(mtm: MainThreadMarker, state: &State) {
 
 fn local(mtm: MainThreadMarker, state: &State) {
     let workspace = Workspace::new(LOCAL);
-    let page = ide_ui_files::panel_view(state, &workspace).expect("the folder's list");
+    let page = shown(state, workspace);
     let tree = ide_ui_files::of(state, &workspace).expect("the list is known");
     let outline = tree.outline().expect("the list has its tree");
     spin_until("the folder listed", || outline.numberOfRows() >= 1);
@@ -556,6 +602,7 @@ fn main() {
 
     defaults(mtm);
     let state = APP.state();
+    late(&state);
     assert!(
         ide_ui_files::panel_view(&state, &Workspace::new(NOWHERE)).is_none(),
         "a workspace without a folder has no list"

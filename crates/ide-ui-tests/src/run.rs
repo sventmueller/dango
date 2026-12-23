@@ -70,6 +70,8 @@ pub(crate) struct Polled {
     pub(crate) reports: Vec<(usize, Report)>,
     /// All the run printed, once it ended.
     pub(crate) output: Option<String>,
+    /// Why its results could not be read, once it ended.
+    pub(crate) unread: Option<String>,
     pub(crate) progress: Progress,
 }
 
@@ -183,19 +185,26 @@ pub(crate) fn look(look: Look) -> Polled {
         restarted: false,
         reports: Vec::new(),
         output: None,
+        unread: None,
         progress: Progress::default(),
     };
     if listing {
         if done {
             let said = match &results {
-                Some(file) => std::fs::read_to_string(file).unwrap_or_default(),
-                None => output.lock_ignoring_poison().clone(),
+                Some(file) => std::fs::read_to_string(file),
+                None => Ok(output.lock_ignoring_poison().clone()),
             };
-            polled.tests = Some(tool.tests(&root, &said));
+            match said {
+                Ok(said) => polled.tests = Some(tool.tests(&root, &said)),
+                Err(error) => polled.unread = unread(polled.ending, &error),
+            }
         }
     } else {
         let new = match &results {
-            Some(file) => from_file(file, &mut progress, done, &mut polled.restarted),
+            Some(file) => from_file(file, &mut progress, done, &mut polled.restarted).unwrap_or_else(|error| {
+                polled.unread = unread(polled.ending, &error);
+                String::new()
+            }),
             None => from_output(&output, &mut progress),
         };
         let reading = progress.reading.get_or_insert_with(|| Reading::new(tool, &root));
@@ -212,6 +221,14 @@ pub(crate) fn look(look: Look) -> Polled {
     polled
 }
 
+/// Why the results of a run that ended with `ending` are missing. While it runs its file may still come, and a tool
+/// that failed says itself why it wrote none.
+fn unread(ending: Option<Ending>, error: &std::io::Error) -> Option<String> {
+    let ending = ending?;
+    let never_written = error.kind() == std::io::ErrorKind::NotFound && !matches!(ending, Ending::Code(0));
+    (!never_written).then(|| ide_core::explain::Explain::explain(error))
+}
+
 fn from_output(output: &Mutex<String>, progress: &mut Progress) -> String {
     let output = output.lock_ignoring_poison();
     let new = output.get(progress.read..).unwrap_or_default().to_string();
@@ -221,25 +238,23 @@ fn from_output(output: &Mutex<String>, progress: &mut Progress) -> String {
 
 /// What the results file holds past what was read: whole lines only while the run goes on, as the tool may be in the
 /// middle of one. A file shorter than what was read was written anew, so its reading starts over.
-fn from_file(file: &Path, progress: &mut Progress, done: bool, restarted: &mut bool) -> String {
-    let Ok(mut opened) = std::fs::File::open(file) else {
-        return String::new();
-    };
+fn from_file(file: &Path, progress: &mut Progress, done: bool, restarted: &mut bool) -> std::io::Result<String> {
+    ide_core::main_guard::blocking("reading a test run's results");
+    let mut opened = std::fs::File::open(file)?;
     let length = opened.metadata().map_or(0, |m| m.len());
     if length < progress.read as u64 {
         *progress = Progress::default();
         *restarted = true;
     }
     let mut bytes = Vec::new();
-    if opened.seek(std::io::SeekFrom::Start(progress.read as u64)).is_err() || opened.read_to_end(&mut bytes).is_err() {
-        return String::new();
-    }
+    opened.seek(std::io::SeekFrom::Start(progress.read as u64))?;
+    opened.read_to_end(&mut bytes)?;
     if !done {
         let whole = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |end| end + 1);
         bytes.truncate(whole);
     }
     progress.read += bytes.len();
-    String::from_utf8_lossy(&bytes).into_owned()
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// The reports of `running` that say what became of their tests: none of the failures once the user stopped it.
@@ -396,5 +411,15 @@ sleep 30 & wait"#;
         );
         assert_eq!(resolve("./gradlew", &env), PathBuf::from("./gradlew"));
         assert_eq!(resolve("no-such-tool", &env), PathBuf::from("no-such-tool"));
+    }
+
+    #[test]
+    fn missing_results_are_told_once_the_run_ended_unless_the_tool_failed_before_writing_them() {
+        let missing = std::io::Error::from(std::io::ErrorKind::NotFound);
+        let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(unread(None, &denied), None, "while it runs the file may still come");
+        assert_eq!(unread(Some(Ending::Code(101)), &missing), None);
+        assert!(unread(Some(Ending::Code(0)), &missing).is_some());
+        assert!(unread(Some(Ending::Code(101)), &denied).is_some());
     }
 }

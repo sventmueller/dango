@@ -402,3 +402,45 @@ fn a_change_behind_during_a_paused_write_in_place_shows_at_once_and_outlives_its
         assert_eq!((&written["a"], &written["b"]), (&Value::from(a), &Value::from(3)));
     }
 }
+
+#[test]
+fn a_change_written_behind_that_does_not_reach_the_disk_is_told_with_the_names_that_fall_back() {
+    let cx = Deterministic::new(0);
+    let dir = scratch("behind-unwritten");
+    let path = dir.join("settings.json");
+    let mut store = behind_in(&cx, &path, 0);
+    store.set("kept", Value::from(1), &[]).unwrap();
+    cx.settle();
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let (heard, watched) = (told.clone(), path.clone());
+    crate::settings::on_unwritten(move |path, names, error| {
+        if path == watched {
+            heard
+                .lock()
+                .unwrap()
+                .push((names.to_vec(), error.to_string().is_empty()));
+        }
+    });
+    store.set("lost", Value::from(2), &[]).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir_all(path.join("blocker")).unwrap();
+    cx.settle();
+    let names = vec!["kept".to_string(), "lost".to_string()];
+    assert_eq!(*told.lock().unwrap(), [(names, false)]);
+    assert_eq!(Store::load(path, &[]).get("lost"), None);
+}
+
+#[test]
+fn a_refused_change_tells_the_user_which_file_stays_as_it_is_and_why() {
+    let dir = scratch("locked-words");
+    let path = dir.join("settings.json");
+    std::fs::write(&path, "{ not json").unwrap();
+    let mut store = Store::load(path.clone(), &[]);
+    let refused = store.set("a", Value::from(1), &[]).unwrap_err().explain();
+    assert!(
+        refused.contains(&path.display().to_string()) && refused.contains("beschädigt"),
+        "{refused}"
+    );
+    assert!(Locked::Newer.explain().contains("neueren Version"));
+    assert!(Locked::Unreadable.explain().contains("nicht lesen"));
+}

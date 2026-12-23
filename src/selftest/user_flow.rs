@@ -124,7 +124,7 @@ fn open(folder: &Path) {
         let Some(controller) = controller else {
             return give_up_saying(SCENARIO, "the repository opens in a window", root.display().to_string());
         };
-        controller.open_file(&root.join(LIB));
+        controller.tabs().open_file(&root.join(LIB));
         poll(
             WAIT,
             // An editor gets its server's slot a moment after it opens, later under coverage.

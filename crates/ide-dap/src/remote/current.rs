@@ -7,14 +7,15 @@ use std::sync::Arc;
 use ide_net::Cancel;
 use serde_json::{Map, json};
 
-use super::scripts::{self, quote};
-use super::{LOOK_TIMEOUT, There, find};
+use super::{LOOK_TIMEOUT, find};
 use crate::adapter::{Adapter, AdapterKind};
 use crate::current::{Cargo, CurrentError, TestProgram, native_with, resolve_cargo_with, rust_with, test_program};
 use crate::discover::Adapters;
 use crate::launch::LaunchConfig;
 use crate::prepare::StartError;
 use crate::processes::Process;
+use crate::there::scripts::{self, quote};
+use crate::there::{self, There};
 use crate::types::Request;
 
 /// A launch configuration for `file` of the copy at `root`, a document of the editor's `language`, run on the server
@@ -230,10 +231,10 @@ fn formatters_there(adapters: &Adapters, there: &dyn There, dir: &Path, cancel: 
         quote(&dir.to_string_lossy())
     ));
     let output = super::run(adapters, there, &script, LOOK_TIMEOUT, Some(cancel), &mut |_| {}).ok()?;
-    let found = super::values(&output.stdout);
-    let lookup = super::value(&found, "lookup")?;
+    let found = there::values(&output.stdout);
+    let lookup = there::value(&found, "lookup")?;
     let mut commands = vec![format!("command script import \"{lookup}\"")];
-    if let Some(registration) = super::value(&found, "commands") {
+    if let Some(registration) = there::value(&found, "commands") {
         commands.push(format!("command source -s 0 \"{registration}\""));
     }
     Some(commands)

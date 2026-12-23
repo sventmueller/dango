@@ -8,6 +8,7 @@ use ide_rpc::Transport;
 use ide_server_common::seats::{Seat, Seats};
 use ide_wire::{Call, Incoming, Reply, handover, refusal};
 
+use crate::clients::Client;
 use crate::connection::{Connection, NoCall};
 use crate::hub::Hub;
 use crate::origin::Origin;
@@ -32,7 +33,12 @@ fn serve_seated(listening: ide_wire::Listening, hub: Arc<Hub>, seats: Seats) -> 
     std::thread::Builder::new()
         .name("server-accept".into())
         .spawn(move || {
-            for stream in listening.listener.incoming().flatten() {
+            let streams = ide_core::accept::connections(
+                "taking local clients",
+                || false,
+                || listening.listener.accept().map(|(stream, _)| stream),
+            );
+            for stream in streams {
                 if !ide_wire::same_user(&stream).unwrap_or(false) {
                     continue;
                 }
@@ -62,7 +68,7 @@ impl ide_server_net::Host for Hub {
     }
 
     fn broadcast(&self, event: &ide_wire::Event) {
-        Hub::broadcast(self, event);
+        self.connected().broadcast(event);
     }
 
     fn accept(self: Arc<Self>, plain: UnixStream, origin: Origin, seat: Seat) -> io::Result<()> {
@@ -97,7 +103,7 @@ pub(crate) fn accept(hub: &Arc<Hub>, stream: UnixStream, origin: Origin, seat: S
     } = Incoming::read(&body)
     {
         if !may_attach(hub, &origin, terminal) {
-            let why = crate::cloud::open::not_trusted();
+            let why = crate::trust::not_trusted();
             return terminals::refuse(id, &stream, Reply::refused_as(refusal::UNTRUSTED, why));
         }
         let asked = terminals::Asked {
@@ -110,23 +116,35 @@ pub(crate) fn accept(hub: &Arc<Hub>, stream: UnixStream, origin: Origin, seat: S
     let input = Cursor::new(framing::frame(&body))
         .chain(Cursor::new(early))
         .chain(stream.try_clone()?);
+    converse(hub, input, stream, (origin, seat)).map(drop)
+}
+
+/// Starts the framed conversation of a client from `origin` whose calls come from `input` and whose answers go to
+/// `stream`.
+pub(crate) fn converse(
+    hub: &Arc<Hub>,
+    input: impl Read + Send + 'static,
+    stream: UnixStream,
+    (origin, seat): (Origin, Seat),
+) -> io::Result<Arc<Connection>> {
     let connection = Connection::new(hub, origin);
     connection.seat(seat);
-    let id = hub.add(Arc::clone(&connection));
+    let client: Arc<dyn Client> = Arc::<Connection>::clone(&connection);
+    let id = hub.connected().add(client);
     connection.attach(id, stream.try_clone()?);
-    let receiver: Arc<dyn ide_rpc::Receiver<NoCall>> = connection;
+    let receiver: Arc<dyn ide_rpc::Receiver<NoCall>> = Arc::<Connection>::clone(&connection);
     if let Err(error) = Transport::start_joining(input, stream, receiver, "server", "client") {
         hub.remove(id);
         return Err(error);
     }
-    Ok(())
+    Ok(connection)
 }
 
 /// Whether a client from `origin` may type into `terminal` (E498): a device that is not the user's Mac only where it
 /// may start something as well.
 fn may_attach(hub: &Hub, origin: &Origin, terminal: u64) -> bool {
     origin.is_the_users()
-        || (hub.terminals().folder(terminal)).is_none_or(|folder| crate::agents::may_run_in(hub, &folder))
+        || (hub.terminals().folder(terminal)).is_none_or(|folder| crate::trust::may_run_in(hub.tabs(), &folder))
 }
 
 /// A seat of its own, for tests that hand the hub a connection.
@@ -139,10 +157,11 @@ pub(crate) fn seat() -> Seat {
 mod tests {
     use std::io::Read;
 
-    use ide_server_client::{CallError, Client, handover};
+    use ide_server_client::{CallError, handover};
     use ide_wire::ClientKind;
 
     use super::*;
+    use crate::Client;
 
     /// A server of this build is not taken for one of 1.0.48.
     #[test]

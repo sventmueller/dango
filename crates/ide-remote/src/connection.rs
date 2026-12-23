@@ -6,15 +6,19 @@ use std::os::unix::fs::FileTypeExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use ide_core::LockIgnoringPoison;
+use ide_core::{IgnoringPoison, LockIgnoringPoison};
 use ide_process::tail::{self, Tail};
 use ide_process::{Ending, Kind, ProcessId, Supervisor};
 
 use crate::script::agent_script;
 use crate::{SSH, Target, session};
+
+mod phase;
+
+use phase::{Changed, Close, Further, Machine, Masters};
 
 /// How often the connection is looked at while it opens.
 const CHECK_EVERY: Duration = Duration::from_millis(200);
@@ -132,8 +136,12 @@ fn left_behind(name: &str, alone: bool) -> bool {
 /// Runs `command` and says whether it succeeded within `limit`; one that takes longer ends with its process group.
 fn succeeds_within(command: Command, limit: Duration, label: &str) -> bool {
     let supervisor = Supervisor::global();
-    let Ok(spawned) = supervisor.spawn_awaited(command, Kind::Tool, label) else {
-        return false;
+    let spawned = match supervisor.spawn_awaited(command, Kind::Tool, label) {
+        Ok(spawned) => spawned,
+        Err(error) => {
+            ide_core::diag::report(label, error);
+            return false;
+        }
     };
     match supervisor.wait(spawned.id, limit) {
         Some(ending) => ending == Ending::Code(0),
@@ -189,13 +197,6 @@ impl Probe {
     }
 }
 
-/// A master beside the first.
-struct Further {
-    control: PathBuf,
-    id: ProcessId,
-    ready: bool,
-}
-
 /// The master connection of one remote workspace.
 pub struct Connection {
     target: Target,
@@ -203,13 +204,10 @@ pub struct Connection {
     askpass: Vec<(String, String)>,
     /// Options before all others, such as a configuration file of a test's own.
     options: Vec<String>,
-    state: Mutex<State>,
-    master: Mutex<Option<ProcessId>>,
-    /// The further masters, for sessions the server refused on the first.
-    more: Mutex<Vec<Further>>,
+    machine: Mutex<Machine>,
+    /// Told whenever the masters of a connection that closed are gone.
+    ended: Condvar,
     base: Option<PathBuf>,
-    /// Counts the openings, so that a watcher of an earlier one stays quiet.
-    opening: AtomicU64,
     /// How long a question to the master may take.
     limit: Duration,
 }
@@ -235,11 +233,9 @@ impl Connection {
             control,
             askpass,
             options,
-            state: Mutex::new(State::Closed),
-            master: Mutex::new(None),
-            more: Mutex::new(Vec::new()),
+            machine: Mutex::new(Machine::new()),
+            ended: Condvar::new(),
             base,
-            opening: AtomicU64::new(0),
             limit: CONTROL_LIMIT,
         })
     }
@@ -248,62 +244,124 @@ impl Connection {
         &self.target
     }
 
-    pub fn state(&self) -> State {
-        self.state.lock_ignoring_poison().clone()
+    /// What the connection does now; each step of [`Machine`] leaves it whole.
+    fn machine(&self) -> std::sync::MutexGuard<'_, Machine> {
+        self.machine.lock_ignoring_poison()
     }
 
-    /// Opens the master connection unless one is open or opening; `changed` hears every later state on a thread of
-    /// the connection's own.
+    /// Where the connection is; one that still ends counts as closed already, or as connecting once it is to open again.
+    pub fn state(&self) -> State {
+        self.machine().state()
+    }
+
+    /// Opens the master connection unless one is open or opening, and right after its end while one closes; `changed`
+    /// hears every later state on a thread of the connection's own.
     pub fn open(self: &Arc<Self>, changed: impl Fn(&State) + Send + Sync + 'static) {
-        if matches!(self.state(), State::Connecting | State::Connected) {
-            return;
+        self.open_for(&(Arc::new(changed) as Changed));
+    }
+
+    fn open_for(self: &Arc<Self>, changed: &Changed) {
+        let messages = Arc::new(Mutex::new(Tail::new(MESSAGES)));
+        let started = {
+            let mut machine = self.machine();
+            if !machine.may_open(changed) {
+                return;
+            }
+            // Under the lock, so that closing finds the master and nobody removes the files of the one that starts.
+            match self.start_master(&messages) {
+                Ok(id) => Ok((id, machine.started(id))),
+                Err(error) => {
+                    machine.not_started(error.to_string());
+                    Err(State::Failed(error.to_string()))
+                }
+            }
+        };
+        changed(&State::Connecting);
+        let (id, opening) = match started {
+            Ok(started) => started,
+            Err(failed) => return changed(&failed),
+        };
+        let (this, hears) = (self.clone(), changed.clone());
+        let watched = std::thread::Builder::new()
+            .name("remote-connection".into())
+            .spawn(move || this.watch(id, opening, &messages, &hears));
+        if let Err(error) = watched {
+            self.broke(opening, error.to_string(), changed);
         }
-        let opening = self.opening.fetch_add(1, Ordering::SeqCst) + 1;
+    }
+
+    /// Starts ssh as the first master, what it writes going to `messages`.
+    fn start_master(&self, messages: &Arc<Mutex<Tail>>) -> std::io::Result<ProcessId> {
         // Only this connection's own master used the socket, and it ended with the opening before.
         self.clear_files();
         if let Some(dir) = self.control.parent() {
-            let _ = std::fs::create_dir_all(dir);
+            std::fs::create_dir_all(dir)?;
         }
-        self.set(State::Connecting, &changed);
-        let messages = Arc::new(Mutex::new(Tail::new(MESSAGES)));
         let spawned = Supervisor::global().spawn(
             self.master_command(&self.control),
             Kind::Tool,
             format!("ssh {}", self.target.account()),
-        );
-        let spawned = match spawned {
-            Ok(spawned) => spawned,
-            Err(error) => {
-                self.set(State::Failed(error.to_string()), &changed);
-                return;
-            }
-        };
-        if let Some(stderr) = spawned.stderr {
-            let _ = tail::collect(stderr, messages.clone());
+        )?;
+        if let Some(stderr) = spawned.stderr
+            && let Err(error) = tail::collect(stderr, messages.clone())
+        {
+            ide_core::diag::report("reading what ssh says", error);
         }
-        *self.master.lock_ignoring_poison() = Some(spawned.id);
-        let this = self.clone();
-        let watched = std::thread::Builder::new()
-            .name("remote-connection".into())
-            .spawn(move || this.watch(spawned.id, opening, &messages, &changed));
-        if watched.is_err() {
-            Supervisor::global().stop(spawned.id, Duration::ZERO);
-        }
+        Ok(spawned.id)
     }
 
     /// Ends the master connection, and with it every terminal and agent that went through it. Returns once the
-    /// master is gone, so that an opening after it cannot meet the old one, within a few seconds; run it off the main
-    /// thread.
-    pub fn close(&self) {
-        self.opening.fetch_add(1, Ordering::SeqCst);
-        if let Some(id) = self.master.lock_ignoring_poison().take() {
-            let supervisor = Supervisor::global();
-            supervisor.stop(id, Duration::from_millis(500));
-            let _ = supervisor.wait(id, CLOSE_LIMIT);
+    /// master is gone, within a few seconds; run it off the main thread.
+    pub fn close(self: &Arc<Self>) {
+        let close = self.machine().close();
+        match close {
+            Close::End(masters) => self.end(masters),
+            Close::Underway => {
+                let machine = self.machine();
+                drop((self.ended.wait_while(machine, |machine| machine.is_closing())).ignoring_poison());
+            }
         }
-        self.end_further();
+    }
+
+    /// `close` without waiting: the connection is closed from now on, and one opened meanwhile opens right after its
+    /// end.
+    pub fn close_behind(self: &Arc<Self>) {
+        let close = self.machine().close();
+        if let Close::End(masters) = close {
+            let this = self.clone();
+            ide_core::thread::detach_or_run("closing a remote connection", move || this.end(masters));
+        }
+    }
+
+    /// Ends `masters`, whose connection closes, then makes the opening that waited for that.
+    fn end(self: &Arc<Self>, masters: Option<Masters>) {
+        if let Some(masters) = masters {
+            let supervisor = Supervisor::global();
+            let ids = || std::iter::once(masters.first).chain(masters.more.iter().map(|master| master.id));
+            for id in ids() {
+                supervisor.stop(id, Duration::from_millis(500));
+            }
+            for id in ids() {
+                if supervisor.wait(id, CLOSE_LIMIT).is_none() {
+                    ide_core::diag::report("closing a remote connection", "ssh still runs");
+                }
+            }
+        }
         self.clear_files();
-        *self.state.lock_ignoring_poison() = State::Closed;
+        let next = self.machine().ended();
+        self.ended.notify_all();
+        if let Some(changed) = next {
+            self.open_for(&changed);
+        }
+    }
+
+    /// The first master of `opening` is gone, or nobody would hear of its end, for the reason `message`.
+    fn broke(self: &Arc<Self>, opening: u64, message: String, changed: &Changed) {
+        let broke = self.machine().broke(opening, message);
+        if let Some((becomes, masters)) = broke {
+            changed(&becomes);
+            self.end(Some(masters));
+        }
     }
 
     /// `script` run in `/bin/sh` there, without a terminal, its three pipes ready for the caller.
@@ -408,9 +466,17 @@ impl Connection {
         script.push_str(";do command -v \"$p\" >/dev/null 2>&1&&echo \"$p\";done;");
         script.push_str(crate::server::Found::PROBE);
         let probe = agent_script("", "/bin/sh", &["-c".into(), script], &[]);
-        let Ok(output) = self.command(&probe).stdin(Stdio::null()).output() else {
-            return Probe::default();
+        let output = match self.command(&probe).stdin(Stdio::null()).output() {
+            Ok(output) => output,
+            Err(error) => {
+                ide_core::diag::report("looking at a remote machine", error);
+                return Probe::default();
+            }
         };
+        if !output.status.success() {
+            let said = last_message(&String::from_utf8_lossy(&output.stderr));
+            ide_core::diag::report("looking at a remote machine", format!("{}: {said}", output.status));
+        }
         Probe::read(&String::from_utf8_lossy(&output.stdout), programs)
     }
 
@@ -460,21 +526,36 @@ impl Connection {
 
     /// Opens a further master where a session the server refused asked for one (`session`), and notes which of them
     /// are open; one that does not open, as when the user cancels signing in, is the last.
-    fn follow_further(&self) {
+    fn follow_further(&self, opening: u64) {
         let supervisor = Supervisor::global();
-        let mut more = self.more.lock_ignoring_poison();
-        more.retain(|master| {
-            if supervisor.wait(master.id, Duration::ZERO).is_none() {
-                return true;
-            }
-            let _ = std::fs::remove_file(&master.control);
-            if !master.ready {
-                let _ = std::fs::write(session::full(&self.control), "");
-            }
-            false
-        });
-        for master in more.iter_mut().filter(|master| !master.ready) {
-            master.ready = self.check(&master.control);
+        let asked: Vec<PathBuf> = {
+            let mut machine = self.machine();
+            let Some(Masters { more, .. }) = machine.masters(opening) else {
+                return;
+            };
+            more.retain(|master| {
+                if supervisor.wait(master.id, Duration::ZERO).is_none() {
+                    return true;
+                }
+                let _ = std::fs::remove_file(&master.control);
+                if !master.ready
+                    && let Err(error) = std::fs::write(session::full(&self.control), "")
+                {
+                    ide_core::diag::report("noting that a server takes no further ssh connection", error);
+                }
+                false
+            });
+            let unready = more.iter().filter(|master| !master.ready);
+            unready.map(|master| master.control.clone()).collect()
+        };
+        // Without the lock, as ssh may take seconds to answer.
+        let ready: Vec<PathBuf> = asked.into_iter().filter(|control| self.check(control)).collect();
+        let mut machine = self.machine();
+        let Some(Masters { more, .. }) = machine.masters(opening) else {
+            return;
+        };
+        for master in more.iter_mut().filter(|master| ready.contains(&master.control)) {
+            master.ready = true;
         }
         let wanted = session::wanted(&self.control);
         let Ok(text) = std::fs::read_to_string(&wanted) else {
@@ -502,18 +583,6 @@ impl Connection {
         }
     }
 
-    fn end_further(&self) {
-        let supervisor = Supervisor::global();
-        let more = std::mem::take(&mut *self.more.lock_ignoring_poison());
-        for master in &more {
-            supervisor.stop(master.id, Duration::from_millis(500));
-        }
-        for master in &more {
-            let _ = supervisor.wait(master.id, CLOSE_LIMIT);
-            let _ = std::fs::remove_file(&master.control);
-        }
-    }
-
     /// Removes the sockets and marks, which only this connection uses.
     fn clear_files(&self) {
         for n in 0..session::MASTERS {
@@ -523,44 +592,29 @@ impl Connection {
         let _ = std::fs::remove_file(session::full(&self.control));
     }
 
-    fn set(&self, state: State, changed: &impl Fn(&State)) {
-        *self.state.lock_ignoring_poison() = state.clone();
-        changed(&state);
-    }
-
-    fn watch(&self, id: ProcessId, opening: u64, messages: &Mutex<Tail>, changed: &impl Fn(&State)) {
-        let current = || self.opening.load(Ordering::SeqCst) == opening;
+    fn watch(self: &Arc<Self>, id: ProcessId, opening: u64, messages: &Mutex<Tail>, changed: &Changed) {
         let mut connected = false;
         loop {
             let wait = if connected { FURTHER_EVERY } else { CHECK_EVERY };
             if Supervisor::global().wait(id, wait).is_some() {
                 break;
             }
-            if !current() {
+            if self.machine().masters(opening).is_none() {
                 return;
             }
             if !connected && self.check(&self.control) {
+                if !self.machine().connected(opening) {
+                    return;
+                }
                 connected = true;
-                self.set(State::Connected, changed);
+                changed(&State::Connected);
             }
             if connected {
-                self.follow_further();
+                self.follow_further(opening);
             }
         }
-        if !current() {
-            return;
-        }
-        *self.master.lock_ignoring_poison() = None;
-        self.end_further();
         let message = last_message(&messages.lock_ignoring_poison().text());
-        self.set(
-            if connected {
-                State::Disconnected(message)
-            } else {
-                State::Failed(message)
-            },
-            changed,
-        );
+        self.broke(opening, message, changed);
     }
 }
 
@@ -574,203 +628,4 @@ fn last_message(text: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn connection() -> Arc<Connection> {
-        Connection::new(
-            Target {
-                host: "box".into(),
-                port: Some(2222),
-                user: Some("sven".into()),
-                folder: "~/app".into(),
-            },
-            PathBuf::from("/tmp/c"),
-            Vec::new(),
-        )
-    }
-
-    #[test]
-    fn every_command_goes_through_the_socket_to_the_destination() {
-        let connection = connection();
-        let mut local = Command::new("/Users/me/.local/bin/claude");
-        local
-            .args(["--output-format", "stream-json"])
-            .env("SECRET_KEY", "x")
-            .env("CLAUDE_CODE_ENTRYPOINT", "tapa");
-        let wrapped = connection.wrap(&local, &["CLAUDE_CODE_ENTRYPOINT"]);
-        let args: Vec<String> = wrapped.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
-        assert_eq!(
-            &args[..13],
-            [
-                "-T",
-                "-o",
-                "BatchMode=yes",
-                "-S",
-                "/tmp/c",
-                "-o",
-                "ControlMaster=no",
-                "-o",
-                "ProxyCommand=/usr/bin/false",
-                "-o",
-                "LogLevel=ERROR",
-                "-p",
-                "2222"
-            ]
-        );
-        assert_eq!(args[14], "sven@box");
-        let encoded = args[15].split("printf %s ").nth(1).unwrap().split('|').next().unwrap();
-        let decode = if cfg!(target_vendor = "apple") { "-D" } else { "-d" };
-        let output = Command::new("/bin/sh")
-            .args(["-c", &format!("printf %s {encoded}|base64 {decode}")])
-            .output()
-            .unwrap();
-        let script = String::from_utf8_lossy(&output.stdout);
-        assert!(script.contains("cd \"$HOME\"/'app'||exit 1;"), "{script}");
-        assert!(script.ends_with("exec env 'CLAUDE_CODE_ENTRYPOINT=tapa' 'claude' '--output-format' 'stream-json'"));
-        assert!(!script.contains("SECRET_KEY"), "only the variables kept travel (R24)");
-    }
-
-    #[test]
-    fn the_shell_that_forwards_the_agent_has_a_connection_of_its_own() {
-        let shell = connection().agent_shell();
-        let args: Vec<String> = shell.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
-        assert!(args.contains(&"-A".to_string()));
-        assert!(args.contains(&"ControlPath=none".to_string()), "{args:?}");
-        assert!(!args.contains(&"-S".to_string()), "not through the master");
-        assert!(args.contains(&"sven@box".to_string()));
-    }
-
-    #[test]
-    fn a_terminal_waits_for_the_connection_then_opens_the_shell_there() {
-        let connection = connection();
-        let (program, args) = connection.terminal_program(
-            "exec /bin/sh -c 'x'",
-            "Verbinde mit sven@box …",
-            Path::new("/Applications/The App"),
-            Path::new("/tmp/bin"),
-        );
-        assert_eq!(program, PathBuf::from("/bin/sh"));
-        assert_eq!(args[0], "-c");
-        let script = &args[1];
-        assert!(
-            script.contains("'-S' '/tmp/c' '-O' 'check' '-p' '2222' '--' 'sven@box'"),
-            "{script}"
-        );
-        assert!(
-            script.ends_with(r#"exec '/Applications/The App' '--remote-terminal' '/tmp/bin/.forward.json' 'exec /bin/sh -c '\''x'\'''"#),
-            "{script}"
-        );
-        assert!(script.contains("'Verbinde mit sven@box …'"));
-    }
-
-    #[test]
-    fn the_probe_reads_the_home_folder_and_the_programs_installed() {
-        let probe = Probe::read(
-            "HOME=/home/sven\nclaude\nmotd line\nopencode\n",
-            &["claude", "codex", "opencode"],
-        );
-        assert_eq!(probe.home.as_deref(), Some("/home/sven"));
-        assert_eq!(probe.installed, ["claude", "opencode"]);
-        assert_eq!(Probe::read("HOME=\n", &["claude"]), Probe::default());
-    }
-
-    /// A connection whose ssh reads a configuration that holds every command in a `Match exec` for a minute, as one
-    /// that waits for a network may, with its socket in a folder of its own.
-    fn held(dir: &Path) -> Arc<Connection> {
-        let config = dir.join("config");
-        std::fs::write(&config, "Match exec \"sleep 60\"\n  User x\n").unwrap();
-        let options = vec!["-F".to_string(), config.to_string_lossy().into_owned()];
-        Connection::with_options(connection().target.clone(), dir.join("c"), Vec::new(), options, None)
-    }
-
-    #[test]
-    fn opening_runs_no_ssh_on_the_calling_thread() {
-        let dir = ide_core::testing::scratch("remote-open");
-        let connection = held(&dir);
-        std::fs::write(dir.join("c"), "").unwrap();
-        let started = std::time::Instant::now();
-        connection.open(|_| {});
-        let took = started.elapsed();
-        let master = connection.master.lock_ignoring_poison().expect("the master started");
-        connection.close();
-        assert!(took < Duration::from_secs(5), "{took:?}");
-        assert_eq!(connection.state(), State::Closed);
-        assert!(
-            Supervisor::global().wait(master, Duration::ZERO).is_some(),
-            "close waits for the master's end"
-        );
-        assert!(!dir.join("c").exists());
-    }
-
-    #[test]
-    fn a_question_to_the_master_gives_up_at_its_limit() {
-        let dir = ide_core::testing::scratch("remote-check");
-        let connection = Connection {
-            limit: Duration::from_millis(300),
-            ..Arc::into_inner(held(&dir)).unwrap()
-        };
-        std::os::unix::net::UnixListener::bind(dir.join("c")).unwrap();
-        let started = std::time::Instant::now();
-        assert!(!connection.check(&connection.control));
-        let took = started.elapsed();
-        assert!(took < Duration::from_secs(5), "{took:?}");
-    }
-
-    #[test]
-    fn sockets_of_instances_that_are_gone_are_ended_and_removed() {
-        use std::os::unix::net::UnixListener;
-        let remote = ide_core::testing::scratch("remote-stale");
-        let dir = remote.join("w");
-        std::fs::create_dir_all(&dir).unwrap();
-        let mut gone = Command::new("/usr/bin/true").spawn().unwrap();
-        gone.wait().unwrap();
-        let ours = control_path(&dir);
-        let unnamed = dir.join(UNNAMED_SOCKET);
-        let left = dir.join(format!("{SOCKET_PREFIX}{}-0", gone.id()));
-        let other = dir.join("bin");
-        for path in [&ours, &unnamed, &other] {
-            UnixListener::bind(path).unwrap();
-        }
-        let above = remote.join(format!("{SOCKET_PREFIX}{}-1", gone.id()));
-        let mark = remote.join(format!("{SOCKET_PREFIX}{}-1.more", gone.id()));
-        drop(UnixListener::bind(&above).unwrap());
-        std::fs::write(&mark, "1").unwrap();
-        let master = UnixListener::bind(&left).unwrap();
-        let asked = std::thread::spawn(move || master.accept().is_ok());
-        end_stale(&remote, false);
-        assert!(
-            unnamed.exists(),
-            "an earlier version's unnamed socket stays while another instance runs, which may own it"
-        );
-        end_stale(&remote, true);
-        assert!(asked.join().unwrap(), "ssh asked the master left behind to exit");
-        assert!(!left.exists() && !unnamed.exists() && !above.exists() && !mark.exists());
-        assert!(
-            ours.exists() && other.exists(),
-            "this instance's socket and other files stay"
-        );
-    }
-
-    #[test]
-    fn the_last_line_of_ssh_says_why_it_ended() {
-        assert_eq!(
-            last_message("Warning: x\nsven@box: Permission denied (publickey,password).\n\n"),
-            "sven@box: Permission denied (publickey,password)."
-        );
-        assert_eq!(last_message(""), "");
-    }
-
-    #[test]
-    fn a_control_socket_too_deep_for_macos_goes_to_a_short_folder_of_the_user() {
-        let scratch = ide_core::testing::scratch("remote-deep");
-        let deep = scratch.join("a".repeat(70));
-        std::fs::create_dir_all(&deep).unwrap();
-        let path = control_path(&deep);
-        assert!(path.as_os_str().len() <= MAX_CONTROL_PATH, "{}", path.display());
-        let owner = std::os::unix::fs::MetadataExt::uid(&std::fs::metadata(&deep).unwrap());
-        assert_eq!(path.parent(), Some(short_dir_of(owner).as_path()));
-        let shallow = control_path(Path::new("/tmp"));
-        assert_eq!(shallow.parent(), Some(Path::new("/tmp")));
-    }
-}
+mod tests;

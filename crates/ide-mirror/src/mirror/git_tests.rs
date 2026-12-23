@@ -219,20 +219,20 @@ fn status_hunks_commit_discard_and_stash_run_there_and_the_copy_follows() {
     );
 
     std::fs::write(bench.server.join("a.txt"), "stashed\n").unwrap();
-    assert!(repository.stash(&StashOptions::default()).unwrap());
-    let stashes = repository.stashes().unwrap();
+    assert!(repository.stashes().push(&StashOptions::default()).unwrap());
+    let stashes = repository.stashes().list().unwrap();
     assert_eq!(stashes.len(), 1);
     assert!(
         std::fs::read_to_string(bench.server.join("a.txt"))
             .unwrap()
             .starts_with("ONE")
     );
-    repository.apply_stash(&stashes[0], Unstash::Pop).unwrap();
+    repository.stashes().apply(&stashes[0], Unstash::Pop).unwrap();
     assert_eq!(
         std::fs::read_to_string(bench.server.join("a.txt")).unwrap(),
         "stashed\n"
     );
-    assert!(repository.stashes().unwrap().is_empty());
+    assert!(repository.stashes().list().unwrap().is_empty());
     bench.mirror.wait();
     assert_eq!(bench.copy("a.txt").as_deref(), Some("stashed\n"));
 

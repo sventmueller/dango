@@ -1,9 +1,10 @@
 use std::path::Path;
 
 use super::*;
+use crate::Hub;
 
-fn answer(hub: &Hub, call: Call) -> Reply {
-    answer_from(hub, call, &crate::origin::client())
+fn ask(hub: &Hub, call: WorkspaceCall) -> Reply {
+    answer(hub.work(), hub.factory(), call, &crate::origin::client())
 }
 
 #[test]
@@ -59,7 +60,7 @@ fn removing_a_workspace_with_running_work_asks_first() {
         name: Some("busy".into()),
     };
     hub.terminals().open(spec).expect("a terminal");
-    let ask = |stop| answer(&hub, Call::RemoveWorkspace { id: id.clone(), stop });
+    let ask = |stop| self::ask(&hub, WorkspaceCall::Remove { id: id.clone(), stop });
     assert!(matches!(ask(false), Reply::Refused(why)
         if why.detail::<Vec<String>>(refusal::WORK).is_some_and(|names| names.len() == 1)));
     assert_eq!(hub.tabs().list().workspaces.len(), 1, "nothing was taken off");
@@ -97,16 +98,16 @@ fn a_workspace_whose_work_nobody_can_tell_stays_with_everything_in_it() {
     let folder = std::fs::canonicalize(scratch.path()).unwrap();
     let hub = Hub::new("9.9.9", |_| {});
     let id = hub.tabs().list_for_test(&folder, false);
-    let mut spec = crate::tabs::serve::login_shell(&folder);
+    let mut spec = crate::tab_calls::login_shell(&folder);
     spec.program = ide_wire::TerminalProgram::Command {
         program: "/bin/cat".into(),
         args: Vec::new(),
     };
     hub.terminals().open(spec).expect("a terminal");
     let ask = || {
-        answer(
+        self::ask(
             &hub,
-            Call::RemoveWorkspace {
+            WorkspaceCall::Remove {
                 id: id.clone(),
                 stop: true,
             },

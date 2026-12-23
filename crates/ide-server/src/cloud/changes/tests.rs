@@ -3,6 +3,7 @@ use std::path::Path;
 use ide_companion::Detail;
 
 use super::*;
+use crate::Hub;
 use crate::cloud::snapshot::tests::start_claude;
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -38,7 +39,7 @@ fn repository(dir: &Path) {
 
 /// Takes a checkpoint of `folder` for the thread of session `id`, as its feed would have.
 fn checkpoint(hub: &Hub, id: u64, folder: &Path) {
-    let thread = state::checkpoints(hub, id)
+    let thread = crate::sessions::checkpoints(hub.agents(), id)
         .and_then(|kept| kept.thread)
         .expect("the session has a thread");
     let env = vec![("PATH".to_owned(), "/usr/bin:/bin".to_owned())];

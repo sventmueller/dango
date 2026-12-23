@@ -9,8 +9,8 @@ use ide_core::json::{As, Keep, List, Maybe, Outcome, named_field};
 use serde::{Deserialize, Serialize};
 
 use super::{Handle, OfferedCommand, Pairing, RemoteControl, UsageWindow};
-use crate::launch::PathKind;
 use crate::manage::{ManageCall, ManageReply, PlaceSpec};
+use crate::path::PathKind;
 
 named_field!(switched, on);
 named_field!(of_task, task);
@@ -277,27 +277,36 @@ impl HandleCall {
 fn run_answered(call: HandleCall, handle: &Handle, done: Box<dyn FnOnce(HandleReply) + Send>) {
     use super::Inner;
     use ide_core::explain::Explain;
-    match (call, handle.inner()) {
-        (HandleCall::SetPermissionMode(mode), Inner::Claude(session)) => session
-            .set_permission_mode(ide_claude::PermissionMode::from(mode.as_str()))
-            .then(move |answer| {
-                done(match answer {
-                    Ok(_) => HandleReply::Done,
-                    Err(error) => HandleReply::Refused(error.explain()),
-                });
-            }),
-        (HandleCall::Revert(turn), Inner::Codex(_) | Inner::OpenCode(_)) => {
+    let traits = handle.kind().traits();
+    // Another process has the session of a remote handle and answers these itself.
+    let ours = match handle.inner() {
+        Inner::Claude(_) | Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) => true,
+        Inner::Remote(_) => false,
+    };
+    match call {
+        HandleCall::SetPermissionMode(mode) => match handle.inner() {
+            Inner::Claude(session) => session
+                .set_permission_mode(ide_claude::PermissionMode::from(mode.as_str()))
+                .then(move |answer| {
+                    done(match answer {
+                        Ok(_) => HandleReply::Done,
+                        Err(error) => HandleReply::Refused(error.explain()),
+                    });
+                }),
+            Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) | Inner::Remote(_) => done(HandleReply::Done),
+        },
+        HandleCall::Revert(turn) if ours && traits.reverts => {
             handle.revert(&turn, move |result| done(HandleReply::Outcome(result)));
         }
-        (HandleCall::RewindFiles(message), Inner::Claude(_)) => {
+        HandleCall::RewindFiles(message) if ours && traits.rewinds_files => {
             handle.rewind_files(&message, move |result| done(HandleReply::Files(result)));
         }
-        (HandleCall::CodexThreads(cwd), Inner::Codex(_)) => {
+        HandleCall::Revert(_) | HandleCall::RewindFiles(_) => done(HandleReply::Flag(false)),
+        HandleCall::CodexThreads(cwd) if ours && traits.lists_threads => {
             crate::history::listed_threads(handle, &cwd, move |threads| done(HandleReply::Threads(threads)));
         }
-        (HandleCall::CodexThreads(_), _) => done(HandleReply::Threads(None)),
-        (HandleCall::Act(call), _) => crate::manage::remote_actions::serve(call, handle, done),
-        (HandleCall::Revert(_) | HandleCall::RewindFiles(_), _) => done(HandleReply::Flag(false)),
+        HandleCall::CodexThreads(_) => done(HandleReply::Threads(None)),
+        HandleCall::Act(call) => crate::manage::remote_actions::serve(call, handle, done),
         _ => done(HandleReply::Done),
     }
 }

@@ -31,6 +31,9 @@ pub struct AgentError {
     pub kind: ErrorKind,
     /// What went wrong, as the user reads it.
     pub text: String,
+    /// The path's log words, where they say more; they stay in this process.
+    #[serde(skip)]
+    pub detail: Option<String>,
 }
 
 impl AgentError {
@@ -39,22 +42,29 @@ impl AgentError {
         AgentError {
             kind,
             text: text.into(),
+            detail: None,
         }
     }
 
-    /// What a path says it cannot do.
+    /// The failure with `detail` for the log.
+    #[must_use]
+    pub fn with_detail(mut self, detail: impl Into<String>) -> AgentError {
+        self.detail = Some(detail.into()).filter(|detail| *detail != self.text);
+        self
+    }
+
+    /// The path does not offer the call; `what` names it in the log.
     pub fn unsupported(what: &str) -> AgentError {
-        AgentError::new(ErrorKind::Unsupported, format!("this agent takes no {what}"))
+        AgentError::new(
+            ErrorKind::Unsupported,
+            splat_i18n::t("Dieser Agent kann das hier nicht."),
+        )
+        .with_detail(format!("this agent takes no {what}"))
     }
 
-    /// The path's own `error` in the user's words.
-    pub fn explained<E: Failure + ?Sized>(error: &E) -> AgentError {
-        AgentError::new(error.error_kind(), error.explain())
-    }
-
-    /// The path's own `error` in its log words, as the Codex and OpenCode paths have always shown their refusals.
-    pub fn said<E: Failure + std::fmt::Display + ?Sized>(error: &E) -> AgentError {
-        AgentError::new(error.error_kind(), error.to_string())
+    /// The path's own `error` in the user's words, with its log words beside them.
+    pub fn explained<E: Failure + std::fmt::Display + ?Sized>(error: &E) -> AgentError {
+        AgentError::new(error.error_kind(), error.explain()).with_detail(error.to_string())
     }
 
     /// Whether the call goes through when it is made again a moment later.
@@ -71,7 +81,11 @@ impl Explain for AgentError {
 
 impl std::fmt::Display for AgentError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.text)
+        f.write_str(&self.text)?;
+        match &self.detail {
+            Some(detail) => write!(f, " ({detail})"),
+            None => Ok(()),
+        }
     }
 }
 
@@ -111,17 +125,32 @@ mod tests {
         let explained = AgentError::explained(&Gone);
         assert_eq!(
             explained,
-            AgentError::new(ErrorKind::Closed, "Die Sitzung ist beendet.")
+            AgentError::new(ErrorKind::Closed, "Die Sitzung ist beendet.").with_detail("the session has ended")
         );
         assert_eq!(explained.explain(), "Die Sitzung ist beendet.");
-        assert_eq!(explained.to_string(), "Die Sitzung ist beendet.");
-        assert_eq!(AgentError::said(&Gone).text, "the session has ended");
+        assert_eq!(
+            explained.to_string(),
+            "Die Sitzung ist beendet. (the session has ended)",
+            "the log reads both"
+        );
         assert!(!explained.is_busy() && AgentError::new(ErrorKind::Busy, "").is_busy());
         let refused = AgentError::unsupported("modes");
         assert_eq!(
-            (refused.kind, refused.text.as_str()),
-            (ErrorKind::Unsupported, "this agent takes no modes")
+            (refused.kind, refused.text.as_str(), refused.detail.as_deref()),
+            (
+                ErrorKind::Unsupported,
+                "Dieser Agent kann das hier nicht.",
+                Some("this agent takes no modes")
+            )
         );
+    }
+
+    #[test]
+    fn the_log_words_never_leave_the_process() {
+        let sent = serde_json::to_string(&AgentError::explained(&Gone)).unwrap();
+        assert_eq!(sent, r#"{"kind":"closed","text":"Die Sitzung ist beendet."}"#);
+        let read: AgentError = serde_json::from_str(&sent).unwrap();
+        assert_eq!(read, AgentError::new(ErrorKind::Closed, "Die Sitzung ist beendet."));
     }
 
     #[derive(Debug)]
@@ -130,6 +159,12 @@ mod tests {
     impl Explain for Refused {
         fn explain(&self) -> String {
             "Der Agent hat abgelehnt.".into()
+        }
+    }
+
+    impl std::fmt::Display for Refused {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("Der Agent hat abgelehnt.")
         }
     }
 
@@ -142,6 +177,7 @@ mod tests {
     #[test]
     fn a_path_error_without_a_kind_of_its_own_fails_the_call() {
         assert_eq!(Refused.error_kind(), ErrorKind::Failed);
-        assert_eq!(AgentError::explained(&Refused).kind, ErrorKind::Failed);
+        let explained = AgentError::explained(&Refused);
+        assert_eq!((explained.kind, explained.detail), (ErrorKind::Failed, None));
     }
 }

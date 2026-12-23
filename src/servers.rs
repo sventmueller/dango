@@ -3,7 +3,6 @@
 //! making a workspace; the workspaces panel then lists that server's workspaces under its name. Its workspaces are made
 //! there, and a copy on this Mac only once one is first shown (E207).
 
-mod connect;
 mod open;
 
 use std::cell::RefCell;
@@ -11,205 +10,33 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use ide_core::explain::Explained;
-use ide_remote::Target;
+use ide_remote::{Connection, Target};
 use ide_server::Client;
-use ide_wire::{Call, NewWorkspace, Reply, WorkspaceEntry, WorkspaceList};
-use serde::{Deserialize, Serialize};
+use ide_servers::added::{self, Lost};
+use ide_servers::connect::{self, Heard};
+use ide_wire::{Call, NewWorkspace, Reply, WorkspaceEntry};
 use splat_i18n::t;
 
 use crate::context::AppContext;
+use crate::leitstand::Back;
 use crate::window::WindowController;
 
+pub(crate) use ide_servers::added::{Mismatch, Reach, Servers};
 pub(crate) use open::{create_in, open_entry};
 
-/// The servers the user added, kept in the app's state.
-const KEPT: ide_core::settings::StateKey<Vec<Kept>> = ide_core::settings::StateKey::new("addedServers", Vec::new);
-
-/// A server the user added, as the app keeps it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct Kept {
-    target: Target,
-}
-
-/// Where the connection to an added server stands.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Reach {
-    Connecting,
-    Connected,
-    /// It could not be reached, with what went wrong.
-    Failed(String),
-    /// It answers, but one of the two sides has to be updated first.
-    Mismatch(Mismatch),
-}
-
-/// Which side of an added server's connection is too old for the other, briefly for its heading and in a sentence.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Mismatch {
-    pub(crate) brief: &'static str,
-    pub(crate) why: String,
-}
-
-/// Why an added server is not connected.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Lost {
-    Away(Explained),
-    Mismatch(Mismatch),
-}
-
-impl From<Explained> for Lost {
-    fn from(why: Explained) -> Lost {
-        Lost::Away(why)
-    }
-}
-
-/// An added server with its connection and the list it gave last.
-pub(crate) struct Attached {
-    pub(crate) target: Target,
-    pub(crate) reach: Reach,
-    pub(crate) list: WorkspaceList,
-    client: Option<Arc<Client>>,
-}
-
-impl Attached {
-    /// How the app knows the server, and its heading names it.
-    pub(crate) fn key(&self) -> String {
-        self.target.account()
-    }
-}
-
-/// The servers the user added.
+/// The sheet that picks a new workspace's folder on an added server, while it shows.
 #[derive(Default)]
-pub(crate) struct Servers {
-    attached: RefCell<Vec<Attached>>,
-    /// The sheet that picks a new workspace's folder on one of them, while it shows.
-    browsing: RefCell<Option<objc2::rc::Retained<ide_ui_workspaces::browse::FolderBrowser>>>,
-}
-
-impl Servers {
-    /// Each added server's key, heading, reach and workspaces, in the order they were added.
-    pub(crate) fn sections(&self) -> Vec<(String, Reach, Vec<WorkspaceEntry>)> {
-        (self.attached.borrow().iter())
-            .map(|server| (server.key(), server.reach.clone(), server.list.workspaces.clone()))
-            .collect()
-    }
-
-    pub(crate) fn target(&self, key: &str) -> Option<Target> {
-        self.find(key, |server| server.target.clone())
-    }
-
-    pub(crate) fn client(&self, key: &str) -> Option<Arc<Client>> {
-        self.find(key, |server| server.client.clone()).flatten()
-    }
-
-    /// Why waiting for server `key` is in vain, as one of the two sides has to be updated.
-    pub(crate) fn mismatch(&self, key: &str) -> Option<String> {
-        self.find(key, |server| match &server.reach {
-            Reach::Mismatch(mismatch) => Some(mismatch.why.clone()),
-            _ => None,
-        })
-        .flatten()
-    }
-
-    pub(crate) fn entry(&self, key: &str, id: &str) -> Option<WorkspaceEntry> {
-        self.find(key, |server| {
-            (server.list.workspaces.iter()).find(|entry| entry.id == id).cloned()
-        })
-        .flatten()
-    }
-
-    /// Leaves workspace `id` of server `key` out until the server's list says otherwise.
-    pub(crate) fn forget(&self, key: &str, id: &str) {
-        self.update(key, |server| server.list.workspaces.retain(|entry| entry.id != id));
-    }
-
-    fn find<R>(&self, key: &str, read: impl FnOnce(&Attached) -> R) -> Option<R> {
-        self.attached
-            .borrow()
-            .iter()
-            .find(|server| server.key() == key)
-            .map(read)
-    }
-
-    fn update(&self, key: &str, change: impl FnOnce(&mut Attached)) {
-        if let Some(server) = self.attached.borrow_mut().iter_mut().find(|server| server.key() == key) {
-            change(server);
-        }
-    }
-
-    fn attach(&self, target: Target) {
-        self.attached.borrow_mut().push(Attached {
-            target,
-            reach: Reach::Connecting,
-            list: WorkspaceList::default(),
-            client: None,
-        });
-    }
-
-    fn remove(&self, key: &str) {
-        self.attached.borrow_mut().retain(|server| server.key() != key);
-    }
-
-    fn kept(&self) -> Vec<Kept> {
-        (self.attached.borrow().iter())
-            .map(|server| Kept {
-                target: server.target.clone(),
-            })
-            .collect()
-    }
-
-    /// Notes the connection to server `key` that was made, or failed with `failure`; whether it was made.
-    fn reached(&self, key: &str, client: Result<Arc<Client>, Lost>) -> bool {
-        let made = client.is_ok();
-        self.update(key, |server| match client {
-            Ok(client) => {
-                server.reach = Reach::Connected;
-                server.client = Some(client);
-            }
-            Err(lost) => {
-                server.reach = match lost {
-                    Lost::Away(why) => Reach::Failed(why.0),
-                    Lost::Mismatch(mismatch) => Reach::Mismatch(mismatch),
-                };
-                server.client = None;
-            }
-        });
-        made
-    }
-
-    /// Lets go of `client`, server `key`'s that stopped answering, whose end the app then hears of.
-    fn let_go(&self, key: &str, client: &Arc<Client>) {
-        self.update(key, |server| {
-            (server.client).take_if(|known| Arc::ptr_eq(known, client));
-        });
-    }
-
-    /// The machine of server `key` to connect once more, which now counts as connecting; none while it is connected
-    /// or once it is no longer added.
-    fn again(&self, key: &str) -> Option<Target> {
-        let target = self
-            .find(key, |server| {
-                (server.reach != Reach::Connected).then(|| server.target.clone())
-            })
-            .flatten()?;
-        self.update(key, |server| server.reach = Reach::Connecting);
-        Some(target)
-    }
-}
-
-fn kept() -> Vec<Kept> {
-    ide_core::settings::State::load_user().get(&KEPT)
-}
+pub(crate) struct Browsing(RefCell<Option<objc2::rc::Retained<ide_ui_workspaces::browse::FolderBrowser>>>);
 
 fn keep(cx: &AppContext) {
-    let kept = cx.servers().kept();
-    if let Err(error) = ide_core::settings::State::load_user().set(&KEPT, &kept) {
+    if let Err(error) = added::store(cx.servers()) {
         crate::diag::report("keeping the added servers", error);
     }
 }
 
 /// Connects the servers the user added, as the app starts.
 pub(crate) fn launched(cx: &AppContext) {
-    for kept in kept() {
+    for kept in added::stored() {
         attach(cx, kept.target);
     }
 }
@@ -256,8 +83,42 @@ fn attach(cx: &AppContext, target: Target) {
     let key = target.account();
     cx.servers().attach(target.clone());
     let connection = cx.remotes().connection_to(&target);
-    connect::start(cx.back(), key, connection);
+    start(cx.back(), key, connection);
     crate::server_workspaces::refresh_panels(cx);
+}
+
+/// Connects server `key` through `connection` in the background and tells the app on the main thread.
+fn start(back: Back, key: String, connection: Arc<Connection>) {
+    let spawned = ide_ui_common::util::spawn("server-attach", move || {
+        let client = connect::reach(&connection, ide_ui_remote::carried_server, ide_product::VERSION)
+            .map(|client| hear(client, &back, &key));
+        ide_core::main_thread::main_soon(move || {
+            back.with(|cx| reached(cx, &key, client.map(Arc::new)));
+        });
+    });
+    if let Err(error) = spawned {
+        ide_core::diag::report("server", format!("cannot connect an added server: {}", error.0));
+    }
+}
+
+/// Has `client` tell the app when the list of server `key` changed or the connection ended, after which the app tries
+/// again a while later.
+fn hear(client: Client, back: &Back, key: &str) -> Client {
+    let (back, key) = (back.clone(), key.to_owned());
+    connect::listen(&client, move |heard| {
+        let (back, key) = (back.clone(), key.clone());
+        ide_core::main_thread::main_soon(move || {
+            back.with(|cx| match heard {
+                Heard::ListChanged => read(cx, &key),
+                Heard::Ended => reached(
+                    cx,
+                    &key,
+                    Err(Explained(t("Die Verbindung wurde getrennt.").to_owned()).into()),
+                ),
+            });
+        });
+    });
+    client
 }
 
 /// The connection to server `key` was made, or failed with `failure`.
@@ -281,7 +142,7 @@ fn reached(cx: &AppContext, key: &str, client: Result<Arc<Client>, Lost>) {
 fn again(cx: &AppContext, key: &str) {
     let Some(target) = cx.servers().again(key) else { return };
     let connection = cx.remotes().connection_to(&target);
-    connect::start(cx.back(), key.to_owned(), connection);
+    start(cx.back(), key.to_owned(), connection);
 }
 
 /// Reads the list of server `key` anew.
@@ -289,24 +150,16 @@ pub(crate) fn read(cx: &AppContext, key: &str) {
     let Some(client) = cx.servers().client(key) else { return };
     let (back, key) = (cx.back(), key.to_owned());
     crate::server_link::off_main(move || {
-        let list = listed(&client);
+        let list = connect::listed(&client);
         ide_core::main_thread::main_soon(move || {
             back.with(|cx| {
                 if let Some(list) = list {
-                    cx.servers().update(&key, |server| server.list = list);
+                    cx.servers().took(&key, list);
                     crate::server_workspaces::refresh_panels(cx);
                 }
             });
         });
     });
-}
-
-/// The list `client`'s server gives.
-fn listed(client: &Client) -> Option<WorkspaceList> {
-    match client.call(Call::Workspaces, connect::ASK) {
-        Ok(Reply::Workspaces(list)) => Some(list),
-        _ => None,
-    }
 }
 
 /// Makes `new` on server `key` and hands on the workspace, or tells the user why there is none.

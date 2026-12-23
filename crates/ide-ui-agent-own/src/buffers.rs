@@ -14,19 +14,20 @@ pub struct EditorBuffers;
 impl ide_agent::Buffers for EditorBuffers {
     fn unsaved(&self, path: &Path) -> Option<bool> {
         if MainThreadMarker::new().is_some() {
-            return Some(holds(&crate::host::host().unsaved_documents(), path));
+            return Some(ide_ui_common::disk::same_place(path, &crate::host::host().unsaved_documents()).is_some());
         }
         let (sender, receiver) = std::sync::mpsc::channel();
-        let path = path.to_path_buf();
         ide_ui_common::util::main_soon(move || {
-            let _ = sender.send(holds(&crate::host::host().unsaved_documents(), &path));
+            let _ = sender.send(crate::host::host().unsaved_documents());
         });
-        receiver.recv_timeout(ANSWER).ok()
+        let open = receiver.recv_timeout(ANSWER).ok()?;
+        Some(holds(&open, path))
     }
 }
 
 /// Whether one of `open` names the file at `path`, a resolved path.
 fn holds(open: &[PathBuf], path: &Path) -> bool {
+    ide_core::main_guard::blocking("resolving the paths of the open editors");
     open.iter()
         .any(|open| open == path || open.canonicalize().is_ok_and(|real| real == path))
 }

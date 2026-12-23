@@ -1,3 +1,12 @@
+use std::sync::Mutex;
+use std::time::Duration;
+
+use ide_companion::wire::{PhoneCall, PhoneEvent, WindowCall};
+use ide_companion::{Action, Command, Device, Forwarded, Outcome, ThreadView, from_json};
+use ide_core::LockIgnoringPoison;
+use ide_thread::actor::{self, Actor};
+use ide_wire::Content;
+use ide_wire::capability::{CI, PHONE, WINDOW};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -9,6 +18,9 @@ use ide_wire::{ClientKind, Endpoint, Event};
 
 use super::*;
 use crate::Client;
+use crate::Hub;
+use crate::cloud::companion::{Companion, Wake};
+use crate::cloud::direct::carry_out_now;
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -72,16 +84,23 @@ fn report(tab: Backing) -> Report {
     }
 }
 
+/// What the direct way answers.
+fn phone(hub: &Hub, call: PhoneCall) -> Result<Content, ide_wire::Refusal> {
+    cloud::direct::phone(hub, call, Actor::of(actor::PHONE))
+}
+
+/// The thread record the direct way gives for `session`.
+fn thread(hub: &Hub, session: &str) -> Option<String> {
+    let session = session.to_owned();
+    phone(hub, PhoneCall::Thread { session })
+        .ok()
+        .map(|json| json.text().to_owned())
+}
+
 /// The snapshot the direct way gives.
 fn direct_snapshot(hub: &Hub) -> Snapshot {
-    let call = Call::Addon {
-        addon: PHONE.into(),
-        call: Content::of(&PhoneCall::Snapshot).unwrap(),
-    };
-    match answer(hub, 9, call) {
-        Reply::Answer(Some(shown)) => Snapshot::from_json(shown.text()).unwrap(),
-        other => panic!("no snapshot: {other:?}"),
-    }
+    let shown = phone(hub, PhoneCall::Snapshot);
+    Snapshot::from_json(shown.expect("a snapshot").text()).unwrap()
 }
 
 /// Says what the windows of `client` show.
@@ -113,7 +132,7 @@ fn the_bridge_writes_one_device_record_whose_snapshot_the_direct_way_gives_too()
     assert_eq!(direct.workspaces[0].id, identity().ids().workspace(Path::new("/w/app")));
     assert_eq!(direct.sessions[0].id, identity().ids().client("local-7.1-2"));
     assert_eq!(
-        phone(&hub, 9, PhoneCall::Bridge).unwrap().text(),
+        phone(&hub, PhoneCall::Bridge).unwrap().text(),
         "\"abc.def.0\"",
         "the app hears that the server writes, and stops writing itself"
     );
@@ -154,7 +173,7 @@ fn an_app_that_connected_before_the_bridge_started_hears_that_it_writes_now() {
 #[test]
 fn without_a_bridge_the_app_keeps_writing() {
     let hub = Hub::new("9.9.9", |_| {});
-    assert_eq!(phone(&hub, 1, PhoneCall::Bridge).unwrap().text(), "null");
+    assert_eq!(phone(&hub, PhoneCall::Bridge).unwrap().text(), "null");
 }
 
 #[test]
@@ -206,7 +225,7 @@ fn what_only_the_mac_can_do_goes_to_the_client_with_its_ids() {
     reported(&client, report(Backing::Client));
     let command = Command {
         id: "c1".into(),
-        sent: crate::cloud::bridge::now_ms(),
+        sent: ide_core::clock::now_ms_f64(),
         action: Action::Push {
             workspace: identity().ids().workspace(Path::new("/w/app")),
             head: "h".into(),
@@ -227,7 +246,7 @@ fn what_only_the_mac_can_do_goes_to_the_client_with_its_ids() {
     );
     assert_eq!(heard.lock_ignoring_poison().len(), 1, "the same command runs once");
     drop(client);
-    eventually(WAIT, "the client left", || hub.client(1).is_none());
+    eventually(WAIT, "the client left", || hub.connected().get(1).is_none());
     let again = Command {
         id: "c2".into(),
         ..command
@@ -301,7 +320,7 @@ fn the_server_shows_the_factorys_orders_and_hands_it_their_commands() {
     );
     let command = Command {
         id: "c1".into(),
-        sent: crate::cloud::bridge::now_ms(),
+        sent: ide_core::clock::now_ms_f64(),
         action: Action::Order {
             session: order.clone(),
             act: ide_companion::OrderAct::Approve,
@@ -336,32 +355,6 @@ fn without_a_factory_an_order_command_is_not_the_servers() {
         act: ide_companion::OrderAct::Approve,
     };
     assert_eq!(crate::cloud::orders::carry_out(&hub, &ids, &action), None);
-}
-
-#[test]
-fn a_preview_answered_directly_carries_its_file_inline() {
-    use base64::Engine;
-    let folder = ide_core::testing::Scratch::new("server-direct-preview");
-    let file = folder.path().join("heft.pdf");
-    std::fs::write(&file, b"%PDF-1.7\x00\xff").unwrap();
-    let preview = ide_companion::FilePreview {
-        path: "heft.pdf".into(),
-        size: 11,
-        ..Default::default()
-    };
-    let answered = answered(Handled::DetailAsset(Detail::Preview(preview), file.clone()));
-    assert_eq!(answered.outcome, Outcome::Done);
-    let asset = base64::engine::general_purpose::STANDARD.decode(answered.asset.unwrap());
-    assert_eq!(asset.unwrap(), std::fs::read(&file).unwrap());
-    let gone = answered_gone(folder.path().join("missing.pdf"));
-    assert!(
-        matches!(gone.outcome, Outcome::Refused(_)),
-        "a file that went is refused"
-    );
-}
-
-fn answered_gone(file: std::path::PathBuf) -> Answered {
-    answered(Handled::DetailAsset(Detail::Preview(Default::default()), file))
 }
 
 fn thread_report(thread: &str) -> Report {
@@ -422,7 +415,7 @@ fn a_new_thread_keeps_its_id_once_its_session_runs_and_an_old_run_s_id_names_not
     hub.tabs().client_gone(1);
     let closing = Command {
         id: "close".into(),
-        sent: crate::cloud::bridge::now_ms(),
+        sent: ide_core::clock::now_ms_f64(),
         action: close,
     };
     assert_eq!(
@@ -442,17 +435,16 @@ fn a_new_thread_keeps_its_id_once_its_session_runs_and_an_old_run_s_id_names_not
     assert_eq!(
         phone(
             &again,
-            9,
             PhoneCall::Thread {
                 session: identity().ids().agent(number)
             }
         ),
-        Err(t("Die Sitzung gibt es auf dem Server nicht mehr.").into()),
+        Err(splat_i18n::t("Die Sitzung gibt es auf dem Server nicht mehr.").into()),
         "an id of the earlier run names no session"
     );
     let close = Command {
         id: "close-next".into(),
-        sent: crate::cloud::bridge::now_ms(),
+        sent: ide_core::clock::now_ms_f64(),
         action: Action::Close {
             session: identity().ids().agent(next),
         },

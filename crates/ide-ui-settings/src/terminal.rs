@@ -4,7 +4,8 @@
 
 use std::cell::RefCell;
 
-use ide_core::settings::{Key, Settings, keys};
+use ide_core::settings::{Key, Settings};
+use ide_terminal_config::keys;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -181,13 +182,18 @@ pub(super) fn switches() -> [Switch; 10] {
     ]
 }
 
-/// Stores the state of the switch `sender` as `key`, and returns it.
+/// Stores the state of the switch `sender` as `key`, and returns what the setting is then; a switch whose state could
+/// not be stored goes back to it.
 fn store(sender: Option<&AnyObject>, key: &Key<bool>) -> bool {
     let on = form::is_on(sender);
-    if let Err(error) = Settings::load_user().set(key, &on) {
-        ide_ui_common::diag::report("settings", error);
+    if ide_ui_common::unsaved::kept("settings", Settings::load_user().set(key, &on)) {
+        return on;
     }
-    on
+    let stored = Settings::load_user().get(key);
+    if let Some(switch) = sender.and_then(|sender| sender.downcast_ref::<NSSwitch>()) {
+        form::set_on(switch, stored);
+    }
+    stored
 }
 
 impl TerminalSettings {

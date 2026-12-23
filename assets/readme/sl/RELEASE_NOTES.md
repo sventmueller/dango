@@ -1,9 +1,11 @@
-- Terminali na iPhonu delujejo v živo: v barvah, brez opazne zakasnitve, z vrstico tipk za puščice, Return in Esc ter poljem za daljše besedilo. Če Mac ali strežnik ni neposredno dosegljiv, gre vnos za Mac z zakasnitvijo prek iClouda.
-- iPhone se lahko v vašem omrežju poveže neposredno, tudi brez Tailscala. To je izklopljeno, dokler v nastavitvah ne vklopite »Tudi v lokalnem omrežju«; vstopijo lahko le seznanjene naprave.
-- Slike, ki jih vrnejo orodja, na primer posnetki zaslona in prebrane slikovne datoteke, so na Macu in iPhonu prikazane pod svojo kartico in jih lahko odprete povečane. iPhone prikazuje tudi fotografije, ki ste jih poslali, in slike podagentov.
-- Pogovorna okna agentov, na primer dovoljenja, strežniki MCP, hooki, skilli in vtičniki, imajo skupno, preglednejšo postavitev; potrditve se prikažejo v oknu, ki mu pripadajo.
-- Codex prikazuje dovoljenja, s katerimi dejansko dela, izhod s shranjevanjem neshranjenega besedila ne zamrzne več, strežnik pa na disk ne zapisuje več okoljskih spremenljivk vaših terminalov, ki lahko vsebujejo skrivnosti.
-- Zavihki po vnovičnem zagonu ohranijo vrstni red, obnovljeni terminali se ne prikažejo več dvakrat, delovni prostor z manjkajočo mapo pa ne odpira več okna za oknom. Veliko zavihkov v razdeljenem podoknu se pomika, namesto da bi razširili okno.
-- ⌘Esc zanesljivo preklaplja med urejevalnikom in vnosom agenta v ospredju.
-- Delovni prostori v ozadju porabijo manj pomnilnika, nameščena aplikacija pa zasede manj prostora na disku.
-- CI s Forgejem, Giteo, GitHubom in GitLabom deluje tudi, kadar oddaljeni repozitoriji navajajo vzdevek SSH: pravo ime vnesite v nastavitvah pod »Gostitelj API«.
+- Shranjevanje ne prepiše več tega, kar je drug program, na primer agent, v istem trenutku zapisal v isto datoteko. Zunanje spremembe se primerjajo v ozadju, zato velike odprte datoteke ne povzročajo več zatikanja urejevalnika.
+- Dango ukaze lupine razume natančneje, preden jih zažene za agenta: prepozna možnosti, ki skrivajo uničujoč ukaz, zavrne pisanje na diskovno napravo, o tem, česar ne razume, pa najprej vpraša. Zato pri redkih možnostih zdaj vpraša pogosteje kot prej.
+- Zahteve za odobritev, ki jih ni mogoče v celoti prebrati, to povedo in ne ponujajo trajnega dovoljenja. Zahteve Codexa za dostop do omrežja navedejo naslov.
+- Software Factory loči napako od praznega rezultata: delovni nalogi se ustavijo z navedenim razlogom, namesto da bi se nadaljevali, kratke napake Gita se poskusijo znova, projekti pa ne čakajo več drug na drugega. Ponavljajoči se delovni nalogi se ne začnejo več vsi hkrati, kadar je datoteka z njihovim urnikom poškodovana.
+- Delovne naloge, ki jih je zapisala novejša različica Danga, starejša samo prikaže, nikoli pa jih ne spremeni ali skrajša.
+- Shranjevanje nastavitev Software Factory v oddaljenem projektu ne zamrzne več aplikacije, pred zamenjavo sprememb, ki jih je medtem naredil nekdo drug, pa se pojavi vprašanje.
+- Osnutek novega delovnega naloga v Software Factory se ne zapira več sam od sebe, starejša različica pa ne zamenja več tega, kar ste pravkar vnesli.
+- Agent, ki mu ni uspelo, kaže »Neuspešno« namesto »Čaka na vas«, sesut agent pa svojega zavihka ne pusti več zasedenega.
+- Terminal, ki ne more risati, ne zadržuje več drugih.
+- Prijava v GitLab se ohrani, ko jo več delov Danga obnavlja hkrati, vnovična povezava takoj po prekinitvi povezave z oddaljenim delovnim prostorom pa deluje.
+- Sprememba mape za sinhronizacijo nastavitev velja takoj, neberljiva datoteka z bližnjicami se nikoli ne prepiše, nastavitve, ki jih ni bilo mogoče shraniti, pa to sporočijo.

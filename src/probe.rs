@@ -9,7 +9,6 @@ pub(crate) use crate::leitstand::selftest_probe::*;
 pub(crate) use crate::leitstand_ui::selftest_probe::*;
 pub(crate) use crate::problems::selftest_probe::*;
 pub(crate) use crate::project::selftest_probe::*;
-pub(crate) use crate::server_agents::selftest_probe::*;
 pub(crate) use crate::server_link::selftest_probe::*;
 pub(crate) use crate::server_tabs::selftest_probe::*;
 pub(crate) use crate::server_workspaces::selftest_probe::*;

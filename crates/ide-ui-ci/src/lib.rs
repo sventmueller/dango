@@ -6,6 +6,7 @@
 
 mod clock;
 mod host;
+mod list;
 mod load;
 mod log_tab;
 mod login;

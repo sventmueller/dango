@@ -15,9 +15,9 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_core_foundation::{CGPoint, CGSize};
 use objc2_foundation::{NSNotificationCenter, NSObjectProtocol};
 use objc2_ui_kit::{
-    NSObjectUIAccessibility as _, UIColor, UIGestureRecognizer, UILayoutConstraintAxis,
-    UINavigationItemLargeTitleDisplayMode, UIResponder, UIScrollView, UIScrollViewContentInsetAdjustmentBehavior,
-    UIScrollViewDelegate, UIStackViewAlignment, UITapGestureRecognizer, UIView, UIViewController,
+    NSObjectUIAccessibility as _, UIColor, UIGestureRecognizer, UINavigationItemLargeTitleDisplayMode, UIResponder,
+    UIScrollView, UIScrollViewContentInsetAdjustmentBehavior, UIScrollViewDelegate, UITapGestureRecognizer, UIView,
+    UIViewController,
 };
 use splat_i18n::t;
 
@@ -29,10 +29,9 @@ use super::canvas::{Canvas, Typed, whole};
 use super::frames::{Front, Said};
 use super::keys::{self, BarKey};
 use super::stream::Stream;
-use super::switcher::Switcher;
 use crate::appearance::{guarded, ns};
 use crate::link;
-use crate::view_kit::{activate, stack};
+use crate::view_kit::activate;
 
 /// The room to swipe in for a program that scrolls itself, whose movement alone counts.
 const ENDLESS: f64 = 100_000.0;
@@ -45,7 +44,6 @@ struct Parts {
     scroll: Retained<UIScrollView>,
     bar: Bar,
     header: Header,
-    switcher: Switcher,
 }
 
 /// What came of the terminal's lines, as it is shown where nothing streams.
@@ -84,6 +82,8 @@ pub(crate) struct Ivars {
     lost: RefCell<Option<String>>,
     lines: Lines,
     front: RefCell<Front>,
+    /// The command the list of sessions names, which says more than the name of the program in front.
+    command: RefCell<Option<String>>,
     /// Ctrl is held for the next key.
     control: Cell<bool>,
     /// The screen shows, and the app is in front.
@@ -202,6 +202,7 @@ impl LiveController {
             lost: RefCell::new(None),
             lines: Lines::default(),
             front: RefCell::default(),
+            command: RefCell::default(),
             control: Cell::new(false),
             visible: Cell::new(false),
             shown: Cell::new(false),
@@ -269,22 +270,9 @@ impl LiveController {
                 this.pressed(pressed);
             }
         });
-        let weak = Weak::from(self);
-        let switcher = Switcher::new(mtm, move |chosen| {
-            if let Some(this) = weak.load() {
-                this.chosen(chosen);
-            }
-        });
-        let foot: [&UIView; 2] = [&switcher.root, &bar.root];
-        let foot = stack(
-            mtm,
-            &foot,
-            UILayoutConstraintAxis::Vertical,
-            0.0,
-            UIStackViewAlignment::Fill,
-        );
-        bound_text(&foot);
-        for part in [&**canvas, &**scroll, &**foot] {
+        let foot = &bar.root;
+        bound_text(foot);
+        for part in [&**canvas, &**scroll, &***foot] {
             part.setTranslatesAutoresizingMaskIntoConstraints(false);
             view.addSubview(part);
         }
@@ -309,9 +297,7 @@ impl LiveController {
             scroll,
             bar,
             header,
-            switcher,
         });
-        self.offer_terminals();
     }
 
     fn canvas(&self) -> Option<&Canvas> {

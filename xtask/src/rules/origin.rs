@@ -18,7 +18,7 @@ const ALLOWED: [&str; 5] = [
     "xtask/src/compare.rs",
     "xtask/src/compare/",
     // The usage text of `compare`, whose `--apps` names the apps it measures.
-    "xtask/src/main.rs",
+    "xtask/src/usage.rs",
     "crates/ide-acp/tests/fixtures/registry.json",
     "crates/ide-lsp/src/language.rs",
 ];
@@ -100,7 +100,7 @@ fn lines_naming(text: &str) -> Vec<usize> {
 }
 
 /// Every file below `folder`, without build output, copied crates and hidden entries.
-fn collect(folder: &Path, files: &mut Vec<std::path::PathBuf>) {
+pub(super) fn collect(folder: &Path, files: &mut Vec<std::path::PathBuf>) {
     let Ok(entries) = std::fs::read_dir(folder) else { return };
     for entry in entries.flatten() {
         let path = entry.path();

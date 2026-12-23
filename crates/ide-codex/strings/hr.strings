@@ -14,3 +14,8 @@
 "Voller Zugriff" = "Potpuni pristup";
 "Zusammenarbeit" = "Suradnja";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Nije jasno je li agent prihvatio poruku. Pogledajte razgovor prije nego što je ponovno pošaljete.";
+"Der Agent kennt die Einstellung {} nicht." = "Agent ne poznaje postavku {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Agent trenutačno ne prima više zahtjeva.";
+"Die Antwort auf {} passt nicht zum Formular." = "Odgovor za {} ne odgovara obrascu.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Naredba se nije mogla pročitati u cijelosti";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Zahtjev za dozvolu nije se mogao pročitati u cijelosti";

@@ -137,12 +137,10 @@ impl Session {
     pub fn account(&self) -> Reply<AccountState> {
         let after: After = Box::new(|result, shared| {
             if let Ok(result) = result {
-                let subscription = {
-                    let mut state = shared.core.state();
+                shared.core.update(|state| {
                     state.caps.learn_account(result);
-                    crate::mapping::usage_subscription(&state.caps)
-                };
-                shared.core.apply(vec![subscription]);
+                    vec![crate::mapping::usage_subscription(&state.caps)]
+                });
                 shared.core.emit(Event::Capabilities);
             }
         });

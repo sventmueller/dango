@@ -167,7 +167,7 @@ pub fn list(root: &Path) -> Vec<ThreadTree> {
     let mut trees: Vec<ThreadTree> = entries
         .flatten()
         .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
-        .filter_map(|e| serde_json::from_slice(&std::fs::read(e.path()).ok()?).ok())
+        .filter_map(|e| kept(&e.path()))
         .collect();
     trees.sort_by(|a, b| a.title.cmp(&b.title).then_with(|| a.branch.cmp(&b.branch)));
     trees
@@ -183,7 +183,21 @@ pub fn tree_of(path: &Path) -> Option<ThreadTree> {
     let name = parts.next()?.as_os_str().to_string_lossy().into_owned();
     parts.next()?;
     let file = all.join(key).join(format!("{name}.json"));
-    serde_json::from_slice(&std::fs::read(file).ok()?).ok()
+    kept(&file)
+}
+
+/// The worktree the app noted in `file`; one it noted but cannot read again is reported, as it shows nowhere.
+fn kept(file: &Path) -> Option<ThreadTree> {
+    let read = std::fs::read(file).and_then(|bytes| Ok(serde_json::from_slice(&bytes)?));
+    match read {
+        Ok(tree) => Some(tree),
+        Err(error) => {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                ide_core::diag::report("reading a thread worktree", format!("{}: {error}", file.display()));
+            }
+            None
+        }
+    }
 }
 
 /// Whether `path` lies in the folder of the thread and order worktrees.

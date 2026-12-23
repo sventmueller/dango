@@ -1,6 +1,6 @@
-//! The learning loop of B47: findings that come back across a folder's orders, from which a scout proposes a change
-//! to `AGENTS.md` or `CLAUDE.md` once an order ended escalated or failed. The proposal is an order of its own: the
-//! scout's specification waits at G1, and nothing of it reaches the working copy without G2.
+//! The learning loop (B47): findings that come back across a folder's orders, from which a scout proposes a change to
+//! `AGENTS.md` or `CLAUDE.md` once an order ended escalated or failed. The proposal is an order of its own: the scout's
+//! specification waits at G1, and nothing of it reaches the working copy without G2.
 
 use std::collections::BTreeMap;
 

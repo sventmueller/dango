@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use ide_ui_common::ui_size;
 use ide_ui_common::util::{activate, hide_from_voiceover, label, ns, symbol, symbol_at, tinted};
-use ide_ui_common::workspace_host::WorkspaceId;
+use ide_ui_common::workspace_host::{AgentStatus, WorkspaceId};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::{
@@ -161,15 +161,30 @@ pub(super) fn heading_height() -> f64 {
     ui_size::scaled(HEADING_HEIGHT)
 }
 
-/// What a workspace's documents report, as its row shows it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// What a workspace's documents report, as its row shows it, the most pressing last.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Status {
     /// Nothing works and nothing waits.
     #[default]
     Quiet,
     Working,
+    /// Something ended with an error.
+    Failed,
     /// Something waits for the user.
     Waiting,
+}
+
+impl Status {
+    /// What documents of `statuses` report together: the most pressing of them.
+    pub fn of(statuses: impl IntoIterator<Item = AgentStatus>) -> Status {
+        let reported = |status| match status {
+            AgentStatus::Idle | AgentStatus::Attention => Status::Quiet,
+            AgentStatus::Running => Status::Working,
+            AgentStatus::Failed => Status::Failed,
+            AgentStatus::Waiting => Status::Waiting,
+        };
+        statuses.into_iter().map(reported).max().unwrap_or_default()
+    }
 }
 
 /// Keeps `table`'s rows two lines high at the interface size the user chose.
@@ -292,11 +307,12 @@ fn detail(row: &Row) -> String {
     parts.join(" · ")
 }
 
-/// The dot's colour and what it means, as a tab's dot has them: red waits for the user, green works.
+/// The dot's colour and what it means, as a tab's dot has them: red waits for the user or failed, green works.
 fn status_words(status: Status) -> Option<(Retained<NSColor>, &'static str)> {
     match status {
         Status::Quiet => None,
         Status::Working => Some((NSColor::systemGreenColor(), t("Arbeitet"))),
+        Status::Failed => Some((NSColor::systemRedColor(), t("Fehlgeschlagen"))),
         Status::Waiting => Some((NSColor::systemRedColor(), t("Wartet auf dich"))),
     }
 }
@@ -356,6 +372,21 @@ mod tests {
             ..row(None)
         };
         assert_eq!(detail(&waiting), format!("/src/project · {}", t("Wartet auf dich")));
+    }
+
+    #[test]
+    fn a_failed_agent_says_so_and_only_one_that_waits_is_more_pressing() {
+        use AgentStatus::{Attention, Failed, Idle, Running, Waiting};
+        assert_eq!(Status::of([Running, Failed, Idle]), Status::Failed);
+        assert_eq!(Status::of([Failed, Waiting, Running]), Status::Waiting);
+        assert_eq!(Status::of([Idle, Running]), Status::Working);
+        assert_eq!(Status::of([Attention]), Status::Quiet);
+        assert_eq!(Status::of([]), Status::Quiet);
+        let failed = Row {
+            status: Status::Failed,
+            ..row(None)
+        };
+        assert_eq!(detail(&failed), format!("/src/project · {}", t("Fehlgeschlagen")));
     }
 
     #[test]

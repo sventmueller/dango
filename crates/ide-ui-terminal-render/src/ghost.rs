@@ -46,7 +46,7 @@ pub(crate) fn paint(canvas: &mut impl Canvas, fonts: &Fonts, theme: &Theme, scre
 
 #[cfg(test)]
 mod tests {
-    use ide_terminal::{Cursor, Damage, InputModes, Point, Rgb};
+    use ide_terminal::{Cursor, InputModes, Point, Rgb};
     use objc2_core_foundation::CGRect;
 
     use super::*;
@@ -77,7 +77,7 @@ mod tests {
         Snapshot {
             columns: 20,
             lines: 3,
-            rows: vec![Vec::new(); 3],
+            rows: vec![Vec::new().into(); 3],
             cursor: Cursor {
                 point: cursor,
                 shape: CursorShape::Block,
@@ -88,7 +88,6 @@ mod tests {
             selection: None,
             display_offset: 0,
             history: 0,
-            damage: Damage::Full,
             background: theme.palette.background,
             modes: InputModes::default(),
             images: Default::default(),

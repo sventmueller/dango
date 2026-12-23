@@ -167,7 +167,6 @@ fn hook_frames() -> String {
 
 pub(super) fn picture(controller: &WindowController, name: &str) {
     if let Some(window) = controller.window() {
-        window.displayIfNeeded();
         snapshot(&window, name);
     }
 }
@@ -241,11 +240,11 @@ fn sidebar_let_go(root: PathBuf, key: AgentKey) {
     let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
-    let ai = controller.tab_with_key(&tab.tab_key());
-    let other = controller.tab_ids().into_iter().find(|id| Some(*id) != ai);
+    let ai = controller.tabs().with_key(&tab.tab_key());
+    let other = controller.tabs().ids().into_iter().find(|id| Some(*id) != ai);
     if let (Some(ai), Some(other)) = (ai, other) {
-        controller.select_tab_by_id(ai);
-        controller.select_tab_by_id(other);
+        controller.tabs().select(ai);
+        controller.tabs().select(other);
     }
     let held = root.clone();
     helpers::wait_until(
@@ -337,7 +336,7 @@ fn subagent_asks(controller: &WindowController, root: PathBuf, then: impl FnOnce
                 dock.is_none(),
                 format!("{dock:?}"),
             );
-            let mark = crate::host::status_colour(tab.agent_status());
+            let mark = crate::window::tab_status::colour(tab.agent_status());
             check(
                 "an AI tab that waits for the user has a red dot",
                 mark.as_deref() == Some(&*objc2_app_kit::NSColor::systemRedColor()),
@@ -382,8 +381,8 @@ fn subagent_asks(controller: &WindowController, root: PathBuf, then: impl FnOnce
                 grown.is_empty() && shrunk.is_empty(),
                 format!("grown {grown:?}, shrunk {shrunk:?}"),
             );
-            if let Some(id) = controller.tab_with_key(&tab.tab_key()) {
-                controller.close_tab(id);
+            if let Some(id) = controller.tabs().with_key(&tab.tab_key()) {
+                controller.tabs().close(id);
             }
             then();
         },

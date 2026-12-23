@@ -8,15 +8,33 @@ use crate::context::AppContext;
 
 /// Tapa's switches by their path in Tapa's settings file, each with the setting that holds it here.
 const SWITCHES: [(&[&str], Key<bool>); 9] = [
-    (&["input", "field"], keys::TERMINAL_INPUT_FIELD),
-    (&["input", "vim"], keys::TERMINAL_INPUT_VIM),
-    (&["input", "suggestions"], keys::TERMINAL_SUGGESTIONS),
-    (&["input", "menu_as_you_type"], keys::TERMINAL_MENU_AS_YOU_TYPE),
-    (&["input", "highlighting"], keys::TERMINAL_HIGHLIGHTING),
-    (&["input", "underline_errors"], keys::TERMINAL_UNDERLINE_ERRORS),
-    (&["terminal", "blocks"], keys::TERMINAL_BLOCKS),
-    (&["terminal", "paste_protection"], keys::TERMINAL_PASTE_PROTECTION),
-    (&["terminal", "copy_on_select"], keys::TERMINAL_COPY_ON_SELECT),
+    (&["input", "field"], ide_terminal_config::keys::TERMINAL_INPUT_FIELD),
+    (&["input", "vim"], ide_terminal_config::keys::TERMINAL_INPUT_VIM),
+    (
+        &["input", "suggestions"],
+        ide_terminal_config::keys::TERMINAL_SUGGESTIONS,
+    ),
+    (
+        &["input", "menu_as_you_type"],
+        ide_terminal_config::keys::TERMINAL_MENU_AS_YOU_TYPE,
+    ),
+    (
+        &["input", "highlighting"],
+        ide_terminal_config::keys::TERMINAL_HIGHLIGHTING,
+    ),
+    (
+        &["input", "underline_errors"],
+        ide_terminal_config::keys::TERMINAL_UNDERLINE_ERRORS,
+    ),
+    (&["terminal", "blocks"], ide_terminal_config::keys::TERMINAL_BLOCKS),
+    (
+        &["terminal", "paste_protection"],
+        ide_terminal_config::keys::TERMINAL_PASTE_PROTECTION,
+    ),
+    (
+        &["terminal", "copy_on_select"],
+        ide_terminal_config::keys::TERMINAL_COPY_ON_SELECT,
+    ),
 ];
 
 /// The field of `config` that the switch at `path` sets.
@@ -49,10 +67,13 @@ pub(super) fn of(settings: &Settings) -> Config {
 
 /// Whether the setting `name` changes what the terminals show or do.
 fn concerns_terminals(name: &str) -> bool {
-    [keys::FONT_SIZE.declared(), keys::OPTION_AS_META.declared()]
-        .into_iter()
-        .chain(SWITCHES.iter().map(|(_, key)| key.declared()))
-        .any(|setting| setting.name == name)
+    [
+        keys::FONT_SIZE.declared(),
+        ide_terminal_config::keys::OPTION_AS_META.declared(),
+    ]
+    .into_iter()
+    .chain(SWITCHES.iter().map(|(_, key)| key.declared()))
+    .any(|setting| setting.name == name)
 }
 
 /// The settings `names` changed, here or through the sync: the open terminals take up those of them they use.

@@ -228,7 +228,9 @@ impl Checkpoints {
         let result = self.set_paths(paths, to, &present);
         if result.is_err() {
             // Every path was as in `from`, so writing that again undoes whatever part of the change happened.
-            let _ = self.set_paths(paths, from, &was);
+            if let Err(error) = self.set_paths(paths, from, &was) {
+                ide_core::diag::report("putting files back after a failed undo", error);
+            }
         }
         self.space.disk().follow();
         result

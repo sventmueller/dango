@@ -6,8 +6,9 @@ use ide_companion::{Action, Backing, Forwarded, Kind, Report, ReportedTab, Repor
 use ide_ui_common::workspace_host::{Trust, Workspace};
 use splat_i18n::t;
 
+use crate::host::{extras_host, places_host, summaries_host, terminals_host};
 use crate::snapshot::{agent_session, agent_status, masked, shown_workspace, step, workspace_id};
-use crate::{Answer, State, host};
+use crate::{Answer, State};
 
 /// What this app's ids start with in what it tells its server, in place of the prefix of its iCloud instance.
 pub const LOCAL: &str = "local";
@@ -26,7 +27,7 @@ pub fn report(cx: &State) -> Report {
 fn reported(cx: &State, workspace: Workspace) -> ReportedWorkspace {
     let id = workspace_id(cx, LOCAL, workspace);
     let shown = shown_workspace(workspace, &id, "");
-    let remote = host().remote(workspace);
+    let remote = places_host().remote(workspace);
     let folder = match &remote {
         Some(remote) => remote.base.clone(),
         None => workspace
@@ -37,12 +38,12 @@ fn reported(cx: &State, workspace: Workspace) -> ReportedWorkspace {
     let unsaved = if folder.as_os_str().is_empty() {
         Vec::new()
     } else {
-        host().unsaved_below(&folder)
+        summaries_host().unsaved_below(&folder)
     };
     let mut tabs = terminals(workspace, &id);
     tabs.extend(agents(cx, workspace, &id));
     tabs.extend(
-        (host().more_sessions(workspace, &id).into_iter()).map(|session| ReportedTab {
+        (extras_host().more_sessions(workspace, &id).into_iter()).map(|session| ReportedTab {
             client: session.id,
             kind: session.kind,
             title: session.title,
@@ -58,7 +59,7 @@ fn reported(cx: &State, workspace: Workspace) -> ReportedWorkspace {
         }),
     );
     let listed = if remote.is_none() {
-        host().listed(workspace)
+        places_host().listed(workspace)
     } else {
         None
     };
@@ -82,7 +83,7 @@ fn reported(cx: &State, workspace: Workspace) -> ReportedWorkspace {
 }
 
 fn terminals(workspace: Workspace, id: &str) -> Vec<ReportedTab> {
-    (host().terminals(workspace).into_iter())
+    (terminals_host().terminals(workspace).into_iter())
         .map(|terminal| ReportedTab {
             client: format!("{id}-{}", terminal.tab.get()),
             kind: Kind::Terminal,
@@ -91,13 +92,13 @@ fn terminals(workspace: Workspace, id: &str) -> Vec<ReportedTab> {
             status: terminal.status,
             agent: None,
             finished: 0,
-            backing: host()
+            backing: places_host()
                 .server_terminal(workspace, terminal.tab)
                 .map_or(Backing::Client, Backing::Terminal),
             thread: None,
             modes: Vec::new(),
             command: None,
-            tab: host().server_tab(workspace, terminal.tab),
+            tab: places_host().server_tab(workspace, terminal.tab),
         })
         .collect()
 }
@@ -122,7 +123,7 @@ fn agents(cx: &State, workspace: Workspace, id: &str) -> Vec<ReportedTab> {
                 modes: (ide_ui_agent::modes(tab).into_iter())
                     .map(crate::view::mode_choice)
                     .collect(),
-                tab: tab.tab().and_then(|at| host().server_tab(workspace, at)),
+                tab: tab.tab().and_then(|at| places_host().server_tab(workspace, at)),
             })
         })
         .collect()

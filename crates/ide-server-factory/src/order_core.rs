@@ -182,7 +182,7 @@ fn session(row: &Row, workspace: &str) -> Option<Session> {
         workspace: workspace.to_owned(),
         kind: Kind::Order,
         title: row.title().to_owned(),
-        detail: words::status(row.station(), row.condition(), row.held()),
+        detail: words::row_status(row),
         status: status_of(row.station(), row.condition()),
         agent: row.agent().map(str::to_owned),
         finished: 0,
@@ -237,11 +237,14 @@ pub fn view(leitstand: &Leitstand, root: &Path, id: &OrderId) -> Result<Detail, 
         .panel(root)
         .and_then(|panel| {
             let rows = panel.groups().iter().flat_map(|(_, rows)| rows);
-            rows.into_iter()
-                .find(|row| row.id() == id)
-                .map(|row| words::status(row.station(), row.condition(), row.held()))
+            rows.into_iter().find(|row| row.id() == id).map(words::row_status)
         })
         .unwrap_or_else(|| tab.condition().to_owned());
+    // The view lists no files then, which would read as an order that changed nothing.
+    let state = match tab.unread_diff() {
+        Some(why) => format!("{state}\n{why}"),
+        None => state,
+    };
     let files = ide_leitstand::review_files(leitstand, root, id)
         .iter()
         .map(|(file, _)| diff::change_of(file))
@@ -285,7 +288,10 @@ pub fn diff(leitstand: &Leitstand, root: &Path, id: &OrderId, file: &str) -> Res
     let files = ide_leitstand::review_files(leitstand, root, id);
     if files.is_empty() {
         // Reading the order's tab model starts reading its diff, which is there on the next fetch.
-        let _ = leitstand.detail(root, id);
+        let tab = leitstand.detail(root, id);
+        if let Some(why) = tab.as_ref().and_then(Tab::unread_diff) {
+            return Err(Explained(why.to_owned()));
+        }
         return Err(Explained(
             t("Der Diff des Auftrags wird noch gelesen. Bitte gleich noch einmal.").to_owned(),
         ));

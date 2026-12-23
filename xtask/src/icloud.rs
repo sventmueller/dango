@@ -79,23 +79,6 @@ impl Grant {
     }
 }
 
-/// Builds the debug bundle signed for iCloud.
-pub(crate) fn bundle(production: bool) -> Result<PathBuf, String> {
-    let build = Build::Debug;
-    let app = assemble(build, &version()?, None)?;
-    let identity = development_identity(&mut System)?;
-    sign(
-        &mut System,
-        &app,
-        &identity,
-        build,
-        false,
-        Some(&Grant::debug(production)),
-    )?;
-    register(&app)?;
-    Ok(app)
-}
-
 /// The hash of the only Apple Development identity in the login keychain, the certificate the profile names.
 pub(crate) fn development_identity(sh: &mut dyn Shell) -> Result<String, String> {
     let listed = sh.stdout(Command::new("security").args(["find-identity", "-v", "-p", "codesigning"]))?;

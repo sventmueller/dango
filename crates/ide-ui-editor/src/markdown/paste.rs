@@ -38,7 +38,7 @@ pub fn rich(view: &EditorTextView, pasteboard: &NSPasteboard) -> bool {
         plain: plain.as_deref(),
     };
     let folder = doc_dir(view);
-    let store = folder.as_deref().and_then(|dir| crate::host::host().store(dir));
+    let store = folder.as_deref().and_then(|dir| crate::host::disk_host().store(dir));
     let mut named = BTreeSet::new();
     let converted = paste_as_markdown(&pasted, &mut |image| match image {
         ImageSource::Address(address) => Some((*address).to_string()),

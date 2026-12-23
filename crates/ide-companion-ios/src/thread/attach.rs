@@ -8,7 +8,6 @@ use std::sync::{Mutex, PoisonError};
 
 use block2::RcBlock;
 use dispatch2::{DispatchQoS, DispatchQueue, GlobalQueueIdentifier};
-use ide_companion::MAX_IMAGES;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Bool, NSObject};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, extern_class, msg_send};
@@ -27,6 +26,7 @@ use splat_i18n::t;
 
 use super::ThreadController;
 use crate::appearance::{guarded, ns};
+use crate::thread_model::draft::Picked;
 use crate::view_kit::{activate, later, round};
 
 /// The side of the "+" button as drawn, the same as the microphone's.
@@ -103,7 +103,7 @@ define_class!(
                 let image = Shared(image);
                 let done = later(&*owner, |owner: &ThreadController, made: Option<(PathBuf, Shared)>| {
                     if let Some((path, thumb)) = made {
-                        owner.attach(path, thumb.0, None);
+                        attach(owner, path, thumb, None);
                     }
                 });
                 DispatchQueue::global_queue(GlobalQueueIdentifier::QualityOfService(DispatchQoS::UserInitiated))
@@ -203,7 +203,7 @@ impl Attacher {
     }
 
     fn camera(&self) {
-        let Some(owner) = self.ivars().owner.load().filter(|o| o.room() > 0) else {
+        let Some(owner) = self.ivars().owner.load().filter(|o| o.ivars().composer.room() > 0) else {
             return;
         };
         let picker = UIImagePickerController::new(self.mtm());
@@ -217,7 +217,7 @@ impl Attacher {
         let Some(owner) = self.ivars().owner.load() else {
             return;
         };
-        let room = owner.room();
+        let room = owner.ivars().composer.room();
         if room == 0 {
             return;
         }
@@ -237,6 +237,12 @@ impl Attacher {
     }
 }
 
+/// Attaches the JPEG file at `path`, named `name`, to the next prompt of `owner`.
+fn attach(owner: &ThreadController, path: PathBuf, thumb: Shared, name: Option<String>) {
+    let thumb = thumb.0;
+    owner.ivars().composer.attach(owner, Picked { path, name, thumb });
+}
+
 /// Loads the image of `result` off the main thread and attaches it to `owner`'s prompt once it is a JPEG file.
 fn load(owner: &ThreadController, result: &PHPickerResult) {
     // SAFETY: the result is the picker's answer and only read here.
@@ -250,7 +256,7 @@ fn load(owner: &ThreadController, result: &PHPickerResult) {
         owner,
         move |owner: &ThreadController, made: Option<(PathBuf, Shared)>| {
             if let Some((path, thumb)) = made {
-                owner.attach(path, thumb.0, name);
+                attach(owner, path, thumb, name);
             }
         },
     )));
@@ -382,9 +388,4 @@ pub(super) fn tile(mtm: MainThreadMarker, image: &UIImage) -> Retained<UIView> {
         view.heightAnchor().constraintEqualToConstant(TILE),
     ]);
     view.into_super()
-}
-
-/// How many more images a prompt with `count` takes.
-pub(super) fn room(count: usize) -> usize {
-    MAX_IMAGES.saturating_sub(count)
 }

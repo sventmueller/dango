@@ -1,5 +1,5 @@
 //! Carrying out what a factory asks for (`ide_factory::Effect`): sessions on the main thread, git on the
-//! Leitstand's own lane, gates and the preparation of worktrees on threads of their own, files on the disk lane,
+//! lane of its repository, gates and the preparation of worktrees on threads of their own, files on the disk lane,
 //! publishing to GitHub or GitLab in `publish`. Every
 //! result comes back as an input with the order's id (E143); a result for an order whose folder is gone finds
 //! nothing and is dropped.
@@ -9,20 +9,21 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ide_core::Cancel;
-use ide_factory::budget::Spend;
+use ide_factory::checks::Cause;
 use ide_factory::effect::{SandboxRun, ScanRange};
-use ide_factory::event::OpResult;
-use ide_factory::evidence::{Manifest, ManifestEntry};
-use ide_factory::{Effect, InputKind, OperationId, OrderId, RunId};
+use ide_factory::event::{Action, OpResult};
+use ide_factory::input::{RefChange, ReviewInput};
+use ide_factory::{Effect, InputKind, OperationId, OrderId, RunId, SessionEvent};
 
+use super::delivery::{Delivery, RepositoryNews};
 use super::desk::Desk;
 use super::launching::Wanted;
+use super::not_run::NotRun;
+use super::owed::Owed;
 use super::sessions::Stop;
-use super::{
-    Back, Bridge, Delivery, Folders, GIT, Leitstand, freeze, gates, git, manifest, notices, power, publish, siblings,
-    store,
-};
+use super::{Back, Bridge, Folders, Leitstand, freeze, gates, git, manifest, notices, power, publish, retry, store};
 use crate::Host;
+use crate::model::faults::Stopped;
 
 /// How long a job waits for the login shell's environment, read once at launch.
 pub(super) const ENVIRONMENT_WAIT: Duration = Duration::from_secs(15);
@@ -31,7 +32,7 @@ pub(super) const ENVIRONMENT_WAIT: Duration = Duration::from_secs(15);
 #[derive(Default)]
 pub(super) struct Work {
     /// The main repository's refs before each order's running turn (E173).
-    pub(super) snapshots: BTreeMap<OrderId, ide_git::RefSnapshot>,
+    pub(super) snapshots: BTreeMap<OrderId, Result<ide_git::RefSnapshot, Cause>>,
     /// What stops each order's running gate (C67).
     gates: BTreeMap<OrderId, Cancel>,
     /// Where each order's builder asks for checks during its turn (E493).
@@ -42,12 +43,12 @@ pub(super) struct Work {
 
 /// What an effect needs to know of its order, read on the main thread.
 #[derive(Clone)]
-struct Info {
+pub(super) struct Info {
     title: String,
     branch: String,
-    base_branch: String,
+    pub(super) base_branch: String,
     worktree: Option<PathBuf>,
-    frozen: Option<PathBuf>,
+    pub(super) frozen: Option<PathBuf>,
 }
 
 /// The login shell's environment, waited for.
@@ -58,11 +59,13 @@ pub(super) fn login(services: &dyn crate::LoginHost) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-fn done_failed(order: OrderId, op: OperationId, error: &impl ide_core::explain::Explain) -> InputKind {
-    InputKind::Done {
+/// What the order hears of its operation `op` when the work for it is lost.
+pub(super) fn lost(order: &OrderId, op: &OperationId) -> impl FnOnce(NotRun) -> InputKind + Send + 'static {
+    let (order, op) = (order.clone(), op.clone());
+    move |why| InputKind::Done {
         order,
         op,
-        result: git::failed(error),
+        result: git::failed(&why),
     }
 }
 
@@ -93,12 +96,17 @@ impl Leitstand {
                 },
             ),
             Effect::SendPrompt {
+                order,
                 session,
                 prompt,
                 text,
                 schema,
-                ..
-            } => self.send_prompt(cx, root, &session, prompt, text, schema),
+            } => {
+                if !self.send_prompt(root, &session, prompt, text, schema) {
+                    let ended = InputKind::Session(order, session, SessionEvent::Exited);
+                    self.input(cx, root, ended);
+                }
+            }
             Effect::StopTurn { session, .. } => self.sessions.borrow_mut().stop_session(&session, Stop::Turn),
             Effect::StopBackground { session, .. } => {
                 self.sessions.borrow_mut().stop_session(&session, Stop::Background)
@@ -118,6 +126,7 @@ impl Leitstand {
             }
             Effect::WakeLock { hold, running } => power::hold(self, root, hold, running),
             Effect::AddToDay { service, spend, .. } => self.add_to_day(cx, service.as_deref(), &spend),
+            Effect::ReadDay { .. } => super::day::read_day(self, true),
             Effect::Confirm { hash } => self.confirm(root, hash),
             Effect::StopGate { order } => {
                 if let Some(folder) = self.folders.borrow().get(root)
@@ -154,23 +163,27 @@ impl Leitstand {
                 images,
             } => self.run_gate(root, order, run_id, index, &name, run, images),
             Effect::SnapshotRefs { order } => {
-                let (folder, back) = (root.to_path_buf(), self.back());
-                self.bridge.on_git(root, move |main, _| {
-                    if let Ok(snapshot) = main.and_then(|main| git::refs(&main)) {
-                        back.deliver(Delivery::Refs(folder, order, snapshot));
-                    }
-                    None
+                let (folder, id) = (root.to_path_buf(), order.clone());
+                let owed = Owed::new(self.back(), move |why| {
+                    Delivery::Repository(folder, RepositoryNews::Refs(id, Err(why.into())))
+                });
+                let folder = root.to_path_buf();
+                self.bridge.on_lane(root, owed, move |main, _| {
+                    let snapshot = main.and_then(|main| git::refs(&main)).map_err(cause);
+                    Delivery::Repository(folder.clone(), RepositoryNews::Refs(order.clone(), snapshot))
                 });
             }
             Effect::CompareRefs { order } => self.compare_refs(root, order, info.map(|i| i.branch).unwrap_or_default()),
             Effect::ReadManifest { order, copied } => {
-                let folder = root.to_path_buf();
-                self.bridge.on_git(root, move |main, _| {
-                    Some(InputKind::Manifest(
-                        order,
-                        manifest::read(&folder, &copied, main.ok().as_ref().map(|r| &r.git)),
-                    ))
-                });
+                let (folder, id) = (root.to_path_buf(), order.clone());
+                self.bridge.on_git(
+                    root,
+                    move |why| InputKind::Manifest(id, Err(why.into())),
+                    move |main, _| {
+                        let read = main.and_then(|main| manifest::read(&folder, &copied, &main.git));
+                        InputKind::Manifest(order.clone(), read.map_err(cause))
+                    },
+                );
             }
             other => self.worktree_effect(root, other, info),
         }
@@ -185,64 +198,75 @@ impl Leitstand {
         match effect {
             Effect::ScanSecrets { order, run_id, range } => {
                 let desk = self.folders.desk(root, &order);
-                self.bridge.on_git(root, move |main, _| {
-                    if let Some(desk) = desk {
-                        desk.quiet();
-                    }
-                    let since = match &range {
-                        ScanRange::Pending => "HEAD".to_string(),
-                        ScanRange::Diff { base, .. } => base.clone(),
-                    };
-                    let scan =
-                        main.and_then(|main| git::scan(&main, &worktree, &since, &freeze::frozen_rules(&frozen)));
-                    Some(InputKind::Scanned(
-                        order,
-                        run_id,
-                        scan.unwrap_or(ide_factory::gates::SecretScan::NotInstalled),
-                    ))
-                })
+                let id = order.clone();
+                self.bridge.on_git(
+                    root,
+                    move |why| InputKind::Scanned(id, run_id, Err(why.into())),
+                    move |main, _| {
+                        if let Some(desk) = &desk {
+                            desk.quiet();
+                        }
+                        let since = match &range {
+                            ScanRange::Pending => "HEAD".to_string(),
+                            ScanRange::Diff { base, .. } => base.clone(),
+                        };
+                        let scan =
+                            main.and_then(|main| git::scan(&main, &worktree, &since, &freeze::frozen_rules(&frozen)?));
+                        InputKind::Scanned(order.clone(), run_id, scan.map_err(cause))
+                    },
+                )
             }
             Effect::Commit {
                 order,
                 op,
                 message,
                 parent,
-            } => self.bridge.on_git(root, move |main, _| {
-                let result = match main.and_then(|main| git::open_in(&main, &worktree)) {
-                    Ok(copy) => git::commit(&copy, &branch, &op, &message, &parent),
+            } => {
+                let id = op.clone();
+                self.operate(root, order, op, move |main| match git::open_in(main, &worktree) {
+                    Ok(copy) => git::commit(&copy, &branch, &id, &message, &parent),
                     Err(error) => git::failed(&error),
-                };
-                Some(InputKind::Done { order, op, result })
-            }),
+                });
+            }
             Effect::DiffNames {
                 order,
                 run_id,
                 base,
                 head,
-            } => self.bridge.on_git(root, move |main, _| {
-                let changes = main
-                    .and_then(|main| git::diff_names(&main, &base, &head))
-                    .unwrap_or_default();
-                Some(InputKind::Diff(order, run_id, changes))
-            }),
-            Effect::CollectReviewInput { order, base, head } => self.bridge.on_git(root, move |main, _| {
-                let input = main
-                    .and_then(|main| git::open_in(&main, &worktree))
-                    .and_then(|copy| git::review_input(&copy, &base, &head));
-                let (diff, commits) = input.unwrap_or_default();
-                Some(InputKind::ReviewInput { order, diff, commits })
-            }),
+            } => {
+                let id = order.clone();
+                self.bridge.on_git(
+                    root,
+                    move |why| InputKind::Diff(id, run_id, Err(why.into())),
+                    move |main, _| {
+                        let changes = main.and_then(|main| git::diff_names(&main, &base, &head));
+                        InputKind::Diff(order.clone(), run_id, changes.map_err(cause))
+                    },
+                )
+            }
+            Effect::CollectReviewInput { order, base, head } => {
+                let id = order.clone();
+                self.bridge.on_git(
+                    root,
+                    move |why| InputKind::ReviewInput(id, Err(why.into())),
+                    move |main, _| {
+                        let input = main
+                            .and_then(|main| git::open_in(&main, &worktree))
+                            .and_then(|copy| git::review_input(&copy, &base, &head))
+                            .map(|(diff, commits)| ReviewInput { diff, commits });
+                        InputKind::ReviewInput(order.clone(), input.map_err(cause))
+                    },
+                )
+            }
             Effect::RejectHunks { order, op, hunks } => {
                 let base = self.folders.base_of(root, &order);
-                self.bridge.on_git(root, move |main, _| {
-                    let rejected = main
-                        .and_then(|main| git::open_in(&main, &worktree))
-                        .and_then(|copy| git::reject_hunks(&copy, &base, &hunks));
-                    let result = match rejected {
+                self.operate(root, order, op, move |main| {
+                    let rejected =
+                        git::open_in(main, &worktree).and_then(|copy| git::reject_hunks(&copy, &base, &hunks));
+                    match rejected {
                         Ok(()) => OpResult::Reversed,
                         Err(error) => git::failed(&error),
-                    };
-                    Some(InputKind::Done { order, op, result })
+                    }
                 });
             }
             other => self.merge_effect(&folder, other),
@@ -253,14 +277,13 @@ impl Leitstand {
     fn merge_effect(&self, root: &Path, effect: Effect) {
         let (folder, back) = (root.to_path_buf(), self.back());
         match effect {
-            Effect::MergeTarget { order, op, .. } => self.bridge.on_git(root, move |main, _| {
-                let result = match (main, git::tree_of(&folder, &order)) {
-                    (Ok(main), Some(tree)) => git::merge_target(&main, &tree),
-                    (Err(error), _) => git::failed(&error),
-                    (Ok(_), None) => no_worktree(),
-                };
-                Some(InputKind::Done { order, op, result })
-            }),
+            Effect::MergeTarget { order, op, .. } => {
+                let id = order.clone();
+                self.operate(root, order, op, move |main| match git::tree_of(&folder, &id) {
+                    Some(tree) => git::merge_target(main, &tree),
+                    None => git::stopped(Stopped::NoWorktree),
+                });
+            }
             Effect::CompareDiffs {
                 order,
                 run_id,
@@ -268,26 +291,36 @@ impl Leitstand {
                 old_head,
                 new_base,
                 new_head,
-            } => self.bridge.on_git(root, move |main, _| {
-                let same = main.and_then(|main| git::same_diff(&main, (&old_base, &old_head), (&new_base, &new_head)));
-                Some(InputKind::Compared(order, run_id, same.unwrap_or(false)))
-            }),
-            Effect::TakeOver { order, op, head, .. } => self.bridge.on_git(root, move |main, _| {
-                let result = match (main, git::tree_of(&folder, &order)) {
-                    (Ok(main), Some(tree)) => git::take_over(&main, &tree, &head),
-                    (Err(error), _) => git::failed(&error),
-                    (Ok(_), None) => no_worktree(),
-                };
-                Some(InputKind::Done { order, op, result })
-            }),
-            Effect::RemoveCheckpoints { order, op, threads } => self.bridge.on_git(root, move |main, _| {
-                let worktree = git::tree_of(&folder, &order).map(|t| t.path);
-                let result = match main {
-                    Ok(main) => git::remove_checkpoints(&main, worktree.as_deref(), &threads),
-                    Err(error) => git::failed(&error),
-                };
-                Some(InputKind::Done { order, op, result })
-            }),
+            } => {
+                let id = order.clone();
+                self.bridge.on_git(
+                    root,
+                    move |_| InputKind::Compared(id, run_id, false),
+                    move |main, _| {
+                        let same =
+                            main.and_then(|main| git::same_diff(&main, (&old_base, &old_head), (&new_base, &new_head)));
+                        let same = same.unwrap_or_else(|error| {
+                            ide_core::diag::report("comparing an order's diff after a merge", error);
+                            false
+                        });
+                        InputKind::Compared(order.clone(), run_id, same)
+                    },
+                )
+            }
+            Effect::TakeOver { order, op, head, .. } => {
+                let id = order.clone();
+                self.operate(root, order, op, move |main| match git::tree_of(&folder, &id) {
+                    Some(tree) => git::take_over(main, &tree, &head),
+                    None => git::stopped(Stopped::NoWorktree),
+                });
+            }
+            Effect::RemoveCheckpoints { order, op, threads } => {
+                let id = order.clone();
+                self.operate(root, order, op, move |main| {
+                    let worktree = git::tree_of(&folder, &id).map(|t| t.path);
+                    git::remove_checkpoints(main, worktree.as_deref(), &threads)
+                });
+            }
             Effect::RemoveWorktree {
                 order,
                 op,
@@ -297,20 +330,19 @@ impl Leitstand {
                 reports,
             } => {
                 let desk = self.folders.desk(root, &order);
-                self.bridge.on_git(root, move |main, _| {
-                    if let Some(desk) = desk {
+                self.folders.forget_refs(root, &order);
+                let id = order.clone();
+                self.operate(root, order, op, move |main| {
+                    if let Some(desk) = &desk {
                         desk.quiet();
                     }
-                    if let Err(error) = ide_factory::reports::keep(Path::new(&path), &folder, &order, &reports) {
+                    if let Err(error) = ide_factory::reports::keep(Path::new(&path), &folder, &id, &reports) {
                         ide_core::diag::report("keeping an order's reports", error);
                     }
-                    let result = match main {
-                        Ok(main) => git::remove_worktree(&main, &folder, &order, &path, &branch, keep_branch),
-                        Err(error) => git::failed(&error),
-                    };
+                    let result = git::remove_worktree(main, &folder, &id, &path, &branch, keep_branch);
                     measure_space(&back, &folder);
-                    Some(InputKind::Done { order, op, result })
-                })
+                    result
+                });
             }
             Effect::Verify { ref order, ref op, .. } if self.folders.setup_runs(root, order, op) => {}
             Effect::Verify {
@@ -318,78 +350,67 @@ impl Leitstand {
                 op,
                 action,
                 target,
-            } => self.bridge.on_git(root, move |main, _| {
-                let reached = main.and_then(|main| git::verify(&main, &folder, &order, &action, &target));
-                match reached {
-                    Ok(reached) => Some(InputKind::Verified { order, op, reached }),
-                    Err(error) => Some(done_failed(order, op, &error)),
+            } => self.bridge.on_git(root, lost(&order, &op), move |main, _| {
+                let (order, op) = (order.clone(), op.clone());
+                match main.and_then(|main| git::verify(&main, &folder, &order, &action, &target)) {
+                    Ok(reached) => InputKind::Verified { order, op, reached },
+                    Err(error) => InputKind::Done {
+                        order,
+                        op,
+                        result: git::failed(&error),
+                    },
                 }
             }),
             _ => {}
         }
     }
 
-    fn compare_refs(&self, root: &Path, order: OrderId, branch: String) {
-        let before = self
-            .folders
-            .borrow_mut()
-            .get_mut(root)
-            .and_then(|f| f.work.snapshots.remove(&order));
-        self.bridge.on_git(root, move |main, _| {
-            let after = main.and_then(|main| git::refs(&main));
-            let changes = match (before, after) {
-                (Some(before), Ok(after)) => git::ref_changes(&before, &after, &branch),
-                _ => Vec::new(),
-            };
-            Some(InputKind::Refs(order, changes))
-        });
-    }
-
-    /// Makes the order's worktree, copies the listed files from the working copy and runs the setup command (E188).
-    fn prepare(
+    /// Runs the operation `op` of `order` on the lane of its repository. Before it is tried again it is checked whether
+    /// the try before reached its target after all, as after a restart, so nothing happens twice (E167).
+    fn operate(
         &self,
         root: &Path,
         order: OrderId,
         op: OperationId,
-        branch: String,
-        copy: Vec<String>,
-        setup: Option<SandboxRun>,
+        mut work: impl FnMut(&git::Repos) -> OpResult + Send + 'static,
     ) {
-        let Some(info) = self.folders.info(root, &order) else {
-            return;
-        };
-        let run_folder = self.folders.next_run(root, &order);
-        let cancel = self.folders.setup_started(root, &order, &op);
-        let id = order.clone();
+        let begun = self.with_order(root, &order, |o| o.work().open_operation(&op).cloned());
+        // The folder can be gone while the branch is not, and removing both again does no harm.
+        let checked = begun.flatten().filter(|a| !matches!(a, Action::RemoveWorktree { .. }));
         let folder = root.to_path_buf();
-        let (back, services) = (self.back(), self.bridge.services());
-        let started = crate::spawn("order-worktree", move || {
-            let root = folder;
-            let login = login(&*services);
-            let result = match git::open(&root, &login) {
-                Ok(main) => prepared(
-                    &main,
-                    &root,
-                    &order,
-                    &branch,
-                    &info.base_branch,
-                    &copy,
-                    setup,
-                    run_folder,
-                    &login,
-                    cancel.clone(),
-                    info.frozen.as_deref(),
-                ),
+        self.bridge.on_git(root, lost(&order, &op), move |main, again| {
+            let reached = |main: &git::Repos| match checked.as_ref().filter(|_| again) {
+                Some(action) => git::verify(main, &folder, &order, action, &action.target(&op)),
+                None => Ok(None),
+            };
+            let result = match main.and_then(|main| Ok((reached(&main)?, main))) {
+                Ok((Some(reached), _)) => reached,
+                Ok((None, main)) => work(&main),
                 Err(error) => git::failed(&error),
             };
-            measure_space(&back, &root);
-            let input = super::setups::ended(order.clone(), op.clone(), result, &cancel);
-            back.deliver(Delivery::SetupEnded(root, order, op, Box::new(input)));
+            InputKind::Done {
+                order: order.clone(),
+                op: op.clone(),
+                result,
+            }
         });
-        if let Err(why) = started {
-            self.folders.setup_gone(root, &id);
-            ide_core::diag::report("preparing an order's worktree", why);
-        }
+    }
+
+    fn compare_refs(&self, root: &Path, order: OrderId, branch: String) {
+        let before = self
+            .folders
+            .borrow()
+            .get(root)
+            .and_then(|f| f.work.snapshots.get(&order).cloned());
+        let id = order.clone();
+        self.bridge.on_git(
+            root,
+            move |why| InputKind::Refs(id, Err(why.into())),
+            move |main, _| {
+                let after = main.and_then(|main| git::refs(&main)).map_err(cause);
+                InputKind::Refs(order.clone(), refs_changed(before.clone(), after, &branch))
+            },
+        );
     }
 
     /// Freezes the agent configuration of the working copy for the order (E172).
@@ -399,12 +420,17 @@ impl Leitstand {
         };
         let into = store::frozen(&project, &order);
         let root = root.to_path_buf();
-        let back = self.back();
+        let owed = {
+            let (root, order) = (root.clone(), order.clone());
+            Owed::new(self.back(), move |why| {
+                Delivery::Input(root, Box::new(InputKind::Frozen(order, Err(why.into()))))
+            })
+        };
         let queued = ide_core::lane::DISK.try_run(move || {
             let frozen = freeze::freeze(&root, &patterns, &into)
                 .map(|dir| dir.to_string_lossy().into_owned())
-                .map_err(|error| ide_core::explain::Explain::explain(&error));
-            back.deliver(Delivery::Input(root, Box::new(InputKind::Frozen(order, frozen))));
+                .map_err(cause);
+            owed.answer(Delivery::Input(root, Box::new(InputKind::Frozen(order, frozen))));
         });
         if queued.is_err() {
             ide_core::diag::report("freezing an order's configuration", "the disk lane took no more work");
@@ -435,7 +461,19 @@ impl Leitstand {
         }
         let label = splat_i18n::tf("Prüfstation {} von „{}“", &[name, &info.title]);
         let root = root.to_path_buf();
-        let (back, services) = (self.back(), self.bridge.services());
+        let services = self.bridge.services();
+        let owed = {
+            let (root, order) = (root.clone(), order.clone());
+            Owed::new(self.back(), move |why| {
+                let lost = InputKind::GateDone {
+                    order,
+                    run_id,
+                    index,
+                    outcome: Err(why.into()),
+                };
+                Delivery::Input(root, Box::new(lost))
+            })
+        };
         let started = crate::spawn("order-gate", move || {
             let login = login(&*services);
             let place = gates::Place {
@@ -445,9 +483,10 @@ impl Leitstand {
                 folder,
             };
             let images = images.map(|dir| gates::images_folder(&dir, &ide_core::paths::home()));
-            let (job, copy) = gates::Job::at(place, run, images, label, cancel, &login);
-            let outcome = gates::run(&job, copy.as_ref());
-            back.deliver(Delivery::Input(
+            let outcome = gates::Job::at(place, run, images, label, cancel, &login)
+                .and_then(|(job, copy)| gates::run(&job, Some(&copy)))
+                .map_err(cause);
+            owed.answer(Delivery::Input(
                 root,
                 Box::new(InputKind::GateDone {
                     order,
@@ -461,48 +500,10 @@ impl Leitstand {
             ide_core::diag::report("running an order's gate", why);
         }
     }
-
-    /// Adds `spend` to the daily account across projects and tells every folder (E168).
-    fn add_to_day(&self, cx: &dyn Host, service: Option<&str>, spend: &Spend) {
-        let day = {
-            let mut shared = self.shared.borrow_mut();
-            shared.day = super::clock::today(&shared.day, self.clock.now().wall);
-            let today = shared.day.day().to_string();
-            shared.day.add(&today, service, spend);
-            shared.day.clone()
-        };
-        self.keep_day(cx, day);
-    }
-
-    /// Starts the daily account afresh once its day is over, and tells every folder, even while nothing spends: orders
-    /// paused for yesterday's budget go on (E168).
-    pub(super) fn roll_day(&self, cx: &dyn Host) {
-        let rolled = {
-            let mut shared = self.shared.borrow_mut();
-            let day = super::clock::today(&shared.day, self.clock.now().wall);
-            (day != shared.day).then(|| {
-                shared.day = day.clone();
-                day
-            })
-        };
-        if let Some(day) = rolled {
-            self.keep_day(cx, day);
-        }
-    }
-
-    /// Keeps `day` as the daily account and hands it to every folder.
-    fn keep_day(&self, cx: &dyn Host, day: ide_factory::budget::DailyAccount) {
-        let kept = day.clone();
-        let queued = ide_core::lane::DISK.try_run(move || store::save_day(&store::base(), &kept));
-        if queued.is_err() {
-            ide_core::diag::report("keeping the daily account", "the disk lane took no more work");
-        }
-        self.broadcast(cx, &InputKind::Day(day));
-    }
 }
 
 impl Folders {
-    fn info(&self, root: &Path, order: &OrderId) -> Option<Info> {
+    pub(super) fn info(&self, root: &Path, order: &OrderId) -> Option<Info> {
         let folders = self.borrow();
         let order = folders.get(root)?.factory.order(order)?;
         Some(Info {
@@ -512,6 +513,13 @@ impl Folders {
             worktree: order.work().worktree().map(PathBuf::from),
             frozen: order.work().frozen().map(PathBuf::from),
         })
+    }
+
+    /// Lets the snapshot of the refs before the last turn of `order` go, which works no more.
+    fn forget_refs(&self, root: &Path, order: &OrderId) {
+        if let Some(folder) = self.borrow_mut().get_mut(root) {
+            folder.work.snapshots.remove(order);
+        }
     }
 
     pub(super) fn project(&self, root: &Path) -> Option<PathBuf> {
@@ -551,7 +559,7 @@ impl Folders {
     /// Removes what the app keeps of the deleted `order`, in the app's data folder and the project folder.
     pub(super) fn delete_order(&self, root: &Path, order: &OrderId) {
         if let Some(folder) = self.borrow_mut().get_mut(root) {
-            folder.sections.remove(order);
+            folder.diffs.forget(order);
         }
         let Some(project) = self.project(root) else { return };
         let (root, order) = (root.to_path_buf(), order.clone());
@@ -570,106 +578,107 @@ impl Folders {
 }
 
 impl Bridge {
-    /// Runs `job` with the folder's repository on the Leitstand's git lane, once the login shell's environment is
-    /// known, and hands what it gives to the factory.
+    /// Runs `job` with the folder's repository on that repository's lane, once the login shell's environment is known,
+    /// and hands what it gives to the factory, or what `lost` makes of the reason when the job is lost. A fault that
+    /// goes away by itself has `job` run again, which hears so (E519).
     pub(super) fn on_git(
         &self,
         root: &Path,
-        job: impl FnOnce(ide_git::Result<git::Repos>, &[(String, String)]) -> Option<InputKind> + Send + 'static,
+        lost: impl FnOnce(NotRun) -> InputKind + Send + 'static,
+        mut job: impl FnMut(ide_git::Result<git::Repos>, bool) -> InputKind + Send + 'static,
     ) {
-        let root = root.to_path_buf();
-        let back = self.back();
+        let (folder, id) = (root.to_path_buf(), root.to_path_buf());
+        let owed = Owed::new(self.back(), move |why| Delivery::Input(id, Box::new(lost(why))));
+        self.on_lane(root, owed, move |main, again| {
+            Delivery::Input(folder.clone(), Box::new(job(main, again)))
+        });
+    }
+
+    /// [`Bridge::on_git`] for a job whose answer `owed` is any delivery.
+    pub(super) fn on_lane(
+        &self,
+        root: &Path,
+        owed: Owed,
+        mut job: impl FnMut(ide_git::Result<git::Repos>, bool) -> Delivery + Send + 'static,
+    ) {
+        self.queue_git(root, move |root, login| {
+            let tried = |again: bool| job(git::open(root, login), again);
+            owed.answer(retry::patiently(tried, Delivery::fault));
+        });
+    }
+
+    /// Runs `job` on the lane of the repository of `root` with the login shell's environment once it is known.
+    pub(super) fn queue_git(&self, root: &Path, job: impl FnOnce(&Path, &'static [(String, String)]) + Send + 'static) {
+        let (lanes, root) = (self.git.clone(), root.to_path_buf());
         self.with_environment(move |login| {
-            let queued = GIT.try_run(move || {
-                let main = git::open(&root, login);
-                if let Some(input) = job(main, login) {
-                    back.deliver(Delivery::Input(root, Box::new(input)));
-                }
-            });
-            if queued.is_err() {
-                ide_core::diag::report("an order's git", "the lane took no more work");
+            let folder = root.clone();
+            if let Err(refused) = lanes.run(&root, move || job(&folder, login)) {
+                ide_core::diag::report("queueing an order's git", format!("{refused:?}"));
             }
         });
     }
 }
 
-fn no_worktree() -> OpResult {
-    OpResult::Failed {
-        detail: splat_i18n::t("Der Worktree des Auftrags ist nicht mehr da.").into(),
-    }
-}
-
-/// Measures the space the folder's worktrees take and hands it to the fleet line (R68).
-fn measure_space(back: &Back, root: &Path) {
-    let bytes = manifest::size(&ide_git::thread_trees::folder(root));
-    back.deliver(Delivery::Space(root.to_path_buf(), bytes));
-}
-
-/// The worktree made, the files copied and the setup command run.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "what one preparation needs, gathered on the main thread"
-)]
-fn prepared(
-    main: &git::Repos,
-    root: &Path,
-    order: &OrderId,
+/// What changed since the snapshot `before`, or why nobody can tell: without one, as after a restart, the comparison
+/// says nothing.
+fn refs_changed(
+    before: Option<Result<ide_git::RefSnapshot, Cause>>,
+    after: Result<ide_git::RefSnapshot, Cause>,
     branch: &str,
-    base_branch: &str,
-    copy: &[String],
-    setup: Option<SandboxRun>,
-    run_folder: Option<PathBuf>,
-    login: &[(String, String)],
-    cancel: Cancel,
-    frozen: Option<&Path>,
-) -> OpResult {
-    let tree = match git::make_worktree(main, root, order, branch, base_branch) {
-        Ok(tree) => tree,
-        Err(failed) => return *failed,
-    };
-    siblings::link(root, &tree.path);
-    let mut copied = Vec::new();
-    for path in copy {
-        if let Err(error) = freeze::copy_listed(root, &tree.path, path, copy) {
-            return git::failed(&error);
+) -> Result<Vec<RefChange>, Cause> {
+    let before = before.unwrap_or_else(|| Err(NotRun::NoRefsBefore.into()))?;
+    Ok(git::ref_changes(&before, &after?, branch))
+}
+
+/// Why a check has no result after `error`.
+fn cause(error: impl Into<NotRun>) -> Cause {
+    error.into().into()
+}
+
+/// Measures the space the folder's worktrees take on the upkeep lane and hands it to the fleet line (R68).
+pub(super) fn measure_space(back: &Back, root: &Path) {
+    let size = manifest::Size::of(ide_git::thread_trees::folder(root));
+    measure_on(back.clone(), root.to_path_buf(), size);
+}
+
+/// Measures on in steps, so the settings and the state the lane also writes wait for none of the gigabytes a build
+/// folder holds.
+fn measure_on(back: Back, root: PathBuf, mut size: manifest::Size) {
+    let queued = ide_core::lane::UPKEEP.try_run(move || {
+        if size.step() {
+            measure_on(back, root, size);
+        } else {
+            back.deliver(Delivery::Repository(root, RepositoryNews::Space(size.bytes())));
         }
-        copied.push(ManifestEntry::Copied {
-            path: path.clone(),
-            hash: manifest::hash(&root.join(path)),
-        });
-    }
-    let setup = setup.map(|run| {
-        let copy = git::open_in(main, &tree.path).ok();
-        let job = gates::Job {
-            env: ide_process::order_env::for_orders(login, &[]),
-            docker: Vec::new(),
-            rules: gates::rules(frozen, root),
-            common_dir: copy.as_ref().map(|c| c.common_dir().to_path_buf()),
-            dependencies: siblings::targets(root),
-            links: siblings::links(root, &tree.path),
-            images: None,
-            worktree: tree.path.clone(),
-            folder: run_folder.unwrap_or_else(|| tree.path.with_extension("setup")),
-            run,
-            label: splat_i18n::tf("Einrichtung von „{}“", &[&tree.title]),
-            cancel,
-        };
-        gates::run(&job, copy.as_ref())
     });
-    let base_tree = main
-        .branch_head(branch)
-        .ok()
-        .flatten()
-        .map(|head| head.tree)
-        .unwrap_or_default();
-    let prepared = OpResult::Prepared {
-        path: tree.path.to_string_lossy().into_owned(),
-        tree: base_tree,
-        setup,
-        copied: Manifest::new(copied).entries().to_vec(),
-    };
-    match git::mark_prepared(main, &tree.path, &prepared) {
-        Ok(()) => prepared,
-        Err(error) => git::failed(&error),
+    if queued.is_err() {
+        ide_core::diag::report("measuring the worktrees of orders", "the upkeep lane took no more work");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn failed<T>(why: &str) -> Result<T, Cause> {
+        Err(ide_core::explain::Explained(why.into()).into())
+    }
+
+    #[test]
+    fn refs_are_compared_only_with_a_snapshot_before_and_one_after() {
+        let snapshot = ide_git::RefSnapshot::default;
+        assert_eq!(
+            refs_changed(Some(Ok(snapshot())), Ok(snapshot()), "order/o-1"),
+            Ok(Vec::new())
+        );
+        assert!(refs_changed(None, Ok(snapshot()), "order/o-1").is_err());
+        assert_eq!(
+            refs_changed(Some(failed("before")), Ok(snapshot()), "order/o-1"),
+            failed("before")
+        );
+        assert_eq!(
+            refs_changed(Some(Ok(snapshot())), failed("after"), "order/o-1"),
+            failed("after")
+        );
     }
 }

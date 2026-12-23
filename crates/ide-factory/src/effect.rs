@@ -319,6 +319,8 @@ pub enum Effect {
         service: Option<String>,
         spend: Spend,
     },
+    /// Read the daily account again; one that still cannot be read is set aside, and the day counts from zero.
+    ReadDay { order: OrderId },
     /// Store a confirmation for this project on this Mac (E190).
     Confirm { hash: String },
 }
@@ -358,6 +360,7 @@ impl Effect {
             | Effect::Verify { order, .. }
             | Effect::WriteSpec { order, .. }
             | Effect::Notify { order, .. }
+            | Effect::ReadDay { order }
             | Effect::AddToDay { order, .. } => Some(order),
             Effect::WakeLock { .. } | Effect::Confirm { .. } => None,
         }

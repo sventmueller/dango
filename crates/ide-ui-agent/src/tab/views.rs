@@ -1,0 +1,317 @@
+//! The views of an agent tab and how they stand: the head, the conversation or what keeps the session from running, and
+//! below them the queue, the note about trust, the composer and the status line.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use ide_thread::Thread;
+use ide_ui_common::util::{activate, auto_layout};
+use ide_ui_common::workspace_host::Workspace;
+use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
+use objc2::{MainThreadMarker, Message};
+use objc2_app_kit::{NSLayoutConstraint, NSView, NSWindow};
+use objc2_foundation::{NSEdgeInsets, NSNotificationCenter, NSObjectProtocol};
+use splat_i18n::t;
+
+use super::identity::Identity;
+use super::queue::QueueRows;
+use super::root::AgentRoot;
+use crate::composer::Composer;
+use crate::field::{ComposeField, ComposerSetup};
+use crate::header::Header;
+use crate::overlay::ProblemCard;
+use crate::source::Problem;
+use crate::status::StatusLine;
+use crate::tab_trust::TrustNote;
+use crate::target::AgentTarget;
+use crate::timeline::{Abilities, Timeline};
+use crate::{AgentKey, ui};
+
+/// The room on either side of the conversation, which takes the rest of the tab's width.
+#[cfg_attr(
+    not(feature = "selftest"),
+    expect(unreachable_pub, reason = "the self-test re-exports it")
+)]
+pub const SIDE_MARGIN: f64 = 16.0;
+/// The widest the composer gets; it stands in the middle below a wider conversation.
+#[cfg_attr(
+    not(feature = "selftest"),
+    expect(unreachable_pub, reason = "the self-test re-exports it")
+)]
+pub const INPUT_WIDTH: f64 = 852.0;
+/// The room between the composer and the conversation's edges.
+#[cfg_attr(
+    not(feature = "selftest"),
+    expect(unreachable_pub, reason = "the self-test re-exports it")
+)]
+pub const INPUT_INSET: f64 = 14.0;
+/// How strongly the composer fills the conversation's width up to `INPUT_WIDTH`: above the content's hugging and the
+/// holding priority of the window's content, below the sidebar's, so a wide window neither narrows nor moves it.
+const FILL_PRIORITY: f32 = 255.0;
+
+pub(crate) struct Views {
+    /// Takes the actions of the tab's controls, which hold it weakly.
+    target: Retained<AgentTarget>,
+    root: Retained<AgentRoot>,
+    header: Header,
+    timeline: Timeline,
+    problem: ProblemCard,
+    queue: QueueRows,
+    trust_note: TrustNote,
+    composer: Composer,
+    status: StatusLine,
+    /// Hears that the user changed the text size.
+    text_size: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
+}
+
+impl Drop for Views {
+    fn drop(&mut self) {
+        if let Some(observer) = self.text_size.take() {
+            // SAFETY: An observer this center handed out.
+            unsafe { NSNotificationCenter::defaultCenter().removeObserver(observer.as_ref()) };
+        }
+    }
+}
+
+impl Views {
+    /// The views of the tab `key` in `workspace` on `thread`, not laid out yet; `follows` says whether it shows a
+    /// session it did not start.
+    pub(super) fn new(
+        workspace: &Workspace,
+        agents: &Rc<crate::State>,
+        key: AgentKey,
+        identity: &Identity,
+        thread: Arc<Thread>,
+        follows: bool,
+    ) -> Views {
+        let mtm = workspace.mtm();
+        let target = AgentTarget::new(mtm, key, agents);
+        let cwd = identity.cwd().to_path_buf();
+        let abilities = Abilities::of(identity.agent(), follows);
+        let figures = agents.kit.figures();
+        let timeline = Timeline::new(mtm, key, &target, thread, cwd.clone(), abilities, figures);
+        let field = ComposeField::build(
+            mtm,
+            ComposerSetup {
+                cwd,
+                workspace: Some(workspace.id()),
+                return_sends: true,
+                placeholder: t("⌘Esc zum Fokussieren oder Verlassen").to_string(),
+                outside_as_files: false,
+                markdown: false,
+            },
+            crate::composer::GROWS,
+            timeline.inputs().borrow().pictures.clone(),
+            crate::host::host().dictation(mtm),
+        );
+        let composer = Composer::new(mtm, field, &target);
+        let mic = composer.field.mic.as_ref();
+        let status = StatusLine::new(mtm, key, &agents.context_gauges, mic.map(|mic| &*mic.line));
+        if let Some(mic) = mic {
+            let dictated = crate::dictated::TabComposer::new(agents, key);
+            crate::host::host().dictate_into(mic, &composer.field.text_view, Rc::new(dictated));
+        }
+        Views {
+            root: AgentRoot::new(mtm, key, agents),
+            header: Header::new(mtm, &target),
+            timeline,
+            problem: ProblemCard::new(mtm),
+            queue: QueueRows::new(mtm),
+            trust_note: TrustNote::new(mtm, &target),
+            composer,
+            status,
+            text_size: RefCell::new(None),
+            target,
+        }
+    }
+
+    pub(crate) fn target(&self) -> &AgentTarget {
+        &self.target
+    }
+
+    pub(crate) fn header(&self) -> &Header {
+        &self.header
+    }
+
+    pub(crate) fn timeline(&self) -> &Timeline {
+        &self.timeline
+    }
+
+    pub(crate) fn composer(&self) -> &Composer {
+        &self.composer
+    }
+
+    pub(crate) fn status(&self) -> &StatusLine {
+        &self.status
+    }
+
+    #[cfg(feature = "selftest")]
+    pub(crate) fn problem(&self) -> &ProblemCard {
+        &self.problem
+    }
+
+    #[cfg(feature = "selftest")]
+    pub(crate) fn queue(&self) -> &QueueRows {
+        &self.queue
+    }
+
+    #[cfg(feature = "selftest")]
+    pub(crate) fn trust_note(&self) -> &TrustNote {
+        &self.trust_note
+    }
+
+    /// The view the window shows as the tab.
+    pub(super) fn root(&self) -> Retained<NSView> {
+        Retained::into_super(self.root.retain())
+    }
+
+    /// The window the tab stands in, unless it is out of every window.
+    pub(crate) fn window(&self) -> Option<Retained<NSWindow>> {
+        self.root.window()
+    }
+
+    /// Whether the tab is the one showing in its window.
+    pub(super) fn is_shown(&self) -> bool {
+        self.root.window().is_some_and(|w| crate::in_view::in_front(&w)) && !self.root.isHiddenOrHasHiddenAncestor()
+    }
+
+    /// Moves the keyboard focus to the composer, remembering where it was.
+    pub(super) fn take_focus(&self) {
+        if let Some(window) = self.root.window() {
+            self.composer.take_focus(&window);
+        }
+    }
+
+    /// Gives the keyboard focus back to where it was before the composer took it.
+    pub(super) fn give_back_focus(&self) {
+        if let Some(window) = self.root.window() {
+            self.composer.give_back_focus(&window);
+        }
+    }
+
+    /// Calls `changed` whenever the user changes the text size, until the tab goes.
+    pub(super) fn follow_text_size(&self, changed: impl Fn() + 'static) {
+        *self.text_size.borrow_mut() = Some(crate::text_size::follow(changed));
+    }
+
+    /// Shows the head, the timeline, the composer and the status line at the text size the user chose.
+    pub(super) fn text_size_changed(&self) {
+        self.header.text_size_changed();
+        self.timeline.text_size_changed();
+        self.composer.text_size_changed();
+        self.status.text_size_changed();
+    }
+
+    /// Shows what keeps the session of `agent` from running, `methods` its ways to sign in, or takes it away; `note`
+    /// says whether the composer stands below the note about trust. Without an agent that could start here there is
+    /// nothing to write to, so the composer goes.
+    pub(super) fn show_problem(&self, problem: Option<(&Problem, &[ide_thread::AuthMethod])>, agent: &str, note: bool) {
+        self.problem.show(&self.target, problem, agent);
+        self.trust_note.show(note);
+        let blocked = matches!(problem, Some((Problem::Untrusted(_) | Problem::NotFound, _)));
+        self.composer.card().setHidden(blocked);
+    }
+
+    /// Says how far the installation of the agent got; whether an overlay shows that.
+    pub(crate) fn show_progress(&self, text: &str) -> bool {
+        self.problem.show_progress(text)
+    }
+
+    /// Shows the messages of `queue` that wait and whether the agent is `compacting`.
+    pub(crate) fn show_queue(&self, compacting: bool, queue: &[(usize, String)]) {
+        self.queue.show(&self.target, compacting, queue);
+    }
+
+    /// Lays the views out, with `first` above all others at the foot.
+    pub(super) fn lay_out(&self, mtm: MainThreadMarker, first: Option<&NSView>) {
+        let root: &NSView = &self.root;
+        let line = ui::separator(mtm);
+        let column = NSView::new(mtm);
+        column.setTranslatesAutoresizingMaskIntoConstraints(false);
+        let foot: Vec<&NSView> = first
+            .into_iter()
+            .chain([
+                self.queue.view() as &NSView,
+                &self.composer.field.suggestions.view,
+                self.trust_note.view(),
+                self.composer.card(),
+                &self.status.view,
+            ])
+            .collect();
+        let bottom = ui::column(mtm, 6.0, &foot);
+        self.status.view.setEdgeInsets(NSEdgeInsets {
+            top: 0.0,
+            left: 4.0,
+            bottom: 0.0,
+            right: 4.0,
+        });
+        for view in [&*self.header.view as &NSView, &line, &column] {
+            root.addSubview(view);
+        }
+        let holder = self.problem.view();
+        for view in [self.timeline.view() as &NSView, holder, &bottom] {
+            column.addSubview(view);
+        }
+        auto_layout(&[holder]);
+        let scroll = self.timeline.view();
+        let constraints: Vec<Retained<NSLayoutConstraint>> = vec![
+            self.header.view.topAnchor().constraintEqualToAnchor(&root.topAnchor()),
+            self.header
+                .view
+                .leadingAnchor()
+                .constraintEqualToAnchor(&root.leadingAnchor()),
+            self.header
+                .view
+                .trailingAnchor()
+                .constraintEqualToAnchor(&root.trailingAnchor()),
+            line.topAnchor()
+                .constraintEqualToAnchor(&self.header.view.bottomAnchor()),
+            line.leadingAnchor().constraintEqualToAnchor(&root.leadingAnchor()),
+            line.trailingAnchor().constraintEqualToAnchor(&root.trailingAnchor()),
+            column.topAnchor().constraintEqualToAnchor(&line.bottomAnchor()),
+            column.bottomAnchor().constraintEqualToAnchor(&root.bottomAnchor()),
+            column
+                .leadingAnchor()
+                .constraintEqualToAnchor_constant(&root.leadingAnchor(), SIDE_MARGIN),
+            column
+                .trailingAnchor()
+                .constraintEqualToAnchor_constant(&root.trailingAnchor(), -SIDE_MARGIN),
+            scroll.topAnchor().constraintEqualToAnchor(&column.topAnchor()),
+            scroll.leadingAnchor().constraintEqualToAnchor(&column.leadingAnchor()),
+            scroll
+                .trailingAnchor()
+                .constraintEqualToAnchor(&column.trailingAnchor()),
+            scroll
+                .bottomAnchor()
+                .constraintEqualToAnchor_constant(&bottom.topAnchor(), -6.0),
+            holder.centerXAnchor().constraintEqualToAnchor(&scroll.centerXAnchor()),
+            holder.centerYAnchor().constraintEqualToAnchor(&scroll.centerYAnchor()),
+            holder
+                .widthAnchor()
+                .constraintLessThanOrEqualToAnchor(&scroll.widthAnchor()),
+        ];
+        activate(constraints.into_iter().chain(input_constraints(&bottom, &column)));
+    }
+}
+
+/// The composer and what stands above and below it at the foot of `column`: as wide as the column but for its inset,
+/// at most `INPUT_WIDTH`, in the middle.
+fn input_constraints(bottom: &NSView, column: &NSView) -> Vec<Retained<NSLayoutConstraint>> {
+    let fill = bottom
+        .widthAnchor()
+        .constraintEqualToAnchor_constant(&column.widthAnchor(), -2.0 * INPUT_INSET);
+    fill.setPriority(FILL_PRIORITY);
+    vec![
+        bottom.centerXAnchor().constraintEqualToAnchor(&column.centerXAnchor()),
+        bottom
+            .leadingAnchor()
+            .constraintGreaterThanOrEqualToAnchor_constant(&column.leadingAnchor(), INPUT_INSET),
+        bottom.widthAnchor().constraintLessThanOrEqualToConstant(INPUT_WIDTH),
+        fill,
+        bottom
+            .bottomAnchor()
+            .constraintEqualToAnchor_constant(&column.bottomAnchor(), -8.0),
+    ]
+}

@@ -8,28 +8,37 @@
 
 mod api;
 mod clock;
+mod day;
+mod delivery;
 mod desk;
+mod diffs;
+pub mod direct;
 mod drafts;
 mod effects;
 mod freeze;
 mod gates;
 mod git;
 mod host;
+mod inbox;
 mod intake;
+mod lanes;
 mod launching;
 mod learning;
 mod lifecycle;
+mod listeners;
 mod main_thread;
 mod manifest;
-pub mod model;
 pub mod models;
+mod not_run;
 mod notices;
 mod now;
+mod owed;
 mod own_agent;
 mod power;
 #[cfg(feature = "selftest")]
 pub mod probe;
 mod publish;
+mod retry;
 mod rules;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -42,23 +51,27 @@ mod trial;
 pub mod wire;
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::rc::{Rc, Weak};
+use std::rc::Weak;
 use std::sync::Arc;
 use std::time::Duration;
 
 use ide_core::explain::{Explain, Explained};
-use ide_core::lane::Lane;
 use ide_core::settings::{Key, Sharing};
 use ide_factory::workflow::UserDefaults;
 use ide_factory::workflow::rules::Confirmations;
 use ide_factory::{Effect, Factory, Input, InputKind, OrderId, Refusal, RestoreProblem, Step};
 
-pub use api::{Command, ListenerId, review_files};
+use delivery::{AppNews, Delivery, LogNews};
+
+pub use api::Command;
+pub use diffs::review_files;
 pub use drafts::{discard_draft, draft_context, draft_id, drafts, keep_file, save_draft, start_draft};
 pub use host::{ForgeHost, Host, LoginHost, OwnAgentHost, Services, SleepHost, TrustHost, ViewsHost, WindowsHost};
+pub use ide_leitstand_model as model;
 pub use lifecycle::QuitWrite;
+pub use listeners::ListenerId;
 pub use main_thread::{MainBound, MainThread};
 pub use sessions::{Found, SessionAccess};
 pub use trial::{choose_setup, confirm_setup, setup, try_setup};
@@ -66,79 +79,11 @@ pub use trial::{choose_setup, confirm_setup, setup, try_setup};
 /// The user's defaults for orders in every project (E183), kept on this Mac (E113).
 pub const DEFAULTS: Key<UserDefaults> = Key::user("factoryDefaults", Sharing::PerMac, UserDefaults::default);
 
-/// The orchestrator's git, one call after the other, so a ref snapshot never sees half of another order's change.
-static GIT: Lane = Lane::with_start("ide-orders", 1, 256, ide_core::priority::utility);
-
 /// How often running orders are looked at for their limits (E168).
 const TICK: Duration = Duration::from_secs(1);
 
 /// How many ticks pass between two readings of the workflow file, which a `git pull` may change (E190).
 const RULES_EVERY: u64 = 10;
-
-/// What happened off the main thread, or later on it, for the Leitstand to take in by ids (E143).
-enum Delivery {
-    /// An input for the factory of `root`.
-    Input(PathBuf, Box<InputKind>),
-    /// The log entries of a step were appended as `appended` says; the step's effects may run now, except those of
-    /// orders whose entries are not on disk.
-    Logged {
-        root: PathBuf,
-        effects: Vec<Effect>,
-        appended: store::Appended,
-    },
-    /// What a folder needs to start: its order logs, confirmations and the dates of its recurring orders, read from
-    /// disk, and the order ids its log folder holds.
-    Loaded {
-        root: PathBuf,
-        logs: Vec<String>,
-        confirmations: Confirmations,
-        schedule: ide_factory::workflow::recurring::Schedule,
-        taken: BTreeSet<OrderId>,
-        drafts: Vec<crate::model::draft::Draft>,
-    },
-    /// The files of a draft were frozen for the order it starts as, or what keeps it back (E219).
-    DraftFrozen(Box<(PathBuf, crate::model::draft::Draft, OrderId, drafts::Frozen)>),
-    /// The daily account and the quotas across projects, read from disk once (E168, C65).
-    Shared(Box<(ide_factory::budget::DailyAccount, ide_factory::quota::QuotaBook)>),
-    /// The figures of the order logs of `root`, computed on a lane (E180).
-    Metrics(PathBuf, Box<ide_factory::metrics::Metrics>),
-    /// Time to look for recurring orders that are due (B47).
-    Recurring,
-    /// A session's driver has something to take in (E165).
-    Flush(ide_session::SessionId),
-    /// A session can be launched now that its program was looked for.
-    Launch(Box<sessions::Ready>),
-    /// The main repository's refs before a turn, for the ref watch (E173).
-    Refs(PathBuf, OrderId, ide_git::RefSnapshot),
-    /// The space the order worktrees of `root` take (R68).
-    Space(PathBuf, u64),
-    /// The hunks of an order's diff since its base (C55), read for the diff the key names.
-    Sections(
-        PathBuf,
-        OrderId,
-        String,
-        Box<(Vec<crate::model::detail::Section>, Vec<api::ReviewFile>)>,
-    ),
-    /// The preparation of an order's worktree with operation `op` ended, with what its factory hears of it (E188).
-    SetupEnded(PathBuf, OrderId, ide_factory::OperationId, Box<InputKind>),
-    /// Whether the folder can publish to its service (E177).
-    Forge(PathBuf, crate::model::detail::ForgeAccess, Option<String>),
-    /// What the setup of `root` offers, found on the disk lane (E227).
-    SetupFound(PathBuf, Box<crate::model::setup::Setup>),
-    /// The trial of the setup choices `key` of `root` ended.
-    Trial(PathBuf, u64, crate::model::setup::Trial),
-    /// The workflow file of `root` was written with the hash of its check commands, or what went wrong.
-    SetupWritten(PathBuf, Result<String, ide_core::explain::Explained>),
-    Tick,
-    Settings,
-    /// The login shell's environment is known, or waiting for it gave up.
-    Environment,
-    /// The Mac sleeps, or woke up (E168).
-    Sleep(bool),
-}
-
-/// What a view calls after each change of a folder's orders.
-type Listener = Rc<dyn Fn(&Path)>;
 
 /// A folder's factory with what the app keeps beside it.
 struct Folder {
@@ -156,8 +101,8 @@ struct Folder {
     worktree_bytes: u64,
     /// What the app last found of each path, for the sheet "Neuer Auftrag" (E58, E185).
     agents: BTreeMap<ide_factory::routing::Agent, ide_factory::routing::AgentStatus>,
-    /// The hunks of each order's diff since its base, read on the git lane for partial acceptance (C55).
-    sections: BTreeMap<OrderId, api::Sections>,
+    /// Each order's diff since its base, read on the git lane for partial acceptance (C55).
+    diffs: diffs::Diffs,
     /// The order ids the folder's log folder held when its factory started, readable or not.
     taken: BTreeSet<OrderId>,
     /// The drafts of orders, oldest first (E219).
@@ -181,11 +126,10 @@ pub struct Leitstand {
     sessions: RefCell<sessions::Sessions>,
     shared: RefCell<lifecycle::Shared>,
     clock: clock::Clock,
-    queue: RefCell<VecDeque<(PathBuf, InputKind)>>,
-    draining: Cell<bool>,
+    inbox: inbox::Inbox,
     /// Steps whose log entries are on their way to disk; effects of later steps wait behind them.
     writing: Cell<usize>,
-    listeners: RefCell<Vec<(ListenerId, Listener)>>,
+    listeners: listeners::Listeners,
     bridge: Bridge,
     intake: RefCell<intake::Intake>,
     /// The number of the last order id given out.
@@ -217,6 +161,8 @@ struct Bridge {
     back: OnceCell<Back>,
     services: OnceCell<Arc<dyn Services>>,
     environment: RefCell<Vec<EnvironmentJob>>,
+    /// The git of every folder's orders.
+    git: lanes::Lanes,
 }
 
 /// The way back from other threads to the app's host on the main thread (E142, E143): work the Leitstand starts
@@ -254,7 +200,7 @@ impl Back {
     /// Tells the Leitstand that the user's settings `names` were written, from any thread.
     pub fn settings_changed(&self, names: &[String]) {
         if names.iter().any(|name| name == DEFAULTS.declared().name) {
-            self.deliver(Delivery::Settings);
+            self.deliver(Delivery::App(AppNews::Settings));
         }
     }
 }
@@ -274,88 +220,10 @@ impl Leitstand {
         self.bridge.back()
     }
 
-    fn take(&self, cx: &dyn Host, delivery: Delivery) {
-        match delivery {
-            Delivery::Input(root, kind) => match *kind {
-                InputKind::Rules(rules) if !self.folders.rules_differ(&root, &rules) => {}
-                InputKind::Rules(rules) => {
-                    if !rules.services().is_empty() {
-                        test_services::sweep_soon(self.bridge.services());
-                    }
-                    trial::rules_changed(self, &root, &rules);
-                    self.input(cx, &root, InputKind::Rules(rules));
-                }
-                InputKind::Agents(agents) => {
-                    if let Some(folder) = self.folders.borrow_mut().get_mut(&root) {
-                        folder.agents.clone_from(&agents);
-                    }
-                    self.input(cx, &root, InputKind::Agents(agents));
-                }
-                kind => self.input(cx, &root, kind),
-            },
-            Delivery::Sections(root, order, key, read) => self.sections_read(&root, &order, key, *read),
-            Delivery::SetupEnded(root, order, op, input) => self.setup_ended(cx, &root, &order, &op, *input),
-            Delivery::Shared(shared) => self.shared_read(cx, *shared),
-            Delivery::Forge(root, access, default) => self.forge_read(&root, access, default),
-            Delivery::Logged {
-                root,
-                effects,
-                appended,
-            } => {
-                self.writing.set(self.writing.get().saturating_sub(1));
-                if let Some(folder) = self.folders.borrow_mut().get_mut(&root) {
-                    for (order, next) in &appended.written {
-                        folder.factory.logged(order, *next);
-                    }
-                }
-                self.run_effects(cx, &root, effects, &appended);
-            }
-            Delivery::Loaded {
-                root,
-                logs,
-                confirmations,
-                schedule,
-                taken,
-                drafts,
-            } => self.loaded(cx, root, &logs, confirmations, schedule, (taken, drafts)),
-            Delivery::DraftFrozen(frozen) => drafts::draft_frozen(self, cx, *frozen),
-            Delivery::SetupFound(root, setup) => trial::setup_found(self, &root, *setup),
-            Delivery::Trial(root, key, trial) => trial::trial_ended(self, &root, key, trial),
-            Delivery::SetupWritten(root, written) => trial::setup_written(self, &root, written),
-            Delivery::Metrics(root, metrics) => self.metrics_arrived(cx, &root, *metrics),
-            Delivery::Recurring => self.recurring_due(),
-            Delivery::Flush(session) => self.flush(cx, session),
-            Delivery::Launch(ready) => self.launch(cx, *ready),
-            Delivery::Refs(root, order, snapshot) => {
-                if let Some(folder) = self.folders.borrow_mut().get_mut(&root) {
-                    folder.work.snapshots.insert(order, snapshot);
-                }
-            }
-            Delivery::Space(root, bytes) => {
-                if let Some(folder) = self.folders.borrow_mut().get_mut(&root) {
-                    folder.worktree_bytes = bytes;
-                }
-                self.changed(&root);
-            }
-            Delivery::Tick => self.tick(cx),
-            Delivery::Settings => self.reload_all_rules(),
-            Delivery::Environment => self.bridge.environment_known(),
-            Delivery::Sleep(asleep) => self.sleep(cx, asleep),
-        }
-    }
-
     /// Hands `kind` to the factory of `root`, after the inputs that wait already.
     fn input(&self, cx: &dyn Host, root: &Path, kind: InputKind) {
-        self.queue.borrow_mut().push_back((root.to_path_buf(), kind));
-        if self.draining.get() {
-            return;
-        }
-        let _draining = FlagGuard::raise(&self.draining);
-        loop {
-            let next = self.queue.borrow_mut().pop_front();
-            let Some((root, kind)) = next else { break };
-            self.handle(cx, &root, kind);
-        }
+        self.inbox
+            .put(root.to_path_buf(), kind, |root, kind| self.handle(cx, &root, kind));
     }
 
     fn handle(&self, cx: &dyn Host, root: &Path, kind: InputKind) {
@@ -407,11 +275,8 @@ impl Leitstand {
         let back = self.back();
         let queued = ide_core::lane::DISK.try_run(move || {
             let appended = store::append_all(&groups);
-            back.deliver(Delivery::Logged {
-                root: root_for_job,
-                effects: effects_for_job,
-                appended,
-            });
+            let effects = effects_for_job;
+            back.deliver(Delivery::Logs(root_for_job, LogNews::Written { effects, appended }));
         });
         if queued.is_err() {
             self.writing.set(self.writing.get().saturating_sub(1));
@@ -439,10 +304,7 @@ impl Leitstand {
 
     /// Tells the views of `root` that it changed.
     fn changed(&self, root: &Path) {
-        let listeners: Vec<Listener> = self.listeners.borrow().iter().map(|(_, f)| f.clone()).collect();
-        for listener in listeners {
-            listener(root);
-        }
+        self.listeners.tell(root);
     }
 
     /// Starts the ticks while an order runs or waits for a new day's budget (E168); they stop by themselves once none
@@ -452,7 +314,7 @@ impl Leitstand {
             return;
         }
         self.shared.borrow_mut().ticking = true;
-        self.back().deliver_after(TICK, Delivery::Tick);
+        self.back().deliver_after(TICK, Delivery::App(AppNews::Tick));
     }
 
     fn tick(&self, cx: &dyn Host) {
@@ -570,7 +432,7 @@ impl Bridge {
         let back = self.back();
         let started = spawn("order-environment", move || {
             let _ = services.wait_login(effects::ENVIRONMENT_WAIT);
-            back.deliver(Delivery::Environment);
+            back.deliver(Delivery::App(AppNews::Environment));
         });
         if let Err(why) = started {
             ide_core::diag::report("waiting for the login environment", why);

@@ -35,10 +35,12 @@ mod gitea;
 mod github;
 mod gitlab;
 mod http;
+mod kept;
 pub mod log;
 mod model;
 pub mod oauth;
 pub mod panel;
+mod renewal;
 pub mod wire;
 mod write;
 
@@ -48,11 +50,12 @@ pub use auth::{
 };
 pub use client::{Client, locate};
 pub use error::{Error, Result};
-pub use folder::{FolderCi, LogTail, Unavailable};
+pub use folder::{FolderCi, Listed, LogTail, Unavailable};
 pub use forge::{Forge, HostRule, Kind, Place, RemoteUrl, candidates};
 pub use http::{Method, Network, Recorded, Request, Response, Transport, now};
 pub use ide_git::{forge, permalink};
 pub use model::{Issue, Item, Job, Run, Stage, State, Step, Workflow, manual_workflows, seconds, stages};
+pub use renewal::Unsaved;
 
 /// The user's [`HostRule`]s as [`HostRule::entry`] writes them. Only the user sets them: a project could otherwise
 /// send a token elsewhere.

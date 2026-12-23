@@ -116,7 +116,7 @@ impl Block {
 }
 
 /// What the model reads of a call whose turn was ended while it ran.
-const ENDED: &str = "The user ended the agent while this call ran; it may have taken effect.";
+const ENDED: &str = "The agent was ended while this call ran; it may have taken effect.";
 
 /// The results of the calls the last of `messages` makes, which no turn will answer any more and without which no
 /// provider takes the conversation again.

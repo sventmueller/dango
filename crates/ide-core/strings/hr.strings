@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "Druga strana odbila je vezu.";
 "Ein Teil des Pfads ist kein Ordner." = "Dio putanje nije mapa.";
 "Es gibt dort schon eine Datei dieses Namens." = "Datoteka s ovim nazivom tamo već postoji.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "Datoteka je oštećena i ostaje nepromijenjena dok je ne popravite.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Datoteku nije moguće pročitati i ostaje nepromijenjena.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "Datoteka potječe iz novije verzije i ostaje nepromijenjena.";

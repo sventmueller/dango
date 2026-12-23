@@ -14,3 +14,8 @@
 "Voller Zugriff" = "Volledige toegang";
 "Zusammenarbeit" = "Samenwerking";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Het is niet duidelijk of de agent het bericht heeft aangenomen. Bekijk het gesprek voordat je het bericht opnieuw verstuurt.";
+"Der Agent kennt die Einstellung {} nicht." = "De agent kent de instelling {} niet.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "De agent neemt op dit moment geen verzoeken meer aan.";
+"Die Antwort auf {} passt nicht zum Formular." = "Het antwoord voor {} past niet bij het formulier.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Het commando kon niet volledig worden gelezen";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Het toestemmingsverzoek kon niet volledig worden gelezen";

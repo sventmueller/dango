@@ -10,10 +10,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use ide_core::defer::{Key, Stats};
 use ide_core::system::physical_footprint;
 use ide_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
 use ide_ui_agent::AgentTab;
+use ide_ui_common::defer::{Key, Stats};
 use ide_ui_common::workspace_host::WindowId;
 use objc2::rc::Retained;
 use objc2_app_kit::NSEventModifierFlags;
@@ -171,7 +171,7 @@ pub(crate) fn run() {
         &[(TYPED, &typed), (OTHER, &other)],
         move |controller| {
             let root = helpers::root(PROJECT);
-            controller.open_file(&root.join(OTHER));
+            controller.tabs().open_file(&root.join(OTHER));
             coloured(&root, OTHER, move || {
                 coloured(&helpers::root(PROJECT), TYPED, move || arrange(controller, caret));
             });
@@ -200,11 +200,11 @@ fn coloured(root: &std::path::Path, file: &str, then: impl FnOnce() + 'static) {
 /// Puts an AI tab beside the typed file and a terminal beside that, in the window tab the other file is not in.
 fn arrange(controller: Retained<WindowController>, caret: usize) {
     let root = helpers::root(PROJECT);
-    let key = |file: &str| controller.tab_with_key(&root.join(file).to_string_lossy());
+    let key = |file: &str| controller.tabs().with_key(&root.join(file).to_string_lossy());
     let (Some(typed), Some(other)) = (key(TYPED), key(OTHER)) else {
         return give_up(SCENARIO, "both files open in tabs");
     };
-    let before = controller.tab_ids();
+    let before = controller.tabs().ids();
     let mut agent = None;
     crate::probe::open_beside(&controller, typed, || {
         agent = ide_ui_agent::probe::open_replay(&controller)
@@ -214,7 +214,7 @@ fn arrange(controller: Retained<WindowController>, caret: usize) {
     };
     ide_ui_agent::probe::tab(&agent).feed(&agent_perf::history(1000));
     agent_perf::begin(&agent);
-    let Some(agent_id) = controller.tab_ids().into_iter().find(|id| !before.contains(id)) else {
+    let Some(agent_id) = controller.tabs().ids().into_iter().find(|id| !before.contains(id)) else {
         return give_up(SCENARIO, "the AI tab opens beside the typed file");
     };
     crate::probe::open_beside(&controller, agent_id, || {

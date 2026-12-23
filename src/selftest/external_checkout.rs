@@ -106,7 +106,7 @@ pub(crate) fn run() {
             return give_up(SCENARIO, "the scenario's folder opens in a window");
         };
         for n in 0..OPEN {
-            controller.open_file(&path(n));
+            controller.tabs().open_file(&path(n));
         }
         helpers::wait_until(|| (0..OPEN).all(|n| open(n).is_some()), opened);
     });

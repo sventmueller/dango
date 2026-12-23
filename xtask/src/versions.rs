@@ -140,6 +140,54 @@ pub(crate) fn read(dir: &Path) -> Result<String, String> {
     }
 }
 
+/// Major, minor and build number, digits only.
+pub(crate) fn is_version(v: &str) -> bool {
+    let parts: Vec<&str> = v.split('.').collect();
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The current version, from `[workspace.package]` of Cargo.toml. Only deploy changes it.
+pub(crate) fn version() -> Result<String, String> {
+    versions::read(&root())
+}
+
+/// The version after `version`: the same major and minor, the next build number.
+pub(crate) fn following(version: &str) -> Result<String, String> {
+    if !is_version(version) {
+        return Err(format!("{version:?} is not major.minor.build"));
+    }
+    let (head, build) = version.rsplit_once('.').ok_or("no build number")?;
+    let build: u64 = build.parse().map_err(|e| format!("build number {build}: {e}"))?;
+    let next = build.checked_add(1).ok_or("the build number is at its maximum")?;
+    Ok(format!("{head}.{next}"))
+}
+
+/// The version after `version` that raises the minor number and starts the build number at 0.
+pub(crate) fn following_minor(version: &str) -> Result<String, String> {
+    if !is_version(version) {
+        return Err(format!("{version:?} is not major.minor.build"));
+    }
+    let mut parts = version.split('.');
+    let (major, minor) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+    let minor: u64 = minor.parse().map_err(|e| format!("minor number {minor}: {e}"))?;
+    let next = minor.checked_add(1).ok_or("the minor number is at its maximum")?;
+    Ok(format!("{major}.{next}.0"))
+}
+
+/// The version after `version` that raises the major number and starts minor and build number at 0.
+pub(crate) fn following_major(version: &str) -> Result<String, String> {
+    if !is_version(version) {
+        return Err(format!("{version:?} is not major.minor.build"));
+    }
+    let major = version.split('.').next().unwrap_or_default();
+    let major: u64 = major.parse().map_err(|e| format!("major number {major}: {e}"))?;
+    let next = major.checked_add(1).ok_or("the major number is at its maximum")?;
+    Ok(format!("{next}.0.0"))
+}
+
 /// The names of the workspace's members in `dir` that carry the project's version, those with a fixed one left out;
 /// none where there is no manifest.
 pub(crate) fn members(sh: &mut dyn Shell, dir: &Path) -> Result<BTreeSet<String>, String> {
@@ -282,7 +330,7 @@ fn check() -> Result<(), String> {
         }
     }
     problems.extend(others(sh, &dir, &manifests, &version)?);
-    problems.extend(released::dropped(sh, &seal::Git::at(&dir))?);
+    problems.extend(released::dropped(sh, &git::Git::at(&dir))?);
     problems.extend(released::changed(sh, &dir)?);
     if problems.is_empty() {
         println!(
@@ -364,6 +412,32 @@ fn others(sh: &mut dyn Shell, dir: &Path, members: &BTreeSet<String>, version: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn versions_have_three_numbers() {
+        assert!(is_version("0.1.0") && is_version("12.3.456"));
+        assert!(!is_version("1.0") && !is_version("1.0.x") && !is_version("1..1") && !is_version("1.0.1.2"));
+        assert!(!is_version("") && !is_version("1.0.-1") && !is_version(" 1.0.1"));
+    }
+
+    #[test]
+    fn a_deploy_raises_only_the_build_number() {
+        assert_eq!(following("0.1.0").unwrap(), "0.1.1");
+        assert_eq!(following("2.3.99").unwrap(), "2.3.100");
+        assert!(following("1.0").is_err() && following("1.0.x").is_err());
+        assert!(following(&format!("1.0.{}", u64::MAX)).is_err());
+        assert_eq!(following_minor("0.2.9").unwrap(), "0.3.0");
+        assert_eq!(following_minor("1.9.0").unwrap(), "1.10.0");
+        assert!(following_minor("1.0").is_err());
+        assert_eq!(following_major("0.3.4").unwrap(), "1.0.0");
+        assert_eq!(following_major("1.9.12").unwrap(), "2.0.0");
+        assert!(following_major("1.0").is_err());
+    }
+
+    #[test]
+    fn the_version_of_the_repository_is_valid() {
+        assert!(version().is_ok());
+    }
 
     const MANIFEST_TEXT: &str = "[workspace]\nmembers = [\"crates/*\"]\n\n[workspace.package]\nversion = \"0.3.4\"\n\
                                  edition = \"2024\"\n\n[package]\nname = \"app\"\nversion.workspace = true\n";

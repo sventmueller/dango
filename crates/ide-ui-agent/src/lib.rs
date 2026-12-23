@@ -14,8 +14,9 @@
 //! # Opening
 //!
 //! [`open_agent`] opens a tab with a new session of an [`Agent`] in the base path of a workspace, or with the past
-//! session a [`Resume`] names; [`agents`] lists what the "new agent" menu offers. [`restore`] opens the tab of a
-//! [`KeptSession`] again as a workspace comes back, its conversation parked until the tab comes to the front.
+//! session a [`Resume`] names; [`agents`] lists what the "new agent" menu offers. As a workspace comes back,
+//! [`past_session`] finds the session a [`KeptSession`] names, on a worker, and [`restore_agent`] opens its tab again, the
+//! conversation parked until the tab comes to the front.
 //!
 //! # Status
 //!
@@ -31,6 +32,7 @@ mod activity;
 pub mod agent_panel;
 mod agent_search;
 mod attention;
+mod card_links;
 mod checkpoint;
 mod choices;
 mod codex;
@@ -59,6 +61,7 @@ mod registry;
 mod requests;
 mod rewind;
 mod rewind_actions;
+mod sending;
 mod status;
 mod steer;
 mod tab;
@@ -80,14 +83,14 @@ use std::rc::Rc;
 use ide_ui_agent_cards::{cards, row, text};
 use ide_ui_agent_composer::{field, mention, suggest};
 use ide_ui_agent_kit::{figures, format, in_view, links, markdown, outside, stop, text_size, ui};
-use ide_ui_agent_model::{driven, flow, model, refresh, remote_transcript, source, task_output};
+use ide_ui_agent_model::{driven, flow, model, news, refresh, remote_transcript, source, task_output};
 use ide_ui_common::workspace_host::{AsWorkspace, Notices, Workspace};
 
 pub use acp::{AcpAgent, Agent, AgentLook, agent_name, set_offer};
 pub use acp_install::{confirm_install, fetch_register, install_plan, progress_text};
 pub(crate) use actions::ask_text;
 pub use activity::{activity_count, activity_section};
-pub use agent_panel::{past_session, wait_for_writes};
+pub use agent_panel::{PastSession, past_session, past_session_in_time, wait_for_writes};
 pub use cards::request::scope_name;
 pub use cards::{notice_text, window_name};
 #[cfg(feature = "checkpoints")]
@@ -104,8 +107,6 @@ pub use host::{
 pub use ide_ui_agent_composer::{ComposeField, ComposerOwner, ComposerSetup};
 pub use ide_ui_agent_composer::{ContextHost, DictatedField, Dictation, DictationHost, Hit};
 pub use ide_ui_agent_kit::style;
-#[cfg(feature = "headless")]
-pub use ide_ui_agent_model::headless;
 pub use ide_ui_agent_model::work;
 #[cfg(feature = "own-agent")]
 pub use ide_ui_agent_own as own_agent;
@@ -254,15 +255,6 @@ pub fn restore_agent(controller: &(impl AsWorkspace + ?Sized), agent: Agent, res
     open_new(&controller.as_workspace(), &state, agent, Some(resume), |tab| {
         tab.parking.start_parked(tab)
     })
-}
-
-/// Opens the tab `kept` names again in the workspace, with the agent its thread names; `None` when the session is
-/// no longer in the base path's past sessions. Reads the disk.
-pub fn restore(controller: &(impl AsWorkspace + ?Sized), kept: &KeptSession) -> Option<Rc<AgentTab>> {
-    let controller = controller.as_workspace();
-    let root = controller.project_root()?;
-    let (agent, resume) = past_session(&root, &kept.session)?;
-    restore_agent(&controller, agent, resume)
 }
 
 fn open_new(
@@ -482,14 +474,14 @@ pub(crate) fn session_environment(
 /// are in front or get a prompt, as when a remote workspace's connection came back; parked tabs stay parked. Tabs that
 /// waited for the user to let the workspace run programs on its server start at once once that is allowed.
 pub fn resume_in(base: &Path) {
-    for tab in all().into_iter().filter(|tab| tab.cwd.starts_with(base)) {
+    for tab in all().into_iter().filter(|tab| tab.cwd().starts_with(base)) {
         let (ended, waits) = {
             let state = tab.state.borrow();
             let waits = matches!(state.problem(), Some(crate::source::Problem::NotRunThere));
             (matches!(state.source(), crate::source::Source::Idle), waits)
         };
         if waits {
-            if crate::host::host().runs_there(&tab.cwd) == Some(true) {
+            if crate::host::host().runs_there(tab.cwd()) == Some(true) {
                 tab.launcher.start(&tab);
             }
         } else if ended && !tab.parking.is_parked() {
@@ -508,7 +500,7 @@ pub fn trust_changed(workspace: &Workspace) {
     }
     ide_ui_common::util::main_soon(move || {
         for tab in keys.into_iter().filter_map(get) {
-            tab.trust_note.moved(&tab);
+            tab_trust::moved(&tab);
         }
     });
 }
@@ -529,7 +521,7 @@ pub fn of_workspace(controller: &(impl AsWorkspace + ?Sized)) -> Vec<Rc<AgentTab
 /// selection again, since the focus of a window tab does not move when another tab comes forward.
 pub fn came_to_front(state: &State, controller: &(impl AsWorkspace + ?Sized)) {
     for tab in state.tabs_of(&controller.as_workspace()) {
-        if tab.composer.has_focus() {
+        if tab.views.composer().has_focus() {
             tab.offer_selection();
         }
     }

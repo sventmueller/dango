@@ -26,6 +26,10 @@ const LOCK_WAIT: Duration = Duration::from_millis(if cfg!(test) { 20 } else { 10
 const RESCAN_AT: usize = 10_000;
 /// From how many files gone there a deletion waits for the user, where they are also more than half of the copy.
 const MASS: usize = 100;
+/// How long an archive may take to pack there, beyond a second for each megabyte of it.
+const PACK_LIMIT: Duration = Duration::from_secs(30);
+/// How long the line may bring nothing of an archive before it counts as gone.
+const IDLE_LIMIT: Duration = Duration::from_secs(60);
 /// The most files and bytes one archive brings.
 const BATCH_FILES: usize = 2_000;
 const BATCH_BYTES: u64 = 64 * 1024 * 1024;
@@ -48,6 +52,8 @@ struct Plan {
 impl Inner {
     pub(super) fn round(&self) -> io::Result<()> {
         self.load();
+        self.touched().clear();
+        self.drop_leading_out();
         let anew = self.control.lock_ignoring_poison().anew.take();
         if let Some(now) = anew {
             self.start_anew(now);
@@ -69,6 +75,7 @@ impl Inner {
                 Listing::Find
             })
         };
+        self.touched().clear();
         let Some(listed) = self.list(&probed, listing)? else {
             return Ok(());
         };
@@ -195,11 +202,7 @@ impl Inner {
             .collect();
         let plan = self.plan(&wanted, &BTreeSet::new());
         if !plan.fetch.is_empty() {
-            let _writing = self.writing.lock_ignoring_poison();
-            let mut round = Round::new(&self.root, &self.beside.join(STAGING))?;
-            let mut changed = Vec::new();
-            self.fetch_all(&mut round, plan.fetch, &mut changed)?;
-            drop(round);
+            self.fetch_all(plan.fetch, &mut Vec::new())?;
             self.save(&self.manifest.lock_ignoring_poison());
         }
         Ok(Ignores::read(&self.root, &files))
@@ -258,28 +261,43 @@ impl Inner {
         true
     }
 
+    /// Removes the links of the copy that may lead out of it, which an earlier version of the app let in.
+    fn drop_leading_out(&self) {
+        let leading: Vec<String> = {
+            let manifest = self.manifest.lock_ignoring_poison();
+            let links = manifest.files.iter().filter(|(_, kept)| kept.there.is_link());
+            links
+                .filter(|(path, _)| self.leads_out_at(path, path))
+                .map(|(path, _)| path.clone())
+                .collect()
+        };
+        if leading.is_empty() {
+            return;
+        }
+        let plan = Plan {
+            fetch: Vec::new(),
+            delete: leading,
+            foreign: Vec::new(),
+        };
+        if let Err(error) = self.apply(plan) {
+            ide_core::diag::report("removing links that lead out of a remote copy", error);
+        }
+    }
+
+    /// Whether the copy's link `path` could lead out of the copy if it lay at `at`.
+    pub(super) fn leads_out_at(&self, path: &str, at: &str) -> bool {
+        std::fs::read_link(self.root.join(path))
+            .is_ok_and(|target| !(target.to_str()).is_some_and(|target| archive::link_stays_inside(at, target)))
+    }
+
     /// Deletes, then fetches what `plan` says, and tells which files changed.
     fn apply(&self, plan: Plan) -> io::Result<()> {
         if plan.fetch.is_empty() && plan.delete.is_empty() && plan.foreign.is_empty() {
             return Ok(());
         }
-        let _writing = self.writing.lock_ignoring_poison();
-        let mut round = Round::new(&self.root, &self.beside.join(STAGING))?;
         let mut changed = Vec::new();
-        for path in plan.delete.iter().chain(&plan.foreign) {
-            match round.delete(path) {
-                Ok(()) => changed.push(self.root.join(path)),
-                Err(error) => ide_core::diag::report("deleting from a remote copy", error),
-            }
-        }
-        {
-            let mut manifest = self.manifest.lock_ignoring_poison();
-            for path in &plan.delete {
-                manifest.files.remove(path);
-            }
-        }
-        let fetched = self.fetch_all(&mut round, plan.fetch, &mut changed);
-        drop(round);
+        self.delete_gone(&plan, &mut changed)?;
+        let fetched = self.fetch_all(plan.fetch, &mut changed);
         self.save(&self.manifest.lock_ignoring_poison());
         if !changed.is_empty() {
             let rescan = changed.len() > RESCAN_AT;
@@ -288,42 +306,77 @@ impl Inner {
         fetched
     }
 
-    /// Fetches `files` in batches into `round`, noting each file written in `changed`.
-    fn fetch_all(&self, round: &mut Round, files: Vec<(String, Stat)>, changed: &mut Vec<PathBuf>) -> io::Result<()> {
+    /// Deletes what `plan` says from the copy and its manifest, noting each file in `changed`.
+    fn delete_gone(&self, plan: &Plan, changed: &mut Vec<PathBuf>) -> io::Result<()> {
+        if plan.delete.is_empty() && plan.foreign.is_empty() {
+            return Ok(());
+        }
+        let _writing = self.writing();
+        let mut round = Round::new(&self.root, &self.beside.join(STAGING))?;
+        let touched = self.touched_among(plan.delete.iter().chain(&plan.foreign));
+        let going = |path: &&String| !touched.contains(*path);
+        for path in plan.delete.iter().chain(&plan.foreign).filter(going) {
+            match round.delete(path) {
+                Ok(()) => changed.push(self.root.join(path)),
+                Err(error) => ide_core::diag::report("deleting from a remote copy", error),
+            }
+        }
+        let mut manifest = self.manifest.lock_ignoring_poison();
+        for path in plan.delete.iter().filter(going) {
+            manifest.files.remove(path);
+        }
+        Ok(())
+    }
+
+    /// Which of `paths` changed through this Mac since the round began, so that what the round knows of them may be
+    /// older than what the copy holds; where there are any, one more round looks at them. Asked under `writing`.
+    fn touched_among<'a>(&self, paths: impl Iterator<Item = &'a String>) -> BTreeSet<String> {
+        let found: BTreeSet<String> = {
+            let touched = self.touched();
+            paths.filter(|path| touched.covers(path)).cloned().collect()
+        };
+        if !found.is_empty() {
+            self.control.lock_ignoring_poison().again = true;
+        }
+        found
+    }
+
+    /// Fetches `files` in batches, noting each file written in `changed`.
+    fn fetch_all(&self, files: Vec<(String, Stat)>, changed: &mut Vec<PathBuf>) -> io::Result<()> {
         let mut batch: BTreeMap<String, Stat> = BTreeMap::new();
         let mut bytes = 0u64;
         for (path, stat) in files {
             if !batch.is_empty() && (batch.len() >= BATCH_FILES || bytes + stat.size > BATCH_BYTES) {
-                self.fetch_batch(round, &std::mem::take(&mut batch), changed)?;
+                self.fetch_batch(&std::mem::take(&mut batch), changed)?;
                 bytes = 0;
             }
             bytes += stat.size;
             batch.insert(path, stat);
         }
         if !batch.is_empty() {
-            self.fetch_batch(round, &batch, changed)?;
+            self.fetch_batch(&batch, changed)?;
         }
         Ok(())
     }
 
-    fn fetch_batch(
-        &self,
-        round: &mut Round,
-        batch: &BTreeMap<String, Stat>,
-        changed: &mut Vec<PathBuf>,
-    ) -> io::Result<()> {
+    /// Fetches `batch`, holding `writing` only once it arrived, so that a save never waits for the line.
+    fn fetch_batch(&self, batch: &BTreeMap<String, Stat>, changed: &mut Vec<PathBuf>) -> io::Result<()> {
         let bytes: u64 = batch.values().map(|stat| stat.size).sum();
-        let limit = Duration::from_secs(30 + bytes / 1_000_000);
-        let out = self.long.run(
+        let out = self.long.run_while_it_comes(
             &scripts::archive(&self.folder),
             Some(&names(batch.keys())),
-            limit,
+            PACK_LIMIT + Duration::from_secs(bytes / 1_000_000),
+            IDLE_LIMIT,
             &self.short,
         )?;
         if out.code == scripts::NO_FOLDER {
             return Err(io::Error::new(io::ErrorKind::NotFound, "the folder there is gone"));
         }
-        let unpacked = unpack(round, &out.stdout, batch);
+        let _writing = self.writing();
+        let mut round = Round::new(&self.root, &self.beside.join(STAGING))?;
+        let touched = self.touched_among(batch.keys());
+        let unpacked = unpack(&mut round, &out.stdout, batch, &touched);
+        drop(round);
         let mut manifest = self.manifest.lock_ignoring_poison();
         for (path, kept) in unpacked.kept {
             changed.push(self.root.join(&path));
@@ -338,6 +391,8 @@ impl Inner {
     /// Fetches the file `rel`, which the copy keeps from now on where the user `asked` for it.
     pub(super) fn fetch_one(&self, rel: &str, asked: bool) -> io::Result<()> {
         self.load();
+        let kept = |manifest: &Manifest| manifest.files.get(rel).copied();
+        let before = kept(&self.manifest.lock_ignoring_poison());
         let probed = self
             .probed()?
             .ok_or_else(|| io::Error::other("the copy waits for the user's answer"))?;
@@ -358,15 +413,30 @@ impl Inner {
             }
         }
         let wanted: BTreeMap<String, Stat> = [(rel.to_string(), stat)].into();
-        let _writing = self.writing.lock_ignoring_poison();
-        let mut round = Round::new(&self.root, &self.beside.join(STAGING))?;
-        let limit = Duration::from_secs(30 + stat.size / 1_000_000);
-        let out = self
-            .short
-            .run(&scripts::archive(&self.folder), Some(&input), limit, &self.long)?;
-        let unpacked = unpack(&mut round, &out.stdout, &wanted);
-        drop(round);
+        let out = self.short.run_while_it_comes(
+            &scripts::archive(&self.folder),
+            Some(&input),
+            PACK_LIMIT + Duration::from_secs(stat.size / 1_000_000),
+            IDLE_LIMIT,
+            &self.long,
+        )?;
+        let _writing = self.writing();
         let mut manifest = self.manifest.lock_ignoring_poison();
+        let now = kept(&manifest);
+        if now != before {
+            // A save or a round was quicker, so what arrived here may be the older content.
+            if now.is_none() {
+                return Err(io::Error::from(io::ErrorKind::NotFound));
+            }
+            if asked && manifest.asked.insert(rel.to_string()) {
+                self.save(&manifest);
+            }
+            return Ok(());
+        }
+        let mut round = Round::new(&self.root, &self.beside.join(STAGING))?;
+        let unpacked = unpack(&mut round, &out.stdout, &wanted, &BTreeSet::new());
+        drop(round);
+        self.touched().add(rel);
         let Some((_, kept)) = unpacked.kept.into_iter().next() else {
             return Err(io::Error::other(unpacked.refused.join(", ")));
         };
@@ -428,8 +498,13 @@ pub(crate) struct Unpacked {
 
 /// Writes the members of the archive `bytes` that `wanted` asked for into the copy through `round`: a file
 /// as a file, a link as a link that stays inside the copy, a second name of a file as a copy of it; everything else,
-/// and every path the listing did not name, is refused.
-pub(crate) fn unpack(round: &mut Round, bytes: &[u8], wanted: &BTreeMap<String, Stat>) -> Unpacked {
+/// and every path the listing did not name, is refused. What is in `newer` stays as the copy has it.
+pub(crate) fn unpack(
+    round: &mut Round,
+    bytes: &[u8],
+    wanted: &BTreeMap<String, Stat>,
+    newer: &BTreeSet<String>,
+) -> Unpacked {
     let (members, broken) = archive::members(bytes);
     let mut unpacked = Unpacked {
         kept: Vec::new(),
@@ -444,6 +519,9 @@ pub(crate) fn unpack(round: &mut Round, bytes: &[u8], wanted: &BTreeMap<String, 
             unpacked.refused.push(member.path().to_string());
             continue;
         };
+        if newer.contains(&rel) {
+            continue;
+        }
         let here = match member {
             Member::File { data, .. } if stat.is_file() => Some(round.file(&rel, data, stat.mode)),
             Member::Link { target, .. } if stat.is_link() && archive::link_stays_inside(&rel, target) => {

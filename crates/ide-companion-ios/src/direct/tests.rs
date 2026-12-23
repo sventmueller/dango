@@ -1,6 +1,8 @@
-use super::without_icloud::{
-    direct_only, for_icloud, icloud_leads_to, is_refusal, lost_one, server_of, were_direct_only,
-};
+use ide_wire_types::{Incoming, Message, TerminalFront, TerminalList, refusal};
+use serde_json::{Value, json};
+
+use super::route::{Route, Way};
+use super::without_icloud::{for_icloud, is_refusal, lost_one, server_of, were_direct_only};
 use super::*;
 
 #[test]
@@ -26,15 +28,17 @@ fn terminals_become_sessions_of_one_workspace_per_folder() {
     let status = Status {
         instance: "7-1".into(),
         version: "1".into(),
-        now_ms: 1,
+        ..Status::default()
     };
-    let terminal = |id, cwd: &str| Terminal {
+    let terminal = |id, cwd: &str| TerminalInfo {
         id,
         cwd: cwd.into(),
         title: String::new(),
-        front: Some("claude".into()),
+        front: TerminalFront::Agent("claude".into()),
+        password: false,
         running: true,
         name: None,
+        pid: 1,
     };
     let snapshot = snapshot(
         "box",
@@ -95,7 +99,11 @@ fn a_server_that_answered_counts_as_connected() {
     assert!(connected(&known));
     assert!(!connected(&silent), "the same name is another server");
     assert!(answered(&[], &liar, "100.64.0.103:7341", &snapshot).is_err());
-    assert_eq!(route("connected.1"), Some(known), "its ids lead to it still");
+    assert_eq!(
+        Route::of_prefix("connected.1").way(),
+        Way::Direct(Box::new(known)),
+        "its ids lead to it still"
+    );
     assert!(!connected(&liar));
 }
 
@@ -111,6 +119,15 @@ fn a_server_without_workspaces_is_listed_under_its_prefix_and_routed() {
     let (prefix, older) = publication_of_older();
     assert_eq!(prefix, None);
     assert_eq!(older.record, format!("direct-{}", "01".repeat(32)));
+}
+
+/// The error of a call the server answers with `error`.
+fn refused(error: &Value) -> io::Error {
+    let answer = json!({ "jsonrpc": "2.0", "id": 1, "error": error });
+    match Incoming::read(answer.to_string().as_bytes()) {
+        Incoming::Reply { reply, .. } => reply.0.unwrap_err().into(),
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]
@@ -134,7 +151,7 @@ fn a_refusal_is_told_by_its_code() {
         ),
     ];
     for (came, old, for_good) in cases {
-        let error = Refused::from(serde_json::from_value::<Problem>(came.clone()).unwrap()).error();
+        let error = refused(&came);
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
         assert_eq!((too_old(&error), refused_for_good(&error)), (old, for_good), "{came}");
     }
@@ -143,21 +160,19 @@ fn a_refusal_is_told_by_its_code() {
 /// A connection over `stream` to a server that offers `can`.
 fn connection(stream: UnixStream, can: Capabilities) -> Connection {
     Connection {
-        stream,
-        next: 0,
+        exchange: Exchange::over(stream, MAX_FRAME),
         address: "box:7".into(),
         can,
-        limits: Limits::default(),
     }
 }
 
 /// What `call` came to on a connection to a server that offers `can` and answers its one call with `result`, with that
 /// call; a call that never went out has none.
-fn asked<T>(can: Capabilities, result: Value, call: impl FnOnce(&mut Connection) -> T) -> (T, Option<ide_wire::Call>) {
+fn asked<T>(can: Capabilities, result: Value, call: impl FnOnce(&mut Connection) -> T) -> (T, Option<Call>) {
     let (ours, mut theirs) = UnixStream::pair().unwrap();
     let server = std::thread::spawn(move || {
         let body = ide_wire_net::read_frame(&mut theirs).unwrap()?;
-        let ide_wire::Incoming::Call { id, call: Ok(call) } = ide_wire::Incoming::read(&body) else {
+        let Incoming::Call { id, call: Ok(call) } = Incoming::read(&body) else {
             panic!("the iPhone sends calls only");
         };
         let news = json!({ "jsonrpc": "2.0", "method": "holograms/shown", "params": {} });
@@ -191,7 +206,7 @@ fn a_command_goes_to_the_addon_for_the_iphone() {
     let can = Capabilities::core().with(&[PHONE]);
     let (came, call) = asked(can, result, |connection| connection.companion_command(&command));
     assert_eq!(came.unwrap().outcome, ide_companion::Outcome::Done);
-    let Some(ide_wire::Call::Addon { addon, call }) = call else {
+    let Some(Call::Addon { addon, call }) = call else {
         panic!("not the add-on's call: {call:?}");
     };
     assert_eq!(addon, PHONE);
@@ -207,7 +222,7 @@ fn a_call_larger_than_the_server_takes_stays_here() {
     };
     let can = Capabilities::core().with(&[PHONE]);
     let (came, call) = asked(can, json!({}), |connection| {
-        connection.limits.message_bytes = Some(200);
+        connection.exchange.limits.message_bytes = Some(200);
         connection.companion_command(&command)
     });
     let error = came.unwrap_err();
@@ -217,14 +232,14 @@ fn a_call_larger_than_the_server_takes_stays_here() {
 
 #[test]
 fn a_server_that_offers_no_phone_shows_its_terminals_and_is_not_asked_for_more() {
-    let status = json!({ "instance": "i", "version": "1", "now_ms": 1 });
+    let status = serde_json::to_value(Status {
+        instance: "i".into(),
+        ..Status::default()
+    })
+    .unwrap();
     let without = Capabilities::core().without(TERMINALS);
     let (read, call) = asked(without, status, |connection| read_one(&server("box", 1), connection));
-    assert_eq!(
-        call,
-        Some(ide_wire::Call::Status),
-        "neither the phone's calls nor its terminals"
-    );
+    assert_eq!(call, Some(Call::Status), "neither the phone's calls nor its terminals");
     let read = read.unwrap();
     assert_eq!((read.mac.as_str(), read.sessions.len()), ("box", 0));
 }
@@ -238,7 +253,7 @@ fn timeouts_of(action: Action) -> (Option<Duration>, Option<Duration>) {
     let watched = ours.try_clone().unwrap();
     let server = std::thread::spawn(move || {
         let mut theirs = theirs;
-        let body = ide_wire_net::read_frame_up_to(&mut theirs, MAX_FRAME).unwrap().unwrap();
+        let body = ide_wire_net::read_frame(&mut theirs).unwrap().unwrap();
         let during = watched.read_timeout().unwrap();
         let id = serde_json::from_slice::<Value>(&body).unwrap()["id"].clone();
         let refused = json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": "no" } });
@@ -254,7 +269,7 @@ fn timeouts_of(action: Action) -> (Option<Duration>, Option<Duration>) {
     let answered = connection.companion_command(&command);
     let (during, _open) = server.join().unwrap();
     assert_eq!(answered.unwrap_err().to_string(), "no", "the server refused it");
-    (during, connection.stream.read_timeout().unwrap())
+    (during, connection.exchange.stream().read_timeout().unwrap())
 }
 
 #[test]
@@ -285,72 +300,49 @@ fn publication_of_older() -> (Option<String>, Publication) {
     publication(&server("box", 1), Snapshot::default(), 5.0)
 }
 
-/// What `ide-wire` reads the request `method` of the app as.
-fn read(method: &str, params: &Value) -> ide_wire::Call {
-    let body = request(1, method, params).to_string();
-    match ide_wire::Incoming::read(body.as_bytes()) {
-        ide_wire::Incoming::Call { id: 1, call: Ok(call) } => call,
-        other => panic!("{method}: {other:?}"),
-    }
-}
-
-/// The result `ide-wire` answers with `reply`, read as the app reads it.
-fn result_of<T: DeserializeOwned>(reply: ide_wire::Reply) -> T {
-    let body = ide_wire::Message::Reply { id: 1, reply }.to_body().unwrap();
-    let came: Came = serde_json::from_slice(&body).unwrap();
-    assert!(came.id == 1 && came.method.is_none());
-    serde_json::from_str(came.result.expect("a result").get()).unwrap()
-}
-
-/// The app speaks `ide-wire` without its crate, which does not build for iOS; this holds the two together.
 #[test]
-fn the_hand_made_requests_and_answers_are_those_of_ide_wire() {
-    assert_eq!(PROTOCOL, ide_wire::PROTOCOL);
-    assert_eq!(OLDEST_PROTOCOL, ide_wire::OLDEST_PROTOCOL);
-    let session = "p-a1".to_owned();
-    for call in [PhoneCall::Snapshot, PhoneCall::Thread { session }, PhoneCall::Bridge] {
-        let (method, params) = addon_call(&call).unwrap();
-        let ide_wire::Call::Addon { addon, call: read } = read(&method, &params) else {
-            panic!("{method} is not the add-on's");
-        };
-        assert_eq!((addon.as_str(), read.read_method::<PhoneCall>()), (PHONE, Ok(call)));
+fn the_app_introduces_itself_as_a_phone_that_reads_whole_answers_alone() {
+    let body = Message::Call {
+        id: 1,
+        call: Call::Hello(hello("1.2")),
     }
-    assert_eq!(read("connection/ping", &json!({})), ide_wire::Call::Ping);
-    assert_eq!(read("server/status", &json!({})), ide_wire::Call::Status);
-    assert_eq!(read("terminal/list", &json!({})), ide_wire::Call::Terminals);
-    let ide_wire::Call::Hello(hello) = read("connection/hello", &hello("1")) else {
-        panic!("the greeting is ide-wire's");
-    };
-    assert_eq!(hello.kind, ide_wire::ClientKind::Phone);
-    assert_eq!(hello.capabilities, ide_wire::Capabilities::default().with(&[HEARTBEAT]));
-    assert_eq!(hello.limits.message_bytes, u64::try_from(MAX_FRAME).ok());
+    .to_body()
+    .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap(),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "connection/hello",
+            "params": {
+                "kind": "phone",
+                "version": "1.2",
+                "protocols": { "oldest": OLDEST_PROTOCOL, "newest": PROTOCOL },
+                "capabilities": ["heartbeat"],
+                "limits": { "message_bytes": MAX_FRAME },
+            },
+        })
+    );
+}
 
-    let offered = ide_wire::Capabilities::core().with(&[PHONE]);
-    let mut welcome = ide_wire::Welcome::new("i", "1", PROTOCOL, offered);
-    welcome.limits.silence_ms = Some(60_000);
-    let welcome: Welcome = result_of(ide_wire::Reply::Welcome(welcome));
-    assert!(welcome.capabilities.can(PHONE) && welcome.capabilities.can(TERMINALS));
-    assert_eq!(welcome.limits.silence_ms, Some(60_000));
-    let status: Status = result_of(ide_wire::Reply::Status(ide_wire::Status {
-        instance: "i".into(),
-        now_ms: 5,
-        ..ide_wire::Status::default()
-    }));
-    assert_eq!((status.instance.as_str(), status.now_ms), ("i", 5));
-    let list: TerminalList = result_of(ide_wire::Reply::Terminals(ide_wire::TerminalList {
-        revision: 3,
-        terminals: vec![ide_wire::TerminalInfo {
-            id: 4,
-            cwd: "/w".into(),
-            title: "t".into(),
-            front: ide_wire::TerminalFront::Unknown,
-            password: false,
-            running: true,
-            name: None,
-            pid: 0,
+#[test]
+fn what_a_newer_server_adds_changes_nothing_in_what_the_app_shows() {
+    let list = json!({
+        "revision": 3,
+        "holograms": [],
+        "terminals": [{
+            "terminal": 4, "folder": "/w", "title": "", "front": { "hologram": "blender" }, "password": false,
+            "running": true, "pid": 7, "depth": 3,
         }],
-    }));
-    assert_eq!(list.terminals[0].id, 4);
+    });
+    let (terminals, call) = asked(Capabilities::core(), list, Connection::terminals);
+    assert_eq!(call, Some(Call::Terminals));
+    let terminals = terminals.unwrap();
+    let status = Status::default();
+    assert_eq!(snapshot("box", &status, &terminals).sessions[0].detail, "blender");
+    let empty = serde_json::to_value(TerminalList::default()).unwrap();
+    let (terminals, _) = asked(Capabilities::core(), empty, Connection::terminals);
+    assert_eq!(terminals.unwrap(), []);
 }
 
 #[test]
@@ -361,12 +353,12 @@ fn a_server_icloud_does_not_lead_to_is_known_again_after_a_restart() {
     };
     let studio = server("studio", 122);
     let session = "lone.1-s1".to_owned();
-    assert_eq!(direct_only("lone.1"), None);
+    assert!(!Route::to(&session).is_direct_only());
     were_direct_only(&[], std::slice::from_ref(&linux));
     let gone = ("lone.2".to_owned(), server("gone", 123).fingerprint());
     let kept = [gone, ("lone.1".to_owned(), linux.fingerprint())];
     were_direct_only(&kept, &[linux.clone(), studio]);
-    assert!(!icloud_leads_to("lone.1"));
+    assert!(!Route::to(&session).icloud_leads_there());
     assert!(
         for_icloud(vec![session]).is_empty(),
         "iCloud must not name its sessions"
@@ -397,11 +389,8 @@ fn a_workspace_on_another_machine_names_its_server() {
 
 #[test]
 fn a_refusal_of_the_apps_version_is_none_of_the_call() {
-    let refused = |code: &str| {
-        let problem = json!({ "code": -32000, "message": "no", "data": { "code": code } });
-        Refused::from(serde_json::from_value::<Problem>(problem).unwrap()).error()
-    };
+    let refused = |code: &str| io::Error::from(Refusal::coded(code, "no"));
     assert!(is_refusal(&refused("gone")));
-    assert!(!is_refusal(&refused(fit::NO_COMMON_PROTOCOL)));
+    assert!(!is_refusal(&refused(refusal::NO_COMMON_PROTOCOL)));
     assert!(!is_refusal(&io::Error::from(io::ErrorKind::TimedOut)));
 }

@@ -41,12 +41,12 @@ objc2-image-io = { version = "0.3", default-features = false, features = ["CGIma
 objc2-metal = { version = "0.3" }
 objc2-security = { version = "0.3", default-features = false, features = ["Authorization", "SecBase", "SecTrust", "objc2", "std"] }
 objc2-user-notifications = { version = "0.3" }
-once_cell = { version = "1" }
+once_cell = { version = "1", default-features = false, features = ["std"] }
 phf_shared = { version = "0.14" }
 regex = { version = "1" }
 regex-automata = { version = "0.4" }
 regex-syntax = { version = "0.8" }
-rustix = { version = "1", features = ["event", "fs", "mm", "net", "process", "system", "termios", "time"] }
+rustix = { version = "1", features = ["event", "fs", "mm", "net", "param", "process", "system", "termios", "time"] }
 rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_core = { version = "1", features = ["alloc", "rc"] }
@@ -92,14 +92,14 @@ objc2-image-io = { version = "0.3", default-features = false, features = ["CGIma
 objc2-metal = { version = "0.3" }
 objc2-security = { version = "0.3", default-features = false, features = ["Authorization", "SecBase", "SecTrust", "objc2", "std"] }
 objc2-user-notifications = { version = "0.3" }
-once_cell = { version = "1" }
+once_cell = { version = "1", default-features = false, features = ["std"] }
 phf_shared = { version = "0.14" }
 proc-macro2 = { version = "1" }
 quote = { version = "1" }
 regex = { version = "1" }
 regex-automata = { version = "0.4" }
 regex-syntax = { version = "0.8" }
-rustix = { version = "1", features = ["event", "fs", "mm", "net", "process", "system", "termios", "time"] }
+rustix = { version = "1", features = ["event", "fs", "mm", "net", "param", "process", "system", "termios", "time"] }
 rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_core = { version = "1", features = ["alloc", "rc"] }

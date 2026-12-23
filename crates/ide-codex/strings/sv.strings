@@ -14,3 +14,8 @@
 "Voller Zugriff" = "Full åtkomst";
 "Zusammenarbeit" = "Samarbete";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Det är oklart om agenten tog emot meddelandet. Titta i konversationen innan du skickar det igen.";
+"Der Agent kennt die Einstellung {} nicht." = "Agenten känner inte till inställningen {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Agenten tar inte emot fler förfrågningar just nu.";
+"Die Antwort auf {} passt nicht zum Formular." = "Svaret för {} passar inte formuläret.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Kommandot kunde inte läsas i sin helhet";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Behörighetsbegäran kunde inte läsas i sin helhet";

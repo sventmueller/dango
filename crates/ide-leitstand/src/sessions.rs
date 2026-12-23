@@ -22,10 +22,13 @@ use ide_session::{
 use ide_thread::{BackgroundKind, EntryKind, Lane, Status, Thread, ToolStatus};
 use splat_i18n::{t, tf};
 
-use super::{Back, Delivery, Leitstand};
+use super::delivery::{Delivery, SessionNews};
+use super::{Back, Leitstand};
 use crate::Host;
 
 mod attach;
+#[cfg(feature = "selftest")]
+pub(crate) use attach::selftest_probe as probe;
 pub use attach::{Found, SessionAccess};
 mod pace;
 mod requests;
@@ -151,8 +154,8 @@ impl Sessions {
             let pace = self.pace.clone();
             let wake: Arc<dyn ide_session::Wake> =
                 Arc::new(move |session: SessionId| match pace.wait(session, Instant::now()) {
-                    Duration::ZERO => back.deliver(Delivery::Flush(session)),
-                    wait => back.deliver_after(wait, Delivery::Flush(session)),
+                    Duration::ZERO => back.deliver(Delivery::Session(SessionNews::Flush(session))),
+                    wait => back.deliver_after(wait, Delivery::Session(SessionNews::Flush(session))),
                 });
             Registry::new(Supervisor::global().clone(), wake).numbered_after(numbered)
         })
@@ -249,11 +252,11 @@ impl Leitstand {
             .get(root)
             .and_then(|f| f.factory.order(order))
             .map(|o| o.phase());
-        still_wanted(phase, role, index, quitting)
+        still_wanted(phase.as_ref(), role, index, quitting)
     }
 
     /// Starts the session `ready` describes in the order's bounds (E173), unless the order stopped waiting for it while
-    /// its program was looked for; without O1, what reaches beyond them goes to the user rather than being refused
+    /// its program was looked for; where orders may not refuse it themselves, what reaches beyond them goes to the user
     /// (C72).
     pub(super) fn launch(&self, cx: &dyn Host, ready: Ready) {
         if !self.waits_for(&ready.root, &ready.order, ready.role, ready.index) {
@@ -291,7 +294,8 @@ impl Leitstand {
             read_roots,
             // `gates.network` is for the checks only: Codex and the own agent refuse a list of domains (E491).
             allowed_domains: Vec::new(),
-            // O1 holds for the path whose bounds the paid group `factory` proved: Claude kept every one of them.
+            // Orders refuse by themselves only on the path whose bounds the paid group `factory` proved: Claude kept
+            // every one of them.
             refuse_outside: matches!(path, AgentPath::Claude { .. }),
             frozen: ready.frozen.clone(),
             repository: Some(ready.root.clone()),
@@ -448,54 +452,42 @@ impl Leitstand {
         }
     }
 
-    /// Sends a prompt; the turn it starts ends with the same prompt id.
+    /// Sends a prompt; the turn it starts ends with the same prompt id. False when no session takes it.
     pub(super) fn send_prompt(
         &self,
-        cx: &dyn Host,
         root: &Path,
         key: &SessionKey,
         prompt: PromptId,
         text: String,
         schema: Option<String>,
-    ) {
+    ) -> bool {
         let building = self.sessions.borrow().building(key);
         let text = match building.and_then(|order| self.folders.take_checks(root, &order)) {
             Some(note) => format!("{text}\n\n{note}"),
             None => text,
         };
-        let order = {
-            let mut sessions = self.sessions.borrow_mut();
-            let Some(id) = sessions.find(key) else { return };
-            let order = sessions.links.get(&id).map(|l| l.order.clone());
-            let schema = schema.and_then(|s| serde_json::from_str(&s).ok());
-            let Some(driver) = sessions.registry.as_mut().and_then(|r| r.get_mut(id)) else {
-                return;
-            };
-            #[cfg(feature = "selftest")]
-            self.probe.note_prompt(order.as_ref(), &text);
-            let mut message = Prompt::new(text);
-            message.schema = schema;
-            let sent = match driver.send(message.clone()) {
-                Err(SendError::NoSchema(_)) => {
-                    message.schema = None;
-                    driver.send(message)
-                }
-                other => other,
-            };
-            match sent {
-                Ok(turn) => {
-                    if let Some(link) = sessions.links.get_mut(&id) {
-                        link.prompts.insert(turn, prompt);
-                    }
-                    return;
-                }
-                Err(_) => order,
-            }
+        let mut sessions = self.sessions.borrow_mut();
+        let Some(id) = sessions.find(key) else { return false };
+        #[cfg(feature = "selftest")]
+        self.probe.note_prompt(sessions.links.get(&id).map(|l| &l.order), &text);
+        let schema = schema.and_then(|s| serde_json::from_str(&s).ok());
+        let Some(driver) = sessions.registry.as_mut().and_then(|r| r.get_mut(id)) else {
+            return false;
         };
-        if let Some(order) = order {
-            let ended = InputKind::Session(order, key.clone(), SessionEvent::Exited);
-            self.input(cx, root, ended);
+        let mut message = Prompt::new(text);
+        message.schema = schema;
+        let sent = match driver.send(message.clone()) {
+            Err(SendError::NoSchema(_)) => {
+                message.schema = None;
+                driver.send(message)
+            }
+            other => other,
+        };
+        let Ok(turn) = sent else { return false };
+        if let Some(link) = sessions.links.get_mut(&id) {
+            link.prompts.insert(turn, prompt);
         }
+        true
     }
 }
 

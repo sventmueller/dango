@@ -1,8 +1,6 @@
 //! Command blocks (F78, F79, F81, F84), bookmarks (F87) and the click into the line typed at a prompt (F83), as the
 //! view asks for them.
 
-use std::sync::atomic::Ordering;
-
 pub use ide_vt::term::{Block, BlockState, TypedLine};
 
 use super::Session;
@@ -88,28 +86,24 @@ impl Session {
 
     /// Selects block `id`, prompt to output, scrolling its prompt into view; whether there is such a block.
     pub fn select_block(&self, id: u64) -> bool {
-        self.changed(self.with_own(|own| own.select_block(id)))
+        self.with_own(|own| own.select_block(id))
     }
 
     /// Collapses the output of block `id` or shows it again; whether it is collapsed now. Only a finished command
     /// with output collapses.
     pub fn toggle_block(&self, id: u64) -> bool {
-        let folded = self.with_own(|own| own.toggle_fold(id));
-        self.changed(folded.is_some());
-        folded.unwrap_or(false)
+        self.with_own(|own| own.toggle_fold(id)).unwrap_or(false)
     }
 
     /// Sets a bookmark on the first selected line, the top line of a view scrolled back or the cursor's line, or
     /// removes the one there; whether there is one now.
     pub fn toggle_bookmark(&self) -> bool {
-        let set = self.with_own(|own| own.toggle_bookmark_here());
-        self.changed(true);
-        set
+        self.with_own(|own| own.toggle_bookmark_here())
     }
 
     /// Scrolls to the bookmark `step` bookmarks from the view's top, as `jump_to_prompt` does; whether the view moved.
     pub fn jump_to_bookmark(&self, step: isize) -> bool {
-        self.changed(self.with_own(|own| own.jump_to_bookmark(step)))
+        self.with_own(|own| own.jump_to_bookmark(step))
     }
 
     /// Moves the shell's cursor to the cell at view point `point` with arrow keys, when the shell waits at a prompt
@@ -156,14 +150,6 @@ impl Session {
     /// Leaves the live prompt out of the view while `hide`, as the input field stands in for it (E7); whether that
     /// changed.
     pub fn hide_live_prompt(&self, hide: bool) -> bool {
-        self.changed(self.with_own(|own| std::mem::replace(&mut own.hide_prompt, hide) != hide))
-    }
-
-    /// Has the next frame drawn in full after `changed` the view; hands `changed` back.
-    fn changed(&self, changed: bool) -> bool {
-        if changed {
-            self.shared.full_redraw.store(true, Ordering::Release);
-        }
-        changed
+        self.with_own(|own| std::mem::replace(&mut own.hide_prompt, hide) != hide)
     }
 }

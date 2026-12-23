@@ -4,6 +4,7 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use ide_core::lane::READS;
 use ide_core::settings::{State, remembered};
 use ide_process::Supervisor;
 use ide_workspaces::windows::{Front, Route, route};
@@ -21,8 +22,9 @@ use objc2_foundation::{
 use crate::context::AppContext;
 use crate::editor::Answer;
 use crate::feedback::Page;
-use crate::util::{guarded, item, main_soon, ns, separator, set_target};
+use crate::util::{guarded, item, main_soon, ns, set_target};
 use crate::window::{self, WindowController};
+use ide_ui_common::disk;
 use splat_i18n::t;
 
 /// How long the processes the app started get to end, per step, when it quits.
@@ -67,30 +69,19 @@ define_class!(
                     let names = names.to_vec();
                     let back = back.clone();
                     crate::util::main_soon(move || {
-                        back.with(|cx| crate::terminal::settings_changed(cx, &names));
-                        if names.iter().any(|name| name == ide_core::settings::keys::HIDDEN_PANELS.declared().name) {
-                            back.with(|cx| crate::window::workspaces::symbols_changed(cx));
-                        }
-                        back.with(|cx| crate::editor::settings_changed(cx, &names));
-                        back.with(|cx| ide_ui_settings::settings_changed(cx.settings()));
-                        interface_size_changed(&names);
-                        crate::agent_tab::settings_changed(&names);
-                        crate::companion::settings_changed(&names);
-                        back.with(|cx| crate::ci_rules::settings_changed(cx, &names));
-                        if names.iter().any(|name| name == crate::agent_accounts::ENABLED.declared().name) {
-                            back.with(|cx| crate::window::account_menu::sync_toolbars(cx));
-                        }
+                        settings_changed(&back, &names);
                         if let Some(mtm) = MainThreadMarker::new() {
                             crate::settings_sync::request(mtm);
                         }
                     });
                 });
+                self.follow_unwritten_settings();
                 let cx = self.context();
                 crate::data_watch::start(&cx);
                 crate::settings_sync::launched(&cx, mtm);
                 let settings = ide_core::settings::Settings::load_user();
                 ide_ui_agent::set_text_size(settings.get(&crate::agent_tab::CHAT_FONT_SIZE));
-                ide_ui_common::ui_size::set(settings.get(&ide_core::settings::keys::INTERFACE_FONT_SIZE));
+                ide_ui_common::ui_size::set(settings.get(&ide_ui_common::ui_size::INTERFACE_FONT_SIZE));
                 crate::terminal::follow_clicks(&cx);
                 crate::server_workspaces::load(&cx);
                 open_initial_windows(&cx, mtm);
@@ -298,7 +289,8 @@ define_class!(
         #[unsafe(method(ideClearRecent:))]
         fn clear_recent(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                let _ = State::load_user().set(&remembered::RECENT_PROJECTS, &Vec::<PathBuf>::new());
+                let cleared = State::load_user().set(&remembered::RECENT_PROJECTS, &Vec::<PathBuf>::new());
+                ide_ui_common::unsaved::kept("clearing the recent folders", cleared);
             });
         }
 
@@ -332,6 +324,22 @@ fn close_key_window(mtm: MainThreadMarker) {
 }
 
 impl AppDelegate {
+    /// Tells the user when changed settings did not reach the disk after all, and shows what is stored again (E508).
+    fn follow_unwritten_settings(&self) {
+        let back = self.context().back();
+        ide_core::settings::on_unwritten(move |path, names, error| {
+            if path.file_name().is_none_or(|name| name != "settings.json") {
+                return;
+            }
+            ide_ui_common::unsaved::warn(error);
+            let (back, names) = (back.clone(), names.to_vec());
+            crate::util::main_soon(move || {
+                settings_changed(&back, &names);
+                back.with(|cx| ide_ui_settings::settings_unwritten(cx.settings()));
+            });
+        });
+    }
+
     pub(crate) fn new(mtm: MainThreadMarker) -> Retained<Self> {
         let context = Rc::new(AppContext::default());
         crate::leitstand::bind(&context, mtm);
@@ -369,9 +377,32 @@ impl AppDelegate {
     }
 }
 
+/// Has every part of the app follow the settings called `names`.
+fn settings_changed(back: &crate::leitstand::Back, names: &[String]) {
+    back.with(|cx| crate::terminal::settings_changed(cx, names));
+    if names
+        .iter()
+        .any(|name| name == ide_ui_settings::keys::HIDDEN_PANELS.declared().name)
+    {
+        back.with(|cx| crate::window::workspaces::symbols_changed(cx));
+    }
+    back.with(|cx| crate::editor::settings_changed(cx, names));
+    back.with(|cx| ide_ui_settings::settings_changed(cx.settings()));
+    interface_size_changed(names);
+    crate::agent_tab::settings_changed(names);
+    crate::companion::settings_changed(names);
+    back.with(|cx| crate::ci_rules::settings_changed(cx, names));
+    if names
+        .iter()
+        .any(|name| name == crate::agent_accounts::ENABLED.declared().name)
+    {
+        back.with(|cx| crate::window::account_menu::sync_toolbars(cx));
+    }
+}
+
 /// Takes the interface size from the settings when the settings `names` that changed include it.
 pub(crate) fn interface_size_changed(names: &[String]) {
-    let key = &ide_core::settings::keys::INTERFACE_FONT_SIZE;
+    let key = &ide_ui_common::ui_size::INTERFACE_FONT_SIZE;
     if names.iter().any(|name| name == key.declared().name) {
         ide_ui_common::ui_size::set(ide_core::settings::Settings::load_user().get(key));
     }
@@ -538,21 +569,40 @@ fn remember_open_projects(cx: &AppContext) {
 /// Shows `folder` in its window if one has it open, else as a workspace of the window in front while workspaces are on
 /// (E202) or in place of its folder (E56), else in an empty window or a new one.
 pub(crate) fn open_project(cx: &Rc<AppContext>, mtm: MainThreadMarker, folder: PathBuf) {
-    open_project_from(cx, mtm, folder, window::frontmost(mtm));
+    open_project_from(cx, folder, window::frontmost(mtm));
 }
 
 /// `open_project` with `target` in place of the window in front, such as the window whose welcome tab was clicked.
 /// A folder the server does not list yet becomes a workspace there first, and its window opens once it is one (E378).
-pub(crate) fn open_project_from(
+pub(crate) fn open_project_from(cx: &Rc<AppContext>, folder: PathBuf, target: Option<Retained<WindowController>>) {
+    let (back, target) = (cx.back(), target.map(|target| target.id().get()));
+    disk::asked(
+        &READS,
+        "opening a folder",
+        move || real_folder(folder),
+        move |folder| {
+            back.with(|cx| {
+                if let (Some(folder), Some(mtm)) = (folder, MainThreadMarker::new()) {
+                    open_folder(cx, mtm, folder, target.and_then(|id| cx.windows().get(id)));
+                }
+            });
+        },
+    );
+}
+
+/// `folder` with its links resolved, if there is one.
+fn real_folder(folder: PathBuf) -> Option<PathBuf> {
+    ide_core::main_guard::blocking("opening a folder");
+    folder.is_dir().then(|| folder.canonicalize().unwrap_or(folder))
+}
+
+/// `open_project_from` for `folder`, which is there, its links resolved.
+fn open_folder(
     cx: &Rc<AppContext>,
     mtm: MainThreadMarker,
     folder: PathBuf,
     target: Option<Retained<WindowController>>,
 ) {
-    if !folder.is_dir() {
-        return;
-    }
-    let folder = folder.canonicalize().unwrap_or(folder);
     let _ = State::load_user().note_recent(&folder);
     if window::open_projects(cx).contains(&folder) {
         show_project(cx, mtm, folder, target);
@@ -583,7 +633,9 @@ fn show_project(
             window::workspaces::join(&target, folder);
         }
         (Route::Window, _) if front == Front::Asking => {
-            WindowController::open_new(cx, mtm, Some(folder)).restore_layout();
+            WindowController::open_new(cx, mtm, Some(folder))
+                .restoring()
+                .open_layout();
         }
         _ => {
             WindowController::open(cx, mtm, Some(folder));
@@ -598,46 +650,83 @@ pub(crate) struct EarlyOpens {
     paths: RefCell<Vec<PathBuf>>,
 }
 
-/// Opens `paths` handed to the app: a file where its folder shows or in a window of its own, the first folder in place
-/// of the one in front and the others in windows of their own.
-fn open_paths(cx: &Rc<AppContext>, mtm: MainThreadMarker, paths: Vec<PathBuf>) {
-    let mut target = window::frontmost(mtm);
-    for path in paths {
-        if path.is_file() {
-            open_file_from(cx, mtm, &path);
-        } else {
-            open_project_from(cx, mtm, path, target.take());
+/// What the app was handed to open, as the disk knows it.
+enum Handed {
+    /// A file, and the folder its window opens unless one shows it: its repository's or, outside one, its own.
+    File { file: PathBuf, folder: PathBuf },
+    /// A folder, or nothing that is there.
+    Folder(PathBuf),
+}
+
+impl Handed {
+    fn of(path: PathBuf) -> Handed {
+        ide_core::main_guard::blocking("looking at what the app was handed");
+        if !path.is_file() {
+            return Handed::Folder(path);
         }
+        let file = path.canonicalize().unwrap_or(path);
+        let home = ide_core::paths::home();
+        let folder = splat_git::find(&file)
+            .map(|repository| repository.work_tree().to_path_buf())
+            .filter(|root| *root != home)
+            .or_else(|| file.parent().map(std::path::Path::to_path_buf))
+            .unwrap_or(home);
+        Handed::File { file, folder }
     }
 }
 
-/// Opens the file `file` handed to the app, as by Finder or `open`: in the window whose folder holds it, else in a new
-/// window of its repository or, outside one, of its folder.
-fn open_file_from(cx: &Rc<AppContext>, mtm: MainThreadMarker, file: &std::path::Path) {
-    let file = file.canonicalize().unwrap_or_else(|_| file.to_path_buf());
-    let shown = cx
-        .windows()
-        .find(|w| w.folder().project_root().is_some_and(|root| file.starts_with(root)));
-    if let Some(controller) = shown {
-        show_file(&controller, &file);
+/// Opens `paths` handed to the app: a file where its folder shows or in a window of its own, the first folder in place
+/// of the one in front and the others in windows of their own.
+fn open_paths(cx: &Rc<AppContext>, mtm: MainThreadMarker, paths: Vec<PathBuf>) {
+    if paths.is_empty() {
         return;
     }
-    let home = ide_core::paths::home();
-    let folder = splat_git::find(&file)
-        .map(|repository| repository.work_tree().to_path_buf())
-        .filter(|root| *root != home)
-        .or_else(|| file.parent().map(std::path::Path::to_path_buf))
-        .unwrap_or_else(|| home.clone());
+    let (back, front) = (cx.back(), window::frontmost(mtm).map(|front| front.id().get()));
+    let look = move || paths.into_iter().map(Handed::of).collect();
+    disk::asked(
+        &READS,
+        "opening what the app was handed",
+        look,
+        move |handed: Vec<Handed>| {
+            back.with(|cx| {
+                let Some(mtm) = MainThreadMarker::new() else { return };
+                let mut target = front.and_then(|id| cx.windows().get(id));
+                for handed in handed {
+                    match handed {
+                        Handed::File { file, folder } => open_file_from(cx, mtm, file, folder),
+                        Handed::Folder(path) => open_project_from(cx, path, target.take()),
+                    }
+                }
+            });
+        },
+    );
+}
+
+/// Opens the file `file` handed to the app, as by Finder or `open`: in the window whose folder holds it, else in a new
+/// window of `folder`.
+fn open_file_from(cx: &Rc<AppContext>, mtm: MainThreadMarker, file: PathBuf, folder: PathBuf) {
+    let shown = cx.windows().find(|w| {
+        let shown = w.folder().project_root().or_else(|| w.folder().project());
+        shown.is_some_and(|root| file.starts_with(root))
+    });
+    if let Some(controller) = shown {
+        controller
+            .folder()
+            .when_ready(move |controller| show_file(controller, &file));
+        return;
+    }
     let _ = State::load_user().note_recent(&folder);
     let listed = folder.clone();
     crate::server_workspaces::ensure(cx, &listed, move |cx| {
-        show_file(&WindowController::open(cx, mtm, Some(folder)), &file);
+        WindowController::open(cx, mtm, Some(folder))
+            .folder()
+            .when_ready(move |controller| show_file(controller, &file));
     });
 }
 
 /// Opens `file` in `controller` and gives it the keyboard.
 fn show_file(controller: &WindowController, file: &std::path::Path) {
-    controller.open_file(file);
+    controller.tabs().open_file(file);
     controller.bring_to_front();
     // A file opened at launch may be a restored tab whose editor comes later; typing goes to it once it is there.
     crate::editor::with_opened(controller, file, |view| {
@@ -667,18 +756,9 @@ fn fill_recent_menu(delegate: &AppDelegate, menu: &NSMenu) {
     let mtm = delegate.mtm();
     menu.removeAllItems();
     let recent = State::load_user().get(&remembered::RECENT_PROJECTS);
-    for folder in recent.iter().filter(|p| p.is_dir()) {
-        let entry = item(mtm, &display_path(folder), Some(sel!(ideOpenRecent:)), "");
-        // SAFETY: A menu item can represent an object of any type.
-        unsafe { entry.setRepresentedObject(Some(&ns(&folder.to_string_lossy()))) };
-        set_target(&entry, delegate);
-        menu.addItem(&entry);
-    }
-    if menu.numberOfItems() > 0 {
-        menu.addItem(&separator(mtm));
-    }
     let clear = item(mtm, t("Liste löschen"), Some(sel!(ideClearRecent:)), "");
     clear.setEnabled(!recent.is_empty());
+    ide_ui_common::recent::add_folders(mtm, menu, recent, sel!(ideOpenRecent:), delegate);
     set_target(&clear, delegate);
     menu.addItem(&clear);
 }

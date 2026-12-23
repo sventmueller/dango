@@ -2,7 +2,7 @@
 //! server and carries out what the server hands on.
 
 use std::rc::Rc;
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 use std::time::Duration;
 
 use ide_companion::wire::{PhoneCall, PhoneEvent, WindowCall, WindowEvent};
@@ -13,6 +13,7 @@ use ide_wire::capability::{PHONE, WINDOW};
 use ide_wire::{Content, Event};
 
 use crate::context::AppContext;
+use crate::server_link::Connection;
 
 /// How long the server may take to answer a report or to say whether it runs the bridge.
 const ASK: Duration = Duration::from_secs(2);
@@ -28,55 +29,37 @@ pub(crate) fn connected(cx: &AppContext) {
     };
     let name = objc2::rc::autoreleasepool(|_| ide_ui_companion::computer_name()).unwrap_or_else(|| "Mac".to_owned());
     super::grant::local(cx, &client, name);
-    let (back, reached) = (cx.back(), Arc::clone(&client));
+    let back = cx.back();
     let reporter: Reporter = Rc::new(move |report: Report| {
         back.with(|cx| crate::server_tabs::follow(cx));
         let client = Arc::clone(&client);
         crate::server_link::off_main(move || reported(&client, &report));
     });
     ide_ui_companion::serve_through(cx.companion(), reporter);
-    ask_bridge(cx, reached);
+    ask_bridge(cx);
 }
 
-/// Asks the server at `client` whether its bridge runs, and again every [`AGAIN`] until it says so, as long as it is the
-/// one the app is connected to.
-fn ask_bridge(cx: &AppContext, client: Arc<Client>) {
-    let back = cx.back();
-    crate::server_link::off_main(move || {
-        let answer = bridge_of(&client);
-        let asked = Arc::downgrade(&client);
-        drop(client);
-        ide_core::main_thread::main_soon(move || {
-            back.with(|cx| {
-                if current(cx, &asked).is_none() {
-                    return;
-                }
-                match answer {
-                    Ok(prefix) => ide_ui_companion::bridge_answered(cx.companion(), prefix.is_some()),
-                    Err(why) => {
-                        ide_core::diag::report("server", format!("whether it writes to iCloud stays unknown: {why}"));
-                        ask_bridge_later(cx, asked);
-                    }
-                }
-            });
-        });
-    });
-}
-
-fn ask_bridge_later(cx: &AppContext, asked: Weak<Client>) {
-    let back = cx.back();
-    ide_core::main_thread::main_after(AGAIN, move || {
-        back.with(|cx| {
-            if let Some(client) = current(cx, &asked) {
-                ask_bridge(cx, client);
+/// Asks the connected server whether its bridge runs, and again every [`AGAIN`] until it says so, as long as the
+/// connection lasts.
+fn ask_bridge(cx: &AppContext) {
+    crate::server_link::ask(
+        cx,
+        |client| bridge_of(client),
+        |cx, answer| match answer {
+            Ok(prefix) => ide_ui_companion::bridge_answered(cx.companion(), prefix.is_some()),
+            Err(why) => {
+                ide_core::diag::report("server", format!("whether it writes to iCloud stays unknown: {why}"));
+                ask_bridge_later(cx);
             }
-        });
-    });
+        },
+    );
 }
 
-/// The client `asked`, if the app is still connected through it.
-fn current(cx: &AppContext, asked: &Weak<Client>) -> Option<Arc<Client>> {
-    (cx.server().client()).filter(|client| std::ptr::eq(Arc::as_ptr(client), asked.as_ptr()))
+fn ask_bridge_later(cx: &AppContext) {
+    let Some((_, connection)) = Connection::open(cx) else {
+        return;
+    };
+    ide_core::main_thread::main_after(AGAIN, move || connection.apply_now(|cx| ask_bridge(cx)));
 }
 
 /// The server went away: this app writes to iCloud itself again, if the link is on, once the server stayed away

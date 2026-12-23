@@ -15,7 +15,12 @@ fn beside(root: &Path) -> Vec<(String, PathBuf)> {
     let Some(parent) = root.parent() else {
         return Vec::new();
     };
-    let mut found: Vec<(String, PathBuf)> = manifest::dependencies(root)
+    // Without its link and its place in the sandbox a dependency fails the build that needs it, so nothing passes here.
+    let dependencies = manifest::dependencies(root).unwrap_or_else(|error| {
+        ide_core::diag::report("reading a project's path dependencies", error);
+        Vec::new()
+    });
+    let mut found: Vec<(String, PathBuf)> = dependencies
         .iter()
         .filter_map(|path| {
             let mut parts = Path::new(path).components();

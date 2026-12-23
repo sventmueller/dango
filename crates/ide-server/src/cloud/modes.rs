@@ -9,9 +9,9 @@ use ide_thread::actor::Actor;
 use ide_thread::{Capabilities, Thread};
 use splat_i18n::t;
 
+use super::Host;
 use super::commands::{Handled, refused};
-use super::state;
-use crate::hub::Hub;
+use crate::{catalogue, sessions};
 
 fn choices(modes: Vec<Mode>) -> Vec<ModeChoice> {
     (modes.into_iter())
@@ -40,22 +40,12 @@ pub(crate) fn of_acp(thread: &Thread, caps: &Capabilities) -> Vec<ModeChoice> {
     choices(modes::reported(thread.agent(), caps))
 }
 
-/// The key the mode of new sessions of `agent`, a thread's or the iPhone's id of it, is remembered under.
-pub(crate) fn key(agent: &str) -> String {
-    super::catalogue::agent(agent).map_or_else(|| agent.to_owned(), |found| found.id().to_owned())
-}
-
-/// The mode new sessions of `agent` start in, the last one the iPhone switched a session to without a client.
-pub(crate) fn remembered(hub: &Hub, agent: &str) -> Option<String> {
-    hub.tabs().kept().modes.get(&key(agent)).cloned()
-}
-
 /// Has session `id`, which no client shows, run in `mode` for `by`, one it offers.
-pub(crate) fn set(hub: &Hub, id: u64, mode: &str, by: &Actor) -> Handled {
+pub(crate) fn set(hub: &dyn Host, id: u64, mode: &str, by: &Actor) -> Handled {
     if mode == PLAN_PLUS {
         return refused(t("Dafür muss Dango auf dem Mac geöffnet sein."));
     }
-    let Some(agent) = state::agent(hub, id) else {
+    let Some(agent) = sessions::agent(hub.agents(), id) else {
         return refused(t("Die Sitzung gibt es auf dem Server nicht mehr."));
     };
     // A released session offers none, so it is refused here without waking it.
@@ -69,22 +59,22 @@ pub(crate) fn set(hub: &Hub, id: u64, mode: &str, by: &Actor) -> Handled {
     }
     let taken = if offered.acp {
         let command = Command::SetMode(mode.to_owned());
-        super::commands::took_by(state::ask_command(hub, id, &command, by), |reply| {
+        super::commands::took_by(sessions::ask_command(hub.agents(), id, command, by), |reply| {
             matches!(reply, SessionReply::Applied(Ok(())))
         })
     } else {
         // Claude answers once it switched, so only then is the mode the session's (C9, F18).
-        match state::ask_handle(hub, id, &HandleCall::SetPermissionMode(mode.to_owned())) {
-            state::HandleAsked::Reply(HandleReply::Done) => Handled::Done,
-            state::HandleAsked::Unknown => super::commands::unknown(),
-            state::HandleAsked::Reply(_) | state::HandleAsked::NotRun => {
+        match sessions::ask_handle(hub.agents(), id, HandleCall::SetPermissionMode(mode.to_owned())) {
+            sessions::HandleAsked::Reply(HandleReply::Done) => Handled::Done,
+            sessions::HandleAsked::Unknown => super::commands::unknown(),
+            sessions::HandleAsked::Reply(_) | sessions::HandleAsked::NotRun => {
                 refused(t("Der Agent hat den Befehl nicht angenommen."))
             }
         }
     };
     // Only a mode the agent confirmed starts the next sessions; one still open is not remembered.
     if taken == Handled::Done {
-        hub.tabs().remember_mode(&key(agent.thread.agent()), mode);
+        hub.tabs().remember_mode(&catalogue::key(agent.thread.agent()), mode);
     }
     taken
 }
@@ -131,18 +121,5 @@ mod tests {
         let modes = of_acp(&thread, &caps);
         assert_eq!(modes.len(), 1);
         assert!(modes[0].checked && modes[0].symbol.is_none());
-    }
-
-    #[test]
-    fn a_mode_is_remembered_under_the_agent_the_iphone_starts() {
-        assert_eq!(key("codex"), key(ide_session::agents::CODEX_PRESET));
-        assert_eq!(key("claude"), ide_session::agents::CLAUDE);
-        let hub = Hub::new("9.9.9", |_| {});
-        hub.tabs().remember_mode(&key("codex"), "full-access");
-        assert_eq!(
-            remembered(&hub, ide_session::agents::CODEX_PRESET).as_deref(),
-            Some("full-access")
-        );
-        assert_eq!(remembered(&hub, "claude"), None);
     }
 }

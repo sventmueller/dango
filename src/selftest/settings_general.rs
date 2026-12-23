@@ -5,13 +5,17 @@
 //! reaches the open window; the own agent keeps and forgets its rules, endpoints and keys and starts on the service
 //! that has a key; a new iPhone is asked about and, refused, listed on the Server page, where it can be let in.
 
-use ide_core::settings::{Key, SearchEngine, Settings, keys};
+use ide_core::settings::{Key, Settings};
+use ide_ui_settings::keys;
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, Message, sel};
-use objc2_app_kit::{NSApplication, NSButton, NSControl, NSPopUpButton, NSStepper, NSSwitch, NSTextField, NSView};
+use objc2_app_kit::{
+    NSAlertFirstButtonReturn, NSApplication, NSButton, NSControl, NSPopUpButton, NSStepper, NSSwitch, NSTextField,
+    NSView,
+};
 
-use super::helpers::wait_until;
+use super::helpers::{answer_alert_saying, texts_in, wait_until};
 use super::{check, give_up};
 
 mod iphones;
@@ -33,8 +37,18 @@ pub(crate) fn run() {
     // What the data folder's watcher reports a moment later, so the window opens on the damaged file.
     ide_core::settings::changed_outside(&[file.as_path()]);
     ide_ui_settings::show(crate::context::app().settings(), mtm);
+    let warned = answer_alert_saying(
+        splat_i18n::t("Die Einstellung ließ sich nicht sichern.").to_string(),
+        NSAlertFirstButtonReturn,
+    );
     damaged(before);
-    wait_until(|| general_view().is_some(), |_| general());
+    wait_until(
+        move || warned.get() && general_view().is_some(),
+        |warned| {
+            check("a switch the damaged file does not keep warns the user", warned, "");
+            general();
+        },
+    );
 }
 
 /// The General tab of a damaged settings file says so, and its switches leave the file as it is.
@@ -42,7 +56,7 @@ fn damaged(before: Option<Vec<u8>>) {
     let file = settings_file();
     let mut labels = Vec::new();
     if let Some(view) = general_view() {
-        collect_labels(&view, &mut labels);
+        texts_in(&view, &mut labels);
     }
     let warning = splat_i18n::tf(
         "{}: {}",
@@ -61,14 +75,10 @@ fn damaged(before: Option<Vec<u8>>) {
         labels.contains(&warning) && kept == DAMAGED,
         format!("{labels:?}, file {kept:?}"),
     );
-    match before {
-        Some(bytes) => {
-            let _ = std::fs::write(&file, bytes);
-        }
-        None => {
-            let _ = std::fs::remove_file(&file);
-        }
-    }
+    let _ = match before {
+        Some(bytes) => std::fs::write(&file, bytes),
+        None => std::fs::remove_file(&file),
+    };
     ide_core::settings::changed_outside(&[file.as_path()]);
 }
 
@@ -118,10 +128,9 @@ fn set_on(control: &NSControl, on: bool) {
 /// Sends `control`'s action as a click on it does.
 fn act(control: &NSControl) {
     let app = NSApplication::sharedApplication(control.mtm());
-    let target = control.target();
     if let Some(action) = control.action() {
         // SAFETY: The control's own action and target, with the control as the sender.
-        unsafe { app.sendAction_to_from(action, target.as_deref(), Some(control)) };
+        unsafe { app.sendAction_to_from(action, control.target().as_deref(), Some(control)) };
     }
 }
 
@@ -167,7 +176,11 @@ fn general() {
             keys::SHOW_IGNORED_FILES,
             "ignored files",
         ),
-        (sel!(ideToggleFormatOnSave:), keys::FORMAT_ON_SAVE, "format on save"),
+        (
+            sel!(ideToggleFormatOnSave:),
+            ide_ui_lsp::keys::FORMAT_ON_SAVE,
+            "format on save",
+        ),
         (sel!(ideToggleVerboseLog:), keys::VERBOSE_LOG, "verbose log"),
     ];
     let wrong = stored_as_shown(&view, switches);
@@ -275,10 +288,10 @@ fn font_and_engine(view: &NSView) {
     let size = stepper.as_ref().map_or(0.0, |stepper| {
         stepper.setDoubleValue(17.4);
         act(stepper);
-        Settings::load_user().get(&keys::FONT_SIZE)
+        Settings::load_user().get(&ide_core::settings::keys::FONT_SIZE)
     });
     let mut labels = Vec::new();
-    collect_labels(view, &mut labels);
+    texts_in(view, &mut labels);
     check(
         "the font size's stepper stores a whole size and its label shows it",
         (size - 17.0).abs() < f64::EPSILON && labels.iter().any(|l| *l == splat_i18n::tf("{} pt", &["17"])),
@@ -288,7 +301,7 @@ fn font_and_engine(view: &NSView) {
     let stored = interface.as_ref().map_or(0.0, |stepper| {
         stepper.setDoubleValue(15.6);
         act(stepper);
-        Settings::load_user().get(&keys::INTERFACE_FONT_SIZE)
+        Settings::load_user().get(&ide_ui_common::ui_size::INTERFACE_FONT_SIZE)
     });
     check(
         "the stepper of the interface size stores a whole size",
@@ -299,22 +312,13 @@ fn font_and_engine(view: &NSView) {
     let chosen = popup.as_ref().map(|popup| {
         popup.selectItemAtIndex(1);
         act(popup);
-        Settings::load_user().get(&keys::SEARCH_ENGINE)
+        Settings::load_user().get(&ide_browser::SEARCH_ENGINE)
     });
     check(
         "the search engine's menu stores the engine picked",
-        chosen == Some(SearchEngine::ALL[1]),
+        chosen == Some(ide_browser::SearchEngine::ALL[1]),
         format!("{chosen:?}"),
     );
-}
-
-fn collect_labels(view: &NSView, out: &mut Vec<String>) {
-    if let Some(field) = view.downcast_ref::<NSTextField>() {
-        out.push(field.stringValue().to_string());
-    }
-    for child in view.subviews().iter() {
-        collect_labels(&child, out);
-    }
 }
 
 /// Whether the page in front scrolls through all of its content: its scroll view's document is as tall as the page

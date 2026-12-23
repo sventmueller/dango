@@ -40,8 +40,8 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSMenuItem;
 
 pub use host::{
-    CommandsHost, DescriptionField, DraftsHost, FieldOwner, FolderNotices, Host, KeptFile, Notification, OpenHost,
-    OrdersHost, SettingsHost, SetupHost, SpecAction, State, Then, ViewsHost, install,
+    Backend, DescriptionField, FactoryHost, FieldOwner, FolderNotices, Host, KeptFile, Notification, OpenHost,
+    SettingsHost, SpecAction, State, Then, ViewsHost, install, template_file, workflow_file,
 };
 pub use project::roles::fill as fill_choices;
 
@@ -89,7 +89,7 @@ pub fn window_closed(window: Workspace, state: &State) {
 /// that began to wait, failed or is ready for acceptance (E175).
 pub fn changed(state: &State, root: &Path) {
     let panel = state.panels.for_root(root).into_iter().next();
-    if let Some(panel) = panel.filter(|_| host::host().loaded(root)) {
+    if let Some(panel) = panel.filter(|_| host::host().factory(root).loaded()) {
         let here: Vec<String> = {
             let mut drafts = state.waiting_drafts.borrow_mut();
             let (here, rest): (Vec<_>, Vec<_>) = drafts.drain(..).partition(|(folder, _)| folder == root);
@@ -114,7 +114,7 @@ pub fn changed(state: &State, root: &Path) {
         tab.show_state();
     }
     // Without a server the host answers at once and calls back in here, so nothing may be borrowed meanwhile.
-    let shown = host::host().panel(root);
+    let shown = host::host().factory(root).panel().unwrap_or_default();
     let notices = state
         .notices
         .borrow_mut()
@@ -185,7 +185,7 @@ pub fn open_draft(window: Workspace, state: &Rc<State>, id: &str) -> bool {
     let Some(root) = window.project_root() else {
         return false;
     };
-    if !host::host().loaded(&root) {
+    if !host::host().factory(&root).loaded() {
         state.waiting_drafts.borrow_mut().push((root, id.to_string()));
     }
     false

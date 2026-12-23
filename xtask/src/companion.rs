@@ -19,7 +19,6 @@ pub(crate) use testflight::api_key;
 
 const PACKAGE: &str = "ide-companion-ios";
 const TARGET: &str = "aarch64-apple-ios-sim";
-pub(crate) const MINIMUM_IOS: &str = "18.0";
 
 /// Builds, bundles and starts the app on a booted iPhone simulator, booting one if none is; `--screenshot` saves the
 /// screen to `target/companion/screen.png`, `--show` opens the Simulator app's window and `--open <workspace>[/<session>]`

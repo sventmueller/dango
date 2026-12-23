@@ -1,5 +1,5 @@
 //! Stage 3: path scopes and the take-over queue (E174), parallel orders (E168), orders from issues (E176), and keeping
-//! an order's branch while O2 is open (E177).
+//! an order's branch for a merge request of the user's own (E177).
 #![expect(clippy::panic, reason = "test support: a failure is the test's report")]
 
 mod support;
@@ -65,7 +65,7 @@ fn orders_whose_scopes_overlap_build_one_after_the_other() {
     approve(&mut app, &[&first, &second]);
     assert_eq!(app.station(&first), Station::Build);
     assert_eq!(app.station(&second), Station::Spec);
-    assert_eq!(*app.get(&second).phase(), Phase::Slot);
+    assert_eq!(app.get(&second).phase(), Phase::Slot);
     assert_eq!(
         held(&app, &second),
         Some(Hold::Overlap {
@@ -90,7 +90,7 @@ fn orders_with_disjoint_scopes_build_side_by_side() {
     approve(&mut app, &[&first, &second]);
     assert_eq!(app.station(&first), Station::Build);
     assert_eq!(app.station(&second), Station::Build);
-    assert_eq!(app.factory.parallel_limit(), 2);
+    assert_eq!(app.factory.regime().parallel_limit(), 2);
     app.settle();
     assert_eq!(app.condition(&first), Condition::Waiting(WaitReason::Acceptance));
     assert_eq!(app.condition(&second), Condition::Waiting(WaitReason::Acceptance));
@@ -110,7 +110,7 @@ fn an_order_beyond_the_limit_waits_in_intake_and_says_why() {
 fn a_folder_in_stage_one_runs_one_order_whatever_the_limit_says() {
     let app = App::new(Stage::One, rules(WORKFLOW));
     assert_eq!(app.factory.rules().limits().parallel_orders(), 2);
-    assert_eq!(app.factory.parallel_limit(), 1);
+    assert_eq!(app.factory.regime().parallel_limit(), 1);
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn take_overs_into_one_branch_queue_and_the_next_merges_what_the_first_took_over
     app.accept(&first);
     app.settle();
     app.accept(&second);
-    assert_eq!(*app.get(&second).phase(), Phase::Queue);
+    assert_eq!(app.get(&second).phase(), Phase::Queue);
     assert_eq!(held(&app, &second), Some(Hold::Queue { branch: "main".into() }));
     app.hold.clear();
     app.settle();

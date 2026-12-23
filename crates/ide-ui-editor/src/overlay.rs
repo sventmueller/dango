@@ -1,6 +1,6 @@
 //! A view over the text for what TextKit does not draw: the placeholders of folds and the carets and selections beyond
-//! the first. It also knows where the insets of E81 are, which the layout fragments draw, for their clicks, tooltips
-//! and pointer. Clicks pass through to the text, except on an inset that does something.
+//! the first. It also knows where the insets are (E81), which the layout fragments draw, for their clicks, tooltips and
+//! pointer. Clicks pass through to the text, except on an inset that does something.
 
 use std::cell::{Cell, RefCell};
 

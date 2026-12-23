@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 
 use ide_product::NAME;
 
-use crate::deploy::{REPOSITORY, gh};
+use crate::github::{REPOSITORY, gh};
 use crate::*;
 
 /// From how many published versions before it `cargo xtask release --deltas` makes deltas; a deploy makes one, which

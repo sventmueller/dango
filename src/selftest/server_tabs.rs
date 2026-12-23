@@ -49,7 +49,7 @@ pub(super) fn taken<T: Clone>(found: &Found<T>) -> Option<T> {
 /// The terminal of `controller`'s window that runs the server's terminal `terminal`.
 fn showing(controller: &WindowController, terminal: Option<u64>) -> Option<Retained<TerminalView>> {
     let cx = crate::context::app();
-    let documents = controller.tab_ids();
+    let documents = controller.tabs().ids();
     ide_ui_terminal::all_views().into_iter().find(|view| {
         let open = cx
             .terminals()
@@ -189,8 +189,8 @@ fn reordered(controller: Retained<WindowController>, ids: [TabId; 2], then: impl
         group.and_then(|group| group.selectedWindow())
     };
     let before = front(&controller);
-    let taken = crate::window::order_documents(&controller, &ids);
-    let ordered: Vec<TabId> = (controller.tab_ids().into_iter())
+    let taken = controller.tabs().put_in_order(&ids);
+    let ordered: Vec<TabId> = (controller.tabs().ids().into_iter())
         .filter(|id| ids.contains(id))
         .collect();
     check(
@@ -252,10 +252,10 @@ fn mac_closes(controller: Retained<WindowController>, mine: Retained<TerminalVie
         return give_up(SCENARIO, "the Mac's terminal is the server's tab");
     };
     if let Some(tab) = cx.terminals().tab_of(mine.id()) {
-        controller.close_tab_now(tab);
+        controller.tabs().close_now(tab);
         check(
             "the tab stays open until its close is recorded",
-            controller.tab_ids().contains(&tab),
+            controller.tabs().ids().contains(&tab),
             "",
         );
     }

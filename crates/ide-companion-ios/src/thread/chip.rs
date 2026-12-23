@@ -4,7 +4,6 @@
 use std::ptr::NonNull;
 
 use block2::RcBlock;
-use ide_companion::Action;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{AnyThread, MainThreadMarker, MainThreadOnly};
@@ -16,45 +15,9 @@ use objc2_ui_kit::{
 use splat_i18n::t;
 
 use crate::appearance::{guarded, ns};
-use crate::feed::{Chip, Feed};
+use crate::feed::Chip;
+use crate::thread_model::chips::{self, Choice};
 use crate::view_kit::Text;
-
-/// What the user chose: a model's id, an effort's id or a permission mode's id.
-#[derive(Clone)]
-pub(super) enum Choice {
-    Model(String),
-    Effort(String),
-    Mode(String),
-}
-
-impl Choice {
-    /// Notes the choice in `feed` at `now`, which shows it at once, and gives the command that has thread `session`
-    /// run with it.
-    pub(super) fn note(self, session: String, feed: &mut Feed, now: f64) -> Action {
-        match self {
-            Choice::Model(id) => {
-                feed.configure(Some(&id), None, now);
-                Action::Configure {
-                    session,
-                    model: Some(id),
-                    effort: None,
-                }
-            }
-            Choice::Effort(id) => {
-                feed.configure(None, Some(&id), now);
-                Action::Configure {
-                    session,
-                    model: None,
-                    effort: Some(id),
-                }
-            }
-            Choice::Mode(mode) => {
-                feed.set_mode(&mode, now);
-                Action::SetMode { session, mode }
-            }
-        }
-    }
-}
 
 /// The chip, hidden until it has something to show.
 pub(super) fn chip(mtm: MainThreadMarker) -> Retained<UIButton> {
@@ -80,18 +43,7 @@ pub(super) fn show(button: &UIButton, chip: &Chip, choose: impl Fn(Choice) + Clo
     });
     config.setTitleLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     button.setConfiguration(Some(&config));
-    let spoken = [&chip.model, &chip.effort]
-        .into_iter()
-        .flatten()
-        .map(|s| s.label.as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
-    let spoken = if spoken.is_empty() {
-        t("Standardmodell")
-    } else {
-        &spoken
-    };
-    button.setAccessibilityLabel(Some(&ns(spoken)), mtm);
+    button.setAccessibilityLabel(Some(&ns(&chips::spoken(chip))), mtm);
     button.setUserInteractionEnabled(chip.offers());
     if !chip.offers() {
         button.setMenu(None);
@@ -167,24 +119,16 @@ fn item(
     action.into_super()
 }
 
-/// The model in the label's colour and the effort after it in the secondary one; the default model's name where the
-/// thread names neither.
+/// The model in the label's colour and the effort after it in the secondary one.
 fn title(chip: &Chip) -> Retained<NSAttributedString> {
     let font = Text::Subheadline.font();
     let run = NSMutableAttributedString::new();
-    let model = chip.model.as_ref().map(|s| s.label.as_str()).filter(|l| !l.is_empty());
-    let effort = chip.effort.as_ref().map(|s| s.label.as_str()).filter(|l| !l.is_empty());
-    let model = model.or(effort.is_none().then(|| t("Standardmodell")));
+    let (model, effort) = chips::title(chip);
     if let Some(model) = model {
         run.appendAttributedString(&piece(model, &font, &UIColor::labelColor()));
     }
     if let Some(effort) = effort {
-        let text = if model.is_some() {
-            format!(" {effort}")
-        } else {
-            effort.to_owned()
-        };
-        run.appendAttributedString(&piece(&text, &font, &UIColor::secondaryLabelColor()));
+        run.appendAttributedString(&piece(&effort, &font, &UIColor::secondaryLabelColor()));
     }
     run.into_super()
 }

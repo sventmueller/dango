@@ -117,7 +117,7 @@ pub(crate) fn run() {
     }
     super::helpers::open_trusted(&dir);
     if let Some(controller) = window::for_project(&dir) {
-        controller.open_file(&dir.join(FILE));
+        controller.tabs().open_file(&dir.join(FILE));
     }
     wait_until(
         || blamed().is_some_and(|v| blame::line(&v, 1, false).is_some()),
@@ -358,7 +358,7 @@ fn clicks(ok: bool) {
     let Some(controller) = window::for_project(&root()) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    controller.open_file(&root().join(FILE));
+    controller.tabs().open_file(&root().join(FILE));
     let shown = || {
         blamed().is_some_and(|view| {
             if let Some(window) = view.window() {

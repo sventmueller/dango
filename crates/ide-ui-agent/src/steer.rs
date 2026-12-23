@@ -66,7 +66,7 @@ pub fn send_remote_then(
         let mut state = tab.state.borrow_mut();
         (state.commands_mut()).dispatching(command, crate::model::commands::Owed::new(done));
     }
-    tab.dispatch(message);
+    crate::sending::dispatch(tab, message);
     let queued = tab.state.borrow_mut().commands_mut().dispatched();
     if let Some(owed) = queued {
         owed.pay(Ok(()));
@@ -136,11 +136,11 @@ pub fn answer_request(tab: &AgentTab, entry: u64, reply: Reply) -> Result<(), Re
         (EntryKind::PermissionRequest(request), Reply::Permission(index)) => {
             let option = request.options.get(index).ok_or(Refused::Unfit)?;
             let tag = tag_of(option).ok_or(Refused::Unfit)?;
-            if tab.agent.is_acp() {
+            if tab.identity.agent().is_acp() {
                 return card.acp_permission(ALLOW_ONCE, Some(index));
             }
             #[cfg(feature = "own-agent")]
-            if tab.agent.is_own() {
+            if tab.identity.agent().is_own() {
                 return crate::own::own_permission(tab, entry, tag);
             }
             match option {
@@ -215,7 +215,7 @@ pub fn decline_request(tab: &AgentTab, entry: u64) -> Result<(), Refused> {
 /// Whether the agent of `tab` can decline a request of `kind` without stopping its turn, which the card's close
 /// button needs (E284).
 pub fn declinable(tab: &AgentTab, kind: &EntryKind) -> bool {
-    declines(kind, matches!(tab.agent, crate::acp::Agent::Claude))
+    declines(kind, matches!(tab.identity.agent(), crate::acp::Agent::Claude))
 }
 
 /// Whether a request of `kind` can be declined with the turn going on; `claude` when Claude asks, whose plan goes
@@ -299,12 +299,12 @@ pub fn modes(tab: &AgentTab) -> Vec<ide_session::modes::Mode> {
     if tab.is_driven() {
         return Vec::new();
     }
-    if tab.agent.is_acp() {
+    if tab.identity.agent().is_acp() {
         let caps = tab.state.borrow().acp_caps().cloned().unwrap_or_default();
-        return ide_session::modes::reported(tab.agent.id(), &caps);
+        return ide_session::modes::reported(tab.identity.agent().id(), &caps);
     }
     #[cfg(feature = "own-agent")]
-    if tab.agent.is_own() {
+    if tab.identity.agent().is_own() {
         return crate::own::own_modes(tab);
     }
     let current = tab.state.borrow().mode_id();

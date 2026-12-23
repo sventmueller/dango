@@ -165,7 +165,7 @@ impl Completer {
     /// The line the instant stage suggests for `text` at the shell's prompt: the history's, else the best candidate,
     /// and whether it is the one line meant rather than one candidate of several.
     pub(crate) fn instant_line(&self, view: &TerminalView, text: &str) -> Option<(String, bool)> {
-        if let Some(line) = crate::host().suggest(view.id(), text) {
+        if let Some(line) = crate::host::suggest_host().suggest(view.id(), text) {
             return Some((line, true));
         }
         let completion = self.completion_for(view, text, true);
@@ -234,10 +234,10 @@ impl FieldPart {
     /// The suggestion for `text` in `field`: the instant stage now, the delayed one asked for.
     pub(super) fn suggest(&self, view: &TerminalView, field: &InputField, text: &str) {
         let completer = &view.ivars().completer;
-        let history = crate::host().suggest(view.id(), text);
+        let history = crate::host::suggest_host().suggest(view.id(), text);
         let mut suggestion = history.clone();
         let mut sure = history.is_some();
-        if !crate::host().config().input.suggestions {
+        if !crate::host::settings_host().config().input.suggestions {
             completer.cancel_later(view);
         } else if text.trim().is_empty() {
             self.ask_next(view);
@@ -280,7 +280,7 @@ impl FieldPart {
             menu.follow(view, line);
             return;
         }
-        if crate::host().suggest(view.id(), line).is_some() {
+        if crate::host::suggest_host().suggest(view.id(), line).is_some() {
             return;
         }
         if let Some(later) = view.ivars().completer.later_for(line)
@@ -296,7 +296,7 @@ impl FieldPart {
     fn ask_next(&self, view: &TerminalView) {
         let id = view.id();
         let completer = &view.ivars().completer;
-        let Some(context) = crate::host().context(id) else {
+        let Some(context) = crate::host::suggest_host().context(id) else {
             completer.cancel_later(view);
             return;
         };

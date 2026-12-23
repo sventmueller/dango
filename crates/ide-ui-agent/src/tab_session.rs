@@ -2,12 +2,10 @@
 //! off.
 
 use crate::tab_ref::TabRef;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use objc2::rc::Weak;
-use objc2_app_kit::NSTextField;
 use std::time::Duration;
 
 use ide_session::{AgentPath, FailureKind, Launch, LaunchError, UserChoices};
@@ -23,21 +21,22 @@ use ide_ui_common::util::main_soon;
 /// with `defaults write`.
 const RECORD_TRAFFIC: &str = "RecordAgentTraffic";
 
-/// How the tab starts its session: in the app's registry, on its agent's path, with the line of the overlay that says
-/// how an installation of the agent goes.
+/// How the tab starts its session: in the app's registry, on its agent's path, and again once its turn ended where
+/// something the session only takes at its start changed meanwhile.
 pub(crate) struct Launcher {
     sessions: Option<Rc<dyn crate::Sessions>>,
-    install_line: RefCell<Option<Weak<NSTextField>>>,
     /// The Claude account the session that started last runs with.
     account: RefCell<String>,
+    /// Whether the session starts again as the running turn ends.
+    after_turn: Cell<bool>,
 }
 
 impl Launcher {
     pub(crate) fn new(sessions: Option<Rc<dyn crate::Sessions>>) -> Launcher {
         Launcher {
             sessions,
-            install_line: RefCell::new(None),
             account: RefCell::new(ide_session::accounts::OWN.into()),
+            after_turn: Cell::new(false),
         }
     }
 
@@ -50,14 +49,18 @@ impl Launcher {
         self.sessions.as_ref()
     }
 
-    /// The line of the overlay that shows how the installation goes, while it shows.
-    pub(crate) fn install_line(&self) -> Option<objc2::rc::Retained<NSTextField>> {
-        self.install_line.borrow().as_ref().and_then(Weak::load)
+    /// Has the session start again once the running turn ended.
+    pub(crate) fn restart_after_turn(&self) {
+        self.after_turn.set(true);
     }
 
-    /// Takes `line`, where the overlay shows how the installation goes, in place of the one before.
-    pub(crate) fn show_install(&self, line: Option<&NSTextField>) {
-        *self.install_line.borrow_mut() = line.map(Weak::from);
+    /// The turn of `tab` ended: its session starts again where that waited for it; whether it did.
+    pub(crate) fn turn_ended(&self, tab: &AgentTab) -> bool {
+        let again = self.after_turn.take();
+        if again {
+            self.start(tab);
+        }
+        again
     }
 }
 
@@ -82,11 +85,11 @@ impl Launcher {
         tab.refresh();
         let cancel = tab.state.borrow().source().starting().unwrap_or_default();
         #[cfg(feature = "own-agent")]
-        if tab.agent.is_own() {
+        if tab.identity.agent().is_own() {
             crate::own::start_own(tab, cancel);
             return;
         }
-        if tab.agent.is_acp() {
+        if tab.identity.agent().is_acp() {
             // The agent may just have been installed from this tab, which the menus of new tabs then offer.
             crate::agents_changed();
             let thread = tab.state.borrow().thread().as_ref().clone();
@@ -99,7 +102,7 @@ impl Launcher {
             .resume()
             .map_or((None, None), |r| (r.transcript.clone(), Some(r.session.clone())));
         let back = TabRef::of(tab);
-        let cwd = tab.cwd.clone();
+        let cwd = tab.cwd().to_path_buf();
         // A remote workspace's session runs on its server, which knows none of this Mac's accounts.
         let chosen = (!crate::remote_transcript::is_remote(&cwd))
             .then(|| crate::host::host().agent_account(ide_session::accounts::Harness::Claude))
@@ -117,7 +120,7 @@ impl Launcher {
             if let Some(chosen) = &chosen
                 && let Err(why) = chosen.prepare(&mut env)
             {
-                eprintln!("claude account {}: {why}", chosen.account.id);
+                ide_ui_common::diag::report("preparing the folder of an agent's account", why);
             }
             let exe = ide_session::prepare::find_claude(&env);
             let git = crate::checkpoint::Git::find();
@@ -154,7 +157,7 @@ impl Launcher {
         git: crate::checkpoint::Git,
     ) {
         thread.apply_all(super::waiting::shown(tab.state.borrow().queue()));
-        let Some(exe) = exe.filter(|exe| !ide_process::tool::lies_in(exe, &tab.cwd)) else {
+        let Some(exe) = exe.filter(|exe| !ide_process::tool::lies_in(exe, tab.cwd())) else {
             tab.start_failed(Problem::NotFound);
             return;
         };
@@ -179,7 +182,7 @@ impl Launcher {
                         crate::tab_driven::take_first(&tab, &driven, first);
                     }
                     tab.show_link();
-                    tab.send_queued();
+                    crate::sending::send_queued(&tab);
                 }
                 Err(error) => tab.start_failed(super::tab_trust::asked(&tab, launch_problem(error))),
             }
@@ -190,7 +193,7 @@ impl Launcher {
     /// began ends. The prompts whose outcome stayed unclear are asked after in it under their ids, as after the server
     /// that ran the session before started again (F1).
     pub(super) fn run(&self, tab: &AgentTab, driven: Driven) {
-        let claude = driven.kind() == ide_session::PathKind::Claude;
+        let claude = driven.kind().traits().claude_code;
         crate::flow::run(tab, driven);
         if claude {
             tab.parking.watch(tab);
@@ -223,7 +226,7 @@ impl Launcher {
             mode: Some(super::plan_plus::wire(picks.mode()).to_string()),
             sandbox: state.sandbox(),
         };
-        let mut launch = Launch::new(path, &tab.cwd, env, choices);
+        let mut launch = Launch::new(path, tab.cwd(), env, choices);
         launch.model = picks.model().map(str::to_string);
         launch.effort = picks.effort().map(str::to_string);
         launch.resume = resume;
@@ -237,7 +240,7 @@ impl Launcher {
     /// What an ACP session's failure means for the tab; failures of a running session's requests are only logged.
     pub(super) fn acp_problem(&self, tab: &AgentTab, message: String, kind: &FailureKind) -> Option<Problem> {
         let ready = tab.state.borrow().source().is_live();
-        let problem = acp_problem_of(tab.agent.name(), ready, message.clone(), kind);
+        let problem = acp_problem_of(tab.identity.agent().name(), ready, message.clone(), kind);
         if problem.is_none() {
             ide_core::diag::report("a request to the agent", &message);
         }

@@ -29,6 +29,7 @@ use super::ViewState;
 use crate::editor::Editor;
 use ide_ui_common::constant;
 use ide_ui_common::text_view::text_range;
+use ide_ui_common::util::main_soon;
 
 /// How serious a diagnostic is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -458,6 +459,12 @@ pub fn paint_tokens(view: &dyn Editor, range: &Range<usize>) {
         return;
     };
     let Ok(state) = view.lsp().try_borrow() else {
+        let serial = view.serial();
+        main_soon(move || {
+            if let Some(view) = crate::host::find_editor(serial) {
+                paint(&*view);
+            }
+        });
         return;
     };
     let foreground = constant!(NSForegroundColorAttributeName);

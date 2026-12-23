@@ -21,7 +21,8 @@ use std::time::{Duration, Instant};
 
 use ide_core::LockIgnoringPoison;
 use ide_wire::{
-    Allowance, Call, DeviceInfo, DeviceKind, DeviceList, EnrolledDevice, Event, Listen, NetworkState, Reply, refusal,
+    Allowance, DeviceInfo, DeviceKind, DeviceList, EnrolledDevice, Event, Listen, NetworkSettings, NetworkState, Reply,
+    refusal,
 };
 use ide_wire_net::admit::{Admission, Doorman, Limits};
 use ide_wire_net::{DeviceKey, DeviceKeys, Fingerprint, ServerIdentity};
@@ -48,6 +49,26 @@ pub trait Host: Send + Sync + 'static {
     fn broadcast(&self, event: &Event);
     /// Hands the hub the conversation of a device the listener admitted, which holds `seat` until it ends.
     fn accept(self: Arc<Self>, plain: UnixStream, origin: Origin, seat: Seat) -> io::Result<()>;
+}
+
+/// A client's call about the listener and the devices paired with it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum NetworkCall {
+    Devices,
+    PairingCode,
+    Enroll {
+        name: String,
+        public: String,
+        kind: DeviceKind,
+        /// The lapsed devices whose place it takes.
+        replaces: Vec<String>,
+        allowed: Option<Allowance>,
+    },
+    Revoke {
+        id: String,
+    },
+    Status,
+    Set(NetworkSettings),
 }
 
 /// The TLS configuration of the listener and the fingerprint of its certificate.
@@ -236,29 +257,28 @@ impl Network {
     }
 
     /// Answers a call about the network from a client of the local socket or the ssh bridge.
-    pub fn answer(&self, call: Call) -> Reply {
+    pub fn answer(&self, call: NetworkCall) -> Reply {
         let reply = match call {
-            Call::PairingCode => self.book().open_pairing().map(Reply::PairingCode),
-            Call::Devices => Ok(Reply::Devices(self.asked())),
-            Call::RevokeDevice { id } => self.revoke(&id),
-            Call::Network => Ok(Reply::Network(self.state())),
-            Call::SetNetwork(settings) if matches!(settings.listen, Listen::Unknown(_)) => {
+            NetworkCall::PairingCode => self.book().open_pairing().map(Reply::PairingCode),
+            NetworkCall::Devices => Ok(Reply::Devices(self.asked())),
+            NetworkCall::Revoke { id } => self.revoke(&id),
+            NetworkCall::Status => Ok(Reply::Network(self.state())),
+            NetworkCall::Set(settings) if matches!(settings.listen, Listen::Unknown(_)) => {
                 let why = "the server knows no such way to listen";
                 Ok(Reply::refused_as(refusal::MALFORMED, why))
             }
-            Call::SetNetwork(settings) => {
+            NetworkCall::Set(settings) => {
                 let kept = self.book().set_settings(settings);
                 self.reconcile();
                 kept.map(|()| Reply::Network(self.state()))
             }
-            Call::EnrollDevice {
+            NetworkCall::Enroll {
                 name,
                 public,
                 kind,
                 replaces,
                 allowed,
             } => self.enroll_device(&name, (&public, kind), &replaces, allowed.as_ref()),
-            _ => Ok(Reply::refused("not a network call")),
         };
         self.reconcile();
         reply.unwrap_or_else(|error| Reply::refused(error.to_string()))

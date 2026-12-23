@@ -1,11 +1,10 @@
 //! Bounded writes and outstanding requests for the app-server's stdio transport.
 
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::sync::mpsc::{Sender, channel};
-use std::sync::{Arc, Weak};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use ide_agent_core::WriteError;
+use ide_agent_core::{Answering, WriteError};
 use serde_json::Value;
 
 use super::{Reply, SessionError, Shared, reply};
@@ -20,10 +19,8 @@ type ResultValue = super::Answer;
 pub(super) type After = Box<dyn FnOnce(&ResultValue, &Arc<Shared>) + Send>;
 
 pub(super) struct Pending {
-    reply: Sender<ResultValue>,
+    reply: Answering<SessionError>,
     after: Option<After>,
-    /// When the request gives up, later than usual for a patient reply.
-    deadline: Instant,
 }
 
 impl Pending {
@@ -31,7 +28,7 @@ impl Pending {
         if let Some(after) = self.after {
             after(&result, shared);
         }
-        let _ = self.reply.send(result);
+        self.reply.answer(result);
     }
 }
 
@@ -63,8 +60,7 @@ impl Shared {
         self.write(&Message::Response { id, result })
     }
 
-    /// Registers a request; a response completes it before the waiting caller is notified.
-    /// Refusals and timeouts also complete it, including calls whose reply handle has been dropped.
+    /// [`Shared::submit`] for a caller who hears of a refusal through the reply alone.
     pub(super) fn call<T>(
         self: &Arc<Self>,
         method: &str,
@@ -72,18 +68,45 @@ impl Shared {
         after: Option<After>,
         read: reply::Read<T>,
     ) -> Reply<T> {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        let (tx, rx) = channel();
-        let deadline = Instant::now() + REQUEST_TIMEOUT;
+        self.call_within(method, params, after, read, REQUEST_TIMEOUT)
+    }
+
+    /// [`Shared::call`] for a request the server may take up to `limit` for.
+    pub(super) fn call_within<T>(
+        self: &Arc<Self>,
+        method: &str,
+        params: Value,
+        after: Option<After>,
+        read: reply::Read<T>,
+        limit: Duration,
+    ) -> Reply<T> {
+        let (reply, submitted) = self.submit(method, params, after, read, limit);
+        // The reply carries the refusal too.
+        drop(submitted);
+        reply
+    }
+
+    /// Registers a request that ends as timed out after `limit`; a response completes it before the waiting caller is
+    /// notified. Refusals and timeouts also complete it, including calls whose reply handle has been dropped. Fails
+    /// when the request did not go out.
+    pub(super) fn submit<T>(
+        self: &Arc<Self>,
+        method: &str,
+        params: Value,
+        after: Option<After>,
+        read: reply::Read<T>,
+        limit: Duration,
+    ) -> (Reply<T>, Result<(), SessionError>) {
+        let id = self.next_id();
+        let (answering, reply) = reply::pair(read);
         let request = Message::Request {
             id: Id::Number(id),
             method: method.into(),
             params,
         };
         let call = Pending {
-            reply: tx,
+            reply: answering,
             after,
-            deadline,
         };
         // Hold the register until insertion so even an immediate server response finds its request.
         let mut pending = self.pending();
@@ -94,81 +117,31 @@ impl Shared {
         } else {
             self.write(&request)
         };
-        let refused = match queued {
-            Ok(()) => {
-                pending.insert(id, call);
-                drop(pending);
-                expire_after(Arc::downgrade(self), id, REQUEST_TIMEOUT);
-                None
-            }
-            Err(error) => {
-                drop(pending);
-                call.complete(Err(error.clone()), self);
-                Some(error)
-            }
-        };
-        Reply {
-            rx,
-            refused,
-            id,
-            deadline,
-            shared: Arc::downgrade(self),
-            read,
+        if queued.is_ok() {
+            pending.insert(id, call);
+            drop(pending);
+            let shared = Arc::downgrade(self);
+            ide_core::timer::after(limit, move || {
+                if let Some(shared) = shared.upgrade() {
+                    shared.answered(id, Err(SessionError::Timeout));
+                }
+            });
+        } else {
+            drop(pending);
+            call.complete(queued.clone().map(|()| Value::Null), self);
         }
+        (reply, queued)
+    }
+
+    /// A number no other request or side question of the session has.
+    pub(super) fn next_id(&self) -> i64 {
+        self.next_id.fetch_add(1, Ordering::SeqCst)
     }
 
     pub(super) fn answered(self: &Arc<Self>, id: i64, result: ResultValue) {
         let call = self.pending().remove(&id);
-        match (call, result) {
-            (Some(call), result) => call.complete(result, self),
-            (None, Err(error)) => self.abandon_aside(id, error),
-            (None, Ok(_)) => {}
+        if let Some(call) = call {
+            call.complete(result, self);
         }
     }
-
-    /// Lets the request `id` wait until `deadline` instead.
-    pub(super) fn extend(&self, id: i64, deadline: Instant) {
-        if let Some(call) = self.pending().get_mut(&id) {
-            call.deadline = deadline;
-        }
-    }
-
-    /// A reply that no request of the wire answers but what the session sends on the returned channel.
-    pub(super) fn detached<T>(
-        self: &Arc<Self>,
-        timeout: Duration,
-        read: reply::Read<T>,
-    ) -> (Sender<ResultValue>, Reply<T>) {
-        let (tx, rx) = channel();
-        let reply = Reply {
-            rx,
-            refused: None,
-            id: self.next_id.fetch_add(1, Ordering::SeqCst),
-            deadline: Instant::now() + timeout,
-            shared: Arc::downgrade(self),
-            read,
-        };
-        (tx, reply)
-    }
-
-    /// Ends the request `id` with a timeout once its deadline passed.
-    fn expire(self: &Arc<Self>, id: i64) {
-        let left = self
-            .pending()
-            .get(&id)
-            .map(|call| call.deadline.saturating_duration_since(Instant::now()));
-        match left {
-            Some(left) if !left.is_zero() => expire_after(Arc::downgrade(self), id, left),
-            Some(_) => self.answered(id, Err(SessionError::Timeout)),
-            None => {}
-        }
-    }
-}
-
-fn expire_after(shared: Weak<Shared>, id: i64, after: Duration) {
-    ide_core::timer::after(after, move || {
-        if let Some(shared) = shared.upgrade() {
-            shared.expire(id);
-        }
-    });
 }

@@ -4,6 +4,7 @@ use std::os::unix::net::UnixStream;
 use ide_server_common::seats::Seats;
 
 use super::*;
+use crate::Hub;
 use crate::terminals::Asked;
 
 /// What a terminal writes, read as it comes.

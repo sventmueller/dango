@@ -167,7 +167,7 @@ impl FieldPart {
     /// unknown yet. A spec the subcommands need but that is not parsed yet is parsed on the side, and the text
     /// coloured again once it is or once the folders of the `PATH` are listed.
     pub(super) fn colour(&self, view: &TerminalView, field: &InputField, text: &str) {
-        let input = crate::host().config().input.clone();
+        let input = crate::host::settings_host().config().input.clone();
         if !input.highlighting && !input.underline_errors {
             field.paint(text, None, Marks::NONE);
             return;

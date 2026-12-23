@@ -71,7 +71,7 @@ impl Hold {
                     title: other.title().to_string(),
                 }),
                 None => Some(Hold::Slot {
-                    limit: factory.parallel_limit(),
+                    limit: factory.regime().parallel_limit(),
                 }),
             },
             _ => None,
@@ -104,6 +104,9 @@ pub struct Row {
     spend: Spend,
     waiting_since: Option<u64>,
     held: Option<Hold>,
+    /// A newer build wrote in its log.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    newer: bool,
 }
 
 impl Row {
@@ -120,7 +123,8 @@ impl Row {
             runtime_ms: Counted(done_at(order).unwrap_or(now.wall).saturating_sub(order.created().wall)),
             round: order.review().rounds() + u32::from(order.station() >= Station::Review),
             spend: *order.accounts().spend(),
-            waiting_since: order.waited().since().map(|s| s.wall),
+            waiting_since: order.waited().since().map(|s| s.wall).filter(|_| !order.newer()),
+            newer: order.newer(),
         }
     }
 
@@ -180,6 +184,11 @@ impl Row {
     /// Why it makes no progress although it runs.
     pub fn held(&self) -> Option<&Hold> {
         self.held.as_ref()
+    }
+
+    /// Whether a newer build wrote in its log, so this one only shows it (E519).
+    pub fn newer(&self) -> bool {
+        self.newer
     }
 
     /// Whether it waits for the user (red dot, E71).
@@ -426,6 +435,9 @@ pub struct Fleet {
     quotas: Vec<QuotaLine>,
     day: String,
     day_spent: Spend,
+    /// Whether nobody knows what the day spent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    day_unread: bool,
     day_budget: crate::budget::Budget,
     done_today: usize,
     median_wait_ms: Option<Counted>,
@@ -472,7 +484,7 @@ impl Fleet {
             running,
             waiting,
             failed,
-            parallel: factory.parallel_limit(),
+            parallel: factory.regime().parallel_limit(),
             quotas,
             day: factory.supply().day().day().to_string(),
             day_spent: if factory.supply().day().current(now.wall) {
@@ -480,6 +492,7 @@ impl Fleet {
             } else {
                 Spend::default()
             },
+            day_unread: factory.supply().day_unread(),
             day_budget: factory.rules().budgets().day().clone(),
             done_today,
             median_wait_ms: median.map(|(ms, _)| Counted(ms)),
@@ -525,9 +538,9 @@ impl Fleet {
         &self.day
     }
 
-    /// What the day spent across projects.
-    pub fn day_spent(&self) -> &Spend {
-        &self.day_spent
+    /// What the day spent across projects, `None` while nobody knows.
+    pub fn day_spent(&self) -> Option<&Spend> {
+        (!self.day_unread).then_some(&self.day_spent)
     }
 
     pub fn day_budget(&self) -> &crate::budget::Budget {

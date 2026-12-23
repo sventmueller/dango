@@ -3,8 +3,26 @@
 //! not a subscription's remaining allowance.
 
 use agent_client_protocol::v1::schema as acp;
+use agent_client_protocol::{JsonRpcRequest, JsonRpcResponse};
 use ide_thread::{ReportedCost, TokenReport, Update, UsagePatch};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+/// `session/prompt` with an answer that keeps the agent's token report.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonRpcRequest)]
+#[request(method = "session/prompt", response = PromptAnswer)]
+#[serde(transparent)]
+pub(crate) struct Prompt(pub(crate) acp::PromptRequest);
+
+/// The answer to `session/prompt`. Schema 1.26 dropped `usage` from it, but agents built on older schemas report their
+/// tokens only there.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonRpcResponse)]
+pub(crate) struct PromptAnswer {
+    #[serde(flatten)]
+    pub(crate) response: acp::PromptResponse,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    usage: Option<Value>,
+}
 
 pub(crate) fn context(usage: &acp::UsageUpdate) -> Update {
     let cost = usage
@@ -23,23 +41,28 @@ pub(crate) fn context(usage: &acp::UsageUpdate) -> Update {
     })
 }
 
-pub(crate) fn response(response: &acp::PromptResponse) -> Option<Update> {
-    let report = response
+pub(crate) fn response(answer: &PromptAnswer) -> Option<Update> {
+    let report = answer
         .usage
         .as_ref()
-        .map(|usage| TokenReport {
-            total: usage.total_tokens,
-            input: usage.input_tokens,
-            output: usage.output_tokens,
-            cache_read: usage.cached_read_tokens,
-            cache_write: usage.cached_write_tokens,
-            thought: usage.thought_tokens,
-        })
-        .or_else(|| quota(response.meta.as_ref()?.get("quota")?.get("token_count")?))?;
+        .and_then(standard)
+        .or_else(|| quota(answer.response.meta.as_ref()?.get("quota")?.get("token_count")?))?;
     Some(Update::Usage(UsagePatch {
         reported_tokens: Some(report),
         ..UsagePatch::default()
     }))
+}
+
+fn standard(usage: &Value) -> Option<TokenReport> {
+    let number = |key: &str| usage.get(key).and_then(Value::as_u64);
+    Some(TokenReport {
+        total: number("totalTokens")?,
+        input: number("inputTokens")?,
+        output: number("outputTokens")?,
+        cache_read: number("cachedReadTokens"),
+        cache_write: number("cachedWriteTokens"),
+        thought: number("thoughtTokens"),
+    })
 }
 
 fn quota(count: &Value) -> Option<TokenReport> {

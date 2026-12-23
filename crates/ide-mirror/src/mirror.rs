@@ -4,8 +4,9 @@
 
 use std::collections::BTreeSet;
 use std::io;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use ide_core::LockIgnoringPoison;
 
@@ -14,10 +15,12 @@ use crate::channel::Channel;
 use crate::manifest::{Identity, Manifest};
 use crate::scripts::{Flavour, Listing};
 use crate::select::Budget;
+use touched::Touched;
 
 mod git;
 mod round;
 mod tools;
+mod touched;
 mod write;
 
 pub use tools::{Start, Started};
@@ -102,8 +105,10 @@ struct Inner {
     start_rounds: Starter,
     manifest: Mutex<Manifest>,
     control: Mutex<Control>,
-    /// Held while a round or a single fetch writes into the copy.
+    /// Held while files of the copy and their entries in the manifest change together, never while the server is asked.
     writing: Mutex<()>,
+    /// What changed there through this Mac since the round that runs began, which knows only what was there before.
+    touched: Mutex<Touched>,
 }
 
 #[derive(Default)]
@@ -213,6 +218,7 @@ impl Mirror {
                     ..Control::default()
                 }),
                 writing: Mutex::new(()),
+                touched: Mutex::default(),
             }),
         }
     }
@@ -381,6 +387,13 @@ impl Mirror {
     }
 }
 
+/// Reports that `what` panicked with `panic`, and says so in words.
+fn panicked(what: &str, panic: &(dyn std::any::Any + Send)) -> String {
+    let text = ide_core::panic::for_log(ide_core::panic::message(panic));
+    ide_core::diag::report(what, format_args!("panicked: {text}"));
+    format!("{what} panicked: {text}")
+}
+
 /// The manifest's name beside the copy.
 const MANIFEST: &str = "copy.json";
 /// The folder beside the copy where files wait before they move in.
@@ -389,8 +402,14 @@ const STAGING: &str = "staging";
 impl Inner {
     fn rounds(self: Arc<Self>) {
         loop {
-            if let Err(error) = self.round() {
-                self.tell(Report::Failed(error.to_string()));
+            let why = match catch_unwind(AssertUnwindSafe(|| self.round())) {
+                Ok(done) => done.err().map(|error| error.to_string()),
+                Err(panic) => Some(panicked("a round of a remote copy", &*panic)),
+            };
+            if let Some(why) = why
+                && let Err(panic) = catch_unwind(AssertUnwindSafe(|| self.tell(Report::Failed(why))))
+            {
+                panicked("telling of a failed round", &*panic);
             }
             let mut control = self.control.lock_ignoring_poison();
             if control.again && !control.paused && !control.closed {
@@ -401,6 +420,15 @@ impl Inner {
             control.running = false;
             return;
         }
+    }
+
+    /// Waits until no one else writes into the copy.
+    fn writing(&self) -> MutexGuard<'_, ()> {
+        self.writing.lock_ignoring_poison()
+    }
+
+    fn touched(&self) -> MutexGuard<'_, Touched> {
+        self.touched.lock_ignoring_poison()
     }
 
     /// Tells `report` unless it is what the last report of its kind said.
@@ -438,14 +466,17 @@ impl Inner {
 
     /// Empties the copy and takes `now` as whom it is of.
     fn start_anew(&self, now: Identity) {
-        let _writing = self.writing.lock_ignoring_poison();
+        let _writing = self.writing();
         let mut manifest = self.manifest.lock_ignoring_poison();
-        if let Ok(mut round) = crate::copy::Round::new(&self.root, &self.beside.join(STAGING)) {
-            for path in manifest.files.keys() {
-                if let Err(error) = round.delete(path) {
-                    ide_core::diag::report("emptying a remote copy", error);
+        match crate::copy::Round::new(&self.root, &self.beside.join(STAGING)) {
+            Ok(mut round) => {
+                for path in manifest.files.keys() {
+                    if let Err(error) = round.delete(path) {
+                        ide_core::diag::report("emptying a remote copy", error);
+                    }
                 }
             }
+            Err(error) => ide_core::diag::report("emptying a remote copy", error),
         }
         manifest.files.clear();
         manifest.asked.clear();

@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "L’hôte distant a refusé la connexion.";
 "Ein Teil des Pfads ist kein Ordner." = "Une partie du chemin n’est pas un dossier.";
 "Es gibt dort schon eine Datei dieses Namens." = "Un fichier portant ce nom existe déjà à cet emplacement.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "Le fichier est endommagé et reste inchangé jusqu’à ce que vous le répariez.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Le fichier est illisible et reste inchangé.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "Le fichier provient d’une version plus récente et reste inchangé.";

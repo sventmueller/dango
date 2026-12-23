@@ -29,6 +29,8 @@ pub enum Note {
     CompactionFailed(ProviderError),
     /// There was nothing to compact yet.
     NothingToCompact,
+    /// An error in the agent itself, such as a panic, ended what it was doing.
+    Crashed,
 }
 
 /// What a tool call's card says: why the call failed or did not run, or what it found where the card words it. It is

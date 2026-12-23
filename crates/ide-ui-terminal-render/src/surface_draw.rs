@@ -558,7 +558,7 @@ mod tests {
 
     #[test]
     fn a_frame_in_3d_shows_its_cells_in_the_middle_and_its_background_around_them() {
-        use ide_terminal::{Cell, CellFlags, Cursor, CursorShape, Damage, InputModes, Point, Snapshot};
+        use ide_terminal::{Cell, CellFlags, Cursor, CursorShape, InputModes, Point, Snapshot};
         let fonts = crate::render::Fonts::new(13.0, 1.0);
         let theme = crate::palette::theme(true, false);
         let (green, red_ground) = (Rgb::new(0, 220, 0), Rgb::new(220, 0, 0));
@@ -574,7 +574,7 @@ mod tests {
         let screen = Snapshot {
             columns: 6,
             lines: 3,
-            rows: vec![vec![cell; 6]; 3],
+            rows: vec![vec![cell; 6].into(); 3],
             cursor: Cursor {
                 point: Point { line: 0, column: 0 },
                 shape: CursorShape::Block,
@@ -585,7 +585,6 @@ mod tests {
             selection: None,
             display_offset: 0,
             history: 0,
-            damage: Damage::Full,
             background: red_ground,
             modes: InputModes::default(),
             images: Default::default(),

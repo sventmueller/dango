@@ -3,7 +3,6 @@
 use std::cell::{Cell, OnceCell, RefCell};
 use std::ffi::c_void;
 use std::path::PathBuf;
-use std::ptr::NonNull;
 use std::rc::Rc;
 
 use block2::DynBlock;
@@ -19,23 +18,24 @@ use objc2_foundation::{
     NSURLAuthenticationChallenge, NSURLCredential, NSURLSessionAuthChallengeDisposition,
 };
 use objc2_web_kit::{
-    WKDownload, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction, WKNavigationActionPolicy,
-    WKNavigationDelegate, WKNavigationResponse, WKNavigationResponsePolicy, WKOpenPanelParameters,
-    WKPermissionDecision, WKSecurityOrigin, WKUIDelegate, WKWebView, WKWebViewConfiguration, WKWebpagePreferences,
-    WKWindowFeatures,
+    WKDownload, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction, WKNavigationDelegate,
+    WKNavigationResponse, WKNavigationResponsePolicy, WKOpenPanelParameters, WKPermissionDecision, WKSecurityOrigin,
+    WKUIDelegate, WKWebView, WKWebViewConfiguration, WKWebpagePreferences, WKWindowFeatures,
 };
 use splat_i18n::t;
 
-use super::address::{self, Address};
 use super::controls::Controls;
 use super::failure::{Failure, FailurePage};
 use super::host::State;
 use super::notice::Notice;
 use super::{autofill, dialogs, downloads, host, tabs, trust, web};
+use ide_browser::address::{self, Address};
 use ide_ui_common::constant;
 use ide_ui_common::util::{activate, guarded, item, ns, pin_sides, set_target};
 use ide_ui_common::workspace_host::{TabId, Tabs, Trust, Workspace, WorkspaceId};
+use navigation::{Handler, Undecided};
 mod discard;
+mod navigation;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
@@ -127,22 +127,9 @@ define_class!(
             _web: &WKWebView,
             action: &WKNavigationAction,
             preferences: &WKWebpagePreferences,
-            handler: &DynBlock<dyn Fn(WKNavigationActionPolicy, NonNull<WKWebpagePreferences>)>,
+            handler: &Handler,
         ) {
-            let decision = guarded(web::Decision::Cancel, || {
-                let decision = web::decide_action(action, self.project_root().as_deref(), self.page_folder().as_deref());
-                match &decision {
-                    web::Decision::NewTab(url) => tabs::open_tab_beside(self, url),
-                    web::Decision::LoadFile(path) => tabs::go_later(self, Address::File(path.clone())),
-                    _ if host::host().limits().scripts_need_trust => {
-                        web::limit_scripts(action, preferences, self.is_trusted());
-                    }
-                    _ => {}
-                }
-                decision
-            });
-            let policy = guarded(WKNavigationActionPolicy::Cancel, || web::action_policy(&decision));
-            handler.call((policy, NonNull::from(preferences)));
+            guarded((), || self.decide_navigation(Undecided::new(self, action, preferences, handler)));
         }
 
         #[unsafe(method(webView:decidePolicyForNavigationResponse:decisionHandler:))]
@@ -623,17 +610,6 @@ impl BrowserView {
         Workspace::new(self.workspace_id()).is_trusted()
     }
 
-    /// The folder the file page that shows may read, which `web::load_file` granted it.
-    fn page_folder(&self) -> Option<PathBuf> {
-        let limits = host::host().limits();
-        let root = self.project_root()?;
-        if limits.files_read == host::FilesRead::Workspace {
-            return Some(root);
-        }
-        let path = address::file_path(&self.page_state()?.url?)?;
-        web::read_access(&path, &root, &limits)
-    }
-
     /// The address of the page, or of what was asked for while there is none or it failed.
     pub(crate) fn current_url(&self) -> Option<String> {
         if self.ivars().failure.borrow().is_none()
@@ -665,14 +641,7 @@ impl BrowserView {
                     self.show_failure(Failure::Unsupported, Some(url.clone()));
                 }
             }
-            Address::File(path) => {
-                let loaded = self
-                    .project_root()
-                    .is_some_and(|root| web::load_file(&web, path, &root, &host::host().limits()));
-                if !loaded {
-                    self.show_failure(Failure::OutsideProject, self.asked_url());
-                }
-            }
+            Address::File(path) => self.go_to_file(path),
         }
         self.refresh();
     }

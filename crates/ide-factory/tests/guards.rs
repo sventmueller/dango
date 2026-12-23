@@ -188,7 +188,7 @@ fn a_test_service_that_does_not_start_stops_the_order_without_a_review_round() {
     let id = app.order("o1");
     app.settle();
     assert!(
-        matches!(app.condition(&id), Condition::Failed(FailReason::Effect { detail, .. }) if detail.contains("Docker"))
+        matches!(app.condition(&id), Condition::Failed(FailReason::Effect { fault, .. }) if fault.detail().contains("Docker"))
     );
     assert_eq!(app.get(&id).review().rounds(), 0);
     app.send(InputKind::Continue(id.clone()));
@@ -220,7 +220,7 @@ fn queued_behind_the_first(app: &mut App) -> (ide_factory::OrderId, ide_factory:
     app.settle();
     app.accept(&second);
     app.settle();
-    assert_eq!(*app.get(&second).phase(), Phase::Queue);
+    assert_eq!(app.get(&second).phase(), Phase::Queue);
     (first, second)
 }
 

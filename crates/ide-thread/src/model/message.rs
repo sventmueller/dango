@@ -65,7 +65,7 @@ pub enum Attachment {
         name: Option<String>,
         /// Its type, such as `image/png`.
         media_type: String,
-        #[serde(with = "ide_core::image_text")]
+        #[serde(with = "ide_base::image_text")]
         data: Arc<[u8]>,
     },
     /// A file, whole or some of its lines.

@@ -10,6 +10,9 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// The permissions of a new file in the data folder: nobody but the user reads it (E479).
+const PRIVATE_MODE: u32 = 0o600;
+
 /// Removes the file at `path`, as a script written with `write` that a later version no longer uses; a file that is
 /// not there is no error.
 pub fn remove(path: &Path) -> io::Result<()> {
@@ -60,6 +63,24 @@ fn replace(path: &Path, bytes: &[u8], permissions: Option<fs::Permissions>, dura
     }
     // Some file systems refuse to flush a folder; the file has its new content and name either way.
     if durable {
+        let _ = File::open(dir).and_then(|folder| flush(&folder, dir));
+    }
+    Ok(())
+}
+
+/// Adds `bytes` at the end of the file at `path`, which it makes in a folder that exists; it returns once they are on
+/// the disk, as [`write`] does. A crash meanwhile leaves a part of them, which the reader has to tell.
+pub fn append(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let dir = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    let is_new = !path.exists();
+    let mode = new_file_mode(dir, &crate::paths::data_dir());
+    let mut file = OpenOptions::new().append(true).create(true).mode(mode).open(path)?;
+    file.write_all(bytes)?;
+    flush(&file, path)?;
+    if is_new {
         let _ = File::open(dir).and_then(|folder| flush(&folder, dir));
     }
     Ok(())
@@ -125,11 +146,13 @@ pub fn json_files(dir: &Path) -> io::Result<Vec<PathBuf>> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(error),
     };
-    Ok(entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
-        .collect())
+    entries
+        .map(|entry| entry.map(|entry| entry.path()))
+        .filter(|path| {
+            path.as_ref()
+                .map_or(true, |path| path.extension().is_some_and(|ext| ext == "json"))
+        })
+        .collect()
 }
 
 /// Writes `bytes` as a new file at `path` in a folder that exists, whole or not at all: an error of kind
@@ -185,14 +208,15 @@ fn create_beside(dir: &Path, name: &str) -> io::Result<(PathBuf, File)> {
     create_beside_in(dir, name, &crate::paths::data_dir())
 }
 
+/// The permissions of a new file in `dir`, before the user's mask, where `data` is the data folder.
+fn new_file_mode(dir: &Path, data: &Path) -> u32 {
+    if dir.starts_with(data) { PRIVATE_MODE } else { 0o666 }
+}
+
 /// [`create_beside`] for the data folder `data`.
 fn create_beside_in(dir: &Path, name: &str, data: &Path) -> io::Result<(PathBuf, File)> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    let mode = if dir.starts_with(data) {
-        crate::private_data::FILE_MODE
-    } else {
-        0o666
-    };
+    let mode = new_file_mode(dir, data);
     loop {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let path = dir.join(format!(".{name}.{}-{n}.tmp", std::process::id()));
@@ -217,6 +241,16 @@ mod tests {
         write(&path, b"second").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"second");
         assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn what_is_appended_follows_what_is_there() {
+        let dir = scratch("atomic-write-append");
+        let path = dir.join("log");
+        append(&path, b"one\n").unwrap();
+        append(&path, b"two\n").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"one\ntwo\n");
+        assert!(append(&dir.join("no folder/log"), b"x").is_err());
     }
 
     #[test]

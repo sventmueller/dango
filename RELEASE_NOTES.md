@@ -1,9 +1,11 @@
-- Terminals on the iPhone are live: in color, without noticeable delay, with a key bar for arrows, Return and Esc and a field for longer text. If your Mac or server cannot be reached directly, input for a Mac goes over iCloud with a delay.
-- The iPhone can connect directly in your own network, even without Tailscale. This is off until you turn on “Also in the Local Network” in the settings; only paired devices get in.
-- Pictures that tools return, such as screenshots and image files read, appear below their card on the Mac and the iPhone and open large. The iPhone also shows the photos you sent and pictures from subagents.
-- The agents' dialogs, such as permissions, MCP servers, hooks, skills and plugins, share one clearer layout; confirmations appear in the window they belong to.
-- Codex shows the permissions it actually works with, quitting and saving unsaved text no longer hangs, and the server no longer writes your terminals' environment variables, which may contain secrets, to disk.
-- Tabs keep their order across a restart, restored terminals no longer appear twice, and a workspace whose folder is gone no longer opens one window after another. Many tabs in a split pane scroll instead of making the window wider.
-- ⌘Esc reliably switches between the editor and the input of the agent in front.
-- Workspaces in the background use less memory, and the installed app takes up less disk space.
-- CI with Forgejo, Gitea, GitHub and GitLab also works when your remotes name an SSH alias: enter the real name under “API Host” in the settings.
+- Saving no longer overwrites what another program, such as an agent, wrote to the same file at the same moment. Changes from outside are compared in the background, so large open files no longer make the editor stutter.
+- Dango understands shell commands more precisely before it runs them for an agent: options that hide a destructive command are recognized, writing to a disk device is refused, and what it does not understand asks first. Rare options therefore ask more often than before.
+- Approval requests that cannot be read completely say so and offer no lasting permission. Codex requests for network access name the address.
+- The Software Factory tells an error from an empty result: orders stop with the reason instead of going on, brief Git faults are tried again, and projects no longer wait for each other. Recurring orders no longer all start at once when their schedule file is damaged.
+- Orders written by a newer version of Dango are shown but never changed or cut by an older one.
+- Saving the Software Factory settings of a remote project no longer freezes the app, and it asks before it replaces changes someone else made meanwhile.
+- The draft of a new order in the Software Factory no longer closes by itself, and an older version no longer replaces what you just typed.
+- A failed agent reads “Failed” instead of “Waiting for you”, and an agent that crashes no longer leaves its tab busy.
+- A terminal that cannot draw no longer holds up the others.
+- Signing in to GitLab survives when several parts of Dango renew the sign-in at once, and reconnecting right after disconnecting a remote workspace works.
+- Changing the folder of the settings sync takes effect at once, a shortcuts file that cannot be read is never overwritten, and settings that could not be saved say so.

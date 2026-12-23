@@ -11,6 +11,7 @@ mod support;
 
 use ide_factory::effect::Effect;
 use ide_factory::event::{OpResult, Phase};
+use ide_factory::fault::Fault;
 use ide_factory::gates::SecretScan;
 use ide_factory::intake::{IssueOrigin, issue_order};
 use ide_factory::publish::{ChangeRef, Outgoing, PublishFailure, PublishStep, marker};
@@ -77,7 +78,7 @@ fn scanned(app: &mut App, id: &OrderId, scan: SecretScan) {
     let Some(Effect::ScanOutgoing { run_id, .. }) = app.take("scan_outgoing") else {
         panic!("the outgoing text is scanned first")
     };
-    app.send(InputKind::Scanned(id.clone(), run_id, scan));
+    app.send(InputKind::Scanned(id.clone(), run_id, Ok(scan)));
 }
 
 fn change() -> OpResult {
@@ -224,7 +225,7 @@ fn a_missing_gitleaks_or_a_secret_sends_nothing() {
         );
         let order = app.get(&id);
         assert_eq!(order.work().publication().unwrap().failure(), Some(&failure));
-        assert_eq!(*order.phase(), Phase::Idle);
+        assert_eq!(order.phase(), Phase::Idle);
     }
 }
 
@@ -237,11 +238,11 @@ fn a_failed_step_names_its_reason_and_a_retry_goes_on_where_it_stopped() {
     let push = app.take("push").unwrap();
     done(&mut app, &push, OpResult::Pushed);
     let open = app.take("open_change").unwrap();
-    let detail = "the token for github.com lacks the scope pull_requests=write".to_string();
-    done(&mut app, &open, OpResult::Failed { detail: detail.clone() });
+    let fault = Fault::said("the token for github.com lacks the scope pull_requests=write");
+    done(&mut app, &open, OpResult::Failed { fault: fault.clone() });
     let failure = PublishFailure::Step {
         step: PublishStep::Change,
-        detail,
+        fault,
     };
     assert_eq!(app.get(&id).work().publication().unwrap().failure(), Some(&failure));
     assert_eq!(

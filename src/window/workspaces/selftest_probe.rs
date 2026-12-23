@@ -32,19 +32,14 @@ pub(crate) fn workspace_folders(controller: &WindowController) -> (Vec<Option<Pa
 
 /// How many of the window's tab windows are on screen.
 pub(crate) fn windows_on_screen(controller: &WindowController) -> usize {
-    controller
-        .open_tabs()
-        .iter()
-        .filter(|tab| tab.window().isVisible())
-        .count()
+    let tabs = controller.tabs().all();
+    tabs.iter().filter(|tab| tab.window().isVisible()).count()
 }
 
 /// Whether the window's tabs are listed in the Window menu.
 pub(crate) fn listed_in_window_menu(controller: &WindowController) -> bool {
-    controller
-        .open_tabs()
-        .iter()
-        .any(|tab| !tab.window().isExcludedFromWindowsMenu())
+    let tabs = controller.tabs().all();
+    tabs.iter().any(|tab| !tab.window().isExcludedFromWindowsMenu())
 }
 
 /// The window's place on screen.
@@ -69,7 +64,8 @@ pub(crate) fn drop_front_tab_window(controller: &WindowController) {
 /// The title and the second line of the title bar of every tab of `controller`'s window.
 pub(crate) fn title_bars(controller: &WindowController) -> Vec<(String, String)> {
     controller
-        .open_tabs()
+        .tabs()
+        .all()
         .iter()
         .map(|tab| (tab.window().title().to_string(), tab.window().subtitle().to_string()))
         .collect()

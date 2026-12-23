@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Ikke kjørt av noen test";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Kjørt av tester; filen er endret siden";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Ikke kjørt av noen test; filen er endret siden";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "Resten av commit-meldingen kunne ikke leses. {}";

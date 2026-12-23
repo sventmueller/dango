@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "Accedi avviando claude in un terminale: {}";
 "Unerwartete Antwort: {}" = "Risposta inattesa: {}";
 "{} wurde nicht gefunden." = "Impossibile trovare {}.";
+"Der Agent arbeitet noch." = "L’agente sta ancora lavorando.";

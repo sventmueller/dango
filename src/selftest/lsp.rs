@@ -178,7 +178,7 @@ pub(crate) fn run() {
 }
 
 fn opened(controller: Retained<WindowController>) {
-    controller.open_file(&root().join(MAIN));
+    controller.tabs().open_file(&root().join(MAIN));
     poll(
         WAIT,
         // An editor gets its server's slot a moment after it opens, later under coverage.
@@ -403,7 +403,7 @@ fn defined(waited: Waited) {
         format!("{waited}: {selection:?}"),
     );
     let Some(controller) = project_window() else { return };
-    controller.open_file(&root().join(MAIN));
+    controller.tabs().open_file(&root().join(MAIN));
     let Some(view) = main_view() else { return };
     let Some(at) = offset_of(&view, "double", 0, 2) else {
         return;
@@ -427,12 +427,12 @@ fn referenced(waited: Waited) {
     picture("lsp-references");
     ide_ui_lsp::probe::close_list();
     let Some(controller) = project_window() else { return };
-    if controller.select_tab(&root().join(UTIL).to_string_lossy())
-        && let Some(id) = controller.selected_tab()
+    if controller.tabs().select_key(&root().join(UTIL).to_string_lossy())
+        && let Some(id) = controller.tabs().selected()
     {
-        controller.close_tab(id);
+        controller.tabs().close(id);
     }
-    controller.open_file(&root().join(MAIN));
+    controller.tabs().open_file(&root().join(MAIN));
     let Some(view) = main_view() else { return };
     let Some(at) = offset_of(&view, "double", 0, 2) else {
         return;

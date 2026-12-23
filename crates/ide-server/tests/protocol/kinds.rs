@@ -231,7 +231,11 @@ fn answered(response: &Value, call: &Call, wanted: bool) -> Result<(Value, Shape
     let (shape, reply) = match (call.verb(), reply) {
         (Some(verb), Reply::Answer(Some(answer))) => {
             let (answer, shape) = self::answer(verb, &answer, wanted)?;
-            (shape, verb.told(Reply::Answer(Some(answer))))
+            (
+                shape,
+                verb.told(Reply::Answer(Some(answer)))
+                    .map_err(|error| error.to_string())?,
+            )
         }
         (_, reply) if wanted => (shape::of(&reply), reply),
         (_, reply) => (Shape::new(), reply),

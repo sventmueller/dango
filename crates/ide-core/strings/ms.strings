@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "Pihak lain menolak sambungan.";
 "Ein Teil des Pfads ist kein Ordner." = "Sebahagian laluan bukan folder.";
 "Es gibt dort schon eine Datei dieses Namens." = "Fail dengan nama ini sudah wujud di sana.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "Fail rosak dan kekal tidak berubah sehingga anda membaikinya.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Fail tidak dapat dibaca dan kekal tidak berubah.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "Fail datang daripada versi yang lebih baharu dan kekal tidak berubah.";

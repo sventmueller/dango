@@ -6,8 +6,10 @@ pub mod chevron;
 mod empty;
 mod held;
 mod items;
+mod levels;
 mod list;
 mod outline;
+mod tree;
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
@@ -24,8 +26,10 @@ pub use cells::{KeptCells, reload};
 pub use empty::{EmptyButton, EmptyState, empty_state};
 pub use held::{HeldReload, out_of_view, watch_view, when_first_shown};
 pub use items::{RowItem, RowItems};
+pub use levels::Levels;
 pub use list::*;
 pub use outline::{Nesting, PanelOutline};
+pub use tree::{Fold, KeyedTree, Toggled, TreeOwner, tree_rows};
 
 /// How far a title's buttons keep from the sidebar's trailing edge, so that the last symbol ends where the panel's
 /// content does.

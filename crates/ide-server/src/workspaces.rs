@@ -4,43 +4,45 @@
 use std::path::{Path, PathBuf};
 
 use ide_thread::actor::Actor;
-use ide_wire::{Call, FolderList, Reply, refusal};
+use ide_wire::{FolderList, Reply, refusal};
 use splat_i18n::{t, tf};
 
-use crate::agents::Caller;
-use crate::hub::Hub;
+use crate::agents::{Agents, Caller};
+use crate::calls::WorkspaceCall;
+use crate::factory::Slot;
 use crate::tabs::workspace_list::{Asker, Refusal};
+use crate::work::Work;
+use crate::{naming, sessions};
 
 /// Answers `call`, one of the calls about the list, from `from`.
-pub(crate) fn answer_from(hub: &Hub, call: Call, from: &Asker) -> Reply {
+pub(crate) fn answer(work: &Work, factory: &Slot, call: WorkspaceCall, from: &Asker) -> Reply {
     match call {
-        Call::Workspaces => Reply::Workspaces(hub.tabs().list()),
-        Call::CreateWorkspace(new) => match hub.tabs().create(new, &ide_core::paths::home(), from) {
+        WorkspaceCall::List => Reply::Workspaces(work.tabs().list()),
+        WorkspaceCall::Create(new) => match work.tabs().create(new, &ide_core::paths::home(), from) {
             Ok((entry, untrusted)) => {
                 if let Some(why) = untrusted {
                     ide_core::diag::report("trusting a new workspace", why);
                 }
                 if entry.trusted {
-                    run_orders(hub, &entry.folder);
+                    run_orders(factory, &entry.folder);
                 }
                 Reply::Workspace(entry)
             }
             Err(refusal) => refused(refusal),
         },
-        Call::RemoveWorkspace { id, stop } => remove(hub, &id, stop, &from.actor),
-        Call::RenameWorkspace { id, name, revision } => done(hub.tabs().rename(&id, &name, revision)),
-        Call::MoveWorkspace { id, to, revision } => done(hub.tabs().move_to(&id, to, revision)),
-        Call::TrustWorkspace { id, trusted } => match hub.tabs().set_trusted(&id, trusted, from) {
+        WorkspaceCall::Remove { id, stop } => remove(work, factory, (&id, stop), &from.actor),
+        WorkspaceCall::Rename { id, name, revision } => done(work.tabs().rename(&id, &name, revision)),
+        WorkspaceCall::Move { id, to, revision } => done(work.tabs().move_to(&id, to, revision)),
+        WorkspaceCall::Trust { id, trusted } => match work.tabs().set_trusted(&id, trusted, from) {
             Ok(folder) => {
-                if trusted && hub.tabs().trusts(&folder) {
-                    run_orders(hub, &folder);
+                if trusted && work.tabs().trusts(&folder) {
+                    run_orders(factory, &folder);
                 }
                 Reply::Done
             }
             Err(refusal) => refused(refusal),
         },
-        Call::BrowseFolders { folder } => browse(&ide_core::paths::home(), folder.as_deref()),
-        _ => Reply::refused("not a call about the workspaces"),
+        WorkspaceCall::Browse { folder } => browse(&ide_core::paths::home(), folder.as_deref()),
     }
 }
 
@@ -63,22 +65,22 @@ fn refused(refusal: Refusal) -> Reply {
 }
 
 /// Lets the factory run the orders of the trusted `folder`, which it starts showing and keeps after a restart.
-fn run_orders(hub: &Hub, folder: &Path) {
+fn run_orders(factory: &Slot, folder: &Path) {
     for call in [
         ide_leitstand::wire::Call::Attach(folder.to_path_buf()),
         ide_leitstand::wire::Call::TrustChanged(folder.to_path_buf()),
     ] {
-        hub.factory_call(call, Box::new(|_| {}));
+        factory.call(call, Box::new(|_| {}));
     }
 }
 
 /// Takes the workspace `id` off the list. Its terminals and agent sessions end first, which only `stop` allows; its
 /// running orders are never ended here, since they hold worktrees the user decides about in the factory.
-fn remove(hub: &Hub, id: &str, stop: bool, by: &Actor) -> Reply {
-    let Some(workspace) = hub.tabs().find(id) else {
+fn remove(work: &Work, factory: &Slot, (id, stop): (&str, bool), by: &Actor) -> Reply {
+    let Some(workspace) = work.tabs().find(id) else {
         return refused(Refusal::Unknown);
     };
-    let Some(orders) = hub.orders_running_in(&workspace.folder) else {
+    let Some(orders) = factory.running_in(&workspace.folder) else {
         return unknown_work();
     };
     if !orders.is_empty() {
@@ -87,14 +89,14 @@ fn remove(hub: &Hub, id: &str, stop: bool, by: &Actor) -> Reply {
             &[&orders.join(", ")],
         ));
     }
-    let Some(work) = Work::of(hub, &workspace) else {
+    let Some(held) = Held::of(work, &workspace) else {
         return unknown_work();
     };
-    if !work.is_empty() && !stop {
-        return Reply::Refused(ide_wire::Refusal::in_use(work.names()));
+    if !held.is_empty() && !stop {
+        return Reply::Refused(ide_wire::Refusal::in_use(held.names()));
     }
     // The sessions go first: where they cannot end, nothing else of the workspace has ended either.
-    if !end_sessions(hub, &work.agents, by) {
+    if !end_sessions(work.agents(), &held.agents, by) {
         return Reply::refused_as(
             refusal::BUSY,
             t(
@@ -102,10 +104,10 @@ fn remove(hub: &Hub, id: &str, stop: bool, by: &Actor) -> Reply {
             ),
         );
     }
-    for terminal in &work.terminals {
-        hub.terminals().close(terminal.0);
+    for terminal in &held.terminals {
+        work.terminals().close(terminal.0);
     }
-    done(hub.tabs().remove(id).map(|_| ()))
+    done(work.tabs().remove(id).map(|_| ()))
 }
 
 /// The answer while nobody can tell what runs in a workspace, which then stays with everything in it.
@@ -118,37 +120,37 @@ fn unknown_work() -> Reply {
     )
 }
 
-/// Ends the sessions `agents` names for `by`; whether the agents' thread confirmed each.
-fn end_sessions(hub: &Hub, agents: &[(u64, String)], by: &Actor) -> bool {
+/// Ends the sessions `ended` names for `by`; whether the agents' thread confirmed each.
+fn end_sessions(agents: &Agents, ended: &[(u64, String)], by: &Actor) -> bool {
     let (tell, heard) = std::sync::mpsc::channel();
-    for (id, _) in agents {
+    for (id, _) in ended {
         let tell = tell.clone();
         let answer = move |reply| {
             let _ = tell.send(reply);
         };
-        hub.agents().end_by(Caller::server(by), *id, Box::new(answer));
+        agents.end_by(Caller::server(by), *id, Box::new(answer));
     }
-    let until = std::time::Instant::now() + hub.agents().patience();
-    agents.iter().all(|_| {
+    let until = std::time::Instant::now() + agents.patience();
+    ended.iter().all(|_| {
         let left = until.saturating_duration_since(std::time::Instant::now());
-        matches!(heard.recv_timeout(left), Ok(Reply::Done))
+        matches!(heard.recv_timeout(left), Ok(Ok(())))
     })
 }
 
 /// What runs in a workspace: terminals and agent sessions by their number and name.
-struct Work {
+struct Held {
     terminals: Vec<(u64, String)>,
     agents: Vec<(u64, String)>,
 }
 
-impl Work {
+impl Held {
     /// The terminals and sessions a tab of `workspace` shows or that started in its folder; `None` when the agents'
     /// thread did not say which sessions run.
-    fn of(hub: &Hub, workspace: &crate::tabs::Workspace) -> Option<Work> {
+    fn of(work: &Work, workspace: &crate::tabs::Workspace) -> Option<Held> {
         let folder = &workspace.folder;
         let tabbed_terminal =
             |id: u64| (workspace.tabs.iter()).any(|tab| tab.backing == ide_companion::Backing::Terminal(id));
-        let terminals = (hub.terminals().list().into_iter())
+        let terminals = (work.terminals().list().into_iter())
             .filter(|terminal| terminal.running && (terminal.cwd.starts_with(folder) || tabbed_terminal(terminal.id)))
             .map(|terminal| {
                 let name = match terminal.title.as_str() {
@@ -159,11 +161,11 @@ impl Work {
             })
             .collect();
         let tabbed_agent = |id: u64| workspace.tabs.iter().any(|tab| tab.session == Some(id));
-        let agents = (crate::cloud::state::running(hub)?.into_iter())
+        let agents = (sessions::running(work.agents())?.into_iter())
             .filter(|agent| agent.thread.cwd().starts_with(folder) || tabbed_agent(agent.id))
-            .map(|agent| (agent.id, crate::cloud::state::name_of(&agent.thread)))
+            .map(|agent| (agent.id, naming::name_of(&agent.thread)))
             .collect();
-        Some(Work { terminals, agents })
+        Some(Held { terminals, agents })
     }
 
     fn is_empty(&self) -> bool {
@@ -206,7 +208,7 @@ pub(crate) fn browse(home: &Path, folder: Option<&Path>) -> Reply {
         .flatten()
         .filter(|parent| parent.starts_with(&home));
     Reply::Folders(FolderList {
-        shown: crate::cloud::state::shown(&folder),
+        shown: crate::tabs::workspace_list::shown(&folder),
         folder,
         parent,
         folders,

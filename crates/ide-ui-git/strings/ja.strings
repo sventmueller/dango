@@ -264,3 +264,5 @@
 "Konflikte lösen" = "競合を解決";
 "Ausschnitt schließen" = "抜粋を閉じる";
 "{} annehmen" = "{}を受け入れる";
+"Die Liste ist unvollständig oder veraltet. {}" = "リストが不完全か古くなっています。{}";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "{}のWebページの構成は不明です。独自のGitHub、GitLab、ForgejoまたはGiteaサーバの場合は、CI設定のホストルールが役立ちます。";

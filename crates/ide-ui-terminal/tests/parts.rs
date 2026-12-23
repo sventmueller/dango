@@ -9,7 +9,7 @@ use ide_core::{Processes, Spawner};
 use ide_terminal_config::Config;
 use ide_terminal_config::theme::Themes;
 use ide_ui_common::workspace_host::WindowId;
-use ide_ui_terminal::{Change, Host, Opened, State, TerminalView};
+use ide_ui_terminal::{Change, Opened, State, TerminalView};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSApplication, NSStackView, NSView};
@@ -23,7 +23,7 @@ thread_local! {
     static THEMES: Rc<Themes> = Rc::new(Themes::load(&[]));
 }
 
-impl Host for Stub {
+impl ide_ui_terminal::StateHost for Stub {
     fn state(&self) -> Rc<State> {
         STATE.with(Rc::clone)
     }
@@ -31,13 +31,9 @@ impl Host for Stub {
     fn try_state(&self) -> Option<Rc<State>> {
         Some(self.state())
     }
+}
 
-    fn opened(&self, _window: WindowId, _what: Opened) {}
-
-    fn spawner(&self) -> Arc<dyn Spawner> {
-        Arc::new(Processes::new())
-    }
-
+impl ide_ui_terminal::SettingsHost for Stub {
     fn config(&self) -> Rc<Config> {
         CONFIG.with(Rc::clone)
     }
@@ -45,13 +41,29 @@ impl Host for Stub {
     fn themes(&self) -> Rc<Themes> {
         THEMES.with(Rc::clone)
     }
+}
+
+impl ide_ui_terminal::SessionsHost for Stub {
+    fn spawner(&self) -> Arc<dyn Spawner> {
+        Arc::new(Processes::new())
+    }
+}
+
+impl ide_ui_terminal::EventsHost for Stub {
+    fn opened(&self, _window: WindowId, _what: Opened) {}
 
     fn changed(&self, _view: u64, _change: Change) {}
+}
 
+impl ide_ui_terminal::SuggestHost for Stub {
     fn suggest(&self, _view: u64, _prefix: &str) -> Option<String> {
         None
     }
 }
+
+impl ide_ui_terminal::MenuHost for Stub {}
+
+impl ide_ui_terminal::PortsHost for Stub {}
 
 static STUB: Stub = Stub;
 

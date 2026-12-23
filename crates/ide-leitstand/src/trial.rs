@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::model::setup::{CopyChoice, Setup, SetupCommand, Trial};
 use ide_core::Cancel;
-use ide_core::explain::Explained;
+use ide_core::explain::{Explain, Explained};
 use ide_factory::effect::SandboxRun;
 use ide_factory::gates::CommandOutcome;
 use ide_factory::station::RiskClass;
@@ -15,7 +15,9 @@ use ide_factory::workflow::{UserDefaults, WORKFLOW_FILE, parse};
 use ide_git::thread_trees::order;
 use splat_i18n::{t, tf};
 
-use super::{Delivery, Leitstand, gates, git, siblings};
+use super::delivery::{Delivery, SetupNews};
+use super::owed::Owed;
+use super::{Leitstand, gates, git, siblings};
 
 /// Paths the worktrees usually need besides what git holds, chosen at first when `true`.
 const OFFERED: [(&str, bool); 4] = [
@@ -133,9 +135,12 @@ fn trial(run: &Run) -> Trial {
     };
     let repos = match git::open(&run.root, &run.login) {
         Ok(repos) => repos,
-        Err(error) => return failed(ide_core::explain::Explain::explain(&error)),
+        Err(error) => return failed(error.explain()),
     };
-    let base = repos.main.current_branch().ok().flatten();
+    let base = match repos.main.current_branch() {
+        Ok(base) => base,
+        Err(error) => return failed(error.explain()),
+    };
     let id = format!("trial-{}", run.stamp);
     let tree = match order::create(&repos.main, &run.root, &id, "", &id, base.as_deref()) {
         Ok(tree) => tree,
@@ -144,10 +149,7 @@ fn trial(run: &Run) -> Trial {
     siblings::link(&run.root, &tree.path);
     let outcome = commands_in(run, &tree.path, &repos, &run.project.join("trial").join(&id));
     if let Err(error) = order::remove(&repos.main, &tree, &[], true) {
-        ide_core::diag::report(
-            "removing the trial's worktree",
-            ide_core::explain::Explain::explain(&error),
-        );
+        ide_core::diag::report("removing the trial's worktree", error.explain());
     }
     let _ = ide_factory::order_files::remove_dir(&run.project.join("trial").join(&id));
     outcome
@@ -162,27 +164,30 @@ fn commands_in(run: &Run, worktree: &Path, repos: &git::Repos, folders: &Path) -
             };
         }
     }
-    let copy = git::open_in(repos, worktree).ok();
     let (mut took, mut tests) = (0, None::<u32>);
     for (index, command) in run.commands.iter().enumerate() {
-        let job = gates::Job {
-            env: ide_process::order_env::for_orders(&run.login, &[]),
-            docker: super::test_services::docker_env(&run.login),
-            rules: gates::rules(None, &run.root),
-            common_dir: copy.as_ref().map(|c| c.common_dir().to_path_buf()),
-            dependencies: siblings::targets(&run.root),
-            links: siblings::links(&run.root, worktree),
-            images: None,
+        let place = gates::Place {
+            root: run.root.clone(),
             worktree: worktree.to_path_buf(),
+            frozen: None,
             folder: folders.join(index.to_string()),
-            run: SandboxRun {
-                command: command.run().to_string(),
-                ..run.run.clone()
-            },
-            label: tf("Probelauf von „{}“", &[command.name()]),
-            cancel: Cancel::new(),
         };
-        let outcome = gates::run(&job, copy.as_ref());
+        let command_run = SandboxRun {
+            command: command.run().to_string(),
+            ..run.run.clone()
+        };
+        let label = tf("Probelauf von „{}“", &[command.name()]);
+        let ran = gates::Job::within(repos, place, command_run, None, label, Cancel::new(), &run.login)
+            .and_then(|(job, copy)| gates::run(&job, Some(&copy)));
+        let outcome = match ran {
+            Ok(outcome) => outcome,
+            Err(why) => {
+                return Trial::Failed {
+                    reason: why.explain(),
+                    excerpt: String::new(),
+                };
+            }
+        };
         took += outcome.duration_ms;
         if let Some(count) = &outcome.tests {
             tests = Some(tests.unwrap_or(0) + count.ran);
@@ -218,7 +223,7 @@ pub fn setup(leitstand: &Leitstand, root: &Path) -> Option<Setup> {
     let (root, back) = (root.to_path_buf(), leitstand.back());
     let queued = ide_core::lane::DISK.try_run(move || {
         let setup = found(&root, &rules);
-        back.deliver(Delivery::SetupFound(root, Box::new(setup)));
+        back.deliver(Delivery::Setup(root, SetupNews::Found(Box::new(setup))));
     });
     if queued.is_err() {
         ide_core::diag::report("looking for a project's setup", "the disk lane took no more work");
@@ -289,11 +294,18 @@ pub fn try_setup(leitstand: &Leitstand, root: &Path) {
     };
     leitstand.changed(root);
     let (key, mut run) = run;
-    let back = leitstand.back();
+    let folder = root.to_path_buf();
+    let owed = Owed::new(leitstand.back(), move |why| {
+        let failed = Trial::Failed {
+            reason: why.explain(),
+            excerpt: String::new(),
+        };
+        Delivery::Setup(folder, SetupNews::Tried(key, failed))
+    });
     let started = crate::spawn("factory-trial", move || {
         run.login = super::effects::login(&*services);
         let trial = trial(&run);
-        back.deliver(Delivery::Trial(run.root, key, trial));
+        owed.answer(Delivery::Setup(run.root, SetupNews::Tried(key, trial)));
     });
     if let Err(why) = started {
         ide_core::diag::report("starting a project's trial run", why);
@@ -325,13 +337,16 @@ pub fn confirm_setup(leitstand: &Leitstand, root: &Path) {
     }) else {
         return;
     };
-    let (root, back) = (root.to_path_buf(), leitstand.back());
+    let (folder, root) = (root.to_path_buf(), root.to_path_buf());
+    let owed = Owed::new(leitstand.back(), move |why| {
+        Delivery::Setup(folder, SetupNews::Written(Err(Explained::of(&why))))
+    });
     let defaults = leitstand.defaults();
     leitstand.bridge.with_environment(move |login| {
         let path = login.iter().find(|(name, _)| name == "PATH").map(|(_, v)| v.as_str());
         let queued = ide_core::lane::DISK.try_run(move || {
             let written = write(&root, &setup, &defaults, &confirmed, path);
-            back.deliver(Delivery::SetupWritten(root, written));
+            owed.answer(Delivery::Setup(root, SetupNews::Written(written)));
         });
         if queued.is_err() {
             ide_core::diag::report("writing a project's setup", "the disk lane took no more work");

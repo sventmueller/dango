@@ -132,6 +132,15 @@ pub fn judge_secrets(scan: &SecretScan) -> Result<(), GateFailure> {
     }
 }
 
+/// `pattern` as the planner wrote it, or the path of exactly that name where it is no pattern, so its scope never
+/// widens and can always be judged.
+pub(crate) fn readable(pattern: &str) -> String {
+    match PathScope::new(&[pattern.to_string()]) {
+        Ok(_) => pattern.to_string(),
+        Err(_) => globset::escape(pattern),
+    }
+}
+
 /// An order's path scope (E174): the patterns its diff may touch.
 #[derive(Debug, Clone)]
 pub struct PathScope {

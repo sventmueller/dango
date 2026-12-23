@@ -14,6 +14,7 @@ workspace = true
 
 [dependencies]
 ide-core.workspace = true
+ide-health.workspace = true
 ide-keymap = { path = "../ide-keymap" }
 splat-i18n.workspace = true
 splat-markdown.workspace = true

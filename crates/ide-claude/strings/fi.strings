@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "Kirjaudu sisään käynnistämällä claude päätteessä: {}";
 "Unerwartete Antwort: {}" = "Odottamaton vastaus: {}";
 "{} wurde nicht gefunden." = "Kohdetta ei löytynyt: {}.";
+"Der Agent arbeitet noch." = "Agentti työskentelee vielä.";

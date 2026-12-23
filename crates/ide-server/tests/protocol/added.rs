@@ -57,4 +57,10 @@ pub(crate) const ADDED: &[(&str, &str, Tie)] = &[
     ("Want.picture", "index", Tie::Skippable),
     ("Want.picture", "session", Tie::Skippable),
     ("enum Detail", "picture", Tie::Skippable),
+    ("CiRun", "jobs_reason", Tie::Skippable),
+    // An older client says of either that a log could not be read.
+    ("RestoreProblem", "newer", Tie::Skippable),
+    ("RestoreProblem", "file", Tie::Skippable),
+    ("UnreadFile", "name", Tie::Skippable),
+    ("UnreadFile", "aside", Tie::Skippable),
 ];

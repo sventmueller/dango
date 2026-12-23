@@ -3,7 +3,8 @@
 
 use std::path::PathBuf;
 
-use ide_core::settings::{Settings, keys};
+use ide_core::settings::Settings;
+use ide_ui_editor::keys;
 use objc2::rc::Retained;
 
 use super::helpers::{self, wait_until};

@@ -85,7 +85,7 @@ fn listed(controller: Retained<WindowController>) {
                 shown && state("adds_up") == Some(ide_test::State::NotRun),
                 format!("tree shown {shown}, {:?}", rows()),
             );
-            controller.open_file(&root().join(FILE));
+            controller.tabs().open_file(&root().join(FILE));
             let marked = || editor_view().is_some_and(|view| crate::tests_panel::gutter_mark(&view, 10).is_some());
             wait_within(Duration::from_secs(10), marked, |_| gutter());
         },

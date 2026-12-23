@@ -1,7 +1,7 @@
 //! Dragging the tab of a document between the panes of its window tab: along its bar, into another pane or to a pane's
 //! right or bottom edge, where it gets a new pane (E145). The views say what the tab is over; the tree where it lands.
 
-use ide_core::panes::{Hit, Landing};
+use ide_layout::panes::{Hit, Landing};
 use objc2_foundation::NSPoint;
 
 use super::{Panes, Side};

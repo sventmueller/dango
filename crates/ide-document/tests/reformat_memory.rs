@@ -1,5 +1,6 @@
-//! What formatting a large file holds at its peak (E323), in bytes and in multiples of the text, on the
-//! main-thread path before E323 and on the path that plans the edits on a snapshot and makes them on the document.
+//! What formatting a large file holds at its peak (E323), in bytes and in multiples of the text, on the path that
+//! copies whole texts on the main thread and on the path that plans the edits on a snapshot and makes them on the
+//! document.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};

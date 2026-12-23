@@ -803,7 +803,7 @@ fn links(id: u64, root: PathBuf) {
                 .unwrap_or(0);
             let at = |column| view.cell_center(ide_terminal::Point { line, column });
             let command = NSEventModifierFlags::Command;
-            let tabs = controller.tab_ids();
+            let tabs = controller.tabs().ids();
             view.mouse(NSEventType::LeftMouseDown, at(8), command);
             view.mouse(NSEventType::LeftMouseUp, at(8), command);
             let browsed = browsed(&view, "tv-link");
@@ -824,8 +824,8 @@ fn links(id: u64, root: PathBuf) {
                     browsed && edited,
                     crate::probe::tab_titles(&controller).join(" | "),
                 );
-                for tab in controller.tab_ids().into_iter().filter(|tab| !tabs.contains(tab)) {
-                    controller.close_tab(tab);
+                for tab in controller.tabs().ids().into_iter().filter(|tab| !tabs.contains(tab)) {
+                    controller.tabs().close(tab);
                 }
                 dev_server(id, root);
             });

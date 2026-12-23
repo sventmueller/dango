@@ -19,7 +19,10 @@ ide-agent.workspace = true
 ide-ci.workspace = true
 ide-core.workspace = true
 ide-factory.workspace = true
+ide-leitstand-model.workspace = true
+ide-leitstand-wire.workspace = true
 ide-git = { workspace = true, features = ["orders"] }
+ide-git-files.workspace = true
 ide-process.workspace = true
 ide-product.workspace = true
 ide-session = { workspace = true, features = ["orders", "own-agent"] }
@@ -29,11 +32,9 @@ splat-i18n.workspace = true
 libc.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-toml_edit = "0.25.21"
 globset = "0.4.22"
 sha2 = "0.11.3"
 regex = "1"
-zeroize = "1.9.2"
 ide-workspace-hack.workspace = true
 
 [target.'cfg(target_vendor = "apple")'.dependencies]

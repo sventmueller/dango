@@ -26,13 +26,13 @@ pub(crate) enum Target {
 /// Opens the link `url` a ⌘-click in `view` hit, if it is one that opens.
 pub(crate) fn open(view: &TerminalView, url: &str) {
     match target(url) {
-        Target::Web(url) => super::host().opened(view.window_id(), super::Opened::Url(url)),
+        Target::Web(url) => crate::host::events_host().opened(view.window_id(), super::Opened::Url(url)),
         Target::Mail(url) => {
             if let Some(url) = NSURL::URLWithString(&ns(&url)) {
                 NSWorkspace::sharedWorkspace().openURL(&url);
             }
         }
-        Target::File(path) => super::host().opened(
+        Target::File(path) => crate::host::events_host().opened(
             view.window_id(),
             super::Opened::File {
                 path,

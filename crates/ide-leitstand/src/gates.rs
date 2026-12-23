@@ -1,8 +1,8 @@
-//! Gate and setup commands of orders (E187, C67, C68, F53): `/bin/sh -c` in the order's worktree under the gate
-//! profile of `sandbox-exec` (bubblewrap under Linux), through the supervisor as `Kind::Gate`, with E186's environment, the run's own
-//! temporary folder and private git folder (`ide_git::GateGitDir`), a deadline and an output limit; what the command printed is cut to its end for the builder and
-//! the evidence (I8), the tests it ran are counted where its tool's summary can be read, and whatever it left in the
-//! worktree fails it. Everything here blocks.
+//! Gate and setup commands of orders (E187, C67, C68, F53): `/bin/sh -c` in the order's worktree under the gate profile
+//! of `sandbox-exec` (bubblewrap under Linux), through the supervisor as `Kind::Gate`, with an environment without
+//! credentials (E186), the run's own temporary folder and private git folder (`ide_git::GateGitDir`), a deadline and an
+//! output limit; what the command printed is cut to its end for the builder and the evidence (I8), the tests it ran are
+//! counted where its tool's summary can be read, and whatever it left in the worktree fails it. Everything here blocks.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -16,6 +16,7 @@ use ide_process::gate::{Gate, Limits, Stopped};
 use ide_process::sandbox::{Network, Profile};
 use ide_process::supervisor::Ending;
 
+use super::not_run::NotRun;
 use super::test_services;
 
 /// How many lines of the end of a gate's output the builder and the evidence get.
@@ -65,7 +66,7 @@ pub(super) struct Place {
 }
 
 impl Job {
-    /// The job that runs `run` at `place`, with the worktree's repository; reads the disk.
+    /// The job that runs `run` at `place`, with the worktree's repository, or why there is none; reads the disk.
     pub(super) fn at(
         place: Place,
         run: SandboxRun,
@@ -73,14 +74,27 @@ impl Job {
         label: String,
         cancel: Cancel,
         login: &[(String, String)],
-    ) -> (Job, Option<ide_git::Repository>) {
-        let main = super::git::open(&place.root, login).ok();
-        let copy = main.and_then(|main| super::git::open_in(&main, &place.worktree).ok());
+    ) -> Result<(Job, ide_git::Repository), NotRun> {
+        let main = super::git::open(&place.root, login)?;
+        Job::within(&main, place, run, images, label, cancel, login)
+    }
+
+    /// [`Job::at`] for a repository that is open already.
+    pub(super) fn within(
+        main: &super::git::Repos,
+        place: Place,
+        run: SandboxRun,
+        images: Option<PathBuf>,
+        label: String,
+        cancel: Cancel,
+        login: &[(String, String)],
+    ) -> Result<(Job, ide_git::Repository), NotRun> {
+        let copy = super::git::open_in(main, &place.worktree)?;
         let job = Job {
             env: ide_process::order_env::for_orders(login, &[]),
             docker: super::test_services::docker_env(login),
-            rules: rules(place.frozen.as_deref(), &place.root),
-            common_dir: copy.as_ref().map(|c| c.common_dir().to_path_buf()),
+            rules: rules(place.frozen.as_deref(), &place.root)?,
+            common_dir: Some(copy.common_dir().to_path_buf()),
             dependencies: super::siblings::targets(&place.root),
             links: super::siblings::links(&place.root, &place.worktree),
             images,
@@ -90,44 +104,46 @@ impl Job {
             label,
             cancel,
         };
-        (job, copy)
+        Ok((job, copy))
     }
 }
 
-/// Runs `job` until it ended and nothing of its process group is left, and says what it did.
-pub(super) fn run(job: &Job, git: Option<&ide_git::Repository>) -> CommandOutcome {
-    if let Some(images) = &job.images
-        && let Err(error) = std::fs::create_dir_all(images)
-    {
-        return failed(&error.to_string());
+/// Runs `job` until it ended and nothing of its process group is left, and says what it did, or why it could not run or
+/// be judged: then the command neither passed nor failed.
+pub(super) fn run(job: &Job, git: Option<&ide_git::Repository>) -> Result<CommandOutcome, NotRun> {
+    if let Some(images) = &job.images {
+        std::fs::create_dir_all(images)?;
     }
     let started = Instant::now();
     let deadline = Duration::from_millis(job.run.deadline_ms);
     let services = match test_services::start(job, started + deadline) {
         Ok(services) => services,
         Err(why) => {
-            return CommandOutcome {
+            return Ok(CommandOutcome {
                 services_failed: true,
-                ..failed(&why.0)
-            };
+                excerpt: why.0,
+                ..CommandOutcome::default()
+            });
         }
-    };
-    let temp = match short_temp() {
-        Ok(temp) => temp,
-        Err(error) => return failed(&error.to_string()),
     };
     // The private copy's `GIT_DIR` would lead a test suite's own repositories into it, so only a configuration that
     // may hold credentials gets one; without a sandbox git reads everything itself.
     let sandboxed = job.run.sandbox != GateSandbox::Off;
     let hidden_config = sandboxed && git.is_none_or(ide_git::GateGitDir::needed);
+    // Without its private git folder git inside the gate fails, as the shared one's configuration is unreadable there.
     let private = git
         .filter(|_| hidden_config)
-        .and_then(|repo| private_git(repo, &job.folder.join("git")));
+        .map(|repo| ide_git::GateGitDir::build(repo, &job.folder.join("git")))
+        .transpose()?;
+    let temp = short_temp()?;
     let neutral = if sandboxed && private.is_none() {
-        neutral_git(&temp)
+        ide_git::GateGitDir::neutral_environment(&temp.join("git"))
     } else {
-        Vec::new()
+        Ok(Vec::new())
     };
+    let neutral = neutral.inspect_err(|_| {
+        let _ = std::fs::remove_dir_all(&temp);
+    })?;
     let profile = profile(job, &temp, private.as_ref(), hidden_config).ports(&services.ports());
     let mut env = environment(job, &temp, private.as_ref(), neutral);
     env.retain(|(name, _)| !services.variables().iter().any(|(set, _)| set == name));
@@ -153,13 +169,10 @@ pub(super) fn run(job: &Job, git: Option<&ide_git::Repository>) -> CommandOutcom
     if let Some(private) = private {
         let _ = private.remove();
     }
-    let Ok(outcome) = ran else {
-        return ran
-            .err()
-            .map_or_else(CommandOutcome::default, |error| failed(&error.to_string()));
-    };
+    let outcome = ran?;
+    let left_behind = git.map(left_behind).transpose()?.unwrap_or_default();
     let output = format!("{}{}", outcome.stdout, outcome.stderr);
-    CommandOutcome {
+    Ok(CommandOutcome {
         exit: match outcome.ending {
             Ending::Code(code) if outcome.stopped.is_none() => Some(code),
             _ => None,
@@ -167,12 +180,12 @@ pub(super) fn run(job: &Job, git: Option<&ide_git::Repository>) -> CommandOutcom
         timed_out: outcome.stopped == Some(Stopped::Deadline),
         output_cut: outcome.stopped == Some(Stopped::Output),
         tests: count_tests(&output),
-        left_behind: git.map(left_behind).unwrap_or_default(),
+        left_behind,
         duration_ms: u64::try_from(outcome.took.as_millis()).unwrap_or(u64::MAX),
         excerpt: without_secrets(excerpt(&output), &job.env, &job.rules),
         images: job.images.as_deref().map(pictures).unwrap_or_default(),
         services_failed: false,
-    }
+    })
 }
 
 /// The gate profile for `job` with its temporary folder `temp`: writing in the worktree, the pictures' folder and the
@@ -229,9 +242,9 @@ fn short_temp() -> std::io::Result<PathBuf> {
     Err(last)
 }
 
-/// E186's environment with the run's own variables, then the temporary folder `temp`, the pictures' folder and the
-/// variables that point git at the private git folder or, without one, the `neutral` ones, which the run's variables
-/// cannot replace.
+/// The environment without credentials (E186) with the run's own variables, then the temporary folder `temp`, the
+/// pictures' folder and the variables that point git at the private git folder or, without one, the `neutral` ones,
+/// which the run's variables cannot replace.
 fn environment(
     job: &Job,
     temp: &Path,
@@ -263,36 +276,6 @@ fn environment(
     env
 }
 
-/// The variables of git in a gate without the private folder, with its neutral global configuration in `temp`;
-/// without them git fails on the user's configuration, which the sandbox hides.
-fn neutral_git(temp: &Path) -> Vec<(String, String)> {
-    ide_git::GateGitDir::neutral_environment(&temp.join("git")).unwrap_or_else(|error| {
-        ide_core::diag::report("writing a gate's git configuration", error);
-        Vec::new()
-    })
-}
-
-/// The private git folder of a run in `folder`; without it git inside the gate fails, as the shared git folder's
-/// configuration is unreadable there.
-fn private_git(repo: &ide_git::Repository, folder: &Path) -> Option<ide_git::GateGitDir> {
-    match ide_git::GateGitDir::build(repo, folder) {
-        Ok(private) => Some(private),
-        Err(error) => {
-            ide_core::diag::report("making a gate's private git folder", error);
-            None
-        }
-    }
-}
-
-/// A run that never started, with why in the excerpt.
-fn failed(why: &str) -> CommandOutcome {
-    CommandOutcome {
-        exit: None,
-        excerpt: why.to_string(),
-        ..CommandOutcome::default()
-    }
-}
-
 /// The last lines of `output`.
 pub(super) fn excerpt(output: &str) -> String {
     let lines: Vec<&str> = output.lines().collect();
@@ -315,7 +298,7 @@ fn remote_records(common_dir: Option<&Path>, config: bool) -> Vec<PathBuf> {
 
 /// The gitleaks rules a gate's output is cleaned with: the order's frozen ones in `frozen`, or before the order was
 /// frozen, those of the main checkout at `root`, which the builder cannot reach either.
-pub(super) fn rules(frozen: Option<&Path>, root: &Path) -> ide_git::FrozenRules {
+pub(super) fn rules(frozen: Option<&Path>, root: &Path) -> std::io::Result<ide_git::FrozenRules> {
     super::freeze::frozen_rules(frozen.unwrap_or(root))
 }
 
@@ -370,21 +353,20 @@ fn removed(text: &str, findings: &[ide_git::Finding]) -> String {
         .join("\n")
 }
 
-/// What `git status` shows in the worktree after a gate, untracked files included and ignored ones not (F53).
-pub(super) fn left_behind(copy: &ide_git::Repository) -> Vec<String> {
+/// What `git status` shows in the worktree after a gate, untracked files included and ignored ones not (F53), or why
+/// nobody can tell.
+pub(super) fn left_behind(copy: &ide_git::Repository) -> Result<Vec<String>, NotRun> {
     let options = ide_git::StatusOptions {
         untracked: ide_git::Untracked::All,
         ignored: false,
     };
-    match copy.status(options) {
-        Ok(status) => status
-            .entries
-            .into_iter()
-            .filter(|entry| entry.kind != ide_git::EntryKind::Ignored)
-            .map(|entry| entry.path.to_string_lossy().into_owned())
-            .collect(),
-        Err(error) => vec![format!("git status: {error}")],
-    }
+    let status = copy.status(options)?;
+    Ok(status
+        .entries
+        .into_iter()
+        .filter(|entry| entry.kind != ide_git::EntryKind::Ignored)
+        .map(|entry| entry.path.to_string_lossy().into_owned())
+        .collect())
 }
 
 /// The folder for a gate's pictures as the workflow file names it, a leading `~/` standing for `home` (C69).
@@ -397,8 +379,12 @@ pub(super) fn images_folder(images: &str, home: &Path) -> PathBuf {
 
 /// The pictures a gate wrote into its folder.
 fn pictures(folder: &Path) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return Vec::new();
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) => {
+            ide_core::diag::report("reading a gate's pictures", error);
+            return Vec::new();
+        }
     };
     let mut found: Vec<String> = entries
         .flatten()
@@ -551,7 +537,7 @@ mod tests {
             "[extend]\nuseDefault = true\n[[rules]]\nid = \"order-secret\"\nregex = '''ORDER_SECRET_[0-9]{6}'''\n",
         )
         .unwrap();
-        let rules = crate::freeze::frozen_rules(&frozen);
+        let rules = crate::freeze::frozen_rules(&frozen).unwrap();
         let cleaned = without_secrets(output.clone(), &env, &rules);
         assert_eq!(filtered(output.clone(), &env, &rules, true), cleaned);
         assert!(!cleaned.contains(&token) && !cleaned.contains(&own), "{cleaned}");

@@ -143,9 +143,7 @@ impl CiSettings {
             List::Hosts => settings.set(host.ci_hosts(), &entries.to_vec()),
             List::Apps => settings.set(host.ci_oauth_clients(), &entries.to_vec()),
         };
-        if let Err(error) = written {
-            ide_ui_common::diag::report("saving the CI settings", error);
-        }
+        ide_ui_common::unsaved::kept("saving the CI settings", written);
         self.reload();
         host.ci_changed();
     }

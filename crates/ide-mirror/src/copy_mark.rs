@@ -19,6 +19,12 @@ pub fn set(path: &Path, mode: u32) -> io::Result<()> {
     .map_err(io::Error::from)
 }
 
+/// Takes the mark off `file`, which took over the attributes of another file and is itself in no copy.
+pub fn clear(file: &std::fs::File) {
+    // It fails where there is no mark, which is what was asked for.
+    let _ = rustix::fs::fremovexattr(file, NAME);
+}
+
 /// The mode there of the file at `path` if it is a file of a copy, following symbolic links.
 pub fn mode(path: &Path) -> Option<u32> {
     let mut buffer = [0u8; 16];
@@ -53,5 +59,7 @@ mod tests {
         assert_eq!(writable_there(&file), Some(true));
         set(&file, 0o444).unwrap();
         assert_eq!(writable_there(&file), Some(false));
+        clear(&std::fs::File::open(&file).unwrap());
+        assert_eq!(mode(&file), None);
     }
 }

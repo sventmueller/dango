@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Not run by any test";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Run by tests; the file has changed since";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Not run by any test; the file has changed since";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "The rest of the commit message could not be read. {}";

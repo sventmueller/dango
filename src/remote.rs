@@ -14,7 +14,7 @@ use ide_remote::State;
 use ide_terminal::Program;
 use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::workbench::Panel;
-use ide_ui_remote::{Host, Passwords, Read, Remote};
+use ide_ui_remote::{EventsHost, Passwords, Read, Remote, RemotesHost, SecretsHost, SshHost, WindowsHost};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{NSBeep, NSWindow};
@@ -47,7 +47,7 @@ impl RemoteHost {
     }
 }
 
-impl Host for RemoteHost {
+impl RemotesHost for RemoteHost {
     fn by_token(&self, token: &str) -> Option<Rc<Remote>> {
         self.back.with(|cx| cx.remotes().by_token(token)).flatten()
     }
@@ -55,7 +55,9 @@ impl Host for RemoteHost {
     fn of_folder(&self, folder: &Path) -> Option<Rc<Remote>> {
         self.back.with(|cx| cx.remotes().of_folder(folder)).flatten()
     }
+}
 
+impl WindowsHost for RemoteHost {
     fn window_of(&self, base: &Path) -> Option<Retained<NSWindow>> {
         self.back
             .with(|cx| {
@@ -74,7 +76,38 @@ impl Host for RemoteHost {
             .with(|cx| crate::window::frontmost_in(cx, MainThreadMarker::new()?)?.window())
             .flatten()
     }
+}
 
+impl SecretsHost for RemoteHost {
+    fn passwords(&self) -> &'static dyn Passwords {
+        self.passwords
+    }
+
+    fn keychain_lane(&self) -> &'static Lane {
+        ide_secrets::keychain_lane()
+    }
+}
+
+impl SshHost for RemoteHost {
+    fn ssh_hosts(&self) -> Vec<String> {
+        ide_suggest::ssh_hosts(&ide_core::paths::home())
+    }
+
+    /// Options of the self-test's own ssh configuration, from `IDE_REMOTE_SSH_OPTIONS`, separated by spaces.
+    fn ssh_options(&self) -> Vec<String> {
+        #[cfg(feature = "selftest")]
+        if let Some(options) = std::env::var_os("IDE_REMOTE_SSH_OPTIONS") {
+            return options
+                .to_string_lossy()
+                .split_whitespace()
+                .map(str::to_string)
+                .collect();
+        }
+        Vec::new()
+    }
+}
+
+impl EventsHost for RemoteHost {
     fn changed(&self) {
         self.back.with(|cx| changed(cx));
     }
@@ -139,33 +172,8 @@ impl Host for RemoteHost {
         self.back.with(|cx| crate::companion::grant::uninstalled(cx, account));
     }
 
-    fn passwords(&self) -> &'static dyn Passwords {
-        self.passwords
-    }
-
     fn is_quitting(&self) -> bool {
         self.back.with(|cx| cx.session().is_quitting()).unwrap_or(true)
-    }
-
-    fn keychain_lane(&self) -> &'static Lane {
-        ide_secrets::keychain_lane()
-    }
-
-    fn ssh_hosts(&self) -> Vec<String> {
-        ide_suggest::ssh_hosts(&ide_core::paths::home())
-    }
-
-    /// Options of the self-test's own ssh configuration, from `IDE_REMOTE_SSH_OPTIONS`, separated by spaces.
-    fn ssh_options(&self) -> Vec<String> {
-        #[cfg(feature = "selftest")]
-        if let Some(options) = std::env::var_os("IDE_REMOTE_SSH_OPTIONS") {
-            return options
-                .to_string_lossy()
-                .split_whitespace()
-                .map(str::to_string)
-                .collect();
-        }
-        Vec::new()
     }
 }
 

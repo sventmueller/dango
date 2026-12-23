@@ -55,8 +55,9 @@ impl ContainersPanel {
     pub(crate) fn shown(&self) -> (Vec<(usize, String, String, Look)>, String) {
         let rows = self
             .ivars()
-            .rows
+            .listing
             .borrow()
+            .rows()
             .iter()
             .map(|r| (r.level, r.label.clone(), r.detail.clone(), r.look))
             .collect();
@@ -72,10 +73,13 @@ impl ContainersPanel {
 
     /// Selects the row labelled `label`, for the self-test.
     pub(crate) fn select(&self, label: &str) -> bool {
-        let row = self.ivars().rows.borrow().iter().find(|r| r.label == label).cloned();
-        match (row, self.ivars().table.borrow().as_ref()) {
-            (Some(row), Some(table)) => {
-                self.select_row(table, Some(&row));
+        let node = {
+            let listing = self.ivars().listing.borrow();
+            listing.rows().iter().find(|r| r.label == label).map(|r| r.node.clone())
+        };
+        match (node, self.ivars().table.borrow().as_ref()) {
+            (Some(node), Some(table)) => {
+                self.ivars().tree.select(table, &[node]);
                 table.selectedRow() >= 0
             }
             _ => false,

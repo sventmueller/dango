@@ -12,10 +12,9 @@
 //!   the order's effects, and the order goes back to what its log says (E167). [`Factory::restore`] rebuilds the
 //!   factory from the log texts after a restart: running orders come back paused with "app ended", and operations
 //!   begun without their end come back as [`Effect::Verify`].
-//! - [`order::Order`] is an order's state, nothing but its [`event::Event`]s applied in turn; its station
-//!   ([`Station`]) and condition ([`Condition`]) follow E166, and only the factory changes them: a station is done
-//!   when its gate passes.
-//! - [`limits`] holds E168's limits and the stall rule, [`budget`] the budgets in three units and the daily account
+//! - [`order::Order`] is an order's state, nothing but its [`event::Event`]s applied in turn; only the factory changes
+//!   its station ([`Station`]) and condition ([`Condition`]), and a station is done when its gate passes (E166).
+//! - [`limits`] holds the limits and the stall rule (E168), [`budget`] the budgets in three units and the daily account
 //!   the app keeps across projects, [`quota`] the quotas per account, service and window (C65).
 //! - [`models`] names the models and efforts an entry can take, from what the CLIs keep on the Mac.
 //! - [`routing`] picks the entry of a role's ranked list (E162, E170) with vendors by model (E171) and what each path
@@ -44,7 +43,7 @@
 //!   the app keeps for orders outside their worktrees (E219).
 //!
 //! Errors and reasons are typed values with the data a sentence in the user's language needs (E141); the app words
-//! them.
+//! them, those of a failed step from its [`fault::Fault`] in the log (E519).
 //!
 //! ```
 //! use ide_factory::workflow::rules::Rules;
@@ -58,12 +57,14 @@
 #![forbid(unsafe_code)]
 
 pub mod budget;
+pub mod checks;
 pub mod contract;
 pub mod criteria;
 pub mod effect;
 pub mod event;
 pub mod evidence;
 mod factory;
+pub mod fault;
 pub mod gates;
 mod hash;
 pub mod ids;
@@ -93,7 +94,7 @@ pub mod verdict;
 pub mod workflow;
 
 pub use effect::Effect;
-pub use factory::{Factory, Families, Refusal, Refused, RestoreProblem, Restored, Step, Supply};
+pub use factory::{Factory, Families, Refusal, Refused, Regime, RestoreProblem, Restored, Step, Supply, UnreadFile};
 pub use ids::{HunkId, OPERATION_TRAILER, OperationId, OrderId, PromptId, RequestId, RunId, SessionKey};
 pub use input::{Input, InputKind, SessionEvent};
 pub use order::Order;

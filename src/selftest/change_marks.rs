@@ -139,7 +139,7 @@ fn opened() {
     {
         window.endSheet_returnCode(&sheet, NSAlertSecondButtonReturn);
     }
-    controller.open_file(&root().join(LIB));
+    controller.tabs().open_file(&root().join(LIB));
     wait_until(
         || marks(LIB).is_some_and(|m| m.head),
         move |ok| unchanged(ok, untrusted),
@@ -279,7 +279,7 @@ fn committed_marks(ok: bool) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     for file in ["tabs.go", "two.yaml", "script.py"] {
-        controller.open_file(&root().join(file));
+        controller.tabs().open_file(&root().join(file));
     }
     wait_until(
         || {

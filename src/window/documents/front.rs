@@ -1,17 +1,16 @@
 //! Which window tab of a window is in front, the order of its tabs and finding the tab of a window, a notification or
-//! a document; the sidebar moving into the tab that comes to the front, and a tab closing.
+//! a document; the sidebar moving into the tab that comes to the front.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 
-use objc2::DefinedClass;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSTextView, NSView, NSWindow, NSWindowTabGroup};
 use objc2_foundation::NSNotification;
 
-use crate::window::tab_titles::{self, Named};
+use super::{Tabs, order};
 use crate::window::tabs::{Document, TabWindow};
-use crate::window::{TabId, WindowController, layout, tabs};
+use crate::window::{TabId, WindowController, tabs};
 
 /// Opens the palette over the content of `controller`'s window tab in front with `entries` and `placeholder` in its
 /// field, as the command palette opens; `chosen` gets the tag of the entry chosen.
@@ -21,16 +20,16 @@ pub(crate) fn open_palette(
     entries: Vec<ide_ui_terminal::palette::Entry>,
     chosen: fn(usize),
 ) {
-    if let Some(tab) = controller.current_tab() {
+    if let Some(tab) = controller.tabs().current() {
         ide_ui_terminal::palette::open_over_with(tab.content(), placeholder, entries, chosen);
     }
 }
 
 /// Another document may have come to the front of its pane or its window: an AI conversation shows what it held back
-/// while out of view, and the rest catches up as [`WindowController::tabs_came_forward`] does.
+/// while out of view, and the rest catches up as [`Tabs::came_forward`] does.
 pub(in crate::window) fn documents_came_forward(controller: &WindowController) {
     ide_ui_agent::show_pending(controller);
-    controller.tabs_came_forward();
+    controller.tabs().came_forward();
 }
 
 /// Gives the keyboard focus to the document in front of `tab` as its window shows for the first time, to the text to
@@ -56,150 +55,141 @@ fn focus_first_time(tab: &TabWindow) {
     }
 }
 
-impl WindowController {
+impl Tabs<'_> {
     /// The document commands act on: the focused one of the tab in front.
-    pub(crate) fn selected_tab(&self) -> Option<TabId> {
-        self.current_tab()?.focused().map(|doc| doc.id)
+    pub(crate) fn selected(&self) -> Option<TabId> {
+        self.current()?.focused().map(|doc| doc.id)
+    }
+
+    /// Brings the document `id` to the front; the keyboard focus stays where it is in its tab.
+    pub(crate) fn select(&self, id: TabId) {
+        if let Some(tab) = self.holding(id) {
+            tab.mark_focused(id);
+            self.bring_forward(&tab);
+            documents_came_forward(self.controller);
+        }
+    }
+
+    /// Brings the document showing `key` to the front; whether there is one.
+    pub(crate) fn select_key(&self, key: &str) -> bool {
+        let found = self.with_key(key);
+        if let Some(id) = found {
+            self.select(id);
+        }
+        found.is_some()
     }
 
     /// Brings the next or the previous tab of the window in front to the front.
     pub(in crate::window) fn select_relative(&self, next: bool) {
-        self.restoring().finish();
-        let Some(current) = self.current_tab() else { return };
-        let Some(tabbed) = current.window().tabbedWindows() else {
+        self.controller.restoring().finish();
+        let Some(front) = self.current() else { return };
+        let Some(tabbed) = front.window().tabbedWindows() else {
             return;
         };
         let windows: Vec<Retained<NSWindow>> = tabbed.iter().collect();
-        let Some(index) = windows.iter().position(|w| std::ptr::eq(&**w, &*current.window())) else {
+        let Some(at) = windows.iter().position(|w| std::ptr::eq(&**w, &*front.window())) else {
             return;
         };
-        let count = windows.len();
-        let step = if next { 1 } else { count - 1 };
-        let target = windows.get((index + step) % count).and_then(|w| self.tab_of_window(w));
-        if let Some(target) = target {
-            self.select(&target);
+        let target = windows.get(order::step(at, windows.len(), next));
+        if let Some(target) = target.and_then(|window| self.of_window(window)) {
+            self.bring_forward(&target);
         }
     }
 
-    pub(in crate::window) fn current_tab(&self) -> Option<Rc<TabWindow>> {
-        self.ivars().documents.current.borrow().clone()
+    /// The window tab in front, which has the sidebar.
+    pub(in crate::window) fn current(&self) -> Option<Rc<TabWindow>> {
+        self.state.open.front()
+    }
+
+    /// Counts `tab` as the one in front without showing it, as while a layout comes back.
+    pub(in crate::window) fn count_as_current(&self, tab: Option<Rc<TabWindow>>) {
+        self.state.open.set_front(tab);
     }
 
     /// The window tabs, in the order they opened.
-    pub(in crate::window) fn open_tabs(&self) -> Vec<Rc<TabWindow>> {
-        self.ivars().documents.tabs.borrow().clone()
+    pub(in crate::window) fn all(&self) -> Vec<Rc<TabWindow>> {
+        self.state.open.all()
     }
 
     /// The window tab whose window is at the address `window`, which a callback for later carries instead of the
     /// window.
-    pub(in crate::window) fn tab_at(&self, window: usize) -> Option<Rc<TabWindow>> {
-        self.ivars()
-            .documents
-            .tabs
-            .borrow()
-            .iter()
+    pub(in crate::window) fn at(&self, window: usize) -> Option<Rc<TabWindow>> {
+        self.state
+            .open
             .find(|tab| Retained::as_ptr(&tab.window()) as usize == window)
-            .cloned()
     }
 
-    pub(in crate::window) fn tab_of_window(&self, window: &NSWindow) -> Option<Rc<TabWindow>> {
-        self.ivars()
-            .documents
-            .tabs
-            .borrow()
-            .iter()
-            .find(|tab| std::ptr::eq(&*tab.window(), window))
-            .cloned()
+    pub(in crate::window) fn of_window(&self, window: &NSWindow) -> Option<Rc<TabWindow>> {
+        self.state.open.find(|tab| std::ptr::eq(&*tab.window(), window))
     }
 
-    pub(in crate::window) fn tab_of_notification(&self, notification: &NSNotification) -> Option<Rc<TabWindow>> {
+    pub(in crate::window) fn of_notification(&self, notification: &NSNotification) -> Option<Rc<TabWindow>> {
         let object = notification.object()?;
         let window = object.downcast_ref::<NSWindow>()?;
-        self.tab_of_window(window)
+        self.of_window(window)
     }
 
-    pub(in crate::window) fn tab_of_document(&self, id: TabId) -> Option<Rc<TabWindow>> {
-        self.ivars()
-            .documents
-            .tabs
-            .borrow()
-            .iter()
-            .find(|tab| tab.holds(id))
-            .cloned()
+    /// The window tab that holds the document `id`.
+    pub(in crate::window) fn holding(&self, id: TabId) -> Option<Rc<TabWindow>> {
+        self.state.open.find(|tab| tab.holds(id))
     }
 
-    pub(super) fn find_document(&self, id: TabId) -> Option<(Rc<TabWindow>, Rc<Document>)> {
-        let tab = self.tab_of_document(id)?;
+    pub(in crate::window) fn find(&self, id: TabId) -> Option<(Rc<TabWindow>, Rc<Document>)> {
+        let tab = self.holding(id)?;
         let document = tab.document(id)?;
         Some((tab, document))
     }
 
+    /// Whether `window` shows one of the tabs.
+    pub(crate) fn owns(&self, window: &NSWindow) -> bool {
+        self.of_window(window).is_some()
+    }
+
+    /// The windows of the tabs, in the order of the tab bar.
+    pub(crate) fn windows(&self) -> Vec<Retained<NSWindow>> {
+        self.ordered().iter().map(|tab| tab.window()).collect()
+    }
+
     /// The window tabs in the order of their tab bars, tab group by tab group.
-    pub(in crate::window) fn ordered_tabs(&self) -> Vec<Rc<TabWindow>> {
-        let tabs = self.open_tabs();
-        if let Some(away) = self.ivars().workspace.away.borrow().as_ref() {
-            // Off screen the windows are out of their tab group, which kept its order.
-            let mut ordered: Vec<Rc<TabWindow>> = away
-                .tabs()
-                .into_iter()
-                .filter(|kept| tabs.iter().any(|tab| Rc::ptr_eq(tab, kept)))
-                .collect();
-            for tab in &tabs {
-                if !ordered.iter().any(|kept| Rc::ptr_eq(kept, tab)) {
-                    ordered.push(tab.clone());
-                }
-            }
+    pub(in crate::window) fn ordered(&self) -> Vec<Rc<TabWindow>> {
+        let tabs = self.all();
+        // Off screen the windows are out of their tab group, which kept its order.
+        if let Some(ordered) = self.controller.workspace().order_off_screen(&tabs) {
             return ordered;
         }
-        let by_window: HashMap<*const NSWindow, &Rc<TabWindow>> =
-            tabs.iter().map(|tab| (Retained::as_ptr(&tab.window()), tab)).collect();
-        let mut placed: HashSet<*const NSWindow> = HashSet::with_capacity(tabs.len());
-        let mut ordered: Vec<Rc<TabWindow>> = Vec::with_capacity(tabs.len());
-        for tab in &tabs {
-            if placed.contains(&Retained::as_ptr(&tab.window())) {
-                continue;
-            }
-            let group: Vec<Retained<NSWindow>> = tab
-                .window()
-                .tabbedWindows()
-                .map(|tabbed| tabbed.iter().collect())
-                .unwrap_or_else(|| vec![tab.window().clone()]);
-            for window in group {
-                let at = Retained::as_ptr(&window);
-                if let Some(found) = by_window.get(&at)
-                    && placed.insert(at)
-                {
-                    ordered.push((*found).clone());
-                }
-            }
-            if placed.insert(Retained::as_ptr(&tab.window())) {
-                ordered.push(tab.clone());
-            }
-        }
-        ordered
+        order::by_group(
+            &tabs,
+            |tab| Retained::as_ptr(&tab.window()),
+            |tab| {
+                tab.window().tabbedWindows().map_or_else(
+                    || vec![Retained::as_ptr(&tab.window())],
+                    |tabbed| tabbed.iter().map(|window| Retained::as_ptr(&window)).collect(),
+                )
+            },
+        )
     }
 
     /// The documents, tab by tab in the order of the tab bar.
     pub(in crate::window) fn documents(&self) -> Vec<Rc<Document>> {
-        self.ordered_tabs().iter().flat_map(|tab| tab.documents()).collect()
+        self.ordered().iter().flat_map(|tab| tab.documents()).collect()
     }
 
     /// Brings `tab` to the front of its tab group and gives it the sidebar.
-    pub(super) fn select(&self, tab: &Rc<TabWindow>) {
+    pub(in crate::window) fn bring_forward(&self, tab: &Rc<TabWindow>) {
         let _interval = ide_core::signpost::begin(ide_core::signpost::name!("tab"));
-        if self.restoring().restoring_editor_tabs() {
-            *self.ivars().documents.current.borrow_mut() = Some(tab.clone());
+        if self.controller.restoring().is_restoring() {
+            self.state.open.set_front(Some(tab.clone()));
             return;
         }
-        if !self.workspace().is_away()
+        if !self.controller.workspace().is_away()
             && let Some(group) = tab.window().tabGroup()
         {
             group.setSelectedWindow(Some(&tab.window()));
         }
         // A tab draws the icon of its attributed title only when it gets the title in its tab group.
         tab.refresh();
-        if self.current_tab().is_some_and(|current| current.window().isVisible()) || tab.window().isVisible() {
-            if !self.ivars().documents.stays_behind.get() {
+        if self.current().is_some_and(|current| current.window().isVisible()) || tab.window().isVisible() {
+            if !self.state.placing.stays_behind() {
                 tab.window().makeKeyAndOrderFront(None);
             }
             self.sync_tab_bar(tab);
@@ -209,11 +199,9 @@ impl WindowController {
     }
 
     /// Makes the tab the group shows the one in front, after AppKit picked another, as a closed tab leaves.
-    fn follow_selection(&self) {
-        let selected = self
-            .current_tab()
-            .and_then(|tab| tab.window().tabGroup()?.selectedWindow());
-        if let Some(tab) = selected.and_then(|window| self.tab_of_window(&window)) {
+    pub(super) fn follow_selection(&self) {
+        let selected = self.current().and_then(|tab| tab.window().tabGroup()?.selectedWindow());
+        if let Some(tab) = selected.and_then(|window| self.of_window(&window)) {
             self.make_current(&tab);
         }
     }
@@ -222,45 +210,45 @@ impl WindowController {
     /// that shows. The tab it leaves keeps a picture of it while its window stays on screen beside; a tab that comes
     /// on screen later without coming to the front gets its picture then.
     pub(in crate::window) fn make_current(&self, tab: &Rc<TabWindow>) {
-        if self.restoring().restoring_editor_tabs() {
+        if self.controller.restoring().is_restoring() {
             return;
         }
-        let previous = self.current_tab();
+        let previous = self.current();
         if previous.as_ref().is_some_and(|previous| Rc::ptr_eq(previous, tab)) {
-            self.restoring().load_restored_editors(tab);
-            self.list_front_tabs();
+            self.controller.restoring().load_editors_of(tab);
+            self.list_fronts();
             return;
         }
         let _interval = ide_core::signpost::begin(ide_core::signpost::name!("tab front"));
-        self.mark_action();
+        self.controller.mark_action();
         let collapsed = previous
             .as_ref()
-            .is_some_and(|previous| self.sidebar().leaves(previous, tab));
-        *self.ivars().documents.current.borrow_mut() = Some(tab.clone());
-        self.sidebar().joins(tab, collapsed);
+            .is_some_and(|previous| self.controller.sidebar().leaves(previous, tab));
+        self.state.open.set_front(Some(tab.clone()));
+        self.controller.sidebar().joins(tab, collapsed);
         focus_first_time(tab);
-        self.restoring().load_restored_editors(tab);
-        self.list_front_tabs();
+        self.controller.restoring().load_editors_of(tab);
+        self.list_fronts();
     }
 
     /// Another tab may have come to the front or on screen: a question whether the user trusts the folder that waited
     /// for the window shows, the Software Factory's tabs and the CI logs that left out a change while out of view catch
     /// up on it, the terminals now in view lose their red dot and a focused AI composer offers the editor's selection.
-    pub(crate) fn tabs_came_forward(&self) {
-        crate::window::folder::ask_waiting_trust(self);
-        ide_ui_factory::came_to_front(self.handle(), self.context().factory_ui());
-        crate::ci_panel::came_to_front(self);
-        crate::terminal::came_to_front(self);
-        ide_ui_agent::came_to_front(self.context().agent(), self);
-        crate::server_agents::came_to_front(self.context());
+    pub(crate) fn came_forward(&self) {
+        crate::window::folder::ask_waiting_trust(self.controller);
+        ide_ui_factory::came_to_front(self.controller.handle(), self.controller.context().factory_ui());
+        crate::ci_panel::came_to_front(self.controller);
+        crate::terminal::came_to_front(self.controller);
+        ide_ui_agent::came_to_front(self.controller.context().agent(), self.controller);
+        crate::server_agents::came_to_front(&**self.controller.context());
     }
 
     /// A window tab came on screen or left it: one on screen beside the tab in front shows a picture of the sidebar.
-    pub(in crate::window) fn tab_visibility_changed(&self, tab: &Rc<TabWindow>) {
-        if self.restoring().restoring_editor_tabs() {
+    pub(in crate::window) fn visibility_changed(&self, tab: &Rc<TabWindow>) {
+        if self.controller.restoring().is_restoring() {
             return;
         }
-        let current = self.current_tab();
+        let current = self.current();
         if current.is_some_and(|current| Rc::ptr_eq(&current, tab)) || tab.has_picture() {
             return;
         }
@@ -269,23 +257,23 @@ impl WindowController {
             .occlusionState()
             .contains(objc2_app_kit::NSWindowOcclusionState::Visible);
         if visible {
-            self.sidebar().picture_sidebar_in(tab);
+            self.controller.sidebar().picture_sidebar_in(tab);
         }
     }
 
     /// Lists only the tab in front of each tab group in the Window menu and the Dock's menu, so a folder appears once
     /// there however many tabs it has; a tab dragged out into a window of its own stays listed.
-    pub(in crate::window) fn list_front_tabs(&self) {
-        if self.workspace().is_away() {
-            for tab in self.ivars().documents.tabs.borrow().iter() {
+    pub(in crate::window) fn list_fronts(&self) {
+        if self.controller.workspace().is_away() {
+            for tab in &self.all() {
                 tab.window().setExcludedFromWindowsMenu(true);
             }
             return;
         }
-        let current = self.current_tab().map(|current| Retained::as_ptr(&current.window()));
+        let current = self.current().map(|current| Retained::as_ptr(&current.window()));
         // Each group's size and the window in front of it, asked of AppKit once per group.
         let mut fronts: HashMap<*const NSWindowTabGroup, (usize, Option<*const NSWindow>)> = HashMap::new();
-        for tab in self.ivars().documents.tabs.borrow().iter() {
+        for tab in &self.all() {
             // Asking a window without a group for its group makes one, which lays the whole window out anew.
             let grouped = tab.window().tabbedWindows().is_some();
             let hidden = grouped
@@ -307,82 +295,16 @@ impl WindowController {
     }
 
     /// Whether the window has one tab left, whose closing closes the window.
-    pub(in crate::window) fn is_last_tab(&self) -> bool {
-        self.ivars().documents.tabs.borrow().len() <= 1
-    }
-
-    /// A window tab closes: its documents go with it; the window goes with its last tab.
-    pub(in crate::window) fn tab_closes(&self, tab: &Rc<TabWindow>) {
-        if self.ivars().documents.tabs.borrow().len() == 1 && self.workspace().keeps() {
-            self.workspace().welcome_in_place_of(tab);
-        }
-        let last = self.ivars().documents.tabs.borrow().len() == 1;
-        if last {
-            self.window_closes();
-        } else if !self.ivars().closing.get() {
-            // The close button closes a tab group's windows one by one in the same pass, so the layout is kept before
-            // the first goes; a single tab's close is written down again once the record follows.
-            layout::save(self);
-            self.ivars().closing.set(true);
-            self.later(|controller| controller.ivars().closing.set(false));
-        }
-        for document in tab.documents() {
-            self.forget_document(tab, document.id);
-        }
-        let neighbour = self.neighbour(tab);
-        let documents = &self.ivars().documents;
-        documents.tabs.borrow_mut().retain(|other| !Rc::ptr_eq(other, tab));
-        if self.current_tab().is_some_and(|current| Rc::ptr_eq(&current, tab)) {
-            *documents.current.borrow_mut() = None;
-            let next = neighbour.or_else(|| documents.tabs.borrow().first().cloned());
-            if let Some(next) = next {
-                if self.restoring().restoring_editor_tabs() {
-                    self.select(&next);
-                } else {
-                    self.make_current(&next);
-                    self.later(WindowController::follow_selection);
-                }
-            }
-        }
-        self.retitle_tabs(None);
-        crate::session::changed();
-    }
-
-    /// Names every window tab after its document in front, told apart from tabs of the same name; `own` gets its
-    /// title again even when it reads the same, as its icon or style may have changed.
-    pub(in crate::window) fn retitle_tabs(&self, own: Option<&TabWindow>) {
-        let shown: Vec<(Rc<TabWindow>, Rc<Document>)> = self
-            .open_tabs()
-            .into_iter()
-            .filter_map(|tab| tab.named_after().map(|doc| (tab, doc)))
-            .collect();
-        let titles: Vec<String> = shown.iter().map(|(_, doc)| doc.title()).collect();
-        let keys: Vec<Option<String>> = shown.iter().map(|(_, doc)| doc.key()).collect();
-        let named: Vec<Named> = shown
-            .iter()
-            .zip(titles.iter().zip(&keys))
-            .map(|((_, doc), (title, key))| Named {
-                title,
-                kind: doc.kind,
-                key: key.as_deref(),
-            })
-            .collect();
-        for ((tab, _), title) in shown.iter().zip(tab_titles::distinct(&named)) {
-            let is_own = own.is_some_and(|own| std::ptr::eq(&**tab, own));
-            if is_own || tab.shown_title() != title {
-                tab.show_title(&title);
-            }
-        }
+    pub(in crate::window) fn is_last(&self) -> bool {
+        self.state.open.count() <= 1
     }
 
     /// The tab that comes to the front when `tab` closes, as AppKit picks it: the next one in its tab bar, else the one
     /// before.
     pub(super) fn neighbour(&self, tab: &TabWindow) -> Option<Rc<TabWindow>> {
         let windows: Vec<Retained<NSWindow>> = tab.window().tabbedWindows()?.iter().collect();
-        let index = windows.iter().position(|w| std::ptr::eq(&**w, &*tab.window()))?;
-        windows
-            .get(index + 1)
-            .or_else(|| index.checked_sub(1).and_then(|before| windows.get(before)))
-            .and_then(|window| self.tab_of_window(window))
+        let at = windows.iter().position(|w| std::ptr::eq(&**w, &*tab.window()))?;
+        let next = windows.get(order::neighbour(at, windows.len())?)?;
+        self.of_window(next)
     }
 }

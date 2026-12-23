@@ -17,5 +17,5 @@ workspace = true
 fuzzing = []
 
 [dependencies]
-similar = { version = "3.2.1", default-features = false, features = ["std"] }
+similar = { version = "3.3.0", default-features = false, features = ["std"] }
 ide-workspace-hack.workspace = true

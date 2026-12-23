@@ -17,8 +17,9 @@ use objc2_app_kit::{
 use splat_i18n::{t, tf};
 
 use super::model;
-use super::model::{Phase, Tab};
+use super::model::{Abilities, Phase, Tab};
 use super::panel::CiPanel;
+use super::rows::rules::runs_workflows;
 use ide_ui_common::util::{
     activate, borderless_button, context_menu, item, ns, pin_edges, pin_sides, set_action, set_double_action,
     set_target,
@@ -184,8 +185,7 @@ impl Ui {
 
     fn show_sign_in(&self, panel: &CiPanel, forge: &ide_ci::Forge, refused: bool) {
         let mtm = panel.mtm();
-        let waiting = panel.read().login.as_ref().map(|login| login.code.clone());
-        if let Some(code) = waiting {
+        if let Some(code) = panel.sign_in_waiting().code() {
             let detail = code.map_or_else(
                 || t("Melde dich im Browser an; die App wartet, bis er zurückkehrt.").to_string(),
                 |code| {
@@ -299,22 +299,23 @@ impl Ui {
         let mtm = panel.mtm();
         let state = panel.read();
         let keychain = state.source == Some(ide_ci::Source::Keychain);
-        let account = match (&state.login, &state.account, &state.source) {
-            (Some(_), _, _) => t("Warte auf die Anmeldung im Browser …").to_string(),
-            (None, Some(name), Some(source)) => tf("Angemeldet als {} ({})", &[name, &model::source(source)]),
-            (None, None, Some(source)) => tf("Mit Token aus {}", &[&model::source(source)]),
+        let waiting = panel.sign_in_waiting().is_waiting();
+        let account = match (waiting, &state.account, &state.source) {
+            (true, _, _) => t("Warte auf die Anmeldung im Browser …").to_string(),
+            (false, Some(name), Some(source)) => tf("Angemeldet als {} ({})", &[name, &model::source(source)]),
+            (false, None, Some(source)) => tf("Mit Token aus {}", &[&model::source(source)]),
             _ => t("Ohne Anmeldung, nur öffentliche Daten").to_string(),
         };
         let browser = state
             .forge
             .as_ref()
             .is_some_and(|forge| super::login::availability(forge).is_ok());
-        let action = match (&state.login, keychain) {
-            (Some(_), _) => Some((t("Abbrechen"), sel!(ideCiCancelLogin:))),
-            (None, true) => Some((t("Abmelden"), sel!(ideCiSignOut:))),
-            (None, false) if state.source.is_some() => None,
-            (None, false) if browser => Some((t("Anmelden …"), sel!(ideCiSignIn:))),
-            (None, false) => Some((t("Token eingeben …"), sel!(ideCiSignIn:))),
+        let action = match (waiting, keychain) {
+            (true, _) => Some((t("Abbrechen"), sel!(ideCiCancelLogin:))),
+            (false, true) => Some((t("Abmelden"), sel!(ideCiSignOut:))),
+            (false, false) if state.source.is_some() => None,
+            (false, false) if browser => Some((t("Anmelden …"), sel!(ideCiSignIn:))),
+            (false, false) => Some((t("Token eingeben …"), sel!(ideCiSignIn:))),
         };
         let menu = NSMenu::new(mtm);
         menu.setAutoenablesItems(false);
@@ -339,16 +340,13 @@ impl Ui {
     /// The tab's titles and the buttons that act on what it lists.
     fn show_tab(&self, panel: &CiPanel) {
         let state = panel.read();
-        let pulls = panel.runs_workflows();
+        let pulls = runs_workflows(&state);
+        let can = Abilities::of(&state);
         let changes = if pulls { t("Pull Requests") } else { t("Merge Requests") };
         self.tabs.setLabel_forSegment(&ns(changes), 1);
         let index = Tab::ALL.iter().position(|t| *t == state.tab).unwrap_or(0);
         self.tabs.setSelectedSegment(isize::try_from(index).unwrap_or(0));
         let runs = state.tab == Tab::Runs;
-        let ready = !state.busy && state.client.is_some();
-        let failed = state.runs.iter().any(|r| r.run.state == ide_ci::State::Failed);
-        let active = state.runs.iter().any(|r| r.run.state.is_active());
-        let startable = state.head.branch.is_some() && (!pulls || !state.workflows.is_empty());
         let Buttons {
             start,
             rerun,
@@ -359,39 +357,23 @@ impl Ui {
             button.setHidden(!runs);
         }
         add.setHidden(runs);
-        rerun.setEnabled(failed && ready);
-        cancel.setEnabled(active && ready);
-        start.setEnabled(startable && ready);
-        start.setToolTip(Some(&ns(match (pulls, startable) {
-            (true, false) if state.head.branch.is_some() => {
-                t("Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch).")
-            }
-            (_, false) => t("Ohne Branch lässt sich kein Lauf starten."),
-            _ => t("Lauf starten …"),
-        })));
-        let (add_tip, add_ok) = match state.tab {
-            Tab::Changes if pulls => (t("Neuer Pull Request im Browser"), state.head.branch.is_some()),
-            Tab::Changes => (t("Neuer Merge Request im Browser"), state.head.branch.is_some()),
-            _ => (t("Neues Issue im Browser"), true),
+        rerun.setEnabled(can.rerun);
+        cancel.setEnabled(can.cancel);
+        start.setEnabled(can.start);
+        start.setToolTip(Some(&ns(can.start_tip)));
+        let add_tip = match state.tab {
+            Tab::Changes if pulls => t("Neuer Pull Request im Browser"),
+            Tab::Changes => t("Neuer Merge Request im Browser"),
+            _ => t("Neues Issue im Browser"),
         };
         add.setToolTip(Some(&ns(add_tip)));
         add.setAccessibilityLabel(Some(&ns(add_tip)));
-        add.setEnabled(add_ok && state.client.is_some());
+        add.setEnabled(can.add);
     }
 
     /// Says why the list is empty, or hides the note when it is not.
     pub(crate) fn show_empty_list(&self, panel: &CiPanel) {
-        let state = panel.read();
-        let pulls = panel.runs_workflows();
-        let note = match state.tab {
-            Tab::Runs if state.runs.is_empty() => Some(t("Für diesen Commit gibt es keine Läufe.").to_string()),
-            Tab::Runs => None,
-            _ if state.items_problem.is_some() => state.items_problem.clone(),
-            _ if !state.items.is_empty() => None,
-            Tab::Changes if pulls => Some(t("Keine offenen Pull Requests.").to_string()),
-            Tab::Changes => Some(t("Keine offenen Merge Requests.").to_string()),
-            Tab::Issues => Some(t("Keine offenen Issues.").to_string()),
-        };
+        let note = model::empty_note(&panel.read());
         self.no_runs.setStringValue(&ns(note.as_deref().unwrap_or("")));
         self.no_runs.setHidden(note.is_none());
     }
@@ -497,7 +479,7 @@ fn outline(mtm: MainThreadMarker, panel: &CiPanel) -> (Retained<NSScrollView>, R
     let scroll = ide_ui_common::panel::source_list_outline(mtm, &view, "ci", t("CI-Läufe"));
     // In place of the source list's own row height: the delegate gives each row its height.
     ui_size::follow_row_heights(&view);
-    ide_ui_common::source::OutlineSource::attach(&view, panel, super::panel::ci_rows());
+    ide_ui_common::source::OutlineSource::attach(&view, panel, super::list::ci_rows());
     set_double_action(&view, panel, sel!(ideCiDoubleClicked:));
     context_menu(mtm, &view, panel);
     (scroll, view.into_super())

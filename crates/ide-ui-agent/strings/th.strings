@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "รายการนี้ต้องใช้แอปเวอร์ชันที่ใหม่กว่า";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "ไม่สามารถบันทึกข้อความบน Mac เครื่องนี้ได้ ข้อความจึงไม่ได้ถูกส่ง ตรวจสอบพื้นที่ว่างแล้วส่งข้อความอีกครั้ง";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "เซิร์ฟเวอร์ไม่รู้จักคำสั่งนี้ อัปเดตเซิร์ฟเวอร์";
+"Auf claude.ai verbinden" = "เชื่อมต่อบน claude.ai";
+"Nichts gefunden" = "ไม่พบสิ่งใด";
+"Regel „{}“ entfernen?" = "เอากฎ “{}” ออกหรือไม่";
+"Standard (empfohlen)" = "ค่าเริ่มต้น (แนะนำ)";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "เชื่อมต่อเซิร์ฟเวอร์ในเบราว์เซอร์ แล้วคลิก “เชื่อมต่อใหม่” ที่นี่";
+"Weitere anzeigen ({})" = "แสดงเพิ่มเติม ({})";
+"„{}“ liegt in der Zwischenablage." = "“{}” อยู่ในคลิปบอร์ดแล้ว";

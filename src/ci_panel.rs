@@ -38,7 +38,7 @@ impl ide_ui_ci::SettingsHost for AppHost {
 
 impl ide_ui_ci::OrdersHost for AppHost {
     fn has_leitstand(&self, root: &Path) -> bool {
-        crate::leitstand::has(&self.context(), root)
+        crate::leitstand::factory(&self.context(), root).loaded()
     }
 
     fn new_order_from_issue(&self, workspace: WorkspaceId, prefill: ide_ui_factory::model::draft::Prefill) {

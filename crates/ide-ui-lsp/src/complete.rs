@@ -361,12 +361,11 @@ impl CompletionList {
             return;
         }
         self.ivars().filled.set(asked);
-        let count = completions.items.len();
-        self.show(view, completions);
-        *self.ivars().origins.borrow_mut() = vec![origin; count];
+        self.show(view, Some(origin), completions);
     }
 
-    fn show(&self, view: &dyn Editor, completions: Completions) {
+    /// Puts `completions` of the server of slot `origin`, or of the file's main server, in place of the list.
+    fn show(&self, view: &dyn Editor, origin: Option<u64>, completions: Completions) {
         let cursor = view.selectedRange().location;
         let start = completions
             .items
@@ -376,10 +375,11 @@ impl CompletionList {
             .filter(|start| *start <= cursor)
             .unwrap_or_else(|| word_start(view, cursor));
         self.ivars().view.set(Some(view.serial()));
+        *self.ivars().origins.borrow_mut() =
+            origin.map_or_else(Vec::new, |origin| vec![origin; completions.items.len()]);
         *self.ivars().items.borrow_mut() = completions.items;
         self.ivars().keys.borrow_mut().clear();
         *self.ivars().matched.borrow_mut() = (String::new(), 0, vec![]);
-        self.ivars().origins.borrow_mut().clear();
         self.ivars().resolved.borrow_mut().clear();
         self.ivars().start.set(start);
         self.ivars().incomplete.set(completions.incomplete);

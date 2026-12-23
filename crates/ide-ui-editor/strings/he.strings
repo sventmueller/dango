@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "לא הורץ על ידי אף בדיקה";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "הורץ על ידי בדיקות; הקובץ השתנה מאז";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "לא הורץ על ידי אף בדיקה; הקובץ השתנה מאז";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "לא ניתן היה לקרוא את המשך הודעת ה-Commit. {}";

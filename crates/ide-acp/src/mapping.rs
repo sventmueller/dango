@@ -3,6 +3,7 @@
 //! thread model has no place for is ignored, never guessed at.
 #![deny(clippy::indexing_slicing)]
 
+mod permission;
 mod pictures;
 
 use std::collections::HashMap;
@@ -10,11 +11,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use agent_client_protocol::v1::schema as acp;
+use ide_agent_core::Turn;
 use ide_agent_core::mapping::{finish_all, put};
 use ide_thread::{
-    AgentMessage, EntryKind, ErrorKind, Notice, PermissionOption, PermissionRequest, RequestState, RuleScope, Status,
-    TextEdit, Thought, Todo, TodoStatus, ToolCall, ToolKind, ToolOutput, ToolPatch, ToolStatus, ToolView, Update,
-    UserMessage,
+    AgentMessage, EntryKind, ErrorKind, Notice, Status, TextEdit, Thought, Todo, TodoStatus, ToolCall, ToolKind,
+    ToolOutput, ToolPatch, ToolStatus, ToolView, Update, UserMessage,
 };
 use serde_json::Value;
 
@@ -50,12 +51,11 @@ pub struct Mapper {
     open: Option<(String, Streaming, Option<String>)>,
     /// A user message the agent replays while loading a session: its key and its text so far.
     user: Option<(String, String)>,
-    /// A prompt the user sent is being answered; the thread shows it already, so the agent's echo of it is left out.
-    prompting: bool,
-    /// The key of the turn's user message.
-    prompt: String,
+    /// Where the user's prompt stands. The agent names no turn, so it goes by the key of its user message.
+    pub(crate) turn: Turn<String>,
     next: u64,
-    turn: u64,
+    /// How many turns began.
+    turns: u64,
     /// The tool calls so far by the agent's id: their name, title and, until they end, input, which a permission request
     /// may leave out.
     tools: HashMap<String, (String, String, Value)>,
@@ -221,48 +221,7 @@ fn todos(plan: &acp::Plan) -> Vec<Todo> {
         .collect()
 }
 
-/// The thread model's options for the agent's: allowing once or always, refusing once or from now on; the agent's
-/// own names are kept in the order given, which `option_index` maps back. A kind this build does not know counts as
-/// refusing from now on, so that declining never picks it.
-pub(crate) fn permission_options(options: &[acp::PermissionOption]) -> Vec<PermissionOption> {
-    options
-        .iter()
-        .enumerate()
-        .map(|(n, o)| match o.kind {
-            acp::PermissionOptionKind::AllowOnce => PermissionOption::AllowOnce,
-            acp::PermissionOptionKind::AllowAlways => PermissionOption::AllowAlways {
-                suggestion: n,
-                rule: o.name.clone(),
-                scope: RuleScope::Other(String::new()),
-            },
-            acp::PermissionOptionKind::RejectOnce => PermissionOption::Deny,
-            _ => PermissionOption::DenyAlways,
-        })
-        .collect()
-}
-
-/// Whether a tool call titled `title` with `input` runs a git command that destroys work (E27); agents name the
-/// command in the input or, without one, in the title.
-pub(crate) fn destructive(title: &str, input: &Value) -> bool {
-    ide_thread::shell::destructive_input(input).is_some()
-        || (ide_thread::shell::command_of(input).is_none() && ide_thread::shell::destructive_git(title).is_some())
-}
-
 impl Mapper {
-    /// Whether the tool call `call` asks about runs a git command that destroys work, as far as the mapper knows it.
-    pub(crate) fn is_destructive(&self, call: &acp::ToolCallUpdate) -> bool {
-        let id = call.tool_call_id.0.to_string();
-        let known = self.tools.get(&id);
-        let title = call
-            .fields
-            .title
-            .as_deref()
-            .or(known.map(|k| k.1.as_str()))
-            .unwrap_or_default();
-        let input = call.fields.raw_input.as_ref().or(known.map(|k| &k.2));
-        destructive(title, input.unwrap_or(&Value::Null))
-    }
-
     /// A mapper for a thread, new or one an earlier session filled.
     pub fn new() -> Mapper {
         Mapper {
@@ -288,26 +247,41 @@ impl Mapper {
         finish_all(self.open.take().map(|(key, ..)| key), at)
     }
 
-    /// A prompt the user sent, which starts a turn.
-    pub(crate) fn begin_turn(&mut self, message: &UserMessage, at: SystemTime) -> Vec<Update> {
-        self.turn += 1;
-        self.prompting = true;
-        let mut out = self.settle(at);
+    /// A prompt the user sent, which starts a turn, and the key of its entry; `None` while another turn is on its way.
+    pub(crate) fn begin_turn(&mut self, message: &UserMessage, at: SystemTime) -> Option<(String, Vec<Update>)> {
         let key = self.key("user");
-        self.prompt.clone_from(&key);
-        out.push(put(key, at, EntryKind::UserMessage(message.clone())));
+        if !self.turn.start(&key) {
+            return None;
+        }
+        self.turns += 1;
+        let mut out = self.settle(at);
+        out.push(put(key.clone(), at, EntryKind::UserMessage(message.clone())));
         out.push(Update::Status(Status::Running));
-        out
+        Some((key, out))
     }
 
-    /// The key of the user message the last turn began with.
-    pub(crate) fn prompt_key(&self) -> String {
-        self.prompt.clone()
+    /// The prompt `key` is out, so the agent can be told to stop; whether the user asked for that before.
+    pub(crate) fn prompt_sent(&mut self, key: &str) -> bool {
+        let awaited = self.turn.awaited();
+        let waits = awaited.key.as_deref() == Some(key);
+        if waits {
+            self.turn.started(key.to_owned());
+        }
+        waits && awaited.stop
+    }
+
+    /// The agent answered the prompt `key`; whether that ends the turn, as one is over already where the session
+    /// ended.
+    pub(crate) fn prompt_answered(&mut self, key: &str) -> bool {
+        if self.turn.id().is_some_and(|turn| turn == key) {
+            return self.turn.ended().is_some();
+        }
+        self.turn.refused(key)
     }
 
     /// The turn ended for `reason`, the agent's stop reason as it named it on the wire.
     pub(crate) fn end_turn(&mut self, reason: acp::StopReason, at: SystemTime) -> Vec<Update> {
-        self.prompting = false;
+        self.turn = Turn::Idle;
         let mut out = self.settle(at);
         out.push(Update::Status(Status::Idle));
         let notice = match reason {
@@ -325,9 +299,16 @@ impl Mapper {
         out
     }
 
-    /// A failure to show in the thread, such as a prompt the agent rejected.
+    /// A failure that ends the turn, such as a prompt the agent rejected.
+    pub(crate) fn turn_failed(&mut self, kind: ErrorKind, message: String, at: SystemTime) -> Vec<Update> {
+        self.turn = Turn::Idle;
+        let mut out = self.error(kind, message, at);
+        out.push(Update::Status(Status::Idle));
+        out
+    }
+
+    /// A failure to show in the thread; a turn goes on.
     pub(crate) fn error(&mut self, kind: ErrorKind, message: String, at: SystemTime) -> Vec<Update> {
-        self.prompting = false;
         let mut out = self.settle(at);
         let key = self.key("notice");
         out.push(put(key, at, EntryKind::Notice(Notice::Error { kind, message })));
@@ -368,8 +349,9 @@ impl Mapper {
         out
     }
 
+    /// A user message of a loaded session; that of a turn under way only echoes the prompt the thread shows already.
     fn replayed_user(&mut self, chunk: &acp::ContentChunk, at: SystemTime) -> Vec<Update> {
-        let Some(text) = block_text(&chunk.content).filter(|_| !self.prompting) else {
+        let Some(text) = block_text(&chunk.content).filter(|_| self.turn.is_idle()) else {
             return Vec::new();
         };
         let mut out = Vec::new();
@@ -476,46 +458,6 @@ impl Mapper {
         out
     }
 
-    /// The agent asks to run a tool call; `request` is the app's id for the question.
-    pub(crate) fn permission(
-        &mut self,
-        request: &str,
-        call: &acp::ToolCallUpdate,
-        options: &[acp::PermissionOption],
-        at: SystemTime,
-    ) -> Vec<Update> {
-        let mut out = self.tool_update(call, at);
-        let fields = &call.fields;
-        let id = call.tool_call_id.0.to_string();
-        let (name, title, input) = self.tools.get(&id).cloned().unwrap_or_default();
-        let destructive = destructive(&title, &input);
-        let entry = PermissionRequest {
-            request_id: request.to_string(),
-            tool_call: Some(id),
-            tool_name: name,
-            title: Some(title).filter(|t| !t.is_empty()),
-            description: None,
-            reason: None,
-            blocked_path: fields
-                .locations
-                .as_ref()
-                .and_then(|l| l.first())
-                .map(|l| l.path.to_string_lossy().into_owned()),
-            input,
-            options: permission_options(options),
-            default_to_no: destructive,
-            state: RequestState::Pending,
-            answered_by: None,
-        };
-        out.push(put(
-            format!("permission-{request}"),
-            at,
-            EntryKind::PermissionRequest(entry),
-        ));
-        out.push(Update::Status(Status::RequiresAction));
-        out
-    }
-
     /// Maps one session update; `caps` learns what the session now offers, and the flag says whether it changed.
     pub(crate) fn update(
         &mut self,
@@ -531,7 +473,7 @@ impl Mapper {
             acp::SessionUpdate::ToolCallUpdate(call) => self.tool_update(call, at),
             acp::SessionUpdate::Plan(plan) => {
                 let list = todos(plan);
-                let key = format!("plan-{}-{}", self.generation, self.turn);
+                let key = format!("plan-{}-{}", self.generation, self.turns);
                 let mut out = self.settle(at);
                 out.push(Update::Todos(list.clone()));
                 out.push(put(key, at, EntryKind::Todos(list)));
@@ -607,42 +549,6 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-
-    #[test]
-    fn a_destructive_git_command_is_found_in_the_input_or_else_the_title() {
-        assert!(destructive("Run command", &json!({"command": "git push --force"})));
-        assert!(destructive(
-            "Run command",
-            &json!({"command": ["git", "clean", "-fdx"]})
-        ));
-        assert!(destructive("`git -C x reset --hard`", &Value::Null));
-        assert!(!destructive("git reset --hard", &json!({"command": "git status"})));
-        assert!(!destructive("Read notes.md", &json!({"path": "notes.md"})));
-    }
-
-    #[test]
-    fn a_request_about_a_destructive_git_command_preselects_no_allowing() {
-        let mut mapper = Mapper::new();
-        let call: acp::ToolCallUpdate = serde_json::from_value(json!({
-            "toolCallId": "c1", "title": "git reset --hard", "kind": "execute", "status": "pending",
-            "rawInput": {"command": "git reset --hard HEAD~1"}
-        }))
-        .unwrap();
-        let options: Vec<acp::PermissionOption> = serde_json::from_value(json!([
-            {"optionId": "allow", "name": "Allow", "kind": "allow_once"}
-        ]))
-        .unwrap();
-        let updates = mapper.permission("p1", &call, &options, SystemTime::UNIX_EPOCH);
-        let request = updates.iter().find_map(|u| match u {
-            Update::Put {
-                entry: EntryKind::PermissionRequest(r),
-                ..
-            } => Some(r.clone()),
-            _ => None,
-        });
-        assert!(request.expect("a permission request").default_to_no);
-        assert!(mapper.is_destructive(&call));
-    }
 
     /// The thread after the session updates `updates`, given as their JSON.
     fn thread_after(updates: &[Value]) -> (ide_thread::Thread, Capabilities) {
@@ -943,10 +849,10 @@ mod tests {
             acp::StopReason::Cancelled,
             acp::StopReason::MaxTokens,
         ] {
-            thread.apply_all(mapper.begin_turn(&UserMessage::default(), at));
+            thread.apply_all(mapper.begin_turn(&UserMessage::default(), at).unwrap().1);
             thread.apply_all(mapper.end_turn(reason, at));
         }
-        thread.apply_all(mapper.error(ErrorKind::Process, "the agent exited".into(), at));
+        thread.apply_all(mapper.turn_failed(ErrorKind::Process, "the agent exited".into(), at));
         let notices: Vec<Notice> = thread
             .entries(&Lane::Main)
             .iter()
@@ -970,5 +876,53 @@ mod tests {
             ]
         );
         assert_eq!(thread.status(), Status::Idle);
+    }
+
+    #[test]
+    fn one_prompt_starts_a_turn_and_only_its_own_answer_ends_it() {
+        let mut mapper = Mapper::new();
+        let at = SystemTime::UNIX_EPOCH;
+        let (key, _) = mapper.begin_turn(&UserMessage::default(), at).unwrap();
+        assert!(mapper.begin_turn(&UserMessage::default(), at).is_none());
+        assert!(!mapper.prompt_sent(&key), "nobody asked to stop it");
+        assert!(mapper.begin_turn(&UserMessage::default(), at).is_none());
+        assert!(!mapper.prompt_answered("user-other"));
+        assert!(mapper.turn.is_running());
+        assert!(mapper.prompt_answered(&key) && mapper.turn.is_idle());
+        assert!(!mapper.prompt_answered(&key), "it ended already");
+    }
+
+    #[test]
+    fn an_answer_before_the_prompt_counts_as_sent_ends_the_turn_for_good() {
+        let mut mapper = Mapper::new();
+        let (key, _) = mapper
+            .begin_turn(&UserMessage::default(), SystemTime::UNIX_EPOCH)
+            .unwrap();
+        assert!(mapper.prompt_answered(&key));
+        assert!(!mapper.prompt_sent(&key));
+        assert!(mapper.turn.is_idle());
+    }
+
+    #[test]
+    fn a_stop_before_the_prompt_went_out_is_due_once_it_did() {
+        let mut mapper = Mapper::new();
+        assert!(mapper.turn.reserve());
+        mapper.turn.stop_once_begun();
+        let (key, _) = mapper
+            .begin_turn(&UserMessage::default(), SystemTime::UNIX_EPOCH)
+            .unwrap();
+        assert!(mapper.prompt_sent(&key));
+        assert!(mapper.turn.is_running());
+    }
+
+    #[test]
+    fn a_failure_beside_the_turn_leaves_the_turn_running() {
+        let mut mapper = Mapper::new();
+        let at = SystemTime::UNIX_EPOCH;
+        let (key, _) = mapper.begin_turn(&UserMessage::default(), at).unwrap();
+        mapper.prompt_sent(&key);
+        mapper.error(ErrorKind::Other, "the answer could not be sent".into(), at);
+        assert!(mapper.turn.is_running());
+        assert!(mapper.begin_turn(&UserMessage::default(), at).is_none());
     }
 }

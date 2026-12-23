@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "Den här posten kräver en nyare version av appen.";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Det gick inte att spara meddelandet på den här Macen, så det skickades inte. Kontrollera det lediga utrymmet och skicka meddelandet igen.";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Servern känner inte till det här kommandot. Uppdatera servern.";
+"Auf claude.ai verbinden" = "Anslut på claude.ai";
+"Nichts gefunden" = "Inget hittades";
+"Regel „{}“ entfernen?" = "Vill du ta bort regeln ”{}”?";
+"Standard (empfohlen)" = "Förval (rekommenderas)";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Anslut servern i webbläsaren och klicka sedan på ”Anslut igen” här.";
+"Weitere anzeigen ({})" = "Visa fler ({})";
+"„{}“ liegt in der Zwischenablage." = "”{}” finns i urklipp.";

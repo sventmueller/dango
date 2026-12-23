@@ -12,10 +12,11 @@ use ide_core::testing::{Scratch, eventually, scratch};
 use ide_process::Supervisor;
 use serde_json::json;
 
-use super::scripts::{self, Launch, SOCKET_MARK, quote};
 use super::*;
 use crate::adapter::{AdapterKind, Transport};
 use crate::prepare::StartError;
+use crate::there::paths;
+use crate::there::scripts::{self, Launch, SOCKET_MARK, quote};
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -303,7 +304,7 @@ fn js_debug_needs_node_there_and_comes_from_the_tools_folder_there_or_this_macs(
         matches!(missing, Err(StartError::Missing(ref m)) if m.install == Some(crate::Install::JsDebug)),
         "{missing:?}: installed on this Mac first"
     );
-    let server = crate::install::js_debug_server(&local);
+    let server = crate::js_debug::js_debug_server(&local);
     std::fs::create_dir_all(server.parent().unwrap()).unwrap();
     std::fs::write(&server, "// js-debug\n").unwrap();
     let (script, listens) = launched(adapters.find_there(AdapterKind::JsDebug, &copy, &there, &cancel));

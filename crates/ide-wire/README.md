@@ -101,7 +101,7 @@ An add-on is a subject as well: `orders`, `phone` and `window` are those of this
 
 ## Goldens
 
-The goldens are the contract of the format: every call, reply, event and method on a session of this crate (`tests/golden/`), and every command, answer and control event of `ide-session` that a session carries (`crates/ide-session/tests/golden/`), stand there as this build writes them, and the tests compare byte for byte and read each file back. A golden that differs is a change of the protocol, which needs a decision against the compatibility both ways from protocol 6 on; only after it are they written anew, with `GOLDEN_UPDATE=1 cargo test -p ide-wire golden` and `GOLDEN_UPDATE=1 cargo test -p ide-session --test golden`, once more with `--features orders,own-agent`, and their diff is reviewed.
+The goldens are the contract of the format: every call, reply, event and method on a session (`crates/ide-wire-types/tests/golden/`), and every command, answer and control event of `ide-session` that a session carries (`crates/ide-session/tests/golden/`), stand there as this build writes them, and the tests compare byte for byte and read each file back. A golden that differs is a change of the protocol, which needs a decision against the compatibility both ways from protocol 6 on; only after it are they written anew, with `GOLDEN_UPDATE=1 cargo test -p ide-wire-types golden` and `GOLDEN_UPDATE=1 cargo test -p ide-session --test golden`, once more with `--features orders,own-agent`, and their diff is reviewed.
 
 ## Example
 

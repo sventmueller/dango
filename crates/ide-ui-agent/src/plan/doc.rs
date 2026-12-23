@@ -266,7 +266,7 @@ impl PlanDoc {
         let root: Retained<DocRoot> = unsafe { msg_send![super(this), init] };
         let rendered = markdown::render(mtm, plan, style::BODY + 1.0, Tone::Primary);
         let tag = |what: u8| super::entry_tag(entry, what);
-        let target = &tab.target;
+        let target = tab.views.target();
         let comment = ui::button(
             mtm,
             t("Kommentieren"),
@@ -318,7 +318,13 @@ impl PlanDoc {
             state: self.state.clone(),
         };
         let empty = t("Markiere eine Stelle im Plan und wähle „Kommentieren“.");
-        show_notes(tab.mtm, &frame, (&self.rendered, notes), &tab.target, (empty, pending));
+        show_notes(
+            tab.mtm,
+            &frame,
+            (&self.rendered, notes),
+            tab.views.target(),
+            (empty, pending),
+        );
         let [comment, reject, revise, approve] = &self.buttons;
         comment.setEnabled(pending);
         for button in [reject, revise, approve] {
@@ -376,8 +382,8 @@ pub(super) fn open(docs: &PlanDocs, tab: &AgentTab, id: u64) {
     let Some(tab_id) = controller.add_tab(TabKind::Plan, Some(key), &title, view) else {
         return;
     };
-    controller.set_tab_tint(tab_id, &tab.agent.colour());
-    if let Some(colors) = tab.agent.four_colours() {
+    controller.set_tab_tint(tab_id, &tab.identity.agent().colour());
+    if let Some(colors) = tab.identity.agent().four_colours() {
         controller.set_tab_four_colours(tab_id, colors);
     }
     focus(docs, &controller, tab.key, id);

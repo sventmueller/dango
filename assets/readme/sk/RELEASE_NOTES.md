@@ -1,9 +1,11 @@
-- Terminály na iPhone sú živé: farebné, bez badateľného oneskorenia, s lištou klávesov pre šípky, Return a Esc a s poľom pre dlhší text. Ak Mac alebo server nie je priamo dostupný, vstup pre Mac ide s oneskorením cez iCloud.
-- iPhone sa môže vo vašej sieti pripojiť priamo, aj bez Tailscale. Je to vypnuté, kým v nastaveniach nezapnete „Aj v lokálnej sieti“; dnu sa dostanú len spárované zariadenia.
-- Obrázky, ktoré vracajú nástroje, napríklad snímky obrazovky a načítané obrazové súbory, sa zobrazujú pod svojou kartou na Macu aj iPhone a dajú sa otvoriť vo veľkom. iPhone ukazuje aj vami odoslané fotky a obrázky od podagentov.
-- Dialógy agentov, napríklad povolenia, servery MCP, hooky, skills a pluginy, majú spoločné, prehľadnejšie rozloženie; potvrdenia sa zobrazujú v okne, ku ktorému patria.
-- Codex ukazuje povolenia, s ktorými skutočne pracuje, ukončenie s uložením neuloženého textu už nezamŕza a server už nezapisuje na disk premenné prostredia vašich terminálov, ktoré môžu obsahovať tajné údaje.
-- Taby si po reštarte zachovajú poradie, obnovené terminály sa už nezobrazujú dvakrát a pracovný priestor, ktorého priečinok chýba, už neotvára jedno okno za druhým. Veľa tabov v rozdelenej časti sa posúva namiesto rozširovania okna.
-- ⌘Esc spoľahlivo prepína medzi editorom a vstupom agenta, ktorý je vpredu.
-- Pracovné priestory na pozadí používajú menej pamäte a nainštalovaná aplikácia zaberá menej miesta na disku.
-- CI s Forgejo, Gitea, GitHubom a GitLabom funguje aj vtedy, keď vzdialené repozitáre uvádzajú alias SSH: zadajte skutočný názov v nastaveniach pod „Hostiteľ API“.
+- Ukladanie už neprepíše to, čo do toho istého súboru v tom istom okamihu zapísal iný program, napríklad agent. Zmeny zvonka sa porovnávajú na pozadí, takže veľké otvorené súbory už nespôsobujú sekanie editora.
+- Dango presnejšie rozumie príkazom shellu, kým ich spustí pre agenta: rozpozná voľby, ktoré skrývajú ničivý príkaz, odmietne zápis na diskové zariadenie a na to, čomu nerozumie, sa najprv opýta. Pri zriedkavých voľbách sa preto pýta častejšie než doteraz.
+- Žiadosti o schválenie, ktoré sa nedajú prečítať celé, to uvádzajú a neponúkajú trvalé povolenie. Žiadosti Codexu o prístup k sieti uvádzajú adresu.
+- Software Factory rozlišuje chybu od prázdneho výsledku: zákazky sa zastavia s uvedením dôvodu namiesto toho, aby pokračovali, krátke výpadky Gitu sa skúsia znova a projekty už na seba nečakajú. Opakované zákazky sa už nespúšťajú všetky naraz, keď je súbor s ich termínmi poškodený.
+- Zákazky zapísané novšou verziou Danga staršia verzia iba zobrazí, ale nikdy ich nezmení ani neskráti.
+- Uloženie nastavení Software Factory vo vzdialenom projekte už nezmrazí aplikáciu a pred nahradením zmien, ktoré medzitým urobil niekto iný, sa opýta.
+- Koncept novej zákazky v Software Factory sa už sám nezatvára a staršia verzia už nenahrádza to, čo ste práve napísali.
+- Agent, ktorý zlyhal, hlási „Zlyhalo“ namiesto „Čaká na vás“ a spadnutý agent už nenechá svoj tab zaneprázdnený.
+- Terminál, ktorý nedokáže vykresľovať, už nezdržuje ostatné.
+- Prihlásenie do GitLabu vydrží, aj keď ho viaceré časti Danga obnovujú súčasne, a opätovné pripojenie hneď po odpojení vzdialeného pracovného priestoru funguje.
+- Zmena priečinka na synchronizáciu nastavení sa prejaví okamžite, nečitateľný súbor so skratkami sa nikdy neprepíše a nastavenia, ktoré sa nepodarilo uložiť, to oznámia.

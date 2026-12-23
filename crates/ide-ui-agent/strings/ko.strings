@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "이 항목에는 더 최신 버전의 앱이 필요합니다.";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "메시지를 이 Mac에 저장할 수 없어 보내지 않았습니다. 여유 공간을 확인하고 다시 보내십시오.";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "서버가 이 명령을 알지 못합니다. 서버를 업데이트하십시오.";
+"Auf claude.ai verbinden" = "claude.ai에서 연결";
+"Nichts gefunden" = "찾은 항목 없음";
+"Regel „{}“ entfernen?" = "‘{}’ 규칙을 제거하겠습니까?";
+"Standard (empfohlen)" = "기본값(권장)";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "브라우저에서 서버를 연결한 다음 여기에서 ‘다시 연결’을 클릭하십시오.";
+"Weitere anzeigen ({})" = "더 보기({})";
+"„{}“ liegt in der Zwischenablage." = "‘{}’가 클립보드에 있습니다.";

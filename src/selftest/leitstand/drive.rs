@@ -7,27 +7,18 @@ use std::time::Duration;
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, msg_send};
-use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem, NSModalResponse, NSTextField, NSTextView};
+use objc2_app_kit::{NSApplication, NSMenuItem, NSModalResponse, NSTextField, NSTextView};
 
 use super::super::git::{answer_sheet, sheet_ready, sheet_views};
-use super::super::helpers::wait_on_within;
+use super::super::helpers::{self, wait_on_within};
 
 /// How long an alert takes to show or to go.
 const ALERT: Duration = Duration::from_secs(20);
 
 /// The item of the main menu whose action is `action`, and whose tag is `tag` where one is given.
 pub(super) fn menu_item(action: Sel, tag: Option<isize>) -> Option<Retained<NSMenuItem>> {
-    let menu = NSApplication::sharedApplication(MainThreadMarker::new()?).mainMenu()?;
-    find(&menu, action, tag)
-}
-
-fn find(menu: &NSMenu, action: Sel, tag: Option<isize>) -> Option<Retained<NSMenuItem>> {
-    menu.itemArray().iter().find_map(|item| {
-        if item.action() == Some(action) && tag.is_none_or(|tag| item.tag() == tag) {
-            return Some(item.clone());
-        }
-        item.submenu().and_then(|sub| find(&sub, action, tag))
-    })
+    let tagged = |item: &NSMenuItem| tag.is_none_or(|tag| item.tag() == tag);
+    helpers::menu_item(MainThreadMarker::new()?, action, tagged)
 }
 
 /// Whether AppKit would show `item` enabled, as its target answers before the menu opens.

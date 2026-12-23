@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "ปลายทางปฏิเสธการเชื่อมต่อ";
 "Ein Teil des Pfads ist kein Ordner." = "บางส่วนของเส้นทางไม่ใช่โฟลเดอร์";
 "Es gibt dort schon eine Datei dieses Namens." = "มีไฟล์ชื่อนี้อยู่ที่นั่นแล้ว";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "ไฟล์เสียหายและจะไม่ถูกเปลี่ยนแปลงจนกว่าคุณจะซ่อมแซม";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "ไม่สามารถอ่านไฟล์ได้และจะไม่ถูกเปลี่ยนแปลง";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "ไฟล์มาจากเวอร์ชั่นที่ใหม่กว่าและจะไม่ถูกเปลี่ยนแปลง";

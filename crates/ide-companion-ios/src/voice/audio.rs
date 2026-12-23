@@ -21,7 +21,7 @@ use objc2_avf_audio::{
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSNumber, NSObjectProtocol, NSOperationQueue, NSString};
 
-use super::realtime::RATE;
+use crate::speech::realtime::RATE;
 
 /// What changed under the conversation's sound.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

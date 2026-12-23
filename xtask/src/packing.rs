@@ -1,5 +1,5 @@
 //! What the bundle carries packed, through Apple's Compression framework: the Linux servers in LZMA, as
-//! `ide_core::packed` unpacks them, and the large scripts of the renderer page in LZFSE, as
+//! `ide_remote::packed` unpacks them, and the large scripts of the renderer page in LZFSE, as
 //! `splat_render::scheme` unpacks them for the pages: `<name>.lzfse` holds the length of the script as eight bytes
 //! little-endian and then its LZFSE stream. The same packing as splat's own bundle (`../splat/xtask/src/packing.rs`).
 

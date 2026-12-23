@@ -1,11 +1,10 @@
 //! The pictures the agent's tools returned or the user attached, as a strip of tiles: each is fetched once its row shows
 //! and opens large on a tap.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use base64::Engine as _;
 use ide_companion::{Detail, Picture, Want};
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadOnly};
@@ -20,52 +19,32 @@ use splat_i18n::t;
 
 use super::ThreadController;
 use super::attach::{Shared, thumbnail};
+use super::picture_view;
 use crate::appearance::ns;
 use crate::remote;
 use crate::screen::action;
+use crate::thread_model::pictures::{Held, Key, Pictures, Tap, save};
 use crate::view_kit::{activate, later, stack};
-
-/// A picture by its call's entry and its place there.
-type Key = (u64, usize);
 
 /// The side of a tile.
 const SIDE: CGFloat = 76.0;
-/// How many pictures are fetched at a time.
-const AT_ONCE: usize = 3;
+type Thumb = Retained<UIImage>;
 
-/// How far a picture got.
-enum Held {
-    Coming,
-    Here { file: PathBuf, thumb: Retained<UIImage> },
-    Failed,
-}
-
-/// The pictures of a thread that showed so far; their files go with it.
+/// The pictures of a thread and the tiles they last showed in.
 #[derive(Default)]
-pub(super) struct Pictures {
-    held: RefCell<HashMap<Key, Held>>,
-    /// Those to fetch, the last one first, as it showed last.
-    asked: RefCell<Vec<Key>>,
-    fetching: Cell<usize>,
+pub(super) struct Strips {
+    pictures: RefCell<Pictures<Thumb>>,
     tiles: RefCell<HashMap<Key, Weak<UIButton>>>,
 }
 
-impl Drop for Pictures {
-    fn drop(&mut self) {
-        for held in self.held.get_mut().values() {
-            if let Held::Here { file, .. } = held {
-                let _ = std::fs::remove_file(file);
-            }
-        }
-    }
-}
-
-impl ThreadController {
-    /// The tiles of the pictures `all`, side by side, at the trailing edge when the user `sent` them; those not here yet
+impl Strips {
+    /// The tiles of the pictures `all` of `thread`, side by side, at the trailing edge when the user `sent` them; those not here yet
     /// are fetched.
-    pub(super) fn picture_strip(&self, all: &[Key], sent: bool) -> Retained<UIView> {
-        let mtm = self.mtm();
-        let tiles: Vec<Retained<UIButton>> = (all.iter().enumerate()).map(|(at, key)| self.tile(*key, at)).collect();
+    pub(super) fn strip(&self, thread: &ThreadController, all: &[Key], sent: bool) -> Retained<UIView> {
+        let mtm = thread.mtm();
+        let tiles: Vec<Retained<UIButton>> = (all.iter().enumerate())
+            .map(|(at, key)| self.tile(thread, *key, at))
+            .collect();
         let room = UIView::new(mtm);
         let mut views: Vec<&UIView> = tiles.iter().map(|tile| -> &UIView { tile }).collect();
         if sent {
@@ -92,7 +71,7 @@ impl ThreadController {
                 .widthAnchor()
                 .constraintGreaterThanOrEqualToAnchor(&shown.widthAnchor())]);
         }
-        let mirrored = self.view().is_some_and(|view| {
+        let mirrored = thread.view().is_some_and(|view| {
             view.effectiveUserInterfaceLayoutDirection() == UIUserInterfaceLayoutDirection::RightToLeft
         });
         if mirrored {
@@ -112,18 +91,19 @@ impl ThreadController {
             }
         }
         for key in all {
-            self.ask_picture(*key);
+            self.pictures.borrow_mut().ask(*key);
         }
+        self.fetch(thread);
         Retained::into_super(scroll)
     }
 
     /// The tile of picture `key`, the one at `at` in its row.
-    fn tile(&self, key: Key, at: usize) -> Retained<UIButton> {
-        let mtm = self.mtm();
-        let weak = Weak::from(self);
+    fn tile(&self, thread: &ThreadController, key: Key, at: usize) -> Retained<UIButton> {
+        let mtm = thread.mtm();
+        let weak = Weak::from(thread);
         let tapped = action(mtm, "", None, move || {
-            if let Some(this) = weak.load() {
-                this.picture_tapped(key);
+            if let Some(thread) = weak.load() {
+                thread.ivars().strips.tapped(&thread, key);
             }
         });
         let look = UIButtonConfiguration::plainButtonConfiguration(mtm);
@@ -134,86 +114,73 @@ impl ThreadController {
             tile.widthAnchor().constraintEqualToConstant(SIDE),
             tile.heightAnchor().constraintEqualToConstant(SIDE),
         ]);
-        let pictures = &self.ivars().pictures;
-        dress(&tile, pictures.held.borrow().get(&key));
-        pictures.tiles.borrow_mut().insert(key, Weak::from_retained(&tile));
+        dress(&tile, self.pictures.borrow().get(key));
+        self.tiles.borrow_mut().insert(key, Weak::from_retained(&tile));
         tile
     }
 
-    pub(super) fn picture_tapped(&self, key: Key) {
-        let pictures = &self.ivars().pictures;
-        let file = match pictures.held.borrow().get(&key) {
-            Some(Held::Here { file, .. }) => Some(file.clone()),
-            Some(Held::Failed) => None,
-            Some(Held::Coming) | None => return,
-        };
-        let tile = pictures.tiles.borrow().get(&key).and_then(Weak::load);
-        let Some(file) = file else {
-            pictures.held.borrow_mut().remove(&key);
-            self.ask_picture(key);
-            if let Some(tile) = tile {
-                dress(&tile, Some(&Held::Coming));
+    /// The user tapped picture `key` of `thread`: it opens, or is fetched again where it did not come.
+    pub(super) fn tapped(&self, thread: &ThreadController, key: Key) {
+        let tile = self.tile_of(key);
+        let tap = self.pictures.borrow_mut().tap(key);
+        match tap {
+            Tap::Nothing => {}
+            Tap::Open(file) => picture_view::open(thread, &file, tile.as_deref().map(|tile| -> &UIView { tile })),
+            Tap::Again => {
+                if let Some(tile) = tile {
+                    dress(&tile, Some(&Held::Coming));
+                }
+                self.fetch(thread);
             }
-            return;
-        };
-        super::picture_view::open(self, &file, tile.as_deref().map(|tile| -> &UIView { tile }));
-    }
-
-    /// Has picture `key` fetched unless it is here or on its way.
-    fn ask_picture(&self, key: Key) {
-        let pictures = &self.ivars().pictures;
-        if pictures.held.borrow().contains_key(&key) {
-            return;
         }
-        pictures.held.borrow_mut().insert(key, Held::Coming);
-        pictures.asked.borrow_mut().push(key);
-        self.fetch_pictures();
     }
 
-    fn fetch_pictures(&self) {
-        let pictures = &self.ivars().pictures;
-        while pictures.fetching.get() < AT_ONCE {
-            let next = pictures.asked.borrow_mut().pop();
+    fn tile_of(&self, key: Key) -> Option<Retained<UIButton>> {
+        self.tiles.borrow().get(&key).and_then(Weak::load)
+    }
+
+    fn fetch(&self, thread: &ThreadController) {
+        loop {
+            let next = self.pictures.borrow_mut().next();
             let Some(key) = next else { return };
-            pictures.fetching.set(pictures.fetching.get() + 1);
             let want = Want::Picture {
-                session: self.session(),
+                session: thread.session(),
                 entry: key.0,
                 index: key.1,
             };
-            let weak = Weak::from(self);
-            let demo = self.ivars().demo;
-            remote::fetch_while(self.mtm(), want, demo, remote::watch(self), move |_, found| {
-                if let Some(this) = weak.load() {
-                    this.picture_came(key, found.ok());
+            let weak = Weak::from(thread);
+            let demo = thread.ivars().demo;
+            remote::fetch_while(thread.mtm(), want, demo, remote::watch(thread), move |_, found| {
+                if let Some(thread) = weak.load() {
+                    thread.ivars().strips.came(&thread, key, found.ok());
                 }
             });
         }
     }
 
-    fn picture_came(&self, key: Key, found: Option<Detail>) {
+    fn came(&self, thread: &ThreadController, key: Key, found: Option<Detail>) {
         let Some(Detail::Picture(picture)) = found else {
-            return self.keep_picture(key, None);
+            return self.keep(thread, key, None);
         };
-        let done = later(self, move |this: &ThreadController, made| this.keep_picture(key, made));
+        let done = later(thread, move |thread: &ThreadController, made| {
+            thread.ivars().strips.keep(thread, key, made);
+        });
         crate::worker::run("companion-picture", move || done(received(&picture)));
     }
 
     /// Shows picture `key` as `made`, or that it did not come, and fetches the next.
-    fn keep_picture(&self, key: Key, made: Option<(PathBuf, Shared)>) {
-        let pictures = &self.ivars().pictures;
-        pictures.fetching.set(pictures.fetching.get().saturating_sub(1));
-        let held = made.map_or(Held::Failed, |(file, thumb)| Held::Here { file, thumb: thumb.0 });
-        if let Some(tile) = pictures.tiles.borrow().get(&key).and_then(Weak::load) {
-            dress(&tile, Some(&held));
+    fn keep(&self, thread: &ThreadController, key: Key, made: Option<(PathBuf, Shared)>) {
+        let made = made.map(|(file, thumb)| (file, thumb.0));
+        self.pictures.borrow_mut().came(key, made);
+        if let Some(tile) = self.tile_of(key) {
+            dress(&tile, self.pictures.borrow().get(key));
         }
-        pictures.held.borrow_mut().insert(key, held);
-        self.fetch_pictures();
+        self.fetch(thread);
     }
 }
 
 /// Shows on `tile` how far its picture got.
-fn dress(tile: &UIButton, held: Option<&Held>) {
+fn dress(tile: &UIButton, held: Option<&Held<Thumb>>) {
     let look = UIButtonConfiguration::plainButtonConfiguration(tile.mtm());
     look.setCornerStyle(UIButtonConfigurationCornerStyle::Fixed);
     let back = look.background();
@@ -243,15 +210,8 @@ fn dress(tile: &UIButton, held: Option<&Held>) {
 
 /// `picture` in a file of its own with its thumbnail.
 fn received(picture: &Picture) -> Option<(PathBuf, Shared)> {
-    let bytes = base64::engine::general_purpose::STANDARD.decode(&picture.data).ok()?;
-    let ending = match picture.media_type.as_str() {
-        "image/jpeg" => "jpg",
-        "image/gif" => "gif",
-        "image/webp" => "webp",
-        _ => "png",
-    };
-    let file = std::env::temp_dir().join(format!("picture-{}.{ending}", NSUUID::UUID().UUIDString()));
-    std::fs::write(&file, bytes).ok()?;
+    let name = format!("picture-{}", NSUUID::UUID().UUIDString());
+    let file = save(picture, &std::env::temp_dir(), &name)?;
     remote::protect(&file);
     shown(&file).map(|thumb| (file, thumb))
 }

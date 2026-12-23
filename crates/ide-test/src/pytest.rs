@@ -6,8 +6,11 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::reading::Changes;
-use crate::{Command, DebugTarget, Location, PYTEST_PLUGIN, Report, Scope, State, Test, TestId, command};
+use crate::changes::Changes;
+use crate::{Command, DebugTarget, Location, Report, Scope, State, Test, TestId, command};
+
+/// Dango's pytest plugin, which reports collection, starts and results as JSON lines.
+const PYTEST_PLUGIN: &str = include_str!("dango_pytest.py");
 
 #[derive(Deserialize)]
 struct Line {

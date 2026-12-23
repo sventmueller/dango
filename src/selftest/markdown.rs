@@ -53,7 +53,7 @@ fn preview_beside(root: PathBuf) {
     let Some(controller) = window_of(&root) else {
         return give_up_saying(SCENARIO, "the folder gets its window", root.display().to_string());
     };
-    controller.open_file(&root.join("notiz.md"));
+    controller.tabs().open_file(&root.join("notiz.md"));
     let preview = tf("Vorschau: {}", &["notiz.md"]);
     let has_preview =
         |c: &crate::window::WindowController| crate::probe::window_tabs(c).iter().any(|docs| docs.contains(&preview));
@@ -75,8 +75,8 @@ fn preview_beside(root: PathBuf) {
         closed && has_preview(&controller),
         format!("{:?}", crate::probe::window_tabs(&controller)),
     );
-    controller.preview_file(&root.join("zweite.md"));
-    controller.preview_file(&root.join("dritte.md"));
+    controller.tabs().preview_file(&root.join("zweite.md"));
+    controller.tabs().preview_file(&root.join("dritte.md"));
     let previews = |c: &crate::window::WindowController| {
         crate::probe::tab_titles(c)
             .into_iter()
@@ -86,7 +86,7 @@ fn preview_beside(root: PathBuf) {
     };
     let opened = previews(&controller);
     if let Some(tab) = super::helpers::tab(&controller, "dritte.md") {
-        controller.close_tab(tab);
+        controller.tabs().close(tab);
     }
     let closed = previews(&controller);
     check(

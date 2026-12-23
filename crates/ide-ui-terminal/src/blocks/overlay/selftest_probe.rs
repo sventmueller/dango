@@ -60,25 +60,21 @@ impl BlockOverlay {
     }
 }
 
-impl crate::TerminalView {
-    /// Clicks the line of hidden lines of the first folded block, for the self-test; whether it was there to click.
-    pub(crate) fn click_folded_hint(&self) -> bool {
-        self.ivars()
-            .blocks
-            .overlay()
-            .is_some_and(|overlay| overlay.click_folded_hint())
-    }
+fn overlay(view: &crate::TerminalView) -> Option<Retained<BlockOverlay>> {
+    view.ivars().blocks.overlay()
+}
 
-    /// What the offer at a failed block says while it shows, for the self-test.
-    pub(crate) fn offer_shown(&self) -> Option<String> {
-        self.ivars().blocks.overlay().and_then(|overlay| overlay.offer_shown())
-    }
+/// Clicks the line of hidden lines of the first folded block; whether it was there to click.
+pub(crate) fn click_folded_hint(view: &crate::TerminalView) -> bool {
+    overlay(view).is_some_and(|overlay| overlay.click_folded_hint())
+}
 
-    /// Clicks the offer at a failed block, for the self-test; whether it showed.
-    pub(crate) fn click_offer(&self) -> bool {
-        self.ivars()
-            .blocks
-            .overlay()
-            .is_some_and(|overlay| overlay.click_offer())
-    }
+/// What the offer at a failed block says while it shows.
+pub(crate) fn offer_shown(view: &crate::TerminalView) -> Option<String> {
+    overlay(view).and_then(|overlay| overlay.offer_shown())
+}
+
+/// Clicks the offer at a failed block; whether it showed.
+pub(crate) fn click_offer(view: &crate::TerminalView) -> bool {
+    overlay(view).is_some_and(|overlay| overlay.click_offer())
 }

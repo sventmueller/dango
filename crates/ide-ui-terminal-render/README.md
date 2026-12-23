@@ -10,6 +10,8 @@ flowchart TB
     link["CADisplayLink of the view, at its display's rate"] -->|"termRenderTick:"| thread
     thread -->|"nothing new for a few display frames: pause"| link
     reader["session's reader thread"] -->|"FrameSink: a frame waits"| thread
+    thread -->|"asks for a drawable, never waits for one"| pool["a thread of the system's pool: nextDrawable"]
+    pool -->|"the drawable, or none within a second"| thread
     thread -->|"FrameSource::take"| snapshot[("ide-terminal Snapshot")]
     thread -->|"lines: an unchanged line gives its quads again"| render["render: backgrounds, selection, text, cursor, composed text"]
     view -->|"drawRect without a Metal surface: render::draw"| render

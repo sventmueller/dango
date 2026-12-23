@@ -25,7 +25,7 @@ use super::work::{self, At};
 use ide_ui_common::constant;
 use ide_ui_common::source::TableRows;
 use ide_ui_common::util::{guarded, ns};
-use ide_ui_common::workspace_host::{AsWorkspace, Files, Tabs, Workspace};
+use ide_ui_common::workspace_host::{AsWorkspace, Tabs, Workspace};
 #[cfg(feature = "worktrees")]
 pub(crate) use model::since_key;
 pub(crate) use model::{State, commit_key, key, stash_key};
@@ -98,11 +98,7 @@ define_class!(
         fn open_file_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 let full = self.ivars().repo_root.join(&self.ivars().path);
-                if let Some(controller) = Workspace::open(self.ivars().controller.id())
-                    && full.is_file()
-                {
-                    controller.open_file(&full);
-                }
+                crate::ops::open_there(self.ivars().controller, vec![full]);
             });
         }
 
@@ -110,9 +106,17 @@ define_class!(
         fn resolve_conflicts_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 let full = self.ivars().repo_root.join(&self.ivars().path);
-                if full.is_file() {
-                    crate::host::host().resolve_conflicts(self.ivars().controller.id(), &full);
-                }
+                let window = self.ivars().controller.id();
+                ide_ui_common::disk::asked(
+                    &ide_core::lane::READS,
+                    "looking for a file with conflicts",
+                    move || full.is_file().then_some(full),
+                    move |there| {
+                        if let Some(file) = there {
+                            crate::host::host().resolve_conflicts(window, &file);
+                        }
+                    },
+                );
             });
         }
 
@@ -122,6 +126,13 @@ define_class!(
         }
     }
 );
+
+/// The base path of `workspace` as the Git panel names it, its links resolved.
+fn window_root(workspace: &Workspace) -> Option<PathBuf> {
+    workspace
+        .project_root()
+        .map(|root| ide_ui_common::disk::real_path(&root))
+}
 
 fn with_tab(id: u64, f: impl FnOnce(&DiffTab)) {
     crate::host::state().diff_tabs.with(id, f);
@@ -183,10 +194,9 @@ pub(crate) fn show(
     if select_open(controller, &key, preview) {
         return;
     }
-    let Some(window_root) = controller.project_root() else {
+    let Some(window_root) = window_root(controller) else {
         return;
     };
-    let window_root = window_root.canonicalize().unwrap_or(window_root);
     let tab = DiffTab::new(
         shared,
         controller,
@@ -221,10 +231,9 @@ pub(crate) fn show_since(
     if select_open(controller, &key, preview) {
         return;
     }
-    let Some(window_root) = controller.project_root() else {
+    let Some(window_root) = window_root(controller) else {
         return;
     };
-    let window_root = window_root.canonicalize().unwrap_or(window_root);
     let since = Fixed::Since(RefCell::new(base.clone()), title.to_string());
     let tab = DiffTab::new(
         shared,
@@ -253,10 +262,9 @@ pub(crate) fn show_commit(
     if select_open(controller, &key, preview) {
         return;
     }
-    let Some(window_root) = controller.project_root() else {
+    let Some(window_root) = window_root(controller) else {
         return;
     };
-    let window_root = window_root.canonicalize().unwrap_or(window_root);
     let tab = DiffTab::new(
         shared,
         controller,
@@ -291,10 +299,9 @@ pub(crate) fn show_stash(
     if select_open(controller, &key, preview) {
         return;
     }
-    let Some(window_root) = controller.project_root() else {
+    let Some(window_root) = window_root(controller) else {
         return;
     };
-    let window_root = window_root.canonicalize().unwrap_or(window_root);
     let tab = DiffTab::new(
         shared,
         controller,
@@ -623,7 +630,7 @@ fn load_commit(root: &Path, at: &At, path: &Path, hash: &CommitId) -> Result<Opt
 fn load_stash(root: &Path, at: &At, path: &Path, hash: &CommitId) -> Result<Option<FileDiff>, Problem> {
     let read = || -> ide_git::Result<Option<FileDiff>> {
         let repo = at.discover(root)?;
-        repo.diff_stash(hash, path)
+        repo.stashes().diff(hash, path)
     };
     read().map_err(|error| problem(&error))
 }

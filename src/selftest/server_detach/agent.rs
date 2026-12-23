@@ -97,7 +97,7 @@ pub(super) fn second(root: PathBuf, then: impl FnOnce() + 'static) {
         return then();
     };
     let started = starts(&root);
-    let kept = crate::probe::server_session_ids(&crate::context::app());
+    let kept = ide_server_sessions::probe::server_session_ids(&*crate::context::app());
     let resume = tab.session_id();
     check(
         "the server kept the AI tab's session",

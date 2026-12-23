@@ -4,8 +4,7 @@ use std::path::PathBuf;
 
 use ide_core::settings::{State, remembered};
 use ide_ui_common::workspace_host::WorkspaceId;
-use ide_ui_workspaces::panel::{Host, RemoteAction, Row};
-use objc2::MainThreadOnly;
+use ide_ui_workspaces::panel::{OpenHost, RemoteAction, Row, RowsHost, ServersHost, WorkspacesHost};
 use objc2::rc::{Retained, Weak};
 
 use crate::window::WindowController;
@@ -24,11 +23,20 @@ impl Owner {
     }
 }
 
-impl Host for Owner {
+impl RowsHost for Owner {
     fn rows(&self) -> Vec<Row> {
         self.0.load().map_or_else(Vec::new, |owner| super::rows(&owner))
     }
 
+    fn sections(&self) -> Vec<ide_ui_workspaces::panel::Section> {
+        match self.0.load() {
+            Some(owner) if super::is_main_group(&owner) => super::listed::sections(&owner),
+            _ => Vec::new(),
+        }
+    }
+}
+
+impl WorkspacesHost for Owner {
     fn show(&self, workspace: WorkspaceId) {
         if let Some(target) = self.member(workspace) {
             super::show(&target);
@@ -71,6 +79,12 @@ impl Host for Owner {
         }
     }
 
+    fn connection(&self, workspace: WorkspaceId, action: RemoteAction) {
+        if let Some(target) = self.member(workspace) {
+            super::remote::act(&target, action);
+        }
+    }
+
     fn revoke_trust(&self, workspace: WorkspaceId) {
         let Some(owner) = self.0.load() else { return };
         let listed = owner.context().server_workspaces();
@@ -82,14 +96,27 @@ impl Host for Owner {
             crate::server_workspaces::revoke(owner.context(), entry.id);
         }
     }
+}
 
-    fn sections(&self) -> Vec<ide_ui_workspaces::panel::Section> {
-        match self.0.load() {
-            Some(owner) if super::is_main_group(&owner) => super::listed::sections(&owner),
-            _ => Vec::new(),
+impl OpenHost for Owner {
+    fn open(&self, folder: PathBuf) {
+        if let Some(owner) = self.0.load() {
+            crate::app::open_project_from(owner.context(), folder, Some(owner.clone()));
         }
     }
 
+    fn recent_folders(&self) -> Vec<PathBuf> {
+        State::load_user().get(&remembered::RECENT_PROJECTS)
+    }
+
+    fn open_remote(&self) {
+        if let Some(owner) = self.0.load() {
+            super::ask_for_machine(&owner);
+        }
+    }
+}
+
+impl ServersHost for Owner {
     fn add_server(&self) {
         if let Some(owner) = self.0.load() {
             crate::servers::ask_to_add(&owner);
@@ -105,28 +132,6 @@ impl Host for Owner {
     fn remove_server(&self, server: &str) {
         if let Some(owner) = self.0.load() {
             crate::servers::remove(owner.context(), server);
-        }
-    }
-
-    fn open(&self, folder: PathBuf) {
-        if let Some(owner) = self.0.load() {
-            crate::app::open_project_from(owner.context(), owner.mtm(), folder, Some(owner.clone()));
-        }
-    }
-
-    fn recent_folders(&self) -> Vec<PathBuf> {
-        State::load_user().get(&remembered::RECENT_PROJECTS)
-    }
-
-    fn open_remote(&self) {
-        if let Some(owner) = self.0.load() {
-            super::ask_for_machine(&owner);
-        }
-    }
-
-    fn connection(&self, workspace: WorkspaceId, action: RemoteAction) {
-        if let Some(target) = self.member(workspace) {
-            super::remote::act(&target, action);
         }
     }
 }

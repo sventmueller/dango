@@ -43,7 +43,7 @@ define_class!(
 
         #[unsafe(method(ideDebugMenuStart:))]
         fn start(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.front(DebugPanel::start_chosen));
+            guarded((), || self.front(super::configurations::start_chosen));
         }
 
         #[unsafe(method(ideDebugMenuCurrent:))]
@@ -53,7 +53,7 @@ define_class!(
 
         #[unsafe(method(ideDebugMenuAttach:))]
         fn attach(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.front(DebugPanel::ask_attach));
+            guarded((), || self.front(super::sheets::ask_attach));
         }
 
         #[unsafe(method(ideDebugMenuBreakpoint:))]
@@ -125,10 +125,10 @@ fn validate(item: &NSMenuItem, panel: Option<Retained<DebugPanel>>) -> bool {
         return caret_line().is_some() && panel.is_some();
     }
     if action == sel!(ideDebugMenuConsole:) {
-        return panel.is_some_and(|p| p.has_console());
+        return panel.is_some_and(|p| !p.ivars().consoles.is_empty());
     }
     // Starting runs what the folder configures, which waits for the user's trust (E22).
-    panel.is_some_and(|p| p.can_start())
+    panel.is_some_and(|p| p.starts().can_start(&p))
 }
 
 /// The Debug menu, between the app's own menus and Window; `key` gives each command's shortcut.

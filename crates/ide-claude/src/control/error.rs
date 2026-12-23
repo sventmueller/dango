@@ -41,3 +41,17 @@ impl ide_core::explain::Explain for ControlError {
 }
 
 impl std::error::Error for ControlError {}
+
+impl ide_agent_core::Unanswered for ControlError {
+    fn closed() -> Self {
+        ControlError::Closed
+    }
+
+    fn timed_out() -> Self {
+        ControlError::Timeout
+    }
+
+    fn not_started(error: std::io::Error) -> Self {
+        ControlError::Unexpected(error.to_string())
+    }
+}

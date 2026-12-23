@@ -62,7 +62,7 @@ pub fn seen(controller: &(impl AsWorkspace + ?Sized)) -> Option<Seen> {
             .find(|(_, row)| row.head)
             .map(|(c, _)| (c.subject.clone(), c.parents.len())),
         rows: ui.outline.numberOfRows(),
-        problem: state.problem.as_ref().map(|p| p.message.clone()),
+        problem: state.notice.shown().map(|p| p.message.clone()),
         branch: state.branch.head.clone(),
         upstream: state.branch.upstream.clone(),
         ahead_behind: state.branch.ahead_behind,
@@ -83,7 +83,7 @@ pub fn stage(controller: &(impl AsWorkspace + ?Sized), path: &Path) {
 pub fn unstage_all(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
-        panel.unstage_all();
+        crate::staging::unstage_all(&panel);
     }
 }
 
@@ -101,7 +101,7 @@ pub fn resolve(controller: &(impl AsWorkspace + ?Sized), path: &Path) {
 
 fn row_action(controller: &Workspace, action: objc2::runtime::Sel, section: Section, path: &Path) {
     if let Some(panel) = panel::of(controller) {
-        panel.run_row_action(action, vec![RowKey::File(section, path.to_path_buf())]);
+        crate::ops::run_row_action(&panel, action, vec![RowKey::File(section, path.to_path_buf())]);
     }
 }
 
@@ -188,7 +188,7 @@ pub fn show_diff(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged: 
     let controller = &controller.as_workspace();
     let section = if staged { Section::Staged } else { Section::Changes };
     if let Some(panel) = panel::of(controller) {
-        panel.show_diff(&RowKey::File(section, path.to_path_buf()), false);
+        crate::ops::show_diff(&panel, &RowKey::File(section, path.to_path_buf()), false);
     }
 }
 
@@ -196,7 +196,7 @@ pub fn show_diff(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged: 
 pub fn show_conflict_diff(controller: &(impl AsWorkspace + ?Sized), path: &Path) {
     let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
-        panel.show_diff(&RowKey::File(Section::Conflicts, path.to_path_buf()), false);
+        crate::ops::show_diff(&panel, &RowKey::File(Section::Conflicts, path.to_path_buf()), false);
     }
 }
 
@@ -218,7 +218,7 @@ pub fn preview_diff(controller: &(impl AsWorkspace + ?Sized), path: &Path, stage
     let controller = &controller.as_workspace();
     let section = if staged { Section::Staged } else { Section::Changes };
     if let Some(panel) = panel::of(controller) {
-        panel.show_diff(&RowKey::File(section, path.to_path_buf()), true);
+        crate::ops::show_diff(&panel, &RowKey::File(section, path.to_path_buf()), true);
     }
 }
 
@@ -371,7 +371,7 @@ pub fn show_commit_diff(controller: &(impl AsWorkspace + ?Sized), subject: &str,
     let (Some(panel), Some(hash)) = (panel::of(controller), commit_hash(controller, subject)) else {
         return;
     };
-    panel.show_diff(&RowKey::CommitFile(hash, file.to_path_buf()), true);
+    crate::ops::show_diff(&panel, &RowKey::CommitFile(hash, file.to_path_buf()), true);
 }
 
 /// Rows and hunks of the diff tab of what the commit titled `subject` changed in `file`.

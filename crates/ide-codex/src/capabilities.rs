@@ -7,10 +7,14 @@ use ide_agent_core::json::read;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::account::Account;
 use crate::launch::{ApprovalPolicy, SandboxMode};
 use crate::manage::CollaborationMode;
-use crate::protocol::{AccountInfo, AccountRead, Data, Initialized, ThreadOpened};
+use crate::protocol::{AccountRead, Data, Initialized, ThreadOpened};
 use crate::version::Version;
+
+/// The id of the app-server connection on its threads; the ACP adapter's preset is `codex-acp`.
+pub const AGENT: &str = "codex";
 
 /// A preset of approval policy and sandbox, as Codex's own `/approvals` offers them; the UI shows them as modes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,38 +83,6 @@ pub struct Model {
     /// What it takes in, such as `text` and `image`; empty when Codex does not say.
     #[serde(default)]
     pub input_modalities: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Account {
-    ApiKey,
-    /// With a ChatGPT account, whose plan sets the usage limits.
-    ChatGpt {
-        email: Option<String>,
-        /// The plan, such as `plus` or `pro`.
-        plan: String,
-    },
-    /// Through a cloud provider, such as `amazonBedrock` or `gcp`.
-    Provider(String),
-}
-
-impl Account {
-    /// The account an `account/read` answer's `account` stands for.
-    pub(crate) fn from_info(info: &AccountInfo) -> Option<Account> {
-        Some(match info.kind.as_deref()? {
-            "apiKey" => Account::ApiKey,
-            "chatgpt" => Account::ChatGpt {
-                email: info.email.clone(),
-                plan: info.plan_type.clone().unwrap_or_default(),
-            },
-            other => Account::Provider(other.to_string()),
-        })
-    }
-
-    /// Whether use counts against a plan's limits rather than being billed per token (E57).
-    pub fn is_subscription(&self) -> bool {
-        matches!(self, Account::ChatGpt { .. })
-    }
 }
 
 /// What the server and its thread offer.
@@ -270,7 +242,7 @@ impl Capabilities {
         ];
         ide_thread::Capabilities {
             agent: Some((
-                crate::AGENT.to_string(),
+                AGENT.to_string(),
                 Some("Codex".to_string()),
                 self.version.map(|v| v.to_string()).unwrap_or_default(),
             )),

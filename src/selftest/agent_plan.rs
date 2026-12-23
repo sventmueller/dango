@@ -333,9 +333,9 @@ fn reject(root: PathBuf, key: AgentKey, id: u64, (requests, first, then): Next) 
                 visible.iter().any(|v| v == t("Plan abgelehnt")),
                 visible.join(" | "),
             );
-            let ai_tab = tab_of(key).and_then(|tab| controller.tab_with_key(&tab.tab_key()));
+            let ai_tab = tab_of(key).and_then(|tab| controller.tabs().with_key(&tab.tab_key()));
             if let Some(ai_tab) = ai_tab {
-                controller.close_tab(ai_tab);
+                controller.tabs().close(ai_tab);
             }
             let gone = move || tab_of(key).is_none() && plan::inspect(key, id).is_none();
             helpers::wait_until(gone, move |_| closed(root, key, id, (requests, first, then)));
@@ -359,14 +359,14 @@ fn closed(root: PathBuf, key: AgentKey, id: u64, (requests, first, then): Next) 
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let doc = controller.tab_with_key(&format!("plan:{}:{id}", key.get()));
+    let doc = controller.tabs().with_key(&format!("plan:{}:{id}", key.get()));
     check(
         "the plan's document closes with its AI tab",
         tab_of(key).is_none() && doc.is_none() && plan::inspect(key, id).is_none(),
         format!("{:?} / {doc:?}", tab_of(key).map(|t| t.key)),
     );
     if let Some(doc) = doc {
-        controller.close_tab(doc);
+        controller.tabs().close(doc);
     }
     let window = controller.window();
     super::agent_spec::run(move || {

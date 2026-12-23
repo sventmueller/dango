@@ -1,4 +1,4 @@
-//! The panes of a window tab (E145) as views: they mirror the tree of `ide_core::panes`, which holds every rule of
+//! The panes of a window tab (E145) as views: they mirror the tree of `ide_layout::panes`, which holds every rule of
 //! splitting, closing and moving documents, keyed by its pane and split ids. Each pane holds its documents behind one
 //! another with a tab bar of its own while the tab is split, in place of the window's. A preview beside its document is
 //! no split; it keeps its badge (E63) unless the format bar over a Markdown document takes its place (E195).
@@ -15,13 +15,13 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use ide_core::panes::{Node, PaneTree, SplitId, Spread};
+use ide_layout::panes::{Node, PaneTree, SplitId, Spread};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSView, NSWindowOrderingMode};
 use splat_i18n::tf;
 
-pub(crate) use ide_core::panes::{PaneId, Side};
+pub(crate) use ide_layout::panes::{PaneId, Side};
 pub(crate) use pane::Pane;
 pub(in crate::window) use pane::format_slot;
 use split::Split;
@@ -31,7 +31,7 @@ use super::{TabId, WindowController};
 use crate::util::pin_edges;
 
 /// Where a document goes in a window tab.
-pub(crate) type Place = ide_core::panes::Place<TabId>;
+pub(crate) type Place = ide_layout::panes::Place<TabId>;
 
 /// The panes of a window tab: the tree and the views that show it.
 pub(crate) struct Panes {
@@ -131,7 +131,7 @@ impl Panes {
     }
 
     pub(crate) fn count(&self, pane: PaneId) -> usize {
-        self.read(|tree| tree.pane(pane).map_or(0, ide_core::panes::Pane::count))
+        self.read(|tree| tree.pane(pane).map_or(0, ide_layout::panes::Pane::count))
     }
 
     pub(crate) fn front(&self, pane: PaneId) -> Option<Rc<Document>> {
@@ -505,7 +505,7 @@ fn place_in_order(parent: &NSView, views: &[Retained<NSView>]) {
 
 #[cfg(test)]
 mod tests {
-    use ide_core::panes::{PaneTree, Place, Side};
+    use ide_layout::panes::{PaneTree, Place, Side};
 
     use super::format_panes;
 

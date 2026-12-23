@@ -80,6 +80,11 @@ harness = false
 name = "host_defaults"
 harness = false
 
+# What an editor takes from its file and its document, an editor made on the main thread alone.
+[[test]]
+name = "following"
+harness = false
+
 # A hunk of a review as an editable excerpt (E368), an editor made on the main thread alone.
 [[test]]
 name = "excerpt"

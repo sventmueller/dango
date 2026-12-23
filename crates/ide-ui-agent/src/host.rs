@@ -26,7 +26,7 @@ pub trait StateHost {
     fn is_quitting(&self) -> bool;
     /// Runs `job`, an update that may wait while the user gives input, in place of one of `key` that has not run yet,
     /// so input goes first under load (E331); at once where the app has no such queue.
-    fn defer(&self, key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
+    fn defer(&self, key: ide_ui_common::defer::Key, job: Box<dyn FnOnce()>) {
         let _ = key;
         job();
     }
@@ -381,7 +381,7 @@ pub(crate) mod tests {
         assert!(app.agent_account(ide_session::accounts::Harness::Claude).is_none());
         let ran = Rc::new(std::cell::Cell::new(false));
         let job = Rc::clone(&ran);
-        app.defer(ide_core::defer::Key::Session(1), Box::new(move || job.set(true)));
+        app.defer(ide_ui_common::defer::Key::Session(1), Box::new(move || job.set(true)));
         assert!(ran.get(), "without a queue a job runs at once");
         assert!(
             app.told.lock().expect("what the app was told").is_empty(),

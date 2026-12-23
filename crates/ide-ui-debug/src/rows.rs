@@ -7,100 +7,28 @@ use objc2_app_kit::{
     NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSMenu, NSMenuItem, NSOutlineView, NSView,
 };
 use objc2_foundation::NSNotification;
-use splat_i18n::{t, tf};
+use splat_i18n::t;
 
-use super::model::breakpoints::Look;
-use super::model::rows::{Key, Section};
-use super::model::session::{Origin, Phase, Session};
-use super::model::variables::{Part, Path, Row};
-use super::panel::{DebugPanel, RowKey, key_of, row_of};
+use super::lists::{List, RowKey, row_key};
+use super::model::rows::Key;
+use super::model::variables::{Path, Row};
+use super::panel::DebugPanel;
 use super::ui;
+use ide_ui_common::panel::KeyedTree;
 use ide_ui_common::util::{ns, set_target};
+use shown::{Shown, Switched, Tint, inspector_row, panel_row};
+pub(crate) use shown::{look_words, phase_words, place};
 
-/// How a session stands, in words.
-pub(crate) fn phase_words(session: &Session) -> String {
-    match &session.phase {
-        Phase::Starting if session.waiting => t("Wartet auf Freigabe durch macOS …").to_string(),
-        Phase::Starting => t("Startet …").to_string(),
-        Phase::Running => match session.origin {
-            Origin::Launched => t("Läuft").to_string(),
-            Origin::Attached => t("Angehängt").to_string(),
-        },
-        Phase::Paused { reason, .. } => tf("Angehalten: {}", &[&reason_words(reason)]),
-        Phase::Ended { code: Some(code), .. } => tf("Beendet mit Code {}", &[&code.to_string()]),
-        Phase::Ended {
-            problem: Some(problem), ..
-        } => tf("Beendet: {}", &[problem]),
-        Phase::Ended { .. } => t("Beendet").to_string(),
+mod shown;
+
+fn color(tint: Tint) -> Retained<NSColor> {
+    match tint {
+        Tint::Accent => NSColor::controlAccentColor(),
+        Tint::Green => NSColor::systemGreenColor(),
+        Tint::Orange => NSColor::systemOrangeColor(),
+        Tint::Secondary => NSColor::secondaryLabelColor(),
+        Tint::Tertiary => NSColor::tertiaryLabelColor(),
     }
-}
-
-/// Why a session stopped, in words, from the reason the protocol names.
-fn reason_words(reason: &str) -> String {
-    match reason {
-        "breakpoint" | "function breakpoint" | "data breakpoint" | "instruction breakpoint" => t("Haltepunkt").into(),
-        "step" => t("Schritt").into(),
-        "exception" => t("Ausnahme").into(),
-        "pause" => t("Pause").into(),
-        "entry" => t("Programmstart").into(),
-        "goto" => t("Sprung").into(),
-        other => other.to_string(),
-    }
-}
-
-/// A place in words, such as `main.rs:12`, its line counted from 1.
-pub(crate) fn place(path: &std::path::Path, line: usize) -> String {
-    let name = path
-        .file_name()
-        .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
-    format!("{name}:{}", line + 1)
-}
-
-/// A colour a row's symbol is tinted with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum Tint {
-    Accent,
-    Green,
-    Orange,
-    Secondary,
-    Tertiary,
-}
-
-impl Tint {
-    fn color(self) -> Retained<NSColor> {
-        match self {
-            Tint::Accent => NSColor::controlAccentColor(),
-            Tint::Green => NSColor::systemGreenColor(),
-            Tint::Orange => NSColor::systemOrangeColor(),
-            Tint::Secondary => NSColor::secondaryLabelColor(),
-            Tint::Tertiary => NSColor::tertiaryLabelColor(),
-        }
-    }
-}
-
-/// What a row's checkbox switches.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum Switched {
-    Filter,
-    Breakpoint,
-}
-
-/// What the cell of a row shows, from which it is built.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum Shown {
-    Section(&'static str),
-    Note(&'static str),
-    TwoLines((&'static str, Tint), String, String),
-    Line(Option<(&'static str, Tint)>, String, String),
-    /// A checkbox with its title, whether it is on, its place among its kind, its action and, for a breakpoint the
-    /// adapter could not set, why.
-    Switch {
-        title: String,
-        on: bool,
-        index: usize,
-        action: Switched,
-        unset: Option<String>,
-    },
 }
 
 impl DebugPanel {
@@ -108,14 +36,14 @@ impl DebugPanel {
         if !self.is_built() {
             return None;
         }
-        let key = super::panel::row_key(item)?;
-        let inspector = std::ptr::eq(view, &*self.ui().inspector.outline);
+        let key = row_key(item)?;
+        let list = self.list_of(view);
         let shown = match key {
-            RowKey::Inspector(row) if inspector => inspector_row(&self.read().variables, row)?,
-            RowKey::Panel(key) if !inspector => panel_row(&self.read(), key)?,
+            RowKey::Inspector(row) if list == List::Inspector => inspector_row(&self.read().variables, row)?,
+            RowKey::Panel(key) if list == List::Panel => panel_row(&self.read(), key)?,
             _ => return None,
         };
-        self.ivars().cells.cell(key, &shown, || Some(self.build(&shown)))
+        self.ivars().lists.cell(key, &shown, || self.build(&shown))
     }
 
     fn build(&self, shown: &Shown) -> Retained<NSView> {
@@ -124,10 +52,10 @@ impl DebugPanel {
             Shown::Section(title) => ide_ui_common::panel::section_cell(mtm, title).into_super(),
             Shown::Note(text) => ui::note(mtm, text),
             Shown::TwoLines((symbol, tint), title, detail) => {
-                ui::two_lines(mtm, (symbol, &tint.color()), title, detail)
+                ui::two_lines(mtm, (symbol, &color(*tint)), title, detail)
             }
             Shown::Line(symbol, title, detail) => {
-                let symbol = symbol.map(|(name, tint)| (name, tint.color()));
+                let symbol = symbol.map(|(name, tint)| (name, color(tint)));
                 ui::row(
                     mtm,
                     symbol.as_ref().map(|(name, color)| (*name, &**color)),
@@ -166,13 +94,12 @@ impl DebugPanel {
         if !self.is_built() {
             return;
         }
-        if !std::ptr::eq(&*view, &*self.ui().outline) || self.ivars().unfolding.get() {
+        if !std::ptr::eq(&*view, &*self.ui().outline) || self.ivars().lists.tree().is_arranging() {
             return;
         }
-        let item = view.itemAtRow(view.selectedRow());
-        let effects = match item.as_deref().and_then(key_of) {
-            Some(Key::Frame(id, thread, index)) => self.model().select(id, thread, index),
-            Some(Key::Thread(id, thread)) => self.model().select(id, thread, 0),
+        let effects = match KeyedTree::key_at(&view, view.selectedRow()) {
+            Some(RowKey::Panel(Key::Frame(id, thread, index))) => self.model().select(id, thread, index),
+            Some(RowKey::Panel(Key::Thread(id, thread))) => self.model().select(id, thread, 0),
             _ => return,
         };
         self.apply(effects);
@@ -180,21 +107,14 @@ impl DebugPanel {
 
     /// The user opened or closed a row: sections remember it, the inspector's rows ask for their children.
     pub(super) fn note_expansion(&self, notification: &NSNotification, open: bool) {
-        if self.ivars().unfolding.get() || !self.is_built() {
+        if self.ivars().lists.tree().is_arranging() || !self.is_built() {
             return;
         }
-        let Some(item) = notification
-            .userInfo()
-            .and_then(|info| info.objectForKey(&ns("NSObject")))
-        else {
-            return;
-        };
-        let effects = if let Some(Key::Section(section)) = key_of(&item) {
-            self.model().fold(section.name(), !open)
-        } else if let Some(Row::Node(path)) = row_of(&item).filter(|_| open) {
-            self.model().open(&path)
-        } else {
-            return;
+        let toggled = self.ivars().lists.tree().toggled(notification, open);
+        let effects = match toggled.map(|toggled| toggled.key) {
+            Some(RowKey::Panel(Key::Section(section))) => self.model().fold(section.name(), !open),
+            Some(RowKey::Inspector(Row::Node(path))) if open => self.model().open(&path),
+            _ => return,
         };
         self.apply(effects);
     }
@@ -207,44 +127,25 @@ impl DebugPanel {
 
     /// Return on row `row` of `view`: a frame shows its place, a breakpoint its line, other rows open or close.
     pub(crate) fn activate_in(&self, view: &NSOutlineView, row: isize) {
-        let Some(item) = (row >= 0).then(|| view.itemAtRow(row)).flatten() else {
-            return;
-        };
-        let effects = match key_of(&item) {
-            Some(Key::Frame(id, thread, index)) => self.model().select(id, thread, index),
-            Some(Key::Breakpoint(path, line)) => vec![super::model::Effect::Reveal { path, line }],
-            _ => {
-                // SAFETY: The item came from this outline view, which knows it.
-                unsafe {
-                    if view.isItemExpanded(Some(&item)) {
-                        view.collapseItem(Some(&item));
-                    } else {
-                        view.expandItem(Some(&item));
-                    }
-                }
-                return;
-            }
+        let effects = match KeyedTree::key_at(view, row) {
+            Some(RowKey::Panel(Key::Frame(id, thread, index))) => self.model().select(id, thread, index),
+            Some(RowKey::Panel(Key::Breakpoint(path, line))) => vec![super::model::Effect::Reveal { path, line }],
+            _ => return KeyedTree::<RowKey>::toggle(view, row),
         };
         self.apply(effects);
     }
 
     /// Delete on row `row` of `view`: removes a breakpoint or a watch expression; whether it did.
     pub(crate) fn delete_in(&self, view: &NSOutlineView, row: isize) -> bool {
-        let Some(item) = (row >= 0).then(|| view.itemAtRow(row)).flatten() else {
-            return false;
-        };
-        if let Some(Key::Breakpoint(path, line)) = key_of(&item) {
-            self.toggle_breakpoint(&path, line);
-            return true;
+        match KeyedTree::key_at(view, row) {
+            Some(RowKey::Panel(Key::Breakpoint(path, line))) => self.toggle_breakpoint(&path, line),
+            Some(RowKey::Inspector(Row::Node(Path::Watch(index, names)))) if names.is_empty() => {
+                let effects = self.model().remove_watch(index);
+                self.apply(effects);
+            }
+            _ => return false,
         }
-        if let Some(Row::Node(Path::Watch(index, names))) = row_of(&item)
-            && names.is_empty()
-        {
-            let effects = self.model().remove_watch(index);
-            self.apply(effects);
-            return true;
-        }
-        false
+        true
     }
 
     /// Fills the context menu of the row under the click: a breakpoint's condition, hit count, log message and
@@ -254,31 +155,30 @@ impl DebugPanel {
         let mtm = self.mtm();
         let ui = self.ui();
         for view in [&ui.outline, &ui.inspector.outline] {
-            let row = view.clickedRow();
-            let Some(item) = (row >= 0).then(|| view.itemAtRow(row)).flatten() else {
+            let Some(key) = KeyedTree::key_at(view, view.clickedRow()) else {
                 continue;
             };
             if !menu_belongs_to(menu, view) {
                 continue;
             }
-            if let Some(Key::Breakpoint(path, line)) = key_of(&item) {
-                for entry in super::gutter::breakpoint_items(self, &path, line) {
+            if let RowKey::Panel(Key::Breakpoint(path, line)) = &key {
+                for entry in super::gutter::breakpoint_items(self, path, *line) {
                     menu.addItem(&entry);
                 }
             }
-            if let Some(Row::Node(path)) = row_of(&item)
-                && self.read().edit_target(&path).is_some()
+            if let RowKey::Inspector(Row::Node(path)) = &key
+                && self.read().edit_target(path).is_some()
             {
                 let entry = ide_ui_common::util::item(mtm, t("Wert ändern …"), Some(sel!(ideDebugEditValue:)), "");
                 set_target(&entry, self);
                 menu.addItem(&entry);
             }
-            if let Some(Row::Node(Path::Watch(index, names))) = row_of(&item)
+            if let RowKey::Inspector(Row::Node(Path::Watch(index, names))) = &key
                 && names.is_empty()
             {
                 let entry =
                     ide_ui_common::util::item(mtm, t("Ausdruck entfernen"), Some(sel!(ideDebugRemoveWatch:)), "");
-                entry.setTag(isize::try_from(index).unwrap_or(-1));
+                entry.setTag(isize::try_from(*index).unwrap_or(-1));
                 set_target(&entry, self);
                 menu.addItem(&entry);
             }
@@ -286,135 +186,8 @@ impl DebugPanel {
     }
 }
 
-/// What the panel's row `key` shows.
-fn panel_row(model: &super::model::Model, key: &Key) -> Option<Shown> {
-    Some(match key {
-        Key::Section(Section::Sessions) => Shown::Section(t("Sitzungen")),
-        Key::Section(Section::Breakpoints) => Shown::Section(t("Haltepunkte")),
-        Key::Empty(Section::Sessions) => Shown::Note(t("Keine Debug-Sitzung")),
-        Key::Empty(Section::Breakpoints) => {
-            Shown::Note(t("Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen."))
-        }
-        Key::Session(id) => {
-            let session = model.session(*id)?;
-            let tint = if session.is_paused() {
-                Tint::Orange
-            } else if session.is_over() {
-                Tint::Tertiary
-            } else {
-                Tint::Accent
-            };
-            Shown::TwoLines(("ladybug", tint), session.name.clone(), phase_words(session))
-        }
-        Key::Thread(id, thread) => {
-            let session = model.session(*id)?;
-            let known = session.thread(*thread)?;
-            let detail = if session.paused_thread() == Some(*thread) {
-                t("Angehalten")
-            } else {
-                ""
-            };
-            Shown::Line(
-                Some(("square.stack.3d.down.right", Tint::Secondary)),
-                known.name.clone(),
-                detail.to_string(),
-            )
-        }
-        Key::Frame(id, thread, index) => {
-            let session = model.session(*id)?;
-            let frame = session.thread(*thread)?.frames.as_ref()?.get(*index)?;
-            let detail = frame.path.as_deref().map(|p| place(p, frame.line)).unwrap_or_default();
-            let paused = session.paused_thread() == Some(*thread) && *index == 0;
-            // The innermost frame of the stopped thread carries the arrow the editor shows, not only a colour.
-            let symbol = if paused {
-                ("arrowtriangle.right.fill", Tint::Green)
-            } else {
-                ("function", Tint::Secondary)
-            };
-            Shown::Line(Some(symbol), frame.name.clone(), detail)
-        }
-        Key::Filter(id) => {
-            let index = model.filters.iter().position(|f| &f.id == id)?;
-            let filter = &model.filters[index];
-            Shown::Switch {
-                title: filter.label.clone(),
-                on: filter.enabled,
-                index,
-                action: Switched::Filter,
-                unset: None,
-            }
-        }
-        Key::Breakpoint(path, line) => breakpoint_row(model, path, *line)?,
-    })
-}
-
-/// What the inspector's row `row` shows.
-fn inspector_row(variables: &super::model::variables::Variables, row: &Row) -> Option<Shown> {
-    Some(match row {
-        Row::Part(Part::Variables) => Shown::Section(t("Variablen")),
-        Row::Part(Part::Watches) => Shown::Section(t("Überwachte Ausdrücke")),
-        Row::Empty(Part::Variables) => Shown::Note(if variables.frame.is_some() {
-            t("Die Variablen werden gelesen …")
-        } else {
-            t("Variablen zeigen sich, wenn das Programm anhält.")
-        }),
-        Row::Empty(Part::Watches) => Shown::Note(t("Keine überwachten Ausdrücke")),
-        Row::Node(Path::Watch(index, names)) if names.is_empty() => {
-            let watch = variables.watches.get(*index)?;
-            let value = match &watch.value {
-                None => "–".to_string(),
-                Some(Ok(node)) => node.value.clone(),
-                Some(Err(error)) => error.clone(),
-            };
-            Shown::Line(Some(("eye", Tint::Secondary)), watch.expression.clone(), value)
-        }
-        Row::Node(path) => {
-            let node = variables.node(path)?;
-            let detail = match &node.kind {
-                Some(kind) if !node.value.is_empty() => format!("{} ({kind})", node.value),
-                _ => node.value.clone(),
-            };
-            Shown::Line(None, node.name.clone(), detail)
-        }
-    })
-}
-
 fn menu_belongs_to(menu: &NSMenu, view: &NSOutlineView) -> bool {
     view.menu().is_some_and(|own| std::ptr::eq(&*own, menu))
-}
-
-/// What the row of the breakpoint at `line` of `path` shows: a checkbox with its place and what it does.
-fn breakpoint_row(model: &super::model::Model, path: &std::path::Path, line: usize) -> Option<Shown> {
-    let breakpoint = model.breakpoints.at(path, line)?;
-    let index = model.breakpoints.all().iter().position(|b| b == breakpoint)?;
-    let mut title = place(path, line);
-    let detail = breakpoint
-        .log_message
-        .as_deref()
-        .map(|m| tf("Log: {}", &[m]))
-        .or_else(|| breakpoint.condition.as_deref().map(|c| tf("Wenn {}", &[c])))
-        .or_else(|| breakpoint.hit_condition.as_deref().map(|h| tf("Treffer {}", &[h])));
-    if let Some(detail) = detail {
-        title = format!("{title} · {detail}");
-    }
-    let unverified = model.breakpoints.look(path, line) == Some(Look::Unverified);
-    let unset = unverified.then(|| {
-        let why = model.breakpoints.check(path, line).and_then(|c| c.message.clone());
-        why.map_or_else(
-            || t("Haltepunkt, nicht gesetzt").to_string(),
-            |why| tf("Der Debugger konnte hier keinen Haltepunkt setzen: {}", &[&why]),
-        )
-    });
-    if unverified {
-        title = format!("{title} · {}", t("nicht gesetzt"));
-    }
-    Some(Shown::Switch {
-        title,
-        on: breakpoint.enabled,
-        index,
-        action: Switched::Breakpoint,
-        unset,
-    })
 }
 
 /// A checkbox titled `title` for an exception filter or a breakpoint, tagged with its place.
@@ -435,17 +208,6 @@ fn switch(panel: &DebugPanel, title: &str, on: bool, index: usize, action: objc2
     button.into_super().into_super()
 }
 
-/// How a breakpoint looks, said for VoiceOver.
-pub(crate) fn look_words(look: Look) -> &'static str {
-    match look {
-        Look::Enabled => t("Haltepunkt"),
-        Look::Disabled => t("Haltepunkt, ausgeschaltet"),
-        Look::Log => t("Logpunkt"),
-        Look::Conditional => t("Haltepunkt mit Bedingung"),
-        Look::Unverified => t("Haltepunkt, nicht gesetzt"),
-    }
-}
-
 /// The place among its kind of the row a menu item or control acts on, from its tag.
 pub(crate) fn tag_of(sender: Option<&AnyObject>) -> Option<usize> {
     let sender = sender?;
@@ -456,6 +218,3 @@ pub(crate) fn tag_of(sender: Option<&AnyObject>) -> Option<usize> {
     };
     usize::try_from(tag).ok()
 }
-
-#[cfg(test)]
-mod tests;

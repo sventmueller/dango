@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "Táto položka vyžaduje novšiu verziu aplikácie.";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Správu sa na tomto Macu nepodarilo uložiť, preto nebola odoslaná. Skontrolujte voľné miesto a odošlite ju znova.";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Server tento príkaz nepozná. Aktualizujte server.";
+"Auf claude.ai verbinden" = "Pripojiť na claude.ai";
+"Nichts gefunden" = "Nič sa nenašlo";
+"Regel „{}“ entfernen?" = "Odstrániť pravidlo „{}“?";
+"Standard (empfohlen)" = "Predvolené (odporúčané)";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Pripojte server v prehliadači a potom tu kliknite na „Znova pripojiť“.";
+"Weitere anzeigen ({})" = "Zobraziť ďalšie ({})";
+"„{}“ liegt in der Zwischenablage." = "„{}“ je v schránke.";

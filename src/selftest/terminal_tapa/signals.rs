@@ -35,8 +35,8 @@ pub(super) fn behind(run: Run, other: TabId) {
     let (Some(controller), Some(view)) = (controller_of(&run), ide_ui_terminal::probe::view(run.id)) else {
         return stop(&run, "the terminal and the folder's window are open");
     };
-    controller.select_tab_by_id(other);
-    let hidden = controller.selected_tab() == Some(other);
+    controller.tabs().select(other);
+    let hidden = controller.tabs().selected() == Some(other);
     let before = (
         crate::probe::heard_notifications().len(),
         crate::probe::notifications_posted(),

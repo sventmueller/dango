@@ -20,8 +20,9 @@ use splat_file_state::{Encoding, FileFormat};
 
 use crate::charset::Charset;
 use crate::disk;
-use crate::document::{LineEnding, LineEndings, Revision, Snapshot};
+use crate::document::{LineEnding, LineEndings, Saved, Snapshot};
 use crate::recovery::Sealer;
+use crate::revision::Revision;
 use crate::store::Checksum;
 use crate::text::Text;
 
@@ -65,6 +66,21 @@ impl Version {
     /// Whether the file gets a history: not a remote workspace's copy, and at most `LARGEST_FILE` long.
     pub fn is_kept(&self) -> bool {
         !self.copy && self.text.len_bytes() <= LARGEST_FILE
+    }
+}
+
+impl Saved {
+    /// What the file now holds, for its local history (E347).
+    pub fn version(&self) -> Version {
+        Version {
+            path: self.path.clone(),
+            text: self.text.clone(),
+            format: self.format,
+            charset: self.charset,
+            revision: self.revision,
+            copy: self.copy,
+            reason: Reason::Saved,
+        }
     }
 }
 

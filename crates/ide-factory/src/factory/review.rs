@@ -1,18 +1,21 @@
 //! The review row (E163): classification of the diff (E172), path scope, secrets scan, gate commands, reviewer
 //! (E179), and the evidence sealed at its end. The first failure stops the row and goes back to the builder.
 
-use super::ledger::Ledger;
+use super::ledger::{Ledger, RunningGate};
 use super::{Cx, Factory};
+use crate::checks;
 use crate::effect::{Effect, ScanRange};
 use crate::event::{Event, Phase, PromptKind};
 use crate::evidence::{Bound, Deviation, Evidence, GateRecord, Manifest, ManifestEntry};
+use crate::fault::{Fault, FaultKind};
 use crate::gates::{
     CommandOutcome, GateFailure, GateStep, PathScope, SecretScan, judge_command, judge_scope, judge_secrets,
 };
 use crate::ids::OrderId;
+use crate::input::ReviewInput;
 use crate::order::Order;
 use crate::prompt::untrusted;
-use crate::relevance::{Change, Classification};
+use crate::relevance::Change;
 use crate::station::{Role, Stage, Station, WaitReason};
 use crate::verdict::{RoundOutcome, read_verdict};
 use crate::workflow::rules::{Rules, holds_credentials};
@@ -27,11 +30,11 @@ impl Factory {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        if !self.rules.has_gates() {
+        if !self.regime.rules().has_gates() {
             self.ledger.wait(cx, id, WaitReason::NoGatePlan);
             return;
         }
-        if !self.rules.gates_confirmed() {
+        if !self.regime.rules().gates_confirmed() {
             self.ledger.wait(cx, id, WaitReason::GateCommandsChanged);
             return;
         }
@@ -54,8 +57,10 @@ impl Factory {
             });
             return;
         }
-        let done = done_steps(&self.rules, order);
-        let next = steps(&self.rules, order).into_iter().find(|step| !done.contains(step));
+        let done = done_steps(self.regime.rules(), order);
+        let next = steps(self.regime.rules(), order)
+            .into_iter()
+            .find(|step| !done.contains(step));
         match next {
             None => self.seal_or_read_manifest(cx, id),
             Some(GateStep::PathScope) => self.path_scope(cx, id),
@@ -68,33 +73,34 @@ impl Factory {
                     range: ScanRange::Diff { base, head },
                 });
             }
-            Some(GateStep::Command(index)) => self.ledger.run_gate(cx, &self.rules, id, index),
+            Some(GateStep::Command(index)) => self.ledger.run_gate(cx, self.regime.rules(), id, index),
             Some(GateStep::Reviewer) => self.reviewer(cx, id),
         }
     }
 
-    /// The diff's paths arrived: classify them (E172) and wait for the user where E172 and E163 say so.
-    pub(super) fn diffed(&mut self, cx: &mut Cx, id: &OrderId, changes: Vec<Change>) {
+    /// The diff's paths arrived: classify them (E172) and wait for the user where they change an agent's configuration
+    /// or the checks themselves (E163).
+    pub(super) fn diffed(&mut self, cx: &mut Cx, id: &OrderId, changes: Result<Vec<Change>, checks::Cause>) {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        if *order.phase() != Phase::Diffing {
+        if order.phase() != Phase::Diffing {
             return;
         }
         let (head, _) = head(order);
-        let classification = match self.rules.relevance() {
-            Ok(relevance) => relevance.classify(&changes),
-            Err(_) => Classification::default(),
+        let changes = match changes {
+            Ok(changes) => changes,
+            Err(why) => return self.ledger.not_run(cx, id, checks::CHANGED_FILES, why.fault()),
         };
-        let outside = PathScope::new(&order.options().scope)
-            .map(|scope| {
-                if order.options().scope.is_empty() {
-                    Vec::new()
-                } else {
-                    scope.outside(&changes)
-                }
-            })
-            .unwrap_or_default();
+        let classification = match self.regime.rules().relevance() {
+            Ok(relevance) => relevance.classify(&changes),
+            Err(why) => return self.ledger.not_run(cx, id, checks::CHANGED_FILES, unusable(&why)),
+        };
+        let outside = match PathScope::new(&order.options().scope) {
+            Ok(_) if order.options().scope.is_empty() => Vec::new(),
+            Ok(scope) => scope.outside(&changes),
+            Err(why) => return self.ledger.not_run(cx, id, checks::PATH_SCOPE, unusable(&why)),
+        };
         let same = order.review().acknowledged() && order.review().classification() == Some(&classification);
         let late =
             order.review().g1_skipped() && (classification.measured > order.expected_risk() || !outside.is_empty());
@@ -119,13 +125,6 @@ impl Factory {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        let changes = self
-            .ledger
-            .scratch
-            .get(id)
-            .and_then(|s| s.diff.as_ref())
-            .map(|(_, c)| c.clone())
-            .unwrap_or_default();
         if order.options().scope.is_empty() {
             self.ledger.emit(
                 cx,
@@ -140,9 +139,14 @@ impl Factory {
             self.review_next(cx, id);
             return;
         }
-        let failure = PathScope::new(&order.options().scope)
-            .ok()
-            .and_then(|scope| judge_scope(&scope, &changes).err());
+        let diff = self.ledger.scratch.get(id).and_then(|s| s.diff.as_ref());
+        let Some((_, changes)) = diff else {
+            return self.review_next(cx, id);
+        };
+        let failure = match PathScope::new(&order.options().scope) {
+            Ok(scope) => judge_scope(&scope, changes).err(),
+            Err(why) => return self.ledger.not_run(cx, id, checks::PATH_SCOPE, unusable(&why)),
+        };
         self.ledger.record(
             cx,
             id,
@@ -161,11 +165,22 @@ impl Factory {
 
     /// A secrets scan's result: before the commit after a turn, as a step of the review, or of the text that goes to
     /// GitHub or GitLab.
-    pub(super) fn scanned(&mut self, cx: &mut Cx, id: &OrderId, scan: SecretScan) {
+    pub(super) fn scanned(&mut self, cx: &mut Cx, id: &OrderId, scan: Result<SecretScan, checks::Cause>) {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        match order.phase() {
+        let phase = order.phase();
+        if phase == Phase::PublishScan {
+            return self.ledger.publish_scanned(cx, id, scan);
+        }
+        if !matches!(phase, Phase::TurnScan | Phase::Scanning) {
+            return;
+        }
+        let scan = match scan {
+            Ok(scan) => scan,
+            Err(why) => return self.ledger.not_run(cx, id, checks::SECRETS_SCAN, why.fault()),
+        };
+        match phase {
             Phase::TurnScan => match judge_secrets(&scan) {
                 Err(failure) => {
                     let text = format!("The changes of your turn contain secrets: {failure:?}. Remove them.");
@@ -178,7 +193,7 @@ impl Factory {
                     self.ledger.commit(cx, id, message);
                 }
             },
-            Phase::Scanning => {
+            _ => {
                 let failure = judge_secrets(&scan).err();
                 self.ledger.record(
                     cx,
@@ -196,21 +211,33 @@ impl Factory {
                     None => self.review_next(cx, id),
                 }
             }
-            Phase::PublishScan => self.ledger.publish_scanned(cx, id, scan),
-            _ => {}
         }
     }
 
     /// A gate command ended; a failure of a gate the rules dropped meanwhile sends nothing back to the builder.
-    pub(super) fn gate_done(&mut self, cx: &mut Cx, id: &OrderId, index: usize, outcome: CommandOutcome) {
+    pub(super) fn gate_done(
+        &mut self,
+        cx: &mut Cx,
+        id: &OrderId,
+        index: usize,
+        outcome: Result<CommandOutcome, checks::Cause>,
+    ) {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        if *order.phase() != (Phase::Gate { index }) {
+        if order.phase() != (Phase::Gate { index }) {
             return;
         }
-        let gates = self.rules.gates_for(order.risk());
-        let started = self.ledger.scratch.get(id).and_then(|s| s.gate_running.clone());
+        let outcome = match outcome {
+            Ok(outcome) => outcome,
+            Err(why) => {
+                self.ledger.scratch(id).gate = None;
+                self.ledger.not_run(cx, id, checks::GATE, why.fault());
+                return;
+            }
+        };
+        let gates = self.regime.rules().gates_for(order.risk());
+        let started = self.ledger.scratch(id).gate.take().map(|g| g.command);
         let gate = started.or_else(|| gates.get(index).cloned());
         let name = gate
             .as_ref()
@@ -219,13 +246,10 @@ impl Factory {
             .as_ref()
             .is_some_and(|g| gates.iter().any(|c| c.name == g.name && c.run == g.run));
         if outcome.services_failed {
-            let scratch = self.ledger.scratch(id);
-            scratch.gate_started = None;
-            scratch.gate_running = None;
             // No builder can fix the host's Docker, so this costs no review round.
             let reason = crate::station::FailReason::Effect {
                 effect: "test services".into(),
-                detail: outcome.excerpt,
+                fault: Fault::new(FaultKind::NeedsUser, "", outcome.excerpt),
             };
             self.ledger.fail(cx, id, reason);
             return;
@@ -242,9 +266,6 @@ impl Factory {
             skipped: false,
         };
         self.ledger.emit(cx, id, Event::Gate { record });
-        let scratch = self.ledger.scratch(id);
-        scratch.gate_started = None;
-        scratch.gate_running = None;
         self.ledger.set_phase(cx, id, Phase::Idle);
         match failure.filter(|_| current) {
             Some(failure) => {
@@ -295,11 +316,15 @@ impl Factory {
         }
     }
 
-    pub(super) fn review_input(&mut self, cx: &mut Cx, id: &OrderId, diff: String, commits: String) {
-        if self.ledger.orders.get(id).map(Order::phase) != Some(&Phase::ReviewInput) {
+    pub(super) fn review_input(&mut self, cx: &mut Cx, id: &OrderId, input: Result<ReviewInput, checks::Cause>) {
+        if self.ledger.orders.get(id).map(Order::phase) != Some(Phase::ReviewInput) {
             return;
         }
-        self.ledger.scratch(id).review_input = Some((diff, commits));
+        let input = match input {
+            Ok(input) => input,
+            Err(why) => return self.ledger.not_run(cx, id, checks::REVIEW_INPUT, why.fault()),
+        };
+        self.ledger.scratch(id).review_input = Some((input.diff, input.commits));
         self.ledger.set_phase(cx, id, Phase::Idle);
         self.review_next(cx, id);
     }
@@ -369,7 +394,7 @@ impl Factory {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        if order.review().rounds() >= self.rules.limits().review_rounds() {
+        if order.review().rounds() >= self.regime.rules().limits().review_rounds() {
             self.ledger.wait(cx, id, WaitReason::ReviewRoundsSpent);
             return;
         }
@@ -379,20 +404,24 @@ impl Factory {
 
     fn seal_or_read_manifest(&mut self, cx: &mut Cx, id: &OrderId) {
         let Some(manifest) = self.ledger.scratch(id).manifest.take() else {
-            self.ledger.read_manifest(cx, &self.rules, id);
+            self.ledger.read_manifest(cx, self.regime.rules(), id);
             return;
         };
         self.seal(cx, id, manifest);
     }
 
     /// The manifest arrived: for sealing at the end of the review, or for checking the evidence before the take-over.
-    pub(super) fn manifest(&mut self, cx: &mut Cx, id: &OrderId, manifest: Manifest) {
+    pub(super) fn manifest(&mut self, cx: &mut Cx, id: &OrderId, manifest: Result<Manifest, checks::Cause>) {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        if *order.phase() != Phase::Manifest {
+        if order.phase() != Phase::Manifest {
             return;
         }
+        let manifest = match manifest {
+            Ok(manifest) => manifest,
+            Err(why) => return self.ledger.not_run(cx, id, checks::MANIFEST, why.fault()),
+        };
         let station = order.station();
         self.ledger.set_phase(cx, id, Phase::Idle);
         self.ledger.scratch(id).manifest = Some(manifest);
@@ -412,7 +441,7 @@ impl Factory {
             ManifestEntry::Copied { path, .. } => holds_credentials(path),
             ManifestEntry::Dependency { .. } => false,
         });
-        let bound = bound(&self.rules, order, manifest);
+        let bound = bound(self.regime.rules(), order, manifest);
         let mut deviations = order.deviations().to_vec();
         if order
             .review()
@@ -437,7 +466,7 @@ impl Factory {
             deviations.push(Deviation::CredentialsCopied);
         }
         let evidence = Evidence::new(bound, &commit, deviations).with_details(
-            current_records(&self.rules, order),
+            current_records(self.regime.rules(), order),
             order.review().log().to_vec(),
             order.costs(),
             order.provenance().to_vec(),
@@ -511,10 +540,11 @@ impl Ledger {
             run,
             images,
         };
-        let scratch = self.scratch(id);
-        scratch.gate_started = Some(cx.now.mono);
-        scratch.gate_stopping = false;
-        scratch.gate_running = Some(gate.clone());
+        self.scratch(id).gate = Some(RunningGate {
+            command: gate.clone(),
+            started: cx.now.mono,
+            stopping: false,
+        });
         cx.effect(effect);
     }
 
@@ -526,6 +556,11 @@ impl Ledger {
             copied: rules.copy().to_vec(),
         });
     }
+}
+
+/// A rule set or path scope the check cannot use, which only the user can mend.
+fn unusable(why: &impl ToString) -> Fault {
+    Fault::new(FaultKind::NeedsUser, "", why.to_string())
 }
 
 /// Whether `record` is a result of `gate`: the same name and command; a record from before commands were recorded

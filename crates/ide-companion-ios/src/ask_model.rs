@@ -1,6 +1,6 @@
 //! What the user picks in the sheet of a question request, and the answers that makes, without UIKit.
 
-use ide_companion::Asked;
+use ide_companion::{Asked, Request};
 
 /// The options picked and the own words typed for each question of a request.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -83,9 +83,86 @@ impl Picks {
     }
 }
 
+/// What the user decided in the panel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Decided {
+    /// The answer to each question in turn.
+    Answers(Vec<String>),
+    /// The question is declined.
+    Cancel,
+}
+
+/// The panel of a question request: what the user picked, and whether the answer is on its way, which leaves the panel
+/// as it is until the Mac took it.
+#[derive(Debug)]
+pub(crate) struct Panel {
+    request: Request,
+    picks: Picks,
+    sending: bool,
+}
+
+impl Panel {
+    pub(crate) fn new(request: Request) -> Panel {
+        Panel {
+            picks: Picks::new(&request.questions),
+            request,
+            sending: false,
+        }
+    }
+
+    /// The entry of the request the panel answers.
+    pub(crate) fn entry(&self) -> u64 {
+        self.request.entry
+    }
+
+    pub(crate) fn questions(&self) -> &[Asked] {
+        &self.request.questions
+    }
+
+    pub(crate) fn declinable(&self) -> bool {
+        self.request.declinable
+    }
+
+    pub(crate) fn sending(&self) -> bool {
+        self.sending
+    }
+
+    /// Notes whether the answer is on its way; whether that changes the panel.
+    pub(crate) fn set_sending(&mut self, sending: bool) -> bool {
+        std::mem::replace(&mut self.sending, sending) != sending
+    }
+
+    /// Picks option `option` of question `question` or drops it again; gives the own words left in its field.
+    pub(crate) fn pick(&mut self, question: usize, option: usize) -> &str {
+        self.picks.toggle(&self.request.questions, question, option);
+        self.picks.own(question)
+    }
+
+    /// Takes `text` as the own words for question `question`.
+    pub(crate) fn type_own(&mut self, question: usize, text: &str) {
+        self.picks.type_own(&self.request.questions, question, text);
+    }
+
+    pub(crate) fn picked(&self, question: usize, option: usize) -> bool {
+        self.picks.picked(question, option)
+    }
+
+    /// What sending decides; `None` while a question has no answer or an answer is on its way.
+    pub(crate) fn submit(&self) -> Option<Decided> {
+        (!self.sending)
+            .then(|| self.picks.answers(&self.request.questions))?
+            .map(Decided::Answers)
+    }
+
+    /// What closing the panel decides; `None` where the agent cannot decline or an answer is on its way.
+    pub(crate) fn cancel(&self) -> Option<Decided> {
+        (self.request.declinable && !self.sending).then_some(Decided::Cancel)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use ide_companion::Offered;
+    use ide_companion::{Offered, RequestKind};
 
     use super::*;
 
@@ -140,5 +217,41 @@ mod tests {
         );
         picks.type_own(&questions, 1, "   ");
         assert_eq!(picks.answers(&questions), None);
+    }
+
+    fn panel(questions: Vec<Asked>, declinable: bool) -> Panel {
+        Panel::new(Request {
+            entry: 7,
+            kind: RequestKind::Question,
+            title: "Which?".into(),
+            detail: String::new(),
+            choices: Vec::new(),
+            takes_text: true,
+            questions,
+            token: "token".into(),
+            declinable,
+        })
+    }
+
+    #[test]
+    fn the_panel_sends_once_every_question_has_an_answer_and_only_once() {
+        let mut panel = panel(vec![asked(false)], true);
+        assert_eq!((panel.entry(), panel.questions().len(), panel.submit()), (7, 1, None));
+        panel.type_own(0, "none");
+        assert_eq!(panel.pick(0, 1), "", "an option takes the place of the own words");
+        assert!(panel.picked(0, 1));
+        let decided = Some(Decided::Answers(vec!["Spaces".into()]));
+        assert_eq!(panel.submit(), decided);
+        assert!(panel.set_sending(true) && !panel.set_sending(true));
+        assert!(panel.sending() && panel.declinable());
+        assert_eq!((panel.submit(), panel.cancel()), (None, None));
+        panel.set_sending(false);
+        assert_eq!(panel.submit(), decided, "a refused answer can go again");
+    }
+
+    #[test]
+    fn only_a_question_the_agent_can_decline_is_declined() {
+        assert_eq!(panel(Vec::new(), true).cancel(), Some(Decided::Cancel));
+        assert_eq!(panel(Vec::new(), false).cancel(), None);
     }
 }

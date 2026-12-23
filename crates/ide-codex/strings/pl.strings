@@ -14,3 +14,8 @@
 "Voller Zugriff" = "Pełny dostęp";
 "Zusammenarbeit" = "Współpraca";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Nie wiadomo, czy agent przyjął wiadomość. Zajrzyj do rozmowy, zanim wyślesz ją ponownie.";
+"Der Agent kennt die Einstellung {} nicht." = "Agent nie zna ustawienia {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Agent nie przyjmuje teraz więcej próśb.";
+"Die Antwort auf {} passt nicht zum Formular." = "Odpowiedź dla {} nie pasuje do formularza.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Nie udało się odczytać całego polecenia";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Nie udało się odczytać całej prośby o uprawnienie";

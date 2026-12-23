@@ -6,7 +6,8 @@
 )]
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use ide_agent::stub::{Answer, Stub};
@@ -14,7 +15,7 @@ use ide_agent::{
     ApiKey, Approval, Config, Endpoint, Event, Http, Policy, PriceTable, Profile, Provider, ProviderKind, Session,
     Workspace,
 };
-use ide_thread::{Entry, EntryKind, Lane, Notice, Status, Thread, ThreadId, UserMessage};
+use ide_thread::{Change, Entry, EntryKind, Field, Lane, Notice, Status, Thread, ThreadId, UserMessage};
 use serde_json::{Value, json};
 
 /// A scratch project with a file to work on, removed when dropped.
@@ -64,8 +65,35 @@ pub(crate) fn says(text: &str) -> Answer {
 }
 
 pub(crate) struct Run {
-    pub session: Session,
+    pub session: Arc<Session>,
     pub events: Arc<Mutex<Vec<Event>>>,
+    /// Hears of the end of each turn.
+    ended: Receiver<()>,
+}
+
+impl Run {
+    /// The session `open` makes with what hears its events.
+    pub(crate) fn of(open: impl FnOnce(Box<dyn Fn(Event) + Send + Sync>) -> Session) -> Run {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let (end, ended) = channel();
+        let session = Arc::new_cyclic(|me: &Weak<Session>| {
+            let (me, heard) = (me.clone(), events.clone());
+            open(Box::new(move |event| {
+                let status =
+                    matches!(&event, Event::Changed(changes) if changes.contains(&Change::Header(Field::Status)));
+                heard.lock().unwrap().push(event);
+                if status && me.upgrade().is_some_and(|session| rests(&session)) {
+                    let _ = end.send(());
+                }
+            }))
+        });
+        Run { session, events, ended }
+    }
+}
+
+/// Whether no turn of `session` runs.
+fn rests(session: &Session) -> bool {
+    !session.is_running() && session.with_thread(|thread| thread.status() == Status::Idle)
 }
 
 pub(crate) fn config(
@@ -108,10 +136,7 @@ pub(crate) fn config(
 }
 
 pub(crate) fn start(config: Config) -> Run {
-    let events = Arc::new(Mutex::new(Vec::new()));
-    let sink = events.clone();
-    let session = Session::start(config, move |event| sink.lock().unwrap().push(event));
-    Run { session, events }
+    Run::of(|hear| Session::start(config, hear))
 }
 
 pub(crate) fn send(run: &Run, text: &str) {
@@ -133,10 +158,16 @@ pub(crate) fn wait_for(run: &Run, what: &str, ready: impl Fn(&Thread) -> bool) -
     })
 }
 
+/// The thread once the turn sent last ended; each turn's end counts once.
 pub(crate) fn idle(run: &Run) -> Thread {
-    wait_for(run, "the turn's end", |t| {
-        t.status() == Status::Idle && !run.session.is_running()
-    })
+    let ended = run.ended.recv_timeout(Duration::from_secs(20));
+    let thread = run.session.snapshot();
+    assert!(
+        ended.is_ok() && rests(&run.session),
+        "waited in vain for the turn's end: {:#?}",
+        thread.entries(&Lane::Main)
+    );
+    thread
 }
 
 pub(crate) fn entries(thread: &Thread) -> Vec<Entry> {

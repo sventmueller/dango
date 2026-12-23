@@ -28,7 +28,7 @@ pub(crate) fn bar_subject(controller: &WindowController, focused: TabId) -> Opti
         // Tab ids count per window, so an editor of another window may carry the same one.
         .find(|view| {
             crate::editor::tab_of(view) == Some(focused)
-                && view.window().is_some_and(|window| controller.owns_window(&window))
+                && view.window().is_some_and(|window| controller.tabs().owns(&window))
         });
     editor
         .or_else(|| crate::preview::editor_of(controller, focused))
@@ -45,7 +45,8 @@ pub(crate) fn show_bar(bar: &FormatBar, subject: Option<&EditorTextView>) {
 
 /// An editor opened `view` at the user's request: a Markdown file gets its preview beside it, if the user wants that.
 pub(crate) fn opened(view: &EditorTextView) {
-    use ide_core::settings::{Settings, keys};
+    use ide_core::settings::Settings;
+    use ide_ui_settings::keys;
     if is_markdown(view) && Settings::load_user().get(&keys::MARKDOWN_PREVIEW) {
         crate::preview::open_beside(view, true);
     }

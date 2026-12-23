@@ -8,10 +8,13 @@ use std::path::{Path, PathBuf};
 use ide_companion::{Backing, Kind, Session, Snapshot, Status, Workspace as Shown};
 use ide_wire::TerminalInfo;
 
-use super::state::{Agent, Ids, folder_name, shown};
+use super::Host;
+use super::companion::Identity;
+use super::ids::Ids;
 use super::{names, view};
-use crate::bridge::Identity;
-use crate::hub::Hub;
+use crate::sessions::Agent;
+use crate::tabs::folder_name;
+use crate::tabs::workspace_list::shown;
 use crate::tabs::{Tab, Workspace};
 
 /// What the snapshot reads: the server's terminals and sessions.
@@ -55,7 +58,7 @@ pub(crate) fn backing<'a>(agents: &'a [Agent], tab: &Tab) -> Option<&'a Agent> {
 }
 
 /// The permission modes the client that shows `agent` reports for its tab, which alone knows Plan+ (E397).
-pub(crate) fn client_modes(hub: &Hub, agent: &Agent) -> Option<Vec<ide_companion::ModeChoice>> {
+pub(crate) fn client_modes(hub: &dyn Host, agent: &Agent) -> Option<Vec<ide_companion::ModeChoice>> {
     let kept = hub.tabs().kept();
     let shown = (kept.workspaces.into_iter())
         .filter(|workspace| workspace.live.is_some())
@@ -66,7 +69,7 @@ pub(crate) fn client_modes(hub: &Hub, agent: &Agent) -> Option<Vec<ide_companion
 }
 
 /// The server's snapshot under `identity`.
-pub(crate) fn snapshot(hub: &Hub, agents: &[Agent], identity: &Identity) -> Snapshot {
+pub(crate) fn snapshot(hub: &dyn Host, agents: &[Agent], identity: &Identity) -> Snapshot {
     let ids = identity.ids();
     let mut running = Running {
         terminals: hub.terminals().list().into_iter().map(|t| (t.id, t)).collect(),
@@ -113,7 +116,7 @@ pub(crate) fn snapshot(hub: &Hub, agents: &[Agent], identity: &Identity) -> Snap
 }
 
 fn session(
-    hub: &Hub,
+    hub: &dyn Host,
     tab: &Tab,
     workspace: &Workspace,
     id: &str,
@@ -142,6 +145,7 @@ fn session(
             running.used_terminals.insert(*number);
             let info = running.terminals.get(number)?;
             session.id = ids.terminal(*number);
+            session.agent = agent_in_front(info);
             if client.is_none() {
                 session.title = terminal_title(info);
                 session.detail = info.front.name().unwrap_or_default().to_owned();
@@ -195,7 +199,7 @@ fn home_of(cwd: &Path, kept: &[PathBuf]) -> PathBuf {
 }
 
 /// The server's terminals and sessions no tab names, by the kept workspace or the folder they run in.
-fn orphans(hub: &Hub, running: &Running<'_>, ids: &Ids, kept: &[PathBuf]) -> BTreeMap<PathBuf, Vec<Session>> {
+fn orphans(hub: &dyn Host, running: &Running<'_>, ids: &Ids, kept: &[PathBuf]) -> BTreeMap<PathBuf, Vec<Session>> {
     let mut folders: BTreeMap<PathBuf, Vec<Session>> = BTreeMap::new();
     let mut terminals: Vec<&TerminalInfo> = running.terminals.values().collect();
     terminals.sort_by_key(|terminal| terminal.id);
@@ -215,7 +219,7 @@ fn orphans(hub: &Hub, running: &Running<'_>, ids: &Ids, kept: &[PathBuf]) -> BTr
             } else {
                 Status::Idle
             },
-            agent: None,
+            agent: agent_in_front(terminal),
             finished: 0,
             thread: None,
             command: None,
@@ -241,6 +245,14 @@ fn orphans(hub: &Hub, running: &Running<'_>, ids: &Ids, kept: &[PathBuf]) -> BTr
     folders
 }
 
+/// The coding agent that runs in `terminal`, by the name of its executable.
+fn agent_in_front(terminal: &TerminalInfo) -> Option<String> {
+    match &terminal.front {
+        ide_wire::TerminalFront::Agent(name) => Some(name.clone()),
+        _ => None,
+    }
+}
+
 fn terminal_title(terminal: &TerminalInfo) -> String {
     if terminal.title.is_empty() {
         terminal.name.clone().unwrap_or_else(|| folder_name(&terminal.cwd))
@@ -249,7 +261,7 @@ fn terminal_title(terminal: &TerminalInfo) -> String {
     }
 }
 
-fn shown_workspace(hub: &Hub, workspace: &Workspace, id: &str, identity: &Identity) -> Shown {
+fn shown_workspace(hub: &dyn Host, workspace: &Workspace, id: &str, identity: &Identity) -> Shown {
     let live = workspace.live.as_ref();
     Shown {
         served: live.and_then(|live| live.served.clone()),
@@ -260,7 +272,9 @@ fn shown_workspace(hub: &Hub, workspace: &Workspace, id: &str, identity: &Identi
         remote: workspace.remote.clone(),
         agents: match live {
             Some(live) => live.agents.clone(),
-            None if workspace.runs() && workspace.remote.is_none() => super::catalogue::offers(hub),
+            None if workspace.runs() && workspace.remote.is_none() => {
+                crate::catalogue::offers(hub.agents(), hub.companion().agents())
+            }
             None => Vec::new(),
         },
         trusted: workspace.trusted,
@@ -281,7 +295,7 @@ fn shown_workspace(hub: &Hub, workspace: &Workspace, id: &str, identity: &Identi
 
 /// The workspace of a folder that is on no list and only has work running in it: nothing new starts there before the
 /// user trusts it (E22, E478).
-fn orphan_workspace(hub: &Hub, folder: &Path, id: &str, identity: &Identity) -> Shown {
+fn orphan_workspace(hub: &dyn Host, folder: &Path, id: &str, identity: &Identity) -> Shown {
     let trusted = hub.tabs().trusts(folder);
     Shown {
         served: None,
@@ -291,7 +305,7 @@ fn orphan_workspace(hub: &Hub, folder: &Path, id: &str, identity: &Identity) -> 
         mac: identity.name.clone(),
         remote: None,
         agents: if trusted {
-            super::catalogue::offers(hub)
+            crate::catalogue::offers(hub.agents(), hub.companion().agents())
         } else {
             Vec::new()
         },
@@ -304,7 +318,7 @@ fn orphan_workspace(hub: &Hub, folder: &Path, id: &str, identity: &Identity) -> 
 }
 
 /// The client and its id of what the iPhone knows as `target`, if a connected client has it open.
-pub(crate) fn client_target(hub: &Hub, agents: &[Agent], ids: &Ids, target: &str) -> Option<(u64, String)> {
+pub(crate) fn client_target(hub: &dyn Host, agents: &[Agent], ids: &Ids, target: &str) -> Option<(u64, String)> {
     let kept = hub.tabs().kept();
     for workspace in &kept.workspaces {
         let Some(live) = &workspace.live else { continue };
@@ -328,7 +342,7 @@ pub(crate) fn client_target(hub: &Hub, agents: &[Agent], ids: &Ids, target: &str
 }
 
 /// The id the iPhone knows the tab by that a client knows as `client`.
-pub(crate) fn shown_id(hub: &Hub, agents: &[Agent], ids: &Ids, client: &str) -> Option<String> {
+pub(crate) fn shown_id(hub: &dyn Host, agents: &[Agent], ids: &Ids, client: &str) -> Option<String> {
     let kept = hub.tabs().kept();
     let tab = (kept.workspaces.iter().flat_map(|w| w.tabs.iter()))
         .find(|tab| tab.client.as_ref().is_some_and(|c| c.client == client))?;
@@ -348,12 +362,12 @@ pub(crate) fn shown_id(hub: &Hub, agents: &[Agent], ids: &Ids, client: &str) -> 
 }
 
 /// The kept workspace the iPhone knows as `id`, with whether it is reported by a client.
-pub(crate) fn workspace_of(hub: &Hub, ids: &Ids, id: &str) -> Option<Workspace> {
+pub(crate) fn workspace_of(hub: &dyn Host, ids: &Ids, id: &str) -> Option<Workspace> {
     (hub.tabs().kept().workspaces.into_iter()).find(|workspace| ids.workspace(&workspace.folder) == id)
 }
 
 /// Drops the kept tabs whose terminal or session ended.
-pub(crate) fn prune(hub: &Hub, agents: &[Agent]) {
+pub(crate) fn prune(hub: &dyn Host, agents: &[Agent]) {
     let terminals: HashSet<u64> = hub.terminals().list().into_iter().map(|t| t.id).collect();
     let running = Running {
         terminals: HashMap::new(),
@@ -370,7 +384,7 @@ pub(crate) fn prune(hub: &Hub, agents: &[Agent]) {
 }
 
 /// Learns the agent's id of each tab's session that has one by now, which a client needs to open it.
-pub(crate) fn name_conversations(hub: &Hub, agents: &[Agent]) {
+pub(crate) fn name_conversations(hub: &dyn Host, agents: &[Agent]) {
     let kept = hub.tabs().kept();
     let unnamed = (kept.workspaces.iter().flat_map(|w| w.tabs.iter()))
         .filter(|tab| tab.backing == Backing::Agent(String::new()))

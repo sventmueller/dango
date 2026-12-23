@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "Prihláste sa spustením príkazu claude v termináli: {}";
 "Unerwartete Antwort: {}" = "Neočakávaná odpoveď: {}";
 "{} wurde nicht gefunden." = "{} sa nenašlo.";
+"Der Agent arbeitet noch." = "Agent ešte pracuje.";

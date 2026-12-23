@@ -1,5 +1,5 @@
-//! Helpers every crate needs live once, in `ide-core`, and the others call or re-export them: shell quoting, the wall
-//! clock in milliseconds, whether a file is a program, and the reading of git's `.git` files. A free function of such a
+//! Helpers several crates need live once, in `ide-core`, and the others call or re-export them: shell quoting, the wall
+//! clock in milliseconds, whether a file is a program; and in `ide-git-files` the reading of git's `.git` files. A free function of such a
 //! name elsewhere is a new copy, whose differences from the original are how the copies drifted apart before. xtask
 //! keeps its own, since it depends on no crate of the app.
 
@@ -14,9 +14,9 @@ const HOMES: [(&str, &str); 8] = [
     ("now_ms", "crates/ide-core/src/clock.rs"),
     ("now_ms_f64", "crates/ide-core/src/clock.rs"),
     ("is_executable", "crates/ide-core/src/program.rs"),
-    ("gitdir_of", "crates/ide-core/src/git_files/mod.rs"),
-    ("git_path", "crates/ide-core/src/git_files/mod.rs"),
-    ("packed_refs", "crates/ide-core/src/git_files/mod.rs"),
+    ("gitdir_of", "crates/ide-git-files/src/lib.rs"),
+    ("git_path", "crates/ide-git-files/src/lib.rs"),
+    ("packed_refs", "crates/ide-git-files/src/lib.rs"),
 ];
 
 /// The functions of a helper's name that may stay outside its home, by file and name.

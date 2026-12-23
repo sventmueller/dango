@@ -18,7 +18,7 @@ use objc2::MainThreadOnly;
 use objc2_app_kit::NSWindow;
 use splat_i18n::{t, tf};
 
-use crate::host::host;
+use crate::host::{events_host, remotes_host, ssh_host, windows_host};
 use crate::{ask, sheet};
 
 #[cfg(feature = "selftest")]
@@ -129,7 +129,7 @@ impl Remotes {
             target.clone(),
             ide_remote::control_path(&dir),
             askpass,
-            host().ssh_options(),
+            ssh_host().ssh_options(),
             None,
         )
     }
@@ -165,11 +165,18 @@ impl Remotes {
 
     /// The remote workspace `folder` belongs to, if it belongs to one.
     pub fn of_folder(&self, folder: &Path) -> Option<Rc<Remote>> {
-        self.find(|remote| folder.starts_with(&remote.base)).or_else(|| {
-            // A list or watcher may hold the folder with its links resolved, such as `/private/var` for `/var`.
-            let real = folder.canonicalize().ok()?;
-            self.find(|remote| remote.base.canonicalize().is_ok_and(|base| real.starts_with(base)))
-        })
+        // A list or watcher may hold the folder with its links resolved, such as `/private/var` for `/var`.
+        self.find(|remote| folder.starts_with(&remote.base))
+            .or_else(|| self.find(|remote| folder.starts_with(remote.real_base.resolve(&remote.base))))
+            .or_else(|| {
+                // Only a path that names a copy is worth the disk, which most folders asked about are not.
+                self.find(|remote| {
+                    let name = remote.base.file_name();
+                    folder.iter().any(|part| Some(part) == name)
+                })?;
+                let real = ide_ui_common::disk::real_path(folder);
+                self.find(|remote| real.starts_with(remote.real_base.resolve(&remote.base)))
+            })
     }
 
     fn find(&self, wanted: impl Fn(&Remote) -> bool) -> Option<Rc<Remote>> {
@@ -206,6 +213,8 @@ pub struct Remote {
     token: String,
     /// The folder the workspace's tabs and agents start in on this Mac.
     pub base: PathBuf,
+    /// `base` with its links resolved, once it is there.
+    real_base: ide_ui_common::disk::RealPaths,
     /// The stand-ins of the agent programs installed there.
     bin: PathBuf,
     state: RefCell<State>,
@@ -254,6 +263,7 @@ impl Remote {
             connection: RefCell::new(connection),
             token,
             base,
+            real_base: ide_ui_common::disk::RealPaths::default(),
             bin,
             state: RefCell::new(State::Closed),
             home: RefCell::new(None),
@@ -271,6 +281,11 @@ impl Remote {
         })
     }
 
+    /// Whether `folder` is the workspace's folder on this Mac, also with its links resolved.
+    pub fn is_base(&self, folder: &Path) -> bool {
+        folder == self.base || folder == self.real_base.resolve(&self.base)
+    }
+
     /// The home folder there, once the connection looked at the machine.
     pub fn home_there(&self) -> Option<String> {
         self.home.borrow().clone()
@@ -281,24 +296,24 @@ impl Remote {
         self.target.borrow().clone()
     }
 
-    /// Opens the connection unless it is open or opening.
+    /// Opens the connection unless it is open or opening; one that still closes opens again right after.
     pub fn connect(&self) {
-        if matches!(self.connection.borrow().state(), State::Connecting | State::Connected) {
+        let connection = self.connection.borrow().clone();
+        if matches!(connection.state(), State::Connecting | State::Connected) {
             return;
         }
         self.tried_password.set(false);
-        let token = self.token.clone();
-        self.connection.borrow().open(move |state| {
-            let (token, state) = (token.clone(), state.clone());
-            main_soon(move || changed(&token, state));
+        let (token, of) = (self.token.clone(), Arc::downgrade(&connection));
+        connection.open(move |state| {
+            let (token, of, state) = (token.clone(), of.clone(), state.clone());
+            main_soon(move || heard(&token, &of, state));
         });
         self.show(State::Connecting);
     }
 
     /// Closes the connection, which ends the workspace's terminals and agents.
     pub fn disconnect(&self) {
-        let connection = self.connection.borrow().clone();
-        ide_core::thread::detach_or_run("closing a remote connection", move || connection.close());
+        self.connection.borrow().close_behind();
         self.show(State::Closed);
     }
 
@@ -392,20 +407,43 @@ impl Remote {
         let Some(here) = self.here(path) else {
             return false;
         };
-        if here.exists() || here == self.base || self.state() != State::Connected {
+        if here == self.base || self.state() != State::Connected {
             open(here);
             return true;
         }
         let id = self.next_wait.get() + 1;
         self.next_wait.set(id);
         self.waiting.borrow_mut().push((id, Box::new(open)));
+        let (token, wanted, missing) = (self.token.clone(), here.clone(), here.clone());
+        let asked = ide_ui_common::disk::asked(
+            &ide_core::lane::READS,
+            "looking for a file of a remote copy",
+            move || wanted.exists().then_some(wanted),
+            move |there| {
+                let Some(remote) = remotes_host().by_token(&token) else {
+                    return;
+                };
+                match there {
+                    Some(there) => remote.fetched(id, there),
+                    None => remote.fetch(id, missing),
+                }
+            },
+        );
+        if !asked {
+            self.fetched(id, here);
+        }
+        true
+    }
+
+    /// Fetches `here` of the copy from the server for the opening `id` that waits for it.
+    fn fetch(&self, id: u64, here: PathBuf) {
         let (mirror, token, wanted) = (self.mirror(), self.token.clone(), here.clone());
         let fetched = ide_core::thread::detach("fetching a file of a remote copy", move || {
             if let Err(error) = mirror.fetch(&wanted) {
                 ide_core::diag::report("fetching a file of a remote copy", error);
             }
             main_soon(move || {
-                if let Some(remote) = host().by_token(&token) {
+                if let Some(remote) = remotes_host().by_token(&token) {
                     remote.fetched(id, wanted);
                 }
             });
@@ -413,7 +451,6 @@ impl Remote {
         if fetched.is_err() {
             self.fetched(id, here);
         }
-        true
     }
 
     fn fetched(&self, id: u64, here: PathBuf) {
@@ -472,7 +509,7 @@ impl Remote {
             self.forwards_ended();
         }
         *self.state.borrow_mut() = state;
-        host().changed();
+        events_host().changed();
     }
 }
 
@@ -500,7 +537,7 @@ fn connection(target: &Target, base: &Path, bin: &Path, token: &str) -> Arc<Conn
         target.clone(),
         ide_remote::control_path(dir),
         askpass,
-        host().ssh_options(),
+        ssh_host().ssh_options(),
         Some(base.to_path_buf()),
     );
     let (forward, bin) = (connection.forward(), bin.to_path_buf());
@@ -523,9 +560,23 @@ fn from_home(folder: &str, home: Option<&str>) -> String {
     }
 }
 
+/// The connection `of` the workspace with `token` said it is `state`, which is news only while it still is: the user may
+/// have closed it, or pointed the workspace elsewhere, before the main thread got here.
+fn heard(token: &str, of: &std::sync::Weak<Connection>, state: State) {
+    let current = remotes_host().by_token(token).is_some_and(|remote| {
+        let connection = remote.connection.borrow();
+        std::ptr::eq(Arc::as_ptr(&connection), of.as_ptr()) && connection.state() == state
+    });
+    if current {
+        changed(token, state);
+    }
+}
+
 /// The connection of the workspace with `token` is now `state`.
 fn changed(token: &str, state: State) {
-    let Some(remote) = host().by_token(token) else { return };
+    let Some(remote) = remotes_host().by_token(token) else {
+        return;
+    };
     remote.show(state.clone());
     if state != State::Connected {
         remote.mirror().close();
@@ -561,14 +612,14 @@ fn find_agents(remote: &Rc<Remote>) {
             ide_core::diag::report("writing a remote workspace's stand-ins", error);
         }
         main_soon(move || {
-            let remote = host().by_token(&token);
+            let remote = remotes_host().by_token(&token);
             if let Some(remote) = &remote {
                 remote.found(probe.home);
                 remote.found_server(probe.server);
             }
-            host().changed();
+            events_host().changed();
             if let Some(remote) = remote {
-                host().resume(&remote);
+                events_host().resume(&remote);
             }
         });
     });
@@ -576,10 +627,10 @@ fn find_agents(remote: &Rc<Remote>) {
 
 /// Tells about the end of the connection in the window of the workspace, offering to connect again.
 fn report(remote: &Rc<Remote>, message: &str, detail: &str) {
-    if host().is_quitting() {
+    if events_host().is_quitting() {
         return;
     }
-    let Some(window) = host().window_of(&remote.base) else {
+    let Some(window) = windows_host().window_of(&remote.base) else {
         return;
     };
     let weak = Rc::downgrade(remote);

@@ -574,9 +574,9 @@ fn with_siblings(name: &str) -> (std::path::PathBuf, Git) {
     (dir, git)
 }
 
-/// Commits to `git` an `ide-wire` that speaks `protocol` alone, with its recorded messages, not released yet.
+/// Commits to `git` an `ide-wire-types` that speaks `protocol` alone, with its recorded messages, not released yet.
 fn speaking(git: &Git, protocol: u32) {
-    let wire = git.dir().join("crates/ide-wire/src");
+    let wire = git.dir().join("crates/ide-wire-types/src");
     files::create_dir_all(&wire).unwrap();
     let numbers = format!("pub const PROTOCOL: u32 = {protocol};\npub const OLDEST_PROTOCOL: u32 = {protocol};\n");
     files::write(wire.join("handshake.rs"), numbers).unwrap();

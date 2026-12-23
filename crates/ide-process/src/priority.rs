@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use ide_core::system::children;
 
-use crate::Kind;
+use crate::kind::Kind;
 
 /// The short name of process `pid`.
 fn name(pid: u32) -> Option<String> {

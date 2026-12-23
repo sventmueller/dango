@@ -103,7 +103,7 @@ fn npm_install(controller: Retained<WindowController>) {
             if !installed {
                 return give_up(scenario(), "the project gets ESLint with npm");
             }
-            controller.open_file(&root().join(SCRIPT));
+            controller.tabs().open_file(&root().join(SCRIPT));
             servers_ready(SCRIPT, "ESLint", eslint_error);
         },
     );
@@ -218,7 +218,7 @@ fn quick_fix() {
 /// Goes on with Emmet, which `companions-eslint-latest` leaves out.
 fn to_emmet() {
     if let Some(controller) = window::for_project(&root()) {
-        controller.open_file(&root().join(PAGE));
+        controller.tabs().open_file(&root().join(PAGE));
     }
     servers_ready(PAGE, "Emmet", emmet);
 }

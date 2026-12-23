@@ -1,31 +1,44 @@
-//! The document model and the view in step: every edit of the view goes into the model, every change of the model
-//! into the view, and what follows the text hears of both; after a panic in a callback the editor puts all of it back
-//! in step (Review B9).
+//! The document and its view in step. The document owns the text: every edit of the view goes into it and every change
+//! of it into the view, each told apart by the document's revision, and what follows the text hears of both. An editor
+//! whose view shows another revision, and one that a panic in a callback left half way, takes the document's text anew
+//! (Review B9).
 
-use ide_document::{Change, Edit};
+use std::cell::Cell;
+
+use ide_document::{Change, Document, Edit, Revision};
 use objc2::DefinedClass;
-use objc2::rc::Weak;
 use objc2_app_kit::NSTextStorage;
 use objc2_foundation::NSRange;
 
-use ide_core::signpost::name;
-
 use super::EditorTextView;
-use super::system::step;
-use crate::State;
-use crate::insets::Layer;
+use crate::followers::{self, FOLLOWERS};
 use crate::resync::Step;
-use crate::util::{FlagGuard, ns};
-use crate::{
-    blame, changes, conflict, file, fold, highlight, insets, line_diagnostics, long_lines, minimap, multi,
-    notify_change, predict, recovery, sticky, structure, undo_step, vim, whitespace,
-};
+use crate::util::{FlagGuard, OnDrop, ns};
+use crate::{fold, multi, undo_step, vim};
+
+/// How an editor's view stands to its document.
+pub(crate) struct Sync {
+    /// The document's revision whose text the view shows.
+    shown: Cell<Revision>,
+    /// Whether the editor waits to be put back in step (Review B9).
+    recovery: crate::resync::Recovery,
+}
+
+impl Sync {
+    /// The state of a view that gets the text of `document` before it follows it.
+    pub(super) fn of(document: &Document) -> Sync {
+        Sync {
+            shown: Cell::new(document.revision()),
+            recovery: crate::resync::Recovery::default(),
+        }
+    }
+}
 
 impl EditorTextView {
     /// What an AppKit callback of the editor does, with `fallback` if a bug in it panics; the editor then puts itself
     /// back in step on the next turn of the run loop.
     pub(super) fn guarded<R>(&self, fallback: R, f: impl FnOnce() -> R) -> R {
-        self.ivars().recovering.guarded(fallback, f, || self.ask_resync())
+        self.ivars().sync.recovery.guarded(fallback, f, || self.ask_resync())
     }
 
     fn ask_resync(&self) {
@@ -38,23 +51,16 @@ impl EditorTextView {
         if crate::find_editor_in(cx, self.ivars().serial).is_none() {
             return;
         }
-        let failed = self.ivars().recovering.resync(
+        let failed = self.ivars().sync.recovery.resync(
             || self.string().to_string() != self.document().text().to_string(),
-            |step| self.resync_step(cx, step),
+            followers::restarting(FOLLOWERS),
+            |step| match step {
+                Step::ShowDocument => self.show_document(),
+                Step::Restart(follower) => follower.restart(self),
+            },
         );
         if !failed.is_empty() {
             ide_core::diag::report("putting an editor back in step", format!("{failed:?} panicked"));
-        }
-    }
-
-    fn resync_step(&self, cx: &State, step: Step) {
-        match step {
-            Step::ShowDocument => self.show_document(),
-            Step::ResendText => crate::lsp::opened(self),
-            Step::Recolor => highlight::recolor_all(self),
-            Step::DropInsets => self.drop_insets(),
-            Step::ShowDirty => file::show_dirty_anew(self),
-            Step::Follow => self.follow_anew(cx),
         }
     }
 
@@ -65,37 +71,30 @@ impl EditorTextView {
         let text = self.document().text().to_string();
         let _applying = FlagGuard::raise(&self.ivars().applying);
         self.setString(&ns(&text));
+        self.ivars().sync.shown.set(self.document().revision());
     }
 
-    /// Takes away the insets that may sit on the wrong text; each comes back from where it came from.
-    fn drop_insets(&self) {
-        predict::forget(self);
-        for layer in [Layer::Inlay, Layer::Diagnostics, Layer::Blame] {
-            insets::clear(self, layer);
-        }
-        insets::reset(self);
-        line_diagnostics::refresh(self);
-        blame::cursor_moved(self);
+    /// Whether the view shows the document's current text, as far as the revision it took last and the lengths tell.
+    fn in_step(&self) -> bool {
+        let document = self.document();
+        self.ivars().sync.shown.get() == document.revision()
+            && self
+                .storage()
+                .is_some_and(|storage| storage.length() == document.text().len_utf16())
     }
 
-    /// What follows the text takes it from the start: the crash copy, the conflict count, the change marks, Vim, the
-    /// previews, a project search and the views beside the text.
-    fn follow_anew(&self, cx: &State) {
-        recovery::changed(cx, self);
-        conflict::text_changed(self);
-        changes::schedule(self);
-        vim::changed(self);
-        crate::host::edited(self);
-        minimap::redraw(self);
-        sticky::schedule(self, true);
-        structure::restart(self);
-        if let Some(gutter) = self.ivars().around.gutter.borrow().as_ref().and_then(Weak::load) {
-            gutter.fit();
-        }
-        fold::relayout(self);
+    /// Has the view take the document's text anew on the next turn, as it shows another one.
+    fn drifted(&self, what: &str) {
+        ide_core::diag::report("editor out of step with its document", what);
+        self.ivars().sync.recovery.ask(|| self.ask_resync());
     }
 
     pub(super) fn follow_edit(&self, storage: &NSTextStorage, range: NSRange, delta: isize) {
+        // Made in another revision's text, the edit would land in the wrong place of the document.
+        if self.ivars().sync.shown.get() != self.document().revision() {
+            self.drifted("an edit of an older text");
+            return;
+        }
         let old_length = usize::try_from(isize::try_from(range.length).unwrap_or(0) - delta).unwrap_or(0);
         let text = storage.string().substringWithRange(range).to_string();
         let edit = Edit {
@@ -104,58 +103,14 @@ impl EditorTextView {
         };
         let change = self.ivars().document.borrow_mut().apply(edit);
         match change {
-            Ok(change) => self.changed(&change),
-            Err(error) => {
-                ide_core::diag::report("editor out of step with its document", format!("{error:?}"));
-                self.ivars().recovering.ask(|| self.ask_resync());
+            Ok(change) => {
+                self.ivars().sync.shown.set(change.revision);
+                followers::follow(FOLLOWERS, self, std::slice::from_ref(&change));
+                if !self.in_step() {
+                    self.drifted("the lengths differ after an edit");
+                }
             }
-        }
-    }
-
-    /// What follows an edit of the document, from the view or from the model.
-    pub(crate) fn changed(&self, change: &Change) {
-        self.changed_all(std::slice::from_ref(change));
-    }
-
-    /// What follows edits of the document: each moves what sits on the text and goes to the language servers, and the
-    /// work they cause runs once for all of them.
-    fn changed_all(&self, changes: &[Change]) {
-        if changes.is_empty() {
-            return;
-        }
-        let cx = self.cx();
-        let mut lines = false;
-        for change in changes {
-            step(name!("edit: highlight"), || highlight::edited(self, change));
-            step(name!("edit: folds"), || fold::shift(self, change));
-            step(name!("edit: structure"), || structure::edited(self, change));
-            step(name!("edit: carets"), || multi::shift(self, change));
-            step(name!("edit: insets"), || insets::shift(self, change));
-            step(name!("edit: stale change marks"), || changes::edited(self, change));
-            step(name!("edit: lenses"), || crate::lenses::shift(self, change));
-            step(name!("edit: notify"), || notify_change(cx, self, change));
-            crate::excerpt::shift(self, change);
-            lines |= change.start.line != change.new_end.line || change.start.line != change.old_end.line;
-        }
-        step(name!("edit: schedule highlight"), || highlight::schedule(self));
-        step(name!("edit: parse"), || structure::schedule(self));
-        step(name!("edit: recovery"), || recovery::changed(cx, self));
-        step(name!("edit: conflict"), || conflict::text_changed(self));
-        step(name!("edit: dirty"), || file::update_dirty(self));
-        step(name!("edit: change marks"), || changes::schedule(self));
-        step(name!("edit: whitespace"), || whitespace::redraw(self));
-        step(name!("edit: minimap"), || minimap::redraw(self));
-        sticky::schedule(self, lines);
-        step(name!("edit: line diagnostics"), || {
-            line_diagnostics::edited(self, changes)
-        });
-        step(name!("edit: vim"), || vim::changed(self));
-        step(name!("edit: long lines"), || long_lines::edited(self, changes));
-        if lines && let Some(gutter) = self.ivars().around.gutter.borrow().as_ref().and_then(Weak::load) {
-            step(name!("edit: gutter"), || {
-                gutter.fit();
-                gutter.redraw();
-            });
+            Err(error) => self.drifted(&format!("{error:?}")),
         }
     }
 
@@ -165,25 +120,82 @@ impl EditorTextView {
         self.apply_changes(changes);
     }
 
-    /// Makes a change Vim made in the view, as an undo step of its own or of the insert pass that is open.
-    pub(crate) fn apply_vim_change(&self, change: &Change) {
-        self.apply_changes(std::slice::from_ref(change));
+    /// Makes changes Vim made in the view, as an undo step of their own or of the insert pass that is open.
+    pub(crate) fn apply_vim_changes(&self, changes: &[Change]) {
+        self.apply_changes(changes);
     }
 
     fn apply_changes(&self, changes: &[Change]) {
-        let Some(storage) = self.storage() else { return };
-        {
-            let _applying = FlagGuard::raise(&self.ivars().applying);
-            undo_step(self, || {
-                for change in changes {
-                    let range = NSRange::new(change.utf16.start, change.utf16.end - change.utf16.start);
-                    if self.shouldChangeTextInRange_replacementString(range, Some(&ns(&change.text))) {
-                        storage.replaceCharactersInRange_withString(range, &ns(&change.text));
-                        self.didChangeText();
-                    }
-                }
-            });
+        let Some(last) = changes.last() else { return };
+        if follows(self.ivars().sync.shown.get(), changes) && self.make(changes) {
+            self.ivars().sync.shown.set(last.revision);
         }
-        self.changed_all(changes);
+        followers::follow(FOLLOWERS, self, changes);
+        if !self.in_step() {
+            self.drifted("the view did not take the document's changes");
+        }
+    }
+
+    /// Makes `changes` in the storage as one undoable step; whether it took all of them.
+    fn make(&self, changes: &[Change]) -> bool {
+        let Some(storage) = self.storage() else { return false };
+        let _applying = FlagGuard::raise(&self.ivars().applying);
+        // AppKit refuses every change of a view that is not editable, also the file's own to a read-only text.
+        let editable = self.isEditable();
+        if !editable {
+            self.setEditable(true);
+        }
+        let _editable = OnDrop::new(|| {
+            if !editable {
+                self.setEditable(false);
+            }
+        });
+        let mut made = true;
+        undo_step(self, || {
+            made = changes.iter().all(|change| {
+                let range = NSRange::new(change.utf16.start, change.utf16.end - change.utf16.start);
+                let text = ns(&change.text);
+                let taken = self.shouldChangeTextInRange_replacementString(range, Some(&text));
+                if taken {
+                    storage.replaceCharactersInRange_withString(range, &text);
+                    self.didChangeText();
+                }
+                taken
+            });
+        });
+        made
+    }
+}
+
+/// Whether `changes`, made one after the other, start at the text of revision `shown`.
+fn follows(shown: Revision, changes: &[Change]) -> bool {
+    changes
+        .iter()
+        .zip(shown.get() + 1..)
+        .all(|(change, revision)| change.revision.get() == revision)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_changes_of_the_very_text_shown_go_into_the_view() {
+        let mut document = Document::untitled("text");
+        let shown = document.revision();
+        let changes: Vec<Change> = ["a", "b"]
+            .into_iter()
+            .map(|text| {
+                let edit = Edit {
+                    range_utf16: 0..0,
+                    text: text.into(),
+                };
+                document.apply(edit).unwrap()
+            })
+            .collect();
+        assert!(follows(shown, &changes));
+        assert!(!follows(shown, &changes[1..]), "one change was missed");
+        assert!(!follows(document.revision(), &changes), "they were made already");
+        assert!(follows(shown, &[]));
     }
 }

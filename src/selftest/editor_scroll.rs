@@ -88,7 +88,7 @@ fn gamma(view: &EditorTextView, block: usize) -> Option<std::ops::Range<usize>> 
 pub(crate) fn run() {
     let text = text();
     helpers::open_project(SCENARIO, PROJECT, &[(FILE, text.as_str())], |controller| {
-        controller.open_file(&root().join(FILE));
+        controller.tabs().open_file(&root().join(FILE));
         wait_until(
             || view().is_some_and(|v| v.line_start(BLOCKS * LINES - 1).is_some()),
             |ok| {

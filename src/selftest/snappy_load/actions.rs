@@ -38,8 +38,8 @@ const SAVE_LIMIT: Duration = Duration::from_secs(10);
 /// main thread time of an ordinary edit, and the time from an input until the frame that shows it; `snappy-typing`
 /// holds a key's slowest time to picture to the stricter 16 ms (E230).
 const EDIT_P95: Duration = Duration::from_millis(5);
-/// A key's median here alone and under load, above E197's 3 ms: TextKit 2 shifts every cached paragraph after the edit
-/// in 10 000 lines, AppKit's exception in docs/snappy.md.
+/// A key's median here alone and under load, above the 3 ms of other keys (E197): TextKit 2 shifts every cached
+/// paragraph after the edit in 10 000 lines, AppKit's exception in docs/snappy.md.
 const KEY_MEDIAN: Duration = Duration::from_micros(3500);
 const LOADED_KEY_MEDIAN: Duration = Duration::from_micros(4500);
 /// The longest step while saving under the background load, which may meet a burst of terminal output or an answer.
@@ -157,7 +157,7 @@ pub(super) fn typing(run: Rc<Run>, phase: Phase, then: impl FnOnce() + 'static) 
     let (Some(controller), Some(view)) = (run.controller(), run.editor()) else {
         return give_up(SCENARIO, "the typed file is open");
     };
-    controller.select_tab_by_id(run.typed);
+    controller.tabs().select(run.typed);
     let Some(window) = view.window() else {
         return give_up(SCENARIO, "the editor is in a window");
     };
@@ -268,7 +268,7 @@ pub(super) fn switching(run: Rc<Run>, phase: Phase, then: impl FnOnce() + 'stati
             } else {
                 switcher.typed
             };
-            controller.select_tab_by_id(id);
+            controller.tabs().select(id);
         }
     };
     act(
@@ -342,7 +342,7 @@ pub(super) fn saving(run: Rc<Run>, phase: Phase, then: impl FnOnce() + 'static) 
     let Some(controller) = run.controller() else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    controller.select_tab_by_id(run.typed);
+    controller.tabs().select(run.typed);
     snappy::measure();
     save(run, phase, Vec::new(), Box::new(then));
 }

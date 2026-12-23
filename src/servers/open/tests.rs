@@ -50,5 +50,5 @@ fn a_sheet_outliving_the_app_asks_and_makes_nothing() {
 fn closing_a_sheet_the_app_no_longer_keeps_changes_nothing() {
     let cx = Rc::new(AppContext::default());
     picker(Rc::downgrade(&cx)).closed();
-    assert!(cx.servers().browsing.borrow().is_none());
+    assert!(cx.server_browsing().0.borrow().is_none());
 }

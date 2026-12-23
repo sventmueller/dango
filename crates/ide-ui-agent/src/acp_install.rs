@@ -19,7 +19,7 @@ use splat_i18n::{t, tf};
 
 use super::source::Problem;
 use super::tab::AgentTab;
-use ide_ui_common::util::{main_soon, ns};
+use ide_ui_common::util::main_soon;
 
 /// The least time between two reports of the same stage; a download reports every read, thousands for one archive.
 const PROGRESS_EVERY: Duration = Duration::from_millis(200);
@@ -136,7 +136,7 @@ impl Launcher {
     /// Installs the agent after the user agreed, showing the progress, then starts it.
     pub(crate) fn install_agent(&self, tab: &AgentTab) {
         let (Some(agent), Some(Problem::Missing(Some(plan)))) =
-            (tab.agent.acp_agent(), tab.state.borrow().problem().cloned())
+            (tab.identity.agent().acp_agent(), tab.state.borrow().problem().cloned())
         else {
             return;
         };
@@ -148,7 +148,7 @@ impl Launcher {
             agent.name(),
             Progress::Checking,
         ))));
-        let (tabs, finished) = (tab.agents.clone(), tab.agents.clone());
+        let (tabs, finished) = (tab.identity.agents().clone(), tab.identity.agents().clone());
         let progress = move |text: String| {
             if let Some(tab) = tabs.upgrade().and_then(|tabs| tabs.tab(key)) {
                 tab.launcher.install_went(&tab, text);
@@ -168,13 +168,8 @@ impl Launcher {
     /// Shows how far the installation got in the line of its overlay; the tab and the overlay are built again only as
     /// it starts and ends.
     fn install_went(&self, tab: &AgentTab, text: String) {
-        let line = self.install_line();
-        if !went(tab.state.borrow_mut().problem_mut(), &text) {
-            return;
-        }
-        match line {
-            Some(line) => line.setStringValue(&ns(&text)),
-            None => tab.refresh(),
+        if went(tab.state.borrow_mut().problem_mut(), &text) && !tab.views.show_progress(&text) {
+            tab.refresh();
         }
     }
 }

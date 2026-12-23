@@ -58,13 +58,10 @@ fn handshake(shared: &Arc<Shared>) -> Result<(), SessionError> {
     let account = shared
         .call(method::ACCOUNT_READ, json!({"refreshToken": false}), None, reply::raw)
         .wait()?;
-    let signed_in = {
-        let mut state = shared.core.state();
+    let signed_in = shared.core.change(|state| {
         state.caps.learn_account(&account);
-        state.caps.signed_in()
-    };
-    let subscription = mapping::usage_subscription(&shared.core.state().caps);
-    shared.core.apply(vec![subscription]);
+        (vec![mapping::usage_subscription(&state.caps)], state.caps.signed_in())
+    });
     if !signed_in {
         shared.core.fail(SessionError::SignIn(None));
     }
@@ -106,9 +103,7 @@ fn open_thread(shared: &Arc<Shared>, version: crate::Version) -> Result<(), Sess
     let id = opened
         .id
         .ok_or_else(|| SessionError::Own(CodexError::Malformed(format!("{request} named no thread"))))?;
-    let updates = {
-        let mut state = shared.core.state();
-        let state = &mut *state;
+    shared.core.update(|state| {
         state.caps.learn_thread(&result);
         state.overrides.show(&mut state.caps);
         state.mapper.set_thread(&id);
@@ -120,8 +115,7 @@ fn open_thread(shared: &Arc<Shared>, version: crate::Version) -> Result<(), Sess
         updates.extend(header(&mut state.mapper, &state.caps, &id));
         state.thread_id = Some(id);
         updates
-    };
-    shared.core.apply(updates);
+    });
     shared.core.emit(Event::Capabilities);
     Ok(())
 }

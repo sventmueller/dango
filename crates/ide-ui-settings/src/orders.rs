@@ -11,10 +11,10 @@ use ide_factory::routing::Agent;
 use ide_factory::station::Role;
 use ide_factory::workflow::GateSandbox;
 use ide_ui_common::source::TableRows;
-use ide_ui_factory::model::ranks;
+use ide_ui_factory::model::ranks::{self, agent_name, takes};
 use ide_ui_factory::model::settings::{
-    AGENTS, DefaultsForm, LIMITS, PROVIDERS, agent_name, api_service, gate_sandbox_words, limit_title, provider_title,
-    read_dollars, reviewer_rules, takes,
+    AGENTS, DefaultsForm, LIMITS, PROVIDERS, api_service, gate_sandbox_words, limit_title, provider_title,
+    read_dollars, reviewer_rules,
 };
 use ide_ui_factory::model::words;
 use objc2::rc::Retained;

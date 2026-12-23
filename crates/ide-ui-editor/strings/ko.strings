@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "어떤 테스트도 실행하지 않음";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "테스트가 실행함. 이후 파일이 변경됨";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "어떤 테스트도 실행하지 않음. 이후 파일이 변경됨";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "커밋 메시지의 나머지를 읽을 수 없습니다. {}";

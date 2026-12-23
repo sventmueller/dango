@@ -13,7 +13,8 @@ use ide_factory::InputKind;
 use self::mac::{Activity, on_battery};
 #[cfg(not(target_vendor = "apple"))]
 use self::other::{Activity, on_battery};
-use super::{Delivery, Leitstand};
+use super::Leitstand;
+use super::delivery::{AppNews, Delivery};
 use crate::Host;
 
 #[cfg(target_vendor = "apple")]
@@ -83,7 +84,9 @@ pub(super) fn watch_sleep(leitstand: &Leitstand, cx: &dyn Host) {
         return;
     }
     let back = leitstand.back();
-    let watch = cx.watch_sleep(Box::new(move |asleep| back.deliver(Delivery::Sleep(asleep))));
+    let watch = cx.watch_sleep(Box::new(move |asleep| {
+        back.deliver(Delivery::App(AppNews::Sleep(asleep)))
+    }));
     leitstand.shared.borrow_mut().power.sleep = Some(watch);
 }
 

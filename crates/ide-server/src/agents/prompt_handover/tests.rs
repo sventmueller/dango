@@ -2,9 +2,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ide_core::testing::Scratch;
 use ide_session::{Command, Prompt, Reply as SessionReply};
 use ide_thread::{Attachment, EntryKind, Notice};
-use ide_wire::{Call, Content, NewTab, Opening, Reply, refusal};
+use ide_wire::{Content, NewTab, Opening, Reply, refusal};
 
 use super::super::run_once::{Begun, Prompted};
 use super::super::{Caller, kept_prompts};
@@ -59,14 +60,14 @@ fn once_by(hub: &Hub, client: u64, session: u64, command: &Command, once: &str) 
 fn until(hub: &Hub, session: u64, what: &str, done: impl Fn(&Hub) -> bool) {
     ide_core::testing::eventually(WAIT, what, || {
         done(hub) || {
-            let _ = crate::cloud::state::command(hub, session, &Command::State);
+            let _ = crate::sessions::command(hub.agents(), session, Command::State);
             false
         }
     });
 }
 
 fn thread(hub: &Hub, session: u64) -> ide_thread::Thread {
-    match crate::cloud::state::command(hub, session, &Command::Thread) {
+    match crate::sessions::command(hub.agents(), session, Command::Thread) {
         Some(SessionReply::Thread(thread)) => *thread,
         other => panic!("no thread: {other:?}"),
     }
@@ -109,6 +110,12 @@ fn crash_copy(from: &Path, to: &Path) {
     for name in ["server-session-calls.json", "server-state.json"] {
         std::fs::copy(from.join(name), to.join(name)).expect("copied");
     }
+    let logs = |state: &Path| crate::journal::logs_of(&state.join("server-session-calls.json"));
+    for (log, copy) in logs(from).iter().zip(logs(to)) {
+        if log.exists() {
+            std::fs::copy(log, copy).expect("copied");
+        }
+    }
     for file in std::fs::read_dir(from.join("server-prompts")).expect("the prompts' folder") {
         let file = file.expect("a file").path();
         std::fs::copy(&file, to.join("server-prompts").join(file.file_name().expect("a name"))).expect("copied");
@@ -117,7 +124,7 @@ fn crash_copy(from: &Path, to: &Path) {
 
 #[test]
 fn a_prompt_answered_for_outlives_a_restart_and_waits_in_the_tab_started_again() {
-    let dir = ide_core::testing::Scratch::new("server-prompts-restart");
+    let dir = Scratch::new("server-prompts-restart");
     let folder = dir.path().join("app");
     std::fs::create_dir_all(&folder).expect("a folder");
     let state = dir.path().join("before");
@@ -134,7 +141,7 @@ fn a_prompt_answered_for_outlives_a_restart_and_waits_in_the_tab_started_again()
         title: None,
         at: None,
     };
-    let Reply::Tab(tab) = crate::tabs::serve::answer(&before, Call::OpenTab(new), &local()) else {
+    let Reply::Tab(tab) = crate::tab_calls::answer(before.work(), crate::calls::TabCall::Open(new), &local()) else {
         panic!("no tab");
     };
     let session = tab.session.expect("runs");
@@ -166,7 +173,7 @@ fn a_prompt_answered_for_outlives_a_restart_and_waits_in_the_tab_started_again()
     assert_eq!(
         before.agents().once.begin(
             "session:m-3",
-            crate::cloud::bridge::now_ms(),
+            ide_core::clock::now_ms_f64(),
             crate::agents::Clock::UNKNOWN,
             None
         ),
@@ -182,7 +189,7 @@ fn a_prompt_answered_for_outlives_a_restart_and_waits_in_the_tab_started_again()
     before.agents().once.flush();
     let crashed = dir.path().join("after");
     crash_copy(&state, &crashed);
-    crate::tabs::serve::close(&before, &tab.id, &local());
+    crate::tab_calls::close(before.work(), &tab.id, &local());
     assert!(
         !before.agents().holds_prompt("session:m-2"),
         "a closed tab's prompts go with it"
@@ -196,7 +203,7 @@ fn a_prompt_answered_for_outlives_a_restart_and_waits_in_the_tab_started_again()
         .session
         .expect("the server started the tab with waiting prompts itself");
     // A question to the agents' thread runs after the jobs that put the prompts back in.
-    let _ = crate::cloud::state::command(&after, resumed, &Command::Thread);
+    let _ = crate::sessions::command(after.agents(), resumed, Command::Thread);
     let second = after.agents().prompt_queued_in("session:m-2");
     assert!(
         second.is_none_or(|queued| queued == resumed),
@@ -220,12 +227,12 @@ fn a_prompt_answered_for_outlives_a_restart_and_waits_in_the_tab_started_again()
         Some(resumed),
         "and was not queued twice"
     );
-    crate::tabs::serve::close(&after, &tab.id, &local());
+    crate::tab_calls::close(after.work(), &tab.id, &local());
 }
 
 #[test]
 fn a_prompt_asked_after_while_the_agents_are_busy_is_put_off_and_stays_unclear() {
-    let dir = ide_core::testing::Scratch::new("server-prompts-asked-busy");
+    let dir = Scratch::new("server-prompts-asked-busy");
     let hub = Hub::new("9.9.9", |_| {});
     let session = crate::cloud::snapshot::tests::start_launch(&hub, &claude_stand_in(dir.path()));
     let prompt = Command::Send(Prompt::new("which"));
@@ -239,9 +246,8 @@ fn a_prompt_asked_after_while_the_agents_are_busy_is_put_off_and_stays_unclear()
         kept_prompts::count_prints(&thread(hub, session), "which") == 1
     });
     let held = hub.agents().hold();
-    let asking = Content::of(&Command::State).expect("serializes");
     for _ in 0..super::super::queue::REQUESTS {
-        hub.agents().command(caller(1), session, &asking, Box::new(drop));
+        hub.agents().command(caller(1), session, Command::State, Box::new(drop));
     }
     assert_eq!(
         once(&hub, session, &prompt, "b-1"),
@@ -264,7 +270,7 @@ fn a_prompt_asked_after_while_the_agents_are_busy_is_put_off_and_stays_unclear()
 
 #[test]
 fn a_prompt_taken_before_is_taken_for_the_client_too_by_whichever_method_it_comes_again() {
-    let dir = ide_core::testing::Scratch::new("server-prompts-recovered-wire");
+    let dir = Scratch::new("server-prompts-recovered-wire");
     let hub = Hub::new("9.9.9", |_| {});
     let session = crate::cloud::snapshot::tests::start_launch(&hub, &claude_stand_in(dir.path()));
     let (ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
@@ -311,12 +317,12 @@ fn end(hub: &Hub, session: u64) {
         let _ = tell.send(reply);
     };
     hub.agents().end(session, Box::new(answer));
-    assert_eq!(ended.recv_timeout(WAIT), Ok(Reply::Done));
+    assert_eq!(ended.recv_timeout(WAIT), Ok(Ok(())));
 }
 
 #[test]
 fn a_prompt_the_server_cannot_keep_is_taken_back_and_may_come_again() {
-    let dir = ide_core::testing::Scratch::new("server-prompts-unkept");
+    let dir = Scratch::new("server-prompts-unkept");
     let hub = Hub::new("9.9.9", |_| {});
     let locked = dir.path().join("server-prompts");
     std::fs::create_dir(&locked).expect("a folder");
@@ -363,7 +369,7 @@ fn a_prompt_the_server_cannot_keep_is_taken_back_and_may_come_again() {
             let _ = tell.send(reply);
         }),
     );
-    assert_eq!(ended.recv_timeout(WAIT), Ok(Reply::Done));
+    assert_eq!(ended.recv_timeout(WAIT), Ok(Ok(())));
 }
 
 /// The conversation the stand-in's launch begins.
@@ -404,8 +410,8 @@ fn kept_on_disk(state: &Path) -> (String, bool) {
 
 /// What becomes of a prompt that was handed to a Claude which showed nothing of it before the server was killed, with
 /// the record `record` makes of its id in the folder for records; the server that started again and the tab's session.
-fn crashed_after_the_handover(name: &str, record: impl Fn(&Path, &Path, &str)) -> (Arc<Hub>, u64, String) {
-    let dir = ide_core::testing::Scratch::new(name);
+/// Everything lies in `dir`.
+fn crashed_after_the_handover(dir: &Scratch, record: impl Fn(&Path, &Path, &str)) -> (Arc<Hub>, u64, String) {
     let folder = dir.path().join("app");
     std::fs::create_dir_all(&folder).expect("a folder");
     let config = dir.path().join("config");
@@ -425,7 +431,7 @@ fn crashed_after_the_handover(name: &str, record: impl Fn(&Path, &Path, &str)) -
         title: None,
         at: None,
     };
-    let Reply::Tab(tab) = crate::tabs::serve::answer(&before, Call::OpenTab(new), &local()) else {
+    let Reply::Tab(tab) = crate::tab_calls::answer(before.work(), crate::calls::TabCall::Open(new), &local()) else {
         panic!("no tab");
     };
     let session = tab.session.expect("runs");
@@ -447,7 +453,7 @@ fn crashed_after_the_handover(name: &str, record: impl Fn(&Path, &Path, &str)) -
     crash_copy(&state, &crashed);
     let (id, handed) = kept_on_disk(&crashed);
     assert!(handed, "noted before it went");
-    crate::tabs::serve::close(&before, &tab.id, &local());
+    crate::tab_calls::close(before.work(), &tab.id, &local());
     drop(before);
     record(&config, &folder, &id);
     std::fs::remove_file(folder.join("silent")).expect("it shows what it takes from now on");
@@ -467,30 +473,33 @@ fn crashed_after_the_handover(name: &str, record: impl Fn(&Path, &Path, &str)) -
 #[test]
 fn a_prompt_claude_recorded_before_the_crash_does_not_go_again() {
     let recorded = |config: &Path, folder: &Path, id: &str| record(config, folder, &format!("{{\"uuid\":\"{id}\"}}"));
-    let (hub, session, tab) = crashed_after_the_handover("server-handed-recorded", recorded);
+    let dir = Scratch::new("server-handed-recorded");
+    let (hub, session, tab) = crashed_after_the_handover(&dir, recorded);
     assert!(!hub.agents().holds_prompt("session:h-1"));
     assert_eq!(
         kept_prompts::count_prints(&thread(&hub, session), "handed"),
         0,
         "not sent again"
     );
-    crate::tabs::serve::close(&hub, &tab, &local());
+    crate::tab_calls::close(hub.work(), &tab, &local());
 }
 
 #[test]
 fn a_prompt_claudes_record_lacks_after_the_crash_goes_again() {
     let recorded = |config: &Path, folder: &Path, _: &str| record(config, folder, "{\"uuid\":\"another\"}");
-    let (hub, session, tab) = crashed_after_the_handover("server-handed-lost", recorded);
+    let dir = Scratch::new("server-handed-lost");
+    let (hub, session, tab) = crashed_after_the_handover(&dir, recorded);
     until(&hub, session, "its agent took it", |hub| {
         !hub.agents().holds_prompt("session:h-1")
     });
     assert_eq!(kept_prompts::count_prints(&thread(&hub, session), "handed"), 1);
-    crate::tabs::serve::close(&hub, &tab, &local());
+    crate::tab_calls::close(hub.work(), &tab, &local());
 }
 
 #[test]
 fn a_prompt_without_a_record_after_the_crash_is_told_as_unclear_until_the_user_goes_on() {
-    let (hub, session, tab) = crashed_after_the_handover("server-handed-unclear", |_, _, _| {});
+    let dir = Scratch::new("server-handed-unclear");
+    let (hub, session, tab) = crashed_after_the_handover(&dir, |_, _, _| {});
     assert!(
         warns(&hub, session, "ist unklar") && warns(&hub, session, "handed"),
         "with its text"
@@ -505,12 +514,12 @@ fn a_prompt_without_a_record_after_the_crash_is_told_as_unclear_until_the_user_g
     until(&hub, session, "the user went on", |hub| {
         !hub.agents().holds_prompt("session:h-1")
     });
-    crate::tabs::serve::close(&hub, &tab, &local());
+    crate::tab_calls::close(hub.work(), &tab, &local());
 }
 
 #[test]
 fn a_prompt_whose_agent_died_waits_for_its_conversation_and_goes_again_where_the_record_lacks_it() {
-    let dir = ide_core::testing::Scratch::new("server-agent-died");
+    let dir = Scratch::new("server-agent-died");
     let hub = Hub::new("9.9.9", |_| {});
     hub.agents()
         .keep_prompts_in(dir.path().join("server-prompts"), hub.gate());
@@ -550,13 +559,13 @@ fn a_prompt_whose_agent_died_waits_for_its_conversation_and_goes_again_where_the
             let _ = tell.send(reply);
         };
         hub.agents().end(session, Box::new(answer));
-        assert_eq!(ended.recv_timeout(WAIT), Ok(Reply::Done));
+        assert_eq!(ended.recv_timeout(WAIT), Ok(Ok(())));
     }
 }
 
 #[test]
 fn a_prompt_with_an_attachment_the_server_cannot_read_is_refused_before_it_runs() {
-    let dir = ide_core::testing::Scratch::new("server-unknown-attachment");
+    let dir = Scratch::new("server-unknown-attachment");
     let hub = Hub::new("9.9.9", |_| {});
     let session = crate::cloud::snapshot::tests::start_launch(&hub, &claude_stand_in(dir.path()));
     let mut prompt = Prompt::new("look");
@@ -573,7 +582,8 @@ fn a_prompt_with_an_attachment_the_server_cannot_read_is_refused_before_it_runs(
             let _ = tell.send(reply);
         };
         let content = Content::of(&command).expect("serializes");
-        hub.agents().command(caller(1), session, &content, Box::new(answer));
+        hub.agents()
+            .command_told(caller(1), session, &content, Box::new(answer));
         assert!(is_refused(&heard.recv_timeout(WAIT).expect("an answer")));
     }
     assert!(thread(&hub, session).entries(&ide_thread::Lane::Main).is_empty());

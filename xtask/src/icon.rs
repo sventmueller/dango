@@ -40,7 +40,7 @@ const CATALOGS: [Catalog; 2] = [
     },
     Catalog {
         platform: "iphoneos",
-        minimum: crate::companion::MINIMUM_IOS,
+        minimum: MINIMUM_IOS,
         device: Some("iphone"),
         folder: PHONE_ICON_FOLDER,
         files: &PHONE_ICON_FILES,

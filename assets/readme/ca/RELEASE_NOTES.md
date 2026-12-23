@@ -1,9 +1,11 @@
-- Els terminals a l’iPhone són en directe: en color, sense retard apreciable, amb una barra de tecles per a les fletxes, Retorn i Esc i un camp per a textos més llargs. Si no es pot accedir directament al Mac o al servidor, les entrades per a un Mac passen per iCloud amb retard.
-- L’iPhone es pot connectar directament a la teva xarxa, fins i tot sense Tailscale. Està desactivat fins que activis «També a la xarxa local» a la configuració; només hi entren els dispositius enllaçats.
-- Les imatges que retornen les eines, com ara captures de pantalla i fitxers d’imatge llegits, apareixen sota la seva targeta al Mac i a l’iPhone i es poden obrir en gran. L’iPhone també mostra les fotos que has enviat i les imatges dels subagents.
-- Els diàlegs dels agents, com ara permisos, servidors MCP, hooks, skills i connectors, comparteixen una disposició més clara; les confirmacions apareixen a la finestra a què pertanyen.
-- Codex mostra els permisos amb què treballa realment, sortir desant els textos pendents ja no es penja i el servidor ja no escriu al disc les variables d’entorn dels teus terminals, que poden contenir secrets.
-- Les pestanyes conserven l’ordre després de reiniciar, els terminals restaurats ja no apareixen duplicats i un espai de treball sense carpeta ja no obre una finestra rere l’altra. Quan hi ha moltes pestanyes en un panell dividit, es desplacen en lloc d’eixamplar la finestra.
-- ⌘Esc canvia de manera fiable entre l’editor i l’entrada de l’agent que és al davant.
-- Els espais de treball en segon pla fan servir menys memòria i l’app instal·lada ocupa menys espai al disc.
-- La CI amb Forgejo, Gitea, GitHub i GitLab també funciona quan els teus remots indiquen un àlies SSH: introdueix el nom real a «Host de l’API» a la configuració.
+- Desar ja no sobreescriu allò que un altre programa, com ara un agent, ha escrit al mateix fitxer en el mateix moment. Els canvis de fora es comparen en segon pla, de manera que els fitxers grans oberts ja no fan que l’editor vagi a batzegades.
+- Dango entén les ordres de shell amb més precisió abans d’executar-les per a un agent: reconeix les opcions que amaguen una ordre destructiva, rebutja escriure en un dispositiu de disc i pregunta primer quan no entén alguna cosa. Per això, amb opcions poc habituals pregunta més sovint que abans.
+- Les sol·licituds d’aprovació que no es poden llegir completes ho indiquen i no ofereixen cap permís permanent. Les sol·licituds d’accés a la xarxa del Codex indiquen l’adreça.
+- La Software Factory distingeix un error d’un resultat buit: les ordres de treball s’aturen indicant el motiu en lloc de continuar, les fallades breus de Git es reintenten i els projectes ja no s’esperen els uns als altres. Les ordres de treball periòdiques ja no comencen totes alhora quan el fitxer de programació està malmès.
+- Les ordres de treball escrites per una versió més nova de Dango es mostren, però una versió anterior no les modifica ni les retalla mai.
+- Desar la configuració de la Software Factory d’un projecte remot ja no bloqueja l’app, i pregunta abans de substituir canvis que algú altre hagi fet mentrestant.
+- L’esborrany d’una ordre de treball nova a la Software Factory ja no es tanca sol, i una versió anterior ja no substitueix el que acabes d’escriure.
+- Un agent que ha fallat mostra «Ha fallat» en lloc de «T’està esperant», i un agent que es bloqueja ja no deixa la pestanya ocupada.
+- Un terminal que no pot dibuixar ja no atura els altres.
+- La sessió iniciada a GitLab es manté quan diverses parts de Dango la renoven alhora, i tornar a connectar just després de desconnectar un espai de treball remot ja funciona.
+- El canvi de la carpeta de sincronització de la configuració té efecte immediat, un fitxer de dreceres que no es pot llegir no se sobreescriu mai, i la configuració que no s’ha pogut desar ho indica.

@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "Віддалена сторона відхилила з’єднання.";
 "Ein Teil des Pfads ist kein Ordner." = "Частина шляху не є папкою.";
 "Es gibt dort schon eine Datei dieses Namens." = "Там уже є файл із такою назвою.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "Файл пошкоджено; він залишиться без змін, доки ви його не виправите.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Файл не вдається прочитати; він залишиться без змін.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "Файл створено новішою версією; він залишиться без змін.";

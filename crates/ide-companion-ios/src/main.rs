@@ -43,7 +43,7 @@ mod configure;
 )]
 mod consent;
 #[cfg_attr(
-    not(target_os = "ios"),
+    all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the voice that uses it builds for iOS only")
 )]
 mod cost;
@@ -54,11 +54,6 @@ mod create;
     expect(dead_code, reason = "the app that uses it builds for iOS only")
 )]
 mod diag;
-#[cfg_attr(
-    all(not(target_os = "ios"), not(test)),
-    expect(dead_code, reason = "the voice that uses it builds for iOS only")
-)]
-mod dictating;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the voice that uses it builds for iOS only")
@@ -106,6 +101,11 @@ mod mac_reach;
     expect(dead_code, reason = "the screens that use it build for iOS only")
 )]
 mod markdown;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the notifications that use it build for iOS only")
+)]
+mod notice;
 #[cfg(target_os = "ios")]
 mod notify;
 #[cfg(target_os = "ios")]
@@ -131,6 +131,11 @@ mod pending;
 mod preview;
 #[cfg(target_os = "ios")]
 mod project;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the link that uses it builds for iOS only")
+)]
+mod records;
 #[cfg(target_os = "ios")]
 mod remote;
 #[cfg(target_os = "ios")]
@@ -150,6 +155,11 @@ mod sessions;
 #[cfg(target_os = "ios")]
 mod settings;
 #[cfg_attr(
+    not(target_os = "ios"),
+    expect(dead_code, reason = "the voice that uses it builds for iOS only")
+)]
+mod speech;
+#[cfg_attr(
     all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the voice that uses it builds for iOS only")
 )]
@@ -166,6 +176,11 @@ mod staleness;
 mod tab_state;
 #[cfg(target_os = "ios")]
 mod thread;
+#[cfg_attr(
+    not(target_os = "ios"),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod thread_model;
 #[cfg(target_os = "ios")]
 mod ui_helpers;
 #[cfg(target_os = "ios")]
@@ -179,6 +194,11 @@ mod voice;
 mod watched_threads;
 #[cfg(target_os = "ios")]
 mod widget;
+#[cfg_attr(
+    not(target_os = "ios"),
+    expect(dead_code, reason = "the screens that use it build for iOS only")
+)]
+mod words;
 #[cfg(target_os = "ios")]
 mod worker;
 #[cfg(target_os = "ios")]

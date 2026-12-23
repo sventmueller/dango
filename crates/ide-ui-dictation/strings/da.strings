@@ -24,3 +24,4 @@
 "{} hat keinen Zugriff auf das Mikrofon. Erlaube ihn in den Systemeinstellungen unter Datenschutz & Sicherheit > Mikrofon." = "{} har ikke adgang til mikrofonen. Tillad det i Systemindstillinger under Anonymitet & sikkerhed > Mikrofon.";
 "{} liest ihn dafür einmal, und macOS fragt nach. Wähle dort „Erlauben“, nicht „Immer erlauben“: So bleibt Lowspeaks Eintrag, wie er ist. {} legt den Schlüssel in einem eigenen Eintrag ab." = "{} læser den én gang til det, og macOS spørger først. Vælg “Tillad” dér, ikke “Tillad altid”: så forbliver Lowspeaks emne, som det er. {} gemmer nøglen i et separat emne.";
 "Übernehmen" = "Brug nøgle";
+"Der Schlüssel ließ sich nicht sichern: {}" = "Nøglen kunne ikke gemmes: {}";

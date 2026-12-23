@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "הצד השני דחה את החיבור.";
 "Ein Teil des Pfads ist kein Ordner." = "חלק מהנתיב אינו תיקייה.";
 "Es gibt dort schon eine Datei dieses Namens." = "כבר קיים שם קובץ בשם זה.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "הקובץ פגום ויישאר ללא שינוי עד לתיקונו.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "לא ניתן לקרוא את הקובץ והוא יישאר ללא שינוי.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "הקובץ נוצר בגירסה חדשה יותר ויישאר ללא שינוי.";

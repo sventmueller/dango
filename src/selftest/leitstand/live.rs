@@ -13,7 +13,7 @@ use ide_factory::{Condition, OrderId, Station, WaitReason};
 
 use super::super::helpers::{wait_within, window_of};
 use super::super::{check, finish, give_up, give_up_saying, snapshot};
-use crate::leitstand::Command;
+use ide_leitstand::Command;
 
 const ANSWER: &str = "answer.txt";
 /// Several turns of two agents, and the first pull of the image.
@@ -92,7 +92,7 @@ fn settled(root: &Path, id: &OrderId) -> bool {
 
 fn judge(scenario: &'static str, root: &Path, id: &OrderId) {
     let cx = crate::context::app();
-    let answers = ide_leitstand::probe::desk_answers(cx.leitstand(), root, id);
+    let answers = ide_leitstand::probe::desk_answers(root, id);
     let seen = cx.leitstand().with_order(root, id, |o| {
         let stations: Vec<Station> = o.visits().iter().map(|v| v.station).collect();
         let gates: Vec<(String, bool, bool)> = (o.review().gates().iter())

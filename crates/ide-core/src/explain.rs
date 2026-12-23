@@ -12,6 +12,8 @@ use std::io;
 
 use splat_i18n::t;
 
+use crate::store::StaysLocked;
+
 /// An error that can say what went wrong in a sentence for the user.
 pub trait Explain {
     /// What went wrong, in the user's language.
@@ -47,6 +49,9 @@ impl std::error::Error for Explained {}
 
 impl Explain for io::Error {
     fn explain(&self) -> String {
+        if let Some(locked) = self.get_ref().and_then(|error| error.downcast_ref::<StaysLocked>()) {
+            return locked.explain();
+        }
         let known = match self.kind() {
             io::ErrorKind::NotFound => t("Die Datei oder der Ordner existiert nicht."),
             io::ErrorKind::PermissionDenied => t("Dafür fehlt die Berechtigung."),

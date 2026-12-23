@@ -1,33 +1,29 @@
 //! What the self-test reads from and does with the parts of `tab.rs`, kept out of its production code.
 
-use super::*;
 use crate::probe::TabProbe;
+use objc2_foundation::NSRect;
 
 impl TabProbe<'_> {
     /// Clicks across the composer and on its margin: whether each put the keyboard focus into its text.
     pub fn composer_clicks(&self) -> Vec<bool> {
-        self.tab().composer.clicks()
+        self.composer().clicks()
     }
 
     /// The width of the column the conversation reads in.
     pub fn column_width(&self) -> f64 {
         // SAFETY: Asking for the superview only reads; the column holds the timeline while the tab lives.
-        unsafe { self.tab().timeline.view().superview() }.map_or(0.0, |column| column.frame().size.width)
+        unsafe { self.tab().conversation().view().superview() }.map_or(0.0, |column| column.frame().size.width)
     }
 
     /// The width of the composer's card and how far its middle is off the column's.
     pub fn composer_place(&self) -> (f64, f64) {
-        let card = self.tab().composer.card.frame();
+        let card = self.composer().card().frame();
         // SAFETY: Asking for the superview only reads; the column holds the timeline while the tab lives.
-        let column = unsafe { self.tab().timeline.view().superview() };
+        let column = unsafe { self.tab().conversation().view().superview() };
         let middle = |frame: NSRect| frame.origin.x + frame.size.width / 2.0;
         let off = column.map_or(f64::NAN, |column| {
-            let card = self
-                .tab()
-                .composer
-                .card
-                .convertRect_toView(self.tab().composer.card.bounds(), Some(&column));
-            middle(card) - column.bounds().size.width / 2.0
+            let card = self.composer().card();
+            middle(card.convertRect_toView(card.bounds(), Some(&column))) - column.bounds().size.width / 2.0
         });
         (card.size.width, off)
     }
@@ -35,20 +31,17 @@ impl TabProbe<'_> {
     /// The point size of the composer's text and the height of the timeline's last row, once laid out.
     pub fn text_size_seen(&self) -> (f64, f64) {
         crate::probe::timeline(self.tab()).settle();
-        let font = self
-            .tab()
-            .composer
-            .field
-            .text_view
-            .font()
-            .map_or(0.0, |font| font.pointSize());
-        let last = self.tab().timeline.count().checked_sub(1);
-        (font, last.map_or(0.0, |row| self.tab().timeline.row_height(row)))
+        let font = self.composer().field.text_view.font();
+        let last = self.tab().conversation().count().checked_sub(1);
+        (
+            font.map_or(0.0, |font| font.pointSize()),
+            last.map_or(0.0, |row| self.tab().conversation().row_height(row)),
+        )
     }
 
     /// The size of the head's title and the head's height.
     pub fn header_size_seen(&self) -> (f64, f64) {
-        self.tab().header.size_seen()
+        self.tab().views.header().size_seen()
     }
 
     /// Whether a `claude` process runs for the tab.
@@ -59,10 +52,10 @@ impl TabProbe<'_> {
     /// Whether the tab is the one its window shows.
     pub fn is_selected(&self) -> bool {
         let tab = self.tab();
-        !tab.root.isHiddenOrHasHiddenAncestor()
+        !tab.root().isHiddenOrHasHiddenAncestor()
             && tab.controller().is_some_and(|c| {
                 use ide_ui_common::workspace_host::Tabs;
-                c.selected_tab() == tab.tab_id.get()
+                c.selected_tab() == tab.tab()
             })
     }
 }

@@ -3,6 +3,7 @@ use ide_thread::ThreadId;
 use ide_thread::actor::Actor;
 
 use super::*;
+use crate::Hub;
 use crate::cloud::commands;
 use crate::cloud::run_once::Begun;
 use crate::cloud::snapshot::tests::{identity, start_claude};
@@ -20,7 +21,7 @@ fn prompt(id: &str, session: &str, text: &str) -> Command {
 }
 
 fn direct(hub: &Hub, command: &Command) -> ide_companion::Answered {
-    crate::bridge::carry_out_now(hub, command, Actor::of(ide_thread::actor::PHONE))
+    crate::cloud::direct::carry_out_now(hub, command, Actor::of(ide_thread::actor::PHONE))
 }
 
 /// Records command `command` as taken with an outcome that stayed unclear.
@@ -60,7 +61,7 @@ fn an_unclear_prompt_is_found_in_its_thread_waits_for_its_turn_or_runs_now() {
         Reconciled::Unknown,
         "noted in a run before, a resumed session's live thread lacks that run's lines and proves nothing"
     );
-    let agents = state::running(&hub).expect("the agents answer");
+    let agents = crate::sessions::running(hub.agents()).expect("the agents answer");
     noting(
         &hub,
         &ids,
@@ -86,8 +87,8 @@ fn an_unclear_prompt_is_found_in_its_thread_waits_for_its_turn_or_runs_now() {
 
     let sent = prompt("c-sent", &session, "went out");
     assert_eq!(direct(&hub, &sent).outcome, ide_companion::Outcome::Done);
-    let agents = state::running(&hub).expect("the agents answer");
-    let view = crate::bridge::thread_view(&hub, &ids, &agents[0]);
+    let agents = crate::sessions::running(hub.agents()).expect("the agents answer");
+    let view = crate::cloud::threads::thread_view(&hub, &ids, &agents[0]);
     let named: Vec<_> = user_lines(&view).map(|line| line.command.as_deref()).collect();
     assert_eq!(named, [Some("c-sent")], "the line names its command");
     ide_core::testing::eventually(std::time::Duration::from_secs(30), "the agent took it", || {
@@ -109,7 +110,7 @@ fn an_unclear_prompt_is_found_in_its_thread_waits_for_its_turn_or_runs_now() {
 
     let waiting = prompt("c-waiting", &session, "behind the running turn");
     unclear(&hub, &waiting);
-    let agents = state::running(&hub).expect("the agents answer");
+    let agents = crate::sessions::running(hub.agents()).expect("the agents answer");
     noting(
         &hub,
         &ids,
@@ -145,7 +146,7 @@ fn after_a_restart_only_one_new_line_with_its_text_counts_as_arrived() {
     // A line whose command the server no longer names, as after a restart.
     let send = SessionCommand::Send(ide_session::Prompt::new("same words"));
     assert!(matches!(
-        state::command(&hub, number, &send),
+        crate::sessions::command(hub.agents(), number, send),
         Some(SessionReply::Sent(Ok(_)))
     ));
 

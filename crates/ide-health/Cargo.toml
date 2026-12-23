@@ -1,0 +1,22 @@
+[package]
+name = "ide-health"
+version = "1.0.0"
+description = "How a run of the app fares: when its start gets where, a main thread that hangs, a run that ended without quitting, and the logs that say so"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-core.workspace = true
+libc.workspace = true
+serde_json.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }

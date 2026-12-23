@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Hiçbir test tarafından çalıştırılmadı";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Testler tarafından çalıştırıldı; dosya o zamandan beri değişti";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Hiçbir test tarafından çalıştırılmadı; dosya o zamandan beri değişti";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "Commit iletisinin geri kalanı okunamadı. {}";

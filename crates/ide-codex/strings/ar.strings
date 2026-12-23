@@ -14,3 +14,8 @@
 "Voller Zugriff" = "وصول كامل";
 "Zusammenarbeit" = "التعاون";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "ليس واضحًا ما إذا كان الوكيل قد قبل الرسالة. راجع المحادثة قبل أن ترسلها مرة أخرى.";
+"Der Agent kennt die Einstellung {} nicht." = "لا يعرف الوكيل الإعداد {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "لا يقبل الوكيل طلبات أخرى حاليًا.";
+"Die Antwort auf {} passt nicht zum Formular." = "الإجابة عن {} لا تناسب النموذج.";
+"Der Befehl ließ sich nicht vollständig lesen" = "تعذّرت قراءة الأمر كاملًا";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "تعذّرت قراءة طلب الإذن كاملًا";

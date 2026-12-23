@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use ide_core::settings::{Settings, keys};
-use ide_core::settings_sync::{Clock, DeviceFile, Entry};
+use ide_settings_sync::{Clock, DeviceFile, Entry};
 use serde_json::json;
 
 use super::helpers::wait_within;
@@ -83,7 +83,7 @@ fn arrives(folder: std::path::PathBuf) {
     }
     wait_within(
         Duration::from_secs(15),
-        || Settings::load_user().get(&keys::MINIMAP),
+        || Settings::load_user().get(&ide_ui_editor::keys::MINIMAP),
         move |arrived| {
             let shortcuts = std::fs::read_to_string(ide_keymap::Keymap::user_path()).unwrap_or_default();
             let shown = objc2::MainThreadMarker::new().is_some_and(|mtm| {
@@ -106,7 +106,7 @@ fn shows_in_window(folder: std::path::PathBuf) {
     };
     ide_ui_settings::show(crate::context::app().settings(), mtm);
     let title = splat_i18n::t("Markdown-Vorschau automatisch daneben öffnen");
-    let wanted = !Settings::load_user().get(&keys::MARKDOWN_PREVIEW);
+    let wanted = !Settings::load_user().get(&ide_ui_settings::keys::MARKDOWN_PREVIEW);
     let shown_before = ide_ui_settings::probe::general_switch(title);
     let file = other(
         "zz-third-mac",
@@ -143,7 +143,7 @@ fn arrives_ok(arrived: bool, shortcuts: &str, shown: bool) -> bool {
 
 fn goes_out(folder: std::path::PathBuf) {
     let mut settings = Settings::load_user();
-    let _ = settings.set(&keys::SHOW_WHITESPACE, &true);
+    let _ = settings.set(&ide_ui_editor::keys::SHOW_WHITESPACE, &true);
     wait_within(
         Duration::from_secs(15),
         || {

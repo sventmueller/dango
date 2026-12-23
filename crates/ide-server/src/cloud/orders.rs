@@ -8,23 +8,23 @@ use std::path::PathBuf;
 use ide_companion::{Action, Session, Want};
 use splat_i18n::t;
 
+use super::Host;
 use super::commands::{Handled, refused, unknown};
-use super::open::not_trusted;
+use super::ids::Ids;
 use super::snapshot::workspace_of;
-use super::state::Ids;
 use crate::factory::{OrderAnswer, OrderCall};
-use crate::hub::Hub;
 use crate::tabs::Workspace;
+use crate::trust::not_trusted;
 
 /// The orders of `workspace`, known to the iPhone as `id`, while the factory runs for its folder.
-pub(crate) fn sessions(hub: &Hub, workspace: &Workspace, id: &str) -> Option<Vec<Session>> {
+pub(crate) fn sessions(hub: &dyn Host, workspace: &Workspace, id: &str) -> Option<Vec<Session>> {
     if !takes_orders(workspace) {
         return None;
     }
     let call = OrderCall::Sessions {
         workspace: id.to_owned(),
     };
-    match hub.orders(&workspace.folder, call)? {
+    match hub.factory().orders(&workspace.folder, call)? {
         OrderAnswer::Sessions(sessions) => Some(sessions),
         _ => None,
     }
@@ -36,12 +36,12 @@ fn takes_orders(workspace: &Workspace) -> bool {
 
 /// Whether the iPhone offers new orders in `workspace` without a client: where the factory runs, or where the server
 /// says why it does not.
-pub(crate) fn offered(hub: &Hub, workspace: &Workspace) -> bool {
-    takes_orders(workspace) && (hub.has_factory() || hub.factory_off_why().is_some())
+pub(crate) fn offered(hub: &dyn Host, workspace: &Workspace) -> bool {
+    takes_orders(workspace) && (hub.factory().is_installed() || hub.factory().off_why().is_some())
 }
 
 /// The folder and workspace id of the order the iPhone knows as `session`.
-fn folder_of(hub: &Hub, ids: &Ids, session: &str) -> Option<(PathBuf, String)> {
+fn folder_of(hub: &dyn Host, ids: &Ids, session: &str) -> Option<(PathBuf, String)> {
     (hub.tabs().kept().workspaces.into_iter())
         .filter(takes_orders)
         .map(|workspace| {
@@ -68,9 +68,9 @@ fn gone() -> Handled {
 }
 
 /// Carries out `action` when it is about orders and the server runs the factory.
-pub(crate) fn carry_out(hub: &Hub, ids: &Ids, action: &Action) -> Option<Handled> {
-    if !hub.has_factory() {
-        let why = hub.factory_off_why()?;
+pub(crate) fn carry_out(hub: &dyn Host, ids: &Ids, action: &Action) -> Option<Handled> {
+    if !hub.factory().is_installed() {
+        let why = hub.factory().off_why()?;
         return match action {
             Action::NewOrder { workspace, .. }
                 if workspace_of(hub, ids, workspace).is_some_and(|w| takes_orders(&w)) =>
@@ -129,7 +129,7 @@ pub(crate) fn carry_out(hub: &Hub, ids: &Ids, action: &Action) -> Option<Handled
         _ => return None,
     };
     let changes = matches!(call, OrderCall::Act { .. } | OrderCall::New(_));
-    Some(match hub.orders(&root, call) {
+    Some(match hub.factory().orders(&root, call) {
         Some(OrderAnswer::Detail(detail)) => Handled::Detail(*detail),
         Some(OrderAnswer::Done) => Handled::Done,
         Some(OrderAnswer::Refused(why)) => Handled::Refused(why),

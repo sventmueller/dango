@@ -43,9 +43,9 @@ pub use demo::Demo;
 pub use fetch::{
     Change, Changes, Checkpoint, CiJob, CiRun, CiView, DETAIL_ASSET, DETAIL_AT, DETAIL_FIELD, DETAIL_INLINE_BYTES,
     DETAIL_LIFETIME_MS, DETAIL_TYPE, Detail, DiffKind, DiffLine, DraftEdit, Entry, FileChange, FileDiff, FileText,
-    GitView, LIVE_WATCH_MS, Listing, MAX_FILE_BYTES, MAX_LINES, OrderAct, OrderAction, OrderCheck, OrderDraft,
-    OrderRequest, OrderView, Outcome, Picture, RECEIPT_FIELD, RECEIPT_TYPE, Receipt, TERMINAL_LINES, TextTail, Want,
-    detail_record, is_secret_file, live_record, receipt_record, relative_path,
+    FolderList, GitView, LIVE_WATCH_MS, Listing, MAX_FILE_BYTES, MAX_LINES, OrderAct, OrderAction, OrderCheck,
+    OrderDraft, OrderRequest, OrderView, Outcome, Picture, RECEIPT_FIELD, RECEIPT_TYPE, Receipt, TERMINAL_LINES,
+    TextTail, Want, detail_record, is_secret_file, live_record, receipt_record, relative_path,
 };
 pub use grant::{
     GRANT_DEVICE, GRANT_FIELD, GRANT_TYPE, Grant, GrantKey, GrantedPhone, KeyGrant, PHONE_KEY_LIFE, PhoneKey,
@@ -58,8 +58,8 @@ pub use preview::{FilePreview, MAX_PREVIEW_BYTES, previewable};
 pub use report::{Answered, Backing, Forwarded, Report, ReportedTab, ReportedWorkspace};
 use serde::{Deserialize, Serialize};
 pub use servers::{
-    CAN_BROWSE, CAN_CREATE, CAN_OPEN_WITH_IMAGES, CAN_REMOVE, CAN_TRUST, FolderList, Host, SERVER_CAN,
-    is_server_target, server_target,
+    CAN_BROWSE, CAN_CREATE, CAN_OPEN_WITH_IMAGES, CAN_REMOVE, CAN_TRUST, Host, SERVER_CAN, is_server_target,
+    server_target,
 };
 pub use snapshot::{Abilities, Device, FIELD, Publication, RECORD_TYPE, Snapshot, Snapshots};
 pub use tail::{TAIL_BYTES, Taken, ThreadCopy, ThreadRead, ThreadTail, tail_record, whole_json};
@@ -214,7 +214,8 @@ pub struct Session {
     pub detail: String,
     #[serde(deserialize_with = "lenient::or_default")]
     pub status: Status,
-    /// The agent's id for an agent thread or order, such as `claude` or `codex`.
+    /// The agent's id for an agent thread or order, such as `claude` or `codex`; for a terminal the executable of the
+    /// agent in front, which only a server names.
     pub agent: Option<String>,
     /// How often the agent session has finished since the Mac opened it, counted only once its turn, subagents and
     /// background work rested long enough (E285); the iPhone tells the user it is done when this grows.
@@ -232,6 +233,32 @@ pub struct Session {
     /// while the session behind the tab changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tab: Option<String>,
+}
+
+impl Session {
+    /// The agent that works in it; a terminal whose sender names none is known by the command it runs.
+    pub fn agent_at_work(&self) -> Option<&str> {
+        if self.agent.is_some() || self.kind != Kind::Terminal {
+            return self.agent.as_deref();
+        }
+        // An idle terminal's detail is its folder, which may be called like an agent.
+        if self.status != Status::Running {
+            return None;
+        }
+        let program = self.detail.split_whitespace().next()?.rsplit('/').next()?;
+        agent_colour(program).map(|_| program)
+    }
+
+    /// The command that runs in a terminal, `None` for an agent and while the shell waits.
+    pub fn running_command(&self) -> Option<&str> {
+        // A server without a client lists a waiting shell as running and gives its name.
+        const SHELLS: [&str; 13] = [
+            "zsh", "bash", "fish", "sh", "dash", "ksh", "mksh", "tcsh", "csh", "nu", "elvish", "xonsh", "pwsh",
+        ];
+        let command = self.detail.trim();
+        let runs = self.kind == Kind::Terminal && self.status == Status::Running && self.agent_at_work().is_none();
+        (runs && !command.is_empty() && !SHELLS.contains(&command)).then_some(command)
+    }
 }
 
 fn is_zero(count: &u64) -> bool {
@@ -301,6 +328,44 @@ pub fn waiting(sessions: &[Session]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_terminal_names_the_agent_in_front_or_the_one_its_command_starts() {
+        let mut terminal = session("t", Kind::Terminal, Status::Running);
+        for (detail, agent) in [
+            ("claude --resume", Some("claude")),
+            ("/opt/bin/codex", Some("codex")),
+            ("vim claude", None),
+            ("", None),
+        ] {
+            terminal.detail = detail.into();
+            assert_eq!(terminal.agent_at_work(), agent, "{detail}");
+        }
+        (terminal.detail, terminal.status) = ("~/Repos/claude".into(), Status::Idle);
+        assert_eq!(terminal.agent_at_work(), None, "a folder is no command");
+        terminal.agent = Some("claude".into());
+        assert_eq!(
+            terminal.agent_at_work(),
+            Some("claude"),
+            "while it waits, without a detail"
+        );
+    }
+
+    #[test]
+    fn a_terminal_names_its_running_command_but_no_agent_shell_or_folder() {
+        let mut terminal = session("t", Kind::Terminal, Status::Running);
+        for (detail, status, command) in [
+            ("cargo test", Status::Running, Some("cargo test")),
+            ("zsh script.sh", Status::Running, Some("zsh script.sh")),
+            ("zsh", Status::Running, None),
+            ("claude --resume", Status::Running, None),
+            ("~/Repos/app", Status::Idle, None),
+            ("", Status::Running, None),
+        ] {
+            (terminal.detail, terminal.status) = (detail.into(), status);
+            assert_eq!(terminal.running_command(), command, "{detail}");
+        }
+    }
 
     #[test]
     fn a_workspace_from_a_mac_without_agents_offers_none() {

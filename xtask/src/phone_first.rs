@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use crate::seal::Git;
+use crate::git::Git;
 use crate::*;
 
 /// The flag with which the owner says the uploaded app is on the iPhone.
@@ -55,14 +55,18 @@ pub(crate) fn check(
     Ok(())
 }
 
-/// The number `name` in `ide-wire` at `rev`.
+/// Where the protocol's numbers stand, in the releases up to 1.0.53 and in those after it.
+const PROTOCOL: [&str; 2] = ["crates/ide-wire/src", "crates/ide-wire-types/src"];
+
+/// The number `name` of the protocol at `rev`.
 fn number(sh: &mut dyn Shell, git: &Git, rev: &str, name: &str) -> Result<u32, String> {
     let start = format!("pub const {name}: u32 = ");
-    let line = git.output(sh, &["grep", "-h", "-F", &start, rev, "--", "crates/ide-wire/src"])?;
+    let [until_1_0_53, since] = PROTOCOL;
+    let line = git.output(sh, &["grep", "-h", "-F", &start, rev, "--", until_1_0_53, since])?;
     let value = line.trim().strip_prefix(&start).and_then(|rest| rest.strip_suffix(';'));
     value
         .and_then(|value| value.parse().ok())
-        .ok_or_else(|| format!("{name} of ide-wire at {rev} reads {line:?}"))
+        .ok_or_else(|| format!("{name} of the protocol at {rev} reads {line:?}"))
 }
 
 #[cfg(test)]

@@ -2,10 +2,12 @@
 
 use std::path::PathBuf;
 
+use dispatch2::MainThreadBound;
 use ide_core::settings::{State, remembered};
 use objc2::{MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSColor, NSFont, NSLayoutAttribute, NSStackView, NSUserInterfaceLayoutOrientation, NSView,
+    NSBezelStyle, NSButton, NSColor, NSFont, NSLayoutAttribute, NSStackView, NSTextField,
+    NSUserInterfaceItemIdentification, NSUserInterfaceLayoutOrientation, NSView,
 };
 use splat_i18n::t;
 
@@ -16,14 +18,9 @@ use crate::util::{borderless_button, label, ns};
 /// How many recent folders the welcome tab lists.
 const SHOWN_RECENT: usize = 8;
 
-/// The recent folders that still exist, as the welcome tab lists them.
-pub(crate) fn recent_folders() -> Vec<PathBuf> {
-    State::load_user()
-        .get(&remembered::RECENT_PROJECTS)
-        .into_iter()
-        .filter(|p| p.is_dir())
-        .take(SHOWN_RECENT)
-        .collect()
+/// The recent folder that `button` of the page opens.
+pub(crate) fn folder_of(button: &NSButton) -> Option<PathBuf> {
+    button.identifier().map(|folder| PathBuf::from(folder.to_string()))
 }
 
 /// Fills `view` with the page, whose recent folders `target` opens.
@@ -64,12 +61,13 @@ pub(super) fn fill(target: &WindowController, view: &NSView) {
     steps.addArrangedSubview(&server);
     stack.addArrangedSubview(&steps);
 
-    let recent = recent_folders();
+    let recent = State::load_user().get(&remembered::RECENT_PROJECTS);
     if !recent.is_empty() {
         let heading = label(mtm, t("Zuletzt geöffnet"));
         heading.setFont(Some(&NSFont::boldSystemFontOfSize(ide_ui_common::style::HEADING)));
         stack.addArrangedSubview(&heading);
         stack.setCustomSpacing_afterView(ide_ui_common::style::space::GROUP, &steps);
+        let mut entries = Vec::with_capacity(recent.len());
         for (index, folder) in recent.iter().enumerate() {
             let entry = borderless_button(
                 mtm,
@@ -77,11 +75,40 @@ pub(super) fn fill(target: &WindowController, view: &NSView) {
                 Some(target),
                 sel!(ideOpenWelcomeRecent:),
             );
-            entry.setTag(isize::try_from(index).unwrap_or(-1));
+            entry.setIdentifier(Some(&ns(&folder.to_string_lossy())));
+            entry.setHidden(index >= SHOWN_RECENT);
             entry.setContentTintColor(Some(&NSColor::linkColor()));
             entry.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingMiddle);
             stack.addArrangedSubview(&entry);
+            entries.push(objc2::rc::Weak::from_retained(&entry));
         }
+        let shown = MainThreadBound::new((objc2::rc::Weak::from_retained(&heading), entries), mtm);
+        ide_ui_common::disk::asked(
+            &ide_core::lane::PREVIEW,
+            "looking for the recent folders",
+            move || recent.iter().map(|folder| folder.is_dir()).collect(),
+            move |there: Vec<bool>| {
+                if let Some(mtm) = ide_core::main_thread::marker() {
+                    let (heading, entries) = shown.into_inner(mtm);
+                    show_first(heading.load().as_deref(), &entries, &there);
+                }
+            },
+        );
     }
     layout::place(view, &header, &stack);
+}
+
+/// Shows the first of `entries` whose folder is `there`, and `heading` above them if there is one.
+fn show_first(heading: Option<&NSTextField>, entries: &[objc2::rc::Weak<NSButton>], there: &[bool]) {
+    let mut left = SHOWN_RECENT;
+    for (entry, there) in entries.iter().zip(there) {
+        let shows = *there && left > 0;
+        left -= usize::from(shows);
+        if let Some(entry) = entry.load() {
+            entry.setHidden(!shows);
+        }
+    }
+    if let Some(heading) = heading {
+        heading.setHidden(left == SHOWN_RECENT);
+    }
 }

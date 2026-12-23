@@ -77,7 +77,7 @@ impl Remote {
                         .forwarding_agent()
                         .discover(repo.root(), at.policy)?,
                     (None, Some(asking)) => {
-                        let url = model::remote_url(&repo.remotes().unwrap_or_default(), task, upstream.as_deref());
+                        let url = model::remote_url(&repo.remotes()?, task, upstream.as_deref());
                         asking.repository(&repo, url.as_deref())
                     }
                     (None, None) => repo,

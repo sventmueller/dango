@@ -1,11 +1,11 @@
 //! The `memory-rounds` scenario (E315): the same workspace with an editor, a terminal and an AI tab opened, used,
-//! hidden behind another workspace, restored and closed, round after round, every other round relieved while hidden
-//! as memory pressure does. After the warm-up rounds what stays held once the workspace closed must stop growing, in
-//! the app's own account and in its footprint, and each round's peak is reported beside its time to usable again, so
-//! relief that lowers the peak shows what it costs on return. Relief keeps the editor's selection and the AI tab's
-//! conversation. For E327 each round also reads the account while the workspace is open and once it closed, by kind:
-//! what is shared counts once, so the open account must not climb from round to round, no card may hold a version of
-//! its entry the thread replaced, and what the closed workspace's editors, timelines and terminals held must be gone.
+//! hidden behind another workspace, restored and closed, round after round, every other round relieved while hidden as
+//! memory pressure does. After the warm-up rounds what stays held once the workspace closed must stop growing, in the
+//! app's own account and in its footprint, and each round's peak is reported beside its time to usable again, so relief
+//! that lowers the peak shows what it costs on return. Relief keeps the editor's selection and the AI tab's
+//! conversation. Each round also reads the account while the workspace is open and once it closed, by kind: what is
+//! shared counts once, so the open account must not climb from round to round, no card may hold a version of its entry
+//! the thread replaced, and what the closed workspace's editors, timelines and terminals held must be gone.
 
 use std::cell::RefCell;
 use std::path::PathBuf;

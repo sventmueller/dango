@@ -11,11 +11,12 @@ use std::sync::Arc;
 
 use ide_remote::Target;
 use ide_server::Client;
+use ide_server_sessions::tabs::{Came, ListReads};
 use ide_wire::{TabEntry, TabList};
 
 use super::apply::{self, Source};
 use super::plan::{self, Step};
-use super::{ASK, Local, SERVED, TabStart};
+use super::{ASK, Local, Opening, SERVED, TabStart};
 use crate::context::AppContext;
 use crate::window::WindowController;
 
@@ -27,52 +28,7 @@ pub(super) struct There {
     target: Target,
     /// Its copy on this Mac.
     base: PathBuf,
-    reads: RefCell<Reads>,
-}
-
-/// The reads of one remote workspace's list, one at a time, so an older list never follows a newer one.
-#[derive(Debug, Default)]
-struct Reads {
-    /// The read on its way, with the bindings' [`super::ServerTabs::epoch`] as it went out.
-    under_way: Option<(u64, u64)>,
-    /// Another is due once that one, or the starts whose answers are on the way, are over.
-    is_due: bool,
-}
-
-/// What becomes of a list that came.
-#[derive(Debug, PartialEq, Eq)]
-enum Came {
-    /// It is the newest.
-    Follow,
-    /// Tabs were bound or started since it was asked for, so it is read again.
-    Again,
-    /// It belongs to a read nobody waits for any more.
-    Late,
-}
-
-impl Reads {
-    /// Starts the read `turn` at the bindings' `epoch`; `false` while it has to wait.
-    fn begin(&mut self, turn: u64, epoch: u64, is_busy: bool) -> bool {
-        self.is_due = is_busy || self.under_way.is_some();
-        if !self.is_due {
-            self.under_way = Some((turn, epoch));
-        }
-        !self.is_due
-    }
-
-    fn end(&mut self, turn: u64, epoch: u64, is_busy: bool) -> Came {
-        match self.under_way {
-            Some((waited, asked_at)) if waited == turn => {
-                self.under_way = None;
-                if asked_at == epoch && !is_busy {
-                    return Came::Follow;
-                }
-                self.is_due = true;
-                Came::Again
-            }
-            _ => Came::Late,
-        }
-    }
+    reads: RefCell<ListReads>,
 }
 
 /// The remote workspace on `target` whose copy is `base` is workspace `workspace` on its machine's server: the Mac
@@ -119,7 +75,7 @@ pub(crate) fn tab_start_there(
 /// [`super::began`] for a start in the server of the machine whose stand-ins are in `bin`.
 pub(crate) fn began_there(cx: &AppContext, bin: &Path, thread: Option<String>, entry: Option<&TabEntry>) {
     if let Some(entry) = entry {
-        cx.server_tabs().hosted(&entry.id, Some(bin));
+        cx.server_tabs().bindings.hosted(&entry.id, Some(bin));
     }
     super::began(cx, thread, entry);
 }
@@ -138,7 +94,7 @@ pub(crate) fn follow_there(cx: &AppContext, bin: &Path) {
     let workspace = {
         let there = tabs.there.borrow();
         let Some(there) = there.get(bin) else { return };
-        if !(there.reads.borrow_mut()).begin(turn, tabs.epoch.get(), tabs.busy.get() > 0) {
+        if !(there.reads.borrow_mut()).begin(turn, tabs.bindings.epoch(), tabs.busy.get() > 0) {
             return;
         }
         there.workspace.clone()
@@ -147,13 +103,14 @@ pub(crate) fn follow_there(cx: &AppContext, bin: &Path) {
     let (back, folder, asked) = (cx.back(), bin.to_path_buf(), Arc::clone(&client));
     let then = crate::server_agents::on_main(move |(list, sessions): super::Read<TabList>| {
         back.with(|cx| {
-            let current = crate::server_agents::host_client(cx, &folder).is_some_and(|now| Arc::ptr_eq(&now, &client));
+            let current =
+                crate::server_agents::host_client(&**cx, &folder).is_some_and(|now| Arc::ptr_eq(&now, &client));
             if let Some(sessions) = sessions.filter(|_| current) {
-                crate::server_agents::listed(cx, Some(&folder), &sessions);
+                crate::server_agents::listed(&**cx, Some(&folder), &sessions);
             }
             let tabs = cx.server_tabs();
             let came = (tabs.there.borrow().get(&folder)).map_or(Came::Late, |there| {
-                (there.reads.borrow_mut()).end(turn, tabs.epoch.get(), tabs.busy.get() > 0)
+                (there.reads.borrow_mut()).end(turn, tabs.bindings.epoch(), tabs.busy.get() > 0)
             });
             if let Some(list) = list.filter(|_| came == Came::Follow && current) {
                 shown_there(cx, &folder, &list, client);
@@ -184,10 +141,7 @@ pub(super) fn read_due(cx: &AppContext) {
         return;
     }
     let due: Vec<PathBuf> = (cx.server_tabs().there.borrow().iter())
-        .filter(|(_, there)| {
-            let mut reads = there.reads.borrow_mut();
-            reads.under_way.is_none() && std::mem::take(&mut reads.is_due)
-        })
+        .filter(|(_, there)| there.reads.borrow_mut().take_due())
         .map(|(bin, _)| bin.clone())
         .collect();
     for bin in due {
@@ -209,15 +163,18 @@ fn shown_there(cx: &Rc<AppContext>, bin: &Path, list: &TabList, client: Arc<Clie
     };
     let Some(controller) = window else {
         let base = cx.server_tabs().there.borrow().get(bin).map(|there| there.base.clone());
-        if base.is_some_and(|base| cx.workspaces().is_coming(&base)) {
+        if base.is_some_and(|base| cx.workspaces().is_coming(cx.server_workspaces(), &base)) {
             return;
         }
-        let mut kept = cx.server_tabs().kept.borrow().clone();
+        let mut kept = cx.server_tabs().bindings.kept().clone();
         if plan::plan(list, Some(bin), &[], &mut kept)
             .iter()
             .any(|step| matches!(step, Step::Open(_)))
         {
-            open_behind(cx, bin, |controller| apply::follow(cx, controller, list, &source));
+            let list = list.clone();
+            open_behind(cx, bin, move |controller| {
+                apply::follow(controller.context(), controller, &list, &source);
+            });
         }
         return;
     };
@@ -226,55 +183,29 @@ fn shown_there(cx: &Rc<AppContext>, bin: &Path, list: &TabList, client: Arc<Clie
 
 /// Opens the window of the remote workspace whose stand-ins are in `bin` with the tabs `fill` opens behind the others
 /// without the focus, its machine connecting, once, and reads its tabs again when it is there (R161).
-fn open_behind(cx: &Rc<AppContext>, bin: &Path, fill: impl FnOnce(&WindowController)) {
+fn open_behind(cx: &Rc<AppContext>, bin: &Path, fill: impl FnOnce(&WindowController) + 'static) {
     let Some((target, base, workspace)) = (cx.server_tabs().there.borrow().get(bin))
         .map(|there| (there.target.clone(), there.base.clone(), there.workspace.clone()))
     else {
         return;
     };
-    if !cx.server_tabs().opening.borrow_mut().insert(workspace.clone()) {
+    let Some(opening) = Opening::begin(cx, &workspace, Some(bin.to_path_buf())) else {
         return;
-    }
-    if let Some(mtm) = objc2::MainThreadMarker::new() {
-        let remote = cx.remotes().at(target, base.clone());
-        remote.connect();
-        crate::window::workspaces::open_behind(cx, mtm, base, fill);
-    }
-    cx.server_tabs().opening.borrow_mut().remove(&workspace);
-    follow_there(cx, bin);
+    };
+    let Some(mtm) = objc2::MainThreadMarker::new() else {
+        return opening.end(cx);
+    };
+    let remote = cx.remotes().at(target, base.clone());
+    remote.connect();
+    crate::window::workspaces::open_behind(cx, mtm, base, move |controller| {
+        fill(controller);
+        drop(opening);
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_list_asked_for_before_a_newer_one_is_never_followed_after_it() {
-        let mut reads = Reads::default();
-        assert!(reads.begin(1, 5, false));
-        assert!(!reads.begin(2, 5, false), "one at a time");
-        assert!(reads.is_due, "and the other after it");
-        assert_eq!(reads.end(1, 5, false), Came::Follow);
-        assert!(reads.begin(3, 5, false));
-        assert_eq!(reads.end(1, 5, false), Came::Late);
-        assert_eq!(reads.end(3, 6, false), Came::Again, "a tab was bound since");
-        assert!(reads.is_due);
-    }
-
-    #[test]
-    fn a_list_waits_for_the_starts_whose_answers_are_on_the_way() {
-        let mut reads = Reads::default();
-        assert!(!reads.begin(1, 5, true));
-        assert!(reads.is_due && reads.under_way.is_none());
-        assert!(reads.begin(2, 5, false));
-        assert_eq!(reads.end(2, 5, true), Came::Again);
-    }
-
-    #[test]
-    fn a_read_for_a_workspace_listed_anew_is_late() {
-        let mut anew = Reads::default();
-        assert_eq!(anew.end(1, 5, false), Came::Late);
-    }
 
     const BIN: &str = "/bin-there";
 
@@ -287,7 +218,7 @@ mod tests {
         Arc<Client>,
         Rc<AppContext>,
     ) {
-        let (dir, hub, client) = crate::server_agents::tests::served(name);
+        let (dir, hub, client) = ide_server_sessions::testing::served(name);
         let cx = Rc::new(AppContext::default());
         cx.server_tabs().closes_loaded.set(true);
         cx.leitstand_runtime().unbind();
@@ -304,7 +235,7 @@ mod tests {
             reads: RefCell::default(),
         };
         (cx.server_tabs().there.borrow_mut()).insert(BIN.into(), there);
-        crate::server_agents::connected_in_test(&cx, Path::new(BIN), Arc::clone(&client));
+        ide_server_sessions::testing::connected_in_test(&*cx, Path::new(BIN), Arc::clone(&client));
         (dir, hub, client, cx)
     }
 
@@ -326,8 +257,7 @@ mod tests {
         cx.server_tabs().there.borrow()[Path::new(BIN)]
             .reads
             .borrow()
-            .under_way
-            .is_some()
+            .is_under_way()
     }
 
     #[test]

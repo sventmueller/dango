@@ -78,7 +78,7 @@ fn open_case(controller: Retained<WindowController>, index: usize) {
 }
 
 fn wait_for_server(controller: Retained<WindowController>, index: usize, case: &'static Case) {
-    controller.open_file(&root().join(case.file));
+    controller.tabs().open_file(&root().join(case.file));
     let file = case.file;
     wait_within(
         ANSWER,

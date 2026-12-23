@@ -5,40 +5,22 @@
 
 use std::path::{Path, PathBuf};
 
+#[cfg(not(feature = "selftest"))]
 use ide_acp::register;
 use ide_core::explain::Explain;
 #[cfg(not(feature = "selftest"))]
 use ide_process::Supervisor;
+#[cfg(not(feature = "selftest"))]
 use ide_process::tool;
 use ide_thread::Thread;
 use splat_i18n::tf;
 
+pub use crate::agents::find_claude;
 use crate::agents::{AcpAgent, Agent};
 use crate::install::Availability;
-use crate::launch::{AgentPath, Launch, LaunchError, PathKind, UserChoices};
-
-/// The `claude` executable on the login shell's PATH, else in the places its installers use.
-pub fn find_claude(env: &[(String, String)]) -> Option<PathBuf> {
-    #[cfg(feature = "selftest")]
-    if crate::stand_in::in_selftest() {
-        // A remote workspace's stand-in starts the stand-in the self-test puts on the machine there.
-        let remote =
-            tool::which("claude", tool::var(env, "PATH")).filter(|found| ide_remote::registry::is_stand_in(found));
-        return remote.or_else(crate::stand_in::test_program);
-    }
-    tool::which("claude", tool::var(env, "PATH")).or_else(|| {
-        let home = ide_core::home();
-        [
-            home.join(".local/bin"),
-            home.join(".claude/local"),
-            PathBuf::from("/opt/homebrew/bin"),
-            PathBuf::from("/usr/local/bin"),
-        ]
-        .into_iter()
-        .map(|dir| dir.join("claude"))
-        .find(|candidate| tool::is_executable(candidate))
-    })
-}
+pub use crate::install::launch_of;
+use crate::launch::{AgentPath, Launch, LaunchError, UserChoices};
+use crate::path::PathKind;
 
 /// The names of the MCP servers the configuration of the Codex at `program` starts, which a work order switches off
 /// by name (E191), or why they could not be listed; this waits for Codex, so it runs off the main thread.
@@ -85,39 +67,6 @@ fn opencode_launch(env: &[(String, String)], cwd: &Path) -> Option<ide_opencode:
         let mut launch = ide_opencode::Launch::new(program, env.to_vec(), cwd);
         launch.version = Some(version);
         Some(launch)
-    }
-}
-
-/// How `agent` starts with the login shell's environment `env` in the workspace `cwd`: its own command on the PATH
-/// outside `cwd` (E22), else the version the app installed, or in the self-test the stand-in it set.
-pub fn launch_of(agent: &AcpAgent, env: &[(String, String)], cwd: &Path, trusted: bool) -> Option<ide_acp::Launch> {
-    let preset = register::preset(agent.id());
-    #[cfg(feature = "selftest")]
-    if let Some(test) = crate::stand_in::test_launch() {
-        // The self-test's installs live in its own folder, so an entry it installed there may start.
-        if test.is_none() && preset.is_none() && crate::stand_in::test_installs().is_some() {
-            return ide_acp::Launch::installed(
-                agent.id(),
-                agent.name(),
-                &crate::install::installs(),
-                env,
-                cwd,
-                trusted,
-            );
-        }
-        return test.map(|mut launch| {
-            launch.agent = agent.id().to_string();
-            launch.name = agent.name().to_string();
-            launch.cwd = cwd.to_path_buf();
-            launch.trusted = trusted;
-            launch.untrusted = preset.map_or(ide_acp::Untrusted::Refused, |p| p.untrusted);
-            launch
-        });
-    }
-    let installs = crate::install::installs();
-    match preset {
-        Some(preset) => ide_acp::Launch::of_preset(preset, &installs, env, cwd, trusted),
-        None => ide_acp::Launch::installed(agent.id(), agent.name(), &installs, env, cwd, trusted),
     }
 }
 
@@ -201,7 +150,7 @@ impl Prepared {
     pub fn sandboxed(self, agent: &AcpAgent, on: bool) -> Prepared {
         let way = match self.way {
             Way::Acp(launch) if on => Way::Acp(Box::new((*launch).sandboxed(agent.sandbox()))),
-            way => way,
+            way @ (Way::Codex(_) | Way::OpenCode(_) | Way::Acp(_)) => way,
         };
         Prepared {
             way,
@@ -244,16 +193,22 @@ impl Prepared {
 
 /// Why the session of the path `kind` did not start, in the words of the path's own error.
 pub fn start_problem(kind: PathKind, error: LaunchError) -> String {
-    match (kind, error) {
-        (PathKind::Codex, LaunchError::NotFound(program)) => ide_codex::SessionError::NotFound(program).explain(),
-        (PathKind::Codex, LaunchError::Start(why)) => tf("Codex: {}", &[&why]),
-        (PathKind::Codex, other) => tf("Codex: {}", &[&other.to_string()]),
-        (PathKind::OpenCode, LaunchError::NotFound(program)) => ide_opencode::SessionError::NotFound(program).explain(),
-        (PathKind::OpenCode, LaunchError::Start(why)) => tf("OpenCode: {}", &[&why]),
-        (PathKind::OpenCode, other) => tf("OpenCode: {}", &[&other.to_string()]),
-        (_, LaunchError::NotFound(program)) => ide_acp::SessionError::NotFound(program).explain(),
-        (_, LaunchError::Start(why)) => ide_acp::SessionError::NotStarted(why.into()).explain(),
-        (_, other) => other.to_string(),
+    match kind {
+        PathKind::Codex => match error {
+            LaunchError::NotFound(program) => ide_codex::SessionError::NotFound(program).explain(),
+            LaunchError::Start(why) => tf("Codex: {}", &[&why]),
+            other => tf("Codex: {}", &[&other.to_string()]),
+        },
+        PathKind::OpenCode => match error {
+            LaunchError::NotFound(program) => ide_opencode::SessionError::NotFound(program).explain(),
+            LaunchError::Start(why) => tf("OpenCode: {}", &[&why]),
+            other => tf("OpenCode: {}", &[&other.to_string()]),
+        },
+        PathKind::Acp | PathKind::Claude | PathKind::Own | PathKind::Scripted | PathKind::Replay => match error {
+            LaunchError::NotFound(program) => ide_acp::SessionError::NotFound(program).explain(),
+            LaunchError::Start(why) => ide_acp::SessionError::NotStarted(why.into()).explain(),
+            other => other.to_string(),
+        },
     }
 }
 

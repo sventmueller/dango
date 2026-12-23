@@ -37,7 +37,6 @@ fn view() -> Option<Retained<EditorTextView>> {
 
 fn picture(name: &str) {
     if let Some(window) = window::for_project(&root()).and_then(|c| c.window()) {
-        window.displayIfNeeded();
         snapshot(&window, name);
     }
 }
@@ -94,7 +93,7 @@ pub(crate) fn run() {
         let Some(controller) = controller else {
             return give_up(SCENARIO, "the project's window opens");
         };
-        controller.open_file(&root().join(FILE));
+        controller.tabs().open_file(&root().join(FILE));
         wait_until(
             || view().is_some_and(|v| v.document().is_highlighted()),
             |_| at_line_ends(),
@@ -227,7 +226,7 @@ fn budget() {
     let Some(controller) = window::for_project(&root()) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    controller.open_file(&path);
+    controller.tabs().open_file(&path);
     let opened = path.clone();
     let big_view = move || window::for_project(&root()).and_then(|c| editor::editor_for(&c, &opened));
     let ready = big_view.clone();

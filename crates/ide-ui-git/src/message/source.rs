@@ -187,17 +187,16 @@ pub(crate) fn consent(id: &str) {
     let mut all = settings.get(&CONSENT);
     if !all.iter().any(|c| c == id) {
         all.push(id.to_string());
-        if let Err(error) = settings.set(&CONSENT, &all) {
-            ide_ui_common::diag::report("saving the consent for commit messages", error);
-        }
+        ide_ui_common::unsaved::kept("saving the consent for commit messages", settings.set(&CONSENT, &all));
     }
 }
 
 pub fn revoke_all() {
     let mut settings = Settings::load_user();
-    if let Err(error) = settings.set(&CONSENT, &Vec::new()) {
-        ide_ui_common::diag::report("taking back the consent for commit messages", error);
-    }
+    ide_ui_common::unsaved::kept(
+        "taking back the consent for commit messages",
+        settings.set(&CONSENT, &Vec::new()),
+    );
 }
 
 #[cfg(test)]

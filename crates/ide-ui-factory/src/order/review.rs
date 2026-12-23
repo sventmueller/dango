@@ -99,7 +99,8 @@ impl OrderTab {
         let rejected = self.ivars().rejected.borrow();
         let viewed = self.ivars().viewed.borrow();
         let files = host()
-            .review_files(self.root(), self.order())
+            .factory(self.root())
+            .review_files(self.order())
             .into_iter()
             .map(|(diff, ids)| {
                 let path = diff

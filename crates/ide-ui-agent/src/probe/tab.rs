@@ -9,6 +9,8 @@ use objc2_app_kit::{NSStackView, NSView};
 
 use super::TimelineProbe;
 use crate::acp::Agent;
+use crate::composer::Composer;
+use crate::composer::selftest_probe::buttons;
 use crate::tab::AgentTab;
 use ide_ui_common::workspace_host::Workspace;
 
@@ -52,6 +54,10 @@ impl<'a> TabProbe<'a> {
     pub(crate) fn tab(&self) -> &'a AgentTab {
         self.tab
     }
+
+    pub(crate) fn composer(&self) -> &'a Composer {
+        self.tab.views.composer()
+    }
 }
 
 /// A tab that plays recordings, with no process behind it; `state` holds the agent tabs.
@@ -94,7 +100,7 @@ impl TabProbe<'_> {
 
     /// The tooltip of the head's button for `part`, whether it can be clicked and whether it shows the accent colour.
     pub fn work_button(&self, part: crate::work::Part) -> (String, bool, bool) {
-        let button = self.tab.header.work_button(part);
+        let button = self.tab.views.header().work_button(part);
         let tip = button.toolTip().map(|t| t.to_string()).unwrap_or_default();
         let accent = button
             .contentTintColor()
@@ -104,8 +110,8 @@ impl TabProbe<'_> {
 
     /// Shows `title` in the head for a moment and measures it as [`Header::title_widths`] does.
     pub fn title_widths(&self, title: &str) -> (f64, f64, f64) {
-        self.tab.header.set_title(title);
-        let widths = self.tab.header.title_widths();
+        self.tab.views.header().set_title(title);
+        let widths = self.tab.views.header().title_widths();
         self.tab.refresh();
         widths
     }
@@ -117,27 +123,27 @@ impl TabProbe<'_> {
 
     /// Whether the note about the untrusted workspace shows.
     pub fn trust_note_shown(&self) -> bool {
-        self.tab.trust_note.is_shown()
+        self.tab.views.trust_note().is_shown()
     }
 
     /// What the self-test reads from the tab.
     pub fn inspect(&self) -> Inspection {
         let thread = self.tab.snapshot();
-        let timeline = TimelineProbe::of(&self.tab.timeline);
+        let timeline = TimelineProbe::of(self.tab.conversation());
         Inspection {
             rows: timeline.count(),
             built: timeline.built(),
             visible: timeline.visible_summaries(),
-            pills: [&self.tab.composer.model, &self.tab.composer.mode]
+            pills: buttons(self.composer())[..2]
                 .iter()
                 .map(|b| b.title().to_string())
                 .collect(),
-            composer: self.tab.composer.card.window().is_some() && !self.tab.composer.card.isHidden(),
-            status: self.tab.status.texts(),
+            composer: self.composer().card().window().is_some() && !self.composer().card().isHidden(),
+            status: self.tab.views.status().texts(),
             title: self.tab.title(),
             subagents: thread.subagents().iter().map(|s| s.description.clone()).collect(),
             background: thread.background().iter().map(|b| b.label.clone()).collect(),
-            remote: self.tab.header.remote_tip(),
+            remote: self.tab.views.header().remote_tip(),
         }
     }
 
@@ -196,9 +202,9 @@ impl TabProbe<'_> {
     /// The views that show at the foot of the tab besides the composer and its status line, with their heights.
     pub fn foot_extras(&self) -> Option<Vec<(String, f64)>> {
         // SAFETY: Asking for the superview only reads; the foot holds the composer while the tab lives.
-        let foot = unsafe { self.tab.composer.card.superview() }.and_then(|v| v.downcast::<NSStackView>().ok())?;
+        let foot = unsafe { self.composer().card().superview() }.and_then(|v| v.downcast::<NSStackView>().ok())?;
         foot.layoutSubtreeIfNeeded();
-        let own: [&NSView; 2] = [&self.tab.composer.card, &self.tab.status.view];
+        let own: [&NSView; 2] = [self.composer().card(), &self.tab.views.status().view];
         Some(
             foot.arrangedSubviews()
                 .iter()
@@ -215,38 +221,36 @@ impl TabProbe<'_> {
 
     /// Whether the mode pill and the sandbox pill take clicks.
     pub fn mode_and_sandbox_enabled(&self) -> (bool, bool) {
-        (
-            self.tab.composer.mode.isEnabled(),
-            self.tab.composer.sandbox.isEnabled(),
-        )
+        let [_, mode, sandbox, _] = buttons(self.composer());
+        (mode.isEnabled(), sandbox.isEnabled())
     }
 
     /// Types `text` into the composer and sends it, as Return would.
     pub fn type_and_send(&self, text: &str) {
-        self.tab.composer.set_text(text);
+        self.composer().set_text(text);
         self.tab.refresh_send(text);
         self.tab.submit();
     }
 
     /// Whether the send button takes a click, as it does with something to send or a turn to stop.
     pub fn send_enabled(&self) -> bool {
-        self.tab.composer.send.isEnabled()
+        let [.., send] = buttons(self.composer());
+        send.isEnabled()
     }
 
     /// Attaches the files at `paths` as the `+` button's panel would.
     pub fn attach_files(&self, paths: &[PathBuf]) {
-        self.tab.composer.field.attach_files(paths.to_vec());
+        self.composer().field.attach_files(paths.to_vec());
     }
 
     /// What the next message takes along.
     pub fn pending_attachments(&self) -> Vec<ide_thread::Attachment> {
-        self.tab.composer.field.attachments()
+        self.composer().field.attachments()
     }
 
     /// The text of the next message's attachments from outside.
     pub fn outside_texts(&self) -> Vec<String> {
-        self.tab
-            .composer
+        self.composer()
             .field
             .attachments()
             .iter()
@@ -259,25 +263,24 @@ impl TabProbe<'_> {
 
     /// What the composer holds.
     pub fn composer_text(&self) -> String {
-        self.tab.composer.text()
+        self.composer().text()
     }
 
     /// Types `text` into the composer, the caret at its end, as a user would.
     pub fn type_in_composer(&self, text: &str) {
-        self.tab.composer.set_text(text);
+        self.composer().set_text(text);
         let end = text.encode_utf16().count();
-        self.tab
-            .composer
+        self.composer()
             .field
             .text_view
             .setSelectedRange(objc2_foundation::NSRange::new(end, 0));
-        self.tab.composer.field.text_did_change();
+        self.composer().field.text_did_change();
     }
 
     /// The completions the list shows.
     pub fn suggestion_labels(&self) -> Vec<String> {
-        if self.tab.composer.field.suggestions.is_shown() {
-            ide_ui_agent_composer::probe::suggestion_labels(&self.tab.composer.field.suggestions)
+        if self.composer().field.suggestions.is_shown() {
+            ide_ui_agent_composer::probe::suggestion_labels(&self.composer().field.suggestions)
         } else {
             Vec::new()
         }
@@ -290,13 +293,12 @@ impl TabProbe<'_> {
 
     /// How many pastes and drops still wait for their attachments to be read.
     pub fn attachments_arriving(&self) -> usize {
-        ide_ui_agent_composer::probe::arrivals(&self.tab.composer.field)
+        ide_ui_agent_composer::probe::arrivals(&self.composer().field)
     }
 
     /// The attachments of the next message.
     pub fn attachment_names(&self) -> Vec<String> {
-        self.tab
-            .composer
+        self.composer()
             .field
             .attachments()
             .iter()
@@ -323,7 +325,7 @@ impl TabProbe<'_> {
             }
             view.subviews().iter().find_map(|child| picture(&child))
         }
-        let chips = &self.tab.composer.field.chips;
+        let chips = &self.composer().field.chips;
         chips.layoutSubtreeIfNeeded();
         chips
             .arrangedSubviews()
@@ -342,7 +344,7 @@ impl TabProbe<'_> {
             }
             view.subviews().iter().find_map(|child| clear_button(&child))
         }
-        let button = clear_button(&self.tab.composer.field.chips)?;
+        let button = clear_button(&self.composer().field.chips)?;
         // SAFETY: The button's target is the opener, which lives as long as the app.
         unsafe { button.performClick(None) };
         ide_ui_agent_kit::probe::enlarged()
@@ -377,7 +379,7 @@ impl TabProbe<'_> {
     /// Starts the session with `program` standing in for `claude`, as `start` does once it looked for the CLI; with
     /// `None` as when it found none.
     pub fn launch_with(&self, program: Option<PathBuf>) {
-        let env = crate::environment_for(&self.tab.cwd, std::time::Duration::ZERO);
+        let env = crate::environment_for(self.tab.cwd(), std::time::Duration::ZERO);
         let thread = self.tab.snapshot();
         self.tab
             .launcher
@@ -402,10 +404,10 @@ impl TabProbe<'_> {
 
     /// The rows of the queue above the composer that show.
     pub fn queue_rows(&self) -> usize {
-        if self.tab.queue_view.isHidden() {
+        if self.tab.views.queue().view().isHidden() {
             0
         } else {
-            self.tab.queue_view.arrangedSubviews().len()
+            self.tab.views.queue().view().arrangedSubviews().len()
         }
     }
 
@@ -422,8 +424,8 @@ impl TabProbe<'_> {
             }
         }
         let mut out = Vec::new();
-        if !self.tab.problem_holder.isHidden() {
-            collect(&self.tab.problem_holder, &mut out);
+        if !self.tab.views.problem().view().isHidden() {
+            collect(self.tab.views.problem().view(), &mut out);
         }
         out
     }
@@ -439,9 +441,11 @@ impl TabProbe<'_> {
             }
             view.subviews().iter().find_map(|child| find(&child, title))
         }
-        let button = find(&self.tab.problem_holder, title)
-            .filter(|_| !self.tab.problem_holder.isHidden())
-            .or_else(|| find(self.tab.trust_note.view(), title).filter(|_| self.tab.trust_note.is_shown()));
+        let button = find(self.tab.views.problem().view(), title)
+            .filter(|_| !self.tab.views.problem().view().isHidden())
+            .or_else(|| {
+                find(self.tab.views.trust_note().view(), title).filter(|_| self.tab.views.trust_note().is_shown())
+            });
         if let Some(button) = &button {
             // SAFETY: A click without a sender, on the main thread, sends the button's action as a real click does.
             unsafe { button.performClick(None) };
@@ -465,24 +469,18 @@ impl TabProbe<'_> {
     /// Clicks the head's button for `part`, as the user would.
     pub fn press_work(&self, part: crate::work::Part) {
         // SAFETY: A click without a sender, on the main thread, sends the button's action as a real click does.
-        unsafe { self.tab.header.work_button(part).performClick(None) };
+        unsafe { self.tab.views.header().work_button(part).performClick(None) };
     }
 
     /// Has the composer's text view do `command`, as the key bound to it does.
     pub fn composer_does(&self, command: objc2::runtime::Sel) {
         // SAFETY: The selectors the self-test sends are standard text commands a text view knows.
-        let () = unsafe { objc2::msg_send![&*self.tab.composer.field.text_view, doCommandBySelector: command] };
+        let () = unsafe { objc2::msg_send![&*self.composer().field.text_view, doCommandBySelector: command] };
     }
 
     /// Sends the composer's text view the key with `code` and `characters`, holding `flags`, as typing it does.
     pub fn composer_key(&self, code: u16, characters: &str, flags: objc2_app_kit::NSEventModifierFlags) {
-        let window = self
-            .tab
-            .composer
-            .field
-            .text_view
-            .window()
-            .map_or(0, |w| w.windowNumber());
+        let window = self.composer().field.text_view.window().map_or(0, |w| w.windowNumber());
         let event = objc2_app_kit::NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
             objc2_app_kit::NSEventType::KeyDown,
             objc2_foundation::NSPoint::new(0.0, 0.0),
@@ -496,7 +494,7 @@ impl TabProbe<'_> {
             code,
         );
         if let Some(event) = event {
-            self.tab.composer.field.text_view.keyDown(&event);
+            self.composer().field.text_view.keyDown(&event);
         }
     }
 
@@ -515,7 +513,7 @@ impl TabProbe<'_> {
             .map(|e| e.id.get())
             .collect();
         for id in ids {
-            self.tab.timeline.toggle(id, part);
+            self.tab.conversation().toggle(id, part);
         }
     }
 }
@@ -523,7 +521,7 @@ impl TabProbe<'_> {
 impl TabProbe<'_> {
     /// The badge over the conversation, while the tab follows a work order's session (E184).
     pub fn badge(&self) -> Option<String> {
-        self.tab().header.badge()
+        self.tab().views.header().badge()
     }
 
     /// The registry's session the tab started for itself.

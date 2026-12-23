@@ -33,7 +33,10 @@ mod viewers;
 pub use answer::{Answer, Failed, Off};
 pub use commands::{find_tab, find_workspace, latency, no_workspace, not_trusted, pushed};
 pub use git::{At, outside, stale};
-pub use host::{Host, KeptAccounts, Remote, Terminal, host, install};
+pub use host::{
+    AccountsHost, ExtrasHost, Host, KeptAccounts, PlacesHost, Remote, SidebarHost, StateHost, SummariesHost, Terminal,
+    TerminalsHost, TrustPolicyHost, install,
+};
 #[cfg(feature = "selftest")]
 pub use probe::carry_out_here;
 pub use report::{LOCAL, carry_out_forwarded, report};
@@ -68,7 +71,7 @@ const RETRY: Duration = Duration::from_secs(10);
 /// again, so the iPhone does not list this Mac twice meanwhile (F13).
 pub const TAKEOVER_GRACE: Duration = Duration::from_secs(45);
 
-/// What the Mac last wrote and whether a write is due; the app keeps one and hands it out through [`Host::state`].
+/// What the Mac last wrote and whether a write is due; the app keeps one and hands it out through [`StateHost::state`].
 #[derive(Default)]
 pub struct State {
     /// The link, `None` in a build without the iCloud entitlements, which may not touch CloudKit.
@@ -214,7 +217,7 @@ pub fn report_now(cx: &State) {
 
 /// The app's state of the link, on the main thread.
 fn state() -> Rc<State> {
-    host().state()
+    host::state_host().state()
 }
 
 /// Runs `then` on the main thread with the app's state.
@@ -275,7 +278,7 @@ fn start(cx: &State, mtm: MainThreadMarker) {
     if cx.opening.replace(true) {
         return;
     }
-    let container = host().container().to_owned();
+    let container = host::state_host().container().to_owned();
     let queued = DISK.ask(Instance::prepare, move |prepared| {
         on_main(move |cx| opened(cx, prepared, container));
     });

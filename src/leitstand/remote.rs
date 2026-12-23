@@ -1,42 +1,35 @@
 //! The Software Factory in the server as the app reaches it (docs/phase-22.md, stage 4, E289): where the app's
 //! bundle has the server app, orders run there and the views read and command them over `ide_wire`'s factory call;
 //! while the server cannot be reached they show that instead of running orders here, since two runtimes would write
-//! the same order logs (R119). A build without the server app, and self-tests, whose scripts drive the runtime in the
-//! app, keep the local runtime. The server's questions for keys and tokens (R126) are answered here.
+//! the same order logs (R119). A build without the server app, and the self-tests whose scripts drive the runtime
+//! in the app, keep the local runtime. The server's questions for keys and tokens (R126) are answered here.
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
+use ide_factory_client::{Calls, OWN, Route, tell_on};
 use ide_leitstand::wire::{Account, Ask, Call, Event, Forge};
 use ide_leitstand::{OwnAgentHost, WindowsHost};
-use ide_ui_agent::Unreached;
 use ide_wire::{Content, capability};
-use serde::Serialize;
-use serde::de::DeserializeOwned;
 
 use crate::context::AppContext;
 
-mod calls;
 mod hosts;
-mod kept;
 mod sessions;
 
-pub(crate) use calls::{call_then, read};
-pub(crate) use hosts::{There, is_remote, runs_orders, session_of as host_session};
-pub(crate) use kept::Read;
-pub(crate) use sessions::{factory_sessions, factory_way, host_factory_sessions, is_factory, is_host_factory};
-
-/// How long a call the main thread waits for may take.
-const ASK: Duration = Duration::from_secs(2);
+pub(crate) use hosts::is_remote;
+#[cfg(test)]
+use hosts::runs_orders;
+pub(crate) use ide_server_sessions::numbers::is_factory;
+pub(crate) use sessions::{factory_sessions, factory_way, host_factory_sessions};
 
 /// Whether the factory runs in the server, decided once per launch.
 #[derive(Default)]
 pub(crate) struct Remote {
     served: Cell<Option<bool>>,
     hosts: hosts::Hosts,
-    calls: calls::Calls,
+    calls: Calls,
 }
 
 impl Remote {
@@ -46,7 +39,7 @@ impl Remote {
     }
 
     /// The views' calls to the factories, off the main thread (E430).
-    pub(crate) fn calls(&self) -> &calls::Calls {
+    pub(crate) fn calls(&self) -> &Calls {
         &self.calls
     }
 
@@ -55,7 +48,9 @@ impl Remote {
         if let Some(served) = self.served.get() {
             return served;
         }
-        let served = std::env::var_os("IDE_SELFTEST").is_none() && crate::server_link::has_server_app();
+        // The other self-tests script the runtime in the app.
+        let scripted = std::env::var_os("IDE_SELFTEST").is_some_and(|name| name != "leitstand-server");
+        let served = !scripted && crate::server_link::has_server_app();
         self.served.set(Some(served));
         served
     }
@@ -69,11 +64,6 @@ pub(crate) fn served(cx: &AppContext) -> bool {
 /// Whether the orders of `root` run in a server: in the own one, or for a remote workspace in its machine's (E305).
 pub(crate) fn served_at(cx: &AppContext, root: &Path) -> bool {
     is_remote(root) || served(cx)
-}
-
-/// Whether `call` goes to a server: about a remote workspace's folder, or while the own server runs the orders.
-pub(crate) fn served_for(cx: &AppContext, call: &Call) -> bool {
-    root_of(call).is_some_and(is_remote) || served(cx)
 }
 
 /// Why the orders of the remote workspace whose copy is `root` cannot run on its machine; `None` where they can, or
@@ -107,120 +97,31 @@ pub(crate) fn why_not(root: &Path) -> Option<String> {
     })
 }
 
-/// Why the server that would run the orders of `root` does not take them although it answers: one of the two sides has to
-/// be updated.
-pub(crate) fn not_taken(cx: &AppContext, root: &Path) -> Option<String> {
-    let client = if is_remote(root) {
-        match cx.leitstand_runtime().remote().hosts().found(root)? {
-            Ok(client) => client,
-            Err(why) => return Some(why.0),
-        }
-    } else if served(cx) {
-        match cx.server().outdated() {
-            Some(why) => return Some(why.0),
-            None => cx.server().client()?,
-        }
+/// Why the server that would run the orders of `root` cannot be spoken to although it answers: one of the two sides has
+/// to be updated.
+pub(crate) fn outdated(cx: &AppContext, root: &Path) -> Option<String> {
+    let why = if is_remote(root) {
+        cx.leitstand_runtime().remote().hosts().outdated(root)
     } else {
-        return None;
+        cx.server().outdated()
     };
-    (!client.can(capability::ORDERS))
-        .then(|| splat_i18n::t("Der Server bietet die Software Factory nicht an. Aktualisiere den Server.").to_owned())
+    why.map(|why| why.0)
 }
 
-/// The factory of the remote workspace whose copy is `root`, while its machine's server answers.
-pub(crate) fn there(cx: &AppContext, root: &Path) -> Option<There> {
-    cx.leitstand_runtime().remote().hosts().there(root, &cx.back())
-}
-
-/// The answer of the factory that `client` reaches to `call`; a call the server did not answer leaves open whether it
-/// took effect. One under an id of its own ([`Call::once`]) runs at most once, so it may come again.
-fn asked_factory(client: &ide_server::Client, call: &impl Serialize, wait: Duration) -> Result<Content, Unreached> {
-    use ide_server::{AskError, SessionOutcome};
-    let call = &Content::of(call).map_err(|_| Unreached::Gone)?;
-    if call.once().is_some() {
-        return match client.addon_once(capability::ORDERS, call, wait) {
-            SessionOutcome::Answered(answer) => Ok(answer),
-            SessionOutcome::Running | SessionOutcome::Unanswered | SessionOutcome::NotSent => {
-                Err(Unreached::Unanswered)
-            }
-            SessionOutcome::Busy(_) => Err(Unreached::Unreachable),
-            SessionOutcome::Unclear(_) => Err(Unreached::Unknowable),
-            SessionOutcome::Absent
-            | SessionOutcome::Refused(_)
-            | SessionOutcome::Untrusted(_)
-            | SessionOutcome::Unsupported(_)
-            | SessionOutcome::Unreadable(_) => Err(Unreached::Gone),
-        };
+/// The server that runs the orders of `root`, while it answers: the own one, or its machine's for a remote workspace.
+pub(crate) fn route(cx: &AppContext, root: &Path) -> Option<Route> {
+    if is_remote(root) {
+        return cx.leitstand_runtime().remote().hosts().there(root, &cx.back());
     }
-    match client.addon(capability::ORDERS, call, wait) {
-        Ok(Some(answer)) => Ok(answer),
-        Err(AskError::Expired | AskError::Closed | AskError::NotSent) => Err(Unreached::Unanswered),
-        // It did not run now, which says nothing of what it was about (E473).
-        Err(AskError::Refused(why)) if why.passing => Err(Unreached::Unreachable),
-        Err(AskError::Unsupported(why)) if why.is(ide_wire::refusal::UNKNOWN) => Err(Unreached::Unsupported),
-        Ok(None) | Err(_) => Err(Unreached::Gone),
-    }
+    own_route(cx)
 }
 
-/// A new id for a call that changes an order.
-pub(crate) fn new_id() -> String {
-    ide_thread::ThreadId::new().to_string()
-}
-
-/// Sends `call`, whose answer is nothing, to the factory `there` after the calls before it.
-pub(crate) fn tell_there(cx: &AppContext, there: There, call: Call) {
-    calls::tell_there(cx, there, call);
-}
-
-/// The answer of the own server, which `client` reaches, to `call`.
-fn reply_with<T: DeserializeOwned>(client: &ide_server::Client, call: &Call) -> Result<T, Unreached> {
-    asked_factory(client, call, ASK)?.read().map_err(|_| Unreached::Gone)
-}
-
-/// The folder `call` is about, which decides the server it goes to.
-fn root_of(call: &Call) -> Option<&Path> {
-    Some(match call {
-        Call::Attach(root)
-        | Call::TrustChanged(root)
-        | Call::Panel(root)
-        | Call::Board(root)
-        | Call::Fleet(root)
-        | Call::Metrics(root)
-        | Call::Detail { root, .. }
-        | Call::ReviewFiles { root, .. }
-        | Call::Has(root)
-        | Call::Notices(root)
-        | Call::New { root, .. }
-        | Call::Command { root, .. }
-        | Call::CheckIssue { root, .. }
-        | Call::Spec { root, .. }
-        | Call::Worktree { root, .. }
-        | Call::OrderSession { root, .. }
-        | Call::DraftContext(root)
-        | Call::Drafts(root)
-        | Call::DraftId(root)
-        | Call::SaveDraft { root, .. }
-        | Call::KeepFile { root, .. }
-        | Call::DiscardDraft { root, .. }
-        | Call::StartDraft { root, .. }
-        | Call::Setup(root)
-        | Call::ChooseSetup { root, .. }
-        | Call::TrySetup(root)
-        | Call::ConfirmSetup(root)
-        | Call::ReloadRules(root)
-        | Call::Activity(root)
-        | Call::WorkingIn(root) => root,
-        Call::Settings { .. }
-        | Call::StopTurn { .. }
-        | Call::Running
-        | Call::Tab { .. }
-        | Call::StartUserSession { .. } => return None,
+fn own_route(cx: &AppContext) -> Option<Route> {
+    Some(Route {
+        client: cx.server().client()?,
+        map: None,
+        lane: OWN,
     })
-}
-
-/// Sends `call`, whose answer is nothing, in order with the views' other calls.
-pub(crate) fn tell(cx: &AppContext, call: &Call) {
-    calls::tell(cx, call.clone());
 }
 
 /// The server is connected: every trusted folder of a window attaches, after the user's defaults.
@@ -231,7 +132,7 @@ pub(crate) fn connected(cx: &AppContext) {
     cx.leitstand_runtime().remote().calls().forget();
     send_settings(cx);
     for root in shown(cx) {
-        tell(cx, &Call::Attach(root.clone()));
+        super::factory(cx, &root).attach();
         cx.leitstand().changed_elsewhere(&root);
     }
 }
@@ -265,11 +166,10 @@ fn shown(cx: &AppContext) -> Vec<PathBuf> {
 /// those of the remote workspaces' machines.
 pub(crate) fn send_settings(cx: &AppContext) {
     let call = settings_call();
-    if served(cx) {
-        tell(cx, &call);
-    }
-    for there in cx.leitstand_runtime().remote().hosts().connected(cx) {
-        calls::tell_there(cx, there, call.clone());
+    let own = served(cx).then(|| own_route(cx)).flatten();
+    let machines = cx.leitstand_runtime().remote().hosts().connected(cx);
+    for route in own.into_iter().chain(machines) {
+        tell_on(cx, route, call.clone());
     }
 }
 
@@ -329,6 +229,7 @@ pub(crate) fn asked(cx: &AppContext, question: ide_server::Question) {
     };
     let services = crate::host::LeitstandServices {
         secrets: cx.secrets().store(),
+        back: cx.back(),
     };
     crate::server_link::off_main(move || {
         let answer = (question.call.read::<Ask>().ok()).and_then(|ask| answer(&services, ask));

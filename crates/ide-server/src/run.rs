@@ -9,9 +9,10 @@ use ide_server::{CallError, Client, SessionOutcome};
 use ide_thread::ThreadId;
 use ide_wire::{Call, Endpoint, Event, Reply, TerminalProgram, TerminalSpec};
 
-use crate::{CliError, connect, connect_or_start};
+use crate::cli_error::CliError;
+use crate::reach::{ASK, connect, connect_or_start};
+use crate::service;
 
-const ASK: Duration = Duration::from_secs(5);
 /// How often a terminal is asked for whose answer does not come, and the pause before the next time.
 const TRIES: usize = 3;
 const AGAIN: Duration = Duration::from_millis(300);
@@ -35,7 +36,7 @@ pub(crate) fn run(endpoint: &Endpoint, args: &[String]) -> Result<i32, CliError>
         ));
     };
     loop {
-        let (client, id) = terminal(endpoint, crate::service::start, (program, arguments), name.clone())?;
+        let (client, id) = terminal(endpoint, service::start, (program, arguments), name.clone())?;
         let heard = watch(&client, id);
         let code = ide_server::attach::run(endpoint, id);
         if heard.recv_timeout(SETTLE) != Ok(Heard::ServerGone) {
@@ -50,7 +51,7 @@ pub(crate) fn run(endpoint: &Endpoint, args: &[String]) -> Result<i32, CliError>
 /// when the server ends under it; never opens one.
 fn join(endpoint: &Endpoint, id: u64) -> Result<i32, CliError> {
     loop {
-        let client = running(endpoint, crate::service::start, id)?;
+        let client = running(endpoint, service::start, id)?;
         let heard = watch(&client, id);
         let code = ide_server::attach::run(endpoint, id);
         if heard.recv_timeout(SETTLE) != Ok(Heard::ServerGone) {

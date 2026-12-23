@@ -85,6 +85,7 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
         "coverage_reports",
         &["fuzz/ide-test/seeds/coverage_reports"],
     ),
+    ("ide-thread", "shell_command", &["fuzz/ide-thread/seeds/shell_command"]),
     ("ide-thread", "thread_patch", &["fuzz/ide-thread/seeds/thread_patch"]),
     ("ide-wire", "wire_message", &["fuzz/ide-wire/seeds/wire_message"]),
     ("ide-wire", "wire_call", &["fuzz/ide-wire/seeds/wire_call"]),
@@ -105,12 +106,14 @@ const PROPERTY_TESTS: &[(&str, &[&str])] = &[
     ("ide-document", &["--test", "properties"]),
     ("ide-git", &["--lib", "--", "property_tests::"]),
     ("ide-project", &["--lib", "--", "property_tests::"]),
+    ("ide-thread", &["--lib", "--", "property_tests::"]),
     ("ide-vim", &["--lib", "--", "property_tests::"]),
 ];
 
 /// The crates whose tests run under `ide_core::testing::deterministic`, with the arguments that pick those tests.
 const SCHEDULE_TESTS: &[(&str, &[&str])] = &[
     ("ide-core", &["--lib"]),
+    ("ide-settings-sync", &["--lib"]),
     ("ide-mirror", &["--lib", "--", "mirror::scheduled::"]),
 ];
 

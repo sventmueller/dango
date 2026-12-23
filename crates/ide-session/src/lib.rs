@@ -92,6 +92,7 @@ pub mod agents;
 mod backend;
 #[cfg(feature = "checkpoints")]
 mod checkpoint;
+pub mod choices;
 mod command;
 mod driver;
 mod feed;
@@ -100,6 +101,7 @@ pub mod history;
 mod id;
 mod inbox;
 pub mod install;
+mod installs;
 mod iso;
 pub mod launch;
 pub mod manage;
@@ -109,6 +111,7 @@ pub mod modes;
 pub mod order;
 #[cfg(feature = "own-agent")]
 mod own_agent;
+pub mod path;
 pub mod prepare;
 mod reading;
 mod registry;
@@ -121,23 +124,25 @@ mod start;
 pub mod turn;
 pub mod words;
 
-pub use command::{Command, Delta, Marked, PickedModel, Reply, SessionState};
+pub use command::{Command, Reply};
 pub use driver::{AnswerError, Delivery, Driver, Gate, PermissionReply, Prompt, SendError, StreamState, TrustGate};
-pub use feed::{Batch, FeedMark, Signal};
+pub use feed::{Batch, Delta, FeedMark, Marked, Signal};
 pub use handle::{
     Handle, HandleCall, HandleLink, HandleReply, ModelChoice, Offer, Pairing, RemoteControl, UsageWindow,
     no_session_to_sign_in,
 };
 pub use id::{SessionId, SubscriberId, TurnId};
 pub use ide_agent_core::{Acceptance, AgentSession, Choice, FailureKind, PermissionAnswer, PlanAnswer};
-pub use launch::{AgentPath, Launch, LaunchError, PathKind, PortableLaunch, PortablePath, UserChoices};
+pub use inbox::Wake;
+pub use launch::{AgentPath, Launch, LaunchError, PickedModel, PortableLaunch, PortablePath, UserChoices};
 pub use mirror::{Gap, Mirror};
 #[cfg(feature = "orders")]
 pub use order::{Order, OrderRule, Role};
 #[cfg(feature = "own-agent")]
 pub use own_agent::OwnCommand;
-pub use reading::{FeedAsk, FeedsRead, Offered, OpenedFeed};
-pub use registry::{Registry, Wake};
+pub use path::{PathKind, PathTraits};
+pub use reading::{FeedAsk, FeedsRead, Offered, OpenedFeed, SessionState};
+pub use registry::Registry;
 pub use rule::{Request, RequestKind, RequestRule, UserRule, Verdict};
 #[cfg(any(test, feature = "selftest"))]
 pub use script::{End, Script, ScriptTurn, Step};

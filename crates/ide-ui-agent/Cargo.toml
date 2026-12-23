@@ -69,8 +69,6 @@ own-agent = [
     "ide-session/own-agent",
     "checkpoints",
 ]
-# A tab without its window, for tests that drive its prompts through a registry in another process.
-headless = ["ide-ui-agent-model/headless"]
 # What the self-test reads of a tab and the panel and does with them, and the recordings and stand-ins it plays.
 selftest = [
     "ide-ui-agent-cards/selftest",

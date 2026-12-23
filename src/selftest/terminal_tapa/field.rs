@@ -125,7 +125,8 @@ fn show_field(run: Run) {
         |view| view.field_shown(),
         move |shown| {
             let focused = ide_ui_terminal::probe::view(run.id).is_some_and(|view| field_has_keys(&view));
-            let stored = ide_core::settings::Settings::load_user().get(&ide_core::settings::keys::TERMINAL_INPUT_FIELD);
+            let stored =
+                ide_core::settings::Settings::load_user().get(&ide_terminal_config::keys::TERMINAL_INPUT_FIELD);
             check(
                 "the View menu's command shows the input field at the prompt with the keyboard in it",
                 chosen && shown && focused,

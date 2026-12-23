@@ -174,9 +174,10 @@ pub(super) fn settings_changed_in(cx: &State) {
 /// Keeps whether text goes to a provider outside the Mac unchecked while gitleaks is missing.
 pub fn set_unchecked(unchecked: bool) {
     let mut settings = Settings::load_user();
-    if let Err(error) = settings.set(&model::UNCHECKED, &unchecked) {
-        ide_core::diag::report("saving whether edit prediction sends unchecked", error);
-    }
+    ide_ui_common::unsaved::kept(
+        "saving whether edit prediction sends unchecked",
+        settings.set(&model::UNCHECKED, &unchecked),
+    );
     settings_changed();
 }
 
@@ -493,9 +494,10 @@ pub(super) fn consent_in(cx: &State) {
     let mut all = settings.get(&model::CONSENT);
     if !all.contains(&id) {
         all.push(id);
-        if let Err(error) = settings.set(&model::CONSENT, &all) {
-            ide_core::diag::report("saving the consent for edit prediction", error);
-        }
+        ide_ui_common::unsaved::kept(
+            "saving the consent for edit prediction",
+            settings.set(&model::CONSENT, &all),
+        );
     }
     settings_changed_in(cx);
 }
@@ -503,12 +505,11 @@ pub(super) fn consent_in(cx: &State) {
 /// Takes back every consent given, sending unchecked among them.
 pub fn revoke_all() {
     let mut settings = Settings::load_user();
-    if let Err(error) = settings.set(&model::CONSENT, &Vec::new()) {
-        ide_core::diag::report("taking back the consent for edit prediction", error);
-    }
-    if let Err(error) = settings.set(&model::UNCHECKED, &false) {
-        ide_core::diag::report("taking back sending unchecked", error);
-    }
+    ide_ui_common::unsaved::kept(
+        "taking back the consent for edit prediction",
+        settings.set(&model::CONSENT, &Vec::new()),
+    );
+    ide_ui_common::unsaved::kept("taking back sending unchecked", settings.set(&model::UNCHECKED, &false));
     let cx = crate::state();
     cx.predictions().asked_consent.set(false);
     settings_changed_in(&cx);

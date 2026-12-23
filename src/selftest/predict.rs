@@ -43,7 +43,7 @@ fn root() -> PathBuf {
 fn open(file: &str) -> Option<Retained<EditorTextView>> {
     let controller = window::for_project(&root())?;
     let path = root().join(file);
-    controller.open_file(&path);
+    controller.tabs().open_file(&path);
     editor::editor_for(&controller, &path)
 }
 
@@ -53,7 +53,6 @@ fn main_view() -> Option<Retained<EditorTextView>> {
 
 fn picture(view: &EditorTextView, name: &str) {
     if let Some(window) = view.window() {
-        window.displayIfNeeded();
         snapshot(&window, name);
     }
 }

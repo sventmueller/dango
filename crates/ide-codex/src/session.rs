@@ -6,12 +6,10 @@
 
 mod answer;
 mod aside;
-mod error;
 mod manage;
 mod open;
 mod overrides;
 mod remote;
-mod reply;
 mod tasks;
 mod transport;
 mod turns;
@@ -22,16 +20,18 @@ use std::process::ChildStdin;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
+use ide_agent_core::asks::withdrawn;
 use ide_agent_core::json::read;
+use ide_agent_core::turn::Awaited;
 use ide_agent_core::{
-    Acceptance, AgentError, AgentSession, Core, Joined, Joining, OptionAnswers, PromptSigns, Prompts, QuestionAnswers,
-    SchemaPrompts, SessionSettings, TaskStops, Writer,
+    Acceptance, AgentError, AgentSession, Asks, Core, Joined, Joining, OptionAnswers, PromptSigns, Prompts,
+    QuestionAnswers, SchemaPrompts, SessionSettings, TaskStops, Writer,
 };
 use ide_core::LockIgnoringPoison;
 use ide_process::{ProcessId, Supervisor};
-use ide_thread::{ErrorKind, RequestState, Status, Thread, Update, UserMessage};
+use ide_thread::{ErrorKind, Status, Thread, Update, UserMessage};
 use serde_json::{Value, json};
 
 use crate::RemoteControl;
@@ -39,16 +39,16 @@ use crate::capabilities::Capabilities;
 use crate::launch::Launch;
 use crate::mapping::Mapper;
 use crate::protocol::{Completed, method, text};
+use crate::reply;
 use crate::requests::Offer;
 use crate::wire::{Id, Message, RpcError};
 use transport::{After, Pending, REQUEST_TIMEOUT, WRITE_QUEUE};
 
-pub use error::{CodexError, SessionError};
+pub use crate::error::{CodexError, SessionError};
+pub use crate::reply::Reply;
 pub use ide_agent_core::Choice;
 pub(crate) use open::initialize_params;
 use overrides::Overrides;
-pub use reply::Reply;
-pub(crate) use reply::typed;
 
 /// The longest message read from the server.
 const MAX_MESSAGE: usize = 256 * 1024 * 1024;
@@ -64,18 +64,20 @@ struct Ask {
     thread: Option<String>,
 }
 
+impl ide_agent_core::Ask for Ask {
+    fn key(&self) -> &str {
+        &self.offer.key
+    }
+}
+
 struct State {
     mapper: Mapper,
     thread: Arc<Thread>,
     caps: Capabilities,
     /// Codex's id for the thread, once it opened it.
     thread_id: Option<String>,
-    asks: HashMap<String, Ask>,
+    asks: Asks<Ask>,
     overrides: Overrides,
-    /// `turn/start` went out and the turn has no id yet.
-    starting: bool,
-    /// The user stopped a turn that had no id yet.
-    interrupt: bool,
     remote: RemoteControl,
     shared_children: HashSet<String>,
     /// The threads of the shared server that other clients started, whose events are theirs.
@@ -90,8 +92,6 @@ struct State {
     /// The keys of the messages sent into a turn that Codex has not taken yet, the refused ones among them.
     untaken: HashSet<String>,
     prompts: Prompts,
-    /// The key of the prompt whose turn was asked for and has not begun.
-    opening: Option<String>,
 }
 
 ide_agent_core::session_state!(State);
@@ -103,10 +103,8 @@ impl State {
             thread: Arc::new(thread),
             caps: Capabilities::default(),
             thread_id: None,
-            asks: HashMap::new(),
+            asks: Asks::default(),
             overrides: Overrides::default(),
-            starting: false,
-            interrupt: false,
             remote: RemoteControl::Off,
             shared_children: HashSet::new(),
             shared_foreign: HashSet::new(),
@@ -116,8 +114,20 @@ impl State {
             refused: VecDeque::new(),
             untaken: HashSet::new(),
             prompts: Prompts::default(),
-            opening: None,
         }
+    }
+
+    /// Message `key` waits for Codex no more, as `found` says; whether that is news.
+    fn settled(&mut self, key: &str, found: Acceptance) -> bool {
+        let held = self.untaken.remove(key);
+        self.prompts.settle(key, found) || held
+    }
+
+    /// Takes the main thread's requests out; a child's request belongs to that child.
+    fn take_main_asks(&mut self) -> Vec<Ask> {
+        let State { asks, thread_id, .. } = self;
+        let ours = asks.take_where(|ask| ask.thread.is_none() || ask.thread == *thread_id);
+        ours.into_iter().map(|(_, ask)| ask).collect()
     }
 }
 
@@ -207,43 +217,43 @@ impl Shared {
                 return;
             }
             "thread/goal/updated" | "thread/goal/cleared" => return self.goal_changed(params),
-            "turn/started" if text(params, "threadId") == self.core.state().thread_id.as_deref() => {
-                let opened = {
-                    let mut state = self.core.state();
-                    state.starting = false;
-                    state.opening.take()
-                };
-                if let Some(key) = opened {
-                    self.settled(&key, Acceptance::Taken);
-                }
-            }
-            "turn/completed" if text(params, "threadId") == self.core.state().thread_id.as_deref() => {
-                self.main_turn_ended();
-            }
             _ => {}
         }
-        let (mut updates, learned) = {
-            let mut state = self.core.state();
-            let State { mapper, caps, .. } = &mut *state;
-            mapper.notification(method, params, caps, SystemTime::now())
-        };
-        if method == "turn/completed" && !self.core.state().asks.is_empty() {
-            updates.push(Update::Status(Status::RequiresAction));
+        let own = text(params, "threadId") == self.core.state().thread_id.as_deref();
+        let (begins, ends) = (own && method == "turn/started", own && method == "turn/completed");
+        if ends {
+            // Nor do requests of threads that never showed wait for anything once the main turn ended.
+            self.expire_early_requests(true);
         }
-        self.core.apply(updates);
+        let (awaited, taken, learned) = self.core.change(|state| {
+            // What the main turn still asked waits for nothing, while a child that runs on keeps its requests.
+            let ended = if ends { state.take_main_asks() } else { Vec::new() };
+            let mut updates: Vec<Update> = ended.iter().map(|ask| withdrawn(&*ask.offer.key)).collect();
+            let awaited = if begins {
+                state.mapper.turn_state().awaited()
+            } else {
+                Awaited::default()
+            };
+            let taken = (awaited.key.as_deref()).is_some_and(|key| state.settled(key, Acceptance::Taken));
+            let State { mapper, caps, .. } = state;
+            let (mapped, learned) = mapper.notification(method, params, caps, SystemTime::now());
+            updates.extend(mapped);
+            if method == "turn/completed" && !state.asks.is_empty() {
+                updates.push(Update::Status(Status::RequiresAction));
+            }
+            (updates, (awaited, taken, learned))
+        });
+        if taken {
+            self.core.emit(Event::Changed(Vec::new()));
+        }
         if learned {
             self.core.emit(Event::Capabilities);
         }
         self.replay_task_requests();
-        if method == "turn/started"
-            && text(params, "threadId") == self.core.state().thread_id.as_deref()
-            && std::mem::take(&mut self.core.state().interrupt)
-        {
+        if awaited.stop {
             self.interrupt();
         }
-        if matches!(method, "turn/started" | "turn/completed")
-            && text(params, "threadId") == self.core.state().thread_id.as_deref()
-        {
+        if begins || ends {
             self.send_refused();
         }
     }
@@ -259,81 +269,44 @@ impl Shared {
             return;
         }
         let n = self.next_ask.fetch_add(1, Ordering::SeqCst) + 1;
-        let ask = self.core.state().mapper.request_id(n);
-        let taken = self
-            .core
-            .state()
-            .mapper
-            .task_request(&ask, method, params, SystemTime::now());
-        let Some((offer, updates)) = taken else {
+        let unknown = self.core.change(|state| {
+            let ask = state.mapper.request_id(n);
+            let taken = (state.mapper).task_request(&ask, method, params, SystemTime::now());
+            let Some((offer, updates)) = taken else {
+                return (Vec::new(), Some(id));
+            };
+            let thread = text(params, "threadId").map(str::to_string);
+            state.asks.insert(ask, Ask { id, offer, thread });
+            (updates, None)
+        });
+        if unknown.is_some() {
             let error = RpcError::new(RpcError::METHOD_NOT_FOUND, format!("{method} is not supported"));
-            let _ = self.write(&Message::Error { id: Some(id), error });
-            return;
-        };
-        self.core.state().asks.insert(
-            ask,
-            Ask {
-                id,
-                offer,
-                thread: text(params, "threadId").map(str::to_string),
-            },
-        );
-        self.core.apply(updates);
+            let _ = self.write(&Message::Error { id: unknown, error });
+        }
     }
 
     /// The server no longer needs the answer to its request `id`, such as when the turn was stopped.
     fn resolved(&self, id: &Id) {
-        let updates = {
-            let mut state = self.core.state();
+        self.core.update(|state| {
             state.early_requests.retain(|request| &request.id != id);
-            let Some(ask) = state.asks.iter().find(|(_, a)| a.id == *id).map(|(k, _)| k.clone()) else {
-                return;
-            };
-            let Some(ask) = state.asks.remove(&ask) else {
-                return;
-            };
-            let mut updates = vec![Update::Resolve {
-                key: ask.offer.key,
-                state: RequestState::Withdrawn,
-            }];
-            if state.asks.is_empty() && state.thread.status() == Status::RequiresAction {
-                updates.push(Update::Status(if state.mapper.turn().is_some() || state.starting {
-                    Status::Running
-                } else {
-                    Status::Idle
-                }));
+            let mut updates = state.asks.withdraw(|ask| ask.id == *id);
+            if !updates.is_empty() {
+                let over = state.mapper.turn_state().is_idle();
+                updates.extend(state.asks.resumed(state.thread.status(), over));
             }
             updates
-        };
-        self.core.apply(updates);
-    }
-
-    /// Takes the main thread's requests out of the bookkeeping; a child's request belongs to that child.
-    fn take_main_asks(&self) -> Vec<Ask> {
-        let mut state = self.core.state();
-        let (ours, children): (HashMap<_, _>, HashMap<_, _>) = std::mem::take(&mut state.asks)
-            .into_iter()
-            .partition(|(_, ask)| ask.thread.is_none() || ask.thread == state.thread_id);
-        state.asks = children;
-        ours.into_values().collect()
+        });
     }
 
     /// Dismisses the main turn's requests; a child's pending approval belongs to that child, not to Stop Turn.
     fn withdraw_asks(&self) {
-        let mut updates = Vec::new();
-        for ask in self.take_main_asks() {
-            let _ = self.respond(ask.id.clone(), crate::requests::response(&ask.offer.kind, None));
-            updates.push(withdrawn(ask));
-        }
-        self.core.apply(updates);
-    }
-
-    /// The main turn ended: what it still asked waits for nothing, nor do requests of threads that never showed,
-    /// while a child that runs on keeps its requests.
-    fn main_turn_ended(&self) {
-        let updates = self.take_main_asks().into_iter().map(withdrawn).collect();
-        self.core.apply(updates);
-        self.expire_early_requests(true);
+        self.core.update(|state| {
+            let dismissed = state.take_main_asks().into_iter().map(|ask| {
+                let _ = self.respond(ask.id, crate::requests::response(&ask.offer.kind, None));
+                withdrawn(ask.offer.key)
+            });
+            dismissed.collect()
+        });
     }
 
     /// Asks the server to stop the turn; a refusal is told as a failure unless the session ends meanwhile.
@@ -345,11 +318,8 @@ impl Shared {
         if let (Some(thread), Some(turn)) = (thread, turn) {
             let params = json!({"threadId": thread, "turnId": turn});
             let after: After = Box::new(|result, shared| {
-                if let Err(error) = result
-                    && !shared.core.is_ended()
-                    && !shared.core.is_stopping()
-                {
-                    shared.core.fail(error.clone());
+                if let Err(error) = result {
+                    shared.core.fail_unless_ending(error.clone());
                 }
             });
             drop(self.call(method::TURN_INTERRUPT, params, Some(after), reply::unit));
@@ -362,20 +332,18 @@ impl Shared {
             return;
         }
         self.writer.close();
-        self.pending().clear();
-        self.core.state().asides.clear();
-        let dropped: Vec<Update> = {
-            let mut state = self.core.state();
-            state.starting = false;
-            state.interrupt = false;
+        // Taken out first, as a reply dropped unanswered may call back, and no lock is held for that.
+        let unanswered = std::mem::take(&mut *self.pending());
+        drop(unanswered);
+        let asides = std::mem::take(&mut self.core.state().asides);
+        drop(asides);
+        self.core.update(|state| {
             state.early_requests.clear();
-            let State { refused, prompts, .. } = &mut *state;
-            for key in refused.drain(..).filter_map(|outgoing| outgoing.shown) {
-                prompts.settle(&key, Acceptance::Absent);
+            for key in state.refused.drain(..).filter_map(|outgoing| outgoing.shown) {
+                state.prompts.settle(&key, Acceptance::Absent);
             }
-            state.asks.drain().map(|(_, ask)| withdrawn(ask)).collect()
-        };
-        self.core.apply(dropped);
+            state.asks.withdraw(|_| true)
+        });
         self.core.tell_end(|state, ending| {
             let now = SystemTime::now();
             let mut updates = Vec::new();
@@ -386,14 +354,6 @@ impl Shared {
             updates.extend(state.mapper.end_tasks(now));
             updates
         });
-    }
-}
-
-/// The update that withdraws `ask`'s entry.
-fn withdrawn(ask: Ask) -> Update {
-    Update::Resolve {
-        key: ask.offer.key,
-        state: RequestState::Withdrawn,
     }
 }
 
@@ -441,12 +401,10 @@ impl Session {
     ) -> Result<Session, SessionError> {
         launch.shared = launch.joins_shared();
         let started = ide_agent_core::spawn(supervisor, &launch.program, launch.command(), launch.name.clone())?;
-        let now = SystemTime::now();
-        let origin = u64::try_from(now.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos()).unwrap_or_default();
         let (writer, queue) = Writer::new(WRITE_QUEUE);
         let (upgraded, upgrade) = channel();
         let upgrade = launch.shared.then_some(upgrade);
-        let state = State::new(thread, origin);
+        let state = State::new(thread, ide_agent_core::mapping::origin_at(SystemTime::now()));
         let shared = Arc::new(Shared {
             core: Core::new("codex", supervisor, started.id, started.stderr, state, sink),
             launch,
@@ -481,8 +439,7 @@ impl Session {
                     .spawn(move || open::open(&opener))
             });
         if let Err(e) = spawned {
-            supervisor.stop(started.id, ide_agent_core::END_GRACE);
-            return Err(SessionError::NotStarted(ide_agent_core::Cause::new(e)));
+            return Err(shared.core.not_started(e));
         }
         Ok(Session { shared })
     }
@@ -525,7 +482,7 @@ impl AgentSession for Session {
     }
 
     fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError> {
-        self.send(message).map(|()| None).map_err(|e| AgentError::said(&e))
+        self.send(message).map(|()| None).map_err(|e| AgentError::explained(&e))
     }
 
     /// Asks Codex to stop the turn; open requests are answered as dismissed and withdrawn.
@@ -537,8 +494,8 @@ impl AgentSession for Session {
         let known = {
             let mut state = self.shared.core.state();
             let known = state.mapper.turn().is_some();
-            if !known && state.starting {
-                state.interrupt = true;
+            if !known {
+                state.mapper.stop_once_begun();
             }
             known
         };
@@ -587,7 +544,7 @@ impl Joining for Session {
     fn join(&self, message: UserMessage) -> Result<Joined, AgentError> {
         self.send_turn(message, None)
             .map(|held| held.map_or(Joined::Taken(None), Joined::Held))
-            .map_err(|e| AgentError::said(&e))
+            .map_err(|e| AgentError::explained(&e))
     }
 
     fn holds(&self, key: &str) -> bool {
@@ -595,32 +552,25 @@ impl Joining for Session {
     }
 }
 
-impl PromptSigns for Session {
-    fn handed(&self) -> Option<String> {
-        self.shared.core.state().prompts.newest().map(str::to_owned)
-    }
-
-    fn acceptance(&self, key: &str) -> Acceptance {
-        self.shared.core.state().prompts.get(key)
-    }
-}
+ide_agent_core::prompt_signs!(Session, shared.core);
 
 impl SchemaPrompts for Session {
     fn submit_with_schema(&self, message: UserMessage, schema: Value) -> Result<(), AgentError> {
-        self.send_with_schema(message, schema).map_err(|e| AgentError::said(&e))
+        self.send_with_schema(message, schema)
+            .map_err(|e| AgentError::explained(&e))
     }
 }
 
 impl OptionAnswers for Session {
     fn answer_option(&self, request: &str, choice: Choice) -> Result<(), AgentError> {
-        self.answer(request, choice).map_err(|e| AgentError::said(&e))
+        self.answer(request, choice).map_err(|e| AgentError::explained(&e))
     }
 }
 
 impl QuestionAnswers for Session {
     /// Answers the questions of `request`, or the form of an MCP server with the answers as its fields.
     fn answer_questions(&self, request: &str, answers: Vec<ide_thread::Answer>) -> Result<(), AgentError> {
-        Session::answer_questions(self, request, answers).map_err(|e| AgentError::said(&e))
+        Session::answer_questions(self, request, answers).map_err(|e| AgentError::explained(&e))
     }
 }
 

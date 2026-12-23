@@ -11,7 +11,7 @@ use objc2_app_kit::{
 use objc2_foundation::NSError;
 use splat_i18n::{t, tf};
 
-use super::address;
+use ide_browser::address;
 use ide_ui_common::util::{activate, label, ns, set_action, symbol};
 #[cfg(feature = "selftest")]
 mod selftest_probe;

@@ -14,8 +14,9 @@ use ide_thread::{
 use serde_json::{Map, Value, json};
 use splat_i18n::{t, tf};
 
-use crate::mapping::{Mapper, put, tool_key};
+use crate::mapping::{Mapper, put, text, tool_key};
 use ide_agent_core::json::read;
+use ide_agent_core::unreadable::{self, Unreadable};
 use payload::{Form, FormField, FormOption, PermissionAsked};
 
 /// One answer to a permission, in the order the entry offers them.
@@ -111,6 +112,12 @@ pub(crate) struct Offer {
     pub(crate) sending: Option<Decision>,
 }
 
+impl ide_agent_core::Ask for Offer {
+    fn key(&self) -> &str {
+        &self.key
+    }
+}
+
 fn options(options: &[FormOption]) -> Vec<(String, String, Option<String>)> {
     options
         .iter()
@@ -174,9 +181,31 @@ fn form_fields(fields: &[FormField], title: &str) -> (Vec<QuestionItem>, Vec<Fie
     (items, read)
 }
 
+fn is_shell(action: &str) -> bool {
+    matches!(action, "shell" | "bash")
+}
+
+/// What of the permission `data` asks for is unreadable: the action, what it is about, or the patterns that always
+/// allowing it would save. A shell request names the command as what it is about.
+fn unreadable(data: &Value) -> Option<Unreadable> {
+    let action = text(data, "action").filter(|action| !action.is_empty());
+    let (resources, save) = (
+        unreadable::strings(data, "resources"),
+        unreadable::strings(data, "save"),
+    );
+    let blank = |list: &[String]| list.iter().all(|item| item.trim().is_empty());
+    match (action, resources, save) {
+        (Some(action), Ok(resources), _) if is_shell(action) && blank(&resources) => Some(Unreadable::Command),
+        (Some(action), Err(_), _) if is_shell(action) => Some(Unreadable::Command),
+        (Some(_), Ok(resources), Ok(save)) if !blank(&resources) || !blank(&save) => None,
+        _ => Some(Unreadable::Request),
+    }
+}
+
 impl Mapper {
     /// The entry and offer for a `permission.asked` event's `data`, with OpenCode's id of the request.
     pub(crate) fn permission(&mut self, data: &Value, at: SystemTime) -> Option<(String, Offer, Vec<Update>)> {
+        let unreadable = unreadable(data);
         let data: PermissionAsked = read(data);
         let id = data.id?;
         let action = data.action.as_deref().unwrap_or_default();
@@ -186,11 +215,9 @@ impl Mapper {
         let item = (source.message_id.as_deref())
             .zip(source.id.as_deref())
             .map(|(message, id)| tool_key(message, id));
-        let destructive = matches!(action, "shell" | "bash")
-            && resources
-                .iter()
-                .any(|r| ide_thread::shell::destructive_git(r).is_some());
-        let picks = if destructive {
+        let destroys = is_shell(action) && resources.iter().any(|r| ide_thread::shell::always_asks(r).is_some());
+        let always_asks = destroys || unreadable.is_some();
+        let picks = if always_asks {
             vec![Pick::Once, Pick::Reject]
         } else {
             vec![Pick::Once, Pick::Always, Pick::Reject]
@@ -206,11 +233,14 @@ impl Mapper {
             tool_name: crate::mapping::claude_name(action),
             title: Some(resources.join(", ")).filter(|t| !t.is_empty()),
             description: None,
-            reason: data.message,
+            reason: match unreadable {
+                Some(what) => Some(what.reason(data.message.as_deref())),
+                None => data.message,
+            },
             blocked_path: None,
             input: data.metadata.unwrap_or_else(|| json!({})),
             options: picks.iter().enumerate().map(|(n, p)| p.option(n, &rule)).collect(),
-            default_to_no: destructive,
+            default_to_no: always_asks,
             state: RequestState::Pending,
             answered_by: None,
         };
@@ -354,14 +384,6 @@ pub(crate) fn decided(offer: &Offer, decision: Decision, resume: bool) -> Vec<Up
     out
 }
 
-/// The update that withdraws the request behind `offer`, which the server no longer waits for.
-pub(crate) fn withdrawn(offer: Offer) -> Update {
-    Update::Resolve {
-        key: offer.key,
-        state: RequestState::Withdrawn,
-    }
-}
-
 /// The value an answer `given` to a field of `kind` takes; `None` when it does not fit.
 fn value(kind: &FieldKind, given: &str) -> Option<Value> {
     let pick = |options: &[(String, String)], part: &str| {
@@ -445,6 +467,37 @@ mod tests {
         assert_eq!(offer.picks, [Pick::Once, Pick::Reject]);
         assert!(entry(&updates).default_to_no);
         assert_eq!(Pick::Always.wire(), "always");
+    }
+
+    #[test]
+    fn a_permission_that_cannot_be_read_offers_nothing_lasting_and_says_so() {
+        let asked = |fields: Value| {
+            let mut data = json!({"id": "per_1", "sessionID": "ses_1", "message": "why"});
+            data.as_object_mut()
+                .unwrap()
+                .extend(fields.as_object().unwrap().clone());
+            let (_, offer, updates) = Mapper::new(1).permission(&data, UNIX_EPOCH).unwrap();
+            (offer.picks, entry(&updates))
+        };
+        let shell = Unreadable::Command;
+        let other = Unreadable::Request;
+        for (fields, what) in [
+            (json!({"action": "shell", "save": ["*"]}), shell),
+            (json!({"action": "shell", "resources": "ls", "save": ["*"]}), shell),
+            (json!({"action": "bash", "resources": ["ls", 7]}), shell),
+            (json!({"action": "bash", "resources": [""]}), shell),
+            (json!({"action": "shell", "resources": ["ls"], "save": [7]}), other),
+            (json!({"action": "edit", "resources": [{"path": "a"}]}), other),
+            (json!({"action": "edit"}), other),
+            (json!({"action": 7, "resources": ["ls"]}), other),
+        ] {
+            let (picks, entry) = asked(fields.clone());
+            assert_eq!(picks, [Pick::Once, Pick::Reject], "{fields}");
+            assert!(entry.default_to_no);
+            assert_eq!(entry.reason, Some(what.reason(Some("why"))), "{fields}");
+        }
+        let (picks, entry) = asked(json!({"action": "edit", "resources": ["a.rs"], "save": ["*"]}));
+        assert_eq!((picks.len(), entry.reason.as_deref()), (3, Some("why")));
     }
 
     #[test]

@@ -4,6 +4,7 @@
 use std::any::Any;
 use std::path::Path;
 use std::ptr::NonNull;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,6 +12,7 @@ use block2::RcBlock;
 use ide_agent::{Config, Diagnostics, Endpoint, ModelChoice};
 use ide_core::explain::Explained;
 use ide_factory::OrderId;
+use ide_factory_client::{Calls, OWN, Route};
 use ide_session::SessionId;
 use ide_thread::ThreadId;
 use ide_ui_agent::own_agent;
@@ -23,11 +25,63 @@ use objc2_foundation::{NSNotification, NSObjectProtocol, NSOperationQueue};
 use splat_i18n::t;
 
 use crate::context::AppContext;
+use crate::leitstand::{Back, remote};
 use crate::util::guarded;
 
 impl ide_leitstand::Host for AppContext {
     fn leitstand(&self) -> &ide_leitstand::Leitstand {
         AppContext::leitstand(self)
+    }
+}
+
+impl ide_factory_client::Return for Back {
+    fn with(&self, f: &mut dyn FnMut(&dyn ide_factory_client::Host)) {
+        let _ = Back::with(self, |cx| f(&**cx));
+    }
+}
+
+impl From<Back> for ide_factory_client::Back {
+    fn from(back: Back) -> ide_factory_client::Back {
+        ide_factory_client::Back::new(back)
+    }
+}
+
+impl ide_factory_client::Host for AppContext {
+    fn factory_calls(&self) -> &Calls {
+        self.leitstand_runtime().remote().calls()
+    }
+
+    fn factory_back(&self) -> ide_factory_client::Back {
+        self.leitstand_runtime().factory_back()
+    }
+
+    fn factory_route(&self, root: &Path) -> Option<Route> {
+        remote::route(self, root)
+    }
+
+    fn factory_client(&self, lane: u64) -> Option<Arc<ide_server::Client>> {
+        match lane {
+            OWN => self.server().client(),
+            slot => self.leitstand_runtime().remote().hosts().client(slot),
+        }
+    }
+
+    fn factory_blocked(&self, root: &Path) -> Option<String> {
+        remote::why_not(root).or_else(|| remote::outdated(self, root))
+    }
+
+    fn local_sessions(&self) -> Rc<dyn ide_ui_agent::Sessions> {
+        crate::leitstand::tab_sessions(self.back())
+    }
+
+    fn served_session(&self, route: &Route, number: u64) -> (SessionId, Rc<dyn ide_ui_agent::Sessions>) {
+        match route.lane {
+            OWN => (SessionId::new(number), remote::factory_sessions(self.back())),
+            slot => (
+                ide_server_sessions::numbers::session_of(slot, number),
+                remote::host_factory_sessions(self.back(), slot),
+            ),
+        }
     }
 }
 
@@ -54,8 +108,8 @@ impl ide_leitstand::WindowsHost for AppContext {
         if let Some(window) = &window
             && !notify::app_in_background()
             && window.window().is_some_and(|window| window.isKeyWindow())
-            && window.selected_tab().is_some()
-            && window.selected_tab() == window.tab_with_key(&ide_ui_factory::order_tab_key(order))
+            && window.tabs().selected().is_some()
+            && window.tabs().selected() == window.tabs().with_key(&ide_ui_factory::order_tab_key(order))
         {
             return;
         }
@@ -125,6 +179,7 @@ impl Drop for SleepWatch {
 pub(crate) struct LeitstandServices {
     /// The app's keychain, where API key accounts keep their keys.
     pub(crate) secrets: std::sync::Arc<dyn ide_secrets::SecretStore>,
+    pub(crate) back: Back,
 }
 
 impl ide_leitstand::LoginHost for LeitstandServices {
@@ -147,7 +202,7 @@ impl ide_leitstand::LoginHost for LeitstandServices {
 
 impl ide_leitstand::TrustHost for LeitstandServices {
     fn is_trusted(&self, root: &Path) -> bool {
-        crate::project::is_trusted(root)
+        crate::trust::is_trusted_from(&self.back, root)
     }
 }
 
@@ -170,10 +225,6 @@ impl ide_leitstand::ForgeHost for LeitstandServices {
 
     fn default_branch(&self, root: &Path) -> Option<String> {
         crate::ci_panel::default_branch(root)
-    }
-
-    fn problem(&self, error: &ide_ci::Error) -> String {
-        crate::ci_panel::problem(error)
     }
 }
 

@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "Hãy đăng nhập bằng cách chạy claude trong terminal: {}";
 "Unerwartete Antwort: {}" = "Phản hồi không mong đợi: {}";
 "{} wurde nicht gefunden." = "Không tìm thấy {}.";
+"Der Agent arbeitet noch." = "Tác nhân vẫn đang làm việc.";

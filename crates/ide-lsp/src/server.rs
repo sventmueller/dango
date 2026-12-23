@@ -164,7 +164,10 @@ impl Server {
             supervisor: supervisor.clone(),
             sink: Arc::new(events),
             state: Mutex::new(State {
-                status: Status::Stopped,
+                status: Status::Restarting {
+                    attempt: 0,
+                    delay: Duration::ZERO,
+                },
                 generation: 0,
                 process: None,
                 connection: None,
@@ -180,7 +183,7 @@ impl Server {
             }),
             changed: Condvar::new(),
         });
-        inner.launch()?;
+        inner.launch(0)?;
         Ok(Server {
             handle: Arc::new(Handle { inner }),
         })

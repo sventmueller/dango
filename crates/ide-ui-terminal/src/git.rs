@@ -5,8 +5,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use ide_core::git_files::{self, Found, Head};
 use ide_core::lane::Lane;
+use ide_git_files::{self as git_files, Found, Head};
 
 thread_local! {
     /// The branches the main thread read in this turn of its run loop, by folder.
@@ -67,8 +67,9 @@ pub struct Worktree {
 }
 
 /// The working trees of the repository `folder` is in, the main one first, from `.git/worktrees` as `git worktree`
-/// keeps them.
+/// keeps them. It reads the disk.
 pub fn worktrees(folder: &Path) -> Vec<Worktree> {
+    ide_core::main_guard::blocking("reading a repository's worktrees");
     let Some(found) = found(folder) else {
         return Vec::new();
     };

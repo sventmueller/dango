@@ -51,7 +51,7 @@ impl Appearance {
     /// Takes up the settings' face and size again.
     pub(crate) fn reload(&self) {
         self.fonts.borrow_mut().take();
-        self.size.set(crate::host().config().face().size);
+        self.size.set(crate::host::settings_host().config().face().size);
     }
 
     pub(crate) fn theme(&self) -> Ref<'_, Theme> {
@@ -74,7 +74,7 @@ impl Appearance {
     }
 
     pub(crate) fn face(&self) -> Face {
-        let font = crate::host().config().face();
+        let font = crate::host::settings_host().config().face();
         Face {
             typography: Typography::of(&font),
             family: font.family,
@@ -95,9 +95,9 @@ impl Appearance {
             is(constant!(NSAppearanceNameDarkAqua)) || is(constant!(NSAppearanceNameAccessibilityHighContrastDarkAqua));
         let high_contrast = is(constant!(NSAppearanceNameAccessibilityHighContrastAqua))
             || is(constant!(NSAppearanceNameAccessibilityHighContrastDarkAqua));
-        let config = crate::host().config();
+        let config = crate::host::settings_host().config();
         let name = if dark { &config.theme.dark } else { &config.theme.light };
-        let chosen = crate::host().themes().get(name, dark, high_contrast);
+        let chosen = crate::host::settings_host().themes().get(name, dark, high_contrast);
         let theme = Theme::from_config(&chosen, config.theme.minimum_contrast);
         if *self.theme.borrow() == theme {
             return;

@@ -12,7 +12,7 @@ use crate::anchor::{EditLog, Identity};
 use crate::charset::Charset;
 use crate::disk::{self, FileContent, LARGE_FILE_BYTES, LONG_LINE_CHARS, ReadOnly};
 use crate::edit::{ByteEdit, Change, Edit, EditError, edits_between, fine_edits_between};
-use crate::merge::{self, Conflict, Reconciliation};
+use crate::revision::Revision;
 use crate::store::Checksum;
 
 #[cfg(test)]
@@ -54,9 +54,13 @@ pub struct LineEndings {
 
 impl LineEndings {
     pub(crate) fn of(text: &Text) -> LineEndings {
+        LineEndings::of_chunks(text.chunks())
+    }
+
+    fn of_chunks<'a>(chunks: impl Iterator<Item = &'a str>) -> LineEndings {
         let (mut lf, mut crlf, mut cr) = (0usize, 0usize, 0usize);
         let mut after_cr = false;
-        for chunk in text.chunks() {
+        for chunk in chunks {
             for byte in chunk.bytes() {
                 match byte {
                     b'\n' if after_cr => {
@@ -81,31 +85,6 @@ impl LineEndings {
             dominant,
             mixed: [lf, crlf, cr].iter().filter(|&&n| n > 0).count() > 1,
         }
-    }
-}
-
-/// How many changes a document's text has had: every edit raises it by one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Revision(u64);
-
-impl Revision {
-    /// The revision of a document no edit changed yet.
-    pub const FIRST: Revision = Revision(0);
-
-    /// The revision `number` changes in, as a language server or a recovery copy names it.
-    pub const fn new(number: u64) -> Revision {
-        Revision(number)
-    }
-
-    /// The number of changes.
-    pub const fn get(self) -> u64 {
-        self.0
-    }
-
-    /// The revision after one more edit.
-    #[must_use]
-    pub(crate) const fn next(self) -> Revision {
-        Revision(self.0 + 1)
     }
 }
 
@@ -197,24 +176,18 @@ impl Snapshot {
     }
 }
 
-/// What a document did about its file after `Document::take_disk`.
+/// What a document did about its file after `Document::take_found`.
 #[derive(Debug, Clone)]
 pub enum Outcome {
-    /// Nothing changed.
+    /// The file holds what the document knew, or was never there.
     Unchanged,
     /// The document had no changes of its own and took the file's text with these edits.
     Reloaded(Vec<Change>),
     /// The file holds the document's text or the text it started from; the document kept its text.
     Kept,
-    /// The document took the file's changes into its own with these edits, and is unsaved.
-    Merged(Vec<Change>),
-    /// Both changed the same places; `Document::adopt_disk` takes `disk` with the text the user settles on.
-    Conflict {
-        /// The places where both changed.
-        conflict: Conflict,
-        /// The file's new version.
-        disk: FileContent,
-    },
+    /// Both the file and the document changed; the document stays as it is, and `Document::merge_job` and
+    /// `Document::adopt_disk` take the file's version as the user decides.
+    Diverged(FileContent),
     /// The file is gone; the document keeps its text, unsaved.
     Removed,
 }
@@ -573,82 +546,6 @@ impl Document {
         }
     }
 
-    /// What to look at the file with, for a document that has one.
-    pub fn disk_probe(&self) -> Option<DiskProbe> {
-        let path = self.path.clone()?;
-        let (stamp, fingerprint) = self
-            .disk
-            .as_ref()
-            .filter(|disk| !disk.removed)
-            .map_or((Stamp::UNREACHABLE, Fingerprint::default()), |disk| {
-                (disk.stamp, disk.fingerprint)
-            });
-        Some(DiskProbe {
-            path,
-            stamp,
-            fingerprint,
-            charset: self.charset,
-        })
-    }
-
-    /// Follows what a look at the file found. A document without changes of its own takes a changed file as it is;
-    /// one with changes keeps them and merges the file's changes in, or reports a conflict and stays as it is.
-    pub fn take_disk(&mut self, check: DiskCheck) -> Result<Outcome, EditError> {
-        let content = match check {
-            DiskCheck::Unchanged => return Ok(Outcome::Unchanged),
-            DiskCheck::Touched(stamp) => {
-                if let Some(disk) = &mut self.disk {
-                    disk.stamp = stamp;
-                }
-                return Ok(Outcome::Unchanged);
-            }
-            DiskCheck::Missing => {
-                if let Some(disk) = &mut self.disk {
-                    disk.removed = true;
-                    disk.stamp = Stamp::UNREACHABLE;
-                }
-                self.refresh_dirty();
-                return Ok(Outcome::Removed);
-            }
-            DiskCheck::Changed(content) => content,
-        };
-        let buffer = self.text.to_string();
-        Ok(match self.reconcile(&buffer, &content) {
-            Reconciliation::Reload => Outcome::Reloaded(self.adopt(content, None)?),
-            Reconciliation::KeepBuffer => {
-                self.adopt(content, Some(&buffer))?;
-                Outcome::Kept
-            }
-            Reconciliation::Merged(text) => Outcome::Merged(self.adopt(content, Some(&text))?),
-            Reconciliation::Conflict(conflict) => Outcome::Conflict {
-                conflict,
-                disk: content,
-            },
-        })
-    }
-
-    /// What `take_disk` would make of the file's new version `disk`, without making it.
-    pub fn reconciliation(&self, disk: &FileContent) -> Reconciliation {
-        self.reconcile(&self.text.to_string(), disk)
-    }
-
-    fn reconcile(&self, buffer: &str, content: &FileContent) -> Reconciliation {
-        let lossy = self.read_only.is_some_and(ReadOnly::is_lossy);
-        match &self.disk {
-            _ if lossy => Reconciliation::Reload,
-            _ if content.read_only.is_some_and(ReadOnly::is_lossy) && self.dirty => {
-                let base = self
-                    .disk
-                    .as_ref()
-                    .map_or_else(|| buffer.to_string(), |disk| disk.base.to_string());
-                Reconciliation::Conflict(merge::whole_text_conflict(&base, buffer, &content.text))
-            }
-            _ if content.read_only.is_some_and(ReadOnly::is_lossy) => Reconciliation::Reload,
-            Some(disk) => merge::reconcile(&disk.base.to_string(), buffer, &content.text),
-            None => merge::reconcile(&content.text, buffer, &content.text),
-        }
-    }
-
     /// Takes `disk` as the file's current version and makes the text `text`, as the user settled a conflict; the
     /// document is unsaved unless `text` is what the file holds.
     pub fn adopt_disk(&mut self, disk: FileContent, text: &str) -> Result<Vec<Change>, EditError> {
@@ -657,11 +554,16 @@ impl Document {
 
     /// Takes `disk` as the file's current version with the text `text`, or the file's text.
     fn adopt(&mut self, disk: FileContent, text: Option<&str>) -> Result<Vec<Change>, EditError> {
-        let same = text.is_none_or(|text| text == disk.text);
-        let changes = self.replace_text(text.unwrap_or(&disk.text), false)?;
-        let base = if same { self.text.clone() } else { Text::new(&disk.text) };
+        let adoption = Adoption::of(&self.text, &disk, text.unwrap_or(&disk.text));
+        self.make_adoption(disk, adoption)
+    }
+
+    /// Takes `disk` as the file's current version and makes the edits of `adoption`.
+    fn make_adoption(&mut self, disk: FileContent, adoption: Adoption) -> Result<Vec<Change>, EditError> {
+        let changes = self.make_edits(adoption.edits)?;
+        let same = adoption.base.is_none();
         self.disk = Some(OnDisk {
-            base,
+            base: adoption.base.unwrap_or_else(|| self.text.clone()),
             revision: same.then_some(self.revision),
             stamp: disk.stamp,
             fingerprint: disk.fingerprint,
@@ -682,7 +584,7 @@ impl Document {
         if let Some(why) = self.large {
             self.read_only = self.read_only.or(Some(why));
         }
-        self.line_endings = LineEndings::of(&self.text);
+        self.line_endings = adoption.line_endings;
         self.refresh_dirty();
         Ok(changes)
     }
@@ -779,13 +681,16 @@ fn detect(path: Option<&Path>, text: &Text) -> Option<Language> {
 
 mod anchors;
 mod encoding;
+mod merging;
 mod probe;
 mod reformat;
 mod save;
 #[cfg(test)]
 mod tests;
 
-pub use probe::{DiskCheck, DiskProbe};
+use merging::Adoption;
+pub use merging::{MergeError, MergeJob, Settled};
+pub use probe::{DiskCheck, DiskFound, DiskLook, DiskProbe};
 pub use reformat::{Reformat, ReformatError};
 pub use save::{ChangedOnDisk, SaveError, SaveJob, Saved};
 

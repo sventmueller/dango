@@ -77,13 +77,13 @@ pub(crate) fn resize() {
         controller.sidebar().activate_panel(Panel::Files);
         let replayed = crate::selftest::replay_agent(&controller, RESIZE_SESSION);
         check("the AI tab plays its recording", replayed, "");
-        let agent = controller.tab_ids().last().copied();
+        let agent = controller.tabs().ids().last().copied();
         if let Some(agent) = agent {
             crate::probe::open_beside(&controller, agent, || {
                 crate::terminal::open_tab(&controller, Some(&root))
             });
         }
-        controller.open_file(&root.join(NOTES));
+        controller.tabs().open_file(&root.join(NOTES));
         let probe = root.clone();
         helpers::wait_until(
             move || window::for_project(&probe).is_some_and(|c| crate::probe::tab_count(&c) >= 4),
@@ -107,7 +107,7 @@ fn drag_beside_preview(root: PathBuf, agent: Option<TabId>) {
     let Some(controller) = window::for_project(&root) else {
         return give_up(RESIZE, "the folder's window is open");
     };
-    let notes = controller.tab_with_key(&root.join(NOTES).to_string_lossy());
+    let notes = controller.tabs().with_key(&root.join(NOTES).to_string_lossy());
     measure();
     let _ = crate::probe::take_ticks(&controller);
     drags(&controller, notes, move |times| {
@@ -121,7 +121,7 @@ fn drag_beside_preview(root: PathBuf, agent: Option<TabId>) {
             return give_up(RESIZE, "the folder's window is open");
         };
         if let Some(agent) = agent {
-            controller.select_tab_by_id(agent);
+            controller.tabs().select(agent);
         }
         helpers::wait_windows_drawn(move || {
             let Some(controller) = window::for_project(&root) else {
@@ -202,7 +202,7 @@ pub(crate) fn tabs() {
     helpers::open_project(TABS, TABS_PROJECT, &named, |controller| {
         let root = helpers::root(TABS_PROJECT);
         for n in 0..TAB_COUNT {
-            controller.open_file(&root.join(format!("tab{n}.rs")));
+            controller.tabs().open_file(&root.join(format!("tab{n}.rs")));
         }
         let probe = root.clone();
         helpers::wait_until(

@@ -84,6 +84,8 @@ struct Row {
 #[derive(Default)]
 pub(crate) struct CompletionMenu {
     open: RefCell<Option<Menu>>,
+    /// The menu was closed while it was being laid out, which takes it away at its end.
+    closing: Cell<bool>,
     /// The line a Tab waits for the delayed stage on, and whether it is the one at the shell's prompt.
     waiting_tab: RefCell<Option<(String, bool)>>,
 }
@@ -594,10 +596,10 @@ impl CompletionMenu {
 
     /// Closes the menu without looking at the line again, as something else changes it next.
     pub(crate) fn close_quietly(&self) {
-        if let Ok(mut menu) = self.open.try_borrow_mut()
-            && let Some(menu) = menu.take()
-        {
-            menu.root.removeFromSuperview();
+        match self.open.try_borrow_mut().map(|mut menu| menu.take()) {
+            Ok(Some(menu)) => menu.root.removeFromSuperview(),
+            Ok(None) => {}
+            Err(_) => self.closing.set(true),
         }
     }
 
@@ -744,6 +746,10 @@ impl CompletionMenu {
             line.trim_end().to_string()
         });
         drop(guard);
+        if self.closing.take() {
+            self.close_quietly();
+            return;
+        }
         if raw {
             return;
         }

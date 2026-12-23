@@ -29,7 +29,6 @@ use super::panel::SearchPanel;
 use crate::context::AppContext;
 use crate::editor::EditorTextView;
 use crate::util::main_soon;
-use crate::window::documents;
 
 /// What a replacement did.
 #[derive(Debug, Default)]
@@ -233,7 +232,9 @@ fn shown(cx: &AppContext) -> Vec<(Holder, PathBuf)> {
         .filter_map(|view| Some((Holder::Editor(view.serial()), view.document().path()?.to_path_buf())));
     let restored = cx.windows().all().into_iter().flat_map(|window| {
         let id = window.id();
-        documents::restored_pending(&window)
+        window
+            .restoring()
+            .pending_editors()
             .into_iter()
             .map(move |(tab, path)| (Holder::Restored(id, tab), path))
     });
@@ -369,7 +370,7 @@ fn run(cx: &AppContext, job: Job, resolved: &Resolved) {
                 gather: Rc::clone(&gather),
                 used: false,
             };
-            documents::load_restored_now(&window, tab, move |view| waiting.take(view));
+            window.restoring().load_editor_now(tab, move |view| waiting.take(view));
         } else {
             closed.push(path);
         }

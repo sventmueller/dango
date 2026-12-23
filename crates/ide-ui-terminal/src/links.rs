@@ -10,10 +10,10 @@ pub(crate) struct Line {
 }
 
 impl Line {
-    pub(crate) fn around(rows: &[Vec<Cell>], point: Point) -> Line {
+    pub(crate) fn around(rows: &[impl AsRef<[Cell]>], point: Point) -> Line {
         let wrapped = |line: usize| {
             rows.get(line)
-                .and_then(|row| row.last())
+                .and_then(|row| row.as_ref().last())
                 .is_some_and(|cell| cell.flags.contains(CellFlags::WRAPPED))
         };
         let mut first = point.line;
@@ -29,7 +29,7 @@ impl Line {
             cells: vec![],
         };
         for (index, row) in rows.iter().enumerate().take(last + 1).skip(first) {
-            for (column, cell) in row.iter().enumerate() {
+            for (column, cell) in row.as_ref().iter().enumerate() {
                 if !cell.flags.contains(CellFlags::WIDE_SPACER) {
                     line.chars.push(cell.ch);
                     line.cells.push(Point { line: index, column });
@@ -52,8 +52,8 @@ impl Line {
 }
 
 /// The address at `point`: the target of a link the program marked, else a URL written in the text.
-pub(crate) fn url_at(rows: &[Vec<Cell>], point: Point) -> Option<String> {
-    if let Some(link) = &rows.get(point.line)?.get(point.column)?.hyperlink {
+pub(crate) fn url_at(rows: &[impl AsRef<[Cell]>], point: Point) -> Option<String> {
+    if let Some(link) = &rows.get(point.line)?.as_ref().get(point.column)?.hyperlink {
         return Some(link.to_string());
     }
     let line = Line::around(rows, point);
@@ -130,7 +130,7 @@ pub(crate) struct FileAt {
 }
 
 /// The word at `point` read as a path with an optional line and column.
-pub(crate) fn path_at(rows: &[Vec<Cell>], point: Point) -> Option<FileAt> {
+pub(crate) fn path_at(rows: &[impl AsRef<[Cell]>], point: Point) -> Option<FileAt> {
     let line = Line::around(rows, point);
     let at = line.index_of(point)?;
     let breaks = |c: char| c.is_whitespace() || c.is_control() || "\"'`()<>[]{}|;".contains(c);

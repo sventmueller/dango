@@ -1,0 +1,17 @@
+[package]
+name = "ide-wire-types"
+version.workspace = true
+description = "The messages of Dango's client and server as types, with their framing, handshake, limits and refusals, for the server, the Mac, Linux and the iPhone"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-base.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+ide-workspace-hack.workspace = true

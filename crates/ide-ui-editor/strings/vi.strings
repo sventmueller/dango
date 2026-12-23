@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Không được kiểm thử nào chạy";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Được kiểm thử chạy; tệp đã thay đổi từ đó";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Không được kiểm thử nào chạy; tệp đã thay đổi từ đó";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "Không thể đọc phần còn lại của thông điệp commit. {}";

@@ -264,3 +264,5 @@
 "Konflikte lösen" = "Giải quyết xung đột";
 "Ausschnitt schließen" = "Đóng đoạn trích";
 "{} annehmen" = "Chấp nhận {}";
+"Die Liste ist unvollständig oder veraltet. {}" = "Danh sách chưa đầy đủ hoặc đã cũ. {}";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Không rõ cấu trúc các trang web của {}. Với máy chủ GitHub, GitLab, Forgejo hoặc Gitea của riêng bạn, một quy tắc máy chủ trong cài đặt CI sẽ giúp ích.";

@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use crate::reading::Changes;
+use crate::changes::Changes;
 use crate::{Command, Location, Report, Scope, State, Test, TestId, command, escaped};
 
 /// How the project runs its tests.

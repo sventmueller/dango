@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Tidak dijalankan oleh tes apa pun";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Dijalankan oleh tes; file telah berubah sejak itu";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Tidak dijalankan oleh tes apa pun; file telah berubah sejak itu";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "Sisa pesan commit tidak dapat dibaca. {}";

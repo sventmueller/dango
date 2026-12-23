@@ -2,11 +2,11 @@
 //! terminal to one the server holds, like `tmux attach`, so the view keeps all it does while the shell lives on in the
 //! server. Its terminal is switched to raw mode, so every key reaches the server's shell unchanged.
 
-use std::io::{self, BufReader, Read, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
-use ide_wire::{Call, Endpoint, Incoming, Message};
+use ide_wire::{Call, Endpoint, Exchange};
 use rustix::termios::{self, OptionalActions, Termios};
 
 /// How often the size of this program's terminal is compared with what the server knows.
@@ -25,44 +25,31 @@ pub fn run(endpoint: &Endpoint, id: u64) -> i32 {
 
 fn attach(endpoint: &Endpoint, id: u64) -> io::Result<()> {
     let (columns, rows) = size();
-    let stream = endpoint.connect()?;
+    let mut exchange = Exchange::over(endpoint.connect()?, ide_process::framing::MAX_MESSAGE);
+    exchange.result(Call::Attach {
+        id,
+        columns,
+        rows,
+        frames: None,
+    })?;
+    let stream = exchange.into_stream();
     let mut writer = stream.try_clone()?;
-    writer.write_all(
-        &Message::Call {
-            id: 1,
-            call: Call::Attach {
-                id,
-                columns,
-                rows,
-                frames: None,
-            },
-        }
-        .to_frame()?,
-    )?;
-    let mut reader = BufReader::new(stream.try_clone()?);
-    let body = ide_process::framing::read(&mut reader)?.ok_or_else(|| io::Error::other("the server hung up"))?;
-    match Incoming::read(&body) {
-        Incoming::Reply { reply, .. } => {
-            (reply.0).map_err(|why| io::Error::other(why.reason))?;
-        }
-        _ => return Err(io::Error::other("unexpected answer")),
-    }
     let _raw = Raw::enter();
     follow_size(endpoint.clone(), id, (columns, rows));
     let upward = std::thread::Builder::new().name("attach-up".into()).spawn(move || {
         let _ = io::copy(&mut io::stdin().lock(), &mut writer);
         let _ = writer.shutdown(std::net::Shutdown::Write);
     })?;
-    copy_down(reader, &stream);
+    copy_down(&stream);
     drop(upward);
     Ok(())
 }
 
-fn copy_down(mut reader: BufReader<UnixStream>, stream: &UnixStream) {
+fn copy_down(mut stream: &UnixStream) {
     let mut buffer = [0u8; 64 * 1024];
     let mut stdout = io::stdout().lock();
     loop {
-        match reader.read(&mut buffer) {
+        match stream.read(&mut buffer) {
             Ok(0) | Err(_) => break,
             Ok(read) => {
                 let Some(bytes) = buffer.get(..read) else { break };

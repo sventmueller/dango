@@ -6,3 +6,4 @@
 "OpenCode: {}" = "OpenCode: {}";
 "Standard" = "Výchozí";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Není jasné, zda agent zprávu přijal. Než ji odešlete znovu, podívejte se do konverzace.";
+"Der Agent ist nicht erreichbar." = "Agent není dostupný.";

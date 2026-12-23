@@ -94,7 +94,6 @@ fn no_folder() {
     );
     controller.sidebar().activate_panel(window::Panel::Agents);
     if let Some(window) = controller.window() {
-        window.displayIfNeeded();
         snapshot(&window, "no-folder");
         window.performClose(None);
     }

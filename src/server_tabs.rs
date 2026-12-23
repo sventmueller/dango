@@ -7,7 +7,6 @@
 
 mod apply;
 mod closes;
-pub(crate) mod plan;
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
 mod terminals;
@@ -21,14 +20,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ide_server::Client;
+use ide_server_sessions::tabs::Bindings;
+pub(crate) use ide_server_sessions::tabs::{Local, SERVED, TabStart, plan};
 use ide_wire::{Event, TabEntry, TabList};
 
 use crate::context::AppContext;
+use crate::server_link::Connection;
 use crate::window::WindowController;
 
 pub(crate) use closes::{closing, keep_before};
 use plan::Closing;
-pub(crate) use plan::{Local, SERVED};
 pub(crate) use terminals::{prepared, start as start_terminal, title_of, trust_changed};
 pub(crate) use there::{began_there, follow_there, listed_there, tab_start_there};
 
@@ -38,20 +39,16 @@ const ASK: Duration = Duration::from_secs(5);
 /// What the Mac keeps of the server's tabs while it runs.
 #[derive(Default)]
 pub(crate) struct ServerTabs {
-    kept: RefCell<plan::Kept>,
+    bindings: Bindings,
     /// Opens and starts of tabs whose answers are on the way; a list read meanwhile may lack them.
     busy: Cell<usize>,
     /// A read is due once the one under way or the busy starts are over.
     due: Cell<bool>,
     reading: Cell<bool>,
-    /// Counts what bound a tab apart from a read, so a list read before it is read again.
-    epoch: Cell<u64>,
     /// Counts the reads of the remote workspaces' lists.
     turns: Cell<u64>,
     /// The workspaces whose window opens behind the others now (R161).
     opening: RefCell<HashSet<String>>,
-    /// The machine of each tab a remote workspace's server keeps, by the stand-ins folder (E440).
-    hosted: RefCell<std::collections::HashMap<String, PathBuf>>,
     /// Each remote workspace on its machine's server, by the stand-ins folder.
     there: RefCell<std::collections::HashMap<PathBuf, there::There>>,
     /// The terminal views whose tab's open or start is on the way.
@@ -75,40 +72,14 @@ pub(crate) struct ServerTabs {
     closes_sending: RefCell<HashSet<Closing>>,
 }
 
-/// How an agent tab of a workspace the server keeps starts its session (E437).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum TabStart {
-    /// As the server's tab of this id.
-    Kept(String),
-    /// As a new tab of server workspace `workspace`.
-    Open { workspace: String, agent: &'static str },
-}
-
 impl ServerTabs {
+    pub(crate) fn bindings(&self) -> &Bindings {
+        &self.bindings
+    }
+
     /// The server's tab `local` shows.
     pub(crate) fn tab_of(&self, local: &Local) -> Option<String> {
-        self.kept.borrow().tab_of(local)
-    }
-
-    /// Notes that the tab `id` is one of the server of the machine whose stand-ins are in `bin`, or of the app's.
-    fn hosted(&self, id: &str, bin: Option<&std::path::Path>) {
-        let mut hosted = self.hosted.borrow_mut();
-        match bin {
-            Some(bin) => hosted.insert(id.to_owned(), bin.to_path_buf()),
-            None => hosted.remove(id),
-        };
-    }
-
-    /// Notes that `local` shows the server's tab `id` from now on.
-    pub(crate) fn bind(&self, id: &str, local: Local, title: Option<&str>) {
-        let mut kept = self.kept.borrow_mut();
-        kept.keys.remove(&local);
-        kept.bound.retain(|_, bound| *bound != local);
-        kept.bound.insert(id.to_owned(), local);
-        if let Some(title) = title {
-            kept.titles.insert(id.to_owned(), title.to_owned());
-        }
-        self.epoch.set(self.epoch.get() + 1);
+        self.bindings.tab_of(local)
     }
 }
 
@@ -121,24 +92,6 @@ fn keeping(cx: &AppContext) -> Option<Arc<Client>> {
 pub(crate) fn connected(cx: &AppContext) {
     cx.server_tabs().reading.set(false);
     read(cx);
-}
-
-/// The key the Mac's tab `local` opens its server tab under: the one an earlier try made, else, for an agent tab, one
-/// of its thread, which a restored tab makes again, else a new one (F4).
-pub(crate) fn open_key(cx: &AppContext, local: &Local) -> String {
-    let mut kept = cx.server_tabs().kept.borrow_mut();
-    if let Some(key) = kept.key_of(local) {
-        return key;
-    }
-    let key = format!("terminal-{}", ide_thread::ThreadId::new());
-    kept.keys.insert(local.clone(), key.clone());
-    key
-}
-
-/// The open of `local` under its key was refused, as for a tab closed since: the next try opens a new tab.
-pub(crate) fn open_refused(cx: &AppContext, local: &Local) {
-    let fresh = format!("open-{}", ide_thread::ThreadId::new());
-    cx.server_tabs().kept.borrow_mut().keys.insert(local.clone(), fresh);
 }
 
 /// Handles `event` if it is about the tabs, and says whether it was.
@@ -173,7 +126,7 @@ type Read<T> = (Option<T>, Option<Vec<ide_wire::SessionEntry>>);
 /// Reads the lists off the main thread and follows them; a read while one runs, or while a start's answer is on the
 /// way, waits for that.
 fn read(cx: &AppContext) {
-    let Some(client) = keeping(cx) else {
+    let Some((client, connection)) = Connection::open(cx).filter(|(client, _)| client.keeps_tabs()) else {
         return;
     };
     if !closes::loaded(cx) {
@@ -186,21 +139,17 @@ fn read(cx: &AppContext) {
     }
     tabs.reading.set(true);
     tabs.due.set(false);
-    let epoch = tabs.epoch.get();
-    let back = cx.back();
+    let epoch = tabs.bindings.epoch();
     let client_of = Arc::clone(&client);
     let then = crate::server_agents::on_main(move |(lists, sessions): Read<Vec<TabList>>| {
-        back.with(|cx| {
-            if !keeping(cx).is_some_and(|current| Arc::ptr_eq(&current, &client_of)) {
-                return;
-            }
+        connection.apply_now(|cx| {
             let tabs = cx.server_tabs();
             if let Some(sessions) = sessions {
-                crate::server_agents::listed(cx, None, &sessions);
+                crate::server_agents::listed(&**cx, None, &sessions);
             }
             tabs.reading.set(false);
             match lists {
-                Some(_) if tabs.epoch.get() != epoch || tabs.busy.get() > 0 => tabs.due.set(true),
+                Some(_) if tabs.bindings.epoch() != epoch || tabs.busy.get() > 0 => tabs.due.set(true),
                 Some(lists) => apply::lists(cx, &client_of, &lists),
                 None => {}
             }
@@ -227,12 +176,13 @@ fn read(cx: &AppContext) {
 
 /// The open window of `folder`, also of one that is gone from the disk, which the window names but could not read.
 fn window_of(cx: &AppContext, folder: &std::path::Path) -> Option<objc2::rc::Retained<WindowController>> {
-    let folder = crate::server_workspaces::resolved(folder);
+    let lists = cx.server_workspaces();
+    let folder = lists.resolved(folder);
     (cx.windows().all().into_iter()).find(|controller| {
         !controller.is_closed()
             && (controller.folder().project_root())
                 .or_else(|| controller.folder().project())
-                .is_some_and(|shown| crate::server_workspaces::resolved(&shown) == folder)
+                .is_some_and(|shown| lists.resolved(&shown) == folder)
     })
 }
 
@@ -243,31 +193,6 @@ pub(crate) fn local_of(controller: &WindowController, tab: ide_ui_common::worksp
         return Some(Local::Agent(agent.thread_id().to_string()));
     }
     crate::terminal::of_document(controller, tab).map(|view| Local::Terminal(view.id()))
-}
-
-impl ServerTabs {
-    /// Lets go of what `server`, which lost the tabs it kept, bound and had to close (C16).
-    pub(crate) fn renew(&self, server: Option<&std::path::Path>) -> Vec<Closing> {
-        let of_server: Vec<String> = {
-            let hosted = self.hosted.borrow();
-            (self.kept.borrow().bound.keys())
-                .filter(|id| hosted.get(*id).map(PathBuf::as_path) == server)
-                .cloned()
-                .collect()
-        };
-        let mut kept = self.kept.borrow_mut();
-        for id in &of_server {
-            kept.bound.remove(id);
-            kept.titles.remove(id);
-        }
-        kept.remove_closes(|closing| closing.server.as_deref() == server)
-    }
-
-    /// What the Mac keeps of the server's tabs, for the fault test that follows them as the app does (E435).
-    #[cfg(test)]
-    pub(crate) fn kept(&self) -> std::cell::RefMut<'_, plan::Kept> {
-        self.kept.borrow_mut()
-    }
 }
 
 /// How the agent tab of thread `thread` starts its session of `agent` in `folder`: as the server's tab it shows, as a
@@ -302,7 +227,7 @@ pub(crate) fn began(cx: &AppContext, thread: Option<String>, entry: Option<&TabE
     let tabs = cx.server_tabs();
     tabs.busy.set(tabs.busy.get().saturating_sub(1));
     if let (Some(thread), Some(entry)) = (thread, entry) {
-        tabs.bind(&entry.id, Local::Agent(thread), Some(&entry.title));
+        tabs.bindings.bind(&entry.id, Local::Agent(thread), Some(&entry.title));
     }
     if tabs.busy.get() > 0 {
         return;
@@ -313,16 +238,51 @@ pub(crate) fn began(cx: &AppContext, thread: Option<String>, entry: Option<&TabE
     there::read_due(cx);
 }
 
+/// A workspace whose window opens behind the others; once that is there or given up, its tabs are read again.
+struct Opening {
+    back: crate::leitstand::Back,
+    workspace: String,
+    /// The stand-ins folder of a remote workspace, whose tabs its machine's server keeps.
+    bin: Option<PathBuf>,
+}
+
+impl Opening {
+    /// Notes that the window of `workspace` opens; `None` while it does already.
+    fn begin(cx: &AppContext, workspace: &str, bin: Option<PathBuf>) -> Option<Opening> {
+        let new = cx.server_tabs().opening.borrow_mut().insert(workspace.to_owned());
+        new.then(|| Opening {
+            back: cx.back(),
+            workspace: workspace.to_owned(),
+            bin,
+        })
+    }
+
+    fn end(&self, cx: &AppContext) {
+        cx.server_tabs().opening.borrow_mut().remove(&self.workspace);
+        match &self.bin {
+            Some(bin) => follow_there(cx, bin),
+            None => read(cx),
+        }
+    }
+}
+
+impl Drop for Opening {
+    fn drop(&mut self) {
+        self.back.with(|cx| self.end(cx));
+    }
+}
+
 /// Opens a window of `folder` with the tabs `fill` opens behind the others without the focus, once per workspace, and
 /// reads the lists again when it is there (R161).
-fn open_behind(cx: &Rc<AppContext>, workspace: &str, folder: PathBuf, fill: impl FnOnce(&WindowController)) {
-    if !cx.server_tabs().opening.borrow_mut().insert(workspace.to_owned()) {
+fn open_behind(cx: &Rc<AppContext>, workspace: &str, folder: PathBuf, fill: impl FnOnce(&WindowController) + 'static) {
+    let Some(opening) = Opening::begin(cx, workspace, None) else {
         return;
-    }
+    };
     let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
-    crate::window::workspaces::open_behind(cx, mtm, folder, fill);
-    cx.server_tabs().opening.borrow_mut().remove(workspace);
-    read(cx);
+    crate::window::workspaces::open_behind(cx, mtm, folder, move |controller| {
+        fill(controller);
+        drop(opening);
+    });
 }

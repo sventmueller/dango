@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::CodexError;
-use crate::session::SessionError;
+use crate::error::SessionError;
 
 /// The plugins of the marketplaces a project folder sees.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -339,7 +339,7 @@ pub(crate) fn plugin_detail(result: Value) -> Result<PluginDetail, SessionError>
     let plugin = ide_agent_core::json::read::<crate::protocol::PluginRead>(&result)
         .plugin
         .ok_or_else(|| SessionError::Own(CodexError::Malformed("plugin/read has no plugin".into())))?;
-    crate::session::typed(plugin)
+    crate::reply::typed(plugin)
 }
 
 #[cfg(test)]
@@ -348,7 +348,7 @@ mod tests {
 
     #[test]
     fn plugins_read_with_their_source_and_the_interface_flattened() {
-        let list: PluginList = crate::session::typed(json!({"marketplaces": [{"name": "openai", "path": "/m.json",
+        let list: PluginList = crate::reply::typed(json!({"marketplaces": [{"name": "openai", "path": "/m.json",
             "interface": {"displayName": "OpenAI"}, "plugins": [{"id": "docs@openai", "name": "docs",
             "enabled": true, "installed": false, "authPolicy": "ON_USE", "installPolicy": "AVAILABLE",
             "source": {"type": "git", "url": "https://example.test/docs.git", "refName": "main"},

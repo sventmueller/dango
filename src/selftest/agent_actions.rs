@@ -604,7 +604,7 @@ fn stop(root: PathBuf, key: AgentKey) {
         return give_up(NAME, "the AI tab is open");
     };
     if let Some(controller) = controller_of(&root) {
-        controller.select_tab(&tab.tab_key());
+        controller.tabs().select_key(&tab.tab_key());
     }
     tab.send_or_stop();
     soon(

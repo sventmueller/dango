@@ -11,7 +11,7 @@ use dispatch2::{DispatchQueue, DispatchTime, MainThreadBound};
 use ide_cloud::{Cloud, CloudError, Value};
 use ide_companion::{
     Action, Command, DETAIL_ASSET, DETAIL_FIELD, Demo, Detail, Kind, Outcome, RECEIPT_FIELD, Receipt, Source, Want,
-    detail_record, from_json, mac_prefix, receipt_record,
+    detail_record, from_json, receipt_record,
 };
 use objc2::rc::Weak;
 use objc2::{MainThreadMarker, Message};
@@ -20,6 +20,8 @@ use splat_i18n::{t, tf};
 
 use crate::app::with_cloud;
 use crate::appearance::guarded;
+use crate::direct::Server;
+use crate::direct::route::{Failed, Route, Way};
 use crate::link;
 
 /// How long the looks for the receipt wait, one after another; the last repeats.
@@ -217,28 +219,18 @@ fn send_command(
     (detail, alive): (bool, Alive),
     done: Reply<Option<Detail>>,
 ) {
-    if let Some(why) = crate::direct::only_listed(command.action.target()) {
-        return guarded((), || done(mtm, Err(Failure::Refused(why.to_owned()))));
+    let route = Route::to(command.action.target());
+    match route.way() {
+        Way::Listed(why) => guarded((), || done(mtm, Err(Failure::Refused(why.to_owned())))),
+        Way::Direct(server) => send_direct(mtm, (route, server), (command, assets), (detail, alive), done),
+        Way::ICloud => send_icloud(mtm, (command, assets), (detail, alive), done),
     }
-    let prefix = mac_prefix(command.action.target());
-    if let Some(server) = crate::direct::route(prefix).or_else(|| crate::direct::direct_only(prefix)) {
-        return send_direct(mtm, server, (command, assets), (detail, alive), done);
-    }
-    send_icloud(mtm, (command, assets), (detail, alive), done);
 }
 
 /// Whether a prompt that waited may go to `target` now: directly, or over iCloud where a Mac reads it there and the
 /// account is the one the prompt was written for.
 pub(crate) fn has_way(mtm: MainThreadMarker, target: &str) -> bool {
-    let prefix = mac_prefix(target);
-    crate::direct::only_listed(target).is_some()
-        || crate::direct::route(prefix).is_some()
-        || crate::direct::direct_only(prefix).is_some()
-        || icloud_takes(mtm, prefix)
-}
-
-fn icloud_takes(mtm: MainThreadMarker, prefix: &str) -> bool {
-    crate::icloud_account::is_known(mtm) && crate::direct::icloud_leads_to(prefix)
+    Route::to(target).is_open(crate::icloud_account::is_known(mtm))
 }
 
 /// Writes `command` with the files of `assets` to iCloud, where [`link::store`] lets it, and waits for its receipt; one
@@ -249,9 +241,10 @@ fn send_icloud(
     (detail, alive): (bool, Alive),
     done: Reply<Option<Detail>>,
 ) {
-    let prefix = mac_prefix(command.action.target()).to_owned();
-    if crate::outbox::send::get(mtm, &command.id).is_some() && !icloud_takes(mtm, &prefix) {
-        let words = crate::direct::why_silent(&prefix).to_owned();
+    let route = Route::to(command.action.target());
+    let taken = || crate::icloud_account::is_known(mtm) && route.icloud_leads_there();
+    if crate::outbox::send::get(mtm, &command.id).is_some() && !taken() {
+        let words = route.why_silent().to_owned();
         return guarded((), || done(mtm, Err(Failure::Lost(words))));
     }
     let here = crate::app::sender(mtm);
@@ -266,7 +259,8 @@ fn send_icloud(
                 match stored {
                     Ok(id) => {
                         crate::diag::note(&id, "stored-icloud");
-                        wait(mtm, id, (detail, alive), (prefix, Instant::now()), done);
+                        let sent = (route.prefix().to_owned(), Instant::now());
+                        wait(mtm, id, (detail, alive), sent, done);
                     }
                     // `link::store` names iCloud's reason in the user's words (E422).
                     Err(why) => guarded((), || done(mtm, Err(Failure::Lost(why.to_string())))),
@@ -285,7 +279,7 @@ fn send_icloud(
 /// takes it under the same id when the server does not answer, unless it is one iCloud does not lead to.
 fn send_direct(
     mtm: MainThreadMarker,
-    server: crate::direct::Server,
+    (route, server): (Route, Box<Server>),
     (command, assets): (Command, Vec<(String, PathBuf)>),
     (detail, alive): (bool, Alive),
     done: Reply<Option<Detail>>,
@@ -300,28 +294,28 @@ fn send_direct(
             let (done, alive) = back.into_inner(mtm);
             let answered = match answered {
                 Ok(answered) => answered,
-                Err(why) if crate::direct::too_old(&why) => {
-                    let why = t("Der Server ist zu alt dafür.").to_owned();
-                    return guarded((), || done(mtm, Err(Failure::Refused(why))));
-                }
                 Err(why) => {
-                    if let Some(words) = crate::direct::refused_for_good(&why) {
-                        return guarded((), || done(mtm, Err(Failure::Refused(words.to_owned()))));
-                    }
-                    let prefix = mac_prefix(command.action.target());
-                    if crate::direct::direct_only(prefix).is_some() {
-                        eprintln!("companion: the server did not answer, and only the direct way leads to it: {why}");
-                        let words = crate::direct::why_silent(prefix).to_owned();
-                        return guarded((), || done(mtm, Err(Failure::Lost(words))));
-                    }
-                    eprintln!("companion: the server did not answer directly, iCloud takes over: {why}");
-                    return send_icloud(mtm, (command, assets), (detail, alive), done);
+                    let failure = match route.failed(&why) {
+                        Failed::TooOld => Failure::Refused(t("Der Server ist zu alt dafür.").to_owned()),
+                        Failed::Refused(words) => Failure::Refused(words),
+                        Failed::Silent(words) => {
+                            eprintln!(
+                                "companion: only the direct way leads to the server, which did not answer: {why}"
+                            );
+                            Failure::Lost(words.to_owned())
+                        }
+                        Failed::ICloud => {
+                            eprintln!("companion: the server did not answer directly, iCloud takes over: {why}");
+                            return send_icloud(mtm, (command, assets), (detail, alive), done);
+                        }
+                    };
+                    return guarded((), || done(mtm, Err(failure)));
                 }
             };
-            if crate::direct::route(mac_prefix(command.action.target())).is_none() {
+            if !route.answers() {
                 link::refresh_macs();
             }
-            if lacks_file(&answered) && crate::direct::icloud_leads_to(mac_prefix(command.action.target())) {
+            if lacks_file(&answered) && route.icloud_leads_there() {
                 return send_icloud(mtm, (command, assets), (detail, alive), done);
             }
             if !alive() {

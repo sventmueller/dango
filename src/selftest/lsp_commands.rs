@@ -7,7 +7,8 @@
 
 use std::time::Duration;
 
-use ide_core::settings::{Settings, keys};
+use ide_core::settings::Settings;
+use ide_ui_lsp::keys;
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadOnly, sel};
@@ -400,7 +401,7 @@ fn defined(waited: Waited) {
         waited.to_string(),
     );
     if let Some(controller) = project_window() {
-        controller.open_file(&root().join(MAIN));
+        controller.tabs().open_file(&root().join(MAIN));
     }
     ask(
         at_main("thrice", 2, sel!(ideReferences:)),
@@ -497,7 +498,7 @@ fn custom_servers() {
     let path = root().join("x.crash");
     let written = std::fs::write(&path, "text\n").is_ok();
     if let Some(controller) = project_window() {
-        controller.open_file(&path);
+        controller.tabs().open_file(&path);
     }
     let crashed = splat_i18n::tf("{} ist wiederholt abgestürzt", &["false"]);
     let wanted = crashed.clone();

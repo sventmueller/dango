@@ -26,6 +26,7 @@ use objc2_foundation::{NSPoint, NSRange, NSRect, NSSize};
 pub(crate) use self::unpainted::Unpainted;
 use super::style::{palette_color, token_color};
 use super::view::EditorTextView;
+use crate::followers::{Follower, Turn};
 use crate::util::{constant, with_editing};
 
 /// What an editor still has to paint.
@@ -41,6 +42,17 @@ pub(crate) struct Paint {
 
 /// How long one slice of background colouring may hold the main thread.
 const SLICE: Duration = Duration::from_millis(4);
+
+/// The lines that wait to be coloured move with the text.
+pub(crate) const LINES: Follower =
+    Follower::each(ide_core::signpost::name!("edit: highlight"), Turn::Track, edited).restarting(recolor_all);
+
+/// The lines an edit touched are coloured on the next turn.
+pub(crate) const COLOURS: Follower = Follower::once(
+    ide_core::signpost::name!("edit: schedule highlight"),
+    Turn::Schedule,
+    |view, _| schedule(view),
+);
 
 /// Marks the lines `change` touched for painting, which `schedule` then does.
 pub(crate) fn edited(view: &EditorTextView, change: &Change) {

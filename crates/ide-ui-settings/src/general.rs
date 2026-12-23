@@ -1,10 +1,12 @@
 //! The General tab (⌘,) and the controller of the settings window, which holds every tab: the app's own switches,
 //! the text sizes, the editor's switches and the sync's.
 
+use ide_core::explain::Explain;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use ide_core::settings::{SearchEngine, Settings, keys};
+use ide_browser::{SEARCH_ENGINE, SearchEngine};
+use ide_core::settings::{Settings, keys};
 use ide_ui_common::workbench::Panel;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
@@ -14,7 +16,7 @@ use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
 
 use crate::form::{self, Row};
-use crate::model::general::{font_size_text, locked_reason, with_panel};
+use crate::model::general::{font_size_text, with_panel};
 use crate::{State, agent, agents, ci, editor, orders, server, servers, sync, terminal};
 use ide_ui_common::util::{guarded, label, ns, set_action};
 
@@ -78,7 +80,7 @@ define_class!(
         fn toggle_reopen(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let on = form::is_on(sender);
-                self.store(|settings| settings.set(&keys::REOPEN_PROJECTS, &on));
+                self.store(|settings| settings.set(&crate::keys::REOPEN_PROJECTS, &on));
             });
         }
 
@@ -86,7 +88,7 @@ define_class!(
         fn toggle_preview_tabs(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let on = form::is_on(sender);
-                self.store(|settings| settings.set(&keys::PREVIEW_TABS, &on));
+                self.store(|settings| settings.set(&crate::keys::PREVIEW_TABS, &on));
             });
         }
 
@@ -94,7 +96,7 @@ define_class!(
         fn toggle_markdown_preview(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let on = form::is_on(sender);
-                self.store(|settings| settings.set(&keys::MARKDOWN_PREVIEW, &on));
+                self.store(|settings| settings.set(&crate::keys::MARKDOWN_PREVIEW, &on));
             });
         }
 
@@ -102,8 +104,9 @@ define_class!(
         fn toggle_show_ignored_files(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let on = form::is_on(sender);
-                self.store(|settings| settings.set(&keys::SHOW_IGNORED_FILES, &on));
-                crate::host::host().show_ignored_files(on);
+                if self.store(|settings| settings.set(&crate::keys::SHOW_IGNORED_FILES, &on)) {
+                    crate::host::host().show_ignored_files(on);
+                }
             });
         }
 
@@ -113,8 +116,8 @@ define_class!(
                 let on = form::is_on(sender);
                 // The windows follow through `settings::on_change`, as for a change from another Mac (E202).
                 self.store(|settings| {
-                    let hidden = with_panel(settings.get(&keys::HIDDEN_PANELS), Panel::Workspaces.id(), on);
-                    settings.set(&keys::HIDDEN_PANELS, &hidden)
+                    let hidden = with_panel(settings.get(&crate::keys::HIDDEN_PANELS), Panel::Workspaces.id(), on);
+                    settings.set(&crate::keys::HIDDEN_PANELS, &hidden)
                 });
             });
         }
@@ -123,7 +126,7 @@ define_class!(
         fn toggle_format_on_save(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let on = form::is_on(sender);
-                self.store(|settings| settings.set(&keys::FORMAT_ON_SAVE, &on));
+                self.store(|settings| settings.set(&ide_ui_lsp::keys::FORMAT_ON_SAVE, &on));
             });
         }
 
@@ -131,7 +134,7 @@ define_class!(
         fn toggle_eslint_fix(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let on = form::is_on(sender);
-                self.store(|settings| settings.set(&keys::ESLINT_FIX_ON_SAVE, &on));
+                self.store(|settings| settings.set(&ide_ui_lsp::keys::ESLINT_FIX_ON_SAVE, &on));
             });
         }
 
@@ -139,7 +142,7 @@ define_class!(
         fn toggle_bracket_colors(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let on = form::is_on(sender);
-                self.store(|settings| settings.set(&keys::BRACKET_COLORS, &on));
+                self.store(|settings| settings.set(&ide_ui_editor::keys::BRACKET_COLORS, &on));
             });
         }
 
@@ -147,7 +150,7 @@ define_class!(
         fn toggle_emmet(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let on = form::is_on(sender);
-                self.store(|settings| settings.set(&keys::EMMET, &on));
+                self.store(|settings| settings.set(&ide_ui_lsp::keys::EMMET, &on));
                 ide_ui_lsp::servers_changed();
             });
         }
@@ -156,7 +159,7 @@ define_class!(
         fn toggle_verbose_log(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let on = form::is_on(sender);
-                self.store(|settings| settings.set(&keys::VERBOSE_LOG, &on));
+                self.store(|settings| settings.set(&crate::keys::VERBOSE_LOG, &on));
             });
         }
 
@@ -175,8 +178,9 @@ define_class!(
             guarded((), || {
                 let Some(stepper) = sender.and_then(|s| s.downcast_ref::<NSStepper>()) else { return };
                 let size = stepper.doubleValue().round();
-                self.store(|settings| settings.set(&keys::FONT_SIZE, &size));
-                crate::host::host().set_terminal_font_size(size);
+                if self.store(|settings| settings.set(&keys::FONT_SIZE, &size)) {
+                    crate::host::host().set_terminal_font_size(size);
+                }
                 self.reload();
             });
         }
@@ -186,7 +190,7 @@ define_class!(
             guarded((), || {
                 let Some(stepper) = sender.and_then(|s| s.downcast_ref::<NSStepper>()) else { return };
                 let size = stepper.doubleValue().round();
-                self.store(|settings| settings.set(&keys::INTERFACE_FONT_SIZE, &size));
+                self.store(|settings| settings.set(&ide_ui_common::ui_size::INTERFACE_FONT_SIZE, &size));
                 self.reload();
             });
         }
@@ -207,7 +211,7 @@ define_class!(
                 let Some(popup) = sender.and_then(|s| s.downcast_ref::<NSPopUpButton>()) else { return };
                 let chosen = usize::try_from(popup.indexOfSelectedItem()).ok();
                 if let Some(engine) = chosen.and_then(|i| SearchEngine::ALL.get(i)) {
-                    self.store(|settings| settings.set(&keys::SEARCH_ENGINE, engine));
+                    self.store(|settings| settings.set(&SEARCH_ENGINE, engine));
                 }
             });
         }
@@ -246,17 +250,23 @@ impl SettingsController {
             size.label.setStringValue(&ns(&font_size_text(points)));
         }
         if let Some(engine) = &controls.engine {
-            engine.selectItemAtIndex(engine_index(settings.get(&keys::SEARCH_ENGINE)));
+            engine.selectItemAtIndex(engine_index(settings.get(&SEARCH_ENGINE)));
         }
     }
 
     /// Changes the user's settings as they are on disk now: a write sends every key, and others write some too.
-    fn store(&self, change: impl FnOnce(&mut Settings) -> std::io::Result<()>) {
-        let mut settings = self.ivars().settings.borrow_mut();
-        *settings = Settings::load_user();
-        if let Err(error) = change(&mut settings) {
-            ide_ui_common::diag::report("settings", error);
+    /// Whether the change was kept; if not, the tab shows the settings as they are.
+    fn store(&self, change: impl FnOnce(&mut Settings) -> std::io::Result<()>) -> bool {
+        let written = {
+            let mut settings = self.ivars().settings.borrow_mut();
+            *settings = Settings::load_user();
+            change(&mut settings)
+        };
+        let kept = ide_ui_common::unsaved::kept("settings", written);
+        if !kept {
+            self.reload();
         }
+        kept
     }
 }
 
@@ -278,14 +288,14 @@ pub(crate) fn view(state: &State, mtm: MainThreadMarker, controller: &SettingsCo
         toggle(
             t("Beim Start die zuletzt offenen Ordner öffnen"),
             sel!(ideToggleReopen:),
-            |settings| settings.get(&keys::REOPEN_PROJECTS),
+            |settings| settings.get(&crate::keys::REOPEN_PROJECTS),
         ),
         toggle(
             t("Arbeitsbereiche in der Seitenleiste"),
             sel!(ideToggleWorkspaces:),
             |settings| {
                 !settings
-                    .get(&keys::HIDDEN_PANELS)
+                    .get(&crate::keys::HIDDEN_PANELS)
                     .iter()
                     .any(|id| id == Panel::Workspaces.id())
             },
@@ -297,12 +307,12 @@ pub(crate) fn view(state: &State, mtm: MainThreadMarker, controller: &SettingsCo
         toggle(
             t("Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab"),
             sel!(ideTogglePreviewTabs:),
-            |settings| settings.get(&keys::PREVIEW_TABS),
+            |settings| settings.get(&crate::keys::PREVIEW_TABS),
         ),
         toggle(
             t("Ignorierte und versteckte Dateien anzeigen"),
             sel!(ideToggleShowIgnoredFiles:),
-            |settings| settings.get(&keys::SHOW_IGNORED_FILES),
+            |settings| settings.get(&crate::keys::SHOW_IGNORED_FILES),
         )
         .detail(
             mtm,
@@ -312,7 +322,7 @@ pub(crate) fn view(state: &State, mtm: MainThreadMarker, controller: &SettingsCo
     let troubleshooting = [toggle(
         t("Ausführliches Protokoll"),
         sel!(ideToggleVerboseLog:),
-        |settings| settings.get(&keys::VERBOSE_LOG),
+        |settings| settings.get(&crate::keys::VERBOSE_LOG),
     )
     .detail(
         mtm,
@@ -321,7 +331,7 @@ pub(crate) fn view(state: &State, mtm: MainThreadMarker, controller: &SettingsCo
     let mut editor = editor_switches(mtm, &mut toggle);
     editor.extend(editor::rows(state, mtm));
     let iphone = iphone_row(controller, &settings, &mut switches);
-    let engine = search_engine_popup(mtm, controller, settings.get(&keys::SEARCH_ENGINE));
+    let engine = search_engine_popup(mtm, controller, settings.get(&SEARCH_ENGINE));
     let sizes = size_rows(controller, &settings);
     {
         let mut controls = controller.ivars().controls.borrow_mut();
@@ -372,8 +382,8 @@ fn problems(mtm: MainThreadMarker, settings: &Settings) -> Vec<Retained<NSView>>
         .problems()
         .into_iter()
         .map(|(path, locked)| {
-            let reason = locked_reason(locked);
-            let warning = form::note_field(mtm, &tf("{}: {}", &[&path.display().to_string(), reason]), form::WIDTH);
+            let reason = locked.explain();
+            let warning = form::note_field(mtm, &tf("{}: {}", &[&path.display().to_string(), &reason]), form::WIDTH);
             warning.setTextColor(Some(&NSColor::systemRedColor()));
             warning.into_super().into_super()
         })
@@ -391,7 +401,7 @@ fn size_rows(controller: &SettingsController, settings: &Settings) -> [Row; 3] {
         ),
         (
             t("Oberfläche"),
-            |settings| settings.get(&keys::INTERFACE_FONT_SIZE),
+            |settings| settings.get(&ide_ui_common::ui_size::INTERFACE_FONT_SIZE),
             (ide_ui_common::ui_size::MIN, ide_ui_common::ui_size::MAX),
             sel!(ideInterfaceFontSizeChanged:),
         ),
@@ -466,7 +476,7 @@ fn editor_switches(
         toggle(
             t("Beim Sichern formatieren"),
             sel!(ideToggleFormatOnSave:),
-            |settings| settings.get(&keys::FORMAT_ON_SAVE),
+            |settings| settings.get(&ide_ui_lsp::keys::FORMAT_ON_SAVE),
         )
         .detail(
             mtm,
@@ -475,15 +485,15 @@ fn editor_switches(
         toggle(
             t("ESLint-Probleme beim Sichern beheben"),
             sel!(ideToggleEslintFixOnSave:),
-            |settings| settings.get(&keys::ESLINT_FIX_ON_SAVE),
+            |settings| settings.get(&ide_ui_lsp::keys::ESLINT_FIX_ON_SAVE),
         ),
         toggle(
             t("Emmet-Kürzel in der Vervollständigung"),
             sel!(ideToggleEmmet:),
-            |settings| settings.get(&keys::EMMET),
+            |settings| settings.get(&ide_ui_lsp::keys::EMMET),
         ),
         toggle(t("Klammerpaare einfärben"), sel!(ideToggleBracketColors:), |settings| {
-            settings.get(&keys::BRACKET_COLORS)
+            settings.get(&ide_ui_editor::keys::BRACKET_COLORS)
         })
         .detail(
             mtm,
@@ -492,7 +502,7 @@ fn editor_switches(
         toggle(
             t("Markdown-Vorschau automatisch daneben öffnen"),
             sel!(ideToggleMarkdownPreview:),
-            |settings| settings.get(&keys::MARKDOWN_PREVIEW),
+            |settings| settings.get(&crate::keys::MARKDOWN_PREVIEW),
         ),
     ]
 }

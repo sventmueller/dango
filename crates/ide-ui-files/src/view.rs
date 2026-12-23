@@ -182,7 +182,7 @@ define_class!(
             guarded((), || {
                 let Some(view) = sender.and_then(|s| s.downcast_ref::<NSOutlineView>()) else { return };
                 let row = view.clickedRow();
-                let handled = match pane_click(self.mtm()).filter(|_| crate::host::host().style().panes) {
+                let handled = match pane_click(self.mtm()).filter(|_| crate::host::state_host().style().panes) {
                     Some(choose) => self.row_alt_clicked(view, row, choose),
                     None => false,
                 };
@@ -309,7 +309,7 @@ impl FileTreeSource {
             workspace,
             model: RefCell::new({
                 let mut model = Model::new(folder.root().to_path_buf());
-                model.set_remote(crate::host::host().store(folder.root()).is_some());
+                model.set_remote(crate::host::disk_host().store(folder.root()).is_some());
                 model
             }),
             folder,
@@ -368,7 +368,7 @@ impl FileTreeSource {
         };
         let path = view.itemAtRow(view.clickedRow()).and_then(|item| path_of(&item));
         let entries = self.menu_opens(path.as_deref(), &selected_paths(&view));
-        let panes = crate::host::host().style().panes;
+        let panes = crate::host::state_host().style().panes;
         for entry in entries.into_iter().filter(|entry| panes || !opens_beside(entry)) {
             let MenuEntry::Item {
                 title,
@@ -386,7 +386,7 @@ impl FileTreeSource {
         }
         if let Some(entry) = path
             .as_deref()
-            .and_then(|path| crate::host::host().menu_item(mtm, path))
+            .and_then(|path| crate::host::open_host().menu_item(mtm, path))
         {
             menu.addItem(&separator(mtm));
             menu.addItem(&entry);

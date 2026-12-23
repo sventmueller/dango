@@ -232,6 +232,7 @@ fn apply(path: &Path, place: &ide_git::Where, patch: Patch, staging: bool) -> Re
 
 /// `path` inside the working tree at `root`, also where one of them is reached through a symbolic link.
 fn relative(root: &Path, path: &Path) -> Option<PathBuf> {
+    ide_core::main_guard::blocking("staging a hunk");
     if let Ok(inside) = path.strip_prefix(root) {
         return Some(inside.to_path_buf());
     }

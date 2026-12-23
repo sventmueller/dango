@@ -54,6 +54,7 @@ mod site_preview;
 mod tasks;
 mod terminal;
 mod tests_panel;
+mod trust;
 mod updates;
 mod util;
 mod window;
@@ -119,7 +120,7 @@ fn main() {
     std::panic::set_hook(Box::new(move |info| {
         let location = info.location().map_or_else(String::new, ToString::to_string);
         let message = ide_core::panic::for_log(ide_core::panic::message(info.payload()));
-        diag::report("panic", ide_core::unclean_exit::panic_detail(&location, &message));
+        diag::report("panic", ide_health::unclean_exit::panic_detail(&location, &message));
         report(info);
     }));
     #[expect(clippy::expect_used, reason = "macOS runs main on the main thread")]

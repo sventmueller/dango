@@ -264,3 +264,5 @@
 "Konflikte lösen" = "Løs konflikter";
 "Ausschnitt schließen" = "Lukk utdrag";
 "{} annehmen" = "Godta {}";
+"Die Liste ist unvollständig oder veraltet. {}" = "Listen er ufullstendig eller utdatert. {}";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Det er ikke kjent hvordan nettsidene til {} er bygd opp. For en egen GitHub-, GitLab-, Forgejo- eller Gitea-tjener hjelper en vertsregel i CI-innstillingene.";

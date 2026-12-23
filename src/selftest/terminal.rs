@@ -187,7 +187,7 @@ fn open_file_link(id: u64, root: PathBuf) {
         let (Some(view), Some(controller)) = (ide_ui_terminal::probe::view(id), controller_of(&root)) else {
             return give_up(NAME, "the terminal and the folder's window are open");
         };
-        let terminal_tab = controller.selected_tab();
+        let terminal_tab = controller.tabs().selected();
         let line = view.visible_lines().iter().position(|line| line == "README.md:1:3");
         if let Some(line) = line {
             let at = view.cell_center(ide_terminal::Point { line, column: 2 });
@@ -204,11 +204,11 @@ fn open_file_link(id: u64, root: PathBuf) {
             let editor = ide_ui_editor::probe::editor_of(&controller, &root.join("README.md"));
             let cursor = editor.as_ref().map(|editor| editor.selectedRange().location);
             if let Some(tab) = editor.as_deref().and_then(crate::editor::tab_of) {
-                controller.close_tab(tab);
+                controller.tabs().close(tab);
             }
             check(
                 "⌘-click on file:line:column opens the file there and the terminal comes back after",
-                cursor == Some(2) && controller.selected_tab() == terminal_tab,
+                cursor == Some(2) && controller.tabs().selected() == terminal_tab,
                 format!("line {line:?}, cursor at {cursor:?}"),
             );
             pointer(id, root);

@@ -14,3 +14,8 @@
 "Voller Zugriff" = "पूर्ण एक्सेस";
 "Zusammenarbeit" = "सहयोग";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "यह साफ़ नहीं है कि एजेंट ने संदेश स्वीकार किया या नहीं। उसे फिर से भेजने से पहले बातचीत देखें।";
+"Der Agent kennt die Einstellung {} nicht." = "एजेंट सेटिंग {} को नहीं जानता।";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "एजेंट अभी और अनुरोध स्वीकार नहीं कर रहा है।";
+"Die Antwort auf {} passt nicht zum Formular." = "{} का जवाब फ़ॉर्म से मेल नहीं खाता।";
+"Der Befehl ließ sich nicht vollständig lesen" = "कमांड पूरी तरह पढ़ी नहीं जा सकी";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "अनुमति का अनुरोध पूरी तरह पढ़ा नहीं जा सका";

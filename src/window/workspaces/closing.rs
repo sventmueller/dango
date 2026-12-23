@@ -6,8 +6,8 @@
 
 use std::rc::Rc;
 
+use objc2::MainThreadOnly;
 use objc2::rc::Retained;
-use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::NSWindow;
 use objc2_foundation::NSRect;
 use splat_i18n::{t, tf};
@@ -29,9 +29,9 @@ pub(crate) fn closes_group_instead(controller: &WindowController, window: &NSWin
     if !close_button_clicked(window) {
         return false;
     }
-    let state = &controller.ivars().workspace;
+    let state = controller.workspace().state;
     if !state.closing_window.replace(true) {
-        controller.later(|controller| controller.ivars().workspace.closing_window.set(false));
+        controller.later(|controller| controller.workspace().state.closing_window.set(false));
     }
     if !rules::closes_whole_window(
         controller.workspace().is_away(),
@@ -43,7 +43,7 @@ pub(crate) fn closes_group_instead(controller: &WindowController, window: &NSWin
     if !state.group_close_asked.replace(true) {
         controller.later(|controller| {
             controller.close_window();
-            controller.ivars().workspace.group_close_asked.set(false);
+            controller.workspace().state.group_close_asked.set(false);
         });
     }
     true
@@ -165,33 +165,30 @@ impl Workspace<'_> {
 
     /// Shows the welcome page in `tab`, a workspace's only one, whose last document closed.
     pub(in crate::window) fn welcome_in(&self, tab: &Rc<TabWindow>) {
-        self.controller.open_into(tab, tab.panes.active(), || {
-            self.controller.add_welcome();
+        self.controller.tabs().open_into(tab, tab.panes.active(), || {
+            crate::window::welcome::add(self.controller);
         });
-        self.controller.retitle_tabs(None);
+        self.controller.tabs().retitle(None);
     }
 
     /// Closes every document of the window's last tab, as its close button asks, which leaves the welcome page.
     pub(in crate::window) fn close_last_tab(&self, tab: &Rc<TabWindow>) {
         let ids = crate::window::documents::ids_of(&tab.documents());
-        let close: crate::window::documents::Close = Rc::new(|controller: &WindowController| {
-            for id in controller.tab_ids() {
-                controller.close_tab_now(id);
+        self.controller.tabs().close_together(&ids, |controller| {
+            for id in controller.tabs().ids() {
+                controller.tabs().close_now(id);
             }
         });
-        if self.controller.documents_may_close(&ids, Rc::clone(&close)) {
-            close(self.controller);
-        }
     }
 
     /// Puts the welcome tab in the place of `closing`, the window's last tab, which closes with its window, so the
     /// workspace stays.
     pub(in crate::window) fn welcome_in_place_of(&self, closing: &Rc<TabWindow>) {
-        let replacement = self.controller.new_tab_window(|_| {});
+        let replacement = self.controller.tabs().new_window(|_| {});
         replacement.window().setFrame_display(closing.window().frame(), false);
         let on_screen = closing.window().isVisible() && !self.is_away();
         let collapsed = closing.sidebar_collapsed();
-        self.controller.make_current(&replacement);
+        self.controller.tabs().make_current(&replacement);
         if on_screen {
             replacement.window().makeKeyAndOrderFront(None);
             self.controller.sidebar().fit(&replacement, collapsed);
@@ -204,7 +201,8 @@ impl Workspace<'_> {
         crate::editor::discard_changes(self.controller);
         let windows: Vec<objc2::rc::Weak<NSWindow>> = self
             .controller
-            .open_tabs()
+            .tabs()
+            .all()
             .iter()
             .map(|tab| objc2::rc::Weak::from(&*tab.window()))
             .collect();

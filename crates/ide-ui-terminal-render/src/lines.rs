@@ -2,7 +2,7 @@
 //! gives its quads again, so a frame costs the processor only the lines that changed and the cursor. Everything is
 //! made anew when the fonts, the theme, the size or the atlas change.
 
-use ide_terminal::{Cell, Rgb, Snapshot};
+use ide_terminal::{Rgb, SharedRow, Snapshot};
 use objc2_core_foundation::CGRect;
 
 use crate::palette::Theme;
@@ -22,7 +22,7 @@ struct Key {
 
 #[derive(Debug)]
 struct Line {
-    cells: Vec<Cell>,
+    cells: SharedRow,
     selection: Option<(usize, usize)>,
     background: Rgb,
     quads: Vec<Quad>,
@@ -130,7 +130,7 @@ impl Lines {
 mod tests {
     use std::time::Instant;
 
-    use ide_terminal::{CellFlags, Cursor, CursorShape, Damage, InputModes, Point};
+    use ide_terminal::{Cell, CellFlags, Cursor, CursorShape, InputModes, Point};
 
     use super::*;
 
@@ -156,7 +156,7 @@ mod tests {
         Snapshot {
             columns,
             lines,
-            rows,
+            rows: rows.into_iter().map(SharedRow::from).collect(),
             cursor: Cursor {
                 point: Point { line: 0, column: 0 },
                 shape: CursorShape::Block,
@@ -167,7 +167,6 @@ mod tests {
             selection: None,
             display_offset: 0,
             history: 0,
-            damage: Damage::Full,
             background: theme.palette.background,
             modes: InputModes::default(),
             images: Default::default(),

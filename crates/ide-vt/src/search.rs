@@ -2,9 +2,10 @@
 //! word boundaries, over logical lines, so a match may span rows that wrapped. Matches are anchored in global line
 //! numbers like a selection.
 
-use regex::{Regex, RegexBuilder};
+pub use regex::Regex;
+use regex::RegexBuilder;
 
-use crate::cell::CellFlags;
+use crate::cell::{CellFlags, Row};
 use crate::grid::Grid;
 use crate::selection::Anchor;
 
@@ -46,88 +47,165 @@ pub fn compile(pattern: &str, options: Options) -> Result<Regex, regex::Error> {
 
 /// Every match of `expression` in `grid`, oldest first; at most `limit`.
 pub fn find_all(grid: &Grid, expression: &Regex, limit: usize) -> Vec<Match> {
-    let mut found = Vec::new();
-    let total = grid.history().len() + grid.lines();
-    let mut index = 0;
-    while index < total && found.len() < limit {
-        let (text, cells, next) = logical_line(grid, index);
-        for hit in expression.find_iter(&text) {
-            if hit.start() == hit.end() {
-                continue;
-            }
-            let start = cells
-                .partition_point(|&(byte, _)| byte <= hit.start())
-                .saturating_sub(1);
-            let end = cells.partition_point(|&(byte, _)| byte < hit.end()).saturating_sub(1);
-            if let (Some(&(_, start)), Some(&(_, end))) = (cells.get(start), cells.get(end)) {
-                found.push(Match {
-                    start,
-                    end: with_spacer(grid, end),
-                });
-                if found.len() >= limit {
-                    break;
-                }
-            }
-        }
-        index = next;
+    let mut scan = Scan::new(grid, limit);
+    while !scan.is_done() {
+        scan.read(grid, STEP);
+        scan.search(expression);
     }
-    found
+    scan.into_matches()
 }
 
-/// `at`, or the spacer after it when it holds a wide character, so that a match covers both its cells.
-fn with_spacer(grid: &Grid, at: Anchor) -> Anchor {
-    let spacer = grid
-        .row_global(at.line)
-        .and_then(|row| row.cells.get(at.column + 1).copied())
-        .is_some_and(|cell| cell.flags.contains(CellFlags::WIDE_SPACER));
-    if spacer {
-        Anchor {
-            column: at.column + 1,
-            ..at
+/// How many rows `find_all` reads before it searches them.
+const STEP: usize = 256;
+
+/// A search for all matches in steps: [`Scan::read`] needs the grid and takes a bounded number of rows,
+/// [`Scan::search`] works on what was read, so a caller that shares the grid lets go of it in between. It covers the
+/// rows the grid held at its start; output that comes meanwhile is left out, and rows the history drops before they
+/// are read are skipped. A grid that rewraps gives its rows other numbers, so its search starts anew.
+#[derive(Debug)]
+pub struct Scan {
+    /// The global number of the row to read next, and of the first one left out.
+    next: u64,
+    end: u64,
+    /// The logical line whose rows are not all read yet.
+    open: Line,
+    /// The logical lines read and not searched yet.
+    lines: Vec<Line>,
+    found: Vec<Match>,
+    limit: usize,
+}
+
+/// The text of a logical line and the cell of every character.
+#[derive(Debug, Default)]
+struct Line {
+    text: String,
+    places: Vec<Place>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Place {
+    /// Where the character starts in the text.
+    byte: usize,
+    cell: Anchor,
+    /// The spacer of a wide character follows, which a match covers with it.
+    wide: bool,
+}
+
+impl Scan {
+    /// A search of the rows `grid` holds now, for at most `limit` matches, the oldest ones.
+    pub fn new(grid: &Grid, limit: usize) -> Scan {
+        Scan {
+            next: grid.dropped(),
+            end: grid.global(grid.history().len() + grid.lines()),
+            open: Line::default(),
+            lines: Vec::new(),
+            found: Vec::new(),
+            limit,
         }
-    } else {
-        at
+    }
+
+    /// Whether all matches are found.
+    pub fn is_done(&self) -> bool {
+        self.lines.is_empty() && (self.next >= self.end || self.found.len() >= self.limit)
+    }
+
+    /// Reads up to `rows` more rows of `grid`.
+    pub fn read(&mut self, grid: &Grid, rows: usize) {
+        if grid.dropped() > self.next {
+            self.next = grid.dropped();
+            self.open = Line::default();
+        }
+        let left = usize::try_from(self.end.saturating_sub(self.next)).unwrap_or(usize::MAX);
+        let wanted = rows.min(left);
+        let from = usize::try_from(self.next.saturating_sub(grid.dropped())).unwrap_or(usize::MAX);
+        let mut read = 0;
+        for row in grid.rows_from(from).take(wanted) {
+            self.open.push(&row, self.next);
+            self.next += 1;
+            read += 1;
+            if !row.wrapped() {
+                self.lines.push(std::mem::take(&mut self.open));
+            }
+        }
+        if read < wanted {
+            self.next = self.end;
+        }
+        if self.next >= self.end && !self.open.places.is_empty() {
+            self.lines.push(std::mem::take(&mut self.open));
+        }
+    }
+
+    /// Searches the logical lines read since the last call for `expression`.
+    pub fn search(&mut self, expression: &Regex) {
+        for line in std::mem::take(&mut self.lines) {
+            let room = self.limit.saturating_sub(self.found.len());
+            if room == 0 {
+                break;
+            }
+            self.found.extend(line.matches(expression).take(room));
+        }
+    }
+
+    /// The matches found, oldest first.
+    pub fn into_matches(self) -> Vec<Match> {
+        self.found
     }
 }
 
-/// The text of the logical line that starts at row `index` from the top of the history, with the byte offset and
-/// cell of every character, and the index of the row after it.
-fn logical_line(grid: &Grid, mut index: usize) -> (String, Vec<(usize, Anchor)>, usize) {
-    let mut text = String::new();
-    let mut cells = Vec::new();
-    let total = grid.history().len() + grid.lines();
-    while index < total {
-        let Some(row) = grid.row_in_all(index) else { break };
-        let line = grid.global(index);
+impl Line {
+    /// Adds the characters of `row`, whose global number is `line`.
+    fn push(&mut self, row: &Row, line: u64) {
         for (column, cell) in row.cells.iter().enumerate() {
-            if cell
-                .flags
-                .intersects(CellFlags(CellFlags::WIDE_SPACER.0 | CellFlags::LEADING_WIDE_SPACER.0))
-            {
+            if cell.flags.contains(CellFlags::WIDE_SPACER) {
+                if let Some(last) = self.places.last_mut()
+                    && last.cell.line == line
+                    && last.cell.column + 1 == column
+                {
+                    last.wide = true;
+                }
                 continue;
             }
-            cells.push((text.len(), Anchor { line, column }));
-            text.push(if cell.c == '\t' { ' ' } else { cell.c });
-            if let Some(extra) = cell
-                .flags
-                .contains(CellFlags::EXTRA)
-                .then(|| row.extra(column))
-                .flatten()
+            if cell.flags.contains(CellFlags::LEADING_WIDE_SPACER) {
+                continue;
+            }
+            self.places.push(Place {
+                byte: self.text.len(),
+                cell: Anchor { line, column },
+                wide: false,
+            });
+            self.text.push(if cell.c == '\t' { ' ' } else { cell.c });
+            if cell.flags.contains(CellFlags::EXTRA)
+                && let Some(extra) = row.extra(column)
             {
-                text.push_str(&extra.zero_width);
+                self.text.push_str(&extra.zero_width);
             }
         }
-        index += 1;
-        if !row.wrapped() {
-            break;
-        }
     }
-    (text, cells, index)
+
+    fn matches<'a>(&'a self, expression: &'a Regex) -> impl Iterator<Item = Match> + 'a {
+        expression.find_iter(&self.text).filter_map(|hit| {
+            if hit.is_empty() {
+                return None;
+            }
+            let start = self.places.partition_point(|place| place.byte <= hit.start());
+            let end = self.places.partition_point(|place| place.byte < hit.end());
+            let start = self.places.get(start.saturating_sub(1))?.cell;
+            let last = self.places.get(end.saturating_sub(1))?;
+            Some(Match {
+                start,
+                end: Anchor {
+                    column: last.cell.column + usize::from(last.wide),
+                    ..last.cell
+                },
+            })
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::history::{WORK, Work};
     use crate::term::{Size, Terminal};
 
     #[test]
@@ -170,5 +248,100 @@ mod tests {
             )
             .is_err()
         );
+    }
+    fn plain(pattern: &str) -> Regex {
+        compile(pattern, Options::default()).unwrap()
+    }
+
+    /// A terminal whose history holds `rows` rows with a match each, all but the newest packed.
+    fn filled(rows: usize) -> Terminal {
+        let mut terminal = Terminal::new(Size { columns: 40, lines: 4 }, rows);
+        for n in 0..rows + 3 {
+            terminal.advance(format!("row {n} needle\r\n").as_bytes());
+        }
+        terminal.pack_history(usize::MAX);
+        assert_eq!(terminal.grid().history().len(), rows);
+        terminal
+    }
+
+    #[test]
+    fn a_search_reads_each_row_once_and_walks_no_pages_for_it() {
+        for rows in [4_000, 16_000] {
+            let terminal = filled(rows);
+            WORK.set(Work::default());
+            let found = find_all(terminal.grid(), &plain("needle"), usize::MAX);
+            let work = WORK.get();
+            assert_eq!(found.len(), rows + 3);
+            assert_eq!(work.copies, rows, "each row of the history once, also where it matches");
+            assert!(work.looks < rows / 10, "{} looks at pages for {rows} rows", work.looks);
+        }
+    }
+
+    #[test]
+    fn steps_find_what_one_pass_finds_with_lines_that_span_them_and_wide_characters() {
+        let mut terminal = Terminal::new(Size { columns: 5, lines: 3 }, 1_000);
+        for _ in 0..20 {
+            terminal.advance("ab漢字 needle and 漢字\r\n".as_bytes());
+        }
+        let grid = terminal.grid();
+        for pattern in ["needle", "漢字", "字"] {
+            let expression = plain(pattern);
+            let whole = find_all(grid, &expression, 1_000);
+            let mut scan = Scan::new(grid, 1_000);
+            while !scan.is_done() {
+                scan.read(grid, 1);
+                scan.search(&expression);
+            }
+            assert_eq!(whole.len(), if pattern == "needle" { 20 } else { 40 }, "{pattern}");
+            assert_eq!(scan.into_matches(), whole, "{pattern}");
+        }
+        let hit = find_all(grid, &plain("字"), 1)[0];
+        assert_eq!(
+            (hit.end.line, hit.end.column),
+            (hit.start.line, hit.start.column + 1),
+            "both cells of the wide character"
+        );
+    }
+
+    #[test]
+    fn output_and_dropped_rows_between_the_steps_neither_prolong_a_search_nor_shift_its_matches() {
+        let mut terminal = filled(100);
+        let expression = plain("needle");
+        let mut scan = Scan::new(terminal.grid(), 1_000);
+        scan.read(terminal.grid(), 10);
+        scan.search(&expression);
+        for _ in 0..30 {
+            terminal.advance(b"later needle\r\n");
+        }
+        while !scan.is_done() {
+            scan.read(terminal.grid(), 10);
+            scan.search(&expression);
+        }
+        let grid = terminal.grid();
+        let found = scan.into_matches();
+        assert_eq!(
+            found.len(),
+            10 + 104 - 30,
+            "ten before the rows went, then the rows of the start still there"
+        );
+        for hit in found.iter().filter(|hit| hit.start.line >= grid.dropped()) {
+            let text = grid.row_global(hit.start.line).unwrap().text();
+            assert!(text.contains("needle"), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_search_stops_at_its_limit_and_where_the_history_was_cleared() {
+        let mut terminal = filled(1_000);
+        let expression = plain("needle");
+        assert_eq!(find_all(terminal.grid(), &expression, 7).len(), 7);
+        let mut scan = Scan::new(terminal.grid(), usize::MAX);
+        scan.read(terminal.grid(), 10);
+        terminal.clear_for_user(true);
+        while !scan.is_done() {
+            scan.search(&expression);
+            scan.read(terminal.grid(), 10);
+        }
+        assert_eq!(scan.into_matches().len(), 10);
     }
 }

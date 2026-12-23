@@ -157,10 +157,10 @@ fn exercise(hostile: &Hostile, repository: &Repository) {
     repository.diff(DiffSource::Staged, &["a.txt"]).unwrap();
     repository.commit("change", CommitOptions::default()).unwrap();
     write(&root, "a.txt", "stashed\n");
-    repository.stash(&StashOptions::default()).unwrap();
-    let stash = repository.stashes().unwrap().remove(0);
-    repository.stash_changes(&stash.hash).unwrap();
-    repository.apply_stash(&stash, Unstash::Pop).unwrap();
+    repository.stashes().push(&StashOptions::default()).unwrap();
+    let stash = repository.stashes().list().unwrap().remove(0);
+    repository.stashes().changes(&stash.hash).unwrap();
+    repository.stashes().apply(&stash, Unstash::Pop).unwrap();
     let added = repository
         .add_worktree(&hostile.scratch.path("wt"), "topic", None)
         .unwrap();
@@ -330,7 +330,7 @@ fn a_submodule_that_gitmodules_does_not_name_runs_none_of_its_programs() {
     untrusted.diff(DiffSource::Unstaged, &["sub"]).unwrap();
     untrusted.stage_all().unwrap();
     let _ = untrusted.commit("untrusted", CommitOptions::default());
-    let _ = untrusted.stash(&StashOptions::default());
+    let _ = untrusted.stashes().push(&StashOptions::default());
     assert_eq!(ran(&hostile.marks), Vec::<String>::new());
 
     let trusted = hostile.open(&root, Policy::Trusted);

@@ -615,8 +615,9 @@ fn paint_over(
     let width = dirty.origin.x + dirty.size.width;
     let (_, top) = m.position(0.0, dirty.origin.y);
     let (_, bottom) = m.position(0.0, dirty.origin.y + dirty.size.height);
-    let first = clamp_to(top.floor(), screen.lines);
-    let last = clamp_to(bottom.ceil(), screen.lines);
+    // The glyphs of the lines next to `dirty` may reach into it.
+    let first = clamp_to(top.floor(), screen.lines).saturating_sub(1);
+    let last = (clamp_to(bottom.ceil(), screen.lines) + 1).min(screen.lines);
     for line in first..last {
         paint_line(canvas, fonts, theme, screen, line, width);
     }

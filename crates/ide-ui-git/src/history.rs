@@ -1,7 +1,6 @@
 //! The graph in the Git panel, as VS Code shows it: a row per commit with its dot, subject, author and the branches and
 //! tags at it; a commit opens to the files it changed, each with its diff; details on hover; a row that reads more.
 
-use ide_ui_common::workspace_host::Files;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::Path;
@@ -365,20 +364,7 @@ impl History {
         if !panel.state().note_commit_changes(hash, changes) {
             return;
         }
-        let item = panel.item_for(&RowKey::Commit(hash.clone()));
-        let Some(ui) = panel.ui() else { return };
-        let outline = &ui.outline;
-        // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-        let row = unsafe { outline.rowForItem(Some(&item)) };
-        if row < 0 {
-            return;
-        }
-        // SAFETY: The item comes from the panel's item cache, which the outline view already knows and the panel keeps alive.
-        unsafe { outline.reloadItem_reloadChildren(Some(&item), true) };
-        if panel.read().open_commits.contains(hash) {
-            // SAFETY: The same cached item, which the reload just above kept in the view.
-            unsafe { outline.expandItem(Some(&item)) };
-        }
+        panel.list().show_below(panel, &RowKey::Commit(hash.clone()));
     }
 
     pub(crate) fn read_more(&self, panel: &GitPanel) {
@@ -399,14 +385,11 @@ impl History {
         let (Some(controller), Some(repo)) = (panel.controller(), panel.repo()) else {
             return;
         };
-        for key in keys {
-            if let RowKey::CommitFile(_, path) = key {
-                let full = repo.root().join(path);
-                if full.is_file() {
-                    controller.open_file(&full);
-                }
-            }
-        }
+        let files = keys.iter().filter_map(|key| match key {
+            RowKey::CommitFile(_, path) => Some(repo.root().join(path)),
+            _ => None,
+        });
+        crate::ops::open_there(controller, files.collect());
     }
 
     /// Runs a menu action of the graph on `keys`.

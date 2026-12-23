@@ -1,8 +1,6 @@
 //! The session's screen on the terminal's own core (E4): what it shows as a `Snapshot`, the selection, scrolling and
 //! input modes, taken from `ide_vt`.
 
-use std::sync::Arc;
-
 use ide_vt::Terminal;
 use ide_vt::cell::CellFlags as VtFlags;
 use ide_vt::color::Color;
@@ -12,11 +10,13 @@ use ide_vt::term::{CursorShape as VtShape, Modes};
 
 use crate::input::InputModes;
 use crate::session::{CellSide, Scroll, SelectionKind};
-use crate::snapshot::{Cell, CellFlags, Cursor, CursorShape, Damage, Highlight, Palette, Point, Rgb, Snapshot};
+use crate::snapshot::{CellFlags, Cursor, CursorShape, Highlight, Palette, Point, Rgb, Snapshot};
 
 mod blocks;
+mod drawn;
 mod fold;
 mod prompt;
+pub(crate) mod search;
 mod styled;
 
 /// After a panic halfway through changing the screen, the selection and the search's matches may name cells that no
@@ -24,7 +24,7 @@ mod styled;
 impl crate::screen_lock::Repair for Own {
     fn repair(&mut self) {
         self.selection = None;
-        self.search = None;
+        self.find.forget_matches();
         self.sync_since = None;
     }
 }
@@ -36,25 +36,17 @@ pub(crate) struct Own {
     pub(crate) selection: Option<Selection>,
     /// When the program began a synchronized update (mode 2026) that has not ended.
     pub(crate) sync_since: Option<std::time::Instant>,
-    /// The search the user runs, with its matches.
-    pub(crate) search: Option<Search>,
+    /// The search the user runs.
+    pub(crate) find: search::Find,
+    /// Counts the changes of size, after each of which a row may have another number.
+    pub(crate) resizes: u64,
     /// The command blocks and which of them are collapsed.
     pub(crate) blocks: blocks::Blocks,
     /// The input field stands in for the live prompt, which the view then leaves out (E7).
     pub(crate) hide_prompt: bool,
+    /// The rows of the last snapshot, for the next to share.
+    drawn: drawn::Drawn,
 }
-
-/// A search with its matches and the one shown.
-#[derive(Debug)]
-pub(crate) struct Search {
-    pattern: String,
-    options: ide_vt::search::Options,
-    matches: Vec<ide_vt::search::Match>,
-    current: Option<usize>,
-}
-
-/// The most matches a search counts.
-const MOST_MATCHES: usize = 10_000;
 
 impl Own {
     pub(crate) fn new(terminal: Terminal) -> Own {
@@ -62,9 +54,11 @@ impl Own {
             terminal,
             selection: None,
             sync_since: None,
-            search: None,
+            find: search::Find::default(),
+            resizes: 0,
             blocks: blocks::Blocks::default(),
             hide_prompt: false,
+            drawn: drawn::Drawn::default(),
         }
     }
 
@@ -128,58 +122,12 @@ impl Own {
     }
 
     /// The visible screen at this moment.
-    pub(crate) fn snapshot(&self, palette: &Palette) -> Snapshot {
+    pub(crate) fn snapshot(&mut self, palette: &Palette) -> Snapshot {
+        let shown = self.shown_lines();
+        let rows = self.draw_rows(palette, shown.as_deref());
         let terminal = &self.terminal;
         let grid = terminal.grid();
         let size = terminal.size();
-        let mut rows = Vec::with_capacity(size.lines);
-        let shown = self.shown_lines();
-        for line in 0..size.lines {
-            let row = match &shown {
-                Some(shown) => shown.get(line).and_then(|&global| grid.row_global(global)),
-                None => grid.view_row(line),
-            };
-            let Some(row) = row else {
-                let blank = Cell {
-                    ch: ' ',
-                    zero_width: Vec::new(),
-                    fg: palette.foreground,
-                    bg: palette.background,
-                    underline_color: None,
-                    flags: CellFlags::default(),
-                    hyperlink: None,
-                };
-                rows.push(vec![blank; size.columns]);
-                continue;
-            };
-            let mut cells = Vec::with_capacity(size.columns);
-            for (column, cell) in row.cells.iter().enumerate() {
-                let style = terminal.cell_style(&row, cell.style);
-                let mut fg = self.foreground(palette, style.fg, style.attrs);
-                let mut bg = self.background(palette, style.bg);
-                if style.attrs.contains(Attrs::INVERSE) {
-                    std::mem::swap(&mut fg, &mut bg);
-                }
-                // kitty's image placeholder shows its image, not a glyph, and its diacritics number its part (E27).
-                let placeholder = cell.c == ide_vt::term::PLACEHOLDER;
-                let extra = cell.flags.contains(VtFlags::EXTRA).then(|| row.extra(column)).flatten();
-                cells.push(Cell {
-                    ch: if placeholder { ' ' } else { cell.c },
-                    zero_width: extra
-                        .filter(|_| !placeholder)
-                        .map(|e| e.zero_width.chars().collect())
-                        .unwrap_or_default(),
-                    fg,
-                    bg,
-                    underline_color: style.underline.map(|c| self.background(palette, c)),
-                    flags: flags(cell.flags, style.attrs),
-                    hyperlink: extra
-                        .and_then(|e| e.link.as_ref())
-                        .map(|link| Arc::from(link.uri.as_str())),
-                });
-            }
-            rows.push(cells);
-        }
         let cursor = terminal.cursor();
         let offset = grid.display_offset();
         let line = self.cursor_view_line(shown.as_deref(), cursor.line + offset);
@@ -211,7 +159,6 @@ impl Own {
             selection: self.highlight(),
             display_offset: offset,
             history: grid.history().len(),
-            damage: Damage::Full,
             background: self.colour(palette, ide_vt::term::colors::BACKGROUND),
             modes: self.input_modes(),
             images: crate::snapshot::Images(terminal.visible_images()),
@@ -322,87 +269,6 @@ impl Own {
         }
     }
 
-    /// Searches for `pattern` and shows the next match after the one shown, or the previous one: selected, and
-    /// scrolled into view. How many matches there are and which one shows.
-    pub(crate) fn find(
-        &mut self,
-        pattern: &str,
-        options: ide_vt::search::Options,
-        forward: bool,
-    ) -> Result<crate::session::Found, ide_core::explain::Explained> {
-        let fresh = self
-            .search
-            .as_ref()
-            .is_none_or(|search| search.pattern != pattern || search.options != options);
-        if fresh {
-            let expression = ide_vt::search::compile(pattern, options)
-                .map_err(|error| ide_core::explain::Explained(error.to_string()))?;
-            let matches = ide_vt::search::find_all(self.terminal.grid(), &expression, MOST_MATCHES);
-            self.search = Some(Search {
-                pattern: pattern.to_string(),
-                options,
-                matches,
-                current: None,
-            });
-        }
-        let grid = self.terminal.grid();
-        let top = grid.global_of_view(0);
-        let Some(search) = self.search.as_mut() else {
-            return Ok(crate::session::Found::default());
-        };
-        let count = search.matches.len();
-        if count == 0 || pattern.is_empty() {
-            search.current = None;
-            self.selection = None;
-            return Ok(crate::session::Found { count, current: None });
-        }
-        let next = match (search.current, forward) {
-            (Some(current), true) => (current + 1) % count,
-            (Some(current), false) => (current + count - 1) % count,
-            // A new search starts at the newest match at or above the view's bottom, looking back from what shows.
-            (None, _) => {
-                let bottom = top + grid.lines() as u64;
-                search
-                    .matches
-                    .iter()
-                    .rposition(|m| m.start.line < bottom)
-                    .unwrap_or(count - 1)
-            }
-        };
-        search.current = Some(next);
-        let hit = search.matches[next];
-        self.selection = Some(ide_vt::selection::Selection {
-            kind: ide_vt::selection::Kind::Simple,
-            start: (hit.start, ide_vt::selection::Side::Left),
-            end: (hit.end, ide_vt::selection::Side::Right),
-        });
-        self.unfold_line(hit.start.line);
-        let grid = self.terminal.grid_mut();
-        if grid.view_of_global(hit.start.line).is_none() {
-            let middle = grid.lines() as u64 / 2;
-            grid.scroll_view_to(hit.start.line.saturating_sub(middle));
-        }
-        Ok(crate::session::Found {
-            count,
-            current: Some(next),
-        })
-    }
-
-    /// The rows the search's matches start on.
-    pub(crate) fn search_lines(&self) -> Vec<u64> {
-        self.search
-            .as_ref()
-            .map(|search| search.matches.iter().map(|m| m.start.line).collect())
-            .unwrap_or_default()
-    }
-
-    /// Ends the search and its highlight.
-    pub(crate) fn end_find(&mut self) {
-        if self.search.take().is_some() {
-            self.selection = None;
-        }
-    }
-
     pub(crate) fn selected_text(&self) -> Option<String> {
         self.selection.as_ref()?.text(self.terminal.grid())
     }
@@ -482,7 +348,7 @@ mod tests {
     fn a_frame_reads_as_the_same_text_as_the_screen() {
         let mut terminal = Terminal::new(Size { columns: 10, lines: 3 }, 0);
         terminal.advance("日本x  \r\ne\u{301}\x1b[31m red\x1b[m\r\n\x1b[5C12345".as_bytes());
-        let own = Own::new(terminal);
+        let mut own = Own::new(terminal);
         let text = own.visible_text();
         assert_eq!(text, ["日本x", "e\u{301} red", "     12345"]);
         assert_eq!(own.snapshot(&Palette::default()).visible_text(), text);

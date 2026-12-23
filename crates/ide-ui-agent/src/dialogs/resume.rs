@@ -22,7 +22,7 @@ type Past = (Resume, SystemTime, String);
 pub(super) fn fill(tab: &AgentTab, open: &Open) {
     open.frame.set_waiting();
     let shown = answer(tab.mtm, open, |tab, open, past: Vec<Past>| show(tab, open, past));
-    let cwd = tab.cwd.clone();
+    let cwd = tab.cwd().to_path_buf();
     let read = move || shown(read_past(&cwd));
     if let Err(why) = ide_ui_common::util::spawn("agent-resume", read) {
         rows::failed(tab, open, &why.0);
@@ -46,7 +46,9 @@ fn show(tab: &AgentTab, open: &Open, past: Vec<Past>) {
     let own = own_session(tab);
     let past: Vec<(Resume, SystemTime)> = past
         .into_iter()
-        .filter(|(resume, _, agent)| agent == tab.agent.id() && own.as_deref() != Some(resume.session.as_str()))
+        .filter(|(resume, _, agent)| {
+            agent == tab.identity.agent().id() && own.as_deref() != Some(resume.session.as_str())
+        })
         .map(|(resume, when, _)| (resume, when))
         .collect();
     let mut views: Vec<Retained<NSView>> = Vec::new();
@@ -94,9 +96,9 @@ fn continue_session(tab: &AgentTab, resume: Resume) {
             && state.status() == ide_thread::Status::Idle
     };
     tab.overlays.close(tab);
-    if crate::open_agent(&controller, tab.agent.clone(), Some(resume)).is_some()
+    if crate::open_agent(&controller, tab.identity.agent().clone(), Some(resume)).is_some()
         && untouched
-        && let Some(id) = tab.tab_id.get()
+        && let Some(id) = tab.tab()
     {
         use ide_ui_common::workspace_host::Tabs;
         controller.close_tab(id);

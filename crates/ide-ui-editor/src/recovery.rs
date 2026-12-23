@@ -13,6 +13,7 @@ use objc2::DefinedClass;
 
 use super::view::EditorTextView;
 use crate::State;
+use crate::followers::{Follower, Turn};
 use crate::host::NoCopies;
 use crate::util::main_after;
 
@@ -67,7 +68,7 @@ pub(crate) fn place(cx: &State) -> Option<Recovery> {
 }
 
 fn sealing(copies: &RecoveryCopies) -> Result<Recovery, Unsealed> {
-    settle(&copies.place, || crate::host::host().copies())
+    settle(&copies.place, || crate::host::copies_host().copies())
 }
 
 /// What `place` knows, asking `ask` while it knows nothing; every answer but `Waiting` stays for the session, so a
@@ -116,6 +117,14 @@ impl RecoveryCopies {
         }
     }
 }
+
+/// The copy of unsaved text against a crash is written once typing rests.
+pub(crate) const CRASH_COPY: Follower = Follower::once(
+    ide_core::signpost::name!("edit: recovery"),
+    Turn::Schedule,
+    |view: &EditorTextView, _| changed(view.cx(), view),
+)
+.restarting(|view: &EditorTextView| changed(view.cx(), view));
 
 /// The text of `view`, an editor of `cx`, changed; its copy is written once the change is due.
 pub(crate) fn changed(cx: &State, view: &EditorTextView) {

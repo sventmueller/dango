@@ -1,9 +1,11 @@
-- I terminali su iPhone sono in tempo reale: a colori, senza ritardi percepibili, con una barra dei tasti per frecce, Invio ed Esc e un campo per testi più lunghi. Se il Mac o il server non è raggiungibile direttamente, l’input per un Mac passa da iCloud con un ritardo.
-- iPhone può collegarsi direttamente nella tua rete, anche senza Tailscale. È disattivato finché non attivi «Anche nella rete locale» nelle impostazioni; entrano solo i dispositivi abbinati.
-- Le immagini restituite dagli strumenti, come istantanee dello schermo e file immagine letti, compaiono sotto la loro scheda su Mac e iPhone e si aprono in grande. iPhone mostra anche le foto che hai inviato e le immagini dei sottoagenti.
-- Le finestre di dialogo degli agenti, come autorizzazioni, server MCP, hook, skill e plugin, hanno un layout comune e più chiaro; le conferme compaiono nella finestra a cui appartengono.
-- Codex mostra le autorizzazioni con cui lavora davvero, uscire salvando il testo non salvato non si blocca più e il server non scrive più su disco le variabili d’ambiente dei tuoi terminali, che possono contenere segreti.
-- I pannelli mantengono l’ordine dopo un riavvio, i terminali ripristinati non compaiono più due volte e uno spazio di lavoro la cui cartella non esiste più non apre più una finestra dopo l’altra. In un riquadro diviso, molti pannelli scorrono invece di allargare la finestra.
-- ⌘Esc passa in modo affidabile dall’editor all’input dell’agente in primo piano e viceversa.
-- Gli spazi di lavoro in background usano meno memoria e l’app installata occupa meno spazio su disco.
-- La CI con Forgejo, Gitea, GitHub e GitLab funziona anche quando i tuoi remote indicano un alias SSH: inserisci il nome reale in «Host API» nelle impostazioni.
+- Il salvataggio non sovrascrive più ciò che un altro programma, come un agente, ha scritto nello stesso file nello stesso istante. Le modifiche esterne vengono confrontate in background, quindi i file grandi aperti non fanno più procedere a scatti l’editor.
+- Dango comprende con più precisione i comandi shell prima di eseguirli per un agente: riconosce le opzioni che nascondono un comando distruttivo, rifiuta la scrittura su un dispositivo disco e chiede prima conferma per ciò che non comprende. Con le opzioni rare, quindi, ora chiede più spesso di prima.
+- Le richieste di approvazione che non si possono leggere per intero lo segnalano e non offrono alcuna autorizzazione permanente. Le richieste di accesso alla rete di Codex indicano l’indirizzo.
+- La Software Factory distingue un errore da un risultato vuoto: gli ordini di lavoro si fermano indicando il motivo invece di proseguire, i brevi guasti di Git vengono ritentati e i progetti non si aspettano più a vicenda. Gli ordini di lavoro ricorrenti non partono più tutti insieme quando il loro file di pianificazione è danneggiato.
+- Gli ordini di lavoro scritti da una versione più recente di Dango vengono mostrati, ma una versione precedente non li modifica né li tronca mai.
+- Salvare le impostazioni della Software Factory di un progetto remoto non blocca più l’app, e viene chiesta conferma prima di sostituire le modifiche fatte nel frattempo da qualcun altro.
+- La bozza di un nuovo ordine di lavoro nella Software Factory non si chiude più da sola e una versione precedente non sostituisce più ciò che hai appena scritto.
+- Un agente fallito mostra «Non riuscito» invece di «Attende te», e un agente che si blocca in modo anomalo non lascia più occupato il suo pannello.
+- Un terminale che non riesce a disegnare non trattiene più gli altri.
+- L’accesso a GitLab resta valido quando più parti di Dango lo rinnovano contemporaneamente, e riconnettersi subito dopo aver disconnesso uno spazio di lavoro remoto funziona.
+- Il cambio della cartella di sincronizzazione delle impostazioni ha effetto immediato, un file di abbreviazioni illeggibile non viene mai sovrascritto e le impostazioni che non è stato possibile salvare lo segnalano.

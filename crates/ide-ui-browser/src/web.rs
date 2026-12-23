@@ -17,8 +17,8 @@ use objc2_web_kit::{
     WKWebsiteDataStore,
 };
 
-use super::address;
 use super::host::{FilesRead, Limits};
+use ide_browser::address;
 use ide_ui_common::util::{guarded, ns};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -164,22 +164,26 @@ pub(crate) fn load(web: &WKWebView, url: &str) -> bool {
     true
 }
 
-/// Loads the file at `path` of the workspace at `root`, letting the page read what `limits` grant it and nothing else;
-/// `false` when the file lies outside the workspace.
-pub(crate) fn load_file(web: &WKWebView, path: &Path, root: &Path, limits: &Limits) -> bool {
-    let Some(folder) = read_access(path, root, limits) else {
-        return false;
-    };
+/// Loads the file at `path`, letting the page read `folder`, which `read_access` granted it, and nothing else.
+pub(crate) fn load_file(web: &WKWebView, path: &Path, folder: &Path) {
     let file = NSURL::fileURLWithPath(&ns(&path.to_string_lossy()));
     let folder = NSURL::fileURLWithPath_isDirectory(&ns(&folder.to_string_lossy()), true);
     // SAFETY: Both are file URLs, the file inside the folder, as `read_access` made sure.
     unsafe { web.loadFileURL_allowingReadAccessToURL(&file, &folder) };
-    true
+}
+
+/// The folder a page that shows the file `page`, or none, of the workspace at `root` was granted under `limits`.
+pub(crate) fn granted(page: Option<&Path>, root: &Path, limits: &Limits) -> Option<PathBuf> {
+    if limits.files_read == FilesRead::Workspace {
+        return Some(root.to_path_buf());
+    }
+    read_access(page?, root, limits)
 }
 
 /// The folder a page at `path` may read, and only while that lies in the workspace at `root`: the one it sits in, or
 /// the whole workspace where `limits` allow it.
 pub(crate) fn read_access(path: &Path, root: &Path, limits: &Limits) -> Option<PathBuf> {
+    ide_core::main_guard::blocking("looking what a page may read");
     if !address::is_inside(path, root) {
         return None;
     }
@@ -271,27 +275,40 @@ pub(crate) enum Decision {
     Download,
 }
 
-/// Decides a navigation of a page in a workspace whose folder is `root`, from a page that may read `granted`. Pages
-/// may lead to web pages, to local files only inside the workspace (a web page reaches none, WebKit sees to that),
-/// and to other apps' schemes never.
-pub(crate) fn decide_action(action: &WKNavigationAction, root: Option<&Path>, granted: Option<&Path>) -> Decision {
-    // SAFETY: The action and its request are valid while WebKit asks about them.
-    let (url, download, link, command, main_frame) = unsafe {
-        let url = action
-            .request()
-            .URL()
-            .and_then(|u| u.absoluteString())
-            .map(|s| s.to_string());
-        let main_frame = action.targetFrame().is_some_and(|frame| frame.isMainFrame());
-        (
-            url,
-            action.shouldPerformDownload(),
-            action.navigationType() == WKNavigationType::LinkActivated,
-            action.modifierFlags().contains(NSEventModifierFlags::Command),
-            main_frame,
-        )
-    };
-    decide(url, download, link && command, main_frame, Folders { root, granted })
+/// Where a navigation leads and how it was asked for.
+pub(crate) struct Target {
+    url: Option<String>,
+    download: bool,
+    command_link: bool,
+    main_frame: bool,
+}
+
+impl Target {
+    pub(crate) fn of(action: &WKNavigationAction) -> Self {
+        // SAFETY: The action and its request are valid while WebKit asks about them.
+        unsafe {
+            let url = action.request().URL().and_then(|url| url.absoluteString());
+            let link = action.navigationType() == WKNavigationType::LinkActivated;
+            Self {
+                url: url.map(|url| url.to_string()),
+                download: action.shouldPerformDownload(),
+                command_link: link && action.modifierFlags().contains(NSEventModifierFlags::Command),
+                main_frame: action.targetFrame().is_some_and(|frame| frame.isMainFrame()),
+            }
+        }
+    }
+
+    pub(crate) fn leads_to_file(&self) -> bool {
+        (self.url.as_deref()).is_some_and(|url| address::scheme_of(url).as_deref() == Some("file"))
+    }
+
+    /// Decides the navigation of a page in a workspace whose folder is `root`, from a page that may read `granted`,
+    /// asking the disk for one to a file. Pages may lead to web pages, to local files only inside the workspace (a web
+    /// page reaches none, WebKit sees to that), and to other apps' schemes never.
+    pub(crate) fn decide(self, root: Option<&Path>, granted: Option<&Path>) -> Decision {
+        let folders = Folders { root, granted };
+        decide(self.url, self.download, self.command_link, self.main_frame, folders)
+    }
 }
 
 /// The folders a navigation to a file is measured against: the workspace's and the one its page may read.
@@ -301,7 +318,7 @@ struct Folders<'a> {
     granted: Option<&'a Path>,
 }
 
-/// `decide_action` for a navigation to `url`, which WebKit should `download`, from a link clicked with ⌘ when
+/// `Target::decide` for a navigation to `url`, which WebKit should `download`, from a link clicked with ⌘ when
 /// `command_link`. A file outside the folder its page may read loads anew with access to its own folder, as a page
 /// of its own, and never into a frame.
 fn decide(url: Option<String>, download: bool, command_link: bool, main_frame: bool, folders: Folders) -> Decision {

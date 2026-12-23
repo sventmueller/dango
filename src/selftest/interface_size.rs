@@ -42,13 +42,13 @@ fn window_of(root: &Path) -> Option<objc2::rc::Retained<WindowController>> {
 /// Sets both sizes as the settings window does, and has the app take them as a change of the settings file would.
 fn store(interface: f64, editor: f64) {
     let stored = Settings::load_user()
-        .set(&keys::INTERFACE_FONT_SIZE, &interface)
+        .set(&ide_ui_common::ui_size::INTERFACE_FONT_SIZE, &interface)
         .and_then(|()| Settings::load_user().set(&keys::FONT_SIZE, &editor));
     if let Err(error) = stored {
         crate::diag::report("setting the text sizes for the self-test", error);
     }
     let names = [
-        keys::INTERFACE_FONT_SIZE.declared().name.to_string(),
+        ide_ui_common::ui_size::INTERFACE_FONT_SIZE.declared().name.to_string(),
         keys::FONT_SIZE.declared().name.to_string(),
     ];
     crate::editor::settings_changed(&crate::context::app(), &names);

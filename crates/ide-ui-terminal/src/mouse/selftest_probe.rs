@@ -2,13 +2,6 @@
 
 use super::*;
 
-impl MouseState {
-    /// Whether the pointing hand shows, for the self-test.
-    pub(crate) fn hand(&self) -> bool {
-        self.hand.get()
-    }
-}
-
 impl TerminalView {
     /// Selects what a double click at screen cell `point` selects and returns its text, for the self-test.
     pub fn double_click_at(&self, point: Point) -> Option<String> {
@@ -29,11 +22,4 @@ impl TerminalView {
         self.ivars().screen.refresh(self, true);
         self.ivars().process.selected_text()
     }
-}
-
-/// The file a ⌘-click at screen cell `point` of `view` looks for, resolved as the click resolves it, for the self-test.
-pub(crate) fn link_target(view: &TerminalView, point: Point) -> Option<PathBuf> {
-    let screen = view.ivars().screen.snapshot()?;
-    let file = links::path_at(&screen.rows, point)?;
-    Some(named_at(view, &file.path, point))
 }

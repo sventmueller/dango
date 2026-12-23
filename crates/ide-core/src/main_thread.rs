@@ -3,14 +3,14 @@
 use crate::lane::contained;
 
 /// What a callback from the system does, with `fallback` if a bug in it panics; a panic would otherwise unwind through
-/// the system's frames. On the main thread the installed heartbeat records the caller as the callback that runs.
+/// the system's frames. On the main thread the installed [`crate::callback::Callbacks`] record the caller as the callback
+/// that runs.
 #[track_caller]
 pub fn guarded<R>(fallback: R, f: impl FnOnce() -> R) -> R {
-    let _entered = if objc2_foundation::NSThread::isMainThread_class() {
-        crate::liveness::Entered::main_thread(std::panic::Location::caller())
-    } else {
-        crate::liveness::Entered::elsewhere()
-    };
+    let caller = std::panic::Location::caller();
+    let _entered = objc2_foundation::NSThread::isMainThread_class()
+        .then(|| crate::callback::enter_installed(caller))
+        .flatten();
     contained(f).unwrap_or(fallback)
 }
 

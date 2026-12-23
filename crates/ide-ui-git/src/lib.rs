@@ -6,6 +6,7 @@
 //! as discarding or deleting a stash entry, ask first.
 
 mod askpass;
+mod branches;
 mod commands;
 mod commit_field;
 mod composer;
@@ -35,6 +36,7 @@ mod rows;
 #[cfg(feature = "secrets")]
 mod secrets;
 mod sheets;
+mod staging;
 mod stashes;
 mod toolbar;
 #[cfg(feature = "worktrees")]
@@ -132,14 +134,10 @@ pub fn reveal_tree(state: &State, workspace: &(impl AsWorkspace + ?Sized), tree:
         return;
     };
     let Some(ui) = panel.ui() else { return };
-    let item = panel.item_for(&model::RowKey::Worktree(tree.to_path_buf()));
-    // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-    let row = unsafe {
-        ui.outline.expandItem(Some(&item));
-        ui.outline.rowForItem(Some(&item))
-    };
-    if row >= 0 {
-        ui.outline.scrollRowToVisible(row);
+    let key = model::RowKey::Worktree(tree.to_path_buf());
+    panel.list().tree().set_open(&ui.outline, &key, true);
+    if let Some(row) = panel.list().tree().row_of(&ui.outline, &key) {
+        ui.outline.scrollRowToVisible(row.cast_signed());
     }
 }
 
@@ -148,7 +146,7 @@ pub fn reveal_tree(state: &State, workspace: &(impl AsWorkspace + ?Sized), tree:
 #[cfg(feature = "worktrees")]
 pub fn create_tree(state: &State, workspace: &(impl AsWorkspace + ?Sized), title: String, agent: String) {
     if let Some(panel) = state.panels.of(workspace.as_workspace()) {
-        panel.create_tree(title, agent);
+        trees::create(&panel, title, agent);
     }
 }
 
@@ -202,7 +200,7 @@ pub fn stage_resolved(state: &State, workspace: &(impl AsWorkspace + ?Sized), pa
             let path = path.to_path_buf();
             panel.run_local(move |repo| ide_git::stage_content(repo, &path, content));
         }
-        None => ops::resolve_paths(&panel, vec![path.to_path_buf()]),
+        None => staging::stage_paths(&panel, vec![path.to_path_buf()]),
     }
 }
 

@@ -131,7 +131,7 @@ pub(super) fn goal_of(result: &Value) -> Result<Option<Goal>, Explained> {
         None | Some(Value::Null) => Ok(None),
         Some(read) => serde_json::from_value::<ide_codex::Goal>(read.clone())
             .map(|read| Some(goal(read)))
-            .map_err(|error| Explained(tf("Codex: {}", &[&error.to_string()]))),
+            .map_err(|error| Explained(tf("Unerwartete Antwort: {}", &[&error.to_string()]))),
     }
 }
 

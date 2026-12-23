@@ -10,13 +10,19 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use ide_factory::checks::Cause;
 use ide_factory::event::{OpResult, TargetState};
+use ide_factory::fault::Fault;
 use ide_factory::gates::SecretScan;
 use ide_factory::publish::ChangeRef;
 use ide_factory::{Effect, InputKind, OperationId, OrderId, RunId};
 
-use super::{Bridge, Delivery, Leitstand, freeze};
+use super::delivery::{Delivery, RepositoryNews};
+use super::not_run::NotRun;
+use super::owed::Owed;
+use super::{Bridge, Leitstand, freeze};
 use crate::model::detail::ForgeAccess;
+use crate::model::faults::{self, Stopped};
 use crate::{ForgeHost, Services};
 
 /// How long what the app found of a folder's service holds before the order tab reads it again.
@@ -62,8 +68,8 @@ impl Leitstand {
                 title,
                 body,
                 marker,
-            } => self.bridge.on_service(root, order, op, move |client, forge| {
-                open_change(client, forge, &branch, &base, &title, &body, &marker)
+            } => self.bridge.on_service(root, order, op, move |client| {
+                open_change(client, &branch, &base, &title, &body, &marker)
             }),
             Effect::CommentIssue {
                 order,
@@ -71,9 +77,9 @@ impl Leitstand {
                 issue,
                 body,
                 marker,
-            } => self.bridge.on_service(root, order, op, move |client, forge| {
-                comment(client, forge, issue, &body, &marker)
-            }),
+            } => self
+                .bridge
+                .on_service(root, order, op, move |client| comment(client, issue, &body, &marker)),
             Effect::Verify { order, op, target, .. } => self.bridge.verify_on_service(root, order, op, target),
             _ => {}
         }
@@ -85,11 +91,15 @@ impl Leitstand {
             .with_order(root, &order, |o| o.work().frozen().map(PathBuf::from))
             .flatten()
             .unwrap_or_default();
-        self.bridge.on_git(root, move |main, _| {
-            let rules = freeze::frozen_rules(&frozen);
-            let scan = main.and_then(|main| main.git.scan_text_frozen(&text, &rules));
-            Some(InputKind::Scanned(order, run_id, scanned(scan)))
-        });
+        let id = order.clone();
+        self.bridge.on_git(
+            root,
+            move |why| InputKind::Scanned(id, run_id, Err(NotRun::OutgoingScan(why.into()).into())),
+            move |main, _| {
+                let scan = main.and_then(|main| main.git.scan_text_frozen(&text, &freeze::frozen_rules(&frozen)?));
+                InputKind::Scanned(order.clone(), run_id, scanned(scan))
+            },
+        );
     }
 
     /// What the app knows of `root`'s service for the order tab, with the branch its remote's HEAD points at; read
@@ -124,7 +134,7 @@ impl Leitstand {
             move || (services.access(&folder), services.default_branch(&folder)),
             move |read| {
                 let (access, default) = read.unwrap_or_default();
-                back.deliver(Delivery::Forge(done_root, access, default));
+                back.deliver(Delivery::Repository(done_root, RepositoryNews::Forge(access, default)));
             },
         );
         if !queued && let Some(folder) = self.folders.borrow_mut().get_mut(root) {
@@ -156,10 +166,14 @@ impl Bridge {
     /// Pushes `commit` as `branch` to the remote of the folder's service, on a thread of its own, since a push takes
     /// as long as the network does.
     pub(super) fn push(&self, root: &Path, order: OrderId, op: OperationId, branch: String, commit: String) {
-        let (folder, back, services) = (root.to_path_buf(), self.back(), self.services());
+        let (folder, services) = (root.to_path_buf(), self.services());
+        let owed = {
+            let (folder, lost) = (folder.clone(), super::effects::lost(&order, &op));
+            Owed::new(self.back(), move |why| Delivery::Input(folder, Box::new(lost(why))))
+        };
         let started = crate::spawn("order-push", move || {
             let result = pushed(&*services, &folder, &branch, &commit);
-            back.deliver(Delivery::Input(folder, Box::new(InputKind::Done { order, op, result })));
+            owed.answer(Delivery::Input(folder, Box::new(InputKind::Done { order, op, result })));
         });
         if let Err(why) = started {
             ide_core::diag::report("pushing an order's branch", why);
@@ -172,7 +186,7 @@ impl Bridge {
         root: &Path,
         order: OrderId,
         op: OperationId,
-        call: impl FnOnce(&ide_ci::Client, &dyn ForgeHost) -> OpResult + Send + 'static,
+        call: impl FnOnce(&ide_ci::Client) -> OpResult + Send + 'static,
     ) {
         let (folder, back, services) = (root.to_path_buf(), self.back(), self.services());
         let trusted = services.is_trusted(root);
@@ -190,17 +204,17 @@ impl Bridge {
                     return untrusted();
                 }
                 match services.client(&folder) {
-                    Ok(client) => call(&client, &*services),
-                    Err(error) => failed(&*services, &error),
+                    Ok(client) => call(&client),
+                    Err(error) => failed(&error),
                 }
             },
-            move |result| deliver(result.unwrap_or_else(not_run)),
+            move |result| deliver(result.unwrap_or_else(step_not_run)),
         );
         if !queued {
             let done = InputKind::Done {
                 order,
                 op,
-                result: not_run(),
+                result: step_not_run(),
             };
             back.deliver(Delivery::Input(root.to_path_buf(), Box::new(done)));
         }
@@ -212,7 +226,6 @@ impl Bridge {
             (root.to_path_buf(), root.to_path_buf(), self.back(), self.services());
         let trusted = services.is_trusted(root);
         let fallback = (order.clone(), op.clone(), back.clone());
-        let forge = services.clone();
         let queued = on_lane(
             &*services.clone(),
             move || {
@@ -228,12 +241,12 @@ impl Bridge {
                     Some(Err(error)) => InputKind::Done {
                         order,
                         op,
-                        result: error.as_ref().map_or_else(untrusted, |error| failed(&*forge, error)),
+                        result: error.as_ref().map_or_else(untrusted, failed),
                     },
                     None => InputKind::Done {
                         order,
                         op,
-                        result: not_run(),
+                        result: step_not_run(),
                     },
                 };
                 back.deliver(Delivery::Input(done_root, Box::new(input)));
@@ -241,7 +254,7 @@ impl Bridge {
         );
         if !queued {
             let (order, op, back) = fallback;
-            let result = not_run();
+            let result = step_not_run();
             back.deliver(Delivery::Input(
                 root.to_path_buf(),
                 Box::new(InputKind::Done { order, op, result }),
@@ -263,16 +276,17 @@ pub(super) fn on_lane<T: Send + 'static>(
     }))
 }
 
-/// The scan as the factory takes it; a scan that could not run counts as gitleaks missing, so nothing goes out.
-fn scanned(scan: ide_git::Result<ide_git::SecretScan>) -> SecretScan {
-    match scan {
-        Ok(ide_git::SecretScan::Clean) => SecretScan::Clean,
-        Ok(ide_git::SecretScan::Found(findings)) => SecretScan::Found {
+/// The scan of the outgoing text as the factory takes it.
+fn scanned(scan: ide_git::Result<ide_git::SecretScan>) -> Result<SecretScan, Cause> {
+    let scan = scan.map_err(|error| NotRun::OutgoingScan(NotRun::Git(error).into()))?;
+    Ok(match scan {
+        ide_git::SecretScan::Clean => SecretScan::Clean,
+        ide_git::SecretScan::Found(findings) => SecretScan::Found {
             count: u32::try_from(findings.len()).unwrap_or(u32::MAX),
             places: findings.iter().map(|f| f.line.to_string()).collect(),
         },
-        Ok(ide_git::SecretScan::NotInstalled) | Err(_) => SecretScan::NotInstalled,
-    }
+        ide_git::SecretScan::NotInstalled => SecretScan::NotInstalled,
+    })
 }
 
 /// The push of `commit` as `branch` to the remote of the folder's service, as the user's own push.
@@ -282,17 +296,29 @@ fn pushed(services: &dyn Services, root: &Path, branch: &str, commit: &str) -> O
     }
     let remote = match services.remote_client(root) {
         Ok((remote, _)) => remote,
-        Err(error) => return failed(services, &error),
+        Err(error) => return failed(&error),
     };
     let Some(git) = services.git() else {
-        return failed_with(splat_i18n::t("Die Umgebung der Login-Shell fehlt.").into());
+        return super::git::stopped(Stopped::NoLogin);
     };
+    let push = |_again: bool| push_once(&git, root, &remote, branch, commit);
+    super::retry::patiently(push, fault_of)
+}
+
+fn fault_of(result: &OpResult) -> Option<Fault> {
+    match result {
+        OpResult::Failed { fault } => Some(fault.clone()),
+        _ => None,
+    }
+}
+
+fn push_once(git: &ide_git::Git, root: &Path, remote: &str, branch: &str, commit: &str) -> OpResult {
     let repo = match git.discover(root, ide_git::Policy::Trusted) {
         Ok(repo) => repo,
         Err(error) => return super::git::failed(&error),
     };
     let options = ide_git::PushOptions {
-        remote: Some(remote),
+        remote: Some(remote.to_string()),
         refspec: Some(format!("{commit}:refs/heads/{branch}")),
         set_upstream: false,
     };
@@ -303,15 +329,7 @@ fn pushed(services: &dyn Services, root: &Path, branch: &str, commit: &str) -> O
 }
 
 /// The merge request of `branch` with `marker`, opened unless the service has it already.
-fn open_change(
-    client: &ide_ci::Client,
-    forge: &dyn ForgeHost,
-    branch: &str,
-    base: &str,
-    title: &str,
-    body: &str,
-    marker: &str,
-) -> OpResult {
+fn open_change(client: &ide_ci::Client, branch: &str, base: &str, title: &str, body: &str, marker: &str) -> OpResult {
     let change = |item: ide_ci::Item, reused| OpResult::ChangeOpened {
         change: ChangeRef::new(item.number, &item.url, reused),
     };
@@ -319,21 +337,21 @@ fn open_change(
         Ok(Some(item)) => change(item, true),
         Ok(None) => match client.open_change(branch, base, title, body) {
             Ok(item) => change(item, false),
-            Err(error) => failed(forge, &error),
+            Err(error) => failed(&error),
         },
-        Err(error) => failed(forge, &error),
+        Err(error) => failed(&error),
     }
 }
 
 /// The comment with `marker` on the issue, made unless the issue has it already.
-fn comment(client: &ide_ci::Client, forge: &dyn ForgeHost, issue: u64, body: &str, marker: &str) -> OpResult {
+fn comment(client: &ide_ci::Client, issue: u64, body: &str, marker: &str) -> OpResult {
     match client.find_comment(issue, marker) {
         Ok(Some(url)) => OpResult::Commented { url },
         Ok(None) => match client.comment_issue(issue, body) {
             Ok(url) => OpResult::Commented { url },
-            Err(error) => failed(forge, &error),
+            Err(error) => failed(&error),
         },
-        Err(error) => failed(forge, &error),
+        Err(error) => failed(&error),
     }
 }
 
@@ -356,26 +374,24 @@ fn reached(client: &ide_ci::Client, target: &TargetState) -> ide_ci::Result<Opti
     })
 }
 
-/// A service's refusal in the CI panel's words, such as a token without the scope `api`.
-fn failed(forge: &dyn ForgeHost, error: &ide_ci::Error) -> OpResult {
-    failed_with(forge.problem(error))
-}
-
-fn failed_with(detail: String) -> OpResult {
-    OpResult::Failed { detail }
+/// A service's refusal, such as a token without the scope `api`.
+fn failed(error: &ide_ci::Error) -> OpResult {
+    OpResult::Failed {
+        fault: faults::of_ci(error),
+    }
 }
 
 /// A step that could not run, as the lane took no more work or the call panicked.
-fn not_run() -> OpResult {
-    failed_with(splat_i18n::t("Der Schritt konnte nicht laufen; versuch es noch einmal.").into())
+fn step_not_run() -> OpResult {
+    super::git::stopped(Stopped::Lost)
 }
 
 fn untrusted() -> OpResult {
-    failed_with(splat_i18n::t("Der Ordner ist nicht vertraut; nichts wurde gesendet.").into())
+    super::git::stopped(Stopped::Untrusted)
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
+pub(crate) mod selftest_probe;
 
 #[cfg(test)]
 #[path = "publish_tests.rs"]

@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "对方拒绝了连接。";
 "Ein Teil des Pfads ist kein Ordner." = "路径的一部分不是文件夹。";
 "Es gibt dort schon eine Datei dieses Namens." = "该位置已存在同名文件。";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "此文件已损坏，在你修复之前将保持不变。";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "无法读取此文件，将保持不变。";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "此文件来自更新的版本，将保持不变。";

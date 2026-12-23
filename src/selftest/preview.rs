@@ -96,7 +96,7 @@ fn open_preview(root: PathBuf) {
     let Some(controller) = window_of(&root) else {
         return give_up_saying(SCENARIO, "the folder gets its window", root.display().to_string());
     };
-    controller.open_file(&root.join("doc.md"));
+    controller.tabs().open_file(&root.join("doc.md"));
     let Some(view) = editor(&controller, "doc.md") else {
         return give_up_saying(
             SCENARIO,
@@ -108,8 +108,8 @@ fn open_preview(root: PathBuf) {
     check(
         "a Markdown file opens with its preview right of the editor in its tab, and the editor stays the focused one",
         tabs.iter().any(|docs| docs == &["doc.md", "Vorschau: doc.md"])
-            && crate::editor::tab_of(&view).is_some_and(|editor| controller.selected_tab() == Some(editor)),
-        format!("{tabs:?}, focused {:?}", controller.selected_tab()),
+            && crate::editor::tab_of(&view).is_some_and(|editor| controller.tabs().selected() == Some(editor)),
+        format!("{tabs:?}, focused {:?}", controller.tabs().selected()),
     );
     let path = root.join("doc.md");
     let shown = path.clone();
@@ -281,7 +281,7 @@ fn pdf_and_html(root: PathBuf) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    controller.open_file(&root.join("heft.pdf"));
+    controller.tabs().open_file(&root.join("heft.pdf"));
     let pages = crate::probe::selected_view(&controller).map(|view| seen::page_count(&view));
     check(
         "a PDF file opens in a tab that shows its page",
@@ -289,7 +289,7 @@ fn pdf_and_html(root: PathBuf) {
         format!("{:?}, {pages:?} pages", crate::probe::tab_titles(&controller)),
     );
     documents_again(&controller, &root);
-    controller.open_file(&root.join("bild.png"));
+    controller.tabs().open_file(&root.join("bild.png"));
     let quick_look = crate::probe::selected_view(&controller).is_some_and(|view| seen::is_quick_look(&view));
     check(
         "a picture opens in a tab that shows it through Quick Look",
@@ -310,7 +310,7 @@ fn documents_again(controller: &crate::window::WindowController, root: &Path) {
     let heft = root.join("heft.pdf");
     let tabs = crate::probe::tab_count(controller);
     let shown = crate::preview::open_document(controller, &heft, false);
-    let selected = controller.selected_tab() == controller.tab_with_key(&heft.to_string_lossy());
+    let selected = controller.tabs().selected() == controller.tabs().with_key(&heft.to_string_lossy());
     check(
         "a PDF opened again selects the tab it has, without a second one",
         shown && selected && crate::probe::tab_count(controller) == tabs,
@@ -334,7 +334,7 @@ fn screenshot(root: PathBuf) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     let before = crate::probe::inspect(&controller).sidebar_width;
-    controller.open_file(&root.join("bildschirmfoto.png"));
+    controller.tabs().open_file(&root.join("bildschirmfoto.png"));
     // Quick Look draws in a process of its own and tells the view nothing when it has.
     helpers::after(QUICK_LOOK, move || {
         let Some(controller) = window_of(&root) else {
@@ -359,7 +359,7 @@ fn svg(root: PathBuf) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     let path = root.join("logo.svg");
-    controller.open_file(&path);
+    controller.tabs().open_file(&path);
     crate::preview::open_drawing(&controller, &path);
     let quick_look = crate::probe::selected_view(&controller).is_some_and(|view| seen::is_quick_look(&view));
     let titles = crate::probe::tab_titles(&controller);
@@ -381,7 +381,7 @@ fn html(root: PathBuf) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    controller.open_file(&root.join("seite.html"));
+    controller.tabs().open_file(&root.join("seite.html"));
     let Some(view) = editor(&controller, "seite.html") else {
         return give_up_saying(
             SCENARIO,
@@ -417,7 +417,7 @@ fn untrusted() {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the untrusted folder gets its window");
     };
-    controller.open_file(&path);
+    controller.tabs().open_file(&path);
     if editor(&controller, "fremd.md").is_none() {
         return give_up(SCENARIO, "fremd.md opens in an editor");
     }

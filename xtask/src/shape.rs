@@ -1,6 +1,7 @@
-//! The shape of types, taken over from Tapa's xtask (F19 in docs/phase-15.md): the line cap of files can be met by
-//! spreading one type's `impl` over many files, so the methods of a type are counted over its whole crate, and the
-//! fields of a struct are counted too. Methods inside `define_class!` stay out of the count, as AppKit needs them on
+//! The emergency brake on the size of types (E523), taken over from Tapa's xtask (F19 in docs/phase-15.md): a type may
+//! not pass a number of methods, counted over its whole crate, nor a struct a number of fields. Both only stop a type
+//! that has long been too large; keeping the bound says nothing about its design, which `crate::cycles` measures and
+//! a split by responsibility improves. Methods inside `define_class!` stay out of the count, as AppKit needs them on
 //! the class itself. Both are read from the syntax tree (`crate::source`), so strings and comments do not count. The
 //! types over the bounds when the rule came over are a ratchet in `KNOWN`.
 
@@ -10,10 +11,10 @@ use syn::{Fields, ImplItem, Item, Type, TypeParamBound};
 
 use crate::source::{Cx, Hooks, Source, line, name, walk};
 
-/// The most inherent methods a type may have within its crate.
+/// The most inherent methods a type may have within its crate: an emergency brake, not a size to aim for.
 pub(crate) const MOST_METHODS: usize = 100;
 
-/// The most named fields a struct may have.
+/// The most named fields a struct may have: an emergency brake like `MOST_METHODS`.
 pub(crate) const MOST_FIELDS: usize = 30;
 
 /// What a bound limits.
@@ -26,12 +27,7 @@ pub(crate) enum Kind {
 /// The types over a bound when the rule came over, by crate, type and what it counts, with the count then; a
 /// ratchet held exactly like `MODEL_PUB_FIELDS`: a count may only fall, and an entry goes once its type keeps the
 /// bound.
-const KNOWN: &[(&str, &str, Kind, usize)] = &[
-    ("ide-git", "Repository", Kind::Methods, 101),
-    ("ide-ui-debug", "DebugPanel", Kind::Methods, 107),
-    ("ide-leitstand", "Leitstand", Kind::Methods, 112),
-    ("ide-ui-terminal", "TerminalView", Kind::Methods, 102),
-];
+const KNOWN: &[(&str, &str, Kind, usize)] = &[];
 
 /// A type over one of the bounds.
 #[derive(Debug, Clone, PartialEq, Eq)]

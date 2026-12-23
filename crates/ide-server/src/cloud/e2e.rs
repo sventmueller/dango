@@ -28,19 +28,16 @@ use ide_companion::{
 };
 use ide_core::testing::{Deterministic, Scratch};
 use ide_session::{Command as SessionCommand, Delivery as TurnDelivery, Reply as SessionReply, TurnId};
-use ide_wire::{Call, Content, Reply, capability};
 
 use super::bridge::Bridge;
+use super::companion::Wake;
 use super::snapshot::tests::{claude_stand_in, identity, start_launch};
-use crate::bridge::Wake;
 use crate::hub::Hub;
 use phone::{Phone, Submission};
 use shared_icloud::Sky;
 
 /// How long the iPhone looks for a receipt in iCloud before it counts the command as lost, as the app does.
 const PATIENCE_MS: f64 = 30_000.0;
-/// The hub connection the iPhone's direct calls come from.
-const PHONE: u64 = 9;
 
 /// One run of the server: its hub with the state file the next run reads, and its iCloud bridge.
 struct Server {
@@ -55,7 +52,7 @@ impl Server {
     fn start(dir: &Path, sky: &Sky, trusted: &[PathBuf], launch: &ide_session::PortableLaunch) -> Server {
         let hub = Hub::new("9.9.9", |_| {});
         hub.set_companion_identity(identity(Device::Mac));
-        hub.companion().use_stand_in(launch.clone());
+        hub.work().use_stand_in(launch.clone());
         let config = launch.folder.with_file_name("claude-config");
         hub.agents().assume_login_environment(history::login(&config));
         hub.tabs().use_trust(tabbed::trust(trusted));
@@ -71,14 +68,9 @@ impl Server {
     }
 
     fn call(&self, call: &PhoneCall) -> Option<String> {
-        let call = Call::Addon {
-            addon: capability::PHONE.into(),
-            call: Content::of(call).expect("a call"),
-        };
-        match crate::bridge::answer(&self.hub, PHONE, call) {
-            Reply::Answer(answer) => answer.map(|answer| answer.text().to_owned()),
-            _ => None,
-        }
+        let phone = ide_thread::actor::Actor::of(ide_thread::actor::PHONE);
+        let answer = super::direct::phone(&self.hub, call.clone(), phone);
+        answer.ok().map(|answer| answer.text().to_owned())
     }
 
     /// Command `command` the direct way, answered at once.
@@ -99,8 +91,8 @@ impl Server {
     fn executed(&self, ended: bool) -> Executed {
         let mut executed = Executed::default();
         let ids = identity(Device::Mac).ids();
-        for agent in super::state::agents(&self.hub) {
-            let view = crate::bridge::thread_view(&self.hub, &ids, &agent);
+        for agent in crate::sessions::agents(self.hub.agents()) {
+            let view = crate::cloud::threads::thread_view(&self.hub, &ids, &agent);
             for line in view.lines.iter().filter(|line| line.role == Role::User) {
                 *executed.sent.entry(line.text.trim().to_owned()).or_insert(0) += 1;
             }
@@ -118,7 +110,7 @@ impl Server {
     /// What became of the prompt agent session `id` took as its turn `turn`; `None` for one it did not take.
     fn delivery(&self, id: u64, turn: u64) -> Option<TurnDelivery> {
         let turn: TurnId = serde_json::from_str(&turn.to_string()).expect("a turn");
-        match super::state::command(&self.hub, id, &SessionCommand::Delivery(turn)) {
+        match crate::sessions::command(self.hub.agents(), id, SessionCommand::Delivery(turn)) {
             Some(SessionReply::Delivery(TurnDelivery::Unknown)) | None => None,
             Some(SessionReply::Delivery(delivery)) => Some(delivery),
             Some(_) => None,
@@ -202,7 +194,7 @@ impl World {
         let server = Server::start(&first, &sky, &[], &launch);
         let cx = Deterministic::new(0);
         let start = cx.clock().now();
-        let base = super::bridge::now_ms();
+        let base = ide_core::clock::now_ms_f64();
         let phone = Phone::launch(dir.path().join("outbox.json"), "", base, Vec::new());
         World {
             cx,
@@ -455,7 +447,7 @@ impl World {
     /// The server took command `id` and is killed before it ended, as a crash in the middle of carrying it out.
     fn crash_while_running(&mut self, id: &str) {
         let entry = self.phone.outbox.get(id).expect("the prompt waits").clone();
-        let now = super::bridge::now_ms();
+        let now = ide_core::clock::now_ms_f64();
         let once = self.server().hub.companion().once();
         assert_eq!(
             once.begin(id, (entry.command.sent, now), crate::cloud::run_once::Sort::Lasting),
@@ -502,11 +494,11 @@ impl World {
         if !once.taken(id) {
             once.begin(
                 id,
-                (command.sent, super::bridge::now_ms()),
+                (command.sent, ide_core::clock::now_ms_f64()),
                 crate::cloud::run_once::Sort::Lasting,
             );
             let ids = hub.companion().identity().ids();
-            let agents = super::state::running(hub).expect("the agents answer");
+            let agents = crate::sessions::running(hub.agents()).expect("the agents answer");
             let noted = (id, &command.action, &[][..]);
             super::prompt_lines::noting(hub, &ids, &agents, noted, super::commands::unknown);
         }

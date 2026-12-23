@@ -101,12 +101,18 @@ impl<T: WorkspacePart + Message> Registry<Retained<T>> {
         self.all()
     }
 
-    /// The parts of workspaces whose base path is `root`, as given or with its links resolved.
+    /// The parts of workspaces whose base path is `root`, by the path the part keeps, whose links are resolved, or by
+    /// one the workspace knows it by, as it was opened.
     pub fn for_root(&self, root: &Path) -> Vec<Retained<T>> {
-        let canonical = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+        let opened_as = |workspace: Workspace| {
+            [workspace.project_root(), workspace.project()]
+                .iter()
+                .flatten()
+                .any(|path| path == root)
+        };
         self.live()
             .into_iter()
-            .filter(|part| part.root() == root || part.root() == canonical)
+            .filter(|part| part.root() == root || part.workspace().is_some_and(opened_as))
             .collect()
     }
 

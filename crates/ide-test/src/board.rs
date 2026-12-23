@@ -488,18 +488,12 @@ pub fn in_source(path: &Path, text: &str) -> Vec<(String, u32)> {
             .lines()
             .enumerate()
             .filter_map(|(n, line)| {
-                let name = function_name(line.trim(), "func ").filter(|n| n.starts_with("Test"))?;
+                let name = crate::source::function_name(line.trim(), "func ").filter(|n| n.starts_with("Test"))?;
                 Some((name, u32::try_from(n + 1).unwrap_or(u32::MAX)))
             })
             .collect(),
         _ => Vec::new(),
     }
-}
-
-pub(crate) fn function_name(line: &str, keyword: &str) -> Option<String> {
-    let rest = line.split(keyword).nth(1)?;
-    let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-    (!name.is_empty()).then_some(name)
 }
 
 /// The last part of a test's name, the function a Rust test is.

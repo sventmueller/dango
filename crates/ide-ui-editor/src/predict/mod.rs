@@ -27,6 +27,7 @@ use splat_i18n::{t, tf};
 
 use super::EditorTextView;
 use crate::State;
+use crate::followers::{Follower, Turn};
 use crate::util::{OnDrop, main_soon, ns};
 use model::{Kind, Proposal};
 use provider::Blocked;
@@ -149,6 +150,14 @@ pub(super) fn forget(view: &EditorTextView) {
     }
 }
 
+/// The proposal goes, and the provider is asked again once typing pauses.
+pub(crate) const PROPOSAL: Follower = Follower::once(
+    ide_core::signpost::name!("edit: predict"),
+    Turn::Announce,
+    |view: &EditorTextView, _| changed(view.cx(), view),
+)
+.restarting(forget);
+
 /// The document of `view`, an editor of `cx`, changed: the proposal goes, and once typing pauses the provider is asked.
 pub(crate) fn changed(cx: &State, view: &EditorTextView) {
     let had = match view.ivars().predict.try_borrow_mut() {
@@ -157,7 +166,11 @@ pub(crate) fn changed(cx: &State, view: &EditorTextView) {
             state.questions.abort();
             state.shown.take().is_some()
         }
-        _ => return,
+        Ok(_) => return,
+        Err(_) => {
+            view.once_free(|view| changed(view.cx(), view));
+            return;
+        }
     };
     if had {
         // TextKit is still processing the edit, which an attribute change of the insets must not disturb.
@@ -199,13 +212,17 @@ pub(crate) fn before_command(view: &EditorTextView, command: Sel) {
 
 /// The selection of `view` moved: a proposal made for another selection goes.
 pub(crate) fn moved(view: &EditorTextView) {
-    let stale = view.ivars().predict.try_borrow().is_ok_and(|state| {
+    let stale = {
+        let Ok(state) = view.ivars().predict.try_borrow() else {
+            view.once_free(moved);
+            return;
+        };
         !state.quiet
             && state
                 .shown
                 .as_ref()
                 .is_some_and(|(p, _)| p.selection != selection(view))
-    });
+    };
     if stale {
         forget(view);
     }
@@ -522,9 +539,10 @@ fn toggle_language_in(cx: &State, id: &str) {
         off.sort();
     }
     let mut settings = ide_core::settings::Settings::load_user();
-    if let Err(error) = settings.set(&model::OFF_FOR, &off) {
-        ide_core::diag::report("saving the languages without edit prediction", error);
-    }
+    ide_ui_common::unsaved::kept(
+        "saving the languages without edit prediction",
+        settings.set(&model::OFF_FOR, &off),
+    );
     provider::settings_changed_in(cx);
     crate::host::tools().prediction_changed();
 }

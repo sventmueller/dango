@@ -1,64 +1,32 @@
-//! The views' host answering as the runtime does (B42): the sheet's context, refusals of what the runtime does not take
-//! now, the project file and the user's defaults, a new order from the sheet, and what the order tab opens in the
-//! window: a terminal, the merge request's pages, the worktree and the tabs that come back with the layout. At the end
-//! both orders are aborted, which ends their setup commands.
+//! What the views' host opens in the window (B42): a new order from the sheet, then from the order's tab a terminal, the
+//! merge request's pages, the worktree and the tabs that come back with the layout. At the end both orders are aborted,
+//! which ends their setup commands.
 
 use std::path::Path;
 use std::rc::Rc;
 
 use ide_factory::options::NewOrder;
-use ide_factory::workflow::WORKFLOW_FILE;
-use ide_factory::{Condition, InputKind, OrderId, Refusal, Refused, RequestId};
-use ide_ui_factory::{CommandsHost, DraftsHost, OpenHost, SettingsHost, ViewsHost};
+use ide_factory::{Condition, OrderId};
+use ide_ui_factory::{FactoryHost, OpenHost, ViewsHost};
 
 use super::super::super::helpers::{wait_within, window_of};
 use super::super::super::{check, finish, give_up};
 use super::super::setup::setup_runs;
-use super::{Flow, READ, SCENARIO, SHORT, WORKFLOW, host};
-use crate::leitstand::Command;
+use super::{Flow, READ, SCENARIO, SHORT, host};
 use crate::window::{Panel, WindowController};
+use ide_leitstand::Command;
 
 pub(super) fn run(flow: Flow, id: OrderId) {
-    let cx = crate::context::app();
-    let host = host();
-    let root = &flow.root;
-    check(
-        "the views' sheet checks against what the runtime knows of the folder",
-        format!("{:?}", host.draft_context(root))
-            == format!("{:?}", crate::leitstand::draft_context(cx.leitstand(), root)),
-        "",
-    );
-    let not_now = |order: Option<OrderId>| {
-        vec![Refusal {
-            order,
-            why: Refused::NotNow,
-        }]
-    };
-    let tick = at_once(|then| host.send(root, InputKind::Tick, then));
-    let resumed = at_once(|then| host.send(root, InputKind::Continue(id.clone()), then));
-    check(
-        "what is no user command is refused as not now, and so is Weiter on an order that does not wait",
-        tick == Some(not_now(None)) && resumed == Some(not_now(Some(id.clone()))),
-        format!("{tick:?}, {resumed:?}"),
-    );
-    let before = cx.leitstand().refusals(root);
-    let decided = at_once(|then| host.decide(root, &id, &RequestId("selftest-none".into()), true, then));
-    check(
-        "a decision on a request no session asked for changes nothing",
-        decided == Some(before),
-        format!("{decided:?}"),
-    );
-    project_file(&host, root);
     let order = NewOrder {
         title: "Zweiter Auftrag".into(),
         goal: "Nothing to change.".into(),
         criteria: "- nothing changes\n".into(),
         ..NewOrder::default()
     };
-    let new = at_once(|then| host.new_order(root, order, then));
+    let new = at_once(|then| host().factory(&flow.root).new_order(order, then));
     let second = new.as_ref().and_then(|new| new.as_ref().ok()).cloned();
     // The runtime reads the folder's branch on the git lane before the order comes in.
-    let (probe, root) = (second.clone(), root.to_path_buf());
+    let (probe, root) = (second.clone(), flow.root.clone());
     wait_within(
         SHORT,
         move || {
@@ -73,31 +41,11 @@ pub(super) fn run(flow: Flow, id: OrderId) {
     );
 }
 
-/// The project file the views edit is the folder's workflow file, saved as it is it stays, and so do the user's
-/// defaults saved unchanged.
-fn project_file(host: &crate::leitstand_ui::Orders, root: &Path) {
-    let file = host.project_file(root);
-    let saved = host.save_project_file(root, file.text());
-    let on_disk = std::fs::read_to_string(root.join(WORKFLOW_FILE)).unwrap_or_default();
-    check(
-        "the views edit the folder's workflow file, and saving it unchanged writes the same text",
-        file.text() == WORKFLOW && saved.is_ok() && on_disk == WORKFLOW,
-        format!("{:?}, saved {}", file.text(), saved.is_ok()),
-    );
-    let defaults = host.defaults();
-    host.set_defaults(defaults.clone());
-    check(
-        "the user's defaults saved unchanged read back the same",
-        host.defaults() == defaults,
-        "",
-    );
-}
-
 /// The tab selected after `open` ran, closed again, if `open` opened one.
 fn opened_tab(controller: &WindowController, open: impl FnOnce()) -> Option<crate::window::TabId> {
-    let before = controller.tab_ids();
+    let before = controller.tabs().ids();
     open();
-    controller.selected_tab().filter(|tab| !before.contains(tab))
+    controller.tabs().selected().filter(|tab| !before.contains(tab))
 }
 
 /// What the order tab opens in the window: a terminal, the pages of a merge request, the worktree in the Git panel,
@@ -110,7 +58,7 @@ fn window_parts(flow: Flow, id: OrderId, second: Option<OrderId>) {
     let window = controller.handle().id();
     let terminal = opened_tab(&controller, || host.open_terminal(window, &flow.root));
     if let Some(tab) = terminal {
-        controller.close_tab(tab);
+        controller.tabs().close(tab);
     }
     check(
         "the views open a terminal as a tab of the window",
@@ -121,14 +69,14 @@ fn window_parts(flow: Flow, id: OrderId, second: Option<OrderId>) {
     let change = opened_tab(&controller, || host.open_change(window, &page));
     let shown = change.and_then(|tab| crate::browser::url_of_tab(&controller, tab));
     if let Some(tab) = change {
-        controller.close_tab(tab);
+        controller.tabs().close(tab);
     }
     check(
         "the views open a merge request's page in a browser tab of the window",
         change.is_some() && shown.as_deref().is_none_or(|shown| shown == page),
         format!("{shown:?}"),
     );
-    let before = controller.tab_ids();
+    let before = controller.tabs().ids();
     host.open_merge_request(window, &flow.root, "order/o-1");
     let probe = (flow.root.clone(), before);
     wait_within(
@@ -137,7 +85,7 @@ fn window_parts(flow: Flow, id: OrderId, second: Option<OrderId>) {
         move |_| {
             let found = new_change_tab(&flow.root, &[]);
             if let (Some(controller), Some((tab, _))) = (window_of(&flow.root), found.as_ref()) {
-                controller.close_tab(*tab);
+                controller.tabs().close(*tab);
             }
             check(
                 "the views open the page of a new merge request of the order's branch on the folder's service",
@@ -154,7 +102,8 @@ fn window_parts(flow: Flow, id: OrderId, second: Option<OrderId>) {
 fn new_change_tab(root: &Path, before: &[crate::window::TabId]) -> Option<(crate::window::TabId, String)> {
     let controller = window_of(root)?;
     controller
-        .tab_ids()
+        .tabs()
+        .ids()
         .into_iter()
         .filter(|tab| !before.contains(tab))
         .find_map(|tab| {

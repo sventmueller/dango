@@ -17,7 +17,7 @@ pub(crate) fn to_end(tab: &AgentTab, act: impl FnOnce(&AgentTab) + 'static) {
     if reported {
         return ask(tab, act);
     }
-    let bound = MainThreadBound::new((tab.me.borrow().clone(), act), tab.mtm);
+    let bound = MainThreadBound::new((tab.identity.weak(), act), tab.mtm);
     let answered = move |working: Option<bool>| {
         main_on_run_loop(move || {
             let Some(mtm) = ide_core::main_thread::marker() else {

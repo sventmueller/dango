@@ -20,7 +20,7 @@ use crate::view::FileTreeSource;
 
 impl FileTreeSource {
     fn store(&self) -> Option<Arc<dyn Store>> {
-        crate::host::host().store(self.ivars().folder.root())
+        crate::host::disk_host().store(self.ivars().folder.root())
     }
 
     pub(crate) fn create_entry(&self, path: PathBuf, kind: Kind) {
@@ -50,7 +50,7 @@ impl FileTreeSource {
                     list.follow(Model::renamed(&moved, result));
                 }
             });
-            crate::host::host().rename(&root, &from, &to, done);
+            crate::host::disk_host().rename(&root, &from, &to, done);
             return;
         };
         let source = from.clone();
@@ -126,7 +126,7 @@ impl FileTreeSource {
 /// Opens what a change on the server made, or says why it failed; the list itself follows the copy.
 fn answered(workspace: WorkspaceId, effect: Option<Effect>) {
     match effect {
-        Some(Effect::Open(path)) => crate::host::host().open_file(workspace, &path, false),
+        Some(Effect::Open(path)) => crate::host::open_host().open_file(workspace, &path, false),
         Some(Effect::Fail { message, detail }) => {
             if let Some(mtm) = MainThreadMarker::new() {
                 warn(mtm, &message, &detail);

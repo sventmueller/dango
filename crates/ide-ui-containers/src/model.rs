@@ -1,9 +1,9 @@
 //! What the Containers panel decides without AppKit (E98): whether Docker answers, which command applies to a row, the
 //! tags of the Containers menu and the tree of the rows.
 
-use std::collections::HashMap;
-
+use ide_core::explain::Explained;
 use ide_docker::board::{Board, Node, Row, Section};
+use ide_ui_common::panel::Levels;
 use splat_i18n::t;
 
 /// Whether Docker can be used, as the panel shows it.
@@ -122,10 +122,96 @@ pub(crate) fn name_of(board: &Board, id: &str) -> String {
     board.container(id).map_or_else(|| id.to_string(), |c| c.name.clone())
 }
 
-/// What the note under the panel's header says while Docker answers as `reach` says.
-pub(crate) fn note(reach: &Reach) -> String {
+/// Why parts of the last read of Docker gave nothing; the board keeps what it had of them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Unread {
+    pub(crate) contexts: Option<String>,
+    pub(crate) containers: Option<String>,
+    pub(crate) images: Option<String>,
+    pub(crate) volumes: Option<String>,
+}
+
+impl Unread {
+    /// Nothing of Docker could be read, for one `reason`.
+    pub(crate) fn everything(reason: &str) -> Unread {
+        let reason = || Some(reason.to_string());
+        Unread {
+            contexts: reason(),
+            containers: reason(),
+            images: reason(),
+            volumes: reason(),
+        }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        *self == Unread::default()
+    }
+
+    /// The parts with the reason each could not be read for, those of one reason together.
+    fn note(&self) -> String {
+        let parts = [
+            (t("Docker-Kontexte"), &self.contexts),
+            (section_title(Section::Containers), &self.containers),
+            (section_title(Section::Images), &self.images),
+            (section_title(Section::Volumes), &self.volumes),
+        ];
+        let mut reasons: Vec<(&str, Vec<&str>)> = Vec::new();
+        for (part, reason) in parts {
+            let Some(reason) = reason else { continue };
+            match reasons.iter_mut().find(|(known, _)| known == reason) {
+                Some((_, named)) => named.push(part),
+                None => reasons.push((reason, vec![part])),
+            }
+        }
+        if reasons.is_empty() {
+            return String::new();
+        }
+        let mut lines =
+            vec![t("Docker hat nicht alles beantwortet. Die Liste kann veraltet oder unvollständig sein.").to_string()];
+        lines.extend(
+            reasons
+                .iter()
+                .map(|(reason, named)| splat_i18n::tf("{}: {}", &[&named.join(", "), reason])),
+        );
+        lines.join("\n")
+    }
+}
+
+/// The three lists of a read of Docker, each with what it printed or why it gave nothing.
+pub(crate) struct Lists {
+    pub(crate) containers: Result<String, Explained>,
+    pub(crate) images: Result<String, Explained>,
+    pub(crate) volumes: Result<String, Explained>,
+}
+
+impl Lists {
+    /// Puts the lists that were read on `board` and leaves the others there as they are; the reasons go to `unread`.
+    pub(crate) fn put_on(self, board: &mut Board, unread: &mut Unread) {
+        unread.containers = take(self.containers, ide_docker::containers, &mut board.containers);
+        unread.images = take(self.images, ide_docker::images, &mut board.images);
+        unread.volumes = take(self.volumes, ide_docker::volumes, &mut board.volumes);
+    }
+}
+
+/// Replaces `list` by what `answer` lists, or keeps it and hands back why there was no answer.
+pub(crate) fn take<T>(
+    answer: Result<String, Explained>,
+    read: fn(&str) -> Vec<T>,
+    list: &mut Vec<T>,
+) -> Option<String> {
+    match answer {
+        Ok(output) => {
+            *list = read(&output);
+            None
+        }
+        Err(reason) => Some(reason.0),
+    }
+}
+
+/// What the note under the panel's header says while Docker answers as `reach` says and left out `unread`.
+pub(crate) fn note(reach: &Reach, unread: &Unread) -> String {
     match reach {
-        Reach::Unknown | Reach::Ready => String::new(),
+        Reach::Unknown | Reach::Ready => unread.note(),
         Reach::Missing => t("Docker ist nicht installiert. Installiere Docker Desktop oder die docker-Befehlszeile, dann zeigt dieses Panel Container, Images und Volumes.").to_string(),
         Reach::NotRunning(_) => t("Docker läuft nicht. Starte Docker; das Panel versucht es von selbst wieder.").to_string(),
         Reach::TooOld(version) => splat_i18n::tf("Docker {} ist zu alt; das Panel braucht 24.0.6 oder neuer.", &[version]),
@@ -142,38 +228,37 @@ pub(crate) fn section_title(section: Section) -> &'static str {
     }
 }
 
-/// Where each row stands in the panel's rows and which rows lie one level under it.
+/// The rows of the panel's tree, a section or project before its rows.
 #[derive(Default)]
-pub(crate) struct Tree {
-    pub(crate) index: HashMap<Node, usize>,
-    /// The rows at level 0.
-    pub(crate) top: Vec<usize>,
-    /// The rows one level under each row, by its index.
-    pub(crate) below: Vec<Vec<usize>>,
+pub(crate) struct Listing {
+    rows: Vec<Row>,
+    levels: Levels<Node>,
 }
 
-impl Tree {
-    pub(crate) fn of(rows: &[Row]) -> Tree {
-        let mut tree = Tree {
-            index: HashMap::with_capacity(rows.len()),
-            top: Vec::new(),
-            below: vec![Vec::new(); rows.len()],
-        };
-        let mut open: Vec<usize> = Vec::new();
-        for (at, row) in rows.iter().enumerate() {
-            tree.index.entry(row.node.clone()).or_insert(at);
-            while open.last().is_some_and(|&parent| rows[parent].level >= row.level) {
-                open.pop();
-            }
-            match open.last() {
-                Some(&parent) if rows[parent].level + 1 == row.level => tree.below[parent].push(at),
-                Some(_) => {}
-                None if row.level == 0 => tree.top.push(at),
-                None => {}
-            }
-            open.push(at);
+impl Listing {
+    /// Takes `rows`; whether they differ from the ones before.
+    pub(crate) fn show(&mut self, rows: Vec<Row>) -> bool {
+        let changed = self.rows != rows;
+        if changed {
+            self.levels = Levels::of(rows.iter().map(|row| (row.level, &row.node)));
+            self.rows = rows;
         }
-        tree
+        changed
+    }
+
+    #[cfg(feature = "selftest")]
+    pub(crate) fn rows(&self) -> &[Row] {
+        &self.rows
+    }
+
+    /// The row of `node`, the first one if the list has it twice.
+    pub(crate) fn row(&self, node: &Node) -> Option<&Row> {
+        self.rows.get(self.levels.position(node)?)
+    }
+
+    /// The nodes one level under `parent`, or the sections for none.
+    pub(crate) fn children(&self, parent: Option<&Node>) -> &[Node] {
+        self.levels.children(parent)
     }
 }
 
@@ -321,15 +406,46 @@ mod tests {
 
     #[test]
     fn the_note_speaks_only_while_docker_does_not_answer() {
-        assert!(note(&Reach::Ready).is_empty() && note(&Reach::Unknown).is_empty());
+        let read = Unread::default();
+        assert!(note(&Reach::Ready, &read).is_empty() && note(&Reach::Unknown, &read).is_empty());
         for reach in [
             Reach::Missing,
             Reach::NotRunning("refused".into()),
             Reach::WaitsForServer,
         ] {
-            assert!(!note(&reach).is_empty(), "{reach:?}");
+            assert!(!note(&reach, &read).is_empty(), "{reach:?}");
         }
-        assert!(note(&Reach::TooOld("20.10.1".into())).contains("20.10.1"));
+        assert!(note(&Reach::TooOld("20.10.1".into()), &read).contains("20.10.1"));
+    }
+
+    #[test]
+    fn a_list_that_could_not_be_read_stays_and_the_note_says_why() {
+        let mut board = board(ide_docker::ContainerState::Running, false);
+        let mut unread = Unread::default();
+        Lists {
+            containers: Err(Explained("too slow".into())),
+            images: Err(Explained("too slow".into())),
+            volumes: Ok(String::new()),
+        }
+        .put_on(&mut board, &mut unread);
+        assert_eq!(board.containers.len(), 1, "what was read before stays");
+        assert!(board.images.is_empty() && board.volumes.is_empty());
+        assert_eq!((unread.images.as_deref(), &unread.volumes), (Some("too slow"), &None));
+        let said = note(&Reach::Ready, &unread);
+        assert_eq!(said.matches("too slow").count(), 1, "one reason is said once: {said}");
+        assert!(said.contains(section_title(Section::Images)) && !said.contains(section_title(Section::Volumes)));
+
+        Lists {
+            containers: Ok(String::new()),
+            images: Ok(String::new()),
+            volumes: Ok(String::new()),
+        }
+        .put_on(&mut board, &mut unread);
+        assert!(
+            board.containers.is_empty() && unread.is_empty(),
+            "an answer without rows is an empty list"
+        );
+        assert!(note(&Reach::Ready, &unread).is_empty());
     }
 
     #[test]
@@ -343,29 +459,32 @@ mod tests {
     }
 
     #[test]
-    fn the_tree_puts_each_row_under_the_nearest_row_one_level_up() {
-        let row = |level: usize, node: Node| Row {
+    fn the_listing_finds_each_row_and_tells_whether_a_read_changed_it() {
+        let row = |level: usize, node: Node, detail: &str| Row {
             level,
             label: String::new(),
-            detail: String::new(),
+            detail: detail.into(),
             look: Look::Plain,
             node,
         };
-        let rows = [
-            row(0, Node::Section(Section::Compose)),
-            row(1, Node::Project("p".into(), None)),
-            row(2, Node::Container("a".into())),
-            row(2, Node::Container("b".into())),
-            row(0, Node::Section(Section::Images)),
-            row(1, Node::Image("i".into())),
-        ];
-        let tree = Tree::of(&rows);
-        assert_eq!(tree.top, [0, 4]);
-        assert_eq!(tree.below[0], [1]);
-        assert_eq!(tree.below[1], [2, 3]);
-        assert_eq!(tree.below[4], [5]);
-        assert!(tree.below[5].is_empty());
-        assert_eq!(tree.index.get(&Node::Container("b".into())), Some(&3));
+        let project = Node::Project("p".into(), None);
+        let container = Node::Container("a".into());
+        let rows = |age: &str| {
+            vec![
+                row(0, Node::Section(Section::Compose), ""),
+                row(1, project.clone(), ""),
+                row(2, container.clone(), age),
+            ]
+        };
+        let mut listing = Listing::default();
+        assert!(listing.show(rows("1 minute")));
+        assert!(!listing.show(rows("1 minute")));
+        assert!(listing.show(rows("2 minutes")));
+        assert_eq!(listing.row(&container).map(|r| r.detail.as_str()), Some("2 minutes"));
+        assert_eq!(listing.children(None), [Node::Section(Section::Compose)]);
+        assert_eq!(listing.children(Some(&project)), std::slice::from_ref(&container));
+        assert!(listing.show(Vec::new()));
+        assert!(listing.row(&container).is_none());
     }
 
     #[test]
@@ -418,49 +537,6 @@ mod tests {
         let not_running = Reach::NotRunning("refused".into());
         assert!(!Command::Up.applies_to(&not_running, &Board::default(), true, Some(&project)));
         assert!(!Command::Start.applies_to(&Reach::Ready, &Board::default(), true, Some(&project)));
-    }
-
-    #[test]
-    fn the_tree_leaves_out_rows_that_skip_a_level_or_have_no_parent() {
-        let row = |level: usize, node: Node| Row {
-            level,
-            label: String::new(),
-            detail: String::new(),
-            look: Look::Plain,
-            node,
-        };
-        let rows = [
-            row(1, Node::Image("orphan".into())),
-            row(0, Node::Section(Section::Containers)),
-            row(2, Node::Container("deep".into())),
-            row(1, Node::Container("a".into())),
-        ];
-        let tree = Tree::of(&rows);
-        assert_eq!(tree.top, [1]);
-        assert_eq!(tree.below[1], [3]);
-        assert!(tree.below[2].is_empty());
-        assert_eq!(tree.index.len(), 4);
-    }
-
-    #[test]
-    fn a_node_listed_twice_is_found_at_its_first_row() {
-        let row = |level: usize, node: Node| Row {
-            level,
-            label: String::new(),
-            detail: String::new(),
-            look: Look::Plain,
-            node,
-        };
-        let rows = [
-            row(0, Node::Section(Section::Compose)),
-            row(1, Node::Container("a".into())),
-            row(0, Node::Section(Section::Containers)),
-            row(1, Node::Container("a".into())),
-        ];
-        let tree = Tree::of(&rows);
-        assert_eq!(tree.index.get(&Node::Container("a".into())), Some(&1));
-        assert_eq!(tree.below[2], [3]);
-        assert!(Tree::of(&[]).top.is_empty());
     }
 
     #[test]

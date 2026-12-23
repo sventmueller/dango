@@ -186,7 +186,7 @@ fn run(chosen: &'static Case) {
 
 fn opened(controller: Retained<WindowController>) {
     let chosen = case();
-    controller.open_file(&root().join(chosen.main));
+    controller.tabs().open_file(&root().join(chosen.main));
     END.poll(
         WAIT,
         // An editor gets its server's slot a moment after it opens, later under coverage.

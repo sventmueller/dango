@@ -48,20 +48,46 @@ impl View3d {
     }
 }
 
+/// The way the window shows a terminal after `kind`, none for the program's own.
+fn next(kind: Option<CameraKind>) -> Option<CameraKind> {
+    match kind {
+        None => Some(CameraKind::Ortho),
+        Some(CameraKind::Ortho) => Some(CameraKind::Persp),
+        Some(CameraKind::Persp) => Some(CameraKind::Mobius),
+        Some(CameraKind::Mobius | CameraKind::Flat) => None,
+    }
+}
+
 impl TerminalView {
     /// Shows the terminal in the next way of the four, back to flat after the Möbius band.
     pub fn cycle_3d(&self) {
         let kind = &self.ivars().view3d.kind;
-        let next = match kind.get() {
-            None => Some(CameraKind::Ortho),
-            Some(CameraKind::Ortho) => Some(CameraKind::Persp),
-            Some(CameraKind::Persp) => Some(CameraKind::Mobius),
-            Some(CameraKind::Mobius | CameraKind::Flat) => None,
-        };
-        kind.set(next);
+        kind.set(next(kind.get()));
         self.ivars().screen.refresh(self, true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_toggle_comes_back_to_the_programs_own_view_after_three_others() {
+        let ways: Vec<_> =
+            std::iter::successors(Some(None), |kind| Some(next(*kind)).filter(Option::is_some)).collect();
+        assert_eq!(
+            ways,
+            [
+                None,
+                Some(CameraKind::Ortho),
+                Some(CameraKind::Persp),
+                Some(CameraKind::Mobius)
+            ]
+        );
     }
 }
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub(crate) use selftest_probe::*;

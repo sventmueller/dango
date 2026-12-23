@@ -1,0 +1,27 @@
+[package]
+name = "ide-servers"
+version.workspace = true
+description = "The servers the app is a client of, without a window: the ones the user added and how each is reached, the workspaces this Mac's server lists, and what runs in front in its terminals"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-core.workspace = true
+ide-process.workspace = true
+ide-remote.workspace = true
+ide-server-client.workspace = true
+ide-terminal.workspace = true
+ide-wire.workspace = true
+serde.workspace = true
+splat-i18n.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }
+ide-server.workspace = true
+serde_json.workspace = true

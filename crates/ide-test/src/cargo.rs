@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::reading::Changes;
+use crate::changes::Changes;
 use crate::{Command, DebugTarget, Location, Report, Scope, State, Test, TestId, command, place};
 
 pub(crate) fn list(root: &Path) -> Command {

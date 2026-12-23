@@ -12,7 +12,7 @@ use objc2::rc::Retained;
 
 use super::AppHost;
 
-impl ide_ui_companion::Host for AppHost {
+impl ide_ui_companion::StateHost for AppHost {
     fn state(&self) -> Rc<ide_ui_companion::State> {
         self.context().companion().clone()
     }
@@ -20,7 +20,9 @@ impl ide_ui_companion::Host for AppHost {
     fn container(&self) -> &str {
         ide_product::ICLOUD_CONTAINER
     }
+}
 
+impl ide_ui_companion::SidebarHost for AppHost {
     fn workspaces(&self) -> Vec<Workspace> {
         let Some(cx) = self.try_context() else {
             return Vec::new();
@@ -45,6 +47,19 @@ impl ide_ui_companion::Host for AppHost {
             .unwrap_or_default()
     }
 
+    fn is_opening(&self, workspace: Workspace) -> bool {
+        self.window(workspace.id())
+            .is_some_and(|controller| controller.folder().is_loading())
+    }
+
+    fn when_opened(&self, workspace: Workspace, then: Box<dyn FnOnce()>) {
+        if let Some(controller) = self.window(workspace.id()) {
+            controller.folder().when_ready(move |_| then());
+        }
+    }
+}
+
+impl ide_ui_companion::PlacesHost for AppHost {
     fn remote(&self, workspace: Workspace) -> Option<Remote> {
         let remote = crate::window::remote_of(&*self.window(workspace.id())?)?;
         let target = remote.target();
@@ -67,19 +82,20 @@ impl ide_ui_companion::Host for AppHost {
         crate::window::workspaces::listed_entry(&window).map(|entry| entry.id)
     }
 
-    fn git(&self, workspace: Workspace) -> Option<GitSummary> {
-        let controller = self.window(workspace.id())?;
-        let git = ide_ui_git::summary(controller.context().git(), &*controller)?;
-        let (ahead, behind) = git.ahead_behind.unwrap_or((0, 0));
-        Some(GitSummary {
-            branch: git.branch,
-            changes: clamped(git.changed),
-            ahead,
-            behind,
-            lines: git.lines.map(|(added, removed)| (clamped(added), clamped(removed))),
-        })
+    fn server_terminal(&self, workspace: Workspace, tab: TabId) -> Option<u64> {
+        crate::terminal::of_document(&*self.window(workspace.id())?, tab)?
+            .joined()
+            .server
     }
 
+    fn server_tab(&self, workspace: Workspace, tab: TabId) -> Option<String> {
+        let controller = self.window(workspace.id())?;
+        let local = crate::server_tabs::local_of(&controller, tab)?;
+        controller.context().server_tabs().tab_of(&local)
+    }
+}
+
+impl ide_ui_companion::TerminalsHost for AppHost {
     fn terminals(&self, workspace: Workspace) -> Vec<Terminal> {
         self.window(workspace.id())
             .map(|controller| crate::window::workspaces::terminals(&controller))
@@ -95,18 +111,6 @@ impl ide_ui_companion::Host for AppHost {
         Some(view)
     }
 
-    fn server_terminal(&self, workspace: Workspace, tab: TabId) -> Option<u64> {
-        crate::terminal::of_document(&*self.window(workspace.id())?, tab)?
-            .joined()
-            .server
-    }
-
-    fn server_tab(&self, workspace: Workspace, tab: TabId) -> Option<String> {
-        let controller = self.window(workspace.id())?;
-        let local = crate::server_tabs::local_of(&controller, tab)?;
-        controller.context().server_tabs().tab_of(&local)
-    }
-
     fn running(&self, _workspace: Workspace, tab: TabId) -> Option<String> {
         self.try_context()?
             .terminals()
@@ -117,40 +121,38 @@ impl ide_ui_companion::Host for AppHost {
     fn open_terminal(&self, workspace: Workspace, cwd: &Path, command: Option<String>) -> Option<TabId> {
         crate::terminal::open_with(&*self.window(workspace.id())?, cwd, command)
     }
+}
 
-    fn unsaved_below(&self, root: &Path) -> Vec<PathBuf> {
-        crate::editor::unsaved_below(root)
-    }
-
-    fn folder_trusted(&self, _workspace: Workspace, folder: &Path) -> bool {
-        crate::project::is_trusted(folder)
-    }
-
-    fn orders(&self) -> bool {
-        true
+impl ide_ui_companion::SummariesHost for AppHost {
+    fn git(&self, workspace: Workspace) -> Option<GitSummary> {
+        let controller = self.window(workspace.id())?;
+        let git = ide_ui_git::summary(controller.context().git(), &*controller)?;
+        let (ahead, behind) = git.ahead_behind.unwrap_or((0, 0));
+        Some(GitSummary {
+            branch: git.branch,
+            changes: clamped(git.changed),
+            ahead,
+            behind,
+            lines: git.lines.map(|(added, removed)| (clamped(added), clamped(removed))),
+        })
     }
 
     fn ci(&self, workspace: Workspace) -> Option<CiSummary> {
         crate::companion::ci_summary(&*self.window(workspace.id())?)
     }
 
-    fn more_sessions(&self, workspace: Workspace, id: &str) -> Vec<Session> {
-        let Some(controller) = self.window(workspace.id()) else {
-            return Vec::new();
-        };
-        let Some(root) = controller.folder().project_root() else {
-            return Vec::new();
-        };
-        crate::companion::orders_of(controller.context(), &root, id)
+    fn unsaved_below(&self, root: &Path) -> Vec<PathBuf> {
+        crate::editor::unsaved_below(root)
     }
+}
 
-    fn act(&self, prefix: &str, action: &Action, answer: Answer) {
-        match self.try_context() {
-            Some(cx) => crate::companion::act(&cx, prefix, action, answer),
-            None => drop(answer),
-        }
+impl ide_ui_companion::TrustPolicyHost for AppHost {
+    fn folder_trusted(&self, _workspace: Workspace, folder: &Path) -> bool {
+        crate::trust::is_trusted_from(&self.0, folder)
     }
+}
 
+impl ide_ui_companion::AccountsHost for AppHost {
     fn accounts(&self) -> Vec<KeptAccounts> {
         match self.try_context() {
             Some(cx) if crate::agent_accounts::enabled() => crate::window::account_menu::kept(&cx),
@@ -168,6 +170,29 @@ impl ide_ui_companion::Host for AppHost {
     fn read_usage(&self, account: &Account) {
         if let Some(cx) = self.try_context() {
             crate::window::account_menu::read_usage(&cx, account);
+        }
+    }
+}
+
+impl ide_ui_companion::ExtrasHost for AppHost {
+    fn orders(&self) -> bool {
+        true
+    }
+
+    fn more_sessions(&self, workspace: Workspace, id: &str) -> Vec<Session> {
+        let Some(controller) = self.window(workspace.id()) else {
+            return Vec::new();
+        };
+        let Some(root) = controller.folder().project_root() else {
+            return Vec::new();
+        };
+        crate::companion::orders_of(controller.context(), &root, id)
+    }
+
+    fn act(&self, prefix: &str, action: &Action, answer: Answer) {
+        match self.try_context() {
+            Some(cx) => crate::companion::act(&cx, prefix, action, answer),
+            None => drop(answer),
         }
     }
 

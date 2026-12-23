@@ -9,7 +9,7 @@ use std::rc::Rc;
 use ide_dap::persisted::{ConsoleKind, ConsoleLine};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
-use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, sel};
+use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
     NSAccessibility, NSBox, NSColor, NSScrollView, NSStackView, NSTextField, NSTextStorage, NSTextView,
     NSUserInterfaceLayoutOrientation, NSView,
@@ -327,80 +327,6 @@ fn views(
     pin_sides(&scroll, &stack, 0.0);
     scroll.setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Vertical);
     (stack.into_super(), text, (input, input_frame), finished)
-}
-
-impl DebugPanel {
-    /// The console of the tab `tab`.
-    pub(crate) fn console_of_tab(&self, tab: TabId) -> Option<Rc<ConsoleTab>> {
-        self.ivars()
-            .links
-            .borrow()
-            .consoles
-            .iter()
-            .find(|c| c.tab == Some(tab))
-            .cloned()
-    }
-
-    /// The console of the session `session`.
-    pub(crate) fn console_of(&self, session: u64) -> Option<Rc<ConsoleTab>> {
-        self.ivars()
-            .links
-            .borrow()
-            .consoles
-            .iter()
-            .find(|c| c.session.get() == Some(session))
-            .cloned()
-    }
-
-    /// The tab of a console closed.
-    pub(crate) fn console_closed(&self, tab: TabId) {
-        self.ivars().links.borrow_mut().consoles.retain(|c| c.tab != Some(tab));
-    }
-
-    /// Opens the finished console `title` with `history`, as the layout brings it back.
-    pub(crate) fn reopen_console(&self, title: &str, history: Vec<ConsoleLine>) -> bool {
-        let Some(controller) = self.controller() else {
-            return false;
-        };
-        let console = ConsoleTab::reopen(self, &controller, title, history);
-        self.ivars().links.borrow_mut().consoles.push(console);
-        true
-    }
-
-    /// The expression typed into the console of the tab the field belongs to, evaluated in the paused frame.
-    pub(super) fn console_typed(&self, sender: Option<&AnyObject>) {
-        let Some(field) = sender.and_then(|s| s.downcast_ref::<NSTextField>()) else {
-            return;
-        };
-        let Some(console) = TabId::from_tag(field.tag()).and_then(|tab| self.console_of_tab(tab)) else {
-            return;
-        };
-        let text = field.stringValue().to_string();
-        let Some(expression) = console.ask(&text) else { return };
-        let Some(session) = console.session.get() else { return };
-        self.evaluate_in_console(session, &expression);
-    }
-
-    /// The console whose field is `field`.
-    pub(crate) fn console_of_field(&self, field: &NSTextField) -> Option<Rc<ConsoleTab>> {
-        TabId::from_tag(field.tag())
-            .and_then(|tab| self.console_of_tab(tab))
-            .filter(|c| std::ptr::eq(&*c.input, field))
-    }
-
-    /// ↑ and ↓ in a console's field go through what was asked.
-    pub(super) fn console_key(&self, field: &NSTextField, older: bool) -> bool {
-        match TabId::from_tag(field.tag())
-            .and_then(|tab| self.console_of_tab(tab))
-            .filter(|c| std::ptr::eq(&*c.input, field))
-        {
-            Some(console) => {
-                console.step_history(older);
-                true
-            }
-            None => false,
-        }
-    }
 }
 
 #[cfg(test)]

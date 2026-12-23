@@ -6,3 +6,4 @@
 "OpenCode: {}" = "OpenCode: {}";
 "Standard" = "Default";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "It is unclear whether the agent took the message. Check the conversation before you send it again.";
+"Der Agent ist nicht erreichbar." = "The agent cannot be reached.";

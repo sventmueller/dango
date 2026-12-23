@@ -1,4 +1,5 @@
-//! The models behind the panel, the Leitstand tab and the fleet line (E175), and the figures of E180.
+//! The models behind the panel, the Leitstand tab and the fleet line (E175), and the figures per role, agent and model
+//! (E180).
 
 mod support;
 

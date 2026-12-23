@@ -4,6 +4,7 @@ use ide_thread::{Thread, ThreadId, Update};
 use std::sync::Arc;
 
 use super::*;
+use crate::Hub;
 use crate::tabs::workspace_list::{Remembered, Trust as _};
 
 pub(crate) fn identity(device: Device) -> Identity {
@@ -185,7 +186,7 @@ fn a_folder_nobody_reported_is_locked_until_it_is_trusted_on_any_system() {
     assert!(workspace.trusted && !workspace.runs_untrusted);
     assert_eq!(
         workspace.agents,
-        super::super::catalogue::offers(&hub),
+        crate::catalogue::offers(hub.agents(), hub.companion().agents()),
         "what is installed here"
     );
 }
@@ -213,7 +214,7 @@ fn a_trusted_workspace_without_a_client_offers_the_servers_agents() {
     let hub = Hub::new("9.9.9", |_| {});
     assert_eq!(
         shown_workspace(&hub, &workspace, "w", &identity).agents.len(),
-        super::super::catalogue::offers(&hub).len()
+        crate::catalogue::offers(hub.agents(), hub.companion().agents()).len()
     );
     workspace.remote = Some("box".into());
     assert!(
@@ -224,7 +225,10 @@ fn a_trusted_workspace_without_a_client_offers_the_servers_agents() {
     workspace.trusted = false;
     workspace.runs_untrusted = true;
     let shown = shown_workspace(&hub, &workspace, "w", &identity);
-    assert_eq!(shown.agents.len(), super::super::catalogue::offers(&hub).len());
+    assert_eq!(
+        shown.agents.len(),
+        crate::catalogue::offers(hub.agents(), hub.companion().agents()).len()
+    );
     assert!(!shown.orders && shown.git.is_none() && shown.ci.is_none());
 }
 
@@ -406,21 +410,17 @@ pub(crate) fn start_claude(hub: &Hub, dir: &Path) -> u64 {
 
 /// Starts the session of `launch` on `hub`; its number.
 pub(crate) fn start_launch(hub: &Hub, launch: &ide_session::PortableLaunch) -> u64 {
-    let launch = ide_wire::Content::of(launch).expect("serializes");
     let (tell, heard) = std::sync::mpsc::channel();
     hub.agents().start_here(
-        &launch,
+        launch.clone(),
         Box::new(move |reply| {
             let _ = tell.send(reply);
         }),
     );
-    let reply = heard
+    let started = heard
         .recv_timeout(std::time::Duration::from_secs(30))
         .expect("an answer");
-    let ide_wire::Reply::Started { session } = reply else {
-        panic!("the stand-in does not start: {reply:?}");
-    };
-    session
+    started.expect("the stand-in starts")
 }
 
 #[test]
@@ -539,7 +539,7 @@ fn a_kept_tab_goes_by_its_own_id_while_it_runs_and_over_a_restart() {
     let running = vec![agent(9, "claude", "/w/app", Some("conv"), "Claude")];
     let shown = snapshot(&before, &running, &mac);
     assert_eq!(shown.sessions[0].id, ids.tab(&id), "not the session's number (F7)");
-    let thread = crate::bridge::thread_view(&before, &ids, &running[0]);
+    let thread = crate::cloud::threads::thread_view(&before, &ids, &running[0]);
     assert_eq!(thread.session, ids.tab(&id), "its thread record goes by the same id");
     assert_eq!(names::resolve(&before, &ids, &running, &ids.tab(&id)), ids.agent(9));
     drop(before);
@@ -562,4 +562,25 @@ fn a_kept_tab_goes_by_its_own_id_while_it_runs_and_over_a_restart() {
         ids.agent(12),
         "a prompt the iPhone kept under the old id reaches the tab's new session"
     );
+}
+
+#[test]
+fn a_terminal_names_the_agent_in_front_of_it() {
+    let named = |front| {
+        agent_in_front(&TerminalInfo {
+            id: 1,
+            cwd: "/w/app".into(),
+            title: "zsh".into(),
+            front,
+            password: false,
+            running: true,
+            name: None,
+            pid: 1,
+        })
+    };
+    assert_eq!(
+        named(ide_wire::TerminalFront::Agent("claude".into())).as_deref(),
+        Some("claude")
+    );
+    assert_eq!(named(ide_wire::TerminalFront::Shell("zsh".into())), None);
 }

@@ -9,9 +9,9 @@ use ide_product::{BUNDLE_ID, NAME, UPDATE_PUBLIC_KEY};
 use crate::*;
 
 /// Sparkle's GitHub release, pinned by the checksum of its archive; the same as Splat's and Lowspeak's.
-pub(crate) const SPARKLE_VERSION: &str = "2.10.1";
+pub(crate) const SPARKLE_VERSION: &str = "2.11.1";
 
-const SPARKLE_SHA256: &str = "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27";
+const SPARKLE_SHA256: &str = "d1ab0b72bb04127d1bc3c530a65521a69399149c772d18937e4b5a18a73ade98";
 
 /// The public key of a dry run, while `UPDATE_PUBLIC_KEY` is empty.
 const DRY_RUN_UPDATE_KEY: &str = "DRY-RUN-NO-UPDATE-KEY";

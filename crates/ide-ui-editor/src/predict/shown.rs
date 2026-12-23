@@ -281,6 +281,8 @@ pub(crate) fn status_item(mtm: MainThreadMarker, view: &EditorTextView, stack: &
 /// Shows `title` in the status bar's switch, with `tip` as its tooltip; greyed out when it can do nothing.
 pub(crate) fn set_status(view: &EditorTextView, title: &str, tip: &str, enabled: bool) {
     let Ok(state) = view.ivars().predict.try_borrow() else {
+        let (title, tip) = (title.to_string(), tip.to_string());
+        view.once_free(move |view| set_status(view, &title, &tip, enabled));
         return;
     };
     if let Some(button) = &state.parts.button {

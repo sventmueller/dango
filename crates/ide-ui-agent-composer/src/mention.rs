@@ -128,7 +128,7 @@ pub fn resolve_files(text: &str, cwd: &Path) -> (String, Vec<Attachment>) {
         } else {
             cwd.join(&path)
         };
-        if !full.is_file() {
+        if !is_there(&full) {
             continue;
         }
         let outside = super::outside::is_outside(&full, cwd);
@@ -150,6 +150,11 @@ pub fn resolve_files(text: &str, cwd: &Path) -> (String, Vec<Attachment>) {
     }
     out.push_str(&text[copied..]);
     (out, attachments)
+}
+
+fn is_there(file: &Path) -> bool {
+    ide_core::main_guard::blocking("looking for a mentioned file");
+    file.is_file()
 }
 
 pub fn mentions(text: &str, which: &Mention) -> bool {

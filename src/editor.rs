@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::rc::Rc;
 
-use ide_core::settings::{Settings as Stored, State as Remembered, StateKey, keys};
+use ide_core::settings::{Key, Settings as Stored, State as Remembered, StateKey, keys};
 use ide_document::Change;
 use ide_document::recovery::Recovery;
 use ide_ui_common::text_view::EditorSerial;
@@ -39,7 +39,10 @@ impl EditorWindow for EditorTextView {
 /// Follows the settings `names` in every editor of `cx` and, with the size of their text, in its previews.
 pub(crate) fn settings_changed(cx: &AppContext, names: &[String]) {
     ide_ui_editor::settings_changed(cx.editor(), names);
-    if names.iter().any(|name| name == keys::CODE_LENS.declared().name) {
+    if names
+        .iter()
+        .any(|name| name == ide_ui_lsp::keys::CODE_LENS.declared().name)
+    {
         ide_ui_lsp::lens::settings_changed(cx.lsp());
     }
     if names.iter().any(|name| name == keys::FONT_SIZE.declared().name) {
@@ -66,13 +69,27 @@ impl EditorHost {
     fn editor(&self, serial: EditorSerial) -> Option<Retained<EditorTextView>> {
         self.0.with(|cx| find_editor_in(cx.editor(), serial))?
     }
+
+    /// Tells the user when `written`, the outcome of changing `key`, was not kept, and has the editors, which took the
+    /// change already, follow the setting again.
+    fn stored(&self, what: &str, key: &Key<bool>, written: std::io::Result<()>) {
+        if ide_ui_common::unsaved::kept(what, written) {
+            return;
+        }
+        let (back, names) = (self.0.clone(), [key.declared().name.to_string()]);
+        crate::util::main_soon(move || {
+            back.with(|cx| settings_changed(cx, &names));
+        });
+    }
 }
 
-impl Host for EditorHost {
+impl ide_ui_editor::StateHost for EditorHost {
     fn state(&self) -> Rc<State> {
         self.0.with(|cx| cx.editor().clone()).unwrap_or_default()
     }
+}
 
+impl ide_ui_editor::SettingsHost for EditorHost {
     fn style(&self) -> Style {
         Style {
             tab: TabKind::Editor,
@@ -89,31 +106,53 @@ impl Host for EditorHost {
         let stored = Stored::load_user();
         Settings {
             font_size: stored.get(&keys::FONT_SIZE),
-            vim_mode: stored.get(&keys::VIM_MODE),
-            vim_clipboard: stored.get(&keys::VIM_CLIPBOARD),
-            show_whitespace: stored.get(&keys::SHOW_WHITESPACE),
+            vim_mode: stored.get(&ide_ui_editor::keys::VIM_MODE),
+            vim_clipboard: stored.get(&ide_ui_editor::keys::VIM_CLIPBOARD),
+            show_whitespace: stored.get(&ide_ui_editor::keys::SHOW_WHITESPACE),
             wrap: false,
         }
     }
 
     fn set_vim_mode(&self, on: bool) {
-        if let Err(error) = Stored::load_user().set(&keys::VIM_MODE, &on) {
-            crate::diag::report("saving the Vim mode", error);
-        }
+        let written = Stored::load_user().set(&ide_ui_editor::keys::VIM_MODE, &on);
+        self.stored("saving the Vim mode", &ide_ui_editor::keys::VIM_MODE, written);
     }
 
     fn set_show_whitespace(&self, on: bool) {
-        if let Err(error) = Stored::load_user().set(&keys::SHOW_WHITESPACE, &on) {
-            crate::diag::report("saving the whitespace setting", error);
-        }
+        let written = Stored::load_user().set(&ide_ui_editor::keys::SHOW_WHITESPACE, &on);
+        self.stored(
+            "saving the whitespace setting",
+            &ide_ui_editor::keys::SHOW_WHITESPACE,
+            written,
+        );
     }
 
     fn bracket_colors(&self) -> bool {
-        Stored::load_user().get(&keys::BRACKET_COLORS)
+        Stored::load_user().get(&ide_ui_editor::keys::BRACKET_COLORS)
     }
+}
 
+impl ide_ui_editor::CopiesHost for EditorHost {
     fn copies(&self) -> Result<Recovery, NoCopies> {
         Ok(Recovery::in_data_dir())
+    }
+
+    fn when_restored(&self, workspace: WorkspaceId, path: &Path, then: Then) -> Result<(), Then> {
+        match self.window(workspace) {
+            Some(controller) => controller.restoring().when_restored_editor(path, then),
+            None => Err(then),
+        }
+    }
+
+    fn history(&self) -> Option<ide_document::history::History> {
+        self.0
+            .with(|cx| cx.editor().local_history(ide_document::history::History::in_data_dir))
+    }
+}
+
+impl ide_ui_editor::DiskHost for EditorHost {
+    fn store(&self, path: &Path) -> Option<std::sync::Arc<dyn ide_document::Store>> {
+        ide_ui_remote::store_of(path)
     }
 
     fn charset(&self, path: &Path) -> Option<ide_document::Charset> {
@@ -135,15 +174,12 @@ impl Host for EditorHost {
             crate::diag::report("keeping the encoding of a file", error);
         }
     }
+}
 
-    fn history(&self) -> Option<ide_document::history::History> {
-        self.0
-            .with(|cx| cx.editor().local_history(ide_document::history::History::in_data_dir))
-    }
-
+impl ide_ui_editor::EventsHost for EditorHost {
     fn set_tab_dirty(&self, workspace: WorkspaceId, tab: TabId, dirty: bool) {
         if let Some(controller) = self.window(workspace) {
-            controller.set_tab_dirty(tab, dirty);
+            controller.tabs().set_dirty(tab, dirty);
         }
     }
 
@@ -170,22 +206,16 @@ impl Host for EditorHost {
         }
     }
 
-    fn toggle_preview(&self, _workspace: WorkspaceId, editor: EditorSerial) {
-        if let Some(view) = self.editor(editor) {
-            crate::preview::toggle_beside(&view);
-        }
-    }
-
-    fn preview_shown(&self, editor: EditorSerial) -> bool {
-        self.editor(editor).is_some_and(|view| {
-            view.controller()
-                .is_some_and(|controller| crate::preview::is_beside(&controller, &view))
-        })
-    }
-
     fn closing(&self, editor: EditorSerial) {
         if let Some(view) = self.editor(editor) {
             crate::preview::close_beside(&view, true);
+        }
+    }
+
+    fn stage_resolved(&self, workspace: WorkspaceId, path: &Path, content: Option<Vec<u8>>) {
+        if let Some(controller) = self.window(workspace) {
+            self.0
+                .with(|cx| ide_ui_git::stage_resolved(cx.git(), &*controller, path, content));
         }
     }
 
@@ -199,12 +229,20 @@ impl Host for EditorHost {
             None => name,
         }
     }
+}
 
-    fn when_restored(&self, workspace: WorkspaceId, path: &Path, then: Then) -> Result<(), Then> {
-        match self.window(workspace) {
-            Some(controller) => controller.restoring().when_restored_editor(path, then),
-            None => Err(then),
+impl ide_ui_editor::PreviewsHost for EditorHost {
+    fn toggle_preview(&self, _workspace: WorkspaceId, editor: EditorSerial) {
+        if let Some(view) = self.editor(editor) {
+            crate::preview::toggle_beside(&view);
         }
+    }
+
+    fn preview_shown(&self, editor: EditorSerial) -> bool {
+        self.editor(editor).is_some_and(|view| {
+            view.controller()
+                .is_some_and(|controller| crate::preview::is_beside(&controller, &view))
+        })
     }
 
     fn add_preview_tab(
@@ -216,29 +254,21 @@ impl Host for EditorHost {
     ) -> Option<TabId> {
         Some(
             self.window(workspace)?
-                .add_preview_tab(TabKind::Editor, key, title, view),
+                .tabs()
+                .add_preview(TabKind::Editor, key, title, view),
         )
     }
+}
 
+impl ide_ui_editor::ToolsHost for EditorHost {
     fn tools(&self) -> &dyn Tools {
         self
-    }
-
-    fn store(&self, path: &Path) -> Option<std::sync::Arc<dyn ide_document::Store>> {
-        ide_ui_remote::store_of(path)
-    }
-
-    fn stage_resolved(&self, workspace: WorkspaceId, path: &Path, content: Option<Vec<u8>>) {
-        if let Some(controller) = self.window(workspace) {
-            self.0
-                .with(|cx| ide_ui_git::stage_resolved(cx.git(), &*controller, path, content));
-        }
     }
 }
 
 /// Opens `path`, a file with git conflicts, in `controller`'s window with the bar that resolves them (E345).
 pub(crate) fn resolve_conflicts(controller: &WindowController, path: &Path) {
-    controller.open_file(path);
+    controller.tabs().open_file(path);
     with_opened(controller, path, ide_ui_editor::resolve_git_conflicts);
 }
 
@@ -344,7 +374,7 @@ impl Tools for EditorHost {
     }
 
     fn is_trusted(&self, root: &Path) -> bool {
-        crate::project::is_trusted(root)
+        crate::trust::is_trusted_from(&self.0, root)
     }
 
     fn prediction_changed(&self) {

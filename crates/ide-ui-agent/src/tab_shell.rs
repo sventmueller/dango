@@ -21,21 +21,21 @@ impl Shell for AgentTab {
     }
 
     fn app_ids(&self) -> bool {
-        crate::actions::app_ids(&self.agent)
+        crate::actions::app_ids(self.identity.agent())
     }
 
     fn save_outbox(&self) {
-        self.composer.outbox.save(self);
+        self.outbox.save(self);
     }
 
     fn save_then(&self, done: Kept) {
-        self.composer.outbox.save_then(self, done);
+        self.outbox.save_then(self, done);
     }
 
     fn wake(&self) {
         self.refresh_queue();
         self.parking.resume(self);
-        AgentTab::send_queued(self);
+        crate::sending::send_queued(self);
     }
 
     fn refresh_composer(&self) {
@@ -43,7 +43,7 @@ impl Shell for AgentTab {
     }
 
     fn give_back(&self, message: &UserMessage) {
-        AgentTab::give_back(self, message);
+        crate::sending::give_back(self, message);
     }
 
     fn not_sent(&self, message: &UserMessage) {
@@ -74,6 +74,6 @@ impl Shell for AgentTab {
     }
 
     fn send_queued(&self) {
-        AgentTab::send_queued(self);
+        crate::sending::send_queued(self);
     }
 }

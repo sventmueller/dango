@@ -19,7 +19,7 @@ use ide_remote::Target;
 use objc2::rc::Retained;
 use objc2_app_kit::NSWindow;
 
-use crate::{Host, Passwords, Read, Remote, Remotes};
+use crate::{Passwords, Read, Remote, Remotes};
 
 struct Stub;
 
@@ -56,7 +56,7 @@ thread_local! {
     static WINDOWS_ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-impl Host for Stub {
+impl crate::host::RemotesHost for Stub {
     fn by_token(&self, token: &str) -> Option<Rc<Remote>> {
         REMOTES.with(|remotes| remotes.by_token(token))
     }
@@ -64,7 +64,9 @@ impl Host for Stub {
     fn of_folder(&self, folder: &Path) -> Option<Rc<Remote>> {
         REMOTES.with(|remotes| remotes.of_folder(folder))
     }
+}
 
+impl crate::host::WindowsHost for Stub {
     fn window_of(&self, _base: &Path) -> Option<Retained<NSWindow>> {
         WINDOWS_ASKED.with(|asked| asked.set(asked.get() + 1));
         None
@@ -73,15 +75,9 @@ impl Host for Stub {
     fn front_window(&self) -> Option<Retained<NSWindow>> {
         None
     }
+}
 
-    fn changed(&self) {
-        note("changed".to_string());
-    }
-
-    fn resume(&self, remote: &Rc<Remote>) {
-        note(format!("resume {}", remote.target().host));
-    }
-
+impl crate::host::SecretsHost for Stub {
     fn passwords(&self) -> &'static dyn Passwords {
         &*KEYCHAIN
     }
@@ -89,7 +85,9 @@ impl Host for Stub {
     fn keychain_lane(&self) -> &'static Lane {
         &LANE
     }
+}
 
+impl crate::host::SshHost for Stub {
     fn ssh_hosts(&self) -> Vec<String> {
         Vec::new()
     }
@@ -106,6 +104,16 @@ impl Host for Stub {
         ]
         .map(str::to_string)
         .to_vec()
+    }
+}
+
+impl crate::host::EventsHost for Stub {
+    fn changed(&self) {
+        note("changed".to_string());
+    }
+
+    fn resume(&self, remote: &Rc<Remote>) {
+        note(format!("resume {}", remote.target().host));
     }
 
     fn copy_changed(&self, _remote: &Rc<Remote>, files: &[PathBuf], rescan: bool) {

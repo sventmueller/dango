@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use syn::{Item, UseTree};
+use syn::{Item, UseTree, Visibility};
 
 use super::Source;
 use super::walk::{Cx, Hooks, name, walk};
@@ -12,9 +12,18 @@ use super::walk::{Cx, Hooks, name, walk};
 /// How deep resolving may follow imports before it gives up, which only a cycle of imports reaches.
 const DEPTH: usize = 32;
 
-/// What a name means in a module, by crate root, module and name; `None` also while it is being worked out, which
-/// ends a cycle of glob imports.
-type Lookups = HashMap<(String, Vec<String>, String), Option<Vec<String>>>;
+/// What a name means in a module, by crate root, module, name and who looks; `None` also while it is being worked out,
+/// which ends a cycle of glob imports.
+type Lookups = HashMap<(String, Vec<String>, String, Seen), Option<Vec<String>>>;
+
+/// Which names of a module a lookup may find.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Seen {
+    /// All, as from the module itself and those inside it.
+    All,
+    /// Those with a visibility, as a glob import from elsewhere.
+    Shared,
+}
 
 /// The modules of every crate by crate root and module path.
 #[derive(Default)]
@@ -29,7 +38,11 @@ pub(crate) struct Index {
 #[derive(Default)]
 struct Module {
     items: BTreeSet<String>,
+    /// The private ones among `items`.
+    private: BTreeSet<String>,
     imports: Imports,
+    /// The imports among `imports` that the module hands on.
+    exports: Imports,
 }
 
 /// What a module's or a block's `use` declarations bring in.
@@ -106,9 +119,12 @@ impl Hooks for Indexer {
             .modules
             .entry((krate.to_string(), module_path.clone()))
             .or_default();
-        let ident = match item {
+        let (ident, vis) = match item {
             Item::Use(declaration) => {
                 module.imports.add(&declaration.tree);
+                if !matches!(declaration.vis, Visibility::Inherited) {
+                    module.exports.add(&declaration.tree);
+                }
                 return;
             }
             Item::Type(alias) => {
@@ -118,12 +134,12 @@ impl Hooks for Indexer {
                 self.index
                     .aliases
                     .insert((krate.to_string(), path), (module_path.clone(), (*alias.ty).clone()));
-                &alias.ident
+                (&alias.ident, &alias.vis)
             }
             Item::Mod(child) => {
                 let mut inner = module_path.clone();
                 inner.push(name(&child.ident));
-                module.items.insert(name(&child.ident));
+                module.declare(&child.ident, &child.vis);
                 self.index.modules.entry((krate.to_string(), inner)).or_default();
                 return;
             }
@@ -135,16 +151,26 @@ impl Hooks for Indexer {
                 module.imports.named.insert(name(alias), vec![name(&declaration.ident)]);
                 return;
             }
-            Item::Fn(item) => &item.sig.ident,
-            Item::Struct(item) => &item.ident,
-            Item::Enum(item) => &item.ident,
-            Item::Union(item) => &item.ident,
-            Item::Trait(item) => &item.ident,
-            Item::Const(item) => &item.ident,
-            Item::Static(item) => &item.ident,
+            Item::Fn(item) => (&item.sig.ident, &item.vis),
+            Item::Struct(item) => (&item.ident, &item.vis),
+            Item::Enum(item) => (&item.ident, &item.vis),
+            Item::Union(item) => (&item.ident, &item.vis),
+            Item::Trait(item) => (&item.ident, &item.vis),
+            Item::Const(item) => (&item.ident, &item.vis),
+            Item::Static(item) => (&item.ident, &item.vis),
             _ => return,
         };
-        module.items.insert(name(ident));
+        module.declare(ident, vis);
+    }
+}
+
+impl Module {
+    fn declare(&mut self, ident: &syn::Ident, vis: &Visibility) {
+        let ident = name(ident);
+        if matches!(vis, Visibility::Inherited) {
+            self.private.insert(ident.clone());
+        }
+        self.items.insert(ident);
     }
 }
 
@@ -213,7 +239,7 @@ impl Index {
                         return self.resolve_in(krate, module, &blocks[..at], &joined(target, rest), depth + 1);
                     }
                 }
-                match self.lookup(krate, module, first, depth + 1) {
+                match self.lookup(krate, module, first, Seen::All, depth + 1) {
                     Some(target) => joined(&target, rest),
                     None => return names.to_vec(),
                 }
@@ -223,35 +249,44 @@ impl Index {
     }
 
     /// The path from `crate` that `name` stands for in `module`, if the module defines or imports it.
-    fn lookup(&self, krate: &str, module: &[String], name: &str, depth: usize) -> Option<Vec<String>> {
+    fn lookup(&self, krate: &str, module: &[String], name: &str, seen: Seen, depth: usize) -> Option<Vec<String>> {
         if depth > DEPTH {
             return None;
         }
-        let key = (krate.to_string(), module.to_vec(), name.to_string());
+        let key = (krate.to_string(), module.to_vec(), name.to_string(), seen);
         if let Some(known) = self.looked_up.borrow().get(&key) {
             return known.clone();
         }
         self.looked_up.borrow_mut().insert(key.clone(), None);
-        let found = self.lookup_anew(krate, module, name, depth);
+        let found = self.lookup_anew(krate, module, name, seen, depth);
         self.looked_up.borrow_mut().insert(key, found.clone());
         found
     }
 
-    fn lookup_anew(&self, krate: &str, module: &[String], name: &str, depth: usize) -> Option<Vec<String>> {
+    fn lookup_anew(&self, krate: &str, module: &[String], name: &str, seen: Seen, depth: usize) -> Option<Vec<String>> {
         let info = self.modules.get(&(krate.to_string(), module.to_vec()))?;
-        if info.items.contains(name) {
+        let imports = match seen {
+            Seen::All => &info.imports,
+            Seen::Shared => &info.exports,
+        };
+        if info.items.contains(name) && (seen == Seen::All || !info.private.contains(name)) {
             return Some(from_crate(module, &[name.to_string()]));
         }
-        if let Some(target) = info.imports.named.get(name) {
+        if let Some(target) = imports.named.get(name) {
             if target.len() == 1 && target[0] == name {
                 return Some(target.clone());
             }
             return Some(self.resolve_in(krate, module, &[], target, depth + 1));
         }
-        info.imports.globs.iter().find_map(|glob| {
+        imports.globs.iter().find_map(|glob| {
             let glob = self.resolve_in(krate, module, &[], glob, depth + 1);
             let inner = glob.strip_prefix(&["crate".to_string()])?;
-            self.lookup(krate, inner, name, depth + 1)
+            let seen = if module.starts_with(inner) {
+                Seen::All
+            } else {
+                Seen::Shared
+            };
+            self.lookup(krate, inner, name, seen, depth + 1)
         })
     }
 
@@ -273,7 +308,7 @@ impl Index {
         let Some(name) = path.get(at) else {
             return path;
         };
-        match self.lookup(krate, &module, name, depth + 1) {
+        match self.lookup(krate, &module, name, Seen::All, depth + 1) {
             Some(target) if target != path[..=at] => {
                 let full = joined(&target, &path[at + 1..]);
                 if full.first().is_some_and(|f| f == "crate") && depth < DEPTH {
@@ -346,5 +381,26 @@ mod tests {
             resolved(index, &[], "ide_ui_common::util::guarded"),
             "ide_ui_common::util::guarded"
         );
+    }
+
+    #[test]
+    fn a_glob_brings_in_what_its_module_shares_and_everything_below_it() {
+        let ws = snippets(&[
+            ("src/main.rs", "mod a;\nmod b;\nmod user;\n"),
+            (
+                "src/a.rs",
+                "fn pick() {}\nuse crate::b::hidden;\npub(crate) fn open() {}\nmod inner { use super::*; }\n",
+            ),
+            ("src/b.rs", "pub fn pick() {}\npub fn hidden() {}\n"),
+            (
+                "src/user.rs",
+                "use crate::a::*;\nuse crate::b::pick as other;\nuse crate::b::*;\n",
+            ),
+        ]);
+        let index = &ws.index;
+        assert_eq!(resolved(index, &["user"], "pick"), "crate::b::pick");
+        assert_eq!(resolved(index, &["user"], "open"), "crate::a::open");
+        assert_eq!(resolved(index, &["a", "inner"], "pick"), "crate::a::pick");
+        assert_eq!(resolved(index, &["a", "inner"], "hidden"), "crate::b::hidden");
     }
 }

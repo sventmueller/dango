@@ -55,7 +55,7 @@ fn open_next(folders: Vec<PathBuf>, at: usize) {
                 return give_up(SCENARIO, "each folder opens as a workspace that shows");
             };
             for f in 0..FILES {
-                controller.open_file(&root.join(format!("file{f}.rs")));
+                controller.tabs().open_file(&root.join(format!("file{f}.rs")));
             }
             crate::terminal::open_tab(&controller, Some(&root));
             let probe = root.clone();

@@ -12,6 +12,13 @@ libfuzzer-sys = "0.4.10"
 ide-thread = { path = "../../crates/ide-thread", features = ["fuzzing"] }
 
 [[bin]]
+name = "shell_command"
+path = "fuzz_targets/shell_command.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "thread_patch"
 path = "fuzz_targets/thread_patch.rs"
 test = false

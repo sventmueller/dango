@@ -264,3 +264,5 @@
 "Konflikte lösen" = "Розвʼязати конфлікти";
 "Ausschnitt schließen" = "Закрити уривок";
 "{} annehmen" = "Прийняти {}";
+"Die Liste ist unvollständig oder veraltet. {}" = "Список неповний або застарілий. {}";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Невідомо, як побудовано вебсторінки {}. Для власного сервера GitHub, GitLab, Forgejo або Gitea допоможе правило хоста в параметрах CI.";

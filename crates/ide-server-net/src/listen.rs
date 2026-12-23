@@ -84,11 +84,12 @@ pub(super) fn accept_loop(listener: TcpListener, stop: Arc<AtomicBool>, hub: Wea
     let spawned = std::thread::Builder::new()
         .name("server-net-accept".into())
         .spawn(move || {
-            for stream in listener.incoming() {
-                if stop.load(Ordering::Acquire) {
-                    return;
-                }
-                let Ok(stream) = stream else { continue };
+            let streams = ide_core::accept::connections(
+                "taking network connections",
+                || stop.load(Ordering::Acquire),
+                || listener.accept().map(|(stream, _)| stream),
+            );
+            for stream in streams {
                 let Some(hub) = hub.upgrade() else { return };
                 let Some(seat) = seats.take() else {
                     drop(stream);

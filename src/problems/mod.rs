@@ -2,7 +2,6 @@
 //! failed commands printed in a terminal (E349), read again shortly after either changes, at once while the panel
 //! shows and otherwise when it comes into view.
 
-mod model;
 mod rows;
 mod view;
 
@@ -18,7 +17,7 @@ use objc2::rc::Retained;
 use crate::context::AppContext;
 use crate::window::WindowController;
 use ide_ui_common::workspace_host::WindowId;
-use model::Problems;
+use ide_window_model::problems::{Filter, Problems};
 use view::ProblemsPanel;
 #[cfg(feature = "selftest")]
 pub(crate) use view::selftest_probe;
@@ -90,7 +89,7 @@ pub(crate) fn changed(cx: &AppContext) {
 
 /// Shows on the window's Problems symbol how many errors and warnings `problems` holds.
 fn count(cx: &AppContext, window: WindowId, problems: &Problems) {
-    let [errors, warnings, _] = problems.counts(&model::Filter::default());
+    let [errors, warnings, _] = problems.counts(&Filter::default());
     if let Some(controller) = cx.windows().get(window.get()) {
         controller.sidebar().set_problem_counts(errors, warnings);
     }

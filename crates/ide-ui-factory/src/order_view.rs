@@ -68,7 +68,13 @@ pub(crate) fn fill(tab: &OrderTab, body: &NSStackView, detail: &Detail) -> Vec<R
     let ages = timeline(mtm, body, detail);
     divide(mtm, body);
     report(tab, body, detail);
-    if !detail.sections().is_empty() {
+    if let Some(why) = detail.unread_diff() {
+        divide(mtm, body);
+        section(mtm, body, t("Abschnitte des Diffs"));
+        let note = ui::note(mtm, why, WIDTH);
+        note.setTextColor(Some(&NSColor::systemRedColor()));
+        body.addArrangedSubview(&note);
+    } else if !detail.sections().is_empty() {
         divide(mtm, body);
         sections(tab, body, detail);
     }

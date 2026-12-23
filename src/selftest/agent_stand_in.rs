@@ -413,6 +413,20 @@ pub(crate) fn detach_turns(stand_in: &StandIn, cwd: &Path, before: &str, after: 
     stand_in.frames("turn-2.ndjson", &[text(42, after), result(43)])
 }
 
+/// The builder's turn of the `leitstand-server` scenario: it asks `question`, and the answer ends it.
+pub(crate) fn asking_turn(stand_in: &StandIn, cwd: &Path, question: &str) -> std::io::Result<()> {
+    let input = json!({"questions": [{"question": question, "header": "Format", "multiSelect": false,
+        "options": [{"label": "commas", "description": "a,b"}, {"label": "semicolons", "description": "a;b"}]}]});
+    let (tool, call) = ("AskUserQuestion", "toolu_order");
+    let asks = [
+        init(cwd),
+        tool_use(50, call, tool, &input),
+        ask("q1", call, tool, &input, &json!([])),
+    ];
+    stand_in.frames("turn-1.ndjson", &asks)?;
+    stand_in.frames("after-1.ndjson", &[tool_result(51, call, "answered"), result(52)])
+}
+
 /// A short answer that ends the turn.
 pub(crate) fn short_answer() -> Vec<Value> {
     vec![text(31, "Erledigt: [README.md](README.md)."), result(32)]

@@ -13,8 +13,8 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::CodexError;
+use crate::error::SessionError;
 use crate::protocol::{PairingAnswer, text};
-use crate::session::SessionError;
 
 mod daemon_log;
 

@@ -13,22 +13,11 @@ fn a_stored_thread_handed_over_is_replayed_behind_the_caller_and_then_goes_on() 
     send(&first, "Hello");
     idle(&first);
     let stored = ide_agent::store::load(&store).unwrap();
-    let events = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let sink = events.clone();
-    let session = Session::resume_stored(
-        config(&stub, &project, Approval::Manual, false, Some(store)),
-        stored,
-        move |event| sink.lock().unwrap().push(event),
-    );
-    let run = common::Run { session, events };
-    let replayed = idle(&run);
-    assert!(
-        entries(&replayed)
-            .iter()
-            .any(|e| matches!(&e.kind, EntryKind::AgentMessage(m) if m.markdown == "First answer.")),
-        "{:?}",
-        entries(&replayed)
-    );
+    let config = config(&stub, &project, Approval::Manual, false, Some(store));
+    let run = Run::of(|hear| Session::resume_stored(config, stored, hear));
+    wait_for(&run, "the first answer", |t| {
+        says_text(t, "First answer.") && !run.session.is_running()
+    });
     send(&run, "Again");
     wait_for(&run, "the second answer", |t| says_text(t, "Second answer."));
 }

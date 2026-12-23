@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Yksikään testi ei suorittanut";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Testien suorittama; tiedosto on muuttunut sen jälkeen";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Yksikään testi ei suorittanut; tiedosto on muuttunut sen jälkeen";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "Commit-viestin loppuosaa ei voitu lukea. {}";

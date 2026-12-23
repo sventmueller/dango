@@ -1,21 +1,12 @@
 //! The editor without text that is not in the file: the line fragments of a layout fragment, which the line numbers,
 //! whitespace marks and jumps read, and no insets.
 
-use ide_document::Change;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSEvent, NSTextLayoutFragment, NSTextLayoutManager, NSTextLineFragment};
 use objc2_foundation::{NSArray, NSDictionary, NSPoint, NSRect, NSString};
 
 use crate::EditorTextView;
-
-/// The part of the app an inset belongs to.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum Layer {
-    Inlay,
-    Diagnostics,
-    Blame,
-}
 
 /// AppKit's own layout manager, since no line has a gap.
 pub(crate) struct GapLayoutManager;
@@ -35,12 +26,6 @@ pub(crate) fn line_fragments(fragment: &NSTextLayoutFragment) -> Option<Retained
 }
 
 pub(crate) fn attach(_view: &EditorTextView) {}
-
-pub(crate) fn clear(_view: &EditorTextView, _layer: Layer) {}
-
-pub(crate) fn reset(_view: &EditorTextView) {}
-
-pub(crate) fn shift(_view: &EditorTextView, _change: &Change) {}
 
 pub(crate) fn strip_typing(_view: &EditorTextView) {}
 

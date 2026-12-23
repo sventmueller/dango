@@ -1,23 +1,22 @@
 //! A terminal view's shell: starting it, what it reports, and what the view does about it: the title, the bell, the
 //! banners, the end of the program, clearing and selecting.
 
+mod title;
+
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use ide_terminal::{Clipboard, Event, Foreground, Mark, Options, Program, Session, WorkingDirectory};
 use objc2::DefinedClass;
-use objc2_app_kit::{NSBeep, NSPasteboard, NSWorkspace};
+use objc2_app_kit::NSPasteboard;
 use splat_i18n::{t, tf};
 
+use self::title::{Telling, Title};
 use super::view::TerminalView;
 use crate::Change;
 use crate::grid::Grid;
-use crate::model::{self, BELL_FLASH, Bell, Frame};
 use ide_ui_common::util::main_after;
-
-/// How long a notice shows above the terminal.
-const NOTICE_TIME: Duration = Duration::from_secs(8);
 
 /// The program a terminal view runs and what the view keeps of what it reported.
 pub(crate) struct Process {
@@ -29,7 +28,11 @@ pub(crate) struct Process {
     remote: Cell<bool>,
     /// The working directory the shell last reported, else the one it started in.
     cwd: RefCell<PathBuf>,
-    title: RefCell<Option<String>>,
+    title: Title,
+    /// How many prompts the shell has shown.
+    prompts: Cell<usize>,
+    /// The program ended.
+    exited: Cell<bool>,
     /// The server's terminal the view joins when it starts.
     rejoin: Cell<Option<u64>>,
     /// The server's terminal the session shows.
@@ -45,7 +48,9 @@ impl Process {
             program: RefCell::new(None),
             remote: Cell::new(false),
             cwd: RefCell::new(cwd),
-            title: RefCell::new(None),
+            title: Title::default(),
+            prompts: Cell::new(0),
+            exited: Cell::new(false),
             rejoin: Cell::new(None),
             relayed: Cell::new(None),
             remote_name: Cell::new(None),
@@ -114,23 +119,31 @@ impl Process {
         }
     }
 
-    pub(crate) fn title(&self) -> Option<String> {
-        self.title.borrow().clone()
+    pub(crate) fn title(&self) -> &Title {
+        &self.title
+    }
+
+    #[cfg(feature = "selftest")]
+    pub(crate) fn prompts(&self) -> usize {
+        self.prompts.get()
+    }
+
+    /// Whether the program ended.
+    pub(crate) fn exited(&self) -> bool {
+        self.exited.get()
     }
 
     fn restart(&self, view: &TerminalView, env: &[(String, String)]) {
-        let state = &view.ivars().state;
-        if !state.exited.get() {
+        if !self.exited.replace(false) {
             return;
         }
-        state.exited.set(false);
         drop(self.session.borrow_mut().take());
         self.spawn(view, env, Vec::new());
     }
 
     /// What the session of `view` starts with now, before the app's server may take its program.
     pub(crate) fn options(&self, view: &TerminalView) -> Options {
-        let config = crate::host().config();
+        let config = crate::host::settings_host().config();
         let mut options = Options::new(self.cwd());
         options.palette = view.ivars().appearance.theme().palette.clone();
         options.scrollback = config.terminal.scrollback;
@@ -154,15 +167,18 @@ impl Process {
         ivars.blocks.new_session();
         let mut options = self.options(view);
         options.restored = restored;
-        if let Some(size) = Grid::fit(view) {
-            ivars.state.size.set(Some(size));
-        }
+        ivars.grid.start(view);
         self.relay(view.id(), &mut options, env);
-        match Session::spawn(&crate::host().spawner(), env, options, crate::listener(view.id())) {
+        match Session::spawn(
+            &crate::host::sessions_host().spawner(),
+            env,
+            options,
+            crate::listener(view.id()),
+        ) {
             Ok(session) => {
-                session.focus(ivars.state.focused.get());
+                session.focus(ivars.presence.focused());
                 session.set_graphics_loader(self.graphics_loader(view));
-                if let Some(budget) = crate::host().image_budget() {
+                if let Some(budget) = crate::host::sessions_host().image_budget() {
                     session.set_image_budget(&budget);
                 }
                 session.set_images_visible(crate::metal::Metal::in_front(view));
@@ -192,7 +208,7 @@ impl Process {
         if self.remote.get() {
             return;
         }
-        let Some(relay) = crate::host().relay_view(view, options, env, known) else {
+        let Some(relay) = crate::host::sessions_host().relay_view(view, options, env, known) else {
             return;
         };
         if known.is_some() {
@@ -207,18 +223,18 @@ impl Process {
 
     /// Reacts to what the session reports.
     pub(crate) fn handle(&self, view: &TerminalView, event: Event) {
-        let host = crate::host();
+        let host = crate::host::events_host();
         let id = view.id();
         match event {
             Event::Redraw => {
                 view.ivars().screen.redraw_requested(view);
                 // A program turns echo off for a password, then writes its prompt, which brings this redraw.
-                if view.ivars().state.focused.get() {
+                if view.ivars().presence.focused() {
                     crate::secure::refresh();
                 }
             }
             Event::Title(title) => self.set_title(view, title),
-            Event::Bell => bell(view),
+            Event::Bell => crate::bell::ring(view),
             Event::ClipboardStore {
                 clipboard: Clipboard::Clipboard,
                 text,
@@ -235,7 +251,7 @@ impl Process {
             Event::NotificationsAlive(tag) => host.changed(id, Change::NotificationsAlive(tag)),
             Event::ProgramStatus(records) => host.changed(id, Change::ProgramStatus(records)),
             Event::Exited(ending) => {
-                exited(view);
+                self.ended(view);
                 host.changed(id, Change::Exited(ending));
             }
         }
@@ -249,8 +265,7 @@ impl Process {
         for mark in marks {
             let change = match mark {
                 Mark::Prompt => {
-                    let prompts = &ivars.state.prompts;
-                    prompts.set(prompts.get() + 1);
+                    self.prompts.set(self.prompts.get() + 1);
                     ivars.field.phase('A');
                     (field, scroll_marks) = (true, true);
                     Change::Prompt
@@ -279,7 +294,7 @@ impl Process {
                     continue;
                 }
             };
-            crate::host().changed(view.id(), change);
+            crate::host::events_host().changed(view.id(), change);
         }
         if field {
             ivars.field.update_soon(view);
@@ -307,34 +322,34 @@ impl Process {
         }
     }
 
+    fn ended(&self, view: &TerminalView) {
+        self.exited.set(true);
+        let ivars = view.ivars();
+        ivars.screen.update_blink(view);
+        ivars.grid.layout(view);
+        ivars.screen.repaint(view);
+    }
+
     fn set_title(&self, view: &TerminalView, title: Option<String>) {
-        *self.title.borrow_mut() = model::shown_title(title);
+        self.title.set(title);
         self.show_title(view);
     }
 
-    /// Tells the app the title when it changed, at most every `TITLE_GAP`.
+    /// Tells the app the title when it changed, at most every so often.
     fn show_title(&self, view: &TerminalView) {
-        let state = &view.ivars().state;
-        let title = self.title();
-        let shown = title.clone().unwrap_or_default();
-        if state.tab_title.borrow().as_deref() == Some(shown.as_str()) {
-            return;
-        }
-        match state.titles.ask(Instant::now(), model::TITLE_GAP) {
-            Frame::Now => {
-                crate::host().changed(view.id(), Change::Title(title));
-                *state.tab_title.borrow_mut() = Some(shown);
-            }
-            Frame::After(wait) => {
+        match self.title.tell(Instant::now()) {
+            Telling::Now(title) => crate::host::events_host().changed(view.id(), Change::Title(title)),
+            Telling::Later(wait) => {
                 let id = view.id();
                 main_after(wait, move || {
                     if let Some(view) = crate::find(id) {
-                        view.ivars().state.titles.pending.set(false);
-                        view.ivars().process.show_title(&view);
+                        let process = &view.ivars().process;
+                        process.title.waited();
+                        process.show_title(&view);
                     }
                 });
             }
-            Frame::Pending | Frame::Stale => {}
+            Telling::Nothing => {}
         }
     }
 
@@ -347,7 +362,7 @@ impl Process {
     }
 
     pub(crate) fn select_all(&self, view: &TerminalView) {
-        let Some(size) = view.ivars().state.size.get() else {
+        let Some(size) = view.ivars().grid.size() else {
             return;
         };
         self.with(|session| {
@@ -378,39 +393,11 @@ impl Process {
 /// A program copied `text` with OSC 52: it replaces the pasteboard only while the user types in this terminal, and
 /// says so, as `cat` of a file could otherwise swap what the user copied for a command (Dango B105).
 fn program_copied(view: &TerminalView, text: &str) {
-    if !view.ivars().state.focused.get() {
+    if !view.ivars().presence.focused() {
         return;
     }
     super::clip::store(text);
     view.notify(t("Zwischenablage durch Programm ersetzt"));
-}
-
-fn bell(view: &TerminalView) {
-    let visible = !view.isHiddenOrHasHiddenAncestor() && view.window().is_some_and(|w| w.isKeyWindow());
-    let reduce_motion = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion();
-    if !visible {
-        crate::host().changed(view.id(), Change::Bell);
-    }
-    match view.ivars().state.bell(Instant::now(), visible, reduce_motion) {
-        Bell::Ignore => return,
-        Bell::Beep => return NSBeep(),
-        Bell::Flash(_) => {}
-    }
-    view.ivars().screen.repaint(view);
-    let id = view.id();
-    main_after(BELL_FLASH, move || {
-        if let Some(view) = crate::find(id) {
-            view.ivars().screen.repaint(&view);
-        }
-    });
-}
-
-fn exited(view: &TerminalView) {
-    let ivars = view.ivars();
-    ivars.state.exited.set(true);
-    ivars.screen.update_blink(view);
-    ivars.grid.layout(view);
-    ivars.screen.repaint(view);
 }
 
 impl TerminalView {
@@ -426,7 +413,7 @@ impl TerminalView {
 
     /// Whether the program in the terminal ended.
     pub fn has_exited(&self) -> bool {
-        self.ivars().state.exited.get()
+        self.ivars().process.exited()
     }
 
     /// Starts the program again in a view whose program ended, as when a remote workspace's connection came back
@@ -447,28 +434,17 @@ impl TerminalView {
 
     /// The title the program set last, if any.
     pub fn title(&self) -> Option<String> {
-        self.ivars().process.title()
+        self.ivars().process.title().get()
     }
 
     /// The name VoiceOver reads for the view, with the shell's title once it set one.
     pub fn label(&self) -> String {
-        model::label(self.ivars().process.title().as_deref())
+        self.ivars().process.title().label()
     }
 
     /// Shows `text` above the terminal for a few seconds.
     pub fn notify(&self, text: &str) {
-        let ivars = self.ivars();
-        let shown = ivars.state.next_notice();
-        ivars.parts.notice(self).show(text);
-        let id = self.id();
-        main_after(NOTICE_TIME, move || {
-            if let Some(view) = crate::find(id)
-                && view.ivars().state.is_last_notice(shown)
-                && let Some(notice) = view.ivars().parts.notice_built()
-            {
-                notice.hide();
-            }
-        });
+        self.ivars().notice.show(self, text);
     }
 }
 

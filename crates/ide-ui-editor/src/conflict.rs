@@ -3,10 +3,10 @@
 //! editor's own, and stays until one is chosen; typing goes on meanwhile, and a further change of the file updates it.
 
 use ide_core::explain::Explain;
-use ide_document::merge::{self, Reconciliation};
+use ide_document::merge;
 use std::ops::Range;
 
-use ide_document::{Change, DiskCheck, FileContent, Outcome};
+use ide_document::{Change, DiskFound, FileContent, MergeError, Outcome, ReadOnly};
 use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::workspace_host::Tabs;
 use objc2::rc::Retained;
@@ -22,10 +22,12 @@ use splat_i18n::{t, tf};
 
 use super::view::EditorTextView;
 use super::{display_name, update_dirty};
+use crate::followers::{Follower, Turn};
 use crate::util::{label, ns, set_action, symbol};
 use model::Notice;
 
 mod git;
+mod merging;
 mod model;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -33,6 +35,7 @@ mod selftest_probe;
 pub(crate) use selftest_probe::*;
 
 pub(crate) use git::{caret_moved, choose as choose_git, delete_file, mark_resolved, show_base, start as start_git};
+pub(crate) use merging::merge;
 
 /// What the bar is about.
 pub(crate) enum State {
@@ -139,61 +142,60 @@ fn button(target: &EditorTextView, title: &str, action: Sel) -> Retained<NSButto
     button
 }
 
+/// The text or what the editor knows of its file moved on since a look at the file began, which calls for another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Stale;
+
 /// Follows what a look at the file of `view` found. An editor without unsaved text takes a changed file as it is;
 /// one with unsaved text gets the bar, whatever a merge would make of it, and a gone file gets it in any case.
-pub(crate) fn follow(view: &EditorTextView, check: DiskCheck) {
-    let content = match check {
-        DiskCheck::Changed(content) => content,
-        DiskCheck::Missing => {
-            take(view, DiskCheck::Missing);
-            set(view, Some(State::Removed));
-            return;
-        }
-        check => {
-            take(view, check);
-            return;
-        }
-    };
-    let asks = matches!(
-        view.document().reconciliation(&content),
-        Reconciliation::Merged(_) | Reconciliation::Conflict(_)
-    );
-    if asks {
-        set(view, Some(State::Changed(content)));
-        return;
-    }
-    take(view, DiskCheck::Changed(content));
-    if model::settled_by_saving(view.ivars().file.conflict.borrow().as_ref()) {
-        set(view, None);
-    }
-}
-
-fn take(view: &EditorTextView, check: DiskCheck) {
-    let held = matches!(check, DiskCheck::Changed(_)).then(|| Held::of(view));
-    let lossy = matches!(
-        view.document().read_only(),
-        Some(ide_document::ReadOnly::Binary | ide_document::ReadOnly::Undecodable)
-    );
-    let clean = (held.is_some() && !lossy && !view.document().is_dirty()).then(|| view.document().snapshot());
-    let outcome = view.document_mut().take_disk(check);
-    if let (Some(clean), Ok(Outcome::Reloaded(_))) = (clean, &outcome)
-        && let Some(version) = clean.replaced_version()
-    {
-        crate::local_history::record(version);
-    }
+pub(crate) fn follow(view: &EditorTextView, found: DiskFound) -> Result<(), Stale> {
+    let read_only = view.document().read_only();
+    let held = found.edits_text().then(|| Held::of(view));
+    let clean = (held.is_some() && !read_only.is_some_and(ReadOnly::is_lossy) && !view.document().is_dirty())
+        .then(|| view.document().snapshot());
+    let outcome = view.document_mut().take_found(found);
     match outcome {
-        Ok(Outcome::Reloaded(changes) | Outcome::Merged(changes)) => {
+        Ok(Outcome::Unchanged) => {
+            // The file is back at the version the text started from, so the one the bar offers is no longer there.
+            let outdated = matches!(*view.ivars().file.conflict.borrow(), Some(State::Changed(_)));
+            if outdated {
+                set(view, None);
+            }
+            return Ok(());
+        }
+        Ok(Outcome::Diverged(content)) => {
+            set(view, Some(State::Changed(content)));
+            return Ok(());
+        }
+        Ok(Outcome::Removed) => {
+            update_dirty(view);
+            set(view, Some(State::Removed));
+            return Ok(());
+        }
+        Ok(Outcome::Reloaded(changes)) => {
+            if let Some(version) = clean.and_then(|clean| clean.replaced_version()) {
+                crate::local_history::record(version);
+            }
             view.apply_model_changes(&changes);
             if let Some(held) = held {
                 held.restore(view, &changes);
             }
-            update_dirty(view);
         }
-        Ok(Outcome::Conflict { disk, .. }) => set(view, Some(State::Changed(disk))),
-        Ok(Outcome::Kept | Outcome::Removed) => update_dirty(view),
-        Ok(Outcome::Unchanged) => {}
-        Err(error) => ide_core::diag::report("taking a file's change", format!("{error:?}")),
+        Ok(Outcome::Kept) => {}
+        Err(MergeError::Changed) => return Err(Stale),
+        Err(MergeError::Refused(error)) => {
+            ide_core::diag::report("taking a file's change", format!("{error:?}"));
+            return Ok(());
+        }
     }
+    update_dirty(view);
+    let now = view.document().read_only();
+    if now != read_only {
+        view.setEditable(now.is_none());
+        refresh(view);
+    }
+    saved(view);
+    Ok(())
 }
 
 /// The selection of an editor and the first line on screen, which stay on their text when the file's version replaces
@@ -247,6 +249,9 @@ impl Held {
 }
 
 fn set(view: &EditorTextView, state: Option<State>) {
+    if !matches!(state, Some(State::Changed(_))) {
+        merging::cancel(view);
+    }
     *view.ivars().file.conflict.borrow_mut() = state;
     refresh(view);
 }
@@ -343,35 +348,6 @@ pub(crate) fn show_differences(view: &EditorTextView) {
     super::compare::show(view.cx(), &workspace, &path, &disk.text, &buffer);
 }
 
-/// Merges the file's changes into the editor's text against the version both started from: a clean merge as one undo
-/// step, overlapping changes between conflict markers for the user to settle.
-pub(crate) fn merge(view: &EditorTextView) {
-    let Some(disk) = changed_version(view) else { return };
-    let reconciliation = view.document().reconciliation(&disk);
-    match reconciliation {
-        Reconciliation::Merged(text) => {
-            adopt(view, disk, &text);
-            set(view, None);
-        }
-        Reconciliation::Conflict(conflict) => {
-            let marked = conflict.with_markers(t("deine Fassung"), t("Fassung auf der Platte"));
-            adopt(view, disk, &marked);
-            set(view, Some(State::Marked(conflict.hunks().len())));
-            go_to_conflict(view, true);
-        }
-        Reconciliation::KeepBuffer => {
-            let text = view.document().text().to_string();
-            adopt(view, disk, &text);
-            set(view, None);
-        }
-        Reconciliation::Reload => {
-            let text = disk.text.clone();
-            adopt(view, disk, &text);
-            set(view, None);
-        }
-    }
-}
-
 /// Makes the editor's text the file's version, as one undo step.
 pub(crate) fn load(view: &EditorTextView) {
     let Some(disk) = changed_version(view) else { return };
@@ -451,6 +427,14 @@ pub(crate) fn saved(view: &EditorTextView) {
         set(view, None);
     }
 }
+
+/// The conflict markers in the text are counted again.
+pub(crate) const MARKERS: Follower = Follower::once(
+    ide_core::signpost::name!("edit: conflict"),
+    Turn::Schedule,
+    |view, _| text_changed(view),
+)
+.restarting(text_changed);
 
 /// The text changed: while conflict markers are in it, they are counted or found again once typing rests.
 pub(crate) fn text_changed(view: &EditorTextView) {

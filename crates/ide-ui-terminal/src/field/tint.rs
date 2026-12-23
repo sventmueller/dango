@@ -30,7 +30,7 @@ fn char_at(text: &str, byte: usize) -> usize {
 
 /// The colours of the line typed at `view`'s prompt as the settings ask, while the shell waits there without the field.
 pub(super) fn find(view: &TerminalView) -> Option<Tint> {
-    let input = crate::host().config().input.clone();
+    let input = crate::host::settings_host().config().input.clone();
     if !input.highlighting && !input.underline_errors || !super::raw::at_prompt(view) {
         return None;
     }

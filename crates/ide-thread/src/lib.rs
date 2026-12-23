@@ -5,7 +5,6 @@
 
 #![forbid(unsafe_code)]
 
-pub mod actor;
 pub mod capabilities;
 pub mod index;
 pub mod model;
@@ -18,6 +17,7 @@ pub mod update;
 pub use capabilities::{
     AuthMethod, Capabilities, Category, ConfigOption, Mode, OptionChoice, OptionValue, SlashCommand, TerminalSignIn,
 };
+pub use ide_base::actor;
 pub use index::{Filter, IndexEntry, ThreadIndex};
 pub use model::*;
 pub use text::Text;

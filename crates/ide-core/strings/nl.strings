@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "De andere kant heeft de verbinding geweigerd.";
 "Ein Teil des Pfads ist kein Ordner." = "Een deel van het pad is geen map.";
 "Es gibt dort schon eine Datei dieses Namens." = "Er staat daar al een bestand met deze naam.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "Het bestand is beschadigd en blijft ongewijzigd tot je het herstelt.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Het bestand kan niet worden gelezen en blijft ongewijzigd.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "Het bestand komt van een nieuwere versie en blijft ongewijzigd.";

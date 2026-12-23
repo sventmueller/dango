@@ -130,9 +130,10 @@ impl ServersSettings {
     }
 
     fn store(&self, servers: &[CustomServer]) {
-        if let Err(error) = Settings::load_user().set(&LANGUAGE_SERVERS, &servers.to_vec()) {
-            ide_ui_common::diag::report("saving the language servers", error);
-        }
+        ide_ui_common::unsaved::kept(
+            "saving the language servers",
+            Settings::load_user().set(&LANGUAGE_SERVERS, &servers.to_vec()),
+        );
         self.read();
         if let Some(views) = self.ivars().views.get() {
             views.custom.reloadData();

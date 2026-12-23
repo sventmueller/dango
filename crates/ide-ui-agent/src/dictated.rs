@@ -38,13 +38,13 @@ impl DictatedField for TabComposer {
 
     fn changed(&self) {
         if let Some(tab) = self.tab() {
-            tab.refresh_send(&tab.composer.text());
+            tab.refresh_send(&tab.views.composer().text());
         }
     }
 
     fn send(&self) {
         if let Some(tab) = self.tab() {
-            tab.submit_typed();
+            crate::sending::submit_typed(&tab);
         }
     }
 }

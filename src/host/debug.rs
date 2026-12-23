@@ -27,7 +27,7 @@ impl ide_ui_debug::Host for AppHost {
 
     fn front_editor(&self, window: WorkspaceId) -> Option<(Option<PathBuf>, Option<String>)> {
         let c = self.window(window)?;
-        let editor = crate::editor::editor_of_tab(&c, c.selected_tab()?)?;
+        let editor = crate::editor::editor_of_tab(&c, c.tabs().selected()?)?;
         let document = editor.document();
         Some((
             document.path().map(Path::to_path_buf),
@@ -37,7 +37,7 @@ impl ide_ui_debug::Host for AppHost {
 
     fn caret_line(&self, window: WorkspaceId) -> Option<(PathBuf, usize)> {
         let c = self.window(window)?;
-        let editor = crate::editor::editor_of_tab(&c, c.selected_tab()?)?;
+        let editor = crate::editor::editor_of_tab(&c, c.tabs().selected()?)?;
         let at = editor.selectedRange().location;
         let document = editor.document();
         let text = document.text();
@@ -78,7 +78,7 @@ impl ide_ui_debug::Host for AppHost {
 
 /// Opens `path` in `c`'s window with the caret at the start of `line`, counted from 0.
 pub(crate) fn reveal_line_in(c: &WindowController, path: &Path, line: usize) {
-    c.open_file(path);
+    c.tabs().open_file(path);
     // The keyboard focus stays where it is, such as in the list of frames the user goes through.
     crate::editor::with_opened(c, path, move |editor| {
         let at = {

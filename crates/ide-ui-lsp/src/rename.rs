@@ -3,7 +3,8 @@
 use crate::EditorSerial;
 use std::time::Duration;
 
-use ide_core::settings::{Settings, keys};
+use crate::keys;
+use ide_core::settings::Settings;
 use ide_lsp::Error;
 use ide_lsp::lsp_types::{FormattingOptions, PrepareRenameResponse};
 use ide_ui_common::alert::{Alert, Role, first, warn};

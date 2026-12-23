@@ -95,7 +95,7 @@ pub(super) fn run(controller: Retained<WindowController>, remote: Rc<Remote>, th
             move || landed.is_file(),
             move |copied| {
                 check("its files come into the copy", copied, file.display().to_string());
-                controller.open_file(&file);
+                controller.tabs().open_file(&file);
                 let ended = Ended {
                     remote,
                     names,

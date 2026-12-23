@@ -5,18 +5,17 @@
 //! |---|---|---|
 //! | Claude | `ide_claude::OrderBounds`: `dontAsk` (or `default` without O1, where `reset --hard` and `clean` ask), edits allowed in worktree and build folder, git beyond the worktree denied, sandbox with `failIfUnavailable` and no unsandboxed commands, both read blocks, `network.allowedDomains`, no MCP, no web tools, no bypass; only user settings plus the frozen folder's `CLAUDE.md` files and deny and ask rules | the same without edit rules, the writing tools denied and both folders closed to commands' writes |
 //! | Codex | `ide_codex::Confinement`: a server of its own, `never`, `workspace-write` with the build folder as write root, no network, apps, plugins, web search, MCP and subagents off; no project `AGENTS.md` or `.codex/`, the frozen `AGENTS.md` as developer instructions | `read-only` |
-//! | Own agent | `ide_agent::Policy::order`: sandbox on, nothing asks but destructive git, which with O1 runs when it discards only the worktree's own work; rules files from the frozen folder | the "Nur fragen" profile |
-//! | OpenCode, ACP | refused: [`LaunchError::NoRole`] (C48, C72) | refused |
+//! | Own agent | `ide_agent::Policy::order`: sandbox on, nothing asks but destructive git, which runs with [`Order::refuse_outside`] when it discards only the worktree's own work; rules files from the frozen folder | the "Nur fragen" profile |
+//! | OpenCode, ACP | refused: [`LaunchError::NoRole`](crate::LaunchError::NoRole) (C48, C72) | refused |
 //!
-//! An allow-list of domains is refused with [`LaunchError::Unsupported`] on Codex and the own agent, which can only
+//! An allow-list of domains is refused with [`LaunchError::Unsupported`](crate::LaunchError::Unsupported) on Codex and the own agent, which can only
 //! switch the network off (C59). Each turn of an order starts after a checkpoint in the thread
 //! [`Order::checkpoint_thread`]; a failed checkpoint fails the turn. An order's session queues what
 //! `Driver::steer` hands it instead of steering the running turn.
 
 use std::path::{Path, PathBuf};
 
-use crate::launch::{Launch, LaunchError};
-use crate::rule::{Request, RequestRule, UserRule, Verdict};
+use crate::rule::{Request, RequestRule, Verdict};
 
 /// What the model reads when an order refuses a call; for the model, so not translated.
 pub const OUTSIDE_ORDER: &str = "This work order does not allow this call: it reaches beyond the order's worktree, \
@@ -70,9 +69,9 @@ pub struct Order {
     pub read_roots: Vec<PathBuf>,
     /// The domains commands may reach; none means no network.
     pub allowed_domains: Vec<String>,
-    /// Whether requests outside the bounds are refused and the agent told why; without the owner's decision O1 they
-    /// go to the user instead (C72). With it, git that discards only the worktree's own work runs without asking,
-    /// since the checkpoint before each turn brings it back (E173, C47).
+    /// Whether requests outside the bounds are refused and the agent told why; where they are not, they go to the user
+    /// instead (C72). With it, git that discards only the worktree's own work runs without asking, since the checkpoint
+    /// before each turn brings it back (E173, C47).
     pub refuse_outside: bool,
     /// The agent configuration frozen from the user's working copy (E172): the project settings and instruction files
     /// the session loads instead of the worktree's.
@@ -102,9 +101,9 @@ impl Order {
     }
 }
 
-/// The rule of a work order (E173, E189): the path's bounds let through what lies inside them, so a permission
-/// request that still comes reaches beyond them and is refused with a reason, or goes to the user without the owner's
-/// decision O1 (C72). Questions always wait for the user, plans are refused.
+/// The rule of a work order (E173, E189): the path's bounds let through what lies inside them, so a permission request
+/// that still comes reaches beyond them and is refused with a reason, or goes to the user where orders may not refuse
+/// by themselves (C72). Questions always wait for the user, plans are refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OrderRule {
     /// Whether requests outside the bounds are refused rather than left to the user.
@@ -121,46 +120,6 @@ impl RequestRule for OrderRule {
     }
 }
 
-impl Launch {
-    /// A launch of `path` in `folder`, the order's worktree, with `env` for `order`, with the path's own model and no
-    /// checkpoints.
-    pub fn ordered(
-        path: crate::AgentPath,
-        folder: impl Into<PathBuf>,
-        env: Vec<(String, String)>,
-        order: Order,
-    ) -> Launch {
-        let mut launch = Launch::new(path, folder, env, crate::UserChoices::default());
-        launch.order = Some(order);
-        launch
-    }
-
-    /// The rule the launch implies: the order's, or the user's.
-    pub fn rule(&self) -> Box<dyn RequestRule> {
-        match &self.order {
-            None => Box::new(UserRule),
-            Some(order) => Box::new(OrderRule {
-                refuse_outside: order.refuse_outside,
-            }),
-        }
-    }
-}
-
-/// Writes the words of an order's launch error.
-pub(crate) fn describe(error: &LaunchError, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    match error {
-        LaunchError::NoRole { path } => write!(f, "{path:?} takes no role in work orders: it has no sandbox"),
-        LaunchError::Unsupported { path, missing } => write!(f, "{path:?} offers no {missing}"),
-        LaunchError::Folder { folder, worktree } => write!(
-            f,
-            "an order's session works in {}, not in {}",
-            worktree.display(),
-            folder.display()
-        ),
-        LaunchError::Untrusted(_) | LaunchError::NotFound(_) | LaunchError::Start(_) => Ok(()),
-    }
-}
-
 /// Whether `a` and `b` name the same folder, links resolved where they exist.
 pub(crate) fn same_folder(a: &Path, b: &Path) -> bool {
     let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
@@ -173,7 +132,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
-    use crate::rule::RequestKind;
+    use crate::rule::{RequestKind, UserRule};
 
     fn order(id: &str, role: Role) -> Order {
         Order {

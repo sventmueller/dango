@@ -311,8 +311,8 @@ pub(crate) fn start(root: PathBuf) {
                 let _ = keys::press(&panel, RETURN.0, RETURN.1, NONE);
             }
             let titles = crate::probe::tab_titles(&controller);
-            let selected = controller.selected_tab();
-            let opened = controller.tab_with_key(&root.join("README.md").to_string_lossy());
+            let selected = controller.tabs().selected();
+            let opened = controller.tabs().with_key(&root.join("README.md").to_string_lossy());
             let focus = controller.window().map(|w| class_of_focus(&w)).unwrap_or_default();
             check(
                 "Return opens the file with the focus in its editor",
@@ -351,16 +351,16 @@ fn new_tab(root: PathBuf) {
 /// ⌥⌘` moves the focus to the other document of a tab that shows two.
 fn next_panel(root: PathBuf) {
     let Some(controller) = window_of(&root) else { return };
-    if let Some(notes) = controller.tab_with_key(&root.join("notes.txt").to_string_lossy()) {
-        controller.select_tab_by_id(notes);
+    if let Some(notes) = controller.tabs().with_key(&root.join("notes.txt").to_string_lossy()) {
+        controller.tabs().select(notes);
     }
     let Some(window) = controller.window() else { return };
-    let before = controller.selected_tab();
+    let before = controller.tabs().selected();
     // The menu shows the shortcut in the keyboard layout's own key, as ⌥⌘< on a German one.
     let (key, modifiers) = keys::shortcut_of(&window, objc2::sel!(ideFocusNextPanel:))
         .unwrap_or(("`".into(), NSEventModifierFlags::Option | COMMAND));
     let went = keys::press(&window, &key, 0, modifiers);
-    let after = controller.selected_tab();
+    let after = controller.tabs().selected();
     let focus = class_of_focus(&window);
     check(
         "⌥⌘` moves the focus to the other document of the tab",
@@ -566,11 +566,11 @@ fn button_titled(window: &NSWindow, title: &str) -> Option<Retained<NSView>> {
 /// Closes every tab, then every window, and ends once their processes did.
 fn close_all(root: PathBuf) {
     if let Some(controller) = window_of(&root) {
-        for id in controller.tab_ids() {
-            controller.close_tab(id);
+        for id in controller.tabs().ids() {
+            controller.tabs().close(id);
         }
     }
-    let closed = move || super::super::helpers::window_of(&root).is_none_or(|c| c.tab_ids().is_empty());
+    let closed = move || super::super::helpers::window_of(&root).is_none_or(|c| c.tabs().ids().is_empty());
     wait_until(closed, |_| {
         for controller in crate::probe::open_windows() {
             if let Some(window) = controller.window() {

@@ -7,6 +7,7 @@ use serde::Serialize;
 mod apply;
 mod family;
 mod parts;
+mod stand;
 
 pub use family::{Family, Waited};
 pub use parts::{Acceptance, Accounts, Crew, Review, Work};
@@ -21,6 +22,7 @@ use crate::options::RiskChoice;
 use crate::routing::{RankEntry, Vendor};
 use crate::station::{Condition, RiskClass, Role, Stage, Station};
 use crate::time::Stamp;
+use stand::Stand;
 
 /// A role's session in an order.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -126,10 +128,11 @@ pub struct Order {
     stage: Stage,
     created: Stamp,
     updated: Stamp,
-    station: Station,
+    /// Its station and what the factory waits for there.
+    #[serde(flatten)]
+    stand: Stand,
     reached: Station,
     condition: Condition,
-    phase: Phase,
     /// Its worktree, branch and operations.
     #[serde(flatten)]
     work: Work,
@@ -158,6 +161,9 @@ pub struct Order {
     #[serde(flatten)]
     family: Family,
     seq: u64,
+    /// A newer build wrote on in its log, so this one only shows it (E519).
+    #[serde(skip)]
+    newer: bool,
 }
 
 impl Order {
@@ -184,10 +190,9 @@ impl Order {
             stage: *stage,
             created: at,
             updated: at,
-            station: Station::Intake,
+            stand: Stand::new(Station::Intake, Phase::Idle),
             reached: Station::Intake,
             condition: Condition::Running,
-            phase: Phase::Idle,
             work: Work::default(),
             crew: Crew::default(),
             review: Review::default(),
@@ -206,6 +211,7 @@ impl Order {
             issue_update: None,
             family: Family::default(),
             seq: 1,
+            newer: false,
         })
     }
 
@@ -251,6 +257,19 @@ impl Order {
     /// Pauses the order without a log entry, because its log cannot be written; a restart finds it as its log says.
     pub(crate) fn pause_unlogged(&mut self, reason: crate::station::PauseReason) {
         self.condition = Condition::Paused(reason);
+    }
+
+    /// Keeps the order as it was read, since a newer build wrote on in its log.
+    pub(crate) fn hold_for_newer(&mut self) {
+        self.newer = true;
+        if !self.finished() {
+            self.pause_unlogged(crate::station::PauseReason::LogUnwritable);
+        }
+    }
+
+    /// `phase` if it is one of the order's station, else idle.
+    pub(crate) fn phase_here(&self, phase: Phase) -> Phase {
+        Stand::new(self.station(), phase).phase()
     }
 
     /// Forgets what only a running process knew: the turn, its timers, and which sessions are alive (E167).
@@ -325,7 +344,7 @@ impl Order {
     }
 
     pub fn station(&self) -> Station {
-        self.station
+        self.stand.station()
     }
 
     /// The furthest station it has begun.
@@ -338,8 +357,13 @@ impl Order {
     }
 
     /// What the factory waits for while it runs.
-    pub fn phase(&self) -> &Phase {
-        &self.phase
+    pub fn phase(&self) -> Phase {
+        self.stand.phase()
+    }
+
+    /// Whether a newer build wrote on in its log: it is shown as far as this build reads it, and nothing runs for it.
+    pub fn newer(&self) -> bool {
+        self.newer
     }
 
     /// Its worktree, branch and the operations on them.
@@ -367,7 +391,7 @@ impl Order {
 
     /// The session that works now or worked last: of the running turn, else of the station's role.
     pub fn current(&self) -> Option<&Slot> {
-        let role = self.crew.turn.as_ref().map(Turn::role).unwrap_or(match self.station {
+        let role = self.crew.turn.as_ref().map(Turn::role).unwrap_or(match self.station() {
             Station::Spec => self.spec_role(),
             Station::Review => Role::Reviewer,
             _ => Role::Builder,
@@ -464,13 +488,13 @@ impl Order {
 
     /// Whether a step of publishing runs now: the scan of the outgoing text, or an operation.
     pub fn publishing(&self) -> bool {
-        matches!(self.phase, Phase::PublishScan | Phase::Publishing { .. })
+        matches!(self.phase(), Phase::PublishScan | Phase::Publishing { .. })
     }
 
     /// Whether the user may publish it now (E177): done with its branch kept, nothing of it on its way, and not
     /// everything out yet.
     pub fn can_publish(&self) -> bool {
-        self.station == Station::Done
+        self.station() == Station::Done
             && self.condition != Condition::Aborted
             && self.work.branch_kept
             && !self.publishing()
@@ -494,7 +518,7 @@ impl Order {
 
     /// Whether it is done or aborted.
     pub fn finished(&self) -> bool {
-        self.station == Station::Done || self.condition == Condition::Aborted
+        self.station() == Station::Done || self.condition == Condition::Aborted
     }
 
     /// Its planner's questions, its split and its sub-orders (E221, E222).

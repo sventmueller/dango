@@ -1,64 +1,55 @@
+use ide_settings_sync::DeviceFile;
+
 use super::*;
 
-fn write_file(folder: &Path, file: &DeviceFile) {
-    let bytes = serde_json::to_vec_pretty(file).unwrap();
-    std::fs::write(folder.join(format!("{}.json", file.device)), bytes).unwrap();
-}
-
 #[test]
-fn a_round_writes_this_macs_file_and_leaves_out_a_mac_of_a_newer_version() {
-    let dir = ide_core::testing::Scratch::new("sync-round");
-    let folder = dir.path();
-    write_file(folder, &DeviceFile::empty("other", Settings::schema_version() + 1));
-    std::fs::write(folder.join("notes.txt"), "not a device file").unwrap();
-    std::fs::write(folder.join("broken.json"), "{").unwrap();
-    let round = round_in(folder, "mine", &Map::new()).unwrap();
-    assert_eq!(round.own.device, "mine");
-    assert_eq!(round.newer, ["other"]);
-    let written: DeviceFile = serde_json::from_slice(&std::fs::read(folder.join("mine.json")).unwrap()).unwrap();
-    assert_eq!(written.device, "mine");
-}
-
-#[test]
-fn a_second_round_reads_this_macs_own_file_back() {
-    let dir = ide_core::testing::Scratch::new("sync-again");
-    let folder = dir.path();
-    let first = round_in(folder, "mine", &Map::new()).unwrap();
-    let second = round_in(folder, "mine", &Map::new()).unwrap();
-    assert_eq!(second.own.device, first.own.device);
-    assert!(second.newer.is_empty());
-    let files: Vec<_> = std::fs::read_dir(folder).unwrap().flatten().collect();
-    assert_eq!(files.len(), 1, "one file per Mac");
-}
-
-#[test]
-fn a_folder_that_cannot_be_read_fails_the_round_with_why() {
-    let dir = ide_core::testing::Scratch::new("sync-missing");
-    let Err(error) = round_in(&dir.path().join("missing"), "mine", &Map::new()) else {
-        panic!("a missing folder is no round");
-    };
-    assert!(matches!(error, SyncError::Io(_)));
-    assert!(!error.explain().is_empty());
-}
-
-#[test]
-fn every_failure_of_a_round_explains_itself() {
-    let encode = serde_json::from_str::<Value>("{").unwrap_err();
-    let failures = [
-        SyncError::TimedOut,
-        SyncError::Encode(encode),
-        SyncError::Coordinator("refused".into()),
-        SyncError::NotWritten,
-        SyncError::NoThread(ide_core::explain::Explained("no thread".into())),
-    ];
-    for failure in failures {
-        assert!(!failure.explain().is_empty(), "{failure:?}");
-    }
+fn a_round_reads_and_writes_the_folder_through_the_file_coordinator() {
+    let dir = ide_core::testing::Scratch::new("sync-coordinated");
+    let own = DeviceFile::empty("mine", Settings::schema_version());
+    write_own(dir.path(), &own, None, coordinated_write).unwrap();
+    let read = coordinated_read(&dir.path().join("mine.json")).unwrap();
+    assert_eq!(serde_json::from_slice::<DeviceFile>(&read).unwrap(), own);
+    assert!(coordinated_read(&dir.path().join("missing.json")).is_err());
     assert_eq!(Status::default(), Status::Off);
 }
 
 #[test]
-fn the_local_values_are_named_and_icloud_drives_folder_is_in_the_home_folder() {
-    assert!(local_values().keys().all(|name| !name.is_empty()));
+fn icloud_drives_folder_is_in_the_home_folder() {
     assert!(icloud_folder().starts_with(ide_core::paths::home()));
+}
+
+/// How many presenters hear of changes in `folder`.
+fn presenters_of(folder: &Path) -> usize {
+    NSFileCoordinator::filePresenters()
+        .iter()
+        .filter_map(|presenter| presenter.presentedItemURL()?.path())
+        .filter(|path| Path::new(&path.to_string()) == folder)
+        .count()
+}
+
+#[test]
+fn another_folder_is_made_and_watched_in_place_of_the_one_before() {
+    let dir = ide_core::testing::Scratch::new("sync-folder-changed");
+    let (first, second) = (dir.path().join("first"), dir.path().join("picked/second"));
+    let sync = SettingsSync::default();
+    sync.watch(first.clone()).unwrap();
+    sync.watch(first.clone()).unwrap();
+    assert_eq!(presenters_of(&first), 1, "the same folder is watched once");
+    sync.watch(second.clone()).unwrap();
+    assert!(second.is_dir(), "the folder the user picked is made");
+    assert_eq!((presenters_of(&first), presenters_of(&second)), (0, 1));
+    drop(sync);
+    assert_eq!(presenters_of(&second), 0);
+}
+
+#[test]
+fn a_folder_that_cannot_be_made_leaves_none_watched() {
+    let dir = ide_core::testing::Scratch::new("sync-folder-refused");
+    let first = dir.path().join("first");
+    let blocked = dir.path().join("file");
+    std::fs::write(&blocked, "").unwrap();
+    let sync = SettingsSync::default();
+    sync.watch(first.clone()).unwrap();
+    assert!(sync.watch(blocked.join("below")).is_err());
+    assert_eq!(presenters_of(&first), 0, "changes there are no longer the sync's");
 }

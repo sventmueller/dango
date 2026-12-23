@@ -8,7 +8,7 @@ use ide_core::testing::thread_time;
 
 use super::*;
 use crate::disk::tests::scratch;
-use crate::merge::Choice;
+use crate::merge::{Choice, Conflict, Reconciliation};
 use crate::store::tests::Fake;
 use crate::store::{Checksum, Store};
 use crate::text::{Point, Unit};
@@ -533,6 +533,23 @@ fn a_save_refuses_to_overwrite_a_change_another_program_made() {
     );
 }
 
+/// Looks at the file of `document` and follows what the look found.
+fn follow(document: &mut Document) -> Outcome {
+    let found = document.disk_look().unwrap().run().unwrap();
+    document.take_found(found).unwrap()
+}
+
+/// The conflict between `document` and its file, with the file's version.
+fn conflict(document: &mut Document) -> (Conflict, FileContent) {
+    let Outcome::Diverged(disk) = follow(document) else {
+        panic!("changes on both sides");
+    };
+    match document.merge_job(disk).reconciled() {
+        (Reconciliation::Conflict(conflict), _, disk) => (conflict, disk),
+        (other, ..) => panic!("a conflict, not {other:?}"),
+    }
+}
+
 #[test]
 fn a_clean_document_reloads_and_a_changed_one_merges_what_changed_on_disk() {
     let dir = scratch("reload");
@@ -544,7 +561,7 @@ fn a_clean_document_reloads_and_a_changed_one_merges_what_changed_on_disk() {
     assert!(matches!(probe.check().unwrap(), DiskCheck::Unchanged));
 
     write_later(&path, "one\nTWO\nthree\nfour\n");
-    let Outcome::Reloaded(changes) = document.take_disk(probe.check().unwrap()).unwrap() else {
+    let Outcome::Reloaded(changes) = follow(&mut document) else {
         panic!("a reload");
     };
     changes.iter().for_each(|change| view_applies(&mut view, change));
@@ -553,10 +570,12 @@ fn a_clean_document_reloads_and_a_changed_one_merges_what_changed_on_disk() {
 
     view_applies(&mut view, &edit(&mut document, 0..3, "ONE"));
     write_later(&path, "one\nTWO\nthree\nFOUR\n");
-    let check = document.disk_probe().unwrap().check().unwrap();
-    let Outcome::Merged(changes) = document.take_disk(check).unwrap() else {
-        panic!("a merge");
+    let Outcome::Diverged(disk) = follow(&mut document) else {
+        panic!("changes on both sides");
     };
+    let settled = document.merge_job(disk).run("mine", "theirs");
+    assert_eq!(settled.conflicts(), 0);
+    let changes = document.settle(settled).unwrap();
     changes.iter().for_each(|change| view_applies(&mut view, change));
     assert_eq!(document.text().to_string(), "ONE\nTWO\nthree\nFOUR\n");
     assert_eq!(String::from_utf16(&view).unwrap(), "ONE\nTWO\nthree\nFOUR\n");
@@ -573,10 +592,7 @@ fn a_conflict_leaves_the_document_until_the_user_settles_it() {
     let mut document = Document::open(&path).unwrap();
     edit(&mut document, 0..4, "mine");
     write_later(&path, "theirs\n");
-    let check = document.disk_probe().unwrap().check().unwrap();
-    let Outcome::Conflict { conflict, disk } = document.take_disk(check).unwrap() else {
-        panic!("a conflict");
-    };
+    let (conflict, disk) = conflict(&mut document);
     assert_eq!(document.text().to_string(), "mine\n");
     let settled = conflict.resolve(&[Choice::DiskThenBuffer]);
     document.adopt_disk(disk, &settled).unwrap();
@@ -597,8 +613,7 @@ fn a_removed_file_leaves_its_text_unsaved_and_a_restored_one_is_known_again() {
     fs::write(&path, "text\n").unwrap();
     let mut document = Document::open(&path).unwrap();
     fs::remove_file(&path).unwrap();
-    let check = document.disk_probe().unwrap().check().unwrap();
-    assert!(matches!(document.take_disk(check).unwrap(), Outcome::Removed));
+    assert!(matches!(follow(&mut document), Outcome::Removed));
     assert!(document.is_dirty());
     assert!(!document.has_own_changes());
     edit(&mut document, 0..0, "my ");
@@ -606,9 +621,25 @@ fn a_removed_file_leaves_its_text_unsaved_and_a_restored_one_is_known_again() {
     edit(&mut document, 0..3, "");
     assert!(!document.has_own_changes());
     write_later(&path, "text\n");
-    let check = document.disk_probe().unwrap().check().unwrap();
-    assert!(matches!(document.take_disk(check).unwrap(), Outcome::Kept));
+    assert!(matches!(follow(&mut document), Outcome::Kept));
     assert!(!document.is_dirty());
+}
+
+#[test]
+fn a_save_after_the_file_was_gone_refuses_to_overwrite_what_took_its_place() {
+    let dir = scratch("came-back");
+    let path = dir.join("a.txt");
+    fs::write(&path, "text\n").unwrap();
+    let mut document = Document::open(&path).unwrap();
+    fs::remove_file(&path).unwrap();
+    follow(&mut document);
+    edit(&mut document, 0..0, "my ");
+    fs::write(&path, "theirs\n").unwrap();
+    assert!(matches!(document.save(), Err(SaveError::ChangedOnDisk)));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "theirs\n");
+    fs::remove_file(&path).unwrap();
+    document.save().unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "my text\n");
 }
 
 #[test]
@@ -619,10 +650,7 @@ fn a_file_that_turns_binary_under_unsaved_text_is_a_conflict_not_a_reload() {
     let mut document = Document::open(&path).unwrap();
     edit(&mut document, 0..0, "my ");
     write_later(&path, b"\0\x01\x02");
-    let check = document.disk_probe().unwrap().check().unwrap();
-    let Outcome::Conflict { conflict, disk } = document.take_disk(check).unwrap() else {
-        panic!("a conflict");
-    };
+    let (conflict, disk) = conflict(&mut document);
     assert_eq!(conflict.hunks()[0].buffer, "my text\n");
     document.adopt_disk(disk, &conflict.resolve(&[Choice::Disk])).unwrap();
     assert_eq!(document.read_only(), Some(ReadOnly::Binary));
@@ -663,5 +691,7 @@ fn a_document_can_be_shared_between_threads() {
     shared::<Snapshot>();
     shared::<SaveJob>();
     shared::<DiskProbe>();
+    shared::<DiskLook>();
+    shared::<DiskFound>();
     shared::<crate::recovery::Recovery>();
 }

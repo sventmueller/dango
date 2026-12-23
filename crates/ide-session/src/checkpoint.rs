@@ -5,30 +5,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use ide_core::LockRepairing;
-use ide_git::{Checkpoint, CheckpointThread, Checkpoints, CommitId, Git};
+use ide_git::{Checkpoint, CheckpointThread, Checkpoints, Git};
 
 use crate::id::TurnId;
-use crate::inbox::{Inbound, Inbox};
-
-#[derive(Debug)]
-pub(crate) enum Report {
-    /// The checkpoint before the prompt of `turn` was taken, or not.
-    Taken {
-        turn: TurnId,
-        /// The checkpoint, or why there is none.
-        result: ide_git::Result<Checkpoint>,
-    },
-    /// Recording the end of `turn` in its checkpoint failed.
-    FinishFailed { turn: TurnId, message: String },
-    /// The end of `turn` is recorded in its checkpoint.
-    Finished {
-        turn: TurnId,
-        /// The commit of the checkpoint taken before the turn.
-        started: CommitId,
-        /// The checkpoint with the end recorded.
-        finished: Checkpoint,
-    },
-}
+use crate::inbox::{Inbound, Inbox, Report};
 
 /// The checkpoints of one session's folder under one checkpoint thread, opened on first use.
 #[derive(Clone)]

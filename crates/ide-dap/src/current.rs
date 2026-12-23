@@ -207,8 +207,16 @@ impl Cargo<'_> {
                     ("CARGO_PROFILE_IDE_DEBUG_DEBUG", "true"),
                 ];
                 let dir = dir.to_string_lossy();
-                let script = crate::remote::scripts::command(there.tools().as_deref(), &dir, "cargo", args, &env);
-                crate::remote::run(adapters, *there, &script, BUILD_TIMEOUT, Some(cancel), line)
+                let script = crate::there::scripts::command(there.tools().as_deref(), &dir, "cargo", args, &env);
+                crate::there::run(
+                    adapters.supervisor(),
+                    adapters.env(),
+                    *there,
+                    &script,
+                    BUILD_TIMEOUT,
+                    Some(cancel),
+                    line,
+                )
             }
         }
     }

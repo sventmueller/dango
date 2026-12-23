@@ -26,6 +26,7 @@ selftest = []
 
 [dependencies]
 ide-core = { path = "../ide-core" }
+ide-git-files.workspace = true
 ide-process = { path = "../ide-process" }
 splat-i18n.workspace = true
 libc.workspace = true

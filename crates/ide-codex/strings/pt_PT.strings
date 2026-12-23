@@ -14,3 +14,8 @@
 "Voller Zugriff" = "Acesso total";
 "Zusammenarbeit" = "Colaboração";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Não é claro se o agente aceitou a mensagem. Consulte a conversa antes de a enviar novamente.";
+"Der Agent kennt die Einstellung {} nicht." = "O agente não conhece a definição {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "De momento, o agente não aceita mais pedidos.";
+"Die Antwort auf {} passt nicht zum Formular." = "A resposta para {} não corresponde ao formulário.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Não foi possível ler o comando na totalidade";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Não foi possível ler o pedido de permissão na totalidade";

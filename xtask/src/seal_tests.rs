@@ -31,10 +31,7 @@ pub(crate) fn repository(name: &str) -> (PathBuf, Git) {
     .map(|(key, value)| (key.to_string(), value.to_string()))
     .to_vec();
     let origin = dir.join("origin.git").display().to_string();
-    let bare = Git {
-        dir: dir.clone(),
-        env: git.env.clone(),
-    };
+    let bare = git.elsewhere(&dir);
     bare.output(&mut System, &["init", "--quiet", "--bare", "-b", BRANCH, &origin])
         .unwrap();
     bare.output(&mut System, &["init", "--quiet", "-b", BRANCH, "repo"])
@@ -64,10 +61,7 @@ fn commit(git: &Git, message: &str) {
 fn sibling(dir: &Path, git: &Git, name: &str) -> Git {
     let sibling = git.sibling(name);
     let origin = dir.join(format!("{name}-origin.git")).display().to_string();
-    let parent = Git {
-        dir: dir.to_path_buf(),
-        env: git.env.clone(),
-    };
+    let parent = git.elsewhere(dir);
     parent
         .output(&mut System, &["init", "--quiet", "--bare", "-b", BRANCH, &origin])
         .unwrap();

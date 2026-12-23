@@ -6,7 +6,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::budget::{DailyAccount, UsageReport};
+use crate::checks::Cause;
 use crate::event::{BaseRef, OpResult, TurnOutcome};
+use crate::fault::Fault;
 use crate::gates::{CommandOutcome, SecretScan};
 use crate::ids::{HunkId, OperationId, OrderId, PromptId, RequestId, RunId, SessionKey};
 use crate::log::LogFailure;
@@ -37,7 +39,8 @@ impl Input {
 pub enum RequestKind {
     /// A question in free text: the order waits for the user (E189).
     Question,
-    /// A permission outside the order's bounds that the path asks instead of refusing, without O1 (C72).
+    /// A permission outside the order's bounds that the path asks about, as long as orders may not refuse one
+    /// themselves (C72).
     OutsideBounds,
     /// A plan request, which the mode "Auftrag" refuses (E189).
     Plan,
@@ -101,6 +104,14 @@ pub struct RefChange {
     pub by_dango: bool,
 }
 
+/// What the reviewer reads of the order's work.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReviewInput {
+    pub diff: String,
+    /// The messages of the order's commits.
+    pub commits: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum InputKind {
     /// New order from the sheet (E185); `id` is the app's, unique in its data folder, `dirty` whether the working
@@ -129,7 +140,7 @@ pub enum InputKind {
         rejected: Vec<HunkId>,
     },
     /// G2 without the take-over: accept the evidence with `fingerprint` and keep the order's branch, removing its
-    /// worktree, so the user can bring it in by a merge request of their own while O2 is open (E177).
+    /// worktree, so the user can bring it in by a merge request of their own where the app may not publish it (E177).
     KeepBranch {
         order: OrderId,
         /// The fingerprint the user saw.
@@ -202,8 +213,8 @@ pub enum InputKind {
     Agents(BTreeMap<Agent, AgentStatus>),
     /// A quota was observed (C65).
     Quota(QuotaObservation),
-    /// The daily account across projects (E168).
-    Day(DailyAccount),
+    /// The daily account across projects (E168), or why nobody knows what the day spent.
+    Day(Result<DailyAccount, Cause>),
     /// The figures of the folder's order logs, for routing's tie-break (E170, E180).
     Metrics(Box<crate::metrics::Metrics>),
     /// An event of an order's session.
@@ -235,28 +246,26 @@ pub enum InputKind {
         reached: Option<OpResult>,
     },
     /// The agent configuration is frozen at `dir`, or freezing failed.
-    Frozen(OrderId, Result<String, String>),
-    /// The result of the secrets scan of a run.
-    Scanned(OrderId, RunId, SecretScan),
-    /// The ref watch's changes.
-    Refs(OrderId, Vec<RefChange>),
-    /// The diff's paths, listed by a run.
-    Diff(OrderId, RunId, Vec<Change>),
+    Frozen(OrderId, Result<String, Cause>),
+    /// The result of the secrets scan of a run, or why it could not run.
+    Scanned(OrderId, RunId, Result<SecretScan, Cause>),
+    /// The ref watch's changes, or why they are unknown.
+    Refs(OrderId, Result<Vec<RefChange>, Cause>),
+    /// The diff's paths, listed by a run, or why they are unknown.
+    Diff(OrderId, RunId, Result<Vec<Change>, Cause>),
     GateDone {
         order: OrderId,
         run_id: RunId,
         index: usize,
-        outcome: CommandOutcome,
+        /// How the command ended, or why it could not run.
+        outcome: Result<CommandOutcome, Cause>,
     },
-    /// The reviewer's input.
-    ReviewInput {
-        order: OrderId,
-        diff: String,
-        commits: String,
-    },
-    /// The manifest of inputs outside the tree (C69).
-    Manifest(OrderId, crate::evidence::Manifest),
-    /// Whether the diff against the new base is byte for byte the old one (C56), as a run compared them.
+    /// The reviewer's input, or why it could not be read.
+    ReviewInput(OrderId, Result<ReviewInput, Cause>),
+    /// The manifest of inputs outside the tree (C69), or why it could not be read.
+    Manifest(OrderId, Result<crate::evidence::Manifest, Cause>),
+    /// Whether the diff against the new base is byte for byte the old one (C56), as a run compared them; a comparison
+    /// that failed counts as different, so the user accepts again.
     Compared(OrderId, RunId, bool),
     /// The step's log could not be written for this order, so none of its effects ran (E167).
     LogFailed(LogFailure),
@@ -270,4 +279,110 @@ pub enum InputKind {
     /// The app quits: running orders pause with "app ended" before the supervisor stops their processes (E167).
     Quit,
     Tick,
+}
+
+impl InputKind {
+    /// Why the work it answers for has no result; `None` where it has one or answers for none.
+    pub fn fault(&self) -> Option<Fault> {
+        let cause = match self {
+            InputKind::Done {
+                result: OpResult::Failed { fault },
+                ..
+            } => return Some(fault.clone()),
+            InputKind::Frozen(_, Err(cause))
+            | InputKind::Scanned(.., Err(cause))
+            | InputKind::Refs(_, Err(cause))
+            | InputKind::Diff(.., Err(cause))
+            | InputKind::GateDone {
+                outcome: Err(cause), ..
+            }
+            | InputKind::ReviewInput(_, Err(cause))
+            | InputKind::Manifest(_, Err(cause)) => cause,
+            _ => return None,
+        };
+        Some(cause.fault())
+    }
+
+    /// The order it is for; `None` where it concerns the folder, every order or a new one.
+    pub fn order(&self) -> Option<&OrderId> {
+        match self {
+            InputKind::Approve(id)
+            | InputKind::CommentSpec(id, _)
+            | InputKind::DiffOpened(id)
+            | InputKind::Accept { order: id, .. }
+            | InputKind::KeepBranch { order: id, .. }
+            | InputKind::Publish { order: id, .. }
+            | InputKind::BackToBuilder(id, _)
+            | InputKind::ChangeCriteria(id, _)
+            | InputKind::ChangeOption(id, _)
+            | InputKind::ByHand(id)
+            | InputKind::BackToLeitstand(id)
+            | InputKind::Edited(id)
+            | InputKind::Abort(id)
+            | InputKind::Delete(id)
+            | InputKind::Continue(id)
+            | InputKind::Answer { order: id, .. }
+            | InputKind::AnswerQuestions { order: id, .. }
+            | InputKind::ApproveSplit { order: id, .. }
+            | InputKind::TakeIssueChange(id)
+            | InputKind::IssueRead { order: id, .. }
+            | InputKind::Session(id, ..)
+            | InputKind::SessionStarted { order: id, .. }
+            | InputKind::SessionFailed { order: id, .. }
+            | InputKind::Done { order: id, .. }
+            | InputKind::Verified { order: id, .. }
+            | InputKind::Frozen(id, _)
+            | InputKind::Scanned(id, ..)
+            | InputKind::Refs(id, _)
+            | InputKind::Diff(id, ..)
+            | InputKind::GateDone { order: id, .. }
+            | InputKind::ReviewInput(id, _)
+            | InputKind::Manifest(id, _)
+            | InputKind::Compared(id, ..) => Some(id),
+            InputKind::LogFailed(failure) => Some(&failure.order),
+            InputKind::Resume(id) => id.as_ref(),
+            InputKind::NewOrder { .. }
+            | InputKind::ConfirmGates(_)
+            | InputKind::Rules(_)
+            | InputKind::Agents(_)
+            | InputKind::Quota(_)
+            | InputKind::Day(_)
+            | InputKind::Metrics(_)
+            | InputKind::Sleep
+            | InputKind::Wake
+            | InputKind::Battery(_)
+            | InputKind::Windows(_)
+            | InputKind::Quit
+            | InputKind::Tick => None,
+        }
+    }
+
+    /// Whether the user gave it, so an order that does not take it says so.
+    pub fn commands(&self) -> bool {
+        matches!(
+            self,
+            InputKind::NewOrder { .. }
+                | InputKind::Approve(_)
+                | InputKind::CommentSpec(..)
+                | InputKind::DiffOpened(_)
+                | InputKind::Accept { .. }
+                | InputKind::KeepBranch { .. }
+                | InputKind::Publish { .. }
+                | InputKind::BackToBuilder(..)
+                | InputKind::ChangeCriteria(..)
+                | InputKind::ChangeOption(..)
+                | InputKind::ByHand(_)
+                | InputKind::BackToLeitstand(_)
+                | InputKind::Edited(_)
+                | InputKind::Abort(_)
+                | InputKind::Delete(_)
+                | InputKind::Resume(_)
+                | InputKind::Continue(_)
+                | InputKind::Answer { .. }
+                | InputKind::AnswerQuestions { .. }
+                | InputKind::ApproveSplit { .. }
+                | InputKind::ConfirmGates(_)
+                | InputKind::TakeIssueChange(_)
+        )
+    }
 }

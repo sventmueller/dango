@@ -10,15 +10,15 @@ use std::time::{Duration, Instant};
 
 use ide_terminal::event::{Notification, Progress, Urgency};
 use ide_ui_common::notify::{self, Look, Message, Response};
+use ide_ui_common::workspace_host::AgentStatus;
 use ide_ui_terminal::{TerminalView, find};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::NSColor;
 
-use super::asked::{self, Asked, PREFIX};
-use super::progress::Ring;
 use crate::context::AppContext;
 use crate::window::{TabId, WindowController};
+use ide_window_model::terminals::asked::{self, Asked, PREFIX};
+use ide_window_model::terminals::progress::Ring;
 
 /// The program of `view` rang the bell, which the view rang itself: its tab shows the red dot while the user does
 /// not see it.
@@ -85,6 +85,13 @@ fn look(cx: &AppContext, notification: &Notification) -> Look {
         .asks()
         .category(&notification.buttons, notification.report_close);
     if let Some(categories) = register {
+        let categories: Vec<notify::Category> = (categories.into_iter())
+            .map(|category| notify::Category {
+                id: category.id,
+                buttons: category.buttons,
+                reports_dismissal: category.reports_dismissal,
+            })
+            .collect();
         notify::set_categories(&categories);
     }
     Look {
@@ -160,7 +167,7 @@ fn responded(cx: &AppContext, view: u64, identifier: &str, response: Response) {
 
 fn answer(cx: &AppContext, view: u64, reply: &str) {
     #[cfg(feature = "selftest")]
-    cx.terminals().asks().note_answer(view, reply);
+    cx.terminals().answers().note(view, reply);
     #[cfg(not(feature = "selftest"))]
     let _ = cx;
     if let Some(found) = find(view) {
@@ -199,7 +206,7 @@ pub(super) fn reported(cx: &AppContext, view: u64, progress: Option<Progress>) {
         return;
     }
     if let Some((controller, tab)) = tab_of(cx, view) {
-        controller.set_tab_progress(tab, progress.map(Ring::of));
+        controller.tabs().set_progress(tab, progress.map(Ring::of));
     }
     if let Some(mtm) = MainThreadMarker::new() {
         terminals.show_progress_on_dock(mtm);
@@ -232,8 +239,8 @@ fn show_dot(cx: &AppContext, view: u64, waits: bool) {
         return;
     }
     if let Some((controller, tab)) = tab_of(cx, view) {
-        let red = waits.then(NSColor::systemRedColor);
-        controller.set_tab_status(tab, red.as_deref());
+        let status = if waits { AgentStatus::Waiting } else { AgentStatus::Idle };
+        controller.tabs().set_status(tab, status);
     }
 }
 
@@ -301,7 +308,7 @@ fn bring_forward(cx: &AppContext, view: u64) {
     let (Some((controller, tab)), Some(found)) = (tab_of(cx, view), find(view)) else {
         return;
     };
-    controller.select_tab_by_id(tab);
+    controller.tabs().select(tab);
     if let Some(window) = found.window() {
         window.makeFirstResponder(Some(&found));
     }

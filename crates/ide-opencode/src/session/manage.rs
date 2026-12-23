@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::time::SystemTime;
 
 use super::payload::UsageLimits;
-use super::{After, Event, Reply, Session, SessionError, raw, unit};
+use super::{After, Event, Reply, Session, SessionError, raw, reply, unit};
 use crate::capabilities::{self, Agent, Model, Provider};
 use crate::http::encode;
 use crate::json::{Data, take};
@@ -49,7 +49,7 @@ impl Session {
     ) -> Reply<T> {
         match self.shared.session_path(rest) {
             Ok(path) => self.shared.call(method, path, body, None, read),
-            Err(error) => Reply::failed(error, read),
+            Err(error) => reply::failed(error, read),
         }
     }
 
@@ -154,7 +154,7 @@ impl Session {
                 let target = format!("/api/experimental/session/{}/export?sanitize={sanitize}", encode(&id));
                 self.shared.call("GET", target, None, None, raw)
             }
-            None => Reply::failed(SessionError::Closed, raw),
+            None => reply::failed(SessionError::Closed, raw),
         }
     }
 

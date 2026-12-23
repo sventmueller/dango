@@ -45,22 +45,22 @@ fn the_remote_is_the_tracked_one_else_origin_else_the_first() {
     git(work, &["init", "-q", "-b", "main"]);
     git(work, &["commit", "-q", "--allow-empty", "-m", "first"]);
     let repo = discovered(work);
-    assert_eq!(remote(&repo), None, "no remote");
+    assert_eq!(remote(&repo).unwrap(), None, "no remote");
     git(work, &["remote", "add", "mirror", "https://example.com/mirror.git"]);
     assert_eq!(
-        remote(&repo),
+        remote(&repo).unwrap(),
         Some(("mirror".into(), "https://example.com/mirror.git".into()))
     );
     git(work, &["remote", "add", "origin", "https://example.com/origin.git"]);
     assert_eq!(
-        remote(&repo),
+        remote(&repo).unwrap(),
         Some(("origin".into(), "https://example.com/origin.git".into()))
     );
     git(work, &["remote", "add", "fork", "https://example.com/fork.git"]);
     git(work, &["config", "branch.main.remote", "fork"]);
     git(work, &["config", "branch.main.merge", "refs/heads/main"]);
     assert_eq!(
-        remote(&repo),
+        remote(&repo).unwrap(),
         Some(("fork".into(), "https://example.com/fork.git".into()))
     );
 }

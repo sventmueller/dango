@@ -4,7 +4,7 @@
 
 use std::rc::Rc;
 
-use ide_core::search_engine::SearchEngine;
+use ide_browser::SearchEngine;
 
 /// What the browser asks of the app beside its workspaces.
 pub trait Host {

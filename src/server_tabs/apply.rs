@@ -34,16 +34,17 @@ pub(super) fn lists(cx: &Rc<AppContext>, client: &Arc<Client>, lists: &[TabList]
         };
         let Some(controller) = window_of(cx, &entry.folder) else {
             // The launch reads the lists again once every workspace is back.
-            if cx.workspaces().is_coming(&entry.folder) {
+            if cx.workspaces().is_coming(cx.server_workspaces(), &entry.folder) {
                 continue;
             }
-            let mut kept = cx.server_tabs().kept.borrow().clone();
+            let mut kept = cx.server_tabs().bindings.kept().clone();
             let opens = plan::plan(list, None, &[], &mut kept)
                 .iter()
                 .any(|step| matches!(step, Step::Open(_)));
             if opens {
-                super::open_behind(cx, &list.workspace, entry.folder.clone(), |controller| {
-                    follow(cx, controller, list, &source);
+                let (listed, source) = (list.clone(), source.clone());
+                super::open_behind(cx, &list.workspace, entry.folder.clone(), move |controller| {
+                    follow(controller.context(), controller, &listed, &source);
                 });
             }
             continue;
@@ -56,9 +57,9 @@ pub(super) fn lists(cx: &Rc<AppContext>, client: &Arc<Client>, lists: &[TabList]
 /// are registered anew instead of closed (C16); the closes it has not taken yet go again (C11); and terminals whose
 /// open got no answer ask again under their key (F4).
 pub(super) fn took_in(cx: &AppContext, server: Option<&std::path::Path>, epoch: &str, lists: &[TabList]) {
-    let renewed = cx.server_tabs().kept.borrow_mut().new_epoch(server, epoch);
+    let renewed = cx.server_tabs().bindings.kept_mut().new_epoch(server, epoch);
     if renewed {
-        super::closes::forget(cx.server_tabs().renew(server));
+        super::closes::forget(cx.server_tabs().bindings.renew(server));
     }
     super::closes::took_in(cx, server, lists);
     let unanswered: Vec<u64> = cx.server_tabs().unanswered.borrow_mut().drain().collect();
@@ -71,12 +72,12 @@ pub(super) fn took_in(cx: &AppContext, server: Option<&std::path::Path>, epoch: 
 /// again joins it once the server runs its tab again (F1), and one that waits rests on a session asleep there (E453).
 pub(super) fn follow(cx: &Rc<AppContext>, controller: &WindowController, list: &TabList, source: &Source) {
     // Saved tabs open one per frame; planned before the last, the server's tabs would open beside them.
-    if controller.restoring().later() || controller.restoring().restoring_editor_tabs() {
+    if controller.folder().is_loading() || controller.restoring().later() || controller.restoring().is_restoring() {
         return;
     }
     let shown = shown(controller);
     let (steps, running) = {
-        let mut kept = cx.server_tabs().kept.borrow_mut();
+        let mut kept = cx.server_tabs().bindings.kept_mut();
         let steps = plan::plan(
             list,
             source.bin.as_deref(),
@@ -117,7 +118,7 @@ fn sleeps(cx: &AppContext, source: &Source, entry: &TabEntry) -> bool {
 fn shown(controller: &WindowController) -> Vec<(Shown, TabId)> {
     let agents = ide_ui_agent::of_workspace(controller);
     let mut shown = Vec::new();
-    for id in controller.tab_ids() {
+    for id in controller.tabs().ids() {
         if let Some(agent) = agents.iter().find(|agent| agent.tab() == Some(id)) {
             let thread = agent.view_snapshot();
             shown.push((
@@ -169,7 +170,7 @@ fn carry(
             back.with(|cx| read_again(cx, bin.as_deref()));
         });
     }
-    let mut front = controller.selected_tab();
+    let mut front = controller.tabs().selected();
     // An agent may know no past session of a conversation without a prompt, whose tab only the server opens again.
     let lost_front = controller.restoring().take_lost_front();
     let document = |local: &Local| shown.iter().find(|(tab, _)| tab.local == *local).map(|(_, id)| *id);
@@ -178,31 +179,33 @@ fn carry(
     let key = is_key();
     for step in steps {
         match step {
-            Step::Bind(id, _) => cx.server_tabs().hosted(&id, source.bin.as_deref()),
+            Step::Bind(id, _) => cx.server_tabs().bindings.hosted(&id, source.bin.as_deref()),
             Step::Open(entry) => {
                 // A terminal there may start as it opens, which asks the server the tab is noted at.
-                cx.server_tabs().hosted(&entry.id, source.bin.as_deref());
-                let beside = cx.server_tabs().kept.borrow().beside(list, &entry.id);
+                cx.server_tabs().bindings.hosted(&entry.id, source.bin.as_deref());
+                let beside = cx.server_tabs().bindings.kept().beside(list, &entry.id);
                 let beside = beside.and_then(|(local, after)| Some((document_of(cx, controller, &local)?, after)));
                 let open = || match beside {
                     Some((id, after)) => {
-                        crate::window::open_beside(controller, id, after, || open(cx, controller, &entry, source));
+                        controller
+                            .tabs()
+                            .open_beside(id, after, || open(cx, controller, &entry, source));
                     }
                     None => open(cx, controller, &entry, source),
                 };
                 if key {
                     open();
                 } else {
-                    crate::window::open_in_place(controller, open);
+                    controller.tabs().open_in_place(open);
                 }
                 if lost_front.is_some() && entry.conversation == lost_front {
-                    front = controller.selected_tab();
+                    front = controller.tabs().selected();
                 }
                 opened = true;
             }
             Step::Close(local) => {
                 if let Some(id) = document(&local) {
-                    controller.close_tab_now(id);
+                    controller.tabs().close_now(id);
                 }
             }
             Step::Retitle(Local::Agent(thread), title) => {
@@ -219,17 +222,17 @@ fn carry(
             Step::Register(local, known) => register(cx, source, local, known),
             Step::Reorder(locals) => {
                 let ids: Vec<TabId> = locals.iter().filter_map(document).collect();
-                if ids.len() == locals.len() && crate::window::order_documents(controller, &ids) {
-                    cx.server_tabs().kept.borrow_mut().ordered(list);
+                if ids.len() == locals.len() && controller.tabs().put_in_order(&ids) {
+                    cx.server_tabs().bindings.kept_mut().ordered(list);
                 }
             }
         }
     }
     if let Some(front) = front.filter(|_| opened) {
         if is_key() {
-            controller.select_tab_by_id(front);
+            controller.tabs().select(front);
         } else {
-            crate::window::open_in_place(controller, || controller.select_tab_by_id(front));
+            controller.tabs().open_in_place(|| controller.tabs().select(front));
         }
     }
 }
@@ -269,7 +272,8 @@ fn open(cx: &AppContext, controller: &WindowController, entry: &TabEntry, source
                 resume => ide_ui_agent::open_agent(controller, agent, resume),
             };
             if let Some(tab) = tab {
-                tabs.bind(&entry.id, Local::Agent(tab.thread_id().to_string()), Some(&entry.title));
+                tabs.bindings
+                    .bind(&entry.id, Local::Agent(tab.thread_id().to_string()), Some(&entry.title));
                 if let Some(title) = title {
                     tab.set_title(&title);
                 }
@@ -278,10 +282,10 @@ fn open(cx: &AppContext, controller: &WindowController, entry: &TabEntry, source
         TabKind::Terminal => {
             let folder = controller.folder().project_root();
             let view = crate::terminal::open_kept(controller, folder.as_deref(), &|view| {
-                tabs.bind(&entry.id, Local::Terminal(view), Some(&entry.title));
+                tabs.bindings.bind(&entry.id, Local::Terminal(view), Some(&entry.title));
             });
             if let Some(tab) = cx.terminals().tab_of(view.id()).filter(|_| view.title().is_none()) {
-                controller.set_tab_title(tab, &entry.title);
+                controller.tabs().set_title(tab, &entry.title);
             }
         }
         TabKind::Unknown(_) => {}
@@ -318,16 +322,16 @@ fn change(
 /// Puts `local`, which the Mac opened without the server, on the server's list, or finds the tab there that is it.
 fn register(cx: &AppContext, source: &Source, local: Local, known: ide_wire::KnownTab) {
     let (client, bin) = (Arc::clone(&source.client), source.bin.clone());
-    cx.server_tabs().kept.borrow_mut().registering.insert(local.clone());
+    cx.server_tabs().bindings.kept_mut().registering.insert(local.clone());
     let back = cx.back();
     let registered = local.clone();
     let then = crate::server_agents::on_main(move |entry: Option<TabEntry>| {
         back.with(|cx| {
             let tabs = cx.server_tabs();
-            tabs.kept.borrow_mut().registering.remove(&registered);
+            tabs.bindings.kept_mut().registering.remove(&registered);
             if let Some(entry) = entry {
-                tabs.bind(&entry.id, registered, Some(&entry.title));
-                tabs.hosted(&entry.id, bin.as_deref());
+                tabs.bindings.bind(&entry.id, registered, Some(&entry.title));
+                tabs.bindings.hosted(&entry.id, bin.as_deref());
             }
         });
     });

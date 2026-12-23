@@ -3,6 +3,7 @@
 //! workspace (phase 16 stage 7a) each is a short script on the server, where the working tree and its git folder are.
 
 use std::ffi::OsString;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -130,15 +131,16 @@ if [ "$3" = copy ]&&[ -f "$2" ];then cp "$2" "$t"||{ rm -f "$t";exit 1;};else rm
     /// What is at each of `paths` below `root`, in their order; `None` where nothing is.
     pub(super) fn entries(&self, root: &Path, paths: &[PathBuf]) -> Result<Vec<Option<Entry>>> {
         match self {
-            Disk::Here => Ok(paths
+            Disk::Here => paths
                 .iter()
                 .map(|path| match std::fs::symlink_metadata(root.join(path)) {
-                    Ok(meta) if meta.file_type().is_symlink() => Some(Entry::Link),
-                    Ok(meta) if meta.is_file() => Some(Entry::File(meta.len())),
-                    Ok(_) => Some(Entry::Other),
-                    Err(_) => None,
+                    Ok(meta) if meta.file_type().is_symlink() => Ok(Some(Entry::Link)),
+                    Ok(meta) if meta.is_file() => Ok(Some(Entry::File(meta.len()))),
+                    Ok(_) => Ok(Some(Entry::Other)),
+                    Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(None),
+                    Err(error) => Err(error.into()),
                 })
-                .collect()),
+                .collect(),
             Disk::There(server) => {
                 if paths.is_empty() {
                     return Ok(Vec::new());
@@ -271,6 +273,21 @@ mod tests {
         assert_eq!(entry("l"), Some(Entry::Link));
         assert_eq!(entry("o"), Some(Entry::Other));
         assert_eq!(entry("x"), None);
+    }
+
+    #[test]
+    fn an_entry_that_cannot_be_looked_at_is_an_error_and_one_that_is_not_there_is_none() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = ide_core::testing::scratch("disk-entries");
+        let closed = root.join("closed");
+        std::fs::create_dir(&closed).unwrap();
+        std::fs::write(root.join("file"), "x").unwrap();
+        let gone = [PathBuf::from("none"), PathBuf::from("file/below")];
+        assert_eq!(Disk::Here.entries(&root, &gone).unwrap(), [None, None]);
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let looked = Disk::Here.entries(&root, &[PathBuf::from("closed/a")]);
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(looked.is_err(), "it would count as not there and be overwritten");
     }
 
     #[test]

@@ -13,7 +13,7 @@ use objc2::MainThreadOnly;
 use splat_i18n::{t, tf};
 
 use crate::Remote;
-use crate::host::host;
+use crate::host::{events_host, remotes_host, windows_host};
 
 /// How many names an alert lists.
 const NAMES_SHOWN: usize = 12;
@@ -34,10 +34,12 @@ pub(crate) fn mirror(base: &Path, target: &Target, connection: &Arc<Connection>,
 
 /// Shows what a round of the copy of the workspace with `token` reported.
 fn reported(token: &str, report: Report) {
-    let Some(remote) = host().by_token(token) else { return };
+    let Some(remote) = remotes_host().by_token(token) else {
+        return;
+    };
     let account = remote.target().account();
     match report {
-        Report::Synced { files, rescan } => host().copy_changed(&remote, &files, rescan),
+        Report::Synced { files, rescan } => events_host().copy_changed(&remote, &files, rescan),
         Report::Held(Hold::Empty) => tell(
             &remote,
             &tf("Die Kopie von {} hält an", &[&account]),
@@ -61,7 +63,7 @@ fn reported(token: &str, report: Report) {
             ),
         ),
         Report::IdentityChanged { was, now } => ask_identity(&remote, &account, &was.to_string(), &now.to_string()),
-        Report::RunsThere(_) => host().runs_there_changed(&remote),
+        Report::RunsThere(_) => events_host().runs_there_changed(&remote),
         Report::Failed(reason) => ide_core::diag::report("a remote workspace's copy", reason),
     }
 }
@@ -77,7 +79,7 @@ fn shortened(names: &[String]) -> String {
 
 /// Tells `message` with `detail` in the window of `remote`'s workspace.
 fn tell(remote: &Rc<Remote>, message: &str, detail: &str) {
-    let Some(window) = host().window_of(&remote.base) else {
+    let Some(window) = windows_host().window_of(&remote.base) else {
         return;
     };
     Alert::new(window.mtm(), message)
@@ -88,7 +90,7 @@ fn tell(remote: &Rc<Remote>, message: &str, detail: &str) {
 
 /// Asks whether the `count` files gone there go from the copy too (E210).
 fn ask_deletions(remote: &Rc<Remote>, account: &str, count: usize) {
-    let Some(window) = host().window_of(&remote.base) else {
+    let Some(window) = windows_host().window_of(&remote.base) else {
         return;
     };
     let mirror = remote.mirror();
@@ -110,7 +112,7 @@ fn ask_deletions(remote: &Rc<Remote>, account: &str, count: usize) {
 /// Asks whether the workspace of `remote` may run programs on its server, Git first (E209); a yes holds for the
 /// server and folder the connection reaches now.
 pub(crate) fn ask_run_there(remote: &Rc<Remote>) {
-    let Some(window) = host().window_of(&remote.base) else {
+    let Some(window) = windows_host().window_of(&remote.base) else {
         return;
     };
     let (mirror, weak) = (remote.mirror(), Rc::downgrade(remote));
@@ -124,7 +126,7 @@ pub(crate) fn ask_run_there(remote: &Rc<Remote>) {
             if ide_ui_common::alert::first(response) {
                 mirror.allow_running();
                 if let Some(remote) = weak.upgrade() {
-                    host().running_allowed(&remote);
+                    events_host().running_allowed(&remote);
                 }
             }
         });
@@ -132,7 +134,7 @@ pub(crate) fn ask_run_there(remote: &Rc<Remote>) {
 
 /// Asks whether the copy follows the server or folder the connection reaches now (E209).
 fn ask_identity(remote: &Rc<Remote>, account: &str, was: &str, now: &str) {
-    let Some(window) = host().window_of(&remote.base) else {
+    let Some(window) = windows_host().window_of(&remote.base) else {
         return;
     };
     let mirror = remote.mirror();

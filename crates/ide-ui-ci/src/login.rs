@@ -2,13 +2,14 @@
 //! authorization code with PKCE that comes back to a listener on the loopback address. The token goes into the
 //! keychain for its host and account.
 
-use ide_core::LockIgnoringPoison;
+use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ide_ci::oauth::{self, LoginError};
 use ide_ci::{Client, Forge, Kind};
+use ide_core::LockIgnoringPoison;
 use ide_core::settings::{Key, Settings};
 use ide_ui_common::alert::{Alert, Role, first};
 use objc2::MainThreadOnly;
@@ -26,16 +27,66 @@ use ide_ui_common::util::ns;
 pub const CI_OAUTH_CLIENTS: Key<Vec<String>> =
     Key::user("ciOAuthClients", ide_core::settings::Sharing::Shared, Vec::new);
 
-/// A login that waits for the browser.
-pub(crate) struct Login {
-    pub(crate) ticket: Ticket,
+/// The sign-in through the browser of one panel, of which one waits at a time.
+#[derive(Default)]
+pub(crate) struct SignIn {
+    waiting: RefCell<Option<Login>>,
+}
+
+struct Login {
+    ticket: Ticket,
     /// The code the user types on GitHub; `None` for GitLab.
-    pub(crate) code: Option<String>,
+    code: Option<String>,
+}
+
+impl SignIn {
+    pub(crate) fn is_waiting(&self) -> bool {
+        self.waiting.borrow().is_some()
+    }
+
+    /// The code to type while a login waits, if it has one.
+    pub(crate) fn code(&self) -> Option<Option<String>> {
+        self.waiting.borrow().as_ref().map(|login| login.code.clone())
+    }
+
+    fn begin(&self, ticket: Ticket) {
+        *self.waiting.borrow_mut() = Some(Login { ticket, code: None });
+    }
+
+    /// Whether `ticket` names the login that waits now.
+    fn is_current(&self, ticket: &Ticket) -> bool {
+        let waiting = self.waiting.borrow();
+        waiting
+            .as_ref()
+            .is_some_and(|login| login.ticket.serial == ticket.serial)
+    }
+
+    fn set_code(&self, code: &str) {
+        if let Some(login) = self.waiting.borrow_mut().as_mut() {
+            login.code = Some(code.to_string());
+        }
+    }
+
+    /// Stops the login that waits, so its worker lets go.
+    fn stop(&self) {
+        if let Some(login) = self.waiting.take() {
+            login.ticket.cancel.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Ends the login `ticket` names; false for one that was stopped meanwhile.
+    fn end(&self, ticket: &Ticket) -> bool {
+        let current = self.is_current(ticket);
+        if current {
+            self.waiting.take();
+        }
+        current
+    }
 }
 
 /// Names one login, so what an earlier, stopped one finds later changes nothing, and stops it.
 #[derive(Clone)]
-pub(crate) struct Ticket {
+struct Ticket {
     serial: u64,
     cancel: Arc<AtomicBool>,
 }
@@ -90,9 +141,10 @@ fn remember_client(host: &str, id: &str) {
         .filter(|entry| entry.split_once('=').is_none_or(|(h, _)| h != host))
         .collect();
     entries.push(format!("{host}={id}"));
-    if let Err(error) = settings.set(&CI_OAUTH_CLIENTS, &entries) {
-        ide_ui_common::diag::report("saving the OAuth app of a host", error);
-    }
+    ide_ui_common::unsaved::kept(
+        "saving the OAuth app of a host",
+        settings.set(&CI_OAUTH_CLIENTS, &entries),
+    );
     crate::host::host().settings_changed();
 }
 
@@ -166,7 +218,7 @@ impl CiPanel {
     /// Starts signing in through the browser, asking first for the OAuth app of a host other than the public ones.
     pub(crate) fn browser_login(&self) {
         let Some(forge) = self.read().forge.clone() else { return };
-        if self.read().login.is_some() {
+        if self.sign_in_waiting().is_waiting() {
             return;
         }
         if let Err(note) = availability(&forge) {
@@ -181,24 +233,14 @@ impl CiPanel {
     }
 
     pub(crate) fn cancel_login(&self) {
-        if let Some(login) = self.state().login.take() {
-            login.ticket.cancel.store(true, Ordering::Relaxed);
-        }
+        self.sign_in_waiting().stop();
         self.show();
-    }
-
-    /// Whether `ticket` names the login that waits now.
-    fn current(&self, ticket: &Ticket) -> bool {
-        self.read()
-            .login
-            .as_ref()
-            .is_some_and(|login| login.ticket.serial == ticket.serial)
     }
 
     /// Stops the logins that wait in other windows: only one can own the callback port and the browser's attention.
     fn stop_others(&self, state: &crate::State) {
         for other in state.panels.live() {
-            if other.id() != self.id() && other.read().login.is_some() {
+            if other.id() != self.id() && other.sign_in_waiting().is_waiting() {
                 other.cancel_login();
                 other.set_problem(Some(
                     t("Die Anmeldung wurde beendet, weil in einem anderen Fenster eine begonnen hat.").into(),
@@ -249,10 +291,7 @@ impl CiPanel {
         let Some(state) = self.shared() else { return };
         self.stop_others(&state);
         let ticket = Ticket::new(&state);
-        self.state().login = Some(Login {
-            ticket: ticket.clone(),
-            code: None,
-        });
+        self.sign_in_waiting().begin(ticket.clone());
         self.set_problem(None);
         self.show();
         match forge.kind {
@@ -268,7 +307,9 @@ impl CiPanel {
             move || oauth::device_code(&*work::network(), &web, &asked_client, oauth::GITHUB_SCOPES),
             move |code| {
                 with_panel(id, |panel| match code {
-                    Some(Ok(code)) if panel.current(&ticket) => panel.show_code(forge, client, code, ticket),
+                    Some(Ok(code)) if panel.sign_in_waiting().is_current(&ticket) => {
+                        panel.show_code(forge, client, code, ticket)
+                    }
                     Some(Ok(_)) => {}
                     Some(Err(error)) => panel.login_done(&ticket, Err(error)),
                     None => panel.login_done(&ticket, Err(LoginError::Cancelled)),
@@ -285,9 +326,7 @@ impl CiPanel {
         else {
             return;
         };
-        if let Some(login) = self.state().login.as_mut() {
-            login.code = Some(code.user_code.clone());
-        }
+        self.sign_in_waiting().set_code(&code.user_code);
         self.show();
         let mtm = self.mtm();
         let shown = NSTextField::labelWithString(&ns(&code.user_code), mtm);
@@ -309,7 +348,7 @@ impl CiPanel {
             .button(t("Abbrechen"), Role::Plain)
             .sheet(&window, move |response| {
                 with_panel(id, |panel| {
-                    if !panel.current(&ticket) {
+                    if !panel.sign_in_waiting().is_current(&ticket) {
                         return;
                     }
                     if !first(response) {
@@ -379,13 +418,12 @@ impl CiPanel {
 
     /// Ends the login `ticket` names; one that was stopped meanwhile only has the panel read a token it still kept.
     fn login_done(&self, ticket: &Ticket, result: Result<(), LoginError>) {
-        if !self.current(ticket) {
+        if !self.sign_in_waiting().end(ticket) {
             if result.is_ok() {
                 self.refresh(true);
             }
             return;
         }
-        self.state().login = None;
         match &result {
             Ok(()) => self.set_problem(None),
             Err(error) => {
@@ -435,6 +473,26 @@ mod tests {
         assert!(said(LoginError::Refused("invalid_client".into())).ends_with("invalid_client"));
         let api = ide_ci::Error::Network("refused".into());
         assert_eq!(said(LoginError::Api(api.clone())), model::problem(&api));
+    }
+
+    #[test]
+    fn a_stopped_login_ends_nothing_when_its_answer_comes_late() {
+        let ticket = |serial| Ticket {
+            serial,
+            cancel: Arc::new(AtomicBool::new(false)),
+        };
+        let sign_in = SignIn::default();
+        let first = ticket(1);
+        sign_in.begin(first.clone());
+        sign_in.set_code("AB-12");
+        assert_eq!(sign_in.code(), Some(Some("AB-12".into())));
+        sign_in.stop();
+        assert!(first.stopped() && !sign_in.is_waiting());
+        let second = ticket(2);
+        sign_in.begin(second.clone());
+        assert!(!sign_in.end(&first), "the late answer of the stopped one");
+        assert!(sign_in.is_current(&second) && sign_in.code() == Some(None));
+        assert!(sign_in.end(&second) && !sign_in.is_waiting());
     }
 
     #[test]

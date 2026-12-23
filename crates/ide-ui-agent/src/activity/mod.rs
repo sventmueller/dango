@@ -98,7 +98,7 @@ fn background_symbol(kind: &BackgroundKind) -> &'static str {
 fn agent_lines(tab: &AgentTab, now: SystemTime, all_subagents: bool) -> Vec<Line> {
     let thread = tab.view_snapshot();
     let key = On {
-        tabs: tab.agents.clone(),
+        tabs: tab.identity.agents().clone(),
         key: tab.key,
     };
     let tint = match thread.status() {

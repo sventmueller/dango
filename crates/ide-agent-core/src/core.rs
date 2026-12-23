@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{ChildStderr, ChildStdin, ChildStdout, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use ide_core::{LockIgnoringPoison, LockRepairing};
 use ide_process::tail::{self, Tail};
@@ -14,7 +14,7 @@ use ide_process::{Kind, ProcessId, Supervisor};
 use ide_thread::{Change, Thread, Update};
 
 use crate::event::Event;
-use crate::session_error::Cause;
+use crate::session_error::{Cause, SessionError};
 
 const STDERR_LIMIT: usize = 64 * 1024;
 
@@ -179,6 +179,13 @@ impl<S: SessionState, E> Core<S, E> {
         self.emit(Event::Failed(error));
     }
 
+    /// Tells the failure of a request nobody waits for, such as stopping the turn, unless the session ends meanwhile.
+    pub fn fail_unless_ending(&self, error: E) {
+        if !self.is_ended() && !self.is_stopping() {
+            self.fail(error);
+        }
+    }
+
     /// Tells `changes`, unless there are none.
     pub fn emit_changes(&self, changes: Vec<Change>) {
         if !changes.is_empty() {
@@ -186,13 +193,35 @@ impl<S: SessionState, E> Core<S, E> {
         }
     }
 
-    /// Applies `updates` to the thread and tells what changed.
-    pub fn apply(&self, updates: Vec<Update>) {
-        if updates.is_empty() {
-            return;
-        }
-        let changes = Arc::make_mut(self.state().thread_mut()).apply_all(updates);
+    /// Changes the state as `change` does and applies the updates it returns to the thread under the same lock, so
+    /// nobody sees the one without the other; what changed is told once the lock is free. `change` must neither take
+    /// the state again nor tell an event.
+    pub fn change<R>(&self, change: impl FnOnce(&mut S) -> (Vec<Update>, R)) -> R {
+        let (changes, result) = {
+            let mut state = self.state();
+            let (updates, result) = change(&mut state);
+            (applied(&mut *state, updates), result)
+        };
         self.emit_changes(changes);
+        result
+    }
+
+    /// [`Core::change`] for a change that gives nothing back.
+    pub fn update(&self, change: impl FnOnce(&mut S) -> Vec<Update>) {
+        self.change(|state| (change(state), ()));
+    }
+
+    /// [`Core::change`] for a change that may be refused; a refused one must have left the state as it was.
+    pub fn try_change<R, F>(&self, change: impl FnOnce(&mut S) -> Result<(Vec<Update>, R), F>) -> Result<R, F> {
+        self.change(|state| match change(state) {
+            Ok((updates, result)) => (updates, Ok(result)),
+            Err(refused) => (Vec::new(), Err(refused)),
+        })
+    }
+
+    /// Applies `updates`, which nothing else of the state goes with, to the thread and tells what changed.
+    pub fn apply(&self, updates: Vec<Update>) {
+        self.update(|_| updates);
     }
 
     /// The thread as it is now, shared with the session, which copies it before its next change.
@@ -251,7 +280,8 @@ impl<S: SessionState, E> Core<S, E> {
     }
 
     /// Tells the end that [`Core::begin_end`] began: waits for the agent's last words unless the end was asked for,
-    /// applies what `settle` makes of the end, stops the process and tells the end.
+    /// applies what `settle` makes of the end, closes what the thread still shows as going on, stops the process and
+    /// tells the end.
     pub fn tell_end(&self, settle: impl FnOnce(&mut S, &Ending) -> Vec<Update>) {
         let asked = self.is_stopping();
         if !asked {
@@ -261,33 +291,62 @@ impl<S: SessionState, E> Core<S, E> {
             asked,
             stderr: self.stderr(),
         };
-        let updates = settle(&mut self.state(), &ending);
-        self.apply(updates);
+        let changes = {
+            let mut state = self.state();
+            let updates = settle(&mut state, &ending);
+            let mut changes = applied(&mut *state, updates);
+            changes.extend(finished(&mut *state));
+            changes
+        };
+        self.emit_changes(changes);
         self.supervisor.stop(self.process, END_GRACE);
         self.emit(Event::Ended { stderr: ending.stderr });
     }
 
+    /// The failure of a session whose threads did not start because of `error`; its process is stopped.
+    pub fn not_started<X>(&self, error: std::io::Error) -> SessionError<X> {
+        self.stop(END_GRACE);
+        SessionError::NotStarted(Cause::new(error))
+    }
+
     /// Ends the session after a panic on one of its threads as `finish` does; when the panic came from `finish`
-    /// itself, before it told the end, the process is stopped and the end told here.
+    /// itself, before it told the end, the turn and what it left open are closed, the process is stopped and the
+    /// end told here.
     pub fn end_after_panic(&self, finish: impl FnOnce()) {
         let told = !self.is_ended() && ide_core::lane::contained(finish).is_some();
         if !told {
+            let changes = ide_core::lane::contained(|| finished(&mut *self.state()));
+            self.emit_changes(changes.unwrap_or_default());
             self.supervisor.stop(self.process, END_GRACE);
             self.emit(Event::Ended { stderr: self.stderr() });
         }
     }
 }
 
+fn applied<S: SessionState>(state: &mut S, updates: Vec<Update>) -> Vec<Change> {
+    if updates.is_empty() {
+        return Vec::new();
+    }
+    Arc::make_mut(state.thread_mut()).apply_all(updates)
+}
+
+/// Ends what the thread of a session that is over still shows as streaming, running or waiting.
+fn finished<S: SessionState>(state: &mut S) -> Vec<Change> {
+    let updates = state.thread().unfinished(SystemTime::now());
+    applied(state, updates)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc::channel;
 
-    use ide_thread::{Status, ThreadId};
+    use ide_thread::{EntryKind, Status, ThreadId, ToolCall, ToolKind, ToolStatus};
 
     use super::*;
 
     struct State {
         thread: Arc<Thread>,
+        note: u8,
         /// The folder of the stand-in agent, which goes with the session.
         _folder: ide_core::testing::Scratch,
     }
@@ -307,10 +366,73 @@ mod tests {
         let thread = Thread::new(ThreadId::from("t"), "agent", dir.to_path_buf());
         let state = State {
             thread: Arc::new(thread),
+            note: 0,
             _folder: dir,
         };
         let core = Core::new("test", &supervisor, started.id, started.stderr, state, sink);
         (core, supervisor)
+    }
+
+    /// Lets the thread run the tool call `c1`.
+    fn running(core: &Core<State, String>) {
+        let mut call = ToolCall::new("c1", "Bash", ToolKind::Execute);
+        call.status = ToolStatus::InProgress;
+        let put = crate::mapping::put("c1".into(), SystemTime::now(), EntryKind::ToolCall(call));
+        core.apply(vec![put, Update::Status(Status::Running)]);
+    }
+
+    fn call_failed(core: &Core<State, String>) -> bool {
+        core.with_thread(|thread| {
+            let kind = thread.entry_by_key("c1").map(|entry| &entry.kind);
+            matches!(kind, Some(EntryKind::ToolCall(call)) if call.status == ToolStatus::Failed)
+        })
+    }
+
+    #[test]
+    fn a_change_and_its_updates_are_seen_together_and_told_with_the_lock_free() {
+        type Shared = Arc<Core<State, String>>;
+        let of: Arc<std::sync::OnceLock<std::sync::Weak<Core<State, String>>>> = Arc::default();
+        let (theirs, (tx, rx)) = (of.clone(), channel());
+        let (core, _supervisor) = started(move |event| {
+            let shared: Option<Shared> = theirs.get().and_then(std::sync::Weak::upgrade);
+            if let (Some(core), Event::Changed(_)) = (shared, event) {
+                let free = core.state.try_lock().map(|state| (state.note, state.thread.status()));
+                let _ = tx.send(free.ok());
+            }
+        });
+        let core = Arc::new(core);
+        assert!(of.set(Arc::downgrade(&core)).is_ok());
+        let result = core.change(|state| {
+            state.note = 7;
+            (vec![Update::Status(Status::Running)], "done")
+        });
+        assert_eq!(result, "done");
+        assert_eq!(rx.try_recv().unwrap(), Some((7, Status::Running)));
+        core.update(|state| {
+            state.note = 8;
+            Vec::new()
+        });
+        assert!(rx.try_recv().is_err(), "a change the thread does not show is not told");
+        assert_eq!(core.state().note, 8);
+        core.stop(Duration::ZERO);
+    }
+
+    #[test]
+    fn the_end_closes_the_turn_and_the_open_tool_calls_its_path_left() {
+        let (core, _supervisor) = started(drop);
+        running(&core);
+        core.end(|_, _| Vec::new());
+        assert!(call_failed(&core));
+        assert_eq!(core.with_thread(Thread::status), Status::Idle);
+    }
+
+    #[test]
+    fn a_panic_while_ending_closes_the_turn_and_the_open_tool_calls_too() {
+        let (core, _supervisor) = started(drop);
+        running(&core);
+        core.end_after_panic(|| core.end(|_, _| panic!("in the end")));
+        assert!(call_failed(&core));
+        assert_eq!(core.with_thread(Thread::status), Status::Idle);
     }
 
     #[test]
@@ -355,6 +477,19 @@ mod tests {
         core.fail("refused".to_string());
         assert_eq!(rx.recv().unwrap(), Event::Failed("refused".to_string()));
         core.stop(Duration::ZERO);
+    }
+
+    #[test]
+    fn a_failure_nobody_waits_for_is_told_only_while_the_session_runs() {
+        let (tx, rx) = channel();
+        let (core, supervisor) = started(move |event| drop(tx.send(event)));
+        core.fail_unless_ending("refused".to_string());
+        assert_eq!(rx.recv().unwrap(), Event::Failed("refused".to_string()));
+        let failed: SessionError<()> = core.not_started(std::io::Error::other("no thread"));
+        assert_eq!(failed, SessionError::NotStarted("no thread".into()));
+        core.fail_unless_ending("late".to_string());
+        assert!(rx.try_recv().is_err(), "the session ends");
+        assert!(supervisor.wait(core.process(), Duration::from_secs(10)).is_some());
     }
 
     #[test]

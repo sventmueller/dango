@@ -3,6 +3,8 @@
 //! the one line meant, ⌃→ its next word. Tab otherwise or ⌃Space opens the completion menu above the word. A shell
 //! that draws suggestions of its own, such as fish or zsh with zsh-autosuggestions, keeps those, and Tab with them.
 
+mod model;
+
 use std::cell::{Ref, RefCell};
 
 use ide_terminal::{Point, TypedLine};
@@ -10,6 +12,8 @@ use ide_ui_terminal_render::tint::Tint;
 use objc2::DefinedClass;
 use objc2_app_kit::{NSEvent, NSEventModifierFlags};
 
+use self::model::{AutoMenuKey, Dismissed, Otherwise, PromptKey, room};
+pub(super) use self::model::{Ghost, next_word};
 use super::menu::{Caret, Opening};
 use super::model::Phase;
 use crate::TerminalView;
@@ -24,32 +28,9 @@ pub(crate) struct RawPrompt {
     ghost: RefCell<Option<Ghost>>,
     /// The colours of the command typed at the prompt.
     tint: RefCell<Option<Tint>>,
-    /// The line before the word whose menu the user closed, which does not open by itself again for that word.
-    menu_closed: RefCell<Option<String>>,
+    dismissed: RefCell<Dismissed>,
     /// What the last pass over the prompt's line saw.
     seen: RefCell<Option<Seen>>,
-}
-
-/// The suggestion drawn from the cursor on.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Ghost {
-    /// Where the cursor was in the view when the suggestion was made; it shows only while the cursor is there.
-    pub(crate) point: Point,
-    /// What shows, cut to the room after the cursor.
-    pub(crate) shown: String,
-    /// The whole rest of the suggested line, which taking it types.
-    pub(crate) rest: String,
-    /// The line typed when the suggestion was made; it is taken only while the line is still that.
-    typed: String,
-    /// It is the one line meant, from the history or the only candidate, so Tab takes it.
-    sure: bool,
-}
-
-/// The rest's next word with the spaces before it, as ⌃→ takes it.
-fn next_word(rest: &str) -> &str {
-    let spaces = rest.len() - rest.trim_start().len();
-    let word = rest[spaces..].find(char::is_whitespace).unwrap_or(rest.len() - spaces);
-    &rest[..spaces + word]
 }
 
 impl RawPrompt {
@@ -96,61 +77,47 @@ impl RawPrompt {
     /// for this word.
     fn menu_as_you_type(&self, view: &TerminalView) {
         let menu = &view.ivars().menu;
-        if !crate::host().config().input.menu_as_you_type || menu.raw_is_open() {
+        if !crate::host::settings_host().config().input.menu_as_you_type || menu.raw_is_open() {
             return;
         }
         let text = line(view).unwrap_or_default();
-        let closed = self.menu_closed.borrow().clone();
-        // A word deleted back to where the menu was closed, or a new prompt, lets it open again.
-        if closed.as_ref().is_some_and(|closed| text.len() <= closed.len()) {
-            self.menu_closed.borrow_mut().take();
-        }
-        let word_start = text.rfind(char::is_whitespace).map_or(0, |at| at + 1);
-        if !super::suggest::typed_enough(&text) || word_start == text.len() {
-            return;
-        }
-        if self.menu_closed.borrow().as_deref() == text.get(..word_start) {
+        let enough = super::suggest::typed_enough(&text);
+        if !self.dismissed.borrow_mut().opens(&text, enough) {
             return;
         }
         menu.open(view, true, &text, Opening::WhileTyping);
     }
 
-    /// A key while the menu that opened by itself shows: Return runs the line until the selection moved and takes the
-    /// selected candidate after, Escape closes the menu for this word, Tab and → take the suggestion until the
-    /// selection moved and the selected candidate after; whether the key did.
+    /// A key while the menu that opened by itself shows; whether it was handled.
     fn menu_key(&self, view: &TerminalView, event: &NSEvent, moved: bool) -> bool {
         let menu = &view.ivars().menu;
         let flags = event.modifierFlags();
         let shift = flags.contains(NSEventModifierFlags::Shift);
-        if flags.contains(NSEventModifierFlags::Control) {
-            return false;
-        }
-        match event.keyCode() {
-            36 | 76 if moved => {
-                menu.take_selected(view);
-                true
-            }
-            36 | 76 => {
+        let control = flags.contains(NSEventModifierFlags::Control);
+        let menu_has = || menu.key(view, event.keyCode(), shift, Caret::AtEnd).unwrap_or(false);
+        match AutoMenuKey::of(event.keyCode(), shift, control, moved) {
+            AutoMenuKey::Pass => return false,
+            AutoMenuKey::RunLine => {
                 menu.close_quietly();
-                false
+                return false;
             }
-            53 => {
-                let line = line(view).unwrap_or_default();
-                let word_start = line.rfind(char::is_whitespace).map_or(0, |at| at + 1);
-                *self.menu_closed.borrow_mut() = line.get(..word_start).map(str::to_string);
+            AutoMenuKey::Dismiss => {
+                self.dismissed.borrow_mut().close(&line(view).unwrap_or_default());
                 menu.close(view);
-                true
             }
-            48 | 124 if !shift && !moved && self.accept(view, event) => {
-                menu.close_quietly();
-                true
+            AutoMenuKey::TakeCandidate => menu.take_selected(view),
+            AutoMenuKey::TakeSuggestion { otherwise } => {
+                if self.accept(view, event) {
+                    menu.close_quietly();
+                } else if otherwise == Otherwise::TakeCandidate {
+                    menu.take_selected(view);
+                } else {
+                    return menu_has();
+                }
             }
-            48 if !shift => {
-                menu.take_selected(view);
-                true
-            }
-            code => menu.key(view, code, shift, Caret::AtEnd).unwrap_or(false),
+            AutoMenuKey::Menu => return menu_has(),
         }
+        true
     }
 
     fn ghost_now(&self, view: &TerminalView) -> Option<Ghost> {
@@ -160,31 +127,11 @@ impl RawPrompt {
             return None;
         }
         let (typed, point) = view.with_session(|session| session.typed_line()).flatten()?;
-        let text = typed.text;
-        if !super::suggest::typed_enough(&text) || text.contains('\n') {
+        if !super::suggest::typed_enough(&typed.text) || typed.text.contains('\n') || room(&typed) == 0 {
             return None;
         }
-        let room = if typed.open {
-            typed.room
-        } else {
-            typed.room.saturating_sub(1)
-        };
-        if room == 0 {
-            return None;
-        }
-        let (line, sure) = view.ivars().completer.instant_line(view, &text)?;
-        let rest = line.strip_prefix(text.as_str())?.lines().next()?.to_string();
-        if rest.is_empty() {
-            return None;
-        }
-        let shown = rest.chars().take(room).collect();
-        Some(Ghost {
-            point,
-            shown,
-            rest,
-            typed: text,
-            sure,
-        })
+        let (line, sure) = view.ivars().completer.instant_line(view, &typed.text)?;
+        Ghost::of(&typed, point, &line, sure)
     }
 
     /// A key at the shell's prompt: the open menu's keys first, then →, ⌃F, ⌃E or End take the suggestion that shows,
@@ -227,7 +174,7 @@ impl RawPrompt {
         let shows = view
             .with_session(|session| session.typed_line())
             .flatten()
-            .is_some_and(|(typed, point)| typed.text == ghost.typed && point == ghost.point);
+            .is_some_and(|(typed, point)| ghost.is_for(&typed, point));
         let flags = event.modifierFlags();
         if !shows
             || flags
@@ -235,16 +182,17 @@ impl RawPrompt {
         {
             return false;
         }
-        let control = flags.contains(NSEventModifierFlags::Control);
-        let key = event
+        let plain = event
             .charactersIgnoringModifiers()
             .map(|s| s.to_string())
             .unwrap_or_default();
-        let typed = match (event.keyCode(), key.as_str(), control) {
-            (124, _, true) => next_word(&ghost.rest).to_string(),
-            (48, _, false) if ghost.sure => ghost.rest,
-            (124 | 119, _, false) | (_, "f" | "e", true) => ghost.rest,
-            _ => return false,
+        let key = PromptKey {
+            code: event.keyCode(),
+            plain: &plain,
+            control: flags.contains(NSEventModifierFlags::Control),
+        };
+        let Some(typed) = ghost.taken_by(key).map(str::to_string) else {
+            return false;
         };
         *self.ghost.borrow_mut() = None;
         view.ivars().screen.repaint(view);
@@ -273,7 +221,9 @@ fn seen_now(view: &TerminalView) -> Seen {
 /// Whether the terminal suggests and completes at the shell's prompt now: the shell waits for input, without the
 /// field, and draws no suggestions of its own.
 fn mode_suggests(view: &TerminalView) -> bool {
-    crate::host().config().input.suggestions && !view.ivars().completer.own_suggestions() && at_prompt(view)
+    crate::host::settings_host().config().input.suggestions
+        && !view.ivars().completer.own_suggestions()
+        && at_prompt(view)
 }
 
 /// Whether the shell waits for input at its prompt without the field, outside copy mode and composing.
@@ -309,18 +259,5 @@ impl TerminalView {
             ivars.completer.own_suggestions(),
             typed.map(|(line, point)| (line.text, line.room, line.open, point.line, point.column)),
         )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_next_word_keeps_the_spaces_before_it() {
-        assert_eq!(next_word("ommit -m x"), "ommit");
-        assert_eq!(next_word(" -m x"), " -m");
-        assert_eq!(next_word("x"), "x");
-        assert_eq!(next_word(""), "");
     }
 }

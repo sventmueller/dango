@@ -38,7 +38,7 @@ impl FileTreeSource {
             return;
         };
         let Some(path) = path_of(&item) else { return };
-        let kind = if path.is_dir() { Kind::Folder } else { Kind::File };
+        let kind = self.kind_of(&path).unwrap_or(Kind::File);
         match Model::click(&path, kind) {
             // SAFETY: The item came from this outline view, which knows it.
             Effect::Toggle => unsafe {
@@ -60,7 +60,7 @@ impl FileTreeSource {
         else {
             return;
         };
-        let kind = if path.is_dir() { Kind::Folder } else { Kind::File };
+        let kind = self.kind_of(&path).unwrap_or(Kind::File);
         if let Some(effect) = Model::double_click(&path, kind) {
             self.run(effect);
         }
@@ -68,14 +68,14 @@ impl FileTreeSource {
 
     /// What the context menu offers for `path`, the row it opens on, with the `selected` rows.
     pub(crate) fn menu_opens(&self, path: Option<&Path>, selected: &[PathBuf]) -> Vec<MenuEntry> {
-        let kind = path.and_then(kind_of);
+        let kind = path.and_then(|path| self.kind_of(path));
         self.ivars().model.borrow_mut().open_menu(path, kind, selected)
     }
 
     pub(crate) fn command(&self, command: Command) {
         let effect = {
             let model = self.ivars().model.borrow();
-            let kind = model.clicked().and_then(kind_of);
+            let kind = model.clicked().and_then(|path| model.kind(path));
             model.command(command, kind)
         };
         if let Some(effect) = effect {
@@ -88,7 +88,7 @@ impl FileTreeSource {
             .outline()
             .and_then(|view| view.itemAtRow(view.selectedRow()))
             .and_then(|item| path_of(&item));
-        let kind = selected.as_deref().and_then(kind_of);
+        let kind = selected.as_deref().and_then(|path| self.kind_of(path));
         let effect = self
             .ivars()
             .model
@@ -319,7 +319,7 @@ impl FileTreeSource {
 
     pub(crate) fn run(&self, effect: Effect) {
         let workspace = self.ivars().workspace;
-        let host = crate::host::host();
+        let host = crate::host::open_host();
         match effect {
             Effect::Toggle => {}
             Effect::Preview(path) => host.open_file(workspace, &path, true),
@@ -354,20 +354,28 @@ impl FileTreeSource {
         let Some(name) = ask_name(self.mtm(), title, current) else {
             return;
         };
-        if let Some(effect) = Model::named(naming, &name, Path::exists) {
-            self.run(effect);
-        }
+        let target = match naming {
+            Naming::Rename { path } => Some(path.with_file_name(&name)),
+            Naming::Create { .. } => None,
+        };
+        let (id, naming) = (self.ivars().id, naming.clone());
+        ide_ui_common::disk::asked(
+            &ide_core::lane::READS,
+            "looking whether a name is taken",
+            move || target.is_some_and(|target| target.exists()),
+            move |taken| {
+                crate::panel::with(id, |source| {
+                    if let Some(effect) = Model::named(&naming, &name, |_| taken) {
+                        source.run(effect);
+                    }
+                });
+            },
+        );
     }
-}
 
-/// What `path` is on disk, `None` if nothing is there.
-fn kind_of(path: &Path) -> Option<Kind> {
-    if path.is_dir() {
-        Some(Kind::Folder)
-    } else if path.is_file() {
-        Some(Kind::File)
-    } else {
-        None
+    /// What the row `path` is on disk, as the tree last read it.
+    pub(crate) fn kind_of(&self, path: &Path) -> Option<Kind> {
+        self.ivars().model.borrow().kind(path)
     }
 }
 
@@ -428,6 +436,11 @@ mod tests {
 
     use super::*;
 
+    fn kind_of(path: &Path) -> Option<Kind> {
+        let meta = std::fs::metadata(path).ok()?;
+        Some(if meta.is_dir() { Kind::Folder } else { Kind::File })
+    }
+
     #[test]
     fn a_new_file_or_folder_is_made_and_then_known_as_such() {
         let scratch = Scratch::new("files-create");
@@ -468,19 +481,6 @@ mod tests {
             .map(PathBuf::from)
             .to_vec();
         assert_eq!(outermost(dirs), ["/p/a/b", "/p/z/y"].map(PathBuf::from).to_vec());
-    }
-
-    #[test]
-    fn a_link_counts_as_what_it_points_to_and_a_broken_one_as_nothing() {
-        let scratch = Scratch::new("files-links");
-        let folder = scratch.path().join("sub");
-        create(&folder, Kind::Folder).unwrap();
-        let to_folder = scratch.path().join("to-sub");
-        std::os::unix::fs::symlink(&folder, &to_folder).unwrap();
-        let broken = scratch.path().join("broken");
-        std::os::unix::fs::symlink(scratch.path().join("missing"), &broken).unwrap();
-        assert_eq!(kind_of(&to_folder), Some(Kind::Folder));
-        assert_eq!(kind_of(&broken), None);
     }
 
     #[test]

@@ -345,7 +345,7 @@ fn busy(then: fn(), target: Target) {
     crate::project::trust(&root);
     open_beside(mtm, &root);
     if let Some(controller) = window_of(&root) {
-        controller.open_file(&root.join(SECOND));
+        controller.tabs().open_file(&root.join(SECOND));
     }
     let found = root.clone();
     wait_until(
@@ -434,7 +434,7 @@ fn closed_field(then: fn(), other: Target, root: PathBuf) {
     if let Some(controller) = window_of(&root)
         && let Some(id) = tab(&controller, SECOND)
     {
-        controller.close_tab(id);
+        controller.tabs().close(id);
     }
     wait_until(
         || {

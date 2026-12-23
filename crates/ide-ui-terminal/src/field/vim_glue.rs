@@ -57,7 +57,7 @@ impl FieldText {
     /// Handles `event` with Vim's keys while the setting asks for them; `None` for a key the field handles as
     /// without Vim, as most are in Insert mode.
     pub(super) fn vim_key(&self, view: &TerminalView, event: &NSEvent) -> Option<bool> {
-        if !crate::host().config().input.vim {
+        if !crate::host::settings_host().config().input.vim {
             return None;
         }
         let key = key_of(event)?;

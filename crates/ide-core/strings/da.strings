@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "Modparten afviste forbindelsen.";
 "Ein Teil des Pfads ist kein Ordner." = "En del af stien er ikke en mappe.";
 "Es gibt dort schon eine Datei dieses Namens." = "Der findes allerede en fil med dette navn.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "Arkivet er beskadiget og forbliver uændret, indtil du reparerer det.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Arkivet kan ikke læses og forbliver uændret.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "Arkivet stammer fra en nyere version og forbliver uændret.";

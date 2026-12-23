@@ -8,6 +8,7 @@ use super::ledger::Ledger;
 use super::parts::Families;
 use super::session::{role_list, station_role};
 use crate::budget::{BudgetScope, DailyAccount, Spend, UsageReport};
+use crate::checks::Cause;
 use crate::effect::Effect;
 use crate::event::Event;
 use crate::evidence::Deviation;
@@ -25,6 +26,8 @@ pub struct Supply {
     pub(super) agents: BTreeMap<Agent, AgentStatus>,
     pub(super) quotas: QuotaBook,
     pub(super) day: DailyAccount,
+    /// Why nobody knows what the day spent; `day` then lacks it.
+    pub(super) day_unread: Option<Cause>,
     pub(super) metrics: Metrics,
 }
 
@@ -37,6 +40,11 @@ impl Supply {
     /// The daily account as the factory knows it.
     pub fn day(&self) -> &DailyAccount {
         &self.day
+    }
+
+    /// Whether nobody knows what the day spent, so [`Supply::day`] is no answer to it.
+    pub fn day_unread(&self) -> bool {
+        self.day_unread.is_some()
     }
 
     /// The figures routing's tie-break reads, as the app last handed them in (E180).

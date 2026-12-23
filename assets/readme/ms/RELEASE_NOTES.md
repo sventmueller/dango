@@ -1,9 +1,11 @@
-- Terminal pada iPhone kini langsung: berwarna, tanpa kelewatan ketara, dengan bar kekunci untuk anak panah, Return dan Esc serta medan untuk teks lebih panjang. Jika Mac atau pelayan anda tidak dapat dicapai terus, input untuk Mac dihantar melalui iCloud dengan kelewatan.
-- iPhone boleh bersambung terus dalam rangkaian anda sendiri, walaupun tanpa Tailscale. Ciri ini dimatikan sehingga anda menghidupkan “Juga dalam Rangkaian Setempat” dalam tetapan; hanya peranti yang digandingkan boleh masuk.
-- Gambar yang dikembalikan oleh alat, seperti tangkapan skrin dan fail imej yang dibaca, muncul di bawah kadnya pada Mac dan iPhone dan boleh dibuka besar. iPhone juga menunjukkan foto yang anda hantar dan gambar daripada subejen.
-- Dialog ejen, seperti kebenaran, pelayan MCP, hook, skill dan plugin, berkongsi reka letak yang lebih jelas; pengesahan muncul dalam tetingkap yang berkaitan.
-- Codex menunjukkan kebenaran yang sebenarnya digunakan, keluar sambil menyimpan teks yang belum disimpan tidak lagi tergantung, dan pelayan tidak lagi menulis pemboleh ubah persekitaran terminal anda, yang mungkin mengandungi rahsia, ke cakera.
-- Tab mengekalkan susunannya selepas mula semula, terminal yang dipulihkan tidak lagi muncul dua kali, dan ruang kerja yang foldernya hilang tidak lagi membuka tetingkap satu demi satu. Tab yang banyak dalam anak tetingkap terpisah boleh ditatal dan tidak melebarkan tetingkap.
-- ⌘Esc bertukar dengan pasti antara editor dan input ejen yang berada di hadapan.
-- Ruang kerja di latar belakang menggunakan kurang memori, dan app yang dipasang mengambil kurang ruang cakera.
-- CI dengan Forgejo, Gitea, GitHub dan GitLab juga berfungsi apabila remote anda menggunakan alias SSH: masukkan nama sebenar di bawah “Hos API” dalam tetapan.
+- Menyimpan tidak lagi menimpa apa yang ditulis program lain, seperti ejen, ke fail yang sama pada saat yang sama. Perubahan dari luar dibandingkan di latar belakang, jadi fail besar yang terbuka tidak lagi menyebabkan editor tersekat-sekat.
+- Dango memahami arahan shell dengan lebih tepat sebelum menjalankannya untuk ejen: pilihan yang menyembunyikan arahan pemusnah dikenal pasti, penulisan ke peranti cakera ditolak, dan apa yang tidak difahaminya akan ditanya dahulu. Oleh itu, bagi pilihan yang jarang digunakan, ia kini lebih kerap bertanya berbanding sebelum ini.
+- Permintaan kelulusan yang tidak dapat dibaca sepenuhnya menyatakannya dan tidak menawarkan kebenaran kekal. Permintaan Codex untuk akses rangkaian menyatakan alamatnya.
+- Software Factory membezakan ralat daripada hasil kosong: pesanan kerja berhenti dengan sebabnya dan tidak diteruskan, gangguan Git yang singkat dicuba semula, dan projek tidak lagi saling menunggu. Pesanan kerja berulang tidak lagi bermula serentak apabila fail jadualnya rosak.
+- Pesanan kerja yang ditulis oleh versi Dango yang lebih baharu dipaparkan, tetapi tidak sekali-kali diubah atau dipotong oleh versi yang lebih lama.
+- Menyimpan tetapan Software Factory bagi projek jauh tidak lagi membekukan app, dan anda ditanya sebelum perubahan yang dibuat orang lain sementara itu digantikan.
+- Draf pesanan kerja baharu dalam Software Factory tidak lagi tertutup sendiri, dan versi lama tidak lagi menggantikan teks yang baru anda taip.
+- Ejen yang gagal memaparkan “Gagal” dan bukannya “Menunggu anda”, dan ejen yang ranap tidak lagi meninggalkan tabnya sibuk.
+- Terminal yang tidak dapat melukis tidak lagi menghalang terminal lain.
+- Daftar masuk ke GitLab kekal apabila beberapa bahagian Dango memperbaharuinya serentak, dan menyambung semula sejurus selepas memutuskan ruang kerja jauh kini berfungsi.
+- Perubahan folder penyegerakan tetapan berkuat kuasa serta-merta, fail pintasan yang tidak dapat dibaca tidak sekali-kali ditimpa, dan tetapan yang tidak dapat disimpan akan memaklumkannya.

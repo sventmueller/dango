@@ -1,0 +1,72 @@
+use super::*;
+
+fn event(json: &Value) -> Event {
+    parse(&json.to_string())
+}
+
+#[test]
+fn an_answers_audio_comes_as_samples_and_a_broken_piece_as_silence() {
+    let delta = STANDARD.encode([1, 0, 255, 255]);
+    let audio = json!({"type": "response.output_audio.delta", "item_id": "a", "delta": delta});
+    let Event::Audio { item, samples } = event(&audio) else {
+        panic!("audio");
+    };
+    assert_eq!((item.as_str(), samples), ("a", vec![1, -1]));
+    let broken = json!({"type": "response.output_audio.delta", "item_id": "a", "delta": "%"});
+    assert!(matches!(event(&broken), Event::Audio { samples, .. } if samples.is_empty()));
+}
+
+#[test]
+fn a_response_ends_with_its_calls_and_whether_it_was_cut_off() {
+    let response = json!({"type": "response.done", "response": {"status": "cancelled", "output": [
+        {"type": "message"},
+        {"type": "function_call", "call_id": "c1", "name": "stop", "arguments": "{\"session\":\"m-1\"}"},
+        {"type": "function_call", "call_id": "c2", "name": "stop", "arguments": "{"},
+    ]}});
+    let Event::ResponseDone { calls, cancelled, .. } = event(&response) else {
+        panic!("the end");
+    };
+    assert!(cancelled);
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0].arguments["session"], "m-1");
+    assert_eq!(calls[1].arguments, Value::Null, "cut off arguments name nothing");
+}
+
+#[test]
+fn an_error_about_the_answer_is_told_from_any_other() {
+    let error = |id: Value| {
+        let error = json!({"type": "error", "error": {"event_id": id, "code": "odd", "message": "no"}});
+        matches!(event(&error), Event::Error { answer: true, .. })
+    };
+    let asked: Value = serde_json::from_str(&create()).unwrap();
+    assert!(error(asked["event_id"].clone()));
+    assert!(!error(Value::Null));
+}
+
+#[test]
+fn a_failed_transcript_has_no_text_and_what_is_unknown_does_nothing() {
+    let failed = json!({"type": "conversation.item.input_audio_transcription.failed", "item_id": "a"});
+    assert!(matches!(event(&failed), Event::Transcribed { text: None, .. }));
+    assert!(matches!(event(&json!({"type": "rate_limits.updated"})), Event::Other));
+    assert!(matches!(parse("not json"), Event::Other));
+}
+
+#[test]
+fn the_session_is_configured_in_the_apps_language_with_every_function() {
+    let configured: Value = serde_json::from_str(&configure("pt-BR")).unwrap();
+    let session = &configured["session"];
+    assert!(
+        session["instructions"]
+            .as_str()
+            .unwrap()
+            .ends_with("language is pt-BR.")
+    );
+    assert_eq!(session["audio"]["input"]["transcription"]["language"], "pt");
+    assert_eq!(session["tools"], super::super::tools::schema());
+}
+
+#[test]
+fn the_microphone_goes_out_as_little_endian_samples() {
+    let sent: Value = serde_json::from_str(&append(&[1, -1])).unwrap();
+    assert_eq!(sent["audio"], STANDARD.encode([1, 0, 255, 255]));
+}

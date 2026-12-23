@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use ide_core::explain::Explain;
 use ide_core::{Cancel, LockRepairing};
 use ide_factory::effect::{SandboxRun, ScanRange};
 use ide_factory::gates::{CommandOutcome, judge_command};
@@ -128,8 +129,9 @@ pub(super) struct Desk {
 }
 
 impl Desk {
-    /// Takes requests for the checks of `place`, whose folder is the desk's, on a thread of its own.
-    fn start(place: Place, login: Vec<(String, String)>, title: String) -> Desk {
+    /// Takes requests for the checks of `place`, whose folder is the desk's, on a thread of its own; none without that
+    /// thread, so no prompt offers checks nobody runs.
+    fn start(place: Place, login: Vec<(String, String)>, title: String) -> Option<Desk> {
         let desk = Desk {
             shared: Arc::default(),
             folder: place.folder.clone(),
@@ -137,8 +139,9 @@ impl Desk {
         let serving = desk.clone();
         if let Err(why) = crate::spawn("order-checks", move || serving.serve(&place, &login, &title)) {
             ide_core::diag::report("taking a builder's checks", why);
+            return None;
         }
-        desk
+        Some(desk)
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -279,11 +282,20 @@ fn run_all(
             break;
         }
         let label = splat_i18n::tf("Prüfstation {} von „{}“", &[name, title]);
-        let (job, copy) = Job::at(place.clone(), run.clone(), None, label, cancel.clone(), login);
-        let before = copy.as_ref().map(gates::left_behind).unwrap_or_default();
-        let mut outcome = gates::run(&job, copy.as_ref());
-        // The builder's own changes are not committed yet, so only what the check added counts.
-        outcome.left_behind.retain(|path| !before.contains(path));
+        let ran = Job::at(place.clone(), run.clone(), None, label, cancel.clone(), login).and_then(|(job, copy)| {
+            let before = gates::left_behind(&copy)?;
+            let mut outcome = gates::run(&job, Some(&copy))?;
+            // The builder's own changes are not committed yet, so only what the check added counts.
+            outcome.left_behind.retain(|path| !before.contains(path));
+            Ok(outcome)
+        });
+        let outcome = match ran {
+            Ok(outcome) => outcome,
+            Err(why) => {
+                lines.push(not_run(name, &why.explain()));
+                return (1, lines.join("\n"));
+            }
+        };
         let (passed, line) = told(name, &outcome);
         lines.push(line);
         if !passed {
@@ -296,15 +308,16 @@ fn run_all(
     (0, lines.join("\n"))
 }
 
+/// What the builder reads of the check `name` that could not run.
+fn not_run(name: &str, why: &str) -> String {
+    format!("Check `{name}` did not run, which is not your work's fault: {why}")
+}
+
 /// Whether the check `name` passed, and the text about it.
 fn told(name: &str, outcome: &CommandOutcome) -> (bool, String) {
     let seconds = outcome.duration_ms / 1000;
     if outcome.services_failed {
-        let why = &outcome.excerpt;
-        return (
-            false,
-            format!("Check `{name}` did not run, which is not your work's fault: {why}"),
-        );
+        return (false, not_run(name, &outcome.excerpt));
     }
     match judge_command(outcome) {
         Ok(()) => (true, format!("Check `{name}` passed in {seconds} s.")),
@@ -333,8 +346,11 @@ impl Folders {
         let Some(folder) = folders.get_mut(&place.root) else {
             return;
         };
-        let desk = Desk::start(place, login, title.to_string());
-        if let Some(earlier) = folder.work.desks.insert(order.clone(), desk) {
+        let earlier = folder.work.desks.remove(order);
+        if let Some(desk) = Desk::start(place, login, title.to_string()) {
+            folder.work.desks.insert(order.clone(), desk);
+        }
+        if let Some(earlier) = earlier {
             earlier.end();
         }
     }
@@ -406,6 +422,16 @@ mod tests {
     fn place(scratch: &Path) -> Place {
         let worktree = scratch.join("work tree");
         std::fs::create_dir_all(&worktree).unwrap();
+        // A gate runs the tests with `GIT_DIR` set to its private copy of the repository, which must not reach this git.
+        let made = std::process::Command::new("/usr/bin/git")
+            .args(["init", "--quiet"])
+            .current_dir(&worktree)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let worktree = worktree.canonicalize().unwrap();
         Place {
             root: worktree.clone(),
             worktree,
@@ -453,7 +479,7 @@ mod tests {
         prepare(&place.folder).unwrap();
         let folder = place.folder.clone();
         let login = vec![("PATH".to_string(), "/usr/bin:/bin".to_string())];
-        let desk = Desk::start(place, login, "Export".into());
+        let desk = Desk::start(place, login, "Export".into()).unwrap();
         desk.open(vec![
             check("unit", "echo fine"),
             check("database", "echo broken; exit 3"),
@@ -477,7 +503,7 @@ mod tests {
         prepare(&place.folder).unwrap();
         let folder = place.folder.clone();
         let login = vec![("PATH".to_string(), "/usr/bin:/bin".to_string())];
-        let desk = Desk::start(place, login, "Export".into());
+        let desk = Desk::start(place, login, "Export".into()).unwrap();
         desk.open(vec![check("slow", "sleep 60")]);
         std::fs::write(asks(&folder).join(PENDING), "1-1\nslow\n").unwrap();
         let started = Instant::now();

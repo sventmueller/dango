@@ -160,7 +160,6 @@ impl Metal {
             view.with_session(Session::detach_renderer);
             surface.layer.removeFromSuperlayer();
             view.ivars().screen.forget();
-            view.ivars().state.stale.set(true);
         }
     }
 }

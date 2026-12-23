@@ -1,0 +1,21 @@
+[package]
+name = "ide-browser"
+version = "1.0.0"
+description = "The browser tab without a window: what an address field's text asks for, how addresses compare, and the search engines"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-core.workspace = true
+serde.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }

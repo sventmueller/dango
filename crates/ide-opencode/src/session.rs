@@ -17,6 +17,7 @@ mod reply;
 mod resync;
 #[cfg(test)]
 mod stub;
+mod turns;
 
 use std::collections::HashMap;
 use std::io::BufReader;
@@ -24,11 +25,12 @@ use std::net::{Shutdown, TcpStream};
 use std::process::{ChildStdin, ChildStdout};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
+use ide_agent_core::asks::withdrawn;
 use ide_agent_core::{
-    Acceptance, AgentError, AgentSession, Core, Done, OptionAnswers, PromptSigns, Prompts, QuestionAnswers, Resyncing,
-    SessionSettings,
+    AgentError, AgentSession, Answering, Asks, Core, Done, OptionAnswers, PromptSigns, Prompts, QuestionAnswers,
+    Resyncing, SessionSettings,
 };
 use ide_core::LockIgnoringPoison;
 use ide_process::framing::{self, Line};
@@ -90,8 +92,8 @@ impl std::fmt::Display for ServerError {
 }
 
 type After = Box<dyn FnOnce(&Result<Value, SessionError>, &Arc<Shared>) + Send>;
-/// What a request's thread hands its answer to: the `After` and the reply's sender, taken once.
-type Handoff = Arc<Mutex<Option<(Option<After>, Sender<Result<Value, SessionError>>)>>>;
+/// What a request's thread hands its answer to.
+type Handoff = (Option<After>, Answering<SessionError>);
 
 struct State {
     mapper: Mapper,
@@ -100,13 +102,9 @@ struct State {
     /// OpenCode's id of the session, once it is open.
     session_id: Option<String>,
     /// The requests that wait for the user, by OpenCode's id.
-    asks: HashMap<String, Offer>,
+    asks: Asks<Offer>,
     /// The sessions the session's subagents run in, with the name the requests they ask show.
     children: HashMap<String, String>,
-    /// A prompt went out and has no answer yet.
-    starting: bool,
-    /// The user stopped a turn the server had not begun yet.
-    interrupt: bool,
     /// The key of a command's user message that waits for OpenCode's id of it, which the event stream names.
     command: Option<String>,
     prompts: Prompts,
@@ -219,28 +217,26 @@ impl Shared {
         read: reply::Read<T>,
         timeout: Duration,
     ) -> Reply<T> {
-        let (tx, reply) = Reply::channel_within(read, timeout);
-        let slot: Handoff = Arc::new(Mutex::new(Some((after, tx))));
-        let theirs = slot.clone();
-        let shared = self.clone();
-        let spawned = std::thread::Builder::new().name("opencode-call".into()).spawn(move || {
-            let result = shared.request_within(method, &target, body.as_ref(), timeout);
-            if let Some((after, tx)) = lock(&theirs).take() {
-                if let Some(after) = after {
-                    after(&result, &shared);
-                }
-                drop(tx.send(result));
-            }
-        });
-        if let Err(error) = spawned
-            && let Some((after, tx)) = lock(&slot).take()
-        {
-            let result = Err(SessionError::NotStarted(ide_agent_core::Cause::new(error)));
+        let (answering, reply) = reply::pair(read, timeout);
+        let finish = |(after, answering): Handoff, result: Result<Value, SessionError>, shared: &Arc<Shared>| {
             if let Some(after) = after {
-                after(&result, self);
+                after(&result, shared);
             }
-            drop(tx.send(result));
-        }
+            answering.answer(result);
+        };
+        let shared = self.clone();
+        ide_core::thread::detach_answering(
+            "opencode-call",
+            (after, answering),
+            move |handoff| {
+                let result = shared.request_within(method, &target, body.as_ref(), timeout);
+                finish(handoff, result, &shared);
+            },
+            |handoff, error| {
+                let result = Err(SessionError::NotStarted(ide_agent_core::Cause::new(error)));
+                finish(handoff, result, self);
+            },
+        );
         reply
     }
 
@@ -248,11 +244,8 @@ impl Shared {
     fn interrupt(self: &Arc<Self>) {
         if let Ok(path) = self.session_path("/interrupt") {
             let after: After = Box::new(|result, shared| {
-                if let Err(error) = result
-                    && !shared.core.is_ended()
-                    && !shared.core.is_stopping()
-                {
-                    shared.core.fail(error.clone());
+                if let Err(error) = result {
+                    shared.core.fail_unless_ending(error.clone());
                 }
             });
             drop(self.call("POST", path, None, Some(after), unit));
@@ -262,11 +255,13 @@ impl Shared {
     /// Answers every open request as refused and withdraws its entry, and those the thread only shows; a compaction
     /// running outside a turn is no longer shown either.
     fn withdraw_asks(self: &Arc<Self>) {
-        let (asks, mut updates) = {
-            let mut state = self.core.state();
-            let asks: Vec<(String, Offer)> = state.asks.drain().collect();
-            (asks, state.mapper.set_compacting(false))
-        };
+        let asks = self.core.change(|state| {
+            let asks = state.asks.take_where(|_| true);
+            let mut updates = state.mapper.set_compacting(false);
+            updates.extend(asks.iter().map(|(_, offer)| withdrawn(&*offer.key)));
+            updates.push(Update::WithdrawPreviews { lane: None });
+            (updates, asks)
+        });
         for (id, offer) in asks {
             let answer = match offer.kind {
                 AskKind::Permission => self
@@ -281,10 +276,7 @@ impl Shared {
             {
                 drop(self.call(method, path, body, None, unit));
             }
-            updates.push(crate::requests::withdrawn(offer));
         }
-        updates.push(Update::WithdrawPreviews { lane: None });
-        self.core.apply(updates);
     }
 
     /// Closes the server's input, which ends it, and the event stream.
@@ -324,18 +316,12 @@ impl Shared {
             return;
         }
         self.close();
-        let mut withdrawn: Vec<Update> = {
-            let mut state = self.core.state();
-            let mut updates: Vec<Update> = state
-                .asks
-                .drain()
-                .map(|(_, offer)| crate::requests::withdrawn(offer))
-                .collect();
+        self.core.update(|state| {
+            let mut updates = state.asks.withdraw(|_| true);
             updates.extend(state.mapper.set_compacting(false));
+            updates.push(Update::WithdrawPreviews { lane: None });
             updates
-        };
-        withdrawn.push(Update::WithdrawPreviews { lane: None });
-        self.core.apply(withdrawn);
+        });
         self.core.tell_end(|state, ending| {
             if state.thread.status() == Status::Idle {
                 return Vec::new();
@@ -353,80 +339,6 @@ impl Shared {
     /// Ends the session after a panic on one of its reading threads, as `finish` does.
     fn end_after_panic(&self) {
         self.core.end_after_panic(|| self.finish());
-    }
-}
-
-/// Starts a turn with the user's `message`, which also names a thread without a title.
-fn begin(state: &mut State, message: &UserMessage) -> Vec<Update> {
-    let mut updates = Vec::new();
-    if state.thread.title().is_empty() {
-        let title = ide_thread::title_from(&message.text);
-        if !title.is_empty() {
-            updates.push(Update::Title(title));
-        }
-    }
-    updates.extend(state.mapper.begin_turn(message, SystemTime::now()));
-    state.starting = true;
-    updates
-}
-
-/// What follows the answer to a request that starts a turn, or with `running` adds to one: an answer that names the
-/// user message chains it to the entry `user` for rewinding; a refusal is shown and ends a turn that never began.
-fn turn_after(running: bool, user: Option<String>) -> After {
-    Box::new(move |result, shared| {
-        let (updates, settled) = {
-            let mut state = shared.core.state();
-            if !running {
-                state.starting = false;
-            }
-            let settled = (user.as_ref()).is_some_and(|user| state.prompts.settle(user, sign(result)));
-            let updates = match result {
-                Ok(answer) => {
-                    let prompted: crate::json::Data<payload::Prompted> = ide_agent_core::json::read(answer);
-                    let id = prompted.data.id.as_deref();
-                    user.zip(id)
-                        .map(|(key, id)| crate::mapping::chain(key, id))
-                        .into_iter()
-                        .collect()
-                }
-                Err(error) => {
-                    state.command = None;
-                    let words = match sign(result) {
-                        Acceptance::Unclear if user.is_some() => unclear(error),
-                        _ => error.to_string(),
-                    };
-                    let mut updates = state.mapper.error(ErrorKind::Api, words, SystemTime::now());
-                    if !running && !state.mapper.is_running() {
-                        state.interrupt = false;
-                        updates.extend(state.mapper.abandon(SystemTime::now()));
-                    }
-                    updates
-                }
-            };
-            (updates, settled)
-        };
-        shared.core.apply(updates);
-        if settled {
-            shared.core.emit(Event::Changed(Vec::new()));
-        }
-        let interrupt = {
-            let mut state = shared.core.state();
-            state.mapper.is_running() && std::mem::take(&mut state.interrupt)
-        };
-        if interrupt {
-            shared.interrupt();
-        }
-    })
-}
-
-/// What the answer `result` to a message says of it: the server answers once it has durably admitted the message, or
-/// with an error of the request where it did not; a failure of the server itself or no readable answer leaves open
-/// whether it has it.
-fn sign(result: &Result<Value, SessionError>) -> Acceptance {
-    match result {
-        Ok(_) => Acceptance::Taken,
-        Err(SessionError::Own(OpenCodeError::Server(error))) if error.status < 500 => Acceptance::Refused,
-        Err(_) => Acceptance::Unclear,
     }
 }
 
@@ -466,17 +378,13 @@ impl Session {
             launch.command(&password),
             launch.name.clone(),
         )?;
-        let now = SystemTime::now();
-        let origin = u64::try_from(now.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos()).unwrap_or_default();
         let state = State {
-            mapper: Mapper::new(origin),
+            mapper: Mapper::new(ide_agent_core::mapping::origin_at(SystemTime::now())),
             thread: Arc::new(thread),
             caps: Capabilities::default(),
             session_id: None,
-            asks: HashMap::new(),
+            asks: Asks::default(),
             children: HashMap::new(),
-            starting: false,
-            interrupt: false,
             command: None,
             prompts: Prompts::default(),
         };
@@ -513,8 +421,7 @@ impl Session {
                     .spawn(move || open::open(&opener, &url_rx))
             });
         if let Err(e) = spawned {
-            supervisor.stop(started.id, ide_agent_core::END_GRACE);
-            return Err(SessionError::NotStarted(ide_agent_core::Cause::new(e)));
+            return Err(shared.core.not_started(e));
         }
         Ok(Session { shared })
     }
@@ -530,42 +437,6 @@ impl Session {
     pub fn process(&self) -> ProcessId {
         self.shared.core.process()
     }
-
-    /// Sends `message`: it starts a turn, or while one runs, is added to it (`delivery: steer`).
-    pub fn send(&self, message: UserMessage) -> Result<(), SessionError> {
-        if self.is_ended() {
-            return Err(SessionError::Closed);
-        }
-        let path = self.shared.session_path("/prompt")?;
-        let (running, starting, images) = {
-            let state = self.shared.core.state();
-            (state.mapper.is_running(), state.starting, state.caps.images())
-        };
-        if starting && !running {
-            return Err(SessionError::Busy);
-        }
-        // Attached files are read here, so the state stays unlocked for the event stream meanwhile.
-        let body = crate::prompt::body(&message, images, &self.shared.launch.cwd, running);
-        let updates = {
-            let mut state = self.shared.core.state();
-            let mut updates = Vec::new();
-            if running {
-                updates.extend(state.mapper.steered(&message, SystemTime::now()));
-            } else {
-                state.command = None;
-                updates.extend(begin(&mut state, &message));
-            }
-            updates
-        };
-        let user = crate::mapping::user_key(&updates);
-        if let Some(user) = &user {
-            self.shared.core.state().prompts.hand(user);
-        }
-        self.shared.core.apply(updates);
-        let after = turn_after(running, user);
-        drop(self.shared.call("POST", path, Some(body), Some(after), unit));
-        Ok(())
-    }
 }
 
 impl AgentSession for Session {
@@ -576,7 +447,7 @@ impl AgentSession for Session {
     }
 
     fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError> {
-        self.send(message).map(|()| None).map_err(|e| AgentError::said(&e))
+        self.send(message).map(|()| None).map_err(|e| AgentError::explained(&e))
     }
 
     /// Asks OpenCode to stop the turn; open requests are refused and withdrawn.
@@ -587,11 +458,8 @@ impl AgentSession for Session {
         self.shared.withdraw_asks();
         let running = {
             let mut state = self.shared.core.state();
-            let running = state.mapper.is_running();
-            if !running && state.starting {
-                state.interrupt = true;
-            }
-            running
+            state.mapper.turn.stop_once_begun();
+            state.mapper.is_running()
         };
         if running {
             self.shared.interrupt();
@@ -627,25 +495,17 @@ impl AgentSession for Session {
     }
 }
 
-impl PromptSigns for Session {
-    fn handed(&self) -> Option<String> {
-        self.shared.core.state().prompts.newest().map(str::to_owned)
-    }
-
-    fn acceptance(&self, key: &str) -> Acceptance {
-        self.shared.core.state().prompts.get(key)
-    }
-}
+ide_agent_core::prompt_signs!(Session, shared.core);
 
 impl OptionAnswers for Session {
     fn answer_option(&self, request: &str, choice: Choice) -> Result<(), AgentError> {
-        self.answer(request, choice).map_err(|e| AgentError::said(&e))
+        self.answer(request, choice).map_err(|e| AgentError::explained(&e))
     }
 }
 
 impl QuestionAnswers for Session {
     fn answer_questions(&self, request: &str, answers: Vec<ide_thread::Answer>) -> Result<(), AgentError> {
-        Session::answer_questions(self, request, answers).map_err(|e| AgentError::said(&e))
+        Session::answer_questions(self, request, answers).map_err(|e| AgentError::explained(&e))
     }
 }
 
@@ -659,16 +519,8 @@ impl SessionSettings for Session {
 
 impl Resyncing for Session {
     fn resync(&self, done: Done) {
-        Session::resync(self).then(move |result| done(result.map_err(|e| AgentError::said(&e))));
+        Session::resync(self).then(move |result| done(result.map_err(|e| AgentError::explained(&e))));
     }
-}
-
-/// The words for a message that has no answer saying whether OpenCode has it, as `error` tells.
-fn unclear(error: &SessionError) -> String {
-    let unclear = splat_i18n::t(
-        "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest.",
-    );
-    format!("{unclear} ({error})")
 }
 
 #[cfg(test)]
@@ -695,31 +547,5 @@ mod tests {
         assert!(testing::hears_end(&rx), "the tab hears the end");
         assert!(session.is_ended());
         assert!(supervisor.wait(session.process(), Duration::from_secs(10)).is_some());
-    }
-
-    #[test]
-    fn a_message_is_taken_by_the_servers_answer_alone() {
-        let answered = |result: Result<Value, SessionError>| {
-            let (session, supervisor, _dir) = stub::idle("opencode-signs");
-            session.shared.core.state().prompts.hand("user-1");
-            assert_eq!(session.handed().as_deref(), Some("user-1"));
-            assert_eq!(session.acceptance("user-1"), Acceptance::Open, "sending it is no sign");
-            turn_after(true, Some("user-1".into()))(&result, &session.shared);
-            let found = session.acceptance("user-1");
-            let told = format!("{:?}", session.snapshot().entries(&ide_thread::Lane::Main));
-            supervisor.stop(session.process(), Duration::ZERO);
-            (found, told.contains("ist unklar"))
-        };
-        let status = |status| {
-            SessionError::Own(OpenCodeError::Server(ServerError {
-                status,
-                tag: None,
-                message: "no".into(),
-            }))
-        };
-        assert_eq!(answered(Ok(json!({"data": {}}))), (Acceptance::Taken, false));
-        assert_eq!(answered(Err(status(409))), (Acceptance::Refused, false));
-        assert_eq!(answered(Err(status(500))), (Acceptance::Unclear, true));
-        assert_eq!(answered(Err(SessionError::Timeout)), (Acceptance::Unclear, true));
     }
 }

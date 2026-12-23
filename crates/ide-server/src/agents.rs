@@ -1,21 +1,24 @@
 //! The agent sessions the server runs (E291): one thread owns the registry, every call becomes a job on it, and a
 //! session lives until a client ends it, not while a window follows it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use ide_agent_host::notify::{Logged, Notifier};
 use ide_core::LockIgnoringPoison;
+use ide_core::explain::Explained;
 use ide_session::manage::ActCall;
 use ide_session::{
-    Command, Driver, HandleCall, HandleReply, LaunchError, PortableLaunch, Registry, Reply as SessionReply, SessionId,
-    SubscriberId, UserRule,
+    Command, Driver, HandleCall, HandleReply, LaunchError, PortableLaunch, Prompt, Registry, Reply as SessionReply,
+    SessionId, UserRule,
 };
+use ide_thread::Attachment;
 use ide_thread::actor::{self, Actor};
-use ide_wire::{Content, Event, Refusal, Reply, SessionEntry, refusal};
+use ide_wire::{Event, Refusal, SessionEntry, SessionList, refusal};
 
-use crate::hub::Hub;
+use crate::clients::Clients;
+use crate::tabs::Tabs;
 
 mod busy;
 mod calls;
@@ -25,22 +28,43 @@ mod editor_queries;
 mod git;
 mod prompt_handover;
 mod queue;
+mod sessions;
 mod trust;
 mod watch;
 mod worker;
 
 pub(crate) use ide_server_agents::{kept_prompts, run_once};
 
-pub(crate) use calls::{key_of, key_of_kind};
+pub(crate) use calls::{Told, kept_launch, key_of_kind};
 pub(crate) use kept_prompts::Place;
 pub(crate) use kept_prompts::{count_prints, print, print_of};
 pub(crate) use prompt_handover::Note;
 pub(crate) use run_once::{Clock, LIFETIME};
-pub(crate) use trust::may_run_in;
 
 use queue::{Kind, Pending, Poster, Queue, Queued};
 
 type Job = Box<dyn FnOnce(&mut Book) + Send>;
+
+/// The client number the server itself has with the agents; real clients count up from 1.
+pub(crate) const CLIENT: u64 = u64::MAX;
+
+/// What the agents reach of the server around them, which may go before their thread does.
+pub(crate) trait Host: Send + Sync {
+    fn tabs(&self) -> &Tabs;
+
+    fn connected(&self) -> &Clients;
+
+    fn agents(&self) -> &Agents;
+
+    /// Starts what the kept tab `tab` runs for `by`; its session's number, where it runs one.
+    fn start_tab(&self, tab: &str, by: &Actor) -> Result<Option<u64>, Explained>;
+
+    /// Prompt `key` of the server itself, of this `print`, goes to `session` now, whose `thread` it finds so.
+    fn prompt_goes(&self, key: &str, session: u64, print: &str, thread: &ide_thread::Thread);
+
+    /// `prompt` of call `key` waits on the disk since an earlier run of the server.
+    fn prompt_waits(&self, key: &str, prompt: &Prompt);
+}
 
 /// Where the threads of sessions go, each with its session's number.
 pub(crate) type Threads = Box<dyn FnOnce(Vec<(u64, ide_thread::Thread)>) + Send>;
@@ -57,16 +81,11 @@ impl Caller {
     /// The server itself, which acts for `actor`.
     pub(crate) fn server(actor: &Actor) -> Caller {
         Caller {
-            client: crate::cloud::state::CLIENT,
+            client: CLIENT,
             actor: actor.clone(),
             here: true,
         }
     }
-}
-
-/// The answer carrying `value`.
-fn answer_of<T: serde::Serialize>(value: &T) -> Reply {
-    Reply::Answer(Content::of(value).ok())
 }
 
 /// The refusal of a start that failed, with the agent's own error for a client that tells them apart.
@@ -78,8 +97,23 @@ fn not_started(error: &LaunchError) -> Refusal {
     }
 }
 
-/// Where an answer goes once the registry's thread has it.
-pub(crate) type Answer = Box<dyn FnOnce(Reply) + Send>;
+/// Where an answer goes once the registry's thread has it, or why it did not run.
+pub(crate) type Answer<T> = Box<dyn FnOnce(Result<T, Refusal>) + Send>;
+
+/// About how many bytes `command` holds of what its message carries, which the queue bounds.
+fn weight(command: &Command) -> usize {
+    let message = match command {
+        Command::Send(prompt) | Command::Join(prompt) => &prompt.message,
+        Command::Steer(message) => message,
+        _ => return 0,
+    };
+    let attached = (message.attachments.iter()).map(|attachment| match attachment {
+        Attachment::Image { data, .. } => data.len(),
+        Attachment::Selection { text, .. } | Attachment::External { text, .. } => text.len(),
+        _ => 0,
+    });
+    message.text.len() + attached.sum::<usize>()
+}
 
 /// How the server tells the user that an agent finished or waits while no Mac client is connected.
 type SharedNotifier = Arc<Mutex<Arc<dyn Notifier>>>;
@@ -95,24 +129,8 @@ pub(crate) struct Kept {
 /// The registry with what the server keeps beside it.
 struct Book {
     registry: Registry,
-    /// The server's own subscriber of every session, which keeps it alive while no client follows it.
-    keepers: HashMap<SessionId, SubscriberId>,
-    /// The subscribers each client holds, dropped when it goes away.
-    followers: HashMap<u64, HashSet<(SessionId, SubscriberId)>>,
-    /// How each session started, so a released one starts again.
-    launches: HashMap<SessionId, PortableLaunch>,
-    /// The sessions in folders the server knows nothing of, which a client on this machine spoke for.
-    vouched: HashSet<SessionId>,
-    watches: HashMap<SessionId, watch::Watched>,
-    parked: HashMap<SessionId, watch::Parked>,
-    /// The checkpoints each session took, as its feed told them.
-    checkpoints: HashMap<SessionId, Vec<ide_git::Checkpoint>>,
-    /// The turns whose end is being recorded in their checkpoint, by their sessions.
-    finishing: HashMap<SessionId, HashSet<ide_session::TurnId>>,
-    closing: HashMap<SessionId, checkpoints::Closing>,
-    /// The model and effort new sessions still wait to be offered (E420).
-    choices: HashMap<SessionId, choice::Wanted>,
-    hub: Weak<Hub>,
+    sessions: sessions::Sessions,
+    host: Weak<dyn Host>,
     jobs: Poster,
     notifier: SharedNotifier,
     finishes: Finishes,
@@ -138,7 +156,7 @@ type Finishes = Arc<Mutex<HashMap<u64, u64>>>;
 
 /// The server's sessions, started on the first session call.
 pub(crate) struct Agents {
-    hub: Weak<Hub>,
+    host: Weak<dyn Host>,
     /// The queue of the registry's thread, started again on the next call once it closed or did not start.
     worker: Mutex<Option<Arc<Queue>>>,
     spawner: worker::Spawner,
@@ -159,7 +177,12 @@ pub(crate) struct Agents {
 }
 
 /// Runs `call` on the handle of `driver`'s session, whose reply goes to `answer` as `told` says it.
-fn run_on_handle(driver: &mut Driver, call: HandleCall, answer: Pending, told: fn(HandleReply) -> Reply) {
+fn run_on_handle<T: Send + 'static>(
+    driver: &mut Driver,
+    call: HandleCall,
+    answer: Pending<T>,
+    told: fn(HandleReply) -> T,
+) {
     if calls::needs_agent(&call) {
         driver.rouse();
     }
@@ -175,29 +198,21 @@ fn run_on_handle(driver: &mut Driver, call: HandleCall, answer: Pending, told: f
 
 /// Ends the session for `by` and lets go of everything the book holds of it.
 fn end_session(book: &mut Book, session: SessionId, by: &Caller) {
-    if let Some(hub) = book.hub.upgrade() {
-        hub.tabs().session_ended(session.get(), &by.actor);
+    if let Some(host) = book.host.upgrade() {
+        host.tabs().session_ended(session.get(), &by.actor);
     }
-    if let Some(driver) = book.registry.remove(session) {
-        checkpoints::close(book, session, driver);
+    match book.registry.remove(session) {
+        Some(driver) => checkpoints::close(book, session, driver),
+        None if book.sessions.contains(session) => drop(book.sessions.remove(session)),
+        None => {}
     }
     kept_prompts::lock(&book.kept).ended(session.get(), Some(by.client));
-    book.keepers.remove(&session);
-    book.launches.remove(&session);
-    book.vouched.remove(&session);
-    book.watches.remove(&session);
-    book.parked.remove(&session);
-    book.checkpoints.remove(&session);
-    book.choices.remove(&session);
-    for followed in book.followers.values_mut() {
-        followed.retain(|(followed, _)| *followed != session);
-    }
 }
 
 impl Agents {
-    pub(crate) fn new(hub: Weak<Hub>) -> Agents {
+    pub(crate) fn new(host: Weak<dyn Host>) -> Agents {
         Agents {
-            hub,
+            host,
             worker: Mutex::default(),
             spawner: worker::thread,
             notifier: Arc::new(Mutex::new(Arc::new(Logged))),
@@ -222,9 +237,9 @@ impl Agents {
         self.once.keep_in(file, now);
     }
 
-    /// The hub the sessions belong to, for work that outlives the call that started it.
-    pub(crate) fn hub(&self) -> Weak<Hub> {
-        Weak::clone(&self.hub)
+    /// The server the sessions belong to, for work that outlives the call that started it.
+    pub(crate) fn host(&self) -> Weak<dyn Host> {
+        Weak::clone(&self.host)
     }
 
     /// How long a question about the sessions' threads waits for the registry's thread before it counts as unanswered.
@@ -310,24 +325,29 @@ impl Agents {
         }
     }
 
-    fn answered(&self, kind: Kind, answer: Answer, job: impl FnOnce(&mut Book, Pending) + Send + 'static) {
+    fn answered<T: 'static>(
+        &self,
+        kind: Kind,
+        answer: Answer<T>,
+        job: impl FnOnce(&mut Book, Pending<T>) + Send + 'static,
+    ) {
         self.post(Queued::answered(kind, Pending::new(answer), job));
     }
 
     /// [`Agents::answered`] for a job that works on `session` alone.
-    fn answered_of(
+    fn answered_of<T: 'static>(
         &self,
         session: SessionId,
         kind: Kind,
-        answer: Answer,
-        job: impl FnOnce(&mut Book, Pending) + Send + 'static,
+        answer: Answer<T>,
+        job: impl FnOnce(&mut Book, Pending<T>) + Send + 'static,
     ) {
         self.post(Queued::answered(kind, Pending::new(answer), job).of(session));
     }
 
     fn setup(&self) -> worker::Setup {
         worker::Setup {
-            hub: self.hub.clone(),
+            host: Weak::clone(&self.host),
             notifier: Arc::clone(&self.notifier),
             finishes: Arc::clone(&self.finishes),
             numbered: Arc::clone(&self.numbered),
@@ -337,70 +357,55 @@ impl Agents {
     }
 
     /// Starts the session `launch` of the server itself describes, whose requests all go to the user, with no more trust
-    /// than its folder has; answered with [`Reply::Started`] or a refusal.
-    pub(crate) fn start(&self, launch: &Content, answer: Answer) {
-        self.start_as(false, launch, answer);
+    /// than its folder has; answered with the session's number.
+    pub(crate) fn start(&self, launch: PortableLaunch, answer: Answer<u64>) {
+        self.run_start_for(false, 0, launch, answer);
     }
 
     /// [`Agents::start`] as for a client on this machine, which speaks for a folder the server does not list.
     #[cfg(test)]
-    pub(crate) fn start_here(&self, launch: &Content, answer: Answer) {
-        self.start_as(true, launch, answer);
+    pub(crate) fn start_here(&self, launch: PortableLaunch, answer: Answer<u64>) {
+        self.run_start_for(true, 0, launch, answer);
     }
 
-    fn start_as(&self, here: bool, launch: &Content, answer: Answer) {
-        match launch.read_call::<PortableLaunch>() {
-            Ok(portable) => self.run_start_for(here, launch.text().len(), portable, answer),
-            Err(why) => answer(Reply::Refused(why)),
-        }
-    }
-
-    fn run_start_for(&self, here: bool, bytes: usize, mut portable: PortableLaunch, answer: Answer) {
-        let Some(hub) = self.hub.upgrade() else {
-            return answer(Reply::Refused(Refusal::of(refusal::NO_WORKER)));
+    fn run_start_for(&self, here: bool, bytes: usize, mut portable: PortableLaunch, answer: Answer<u64>) {
+        let Some(host) = self.host.upgrade() else {
+            return answer(Err(Refusal::of(refusal::NO_WORKER)));
         };
-        match trust::settle(&hub, &mut portable, here) {
+        match crate::trust::settle(host.tabs(), &mut portable, here) {
             Ok(()) => {
-                let vouched = here && trust::is_unknown(&hub, &portable.folder);
+                let vouched = here && crate::trust::is_unknown(host.tabs(), &portable.folder);
                 self.run_start(bytes, (portable, vouched), answer);
             }
-            Err(why) => answer(Reply::refused_as(refusal::UNTRUSTED, why)),
+            Err(why) => answer(Err(Refusal::coded(refusal::UNTRUSTED, why))),
         }
     }
 
-    fn run_start(&self, bytes: usize, (portable, vouched): (PortableLaunch, bool), answer: Answer) {
+    fn run_start(&self, bytes: usize, (portable, vouched): (PortableLaunch, bool), answer: Answer<u64>) {
         self.answered(Kind::Request(bytes), answer, move |book, answer| {
-            let started = editor_queries::launch(portable.clone(), &book.hub, &mut book.login)
+            let started = editor_queries::launch(portable.clone(), &book.host, &mut book.login)
                 .and_then(|launch| book.registry.start(launch, Box::new(UserRule)));
             if let Ok(session) = started {
                 book.numbered.fetch_max(session.get(), Ordering::Relaxed);
-                if let Some(hub) = book.hub.upgrade() {
-                    hub.tabs().numbered(session.get());
+                if let Some(host) = book.host.upgrade() {
+                    host.tabs().numbered(session.get());
                 }
                 let place = prompt_handover::place_of(&portable);
-                book.launches.insert(session, portable);
-                if vouched {
-                    book.vouched.insert(session);
-                }
+                book.sessions.started(session, portable, vouched);
                 watch::keep(book, session);
                 prompt_handover::requeue(book, session, &place);
             }
             match started {
-                Ok(session) => answer.send(Reply::Started { session: session.get() }),
+                Ok(session) => answer.send(session.get()),
                 Err(error) => answer.refuse(not_started(&error)),
             }
         });
     }
 
     /// Runs `command` on the session for `caller`, remembering the subscribers its client takes.
-    pub(crate) fn command(&self, caller: Caller, id: u64, command: &Content, answer: Answer) {
-        match command.read_call() {
-            Ok(read) => match calls::unreadable(&read) {
-                None => self.run_command(caller, id, command.text().len(), (read, None), answer),
-                Some(why) => answer(Reply::Refused(why)),
-            },
-            Err(why) => answer(Reply::Refused(why)),
-        }
+    pub(crate) fn command(&self, caller: Caller, id: u64, command: Command, answer: Answer<SessionReply>) {
+        let bytes = weight(&command);
+        self.run_command(caller, id, bytes, (command, None), answer);
     }
 
     /// Runs `command`, a prompt under the call's `key` kept until its agent takes it (C1), on session `id`.
@@ -410,7 +415,7 @@ impl Agents {
         id: u64,
         bytes: usize,
         keyed: (Command, Option<prompt_handover::Keyed>),
-        answer: Answer,
+        answer: Answer<SessionReply>,
     ) {
         let Caller { client, actor, .. } = caller;
         let (mut command, key) = keyed;
@@ -424,32 +429,23 @@ impl Agents {
             let asked = (client, session);
             let feeds = calls::FeedCall::of(&command);
             if feeds.is_stale(book, asked) {
-                return answer.send(answer_of(&SessionReply::Done));
+                return answer.send(SessionReply::Done);
             }
             // Reading the thread, as the iPhone bridge does every round, leaves a released session asleep.
-            if let Some(parked) = book.parked.get(&session) {
-                let asleep = match &command {
-                    Command::Thread => parked.thread().map(|thread| SessionReply::Thread(Box::new(thread))),
-                    // What the agent offered when it was released, as reading it must not start it again.
-                    Command::Offer => Some(SessionReply::Offer(parked.offer())),
-                    Command::Settings => Some(SessionReply::Settings(parked.settings())),
-                    _ => None,
-                };
-                if let Some(reply) = asleep {
-                    return answer.send(answer_of(&reply));
-                }
+            if let Some(reply) = book.sessions.get(session).and_then(|record| asleep(record, &command)) {
+                return answer.send(reply);
             }
             if let Err(why) = watch::wake(book, session) {
                 return answer.refuse(why);
             }
-            let there = book.launches.get(&session).and_then(|launch| launch.there.clone());
+            let there = (book.sessions.get(session)).and_then(|record| record.launch.there.clone());
             let mut command = match (command, there) {
                 (Command::Send(prompt), Some(there)) => Command::Send(on_this_machine(prompt, there)),
                 (Command::Join(prompt), Some(there)) => Command::Join(on_this_machine(prompt, there)),
                 (command, _) => command,
             };
             if let Some(reply) = prompt_handover::came_back(book, asked, &command) {
-                return answer.send(answer_of(&reply));
+                return answer.send(reply);
             }
             calls::only_held(book, asked, &mut command);
             let sent = key.map(|key| prompt_handover::before(book, asked, key, &mut command));
@@ -459,7 +455,7 @@ impl Agents {
             };
             let reply = match book.registry.get_mut(session) {
                 Some(driver) => match command.on_handle(Some(driver.kind())) {
-                    Some(call) => return run_on_handle(driver, call, answer, |reply| answer_of(&reply.applied())),
+                    Some(call) => return run_on_handle(driver, call, answer, HandleReply::applied),
                     None => Some(driver.apply_by(command, &actor)),
                 },
                 None => None,
@@ -475,25 +471,21 @@ impl Agents {
                 return answer.refuse(calls::gone());
             };
             feeds.answered(book, asked, &reply);
-            answer.send(answer_of(&reply));
+            answer.send(reply);
         });
     }
 
     /// Runs `call` on the session's handle; the answer comes once the agent replied, from whichever thread it does.
     /// A released session tells its agent's id without starting again.
-    pub(crate) fn handle(&self, id: u64, call: &Content, answer: Answer) {
-        match call.read_call() {
-            Ok(read) => self.run_handle(id, call.text().len(), read, answer),
-            Err(why) => answer(Reply::Refused(why)),
-        }
+    pub(crate) fn handle(&self, id: u64, call: HandleCall, answer: Answer<HandleReply>) {
+        self.run_handle(id, 0, call, answer);
     }
 
-    fn run_handle(&self, id: u64, bytes: usize, call: HandleCall, answer: Answer) {
+    fn run_handle(&self, id: u64, bytes: usize, call: HandleCall, answer: Answer<HandleReply>) {
         let session = SessionId::new(id);
         self.answered_of(session, Kind::Request(bytes), answer, move |book, answer| {
-            if let (HandleCall::SessionId, Some(parked)) = (&call, book.parked.get(&session)) {
-                let reply = HandleReply::Text(parked.session_id());
-                return answer.send(answer_of(&reply));
+            if let (HandleCall::SessionId, Some(parked)) = (&call, book.sessions.parked(session)) {
+                return answer.send(HandleReply::Text(parked.launch.resume.clone()));
             }
             if let HandleCall::Act(ActCall::Rename { revision, .. }) = &call
                 && *revision != book.listed.revision()
@@ -501,8 +493,7 @@ impl Agents {
                 return answer.refuse(Refusal::outdated(book.listed.revision()));
             }
             if matches!(call, HandleCall::Release) {
-                let reply = HandleReply::Flag(watch::release(book, session));
-                return answer.send(answer_of(&reply));
+                return answer.send(HandleReply::Flag(watch::release(book, session)));
             }
             if let Err(why) = watch::wake(book, session) {
                 return answer.refuse(why);
@@ -510,7 +501,7 @@ impl Agents {
             let Some(driver) = book.registry.get_mut(session) else {
                 return answer.refuse(calls::gone());
             };
-            run_on_handle(driver, call, answer, |reply| answer_of(&reply));
+            run_on_handle(driver, call, answer, |reply| reply);
         });
     }
 
@@ -527,37 +518,49 @@ impl Agents {
         let job = Queued::plain(
             Kind::Request(0),
             Box::new(move |book| {
-                (book.choices).insert(session, choice::Wanted::new(model, effort, offered));
+                if let Some(record) = book.sessions.get_mut(session) {
+                    record.wanted = Some(choice::Wanted::new(model, effort, offered));
+                }
                 choice::settle(book, session);
             }),
         );
         self.post(job.of(session));
     }
 
-    /// Ends the session and lets it go.
-    pub(crate) fn end(&self, id: u64, answer: Answer) {
+    /// Ends the session for the server itself.
+    #[cfg(test)]
+    pub(crate) fn end(&self, id: u64, answer: Answer<()>) {
         self.end_by(Caller::server(&Actor::of(actor::SERVER)), id, answer);
     }
 
     /// Ends session `id`, whose start nobody waits for any more; its prompts wait for their conversation to run again.
-    pub(crate) fn abandon(&self, id: u64, answer: Answer) {
+    pub(crate) fn abandon(&self, id: u64, answer: Answer<()>) {
         let session = SessionId::new(id);
         self.answered_of(session, Kind::Control, answer, move |book, answer| {
             prompt_handover::released(book, session);
             kept_prompts::lock(&book.kept).untold(id);
             end_session(book, session, &Caller::server(&Actor::of(actor::SERVER)));
             prompt_handover::settled(book);
-            answer.send(Reply::Done);
+            answer.send(());
         });
     }
 
-    /// [`Agents::end`] for `by`.
-    pub(crate) fn end_by(&self, by: Caller, id: u64, answer: Answer) {
+    /// Ends the session for `by` and lets it go.
+    pub(crate) fn end_by(&self, by: Caller, id: u64, answer: Answer<()>) {
         let session = SessionId::new(id);
         self.answered_of(session, Kind::Control, answer, move |book, answer| {
             end_session(book, session, &by);
             prompt_handover::settled(book);
-            answer.send(Reply::Done);
+            answer.send(());
+        });
+    }
+
+    /// Every session the server runs, the released ones included, with its agent's id.
+    pub(crate) fn session_list(&self, answer: Answer<SessionList>) {
+        self.answered(Kind::Request(0), answer, move |book, answer| {
+            let (revision, sessions, news) = book.listed.ask(|| calls::entries(book));
+            answer.send(SessionList { revision, sessions });
+            calls::tell(book, news);
         });
     }
 
@@ -569,7 +572,7 @@ impl Agents {
             Box::new(move |book| {
                 let ids = ids.unwrap_or_else(|| {
                     let mut all: Vec<u64> = (book.registry.ids().into_iter())
-                        .chain(book.parked.keys().copied())
+                        .chain(book.sessions.all_parked().map(|(session, _)| session))
                         .map(SessionId::get)
                         .collect();
                     all.sort_unstable();
@@ -578,8 +581,8 @@ impl Agents {
                 let threads = (ids.into_iter())
                     .filter_map(|id| {
                         let session = SessionId::new(id);
-                        let thread = match book.parked.get(&session) {
-                            Some(parked) => parked.thread(),
+                        let thread = match book.sessions.parked(session) {
+                            Some(parked) => parked.launch.thread.clone(),
                             None => book.registry.get(session).map(|driver| driver.thread().clone()),
                         };
                         thread.map(|thread| (id, thread))
@@ -601,9 +604,9 @@ impl Agents {
                     .registry
                     .get(session)
                     .map(|driver| driver.thread().id().to_string());
-                let kept = book.launches.get(&session).map(|launch| Kept {
-                    folder: launch.folder.clone(),
-                    checkpoints: checkpoints::newest_first(book.checkpoints.get(&session)),
+                let kept = book.sessions.get(session).map(|record| Kept {
+                    folder: record.launch.folder.clone(),
+                    checkpoints: checkpoints::newest_first(&record.checkpoints),
                     thread,
                 });
                 done(kept);
@@ -620,7 +623,7 @@ impl Agents {
         let _ = queue.push(Queued::plain(
             Kind::Internal,
             Box::new(move |book| {
-                for (session, subscriber) in book.followers.remove(&client).unwrap_or_default() {
+                for (session, subscriber) in book.sessions.leave(client) {
                     if let Some(driver) = book.registry.get_mut(session) {
                         driver.apply(Command::Unsubscribe(subscriber));
                     }
@@ -631,13 +634,27 @@ impl Agents {
     }
 }
 
-fn flush(book: &mut Book, session: SessionId, hub: &Weak<Hub>) {
+/// What a released session answers `command` with from what it had, as reading it must not start it again.
+fn asleep(record: &sessions::Session, command: &Command) -> Option<SessionReply> {
+    let parked = record.parked()?;
+    match command {
+        Command::Thread => {
+            let thread = record.launch.thread.clone()?;
+            Some(SessionReply::Thread(Box::new(thread)))
+        }
+        Command::Offer => Some(SessionReply::Offer(parked.offer.clone())),
+        Command::Settings => Some(SessionReply::Settings(parked.settings.clone())),
+        _ => None,
+    }
+}
+
+fn flush(book: &mut Book, session: SessionId) {
     checkpoints::closes(book, session);
     book.registry.flush(session);
-    let taken = match (book.keepers.get(&session), book.registry.get_mut(session)) {
-        (Some(keeper), Some(driver)) => driver.take(*keeper),
-        _ => None,
-    };
+    let keeper = (book.sessions.get(session))
+        .and_then(sessions::Session::running)
+        .and_then(|running| running.keeper);
+    let taken = keeper.and_then(|keeper| book.registry.get_mut(session)?.take(keeper));
     if let Some(batch) = taken {
         checkpoints::heard(book, session, &batch.signals);
     }
@@ -645,20 +662,17 @@ fn flush(book: &mut Book, session: SessionId, hub: &Weak<Hub>) {
     choice::settle(book, session);
     calls::confirm(book, session);
     prompt_handover::heard(book, session);
-    if let Some(hub) = hub.upgrade() {
+    if let Some(host) = book.host.upgrade() {
         if let Some(named) = book.registry.get(session).and_then(|driver| driver.session_id()) {
-            hub.tabs().named(session.get(), named);
+            host.tabs().named(session.get(), named);
         }
-        hub.broadcast(&Event::SessionFed { id: session.get() });
+        (host.connected()).broadcast(&Event::SessionFed { id: session.get() });
     }
 }
 
 /// `prompt` of a remote workspace's client with the unsaved buffers it names as this machine names their files;
 /// one outside the workspace's folder stays behind.
-fn on_this_machine(
-    mut prompt: ide_session::Prompt,
-    (here, there): (std::path::PathBuf, std::path::PathBuf),
-) -> ide_session::Prompt {
+fn on_this_machine(mut prompt: Prompt, (here, there): (std::path::PathBuf, std::path::PathBuf)) -> Prompt {
     let map = ide_remote::path_map::PathMap::new(here, there);
     prompt.buffers.retain_mut(|(path, _)| match map.to_there(path) {
         Some(moved) => {

@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Не виконано жодним тестом";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Виконано тестами; відтоді файл змінився";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Не виконано жодним тестом; відтоді файл змінився";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "Не вдалося прочитати решту повідомлення коміту. {}";

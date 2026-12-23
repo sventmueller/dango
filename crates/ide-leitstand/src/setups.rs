@@ -3,13 +3,18 @@
 //! quitting stop it. A stopped preparation reaches its factory as an operation whose target was not reached, so
 //! resuming prepares the worktree again and runs the setup command anew.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use ide_core::Cancel;
+use ide_factory::effect::SandboxRun;
 use ide_factory::event::OpResult;
+use ide_factory::evidence::{Manifest, ManifestEntry};
 use ide_factory::{Condition, InputKind, OperationId, Order, OrderId, PauseReason};
 
-use super::{Folders, Leitstand};
+use super::delivery::{Delivery, RepositoryNews};
+use super::effects::{login, measure_space};
+use super::owed::Owed;
+use super::{Folders, Leitstand, freeze, gates, git, manifest, retry, siblings};
 use crate::Host;
 
 /// What a preparation that ended tells its factory: what it achieved, or nothing when it was stopped.
@@ -36,6 +41,62 @@ fn keeps_running(condition: &Condition) -> bool {
 }
 
 impl Leitstand {
+    /// Makes the order's worktree, copies the listed files from the working copy and runs the setup command (E188).
+    pub(super) fn prepare(
+        &self,
+        root: &Path,
+        order: OrderId,
+        op: OperationId,
+        branch: String,
+        copy: Vec<String>,
+        setup: Option<SandboxRun>,
+    ) {
+        let Some(info) = self.folders.info(root, &order) else {
+            return;
+        };
+        let run_folder = self.folders.next_run(root, &order);
+        let cancel = self.folders.setup_started(root, &order, &op);
+        let folder = root.to_path_buf();
+        let (back, services) = (self.back(), self.bridge.services());
+        let owed = {
+            let (root, order, op) = (folder.clone(), order.clone(), op.clone());
+            Owed::new(back.clone(), move |why| {
+                let failed = InputKind::Done {
+                    order: order.clone(),
+                    op: op.clone(),
+                    result: git::failed(&why),
+                };
+                prepared_news(root, order, op, failed)
+            })
+        };
+        let started = crate::spawn("order-worktree", move || {
+            let root = folder;
+            let login = login(&*services);
+            let result = match git::open(&root, &login) {
+                Ok(main) => prepared(
+                    &main,
+                    &root,
+                    &order,
+                    &branch,
+                    &info.base_branch,
+                    &copy,
+                    setup,
+                    run_folder,
+                    &login,
+                    cancel.clone(),
+                    info.frozen.as_deref(),
+                ),
+                Err(error) => git::failed(&error),
+            };
+            measure_space(&back, &root);
+            let input = ended(order.clone(), op.clone(), result, &cancel);
+            owed.answer(prepared_news(root, order, op, input));
+        });
+        if let Err(why) = started {
+            ide_core::diag::report("preparing an order's worktree", why);
+        }
+    }
+
     /// The preparation `op` of `order` ended: it is no longer in flight, and its factory hears of it.
     pub(super) fn setup_ended(&self, cx: &dyn Host, root: &Path, order: &OrderId, op: &OperationId, input: InputKind) {
         if self.folders.setup_runs(root, order, op) {
@@ -55,7 +116,7 @@ impl Folders {
         cancel
     }
 
-    /// Forgets the preparation of `order`, which never started.
+    /// Forgets the preparation of `order`.
     pub(super) fn setup_gone(&self, root: &Path, order: &OrderId) {
         if let Some(folder) = self.borrow_mut().get_mut(root) {
             folder.setups.remove(order);
@@ -79,6 +140,89 @@ impl Folders {
                 cancel.cancel();
             }
         }
+    }
+}
+
+fn prepared_news(root: PathBuf, order: OrderId, op: OperationId, input: InputKind) -> Delivery {
+    let input = Box::new(input);
+    Delivery::Repository(root, RepositoryNews::Prepared { order, op, input })
+}
+
+/// The worktree made, the files copied and the setup command run.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "what one preparation needs, gathered on the main thread"
+)]
+fn prepared(
+    main: &git::Repos,
+    root: &Path,
+    order: &OrderId,
+    branch: &str,
+    base_branch: &str,
+    copy: &[String],
+    setup: Option<SandboxRun>,
+    run_folder: Option<PathBuf>,
+    login: &[(String, String)],
+    cancel: Cancel,
+    frozen: Option<&Path>,
+) -> OpResult {
+    let made = retry::patiently(
+        |_again| git::make_worktree(main, root, order, branch, base_branch),
+        |made| match made.as_ref().err().map(AsRef::as_ref) {
+            Some(OpResult::Failed { fault }) => Some(fault.clone()),
+            _ => None,
+        },
+    );
+    let tree = match made {
+        Ok(tree) => tree,
+        Err(failed) => return *failed,
+    };
+    siblings::link(root, &tree.path);
+    let mut copied = Vec::new();
+    for path in copy {
+        if let Err(error) = freeze::copy_listed(root, &tree.path, path, copy) {
+            return git::failed(&error);
+        }
+        match manifest::hash(&root.join(path)) {
+            Ok(hash) => copied.push(ManifestEntry::Copied {
+                path: path.clone(),
+                hash,
+            }),
+            Err(error) => return git::failed(&error),
+        }
+    }
+    let setup = match setup.map(|run| {
+        let place = gates::Place {
+            root: root.to_path_buf(),
+            worktree: tree.path.clone(),
+            frozen: frozen.map(Path::to_path_buf),
+            folder: run_folder.unwrap_or_else(|| tree.path.with_extension("setup")),
+        };
+        let label = splat_i18n::tf("Einrichtung von „{}“", &[&tree.title]);
+        let (job, copy) = gates::Job::within(main, place, run, None, label, cancel, login)?;
+        let job = gates::Job {
+            docker: Vec::new(),
+            ..job
+        };
+        gates::run(&job, Some(&copy))
+    }) {
+        Some(Ok(outcome)) => Some(outcome),
+        Some(Err(why)) => return git::failed(&why),
+        None => None,
+    };
+    let base_tree = match git::tree_of_commit(main, branch) {
+        Ok(tree) => tree,
+        Err(error) => return git::failed(&error),
+    };
+    let prepared = OpResult::Prepared {
+        path: tree.path.to_string_lossy().into_owned(),
+        tree: base_tree,
+        setup,
+        copied: Manifest::new(copied).entries().to_vec(),
+    };
+    match git::mark_prepared(main, &tree.path, &prepared) {
+        Ok(()) => prepared,
+        Err(error) => git::failed(&error),
     }
 }
 

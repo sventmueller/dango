@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -74,7 +74,8 @@ pub(crate) fn start(number: u64, job: Job) {
             macros: macros.clone(),
         };
         let laid = layout(&doc, &ready, None);
-        main_soon(move || laid_out(number, job, laid, macros));
+        let pictures = carried(&laid, job.source.doc_dir.as_deref());
+        main_soon(move || laid_out(number, job, laid, macros, pictures));
     });
     if spawned.is_err() {
         finish(number, failed());
@@ -85,8 +86,8 @@ fn failed() -> Outcome {
     Outcome::Failed(t("Das PDF ließ sich nicht schreiben.").to_string())
 }
 
-/// Asks for the pictures of the document's folder, which arrive through the export's viewer.
-fn laid_out(number: u64, job: Job, laid: Layout, macros: Arc<str>) {
+/// Asks for `pictures`, those of the document's folder, which arrive through the export's viewer.
+fn laid_out(number: u64, job: Job, laid: Layout, macros: Arc<str>, pictures: Vec<(String, PathBuf)>) {
     let Some(run) = find(&state(), number) else { return };
     // SAFETY: An empty dictionary, which gives the defaults of the user's paper.
     let info = unsafe { NSPrintInfo::initWithDictionary(NSPrintInfo::alloc(), &NSDictionary::new()) };
@@ -102,10 +103,7 @@ fn laid_out(number: u64, job: Job, laid: Layout, macros: Arc<str>) {
     };
     if let Some(viewer) = run.viewer.get() {
         let dir = work.job.source.doc_dir.as_deref();
-        for url in local_pictures(&work.laid) {
-            let Some(path) = splat_render::images::resolve_path(&url, dir).filter(|p| may_carry_along(p, dir)) else {
-                continue;
-            };
+        for (url, path) in pictures {
             if work
                 .images
                 .borrow_mut()
@@ -118,6 +116,17 @@ fn laid_out(number: u64, job: Job, laid: Layout, macros: Arc<str>) {
     }
     *run.pdf.borrow_mut() = Some(work);
     wait_for_pictures(number, Instant::now() + PICTURE_WAIT);
+}
+
+/// The local pictures of `laid` that may go along with a document in `dir`, each with its file.
+fn carried(laid: &Layout, dir: Option<&Path>) -> Vec<(String, PathBuf)> {
+    local_pictures(laid)
+        .into_iter()
+        .filter_map(|url| {
+            let path = splat_render::images::resolve_path(&url, dir).filter(|path| may_carry_along(path, dir))?;
+            Some((url, path))
+        })
+        .collect()
 }
 
 fn local_pictures(laid: &Layout) -> Vec<String> {

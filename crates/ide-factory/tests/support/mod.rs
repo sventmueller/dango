@@ -11,7 +11,7 @@ use ide_factory::effect::Effect;
 use ide_factory::event::{BaseRef, OpResult, TurnOutcome};
 use ide_factory::evidence::Manifest;
 use ide_factory::gates::{CommandOutcome, SecretScan, TestCount};
-use ide_factory::input::RefChange;
+use ide_factory::input::{RefChange, ReviewInput};
 use ide_factory::log::{LogEntry, LogFailure, read};
 use ide_factory::options::NewOrder;
 use ide_factory::relevance::{Change, ChangeKind};
@@ -51,6 +51,14 @@ pub(crate) fn passing_verdict(order: &Order) -> String {
 /// The planner's default answer.
 pub(crate) const SPEC: &str = "# Spec\n\n## Criteria\n- exports CSV\n\n## Path scope\n- src/**\n\n## Risk\nlow\n";
 
+/// Why a check of [`App::broken`] could not run.
+pub(crate) const BROKEN: &str = "git: index file corrupt";
+
+/// Why a check could not run whose app says `words`.
+pub(crate) fn cause(words: &str) -> ide_factory::checks::Cause {
+    ide_core::explain::Explained(words.into()).into()
+}
+
 pub(crate) struct App {
     pub(crate) factory: Factory,
     pub(crate) logs: BTreeMap<OrderId, String>,
@@ -81,6 +89,8 @@ pub(crate) struct App {
     pub(crate) refs: VecDeque<Vec<RefChange>>,
     /// The next secrets scans; clean when empty.
     pub(crate) scans: VecDeque<SecretScan>,
+    /// Checks whose next run fails, by the serde tag of their effect, such as `scan_secrets`.
+    pub(crate) broken: BTreeSet<&'static str>,
     /// Usage each turn reports before it ends.
     pub(crate) usage: Option<UsageReport>,
     /// Whether a byte-for-byte comparison after a merge finds the diff unchanged.
@@ -121,6 +131,7 @@ impl App {
             takeovers: VecDeque::new(),
             refs: VecDeque::new(),
             scans: VecDeque::new(),
+            broken: BTreeSet::new(),
             usage: None,
             identical: true,
             verified: VecDeque::new(),
@@ -298,17 +309,29 @@ impl App {
         }
     }
 
+    /// `value`, or why the check of `effect` could not run where the test breaks it.
+    fn checked<T>(
+        &mut self,
+        effect: &Effect,
+        value: impl FnOnce(&mut App) -> T,
+    ) -> Result<T, ide_factory::checks::Cause> {
+        if self.broken.remove(kind(effect).as_str()) {
+            return Err(cause(BROKEN));
+        }
+        Ok(value(self))
+    }
+
     /// Answers an effect on the repository or the gates.
     fn reply_repository(&mut self, effect: &Effect) -> Option<InputKind> {
         match effect {
             Effect::CompareRefs { order } => Some(InputKind::Refs(
                 order.clone(),
-                self.refs.pop_front().unwrap_or_default(),
+                self.checked(effect, |app| app.refs.pop_front().unwrap_or_default()),
             )),
             Effect::ScanSecrets { order, run_id, .. } => Some(InputKind::Scanned(
                 order.clone(),
                 *run_id,
-                self.scans.pop_front().unwrap_or(SecretScan::Clean),
+                self.checked(effect, |app| app.scans.pop_front().unwrap_or(SecretScan::Clean)),
             )),
             Effect::Commit { order, op, .. } => {
                 self.commits += 1;
@@ -324,11 +347,13 @@ impl App {
             Effect::DiffNames { order, run_id, .. } => Some(InputKind::Diff(
                 order.clone(),
                 *run_id,
-                self.order_diffs
-                    .get(order)
-                    .cloned()
-                    .or_else(|| self.diffs.pop_front())
-                    .unwrap_or_else(|| vec![Change::new("src/lib.rs", ChangeKind::Modified)]),
+                self.checked(effect, |app| {
+                    app.order_diffs
+                        .get(order)
+                        .cloned()
+                        .or_else(|| app.diffs.pop_front())
+                        .unwrap_or_else(|| vec![Change::new("src/lib.rs", ChangeKind::Modified)])
+                }),
             )),
             Effect::RunGate {
                 order, run_id, index, ..
@@ -336,14 +361,19 @@ impl App {
                 order: order.clone(),
                 run_id: *run_id,
                 index: *index,
-                outcome: self.gates.pop_front().unwrap_or_else(passing_gate),
+                outcome: self.checked(effect, |app| app.gates.pop_front().unwrap_or_else(passing_gate)),
             }),
-            Effect::CollectReviewInput { order, .. } => Some(InputKind::ReviewInput {
-                order: order.clone(),
-                diff: "+fn csv() {}".into(),
-                commits: "CSV export".into(),
-            }),
-            Effect::ReadManifest { order, .. } => Some(InputKind::Manifest(order.clone(), Manifest::default())),
+            Effect::CollectReviewInput { order, .. } => Some(InputKind::ReviewInput(
+                order.clone(),
+                self.checked(effect, |_| ReviewInput {
+                    diff: "+fn csv() {}".into(),
+                    commits: "CSV export".into(),
+                }),
+            )),
+            Effect::ReadManifest { order, .. } => Some(InputKind::Manifest(
+                order.clone(),
+                self.checked(effect, |_| Manifest::default()),
+            )),
             Effect::RejectHunks { order, op, .. } => Some(InputKind::Done {
                 order: order.clone(),
                 op: op.clone(),

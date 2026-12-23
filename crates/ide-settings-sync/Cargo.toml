@@ -1,0 +1,21 @@
+[package]
+name = "ide-settings-sync"
+version = "1.0.0"
+description = "The sync of the user's settings between their Macs, without the file system"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }

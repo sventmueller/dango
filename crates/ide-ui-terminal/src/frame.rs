@@ -1,34 +1,32 @@
 //! How a terminal view brings its screen up: a snapshot per frame of output, drawn with Core Graphics or on the GPU,
-//! the blinking cursor, and the word to VoiceOver that the text changed.
+//! and the blinking cursor.
+
+mod blink;
+mod model;
 
 use std::cell::{Cell, RefCell};
-use std::ptr::NonNull;
 use std::sync::Arc;
 use std::time::Instant;
 
-use block2::RcBlock;
-use ide_terminal::{Damage, Session, Snapshot};
+use ide_terminal::{Session, Snapshot};
 use objc2::rc::{Retained, Weak};
-use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSAccessibilityValueChangedNotification, NSGraphicsContext, NSWindowOcclusionState};
+use objc2_app_kit::{NSGraphicsContext, NSWindowOcclusionState};
 use objc2_core_graphics::CGContext;
-use objc2_foundation::{NSDate, NSObject, NSObjectProtocol, NSRect, NSRunLoop, NSTimer};
+use objc2_foundation::{NSObject, NSObjectProtocol, NSRect, NSRunLoop};
 use objc2_quartz_core::CADisplayLink;
 use splat_i18n::t;
 
+use self::blink::Blink;
+use self::model::{Frame, Frames, blinks, final_line, redrawn_lines};
 use super::view::TerminalView;
-use ide_ui_common::util::guarded;
-
-/// How long after a redraw event the session may send the next: a frame at 120 Hz.
-const REARM_AFTER: std::time::Duration = std::time::Duration::from_millis(8);
-use crate::model::{self, Frame};
+use ide_ui_common::util::{FlagGuard, guarded};
 use ide_ui_terminal_render::constant;
 use ide_ui_terminal_render::palette::Theme;
 use ide_ui_terminal_render::render::{self, Overlay};
 
-/// How long the cursor shows and hides while it blinks, in seconds.
-const BLINK: f64 = 0.53;
+/// How long after a redraw event the session may send the next: a frame at 120 Hz.
+const REARM_AFTER: std::time::Duration = std::time::Duration::from_millis(8);
 
 define_class!(
     // SAFETY: NSObject has no subclassing requirements and `FrameTarget` does not implement Drop.
@@ -66,11 +64,14 @@ impl FrameTarget {
 pub(crate) struct Screen {
     /// The frame the view reads what it shows from, such as links and VoiceOver's text.
     shown: RefCell<Option<Arc<Snapshot>>>,
+    frames: Frames,
     /// The session's redraw event is re-armed a display frame after the last one, not at once.
     rearm_pending: Cell<bool>,
     /// Takes the snapshots of output that came within a frame of the last, paused while none waits.
     link: RefCell<Option<Retained<CADisplayLink>>>,
-    blink: RefCell<Option<Retained<NSTimer>>>,
+    blink: Blink,
+    /// The view is drawing a picture of itself, which only Core Graphics can.
+    picturing: Cell<bool>,
 }
 
 /// Whether some part of `view`'s window shows on screen; the display link does not fire while none does.
@@ -84,22 +85,33 @@ impl Screen {
         self.shown.borrow().clone()
     }
 
+    /// Lets go of the frame, as the view parks its renderer; it takes a new one once it shows again.
     pub(crate) fn forget(&self) {
         self.shown.borrow_mut().take();
+        self.frames.fall_behind();
+    }
+
+    /// The view draws a picture of itself with Core Graphics until the guard drops.
+    pub(crate) fn picture(&self) -> FlagGuard<'_> {
+        FlagGuard::raise(&self.picturing)
+    }
+
+    pub(crate) fn picturing(&self) -> bool {
+        self.picturing.get()
     }
 
     pub(crate) fn stop(&self) {
-        self.stop_blinking();
+        self.blink.stop();
         // The run loop keeps a link, and with it its target, until it is invalidated.
         if let Some(link) = self.link.borrow_mut().take() {
             link.invalidate();
         }
     }
 
-    pub(crate) fn stop_blinking(&self) {
-        if let Some(timer) = self.blink.borrow_mut().take() {
-            timer.invalidate();
-        }
+    /// The view left its window, where nothing of it shows.
+    pub(crate) fn left_window(&self) {
+        self.blink.stop();
+        self.pause_frames();
     }
 
     /// Output arrived; a new snapshot follows at once or with the display's next frame, unless the view is out of
@@ -121,16 +133,15 @@ impl Screen {
                 return self.frame_published(view);
             }
             ivars.raw.suggest(view);
-            ivars.state.stale.set(true);
+            self.frames.fall_behind();
             return;
         }
         ivars.raw.suggest(view);
-        let state = &ivars.state;
         let hidden = view.isHiddenOrHasHiddenAncestor() || !on_display(view);
-        match state.frame(Instant::now(), hidden) {
+        match self.frames.ask(Instant::now(), hidden) {
             Frame::Stale | Frame::Pending => {}
-            Frame::Now => self.refresh(view, state.stale.get()),
-            Frame::After(_) => self.run_frames(view),
+            Frame::Now => self.refresh(view, self.frames.is_stale()),
+            Frame::Next => self.run_frames(view),
         }
     }
 
@@ -151,7 +162,7 @@ impl Screen {
         }
     }
 
-    pub(crate) fn pause_frames(&self) {
+    fn pause_frames(&self) {
         if let Some(link) = self.link.borrow().as_ref() {
             link.setPaused(true);
         }
@@ -159,15 +170,10 @@ impl Screen {
 
     /// A frame of the display: takes the snapshot that waits, or pauses the link once none does.
     fn display_frame(&self, view: &TerminalView) {
-        let state = &view.ivars().state;
-        if !state.frame_pending.replace(false) {
+        if !self.frames.display(view.isHiddenOrHasHiddenAncestor()) {
             return self.pause_frames();
         }
-        if view.isHiddenOrHasHiddenAncestor() {
-            state.stale.set(true);
-            return self.pause_frames();
-        }
-        self.refresh(view, state.stale.get());
+        self.refresh(view, self.frames.is_stale());
     }
 
     /// Takes the snapshot that output out of sight left waiting, before the view draws a picture of itself.
@@ -178,7 +184,7 @@ impl Screen {
             *self.shown.borrow_mut() = snapshot;
             return;
         }
-        if ivars.state.stale.get() || ivars.state.frame_pending.get() {
+        if self.frames.waits() {
             self.refresh(view, true);
         }
     }
@@ -196,7 +202,7 @@ impl Screen {
         let ivars = view.ivars();
         #[cfg(feature = "selftest")]
         ivars.metal.count_taken();
-        if self.take_latest_frame(view) && ivars.state.exited.get() {
+        if self.take_latest_frame(view) && ivars.process.exited() {
             self.repaint(view);
         }
         ivars.field.follow_screen(view);
@@ -211,7 +217,7 @@ impl Screen {
                 }
             });
         }
-        ivars.keys.end_typed();
+        ivars.latency.frame_published();
         self.follow_frame(view);
     }
 
@@ -221,7 +227,7 @@ impl Screen {
         if self.take_latest_frame(view) {
             let ivars = view.ivars();
             ivars.raw.suggest_if_moved(view);
-            if ivars.state.exited.get() {
+            if ivars.process.exited() {
                 self.repaint(view);
             }
             self.follow_frame(view);
@@ -231,7 +237,7 @@ impl Screen {
     fn follow_frame(&self, view: &TerminalView) {
         let ivars = view.ivars();
         self.update_blink(view);
-        self.announce(view);
+        ivars.voice.announce(view);
         ivars.scroller.update(view);
         ivars.copy.output(view);
         ivars.blocks.follow(view);
@@ -245,7 +251,7 @@ impl Screen {
         let mut shown = self.shown.borrow_mut();
         let new = shown.as_ref().is_none_or(|old| !Arc::ptr_eq(old, &frame));
         *shown = Some(frame);
-        view.ivars().state.stale.set(false);
+        self.frames.up_to_date();
         new
     }
 
@@ -281,7 +287,7 @@ impl Screen {
             return;
         }
         if ivars.metal.supported() {
-            ivars.state.stale.set(true);
+            self.frames.fall_behind();
             return;
         }
         ivars.field.follow_screen(view);
@@ -290,29 +296,33 @@ impl Screen {
             view.setNeedsDisplay(true);
             return;
         };
-        ivars.state.framed(Instant::now());
-        ivars.keys.typed_taken();
+        self.frames.taken(Instant::now());
+        ivars.latency.frame_taken();
         let m = view.metrics();
         let width = view.bounds().size.width;
         let previous = self.shown.borrow_mut().replace(Arc::new(screen));
         {
             let screen = self.shown.borrow();
             let Some(now) = screen.as_ref() else { return };
-            let changed = match &now.damage {
-                Damage::Lines(lines) if !all => Some(lines.iter().map(|line| line.line).collect()),
-                _ => None,
-            };
+            let changed = previous
+                .as_deref()
+                .filter(|_| !all && !overlay_leaves_its_line(view))
+                .and_then(|before| now.changed_lines(before));
             match redrawn_lines(previous.as_deref(), now, changed) {
                 Some(lines) => {
                     for line in lines {
-                        view.setNeedsDisplayInRect(m.line_rect(line, width));
+                        // A line's glyphs may reach into the lines next to it.
+                        let mut rect = m.line_rect(line, width);
+                        rect.origin.y -= m.cell_height;
+                        rect.size.height += 2.0 * m.cell_height;
+                        view.setNeedsDisplayInRect(rect);
                     }
                 }
                 None => view.setNeedsDisplay(true),
             }
         }
         self.update_blink(view);
-        self.announce(view);
+        ivars.voice.announce(view);
         ivars.scroller.update(view);
         ivars.blocks.follow(view);
     }
@@ -325,15 +335,14 @@ impl Screen {
         };
         let ctx = context.CGContext();
         // Drawing the window into a bitmap passes a rectangle beyond the view and does not clip to it.
-        let bounds = view.bounds();
-        CGContext::clip_to_rect(Some(&ctx), bounds);
-        let dirty = render::intersect(dirty, bounds);
+        let dirty = render::intersect(dirty, view.bounds());
+        CGContext::clip_to_rect(Some(&ctx), dirty);
         let fonts = view.ivars().appearance.fonts(view);
         self.with_frame(view, |theme, screen, overlay| match screen {
             Some(screen) => render::draw(&ctx, &fonts, theme, screen, overlay, dirty),
             None => render::fill(&ctx, theme.palette.background, dirty),
         });
-        view.ivars().keys.typed_drawn();
+        view.ivars().latency.frame_drawn();
     }
 
     /// Runs `f` with what a frame shows: the colours, the screen once the session has started, and what lies over it.
@@ -348,20 +357,19 @@ impl Screen {
             shown
         });
         let screen = shown.as_ref().or(kept.as_deref());
-        let state = &ivars.state;
         let marked = ivars.keys.marked();
         let ghost = ivars.raw.ghost();
         let tint = ivars.raw.tint();
-        let final_line = screen.and_then(|screen| ended_line(screen, state.exited.get()));
+        let final_line = screen.and_then(|screen| ended_line(screen, ivars.process.exited()));
         let overlay = Overlay {
-            focused: state.focused.get(),
-            cursor_on: !state.cursor_off.get(),
+            focused: ivars.presence.focused(),
+            cursor_on: self.blink.shows(),
             hide_cursor: view.in_copy_mode(),
             marked: &marked,
             ghost: ghost.as_ref().map(|ghost| (ghost.point, ghost.shown.as_str())),
             tint: tint.as_ref(),
             final_line,
-            flash: state.flashing(Instant::now()),
+            flash: ivars.bell.flashing(Instant::now()),
         };
         f(&theme, screen, &overlay);
     }
@@ -383,65 +391,55 @@ impl Screen {
     pub(crate) fn occlusion_changed(&self, view: &TerminalView) {
         let ivars = view.ivars();
         ivars.metal.update_surface_visibility(view);
-        let state = &ivars.state;
         if !on_display(view) {
             return;
         }
-        if state.size_waits.get() {
-            ivars.grid.layout(view);
-        }
+        ivars.grid.take_waiting(view);
         if ivars.metal.supported() {
             self.repaint(view);
-        } else if state.stale.get() && !view.isHiddenOrHasHiddenAncestor() {
+        } else if self.frames.is_stale() && !view.isHiddenOrHasHiddenAncestor() {
             self.refresh(view, true);
-        } else if state.unpresented.get() {
-            view.setNeedsDisplay(true);
+        }
+    }
+
+    /// Draws with Core Graphics what arrived while the view was hidden, now that it shows again.
+    pub(crate) fn unhidden(&self, view: &TerminalView) {
+        if !view.ivars().metal.supported() && self.frames.is_stale() {
+            self.refresh(view, true);
         }
     }
 
     /// Starts or stops the cursor's blinking as the program asks while the view has the focus.
     pub(crate) fn update_blink(&self, view: &TerminalView) {
-        let state = &view.ivars().state;
-        let cursor_blinks = self
-            .shown
-            .borrow()
-            .as_ref()
-            .is_some_and(|screen| screen.cursor.blinking && screen.cursor.visible);
-        let blinking = state.blinking(cursor_blinks);
-        let mut timer = self.blink.borrow_mut();
-        match (blinking, timer.is_some()) {
-            (true, false) => {
-                let view = Weak::from(view);
-                let block = RcBlock::new(move |_: NonNull<NSTimer>| {
-                    guarded((), || {
-                        if let Some(view) = view.load() {
-                            let off = &view.ivars().state.cursor_off;
-                            off.set(!off.get());
-                            view.ivars().screen.invalidate_cursor(&view);
-                        }
-                    });
-                });
-                // SAFETY: The block holds the view weakly; the main run loop fires the timer on the main thread.
-                *timer = Some(unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(BLINK, true, &block) });
-            }
-            (false, true) => {
-                if let Some(timer) = timer.take() {
-                    timer.invalidate();
+        let ivars = view.ivars();
+        let blinking = blinks(
+            self.shown.borrow().as_deref(),
+            ivars.presence.focused(),
+            ivars.process.exited(),
+        );
+        self.blink.follow(blinking, || {
+            let view = Weak::from(view);
+            Box::new(move || {
+                if let Some(view) = view.load() {
+                    let screen = &view.ivars().screen;
+                    screen.blink.turn();
+                    screen.invalidate_cursor(&view);
                 }
-                state.cursor_off.set(false);
-            }
-            _ => {}
-        }
+            })
+        });
+    }
+
+    /// Shows the cursor from the next drawing on, wherever its blinking was.
+    pub(crate) fn show_cursor(&self) {
+        self.blink.show();
     }
 
     /// Shows the cursor at once after a key, and keeps it shown for a full blink.
     pub(crate) fn wake_cursor(&self, view: &TerminalView) {
-        if view.ivars().state.cursor_off.replace(false) {
+        if self.blink.show() {
             self.invalidate_cursor(view);
         }
-        if let Some(timer) = self.blink.borrow().as_ref() {
-            timer.setFireDate(&NSDate::dateWithTimeIntervalSinceNow(BLINK));
-        }
+        self.blink.hold();
     }
 
     pub(crate) fn invalidate_cursor(&self, view: &TerminalView) {
@@ -454,38 +452,20 @@ impl Screen {
             view.setNeedsDisplayInRect(view.metrics().line_rect(line, width));
         }
     }
-
-    /// Lets VoiceOver know the text changed, at most every half second.
-    fn announce(&self, view: &TerminalView) {
-        if !view.ivars().state.announce(Instant::now()) {
-            return;
-        }
-        let element: &AnyObject = view;
-        let changed = constant!(NSAccessibilityValueChangedNotification);
-        // SAFETY: The element is this view and the name AppKit's value-changed notification.
-        unsafe { objc2_app_kit::NSAccessibilityPostNotification(element, changed) };
-    }
 }
 
-/// The lines to draw again as `previous` gives way to `now`, whose `changed` lines differ: those, the lines of both
-/// cursors and those the selection changed on; none where the whole view draws again, as without changed lines or once
-/// the screen changed its shape.
-fn redrawn_lines(previous: Option<&Snapshot>, now: &Snapshot, changed: Option<Vec<usize>>) -> Option<Vec<usize>> {
-    let changed = changed?;
-    let before = previous.filter(|before| before.lines == now.lines && before.columns == now.columns)?;
-    let selected = model::selection_lines(before.selection, now.selection);
-    Some(
-        changed
-            .into_iter()
-            .chain([before.cursor.point.line, now.cursor.point.line])
-            .chain(selected)
-            .collect(),
-    )
+/// Whether something lies over the frame that a changed line may move or take away on lines other than the cursor's.
+fn overlay_leaves_its_line(view: &TerminalView) -> bool {
+    let ivars = view.ivars();
+    ivars.raw.tint().is_some()
+        || ivars.raw.ghost().is_some()
+        || ivars.process.exited()
+        || ivars.view3d.camera().is_some()
 }
 
 /// The line written after the program ended and where, once it `exited`, unless the screen is scrolled back.
 fn ended_line(screen: &Snapshot, exited: bool) -> Option<(usize, &'static str)> {
-    (exited && screen.display_offset == 0).then(|| (model::final_line(screen), t("[Prozess beendet]")))
+    (exited && screen.display_offset == 0).then(|| (final_line(screen), t("[Prozess beendet]")))
 }
 
 /// What lies over the frame as the render thread keeps it, with the window's `camera` where it overrides the program's.

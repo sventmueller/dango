@@ -4,131 +4,16 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use ide_product::{BUNDLE_ID, NAME, URL_SCHEME};
+use ide_product::{BUNDLE_ID, NAME};
 
 use crate::*;
 
 pub(crate) mod server_app;
 
-pub(crate) const MINIMUM_SYSTEM: &str = "14.0";
-
 const PLIST_HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 "#;
-
-/// Which app a bundle holds. Debug and selftest builds are apps of their own: they keep their settings, data and URL
-/// scheme apart from the app in use, and macOS cannot mistake an outdated debug build for it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Build {
-    /// Built for this Mac without optimisation.
-    Debug,
-    /// Built for this Mac as it ships, signed with the local certificate.
-    Release,
-    /// The app with its selftest built in, optimised or not, and with dictation for the scenarios that need it.
-    Selftest { release: bool, dictation: bool },
-    /// The universal release with Sparkle, for the disk image and Homebrew; the same app as `Release` to macOS.
-    Distribution,
-}
-
-impl Build {
-    pub(crate) fn of(release: bool, selftest: bool) -> Build {
-        match (selftest, release) {
-            (true, release) => Build::Selftest {
-                release,
-                dictation: false,
-            },
-            (false, true) => Build::Release,
-            (false, false) => Build::Debug,
-        }
-    }
-
-    pub(crate) fn release(self) -> bool {
-        match self {
-            Build::Debug => false,
-            Build::Release | Build::Distribution => true,
-            Build::Selftest { release, .. } => release,
-        }
-    }
-
-    /// Only the disk image carries Sparkle: an update must not replace a build of one's own.
-    pub(crate) fn updates(self) -> bool {
-        self == Build::Distribution
-    }
-
-    /// The folder under `target/` the bundle lands in.
-    pub(crate) fn folder(self) -> &'static str {
-        match self {
-            Build::Distribution => "distribution",
-            _ => self.profile(),
-        }
-    }
-
-    /// Whether the program has dictation, which builds whisper.cpp; every app build has it, only some scenarios do.
-    pub(crate) fn dictation(self) -> bool {
-        match self {
-            Build::Debug | Build::Release | Build::Distribution => true,
-            Build::Selftest { dictation, .. } => dictation,
-        }
-    }
-
-    /// The cargo features the build turns on.
-    pub(crate) fn features(self) -> Vec<&'static str> {
-        [(self.selftest(), "selftest"), (self.dictation(), "dictation")]
-            .into_iter()
-            .filter_map(|(on, feature)| on.then_some(feature))
-            .collect()
-    }
-
-    pub(crate) fn selftest(self) -> bool {
-        matches!(self, Build::Selftest { .. })
-    }
-
-    /// The cargo profile, which is also the folder under `target/` the bundle lands in.
-    pub(crate) fn profile(self) -> &'static str {
-        if self.release() { "release" } else { "debug" }
-    }
-
-    /// The word behind the app's name, which keeps the builds apart in the Finder and in Launch Services.
-    pub(crate) fn variant(self) -> Option<&'static str> {
-        match self {
-            Build::Debug => Some("Debug"),
-            Build::Release | Build::Distribution => None,
-            Build::Selftest { .. } => Some("Selftest"),
-        }
-    }
-
-    /// The bundle identifier, which also names the build's defaults domain, keychain service and data folders.
-    pub(crate) fn bundle_id(self) -> String {
-        match self.variant() {
-            Some(variant) => format!("{BUNDLE_ID}.{}", variant.to_lowercase()),
-            None => BUNDLE_ID.to_string(),
-        }
-    }
-
-    /// The URL scheme the build answers. Launch Services hands a URL to any one of the apps that claim its scheme, so
-    /// a debug build has a scheme of its own and the selftest, which lives only as long as a scenario, claims none.
-    pub(crate) fn url_scheme(self) -> Option<String> {
-        match self {
-            Build::Debug => Some(format!("{URL_SCHEME}-debug")),
-            Build::Release | Build::Distribution => Some(URL_SCHEME.to_string()),
-            Build::Selftest { .. } => None,
-        }
-    }
-
-    /// The bundle's file name.
-    pub(crate) fn app_name(self) -> String {
-        match self.variant() {
-            Some(variant) => format!("{NAME} {variant}.app"),
-            None => format!("{NAME}.app"),
-        }
-    }
-
-    /// Where the bundle is built.
-    pub(crate) fn app(self) -> PathBuf {
-        target_dir().join(self.folder()).join(self.app_name())
-    }
-}
 
 /// A helper program the app starts as an XPC service, from `Contents/XPCServices/<name>.xpc`.
 pub(crate) struct Service {
@@ -195,37 +80,6 @@ impl Service {
 "#
         )
     }
-}
-
-/// What of splat's resources the hidden renderer of formulas and diagrams needs: its page, and the libraries beside it
-/// without those of splat's formula field.
-const RENDER_PAGE: &str = "render.html";
-pub(crate) const FORMULA_FIELD: [&str; 4] = [
-    "mathlive.min.js",
-    "mathlive-fonts",
-    "mathfield-page.js",
-    "LICENSE-mathlive",
-];
-
-/// Copies the renderer's page and libraries from splat's `resources` into the bundle's `resources`, the large ones
-/// packed as `splat_render::scheme` unpacks them.
-pub(crate) fn copy_render_page(splat: &Path, resources: &Path) -> Result<(), String> {
-    files::copy(splat.join(RENDER_PAGE), resources.join(RENDER_PAGE))?;
-    let (from, to) = (splat.join("js"), resources.join("js"));
-    files::create_dir_all(&to)?;
-    for entry in files::read_dir(&from)? {
-        let entry = entry.map_err(|e| format!("{}: {e}", from.display()))?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') || FORMULA_FIELD.contains(&name.as_str()) {
-            continue;
-        }
-        if entry.path().is_dir() {
-            copy_dir(&entry.path(), &to.join(&name))?;
-        } else {
-            files::copy(entry.path(), to.join(&name))?;
-        }
-    }
-    crate::packing::pack_scripts(&to)
 }
 
 /// The program inside a bundle.
@@ -365,28 +219,28 @@ pub(crate) fn languages(resources: &Path) -> Result<Vec<String>, String> {
 }
 
 /// Copies a folder, without the hidden files the Finder leaves in it.
-pub(crate) fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
-    files::create_dir_all(to)?;
-    for entry in files::read_dir(from)? {
-        let entry = entry.map_err(|e| format!("{}: {e}", from.display()))?;
-        if entry.file_name().to_string_lossy().starts_with('.') {
-            continue;
-        }
-        let target = to.join(entry.file_name());
-        if entry.path().is_dir() {
-            copy_dir(&entry.path(), &target)?;
-        } else {
-            files::copy(entry.path(), &target)?;
-        }
-    }
-    Ok(())
-}
-
 /// Builds and signs a bundle for this Mac without changing the version.
 pub(crate) fn bundle(build: Build) -> Result<PathBuf, String> {
     let version = version()?;
     let app = assemble(build, &version, None)?;
     sign(&mut System, &app, &signing_identity()?, build, false, None)?;
+    register(&app)?;
+    Ok(app)
+}
+
+/// Builds the debug bundle signed for iCloud.
+pub(crate) fn bundle_with_icloud(production: bool) -> Result<PathBuf, String> {
+    let build = Build::Debug;
+    let app = assemble(build, &version()?, None)?;
+    let identity = icloud::development_identity(&mut System)?;
+    sign(
+        &mut System,
+        &app,
+        &identity,
+        build,
+        false,
+        Some(&icloud::Grant::debug(production)),
+    )?;
     register(&app)?;
     Ok(app)
 }
@@ -425,9 +279,9 @@ pub(crate) fn assemble(build: Build, version: &str, feed: Option<&updates::Feed>
     }
     let source = root.join("resources");
     if source.exists() {
-        copy_dir(&source, &resources)?;
+        files::copy_dir(&source, &resources)?;
     }
-    copy_render_page(&root.join("../splat/resources"), &resources)?;
+    render_page::copy_render_page(&root.join("../splat/resources"), &resources)?;
     linux_server::carry(servers, &resources)?;
     copy_icon(&resources)?;
     let plist = contents.join("Info.plist");
@@ -609,8 +463,28 @@ pub(crate) fn create_identity(sh: &mut dyn Shell, dir: &Path, name: &str) -> Res
     )
 }
 
+/// A program without the code for one processor goes unnoticed on the other and keeps the app from starting there:
+/// checks the app's program, its services' and Sparkle's.
+pub(crate) fn check_universal(sh: &mut dyn Shell, app: &Path) -> Result<(), String> {
+    let mut programs = vec![executable(app)];
+    programs.extend(SERVICES.iter().map(|service| service.executable(app)));
+    programs.push(server_app::executable(app, Build::Distribution));
+    if updates::framework(app).exists() {
+        programs.extend(updates::sparkle_programs(app));
+    }
+    for program in programs {
+        let missing = missing_architectures(&sh.stdout(Command::new("lipo").arg("-archs").arg(&program))?);
+        if !missing.is_empty() {
+            return Err(format!("{} lacks {}", program.display(), missing.join(" and ")));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+    use ide_product::URL_SCHEME;
+
     use super::*;
 
     const BUILDS: [Build; 4] = [
@@ -814,7 +688,7 @@ mod tests {
         ] {
             std::fs::write(splat.join(file), file).unwrap();
         }
-        let copied = copy_render_page(&splat, &resources);
+        let copied = render_page::copy_render_page(&splat, &resources);
         let mut found: Vec<String> = Vec::new();
         let mut pending = vec![resources.clone()];
         while let Some(at) = pending.pop() {
@@ -985,5 +859,23 @@ mod tests {
             identity_hash("     0 identities found\n", "local.agentide Local Signing"),
             None
         );
+    }
+
+    #[test]
+    fn a_program_without_the_code_for_one_processor_stops_the_release() {
+        use crate::shell::fake::Fake;
+
+        let app = Path::new("/r/Dango.app");
+        let mut sh = Fake::new(|_: &Command, line: &str| {
+            if line.ends_with("/MacOS/Dango") {
+                (0, "x86_64 arm64\n".into())
+            } else {
+                (0, "arm64\n".into())
+            }
+        });
+        let failed = check_universal(&mut sh, app).unwrap_err();
+        let service = SERVICES[0].executable(app);
+        assert_eq!(failed, format!("{} lacks x86_64", service.display()));
+        assert_eq!(sh.commands[0], format!("lipo -archs {}", executable(app).display()));
     }
 }

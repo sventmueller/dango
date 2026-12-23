@@ -18,6 +18,7 @@ ide-agent-host = { workspace = true, features = ["companion", "files"] }
 ide-cloud.workspace = true
 ide-companion.workspace = true
 ide-core.workspace = true
+ide-health.workspace = true
 ide-git.workspace = true
 ide-session.workspace = true
 ide-thread.workspace = true

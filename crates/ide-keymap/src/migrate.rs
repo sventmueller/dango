@@ -2,10 +2,14 @@
 //! names on every load, before the entries are checked, and the file is rewritten once.
 
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 
+use ide_core::atomic_write;
+use ide_core::explain::Explain;
+use ide_core::settings::Locked;
 use serde_json::{Map, Value};
+use splat_i18n::tf;
 
 /// Every command id the table ever had, by the revision of the table that brought it. A new command is added under
 /// a new revision; a command leaves the table only with an entry in [`RENAMED`] or [`REMOVED`].
@@ -160,22 +164,29 @@ fn migrate_with(mut entries: Map<String, Value>, renamed: &[(&str, &str)]) -> (M
 }
 
 /// The entries of the user's file `path`, migrated; the file is rewritten atomically when a name changed. `Ok(None)`
-/// without a file, `Err` with the reason when it is no JSON object or could not be rewritten, the latter with the
-/// migrated entries.
+/// without a file, `Err` with the reason when it cannot be read, is no JSON object or could not be rewritten, the last
+/// with the migrated entries. A link that leads nowhere counts as unreadable, as its file is only out of reach.
 pub fn read_entries(path: &Path) -> Result<Option<Map<String, Value>>, ReadError> {
     read_entries_with(path, RENAMED)
 }
 
 fn read_entries_with(path: &Path, renamed: &[(&str, &str)]) -> Result<Option<Map<String, Value>>, ReadError> {
-    let Ok(text) = fs::read_to_string(path) else {
-        return Ok(None);
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if is_missing(path, &error) => return Ok(None),
+        Err(source) => {
+            return Err(ReadError::Unreadable {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
     };
     let entries = serde_json::from_str::<Map<String, Value>>(&text).map_err(|source| ReadError::NoObject {
         path: path.to_path_buf(),
         source,
     })?;
     let (entries, changed) = migrate_with(entries, renamed);
-    if changed && let Err(source) = write_atomically(path, &entries) {
+    if changed && let Err(source) = write_entries(path, &entries) {
         return Err(ReadError::NotRewritten {
             path: path.to_path_buf(),
             source,
@@ -185,9 +196,17 @@ fn read_entries_with(path: &Path, renamed: &[(&str, &str)]) -> Result<Option<Map
     Ok(Some(entries))
 }
 
+/// Whether `error`, from reading `path`, says that there is no file, rather than a link whose file is out of reach.
+fn is_missing(path: &Path, error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::NotFound
+        && fs::symlink_metadata(path).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+}
+
 /// Why the user's `keybindings.json` could not be read or its migration not kept.
 #[derive(Debug)]
 pub enum ReadError {
+    /// The file is there but cannot be read, such as without permission or as a link to a missing file.
+    Unreadable { path: PathBuf, source: io::Error },
     /// The file is no JSON object.
     NoObject { path: PathBuf, source: serde_json::Error },
     /// The migrated entries could not be written back; they hold for this time all the same.
@@ -202,7 +221,7 @@ impl ReadError {
     /// The entries to use despite the error: the migrated ones of a file that could not be rewritten.
     pub fn migrated(self) -> Option<Map<String, Value>> {
         match self {
-            Self::NoObject { .. } => None,
+            Self::Unreadable { .. } | Self::NoObject { .. } => None,
             Self::NotRewritten { entries, .. } => Some(entries),
         }
     }
@@ -212,7 +231,9 @@ impl std::fmt::Display for ReadError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NoObject { path, source } => write!(f, "{}: {source}", path.display()),
-            Self::NotRewritten { path, source, .. } => write!(f, "{}: {source}", path.display()),
+            Self::Unreadable { path, source } | Self::NotRewritten { path, source, .. } => {
+                write!(f, "{}: {source}", path.display())
+            }
         }
     }
 }
@@ -221,34 +242,34 @@ impl std::error::Error for ReadError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::NoObject { source, .. } => Some(source),
-            Self::NotRewritten { source, .. } => Some(source),
+            Self::Unreadable { source, .. } | Self::NotRewritten { source, .. } => Some(source),
         }
     }
 }
 
-/// Writes `entries` beside the file `path` leads to and renames it into place, so a reader sees the old file or the
-/// new one; a link to the file stays a link, and the file keeps its permissions.
-fn write_atomically(path: &Path, entries: &Map<String, Value>) -> io::Result<()> {
-    let mut bytes = serde_json::to_vec_pretty(entries).map_err(io::Error::other)?;
-    bytes.push(b'\n');
-    let target = fs::canonicalize(path)?;
-    let name = target
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let scratch = target.with_file_name(format!(".{name}.{}", std::process::id()));
-    let permissions = fs::metadata(&target)?.permissions();
-    let written = fs::File::create(&scratch).and_then(|mut file| {
-        file.write_all(&bytes)?;
-        file.set_permissions(permissions)?;
-        file.sync_all()
-    });
-    match written.and_then(|()| fs::rename(&scratch, &target)) {
-        Ok(()) => Ok(()),
-        Err(error) => {
-            let _ = fs::remove_file(&scratch);
-            Err(error)
+impl Explain for ReadError {
+    fn explain(&self) -> String {
+        let (path, why) = match self {
+            Self::NoObject { path, .. } => (path, Locked::Damaged.explain()),
+            Self::Unreadable { path, .. } => (path, Locked::Unreadable.explain()),
+            Self::NotRewritten { path, source, .. } => (path, source.explain()),
+        };
+        tf("{}: {}", &[&path.display().to_string(), &why])
+    }
+}
+
+/// Writes `entries` as the user's file `path`, so that a reader and a crash find the old file or the new one; a link
+/// to the file stays a link, and the file keeps its permissions. Fails for a link that leads nowhere. Only for entries
+/// that come from [`read_entries`], since they replace what the file holds.
+pub fn write_entries(path: &Path, entries: &Map<String, Value>) -> io::Result<()> {
+    match fs::canonicalize(path) {
+        Ok(target) => {
+            let mut bytes = serde_json::to_vec_pretty(entries).map_err(io::Error::other)?;
+            bytes.push(b'\n');
+            atomic_write::write_keeping_permissions(&target, &bytes)
         }
+        Err(error) if is_missing(path, &error) => atomic_write::write_json(path, entries),
+        Err(error) => Err(error),
     }
 }
 

@@ -2,7 +2,9 @@
 //! Codex refuses to take into a turn, as a review or a compaction takes none and a turn may end just then, goes out
 //! again as soon as it can.
 
-use splat_i18n::t;
+use ide_agent_core::acceptance::unclear_words;
+use ide_agent_core::mapping::title_from_prompt;
+use ide_core::explain::Explain;
 
 use super::*;
 use crate::CodexError;
@@ -41,16 +43,19 @@ impl Session {
         schema: Option<Value>,
     ) -> Result<Option<String>, SessionError> {
         let thread = self.thread_id()?;
-        let (running, starting) = {
+        let (running, idle) = {
             let state = self.shared.core.state();
-            (state.mapper.turn().map(str::to_string), state.starting)
+            (
+                state.mapper.turn().map(str::to_string),
+                state.mapper.turn_state().is_idle(),
+            )
         };
         match running {
             Some(_) if schema.is_some() => Err(SessionError::Busy),
             Some(turn) => (self.shared)
                 .steer(&thread, turn, self.shared.outgoing(message))
                 .map(Some),
-            None if starting => Err(SessionError::Busy),
+            None if !idle => Err(SessionError::Busy),
             None => (self.shared)
                 .start_turn(&thread, &self.shared.outgoing(message), schema)
                 .map(|()| None),
@@ -78,18 +83,11 @@ impl Shared {
         schema: Option<Value>,
     ) -> Result<(), SessionError> {
         let Outgoing { message, input, shown } = outgoing;
-        let (params, overrides, updates, key) = {
-            let mut state = self.core.state();
-            if state.starting || state.mapper.turn().is_some() {
+        let (params, overrides, key) = self.core.try_change(|state| {
+            if !state.mapper.turn_state().is_idle() {
                 return Err(SessionError::Busy);
             }
-            let mut updates = Vec::new();
-            if state.thread.title().is_empty() {
-                let title = ide_thread::title_from(&message.text);
-                if !title.is_empty() {
-                    updates.push(Update::Title(title));
-                }
-            }
+            let mut updates: Vec<Update> = title_from_prompt(&state.thread, message).into_iter().collect();
             let (key, begun) = match shown {
                 Some(key) => {
                     let begun = state.mapper.begin_shown(key, SystemTime::now());
@@ -110,40 +108,35 @@ impl Shared {
             if let Some(schema) = schema {
                 params["outputSchema"] = schema;
             }
-            state.starting = true;
-            state.opening = Some(key.clone());
             state.prompts.hand(&key);
-            (params, overrides, updates, key)
-        };
-        self.core.apply(updates);
-        let after: After = Box::new(move |result, shared| {
-            // Before the thread shows the turn's end, which would otherwise be taken for the sign.
-            shared.settled(&key, sign(result));
-            shared.turn_answered(result, overrides);
-        });
-        self.call(method::TURN_START, params, Some(after), reply::unit)
-            .submitted()
+            Ok((updates, (params, overrides, key)))
+        })?;
+        let after: After = Box::new(move |result, shared| shared.turn_answered(&key, result, overrides));
+        self.submit(method::TURN_START, params, Some(after), reply::unit, REQUEST_TIMEOUT)
+            .1
     }
 
-    /// Takes in the answer to `turn/start`, which went out with `overrides`.
-    fn turn_answered(self: &Arc<Self>, result: &Answer, overrides: Overrides) {
-        let updates = {
-            let mut state = self.core.state();
-            state.starting = false;
-            match result {
+    /// Takes in the answer to `turn/start` for message `key`, which went out with `overrides`.
+    fn turn_answered(self: &Arc<Self>, key: &str, result: &Answer, overrides: Overrides) {
+        let (idle, news) = self.core.change(|state| {
+            // With what the thread shows of the turn's end, which would otherwise be taken for the sign.
+            let news = state.settled(key, sign(result));
+            let updates = match result {
                 Ok(result) => {
                     if let Some(turn) = ide_agent_core::json::read::<crate::protocol::TurnAnswer>(result)
                         .turn
                         .id
                     {
-                        state.mapper.turn_answered(&turn);
+                        state.mapper.turn_answered(key, &turn);
                     }
                     Vec::new()
                 }
+                // The turn began all the same, so it goes on, and only its answer is lost.
+                Err(error) if !state.mapper.turn_refused(key) => {
+                    ide_core::diag::report("codex: the answer to a turn that began", error);
+                    Vec::new()
+                }
                 Err(error) => {
-                    state.opening = None;
-                    // A stop asked for while this turn was starting has nothing left to stop.
-                    state.interrupt = false;
                     state.overrides.restore(overrides);
                     let (kind, message) = match error {
                         SessionError::Own(CodexError::Server(error)) => (
@@ -156,30 +149,28 @@ impl Shared {
                     updates.extend(state.mapper.abandon(SystemTime::now()));
                     updates
                 }
-            }
-        };
-        self.core.apply(updates);
-        if result.is_err() {
+            };
+            (updates, (state.mapper.turn_state().is_idle(), news))
+        });
+        if news {
+            self.core.emit(Event::Changed(Vec::new()));
+        }
+        if idle {
             self.send_refused();
         }
     }
 
     /// Message `key` waits for Codex no more, as `found` says; tells so, as nothing in the thread may change with it.
     pub(super) fn settled(&self, key: &str, found: Acceptance) {
-        let changed = {
-            let mut state = self.core.state();
-            let held = state.untaken.remove(key);
-            state.prompts.settle(key, found) || held
-        };
-        if changed {
+        let news = self.core.state().settled(key, found);
+        if news {
             self.core.emit(Event::Changed(Vec::new()));
         }
     }
 
     /// Adds `outgoing` to `turn`; its key.
     fn steer(self: &Arc<Self>, thread: &str, turn: String, mut outgoing: Outgoing) -> Result<String, SessionError> {
-        let (key, updates) = {
-            let mut state = self.core.state();
+        let key = self.core.change(|state| {
             let (key, updates) = match outgoing.shown.take() {
                 Some(key) => {
                     state.mapper.steered_shown(&key);
@@ -189,14 +180,13 @@ impl Shared {
             };
             state.untaken.insert(key.clone());
             state.prompts.hand(&key);
-            (key, updates)
-        };
+            (updates, key)
+        });
         outgoing.shown = Some(key.clone());
         let mut params = json!({"threadId": thread});
         params["input"] = json!(outgoing.input);
         params["expectedTurnId"] = json!(turn);
         params["clientUserMessageId"] = json!(key);
-        self.core.apply(updates);
         let sent = key.clone();
         let after: After = Box::new(move |result, shared| match result {
             Ok(_) => shared.settled(&sent, Acceptance::Taken),
@@ -212,12 +202,17 @@ impl Shared {
                 }
             }
             Err(error) => {
-                shared.settled(&sent, sign(result));
-                let updates = (shared.core.state().mapper).error(ErrorKind::Turn, unsettled(error), SystemTime::now());
-                shared.core.apply(updates);
+                let news = shared.core.change(|state| {
+                    let news = state.settled(&sent, sign(result));
+                    let words = unsettled(error);
+                    (state.mapper.error(ErrorKind::Turn, words, SystemTime::now()), news)
+                });
+                if news {
+                    shared.core.emit(Event::Changed(Vec::new()));
+                }
             }
         });
-        let submitted = (self.call(method::TURN_STEER, params, Some(after), reply::unit)).submitted();
+        let (_, submitted) = self.submit(method::TURN_STEER, params, Some(after), reply::unit, REQUEST_TIMEOUT);
         if submitted.is_err() {
             self.core.state().untaken.remove(&key);
         }
@@ -232,7 +227,7 @@ impl Shared {
                 let mut state = self.core.state();
                 let next = match state.mapper.turn() {
                     Some(turn) => Next::Steer(turn.to_string()),
-                    None if state.starting => return,
+                    None if !state.mapper.turn_state().is_idle() => return,
                     None => Next::Start,
                 };
                 let Some(thread) = state.thread_id.clone() else { return };
@@ -270,12 +265,7 @@ fn sign(result: &Answer) -> Acceptance {
 /// The words for a message Codex did not take as `error` says.
 fn unsettled(error: &SessionError) -> String {
     match sign(&Err(error.clone())) {
-        Acceptance::Unclear => {
-            let unclear = t(
-                "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest.",
-            );
-            format!("{unclear} ({error})")
-        }
-        _ => error.to_string(),
+        Acceptance::Unclear => format!("{} ({})", unclear_words(), error.explain()),
+        _ => error.explain(),
     }
 }

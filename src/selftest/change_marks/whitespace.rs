@@ -2,10 +2,8 @@
 //! changed from the status bar; and what a save tidies, the line break of a new file and the warning about another
 //! charset.
 
-use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadOnly, msg_send};
-use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
 use objc2_foundation::NSRange;
 use splat_i18n::{t, tf};
 
@@ -14,21 +12,10 @@ use crate::editor::EditorTextView;
 use crate::selftest::helpers;
 use crate::selftest::{check, give_up};
 
-fn find_item(menu: &NSMenu, action: objc2::runtime::Sel) -> Option<Retained<NSMenuItem>> {
-    menu.itemArray().iter().find_map(|item| {
-        if item.action() == Some(action) {
-            return Some(item.clone());
-        }
-        item.submenu().and_then(|sub| find_item(&sub, action))
-    })
-}
-
 /// Whitespace shown through the View menu's action, with its check mark; ⌥⌘I belongs to the inspector (E94, E101).
 pub(super) fn whitespace(view: &EditorTextView) {
     let mtm = view.mtm();
-    let item = NSApplication::sharedApplication(mtm)
-        .mainMenu()
-        .and_then(|m| find_item(&m, objc2::sel!(ideToggleWhitespace:)));
+    let item = helpers::menu_item(mtm, objc2::sel!(ideToggleWhitespace:), |_| true);
     let shortcut = item
         .as_ref()
         .map(|i| (i.title().to_string(), i.keyEquivalent().to_string()));
@@ -129,7 +116,7 @@ fn tidy() {
     let Some(controller) = project_window() else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    controller.open_file(&root().join("notes.txt"));
+    controller.tabs().open_file(&root().join("notes.txt"));
     let Some(notes) = view("notes.txt") else {
         return give_up(SCENARIO, "notes.txt opens in an editor");
     };
@@ -163,7 +150,7 @@ fn tidy() {
         format!("{undone:?}"),
     );
     if let Some(controller) = project_window() {
-        controller.open_file(&root().join("fresh.txt"));
+        controller.tabs().open_file(&root().join("fresh.txt"));
     }
     let Some(fresh) = view("fresh.txt") else {
         return give_up(SCENARIO, "fresh.txt opens in an editor");

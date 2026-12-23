@@ -7,13 +7,13 @@ use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use ide_agent::{Config, Diagnostics, Endpoint, ModelChoice};
-use ide_ci::{Client, Error, HostRule, Network, Transport};
-use ide_core::explain::Explained;
+use ide_ci::{Client, Error, HostRule, Network, Transport, Unsaved};
+use ide_core::explain::{Explain, Explained};
 use ide_git::{Policy, Repository};
 use ide_leitstand::model::detail::ForgeAccess;
 use ide_session::accounts::{Chosen, Harness};
 use ide_thread::ThreadId;
-use splat_i18n::{t, tf};
+use splat_i18n::t;
 
 use crate::Host;
 use crate::forge;
@@ -27,6 +27,7 @@ pub struct HostServices {
     git: OnceLock<ide_git::Git>,
     network: Arc<Network>,
     rules: Rules,
+    unsaved: Unsaved,
 }
 
 /// Reads the user's CI host rules as the hub holds them now.
@@ -36,6 +37,7 @@ impl HostServices {
     /// The services of `hub`'s factory; the login shell's environment is captured on a thread of its own.
     pub fn new<H: Host + ?Sized>(hub: &Arc<H>) -> HostServices {
         let login = Arc::new(OnceLock::new());
+        let unsaved = hub.unsaved_tokens();
         let (filled, hub) = (Arc::clone(&login), Arc::downgrade(hub));
         let ruling = Weak::clone(&hub);
         let started = std::thread::Builder::new()
@@ -49,12 +51,29 @@ impl HostServices {
             git: OnceLock::new(),
             network: Arc::new(Network::new()),
             rules: Box::new(move || ruling.upgrade().map(|hub| hub.ci_host_rules()).unwrap_or_default()),
+            unsaved,
         }
     }
 
-    fn repo(&self, root: &Path) -> Option<Repository> {
+    fn auth(&self, login: &[(String, String)]) -> ide_ci::Auth {
+        forge::auth(login.to_vec(), self.unsaved.clone())
+    }
+
+    fn repo(&self, root: &Path) -> ide_git::Result<Repository> {
         use ide_leitstand::LoginHost;
-        self.git()?.discover(root, Policy::Trusted).ok()
+        let git = self.git().ok_or_else(|| ide_git::Error::Unexpected {
+            what: "no login shell environment".into(),
+        })?;
+        git.discover(root, Policy::Trusted)
+    }
+
+    /// The remote of the folder at `root`, `None` for one without a repository or a remote.
+    fn remote(&self, root: &Path) -> ide_git::Result<Option<(String, String)>> {
+        match self.repo(root) {
+            Ok(repo) => forge::remote(&repo),
+            Err(ide_git::Error::NotARepository { .. }) => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 }
 
@@ -119,30 +138,39 @@ impl ide_leitstand::ForgeHost for HostServices {
 
     fn remote_client(&self, root: &Path) -> Result<(String, Client), Error> {
         use ide_leitstand::LoginHost;
-        let not_found = |what: &str| Error::NotFound { what: what.into() };
-        let repo = self.repo(root).ok_or_else(|| not_found("git repository"))?;
-        let (name, url) = forge::remote(&repo).ok_or_else(|| not_found("remote"))?;
-        let candidates = ide_ci::candidates(&url, &(self.rules)());
-        let first = candidates.first().ok_or_else(|| not_found("CI service"))?;
         let login = self
             .login()
             .ok_or_else(|| Error::Network("no login shell environment".into()))?;
+        let not_found = |what: &str| Error::NotFound { what: what.into() };
+        let repo = self.repo(root).map_err(|error| match error {
+            ide_git::Error::NotARepository { .. } => not_found("git repository"),
+            error => Error::Network(error.explain()),
+        })?;
+        let remote = forge::remote(&repo).map_err(|error| Error::Network(error.explain()))?;
+        let (name, url) = remote.ok_or_else(|| not_found("remote"))?;
+        let candidates = ide_ci::candidates(&url, &(self.rules)());
+        let first = candidates.first().ok_or_else(|| not_found("CI service"))?;
         let network: Arc<dyn Transport> = self.network.clone();
-        let token = forge::auth(login.to_vec()).fresh(first, &*network).map(|c| c.token);
+        let token = self.auth(login).fresh(first, &*network).map(|c| c.token);
         let forge = ide_ci::locate(&candidates, token.as_deref(), Arc::clone(&network))?;
         Ok((name, Client::new(forge, token, network)))
     }
 
     fn access(&self, root: &Path) -> ForgeAccess {
         use ide_leitstand::LoginHost;
-        let Some((_, url)) = self.repo(root).and_then(|repo| forge::remote(&repo)) else {
-            return ForgeAccess::NoRemote;
+        let url = match self.remote(root) {
+            Ok(Some((_, url))) => url,
+            Ok(None) => return ForgeAccess::NoRemote,
+            Err(error) => {
+                ide_core::diag::report("factory", format!("cannot read a folder's remote: {}", error.explain()));
+                return ForgeAccess::Unknown;
+            }
         };
         let candidates = ide_ci::candidates(&url, &(self.rules)());
         let (Some(first), Some(login)) = (candidates.first(), self.login()) else {
             return ForgeAccess::NoRemote;
         };
-        match forge::auth(login.to_vec()).fresh(first, &*self.network) {
+        match self.auth(login).fresh(first, &*self.network) {
             Some(_) => ForgeAccess::Ready,
             None => ForgeAccess::NoToken {
                 host: first.host.clone(),
@@ -151,31 +179,9 @@ impl ide_leitstand::ForgeHost for HostServices {
     }
 
     fn default_branch(&self, root: &Path) -> Option<String> {
-        let repo = self.repo(root)?;
-        let (name, _) = forge::remote(&repo)?;
+        let repo = self.repo(root).ok()?;
+        let (name, _) = forge::remote(&repo).ok()??;
         repo.default_branch(&name).ok().flatten()
-    }
-
-    fn problem(&self, error: &Error) -> String {
-        problem(error)
-    }
-}
-
-/// A service's refusal in the CI panel's words.
-fn problem(error: &Error) -> String {
-    match error {
-        Error::Unauthorized { host } => tf("{} nimmt den Token nicht an.", &[host]),
-        Error::Forbidden { message } => tf("Der Token darf das nicht: {}", &[message]),
-        Error::MissingScope { host, scope } if scope.is_empty() => tf(
-            "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“.",
-            &[host],
-        ),
-        Error::MissingScope { host, scope } => tf("Dem Token von {} fehlt das Recht „{}“.", &[host, scope]),
-        Error::NotFound { .. } => t("Das Repository gibt es dort nicht, oder der Token sieht es nicht.").into(),
-        Error::RateLimited { .. } => t("Zu viele Anfragen; versuch es gleich noch einmal.").into(),
-        Error::Http { status, message } => tf("Der Dienst meldet {}: {}", &[&status.to_string(), message]),
-        Error::Network(message) => tf("Der Dienst ist nicht erreichbar: {}", &[message]),
-        Error::Decode(message) => tf("Unerwartete Antwort: {}", &[message]),
     }
 }
 

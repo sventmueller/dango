@@ -16,6 +16,7 @@ use splat_i18n::{t, tf};
 use super::hover::HoverCell;
 use super::model::{FileRow, Mark, RowKey, Section};
 use super::panel::{GitPanel, with_panel};
+use ide_ui_common::panel::KeyedTree;
 use ide_ui_common::ui_size::{font_like, scaled, system};
 use ide_ui_common::util::{activate, center_y, label, ns, symbol_button};
 
@@ -116,9 +117,9 @@ fn guarded_key(view: &GitOutlineView, event: &NSEvent) -> bool {
         if RETURN_KEYS.contains(&code) {
             panel.list().activate(&panel, view.selectedRow());
         } else if code == SPACE_KEY {
-            panel.toggle_stage(panel.selected_keys());
+            super::staging::toggle(&panel, panel.selected_keys());
         } else if code == DELETE_KEY && command {
-            panel.discard(panel.selected_keys());
+            super::staging::discard(&panel, &panel.selected_keys());
         } else {
             return false;
         }
@@ -148,7 +149,7 @@ impl GitOutlineView {
     }
 
     fn key_at(&self, row: isize) -> Option<RowKey> {
-        self.itemAtRow(row).and_then(|item| super::panel::key_of(&item))
+        KeyedTree::key_at(self, row)
     }
 
     /// `frame` moved one level toward the leading edge; a cell keeps its far edge.
@@ -236,31 +237,12 @@ impl GitOutlineView {
         object.downcast::<GitPanel>().ok()
     }
 
-    pub(crate) fn selected_keys(&self) -> Vec<RowKey> {
-        (0..self.numberOfRows())
-            .filter(|row| self.isRowSelected(*row))
-            .filter_map(|row| self.itemAtRow(row))
-            .filter_map(|item| super::panel::key_of(&item))
-            .collect()
-    }
-
     /// The row `row`, or the selection when `row` is part of it or none.
     pub(crate) fn keys_around(&self, row: isize) -> Vec<RowKey> {
         if row >= 0 && !self.isRowSelected(row) {
             return self.key_at(row).into_iter().collect();
         }
-        self.selected_keys()
-    }
-
-    pub(crate) fn toggle(&self, item: &AnyObject) {
-        // SAFETY: The item came from this outline view, which knows it.
-        unsafe {
-            if self.isItemExpanded(Some(item)) {
-                self.collapseItem(Some(item));
-            } else {
-                self.expandItem(Some(item));
-            }
-        }
+        KeyedTree::selected(self)
     }
 }
 
@@ -292,13 +274,13 @@ pub(crate) fn cell(panel: &GitPanel, key: &RowKey) -> Option<Retained<NSView>> {
         RowKey::Worktree(path) => {
             let tree = state.model.tree(path)?.clone();
             drop(state);
-            Some(panel.tree_cell(mtm, &tree))
+            Some(super::trees::cell(panel, mtm, &tree))
         }
         #[cfg(feature = "worktrees")]
         RowKey::WorktreeFile(tree, file) => {
             let change = state.model.tree(tree)?.changed.iter().find(|f| f.path == *file)?.change;
             drop(state);
-            Some(panel.tree_file_cell(mtm, tree, file, change))
+            Some(super::trees::file_cell(panel, mtm, tree, file, change))
         }
         #[cfg(not(feature = "worktrees"))]
         RowKey::Worktree(_) | RowKey::WorktreeFile(..) => None,
@@ -384,7 +366,9 @@ pub(super) fn custom_actions(
         .map(|(title, action)| {
             let key = key.clone();
             let handler = RcBlock::new(move || -> Bool {
-                ide_ui_common::util::guarded((), || with_panel(id, |p| p.run_row_action(action, vec![key.clone()])));
+                ide_ui_common::util::guarded((), || {
+                    with_panel(id, |p| super::ops::run_row_action(p, action, vec![key.clone()]))
+                });
                 Bool::YES
             });
             NSAccessibilityCustomAction::initWithName_handler(

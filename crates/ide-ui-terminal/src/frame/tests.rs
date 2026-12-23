@@ -17,8 +17,8 @@ fn cell(ch: char) -> Cell {
 
 /// A screen of `lines` lines of four columns, the cursor at the start of `cursor_line`, on a blank line but the first.
 fn screen(lines: usize, cursor_line: usize) -> Snapshot {
-    let mut rows = vec![vec![cell(' '); 4]; lines];
-    rows[0] = vec![cell('$'); 4];
+    let mut rows = vec![vec![cell(' '); 4].into(); lines];
+    rows[0] = vec![cell('$'); 4].into();
     Snapshot {
         columns: 4,
         lines,
@@ -36,7 +36,6 @@ fn screen(lines: usize, cursor_line: usize) -> Snapshot {
         selection: None,
         display_offset: 0,
         history: 0,
-        damage: Damage::Full,
         background: Rgb::new(255, 255, 255),
         modes: InputModes::default(),
         images: Default::default(),
@@ -142,4 +141,17 @@ fn the_render_thread_keeps_what_lies_over_the_frame_with_the_windows_camera() {
     };
     let state = overlay_state_of(&plain, None);
     assert_eq!((state.ghost, state.final_line, state.view), (None, None, None));
+}
+
+#[test]
+fn a_blinking_cursor_blinks_only_with_the_focus_and_until_the_program_ends() {
+    let mut blinking = screen(4, 2);
+    assert!(!blinks(Some(&blinking), true, false), "the program wants it steady");
+    blinking.cursor.blinking = true;
+    assert!(blinks(Some(&blinking), true, false));
+    assert!(!blinks(Some(&blinking), false, false));
+    assert!(!blinks(Some(&blinking), true, true));
+    assert!(!blinks(None, true, false), "no frame yet");
+    blinking.cursor.visible = false;
+    assert!(!blinks(Some(&blinking), true, false));
 }

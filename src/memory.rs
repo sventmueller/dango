@@ -75,7 +75,7 @@ fn pressed(cx: &Rc<AppContext>, level: Level) {
             ledger.last(),
             ledger.peak_total() as f64 / (1024.0 * 1024.0)
         );
-        let _ = ide_core::lane::DISK.try_run(move || ide_core::app_log::append("memory pressure", &detail));
+        let _ = ide_core::lane::DISK.try_run(move || ide_health::app_log::append("memory pressure", &detail));
     });
 }
 

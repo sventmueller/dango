@@ -3,7 +3,10 @@
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSButton, NSModalResponse, NSView, NSWindow};
+use objc2_app_kit::{
+    NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSApplication, NSButton, NSModalResponse,
+    NSUserInterfaceItemIdentification, NSView, NSWindow,
+};
 
 use crate::util::{guarded, ns};
 
@@ -114,6 +117,29 @@ pub fn first(response: NSModalResponse) -> bool {
 /// Shows a warning that says `message` and `detail` and waits for OK.
 pub fn warn(mtm: MainThreadMarker, message: &str, detail: &str) {
     Alert::new(mtm, message).warning().informative(detail).run_modal();
+}
+
+/// Warns with `message` and `detail` without waiting for the answer, on the front window where there is one; not while
+/// the warning called `id` still shows, so that what fails again and again asks for one click.
+pub fn notice(mtm: MainThreadMarker, id: &str, message: &str, detail: &str) {
+    let app = NSApplication::sharedApplication(mtm);
+    let shows = |window: &NSWindow| {
+        window.isVisible()
+            && window
+                .identifier()
+                .is_some_and(|identifier| identifier.to_string() == id)
+    };
+    if app.windows().iter().any(|window| shows(&window)) {
+        return;
+    }
+    let alert = Alert::new(mtm, message).warning().informative(detail);
+    alert.ns().window().setIdentifier(Some(&ns(id)));
+    let front = app.keyWindow().or_else(|| app.mainWindow());
+    let front = front.map(|window| window.sheetParent().unwrap_or(window));
+    match front.filter(|window| crate::util::window_in_front(window)) {
+        Some(window) => alert.sheet(&window, |_| {}),
+        None => drop(alert.run_modal()),
+    }
 }
 
 /// Asks with a warning whether to do `action`, which `message` and `detail` describe, or cancel; whether the user

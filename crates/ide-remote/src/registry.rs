@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use ide_core::LockIgnoringPoison;
+
 use crate::path_map::PathMap;
 
 static BINS: Mutex<Vec<(PathBuf, PathBuf)>> = Mutex::new(Vec::new());
@@ -24,7 +26,7 @@ pub fn set(base: &Path, bin: Option<&Path>) {
             supervisor.stop_servers(base);
         }
     }
-    let Ok(mut bins) = BINS.lock() else { return };
+    let mut bins = BINS.lock_ignoring_poison();
     bins.retain(|(known, _)| known != base);
     if bin.is_none() {
         set_there(base, None);
@@ -36,7 +38,7 @@ pub fn set(base: &Path, bin: Option<&Path>) {
 
 /// The stand-ins' folder of the remote workspace `folder` is in, if it is in one.
 pub fn bin_for(folder: &Path) -> Option<PathBuf> {
-    let bins = BINS.lock().ok()?;
+    let bins = BINS.lock_ignoring_poison();
     bins.iter()
         .find(|(base, _)| folder.starts_with(base))
         .map(|(_, bin)| bin.clone())
@@ -44,7 +46,7 @@ pub fn bin_for(folder: &Path) -> Option<PathBuf> {
 
 /// Notes the absolute folder there that the remote workspace `base` stands for.
 pub fn set_there(base: &Path, there: Option<&Path>) {
-    let Ok(mut maps) = MAPS.lock() else { return };
+    let mut maps = MAPS.lock_ignoring_poison();
     maps.retain(|(known, _)| known != base);
     if let Some(there) = there {
         maps.push((base.to_path_buf(), PathMap::new(base, there)));
@@ -53,7 +55,7 @@ pub fn set_there(base: &Path, there: Option<&Path>) {
 
 /// The paths of the remote workspace `folder` is in, once a look at the machine found its folder there.
 pub fn path_map(folder: &Path) -> Option<PathMap> {
-    let maps = MAPS.lock().ok()?;
+    let maps = MAPS.lock_ignoring_poison();
     maps.iter()
         .find(|(base, _)| folder.starts_with(base))
         .map(|(_, map)| map.clone())
@@ -61,7 +63,7 @@ pub fn path_map(folder: &Path) -> Option<PathMap> {
 
 /// Notes whether the connection of the remote workspace `base` is open, its stand-ins written for it.
 pub fn set_open(base: &Path, open: bool) {
-    let Ok(mut bases) = OPEN.lock() else { return };
+    let mut bases = OPEN.lock_ignoring_poison();
     bases.retain(|known| known != base);
     if open {
         bases.push(base.to_path_buf());
@@ -73,14 +75,13 @@ pub fn waits_for_connection(folder: &Path) -> bool {
     if bin_for(folder).is_none() {
         return false;
     }
-    !OPEN
-        .lock()
-        .is_ok_and(|bases| bases.iter().any(|base| folder.starts_with(base)))
+    let open = OPEN.lock_ignoring_poison();
+    !open.iter().any(|base| folder.starts_with(base))
 }
 
 /// Whether `program` is one of the stand-ins of a remote workspace.
 pub fn is_stand_in(program: &Path) -> bool {
-    let Ok(bins) = BINS.lock() else { return false };
+    let bins = BINS.lock_ignoring_poison();
     program
         .parent()
         .is_some_and(|dir| bins.iter().any(|(_, bin)| bin == dir))

@@ -14,3 +14,8 @@
 "Voller Zugriff" = "Tam Erişim";
 "Zusammenarbeit" = "İş Birliği";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Ajanın mesajı kabul edip etmediği belli değil. Mesajı yeniden göndermeden önce konuşmaya bakın.";
+"Der Agent kennt die Einstellung {} nicht." = "Ajan {} ayarını tanımıyor.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Ajan şu anda başka istek kabul etmiyor.";
+"Die Antwort auf {} passt nicht zum Formular." = "{} için verilen yanıt formla uyuşmuyor.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Komut tamamen okunamadı";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "İzin isteği tamamen okunamadı";

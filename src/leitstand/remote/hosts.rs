@@ -9,25 +9,19 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ide_core::explain::Explained;
+use ide_factory_client::{Route, moved, tell_on};
 use ide_leitstand::wire::{Call, Event as FactoryEvent};
 use ide_remote::path_map::PathMap;
 use ide_server::Client;
+use ide_server_sessions::numbers::{is_factory, session_of, there_of};
 use ide_session::SessionId;
-use ide_ui_agent::Unreached;
-use ide_wire::{Content, Event, FACTORY_SESSIONS, capability};
-use serde::Serialize;
-use serde::de::DeserializeOwned;
+use ide_wire::{Content, Event, capability};
 use serde_json::Value;
 
-use super::sessions::is_factory;
 use crate::context::AppContext;
 use crate::leitstand::Back;
 use crate::server_agents::Backoff;
 
-/// Where the AI tabs' numbers of remote machines' order sessions begin, above the own server's.
-const HOSTS_SESSIONS: u64 = FACTORY_SESSIONS + (1 << 46);
-/// How many numbers each machine's order sessions get.
-const SLOT_SIZE: u64 = 1 << 32;
 /// How long a machine whose server did not answer is not asked again.
 const MISSING_FOR: Duration = Duration::from_secs(60);
 
@@ -52,15 +46,6 @@ pub(crate) struct Hosts {
     slots: RefCell<Vec<PathBuf>>,
 }
 
-/// The factory of a remote workspace's machine: the connection to its server, the paths of the copy there and its
-/// slot.
-#[derive(Clone)]
-pub(crate) struct There {
-    pub(crate) client: Arc<Client>,
-    pub(crate) map: PathMap,
-    pub(crate) slot: u64,
-}
-
 /// Whether `root` is the copy of a remote workspace, whose orders run in the server of its machine.
 pub(crate) fn is_remote(root: &Path) -> bool {
     ide_remote::registry::path_map(root).is_some()
@@ -72,21 +57,10 @@ pub(crate) fn runs_orders(root: &Path) -> bool {
     ide_ui_remote::remote_of(root).is_some_and(|remote| remote.has_server() && remote.runs_there())
 }
 
-/// The tabs' number of the session `id` of the machine in `slot`.
-pub(crate) fn session_of(slot: u64, id: u64) -> SessionId {
-    SessionId::new(HOSTS_SESSIONS + slot * SLOT_SIZE + id.saturating_sub(FACTORY_SESSIONS))
-}
-
-/// The slot and the number there of the tabs' session `session`, when a remote machine runs it.
-pub(crate) fn there_of(session: SessionId) -> Option<(u64, u64)> {
-    let rest = session.get().checked_sub(HOSTS_SESSIONS)?;
-    (session.get() < ide_wire::SERVER_SESSIONS).then_some((rest / SLOT_SIZE, FACTORY_SESSIONS + rest % SLOT_SIZE))
-}
-
 impl Hosts {
     /// The factory of the remote workspace whose copy is `root`; while there is no connection, one is made in the
     /// background and the folder's views look again once it answers.
-    pub(crate) fn there(&self, root: &Path, back: &Back) -> Option<There> {
+    pub(crate) fn there(&self, root: &Path, back: &Back) -> Option<Route> {
         let map = ide_remote::registry::path_map(root)?;
         let bin = ide_remote::registry::bin_for(root)?;
         if !runs_orders(root) {
@@ -96,10 +70,10 @@ impl Hosts {
         let mut hosts = self.hosts.borrow_mut();
         match hosts.get(&bin) {
             Some(Host::Connected(client, _)) if client.is_open() => {
-                return Some(There {
+                return Some(Route {
                     client: Arc::clone(client),
-                    map,
-                    slot,
+                    map: Some(map),
+                    lane: slot,
                 });
             }
             // One that closed is about to be told as lost, which pauses first.
@@ -113,13 +87,12 @@ impl Hosts {
         None
     }
 
-    /// What the last look for the server of the remote workspace whose copy is `root` found: its connection while it is
-    /// open, or the words where it is of another version.
-    pub(super) fn found(&self, root: &Path) -> Option<Result<Arc<Client>, Explained>> {
+    /// The words where the last look for the server of the remote workspace whose copy is `root` found one of another
+    /// version.
+    pub(super) fn outdated(&self, root: &Path) -> Option<Explained> {
         let bin = ide_remote::registry::bin_for(root)?;
         match self.hosts.borrow().get(&bin)? {
-            Host::Connected(client, _) if client.is_open() => Some(Ok(Arc::clone(client))),
-            Host::Missing(_, Some(why)) => Some(Err(why.clone())),
+            Host::Missing(_, why) => why.clone(),
             _ => None,
         }
     }
@@ -134,18 +107,22 @@ impl Hosts {
     }
 
     /// The factory of the machine in `slot`, with the paths of the first copy on it a window shows.
-    pub(crate) fn there_in(&self, cx: &AppContext, slot: u64) -> Option<There> {
+    pub(crate) fn there_in(&self, cx: &AppContext, slot: u64) -> Option<Route> {
         let client = self.client(slot)?;
         let map = self.maps(cx, slot).into_iter().next()?;
-        Some(There { client, map, slot })
+        Some(Route {
+            client,
+            map: Some(map),
+            lane: slot,
+        })
     }
 
     /// The factories of the machines whose copies windows show, one each.
-    pub(crate) fn connected(&self, cx: &AppContext) -> Vec<There> {
-        let mut found: Vec<There> = Vec::new();
+    pub(crate) fn connected(&self, cx: &AppContext) -> Vec<Route> {
+        let mut found: Vec<Route> = Vec::new();
         for root in shown(cx) {
             if let Some(there) = self.there(&root, &cx.back())
-                && !found.iter().any(|known| known.slot == there.slot)
+                && !found.iter().any(|known| known.lane == there.lane)
             {
                 found.push(there);
             }
@@ -193,7 +170,7 @@ impl Hosts {
     fn pause(&self, bin: &Path, up: Duration, joining: bool) -> Duration {
         let mut pauses = self.pauses.borrow_mut();
         let mut backoff = pauses.remove(bin).unwrap_or_default().after(up, joining);
-        let pause = backoff.next();
+        let pause = backoff.next_pause();
         pauses.insert(bin.to_path_buf(), backoff);
         pause
     }
@@ -287,7 +264,7 @@ fn connect(bin: PathBuf, slot: u64, back: Back) {
                         if !client.is_open() {
                             return lost(cx, &client);
                         }
-                        crate::server_agents::factory_connected(cx, in_slot(slot));
+                        crate::server_agents::factory_connected(&**cx, in_slot(slot));
                     }
                     Err(why) => missing(cx, bin.clone(), slot, why),
                 }
@@ -313,7 +290,7 @@ fn listen(client: &Arc<Client>, slot: u64, back: Back) {
             }
             Some(Event::SessionFed { id }) if is_factory(SessionId::new(id)) => {
                 ide_core::main_thread::main_soon(move || {
-                    back.with(|cx| crate::server_agents::factory_fed(cx, session_of(slot, id)));
+                    back.with(|cx| crate::server_agents::factory_fed(&**cx, session_of(slot, id)));
                 });
             }
             None => ide_core::main_thread::main_soon(move || {
@@ -350,21 +327,13 @@ fn attach_shown(cx: &AppContext, bin: &Path) {
             && let Some(there) = cx.leitstand_runtime().remote().hosts().there(&root, &cx.back())
         {
             if !defaults_sent {
-                super::calls::tell_there(cx, there.clone(), super::settings_call());
+                tell_on(cx, there.clone(), super::settings_call());
                 defaults_sent = true;
             }
-            super::calls::tell_there(cx, there, Call::Attach(root.clone()));
+            tell_on(cx, there, Call::Attach(root.clone()));
         }
         cx.leitstand().changed_elsewhere(&root);
     }
-}
-
-/// The answer of the factory `there` to `call`, read as `T` with the paths as on this Mac, telling a factory that did
-/// not answer in time from one that gave no answer.
-pub(crate) fn reply_there<T: DeserializeOwned>(there: &There, call: &Call) -> Result<T, Unreached> {
-    let call = outgoing(call, &there.map).ok_or(Unreached::Gone)?;
-    let answer = super::asked_factory(&there.client, &call, super::ASK)?;
-    incoming(&answer, &there.map).ok_or(Unreached::Gone)
 }
 
 /// The copies of remote workspaces the windows show.
@@ -379,64 +348,9 @@ pub(crate) fn shown(cx: &AppContext) -> Vec<PathBuf> {
     roots
 }
 
-/// `call` with the paths of the copy as they are there.
-pub(crate) fn outgoing(call: &impl Serialize, map: &PathMap) -> Option<Value> {
-    let mut value = serde_json::to_value(call).ok()?;
-    moved(&mut value, &|path| map.to_there(path));
-    Some(value)
-}
-
-/// The `answer` with the paths there as they are in the copy.
-pub(crate) fn incoming<T: DeserializeOwned>(answer: &Content, map: &PathMap) -> Option<T> {
-    let mut value: Value = answer.read().ok()?;
-    moved(&mut value, &|path| map.to_here(path));
-    serde_json::from_value(value).ok()
-}
-
-/// Moves every text in `value` that is an absolute path `to` maps; others stay, as the orders' own words and the
-/// paths outside the folder do.
-fn moved(value: &mut Value, to: &dyn Fn(&Path) -> Option<PathBuf>) {
-    match value {
-        Value::String(text) if text.starts_with('/') => {
-            if let Some(moved) = to(Path::new(text.as_str())).and_then(|path| path.to_str().map(str::to_owned)) {
-                *text = moved;
-            }
-        }
-        Value::Array(items) => items.iter_mut().for_each(|item| moved(item, to)),
-        Value::Object(fields) => fields.values_mut().for_each(|field| moved(field, to)),
-        _ => {}
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_folders_paths_cross_both_ways_and_others_stay() {
-        let map = PathMap::new("/copies/app", "/opt/app");
-        let call = Call::Detail {
-            root: PathBuf::from("/copies/app"),
-            order: ide_factory::OrderId("o1".into()),
-        };
-        let text = outgoing(&call, &map).unwrap().to_string();
-        assert!(text.contains("/opt/app") && !text.contains("/copies"), "{text}");
-        let answer = Content::of(&["/opt/app/src/a.rs", "/home/me/.local/x", "fix /opt/app"]).unwrap();
-        let answer: Vec<String> = incoming(&answer, &map).unwrap();
-        assert_eq!(answer, ["/copies/app/src/a.rs", "/home/me/.local/x", "fix /opt/app"]);
-    }
-
-    #[test]
-    fn every_machine_numbers_its_sessions_apart_from_the_own_server() {
-        let own = SessionId::new(FACTORY_SESSIONS + 5);
-        assert_eq!(there_of(own), None);
-        let number = |id| FACTORY_SESSIONS + id;
-        assert_eq!(there_of(session_of(0, number(5))), Some((0, number(5))));
-        assert_eq!(there_of(session_of(3, number(7))), Some((3, number(7))));
-        assert_ne!(session_of(0, number(7)), session_of(1, number(7)));
-        assert!(session_of(1000, number(SLOT_SIZE - 1)).get() < ide_wire::SERVER_SESSIONS);
-        assert_eq!(there_of(SessionId::new(ide_wire::SERVER_SESSIONS + 1)), None);
-    }
 
     /// A client of a served hub, which `_dir` keeps the socket of.
     fn client(name: &str) -> (ide_core::testing::Scratch, Arc<Client>) {

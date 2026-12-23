@@ -81,11 +81,13 @@ impl Ignores {
         for file in files {
             let dir = file.rsplit_once('/').map_or("", |(dir, _)| dir).to_string();
             let mut builder = GitignoreBuilder::new(root.join(&dir));
-            if builder.add(root.join(file)).is_some() {
-                continue;
+            // The lines beside one that is no pattern still count, as they do for Git.
+            if let Some(error) = builder.add(root.join(file)) {
+                ide_core::diag::report("reading a .gitignore of a remote copy", error);
             }
-            if let Ok(ignore) = builder.build() {
-                rules.push((dir, ignore));
+            match builder.build() {
+                Ok(ignore) => rules.push((dir, ignore)),
+                Err(error) => ide_core::diag::report("reading a .gitignore of a remote copy", error),
             }
         }
         // The deepest folder's rules decide first, as Git's do.
@@ -232,6 +234,15 @@ mod tests {
         assert_eq!(left["crates/x/rust-analyzer.toml"], Left::Secret);
         assert_eq!(left["big.bin"], Left::Large);
         assert_eq!(left["node_modules/x/index.js"], Left::Ignored);
+    }
+
+    #[test]
+    fn a_line_that_is_no_pattern_leaves_the_others_of_its_file_in_force() {
+        let dir = ide_core::testing::scratch("select-ignore");
+        std::fs::write(dir.join(".gitignore"), "[z-a]\n*.log\n").unwrap();
+        let ignores = Ignores::read(&dir, &[".gitignore".into()]);
+        assert!(ignores.ignores(&dir, "big.log"));
+        assert!(!ignores.ignores(&dir, "a.rs"));
     }
 
     #[test]

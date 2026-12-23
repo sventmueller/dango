@@ -118,6 +118,7 @@ pub(crate) fn known_in(folder: &Path) -> Option<Vec<(String, String)>> {
 /// The folder whose direnv or mise files apply to `folder`, if the app may evaluate them: one below the home folder
 /// that the user trusts, never a remote workspace's copy (E22, E207).
 fn project_folder(folder: &Path) -> Option<PathBuf> {
+    ide_core::main_guard::blocking("which direnv or mise files apply to a folder");
     if ide_remote::registry::bin_for(folder).is_some() {
         return None;
     }

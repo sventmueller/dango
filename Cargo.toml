@@ -22,6 +22,8 @@ ide-cloud = { path = "crates/ide-cloud" }
 ide-companion = { path = "crates/ide-companion" }
 ide-codex = { path = "crates/ide-codex" }
 ide-opencode = { path = "crates/ide-opencode" }
+ide-base = { path = "crates/ide-base" }
+ide-browser = { path = "crates/ide-browser" }
 ide-core = { path = "crates/ide-core" }
 ide-keymap = { path = "crates/ide-keymap" }
 ide-inline-diff = { path = "crates/ide-inline-diff" }
@@ -30,9 +32,20 @@ ide-dap = { path = "crates/ide-dap" }
 ide-document = { path = "crates/ide-document" }
 ide-syntax = { path = "crates/ide-syntax" }
 ide-factory = { path = "crates/ide-factory" }
+ide-factory-client = { path = "crates/ide-factory-client" }
 ide-session = { path = "crates/ide-session" }
+ide-settings-sync = { path = "crates/ide-settings-sync" }
 ide-git = { path = "crates/ide-git" }
+ide-git-files = { path = "crates/ide-git-files" }
+ide-health = { path = "crates/ide-health" }
+ide-grant = { path = "crates/ide-grant" }
+ide-window-model = { path = "crates/ide-window-model" }
+ide-servers = { path = "crates/ide-servers" }
+ide-accounts = { path = "crates/ide-accounts" }
+ide-settings-files = { path = "crates/ide-settings-files" }
 ide-leitstand = { path = "crates/ide-leitstand" }
+ide-leitstand-model = { path = "crates/ide-leitstand-model" }
+ide-leitstand-wire = { path = "crates/ide-leitstand-wire" }
 ide-lsp = { path = "crates/ide-lsp" }
 ide-docker = { path = "crates/ide-docker" }
 ide-test = { path = "crates/ide-test" }
@@ -83,6 +96,7 @@ ide-terminal-config = { path = "crates/ide-terminal-config" }
 ide-remote = { path = "crates/ide-remote" }
 ide-mirror = { path = "crates/ide-mirror" }
 ide-wire = { path = "crates/ide-wire" }
+ide-wire-types = { path = "crates/ide-wire-types" }
 ide-server = { path = "crates/ide-server" }
 ide-server-agents = { path = "crates/ide-server-agents" }
 ide-server-client = { path = "crates/ide-server-client" }
@@ -90,6 +104,7 @@ ide-server-cloud = { path = "crates/ide-server-cloud" }
 ide-server-common = { path = "crates/ide-server-common" }
 ide-server-factory = { path = "crates/ide-server-factory" }
 ide-server-net = { path = "crates/ide-server-net" }
+ide-server-sessions = { path = "crates/ide-server-sessions" }
 ide-server-tabs = { path = "crates/ide-server-tabs" }
 ide-ui-server = { path = "crates/ide-ui-server" }
 ide-ui-terminal-render = { path = "crates/ide-ui-terminal-render" }
@@ -198,10 +213,18 @@ ide-ci.workspace = true
 ide-core.workspace = true
 ide-keymap.workspace = true
 ide-layout.workspace = true
+ide-settings-sync.workspace = true
+ide-health.workspace = true
+ide-grant.workspace = true
+ide-window-model.workspace = true
+ide-servers.workspace = true
+ide-accounts.workspace = true
+ide-settings-files.workspace = true
+ide-browser.workspace = true
 ide-dap.workspace = true
 ide-document.workspace = true
-ide-restore.workspace = true
 ide-factory.workspace = true
+ide-factory-client.workspace = true
 ide-git = { workspace = true, features = ["orders"] }
 ide-leitstand.workspace = true
 ide-lsp.workspace = true
@@ -213,6 +236,7 @@ ide-predict.workspace = true
 ide-process.workspace = true
 ide-product.workspace = true
 ide-server.workspace = true
+ide-server-sessions.workspace = true
 ide-agent-host.workspace = true
 ide-wire.workspace = true
 ide-ui-server.workspace = true
@@ -286,12 +310,12 @@ ide-wire = { workspace = true, features = ["testing"] }
 ide-mirror.workspace = true
 # The scripted session (F61), which the Leitstand's tests drive instead of an agent's CLI.
 ide-session = { workspace = true, features = ["selftest"] }
-# The agent tab without its window, which the fault test of the server's sessions drives (E435).
-ide-ui-agent = { workspace = true, features = ["own-agent", "headless"] }
+# A served hub with a client, and connections to servers that need no machine.
+ide-server-sessions = { workspace = true, features = ["testing"] }
 splat-i18n.workspace = true
 
 [features]
-selftest = ["ide-acp/testing", "ide-core/testing", "ide-agent/testing", "ide-dap/testing", "ide-predict/testing", "splat-decoder/selftest", "splat-render/selftest", "ide-ui-activity/selftest", "ide-ui-agent/selftest", "ide-ui-browser/selftest", "ide-ui-ci/selftest", "ide-ui-companion/selftest", "ide-ui-containers/selftest", "ide-ui-debug/selftest", "ide-ui-editor/selftest", "ide-ui-export/selftest", "ide-ui-factory/selftest", "ide-leitstand/selftest", "ide-ui-files/selftest", "ide-ui-git/selftest", "ide-ui-lsp/selftest", "ide-ui-preview/selftest", "ide-ui-remote/selftest", "ide-ui-settings/selftest", "ide-ui-terminal/selftest", "ide-ui-tests/selftest", "ide-ui-workspaces/selftest", "ide-ui-dictation?/selftest", "ide-session/selftest"]
+selftest = ["ide-acp/testing", "ide-core/testing", "ide-agent/testing", "ide-dap/testing", "ide-predict/testing", "splat-decoder/selftest", "splat-render/selftest", "ide-ui-activity/selftest", "ide-ui-agent/selftest", "ide-ui-browser/selftest", "ide-ui-ci/selftest", "ide-ui-companion/selftest", "ide-ui-containers/selftest", "ide-ui-debug/selftest", "ide-ui-editor/selftest", "ide-ui-export/selftest", "ide-ui-factory/selftest", "ide-leitstand/selftest", "ide-server-sessions/selftest", "ide-ui-files/selftest", "ide-ui-git/selftest", "ide-ui-lsp/selftest", "ide-ui-preview/selftest", "ide-ui-remote/selftest", "ide-ui-settings/selftest", "ide-ui-terminal/selftest", "ide-ui-tests/selftest", "ide-ui-workspaces/selftest", "ide-ui-dictation?/selftest", "ide-session/selftest"]
 # Speech to text through lowspeak (E13), which builds whisper.cpp with cmake; only release bundles turn it on.
 dictation = ["dep:ide-ui-dictation", "ide-ui-dictation/engine", "ide-ui-editor/dictation", "ide-ui-settings/dictation", "dep:lowspeak"]
 
@@ -316,13 +340,17 @@ split-debuginfo = "packed"
 # Code off the hot paths, built for size: under fat LTO each function keeps its crate's level as an attribute, and the
 # generics a crate instantiates, such as serde's for its types, take that crate's level.
 [profile.dist.package]
+ide-browser = { opt-level = "z" }
 ide-ci = { opt-level = "z" }
 ide-cloud = { opt-level = "z" }
 ide-companion = { opt-level = "z" }
 ide-dap = { opt-level = "z" }
 ide-docker = { opt-level = "z" }
 ide-factory = { opt-level = "z" }
+ide-factory-client = { opt-level = "z" }
 ide-leitstand = { opt-level = "z" }
+ide-leitstand-model = { opt-level = "z" }
+ide-leitstand-wire = { opt-level = "z" }
 ide-restore = { opt-level = "z" }
 ide-secrets = { opt-level = "z" }
 ide-test = { opt-level = "z" }

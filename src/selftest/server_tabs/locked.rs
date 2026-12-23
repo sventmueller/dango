@@ -50,8 +50,8 @@ fn in_front(controller: &WindowController) -> bool {
     let cx = crate::context::app();
     let ordered = objc2_app_kit::NSApplication::sharedApplication(mtm).orderedWindows();
     (ordered.iter())
-        .find(|window| cx.windows().all().iter().any(|other| other.owns_window(window)))
-        .is_some_and(|first| controller.owns_window(&first))
+        .find(|window| cx.windows().all().iter().any(|other| other.tabs().owns(window)))
+        .is_some_and(|first| controller.tabs().owns(&first))
 }
 
 /// The iPhone opens a terminal tab in a folder the server lists as not trusted.

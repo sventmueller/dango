@@ -4,7 +4,7 @@
 //! editors; the tabs of every kind are the folder's layout (E60), which a launch builds first and then fills with the
 //! copies.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -14,47 +14,23 @@ use std::time::Duration;
 use ide_core::lane::InOrder;
 use ide_core::settings::{Settings, State, keys, remembered};
 use ide_document::recovery::{Pending, Recovery, RecoveryId};
+use ide_window_model::restore::{Copied, fronts, plan};
+use ide_window_model::stored;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use serde::{Deserialize, Serialize};
 use splat_i18n::{t, tf};
 
 use crate::context::{AppContext, app};
-use crate::util::main_after;
-use crate::window::layout::Document;
+use crate::util::{main_after, main_on_run_loop};
+use crate::window::layout::{Document, Meanwhile, Opened};
 use crate::window::{TabId, WindowController};
+
+pub(crate) use ide_window_model::record::{TabRecord, WindowRecord};
 
 /// How long the record waits after a change, so that a burst of changes writes it once.
 const SETTLE: Duration = Duration::from_secs(1);
 
 mod later;
-mod stored;
-
-/// What a window shows, as the next launch puts it back.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct WindowRecord {
-    pub(crate) project: Option<PathBuf>,
-    pub(crate) tabs: Vec<TabRecord>,
-    /// The tab in front, as an index into `tabs`.
-    pub(crate) selected: Option<usize>,
-    /// The group of workspaces the window was one of, by its place among the groups (E202).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) group: Option<usize>,
-    /// The name the user gave the workspace.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) name: Option<String>,
-    /// Whether it was the workspace of its group that showed.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) shown: bool,
-    /// The machine of a remote workspace, whose read-only copy on this Mac `project` is (E207).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) remote: Option<ide_remote::Target>,
-}
-
-/// A tab that comes back at the next launch: the welcome tab, or an editor with its file, if it has one, and the name
-/// of its copy against a crash, which exists while its text is unsaved.
-pub(crate) use ide_restore::SavedDocument as TabRecord;
 
 /// Where writing down the record stands.
 pub(crate) struct Saving {
@@ -172,26 +148,25 @@ pub(crate) fn restore(cx: &Rc<AppContext>, mtm: MainThreadMarker) -> usize {
     }
     records.retain(|record| {
         record.remote.is_some()
-            || (record.project.as_deref()).is_none_or(|folder| !crate::server_workspaces::left_out(cx, folder))
+            || (record.project.as_deref()).is_none_or(|folder| !cx.server_workspaces().leaves_out(folder))
     });
-    let reopen = settings.get(&keys::REOPEN_PROJECTS);
+    let reopen = settings.get(&ide_ui_settings::keys::REOPEN_PROJECTS);
     // Each remote workspace's machine comes back first, which makes its folder here and is held by its window.
     let remotes = reconnect(cx, &mut records, reopen);
-    let windows = plan(records, &pending, reopen, Path::is_dir);
-    let mut restore = Restore {
+    let windows = plan(records, &pending, reopen, |folder| {
+        !ide_ui_common::disk::folder_gone(folder)
+    });
+    let restore = Rc::new(Restore {
         reopen,
         recovery,
-        copies: pending.into_iter().map(|p| (p.id.as_str().to_string(), p)).collect(),
+        copies: RefCell::new(pending.into_iter().map(|p| (p.id.as_str().to_string(), p)).collect()),
         font_size: settings.get(&keys::FONT_SIZE),
-        files: Vec::new(),
-    };
+        files: RefCell::default(),
+        opened: Cell::new(false),
+    });
     // Workspaces that did not show come back off screen, in their groups, while workspaces are on (E202).
     let grouping = crate::window::workspaces::enabled();
-    let fronts = if grouping {
-        later::fronts(&windows)
-    } else {
-        HashSet::new()
-    };
+    let fronts = if grouping { fronts(&windows) } else { HashSet::new() };
     let mut members = Vec::new();
     let mut waiting = later::Waiting::default();
     for (index, window) in windows.iter().enumerate() {
@@ -273,26 +248,30 @@ struct Restore {
     reopen: bool,
     recovery: Recovery,
     /// The copies not yet in a tab, by name.
-    copies: HashMap<String, Pending>,
+    copies: RefCell<HashMap<String, Pending>>,
     font_size: f64,
     /// The copies of documents with a file, whose files are looked at once the windows show.
-    files: Vec<RecoveryId>,
+    files: RefCell<Vec<RecoveryId>>,
+    /// Whether every window is open, after which only tabs whose folder is read late still come back.
+    opened: Cell<bool>,
 }
 
 impl Restore {
     /// Opens the window of `record`: the folder's tabs, an editor's copy in place of its file, then the
     /// record's other editors and copies, such as untitled ones, in tabs of their own.
-    /// A workspace off screen, `hidden`, opens without showing. The window.
+    /// A workspace off screen, `hidden`, opens without showing. The window, whose tabs come once its folder is read.
     fn window(
-        &mut self,
+        self: &Rc<Self>,
         cx: &Rc<AppContext>,
         mtm: MainThreadMarker,
         record: &WindowRecord,
         hidden: bool,
     ) -> Retained<WindowController> {
         let shown = record.project.as_deref().and_then(|root| {
-            cx.windows()
-                .find(|w| w.folder().project_root().as_deref() == Some(root))
+            cx.windows().find(|w| {
+                let shown = w.folder().project_root().or_else(|| w.folder().project());
+                shown.as_deref() == Some(root)
+            })
         });
         let controller = shown.unwrap_or_else(|| {
             if hidden {
@@ -305,37 +284,66 @@ impl Restore {
         if record.tabs.is_empty() && !layout {
             return controller;
         }
-        controller
-            .restoring()
-            .restore_editor_tabs(|| self.tabs(&controller, record, layout));
+        if controller.folder().is_loading() {
+            controller.restoring().expect(Some(record.clone()));
+        }
+        let (restore, record) = (Rc::clone(self), record.clone());
+        let meanwhile = Meanwhile::from_now(&controller);
+        controller.folder().when_ready(move |controller| {
+            controller.restoring().expect(None);
+            meanwhile.put_back(controller, |opened| restore.tabs(controller, &record, layout, opened));
+            if restore.opened.get() {
+                restore.check_files();
+            }
+        });
         controller
     }
 
-    fn tabs(&mut self, controller: &WindowController, record: &WindowRecord, layout: bool) {
-        controller.clear_tabs();
+    /// Every window is open: the files of the documents that came back from copies are looked at.
+    fn all_opened(&self) {
+        self.opened.set(true);
+        self.check_files();
+    }
+
+    fn check_files(&self) {
+        let files = self.files.take();
+        if !files.is_empty() {
+            main_on_run_loop(move || crate::editor::check_recovered(&files));
+        }
+    }
+
+    fn tabs(&self, controller: &WindowController, record: &WindowRecord, layout: bool, meanwhile: &Opened) {
+        if meanwhile.is_empty() {
+            controller.tabs().clear();
+        }
         let mut restored = 0;
         if layout {
-            let copied = self.copied();
-            controller.restore_layout_with(
-                &mut |controller, document| self.document(controller, document, &mut restored),
+            let copied = Copied::of(self.copies.borrow().values());
+            crate::window::layout::restore(
+                controller,
+                &mut |controller, document| match document {
+                    Document::File(path) if meanwhile.shows(controller, path) => false,
+                    _ => self.document(controller, document, &mut restored),
+                },
                 &|tab| copied.holds(tab),
             );
         }
-        let front = controller.selected_tab();
+        let front = controller.tabs().selected();
         let mut opened = Vec::with_capacity(record.tabs.len());
         for tab in &record.tabs {
             let id = match tab {
                 TabRecord::Welcome if controller.restoring().restores_welcome_later() => None,
-                TabRecord::Welcome => Some(controller.open_welcome()),
+                TabRecord::Welcome => Some(crate::window::open_welcome(controller)),
                 TabRecord::Editor { path, recovery } => {
                     let open = path
                         .as_deref()
-                        .and_then(|path| controller.tab_with_key(&path.to_string_lossy()));
-                    match (open, self.copies.remove(recovery)) {
+                        .and_then(|path| controller.tabs().with_key(&path.to_string_lossy()));
+                    let copy = self.copies.borrow_mut().remove(recovery);
+                    match (open, copy) {
                         (Some(id), _) => Some(id),
                         (None, Some(copy)) if self.recovered(controller, &copy) => {
                             restored += 1;
-                            controller.selected_tab()
+                            controller.tabs().selected()
                         }
                         _ if path
                             .as_deref()
@@ -349,39 +357,32 @@ impl Restore {
             };
             opened.push(id);
         }
-        if controller.tab_ids().is_empty() {
-            controller.open_welcome();
+        if controller.tabs().ids().is_empty() {
+            crate::window::open_welcome(controller);
         }
         // The record names the tab in front only when it is an editor or a welcome page; else the layout does.
         let selected = record.selected.and_then(|index| opened.get(index).copied().flatten());
         if let Some(id) = selected.or(front) {
-            controller.select_tab_by_id(id);
+            controller.tabs().select(id);
         }
         if restored > 0 {
             controller.show_notice(&restored_text(restored));
         }
     }
 
-    /// The documents the copies are of, whose tabs of the layout open at once, as only `document` puts a copy in.
-    fn copied(&self) -> Copied {
-        Copied {
-            paths: self.copies.values().filter_map(|copy| copy.path.clone()).collect(),
-            names: self.copies.keys().cloned().collect(),
-        }
-    }
-
     /// Opens the tab of an editor of the folder's layout, from the copy a crash left of its text if there is one;
     /// an untitled document comes back only from its copy. Whether it opened.
-    fn document(&mut self, controller: &WindowController, document: Document, restored: &mut usize) -> bool {
+    fn document(&self, controller: &WindowController, document: Document, restored: &mut usize) -> bool {
         let name = match document {
             Document::Untitled(name) => Some(name.to_string()),
             Document::File(path) => self
                 .copies
+                .borrow()
                 .iter()
                 .find(|(_, copy)| copy.path.as_deref() == Some(path))
                 .map(|(name, _)| name.clone()),
         };
-        if let Some(copy) = name.and_then(|name| self.copies.remove(&name))
+        if let Some(copy) = name.and_then(|name| self.copies.borrow_mut().remove(&name))
             && self.recovered(controller, &copy)
         {
             *restored += 1;
@@ -394,11 +395,11 @@ impl Restore {
     }
 
     /// Opens the document of `copy`; a copy that cannot be read is set aside and its file, if any, opens as it is.
-    fn recovered(&mut self, controller: &WindowController, copy: &Pending) -> bool {
+    fn recovered(&self, controller: &WindowController, copy: &Pending) -> bool {
         match self.recovery.restore(&copy.id) {
             Ok(recovered) => {
                 if recovered.pending.path.is_some() {
-                    self.files.push(copy.id.clone());
+                    self.files.borrow_mut().push(copy.id.clone());
                 }
                 crate::editor::open_recovered(controller, recovered, self.font_size);
                 true
@@ -418,26 +419,6 @@ impl Restore {
     }
 }
 
-/// The files and untitled documents a crash left copies of.
-struct Copied {
-    paths: HashSet<PathBuf>,
-    names: HashSet<String>,
-}
-
-impl Copied {
-    /// Whether the window tab `tab` shows one of them.
-    fn holds(&self, tab: &ide_layout::WindowTab) -> bool {
-        tab.documents().into_iter().any(|document| {
-            document
-                .read::<ide_layout::Editor>()
-                .is_some_and(|editor| self.paths.contains(&editor.path))
-                || document
-                    .read::<ide_layout::Untitled>()
-                    .is_some_and(|untitled| self.names.contains(&untitled.recovery))
-        })
-    }
-}
-
 fn restored_text(count: usize) -> String {
     if count == 1 {
         t("Ein Dokument wiederhergestellt").to_string()
@@ -446,230 +427,9 @@ fn restored_text(count: usize) -> String {
     }
 }
 
-/// The windows to open at launch, from the windows of the last run and the copies a crash left: every recorded window
-/// if `reopen`, else only the tabs that hold a copy. A copy no record names joins the window of its folder, or one of
-/// its own. A window whose folder is gone keeps only its copies, and a window without a folder comes back only with
-/// editor tabs.
-fn plan(
-    records: Vec<WindowRecord>,
-    copies: &[Pending],
-    reopen: bool,
-    is_folder: impl Fn(&Path) -> bool,
-) -> Vec<WindowRecord> {
-    let copy_names: HashSet<&str> = copies.iter().map(|copy| copy.id.as_str()).collect();
-    let mut named: HashSet<String> = HashSet::new();
-    let mut windows = Vec::new();
-    for mut record in records {
-        let gone = record.project.as_deref().is_some_and(|project| !is_folder(project));
-        retain_tabs(&mut record, |tab| match tab {
-            TabRecord::Editor { recovery, .. } if copy_names.contains(recovery.as_str()) => {
-                named.insert(recovery.clone())
-            }
-            _ => reopen && !gone,
-        });
-        if gone {
-            record.project = None;
-            record.group = None;
-        }
-        let editors = record.tabs.iter().any(|tab| matches!(tab, TabRecord::Editor { .. }));
-        let copied = record
-            .tabs
-            .iter()
-            .any(|tab| matches!(tab, TabRecord::Editor { recovery, .. } if copy_names.contains(recovery.as_str())));
-        let keep = if reopen {
-            record.project.is_some() || editors
-        } else {
-            copied
-        };
-        if keep {
-            windows.push(record);
-        }
-    }
-    for copy in copies.iter().filter(|copy| !named.contains(copy.id.as_str())) {
-        let tab = TabRecord::Editor {
-            path: copy.path.clone(),
-            recovery: copy.id.as_str().to_string(),
-        };
-        let project = copy.project.clone().filter(|project| is_folder(project));
-        match windows.iter_mut().find(|window| window.project == project) {
-            Some(window) => window.tabs.push(tab),
-            None => windows.push(WindowRecord {
-                project,
-                tabs: vec![tab],
-                ..WindowRecord::default()
-            }),
-        }
-    }
-    windows
-}
-
-/// Keeps the tabs `keep` says yes to, in order, with the selection on the same tab or on none.
-fn retain_tabs(record: &mut WindowRecord, mut keep: impl FnMut(&TabRecord) -> bool) {
-    let selected = record.selected.take();
-    let mut kept = Vec::with_capacity(record.tabs.len());
-    for (index, tab) in std::mem::take(&mut record.tabs).into_iter().enumerate() {
-        if keep(&tab) {
-            if selected == Some(index) {
-                record.selected = Some(kept.len());
-            }
-            kept.push(tab);
-        }
-    }
-    record.tabs = kept;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn copy(name: &str, path: Option<&str>, project: Option<&str>) -> Pending {
-        Pending {
-            id: RecoveryId::parse(name).unwrap(),
-            path: path.map(PathBuf::from),
-            title: None,
-            project: project.map(PathBuf::from),
-            saved: std::time::UNIX_EPOCH,
-        }
-    }
-
-    fn editor(path: Option<&str>, recovery: &str) -> TabRecord {
-        TabRecord::Editor {
-            path: path.map(PathBuf::from),
-            recovery: recovery.into(),
-        }
-    }
-
-    fn window(project: Option<&str>, tabs: Vec<TabRecord>, selected: Option<usize>) -> WindowRecord {
-        WindowRecord {
-            project: project.map(PathBuf::from),
-            tabs,
-            selected,
-            ..WindowRecord::default()
-        }
-    }
-
-    fn folders(path: &Path) -> bool {
-        path.starts_with("/p")
-    }
-
-    #[test]
-    fn the_last_run_comes_back_as_it_was_with_the_copies_in_their_tabs() {
-        let records = vec![
-            window(
-                Some("/p/a"),
-                vec![TabRecord::Welcome, editor(Some("/p/a/x.rs"), "a1"), editor(None, "b2")],
-                Some(1),
-            ),
-            window(Some("/p/b"), vec![], None),
-        ];
-        let copies = [copy("b2", None, Some("/p/a"))];
-        assert_eq!(plan(records.clone(), &copies, true, folders), records);
-    }
-
-    #[test]
-    fn without_reopening_only_the_tabs_with_a_copy_come_back() {
-        let records = vec![
-            window(
-                Some("/p/a"),
-                vec![TabRecord::Welcome, editor(Some("/p/a/x.rs"), "a1"), editor(None, "b2")],
-                Some(2),
-            ),
-            window(Some("/p/b"), vec![editor(Some("/p/b/y.rs"), "c3")], Some(0)),
-        ];
-        let copies = [copy("b2", None, Some("/p/a"))];
-        assert_eq!(
-            plan(records, &copies, false, folders),
-            [window(Some("/p/a"), vec![editor(None, "b2")], Some(0))]
-        );
-    }
-
-    #[test]
-    fn a_copy_no_window_names_joins_its_folder_or_a_window_of_its_own() {
-        let records = vec![window(Some("/p/a"), vec![TabRecord::Welcome], Some(0))];
-        let copies = [
-            copy("a1", Some("/p/a/x.rs"), Some("/p/a")),
-            copy("b2", None, None),
-            copy("c3", Some("/elsewhere/z.txt"), Some("/gone")),
-        ];
-        assert_eq!(
-            plan(records, &copies, true, folders),
-            [
-                window(
-                    Some("/p/a"),
-                    vec![TabRecord::Welcome, editor(Some("/p/a/x.rs"), "a1")],
-                    Some(0)
-                ),
-                window(
-                    None,
-                    vec![editor(None, "b2"), editor(Some("/elsewhere/z.txt"), "c3")],
-                    None
-                ),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_window_whose_folder_is_gone_keeps_only_its_copies_and_a_copy_comes_back_once() {
-        let records = vec![
-            window(
-                Some("/gone"),
-                vec![TabRecord::Welcome, editor(Some("/gone/x"), "a1")],
-                Some(0),
-            ),
-            window(Some("/gone/too"), vec![editor(Some("/gone/too/y"), "b2")], Some(0)),
-            window(Some("/p/a"), vec![editor(Some("/gone/x"), "a1")], Some(0)),
-            window(None, vec![TabRecord::Welcome], Some(0)),
-        ];
-        let copies = [copy("a1", Some("/gone/x"), Some("/gone"))];
-        assert_eq!(
-            plan(records, &copies, true, folders),
-            [
-                window(None, vec![editor(Some("/gone/x"), "a1")], None),
-                window(Some("/p/a"), vec![], None),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_record_reads_back_as_written() {
-        let records = vec![window(
-            Some("/p/a"),
-            vec![TabRecord::Welcome, editor(Some("/p/a/x.rs"), "a1"), editor(None, "b2")],
-            Some(2),
-        )];
-        let json = serde_json::to_value(&records).unwrap();
-        assert_eq!(json[0]["tabs"][1]["kind"], "editor");
-        assert_eq!(serde_json::from_value::<Vec<WindowRecord>>(json).unwrap(), records);
-    }
-
-    #[test]
-    fn a_workspace_keeps_its_group_name_and_place_and_an_old_record_reads_without_them() {
-        let record = WindowRecord {
-            project: Some(PathBuf::from("/p/a")),
-            group: Some(1),
-            name: Some("Kunde".into()),
-            shown: true,
-            ..WindowRecord::default()
-        };
-        let text = serde_json::to_string(&record).unwrap();
-        assert_eq!(serde_json::from_str::<WindowRecord>(&text).unwrap(), record);
-        let old: WindowRecord = serde_json::from_str(r#"{"project":"/p/a","tabs":[],"selected":null}"#).unwrap();
-        assert_eq!(old, window(Some("/p/a"), vec![], None));
-    }
-
-    #[test]
-    fn a_workspace_whose_folder_is_gone_leaves_its_group() {
-        let record = WindowRecord {
-            project: Some(PathBuf::from("/gone")),
-            tabs: vec![editor(Some("/gone/a.rs"), "c1")],
-            group: Some(0),
-            ..WindowRecord::default()
-        };
-        let copies = [copy("c1", Some("/gone/a.rs"), Some("/gone"))];
-        let planned = plan(vec![record], &copies, true, folders);
-        assert_eq!(planned.len(), 1);
-        assert_eq!(planned[0].group, None);
-    }
 
     #[test]
     fn the_note_counts_what_came_back() {

@@ -103,7 +103,7 @@ pub(super) struct Source {
 
 /// The file's last commit and, where git may run and the index holds the file, its staged version; `None` outside a
 /// repository, before the first commit, for a file the commit does not hold, and for a repository this reader cannot
-/// read.
+/// read. When git fails the marks stay against `known`, as without any the file would look unchanged.
 pub(super) fn read(
     path: &Path,
     known: Option<Head>,
@@ -116,13 +116,25 @@ pub(super) fn read(
         place => ide_ui_git::git()?.at(place)?,
     };
     if !source.trusted {
-        let (commit, bytes) = git.head_file(path, ide_git::Policy::Trusted).ok()??;
+        let (commit, bytes) = match git.head_file(path, ide_git::Policy::Trusted) {
+            Ok(found) => found?,
+            Err(error) => return still(known, &error),
+        };
         return Some((reuse(known, commit.to_string(), bytes, saved)?, None));
     }
-    let found = git.head_and_index_file(path, ide_git::Policy::Trusted).ok()??;
+    let found = match git.head_and_index_file(path, ide_git::Policy::Trusted) {
+        Ok(found) => found?,
+        Err(error) => return still(known, &error),
+    };
     let head = reuse(known, found.commit.to_string(), found.head, saved)?;
     let index = found.index.and_then(|bytes| Index::read(bytes, saved, &head));
     Some((head, index))
+}
+
+/// `known` as the version to compare with while git fails with `error`.
+fn still(known: Option<Head>, error: &ide_git::Error) -> Option<(Head, Option<Index>)> {
+    ide_core::diag::report("reading what a file is compared with", error);
+    known.map(|head| (head, None))
 }
 
 /// The commit `commit` holding `bytes`, as `known` already has it where it is that commit.

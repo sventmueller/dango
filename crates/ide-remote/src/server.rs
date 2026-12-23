@@ -189,7 +189,7 @@ fn uninstall_script(id: &str) -> String {
 /// main thread.
 pub fn install(connection: &Connection, program: &Path, id: &str, version: &str) -> Result<Setup, Failed> {
     let bytes =
-        ide_core::packed::read(program).map_err(|error| Failed::Other(format!("{}: {error}", program.display())))?;
+        crate::packed::read(program).map_err(|error| Failed::Other(format!("{}: {error}", program.display())))?;
     let printed = run(connection, &install_script(id, version), bytes)?;
     serde_json::from_str(printed.trim()).map_err(|error| Failed::Other(format!("setup: {error}: {printed}")))
 }

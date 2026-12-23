@@ -8,7 +8,7 @@ use ide_core::main_soon;
 use ide_remote::State;
 
 use super::Remote;
-use crate::host::host;
+use crate::host::remotes_host;
 
 /// Turns the paths there in a tool's output into paths of the copy, so that clicking one opens the copy's file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -80,18 +80,19 @@ impl Remote {
             return;
         }
         let (mirror, token) = (self.mirror(), self.token.clone());
-        let work = move || {
+        let name = "forwarding a port of a remote workspace";
+        let work = move |done: Box<dyn FnOnce(Result<u16, Explained>) + Send>| {
             let forwarded = mirror.forward_port(there).map_err(|error| Explained(error.to_string()));
             main_soon(move || {
-                if let (Ok(local), Some(remote)) = (&forwarded, host().by_token(&token)) {
+                if let (Ok(local), Some(remote)) = (&forwarded, remotes_host().by_token(&token)) {
                     remote.forwards.borrow_mut().push((there, *local));
                 }
                 done(forwarded);
             });
         };
-        if let Err(unstarted) = ide_core::thread::detach("forwarding a port of a remote workspace", work) {
-            ide_core::diag::report("forwarding a port of a remote workspace", unstarted.error);
-        }
+        ide_core::thread::detach_answering(name, Box::new(done) as Box<_>, work, |done, error| {
+            done(Err(Explained(error.to_string())));
+        });
     }
 
     /// The port of this Mac that reaches the port `there`, while the connection that forwards it is open.

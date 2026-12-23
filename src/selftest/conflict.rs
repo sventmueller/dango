@@ -99,7 +99,7 @@ pub(crate) fn run() {
     let files: Vec<(&str, &str)> = texts.iter().map(|(name, text)| (*name, text.as_str())).collect();
     helpers::open_project(SCENARIO, PROJECT, &files, |controller| {
         for name in [CLEAN, MERGED, KEPT, LOADED, SAVED, CLOSED, DROPPED, GONE] {
-            controller.open_file(&root().join(name));
+            controller.tabs().open_file(&root().join(name));
         }
         for name in [MERGED, KEPT, LOADED, CLOSED] {
             if let Some(view) = editor(&controller, name) {
@@ -148,7 +148,7 @@ fn changed_outside(arrived: bool) {
     );
     if let Some(controller) = controller() {
         if let Some(id) = tab(&controller, MERGED) {
-            controller.select_tab_by_id(id);
+            controller.tabs().select(id);
         }
         if let Some(window) = controller.window() {
             snapshot(&window, "conflict-bar");
@@ -191,9 +191,13 @@ fn show_differences() {
         snapshot(&window, "conflict-differences");
     }
     if let Some(id) = tab(&controller, MERGED) {
-        controller.select_tab_by_id(id);
+        controller.tabs().select(id);
     }
     press(MERGED, t("Zusammenführen"));
+    wait_until(|| bar_of(MERGED).is_none(), move |_| merged(&controller));
+}
+
+fn merged(controller: &WindowController) {
     let merged = text(MERGED);
     let bar = bar_of(MERGED);
     let undo = controller.window().and_then(|w| w.undoManager());
@@ -221,7 +225,7 @@ fn show_differences() {
     press(KEPT, t("Meine behalten"));
     let kept = text(KEPT);
     let still_dirty = dirty(KEPT);
-    if let Some(view) = editor(&controller, KEPT) {
+    if let Some(view) = editor(controller, KEPT) {
         // Should saving ask about the change on disk after all, the question is declined, so the check fails
         // instead of the run waiting for an answer.
         let question = tf("„{}“ wurde inzwischen außerhalb geändert.", &[KEPT]);
@@ -257,7 +261,7 @@ fn deleted(arrived: bool) {
     if let Some(controller) = controller()
         && let Some(id) = tab(&controller, SAVED)
     {
-        controller.select_tab_by_id(id);
+        controller.tabs().select(id);
         if let Some(window) = controller.window() {
             snapshot(&window, "conflict-deleted");
         }
@@ -458,7 +462,7 @@ fn close_with_key() {
         return;
     };
     if let Some(id) = tab(&controller, GONE) {
-        controller.select_tab_by_id(id);
+        controller.tabs().select(id);
     }
     let copies = copies_of(&[GONE]);
     let discarded = answer_alert_saying(deleted_question(), NSAlertSecondButtonReturn);

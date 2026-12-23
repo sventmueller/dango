@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "Karşı taraf bağlantıyı reddetti.";
 "Ein Teil des Pfads ist kein Ordner." = "Yolun bir kısmı klasör değil.";
 "Es gibt dort schon eine Datei dieses Namens." = "Orada bu adda bir dosya zaten var.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "Dosya hasarlı ve siz onarana kadar değiştirilmeden kalır.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Dosya okunamıyor ve değiştirilmeden kalır.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "Dosya daha yeni bir sürümden geliyor ve değiştirilmeden kalır.";

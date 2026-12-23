@@ -98,7 +98,7 @@ fn back_on_main<R: Send + 'static>(
     tab: &AgentTab,
     then: impl FnOnce(&AgentTab, R) + 'static,
 ) -> impl FnOnce(R) + Send + 'static {
-    let bound = MainThreadBound::new((tab.me.borrow().clone(), then), tab.mtm);
+    let bound = MainThreadBound::new((tab.identity.weak(), then), tab.mtm);
     move |answer| {
         main_soon(move || {
             let Some(mtm) = ide_core::main_thread::marker() else {
@@ -138,7 +138,7 @@ pub(crate) fn turn_finished(tab: &AgentTab, checkpoint: &Checkpoint) {
         Ok((checkpoint, root, files, fits)) => read_now(tab, checkpoint, root, files, &fits),
         Err(error) => ide_core::diag::report("reading the changes of a turn", error.0),
     });
-    store_for(&state, &tab.cwd).read(
+    store_for(&state, tab.cwd()).read(
         move |c| {
             let files = c.turn_diff(&read)?;
             let fits = c.rejectable(&read, &files)?;
@@ -204,7 +204,7 @@ pub(crate) fn open(tab: &AgentTab) {
         }
         show_sheet(tab);
     });
-    store_for(&state, &tab.cwd).read(move |c| c.rejectable(&checkpoint, &files), done);
+    store_for(&state, tab.cwd()).read(move |c| c.rejectable(&checkpoint, &files), done);
 }
 
 fn show_sheet(tab: &AgentTab) {
@@ -212,9 +212,9 @@ fn show_sheet(tab: &AgentTab) {
         refresh(tab);
         return;
     }
-    let Some(window) = tab.root.window() else { return };
+    let Some(window) = tab.views.window() else { return };
     let owner = ThreadReviewer {
-        tab: tab.me.borrow().clone(),
+        tab: tab.identity.weak(),
     };
     let sheet = sheet::Sheet::new(tab.mtm, &tab.turn_bar.target, Box::new(owner));
     sheet.begin(&window);
@@ -248,7 +248,7 @@ pub(crate) fn done(tab: &AgentTab) {
     let Some(views) = tab.turn_bar.sheet.borrow().as_ref().map(sheet::Sheet::excerpts) else {
         return;
     };
-    let me = tab.me.borrow().clone();
+    let me = tab.identity.weak();
     ask_all(
         views,
         Box::new(move |all| {
@@ -346,7 +346,7 @@ pub(crate) fn reject(tab: &AgentTab) {
     });
     tab.turn_bar.busy.set(true);
     refresh(tab);
-    store_for(&state, &tab.cwd).read(
+    store_for(&state, tab.cwd()).read(
         move |c| Ok(turn_review::take_back(c, &checkpoint, &files, marked)),
         done,
     );
@@ -420,7 +420,7 @@ pub(crate) fn undo(tab: &AgentTab) {
     );
     tab.turn_bar.busy.set(true);
     refresh(tab);
-    store_for(&state, &tab.cwd).read(move |c| Ok(turn_review::bring_back(c, &rejections)), done);
+    store_for(&state, tab.cwd()).read(move |c| Ok(turn_review::bring_back(c, &rejections)), done);
 }
 
 /// The editors of `paths`, relative to `root`, take what changed on disk.
@@ -433,7 +433,7 @@ fn reread(root: &Path, paths: &[PathBuf]) {
 
 fn failed(tab: &AgentTab, title: &str, text: &str) {
     let alert = Alert::new(tab.mtm, title).informative(text);
-    match tab.root.window() {
+    match tab.views.window() {
         Some(window) => alert.sheet(&window, |_| {}),
         None => {
             alert.run_modal();
@@ -483,7 +483,7 @@ impl ReviewOwner for ThreadReviewer {
                 shown.review.excerpt_lines(f, h)?,
             )
         };
-        let (view, height) = crate::host::host().excerpt(tab.controller.id(), &path, lines)?;
+        let (view, height) = crate::host::host().excerpt(tab.place.workspace().id(), &path, lines)?;
         Some(ReviewExcerpt { view, height })
     }
 

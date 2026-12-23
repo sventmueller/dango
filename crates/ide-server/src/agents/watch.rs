@@ -2,7 +2,6 @@
 //! agent finished or waits while no Mac client is there to, and it releases an idle Claude CLI nobody follows and
 //! starts it again under the same id once a client turns to it.
 
-use std::collections::HashSet;
 use std::time::Instant;
 
 use ide_agent_host::finish::{Moment, Watch};
@@ -10,11 +9,11 @@ use ide_agent_host::notify::Notice;
 use ide_agent_host::parking::{CHECK_AFTER, Quiet};
 use ide_core::LockIgnoringPoison;
 use ide_session::agents::Agent;
-use ide_session::{Command, Offer, PortableLaunch, PortablePath, Reply as SessionReply, SessionId, UserRule};
-use ide_thread::Capabilities;
+use ide_session::{Command, PortablePath, Reply as SessionReply, SessionId, UserRule};
 use ide_thread::actor::{self, Actor};
 use ide_wire::{Refusal, refusal};
 
+use super::sessions::{Parked, Session};
 use super::{Book, Job};
 
 /// What the server follows of one session.
@@ -24,48 +23,19 @@ pub(super) struct Watched {
     quiet: Quiet,
 }
 
-/// A released session: how it starts again, resuming the agent's own session with the thread it had, and what its
-/// agent offered then, which the iPhone's picker shows while it sleeps (E407).
-pub(super) struct Parked {
-    launch: PortableLaunch,
-    offer: Option<Offer>,
-    settings: Option<Capabilities>,
-}
-
-impl Parked {
-    /// What Claude's CLI offered when the session was released.
-    pub(super) fn offer(&self) -> Option<Offer> {
-        self.offer.clone()
-    }
-
-    /// The modes and settings an ACP agent reported when the session was released.
-    pub(super) fn settings(&self) -> Option<Capabilities> {
-        self.settings.clone()
-    }
-
-    /// The agent's id of the session, which a client coming back looks for.
-    pub(super) fn session_id(&self) -> Option<String> {
-        self.launch.resume.clone()
-    }
-
-    /// What its conversation was called when it was released.
-    pub(super) fn title(&self) -> &str {
-        self.launch.thread.as_ref().map_or("", ide_thread::Thread::title)
-    }
-
-    /// The thread it had when it was released.
-    pub(super) fn thread(&self) -> Option<ide_thread::Thread> {
-        self.launch.thread.clone()
+impl Watched {
+    /// The session was released, so its quiet starts anew once it runs again.
+    pub(super) fn rest(&mut self) {
+        self.quiet.reset();
     }
 }
 
 /// Takes in the session's thread after a flush: a wait is told at once, a quiet is told once it held.
 pub(super) fn observe(book: &mut Book, session: SessionId) {
-    let Some(driver) = book.registry.get(session) else {
+    let (Some(driver), Some(record)) = (book.registry.get(session), book.sessions.get_mut(session)) else {
         return;
     };
-    let moments = book.watches.entry(session).or_default().finish.observe(driver.thread());
-    for moment in moments {
+    for moment in record.watched.finish.observe(driver.thread()) {
         match moment {
             Moment::Waits => tell(book, session, Notice::waits),
             Moment::Settle { epoch, after } => {
@@ -79,10 +49,10 @@ pub(super) fn observe(book: &mut Book, session: SessionId) {
 }
 
 fn settled(book: &mut Book, session: SessionId, epoch: u64) {
-    let (Some(driver), Some(watched)) = (book.registry.get(session), book.watches.get_mut(&session)) else {
+    let (Some(driver), Some(record)) = (book.registry.get(session), book.sessions.get_mut(session)) else {
         return;
     };
-    if watched.finish.settled(epoch, driver.thread()) {
+    if record.watched.finish.settled(epoch, driver.thread()) {
         *book.finishes.lock_ignoring_poison().entry(session.get()).or_default() += 1;
         tell(book, session, Notice::finished);
     }
@@ -90,7 +60,7 @@ fn settled(book: &mut Book, session: SessionId, epoch: u64) {
 
 /// Posts the notice `make` words for the session, unless a Mac client is there whose tab tells the user itself.
 fn tell(book: &Book, session: SessionId, make: fn(&str, &str, &str) -> Notice) {
-    if book.hub.upgrade().is_none_or(|hub| !hub.window_clients().is_empty()) {
+    if (book.host.upgrade()).is_none_or(|host| !host.connected().with_windows().is_empty()) {
         return;
     }
     let Some(driver) = book.registry.get(session) else {
@@ -118,13 +88,13 @@ pub(super) fn consider_parking(book: &mut Book) {
     ide_core::timer::after(CHECK_AFTER, move || jobs.send(again));
     super::kept_prompts::lock(&book.kept).catch_up();
     let now = Instant::now();
-    let followed: HashSet<SessionId> = (book.followers.values().flatten())
-        .map(|(session, _)| *session)
-        .collect();
     for session in book.registry.ids() {
-        let releasable = !followed.contains(&session) && releasable(book, session);
-        let quiet = book.watches.entry(session).or_default().quiet.observe(releasable, now);
-        if quiet.is_some() {
+        let releasable = releasable(book, session);
+        let Some(record) = book.sessions.get_mut(session) else {
+            continue;
+        };
+        let releasable = releasable && record.clients().is_empty();
+        if record.watched.quiet.observe(releasable, now).is_some() {
             park(book, session);
         }
     }
@@ -142,14 +112,13 @@ pub(super) fn parking(generation: u64) -> Job {
 /// Whether the session's CLI rests: nothing runs, not even a process it started or the end of a checkpoint, and it has
 /// an id to resume by.
 fn releasable(book: &Book, session: SessionId) -> bool {
-    let Some(driver) = book.registry.get(session) else {
+    let (Some(driver), Some(record)) = (book.registry.get(session), book.sessions.get(session)) else {
         return false;
     };
     !driver.is_ended()
         && !driver.is_working()
-        && !book.finishing.contains_key(&session)
+        && !record.is_finishing()
         && driver.session_id().is_some()
-        && book.launches.contains_key(&session)
         && driver
             .parkable()
             .is_some_and(|handle| handle.process_id().is_some() && !handle.has_process_work())
@@ -158,10 +127,8 @@ fn releasable(book: &Book, session: SessionId) -> bool {
 /// Ends the session for the client whose tab rests out of view, in the same job that finds it resting, so no prompt
 /// or background work can begin in between; false when it works or another client follows it, which keeps it.
 pub(super) fn release(book: &mut Book, session: SessionId) -> bool {
-    if !book.parked.contains_key(&session) {
-        let clients = (book.followers.values())
-            .filter(|held| held.iter().any(|(followed, _)| *followed == session))
-            .count();
+    if book.sessions.parked(session).is_none() {
+        let clients = book.sessions.get(session).map_or(0, |record| record.clients().len());
         if clients > 1 || !releasable(book, session) {
             return false;
         }
@@ -171,67 +138,53 @@ pub(super) fn release(book: &mut Book, session: SessionId) -> bool {
     true
 }
 
+/// Ends the agent of the running `session` for now, which stays with its thread and what it offered.
 pub(super) fn park(book: &mut Book, session: SessionId) {
-    let (Some(mut launch), Some(driver)) = (book.launches.get(&session).cloned(), book.registry.get(session)) else {
+    if !book.sessions.contains(session) {
+        return;
+    }
+    let Some(driver) = book.registry.get_mut(session) else {
         return;
     };
-    launch.resume = driver.session_id().map(str::to_string);
-    launch.session_id = None;
-    launch.thread = Some(driver.thread().clone());
-    if let PortablePath::Claude { rewind, .. } = &mut launch.path {
-        *rewind = None;
+    let mut parked = Parked::default();
+    if let SessionReply::Offer(offer) = driver.apply(Command::Offer) {
+        parked.offer = offer;
     }
-    let (mut offer, mut settings) = (None, None);
-    if let Some(driver) = book.registry.get_mut(session) {
-        if let SessionReply::Offer(offered) = driver.apply(Command::Offer) {
-            offer = offered;
-        }
-        if let SessionReply::Settings(reported) = driver.apply(Command::Settings) {
-            settings = reported;
-        }
+    if let SessionReply::Settings(settings) = driver.apply(Command::Settings) {
+        parked.settings = settings;
     }
+    let (resume, thread) = (driver.session_id().map(str::to_string), driver.thread().clone());
     super::prompt_handover::released(book, session);
     book.registry.remove(session);
-    book.keepers.remove(&session);
-    if let Some(watched) = book.watches.get_mut(&session) {
-        watched.quiet.reset();
+    if let Some(record) = book.sessions.get_mut(session) {
+        record.park(resume, thread, parked);
     }
-    book.parked.insert(
-        session,
-        Parked {
-            launch,
-            offer,
-            settings,
-        },
-    );
 }
 
 /// Starts a released session again under its id, as a client turns to it, with no more trust than its folder has now;
 /// why it did not start, in which case it stays released with its thread, so a later turn may start it.
 pub(super) fn wake(book: &mut Book, session: SessionId) -> Result<(), Refusal> {
-    let Some(mut parked) = book.parked.remove(&session) else {
+    let Some(record) = (book.sessions.get_mut(session)).filter(|record| record.parked().is_some()) else {
         return Ok(());
     };
-    if let Some(hub) = book.hub.upgrade()
-        && let Err(why) = super::trust::settle(&hub, &mut parked.launch, book.vouched.contains(&session))
+    if let Some(host) = book.host.upgrade()
+        && let Err(why) = crate::trust::settle(host.tabs(), &mut record.launch, record.vouched)
     {
-        book.parked.insert(session, parked);
         return Err(Refusal::coded(refusal::UNTRUSTED, why));
     }
-    let started = super::editor_queries::launch(parked.launch.clone(), &book.hub, &mut book.login)
+    let started = super::editor_queries::launch(record.launch.clone(), &book.host, &mut book.login)
         .and_then(|launch| book.registry.start_at(session, launch, Box::new(UserRule)));
     if let Err(error) = started {
         ide_core::diag::report("server", format!("a released session did not start again: {error}"));
-        book.parked.insert(session, parked);
         return Err(Refusal::of(refusal::NOT_WOKEN));
     }
-    if matches!(parked.launch.path, PortablePath::Acp(_)) {
-        let launch = &parked.launch;
-        let wanted =
-            super::choice::Wanted::again(launch.model.clone(), launch.effort.clone(), launch.choices.mode.clone());
-        book.choices.insert(session, wanted);
+    if matches!(record.launch.path, PortablePath::Acp(_)) {
+        let launch = &record.launch;
+        let (model, effort, mode) = (&launch.model, &launch.effort, &launch.choices.mode);
+        let wanted = super::choice::Wanted::again(model.clone(), effort.clone(), mode.clone());
+        record.wanted = Some(wanted);
     }
-    book.launches.insert(session, parked.launch);
+    record.wake();
     keep(book, session);
     let place = super::prompt_handover::place_in(book, session);
     super::prompt_handover::requeue(book, session, &place);
@@ -248,8 +201,9 @@ pub(super) fn keep(book: &mut Book, session: SessionId) {
         .registry
         .get_mut(session)
         .map(|driver| driver.apply(Command::Subscribe))
+        && let Some(running) = book.sessions.get_mut(session).and_then(Session::running_mut)
     {
-        book.keepers.insert(session, keeper);
+        running.keeper = Some(keeper);
     }
     super::prompt_handover::gate(book, session);
 }

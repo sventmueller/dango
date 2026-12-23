@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "A másik fél elutasította a kapcsolatot.";
 "Ein Teil des Pfads ist kein Ordner." = "Az útvonal egy része nem mappa.";
 "Es gibt dort schon eine Datei dieses Namens." = "Már létezik ott ilyen nevű fájl.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "A fájl sérült, és változatlan marad, amíg ki nem javítja.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "A fájl nem olvasható, és változatlan marad.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "A fájl egy újabb verzióból származik, és változatlan marad.";

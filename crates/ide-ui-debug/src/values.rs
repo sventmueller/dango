@@ -13,7 +13,8 @@ use objc2_foundation::{NSPoint, NSRange};
 use splat_i18n::{t, tf};
 
 use super::console::ConsoleTab;
-use super::panel::{DebugPanel, row_of, with_panel};
+use super::lists::row_of;
+use super::panel::{DebugPanel, with_panel};
 use ide_ui_common::util::{main_soon, ns, set_target};
 use ide_ui_common::workspace_host::Notices;
 
@@ -80,7 +81,9 @@ pub(crate) fn edit_clicked_value(debug: &DebugPanel) {
 
 /// Asks session `id` to change `target` to `value` in `frame`; the inspector fetches what it shows again after.
 pub(crate) fn ask_set_value(debug: &DebugPanel, id: u64, frame: i64, target: Target, value: &str, generation: u64) {
-    let Some(session) = debug.session(id) else { return };
+    let Some(session) = debug.ivars().running.get(id) else {
+        return;
+    };
     let panel = debug.id();
     let reply = Box::new(move |answer: Result<ide_dap::Evaluation, Error>| {
         main_soon(move || {
@@ -110,21 +113,19 @@ pub(crate) fn ask_set_value(debug: &DebugPanel, id: u64, frame: i64, target: Tar
 
 /// Tab or Escape in a console's field: asks its adapter for completions at the caret; whether it took the key.
 pub(crate) fn console_complete(debug: &DebugPanel, field: &NSTextField, editor: &NSTextView) -> bool {
-    let Some(console) = debug.console_of_field(field) else {
+    let Some(console) = debug.ivars().consoles.of_field(field) else {
         return false;
     };
     let Some(id) = console.session.get().filter(|id| debug.read().completes(*id)) else {
         return false;
     };
-    let Some(session) = debug.session(id) else { return false };
+    let Some(session) = debug.ivars().running.get(id) else {
+        return false;
+    };
     let text = field.stringValue().to_string();
     let selected = editor.selectedRange();
     let caret = selected.location + selected.length;
-    let frame = debug
-        .read()
-        .frame()
-        .filter(|(session, _)| *session == id)
-        .map(|(_, frame)| FrameId(frame.id));
+    let frame = super::asks::selected_frame(debug, id);
     let asked = console.completing.get() + 1;
     console.completing.set(asked);
     let (panel, tab) = (debug.id(), console.tab);
@@ -138,7 +139,7 @@ pub(crate) fn console_complete(debug: &DebugPanel, field: &NSTextField, editor: 
             let Ok(completions) = answer else { return };
             main_soon(move || {
                 with_panel(panel, |p| {
-                    let Some(console) = tab.and_then(|tab| p.console_of_tab(tab)) else {
+                    let Some(console) = tab.and_then(|tab| p.ivars().consoles.of_tab(tab)) else {
                         return;
                     };
                     let offered = Offered {
@@ -190,8 +191,7 @@ pub(crate) fn completion_chosen(debug: &DebugPanel, sender: Option<&AnyObject>) 
     else {
         return;
     };
-    let consoles = ivars_consoles(debug);
-    for console in consoles {
+    for console in debug.ivars().consoles.all() {
         let offered = console.offered.borrow_mut().take();
         if let Some(offered) = offered
             && let Some(completion) = offered.completions.get(index)
@@ -199,10 +199,6 @@ pub(crate) fn completion_chosen(debug: &DebugPanel, sender: Option<&AnyObject>) 
             put_in(console.input(), &offered.text, offered.caret, completion);
         }
     }
-}
-
-fn ivars_consoles(debug: &DebugPanel) -> Vec<Rc<ConsoleTab>> {
-    debug.ivars().links.borrow().consoles.clone()
 }
 
 /// Puts `completion` into `field`, which held `text` with the caret at `caret`, and the caret after it.

@@ -97,7 +97,7 @@ fn pressed(event: &NSEvent) -> bool {
 /// "+" of `controller`'s window in front, or at the top of its documents when the tab bar has no "+".
 pub(super) fn open(controller: &WindowController) {
     let Some(window) = controller.window() else { return };
-    let pane_plus = controller.current_tab().and_then(|tab| tab.panes.active_plus());
+    let pane_plus = controller.tabs().current().and_then(|tab| tab.panes.active_plus());
     if let Some(button) = pane_plus {
         show_menu(controller, &button, true);
     } else if let Some(button) = plus_button(&window) {
@@ -157,7 +157,7 @@ pub(super) fn aim(menu: &NSMenu, controller: &WindowController) {
 /// The controller of the open window that has `window` among its tabs.
 fn controller_of(cx: &crate::context::AppContext, window: &NSWindow) -> Option<Retained<WindowController>> {
     cx.windows()
-        .find(|controller| controller.tab_of_window(window).is_some())
+        .find(|controller| controller.tabs().of_window(window).is_some())
 }
 
 /// The "+" at the end of `window`'s tab bar, AppKit's own button.

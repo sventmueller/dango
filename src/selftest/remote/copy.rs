@@ -103,7 +103,7 @@ fn read_only(path: &Path) {
 /// Opens the first of `files` in an editor, which lets the user change it where the file there may be written (E211).
 fn opened(controller: Retained<WindowController>, remote: Rc<Remote>, files: Vec<PathBuf>) {
     let first = files[0].clone();
-    controller.open_file(&first);
+    controller.tabs().open_file(&first);
     let (probe, wanted) = (controller.clone(), first.clone());
     wait_until(
         move || editor_of(&probe, &wanted).is_some(),
@@ -194,7 +194,7 @@ fn quick(controller: Retained<WindowController>, remote: Rc<Remote>, files: Vec<
 /// Another file of the copy shows in the preview tab, as a single click in the file list opens it.
 fn previewed(controller: Retained<WindowController>, remote: Rc<Remote>, files: Vec<PathBuf>) {
     let other = files.get(1).unwrap_or(&files[0]).clone();
-    controller.preview_file(&other);
+    controller.tabs().preview_file(&other);
     let (probe, wanted) = (controller.clone(), other.clone());
     wait_until(
         move || editor_of(&probe, &wanted).is_some(),

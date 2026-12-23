@@ -176,6 +176,9 @@ pub(super) fn read(r: &mut Reader<'_>, top: &dyn TableLike) -> Vec<RecurringOrde
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Schedule {
     slots: BTreeMap<String, Slot>,
+    /// When the dates were lost, wall clock in milliseconds; the orders listed next count as having come then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lost: Option<u64>,
 }
 
 /// The last date of one recurring order.
@@ -188,6 +191,15 @@ struct Slot {
 }
 
 impl Schedule {
+    /// The schedule after the dates were lost at wall-clock `at`: every order listed next comes one interval later,
+    /// not at once.
+    pub fn after_loss(at: u64) -> Schedule {
+        Schedule {
+            slots: BTreeMap::new(),
+            lost: Some(at),
+        }
+    }
+
     /// The orders of `list` due at wall-clock `now`, each once: one never seen before is due at once; after a pause
     /// that missed several dates only the latest of them comes, and the date moves on by whole intervals. A date
     /// whose previous order is still `open` passes without a new one. Titles no longer in `list` are forgotten.
@@ -198,6 +210,12 @@ impl Schedule {
         open: impl Fn(&OrderId) -> bool,
     ) -> Vec<&'a RecurringOrder> {
         self.slots.retain(|title, _| list.iter().any(|r| r.title == *title));
+        if let Some(lost) = self.lost.take_if(|_| !list.is_empty()) {
+            for recurring in list {
+                let slot = Slot { due: lost, order: None };
+                self.slots.entry(recurring.title.clone()).or_insert(slot);
+            }
+        }
         let mut due = Vec::new();
         for recurring in list {
             let Some(slot) = self.slots.get_mut(&recurring.title) else {
@@ -280,6 +298,22 @@ mod tests {
         assert_eq!(schedule.due(&list, START + 7 * DAY_MS, |_| false).len(), 1);
         assert!(schedule.due(&list, START + 7 * DAY_MS + 1, |_| false).is_empty());
         assert_eq!(schedule.next_due(&list, START), Some(START + 14 * DAY_MS));
+    }
+
+    #[test]
+    fn after_the_dates_were_lost_an_order_comes_one_interval_later_and_a_new_one_at_once() {
+        let list = [weekly()];
+        let kept = serde_json::to_string(&Schedule::after_loss(START)).unwrap();
+        let mut schedule: Schedule = serde_json::from_str(&kept).unwrap();
+        assert!(schedule.due(&[], START, |_| false).is_empty());
+        assert!(schedule.due(&list, START + DAY_MS, |_| false).is_empty());
+        let other = RecurringOrder::new("Docs", "Read them.", &["they fit"], Interval::Daily);
+        let both = [weekly(), other];
+        assert_eq!(titles(&schedule.due(&both, START + DAY_MS, |_| false)), ["Docs"]);
+        assert_eq!(
+            titles(&schedule.due(&list, START + 7 * DAY_MS, |_| false)),
+            ["Dead code"]
+        );
     }
 
     #[test]

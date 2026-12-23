@@ -4,7 +4,7 @@
 use ide_core::explain::Explained;
 
 pub use ide_session::history::Resume;
-use ide_session::{FailureKind, Handle, Offer, PathKind, PermissionAnswer, PlanAnswer};
+use ide_session::{FailureKind, Handle, Offer, PermissionAnswer, PlanAnswer};
 use ide_thread::{Answer, Thread, UserMessage};
 
 use crate::driven::Driven;
@@ -73,7 +73,7 @@ pub enum Source {
 impl Source {
     /// The Claude session of the tab's own, for what only Claude Code does.
     pub fn session(&self) -> Option<Handle> {
-        self.handle().filter(|handle| handle.kind() == PathKind::Claude)
+        self.handle().filter(|handle| handle.kind().traits().claude_code)
     }
 
     /// The handle of the tab's own session, on any path, for what only some paths offer.
@@ -137,9 +137,9 @@ impl Source {
         self.tab_session().and_then(Driven::settings)
     }
 
-    /// Whether the tab runs Codex over its app-server.
-    pub fn is_codex(&self) -> bool {
-        self.handle().is_some_and(|handle| handle.kind() == PathKind::Codex)
+    /// Whether the agent of the tab's session tells of its subagents and background processes.
+    pub fn reports_work(&self) -> bool {
+        self.handle().is_some_and(|handle| handle.kind().traits().reports_work)
     }
 
     /// Signs in with the agent's method `method`; `done` hears how it went, from another thread where a server runs

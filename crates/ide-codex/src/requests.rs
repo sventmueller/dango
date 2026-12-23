@@ -4,6 +4,7 @@
 use std::time::SystemTime;
 
 use ide_agent_core::json::read;
+use ide_agent_core::unreadable::{self, Unreadable};
 use ide_thread::{
     Decision, EntryKind, PermissionOption, PermissionRequest, Question, QuestionItem, QuestionOption, RequestState,
     Status, ToolPatch, ToolStatus, Update,
@@ -124,9 +125,9 @@ pub(crate) fn response(kind: &AskKind, pick: Option<&Pick>) -> Value {
 
 /// The picks for a command; none that stores a rule for a git command that destroys work (E27), and only one-time
 /// ones for a checkpoint that wants a person's fresh decision.
-fn command_picks(params: &Value, destructive: bool) -> Vec<Pick> {
+fn command_picks(params: &Value, always_asks: bool) -> Vec<Pick> {
     let params: Approval = read(params);
-    if destructive || params.kind.as_deref() == Some("humanCommand") {
+    if always_asks || params.kind.as_deref() == Some("humanCommand") {
         return vec![Pick::Accept, Pick::Decline];
     }
     let mut picks = vec![Pick::Accept, Pick::AcceptForSession];
@@ -135,6 +136,37 @@ fn command_picks(params: &Value, destructive: bool) -> Vec<Pick> {
     }
     picks.push(Pick::Decline);
     picks
+}
+
+/// What a command approval is about: the command, else the host and protocol of a network approval, which may name no
+/// command; empty where nobody can read either. With it what of the request is unreadable.
+fn command_asked(params: &Value) -> (String, Option<Unreadable>) {
+    match unreadable::command(params).or_else(|what| network_asked(params).ok_or(what)) {
+        Ok(subject) => {
+            let whole = unreadable::texts_or_nothing(params, &["kind"]);
+            (subject, (!whole).then_some(Unreadable::Request))
+        }
+        Err(what) => (String::new(), Some(what)),
+    }
+}
+
+/// The address a network approval is about, such as `https://example.com`.
+fn network_asked(params: &Value) -> Option<String> {
+    let network = read::<Approval>(params).network_approval_context?;
+    let (protocol, host) = (network.protocol.trim(), network.host.trim());
+    (!protocol.is_empty() && !host.is_empty()).then(|| format!("{protocol}://{host}"))
+}
+
+/// What of the request for a file change is unreadable: the card that shows the change, or the folder it opens.
+fn file_change_unreadable(params: &Value) -> Option<Unreadable> {
+    let readable = text(params, "itemId").is_some() && unreadable::texts_or_nothing(params, &["grantRoot"]);
+    (!readable).then_some(Unreadable::Request)
+}
+
+/// The permissions asked for; anything but an object that names some is unreadable.
+fn permissions_asked(params: &Value) -> Result<Value, Unreadable> {
+    let asked = read::<Approval>(params).permissions;
+    (asked.filter(|asked| asked.as_object().is_some_and(|fields| !fields.is_empty()))).ok_or(Unreadable::Request)
 }
 
 /// The questions of `item/tool/requestUserInput`, and their ids by their text in the same order; a request whose
@@ -212,29 +244,36 @@ impl Mapper {
         at: SystemTime,
     ) -> Option<(Offer, Vec<Update>)> {
         let item = Self::item_of(params);
-        let reason = text(params, "reason").map(str::to_string);
+        let mut unreadable = None;
         let (kind, picks, entry) = match method {
             method::COMMAND_APPROVAL => {
-                let command = text(params, "command").unwrap_or_default();
-                let destructive = ide_thread::shell::destructive_git(command).is_some();
-                let picks = command_picks(params, destructive);
-                let entry = permission(ask, &item, "Bash", command, &picks, params, destructive);
+                let command;
+                (command, unreadable) = command_asked(params);
+                let always_asks = unreadable.is_some() || ide_thread::shell::always_asks_input(params).is_some();
+                let picks = command_picks(params, always_asks);
+                let entry = permission(ask, &item, "Bash", &command, &picks, params, always_asks);
                 (AskKind::Command, picks, entry)
             }
             method::FILE_CHANGE_APPROVAL => {
-                let picks = vec![Pick::Accept, Pick::AcceptForSession, Pick::Decline];
-                let mut entry = permission(ask, &item, "Edit", "", &picks, params, false);
+                unreadable = file_change_unreadable(params);
+                let picks = match unreadable {
+                    Some(_) => vec![Pick::Accept, Pick::Decline],
+                    None => vec![Pick::Accept, Pick::AcceptForSession, Pick::Decline],
+                };
+                let mut entry = permission(ask, &item, "Edit", "", &picks, params, unreadable.is_some());
                 entry.blocked_path = text(params, "grantRoot").map(str::to_string);
                 (AskKind::FileChange, picks, entry)
             }
             method::PERMISSIONS_APPROVAL => {
-                let asked = read::<Approval>(params).permissions.unwrap_or_else(|| json!({}));
-                let picks = vec![
-                    Pick::Grant { session: false },
-                    Pick::Grant { session: true },
-                    Pick::Decline,
-                ];
-                let entry = permission(ask, &item, "permissions", "", &picks, params, false);
+                let (once, session) = (Pick::Grant { session: false }, Pick::Grant { session: true });
+                let (asked, picks) = match permissions_asked(params) {
+                    Ok(asked) => (asked, vec![once, session, Pick::Decline]),
+                    Err(what) => {
+                        unreadable = Some(what);
+                        (json!({}), vec![once, Pick::Decline])
+                    }
+                };
+                let entry = permission(ask, &item, "permissions", "", &picks, params, unreadable.is_some());
                 (AskKind::Permissions(asked), picks, entry)
             }
             method::ELICITATION => {
@@ -256,6 +295,11 @@ impl Mapper {
             _ => return None,
         };
         let key = format!("permission-{ask}");
+        let given = text(params, "reason");
+        let reason = match unreadable {
+            Some(what) => Some(what.reason(given)),
+            None => given.map(str::to_string),
+        };
         let entry = PermissionRequest { reason, ..entry };
         let mut out = Vec::new();
         if let Some(item) = &item {
@@ -313,7 +357,7 @@ fn permission(
     command: &str,
     picks: &[Pick],
     params: &Value,
-    destructive: bool,
+    always_asks: bool,
 ) -> PermissionRequest {
     let rule = if command.is_empty() { tool } else { command };
     PermissionRequest {
@@ -326,7 +370,7 @@ fn permission(
         blocked_path: None,
         input: params.clone(),
         options: picks.iter().enumerate().map(|(n, p)| p.option(n, rule)).collect(),
-        default_to_no: destructive,
+        default_to_no: always_asks,
         state: RequestState::Pending,
         answered_by: None,
     }
@@ -460,6 +504,102 @@ mod tests {
             .request("p2", method::COMMAND_APPROVAL, &params, SystemTime::UNIX_EPOCH)
             .unwrap();
         assert_eq!(offer.picks.len(), 4);
+    }
+
+    fn requested(method: &str, params: &Value) -> (Vec<Pick>, PermissionRequest) {
+        let (offer, updates) = Mapper::new(1)
+            .request("p1", method, params, SystemTime::UNIX_EPOCH)
+            .unwrap();
+        let entry = updates.into_iter().find_map(|u| match u {
+            Update::Put {
+                entry: EntryKind::PermissionRequest(p),
+                ..
+            } => Some(p),
+            _ => None,
+        });
+        (offer.picks, entry.unwrap())
+    }
+
+    #[test]
+    fn a_request_that_cannot_be_read_offers_nothing_lasting_and_says_so() {
+        let of = |command: Value| {
+            json!({"turnId": "u", "itemId": "c", "command": command, "reason": "why",
+                "proposedExecpolicyAmendment": ["cargo", "test"]})
+        };
+        for command in [Value::Null, json!(7), json!(""), json!(["cargo", 7])] {
+            let (picks, entry) = requested(method::COMMAND_APPROVAL, &of(command));
+            assert_eq!(picks, [Pick::Accept, Pick::Decline]);
+            assert_eq!(entry.options, [PermissionOption::AllowOnce, PermissionOption::Deny]);
+            assert!(entry.default_to_no);
+            assert_eq!(entry.reason, Some(Unreadable::Command.reason(Some("why"))));
+        }
+        let (picks, entry) = requested(method::COMMAND_APPROVAL, &of(json!("cargo test")));
+        assert_eq!((picks.len(), entry.reason.as_deref()), (4, Some("why")));
+        let odd = json!({"turnId": "u", "itemId": "c", "command": "ls", "kind": {"human": true}});
+        assert_eq!(
+            requested(method::COMMAND_APPROVAL, &odd).0,
+            [Pick::Accept, Pick::Decline]
+        );
+    }
+
+    #[test]
+    fn a_readable_command_keeps_its_lasting_options_and_stays_the_title() {
+        let params = json!({"turnId": "u", "itemId": "c", "command": "curl example.com",
+            "networkApprovalContext": {"host": "example.com", "protocol": "https"}});
+        let (picks, entry) = requested(method::COMMAND_APPROVAL, &params);
+        assert_eq!(picks, [Pick::Accept, Pick::AcceptForSession, Pick::Decline]);
+        assert_eq!(entry.title.as_deref(), Some("curl example.com"));
+        assert_eq!((entry.default_to_no, entry.reason), (false, None));
+    }
+
+    #[test]
+    fn a_network_approval_without_a_command_keeps_its_lasting_options_and_names_the_host() {
+        let params = json!({"turnId": "u", "itemId": "c", "command": null, "reason": "why",
+            "networkApprovalContext": {"host": "example.com", "protocol": "https"}});
+        let (picks, entry) = requested(method::COMMAND_APPROVAL, &params);
+        assert_eq!(picks, [Pick::Accept, Pick::AcceptForSession, Pick::Decline]);
+        assert_eq!(entry.title.as_deref(), Some("https://example.com"));
+        assert_eq!((entry.default_to_no, entry.reason.as_deref()), (false, Some("why")));
+    }
+
+    #[test]
+    fn neither_a_readable_command_nor_a_readable_network_context_is_unreadable() {
+        for network in [
+            Value::Null,
+            json!("example.com"),
+            json!({"host": "example.com"}),
+            json!({"host": 7, "protocol": "https"}),
+            json!({"host": " ", "protocol": "https"}),
+        ] {
+            let params = json!({"turnId": "u", "itemId": "c", "networkApprovalContext": network});
+            let (picks, entry) = requested(method::COMMAND_APPROVAL, &params);
+            assert_eq!(picks, [Pick::Accept, Pick::Decline], "{network}");
+            assert!(entry.default_to_no && entry.title.is_none());
+            assert_eq!(entry.reason, Some(Unreadable::Command.reason(None)));
+        }
+    }
+
+    #[test]
+    fn unreadable_permissions_and_file_changes_are_granted_once_at_most() {
+        let said = Some(Unreadable::Request.reason(None));
+        for permissions in [json!(null), json!("network"), json!({}), json!(["network"])] {
+            let params = json!({"turnId": "u", "itemId": "c", "permissions": permissions});
+            let (picks, entry) = requested(method::PERMISSIONS_APPROVAL, &params);
+            assert_eq!(picks, [Pick::Grant { session: false }, Pick::Decline]);
+            assert_eq!(entry.reason, said);
+        }
+        let params = json!({"turnId": "u", "itemId": "c", "permissions": {"network": {"enabled": true}}});
+        assert_eq!(requested(method::PERMISSIONS_APPROVAL, &params).0.len(), 3);
+        for params in [
+            json!({"turnId": "u"}),
+            json!({"turnId": "u", "itemId": "c", "grantRoot": 7}),
+        ] {
+            let (picks, entry) = requested(method::FILE_CHANGE_APPROVAL, &params);
+            assert_eq!(picks, [Pick::Accept, Pick::Decline]);
+            assert_eq!(entry.reason, said);
+        }
+        let params = json!({"turnId": "u", "itemId": "c", "grantRoot": "/w"});
+        assert_eq!(requested(method::FILE_CHANGE_APPROVAL, &params).0.len(), 3);
     }
 
     #[test]

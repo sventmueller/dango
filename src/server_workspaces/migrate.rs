@@ -21,7 +21,7 @@ pub(super) fn done() -> bool {
 
 /// Makes the record's workspaces on the server, one after the other, unless that runs already.
 pub(super) fn start(cx: &Rc<AppContext>) {
-    if cx.server_workspaces().migrating.replace(true) {
+    if !cx.server_workspaces().start_migrating() {
         return;
     }
     let mut wanted = crate::session::recorded_workspaces();
@@ -35,7 +35,7 @@ pub(super) fn start(cx: &Rc<AppContext>) {
             wanted.push((folder, crate::window::workspaces::name_of(&window)));
         }
     }
-    wanted.retain(|(folder, _)| folder.is_dir());
+    wanted.retain(|(folder, _)| !ide_ui_common::disk::folder_gone(folder));
     wanted.reverse();
     next(cx, wanted, true);
 }
@@ -65,13 +65,9 @@ fn next(cx: &Rc<AppContext>, mut rest: Vec<(PathBuf, Option<String>)>, all: bool
 }
 
 fn finished(cx: &AppContext, all: bool) {
-    let lists = cx.server_workspaces();
-    lists.migrating.set(false);
-    if all {
-        if let Err(error) = State::load_user().set(&DONE, &true) {
-            crate::diag::report("noting the workspaces are on the server", error);
-        }
-        lists.migrated.set(true);
+    if all && let Err(error) = State::load_user().set(&DONE, &true) {
+        crate::diag::report("noting the workspaces are on the server", error);
     }
+    cx.server_workspaces().stop_migrating(all);
     super::refresh_panels(cx);
 }

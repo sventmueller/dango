@@ -14,12 +14,13 @@ mod user;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use ide_agent_core::Asks;
 use ide_thread::{
     BackgroundPatch, EntryKind, ErrorKind, Lane, Notice, Status, SubagentPatch, TaskStatus, Tokens, ToolPatch,
     ToolStatus, Update, UserMessage,
 };
 
-use crate::control::UsageReport;
+use crate::control::{PermissionAsk, UsageReport};
 use crate::protocol::{BackgroundTask, Message, ModelUsage};
 
 pub(crate) use assistant::sign_in_problem;
@@ -62,10 +63,16 @@ struct Task {
 }
 
 #[derive(Debug)]
-struct Ask {
+struct Asked {
     /// The thread key of the entry that shows the request.
     key: String,
-    tool_use_id: ToolUseId,
+    ask: Box<PermissionAsk>,
+}
+
+impl ide_agent_core::Ask for Asked {
+    fn key(&self) -> &str {
+        &self.key
+    }
 }
 
 /// The state that turns a stream of frames into thread updates; one per session.
@@ -88,7 +95,7 @@ pub struct Mapper {
     seen: HashMap<TaskId, SystemTime>,
     /// The thread keys of the subagents still running: their call's id, or the task id when the call is unknown.
     live_subagents: HashSet<String>,
-    asks: HashMap<RequestId, Ask>,
+    asks: Asks<Asked>,
     /// The tool calls whose request the user answered in this session, whose result must not overwrite the answer.
     answered: HashSet<ToolUseId>,
     /// The thread keys each assistant frame put into the timeline, by its uuid, for a frame that supersedes it.
@@ -335,10 +342,7 @@ impl Mapper {
     /// The updates when the CLI's process has ended: nothing streams, waits or runs any more.
     pub fn ended(&mut self, now: SystemTime) -> Vec<Update> {
         let mut out = self.close_streams(now);
-        let asks: Vec<RequestId> = self.asks.keys().cloned().collect();
-        for request in asks {
-            out.extend(self.withdrawn(&request));
-        }
+        out.extend(self.asks.withdraw(|_| true));
         for call in self.running.drain() {
             out.push(Update::Tool {
                 key: call.into(),

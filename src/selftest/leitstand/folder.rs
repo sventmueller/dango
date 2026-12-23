@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use super::super::helpers::{self, wait_within};
 use super::super::{give_up, give_up_saying};
-use crate::leitstand::Command;
 use crate::util::main_soon;
+use ide_leitstand::Command;
 
 /// How long the folder's factory may take to read the workflow file, under the load of parallel runs.
 const READ: Duration = Duration::from_secs(120);

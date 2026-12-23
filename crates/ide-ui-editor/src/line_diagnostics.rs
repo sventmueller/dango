@@ -5,7 +5,8 @@
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
-use ide_core::settings::{Settings, keys};
+use crate::keys;
+use ide_core::settings::Settings;
 use ide_document::Change;
 use objc2::DefinedClass;
 use objc2_app_kit::NSMenuItem;
@@ -14,6 +15,7 @@ use splat_i18n::tf;
 use super::insets::{self, Inset, Layer, Place};
 use super::view::EditorTextView;
 use crate::State;
+use crate::followers::{Follower, Turn};
 
 /// How long a line must rest after an edit before it shows its diagnostic.
 const REST: Duration = Duration::from_secs(1);
@@ -52,11 +54,14 @@ pub(crate) fn forget(cx: &State) {
 pub(crate) fn toggle(cx: &State) {
     let shown = &cx.editor().line_diagnostics;
     let value = !shown.get();
-    shown.0.set(Some(value));
     let mut settings = Settings::load_user();
-    if let Err(error) = settings.set(&keys::DIAGNOSTICS_AT_LINE_END, &value) {
-        ide_core::diag::report("saving the setting of diagnostics at the line's end", error);
+    if !ide_ui_common::unsaved::kept(
+        "saving the setting of diagnostics at the line's end",
+        settings.set(&keys::DIAGNOSTICS_AT_LINE_END, &value),
+    ) {
+        return;
     }
+    shown.0.set(Some(value));
     for view in cx.editors().live() {
         refresh(&view);
     }
@@ -74,6 +79,14 @@ pub(crate) fn validate(cx: &State, item: &NSMenuItem) -> Option<bool> {
     });
     Some(true)
 }
+
+/// The diagnostics at the end of the lines edited wait for typing to rest.
+pub(crate) const LINE_ENDS: Follower = Follower::once(
+    ide_core::signpost::name!("edit: line diagnostics"),
+    Turn::Schedule,
+    |view, edits| edited(view, edits.changes),
+)
+.restarting(refresh);
 
 /// Edits of `view`: their lines wait before they show a diagnostic again.
 pub(crate) fn edited(view: &EditorTextView, changes: &[Change]) {

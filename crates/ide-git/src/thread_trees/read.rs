@@ -59,18 +59,16 @@ pub(super) fn evict(path: &Path) {
 
 /// The thread and order worktrees of the project at `root` as they are now; those git no longer knows or whose folder
 /// is gone are forgotten. `branches` are the repository's branches as the same refresh read them.
-pub fn read(git: &Git, repo: &Repository, root: &Path, branches: &[Branch]) -> Vec<TreeState> {
+pub fn read(git: &Git, repo: &Repository, root: &Path, branches: &[Branch]) -> crate::Result<Vec<TreeState>> {
     let trees = list(root);
     if trees.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    let Ok(listed) = repo.worktrees() else {
-        return Vec::new();
-    };
+    let listed = repo.worktrees()?;
     #[cfg(feature = "selftest")]
     count(1, 0);
     let mut pruned = false;
-    trees
+    Ok(trees
         .into_iter()
         .filter_map(|tree| {
             let found = listed
@@ -80,14 +78,16 @@ pub fn read(git: &Git, repo: &Repository, root: &Path, branches: &[Branch]) -> V
                 forget(&tree);
                 if !pruned {
                     pruned = true;
-                    let _ = repo.prune_worktrees();
+                    if let Err(error) = repo.prune_worktrees() {
+                        ide_core::diag::report("pruning thread worktrees", error);
+                    }
                 }
                 return None;
             };
             let tips = tips(&tree, found, branches);
             Some(read_one(git, repo, tree, tips))
         })
-        .collect()
+        .collect())
 }
 
 fn same_folder(a: &Path, b: &Path) -> bool {
@@ -125,8 +125,12 @@ fn read_one(git: &Git, repo: &Repository, tree: ThreadTree, tips: Tips) -> TreeS
         Some(prior) => Ok(prior.copy.clone()),
         None => git.discover(&tree.path, Policy::Trusted),
     };
-    let Ok(copy) = copy else {
-        return fallback(tree, prior);
+    let copy = match copy {
+        Ok(copy) => copy,
+        Err(error) => {
+            ide_core::diag::report("opening a thread worktree", error);
+            return fallback(tree, prior);
+        }
     };
     let index = std::fs::metadata(copy.git_dir().join("index"))
         .and_then(|m| m.modified())
@@ -136,7 +140,10 @@ fn read_one(git: &Git, repo: &Repository, tree: ThreadTree, tips: Tips) -> TreeS
         (Some(p), _) => (p.state.ahead, p.state.behind, p.state.since.clone()),
         (None, Some(branch)) => {
             let (base, branch) = (tips.1.as_str(), branch.as_str());
-            let (ahead, behind) = repo.ahead_behind(base, branch).unwrap_or((0, 0));
+            let (ahead, behind) = repo.ahead_behind(base, branch).unwrap_or_else(|error| {
+                ide_core::diag::report("comparing a thread worktree", error);
+                (0, 0)
+            });
             let since = repo
                 .merge_base(base, branch)
                 .ok()
@@ -151,7 +158,10 @@ fn read_one(git: &Git, repo: &Repository, tree: ThreadTree, tips: Tips) -> TreeS
         None => {
             #[cfg(feature = "selftest")]
             count(0, 1);
-            copy.changes_since(since.as_str()).unwrap_or_default()
+            copy.changes_since(since.as_str()).unwrap_or_else(|error| {
+                ide_core::diag::report("reading the changes of a thread worktree", error);
+                Vec::new()
+            })
         }
     };
     let state = TreeState {

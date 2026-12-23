@@ -1,12 +1,12 @@
 //! The turns of the updates that may wait while the user gives input (E331), which the agent tabs, the terminals out
 //! of focus and the language servers hand in through their hosts: a turn runs them, oldest first, for at most
-//! `ide_core::defer::BUDGET` and leaves the rest to the next; while input came within the last frame it yields until
-//! after the next frame, at most `ide_core::defer::YIELDS` times in a row.
+//! `ide_ui_common::defer::BUDGET` and leaves the rest to the next; while input came within the last frame it yields until
+//! after the next frame, at most `ide_ui_common::defer::YIELDS` times in a row.
 
 use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
-use ide_core::defer::{BUDGET, Key, Queue, Turn};
+use ide_ui_common::defer::{BUDGET, Key, Queue, Turn};
 use objc2_app_kit::{NSApplication, NSEventType};
 use objc2_foundation::NSProcessInfo;
 
@@ -35,7 +35,7 @@ impl Deferred {
 
     /// What the updates went through so far.
     #[cfg(feature = "selftest")]
-    pub(crate) fn stats(&self) -> ide_core::defer::Stats {
+    pub(crate) fn stats(&self) -> ide_ui_common::defer::Stats {
         self.queue.borrow().stats()
     }
 }

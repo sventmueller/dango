@@ -3,14 +3,16 @@
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
+use ide_core::lane::{Answer, Lane};
 use ide_project::{TreeOptions, WatchEvent, Watcher};
 use ide_ui_common::panel::source_list_outline;
 use ide_ui_common::util::{main_soon, pin_inset, set_action};
-use ide_ui_common::workspace_host::{AsWorkspace, Workspace};
+use ide_ui_common::workspace_host::{AsWorkspace, Workspace, WorkspaceId};
 use ide_ui_common::{style, ui_size};
 use objc2::rc::{Retained, Weak};
-use objc2::{DefinedClass, MainThreadMarker, sel};
+use objc2::{DefinedClass, MainThreadMarker, Message, sel};
 use objc2_app_kit::{NSOutlineView, NSView};
 use objc2_foundation::NSEdgeInsets;
 use splat_i18n::t;
@@ -21,6 +23,12 @@ use crate::view::{FileTreeSource, Pending};
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+
+/// The threads that open the folders of lists: one on a volume that hangs holds its thread for good.
+static OPENING: Lane = Lane::with_start("ide-file-lists", 8, 64, ide_core::priority::user_initiated);
+
+/// How long a list waits for its folder before its place shows without it.
+const PATIENCE: Duration = Duration::from_millis(100);
 
 /// The file list of a workspace, with what feeds it.
 #[derive(Clone)]
@@ -54,34 +62,78 @@ impl FileTree {
     }
 }
 
-/// Builds the list of `workspace` over `folder` in place of the one it has; the folder's readings reach it through
-/// [`FileTree::listed`].
+/// Builds the list of `workspace` over `folder` in place of the one it has and has the folder read its root; what it
+/// reads reaches the list through [`FileTree::listed`].
 pub fn attach(state: &State, workspace: &(impl AsWorkspace + ?Sized), folder: Rc<Folder>) -> FileTree {
     let workspace = workspace.as_workspace();
-    state.panels.detach(workspace);
+    let_go(state, workspace);
     build(state, workspace, state.panels.next_id(), folder)
 }
 
 /// The list of `workspace`, built for its base path with a watcher of its own the first time; `None` once the
-/// workspace closed or its folder cannot be read.
+/// workspace closed or its folder cannot be read, and until the disk opened it, which `Host::list_ready` tells.
 pub(crate) fn attach_watching(state: &State, workspace: Workspace) -> Option<FileTree> {
     if let Some(panel) = state.panels.of(workspace) {
         return Some(FileTree(panel));
     }
+    if state.opening.borrow().contains_key(&workspace.id()) {
+        return None;
+    }
     let root = workspace.project_root()?;
     let options = TreeOptions {
-        show_ignored: crate::host::host().show_ignored(),
+        show_ignored: crate::host::state_host().show_ignored(),
     };
     let id = state.panels.next_id();
     let show = move |listings: &[Listing]| {
-        if let Some(panel) = crate::host::state().panels.get(id) {
-            FileTree(panel).listed(listings);
-        }
+        with(id, |panel| FileTree(panel.retain()).listed(listings));
     };
-    let folder = Folder::open(&root, options, move |_, listings| show(listings), watch_narrowly(show))
+    let opening = OPENING.ask_within(state.patience.unwrap_or(PATIENCE), move || {
+        Folder::open(&root, options, move |_, listings| show(listings), watch_narrowly(show))
+    });
+    match opening {
+        Ok(Answer::Now(opened)) => Some(build(state, workspace, id, Rc::new(readable(opened)?))),
+        Ok(Answer::Later(pending)) => {
+            let workspace = workspace.id();
+            state.opening.borrow_mut().insert(workspace, id);
+            pending.then(move |opened| main_soon(move || came_late(workspace, id, opened)));
+            None
+        }
+        Err(refused) => {
+            ide_core::diag::report("reading a workspace's folder", format!("{refused:?}"));
+            None
+        }
+    }
+}
+
+/// The folder a worker `opened`, unless it cannot be read, which the log then says.
+fn readable(opened: Option<std::io::Result<Folder>>) -> Option<Folder> {
+    opened?
         .inspect_err(|error| ide_core::diag::report("reading a workspace's folder", error))
-        .ok()?;
-    Some(build(state, workspace, id, Rc::new(folder)))
+        .ok()
+}
+
+/// Builds the list `id` of `workspace` over the folder a worker `opened` after its place showed without it, unless the
+/// list was let go or the workspace closed meanwhile.
+fn came_late(workspace: WorkspaceId, id: u64, opened: Option<std::io::Result<Folder>>) {
+    let state = crate::host::state();
+    let awaited = state.opening.borrow().get(&workspace) == Some(&id);
+    if !awaited {
+        return;
+    }
+    state.opening.borrow_mut().remove(&workspace);
+    let still = Workspace::new(workspace);
+    if still.project_root().is_none() {
+        return;
+    }
+    if let Some(folder) = readable(opened) {
+        build(&state, still, id, Rc::new(folder));
+        crate::host::events_host().list_ready(workspace);
+    }
+}
+
+fn let_go(state: &State, workspace: Workspace) {
+    state.opening.borrow_mut().remove(&workspace.id());
+    state.panels.detach(workspace);
 }
 
 /// The watcher of a list that shares its folder with no other part of the app: it refuses `/` and the home folder
@@ -104,7 +156,7 @@ fn changed(
     let show = show.clone();
     follower.apply(event, move |listings| {
         let dirs: Vec<PathBuf> = listings.iter().map(|(dir, _)| dir.clone()).collect();
-        crate::host::host().files_changed(&dirs);
+        crate::host::events_host().files_changed(&dirs);
         show(listings);
     });
     if !follower.concerns_git(event) {
@@ -117,7 +169,7 @@ fn changed(
     };
     let root = root.to_path_buf();
     main_soon(move || {
-        let host = crate::host::host();
+        let host = crate::host::events_host();
         if git {
             host.git_changed(&root);
         }
@@ -139,7 +191,7 @@ fn git_may_have_changed(event: &WatchEvent) -> bool {
 /// Lets go of the file list of `workspace`, as when it closes or the workspace does, and with the last hold on its
 /// folder stops the watcher.
 pub fn detach(state: &State, workspace: &(impl AsWorkspace + ?Sized)) {
-    state.panels.detach(workspace.as_workspace());
+    let_go(state, workspace.as_workspace());
 }
 
 /// The file list of `workspace`, if it is built.
@@ -149,7 +201,7 @@ pub fn of(state: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Option<File
 
 /// The user changed whether ignored and hidden files show: every list reads its open folders again.
 pub fn show_ignored_changed(state: &State) {
-    let show_ignored = crate::host::host().show_ignored();
+    let show_ignored = crate::host::state_host().show_ignored();
     for panel in state.panels.live() {
         panel.ivars().folder.set_options(TreeOptions { show_ignored });
     }
@@ -168,7 +220,7 @@ fn build(state: &State, workspace: Workspace, id: u64, folder: Rc<Folder>) -> Fi
         ide_ui_common::panel::LIST_FRAME,
     ));
     let scroll = source_list_outline(mtm, &view, "name", t("Dateien"));
-    let page = page(mtm, &scroll, crate::host::host().style().outdent);
+    let page = page(mtm, &scroll, crate::host::state_host().style().outdent);
     let hover = crate::hover::TreeHover::new(mtm, &view);
     let source = FileTreeSource::new(mtm, id, workspace.id(), folder, page, Weak::from(&*view), hover);
     view.setUsesAutomaticRowHeights(false);
@@ -178,7 +230,6 @@ fn build(state: &State, workspace: Workspace, id: u64, folder: Rc<Folder>) -> Fi
     set_action(&view, &source, sel!(ideRowClicked:));
     ide_ui_common::util::set_double_action(&view, &source, sel!(ideRowDoubleClicked:));
     ide_ui_common::util::context_menu(mtm, &view, &*source);
-    // `Folder::open` started reading the root.
     let root = source.ivars().folder.root().to_path_buf();
     let waiting = Pending {
         spinner: None,
@@ -187,6 +238,7 @@ fn build(state: &State, workspace: Workspace, id: u64, folder: Rc<Folder>) -> Fi
     source.ivars().pending.borrow_mut().insert(root.clone(), waiting);
     source.spin_later(root);
     state.panels.insert(id, source.clone());
+    source.ivars().folder.expand(source.ivars().folder.root());
     FileTree(source)
 }
 

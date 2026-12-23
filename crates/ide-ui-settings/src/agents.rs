@@ -5,19 +5,21 @@
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
+use std::path::Path;
 use std::rc::{Rc, Weak};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use dispatch2::MainThreadBound;
 use ide_acp::Installs;
 use ide_acp::install::Plan;
-use ide_acp::launch::Origin;
 use ide_acp::register::{self, PRESETS, Preset, Register};
+use ide_core::lane::READS;
 use ide_net::Http;
 use ide_ui_common::alert::Alert;
+use ide_ui_common::disk;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSBackingStoreType, NSBezelStyle, NSButton, NSColor, NSControlSize, NSLayoutAttribute, NSPanel,
     NSProgressIndicator, NSProgressIndicatorStyle, NSScrollView, NSStackView, NSTextField,
@@ -27,12 +29,13 @@ use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
 use crate::State;
-use ide_ui_agent::AcpAgent;
 use ide_ui_common::util::{activate, fixed_size, guarded, main_soon, ns, pin_inset, set_action};
 
 use super::form::{self, WIDTH};
 use crate::model::agents::{missing, offer};
+use found::{Found, Have};
 mod accounts;
+mod found;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
@@ -83,6 +86,10 @@ pub(crate) struct AgentsIvars {
     register: OnceCell<Retained<NSStackView>>,
     /// Whether a thread waits for the login shell's environment, which the states need.
     waiting: Cell<bool>,
+    /// What the disk said last of the agents this Mac has.
+    found: RefCell<Found>,
+    /// Counts the looks at the disk, so that only the latest one's answer shows.
+    looks: Cell<u64>,
     rules: Retained<super::stored_rules::StoredRules>,
     state: Weak<State>,
 }
@@ -301,44 +308,28 @@ fn fetch(state: &Rc<State>, mtm: MainThreadMarker) {
     }
 }
 
-/// What the tab says about `preset`, at `index` of the presets, and what it offers. An adapter whose agent's own
-/// program is there says so, and Claude over ACP, only a fallback for Claude's own connection, never reads as Claude
-/// missing.
-fn preset_state(
-    preset: &Preset,
-    index: isize,
-    env: &[(String, String)],
-    progress: &RefCell<HashMap<String, String>>,
-) -> (Mark, String, Vec<Action>) {
-    if let Some(progress) = progress.borrow().get(preset.id).cloned() {
-        return (Mark::Busy, progress, Vec::new());
-    }
-    let launch = ide_session::prepare::launch_of(&AcpAgent::of_preset(preset), env, &ide_core::home(), true);
-    let installs = installs();
+/// What the tab says about `preset`, at `index` of the presets, of which this Mac has `have`, and what it offers. An
+/// adapter whose agent's own program is there says so, and Claude over ACP, only a fallback for Claude's own connection,
+/// never reads as Claude missing.
+fn preset_state(preset: &Preset, index: isize, have: &Have) -> (Mark, String, Vec<Action>) {
     let mut actions = Vec::new();
     let mut mark = Mark::Ready;
-    let state = match launch.map(|l| l.origin) {
-        Some(Origin::OnPath) => tf("Bereit · {} im PATH", &[preset.on_path.0]),
-        Some(Origin::Installed { version, .. }) => {
+    let state = match have {
+        Have::OnPath => tf("Bereit · {} im PATH", &[preset.on_path.0]),
+        Have::Installed { version, previous } => {
             let pinned = preset.pinned.version();
-            if version != pinned {
+            if *version != pinned {
                 actions.push((tf("Auf {} aktualisieren", &[pinned]), sel!(ideAgentsInstall:), index));
             }
-            if let Some(previous) = installs.previous(preset.id) {
-                actions.push((
-                    tf("Zurück zu {}", &[&previous.version]),
-                    sel!(ideAgentsRollback:),
-                    index,
-                ));
+            if let Some(previous) = previous {
+                actions.push((tf("Zurück zu {}", &[previous]), sel!(ideAgentsRollback:), index));
             }
-            tf("Bereit · Version {}", &[&version])
+            tf("Bereit · Version {}", &[version])
         }
-        Some(_) => t("Bereit").to_string(),
-        None => {
-            let claude = preset.id == "claude-acp" && ide_ui_agent::claude_program(env).is_some();
-            let cli = preset.cli_on_path(env, &ide_core::home()).is_some();
-            let (state, button) = missing(preset, cli, claude);
-            mark = if cli && !claude && preset.cli.is_some() {
+        Have::Ready => t("Bereit").to_string(),
+        Have::Missing { cli, claude } => {
+            let (state, button) = missing(preset, *cli, *claude);
+            mark = if *cli && !*claude && preset.cli.is_some() {
                 Mark::Partial
             } else {
                 Mark::Absent
@@ -350,12 +341,23 @@ fn preset_state(
     (mark, state, actions)
 }
 
-/// What the tab says about Claude's own connection (E21).
-fn claude_state(env: &[(String, String)]) -> (Mark, String) {
-    match ide_ui_agent::claude_program(env) {
+/// What the tab says about an agent the disk was not asked about yet: that the login shell's environment is still read,
+/// or that the search runs.
+fn unknown_state(has_environment: bool) -> (Mark, String) {
+    let words = if has_environment {
+        t("Wird gesucht …")
+    } else {
+        t("Umgebung der Login-Shell wird gelesen …")
+    };
+    (Mark::Busy, words.to_string())
+}
+
+/// What the tab says about Claude's own connection (E21), whose program is at `program`.
+fn claude_state(program: Option<&Path>) -> (Mark, String) {
+    match program {
         Some(path) => (
             Mark::Ready,
-            tf("Bereit · {}", &[&ide_ui_common::panel::display_path(&path)]),
+            tf("Bereit · {}", &[&ide_ui_common::panel::display_path(path)]),
         ),
         None => (
             Mark::Absent,
@@ -364,18 +366,13 @@ fn claude_state(env: &[(String, String)]) -> (Mark, String) {
     }
 }
 
-/// What the tab says about the registry, and what it offers.
-fn register_state(progress: &RefCell<HashMap<String, String>>) -> (String, Vec<Action>) {
-    match (
-        progress.borrow().get("").cloned(),
-        ide_session::install::cached_register(),
-    ) {
+/// What the tab says about the registry, which lists so many agents since then, or about the fetch that got to
+/// `progress`, and what it offers.
+fn register_state(progress: Option<String>, register: Option<(usize, SystemTime)>) -> (String, Vec<Action>) {
+    match (progress, register) {
         (Some(progress), _) => (progress, Vec::new()),
-        (None, Some((register, at))) => (
-            tf(
-                "{} Agenten, Stand {}",
-                &[&register.entries.len().to_string(), &ide_ui_agent::age(at)],
-            ),
+        (None, Some((entries, at))) => (
+            tf("{} Agenten, Stand {}", &[&entries.to_string(), &ide_ui_agent::age(at)]),
             vec![
                 (t("Anzeigen …").to_string(), sel!(ideAgentsShowRegister:), 0),
                 (t("Neu laden").to_string(), sel!(ideAgentsFetch:), 0),
@@ -388,23 +385,6 @@ fn register_state(progress: &RefCell<HashMap<String, String>>) -> (String, Vec<A
     }
 }
 
-/// The agents installed from the registry beyond the presets, with their versions.
-fn registry_installed() -> Vec<(String, String)> {
-    let Some((register, _)) = ide_session::install::cached_register() else {
-        return Vec::new();
-    };
-    let installs = installs();
-    register
-        .entries
-        .iter()
-        .filter(|e| register::preset(&e.id).is_none())
-        .filter_map(|e| {
-            let (installed, _) = installs.current(&e.id)?;
-            Some((e.name.clone(), tf("Bereit · Version {}", &[&installed.version])))
-        })
-        .collect()
-}
-
 impl AgentsSettings {
     pub(crate) fn new(state: &Rc<State>, mtm: MainThreadMarker) -> Retained<AgentsSettings> {
         let this = Self::alloc(mtm).set_ivars(AgentsIvars {
@@ -412,6 +392,8 @@ impl AgentsSettings {
             agents: OnceCell::new(),
             register: OnceCell::new(),
             waiting: Cell::new(false),
+            found: RefCell::default(),
+            looks: Cell::new(0),
             rules: super::stored_rules::StoredRules::new(mtm),
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
@@ -446,26 +428,63 @@ impl AgentsSettings {
         form::page(mtm, &content)
     }
 
+    /// Shows the agents again as the disk was found last, and once it was asked anew.
     pub(crate) fn reload(&self, state: &State) {
         self.ivars().rules.reload();
-        let (Some(agents), Some(register)) = (self.ivars().agents.get(), self.ivars().register.get()) else {
+        if self.ivars().agents.get().is_none() {
             return;
-        };
+        }
         let env = crate::host::host().environment();
         if env.is_none() {
             self.wait_for_environment();
         }
-        let env = env.unwrap_or_default();
-        let waiting = || (Mark::Busy, t("Umgebung der Login-Shell wird gelesen …").to_string());
-        let (mark, claude) = if env.is_empty() { waiting() } else { claude_state(env) };
-        let progress = &state.agent_registry.progress;
+        let look = self.ivars().looks.get() + 1;
+        self.ivars().looks.set(look);
+        let shown = Rc::new(Cell::new(false));
+        let (this, answered) = (self.retain(), Rc::clone(&shown));
+        disk::asked_here(
+            self.mtm(),
+            &READS,
+            "looking for the agents",
+            move || Found::look(env),
+            move |found| {
+                // A later look may have answered first.
+                if this.ivars().looks.get() == look
+                    && let Some(state) = this.state()
+                {
+                    *this.ivars().found.borrow_mut() = found;
+                    this.show(&state);
+                    answered.set(true);
+                }
+            },
+        );
+        if !shown.get() {
+            self.show(state);
+        }
+    }
+
+    /// Fills the groups with what was found last and how far each installation got.
+    fn show(&self, state: &State) {
+        let (Some(agents), Some(register)) = (self.ivars().agents.get(), self.ivars().register.get()) else {
+            return;
+        };
+        let found = self.ivars().found.borrow();
+        let progress = state.agent_registry.progress.borrow();
+        let unknown = || unknown_state(crate::host::host().environment().is_some());
+        let (mark, claude) = if found.searched {
+            claude_state(found.claude.as_deref())
+        } else {
+            unknown()
+        };
         let mut lines = vec![self.line(Some(mark), "Claude", &claude, &[])];
         for (n, preset) in PRESETS.iter().enumerate().filter(|(_, preset)| preset.offered) {
-            let (mark, state, actions) = if env.is_empty() {
-                let (mark, state) = waiting();
-                (mark, state, Vec::new())
-            } else {
-                preset_state(preset, isize::try_from(n).unwrap_or(-1), env, progress)
+            let (mark, state, actions) = match (progress.get(preset.id), found.presets.get(preset.id)) {
+                (Some(progress), _) => (Mark::Busy, progress.clone(), Vec::new()),
+                (None, Some(have)) => preset_state(preset, isize::try_from(n).unwrap_or(-1), have),
+                (None, None) => {
+                    let (mark, state) = unknown();
+                    (mark, state, Vec::new())
+                }
             };
             let name = if preset.id == "claude-acp" {
                 t("Claude über ACP (Ausweichweg)")
@@ -474,8 +493,9 @@ impl AgentsSettings {
             };
             lines.push(self.line(Some(mark), name, &state, &actions));
         }
-        for (name, state) in registry_installed() {
-            lines.push(self.line(Some(Mark::Ready), &name, &state, &[]));
+        for (name, version) in &found.installed {
+            let state = tf("Bereit · Version {}", &[version]);
+            lines.push(self.line(Some(Mark::Ready), name, &state, &[]));
         }
         lines.push(self.line(
             Some(Mark::Blank),
@@ -484,7 +504,7 @@ impl AgentsSettings {
             &[(t("Öffnen").to_string(), sel!(ideAgentsOwnSettings:), 0)],
         ));
         fill(agents, &lines);
-        let (state, actions) = register_state(progress);
+        let (state, actions) = register_state(progress.get("").cloned(), found.register);
         fill(register, &[self.line(None, t("ACP-Register"), &state, &actions)]);
     }
 

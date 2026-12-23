@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "Motparten nekade anslutningen.";
 "Ein Teil des Pfads ist kein Ordner." = "En del av sökvägen är inte en mapp.";
 "Es gibt dort schon eine Datei dieses Namens." = "Det finns redan en fil med det här namnet där.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "Filen är skadad och lämnas oförändrad tills du reparerar den.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "Filen kan inte läsas och lämnas oförändrad.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "Filen kommer från en nyare version och lämnas oförändrad.";

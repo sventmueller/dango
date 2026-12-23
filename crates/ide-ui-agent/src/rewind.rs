@@ -95,7 +95,7 @@ pub(crate) fn rewind_conversation(tab: &AgentTab, id: u64) {
 /// Asks Codex or OpenCode to drop the turn `turn` and every later one from its stored thread, then cuts the
 /// conversation before prompt `id`; false for an agent that keeps no such thread.
 pub(crate) fn revert_in_agent(tab: &AgentTab, turn: &str, id: u64) -> bool {
-    let bound = dispatch2::MainThreadBound::new(tab.me.borrow().clone(), tab.mtm);
+    let bound = dispatch2::MainThreadBound::new(tab.identity.weak(), tab.mtm);
     let then = move |result: Result<(), ide_core::explain::Explained>| {
         ide_ui_common::util::main_soon(move || {
             let Some(mtm) = objc2::MainThreadMarker::new() else {
@@ -154,8 +154,11 @@ pub(crate) fn cut_conversation(tab: &AgentTab, thread: &Thread, entry: &Entry, i
         replaying
     };
     tab.conversation().apply(Arc::new(kept), &[Change::Cleared]);
-    tab.composer.set_text(&message.text);
-    tab.composer.field.replace_attachments(message.attachments.clone());
+    tab.views.composer().set_text(&message.text);
+    tab.views
+        .composer()
+        .field
+        .replace_attachments(message.attachments.clone());
     tab.refresh_chips();
     tab.refresh();
     if !replaying {
@@ -203,13 +206,13 @@ pub(crate) fn keep_in_history(tab: &AgentTab, session: &str) -> Option<ide_threa
     let entry = IndexEntry {
         id: id.clone(),
         title: tf("{} · vor dem Zurückspulen", &[&tab.title()]),
-        agent: tab.agent.id().to_string(),
+        agent: tab.identity.agent().id().to_string(),
         group: None,
         archived: false,
         last_activity: SystemTime::now(),
         status: ide_thread::Status::Idle,
         session: Some(session.to_string()),
-        cwd: Some(tab.cwd.clone()),
+        cwd: Some(tab.cwd().to_path_buf()),
         cost_usd: tab.snapshot().usage().billed_cost(),
     };
     crate::agent_panel::upsert(entry);

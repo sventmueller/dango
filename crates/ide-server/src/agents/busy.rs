@@ -1,6 +1,7 @@
 //! Which of the server's sessions work, read on the registry's thread, so the calls before the question count (E454).
 
 use super::queue::{Kind, Queued};
+use super::sessions::Session;
 use super::{Agents, Book};
 
 /// Where the names of the working sessions go; dropped when the registry's thread did not take the question.
@@ -20,9 +21,9 @@ fn names(book: &Book) -> Vec<String> {
             let driver = book.registry.get(session)?;
             let works = driver.is_working()
                 || (!driver.is_ended() && driver.thread().busy())
-                || book.finishing.contains_key(&session);
-            works.then(|| crate::cloud::state::name_of(driver.thread()))
+                || (book.sessions.get(session)).is_some_and(Session::is_finishing);
+            works.then(|| crate::naming::name_of(driver.thread()))
         })
-        .chain(book.closing.values().map(super::checkpoints::Closing::name))
+        .chain(book.sessions.all_closing().map(super::checkpoints::Closing::name))
         .collect()
 }

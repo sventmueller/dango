@@ -154,9 +154,8 @@ pub fn cancel(window: &(impl AsWorkspace + ?Sized), run: u64) {
 pub fn press_return_on(window: &(impl AsWorkspace + ?Sized), run: u64, job: u64) {
     let Some(panel) = panel(window) else { return };
     let outline = &panel.ui().outline;
-    let item = panel.item_for(&crate::model::Key::Job(run, job));
-    // SAFETY: The panel hands this outline view the same item for that job's row.
-    let Ok(row) = usize::try_from(unsafe { outline.rowForItem(Some(&item)) }) else {
+    let key = crate::model::Key::Job(run, job);
+    let Some(row) = ide_ui_common::panel::TreeOwner::tree(&*panel).row_of(outline, &key) else {
         return;
     };
     outline.selectRowIndexes_byExtendingSelection(&objc2_foundation::NSIndexSet::indexSetWithIndex(row), false);
@@ -208,9 +207,7 @@ pub fn browser_login(window: &(impl AsWorkspace + ?Sized)) {
 
 /// Whether a login waits for the browser, with the code to type on GitHub.
 pub fn login(window: &(impl AsWorkspace + ?Sized)) -> Option<Option<String>> {
-    let panel = panel(window)?;
-    let state = panel.read();
-    state.login.as_ref().map(|login| login.code.clone())
+    panel(window)?.sign_in_waiting().code()
 }
 
 /// The URLs the panel would have opened in the browser.

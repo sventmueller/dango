@@ -264,3 +264,5 @@
 "Konflikte lösen" = "Resolver conflictos";
 "Ausschnitt schließen" = "Cerrar extracto";
 "{} annehmen" = "Aceptar {}";
+"Die Liste ist unvollständig oder veraltet. {}" = "La lista está incompleta o desactualizada. {}";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "No se sabe cómo están estructuradas las páginas web de {}. Para un servidor de GitHub, GitLab, Forgejo o Gitea propio, ayuda una regla de host en los ajustes de CI.";

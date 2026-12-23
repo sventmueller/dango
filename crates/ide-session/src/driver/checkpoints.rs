@@ -1,10 +1,14 @@
 //! The checkpoint before each prompt and the end recorded after its turn (I6, E34): the prompt waits for it, the
 //! signals hand it on, and an order's turn fails without one.
 
-use super::{Driver, Open, Phase, Prompt};
-use crate::checkpoint::Report;
+use std::sync::Arc;
+
+use super::{Driver, Prompt};
+use crate::checkpoint::Checkpointer;
 use crate::feed::Signal;
 use crate::id::TurnId;
+use crate::inbox::Inbox;
+use crate::inbox::Report;
 use crate::turn::Outcome;
 
 /// How long a checkpoint's label of the user's message gets, in characters.
@@ -27,10 +31,41 @@ fn first_line(text: &str, most: usize) -> String {
     line.chars().take(most).collect()
 }
 
-/// Records the end of `open`'s turn of `driver` in the checkpoint taken before it.
-pub(super) fn finish(driver: &Driver, open: &Open) {
-    if let (Some(checkpoint), Some(checkpointer)) = (&open.checkpoint, &driver.checkpointer) {
-        checkpointer.finish(open.turn, checkpoint.clone(), driver.inbox.clone());
+/// The checkpoints of the session's folder; none without git, or once the folder is trusted no more.
+pub(super) struct Checkpoints {
+    checkpointer: Option<Checkpointer>,
+    /// Hears of each checkpoint.
+    inbox: Arc<Inbox>,
+}
+
+impl Checkpoints {
+    pub(super) fn new(checkpointer: Option<Checkpointer>, inbox: Arc<Inbox>) -> Checkpoints {
+        Checkpoints { checkpointer, inbox }
+    }
+
+    /// Takes the checkpoint before `prompt` of `turn`, with the unsaved editor contents it carries; false where none
+    /// are taken. `for_user` labels it as an AI tab names the user's message.
+    fn take_before(&self, turn: TurnId, prompt: &mut Prompt, for_user: bool) -> bool {
+        let Some(checkpointer) = &self.checkpointer else {
+            return false;
+        };
+        let text = &prompt.message.text;
+        let label = if for_user { label(text) } else { first_line(text, LABEL) };
+        let buffers = std::mem::take(&mut prompt.buffers);
+        checkpointer.create(turn, label, buffers, self.inbox.clone());
+        true
+    }
+
+    /// Records the end of `turn` in the checkpoint taken before it.
+    pub(super) fn finish(&self, turn: TurnId, checkpoint: Option<&ide_git::Checkpoint>) {
+        if let (Some(checkpoint), Some(checkpointer)) = (checkpoint, &self.checkpointer) {
+            checkpointer.finish(turn, checkpoint.clone(), self.inbox.clone());
+        }
+    }
+
+    /// Takes no more of them.
+    pub(super) fn give_up(&mut self) {
+        self.checkpointer = None;
     }
 }
 
@@ -38,17 +73,10 @@ impl Driver {
     /// Takes the checkpoint before `prompt` of `turn`, which goes out once it is there; the prompt back where no
     /// checkpoints are taken.
     pub(super) fn checkpoint(&mut self, turn: TurnId, mut prompt: Prompt) -> Option<Prompt> {
-        let Some(checkpointer) = self.checkpointer.clone() else {
+        if !self.checkpoints.take_before(turn, &mut prompt, self.for_user()) {
             return Some(prompt);
-        };
-        let label = if self.for_user() {
-            label(&prompt.message.text)
-        } else {
-            first_line(&prompt.message.text, LABEL)
-        };
-        let buffers = std::mem::take(&mut prompt.buffers);
-        checkpointer.create(turn, label, buffers, self.inbox.clone());
-        self.open = Some(Open::new(turn, Phase::Checkpointing(prompt)));
+        }
+        self.running.begin_checkpointing(turn, prompt);
         None
     }
 
@@ -69,20 +97,12 @@ impl Driver {
     }
 
     fn checkpointed(&mut self, turn: TurnId, result: ide_git::Result<ide_git::Checkpoint>, signals: &mut Vec<Signal>) {
-        let prompt = match self.open.as_mut() {
-            Some(open) if open.turn == turn && matches!(open.phase, Phase::Checkpointing(_)) => {
-                match std::mem::replace(&mut open.phase, Phase::Running) {
-                    Phase::Checkpointing(prompt) | Phase::Retrying(prompt) => prompt,
-                    Phase::Running => return,
-                }
-            }
-            _ => return,
+        let Some(prompt) = self.running.take_checkpointed(turn) else {
+            return;
         };
         match result {
             Ok(checkpoint) => {
-                if let Some(open) = self.open.as_mut() {
-                    open.checkpoint = Some(checkpoint);
-                }
+                self.running.keep_checkpoint(checkpoint);
                 self.deliver(prompt, signals);
             }
             Err(error) if !self.for_user() => {

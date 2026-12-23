@@ -58,6 +58,25 @@ macro_rules! setting_calls {
     };
 }
 
+/// [`PromptSigns`] of a session `$session` by the [`Prompts`](crate::Prompts) of its state's field `prompts`, reached
+/// through the core at the field path given; `$own` goes into the `impl` as well.
+#[macro_export]
+macro_rules! prompt_signs {
+    ($session:ty, $($core:ident).+ $(, { $($own:item)* })?) => {
+        impl $crate::PromptSigns for $session {
+            fn handed(&self) -> ::std::option::Option<::std::string::String> {
+                self.$($core).+.state().prompts.newest().map(str::to_owned)
+            }
+
+            fn acceptance(&self, key: &str) -> $crate::Acceptance {
+                self.$($core).+.state().prompts.get(key)
+            }
+
+            $($($own)*)?
+        }
+    };
+}
+
 /// The reading calls every path's session offers besides [`AgentSession`], written into its own `impl`: the thread
 /// from the core at the field path given, and the capabilities from the state's field `$caps` of type `$ty`.
 #[macro_export]

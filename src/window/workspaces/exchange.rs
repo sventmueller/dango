@@ -5,7 +5,6 @@
 use std::rc::Rc;
 
 use ide_ui_workspaces::swap::{hide, still};
-use objc2::DefinedClass;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSWindow, NSWindowOrderingMode};
 
@@ -16,7 +15,7 @@ use crate::window::tabs::shell::{discard, trade};
 
 /// The windows of `shown`'s tab group in the Space, in the order of its tab bar.
 fn shells(shown: &WindowController) -> Vec<Retained<NSWindow>> {
-    let Some(front) = shown.current_tab() else {
+    let Some(front) = shown.tabs().current() else {
         return Vec::new();
     };
     front
@@ -34,13 +33,16 @@ pub(super) fn blocked(shown: &WindowController) -> bool {
 /// Shows `target` in the windows of `shown`, which fills its screen in a Space of its own, and takes `shown` off
 /// screen.
 pub(super) fn exchange(shown: &WindowController, target: &WindowController) {
-    super::swap::loosen(target);
+    target.workspace().loosen();
     let shells = shells(shown);
     let Some(first) = shells.first().cloned() else { return };
     let look = Look::of(shown);
-    let leaving: Vec<Rc<TabWindow>> = shells.iter().filter_map(|window| shown.tab_of_window(window)).collect();
+    let leaving: Vec<Rc<TabWindow>> = shells
+        .iter()
+        .filter_map(|window| shown.tabs().of_window(window))
+        .collect();
     let tabs = keep_away(shown);
-    target.ivars().documents.later.moved_to_place(first.frame());
+    target.restoring().moves_to(first.frame());
     let Some(Coming { together, front, apart }) = coming(target) else {
         return;
     };

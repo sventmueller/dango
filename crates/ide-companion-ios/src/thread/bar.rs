@@ -20,10 +20,12 @@ use objc2_ui_kit::{
 use splat_i18n::t;
 
 use super::attach;
-use super::chip::{self, Choice};
+use super::chip;
 use super::mode;
 use crate::appearance::ns;
 use crate::feed::Chip;
+use crate::thread_model::chips::Choice;
+use crate::thread_model::draft::{Held, Look};
 use crate::view_kit::{Text, activate, label, round, stack};
 
 const LINES: CGFloat = 5.0;
@@ -198,33 +200,33 @@ impl Bar {
         self.text.setText(Some(&ns(text)));
     }
 
-    /// Shows the send arrow while something is typed, attached or `dictating`, else the stop button while the agent `works`,
-    /// disabled once `stopping`; and `hint` while nothing is typed. Opens the field while the user types or there is
-    /// text or an image.
-    pub(super) fn update(&self, works: bool, stopping: bool, dictating: bool, hint: &str) {
-        let pictures = self.pictures.get();
-        let empty = self.typed().is_empty() && pictures == 0 && !dictating;
-        self.placeholder.setText(Some(&ns(hint)));
-        self.placeholder.setHidden(!self.text.text().is_empty());
-        let stop = empty && works;
-        if self.knob.replace(Some(stop)) != Some(stop) {
-            knob(&self.button, stop);
+    /// What the bar holds now, while the user dictates or not.
+    pub(super) fn held(&self, dictating: bool) -> Held {
+        Held {
+            typed: !self.text.text().is_empty(),
+            words: !self.typed().is_empty(),
+            focused: self.text.isFirstResponder(),
+            pictures: self.pictures.get(),
+            dictating,
         }
-        self.button.setEnabled(if stop { !stopping } else { !empty });
-        self.plus.setEnabled(attach::room(pictures) > 0);
-        let open = self.text.isFirstResponder() || !self.text.text().is_empty() || pictures > 0;
-        self.set_open(open);
-        self.reveal();
-        self.fit();
     }
 
-    /// Lets the user type and send only where the thread `takes` prompts, which a closed or locked tab does not.
-    pub(super) fn set_takes_prompts(&self, takes: bool) {
+    /// Shows the bar as `look` says, and `hint` while nothing is typed; the user types only where the thread `takes`
+    /// prompts, which a closed or locked tab does not.
+    pub(super) fn update(&self, look: Look, takes: bool, hint: &str) {
+        self.placeholder.setText(Some(&ns(hint)));
+        self.placeholder.setHidden(!self.text.text().is_empty());
+        if self.knob.replace(Some(look.stop)) != Some(look.stop) {
+            knob(&self.button, look.stop);
+        }
+        self.button.setEnabled(look.enabled);
+        self.plus.setEnabled(look.attaches);
+        self.set_open(look.open);
+        self.reveal();
+        self.fit();
         self.text.setEditable(takes);
         if !takes {
             self.text.resignFirstResponder();
-            self.button.setEnabled(false);
-            self.plus.setEnabled(false);
         }
     }
 

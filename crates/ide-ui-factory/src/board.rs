@@ -313,7 +313,7 @@ impl BoardTab {
     /// only the tab's red dot follows until it comes back.
     pub(crate) fn reload(&self) {
         let now = crate::now();
-        let board = host().board(self.root());
+        let board = host().factory(self.root()).board();
         self.ivars().view.borrow_mut().set(board, now);
         let waits = self.view().waits();
         if self.ivars().waits.replace(Some(waits)) != Some(waits)
@@ -333,7 +333,10 @@ impl BoardTab {
     fn show_changes(&self, now: u64) {
         self.ivars().stale.set(false);
         self.show_fleet(now);
-        let figures = host().metrics(self.root()).filter(|m| m.orders() >= FIGURES_FROM);
+        let figures = host()
+            .factory(self.root())
+            .metrics()
+            .filter(|m| m.orders() >= FIGURES_FROM);
         self.ui().metrics.set(figures.as_ref());
         self.ui().metrics.setHidden(figures.is_none() || self.view().is_empty());
         self.show_notices();
@@ -351,7 +354,11 @@ impl BoardTab {
 
     /// The fleet line at `now` (wall clock), built again when its words changed.
     fn show_fleet(&self, now: u64) {
-        let fleet = FleetWords::new(host().fleet(self.root()).as_ref(), now, &crate::local_day(now));
+        let fleet = FleetWords::new(
+            host().factory(self.root()).fleet().as_ref(),
+            now,
+            &crate::local_day(now),
+        );
         if self.ivars().fleet.borrow().as_ref() == Some(&fleet) {
             return;
         }
@@ -371,7 +378,7 @@ impl BoardTab {
     /// Errors of the workflow file, unreadable logs and loosenings that wait for confirmation, above the fleet; built
     /// again when they changed.
     fn show_notices(&self) {
-        let notices = host().notices(self.root());
+        let notices = host().factory(self.root()).notices();
         let errors = notices
             .errors
             .iter()
@@ -437,9 +444,9 @@ impl BoardTab {
         let shown = usize::try_from(index)
             .ok()
             .and_then(|i| self.ivars().loosenings.borrow().get(i).cloned());
-        let notices = host().notices(self.root());
+        let notices = host().factory(self.root()).notices();
         if let Some(loosening) = shown.and_then(|hash| loosening_of(&notices.loosenings, &hash)) {
-            host().confirm_loosening(self.root(), loosening);
+            host().factory(self.root()).confirm_loosening(loosening);
         }
         self.reload();
     }
@@ -489,7 +496,7 @@ impl BoardTab {
         ui::clear(&ui.strip);
         let view = self.view();
         let none = view.is_empty();
-        let drafts = host().drafts(self.root());
+        let drafts = host().factory(self.root()).drafts().unwrap_or_default();
         ui::show_drafts(&ui.drafts, &drafts, me, sel!(ideFactoryOpenDraft:));
         ui.intro.setHidden(!none || !drafts.is_empty());
         for part in &ui.orders {

@@ -15,9 +15,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::CodexError;
-use crate::capabilities::Account;
+use crate::account::Account;
+use crate::error::SessionError;
 use crate::protocol::{AccountRead, LoginStart, McpServerList, SkillWritten};
-use crate::session::SessionError;
 
 pub use choices::{App, CollaborationMode, ExperimentalFeature, MemoryStatus, PermissionProfile};
 pub(crate) use goals::goal;
@@ -223,7 +223,7 @@ pub(crate) fn skills(result: Value) -> Result<Vec<Skills>, SessionError> {
     struct List {
         data: Vec<Skills>,
     }
-    crate::session::typed::<List>(result).map(|l| l.data)
+    crate::reply::typed::<List>(result).map(|l| l.data)
 }
 
 pub(crate) fn skill_enabled(result: Value) -> Result<bool, SessionError> {
@@ -363,7 +363,7 @@ mod tests {
         let key = Login::ApiKey("sk-secret".into());
         assert_eq!(key.params()["apiKey"], "sk-secret");
         assert_eq!(format!("{key:?}"), "ApiKey(..)");
-        let page: ThreadPage = crate::session::typed(json!({"data": [{"id": "thr_1", "preview": "Fix it",
+        let page: ThreadPage = crate::reply::typed(json!({"data": [{"id": "thr_1", "preview": "Fix it",
             "cwd": "/w", "createdAt": 1, "updatedAt": 2, "modelProvider": "openai"}], "nextCursor": null}))
         .unwrap();
         assert_eq!(page.threads[0].id, "thr_1");

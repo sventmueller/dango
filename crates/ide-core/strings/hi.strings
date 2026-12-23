@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "दूसरे पक्ष ने कनेक्शन अस्वीकार कर दिया।";
 "Ein Teil des Pfads ist kein Ordner." = "पथ का एक हिस्सा फ़ोल्डर नहीं है।";
 "Es gibt dort schon eine Datei dieses Namens." = "वहाँ इस नाम की फ़ाइल पहले से मौजूद है।";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "फ़ाइल क्षतिग्रस्त है और जब तक आप उसे ठीक नहीं करते, वह अपरिवर्तित रहेगी।";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "यह फ़ाइल पढ़ी नहीं जा सकती और अपरिवर्तित रहेगी।";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "यह फ़ाइल किसी नए संस्करण की है और अपरिवर्तित रहेगी।";

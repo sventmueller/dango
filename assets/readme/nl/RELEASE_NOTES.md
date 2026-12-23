@@ -1,9 +1,11 @@
-- Terminals op de iPhone zijn live: in kleur, zonder merkbare vertraging, met een toetsenbalk voor pijlen, Return en Esc en een veld voor langere tekst. Als je Mac of server niet rechtstreeks bereikbaar is, gaat invoer voor een Mac met vertraging via iCloud.
-- De iPhone kan in je eigen netwerk rechtstreeks verbinding maken, ook zonder Tailscale. Dit staat uit totdat je in de instellingen ‘Ook in het lokale netwerk’ inschakelt; alleen gekoppelde apparaten komen binnen.
-- Afbeeldingen die tools teruggeven, zoals schermafbeeldingen en gelezen afbeeldingsbestanden, staan op de Mac en de iPhone onder hun kaart en zijn groot te openen. De iPhone toont ook de foto’s die je hebt gestuurd en afbeeldingen van subagents.
-- De dialoogvensters van de agents, zoals machtigingen, MCP-servers, hooks, skills en plug-ins, hebben een gezamenlijke, duidelijkere indeling; bevestigingen verschijnen in het venster waar ze bij horen.
-- Codex toont de machtigingen waarmee het echt werkt, stoppen en niet-bewaarde tekst bewaren loopt niet meer vast en de server schrijft de omgevingsvariabelen van je terminals, die geheimen kunnen bevatten, niet meer naar de schijf.
-- Tabbladen behouden hun volgorde na een herstart, herstelde terminals verschijnen niet meer dubbel en een werkruimte waarvan de map weg is, opent niet meer het ene venster na het andere. Veel tabbladen in een gesplitst deelvenster scrollen in plaats van het venster breder te maken.
-- ⌘Esc wisselt betrouwbaar tussen de editor en de invoer van de agent die vooraan staat.
-- Werkruimtes op de achtergrond gebruiken minder geheugen en de geïnstalleerde app neemt minder schijfruimte in.
-- CI met Forgejo, Gitea, GitHub en GitLab werkt ook als je remotes een SSH-alias noemen: vul de echte naam in bij ‘API-host’ in de instellingen.
+- Bewaren overschrijft niet meer wat een ander programma, zoals een agent, op hetzelfde moment in hetzelfde bestand heeft geschreven. Wijzigingen van buitenaf worden op de achtergrond vergeleken, zodat grote geopende bestanden de editor niet meer laten haperen.
+- Dango begrijpt shellopdrachten nauwkeuriger voordat het ze voor een agent uitvoert: opties die een destructieve opdracht verbergen, worden herkend, schrijven naar een schijfapparaat wordt geweigerd en bij wat het niet begrijpt, vraagt het eerst. Bij zeldzame opties vraagt het daarom vaker dan voorheen.
+- Goedkeuringsverzoeken die niet volledig te lezen zijn, melden dat en bieden geen blijvende toestemming aan. Verzoeken van Codex om netwerktoegang noemen het adres.
+- De Software Factory onderscheidt een fout van een leeg resultaat: werkorders stoppen met de reden in plaats van door te gaan, korte Git-storingen worden opnieuw geprobeerd en projecten wachten niet meer op elkaar. Terugkerende werkorders starten niet meer allemaal tegelijk als hun planningsbestand beschadigd is.
+- Werkorders die door een nieuwere versie van Dango zijn geschreven, worden door een oudere versie getoond, maar nooit gewijzigd of ingekort.
+- Het bewaren van de Software Factory-instellingen van een extern project laat de app niet meer vastlopen, en er wordt eerst gevraagd voordat wijzigingen worden vervangen die iemand anders intussen heeft gemaakt.
+- Het concept van een nieuwe werkorder in de Software Factory sluit niet meer vanzelf en een oudere versie vervangt niet meer wat je net hebt getypt.
+- Een mislukte agent toont ‘Mislukt’ in plaats van ‘Wacht op jou’, en een gecrashte agent laat zijn tabblad niet meer bezet achter.
+- Een terminal die niet kan tekenen, houdt de andere niet meer op.
+- Je blijft ingelogd bij GitLab wanneer meerdere onderdelen van Dango de aanmelding tegelijk vernieuwen, en direct opnieuw verbinden na het verbreken van een externe werkruimte werkt.
+- Een andere map voor de synchronisatie van instellingen geldt meteen, een onleesbaar bestand met toetscombinaties wordt nooit overschreven en instellingen die niet bewaard konden worden, melden dat.

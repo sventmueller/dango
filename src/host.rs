@@ -16,9 +16,11 @@ mod companion;
 mod debug;
 mod git;
 mod leitstand;
+mod terminal;
 
 pub(crate) use debug::reveal_line_in;
 pub(crate) use leitstand::LeitstandServices;
+pub(crate) use terminal::TerminalHost;
 
 /// The running app, as the crates' hooks reach it: it holds the way back to the app context, so the hooks look
 /// nothing up (E143).
@@ -46,6 +48,11 @@ impl AppHost {
         ide_ui_dictation::install(host);
     }
 
+    /// The way back to the app context, for what may be asked from any thread.
+    pub(crate) fn back(&self) -> &crate::leitstand::Back {
+        &self.0
+    }
+
     #[expect(
         clippy::expect_used,
         reason = "the app delegate exists from launch on, before anything asks for the app context"
@@ -68,91 +75,6 @@ impl AppHost {
 impl ide_ui_export::Host for AppHost {
     fn state(&self) -> Rc<ide_ui_export::State> {
         self.context().exports().clone()
-    }
-}
-
-/// The terminal views' host (E99, E199): it holds the way back to the app context, so the views look nothing up
-/// (E143).
-pub(crate) struct TerminalHost(crate::leitstand::Back);
-
-impl TerminalHost {
-    /// Installs the terminal views' host once the app context exists, before any window opens.
-    pub(crate) fn install(back: crate::leitstand::Back) {
-        ide_ui_terminal::install(Box::leak(Box::new(TerminalHost(back))));
-    }
-}
-
-impl ide_ui_terminal::Host for TerminalHost {
-    fn state(&self) -> Rc<ide_ui_terminal::State> {
-        self.try_state().unwrap_or_default()
-    }
-
-    fn try_state(&self) -> Option<Rc<ide_ui_terminal::State>> {
-        self.0.with(|cx| cx.terminals().views().clone())
-    }
-
-    fn opened(&self, window: ide_ui_common::workspace_host::WindowId, what: ide_ui_terminal::Opened) {
-        self.0.with(|cx| crate::terminal::opened(cx, window, what));
-    }
-
-    fn spawner(&self) -> std::sync::Arc<dyn ide_core::Spawner> {
-        std::sync::Arc::new(ide_process::Supervisor::global().clone())
-    }
-
-    fn relay_view(
-        &self,
-        view: u64,
-        options: &ide_terminal::Options,
-        _env: &[(String, String)],
-        _known: Option<u64>,
-    ) -> Option<ide_ui_terminal::Relay> {
-        self.0
-            .with(|cx| crate::server_terminal::relay_view(cx, view, options))
-            .flatten()
-    }
-
-    fn config(&self) -> Rc<ide_terminal_config::Config> {
-        self.0.with(|cx| cx.terminals().config()).unwrap_or_default()
-    }
-
-    fn image_budget(&self) -> Option<ide_terminal::graphics::ImageBudget> {
-        self.0.with(|cx| cx.terminals().views().image_budget().clone())
-    }
-
-    fn themes(&self) -> Rc<ide_terminal_config::theme::Themes> {
-        self.0.with(|cx| cx.terminals().themes()).unwrap_or_default()
-    }
-
-    fn changed(&self, view: u64, change: ide_ui_terminal::Change) {
-        self.0.with(|cx| crate::terminal::changed(cx, view, change));
-    }
-
-    fn suggest(&self, view: u64, prefix: &str) -> Option<String> {
-        self.0.with(|cx| cx.terminals().suggest(view, prefix)).flatten()
-    }
-
-    fn defer(&self, key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
-        crate::defer::hand_in(&self.0, key, job);
-    }
-
-    fn context(&self, view: u64) -> Option<ide_suggest::Context> {
-        self.0.with(|cx| cx.terminals().context(view)).flatten()
-    }
-
-    fn switch_off(&self, path: &[&str]) {
-        crate::terminal::switch_off(path);
-    }
-
-    fn context_items(&self, _view: u64) -> Vec<ide_ui_terminal::ContextItem> {
-        crate::terminal::context_items()
-    }
-
-    fn command_finished(&self, view: u64, finished: ide_ui_terminal::Finished) {
-        self.0.with(|cx| crate::terminal::command_finished(cx, view, finished));
-    }
-
-    fn port_holder(&self, port: u16, answer: Box<dyn FnOnce(Option<ide_ui_terminal::PortHolder>)>) {
-        crate::terminal::port_holder(port, answer);
     }
 }
 
@@ -213,16 +135,6 @@ pub(crate) fn window(id: WindowId) -> Option<Retained<WindowController>> {
     crate::context::try_app()?.windows().get(id.get())
 }
 
-/// The colour of the dot a tab shows for `status`: green while it runs, red while it waits for the user or failed;
-/// Dango tells of a turn that ended elsewhere with a notification, not a dot.
-pub(crate) fn status_colour(status: AgentStatus) -> Option<Retained<NSColor>> {
-    match status {
-        AgentStatus::Running => Some(NSColor::systemGreenColor()),
-        AgentStatus::Waiting | AgentStatus::Failed => Some(NSColor::systemRedColor()),
-        AgentStatus::Idle | AgentStatus::Attention => None,
-    }
-}
-
 impl workspace_host::IdentityHost for AppHost {
     fn is_open(&self, window: WorkspaceId) -> bool {
         self.window(window).is_some()
@@ -266,12 +178,12 @@ impl workspace_host::TabsHost for AppHost {
         title: &str,
         view: Retained<NSView>,
     ) -> Option<TabId> {
-        Some(self.window(window)?.add_tab(kind, key, title, view))
+        Some(self.window(window)?.tabs().add(kind, key, title, view))
     }
 
     fn select_tab_with_key(&self, window: WorkspaceId, key: &str) -> bool {
         self.window(window).is_some_and(|c| {
-            let found = c.select_tab(key);
+            let found = c.tabs().select_key(key);
             // A tab of a workspace off screen comes forward with its workspace (E202).
             if found && c.workspace().is_away() {
                 c.bring_to_front();
@@ -282,13 +194,13 @@ impl workspace_host::TabsHost for AppHost {
 
     fn set_tab_title(&self, window: WorkspaceId, tab: TabId, title: &str) {
         if let Some(c) = self.window(window) {
-            c.set_tab_title(tab, title);
+            c.tabs().set_title(tab, title);
         }
     }
 
     fn select_tab(&self, window: WorkspaceId, tab: TabId) {
         if let Some(c) = self.window(window) {
-            c.select_tab_by_id(tab);
+            c.tabs().select(tab);
             if c.workspace().is_away() {
                 c.bring_to_front();
             }
@@ -297,45 +209,45 @@ impl workspace_host::TabsHost for AppHost {
 
     fn close_tab(&self, window: WorkspaceId, tab: TabId) {
         if let Some(c) = self.window(window) {
-            c.close_tab(tab);
+            c.tabs().close(tab);
         }
     }
 
     fn selected_tab(&self, window: WorkspaceId) -> Option<TabId> {
-        self.window(window)?.selected_tab()
+        self.window(window)?.tabs().selected()
     }
 
     fn tab_with_key(&self, window: WorkspaceId, key: &str) -> Option<TabId> {
-        self.window(window)?.tab_with_key(key)
+        self.window(window)?.tabs().with_key(key)
     }
 
     fn rekey_tab(&self, window: WorkspaceId, tab: TabId, key: Option<String>) {
         if let Some(c) = self.window(window) {
-            crate::window::rekey_tab(&c, tab, key);
+            c.tabs().rekey(tab, key);
         }
     }
 
     fn holds_tab(&self, window: WorkspaceId, tab: TabId) -> bool {
-        self.window(window).is_some_and(|c| crate::window::holds_tab(&c, tab))
+        self.window(window).is_some_and(|c| c.tabs().holds(tab))
     }
 }
 
 impl workspace_host::TabDecorHost for AppHost {
     fn set_tab_status(&self, window: WorkspaceId, tab: TabId, status: AgentStatus) {
         if let Some(c) = self.window(window) {
-            c.set_tab_status(tab, status_colour(status).as_deref());
+            c.tabs().set_status(tab, status);
         }
     }
 
     fn set_tab_tint(&self, window: WorkspaceId, tab: TabId, color: &NSColor) {
         if let Some(c) = self.window(window) {
-            c.set_tab_tint(tab, color);
+            c.tabs().set_tint(tab, color);
         }
     }
 
     fn set_tab_four_colours(&self, window: WorkspaceId, tab: TabId, colors: [Retained<NSColor>; 4]) {
         if let Some(c) = self.window(window) {
-            c.set_tab_four_colours(tab, colors);
+            c.tabs().set_four_colours(tab, colors);
         }
     }
 }
@@ -409,7 +321,7 @@ impl workspace_host::NoticesHost for AppHost {
 impl workspace_host::FilesHost for AppHost {
     fn open_file(&self, window: WorkspaceId, path: &Path) {
         if let Some(c) = self.window(window) {
-            crate::remote::open_via_copy(&c, path, |c, path| c.open_file(path));
+            crate::remote::open_via_copy(&c, path, |c, path| c.tabs().open_file(path));
         }
     }
 }
@@ -435,7 +347,7 @@ impl workbench::WorkbenchHost for AppHost {
     }
 
     fn tab_windows(&self, window: WorkspaceId) -> Vec<Retained<NSWindow>> {
-        self.window(window).map(|c| c.tab_windows()).unwrap_or_default()
+        self.window(window).map(|c| c.tabs().windows()).unwrap_or_default()
     }
 
     fn add_preview_tab(
@@ -446,12 +358,12 @@ impl workbench::WorkbenchHost for AppHost {
         title: &str,
         view: Retained<NSView>,
     ) -> Option<TabId> {
-        Some(self.window(window)?.add_preview_tab(kind, key, title, view))
+        Some(self.window(window)?.tabs().add_preview(kind, key, title, view))
     }
 
     fn keep_tab(&self, window: WorkspaceId, tab: TabId) {
         if let Some(c) = self.window(window) {
-            c.keep_tab(tab);
+            c.tabs().keep(tab);
         }
     }
 
@@ -578,7 +490,7 @@ impl ide_ui_git::Host for AppHost {
         ide_ui_agent::working_in(folder)
             || self
                 .window(window)
-                .is_some_and(|c| crate::leitstand::working_in(c.context(), folder))
+                .is_some_and(|c| crate::leitstand::factory(c.context(), folder).working_in())
     }
 
     fn open_thread(&self, window: WorkspaceId, tree: &ide_git::ThreadTree) {
@@ -608,10 +520,12 @@ impl ide_ui_agent::StateHost for AppHost {
     fn state(&self) -> Rc<ide_ui_agent::State> {
         self.context().agent().clone()
     }
+
     fn is_quitting(&self) -> bool {
         self.context().session().is_quitting()
     }
-    fn defer(&self, key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
+
+    fn defer(&self, key: ide_ui_common::defer::Key, job: Box<dyn FnOnce()>) {
         crate::defer::hand_in(&self.0, key, job);
     }
 }
@@ -672,7 +586,9 @@ impl ide_ui_agent::TrustPolicyHost for AppHost {
     fn trust(&self, workspace: WorkspaceId, folder: &Path) {
         match self.window(workspace) {
             Some(c) => crate::window::trust_folder(&c, folder),
-            None => crate::project::trust(folder),
+            None => {
+                self.0.with(|cx| crate::trust::grant(cx, folder, |_| ()));
+            }
         }
     }
 
@@ -681,7 +597,7 @@ impl ide_ui_agent::TrustPolicyHost for AppHost {
     }
 
     fn refuses_trust(&self, folder: &Path) -> bool {
-        crate::agent_tab::refuses_trust(folder)
+        crate::trust::refuses(folder)
     }
 
     fn runs_there(&self, folder: &Path) -> Option<bool> {
@@ -953,10 +869,10 @@ impl ide_ui_lsp::Host for AppHost {
     }
 
     fn is_trusted(&self, folder: &Path) -> bool {
-        crate::project::is_trusted(folder)
+        crate::trust::is_trusted_from(&self.0, folder)
     }
 
-    fn defer(&self, key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
+    fn defer(&self, key: ide_ui_common::defer::Key, job: Box<dyn FnOnce()>) {
         crate::defer::hand_in(&self.0, key, job);
     }
 }

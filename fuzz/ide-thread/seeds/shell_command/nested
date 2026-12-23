@@ -1,0 +1,1 @@
+bash -euo pipefail -c 'cd x && eval "git `echo status`"' <<< text # don't

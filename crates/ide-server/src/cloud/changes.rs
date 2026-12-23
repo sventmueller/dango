@@ -11,10 +11,11 @@ use ide_core::explain::{Explain, Explained};
 use ide_git::Restore;
 use splat_i18n::{t, tf};
 
+use super::Host;
 use super::commands::{Handled, refused};
-use super::{state, view};
+use super::view;
 use crate::agents::Kept;
-use crate::hub::Hub;
+use crate::sessions;
 
 /// How many of a session's newest checkpoints the iPhone lists, each diffed against the folder now.
 const LISTED: usize = 20;
@@ -29,13 +30,13 @@ fn no_checkpoint() -> Handled {
     refused(t("Den Checkpoint gibt es auf dem Server nicht mehr."))
 }
 
-fn store(hub: &Hub, kept: &Kept) -> Store {
+fn store(hub: &dyn Host, kept: &Kept) -> Store {
     Store::new(kept.folder.clone(), hub.agents().git(), None)
 }
 
 /// Runs `work` with the checkpoints of `kept`'s folder and waits for its result.
 fn read<R: Send + 'static>(
-    hub: &Hub,
+    hub: &dyn Host,
     kept: &Kept,
     work: impl FnOnce(&ide_git::Checkpoints) -> ide_git::Result<R> + Send + 'static,
 ) -> Result<R, Explained> {
@@ -49,7 +50,7 @@ fn read<R: Send + 'static>(
 }
 
 /// The HEAD commit of `kept`'s folder, `""` before the first commit or outside a repository.
-fn head(hub: &Hub, kept: &Kept) -> String {
+fn head(hub: &dyn Host, kept: &Kept) -> String {
     let folder = kept.folder.clone();
     let git = hub.agents().git().git();
     git.and_then(|git| git.discover(&folder, ide_git::Policy::Untrusted).ok())
@@ -60,8 +61,8 @@ fn head(hub: &Hub, kept: &Kept) -> String {
 
 /// What the server keeps of session `id`'s checkpoints; the ones in git when it heard of none, as after a restart of
 /// the server, which resumed the session under the same thread.
-fn kept(hub: &Hub, id: u64) -> Option<Kept> {
-    let mut kept = state::checkpoints(hub, id)?;
+fn kept(hub: &dyn Host, id: u64) -> Option<Kept> {
+    let mut kept = sessions::checkpoints(hub.agents(), id)?;
     if kept.checkpoints.is_empty()
         && let Some(thread) = kept.thread.clone()
         && let Ok(mut stored) = read(hub, &kept, move |store| {
@@ -75,7 +76,7 @@ fn kept(hub: &Hub, id: u64) -> Option<Kept> {
 }
 
 /// The newest checkpoints of session `id` with the files each changed since.
-pub(crate) fn changes(hub: &Hub, id: u64) -> Handled {
+pub(crate) fn changes(hub: &dyn Host, id: u64) -> Handled {
     let Some(kept) = kept(hub, id) else {
         return gone();
     };
@@ -111,7 +112,7 @@ fn checkpoint_of(kept: &Kept, id: &str) -> Option<ide_git::Checkpoint> {
 }
 
 /// The diff of `file` in checkpoint `checkpoint` of session `id`.
-pub(crate) fn diff(hub: &Hub, id: u64, checkpoint: &str, file: &str) -> Handled {
+pub(crate) fn diff(hub: &dyn Host, id: u64, checkpoint: &str, file: &str) -> Handled {
     let Some(kept) = kept(hub, id) else {
         return gone();
     };
@@ -134,8 +135,8 @@ pub(crate) fn diff(hub: &Hub, id: u64, checkpoint: &str, file: &str) -> Handled 
 
 /// Brings checkpoint `checkpoint` of session `id` back, refused while the agent works, when HEAD is no longer `head`
 /// or when the user changed files since; without a client nobody keeps unsaved buffers to hand back.
-pub(crate) fn restore(hub: &Hub, id: u64, checkpoint: &str, head_seen: &str) -> Handled {
-    let Some(agent) = state::agent(hub, id) else {
+pub(crate) fn restore(hub: &dyn Host, id: u64, checkpoint: &str, head_seen: &str) -> Handled {
+    let Some(agent) = sessions::agent(hub.agents(), id) else {
         return gone();
     };
     if view::status(&agent.thread) != Status::Idle {

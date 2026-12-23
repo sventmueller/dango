@@ -7,37 +7,36 @@ use std::time::SystemTime;
 
 use agent_client_protocol::Responder;
 use agent_client_protocol::v1::schema as acp;
-use ide_thread::{Decision, ErrorKind, RequestState, Status, Update};
+use ide_agent_core::asks::withdrawn;
+use ide_thread::{Decision, ErrorKind, RequestState, Update};
 
-use super::{AcpError, Choice, Session, SessionError, Shared};
+use super::{AcpError, Choice, Session, SessionError, Shared, State};
 
 /// A permission request that waits for the user.
 pub(super) struct Ask {
     responder: Responder<acp::RequestPermissionResponse>,
+    /// The options the user may pick, which are not always all of the agent's.
     options: Vec<acp::PermissionOption>,
-    /// Whether it is about a git command that destroys work, for which no rule may be stored (E27).
-    destructive: bool,
+    /// The key of its entry.
+    key: String,
+}
+
+impl ide_agent_core::Ask for Ask {
+    fn key(&self) -> &str {
+        &self.key
+    }
 }
 
 /// What the agent is told for `choice` among `options`, and what the thread records. Declining picks the option that
 /// refuses this once, never one that refuses from now on; only without one it cancels the request, which agents take
-/// as stopping the turn (E284). A destructive git command takes no option that stores a rule.
+/// as stopping the turn (E284).
 pub(super) fn outcome(
     options: &[acp::PermissionOption],
     choice: Choice,
-    destructive: bool,
 ) -> Result<(acp::RequestPermissionOutcome, Decision), SessionError> {
     let option = match choice {
-        Choice::Option(n) => {
-            let option = (options.get(n))
-                .ok_or_else(|| SessionError::Own(AcpError::Agent(format!("the request has no option {n}"))))?;
-            if destructive && option.kind == acp::PermissionOptionKind::AllowAlways {
-                return Err(SessionError::Own(AcpError::Agent(
-                    "a git command that destroys work is allowed only once".into(),
-                )));
-            }
-            option
-        }
+        Choice::Option(n) => (options.get(n))
+            .ok_or_else(|| SessionError::Own(AcpError::Agent(format!("the request has no option {n}"))))?,
         Choice::Dismiss => match options.iter().find(|o| o.kind == acp::PermissionOptionKind::RejectOnce) {
             Some(option) => option,
             None => {
@@ -63,64 +62,52 @@ pub(super) fn outcome(
     Ok((acp::RequestPermissionOutcome::Selected(selected), decision))
 }
 
+/// Tells the agent that the user gave no answer.
+fn cancel(responder: Responder<acp::RequestPermissionResponse>) {
+    let cancelled = acp::RequestPermissionOutcome::Cancelled;
+    let _ = responder.respond(acp::RequestPermissionResponse::new(cancelled));
+}
+
+impl State {
+    /// Answers every open permission request as cancelled, as the protocol asks when a turn is cancelled, and
+    /// withdraws them and the requests the thread only shows. The answers only queue, so the state may be locked.
+    pub(super) fn withdraw_asks(&mut self) -> Vec<Update> {
+        let mut updates = Vec::new();
+        for (_, ask) in self.asks.take_where(|_| true) {
+            cancel(ask.responder);
+            updates.push(withdrawn(ask.key));
+        }
+        updates.push(Update::WithdrawPreviews { lane: None });
+        updates
+    }
+}
+
 impl Shared {
     pub(super) fn on_permission(
         &self,
         request: acp::RequestPermissionRequest,
         responder: Responder<acp::RequestPermissionResponse>,
     ) {
-        let aside = self
-            .core
-            .state()
-            .side
-            .as_ref()
-            .is_some_and(|side| side.is(&request.session_id));
-        if request.options.is_empty() || aside {
-            // Nothing to choose from means nothing the user could allow, and a question beside the conversation runs
-            // no tools; either request is refused (E146).
-            let _ = responder.respond(acp::RequestPermissionResponse::new(
-                acp::RequestPermissionOutcome::Cancelled,
-            ));
-            return;
-        }
         let n = self.next_ask.fetch_add(1, Ordering::SeqCst) + 1;
-        let updates = {
-            let mut state = self.core.state();
+        self.core.update(|state| {
+            let aside = state.side.as_ref().is_some_and(|side| side.is(&request.session_id));
+            if request.options.is_empty() || aside {
+                // Nothing to choose from means nothing the user could allow, and a question beside the conversation
+                // runs no tools; either request is refused (E146).
+                cancel(responder);
+                return Vec::new();
+            }
             state.works_on_prompt();
             let id = state.mapper.request_id(n);
-            let updates = state
-                .mapper
-                .permission(&id, &request.tool_call, &request.options, SystemTime::now());
-            let destructive = state.mapper.is_destructive(&request.tool_call);
-            state.asks.insert(
-                id,
-                Ask {
-                    responder,
-                    options: request.options,
-                    destructive,
-                },
-            );
+            let (key, options, updates) = state.mapper.permission(&id, &request, SystemTime::now());
+            let ask = Ask {
+                responder,
+                options,
+                key,
+            };
+            state.asks.insert(id, ask);
             updates
-        };
-        self.core.apply(updates);
-    }
-
-    /// Answers every open permission request as cancelled, as the protocol asks when a turn is cancelled, and
-    /// withdraws them and the requests the thread only shows.
-    pub(super) fn withdraw_asks(&self) {
-        let asks: Vec<(String, Ask)> = self.core.state().asks.drain().collect();
-        let mut updates = Vec::new();
-        for (id, ask) in asks {
-            let _ = ask.responder.respond(acp::RequestPermissionResponse::new(
-                acp::RequestPermissionOutcome::Cancelled,
-            ));
-            updates.push(Update::Resolve {
-                key: format!("permission-{id}"),
-                state: RequestState::Withdrawn,
-            });
-        }
-        updates.push(Update::WithdrawPreviews { lane: None });
-        self.core.apply(updates);
+        });
     }
 }
 
@@ -129,48 +116,28 @@ impl Session {
     /// answer went out; an answer the request does not take leaves it waiting, and one that could not be sent
     /// withdraws it with a notice, as the agent can no longer be told.
     pub fn answer(&self, request: &str, choice: Choice) -> Result<(), SessionError> {
-        let (ask, (outcome, decision)) = {
-            let mut state = self.shared.core.state();
-            let ask = state
-                .asks
-                .get(request)
-                .ok_or_else(|| SessionError::UnknownRequest(request.to_string()))?;
-            let planned = outcome(&ask.options, choice, ask.destructive)?;
-            let Some(ask) = state.asks.remove(request) else {
-                return Err(SessionError::UnknownRequest(request.to_string()));
-            };
-            (ask, planned)
-        };
-        let key = format!("permission-{request}");
-        let sent = ask.responder.respond(acp::RequestPermissionResponse::new(outcome));
-        let updates = {
-            let mut state = self.shared.core.state();
-            match &sent {
-                Ok(()) => {
-                    let mut updates = vec![Update::Resolve {
-                        key,
-                        state: RequestState::Decided(decision),
-                    }];
-                    if state.asks.is_empty() && state.thread.status() == Status::RequiresAction {
-                        updates.push(Update::Status(Status::Running));
-                    }
-                    updates
-                }
+        let unknown = || SessionError::UnknownRequest(request.to_string());
+        let sent = self.shared.core.try_change(|state| {
+            let planned = outcome(&state.asks.get(request).ok_or_else(unknown)?.options, choice)?;
+            let ask = state.asks.take(request).ok_or_else(unknown)?;
+            let (outcome, decision) = planned;
+            // Answering only queues the answer, so it waits for nobody while the state is locked.
+            let sent = ask.responder.respond(acp::RequestPermissionResponse::new(outcome));
+            let mut updates = match &sent {
+                Ok(()) => vec![Update::Resolve {
+                    key: ask.key,
+                    state: RequestState::Decided(decision),
+                }],
                 Err(error) => {
-                    let mut updates = vec![Update::Resolve {
-                        key,
-                        state: RequestState::Withdrawn,
-                    }];
-                    updates.extend(
-                        state
-                            .mapper
-                            .error(ErrorKind::Other, error.message.clone(), SystemTime::now()),
-                    );
+                    let mut updates = vec![withdrawn(ask.key)];
+                    let words = error.message.clone();
+                    updates.extend(state.mapper.error(ErrorKind::Other, words, SystemTime::now()));
                     updates
                 }
-            }
-        };
-        self.shared.core.apply(updates);
+            };
+            updates.extend(state.asks.resumed(state.thread.status(), false));
+            Ok::<_, SessionError>((updates, sent))
+        })?;
         sent.map_err(|e| SessionError::Own(AcpError::Agent(e.message)))
     }
 }
@@ -198,7 +165,7 @@ mod tests {
     #[test]
     fn declining_refuses_once_and_cancels_only_without_such_an_option() {
         let all = options(&["allow_once", "allow_always", "reject_always", "reject_once"]);
-        let (sent, decision) = outcome(&all, Choice::Dismiss, false).unwrap();
+        let (sent, decision) = outcome(&all, Choice::Dismiss).unwrap();
         assert_eq!(
             picked(&sent).as_deref(),
             Some("reject_once"),
@@ -206,44 +173,26 @@ mod tests {
         );
         assert_eq!(decision, Decision::Denied { message: None });
         let lasting = options(&["allow_once", "reject_always"]);
-        let (sent, _) = outcome(&lasting, Choice::Dismiss, false).unwrap();
+        let (sent, _) = outcome(&lasting, Choice::Dismiss).unwrap();
         assert_eq!(sent, acp::RequestPermissionOutcome::Cancelled);
-        let (sent, decision) = outcome(&all, Choice::Option(2), false).unwrap();
+        let (sent, decision) = outcome(&all, Choice::Option(2)).unwrap();
         assert_eq!(picked(&sent).as_deref(), Some("reject_always"), "picked on purpose");
         assert_eq!(decision, Decision::Denied { message: None });
     }
 
     #[test]
-    fn a_destructive_git_command_is_allowed_once_and_never_always() {
+    fn an_answer_names_an_option_by_its_place() {
         let all = options(&["allow_once", "allow_always", "reject_once"]);
-        let (sent, decision) = outcome(&all, Choice::Option(0), true).unwrap();
-        assert_eq!(picked(&sent).as_deref(), Some("allow_once"));
+        let (sent, decision) = outcome(&all, Choice::Option(1)).unwrap();
+        assert_eq!(picked(&sent).as_deref(), Some("allow_always"));
         assert_eq!(
             decision,
             Decision::Allowed {
-                always: false,
+                always: true,
                 edited: false
             }
         );
-        assert!(
-            outcome(&all, Choice::Option(1), true).is_err(),
-            "no other option instead"
-        );
-        let (sent, _) = outcome(&all, Choice::Option(1), false).unwrap();
-        assert_eq!(picked(&sent).as_deref(), Some("allow_always"));
-        assert!(
-            outcome(&all, Choice::Option(3), false).is_err(),
-            "an option the request lacks"
-        );
-    }
-
-    #[test]
-    fn refusing_once_and_from_now_on_are_told_apart() {
-        use ide_thread::PermissionOption;
-        let mapped = crate::mapping::permission_options(&options(&["reject_once", "reject_always", "allow_once"]));
-        assert_eq!(mapped[0], PermissionOption::Deny);
-        assert_eq!(mapped[1], PermissionOption::DenyAlways);
-        assert_eq!(mapped[2], PermissionOption::AllowOnce);
+        assert!(outcome(&all, Choice::Option(3)).is_err(), "an option the request lacks");
     }
 
     #[test]

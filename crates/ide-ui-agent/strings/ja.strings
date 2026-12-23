@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "この項目には、より新しいバージョンのアプリが必要です。";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "メッセージをこのMacに保存できなかったため、送信されませんでした。空き容量を確認して、もう一度送信してください。";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "サーバはこのコマンドを認識できません。サーバをアップデートしてください。";
+"Auf claude.ai verbinden" = "claude.aiで接続";
+"Nichts gefunden" = "見つかりません";
+"Regel „{}“ entfernen?" = "ルール“{}”を削除しますか?";
+"Standard (empfohlen)" = "デフォルト（推奨）";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "ブラウザでサーバを接続してから、ここで“再接続”をクリックしてください。";
+"Weitere anzeigen ({})" = "さらに表示（{}）";
+"„{}“ liegt in der Zwischenablage." = "“{}”をクリップボードにコピーしました。";

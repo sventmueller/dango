@@ -6,7 +6,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ide_core::settings::{Settings, keys};
+use ide_core::settings::Settings;
+use ide_ui_lsp::keys;
 use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 use objc2_app_kit::NSApplication;
@@ -77,7 +78,7 @@ pub(crate) fn run() {
 }
 
 fn opened(controller: &WindowController, file: &str, then: impl FnOnce(Retained<EditorTextView>) + 'static) {
-    controller.open_file(&root().join(file));
+    controller.tabs().open_file(&root().join(file));
     let controller = objc2::Message::retain(controller);
     let file = file.to_string();
     let seen = controller.clone();

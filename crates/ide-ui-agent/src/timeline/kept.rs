@@ -12,7 +12,7 @@ use ide_thread::{Entry, EntryId};
 /// How many entries a timeline keeps a row view or card for beyond those in view and those built ahead of them.
 const KEPT: usize = 40;
 /// The cards built ahead of the screen, which are not in view yet: as many rows below and above it.
-const AHEAD: usize = 2 * super::rows::AHEAD;
+const AHEAD: usize = 2 * super::ahead::AHEAD;
 
 struct Card<C> {
     /// A weak reference keeps the allocation, so the pointer the card is matched by cannot be reused by another entry.

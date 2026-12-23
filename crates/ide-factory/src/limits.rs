@@ -1,11 +1,11 @@
-//! The limits of E168: when a turn hangs, how long turns, stations and gates may take, how often a station is retried
-//! and how long it waits in between, and how many orders run at once.
+//! The limits of an order (E168): when a turn hangs, how long turns, stations and gates may take, how often a station
+//! is retried and how long it waits in between, and how many orders run at once.
 
 use serde::{Deserialize, Serialize};
 
 use crate::time::{MINUTE, Millis, SECOND};
 
-/// The limits an order runs under; the defaults are E168's, and a project can only tighten them (E190).
+/// The limits an order runs under; a project can only tighten the defaults (E168, E190).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Limits {
@@ -236,7 +236,7 @@ impl Limits {
         f64::from(self.window_start_percent) / 100.0
     }
 
-    /// How many orders run at once from stage 3 on; a folder in stage 1 runs one ([`crate::Factory::parallel_limit`]).
+    /// How many orders run at once from stage 3 on; a folder in stage 1 runs one ([`crate::Regime::parallel_limit`]).
     pub fn parallel_orders(&self) -> u32 {
         self.parallel_orders
     }

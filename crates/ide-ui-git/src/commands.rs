@@ -81,13 +81,13 @@ define_class!(
         #[cfg(feature = "messages")]
         #[unsafe(method(ideGitMessage:))]
         fn message(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.front(GitPanel::generate_message));
+            guarded((), || self.front(|panel| panel.writer().generate(panel)));
         }
 
         #[cfg(feature = "messages")]
         #[unsafe(method(ideGitShowSent:))]
         fn show_sent(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.front(GitPanel::show_sent));
+            guarded((), || self.front(|panel| panel.writer().show_sent(panel)));
         }
 
         #[unsafe(method(validateMenuItem:))]
@@ -186,7 +186,7 @@ impl GitPanel {
             ready && conflict
         } else {
             #[cfg(feature = "messages")]
-            if let Some(can) = self.can_message(action, ready) {
+            if let Some(can) = self.writer().can(self, action, ready) {
                 return can;
             }
             true

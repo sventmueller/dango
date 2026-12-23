@@ -1,7 +1,6 @@
 //! Rewinding from a prompt's card: the menu of what to take back, restoring the checkpoint of the code, and the
 //! conversation's rewind through the CLI. The self-test answers the questions this asks.
 
-use ide_session::PathKind;
 use ide_thread::{Entry, EntryKind};
 use ide_ui_common::alert::Alert;
 use objc2::sel;
@@ -40,7 +39,10 @@ pub(crate) fn rewind_items(tab: &AgentTab, entry: &Entry, uuid: Option<&str>) ->
         let item = crate::menus::menu_item(tab, &menu, title, sel!(ideAgentRewindPick:), pack(entry.id, what));
         item.setEnabled(possible && resting);
         if !resting {
-            item.setToolTip(Some(&ns(&tf("Erst wenn {} fertig ist", &[tab.agent.name()]))));
+            item.setToolTip(Some(&ns(&tf(
+                "Erst wenn {} fertig ist",
+                &[tab.identity.agent().name()],
+            ))));
         }
     }
     menu
@@ -51,7 +53,7 @@ pub(crate) fn rewind_items(tab: &AgentTab, entry: &Entry, uuid: Option<&str>) ->
 pub(crate) fn rewinds_conversation(tab: &AgentTab) -> bool {
     let state = tab.state.borrow();
     let path = state.source().handle().map(|handle| handle.kind());
-    matches!(tab.agent, Agent::Claude) || matches!(path, Some(PathKind::Codex | PathKind::OpenCode))
+    matches!(tab.identity.agent(), Agent::Claude) || path.is_some_and(|kind| kind.traits().reverts)
 }
 
 /// What the rewind menu of user message `entry` offers: the conversation, the code (I6), both; another agent over
@@ -64,7 +66,7 @@ pub(crate) fn rewind_choices(tab: &AgentTab, entry: &Entry, uuid: Option<&str>) 
     if !crate::rewind_actions::rewinds_conversation(tab) {
         return vec![(t("Code auf den Stand vor dieser Nachricht"), 2, checkpoint)];
     }
-    let cli = matches!(tab.agent, Agent::Claude) && state.source().is_live() && uuid.is_some();
+    let cli = matches!(tab.identity.agent(), Agent::Claude) && state.source().is_live() && uuid.is_some();
     let has_code = checkpoint || cli;
     drop(state);
     let has_conversation = crate::rewind::conversation_rewindable(tab, entry);
@@ -109,7 +111,7 @@ pub(crate) fn rewind_code(tab: &AgentTab, id: u64) {
         Some(checkpoint) => crate::checkpoint::restore(tab, checkpoint, Default::default()),
         #[cfg(not(feature = "checkpoints"))]
         Some(never) => match never {},
-        None if matches!(tab.agent, Agent::Claude) => crate::rewind_actions::rewind_with_cli(tab, &uuid),
+        None if matches!(tab.identity.agent(), Agent::Claude) => crate::rewind_actions::rewind_with_cli(tab, &uuid),
         None => {}
     }
 }

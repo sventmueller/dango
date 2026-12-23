@@ -83,8 +83,6 @@ pub trait ForgeHost {
     fn access(&self, root: &Path) -> ForgeAccess;
     /// The branch the HEAD of `root`'s remote points at.
     fn default_branch(&self, root: &Path) -> Option<String>;
-    /// A service's refusal in the CI panel's words.
-    fn problem(&self, error: &ide_ci::Error) -> String;
 }
 
 /// The app's own agent (E171).

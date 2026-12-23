@@ -52,7 +52,7 @@ fn a_gate_that_passes_while_paused_starts_nothing_and_does_not_run_again() {
         1,
         "the result is recorded"
     );
-    assert_eq!(*app.get(&id).phase(), Phase::Idle);
+    assert_eq!(app.get(&id).phase(), Phase::Idle);
     app.hold.clear();
     app.send(InputKind::Wake);
     app.settle();
@@ -75,11 +75,11 @@ fn a_gate_that_fails_while_paused_goes_back_to_the_builder_once_resumed() {
         order,
         run_id,
         index,
-        outcome: CommandOutcome {
+        outcome: Ok(CommandOutcome {
             exit: Some(2),
             excerpt: "error".into(),
             ..CommandOutcome::default()
-        },
+        }),
     });
     assert_eq!(
         asked_since(&app, before),
@@ -118,7 +118,7 @@ fn a_commit_that_ends_while_paused_is_recorded_and_its_ref_watch_follows_the_res
     assert_eq!(asked_since(&app, before), Vec::<String>::new());
     assert_eq!(app.get(&id).work().open_operations(), 0, "the commit is recorded");
     assert!(app.get(&id).work().head().is_some_and(|(c, _)| c != "base0"));
-    assert_eq!(*app.get(&id).phase(), Phase::Refs);
+    assert_eq!(app.get(&id).phase(), Phase::Refs);
     app.hold.clear();
     app.send(InputKind::Windows(true));
     app.settle();
@@ -148,7 +148,7 @@ fn a_turn_that_ends_while_paused_is_scanned_and_committed_after_waking_without_a
     ));
     assert_eq!(asked_since(&app, before), Vec::<String>::new());
     assert!(app.get(&id).crew().turn().is_none(), "the turn's end is recorded");
-    assert_eq!(*app.get(&id).phase(), Phase::TurnScan);
+    assert_eq!(app.get(&id).phase(), Phase::TurnScan);
     app.hold.clear();
     app.pending.retain(|e| support::kind(e) != "send_prompt");
     app.send(InputKind::Wake);

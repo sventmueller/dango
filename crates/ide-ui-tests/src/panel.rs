@@ -9,9 +9,9 @@ use std::time::Duration;
 use ide_process::Ending;
 use ide_test::board::{Board, Node, Row};
 use ide_test::{Scope, State, Tool};
-use ide_ui_common::panel::{KeptCells, Nesting, PanelOutline, RowItem, RowItems};
+use ide_ui_common::panel::{Fold, KeyedTree, Nesting, PanelOutline, TreeOwner, tree_rows};
 use ide_ui_common::registry::WorkspacePart;
-use ide_ui_common::source::{OutlineRows, OutlineSource};
+use ide_ui_common::source::OutlineSource;
 use ide_ui_common::ui_size;
 use ide_ui_common::workspace_host::{WindowId, Workspace};
 use objc2::rc::Retained;
@@ -21,13 +21,13 @@ use objc2_app_kit::{
     NSButton, NSColor, NSControlStateValueOn, NSMenu, NSMenuDelegate, NSOutlineView, NSProgressIndicator,
     NSProgressIndicatorStyle, NSStackView, NSStackViewGravity, NSTextField, NSView,
 };
-use objc2_foundation::{NSIndexSet, NSNotification, NSObjectProtocol, NSRange};
+use objc2_foundation::{NSIndexSet, NSObjectProtocol, NSRange};
 use splat_i18n::{t, tf};
 
 use crate::model::{RowCommand, row_commands, scope_of, summary};
-use crate::outline::{self, Outline};
+use crate::outline::{Change, Listing};
 use crate::run::{self, Running};
-use ide_ui_common::util::{FlagGuard, context_menu, guarded, main_after, main_soon, ns, set_double_action};
+use ide_ui_common::util::{context_menu, guarded, main_after, main_soon, ns, set_double_action};
 
 mod coverage;
 mod poll;
@@ -48,13 +48,8 @@ pub struct PanelIvars {
     /// The tools found, each with the folder it runs in.
     tools: RefCell<Vec<(Tool, PathBuf)>>,
     runs: RefCell<Vec<(Tool, Running)>>,
-    /// Every row of the tree, packages before their files and tests.
-    rows: RefCell<Vec<Row>>,
-    outline: RefCell<Outline>,
-    /// The object that stands for each node in the outline, the same one for as long as the node shows.
-    items: RowItems<Node>,
-    /// The cell of each row built, handed back while the row shows the same.
-    cells: KeptCells<Node>,
+    listing: RefCell<Listing>,
+    tree: KeyedTree<Node>,
     /// Whether the rows were last opened as the board wanted with only failed tests shown.
     unfolded_failed_only: Cell<bool>,
     next_run: Cell<u64>,
@@ -64,8 +59,6 @@ pub struct PanelIvars {
     marked: Cell<Option<u64>>,
     /// The gutter's test states of each file it drew.
     pub(crate) marks: RefCell<std::collections::HashMap<PathBuf, crate::model::Marks>>,
-    /// Set while the panel opens rows itself, so that does not count as the user's choice.
-    unfolding: Cell<bool>,
     table: RefCell<Option<Retained<NSOutlineView>>>,
     scroll: RefCell<Option<Retained<NSView>>>,
     /// What the panel shows before the first run.
@@ -187,16 +180,13 @@ impl TestsPanel {
             board: RefCell::new(Board::default()),
             tools: RefCell::new(Vec::new()),
             runs: RefCell::new(Vec::new()),
-            rows: RefCell::new(Vec::new()),
-            outline: RefCell::new(Outline::default()),
-            items: RowItems::default(),
-            cells: KeptCells::default(),
+            listing: RefCell::new(Listing::default()),
+            tree: KeyedTree::default(),
             unfolded_failed_only: Cell::new(false),
             next_run: Cell::new(0),
             starting: poll::Starting::default(),
             marked: Cell::new(None),
             marks: RefCell::new(std::collections::HashMap::new()),
-            unfolding: Cell::new(false),
             table: RefCell::new(None),
             scroll: RefCell::new(None),
             empty: RefCell::new(None),
@@ -259,7 +249,7 @@ impl TestsPanel {
         }
         let table: Retained<NSOutlineView> = PanelOutline::new(mtm, Nesting::Indented).into_super();
         let scroll = ide_ui_common::panel::source_list_outline(mtm, &table, "tests", t("Tests"));
-        OutlineSource::attach(&table, self, test_rows());
+        OutlineSource::attach(&table, self, tree_rows());
         // A single click only selects; the double action reveals.
         set_double_action(&table, self, sel!(ideTestsDoubleClicked:));
         context_menu(mtm, &table, self);
@@ -431,65 +421,30 @@ impl TestsPanel {
     /// of the rows that did not change.
     pub(crate) fn show(&self) {
         let rows = self.ivars().board.borrow().rows();
-        let changed = {
-            let old = self.ivars().rows.borrow();
-            outline::same_shape(&old, &rows).then(|| {
-                old.iter()
-                    .zip(&rows)
-                    .any(|(old, new)| old.label != new.label || old.state != new.state)
-            })
-        };
-        if changed.is_none() {
-            self.ivars().outline.borrow_mut().index(&rows);
-        }
-        *self.ivars().rows.borrow_mut() = rows;
+        let change = self.ivars().listing.borrow_mut().show(rows);
         self.show_state();
         let Some(table) = self.ivars().table.borrow().clone() else {
             return;
         };
-        self.ivars().cells.keep_shown();
-        match changed {
-            Some(false) => {}
-            Some(true) => {
+        let tree = &self.ivars().tree;
+        match change {
+            Change::Nothing => tree.drop_hidden_cells(),
+            Change::Looks => {
+                tree.drop_hidden_cells();
                 let span = |count: isize| NSIndexSet::indexSetWithIndexesInRange(NSRange::new(0, count.unsigned_abs()));
                 table
                     .reloadDataForRowIndexes_columnIndexes(&span(table.numberOfRows()), &span(table.numberOfColumns()));
             }
-            None => {
-                ide_ui_common::panel::reload(&table);
-                let outline = self.ivars().outline.borrow();
-                self.ivars().items.keep(|node| outline.row_of(node).is_some());
-                self.ivars().cells.keep(|node| outline.row_of(node).is_some());
+            Change::Shape => {
+                tree.reload(&table);
+                let listing = self.ivars().listing.borrow();
+                tree.keep(|node| listing.row(node).is_some());
             }
         }
         let failed_only = self.ivars().board.borrow().failed_only;
         let switched = self.ivars().unfolded_failed_only.replace(failed_only) != failed_only;
-        if changed.is_none() || switched {
-            self.unfold(&table);
-        }
-    }
-
-    /// Opens the packages and files the board has open.
-    fn unfold(&self, table: &NSOutlineView) {
-        let open: Vec<_> = {
-            let board = self.ivars().board.borrow();
-            let count = self.ivars().rows.borrow().len();
-            let outline = self.ivars().outline.borrow();
-            (0..count)
-                .filter(|&row| !outline.children(Some(row)).is_empty())
-                .filter_map(|row| outline.node(row))
-                .filter(|node| board.is_open(node))
-                .map(|node| self.ivars().items.item(self.mtm(), node))
-                .collect()
-        };
-        let _unfolding = FlagGuard::raise(&self.ivars().unfolding);
-        for item in open {
-            // SAFETY: The item is one the data source handed the outline for this row.
-            unsafe {
-                if !table.isItemExpanded(Some(&item)) {
-                    table.expandItem(Some(&item));
-                }
-            }
+        if change == Change::Shape || switched {
+            self.unfold(&table, None);
         }
     }
 
@@ -524,43 +479,6 @@ impl TestsPanel {
         self.show_status_row();
     }
 
-    /// The index in `rows` of the row `item` stands for.
-    fn index_of(&self, item: &AnyObject) -> Option<usize> {
-        self.ivars().outline.borrow().row_of(node_of(item)?)
-    }
-
-    /// `f` of the rows one level under the row `item` stands for, or of the packages for none; `None` where `item`
-    /// stands for no row.
-    fn with_children<R>(&self, item: Option<&AnyObject>, f: impl FnOnce(&[usize]) -> R) -> Option<R> {
-        let node = match item {
-            Some(item) => Some(node_of(item)?),
-            None => None,
-        };
-        self.ivars().outline.borrow().children_of(node).map(f)
-    }
-
-    /// The object that stands for `row` in the outline.
-    fn item(&self, row: usize) -> Option<Retained<RowItem>> {
-        let outline = self.ivars().outline.borrow();
-        Some(self.ivars().items.item(self.mtm(), outline.node(row)?))
-    }
-
-    /// Notes that the user opened or closed a package or file, which stays so when the tree is built again.
-    fn note_expansion(&self, notification: &NSNotification, open: bool) {
-        if self.ivars().unfolding.get() {
-            return;
-        }
-        let Some(at) = notification
-            .userInfo()
-            .and_then(|info| info.objectForKey(&ns("NSObject")))
-            .and_then(|item| self.index_of(&item))
-        else {
-            return;
-        };
-        let node = self.ivars().rows.borrow()[at].node.clone();
-        self.ivars().board.borrow_mut().set_open(node, open);
-    }
-
     fn say(&self, text: &str) {
         if let Some(status) = self.ivars().status.borrow().as_ref() {
             status.setStringValue(&ns(text));
@@ -588,11 +506,8 @@ impl TestsPanel {
 
     fn clicked_row(&self) -> Option<Row> {
         let table = self.ivars().table.borrow().clone()?;
-        let row = table.clickedRow();
-        let row = if row < 0 { table.selectedRow() } else { row };
-        let item = table.itemAtRow(row)?;
-        let at = self.index_of(&item)?;
-        self.ivars().rows.borrow().get(at).cloned()
+        let node = KeyedTree::<Node>::chosen(&table)?;
+        self.ivars().listing.borrow().row(&node).cloned()
     }
 
     fn on_row(&self, _sender: Option<&AnyObject>, debug: bool) {
@@ -655,6 +570,38 @@ impl TestsPanel {
             None => text,
         };
         ide_ui_editor::show_text(self.mtm(), t("Ausgabe des Testlaufs"), &message);
+    }
+}
+
+impl TreeOwner for TestsPanel {
+    type Key = Node;
+
+    fn tree(&self) -> &KeyedTree<Node> {
+        &self.ivars().tree
+    }
+
+    fn with_children<R>(&self, parent: Option<&Node>, read: impl FnOnce(&[Node]) -> R) -> R {
+        read(self.ivars().listing.borrow().children(parent))
+    }
+
+    fn cell(&self, node: &Node) -> Option<Retained<NSView>> {
+        let listing = self.ivars().listing.borrow();
+        let row = listing.row(node)?;
+        self.ivars()
+            .tree
+            .cell(node, &(&row.label, row.state), || Some(row_view(self.mtm(), row)))
+    }
+
+    fn fold(&self, node: &Node, _place: usize) -> Fold {
+        if self.ivars().board.borrow().is_open(node) {
+            Fold::Open
+        } else {
+            Fold::Kept
+        }
+    }
+
+    fn user_toggled(&self, node: Node, open: bool) {
+        self.ivars().board.borrow_mut().set_open(node, open);
     }
 }
 
@@ -728,10 +675,6 @@ fn status_row(
     (row, status, spinner)
 }
 
-fn node_of(item: &AnyObject) -> Option<&Node> {
-    item.downcast_ref::<RowItem>()?.ivars().downcast_ref::<Node>()
-}
-
 fn row_view(mtm: MainThreadMarker, row: &Row) -> Retained<NSView> {
     let (name, description, color) = state_symbol(row.state);
     let spoken = format!("{}, {description}", row.label);
@@ -742,24 +685,3 @@ fn row_view(mtm: MainThreadMarker, row: &Row) -> Retained<NSView> {
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
-
-/// The rows of the panel's outline: the tests' tree as the board has it.
-fn test_rows() -> OutlineRows<TestsPanel> {
-    OutlineRows::new(
-        |me: &TestsPanel, _, item| me.with_children(item, <[usize]>::len).unwrap_or(0),
-        |me, _, item, index| {
-            let at = me.with_children(item, |rows| rows.get(index).copied())??;
-            Some(me.item(at)?.into())
-        },
-        |me, _, item| me.with_children(Some(item), |rows| !rows.is_empty()).unwrap_or(false),
-        |me, _, item| {
-            let at = me.index_of(item)?;
-            let rows = me.ivars().rows.borrow();
-            let row = rows.get(at)?;
-            me.ivars()
-                .cells
-                .cell(&row.node, &(&row.label, row.state), || Some(row_view(me.mtm(), row)))
-        },
-    )
-    .on_expansion(TestsPanel::note_expansion)
-}

@@ -123,7 +123,7 @@ fn asking<'a>(
     current: &'a str,
 ) -> ask::Asking<'a> {
     ask::Asking {
-        target: &tab.target,
+        target: tab.views.target(),
         entry: id,
         note,
         location,

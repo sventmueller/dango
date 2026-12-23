@@ -35,7 +35,7 @@ impl WorkspacesPanel {
     /// Clicks row `row`, as the user does.
     pub(crate) fn click_row(&self, row: usize) {
         if let Some(target) = self.member_at(isize::try_from(row).unwrap_or(-1)) {
-            self.host().show(target.id);
+            self.workspaces_host().show(target.id);
         }
     }
 

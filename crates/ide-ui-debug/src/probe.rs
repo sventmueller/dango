@@ -9,6 +9,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSMenu, NSOutlineView, NSView, NSWindow};
 use objc2_foundation::NSRect;
 
+use crate::lists::RowKey;
 pub use crate::model::Command;
 use crate::model::breakpoints::Look;
 use crate::model::variables::Path as VariablePath;
@@ -59,7 +60,7 @@ pub fn seen(controller: &(impl AsWorkspace + ?Sized)) -> Option<Seen> {
         .and_then(|s| s.thread(s.paused_thread()?))
         .and_then(|t| t.frames.clone())
         .unwrap_or_default();
-    let consoles = panel.ivars().links.borrow().consoles.clone();
+    let consoles = panel.ivars().consoles.all();
     Some(Seen {
         controls: ui.controls.iter().map(|b| b.isEnabled()).collect(),
         breakpoints: model
@@ -112,7 +113,8 @@ pub fn start_fake(controller: &(impl AsWorkspace + ?Sized), script: ide_dap::fak
         .path
         .file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    panel.launch(
+    panel.starts().launch(
+        &panel,
         name,
         crate::model::session::Origin::Launched,
         move |setup, _, _, events| {
@@ -126,7 +128,7 @@ pub fn start_fake(controller: &(impl AsWorkspace + ?Sized), script: ide_dap::fak
             .map_err(|e| ide_core::explain::Explained(e.to_string()))
         },
     );
-    panel.adapter_asked();
+    panel.starts().adapter_asked(&panel);
 }
 
 /// Runs `command` in the debugger panel as its button or menu item would.
@@ -171,7 +173,7 @@ pub fn open_variable(controller: &(impl AsWorkspace + ?Sized), name: &str) {
         .and_then(|s| s.first().map(|s| s.name.clone()));
     let Some(scope) = scope else { return };
     let path = VariablePath::Scope(vec![scope, name.to_string()]);
-    let item = panel.inspector_item(&crate::model::variables::Row::Node(path));
+    let item = panel.item_for(&RowKey::Inspector(crate::model::variables::Row::Node(path)));
     // SAFETY: The item is one of the panel's row objects, which the inspector's list knows.
     unsafe { panel.ui().inspector.outline.expandItem(Some(&item)) };
 }
@@ -200,12 +202,12 @@ pub fn children_of(controller: &(impl AsWorkspace + ?Sized), name: &str) -> Vec<
 /// Types `expression` into the newest console and presses Return.
 pub fn evaluate(controller: &(impl AsWorkspace + ?Sized), expression: &str) {
     let Some(panel) = of(controller) else { return };
-    let console = panel.ivars().links.borrow().consoles.last().cloned();
+    let console = panel.ivars().consoles.newest();
     let Some(console) = console else { return };
     if let Some(asked) = console.ask(expression)
         && let Some(session) = console.session.get()
     {
-        panel.evaluate_in_console(session, &asked);
+        crate::asks::evaluate(&panel, session, &asked);
     }
 }
 
@@ -326,10 +328,10 @@ pub fn start_configuration(controller: &(impl AsWorkspace + ?Sized), title: &str
     true
 }
 
-/// The configuration the panel keeps as chosen, if its menu shows it once it read the configurations again.
+/// The configuration the panel keeps as chosen, if its menu shows it once it is filled anew.
 pub fn chosen_configuration(controller: &(impl AsWorkspace + ?Sized)) -> Option<String> {
     let panel = of(controller)?;
-    panel.load_configurations();
+    crate::configurations::fill(&panel);
     let kept = panel.read().configuration.clone()?;
     let shown = panel.ui().configurations.titleOfSelectedItem()?.to_string();
     (kept == shown).then_some(kept)
@@ -337,7 +339,7 @@ pub fn chosen_configuration(controller: &(impl AsWorkspace + ?Sized)) -> Option<
 
 /// Whether the panel waits for the user to pick a process.
 pub fn is_picking(controller: &(impl AsWorkspace + ?Sized)) -> bool {
-    of(controller).is_some_and(|p| p.ivars().links.borrow().picking.is_some())
+    of(controller).is_some_and(|p| p.ivars().picking.is_waiting())
 }
 
 /// Each exception filter with whether it is on.
@@ -347,12 +349,17 @@ pub fn filters(controller: &(impl AsWorkspace + ?Sized)) -> Vec<(String, bool)> 
     })
 }
 
+/// The row of `list` that shows `key`, once the list holds it.
+fn row_in(list: &objc2_app_kit::NSOutlineView, panel: &DebugPanel, key: &RowKey) -> Option<isize> {
+    let item = panel.item_for(key);
+    // SAFETY: The item is one of the panel's row objects.
+    let row = unsafe { list.rowForItem(Some(&item)) };
+    (row >= 0).then_some(row)
+}
+
 /// The row of the panel's list that shows `key`, once the list holds it.
 fn row(panel: &DebugPanel, key: &crate::model::rows::Key) -> Option<isize> {
-    let item = panel.panel_item(key);
-    // SAFETY: The item is one of the panel's row objects.
-    let row = unsafe { panel.ui().outline.rowForItem(Some(&item)) };
-    (row >= 0).then_some(row)
+    row_in(&panel.ui().outline, panel, &RowKey::Panel(key.clone()))
 }
 
 /// The row of the breakpoint at `line` of `path` in the panel's list.
@@ -443,13 +450,14 @@ pub fn delete_row(controller: &(impl AsWorkspace + ?Sized), inspector: bool, row
 /// The row of watch expression `index` in the inspector.
 pub fn watch_row(controller: &(impl AsWorkspace + ?Sized), index: usize) -> Option<isize> {
     let panel = of(controller)?;
-    let item = panel.inspector_item(&crate::model::variables::Row::Node(VariablePath::Watch(
-        index,
-        Vec::new(),
-    )));
-    // SAFETY: The item is one of the panel's row objects.
-    let row = unsafe { panel.ui().inspector.outline.rowForItem(Some(&item)) };
-    (row >= 0).then_some(row)
+    row_in(
+        &panel.ui().inspector.outline,
+        &panel,
+        &RowKey::Inspector(crate::model::variables::Row::Node(VariablePath::Watch(
+            index,
+            Vec::new(),
+        ))),
+    )
 }
 
 /// Types `expression` into the inspector's field and sends its action, as Return does.
@@ -465,7 +473,7 @@ pub fn type_watch(controller: &(impl AsWorkspace + ?Sized), expression: &str) {
 /// Types `expression` into the newest console's field and sends its action, as Return does.
 pub fn type_in_console(controller: &(impl AsWorkspace + ?Sized), expression: &str) {
     let Some(panel) = of(controller) else { return };
-    let console = panel.ivars().links.borrow().consoles.last().cloned();
+    let console = panel.ivars().consoles.newest();
     if let Some(console) = console {
         let field = console.input_field();
         field.setStringValue(&ide_ui_common::util::ns(expression));
@@ -478,7 +486,7 @@ pub fn type_in_console(controller: &(impl AsWorkspace + ?Sized), expression: &st
 /// then holds.
 pub fn console_arrow(controller: &(impl AsWorkspace + ?Sized), older: bool) -> Option<String> {
     let panel = of(controller)?;
-    let console = panel.ivars().links.borrow().consoles.last().cloned()?;
+    let console = panel.ivars().consoles.newest()?;
     let field = console.input_field();
     let window = controller.as_workspace().window()?;
     // SAFETY: The window makes or returns its field editor for the field, which it holds.
@@ -601,10 +609,11 @@ pub fn variable_row(controller: &(impl AsWorkspace + ?Sized), names: &[&str]) ->
     let path = std::iter::once(scope)
         .chain(names.iter().map(|name| (*name).to_string()))
         .collect();
-    let item = panel.inspector_item(&crate::model::variables::Row::Node(VariablePath::Scope(path)));
-    // SAFETY: The item is one of the panel's row objects.
-    let row = unsafe { panel.ui().inspector.outline.rowForItem(Some(&item)) };
-    (row >= 0).then_some(row)
+    row_in(
+        &panel.ui().inspector.outline,
+        &panel,
+        &RowKey::Inspector(crate::model::variables::Row::Node(VariablePath::Scope(path))),
+    )
 }
 
 /// A double click on row `row` of the inspector: the list notes the clicked row and sends its double action, which
@@ -627,14 +636,7 @@ pub fn edit_value(controller: &(impl AsWorkspace + ?Sized), row: isize) -> bool 
 /// field's delegate; whether the panel took the key.
 pub fn complete_in_console(controller: &(impl AsWorkspace + ?Sized), text: &str) -> Result<(), &'static str> {
     let panel = of(controller).ok_or("no debug panel")?;
-    let console = panel
-        .ivars()
-        .links
-        .borrow()
-        .consoles
-        .last()
-        .cloned()
-        .ok_or("no console")?;
+    let console = panel.ivars().consoles.newest().ok_or("no console")?;
     let window = controller.as_workspace().window().ok_or("no window")?;
     let field = console.input_field();
     field.setStringValue(&ide_ui_common::util::ns(text));
@@ -660,7 +662,7 @@ pub fn complete_in_console(controller: &(impl AsWorkspace + ?Sized), text: &str)
         let session = console.session.get();
         return Err(match session {
             None => "the console has no session",
-            Some(id) if panel.session(id).is_none() => "the console's session is gone",
+            Some(id) if panel.ivars().running.get(id).is_none() => "the console's session is gone",
             Some(id) if !panel.read().completes(id) => "the session does not complete",
             Some(_) => "the field is not the console's",
         });
@@ -671,7 +673,7 @@ pub fn complete_in_console(controller: &(impl AsWorkspace + ?Sized), text: &str)
 /// What the newest console's field holds.
 pub fn console_field(controller: &(impl AsWorkspace + ?Sized)) -> Option<String> {
     let panel = of(controller)?;
-    let console = panel.ivars().links.borrow().consoles.last().cloned()?;
+    let console = panel.ivars().consoles.newest()?;
     Some(console.input_field().stringValue().to_string())
 }
 

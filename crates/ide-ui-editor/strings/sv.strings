@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "Inte körd av något test";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "Körd av tester; filen har ändrats sedan dess";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "Inte körd av något test; filen har ändrats sedan dess";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "Resten av commit-meddelandet kunde inte läsas. {}";

@@ -681,9 +681,13 @@ mod tests {
             matches!(back.save(), Err(crate::SaveError::ChangedOnDisk)),
             "a save before the merge would lose the change on disk"
         );
-        let check = back.disk_probe().unwrap().check().unwrap();
-        let outcome = back.take_disk(check).unwrap();
-        assert!(matches!(outcome, crate::Outcome::Merged(_)), "{outcome:?}");
+        let found = back.disk_look().unwrap().run().unwrap();
+        let crate::Outcome::Diverged(disk) = back.take_found(found).unwrap() else {
+            panic!("changes on both sides");
+        };
+        let settled = back.merge_job(disk).run("", "");
+        assert_eq!(settled.conflicts(), 0);
+        back.settle(settled).unwrap();
         assert_eq!(back.text().to_string(), "ONE\ntwo\nTHREE\n");
         assert!(back.is_dirty());
     }

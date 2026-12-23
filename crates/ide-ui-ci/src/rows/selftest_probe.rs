@@ -7,8 +7,10 @@ impl CiPanel {
     pub(crate) fn menu_titles(&self, key: Key) -> Vec<(String, bool)> {
         self.menu_entries(key)
             .into_iter()
-            .filter(|(_, action, _)| action.is_some())
-            .map(|(title, _, enabled)| (title.to_string(), enabled))
+            .filter_map(|entry| match entry {
+                Entry::Command { title, enabled, .. } => Some((title.to_string(), enabled)),
+                Entry::Separator => None,
+            })
             .collect()
     }
 }

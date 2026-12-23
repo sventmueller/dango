@@ -21,7 +21,7 @@ use ide_wire_net::{Credentials, DeviceKey, DeviceKeys, Fingerprint, PublicKey};
 
 use crate::Client;
 use crate::hub::Hub;
-use crate::net::{devices, slots};
+use crate::net::{NetworkCall, devices, slots};
 use crate::tabs::workspace_list::Remembered;
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -191,7 +191,7 @@ fn shared_device(hub: &Arc<Hub>) -> Credentials {
 /// A device of `kind` with a key pair made at `made`.
 fn pair_device(hub: &Arc<Hub>, kind: DeviceKind, made: u64) -> Credentials {
     let pair = KeyPair::new().unwrap();
-    let call = Call::EnrollDevice {
+    let call = NetworkCall::Enroll {
         name: "device".into(),
         public: pair.public().to_text(),
         kind,
@@ -207,7 +207,7 @@ fn pair_device(hub: &Arc<Hub>, kind: DeviceKind, made: u64) -> Credentials {
 }
 
 fn revoke(hub: &Arc<Hub>, id: &str) -> Reply {
-    hub.network().answer(Call::RevokeDevice { id: id.to_owned() })
+    hub.network().answer(NetworkCall::Revoke { id: id.to_owned() })
 }
 
 #[test]
@@ -216,7 +216,7 @@ fn an_iphone_revoked_before_its_enrollment_arrives_stays_out_until_a_later_word(
     let hub = hub(dir.path());
     let public = KeyPair::new().unwrap().public();
     let enroll = |allowed| {
-        hub.network().answer(Call::EnrollDevice {
+        hub.network().answer(NetworkCall::Enroll {
             name: "iPhone".into(),
             public: public.to_text(),
             kind: DeviceKind::Phone,
@@ -262,7 +262,7 @@ fn a_device_revoked_while_it_is_let_in_never_reaches_the_hub() {
     let mut stream = dialed.join().unwrap().unwrap();
     stream.set_read_timeout(Some(WAIT)).unwrap();
     assert_eq!(io::Read::read(&mut stream, &mut [0]).unwrap(), 0, "it ended");
-    assert!(hub.client(1).is_none(), "the hub never saw it");
+    assert!(hub.connected().get(1).is_none(), "the hub never saw it");
 }
 
 #[test]
@@ -568,14 +568,14 @@ fn a_machine_that_holds_its_share_of_places_gets_no_further_one() {
 }
 
 /// What a client gets that says it is the Mac app and connects as a device of `kind`: the kind the server counts it as,
-/// its answer to a report of its windows, and whether a workspace it trusts is the iPhone's doing.
-fn as_mac(kind: DeviceKind) -> (ClientKind, Reply, bool) {
+/// whether a report of its windows counts, and whether a workspace it trusts is the iPhone's doing.
+fn as_mac(kind: DeviceKind) -> (ClientKind, bool, bool) {
     let dir = ide_core::testing::Scratch::new("net-origin");
     let hub = hub(dir.path());
     let credentials = pair_device(&hub, kind, devices::now());
     let doors = Doors::of(&hub);
     let client = Client::remote(&doors.address, &credentials, ClientKind::Mac, "1").unwrap();
-    let reported = crate::bridge::answer(&hub, 1, reporting(Report::default()));
+    let reported = crate::connection::take_report(&hub, 1, Report::default()).is_ok();
     let new = NewWorkspace {
         folder: dir.path().to_path_buf(),
         name: None,
@@ -588,7 +588,7 @@ fn as_mac(kind: DeviceKind) -> (ClientKind, Reply, bool) {
     assert!(entry.trusted);
     assert_eq!(
         entry.trusted_by,
-        Some(hub.client(1).unwrap().origin().actor()),
+        Some(hub.connected().get(1).unwrap().origin().actor()),
         "the device, not what its client says (E485)"
     );
     let entry_on_phone = entry.trusted_on_phone();
@@ -600,21 +600,10 @@ fn as_mac(kind: DeviceKind) -> (ClientKind, Reply, bool) {
 fn what_a_device_is_decides_and_not_what_it_says() {
     let (kind, reported, on_phone) = as_mac(DeviceKind::Phone);
     assert_eq!(kind, ClientKind::Bridge);
-    assert!(
-        matches!(reported, Reply::Refused(_)),
-        "its windows and what runs there untrusted count for nothing"
-    );
+    assert!(!reported, "its windows and what runs there untrusted count for nothing");
     assert!(on_phone, "its trust does not count as the Mac's");
     let (kind, reported, on_phone) = as_mac(DeviceKind::Mac);
     assert_eq!(kind, ClientKind::Mac);
-    assert!(matches!(reported, Reply::Answer(None)));
+    assert!(reported);
     assert!(!on_phone);
-}
-
-/// The call in which a client reports `report` of its windows.
-fn reporting(report: Report) -> Call {
-    Call::Addon {
-        addon: ide_wire::capability::WINDOW.into(),
-        call: ide_wire::Content::of(&ide_companion::wire::WindowCall::Report(report)).unwrap(),
-    }
 }

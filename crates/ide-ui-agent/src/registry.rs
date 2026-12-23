@@ -21,7 +21,7 @@ impl Local {
     pub(crate) fn new() -> Rc<Local> {
         let wake = |session: SessionId| {
             main_soon(move || {
-                let key = ide_core::defer::Key::Session(session.get());
+                let key = ide_ui_common::defer::Key::Session(session.get());
                 crate::host::host().defer(key, Box::new(move || flush(session)));
             });
         };

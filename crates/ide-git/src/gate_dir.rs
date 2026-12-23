@@ -72,7 +72,8 @@ impl GateGitDir {
                 copy_file(&from.join(name), &dir.join(name))?;
             }
         }
-        for entry in fs::read_dir(repo.git_dir())?.flatten() {
+        for entry in fs::read_dir(repo.git_dir())? {
+            let entry = entry?;
             if entry.file_name().to_string_lossy().starts_with("sharedindex.") && entry.file_type()?.is_file() {
                 fs::copy(entry.path(), dir.join(entry.file_name()))?;
             }
@@ -261,8 +262,10 @@ fn copy_file(from: &Path, to: &Path) -> io::Result<()> {
 /// Copies the folders and regular files below `from` into `to`, leaving out symbolic links; nothing when `from` is
 /// missing.
 fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
-    let Ok(entries) = fs::read_dir(from) else {
-        return Ok(());
+    let entries = match fs::read_dir(from) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
     };
     fs::create_dir_all(to)?;
     for entry in entries {

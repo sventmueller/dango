@@ -3,8 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use super::ledger::Ledger;
-use super::ledger::Scratch;
+use super::day::day_unknown;
+use super::ledger::{Ledger, Origin, Relay, Scratch, Starting};
 use super::parts::Families;
 use super::supply::Counted;
 use super::{Cx, Factory};
@@ -30,8 +30,12 @@ impl Factory {
         if let Some(slot) = order.crew().session(role).filter(|s| s.alive()) {
             return Some(slot.session().clone());
         }
-        let list = role_list(&self.rules, order, role);
-        let handoff = self.ledger.scratch.get(id).is_some_and(|s| s.handoff);
+        if day_unknown(self, cx, id) {
+            return None;
+        }
+        let order = self.ledger.orders.get(id)?;
+        let list = role_list(self.regime.rules(), order, role);
+        let handoff = self.ledger.scratch.get(id).is_some_and(|s| s.relay == Relay::Due);
         let resumable = order
             .crew()
             .session(role)
@@ -47,8 +51,10 @@ impl Factory {
             );
             if let Some(mut choice) = alone.choice {
                 choice.index = slot.index();
-                let resume = slot.resume().map(str::to_string);
-                self.start(cx, id, role, choice, false, resume);
+                let origin = slot.resume().map_or(Origin::Routed { same_vendor: false }, |thread| {
+                    Origin::Resumed(thread.to_string())
+                });
+                self.start(cx, id, role, Starting { choice, origin });
                 return None;
             }
         }
@@ -61,7 +67,12 @@ impl Factory {
             order.crew().excluded(),
         );
         match routed.choice {
-            Some(choice) => self.start(cx, id, role, choice, routed.same_vendor, None),
+            Some(choice) => {
+                let origin = Origin::Routed {
+                    same_vendor: routed.same_vendor,
+                };
+                self.start(cx, id, role, Starting { choice, origin });
+            }
             None => self.no_entry(cx, id, role, &routed),
         }
         None
@@ -88,17 +99,14 @@ impl Factory {
         }
     }
 
-    fn start(
-        &mut self,
-        cx: &mut Cx,
-        id: &OrderId,
-        role: Role,
-        choice: crate::routing::Choice,
-        same_vendor: bool,
-        resume: Option<String>,
-    ) {
+    fn start(&mut self, cx: &mut Cx, id: &OrderId, role: Role, starting: Starting) {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
+        };
+        let choice = &starting.choice;
+        let resume = match &starting.origin {
+            Origin::Resumed(thread) => Some(thread.clone()),
+            Origin::Routed { .. } => None,
         };
         let capabilities = self.supply.agents.get(&choice.entry.agent).map_or_else(
             || crate::routing::Capabilities::of(&choice.entry.agent),
@@ -120,13 +128,12 @@ impl Factory {
             frozen: order.work().frozen().unwrap_or_default().to_string(),
             read_only: role.reads_only(),
             subagents: capabilities.reports_subagents,
-            tools: self.rules.tools(role).to_vec(),
+            tools: self.regime.rules().tools(role).to_vec(),
             budget_usd,
             checkpoint_thread: id.checkpoint_thread(role),
         };
         let index = choice.index;
-        self.ledger.scratch(id).resuming = matches!(&effect, Effect::StartSession { resume: Some(_), .. });
-        self.ledger.scratch(id).choice = Some((choice, same_vendor));
+        self.ledger.scratch(id).starting = Some(starting);
         self.ledger.set_phase(cx, id, Phase::Starting { role, index });
         cx.effect(effect);
     }
@@ -143,16 +150,15 @@ impl Factory {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        let Phase::Starting { role: wanted, index } = order.phase().clone() else {
+        let Phase::Starting { role: wanted, index } = order.phase() else {
             return;
         };
-        let Some((choice, same_vendor)) = self.ledger.scratch(id).choice.take() else {
+        let Some(Starting { choice, origin }) = self.ledger.scratch(id).starting.take() else {
             return;
         };
         if wanted != role || choice.index != index {
             return;
         }
-        let resumed = std::mem::take(&mut self.ledger.scratch(id).resuming);
         self.ledger.emit(
             cx,
             id,
@@ -164,9 +170,9 @@ impl Factory {
                 session,
                 resume,
                 quota_unknown: choice.quota == QuotaState::Unknown,
-                same_vendor,
+                same_vendor: origin == Origin::Routed { same_vendor: true },
                 tie_break: choice.tie_break,
-                resumed,
+                resumed: matches!(origin, Origin::Resumed(_)),
             },
         );
         self.ledger.set_phase(cx, id, Phase::Idle);
@@ -184,13 +190,13 @@ impl Factory {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        let Phase::Starting { role: wanted, index } = order.phase().clone() else {
+        let Phase::Starting { role: wanted, index } = order.phase() else {
             return;
         };
         if wanted != role {
             return;
         }
-        if let Some((choice, _)) = self.ledger.scratch(id).choice.take()
+        if let Some(Starting { choice, .. }) = self.ledger.scratch(id).starting.take()
             && let Some(status) = self.supply.agents.get_mut(&choice.entry.agent)
         {
             status.readiness = readiness.clone();
@@ -203,6 +209,9 @@ impl Factory {
 
     /// Sends `role` the prompt of `kind`, after checking the budget and the station's turns (E168, C64).
     pub(super) fn prompt(&mut self, cx: &mut Cx, id: &OrderId, role: Role, session: &SessionKey, kind: PromptKind) {
+        if day_unknown(self, cx, id) {
+            return;
+        }
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
@@ -218,16 +227,19 @@ impl Factory {
             self.ledger.pause(cx, id, PauseReason::Budget { scope });
             return;
         }
-        if order.crew().visit_turns() >= self.rules.limits().turns_per_station() {
+        if order.crew().visit_turns() >= self.regime.rules().limits().turns_per_station() {
             self.ledger.fail(cx, id, FailReason::TurnsSpent);
             return;
         }
-        let text = prompt_text(&self.rules, self.ledger.scratch.get(id), order, kind);
+        let text = prompt_text(self.regime.rules(), self.ledger.scratch.get(id), order, kind);
         let prompt = order.crew().next_prompt();
         let schema = (kind == PromptKind::Review).then(|| VERDICT_SCHEMA.to_string());
         self.ledger.emit(cx, id, Event::Prompted { prompt, role, kind });
         self.ledger.set_phase(cx, id, Phase::Turn { prompt });
-        self.ledger.scratch(id).handoff = false;
+        let relay = &mut self.ledger.scratch(id).relay;
+        if *relay == Relay::Due {
+            *relay = Relay::None;
+        }
         cx.effect(Effect::SnapshotRefs { order: id.clone() });
         cx.effect(Effect::SendPrompt {
             order: id.clone(),
@@ -302,7 +314,10 @@ impl Factory {
                 }
             },
             SessionEvent::Answered { request } => self.answered(cx, id, request),
-            SessionEvent::Usage { report } => self.supply.spent(&mut self.ledger, &self.rules, cx, id, role, report),
+            SessionEvent::Usage { report } => {
+                self.supply
+                    .spent(&mut self.ledger, self.regime.rules(), cx, id, role, report)
+            }
             SessionEvent::Gap { reconciled } => {
                 if !reconciled {
                     self.ledger.stop_work(cx, id);
@@ -398,7 +413,7 @@ impl Factory {
         if outcome == TurnOutcome::ConnectionLost {
             self.ledger.emit(cx, id, Event::SessionEnded { role });
         }
-        if self.ledger.scratch.get(id).is_some_and(|s| s.switch) {
+        if self.ledger.scratch.get(id).is_some_and(|s| s.relay == Relay::AtTurnEnd) {
             self.ledger.switch(cx, id, role);
         }
         match outcome {
@@ -425,7 +440,7 @@ impl Factory {
                 }
             }
             TurnOutcome::Failed(_) | TurnOutcome::ConnectionLost => {
-                if self.ledger.scratch.get(id).is_some_and(|s| s.handoff) {
+                if self.ledger.scratch.get(id).is_some_and(|s| s.relay == Relay::Due) {
                     self.ledger.set_phase(cx, id, Phase::Idle);
                     self.advance(cx, id);
                 } else {
@@ -478,14 +493,14 @@ impl Factory {
                     total: None,
                 };
                 self.supply
-                    .record_spend(&mut self.ledger, &self.rules, cx, &id, role, counted);
+                    .record_spend(&mut self.ledger, self.regime.rules(), cx, &id, role, counted);
             }
         }
         for (id, role) in users {
             if spent {
                 let turning = self.ledger.orders.get(&id).and_then(|o| o.crew().turn()).is_some();
                 if turning {
-                    self.ledger.scratch(&id).switch = true;
+                    self.ledger.scratch(&id).relay = Relay::AtTurnEnd;
                 } else {
                     self.ledger.switch(cx, &id, role);
                 }
@@ -511,63 +526,6 @@ impl Factory {
         }
     }
 
-    /// Takes the daily account the app keeps; a new day lets orders go on that paused for the old day's budgets.
-    pub(super) fn set_day(&mut self, cx: &mut Cx, day: crate::budget::DailyAccount) {
-        let new = day.day() != self.supply.day.day();
-        self.supply.day = day;
-        self.roll_day(cx);
-        if new {
-            self.retry_day_budgets(cx);
-        }
-    }
-
-    /// Starts the day afresh once the account's day is over on the wall clock, even while nothing spends, and lets
-    /// orders paused for the old day's budgets go on (E168).
-    pub(super) fn roll_day(&mut self, cx: &mut Cx) {
-        if self.supply.day.current(cx.now.wall) {
-            return;
-        }
-        self.supply.day = crate::budget::DailyAccount::default();
-        self.retry_day_budgets(cx);
-    }
-
-    /// Resumes orders paused for the day's budget or a service's, once it is no longer reached.
-    fn retry_day_budgets(&mut self, cx: &mut Cx) {
-        let ids: Vec<OrderId> = self
-            .ledger
-            .orders
-            .values()
-            .filter(|o| match o.condition() {
-                Condition::Paused(PauseReason::Budget {
-                    scope: BudgetScope::Day,
-                }) => self.supply.budget_reached(&Families::of(self), o, None).is_none(),
-                Condition::Paused(PauseReason::Budget {
-                    scope: BudgetScope::Provider(service),
-                }) => self
-                    .supply
-                    .budget_reached(&Families::of(self), o, Some(service))
-                    .is_none(),
-                _ => false,
-            })
-            .map(|o| o.id().clone())
-            .collect();
-        for id in ids {
-            self.resume(cx, &id);
-        }
-    }
-
-    /// Whether an order waits for a new day: paused for the day's budget or a service's, which only the clock lifts.
-    pub fn waits_for_day(&self) -> bool {
-        self.ledger.orders.values().any(|o| {
-            matches!(
-                o.condition(),
-                Condition::Paused(PauseReason::Budget {
-                    scope: BudgetScope::Day | BudgetScope::Provider(_)
-                })
-            )
-        })
-    }
-
     /// Stops the turn of `prompt` once it is past a limit (E168). A turn whose agent reported success and that waits
     /// only for background entries ends at the turn limit instead, with what still runs stopped and logged (E189).
     fn overdue_turn(&mut self, cx: &mut Cx, id: &OrderId, prompt: crate::ids::PromptId) {
@@ -575,7 +533,7 @@ impl Factory {
             return;
         };
         let Some(turn) = order.crew().turn() else { return };
-        let Some(why) = turn.watch().overdue(cx.now.mono, self.rules.limits()) else {
+        let Some(why) = turn.watch().overdue(cx.now.mono, self.regime.rules().limits()) else {
             return;
         };
         let role = turn.role();
@@ -613,7 +571,7 @@ impl Factory {
             if *order.condition() != Condition::Running {
                 continue;
             }
-            match order.phase().clone() {
+            match order.phase() {
                 Phase::Turn { prompt } => self.overdue_turn(cx, &id, prompt),
                 Phase::Retrying => {
                     if order.crew().retry_due().is_none_or(|due| due <= now) {
@@ -622,11 +580,10 @@ impl Factory {
                     }
                 }
                 Phase::Gate { .. } => {
-                    let deadline = self.rules.limits().gate_ms() + 60_000;
-                    let scratch = self.ledger.scratch(&id);
-                    let late = scratch.gate_started.is_some_and(|at| now.since(at) > deadline);
-                    if late && !scratch.gate_stopping {
-                        scratch.gate_stopping = true;
+                    let deadline = self.regime.rules().limits().gate_ms() + 60_000;
+                    let gate = self.ledger.scratch(&id).gate.as_mut();
+                    if let Some(gate) = gate.filter(|g| !g.stopping && now.since(g.started) > deadline) {
+                        gate.stopping = true;
                         cx.effect(Effect::StopGate { order: id.clone() });
                     }
                 }
@@ -642,7 +599,7 @@ impl Factory {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        let limits = self.rules.limits();
+        let limits = self.regime.rules().limits();
         let counted = !self.power.in_wake_grace(cx.now.mono, limits.wake_grace_ms());
         let failed = order.crew().attempts() + u32::from(counted);
         if failed >= limits.attempts() {
@@ -685,8 +642,8 @@ impl Ledger {
 
     /// Hands `role`'s station to the next entry of its list (E170).
     pub(super) fn switch(&mut self, cx: &mut Cx, id: &OrderId, role: Role) {
-        self.scratch(id).switch = false;
         let Some(slot) = self.orders.get(id).and_then(|o| o.crew().session(role)).cloned() else {
+            self.scratch(id).relay = Relay::None;
             return;
         };
         if slot.alive() {
@@ -705,7 +662,7 @@ impl Ledger {
                 quota: true,
             },
         );
-        self.scratch(id).handoff = true;
+        self.scratch(id).relay = Relay::Due;
     }
 }
 

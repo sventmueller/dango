@@ -5,8 +5,8 @@ use ide_lsp::lsp_types::{Location, Position, Range as LspRange, Uri};
 
 use super::*;
 
-/// The rows as the sheet built them before E314: sorted on the main thread, a full copy of every open text, and
-/// each line found by reading its file from the start; the titles the new rows must match.
+/// The rows built the plain and slow way: sorted at once, a full copy of every open text, and each line found by
+/// reading its file from the start; the titles the new rows must match.
 fn before(
     root: &Path,
     mut locations: Vec<Location>,

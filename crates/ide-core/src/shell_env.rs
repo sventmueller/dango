@@ -1,8 +1,9 @@
 //! The environment of the user's login shell. An app started from the Finder inherits launchd's, whose PATH lacks
 //! Homebrew, rustup, go and npm's folders, so shells started without it would not find them.
 
-use std::ffi::CStr;
+use std::ffi::{CStr, CString, OsString};
 use std::io::Read;
+use std::os::unix::ffi::OsStringExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -36,27 +37,52 @@ pub fn user_shell() -> PathBuf {
         .map_or_else(|| PathBuf::from("/bin/zsh"), PathBuf::from)
 }
 
-/// The shell the user database names for the user, read with `getpwuid_r`, which any thread may call.
+/// The shell the user database names for the user.
 fn login_shell() -> Option<String> {
     let uid = crate::system::user_id();
+    let field = user_entry(
+        // SAFETY: `user_entry` hands over live pointers and the length of the buffer; getpwuid_r writes the entry's
+        // strings into that buffer and nowhere else.
+        |entry, buffer, space, found| unsafe { libc::getpwuid_r(uid, entry, buffer, space, found) },
+        |entry| entry.pw_shell,
+    )?;
+    Some(String::from_utf8_lossy(&field).into_owned())
+}
+
+/// The home folder the user database names for the user `name`, as `~name` stands for it.
+pub fn home_of(name: &[u8]) -> Option<PathBuf> {
+    let name = CString::new(name).ok()?;
+    let field = user_entry(
+        // SAFETY: As in `login_shell`; `name` is a string ending in a zero byte that outlives the call.
+        |entry, buffer, space, found| unsafe { libc::getpwnam_r(name.as_ptr(), entry, buffer, space, found) },
+        |entry| entry.pw_dir,
+    )?;
+    Some(PathBuf::from(OsString::from_vec(field)))
+}
+
+/// The string `field` names in the entry of the user database that `read`, one of the functions any thread may call,
+/// finds.
+fn user_entry(
+    read: impl Fn(*mut libc::passwd, *mut libc::c_char, usize, *mut *mut libc::passwd) -> libc::c_int,
+    field: impl Fn(&libc::passwd) -> *mut libc::c_char,
+) -> Option<Vec<u8>> {
     let mut space = 1024;
     loop {
         let mut buffer = vec![0 as libc::c_char; space];
         // SAFETY: passwd is plain data for which all zero bytes are a valid value.
         let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
         let mut found: *mut libc::passwd = std::ptr::null_mut();
-        // SAFETY: entry and found are live locals and the buffer holds `space` bytes; getpwuid_r writes the entry's
-        // strings into that buffer and nowhere else.
-        let status = unsafe { libc::getpwuid_r(uid, &raw mut entry, buffer.as_mut_ptr(), space, &raw mut found) };
+        let status = read(&raw mut entry, buffer.as_mut_ptr(), space, &raw mut found);
         if status == libc::ERANGE && space < 1 << 20 {
             space *= 4;
             continue;
         }
-        if status != 0 || found.is_null() || entry.pw_shell.is_null() {
+        let text = field(&entry);
+        if status != 0 || found.is_null() || text.is_null() {
             return None;
         }
-        // SAFETY: On success pw_shell points to a string ending in a zero byte within `buffer`, which is still alive.
-        return Some(unsafe { CStr::from_ptr(entry.pw_shell) }.to_string_lossy().into_owned());
+        // SAFETY: On success the entry's strings end in a zero byte within `buffer`, which is still alive.
+        return Some(unsafe { CStr::from_ptr(text) }.to_bytes().to_vec());
     }
 }
 
@@ -155,6 +181,18 @@ pub fn parse(output: &[u8]) -> Option<Vec<(String, String)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_users_home_folder_comes_from_the_user_database() {
+        let root = if cfg!(target_vendor = "apple") {
+            "/var/root"
+        } else {
+            "/root"
+        };
+        assert_eq!(home_of(b"root").as_deref(), Some(Path::new(root)));
+        assert_eq!(home_of(b"no-such-user-here"), None);
+        assert_eq!(home_of(b"a\0b"), None);
+    }
 
     #[test]
     fn the_environment_is_read_between_the_marks_and_survives_noise() {

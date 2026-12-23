@@ -1,8 +1,8 @@
-//! The ratchets of E143 on the app's lookups of global state: the app context through `context::app()`, `try_app()`
-//! and `AppContext::get`/`of_delegate`, and a UI crate's state through its host's `state()`/`try_state()`. A lookup
-//! counts however it is named (an import, a rename, `Self::`), and so does every call of a funnel: a function of the
-//! same crate that hands a lookup out, returning it or passing it to its closure, itself or through another funnel,
-//! such as a wrapper `fn state()`, `open_editors()` or `with_tabs(f)`.
+//! The ratchets (E143) on the app's lookups of global state: the app context through `context::app()`, `try_app()` and
+//! `AppContext::get`/`of_delegate`, and a UI crate's state through its host's `state()`/`try_state()`. A lookup counts
+//! however it is named (an import, a rename, `Self::`), and so does every call of a funnel: a function of the same
+//! crate that hands a lookup out, returning it or passing it to its closure, itself or through another funnel, such as
+//! a wrapper `fn state()`, `open_editors()` or `with_tabs(f)`.
 
 mod flow;
 

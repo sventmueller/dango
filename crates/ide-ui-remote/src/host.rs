@@ -23,8 +23,8 @@ pub trait Passwords: Send + Sync {
     fn delete(&self, account: &str) -> Result<(), Explained>;
 }
 
-/// What a remote workspace asks of the app.
-pub trait Host {
+/// The machines the app holds.
+pub trait RemotesHost {
     /// The remote workspace whose questions come with `token`, if the app still holds it.
     fn by_token(&self, token: &str) -> Option<Rc<Remote>>;
     /// The machine of a server connection without a workspace whose questions come with `token`.
@@ -34,20 +34,36 @@ pub trait Host {
     }
     /// The remote workspace `folder` on this Mac belongs to, if it belongs to one.
     fn of_folder(&self, folder: &Path) -> Option<Rc<Remote>>;
+}
+
+/// The windows that show remote workspaces.
+pub trait WindowsHost {
     /// The window that shows the workspace whose folder on this Mac is `base`, else the one in front.
     fn window_of(&self, base: &Path) -> Option<Retained<NSWindow>>;
     fn front_window(&self) -> Option<Retained<NSWindow>>;
-    /// Shows that a workspace's connection or its agents changed.
-    fn changed(&self);
-    /// Starts the terminals of `remote` again that ended with the connection, and has its agents continue.
-    fn resume(&self, remote: &Rc<Remote>);
+}
+
+/// The app's keychain.
+pub trait SecretsHost {
     fn passwords(&self) -> &'static dyn Passwords;
     /// The lane that asks the keychain, which may ask the user first.
     fn keychain_lane(&self) -> &'static Lane;
+}
+
+/// The user's ssh configuration.
+pub trait SshHost {
     /// The hosts of `~/.ssh/config`, which the sheet offers.
     fn ssh_hosts(&self) -> Vec<String>;
     /// Options before ssh's others, as the self-test gives it a configuration of its own.
     fn ssh_options(&self) -> Vec<String>;
+}
+
+/// What the app hears of a remote workspace, and whether it quits.
+pub trait EventsHost {
+    /// Shows that a workspace's connection or its agents changed.
+    fn changed(&self);
+    /// Starts the terminals of `remote` again that ended with the connection, and has its agents continue.
+    fn resume(&self, remote: &Rc<Remote>);
     /// The copy of `remote`'s files changed: `files` changed or went, and with `rescan` so many that whatever read the
     /// copy reads it again (E210).
     fn copy_changed(&self, _remote: &Rc<Remote>, _files: &[std::path::PathBuf], _rescan: bool) {}
@@ -63,8 +79,33 @@ pub trait Host {
     }
 }
 
+/// What a remote workspace asks of the app.
+pub trait Host: RemotesHost + WindowsHost + SecretsHost + SshHost + EventsHost {}
+
+impl<T: RemotesHost + WindowsHost + SecretsHost + SshHost + EventsHost> Host for T {}
+
 ide_ui_common::host_slot! {
     /// Makes `host` the app remote workspaces belong to; once, before the first one opens.
     pub fn install(Host);
-    pub(crate) fn host() expects "the app installs its host before the first remote workspace";
+    fn host() expects "the app installs its host before the first remote workspace";
+}
+
+pub(crate) fn remotes_host() -> &'static dyn RemotesHost {
+    host()
+}
+
+pub(crate) fn windows_host() -> &'static dyn WindowsHost {
+    host()
+}
+
+pub(crate) fn secrets_host() -> &'static dyn SecretsHost {
+    host()
+}
+
+pub(crate) fn ssh_host() -> &'static dyn SshHost {
+    host()
+}
+
+pub(crate) fn events_host() -> &'static dyn EventsHost {
+    host()
 }

@@ -50,7 +50,7 @@ pub(crate) fn run() {
 
 /// Where the editor in front is, by file name.
 fn front_file(controller: &WindowController) -> Option<String> {
-    let view = crate::editor::editor_of_tab(controller, controller.selected_tab()?)?;
+    let view = crate::editor::editor_of_tab(controller, controller.tabs().selected()?)?;
     Some(view.document().path()?.file_name()?.to_string_lossy().into_owned())
 }
 
@@ -58,7 +58,7 @@ fn navigation(controller: &WindowController, root: &Path) {
     let mtm = controller.mtm();
     for name in ["one.txt", "gone.txt", "two.txt"] {
         let path = root.join(name);
-        controller.open_file(&path);
+        controller.tabs().open_file(&path);
         if let Some(view) = ide_ui_editor::probe::editor_of(controller, &path)
             && let Some(window) = view.window()
         {

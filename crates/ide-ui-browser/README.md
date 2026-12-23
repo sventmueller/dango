@@ -4,7 +4,7 @@ The browser tab (E17): a `WKWebView` below a navigation row, which also previews
 
 ```mermaid
 flowchart LR
-    app["app: link, menu, restored layout"] -->|"open_tab(mtm, workspace, url)"| resolve["address::resolve"]
+    app["app: link, menu, restored layout"] -->|"open_tab(mtm, workspace, url)"| resolve["ide_browser::address::resolve"]
     resolve -->|"tab with that key open"| revisit["select_tab, revisit: reload a local server"]
     resolve -->|"new"| view["BrowserView"]
     view -->|"Tabs::add_tab"| app

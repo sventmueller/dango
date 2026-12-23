@@ -16,6 +16,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSNotFound, NSPoint, NSRange, NSRect, NSStringCompareOptions};
 
 use super::view::EditorTextView;
+use crate::followers::{Follower, Turn};
 use crate::util::{OnDrop, constant, ns};
 
 mod model;
@@ -63,6 +64,7 @@ pub(crate) fn replaying(view: &EditorTextView) -> bool {
 /// Back to one caret.
 pub(crate) fn clear(view: &EditorTextView) {
     end_typing(view);
+    view.ivars().due.carets.clear();
     let had = !view.ivars().carets.borrow().extra.is_empty();
     view.ivars().carets.borrow_mut().extra.clear();
     if had {
@@ -70,11 +72,26 @@ pub(crate) fn clear(view: &EditorTextView) {
     }
 }
 
+/// The further carets stay on their text.
+pub(crate) const CARETS: Follower = Follower::each(ide_core::signpost::name!("edit: carets"), Turn::Track, shift);
+
 /// Keeps the carets on their text while it changes.
 pub(crate) fn shift(view: &EditorTextView, change: &Change) {
-    let Ok(mut carets) = view.ivars().carets.try_borrow_mut() else {
-        return;
-    };
+    follow(view, Some(change));
+}
+
+/// Moves the carets with the changes that waited for them, and with `change`.
+fn follow(view: &EditorTextView, change: Option<&Change>) {
+    let ivars = view.ivars();
+    if !ivars.due.carets.follow(&ivars.carets, change, follow_change) {
+        view.once_free(|view| {
+            follow(view, None);
+            super::overlay::redraw(view);
+        });
+    }
+}
+
+fn follow_change(carets: &mut Carets, change: &Change) {
     if carets.replaying {
         return;
     }
@@ -83,13 +100,14 @@ pub(crate) fn shift(view: &EditorTextView, change: &Change) {
     }
 }
 
-/// The view's selection changed: unless this module moved it, the user, or undo, went back to one caret.
+/// The view's selection changed: unless this module moved it, the user, or undo, went back to one caret. Only this
+/// module has the carets in use.
 pub(crate) fn selection_changed(view: &EditorTextView) {
     let ours = view
         .ivars()
         .carets
         .try_borrow()
-        .is_ok_and(|c| c.replaying || c.selecting);
+        .map_or(true, |c| c.replaying || c.selecting);
     if !ours {
         clear(view);
     }
@@ -231,6 +249,7 @@ fn begin_typing(view: &EditorTextView) {
 /// Closes the undo group of what was typed at every caret.
 pub(crate) fn end_typing(view: &EditorTextView) {
     let Ok(mut carets) = view.ivars().carets.try_borrow_mut() else {
+        view.once_free(end_typing);
         return;
     };
     if !std::mem::take(&mut carets.typing) {

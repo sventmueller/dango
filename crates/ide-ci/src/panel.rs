@@ -74,9 +74,9 @@ pub enum Key {
     Item(u64),
 }
 
-/// The panel's state; `L` is a sign-in through the browser while it waits.
+/// The panel's state.
 #[derive(Debug)]
-pub struct State<L> {
+pub struct State {
     pub phase: Phase,
     /// The service of the remote, once known.
     pub forge: Option<Forge>,
@@ -104,8 +104,6 @@ pub struct State<L> {
     problem_from_read: bool,
     /// A re-run, start or cancel is on its way.
     pub busy: bool,
-    /// A login waits for the browser.
-    pub login: Option<L>,
     /// The rows the open context menu is for.
     pub menu_keys: Vec<Key>,
     /// The rows the user opened or closed.
@@ -227,7 +225,7 @@ pub enum Refresh {
     },
 }
 
-impl<L> Default for State<L> {
+impl Default for State {
     fn default() -> Self {
         State {
             phase: Phase::default(),
@@ -244,7 +242,6 @@ impl<L> Default for State<L> {
             problem: None,
             problem_from_read: false,
             busy: false,
-            login: None,
             menu_keys: Vec::new(),
             chosen: HashMap::new(),
             loading: false,
@@ -259,9 +256,9 @@ impl<L> Default for State<L> {
     }
 }
 
-impl<L> State<L> {
+impl State {
     /// A panel that has read nothing yet.
-    pub fn new() -> State<L> {
+    pub fn new() -> State {
         State::default()
     }
 
@@ -532,7 +529,7 @@ mod tests {
 
     #[test]
     fn a_read_asked_for_while_one_runs_follows_it() {
-        let mut state = State::<()>::new();
+        let mut state = State::new();
         assert_eq!(
             state.refresh(true, true),
             Refresh::Read {
@@ -547,7 +544,7 @@ mod tests {
 
     #[test]
     fn an_untrusted_folder_reads_nothing_and_checks_no_head() {
-        let mut state = State::<()>::default();
+        let mut state = State::default();
         assert_eq!(state.refresh(false, false), Refresh::Untrusted);
         assert_eq!(state.phase, Phase::Untrusted);
         assert!(!state.changed());
@@ -555,7 +552,7 @@ mod tests {
 
     #[test]
     fn only_the_last_plan_reads() {
-        let mut state = State::<()>::default();
+        let mut state = State::default();
         let first = state.plan();
         let second = state.plan();
         assert!(!state.is_planned(first));
@@ -566,7 +563,7 @@ mod tests {
 
     #[test]
     fn head_is_read_once_until_it_was() {
-        let mut state = State::<()>::default();
+        let mut state = State::default();
         assert!(state.changed());
         assert!(!state.changed());
         assert!(state.head_read(None));
@@ -584,7 +581,7 @@ mod tests {
 
     #[test]
     fn a_push_is_followed_until_its_run_shows_or_the_reads_run_out() {
-        let mut state = State::<()> {
+        let mut state = State {
             phase: Phase::Ready,
             ..State::default()
         };
@@ -608,7 +605,7 @@ mod tests {
 
     #[test]
     fn a_failed_read_after_a_good_one_keeps_the_runs_and_a_good_read_clears_its_problem() {
-        let mut state = State::<()>::default();
+        let mut state = State::default();
         assert_eq!(state.apply(Loaded::NoRemote, |e| e.to_string()), None);
         assert_eq!(state.phase, Phase::NoRemote);
         state.phase = Phase::Ready;
@@ -651,7 +648,7 @@ mod tests {
 
     #[test]
     fn another_tab_empties_the_list_until_it_is_read() {
-        let mut state = State::<()>::default();
+        let mut state = State::default();
         assert!(!state.choose_tab(Tab::Runs));
         state.items_problem = Some("x".into());
         assert!(state.choose_tab(Tab::Issues));
@@ -688,7 +685,7 @@ mod tests {
             created: None,
             updated: None,
         };
-        let mut state = State::<()> {
+        let mut state = State {
             runs: vec![RunRow {
                 run,
                 jobs: vec![

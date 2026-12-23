@@ -14,6 +14,7 @@ use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 
 use super::view::EditorTextView;
 use crate::State;
+use crate::followers::{Follower, Turn};
 use crate::util::guarded;
 use model::Mark;
 
@@ -51,7 +52,7 @@ pub(crate) fn toggle(cx: &State) {
     let shown = &cx.editor().whitespace;
     let value = !shown.get();
     shown.0.set(Some(value));
-    crate::host::host().set_show_whitespace(value);
+    crate::host::settings_host().set_show_whitespace(value);
     for view in cx.editors().live() {
         redraw(&view);
     }
@@ -117,6 +118,12 @@ pub(crate) fn validate(cx: &State, item: &objc2_app_kit::NSMenuItem) -> Option<b
     });
     Some(true)
 }
+
+/// The marks of whitespace on screen are drawn again.
+pub(crate) const MARKS: Follower =
+    Follower::once(ide_core::signpost::name!("edit: whitespace"), Turn::Show, |view, _| {
+        redraw(view)
+    });
 
 /// Draws the whitespace of `view`'s lines on screen again, or hides it.
 pub(crate) fn redraw(view: &EditorTextView) {

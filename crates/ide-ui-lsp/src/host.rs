@@ -78,7 +78,7 @@ pub trait Host: EditorsHost + AppearanceHost + CopyHost {
     fn is_trusted(&self, folder: &Path) -> bool;
     /// Runs `job`, an update that may wait while the user gives input, in place of one of `key` that has not run yet
     /// (E331); at once where the app has no such queue.
-    fn defer(&self, key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
+    fn defer(&self, key: ide_ui_common::defer::Key, job: Box<dyn FnOnce()>) {
         let _ = key;
         job();
     }
@@ -138,6 +138,6 @@ pub(crate) fn prettier_there(root: &Path) -> Option<Arc<dyn crate::FormatThere>>
     host().prettier_there(root)
 }
 
-pub(crate) fn defer(key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
+pub(crate) fn defer(key: ide_ui_common::defer::Key, job: Box<dyn FnOnce()>) {
     host().defer(key, job);
 }

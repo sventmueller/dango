@@ -3,24 +3,17 @@
 use ide_ui_common::workspace_host::Notices;
 use std::path::Path;
 
-use ide_ui_common::util::FlagGuard;
 use objc2::DefinedClass;
 use objc2::runtime::AnyObject;
-use objc2_app_kit::{NSButton, NSControlStateValueOn, NSOutlineView, NSTextField};
+use objc2_app_kit::{NSButton, NSControlStateValueOn, NSTextField};
 
+use super::lists::RowKey;
 use super::model::Command;
 use super::model::breakpoints::Edit;
+use super::model::rows::Key;
+use super::model::variables::{Part, Row};
 use super::panel::DebugPanel;
 use super::rows::tag_of;
-
-/// What the lists show of the model that changed since they were shown again.
-#[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct Stale {
-    panel: bool,
-    inspector: bool,
-    /// A turn of the main loop is asked to show them.
-    queued: bool,
-}
 
 impl DebugPanel {
     /// Runs a control's or the Debug menu's command on the current session.
@@ -140,18 +133,11 @@ impl DebugPanel {
     /// Shows the model again once the answers already on their way to the main thread are in, the panel's list only
     /// with `panel`; for what an adapter says, which comes in bursts.
     pub(crate) fn refresh_soon(&self, panel: bool) {
-        let stale = self.ivars().stale.get();
-        self.ivars().stale.set(Stale {
-            panel: stale.panel || panel,
-            inspector: true,
-            queued: true,
-        });
-        if !stale.queued {
+        if self.ivars().redraw.later(panel) {
             let id = self.id();
             ide_ui_common::util::main_soon(move || {
                 super::panel::with_panel(id, |panel| {
-                    let stale = panel.ivars().stale.get();
-                    panel.ivars().stale.set(Stale { queued: false, ..stale });
+                    panel.ivars().redraw.turn_came();
                     panel.flush();
                 });
             });
@@ -160,18 +146,13 @@ impl DebugPanel {
 
     /// Shows what [`refresh_soon`](Self::refresh_soon) holds back, now.
     pub(crate) fn flush(&self) {
-        let stale = self.ivars().stale.get();
-        if stale.panel || stale.inspector {
-            self.show_model(stale.panel);
+        if let Some(panel) = self.ivars().redraw.due() {
+            self.show_model(panel);
         }
     }
 
     fn show_model(&self, panel: bool) {
-        let stale = self.ivars().stale.get();
-        self.ivars().stale.set(Stale {
-            queued: stale.queued,
-            ..Stale::default()
-        });
+        self.ivars().redraw.shown();
         let ui = self.ui();
         let model = self.read();
         let detaches = super::model::stops_by_detaching(&model);
@@ -187,24 +168,21 @@ impl DebugPanel {
         );
         let open = model.open_rows();
         drop(model);
-        self.ivars().cells.keep_shown();
+        let lists = &self.ivars().lists;
+        lists.tree().drop_hidden_cells();
         if panel {
-            self.reload(&ui.outline, |panel| {
-                open.iter().map(|key| panel.panel_item(key)).collect()
-            });
+            let open: Vec<RowKey> = open.into_iter().map(RowKey::Panel).collect();
+            lists.reload(&ui.outline, &open, |item| self.expands(&ui.outline, item));
         }
-        let mut parts = vec![
-            super::model::variables::Row::Part(super::model::variables::Part::Variables),
-            super::model::variables::Row::Part(super::model::variables::Part::Watches),
-        ];
+        let mut parts = vec![Row::Part(Part::Variables), Row::Part(Part::Watches)];
         // The innermost scope stands open, as its variables are what the user wants to see first.
         if let Some(first) = self.read().variables.children(None).into_iter().next() {
-            parts.push(super::model::variables::Row::Node(first));
+            parts.push(Row::Node(first));
         }
-        self.reload(&ui.inspector.outline, |panel| {
-            parts.iter().map(|row| panel.inspector_item(row)).collect()
-        });
-        self.forget_gone_items();
+        let inspector = &ui.inspector.outline;
+        let parts: Vec<RowKey> = parts.into_iter().map(RowKey::Inspector).collect();
+        lists.reload(inspector, &parts, |item| self.expands(inspector, item));
+        lists.forget_gone(&self.read());
         if let Some(window) = self.controller() {
             crate::host::host().refresh_editors(window.id());
         }
@@ -213,70 +191,12 @@ impl DebugPanel {
         }
     }
 
-    /// Reloads `view`, in place while it shows the same rows, keeps the rows the user opened, opens those `open`
-    /// names and keeps the selection.
-    fn reload(
-        &self,
-        view: &NSOutlineView,
-        open: impl Fn(&DebugPanel) -> Vec<objc2::rc::Retained<ide_ui_common::panel::RowItem>>,
-    ) {
-        let _unfolding = FlagGuard::raise(&self.ivars().unfolding);
-        let selected = view.selectedRow();
-        let selected_item = (selected >= 0).then(|| view.itemAtRow(selected)).flatten();
-        // A row reloaded in place keeps its chevron, which only a row view new to the list places.
-        if self.openable_changed(view) {
-            view.reloadData();
-        } else {
-            ide_ui_common::panel::reload(view);
-        }
-        for item in open(self) {
-            // SAFETY: The item is one of this panel's row objects, which the view knows after the reload.
-            unsafe {
-                if !view.isItemExpanded(Some(&item)) {
-                    view.expandItem(Some(&item));
-                }
-            }
-        }
-        if let Some(item) = selected_item {
-            // SAFETY: The item is one of this panel's row objects.
-            let row = unsafe { view.rowForItem(Some(&item)) };
-            if let Ok(row) = usize::try_from(row) {
-                view.selectRowIndexes_byExtendingSelection(
-                    &objc2_foundation::NSIndexSet::indexSetWithIndex(row),
-                    false,
-                );
-            }
-        }
-    }
-
-    /// Whether a row `view` shows can open now where it could not when the list asked, or the other way round.
-    fn openable_changed(&self, view: &NSOutlineView) -> bool {
-        (0..view.numberOfRows()).any(|row| {
-            view.itemAtRow(row).is_some_and(|item| {
-                let asked =
-                    super::panel::row_key(&item).and_then(|key| self.ivars().expandable.borrow().get(key).copied());
-                asked.is_some_and(|asked| asked != self.expands(view, &item))
-            })
-        })
-    }
-
     /// Selects the row of the paused frame, as a stop does.
     pub(crate) fn select_paused_frame(&self) {
         let selection = self.read().selected;
         let Some(selection) = selection else { return };
         let Some(thread) = selection.thread else { return };
-        let item = self.panel_item(&super::model::rows::Key::Frame(
-            selection.session,
-            thread,
-            selection.frame,
-        ));
-        let view = &self.ui().outline;
-        // SAFETY: The item is one of this panel's row objects.
-        let row = unsafe { view.rowForItem(Some(&item)) };
-        if let Ok(index) = usize::try_from(row) {
-            let _unfolding = FlagGuard::raise(&self.ivars().unfolding);
-            view.selectRowIndexes_byExtendingSelection(&objc2_foundation::NSIndexSet::indexSetWithIndex(index), false);
-            view.scrollRowToVisible(row);
-        }
+        let frame = Key::Frame(selection.session, thread, selection.frame);
+        self.ivars().lists.show(&self.ui().outline, RowKey::Panel(frame));
     }
 }

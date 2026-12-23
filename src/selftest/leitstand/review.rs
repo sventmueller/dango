@@ -15,7 +15,7 @@ use ide_ui_factory::model::detail::Command as OrderCommand;
 
 use super::super::helpers::{wait_within, window_of};
 use super::super::{check, finish, give_up, give_up_saying, snapshot};
-use crate::leitstand::Command;
+use ide_leitstand::Command;
 
 const SCENARIO: &str = "leitstand-review";
 const PROJECT: &str = "leitstand-review-project";
@@ -142,7 +142,6 @@ fn drop_one(root: PathBuf, id: OrderId, both: bool) {
     );
     looked_through(&root, &id, &hunk);
     if let Some(window) = controller.window() {
-        window.displayIfNeeded();
         snapshot(&window, "leitstand-review");
     }
     if !ide_ui_factory::probe::press_order(window, state, &id, OrderCommand::Accept) {

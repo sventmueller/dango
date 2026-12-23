@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 
 use ide_lsp::Language;
 use ide_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString};
+use ide_ui_common::disk::{asked_within, real_path};
 
 /// Told on any thread that what the servers published changed.
 type Listener = Arc<dyn Fn() + Send + Sync>;
@@ -26,30 +27,56 @@ pub(crate) struct AgentDiagnostics {
     published: Mutex<BTreeMap<PathBuf, BySource>>,
     /// The number of the latest list.
     issued: AtomicU64,
-    /// The project roots and languages of the servers that run, by their real path.
-    served: Mutex<Vec<(PathBuf, Language)>>,
+    /// The project roots of the servers that run, as given and by their real path, and their languages.
+    served: Mutex<Vec<Served>>,
     listeners: Mutex<Vec<Listener>>,
 }
 
+struct Served {
+    root: PathBuf,
+    real_root: PathBuf,
+    language: Language,
+}
+
 fn real(path: &Path) -> PathBuf {
+    ide_core::main_guard::blocking("resolving the path of a file with diagnostics");
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
 impl AgentDiagnostics {
     /// A server for `language` runs in `root`.
-    pub(super) fn started(&self, root: &Path, language: Language) {
-        self.served.lock_ignoring_poison().push((real(root), language));
+    pub(super) fn started(self: &Arc<Self>, root: &Path, language: Language) {
+        self.served.lock_ignoring_poison().push(Served {
+            root: root.to_path_buf(),
+            real_root: root.to_path_buf(),
+            language,
+        });
+        let (shared, root) = (Arc::downgrade(self), root.to_path_buf());
+        // An answer after the wait still puts the real path in place.
+        asked_within(&ide_core::lane::READS, move || {
+            let (Some(shared), Ok(real_root)) = (shared.upgrade(), root.canonicalize()) else {
+                return;
+            };
+            for served in shared
+                .served
+                .lock_repairing("the folders of the language servers", |_| {})
+                .iter_mut()
+            {
+                if served.root == root {
+                    served.real_root = real_root.clone();
+                }
+            }
+        });
     }
 
     /// The server for `language` in `root` stopped: what it published goes, since nothing keeps it current any more.
     pub(super) fn stopped(&self, root: &Path, language: &Language) {
-        let root = real(root);
-        let served_here = |s: &(PathBuf, Language)| s.0 == root && s.1 == *language;
         let mut served = self.served.lock_ignoring_poison();
-        if let Some(at) = served.iter().position(served_here) {
-            served.remove(at);
-        }
-        if served.iter().any(served_here) {
+        let ended = served.iter().position(|s| s.root == root && s.language == *language);
+        let Some(Served { real_root: root, .. }) = ended.map(|at| served.remove(at)) else {
+            return;
+        };
+        if served.iter().any(|s| s.real_root == root && s.language == *language) {
             return;
         }
         drop(served);
@@ -69,7 +96,7 @@ impl AgentDiagnostics {
     /// What was published for the files below `root`, by their path below `root` as given; empty while no server runs
     /// there.
     fn below(&self, root: &Path) -> Vec<agent::Diagnostic> {
-        let real_root = real(root);
+        let real_root = real_path(root);
         let found = Published {
             shared: self,
             root: real_root.clone(),
@@ -91,7 +118,7 @@ impl AgentDiagnostics {
     #[cfg(test)]
     pub(super) fn publish(&self, path: &Path, diagnostics: &[Diagnostic]) {
         let number = self.issued.fetch_add(1, Ordering::Relaxed);
-        self.publish_as(number, path, 0, diagnostics.into());
+        self.publish_as(number, &real(path), 0, diagnostics.into());
     }
 
     /// `publish` of the server of slot `source`, pushed or pulled, on a worker, as a long list converts for a while
@@ -101,10 +128,10 @@ impl AgentDiagnostics {
         let (shared, path) = (self.clone(), path.to_path_buf());
         let job = {
             let (path, diagnostics) = (path.clone(), diagnostics.clone());
-            move || shared.publish_as(number, &path, source, diagnostics)
+            move || shared.publish_as(number, &real(&path), source, diagnostics)
         };
         if ide_core::lane::WORK.try_run(job).is_err() {
-            self.publish_as(number, &path, source, diagnostics);
+            self.publish_as(number, &real_path(&path), source, diagnostics);
         }
     }
 
@@ -119,9 +146,9 @@ impl AgentDiagnostics {
             )
     }
 
+    /// Notes `diagnostics` for `path`, a real path, as the agent's tools name files, which a server started in a linked
+    /// folder does not.
     fn publish_as(&self, number: u64, path: &Path, source: u64, diagnostics: Arc<[Diagnostic]>) {
-        // The agent's tools name files by their real path, which a server started in a linked folder does not.
-        let path = &real(path);
         let converted = diagnostics
             .iter()
             .map(|d| {
@@ -146,7 +173,7 @@ impl AgentDiagnostics {
             })
             .collect();
         let mut published = self.published.lock_ignoring_poison();
-        let file = published.entry(path.clone()).or_default();
+        let file = published.entry(path.to_path_buf()).or_default();
         if file.get(&source).is_some_and(|(held, _, _)| *held > number) {
             return;
         }
@@ -156,18 +183,18 @@ impl AgentDiagnostics {
     }
 }
 
-/// The diagnostics of the files below one project folder.
-struct Published<S> {
-    shared: S,
+/// The diagnostics of the files below one project folder, named by its real path.
+struct Published<'a> {
+    shared: &'a AgentDiagnostics,
     root: PathBuf,
 }
 
-impl<S: std::ops::Deref<Target = AgentDiagnostics>> Published<S> {
+impl Published<'_> {
     fn read(&self, path: Option<&Path>) -> Option<Vec<agent::Diagnostic>> {
         let served = self.shared.served.lock_ignoring_poison();
         if !served
             .iter()
-            .any(|(root, _)| root.starts_with(&self.root) || self.root.starts_with(root))
+            .any(|s| s.real_root.starts_with(&self.root) || self.root.starts_with(&s.real_root))
         {
             return None;
         }
@@ -181,17 +208,32 @@ impl<S: std::ops::Deref<Target = AgentDiagnostics>> Published<S> {
     }
 }
 
-impl agent::Diagnostics for Published<Arc<AgentDiagnostics>> {
+/// The diagnostics of the files below the project folder `root` as given, for the own agent's diagnostics tool.
+struct OfProject {
+    shared: Arc<AgentDiagnostics>,
+    root: PathBuf,
+}
+
+impl agent::Diagnostics for OfProject {
     fn diagnostics(&self, path: Option<&Path>) -> Option<Vec<agent::Diagnostic>> {
-        self.read(path)
+        let root = if objc2::MainThreadMarker::new().is_some() {
+            real_path(&self.root)
+        } else {
+            real(&self.root)
+        };
+        Published {
+            shared: &self.shared,
+            root,
+        }
+        .read(path)
     }
 }
 
 /// The diagnostics of the project at `root` in `shared`, for the own agent's diagnostics tool.
 fn below(shared: &Arc<AgentDiagnostics>, root: &Path) -> Arc<dyn agent::Diagnostics> {
-    Arc::new(Published {
+    Arc::new(OfProject {
         shared: shared.clone(),
-        root: real(root),
+        root: root.to_path_buf(),
     })
 }
 
@@ -317,6 +359,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let file = root.join("a.ts");
         std::fs::write(&file, "let a = 1;\n").unwrap();
+        let (root, file) = (real(&root), real(&file));
         let shared = Arc::new(AgentDiagnostics::default());
         shared.started(&root, Language::TypeScript);
         let said = |message: &str| Diagnostic {

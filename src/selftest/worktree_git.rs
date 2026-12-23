@@ -82,7 +82,7 @@ fn steps(root: &Path) -> Result<Vec<Seen>, String> {
     let gone = worktrees::create(&repo, root, "Gone", "claude").map_err(|e| format!("{e:?}"))?;
     std::fs::remove_dir_all(&gone.path).map_err(|e| e.to_string())?;
     let branches = repo.branches().map_err(|e| e.to_string())?;
-    let read = worktrees::read(&git, &repo, root, &branches);
+    let read = worktrees::read(&git, &repo, root, &branches).map_err(|e| e.to_string())?;
     let listed = repo.worktrees().map_err(|e| e.to_string())?;
     seen.push((
         "a worktree whose folder is gone is forgotten and pruned at the next reading",

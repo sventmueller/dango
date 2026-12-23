@@ -12,6 +12,8 @@ pub enum Status {
     Running,
     /// Another Mac runs a newer version of the app, whose files this one leaves out.
     Paused,
+    /// A settings file of this Mac cannot be read, with why; what it holds stays out until it can.
+    Waits(String),
     /// The folder could not be read or written, with why.
     Failed(String),
 }
@@ -38,6 +40,7 @@ pub fn note(status: &Status, available: bool) -> (String, bool) {
             ),
             true,
         ),
+        Status::Waits(why) => (tf("Ein Teil des Abgleichs wartet. {}", &[why]), true),
         Status::Failed(why) => (
             tf(
                 "Abgleich fehlgeschlagen: {}. Erlaube den Zugriff auf iCloud Drive oder wähle den Ordner selbst.",
@@ -84,6 +87,8 @@ mod tests {
         assert!(!note(&Status::Running, true).1);
         assert!(note(&Status::NoICloud, true).1);
         assert!(note(&Status::Paused, true).1);
+        let (text, warns) = note(&Status::Waits("unlesbar".into()), true);
+        assert!(warns && text.contains("unlesbar"), "{text}");
         let (text, warns) = note(&Status::Failed("kein Zugriff".into()), true);
         assert!(warns && text.contains("kein Zugriff"), "{text}");
     }

@@ -55,7 +55,7 @@ pub(super) fn run() {
     crate::probe::list_workspace_at_once(&crate::context::app(), &folders.a);
     crate::app::open_project(&crate::context::app(), mtm, folders.a.clone());
     if let Some(controller) = window_of(&folders.a) {
-        controller.open_file(&folders.a.join("a.rs"));
+        controller.tabs().open_file(&folders.a.join("a.rs"));
     }
     let a = folders.a.clone();
     wait_until(
@@ -124,7 +124,7 @@ fn edit_b(f: Folders) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     crate::probe::close_quick_open(&controller);
-    controller.open_file(&f.b.join("b.rs"));
+    controller.tabs().open_file(&f.b.join("b.rs"));
     if let Some(view) = editor(&controller, "b.rs") {
         type_at(&view, NSRange::new(0, 0), EDIT);
     }
@@ -332,15 +332,14 @@ fn folders_apart(f: &Folders) {
 
 /// Opens a second file of B in a tab of its own, with unsaved text there too, then opens C in the window of B.
 fn tab_group(f: Folders) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
     let Some(controller) = window_of(&f.b) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    controller.open_file(&f.b.join("more.rs"));
+    controller.tabs().open_file(&f.b.join("more.rs"));
     if let Some(view) = editor(&controller, "more.rs") {
         type_at(&view, NSRange::new(0, 0), EDIT);
     }
-    let tabs = controller.tab_windows();
+    let tabs = controller.tabs().windows();
     check(
         "the folder's files are tabs of one window",
         tabs.len() >= 3
@@ -350,7 +349,7 @@ fn tab_group(f: Folders) {
                 .is_some_and(|tabbed| tabbed.count() == tabs.len()),
         format!("{:?}", crate::probe::window_tabs(&controller)),
     );
-    crate::app::open_project_from(&crate::context::app(), mtm, f.c.clone(), Some(controller));
+    crate::app::open_project_from(&crate::context::app(), f.c.clone(), Some(controller));
     let b = f.b.clone();
     wait_until(move || sheet_buttons(&b).len() == 3, move |ok| close_all(f, ok));
 }
@@ -380,7 +379,7 @@ fn closed_all(f: Folders, asked: bool, before: String) {
         asked
             && window_of(&f.b).is_none()
             && crate::probe::open_windows().len() == 1
-            && controller.tab_windows().len() == 1
+            && controller.tabs().windows().len() == 1
             && crate::editor::unsaved_in(&controller).is_empty()
             && !on_disk.contains(EDIT)
             && !titles.iter().any(|title| title == "b.rs"),

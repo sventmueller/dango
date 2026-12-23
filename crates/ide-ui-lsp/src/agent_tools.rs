@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use dispatch2::MainThreadBound;
 use ide_agent_core::language::{
@@ -20,6 +20,7 @@ use ide_lsp::lsp_types::{
     DocumentChangeOperation, DocumentChanges, LocationLink, Position, Range, ResourceOp, Uri, WorkspaceEdit,
 };
 use ide_lsp::{Server, uri};
+use ide_ui_common::disk::RealPaths;
 use ide_ui_common::util::main_soon;
 use objc2::MainThreadMarker;
 
@@ -47,7 +48,7 @@ struct Paths {
     /// As the window names it, which its servers name it by.
     root: PathBuf,
     /// By its real path, which the agent names files by.
-    real_root: OnceLock<PathBuf>,
+    real_root: RealPaths,
 }
 
 /// The language tools of the project at `root`, for the own agent; on the main thread, with the crate's `state`.
@@ -57,7 +58,7 @@ pub fn agent_language(state: &Rc<LspState>, root: &Path, mtm: MainThreadMarker) 
             owner: crate::next_id(state),
             paths: Arc::new(Paths {
                 root: root.to_path_buf(),
-                real_root: OnceLock::new(),
+                real_root: RealPaths::default(),
             }),
             state: MainThreadBound::new(state.clone(), mtm),
         }),
@@ -65,9 +66,8 @@ pub fn agent_language(state: &Rc<LspState>, root: &Path, mtm: MainThreadMarker) 
 }
 
 impl Paths {
-    fn real_root(&self) -> &Path {
-        self.real_root
-            .get_or_init(|| self.root.canonicalize().unwrap_or_else(|_| self.root.clone()))
+    fn real_root(&self) -> PathBuf {
+        self.real_root.resolve(&self.root)
     }
 
     /// `real`, a real path, as the window and its servers name it.

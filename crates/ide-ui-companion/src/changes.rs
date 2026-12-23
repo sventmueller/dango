@@ -21,7 +21,7 @@ fn gone() -> String {
 /// The repository of the folder `tab` works in.
 fn at_of(workspace: Workspace, tab: &ide_ui_agent::AgentTab) -> At {
     let folder = tab.cwd().to_path_buf();
-    let trusted = crate::host().folder_trusted(workspace, &folder);
+    let trusted = crate::host::trust_policy_host().folder_trusted(workspace, &folder);
     At::of_folder(folder, trusted)
 }
 

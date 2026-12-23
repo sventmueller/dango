@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "Ehhez a bejegyzéshez az app újabb verziója szükséges.";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Az üzenetet nem sikerült menteni ezen a Macen, ezért nem lett elküldve. Ellenőrizze a szabad helyet, és küldje el újra az üzenetet.";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "A szerver nem ismeri ezt a parancsot. Frissítse a szervert.";
+"Auf claude.ai verbinden" = "Csatlakozás a claude.ai oldalon";
+"Nichts gefunden" = "Semmi sem található";
+"Regel „{}“ entfernen?" = "Eltávolítja a(z) „{}” szabályt?";
+"Standard (empfohlen)" = "Alapértelmezett (ajánlott)";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Csatlakoztassa a szervert a böngészőben, majd kattintson itt az „Újracsatlakozás” gombra.";
+"Weitere anzeigen ({})" = "Továbbiak megjelenítése ({})";
+"„{}“ liegt in der Zwischenablage." = "A „{}” a vágólapon van.";

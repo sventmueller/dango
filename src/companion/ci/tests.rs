@@ -107,8 +107,8 @@ fn a_job_id_names_its_run() {
 
 #[test]
 fn a_run_shows_its_name_number_short_commit_and_jobs() {
-    let jobs = [job(1, 7, ide_ci::State::Success), job(2, 7, ide_ci::State::Manual)];
-    let view = run_view(&run(Some(1_700_000_000)), &jobs);
+    let jobs = vec![job(1, 7, ide_ci::State::Success), job(2, 7, ide_ci::State::Manual)];
+    let view = run_view(&run(Some(1_700_000_000)), Ok(jobs));
     assert_eq!(view.id, "7");
     assert_eq!(view.title, "CI #12");
     assert_eq!(view.status, Status::Running);
@@ -131,7 +131,10 @@ fn a_skipped_run_and_job_reach_the_iphone_as_skipped_rather_than_success() {
     skipped.state = ide_ci::State::Skipped;
     let view = run_view(
         &skipped,
-        &[job(1, 7, ide_ci::State::Skipped), job(2, 7, ide_ci::State::Success)],
+        Ok(vec![
+            job(1, 7, ide_ci::State::Skipped),
+            job(2, 7, ide_ci::State::Success),
+        ]),
     );
     assert_eq!((view.status, view.end), (Status::Idle, ide_companion::CiEnd::Skipped));
     let ends: Vec<_> = view.jobs.iter().map(|job| job.end).collect();
@@ -156,9 +159,9 @@ fn a_skipped_job_without_a_log_says_so_instead_of_a_missing_repository() {
 
 #[test]
 fn a_run_without_a_sensible_time_has_none() {
-    assert_eq!(run_view(&run(None), &[]).at, None);
+    assert_eq!(run_view(&run(None), Ok(Vec::new())).at, None);
     assert_eq!(
-        run_view(&run(Some(-5)), &[]).at,
+        run_view(&run(Some(-5)), Ok(Vec::new())).at,
         None,
         "before 1970 is no time the iPhone shows"
     );
@@ -259,6 +262,21 @@ fn a_job_is_found_among_its_runs_jobs() {
 fn jobs_the_service_does_not_give_are_a_problem_to_explain() {
     let recorded = Arc::new(Recorded::new());
     assert!(pick(&client(&recorded), vec![run(None)], 7, Some(42)).is_err());
+}
+
+#[test]
+fn a_run_whose_jobs_could_not_be_read_says_why_instead_of_listing_none() {
+    let recorded = Arc::new(Recorded::new().answer(Method::Get, &jobs_of_7(), 500, "down", &[]));
+    let Detail::Ci(view) = ci_view(&client(&recorded), Some("main".into()), &[run(None)]) else {
+        panic!("the CI's detail");
+    };
+    assert!(view.runs[0].jobs.is_empty() && view.reason.is_none());
+    assert!(
+        view.runs[0]
+            .jobs_reason
+            .as_deref()
+            .is_some_and(|why| why.contains("500"))
+    );
 }
 
 #[test]

@@ -1,0 +1,19 @@
+[package]
+name = "ide-base"
+version = "1.0.0"
+description = "Messages without an operating system: JSON that outlives its version, the Content-Length framing and who made a change"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+ide-workspace-hack.workspace = true

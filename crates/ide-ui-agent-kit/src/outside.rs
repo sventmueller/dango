@@ -80,7 +80,9 @@ pub fn ci_log(job: &str, run: &str, excerpt: String) -> Attachment {
     }
 }
 
+/// Whether `path` lies outside the project at `cwd`, links resolved. It asks the disk.
 pub fn is_outside(path: &Path, cwd: &Path) -> bool {
+    ide_core::main_guard::blocking("looking whether a file is outside the project");
     let canonical = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
     !canonical(path).starts_with(canonical(cwd))
 }

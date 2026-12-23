@@ -24,3 +24,4 @@
 "{} hat keinen Zugriff auf das Mikrofon. Erlaube ihn in den Systemeinstellungen unter Datenschutz & Sicherheit > Mikrofon." = "{} 无权访问麦克风。请在“系统设置”>“隐私与安全性”>“麦克风”中允许访问。";
 "{} liest ihn dafür einmal, und macOS fragt nach. Wähle dort „Erlauben“, nicht „Immer erlauben“: So bleibt Lowspeaks Eintrag, wie er ist. {} legt den Schlüssel in einem eigenen Eintrag ab." = "为此，{} 会读取它一次，macOS 会先询问你。请在那里选择“允许”，而不是“始终允许”：这样 Lowspeak 的钥匙串项目会保持原样。{} 会将密钥存放在单独的钥匙串项目中。";
 "Übernehmen" = "使用此密钥";
+"Der Schlüssel ließ sich nicht sichern: {}" = "无法保存密钥：{}";

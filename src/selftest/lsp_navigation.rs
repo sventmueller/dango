@@ -250,7 +250,7 @@ fn opened_symbol() {
     let Some(controller) = controller() else {
         return give_up(SCENARIO, "the repository's window is open");
     };
-    controller.open_file(&root().join(TRAIT_FILE));
+    controller.tabs().open_file(&root().join(TRAIT_FILE));
     poll(ANSWER, implementations_listed, ask_implementations, implementations);
 }
 
@@ -296,7 +296,7 @@ fn implementations(ok: bool, took: Duration) {
     let Some(controller) = controller() else {
         return give_up(SCENARIO, "the repository's window is open");
     };
-    controller.open_file(&root().join(CALLS_FILE));
+    controller.tabs().open_file(&root().join(CALLS_FILE));
     poll(
         ANSWER,
         || level(0, "static_name") && level(1, "call"),

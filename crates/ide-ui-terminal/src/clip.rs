@@ -192,7 +192,7 @@ impl TerminalView {
         if plain.is_empty() {
             return;
         }
-        let face = super::host().config().face();
+        let face = crate::host::settings_host().config().face();
         let size = self.font_size();
         let pasteboard = NSPasteboard::generalPasteboard();
         pasteboard.clearContents();

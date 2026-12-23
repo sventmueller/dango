@@ -185,7 +185,7 @@ define_class!(
 
         #[unsafe(method(ideAgentOpenPath:))]
         fn open_path(&self, sender: Option<&AnyObject>) {
-            self.on_entry(sender, |tab, id, _| tab.open_path_of(id));
+            self.on_entry(sender, |tab, id, _| crate::card_links::open_path_of(tab, id));
         }
 
         #[unsafe(method(ideAgentSignIn:))]
@@ -309,7 +309,7 @@ define_class!(
 
         #[unsafe(method(ideAgentCopy:))]
         fn copy(&self, sender: Option<&AnyObject>) {
-            self.on_entry(sender, |tab, id, _| tab.copy_entry(id));
+            self.on_entry(sender, |tab, id, _| crate::card_links::copy_entry(tab, id));
             guarded((), || {
                 if let Some(button) = sender.and_then(|s| s.downcast_ref::<objc2_app_kit::NSButton>()) {
                     ide_ui_common::util::acknowledge(button, "checkmark", splat_i18n::t("Kopiert"));

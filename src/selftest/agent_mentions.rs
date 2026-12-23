@@ -32,7 +32,7 @@ pub(super) fn mentions(root: PathBuf, key: AgentKey, first: AgentKey) {
         ),
     );
     let readme = root.join("README.md");
-    controller.open_file(&readme);
+    controller.tabs().open_file(&readme);
     if let Some(editor) = crate::editor::editor_for(&controller, &readme) {
         editor.setSelectedRange(objc2_foundation::NSRange::new(0, 7));
     }

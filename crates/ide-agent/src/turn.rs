@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::mpsc::{RecvTimeoutError, channel};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ide_thread::{
     AgentMessage, Decision, EntryKind, ErrorKind as ThreadError, Lane, ModelCost, Notice, PermissionOption,
@@ -19,7 +19,7 @@ use crate::chat::{Cancel, Delta, ErrorKind, ProviderError, Reply, Request, Stop,
 use crate::conversation::{Block, Message, Role};
 use crate::notes::{Note, ToolNote};
 use crate::policy::{Action, Grant, Rule, Verdict, Widen};
-use crate::session::{Choice, Event, Shared};
+use crate::session::{Choice, Event, Shared, State};
 use crate::store::Totals;
 use crate::tools::{self, Context, Outcome};
 
@@ -37,10 +37,8 @@ struct Call {
     invalid: Option<String>,
 }
 
-/// Runs the turn the last user message started.
+/// Runs the turn the last user message started, whose beginning and end the session tells.
 pub(crate) fn run(shared: &Shared, cancel: &Cancel) {
-    let (started, before) = (Instant::now(), shared.lock().totals);
-    shared.apply(vec![Update::Status(Status::Running)]);
     loop {
         if crate::compact::due(shared) {
             crate::compact::run(shared, cancel, false, None);
@@ -80,7 +78,7 @@ pub(crate) fn run(shared: &Shared, cancel: &Cancel) {
             break;
         }
         // The step is saved once with its results, or before a call waits for the user.
-        shared.lock().step_unsaved = true;
+        shared.lock().set_step_unsaved(true);
         let results = if reply.stop == Stop::MaxTokens {
             cut_off(shared, &calls)
         } else {
@@ -92,7 +90,7 @@ pub(crate) fn run(shared: &Shared, cancel: &Cancel) {
                 role: Role::User,
                 content: results,
             });
-            state.step_unsaved = false;
+            state.set_step_unsaved(false);
         }
         shared.save();
         if cancel.is_cancelled() {
@@ -100,22 +98,10 @@ pub(crate) fn run(shared: &Shared, cancel: &Cancel) {
             break;
         }
     }
-    shared.lock().running = false;
-    let mut patch = usage(shared);
-    patch.turn = Some(turn_usage(before, shared.lock().totals, started.elapsed()));
-    shared.apply(vec![Update::Usage(patch), Update::Status(Status::Idle)]);
-}
-
-/// Compacts the conversation because the user asked to, as a turn of its own.
-pub(crate) fn compact(shared: &Shared, cancel: &Cancel, focus: Option<&str>) {
-    shared.apply(vec![Update::Status(Status::Running)]);
-    crate::compact::run(shared, cancel, true, focus);
-    shared.lock().running = false;
-    shared.apply(vec![Update::Usage(usage(shared)), Update::Status(Status::Idle)]);
 }
 
 /// What a turn took: the difference of the totals after it and before it.
-fn turn_usage(before: Totals, after: Totals, duration: Duration) -> ThreadTurn {
+pub(crate) fn turn_usage(before: Totals, after: Totals, duration: Duration) -> ThreadTurn {
     let spent = before.input + before.output + before.cache_read + before.cache_write > 0;
     ThreadTurn {
         message: None,
@@ -162,13 +148,17 @@ fn go_on(shared: &Shared, stop: &Stop, no_calls: bool) -> bool {
 }
 
 pub(crate) fn notice(shared: &Shared, notice: Notice) {
-    let key = shared.key("n");
-    shared.apply(vec![Update::Put {
+    shared.apply(vec![put_notice(shared.key("n"), notice)]);
+}
+
+/// The update that puts `notice` into the thread as the entry `key`.
+pub(crate) fn put_notice(key: String, notice: Notice) -> Update {
+    Update::Put {
         lane: Lane::Main,
         key: Some(key),
         at: SystemTime::now(),
         entry: EntryKind::Notice(notice),
-    }]);
+    }
 }
 
 fn info(shared: &Shared, note: &Note) {
@@ -415,7 +405,7 @@ fn finish(shared: &Shared, streamed: &Streamed, reply: &Reply) {
         state.context_used = Some(used);
         state.compacted.take()
     };
-    let mut patch = usage(shared);
+    let mut patch = usage(&shared.lock());
     patch.context_used = Some(used);
     updates.push(Update::Usage(patch));
     if let Some(compacted) = compacted {
@@ -460,8 +450,7 @@ fn add(totals: &mut Totals, usage: &TurnUsage, cost: Option<f64>) {
 }
 
 /// The thread's usage as the totals have it; by model only while every model's cost is known.
-pub(crate) fn usage(shared: &Shared) -> UsagePatch {
-    let state = shared.lock();
+pub(crate) fn usage(state: &State) -> UsagePatch {
     let totals = state.totals;
     let mut models: Option<Vec<ModelCost>> = state
         .by_model
@@ -794,12 +783,12 @@ fn ask(shared: &Shared, cancel: &Cancel, call: &Asked<'_>, verdict: Verdict) -> 
         (None, Some(widen)) => Some(shared.wording.widening(widen)),
         (reason, None) => reason.map(|r| shared.wording.reason(&r)),
     };
-    let unsaved = std::mem::take(&mut shared.lock().step_unsaved);
+    let unsaved = shared.lock().take_step_unsaved();
     if unsaved {
         shared.save();
     }
     let (sender, receiver) = channel();
-    shared.lock().asks.insert(request.clone(), sender);
+    shared.lock().await_answer(&request, sender);
     shared.apply(vec![
         Update::Put {
             lane: Lane::Main,
@@ -829,7 +818,7 @@ fn ask(shared: &Shared, cancel: &Cancel, call: &Asked<'_>, verdict: Verdict) -> 
             Err(_) => break None,
         }
     };
-    shared.lock().asks.remove(&request);
+    shared.lock().take_request(&request);
     let picked = match choice {
         Some(Choice::Option(n)) => options.get(n).cloned(),
         Some(Choice::Dismiss) | None => None,
@@ -849,7 +838,7 @@ fn ask(shared: &Shared, cancel: &Cancel, call: &Asked<'_>, verdict: Verdict) -> 
             }
             if let Some(rule) = rule {
                 shared.lock().policy.rules.push(rule.clone());
-                (shared.sink)(Event::RuleAdded(rule));
+                shared.tell(Event::RuleAdded(rule));
             }
             (
                 RequestState::Decided(Decision::Allowed {

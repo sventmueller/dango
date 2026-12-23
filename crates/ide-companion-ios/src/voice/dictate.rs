@@ -2,7 +2,7 @@
 //! transcription turns the recording into text for the input field.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use block2::RcBlock;
@@ -12,18 +12,9 @@ use objc2_foundation::{
 use splat_i18n::t;
 
 use super::audio::{self, Audio};
-use super::realtime::RATE_HZ;
 use crate::dictation;
-
-/// A shorter press is a slip, not a dictation.
-const SHORTEST: Duration = Duration::from_millis(300);
-/// OpenAI refuses less than a tenth of a second as a corrupted file.
-pub(crate) const FEWEST_SAMPLES: usize = SAMPLES_PER_SECOND / 10;
-/// Five minutes of sound, well under the 25 MB the transcription takes.
-const MOST_SAMPLES: usize = 5 * 60 * SAMPLES_PER_SECOND;
-/// [`RATE_HZ`] as a count of samples.
-const SAMPLES_PER_SECOND: usize = 24_000;
-const _: () = assert!(SAMPLES_PER_SECOND as u64 == RATE_HZ);
+use crate::speech::dictating::MOST_SAMPLES;
+use crate::speech::realtime::RATE_HZ;
 
 /// The microphone while the button is held.
 pub(crate) struct Recording {
@@ -71,14 +62,12 @@ impl Recording {
         self.samples.lock().is_ok_and(|samples| samples.len() >= MOST_SAMPLES)
     }
 
-    /// Closes the microphone; gives what it heard, nothing for a slip.
-    pub(crate) fn finish(self) -> Option<Vec<i16>> {
+    /// Closes the microphone; gives how long it was open and what it heard.
+    pub(crate) fn finish(self) -> (Duration, Vec<i16>) {
         self.audio.stop();
         audio::deactivate();
-        if self.since.elapsed() < SHORTEST {
-            return None;
-        }
-        self.samples.lock().ok().map(|mut s| std::mem::take(&mut *s))
+        let mut samples = self.samples.lock().unwrap_or_else(PoisonError::into_inner);
+        (self.since.elapsed(), std::mem::take(&mut *samples))
     }
 }
 

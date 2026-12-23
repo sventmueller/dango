@@ -14,3 +14,8 @@
 "Voller Zugriff" = "Akses Penuh";
 "Zusammenarbeit" = "Kolaborasi";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Tidak jelas apakah agen sudah menerima pesan tersebut. Periksa percakapan sebelum Anda mengirimnya lagi.";
+"Der Agent kennt die Einstellung {} nicht." = "Agen tidak mengenal pengaturan {}.";
+"Der Agent nimmt gerade keine weiteren Anfragen an." = "Agen tidak menerima permintaan lagi saat ini.";
+"Die Antwort auf {} passt nicht zum Formular." = "Jawaban untuk {} tidak sesuai dengan formulir.";
+"Der Befehl ließ sich nicht vollständig lesen" = "Perintah tidak dapat dibaca seluruhnya";
+"Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Permintaan izin tidak dapat dibaca seluruhnya";

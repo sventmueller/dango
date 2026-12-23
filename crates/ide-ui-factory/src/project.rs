@@ -5,25 +5,27 @@
 //! the files that count for the review and the gate sandbox are editable; the gate commands and the prompt templates
 //! open in the editor, and the file's errors show in the user's words in the fixed head (E141, E190).
 
-use std::cell::{OnceCell, Ref, RefCell};
+use std::cell::{Cell, OnceCell, Ref, RefCell};
+use std::path::Path;
 
 use ide_core::explain::Explained;
 use ide_factory::event::PromptKind;
-use ide_factory::workflow::{TEMPLATE_DIR, WORKFLOW_FILE};
+use ide_factory::workflow::WORKFLOW_FILE;
 use ide_ui_common::util::{guarded, ns, set_action};
 use ide_ui_common::workspace_host::Files;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBackingStoreType, NSBox, NSBoxType, NSColor, NSLayoutConstraintOrientation, NSMenuItem, NSModalResponse,
-    NSPopUpButton, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView, NSWindow, NSWindowStyleMask,
+    NSBackingStoreType, NSBox, NSBoxType, NSColor, NSControl, NSLayoutConstraintOrientation, NSMenuItem,
+    NSModalResponse, NSPopUpButton, NSProgressIndicator, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation,
+    NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
 use crate::actions::Target;
-use crate::host::host;
+use crate::host::{host, template_file, workflow_file};
 use crate::model::settings::{Origin, ProjectFile, ProjectValue, choices};
 use crate::ui;
 use form::{CONTENT, Form};
@@ -49,7 +51,13 @@ const TEMPLATES: [PromptKind; 6] = [
 pub(crate) struct ProjectIvars {
     target: Target,
     file: RefCell<ProjectFile>,
+    /// The file as it read when the dialog opened, which saving expects to find.
+    opened: workflow_file::Opened,
     ui: OnceCell<ProjectUi>,
+    /// The controls that take no input while the file is being written.
+    paused: RefCell<Option<Vec<Retained<NSControl>>>>,
+    /// Whether the dialog opens again with the file as it reads then, once it closed.
+    reopens: Cell<bool>,
 }
 
 struct ProjectUi {
@@ -58,6 +66,7 @@ struct ProjectUi {
     problems: Retained<NSTextField>,
     rows: Vec<ValueRow>,
     template: Retained<NSPopUpButton>,
+    progress: Retained<NSProgressIndicator>,
 }
 
 /// A value's row: its control showing the value in effect, what the control showed of the file, its title, and the
@@ -108,7 +117,7 @@ define_class!(
 
         #[unsafe(method(ideFactoryProjectOpenFile:))]
         fn open_file_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.open(WORKFLOW_FILE));
+            guarded((), || self.open(&self.ivars().target.root().join(WORKFLOW_FILE)));
         }
 
         #[unsafe(method(ideFactoryProjectOpenTemplate:))]
@@ -135,11 +144,18 @@ pub(crate) fn show(target: &Target) {
     if parent.attachedSheet().is_some() {
         return;
     }
-    let mtm = window.mtm();
+    begin(target, &parent, window.mtm());
+}
+
+fn begin(target: &Target, parent: &NSWindow, mtm: MainThreadMarker) {
+    let (file, opened) = host().project_file(target.root());
     let ivars = ProjectIvars {
         target: target.clone(),
-        file: RefCell::new(host().project_file(target.root())),
+        file: RefCell::new(file),
+        opened,
         ui: OnceCell::new(),
+        paused: RefCell::new(None),
+        reopens: Cell::new(false),
     };
     // SAFETY: NSObject's initializer, called once on the newly allocated object.
     let sheet: Retained<ProjectSheet> = unsafe { msg_send![super(ProjectSheet::alloc(mtm).set_ivars(ivars)), init] };
@@ -151,7 +167,16 @@ pub(crate) fn show(target: &Target) {
     }
     let kept = sheet.clone();
     // The handler holds the sheet until it ends, since the panel holds its controls' target only weakly.
-    let done = block2::RcBlock::new(move |_response: NSModalResponse| guarded((), || drop(kept.retain())));
+    let done = block2::RcBlock::new(move |_response: NSModalResponse| {
+        guarded((), || {
+            let target = kept.ivars().target.clone();
+            if kept.ivars().reopens.take()
+                && let Some(parent) = target.window().window()
+            {
+                begin(&target, &parent, kept.mtm());
+            }
+        });
+    });
     parent.beginSheet_completionHandler(&sheet.ui().panel, Some(&done));
 }
 
@@ -195,13 +220,15 @@ impl ProjectSheet {
         body.setEdgeInsets(insets(space::M, space::GROUP));
         body.addArrangedSubview(&form.grid);
         let panel = panel(mtm, &folder);
-        panel.setContentView(Some(&self.layout(mtm, &header, &body)));
+        let progress = saving::progress(mtm);
+        panel.setContentView(Some(&self.layout(mtm, &header, &body, &progress)));
         ProjectUi {
             panel,
             roles,
             problems,
             rows,
             template,
+            progress,
         }
     }
 
@@ -222,7 +249,13 @@ impl ProjectSheet {
     }
 
     /// The sheet's content: the fixed head, the sections that scroll, a line, and the fixed buttons.
-    fn layout(&self, mtm: MainThreadMarker, header: &NSStackView, body: &NSStackView) -> Retained<NSView> {
+    fn layout(
+        &self,
+        mtm: MainThreadMarker,
+        header: &NSStackView,
+        body: &NSStackView,
+        progress: &NSProgressIndicator,
+    ) -> Retained<NSView> {
         let me: &AnyObject = self.as_ref();
         let scroll = ui::scrolling(mtm, body);
         scroll.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Vertical);
@@ -243,6 +276,7 @@ impl ProjectSheet {
         let spacer = NSView::new(mtm);
         spacer.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
         footer.addArrangedSubview(&spacer);
+        footer.addArrangedSubview(progress);
         footer.addArrangedSubview(&cancel);
         footer.addArrangedSubview(&save);
         let line = NSBox::new(mtm);
@@ -457,52 +491,29 @@ impl ProjectSheet {
         Ok(())
     }
 
-    fn save(&self) {
-        let before = self.ivars().file.borrow().errors();
-        if let Err(error) = self.take_fields() {
-            self.problem(&error.0);
-            return;
-        }
-        let after = self.ivars().file.borrow().errors();
-        if !after.is_empty() && after != before {
-            self.problem(&after.join("\n"));
-            return;
-        }
-        let text = self.ivars().file.borrow().text().to_string();
+    fn open(&self, path: &Path) {
         let target = self.ivars().target.clone();
-        match host().save_project_file(target.root(), &text) {
-            Ok(()) => {
-                self.close();
-                target.refresh();
-            }
-            Err(error) => self.problem(&error.0),
-        }
-    }
-
-    fn open(&self, relative: &str) {
-        let target = self.ivars().target.clone();
-        let path = target.root().join(relative);
         self.close();
-        target.window().open_file(&path);
+        target.window().open_file(path);
     }
 
     /// Opens the chosen template in the editor, written out first from the built-in one if the project has none.
     fn open_template(&self) {
         let index = usize::try_from(self.ui().template.indexOfSelectedItem()).unwrap_or(0);
         let kind = TEMPLATES.get(index).copied().unwrap_or(PromptKind::Build);
-        let relative = format!("{TEMPLATE_DIR}/{}", ide_factory::prompt::template_file(kind));
-        let path = self.ivars().target.root().join(&relative);
-        if !path.exists() {
-            let written = path
-                .parent()
-                .map_or(Ok(()), std::fs::create_dir_all)
-                .and_then(|()| write_new(&path, ide_factory::prompt::default_template(kind)));
-            if let Err(error) = written {
-                self.problem(&tf("Die Vorlage ließ sich nicht anlegen: {}", &[&error.to_string()]));
-                return;
+        let root = self.ivars().target.root();
+        let path = template_file::path(root, kind);
+        let me = Weak::from(self);
+        let then = Box::new(move |made| {
+            let Some(sheet) = me.load() else { return };
+            let shown = sheet.ui().panel.sheetParent().is_some();
+            match after_template(shown, made) {
+                AfterTemplate::Open => sheet.open(&path),
+                AfterTemplate::Say(problem) => sheet.problem(&problem),
+                AfterTemplate::Nothing => {}
             }
-        }
-        self.open(&relative);
+        });
+        host().provide_template(root, kind, then);
     }
 
     fn close(&self) {
@@ -554,11 +565,21 @@ fn path_sections() -> Vec<(&'static str, Option<&'static str>, Vec<ProjectValue>
     ]
 }
 
-/// Writes `text` as a new file at `path`; a file or a link already there, even one that leads nowhere, is left alone,
-/// so a link the project put in place of a template never makes the app write where it leads.
-fn write_new(path: &std::path::Path, text: &str) -> std::io::Result<()> {
-    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
-    std::io::Write::write_all(&mut file, text.as_bytes())
+/// What the dialog does once a template's file was made or not.
+#[derive(Debug, PartialEq, Eq)]
+enum AfterTemplate {
+    Open,
+    Say(String),
+    Nothing,
+}
+
+/// A dialog closed meanwhile, no longer `shown`, opens nothing: the user went on without it.
+fn after_template(shown: bool, made: std::io::Result<()>) -> AfterTemplate {
+    match made {
+        _ if !shown => AfterTemplate::Nothing,
+        Ok(()) => AfterTemplate::Open,
+        Err(error) => AfterTemplate::Say(tf("Die Vorlage ließ sich nicht anlegen: {}", &[&error.to_string()])),
+    }
 }
 
 fn insets(vertical: f64, horizontal: f64) -> NSEdgeInsets {
@@ -590,12 +611,13 @@ fn panel(mtm: MainThreadMarker, folder: &str) -> Retained<NSWindow> {
 
 pub(crate) mod form;
 pub(crate) mod roles;
+mod saving;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
 #[cfg(test)]
 mod tests {
-    use super::{ProjectValue, limit_groups, path_sections, write_new};
+    use super::{AfterTemplate, ProjectValue, after_template, limit_groups, path_sections};
 
     /// Every value the dialog shows a row or the roles' editor for, in its order.
     fn shown() -> Vec<ProjectValue> {
@@ -631,28 +653,14 @@ mod tests {
     }
 
     #[test]
-    fn a_template_is_not_written_into_a_missing_folder() {
-        let dir = std::env::temp_dir().join(format!("factory-missing-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(write_new(&dir.join("build.md"), "Build").is_err());
-        assert!(!dir.exists());
-    }
-
-    #[test]
-    fn a_template_is_written_only_where_nothing_stands() {
-        let dir = std::env::temp_dir().join(format!("factory-template-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("build.md");
-        write_new(&file, "Build {{title}}").unwrap();
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "Build {{title}}");
-        assert!(write_new(&file, "other").is_err());
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "Build {{title}}");
-        let elsewhere = dir.join("elsewhere.md");
-        let link = dir.join("review.md");
-        std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
-        assert!(write_new(&link, "Review").is_err());
-        assert!(!elsewhere.exists(), "nothing is written where a dangling link leads");
-        let _ = std::fs::remove_dir_all(&dir);
+    fn a_template_opens_or_says_why_not_only_while_the_dialog_is_there() {
+        let failed = || Err(std::io::Error::other("no way there"));
+        assert_eq!(after_template(true, Ok(())), AfterTemplate::Open);
+        let AfterTemplate::Say(problem) = after_template(true, failed()) else {
+            panic!("the dialog says what failed");
+        };
+        assert!(problem.contains("no way there"), "{problem}");
+        assert_eq!(after_template(false, Ok(())), AfterTemplate::Nothing);
+        assert_eq!(after_template(false, failed()), AfterTemplate::Nothing);
     }
 }

@@ -4,10 +4,10 @@
 //! anything else sees them, so they never reach the thread model, the subagent buffer or the deferred requests.
 
 use std::collections::VecDeque;
-use std::sync::mpsc::Sender;
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 use std::time::Duration;
 
+use ide_agent_core::Answering;
 use ide_agent_core::json::{lenient, object, read};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -26,7 +26,7 @@ const RETIRED: usize = 16;
 struct Question {
     id: i64,
     text: String,
-    tx: Sender<Answer>,
+    answering: Answering<SessionError>,
 }
 
 struct Side {
@@ -62,12 +62,6 @@ impl Asides {
     pub(super) fn owns(&self, thread: &str) -> bool {
         self.active.as_ref().and_then(|s| s.thread.as_deref()) == Some(thread)
             || self.retired.iter().any(|t| t == thread)
-    }
-
-    /// Drops every question; their replies then say the session has ended.
-    pub(super) fn clear(&mut self) {
-        self.active = None;
-        self.queue.clear();
     }
 
     /// Learns the last completed turn of a resumed thread's history.
@@ -240,7 +234,8 @@ impl Shared {
                 return;
             };
             let Some(ours) = state.thread_id.clone() else {
-                let _ = question.tx.send(Err(SessionError::Closed));
+                drop(state);
+                question.answering.answer(Err(SessionError::Closed));
                 return;
             };
             let (request, params) = match &state.asides.last_turn {
@@ -355,7 +350,7 @@ impl Shared {
                 reply::unit,
             ));
         }
-        let _ = side.question.tx.send(result.map(Value::String));
+        side.question.answering.answer(result.map(Value::String));
         self.begin_aside();
     }
 
@@ -364,8 +359,10 @@ impl Shared {
         let interrupt = {
             let mut state = self.core.state();
             if let Some(at) = state.asides.queue.iter().position(|q| q.id == id) {
-                if let Some(question) = state.asides.queue.remove(at) {
-                    let _ = question.tx.send(Err(error));
+                let question = state.asides.queue.remove(at);
+                drop(state);
+                if let Some(question) = question {
+                    question.answering.answer(Err(error));
                 }
                 return;
             }
@@ -382,19 +379,6 @@ impl Shared {
     }
 }
 
-/// Gives up question `id` once `after` has passed, should nobody wait for its reply.
-fn watch(shared: Weak<Shared>, id: i64, after: Duration) -> std::io::Result<()> {
-    std::thread::Builder::new()
-        .name("codex-aside".into())
-        .spawn(move || {
-            std::thread::sleep(after);
-            if let Some(shared) = shared.upgrade() {
-                shared.abandon_aside(id, SessionError::Timeout);
-            }
-        })
-        .map(drop)
-}
-
 impl Session {
     /// Asks `question` beside the thread, in an ephemeral copy that knows its completed turns, may only read and
     /// asks for nothing; the thread itself stays as it is. A question asked while another is answered waits for it.
@@ -404,26 +388,23 @@ impl Session {
             u32::try_from(state.asides.queue.len()).unwrap_or(u32::MAX) + u32::from(state.asides.active.is_some())
         };
         let timeout = ASIDE_TIMEOUT.saturating_mul(ahead.saturating_add(1));
-        let (tx, reply) = self.shared.detached(timeout, answer);
+        let (answering, reply) = reply::pair(answer);
         if self.thread_id().is_err() {
-            let _ = tx.send(Err(SessionError::Closed));
+            answering.answer(Err(SessionError::Closed));
             return reply;
         }
+        let id = self.shared.next_id();
         self.shared.core.state().asides.queue.push_back(Question {
-            id: reply.id(),
+            id,
             text: question.to_string(),
-            tx,
+            answering,
         });
-        if watch(
-            Arc::downgrade(&self.shared),
-            reply.id(),
-            timeout + Duration::from_secs(1),
-        )
-        .is_err()
-        {
-            self.shared.abandon_aside(reply.id(), SessionError::Closed);
-            return reply;
-        }
+        let shared = Arc::downgrade(&self.shared);
+        ide_core::timer::after(timeout, move || {
+            if let Some(shared) = shared.upgrade() {
+                shared.abandon_aside(id, SessionError::Timeout);
+            }
+        });
         self.shared.begin_aside();
         reply
     }

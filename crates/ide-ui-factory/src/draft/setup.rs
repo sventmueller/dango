@@ -135,11 +135,16 @@ impl SetupView {
         let mtm = tab.mtm();
         let me: &AnyObject = tab.as_ref();
         let editing = self.editing();
+        let typed: Vec<String> = (self.fields().iter().map(|f| f.stringValue().to_string())).collect();
+        let before = self.shape.borrow().as_ref().map(|(names, _)| names.clone());
+        let same_fields =
+            before.is_some_and(|before| before.is_empty() || Some(&before) == shape.as_ref().map(|s| &s.0));
         ui::clear(&self.commands);
         self.field_widths.borrow_mut().clear();
         let caption = ide_ui_common::util::label(mtm, t("Prüfbefehl"));
         self.commands.addArrangedSubview(&caption);
-        for (name, run) in command_lines(setup) {
+        for (at, (name, run)) in command_lines(setup).into_iter().enumerate() {
+            let run = newest(typed.get(at).filter(|_| same_fields), run);
             let field = crate::actions::line_field(mtm, run, t("Prüfbefehl, etwa make test"));
             field.setFont(Some(&ide_ui_common::style::mono(ide_ui_common::style::CODE)));
             if !name.is_empty() {
@@ -290,6 +295,15 @@ fn command_lines(setup: &Setup) -> Vec<(&str, &str)> {
     }
 }
 
+/// What a command field built again holds: what the user `typed` in it, which a server may answer only a part of yet
+/// (E430), else the setup's `run`.
+fn newest<'a>(typed: Option<&'a String>, run: &'a str) -> &'a str {
+    typed
+        .map(String::as_str)
+        .filter(|typed| !typed.is_empty())
+        .unwrap_or(run)
+}
+
 /// The end of what a failed trial printed; nothing for any other trial.
 fn excerpt_tail(trial: &Trial) -> String {
     let excerpt = match trial {
@@ -333,6 +347,13 @@ mod tests {
         ];
         let setup = Setup::new(commands, Vec::new(), Vec::new(), GateSandbox::default(), Vec::new());
         assert_eq!(command_lines(&setup), [("test", "make test"), ("lint", "make lint")]);
+    }
+
+    #[test]
+    fn a_field_built_again_keeps_what_was_typed_past_the_setups_answer() {
+        assert_eq!(newest(Some(&"make test".into()), "m"), "make test");
+        assert_eq!(newest(Some(&String::new()), "make test"), "make test");
+        assert_eq!(newest(None, "make test"), "make test");
     }
 
     #[test]

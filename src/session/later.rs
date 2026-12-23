@@ -1,7 +1,7 @@
 //! The workspaces that were off screen at the last quit come back after the windows show, one per turn of the main
 //! queue, each in its place of its group (E202); their rows show in the workspaces panel from the start.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 use dispatch2::MainThreadBound;
@@ -10,7 +10,7 @@ use objc2::rc::Retained;
 
 use super::{Restore, WindowRecord};
 use crate::context::AppContext;
-use crate::util::{main_on_run_loop, main_soon};
+use crate::util::main_soon;
 use crate::window::WindowController;
 use crate::window::workspaces::Coming;
 
@@ -55,25 +55,10 @@ impl Waiting {
     }
 }
 
-/// The places among `windows` of the workspaces that come back at once: of each group the one that showed, else its
-/// first.
-pub(super) fn fronts(windows: &[WindowRecord]) -> HashSet<usize> {
-    let mut fronts: HashMap<usize, usize> = HashMap::new();
-    for (index, window) in windows.iter().enumerate() {
-        if let Some(group) = window.group {
-            let first = *fronts.entry(group).or_insert(index);
-            if window.shown && !windows[first].shown {
-                fronts.insert(group, index);
-            }
-        }
-    }
-    fronts.into_values().collect()
-}
-
 /// What the workspaces still to come back need.
 pub(super) struct Later {
     pub(super) cx: Rc<AppContext>,
-    pub(super) restore: Restore,
+    pub(super) restore: Rc<Restore>,
     pub(super) windows: Vec<WindowRecord>,
     pub(super) waiting: Waiting,
     /// The machines of the remote workspaces, held until their windows hold them.
@@ -174,38 +159,7 @@ fn finish(later: Later) {
     drop(remotes);
     cx.workspaces().arrived(None);
     cx.session().set_restoring(false);
-    let files = restore.files;
-    if !files.is_empty() {
-        main_on_run_loop(move || crate::editor::check_recovered(&files));
-    }
+    restore.all_opened();
     crate::session::changed();
     crate::server_tabs::follow_all(&cx);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn member(group: Option<usize>, shown: bool) -> WindowRecord {
-        WindowRecord {
-            group,
-            shown,
-            ..WindowRecord::default()
-        }
-    }
-
-    #[test]
-    fn of_each_group_the_one_that_showed_comes_back_at_once_else_its_first() {
-        let windows = [
-            member(Some(0), false),
-            member(None, false),
-            member(Some(0), true),
-            member(Some(1), false),
-            member(Some(0), false),
-            member(Some(1), false),
-        ];
-        let mut fronts: Vec<usize> = fronts(&windows).into_iter().collect();
-        fronts.sort_unstable();
-        assert_eq!(fronts, vec![2, 3]);
-    }
 }

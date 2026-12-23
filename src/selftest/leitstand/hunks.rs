@@ -19,7 +19,7 @@ use ide_session::{End, Script, ScriptTurn, Step};
 use super::super::helpers::wait_within;
 use super::super::{check, finish, give_up, give_up_saying};
 use super::setup::state;
-use crate::leitstand::Command;
+use ide_leitstand::Command;
 
 const SCENARIO: &str = "leitstand-hunks";
 const PROJECT: &str = "leitstand-hunks-project";

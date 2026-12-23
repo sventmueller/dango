@@ -5,6 +5,7 @@ use std::ptr::NonNull;
 
 use block2::RcBlock;
 use dispatch2::{DispatchQueue, MainThreadBound};
+use ide_wire_types::capability::PHONE;
 use objc2::rc::{Retained, Weak};
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_ui_kit::{UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlertControllerStyle, UIViewController};
@@ -12,6 +13,7 @@ use splat_i18n::{t, tf};
 
 use super::fit::words;
 use super::known::{title, with_server};
+use super::route::Route;
 use super::{Connection, Server, keychain, pair};
 use crate::appearance::{guarded, ns};
 
@@ -142,7 +144,7 @@ fn ask_code(from: &UIViewController, address: String) {
 
 /// Connects to `server`, shown as `name`, and tells what it holds, or why it does not answer.
 fn check(from: &UIViewController, server: Server, name: String) {
-    let in_icloud = (server.prefix.as_deref()).is_some_and(|prefix| super::direct_only(prefix).is_none());
+    let in_icloud = (server.prefix.as_deref()).is_some_and(|prefix| !Route::of_prefix(prefix).is_direct_only());
     in_background(
         from,
         move || {
@@ -150,7 +152,7 @@ fn check(from: &UIViewController, server: Server, name: String) {
             let status = connection.status()?;
             let snapshot = match connection.companion_snapshot() {
                 Ok(snapshot) => snapshot,
-                Err(_) if !connection.can.can(super::PHONE) => {
+                Err(_) if !connection.can.can(PHONE) => {
                     super::snapshot(&server.name, &status, &connection.terminals()?)
                 }
                 Err(why) => return Err(why),

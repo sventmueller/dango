@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "لم يشغّله أي اختبار";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "شغّلته الاختبارات؛ وقد تغيّر الملف منذ ذلك الحين";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "لم يشغّله أي اختبار؛ وقد تغيّر الملف منذ ذلك الحين";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "تعذّرت قراءة بقية رسالة Commit. {}";

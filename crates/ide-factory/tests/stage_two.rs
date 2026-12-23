@@ -251,7 +251,7 @@ fn interventions_are_deviations_and_the_gate_waits_for_the_queue() {
         "the user's message is still queued"
     );
     app.send(InputKind::Session(id.clone(), session, queued(0)));
-    assert_eq!(*app.get(&id).phase(), Phase::TurnScan);
+    assert_eq!(app.get(&id).phase(), Phase::TurnScan);
     app.hold.clear();
     app.pending.retain(|e| support::kind(e) != "send_prompt");
     app.settle();

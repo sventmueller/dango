@@ -1,9 +1,11 @@
-- Terminal trên iPhone nay hiển thị trực tiếp: có màu, không có độ trễ đáng kể, có thanh phím cho mũi tên, Return và Esc cùng một ô cho văn bản dài hơn. Nếu không thể kết nối trực tiếp tới máy Mac hoặc máy chủ, dữ liệu nhập cho máy Mac sẽ đi qua iCloud với độ trễ.
-- iPhone có thể kết nối trực tiếp trong mạng của bạn, kể cả khi không có Tailscale. Tính năng này tắt cho đến khi bạn bật “Cả trong mạng cục bộ” trong cài đặt; chỉ thiết bị đã ghép đôi mới vào được.
-- Hình ảnh do công cụ trả về, như ảnh chụp màn hình và tệp ảnh đã đọc, hiện bên dưới thẻ của chúng trên máy Mac và iPhone và có thể mở lớn. iPhone cũng hiển thị ảnh bạn đã gửi và hình ảnh từ các agent phụ.
-- Các hộp thoại của agent, như quyền, máy chủ MCP, hook, skill và plugin, dùng chung một bố cục rõ ràng hơn; phần xác nhận hiện trong đúng cửa sổ liên quan.
-- Codex hiển thị đúng quyền mà nó đang thực sự dùng, việc thoát và lưu văn bản chưa lưu không còn bị treo, và máy chủ không còn ghi các biến môi trường của terminal, vốn có thể chứa bí mật, vào đĩa.
-- Các tab giữ nguyên thứ tự sau khi khởi động lại, terminal được khôi phục không còn xuất hiện hai lần, và không gian làm việc bị mất thư mục không còn mở hết cửa sổ này đến cửa sổ khác. Nhiều tab trong một khung chia sẽ cuộn thay vì làm cửa sổ rộng ra.
-- ⌘Esc chuyển đổi ổn định giữa trình soạn thảo và ô nhập của agent đang ở phía trước.
-- Không gian làm việc chạy nền dùng ít bộ nhớ hơn, và ứng dụng đã cài chiếm ít dung lượng đĩa hơn.
-- CI với Forgejo, Gitea, GitHub và GitLab cũng hoạt động khi remote của bạn dùng bí danh SSH: nhập tên thật vào “Máy chủ API” trong cài đặt.
+- Việc lưu không còn ghi đè lên nội dung mà một chương trình khác, chẳng hạn một agent, ghi vào cùng tệp trong cùng thời điểm. Các thay đổi từ bên ngoài được so sánh trong nền, nên các tệp lớn đang mở không còn làm trình soạn thảo bị giật.
+- Dango hiểu lệnh shell chính xác hơn trước khi chạy chúng cho agent: nhận ra các tùy chọn che giấu một lệnh phá hủy, từ chối ghi vào thiết bị đĩa, và hỏi trước về những gì nó không hiểu. Vì vậy, với các tùy chọn hiếm gặp, giờ đây Dango hỏi thường xuyên hơn trước.
+- Các yêu cầu phê duyệt không thể đọc được đầy đủ sẽ cho biết điều đó và không đề xuất quyền vĩnh viễn. Yêu cầu truy cập mạng của Codex có nêu địa chỉ.
+- Software Factory phân biệt lỗi với kết quả trống: phiếu công việc dừng lại kèm lý do thay vì chạy tiếp, sự cố Git ngắn được thử lại, và các dự án không còn phải chờ nhau. Phiếu công việc định kỳ không còn khởi chạy cùng lúc khi tệp lịch của chúng bị hỏng.
+- Phiếu công việc do phiên bản Dango mới hơn ghi được phiên bản cũ hơn hiển thị, nhưng không bao giờ bị thay đổi hay cắt bớt.
+- Lưu cài đặt Software Factory của dự án từ xa không còn làm ứng dụng bị treo, và ứng dụng sẽ hỏi trước khi thay thế các thay đổi mà người khác đã thực hiện trong lúc đó.
+- Bản nháp của phiếu công việc mới trong Software Factory không còn tự đóng, và phiên bản cũ hơn không còn thay thế nội dung bạn vừa nhập.
+- Agent bị lỗi hiển thị “Thất bại” thay vì “Đang chờ bạn”, và agent bị sập không còn để tab của nó ở trạng thái bận.
+- Terminal không thể vẽ không còn làm chậm các terminal khác.
+- Phiên đăng nhập GitLab được giữ nguyên khi nhiều phần của Dango cùng lúc gia hạn, và việc kết nối lại ngay sau khi ngắt kết nối một không gian làm việc từ xa đã hoạt động.
+- Đổi thư mục đồng bộ cài đặt có hiệu lực ngay, tệp phím tắt không đọc được không bao giờ bị ghi đè, và cài đặt không lưu được sẽ thông báo điều đó.

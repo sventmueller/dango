@@ -212,10 +212,11 @@ fn a_refused_command_fails_its_tool_call() {
 }
 
 #[test]
-fn cancelling_ends_the_turn_and_says_so() {
+fn a_turn_refuses_a_second_prompt_and_cancelling_ends_it_and_says_so() {
     let dir = scratch("acp-session");
     let (session, _, _) = ready("basic", &dir);
     session.send(message("go slow")).unwrap();
+    assert_eq!(session.send(message("me too")), Err(SessionError::Busy));
     wait("the first chunk", || {
         session
             .snapshot()
@@ -228,6 +229,13 @@ fn cancelling_ends_the_turn_and_says_so() {
     let thread = session.snapshot();
     let last = &thread.entries(&Lane::Main).last().unwrap().kind;
     assert!(matches!(last, EntryKind::Notice(Notice::Interrupted)), "{last:?}");
+    let asked = |thread: &Thread| {
+        let kinds = thread.entries(&Lane::Main).iter().map(|e| &e.kind);
+        kinds.filter(|k| matches!(k, EntryKind::UserMessage(_))).count()
+    };
+    assert_eq!(asked(&thread), 1, "a refused prompt leaves no entry");
+    session.send(message("go slow")).unwrap();
+    assert_eq!(asked(&session.snapshot()), 2, "the next turn may begin");
     session.stop(Duration::from_millis(500));
 }
 

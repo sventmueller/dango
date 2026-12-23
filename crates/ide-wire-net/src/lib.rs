@@ -32,7 +32,7 @@ pub mod opening;
 mod pump;
 mod tls;
 
-pub use frame::{read_frame, read_frame_up_to, write_frame};
+pub use frame::{read_frame, write_frame};
 pub use keys::{DeviceKey, DeviceKeys, KeyPair, PublicKey, Secret};
 pub use opening::{Credentials, Key};
 pub use pump::pump;

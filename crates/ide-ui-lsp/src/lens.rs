@@ -4,8 +4,9 @@
 
 use std::sync::{Arc, Mutex};
 
+use crate::keys;
 use ide_core::LockRepairing;
-use ide_core::settings::{Settings, keys};
+use ide_core::settings::Settings;
 use ide_document::Revision;
 use ide_lsp::Lens;
 use ide_lsp::lsp_types::{Command, Location};
@@ -47,9 +48,7 @@ fn enabled_in(state: &LspState) -> bool {
 /// the app calls on every change of a setting.
 pub fn set_enabled(on: bool) {
     let mut settings = Settings::load_user();
-    if let Err(error) = settings.set(&keys::CODE_LENS, &on) {
-        ide_ui_common::diag::report("saving the code lens setting", error);
-    }
+    ide_ui_common::unsaved::kept("saving the code lens setting", settings.set(&keys::CODE_LENS, &on));
 }
 
 /// The setting changed, here or on another Mac: every editor of `state` follows it.

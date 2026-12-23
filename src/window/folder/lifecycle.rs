@@ -2,10 +2,9 @@
 //! `PARTS`, and every path that opens, trusts, replaces or closes a folder goes through the functions here, so no part
 //! misses one of them.
 
+use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
-
-use objc2::DefinedClass;
 
 use ide_ui_common::workbench::Panel;
 
@@ -186,19 +185,66 @@ fn parts(chosen: impl Fn(&Part) -> bool) -> u32 {
     PARTS.iter().enumerate().map(bit).sum()
 }
 
+/// Which parts of a window still wait to attach to its folder, as bits by their place in [`PARTS`].
+#[derive(Default)]
+pub(super) struct Attachments {
+    waiting: Cell<u32>,
+    /// Counts the folders the window took up, so a part waiting for an earlier one does not attach.
+    round: Cell<u64>,
+}
+
+impl Attachments {
+    /// The window took up another folder, which every part with something to attach waits for.
+    fn begin(&self) {
+        self.round.set(self.round.get() + 1);
+        self.waiting.set(parts(|part| part.attached.is_some()));
+    }
+
+    /// The folder closed: nothing waits for it any more.
+    fn end(&self) {
+        self.waiting.set(0);
+    }
+
+    fn waiting(&self) -> u32 {
+        self.waiting.get()
+    }
+
+    fn waits(&self, at: usize) -> bool {
+        self.waiting.get() & (1 << at) != 0
+    }
+
+    /// The part at `at` attaches now.
+    fn attached(&self, at: usize) {
+        self.waiting.set(self.waiting.get() & !(1 << at));
+    }
+
+    /// The part at `at` let go and waits again.
+    fn released(&self, at: usize) {
+        self.waiting.set(self.waiting.get() | 1 << at);
+    }
+
+    /// The part that attaches next, of a window that is `away` off screen or not; none when the window took up another
+    /// folder since its `round`-th.
+    fn next(&self, round: u64, away: bool) -> Option<(usize, &'static Part)> {
+        if self.round.get() != round {
+            return None;
+        }
+        let ready = |(at, part): &(usize, &Part)| self.waits(*at) && (part.behind || !away);
+        PARTS.iter().enumerate().find(ready)
+    }
+}
+
 impl Folder<'_> {
     /// The window's folder opened; every part takes it up, one after the other once the window has drawn its first
     /// frame, Git first and the debugger last. While the window is off screen most wait until it comes forward.
     pub(in crate::window) fn folder_attached(&self) {
-        let folder = self.state;
-        folder.attachments.set(folder.attachments.get() + 1);
-        folder.waiting_parts.set(parts(|part| part.attached.is_some()));
+        self.state.attachments.begin();
         self.attach_soon();
     }
 
     fn attach_soon(&self) {
         let (cx, window) = (Rc::clone(self.controller.context()), self.controller.id());
-        let round = self.state.attachments.get();
+        let round = self.state.attachments.round.get();
         crate::util::after_frame(move || attach_next(&cx, window, round));
     }
 
@@ -214,7 +260,7 @@ impl Folder<'_> {
 
     /// The window comes forward: the panel it shows attaches now, the other parts that waited for this one per frame.
     pub(in crate::window) fn attach_in_front(&self) {
-        if self.state.waiting_parts.get() == 0 {
+        if self.state.attachments.waiting() == 0 {
             return;
         }
         if let Some(panel) = self.controller.sidebar().shown_panel() {
@@ -226,28 +272,29 @@ impl Folder<'_> {
     /// Attaches those of `wanted` that still wait.
     fn attach_now(&self, wanted: u32) {
         for (at, part) in PARTS.iter().enumerate() {
-            if wanted & self.state.waiting_parts.get() & (1 << at) != 0 {
-                attach_part(self.controller, at, part);
+            if wanted & (1 << at) != 0 && self.state.attachments.waits(at) {
+                self.attach_part(at, part);
             }
         }
     }
 
     /// Lets go of the panels that attach again once the window, off screen now, comes forward.
     pub(crate) fn release_panels(&self) {
-        let waiting = &self.state.waiting_parts;
         for (at, part) in PARTS.iter().enumerate() {
-            let attached = waiting.get() & (1 << at) == 0;
+            let attached = !self.is_loading() && !self.state.attachments.waits(at);
             if let (true, Some(release), Some(panel)) = (attached, part.released, part.panel) {
                 release(self.controller);
                 self.controller.sidebar().clear_panel(panel);
-                waiting.set(waiting.get() | 1 << at);
+                self.state.attachments.released(at);
             }
         }
     }
 
     /// The window's folder closes, for good or for another folder: the search stops and every part lets it go.
     pub(in crate::window) fn closes(&self) {
-        self.state.waiting_parts.set(0);
+        self.state.attachments.end();
+        self.state.reading.end();
+        self.controller.restoring().expect(None);
         if let Some(search) = self.state.search.borrow().as_ref() {
             search.stop();
         }
@@ -255,27 +302,37 @@ impl Folder<'_> {
             (part.closed)(self.controller);
         }
     }
+
+    /// Attaches the waiting `part`, the one at `at` in [`PARTS`].
+    fn attach_part(&self, at: usize, part: &Part) {
+        self.state.attachments.attached(at);
+        if let Some(attach) = part.attached
+            && (part.remote || crate::window::remote_of(self.controller).is_none())
+        {
+            attach(self.controller);
+        }
+        if self.state.attachments.waiting() == 0 {
+            // Gutters drawn before the debugger and the tests panel attached lack their marks.
+            crate::debug::refresh_editors(self.controller);
+        }
+    }
 }
 
 /// The user trusts `root` now; the parts of every window that shows it may start what they waited for.
-pub(in crate::window) fn trust_changed(cx: &Rc<AppContext>, root: &Path) {
+pub(crate) fn trust_changed(cx: &Rc<AppContext>, root: &Path) {
     for part in PARTS {
         (part.trust_changed)(cx, root);
     }
 }
 
-/// Attaches the waiting `part`, the one at `at` in [`PARTS`].
-fn attach_part(controller: &WindowController, at: usize, part: &Part) {
-    let waiting = &controller.ivars().folder.waiting_parts;
-    waiting.set(waiting.get() & !(1 << at));
-    if let Some(attach) = part.attached
-        && (part.remote || crate::window::remote_of(controller).is_none())
-    {
-        attach(controller);
-    }
-    if waiting.get() == 0 {
-        // Gutters drawn before the debugger and the tests panel attached lack their marks.
-        crate::debug::refresh_editors(controller);
+/// The folder of `controller`'s window, at `root`, came after the window showed: what opened in the window meanwhile
+/// takes it up, and what runs only in a `trusted` folder starts.
+pub(super) fn came_late(controller: &WindowController, root: &Path, trusted: bool) {
+    ide_ui_lsp::trust_changed(root);
+    crate::editor::git_changed(root);
+    if trusted {
+        ide_ui_agent::trust_changed(&controller.handle());
+        crate::terminal::trust_changed(controller.context(), root);
     }
 }
 
@@ -285,16 +342,11 @@ fn attach_next(cx: &Rc<AppContext>, window: WindowId, round: u64) {
     let Some(controller) = cx.windows().get(window.get()) else {
         return;
     };
-    let folder = &controller.ivars().folder;
-    if folder.attachments.get() != round {
-        return;
-    }
-    let away = controller.workspace().is_away();
-    let wanted = folder.waiting_parts.get() & parts(|part| part.behind || !away);
-    let next = PARTS.iter().enumerate().find(|(at, _)| wanted & (1 << at) != 0);
+    let folder = controller.folder();
+    let next = folder.state.attachments.next(round, controller.workspace().is_away());
     if let Some((at, part)) = next {
-        attach_part(&controller, at, part);
-        controller.folder().attach_soon();
+        folder.attach_part(at, part);
+        folder.attach_soon();
     }
 }
 
@@ -311,5 +363,45 @@ mod tests {
         }
         assert_eq!(parts(|_| true).count_ones() as usize, PARTS.len());
         assert_eq!(parts(|part| part.panel == Some(Panel::Git)).count_ones(), 2);
+    }
+
+    #[test]
+    fn a_window_off_screen_attaches_only_what_works_behind() {
+        let attachments = Attachments::default();
+        attachments.begin();
+        let round = attachments.round.get();
+        while let Some((at, part)) = attachments.next(round, true) {
+            assert!(part.behind);
+            attachments.attached(at);
+        }
+        assert_eq!(
+            attachments.waiting(),
+            parts(|part| part.attached.is_some() && !part.behind)
+        );
+        while let Some((at, _)) = attachments.next(round, false) {
+            attachments.attached(at);
+        }
+        assert_eq!(attachments.waiting(), 0);
+    }
+
+    #[test]
+    fn what_waits_for_an_earlier_folder_does_not_attach_to_the_next() {
+        let attachments = Attachments::default();
+        attachments.begin();
+        let first = attachments.round.get();
+        attachments.begin();
+        assert!(attachments.next(first, false).is_none());
+        assert!(attachments.next(first + 1, false).is_some());
+        attachments.end();
+        assert!(attachments.next(first + 1, false).is_none());
+    }
+
+    #[test]
+    fn a_released_part_waits_again() {
+        let attachments = Attachments::default();
+        attachments.released(2);
+        assert!(attachments.waits(2) && !attachments.waits(1));
+        attachments.attached(2);
+        assert_eq!(attachments.waiting(), 0);
     }
 }

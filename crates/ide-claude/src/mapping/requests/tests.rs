@@ -1,8 +1,9 @@
 use std::time::SystemTime;
 
-use ide_thread::{Activity, Decision, EntryKind, Lane, RequestState, Thread, ThreadId};
+use ide_thread::{Activity, Decision, EntryKind, Lane, PermissionOption, RequestState, Thread, ThreadId};
 
 use super::super::Mapper;
+use super::permission_request;
 use crate::control::PermissionAsk;
 use crate::protocol::parse;
 
@@ -31,7 +32,9 @@ impl Run {
             input: serde_json::json!({"command": "ls", "questions": [{"question": "Which?", "options": []}]}),
             ..PermissionAsk::default()
         };
-        let updates = self.mapper.permission(request_id, &ask, SystemTime::UNIX_EPOCH);
+        let updates = self
+            .mapper
+            .permission(request_id, Box::new(ask), SystemTime::UNIX_EPOCH);
         self.thread.apply_all(updates);
     }
 
@@ -147,7 +150,7 @@ fn a_question_answered_elsewhere_takes_the_results_answers_and_leaves_the_regist
     run.frame(&assistant("a1", "", "q1", "AskUserQuestion"));
     run.ask("r1", "AskUserQuestion", "q1");
     run.frame(&tool_result("q1", r#"{"answers":{"Which?":"There"}}"#, false));
-    assert!(!run.mapper.asking("r1"));
+    assert!(run.mapper.asked("r1").is_none());
     run.withdraw("r1");
     let RequestState::Decided(Decision::Answered(answers)) = run.state("q1") else {
         panic!("answered: {:?}", run.state("q1"));
@@ -172,7 +175,7 @@ fn a_permission_settled_elsewhere_stops_waiting() {
         run.ask("r1", "Bash", "t1");
         assert_eq!(run.thread.pending_requests().len(), 1);
         run.frame(&tool_result("t1", "null", failed));
-        assert!(!run.mapper.asking("r1"));
+        assert!(run.mapper.asked("r1").is_none());
         assert_eq!(run.state("perm:r1"), expected);
         assert!(run.thread.pending_requests().is_empty());
     }
@@ -235,4 +238,40 @@ fn the_main_lane_alone_is_withdrawn_at_a_turns_end() {
         .clone();
     assert_eq!(lane, Lane::Subagent("toolu_bg".into()));
     assert_eq!(run.state("p1"), RequestState::Pending);
+}
+
+#[test]
+fn a_shell_request_without_a_readable_command_offers_no_rule_and_says_so() {
+    let suggestion = serde_json::json!({"type": "addRules", "behavior": "allow", "destination": "session",
+        "rules": [{"toolName": "Bash", "ruleContent": "ls:*"}]});
+    let asked = |input: serde_json::Value| {
+        let ask = PermissionAsk {
+            tool_name: "Bash".into(),
+            input,
+            permission_suggestions: vec![suggestion.clone()],
+            decision_reason: Some("why".into()),
+            ..PermissionAsk::default()
+        };
+        assert_eq!(ask.keeps_rules(), ask.unreadable().is_none());
+        match permission_request("r1", &ask) {
+            EntryKind::PermissionRequest(request) => request,
+            other => panic!("{other:?}"),
+        }
+    };
+    let readable = asked(serde_json::json!({"command": "ls"}));
+    assert_eq!(readable.options.len(), 3);
+    assert_eq!(readable.reason.as_deref(), Some("why"));
+    for input in [
+        serde_json::json!({}),
+        serde_json::json!({"command": 7}),
+        serde_json::json!({"command": ""}),
+    ] {
+        let request = asked(input);
+        assert_eq!(request.options, [PermissionOption::AllowOnce, PermissionOption::Deny]);
+        assert!(request.default_to_no);
+        assert_eq!(
+            request.reason,
+            Some(ide_agent_core::Unreadable::Command.reason(Some("why")))
+        );
+    }
 }

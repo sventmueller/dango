@@ -70,6 +70,13 @@ pub(crate) fn moved(view: &dyn Editor) {
     let revision = view.document().revision();
     let (serial, waiting, stale) = {
         let Ok(mut view_state) = view.lsp().try_borrow_mut() else {
+            // Moved from inside code that holds the state: the move counts once that code is done.
+            let serial = view.serial();
+            main_soon(move || {
+                if let Some(view) = crate::host::find_editor(serial) {
+                    moved(&*view);
+                }
+            });
             return;
         };
         let serial = view_state.serial;
@@ -95,9 +102,7 @@ pub(crate) fn moved(view: &dyn Editor) {
 /// The text of `view` changed: its marks no longer lie on the symbol, so they go before the caret rests again.
 pub(crate) fn edited(view: &dyn Editor, change: &ide_document::Change) {
     let stale = {
-        let Ok(mut view_state) = view.lsp().try_borrow_mut() else {
-            return;
-        };
+        let mut view_state = view.lsp().borrow_mut();
         view_state.occurrences.asked += 1;
         view_state.occurrences.shown.take()
     };

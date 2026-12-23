@@ -1,9 +1,7 @@
 //! What the iPhone does with a server's list of workspaces (docs/phase-25.md, E388): what a server says it can, the
 //! id that names the server itself, and the folders to pick a new workspace from.
 
-use serde::{Deserialize, Serialize};
-
-use crate::{Snapshot, mac_prefix};
+use crate::{Snapshot, Snapshots, mac_prefix};
 
 /// The server makes workspaces, as [`crate::Action::CreateWorkspace`] asks.
 pub const CAN_CREATE: &str = "workspaces.create";
@@ -31,19 +29,6 @@ pub fn is_server_target(id: &str) -> bool {
     id.split_once('-').is_some_and(|(_, rest)| rest == SERVER_SUFFIX)
 }
 
-/// The folders inside one folder of a server, for picking a new workspace's folder.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FolderList {
-    /// The folder's path on the server, which the next [`crate::Want::Folders`] and a new workspace name.
-    pub folder: String,
-    /// The path as the server shows it, with `~` for the home folder.
-    pub shown: String,
-    /// The folder above, `None` at the home folder, above which nothing is shown.
-    pub parent: Option<String>,
-    /// The names of the folders in it, without hidden ones.
-    pub folders: Vec<String>,
-}
-
 /// A server as a section of the app shows it: the prefix of its ids and what it can.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Host {
@@ -68,6 +53,13 @@ impl Host {
     /// The id that names the server itself.
     pub fn target(&self) -> Option<String> {
         self.prefix.as_deref().map(server_target)
+    }
+}
+
+impl Snapshots {
+    /// The prefix and abilities of each section of [`Snapshots::groups`], in the same order.
+    pub fn hosts(&self) -> Vec<Host> {
+        self.0.iter().map(Host::of).collect()
     }
 }
 
@@ -181,7 +173,7 @@ mod tests {
     fn folders_and_running_work_survive_their_detail() {
         use crate::Detail;
         for detail in [
-            Detail::Folders(FolderList {
+            Detail::Folders(crate::FolderList {
                 folder: "/home/me".into(),
                 shown: "~".into(),
                 parent: None,

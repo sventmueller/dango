@@ -91,7 +91,7 @@ impl Parking {
         tab: &AgentTab,
         then: impl FnOnce(&AgentTab) + Send + 'static,
     ) -> impl FnOnce() + Send + 'static {
-        let tab = MainThreadBound::new(tab.me.borrow().clone(), tab.mtm);
+        let tab = MainThreadBound::new(tab.identity.weak(), tab.mtm);
         move || {
             if let Some(tab) = MainThreadMarker::new().and_then(|mtm| tab.get(mtm).upgrade()) {
                 then(&tab);
@@ -201,7 +201,7 @@ impl Parking {
         let Some(sessions) = tab.launcher.sessions().cloned() else {
             return self.open_parked(tab);
         };
-        let me = tab.me.borrow().clone();
+        let me = tab.identity.weak();
         let asked = sessions.clone();
         sessions.when_ready(Box::new(move || {
             let Some(tab) = me.upgrade() else { return };
@@ -217,7 +217,7 @@ impl Parking {
     fn open_parked(&self, tab: &AgentTab) {
         let refused =
             (tab.controller()).is_some_and(|controller| super::tab_trust::refused(tab, &controller).is_some());
-        if !matches!(tab.agent, Agent::Claude) || tab.is_driven() || refused {
+        if !matches!(tab.identity.agent(), Agent::Claude) || tab.is_driven() || refused {
             tab.launcher.start(tab);
             return;
         }
@@ -231,12 +231,12 @@ impl Parking {
         else {
             return;
         };
-        if transcript.is_none() && !crate::remote_transcript::is_remote(&tab.cwd) {
+        if transcript.is_none() && !crate::remote_transcript::is_remote(tab.cwd()) {
             return;
         }
-        let bound = MainThreadBound::new(tab.me.borrow().clone(), tab.mtm);
+        let bound = MainThreadBound::new(tab.identity.weak(), tab.mtm);
         let thread = tab.snapshot();
-        let cwd = tab.cwd.clone();
+        let cwd = tab.cwd().to_path_buf();
         let spawned = ide_ui_common::util::spawn("claude-parked", move || {
             let rebuilt = match transcript {
                 Some(path) => ide_session::history::rebuild(thread, &path).ok(),
@@ -270,7 +270,7 @@ impl Parking {
     /// Starts the CLI of a restored tab that waited for it, once the tab is in front and, in a remote workspace, its
     /// connection is open; the connection wakes it again when it opens.
     pub(crate) fn wake_deferred(&self, tab: &AgentTab) {
-        if self.deferred.get() && tab.is_shown() && !ide_remote::registry::waits_for_connection(&tab.cwd) {
+        if self.deferred.get() && tab.is_shown() && !ide_remote::registry::waits_for_connection(tab.cwd()) {
             tab.launcher.start(tab);
         }
     }
@@ -283,7 +283,7 @@ impl Parking {
         }
         let Some(process) = self.process.get() else {
             let waiting = self.deferred.get() || self.released.get();
-            if waiting && !ide_remote::registry::waits_for_connection(&tab.cwd) {
+            if waiting && !ide_remote::registry::waits_for_connection(tab.cwd()) {
                 tab.launcher.start(tab);
             }
             return;

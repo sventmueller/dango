@@ -11,6 +11,7 @@ use splat_i18n::{t, tf};
 
 use super::WorkspacesController;
 use crate::appearance::ns;
+use crate::direct::route::Route;
 use crate::screen;
 
 impl WorkspacesController {
@@ -26,20 +27,18 @@ impl WorkspacesController {
     pub(super) fn footer_text(&self, section: NSInteger) -> Option<&'static str> {
         let (_, workspaces) = self.group(section)?;
         let host = self.host(section);
-        let only_listed = workspaces
-            .first()
-            .and_then(|shown| crate::direct::only_listed(&shown.id));
+        let only_listed = workspaces.first().and_then(|shown| Route::to(&shown.id).only_listed());
         let demo = self.ivars().demo;
         let silent = (host.prefix.as_deref()).is_some_and(|prefix| {
             !demo
                 && match self.device(section) {
                     // A Linux server writes nothing to iCloud; whether it answers is whether its last direct read reached it.
-                    Device::Linux => crate::direct::silent(prefix),
+                    Device::Linux => Route::of_prefix(prefix).silent(),
                     Device::Mac => matches!(crate::mac_reach::reachable(self.mtm(), prefix), Some((false, _))),
                 }
         });
         match self.device(section) {
-            Device::Linux if silent => host.prefix.as_deref().map(crate::direct::why_silent),
+            Device::Linux if silent => (host.prefix.as_deref()).map(|prefix| Route::of_prefix(prefix).why_silent()),
             Device::Linux if only_listed.is_some() => only_listed,
             Device::Mac if silent => Some(t("Der Mac antwortet nicht. Ist er wach und Dango geöffnet?")),
             _ if workspaces.is_empty() => Some(t("Noch kein Arbeitsbereich")),

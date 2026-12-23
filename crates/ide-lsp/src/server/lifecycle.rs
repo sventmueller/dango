@@ -18,67 +18,71 @@ use crate::error::Error;
 use crate::rpc::{Connection, Handler, Responder};
 use crate::uri;
 
+/// A started server process before the state knows it.
+struct Process {
+    id: ProcessId,
+    connection: Arc<Connection>,
+    stderr: Arc<Mutex<Tail>>,
+}
+
+impl State {
+    /// Whether the server is to get a process and `generation` is still the one that starts it.
+    fn awaits_process(&self, generation: u64) -> bool {
+        self.generation == generation && matches!(self.status, Status::Restarting { .. })
+    }
+
+    /// Takes `process` as the one that serves from now on, which knows nothing of the open documents yet.
+    fn take_process(&mut self, process: Process) {
+        self.process = Some(process.id);
+        self.connection = Some(process.connection);
+        self.stderr = process.stderr;
+        self.capabilities = None;
+        self.raw = Value::Null;
+        self.encoding = Encoding::Utf16;
+        self.registrations.clear();
+        for doc in self.documents.values_mut() {
+            doc.sync = Told::NeedsOpen;
+            doc.tokens = None;
+            doc.pulled = None;
+        }
+    }
+}
+
 impl Inner {
     fn set_status(&self, state: &mut State, status: Status) {
         state.status = status;
         self.changed.notify_all();
     }
 
-    /// Starts a process and sends `initialize`.
-    pub(super) fn launch(self: &Arc<Self>) -> io::Result<()> {
+    /// Starts a process and sends `initialize`, unless the server moved on from `expected`, the generation whose caller
+    /// decided to start it, or was stopped; also when that happens while the process starts, which then ends at once.
+    pub(super) fn launch(self: &Arc<Self>, expected: u64) -> io::Result<()> {
         let config = &self.config;
-        let (connection, generation) = {
+        let generation = expected + 1;
+        {
             let mut state = self.lock();
-            let mut command = Command::new(&config.program);
-            command
-                .args(&config.args)
-                .current_dir(&config.root)
-                .env_clear()
-                .envs(config.env.iter().map(|(k, v)| (k, v)))
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped());
-            let spawned = self
-                .supervisor
-                .spawn(command, Kind::LanguageServer, config.label.clone())?;
-            let (Some(stdin), Some(stdout), Some(stderr)) = (spawned.stdin, spawned.stdout, spawned.stderr) else {
-                self.supervisor.stop(spawned.id, config.stop_grace);
-                return Err(io::Error::other("the server's pipes are missing"));
-            };
-            state.generation += 1;
-            let generation = state.generation;
-            let tail = Arc::new(Mutex::new(Tail::new(STDERR_KEPT)));
-            let _ = ide_process::tail::collect(stderr, tail.clone());
-            let hook = Arc::new(Hook {
-                inner: Arc::downgrade(self),
-                generation,
-            });
-            let connection = match Connection::start(stdout, stdin, hook, &config.label) {
-                Ok(connection) => connection,
-                Err(error) => {
-                    self.supervisor.stop(spawned.id, config.stop_grace);
-                    return Err(error);
-                }
-            };
+            if !state.awaits_process(expected) {
+                return Ok(());
+            }
+            state.generation = generation;
+        }
+        // Starting a process takes long enough to be felt, and every edit needs the state meanwhile.
+        let process = self.start_process(generation)?;
+        let (id, connection) = (process.id, process.connection.clone());
+        {
+            let mut state = self.lock();
+            if !state.awaits_process(generation) {
+                drop(state);
+                self.supervisor.stop(id, config.stop_grace);
+                return Ok(());
+            }
             self.supervisor.on_stop(
-                spawned.id,
+                id,
                 graceful(Arc::downgrade(self), connection.clone(), generation, config.stop_grace),
             );
-            state.process = Some(spawned.id);
-            state.connection = Some(connection.clone());
-            state.stderr = tail;
-            state.capabilities = None;
-            state.raw = Value::Null;
-            state.encoding = Encoding::Utf16;
-            state.registrations.clear();
-            for doc in state.documents.values_mut() {
-                doc.sync = Told::NeedsOpen;
-                doc.tokens = None;
-                doc.pulled = None;
-            }
+            state.take_process(process);
             self.set_status(&mut state, Status::Starting);
-            (connection, generation)
-        };
+        }
         self.emit(Event::Status(Status::Starting));
         let weak = Arc::downgrade(self);
         let sent = connection.request(
@@ -95,6 +99,60 @@ impl Inner {
             self.gone(generation);
         }
         Ok(())
+    }
+
+    fn start_process(self: &Arc<Self>, generation: u64) -> io::Result<Process> {
+        let config = &self.config;
+        let mut command = Command::new(&config.program);
+        command
+            .args(&config.args)
+            .current_dir(&config.root)
+            .env_clear()
+            .envs(config.env.iter().map(|(k, v)| (k, v)))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let spawned = self
+            .supervisor
+            .spawn(command, Kind::LanguageServer, config.label.clone())?;
+        let (Some(stdin), Some(stdout), Some(stderr)) = (spawned.stdin, spawned.stdout, spawned.stderr) else {
+            self.supervisor.stop(spawned.id, config.stop_grace);
+            return Err(io::Error::other("the server's pipes are missing"));
+        };
+        let tail = Arc::new(Mutex::new(Tail::new(STDERR_KEPT)));
+        let _ = ide_process::tail::collect(stderr, tail.clone());
+        let hook = Arc::new(Hook {
+            inner: Arc::downgrade(self),
+            generation,
+        });
+        match Connection::start(stdout, stdin, hook, &config.label) {
+            Ok(connection) => Ok(Process {
+                id: spawned.id,
+                connection,
+                stderr: tail,
+            }),
+            Err(error) => {
+                self.supervisor.stop(spawned.id, config.stop_grace);
+                Err(error)
+            }
+        }
+    }
+
+    /// `launch` for a server that is to start again: a launch that fails counts as a crash of a process that never
+    /// ran.
+    fn relaunch(self: &Arc<Self>, expected: u64) {
+        if self.launch(expected).is_ok() {
+            return;
+        }
+        let generation = expected + 1;
+        {
+            let mut state = self.lock();
+            if !state.awaits_process(generation) {
+                return;
+            }
+            state.status = Status::Starting;
+        }
+        self.gone(generation);
     }
 
     fn initialize_params(&self) -> Value {
@@ -258,14 +316,7 @@ impl Inner {
             state = self.changed.wait_timeout(state, deadline - now).ignoring_poison().0;
         }
         drop(state);
-        if self.launch().is_err() {
-            // A launch that fails counts as a crash of a process that never ran.
-            let mut state = self.lock();
-            state.status = Status::Starting;
-            let generation = state.generation;
-            drop(state);
-            self.gone(generation);
-        }
+        self.relaunch(generation);
     }
 
     pub(super) fn stop(self: &Arc<Self>) {
@@ -299,6 +350,8 @@ impl Inner {
     pub(super) fn restart(self: &Arc<Self>) {
         let (process, generation) = {
             let mut state = self.lock();
+            // What waits or starts for an earlier crash or restart finds itself overtaken.
+            state.generation += 1;
             state.crashes = 0;
             state.running_since = None;
             state.connection = None;
@@ -323,18 +376,7 @@ impl Inner {
                     .supervisor
                     .wait(id, inner.config.stop_grace * 3 + Duration::from_millis(500));
             }
-            let current = inner.lock();
-            if current.generation != generation || !matches!(current.status, Status::Restarting { .. }) {
-                return;
-            }
-            drop(current);
-            if inner.launch().is_err() {
-                let mut state = inner.lock();
-                state.status = Status::Starting;
-                let generation = state.generation;
-                drop(state);
-                inner.gone(generation);
-            }
+            inner.relaunch(generation);
         });
     }
 }

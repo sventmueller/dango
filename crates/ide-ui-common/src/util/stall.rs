@@ -1,13 +1,13 @@
 //! Notices when the main thread holds up input: the time between two steps of its run loop, without the time it
 //! sleeps, is how long a keystroke or a mouse event would have waited. Costs nothing while the app is idle, as the run
-//! loop only calls the observer when it runs. The steps go to the app's heartbeat (`ide_core::liveness`), which the
+//! loop only calls the observer when it runs. The steps go to the app's heartbeat (`ide_health::liveness`), which the
 //! watchdog thread reads.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use ide_core::liveness::Heartbeat;
+use ide_health::liveness::Heartbeat;
 use objc2_core_foundation::{CFRetained, CFRunLoop, CFRunLoopActivity, CFRunLoopObserver, kCFRunLoopCommonModes};
 
 /// Longer than this is a stall the user feels: three frames at 60 Hz.
@@ -27,7 +27,7 @@ pub fn install(heartbeat: Arc<Heartbeat>, threshold: Duration) {
         return;
     }
     let Some(main) = CFRunLoop::main() else { return };
-    ide_core::liveness::install(Arc::clone(&heartbeat));
+    ide_health::liveness::install(Arc::clone(&heartbeat));
     let threshold = u64::try_from(threshold.as_micros()).unwrap_or(u64::MAX);
     heartbeat.restart();
     // `contained`, not `guarded`, as the observer is no callback of the app's that the heartbeat should name.
@@ -61,7 +61,7 @@ fn stepped(heartbeat: &Heartbeat, activity: CFRunLoopActivity, threshold: u64) {
             format!(
                 "held up input for {} ms in {}",
                 took / 1000,
-                ide_core::liveness::action_text(action)
+                ide_health::liveness::action_text(action)
             ),
         );
     }
@@ -69,7 +69,7 @@ fn stepped(heartbeat: &Heartbeat, activity: CFRunLoopActivity, threshold: u64) {
 
 /// Starts the count of the longest step from now, so that what ran before in the current step does not count.
 pub fn restart() {
-    if let Some(heartbeat) = ide_core::liveness::installed() {
+    if let Some(heartbeat) = ide_health::liveness::installed() {
         heartbeat.restart();
     }
     WORST.store(0, Ordering::Relaxed);

@@ -155,6 +155,15 @@ fn saved(folder: &Path, file: &Path, excerpt: &NSView, editor: &EditorTextView) 
     assert!(!editor.document().is_dirty());
 }
 
+/// Another copy of the file, left without changes, takes what a save of the excerpt wrote without anyone reporting it.
+fn copy_follows(copy: &EditorTextView) {
+    assert!(
+        run_until(|| text(copy) == TYPED && copy.string().to_string() == TYPED),
+        "the other copy holds the saved text, in its document and on screen"
+    );
+    assert!(!copy.document().is_dirty());
+}
+
 /// The unsaved changes of an excerpt that closes go to the file's tab, which opens for them.
 fn closed_with_changes(file: &Path, excerpt: &NSView, editor: &EditorTextView) {
     type_at(editor, 4, "w");
@@ -191,9 +200,12 @@ fn main() {
         Some(file.as_path()),
         "an excerpt of a file an editor holds by another name takes that editor's"
     );
+    let (_third_window, third, follower) = shown(mtm, &workspace, &file, 5..6);
     edits_stay_within(&editor);
     second_copy(&workspace, &file, &second, &copy);
     saved(&scratch, &file, &first, &editor);
+    copy_follows(&follower);
+    ide_ui_editor::excerpt_closed(&third);
     closed_with_changes(&file, &first, &editor);
     println!("excerpt: edits stay within the hunk, one copy at a time holds changes, and none are lost on closing");
 }

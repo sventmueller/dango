@@ -71,7 +71,7 @@ fn controller() -> Option<Retained<WindowController>> {
 fn open(file: &str) -> Option<Retained<EditorTextView>> {
     let controller = controller()?;
     let path = root().join(file);
-    controller.open_file(&path);
+    controller.tabs().open_file(&path);
     editor::editor_for(&controller, &path)
 }
 
@@ -804,14 +804,14 @@ fn close_dirty() {
     };
     let question = tf("Änderungen an „{}“ sichern?", &["notes.md"]);
     let kept = answer_alert_saying(question.clone(), NSAlertThirdButtonReturn);
-    controller.close_tab(tab);
-    let still = controller.tab_ids().contains(&tab);
+    controller.tabs().close(tab);
+    let still = controller.tabs().ids().contains(&tab);
     let gone = answer_alert_saying(question, NSAlertSecondButtonReturn);
-    controller.close_tab(tab);
+    controller.tabs().close(tab);
     let disk = std::fs::read_to_string(root().join("notes.md")).unwrap_or_default();
     check(
         "closing a changed tab asks: Abbrechen keeps it, Nicht sichern closes it without writing",
-        kept.get() && still && gone.get() && !controller.tab_ids().contains(&tab) && disk == "# Notes\n",
+        kept.get() && still && gone.get() && !controller.tabs().ids().contains(&tab) && disk == "# Notes\n",
         format!("kept {} {still}, gone {}, disk {disk:?}", kept.get(), gone.get()),
     );
     next(positions);

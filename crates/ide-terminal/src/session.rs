@@ -22,7 +22,7 @@ use crate::input::{
 use crate::paste::{self, PasteAction, QuoteStyle};
 use crate::pty;
 use crate::screen_lock::FairMutex;
-use crate::snapshot::{self, Palette, Point, Snapshot};
+use crate::snapshot::{Palette, Point, Snapshot};
 use crate::{integration, io as reader, sys};
 
 mod blocks;
@@ -31,12 +31,14 @@ mod format;
 mod held;
 mod marks;
 mod restored;
+mod search;
 #[cfg(test)]
 mod waits;
 pub use blocks::{Block, BlockPart, BlockState, BlocksView, FinishedBlock, ShownBlock, TypedLine};
 pub use copy::{RowsText, RowsView};
 pub use format::{Look, StyledRun, StyledText};
 pub use marks::{ScrollMark, ScrollMarks};
+pub use search::Found;
 
 /// The most history lines a session keeps, whatever the settings say.
 pub(crate) const MAX_SCROLLBACK: usize = 100_000;
@@ -155,15 +157,6 @@ impl Options {
     }
 }
 
-/// What a search found.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Found {
-    /// How many matches there are, at most 10 000.
-    pub count: usize,
-    /// Which one shows, from 0.
-    pub current: Option<usize>,
-}
-
 /// How to scroll through the history.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Scroll {
@@ -228,7 +221,6 @@ pub(crate) struct Shared {
     pub(crate) view_update: Mutex<ViewUpdate>,
     pub(crate) clipboard_reply: Mutex<Option<ClipboardReply>>,
     redraw_pending: AtomicBool,
-    full_redraw: AtomicBool,
     /// The input modes as of the last change to the screen, which keys and the mouse read without its lock.
     modes: AtomicU32,
     pub(crate) running: AtomicBool,
@@ -244,10 +236,10 @@ impl Shared {
     pub(crate) fn resize(&self, size: Size, master: &File) {
         let mut own = self.own.lock();
         own.terminal.resize(size.grid());
+        own.resizes += 1;
         own.terminal
             .set_cell_pixels(u32::from(size.cell_width), u32::from(size.cell_height));
         *self.size.lock_ignoring_poison() = size;
-        self.full_redraw.store(true, Ordering::Release);
         drop(own);
         let _ = sys::set_window_size(master, &size.winsize());
     }
@@ -266,11 +258,7 @@ impl Shared {
         let mut own = self.own.lock();
         let before = own.terminal.grid().display_offset();
         own.scroll(scroll);
-        let moved = before != own.terminal.grid().display_offset();
-        if moved {
-            self.full_redraw.store(true, Ordering::Release);
-        }
-        moved
+        before != own.terminal.grid().display_offset()
     }
 
     /// Brings the view of the locked screen `own` back to the live screen; whether it was scrolled back.
@@ -278,9 +266,6 @@ impl Shared {
         let grid = own.terminal.grid_mut();
         let scrolled = grid.display_offset() != 0;
         grid.set_display_offset(0);
-        if scrolled {
-            self.full_redraw.store(true, Ordering::Release);
-        }
         scrolled
     }
 
@@ -288,14 +273,8 @@ impl Shared {
     /// the reader thread both build frames, and the later state must win however their stores interleave.
     pub(crate) fn build_snapshot(&self) -> (Snapshot, u64) {
         let palette = self.palette.lock_ignoring_poison().clone();
-        let (mut snapshot, order) = {
-            let own = self.own.lock();
-            (own.snapshot(&palette), self.publisher.next_order())
-        };
-        if self.full_redraw.swap(false, Ordering::AcqRel) {
-            snapshot.damage = snapshot::Damage::Full;
-        }
-        (snapshot, order)
+        let mut own = self.own.lock();
+        (own.snapshot(&palette), self.publisher.next_order())
     }
 
     /// Hands `event` to the owner unless the session was closed.
@@ -416,7 +395,6 @@ impl Session {
             view_update: Mutex::default(),
             clipboard_reply: Mutex::new(None),
             redraw_pending: AtomicBool::new(false),
-            full_redraw: AtomicBool::new(true),
             modes: AtomicU32::new(0),
             running: AtomicBool::new(true),
             closed: AtomicBool::new(false),
@@ -548,7 +526,6 @@ impl Session {
 
     /// Tells the session whether its view has the keyboard focus.
     pub fn focus(&self, focused: bool) {
-        self.shared.full_redraw.store(true, Ordering::Release);
         if let Some(report) = encode_focus(focused, &self.input_modes()) {
             self.write(report);
         }
@@ -606,7 +583,6 @@ impl Session {
 
     fn attach_renderer(&self, sink: Arc<dyn crate::frames::FrameSink>) -> crate::frames::FrameSource {
         let generation = self.shared.publisher.set_sink(Some(sink));
-        self.shared.full_redraw.store(true, Ordering::Release);
         crate::frames::FrameSource {
             shared: Arc::clone(&self.shared),
             poller: Arc::clone(&self.poller),
@@ -617,6 +593,7 @@ impl Session {
     /// Stops publishing frames and drops the latest snapshot while the terminal stays alive.
     pub fn detach_renderer(&self) {
         self.shared.publisher.set_sink(None);
+        self.shared.own.lock().forget_drawn();
     }
 
     /// The latest frame the reader thread built, for what the owner reads of the screen between frames; with no
@@ -643,14 +620,11 @@ impl Session {
         self.shared.redraw_pending.store(false, Ordering::Release);
         let palette = self.shared.palette.lock_ignoring_poison().clone();
         let asked = Instant::now();
-        let own = self.shared.own.lock();
+        let mut own = self.shared.own.lock();
         let locked = Instant::now();
-        let mut snapshot = own.snapshot(&palette);
+        let snapshot = own.snapshot(&palette);
         drop(own);
         self.lock_times.note(locked - asked, locked.elapsed());
-        if self.shared.full_redraw.swap(false, Ordering::AcqRel) {
-            snapshot.damage = snapshot::Damage::Full;
-        }
         snapshot
     }
 
@@ -680,51 +654,24 @@ impl Session {
             own.terminal.clear_for_user(above_cursor);
             own.selection = None;
         }
-        self.shared.full_redraw.store(true, Ordering::Release);
     }
 
     pub fn select(&self, kind: SelectionKind, point: Point, side: CellSide) {
         self.shared.own.lock().select(kind, point, side);
-        self.shared.full_redraw.store(true, Ordering::Release);
     }
 
     /// Moves the end of the selection to `point`.
     pub fn extend_selection(&self, point: Point, side: CellSide) {
         self.shared.own.lock().extend_selection(point, side);
-        self.shared.full_redraw.store(true, Ordering::Release);
     }
 
     pub fn clear_selection(&self) {
         self.shared.own.lock().selection = None;
-        self.shared.full_redraw.store(true, Ordering::Release);
     }
 
     /// Scrolls to the prompt `step` prompts from the one at the view's top (F80); whether the view moved.
     pub fn jump_to_prompt(&self, step: isize) -> bool {
-        let moved = self.shared.own.lock().terminal.jump_to_prompt(step);
-        if moved {
-            self.shared.full_redraw.store(true, Ordering::Release);
-        }
-        moved
-    }
-
-    /// Searches the screen and history for `pattern` and shows the next match, or the previous one (F104); an
-    /// error for an invalid expression.
-    pub fn find(
-        &self,
-        pattern: &str,
-        options: ide_vt::search::Options,
-        forward: bool,
-    ) -> Result<Found, ide_core::explain::Explained> {
-        let found = self.shared.own.lock().find(pattern, options, forward);
-        self.shared.full_redraw.store(true, Ordering::Release);
-        found
-    }
-
-    /// Ends the search and its highlight.
-    pub fn end_find(&self) {
-        self.shared.own.lock().end_find();
-        self.shared.full_redraw.store(true, Ordering::Release);
+        self.shared.own.lock().terminal.jump_to_prompt(step)
     }
 
     pub fn selected_text(&self) -> Option<String> {
@@ -739,7 +686,6 @@ impl Session {
     pub fn set_palette(&self, palette: Palette) {
         self.shared.own.lock().terminal.set_base_colors(&palette.base_colors());
         *self.shared.palette.lock_ignoring_poison() = palette;
-        self.shared.full_redraw.store(true, Ordering::Release);
     }
 
     /// What runs in front: an agent, a remote session, the shell or another program.

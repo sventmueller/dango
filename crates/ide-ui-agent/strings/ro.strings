@@ -689,3 +689,10 @@
 "Dieser Eintrag braucht eine neuere Version der App." = "Această intrare necesită o versiune mai nouă a aplicației.";
 "Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Mesajul nu a putut fi salvat pe acest Mac, așa că nu a fost trimis. Verificați spațiul liber și trimiteți mesajul din nou.";
 "Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Serverul nu cunoaște această comandă. Actualizați serverul.";
+"Auf claude.ai verbinden" = "Conectați pe claude.ai";
+"Nichts gefunden" = "Nu s-a găsit nimic";
+"Regel „{}“ entfernen?" = "Eliminați regula „{}”?";
+"Standard (empfohlen)" = "Implicit (recomandat)";
+"Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Conectați serverul în browser, apoi faceți clic aici pe „Reconectați”.";
+"Weitere anzeigen ({})" = "Afișați mai multe ({})";
+"„{}“ liegt in der Zwischenablage." = "„{}” este în clipboard.";

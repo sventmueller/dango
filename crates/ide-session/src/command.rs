@@ -5,15 +5,13 @@
 use ide_agent_core::{AgentError, ErrorKind, PlanAnswer};
 use ide_core::json::{As, Keep, Outcome, named_field};
 use ide_thread::actor::Actor;
-use ide_thread::{Answer, Capabilities, Change, Held, Thread, ThreadPatch, Update, UserMessage};
+use ide_thread::{Answer, Capabilities, Thread, Update, UserMessage};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AnswerError, Batch, Delivery, Driver, FeedAsk, FeedMark, FeedsRead, HandleCall, HandleReply, Offer, OpenedFeed,
-    PathKind, PermissionReply, Prompt, SendError, Signal, SubscriberId, TurnId,
+    AnswerError, Batch, Delivery, Driver, FeedAsk, FeedsRead, HandleCall, HandleReply, Offer, OpenedFeed, PathKind,
+    PermissionReply, PickedModel, Prompt, SendError, SessionState, SubscriberId, TurnId,
 };
-
-mod marked;
 
 named_field!(of_key, key);
 named_field!(of_feeds, feeds);
@@ -22,28 +20,6 @@ named_field!(of_mode, mode);
 named_field!(of_effort, effort);
 named_field!(of_task, task);
 named_field!(of_message, message);
-
-/// The model a session goes on with.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct PickedModel {
-    pub model: String,
-    /// Its price as its endpoint lists it, which only the app's own agent counts with.
-    #[cfg(feature = "own-agent")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub price: Option<ide_agent::Price>,
-    /// Its context window in tokens as its endpoint lists it, which only the app's own agent counts with.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub context: Option<u64>,
-}
-
-impl From<String> for PickedModel {
-    fn from(model: String) -> PickedModel {
-        PickedModel {
-            model,
-            ..PickedModel::default()
-        }
-    }
-}
 
 /// A request to a session's driver, carrying everything it needs by value.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -131,98 +107,6 @@ pub enum Command {
     Own(crate::OwnCommand),
 }
 
-/// A batch for a copy of the thread in another process: the whole batch after a clearing, else what its changes
-/// touched.
-#[derive(Debug, Clone)]
-pub enum Delta {
-    Whole(Batch),
-    Patch {
-        patch: Box<ThreadPatch>,
-        changes: Vec<Change>,
-        signals: Vec<Signal>,
-    },
-}
-
-/// A [`Delta`] with where it stands in the session's feed, which [`crate::Mirror::lay`] checks.
-#[derive(Debug, Clone)]
-pub struct Marked {
-    pub delta: Delta,
-    pub mark: FeedMark,
-}
-
-impl Marked {
-    /// Whether the agent's offer or settings may have changed with this batch: it says so, or a control event that may
-    /// have said so was lost (C23).
-    pub fn tells_offer(&self) -> bool {
-        self.delta.tells_offer() || self.mark.lost_signals > 0
-    }
-}
-
-impl Delta {
-    /// Whether the agent says with this batch that its offer or settings changed.
-    pub fn tells_offer(&self) -> bool {
-        let signals = match self {
-            Delta::Whole(batch) => &batch.signals,
-            Delta::Patch { signals, .. } => signals,
-        };
-        (signals.iter()).any(|signal| matches!(signal, Signal::Ready | Signal::Capabilities))
-    }
-
-    /// `batch` for a copy that holds `held`, with only what came after in the texts that grew (E462).
-    pub(crate) fn onto(batch: Batch, held: &mut Held) -> Delta {
-        let patch = batch.thread.patch_onto(held, &batch.changes);
-        Delta::with(batch, patch)
-    }
-
-    fn with(batch: Batch, patch: Option<ThreadPatch>) -> Delta {
-        match patch {
-            Some(patch) => Delta::Patch {
-                patch: Box::new(patch),
-                changes: batch.changes,
-                signals: batch.signals,
-            },
-            None => Delta::Whole(batch),
-        }
-    }
-
-    /// The batch again, laid onto `copy`, the thread as the subscriber's process knows it.
-    pub fn into_batch(self, copy: &mut Thread) -> Batch {
-        match self {
-            Delta::Whole(batch) => {
-                *copy = (*batch.thread).clone();
-                batch
-            }
-            Delta::Patch {
-                patch,
-                changes,
-                signals,
-            } => {
-                let laid = copy.apply_patch(*patch);
-                Batch {
-                    thread: std::sync::Arc::new(copy.clone()),
-                    changes: if laid { changes } else { vec![Change::Cleared] },
-                    signals,
-                }
-            }
-        }
-    }
-}
-
-/// The flags of a session a view reads together.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SessionState {
-    pub kind: PathKind,
-    /// Whether it has ended or is being stopped.
-    pub ended: bool,
-    /// Whether its agent has opened the conversation.
-    #[serde(default)]
-    pub ready: bool,
-    /// Whether it takes prompts now.
-    pub takes_prompts: bool,
-    /// Whether a recording plays instead of an agent.
-    pub replay: bool,
-}
-
 /// What a session's driver answers to a [`Command`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -277,8 +161,10 @@ impl Command {
     /// The call on the handle of a session of the path `kind` that it is there, as Claude switches its mode only once it
     /// answered; [`HandleReply::applied`] makes its reply this command's.
     pub fn on_handle(&self, kind: Option<PathKind>) -> Option<HandleCall> {
-        match (self, kind) {
-            (Command::SetMode(mode), Some(PathKind::Claude)) => Some(HandleCall::SetPermissionMode(mode.clone())),
+        match self {
+            Command::SetMode(mode) if kind?.traits().mode_on_handle => {
+                Some(HandleCall::SetPermissionMode(mode.clone()))
+            }
             _ => None,
         }
     }
@@ -407,7 +293,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::{AgentPath, Launch, Registry, Script, UserChoices, UserRule, Wake};
+    use crate::{AgentPath, Delta, FeedMark, Launch, Marked, Registry, Script, UserChoices, UserRule, Wake};
 
     #[test]
     fn a_permission_is_answered_by_one_value() {

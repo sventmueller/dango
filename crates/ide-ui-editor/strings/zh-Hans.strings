@@ -261,3 +261,4 @@
 "Von keinem Test ausgeführt" = "未被任何测试执行";
 "Von Tests ausgeführt; die Datei hat sich seither geändert" = "已被测试执行；此后文件已更改";
 "Von keinem Test ausgeführt; die Datei hat sich seither geändert" = "未被任何测试执行；此后文件已更改";
+"Der Rest der Commit-Nachricht ließ sich nicht lesen. {}" = "无法读取提交信息的其余部分。{}";

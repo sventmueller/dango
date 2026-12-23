@@ -170,9 +170,11 @@ impl Session {
             ..UserMessage::default()
         };
         let updates = if self.mapper.is_running() {
-            self.mapper.steered(&message, now)
+            self.mapper.steered(&message, now).1
+        } else if self.mapper.turn.is_idle() {
+            self.mapper.begin_turn(&message, now).1
         } else {
-            self.mapper.begin_turn(&message, now)
+            return;
         };
         self.apply(updates);
     }

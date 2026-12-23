@@ -14,6 +14,7 @@ mod editor;
 mod form;
 mod general;
 mod host;
+pub mod keys;
 mod list_bar;
 pub mod model;
 mod orders;
@@ -88,22 +89,36 @@ pub fn show(state: &Rc<State>, mtm: MainThreadMarker) {
             *state.settings_window.watches.borrow_mut() = watches;
             (window, controller)
         });
-        controller.reload();
-        controller.ivars().server.reload();
-        controller.ivars().terminal.reload();
-        controller.ivars().ci.reload();
-        controller.ivars().agents.reload(state);
-        controller.ivars().orders.reload();
-        controller.ivars().agent.reload();
-        controller.ivars().servers.reload();
-        #[cfg(feature = "dictation")]
-        controller.ivars().dictation.reload();
-        editor::reload(state);
+        reload_pages(state, controller);
         window.makeKeyAndOrderFront(None);
     }
     if let Some(sidebar) = state.settings_window.sidebar.borrow().as_ref() {
         sidebar.follow_pages();
         sidebar.align();
+    }
+}
+
+/// Shows on every page what the settings hold now.
+fn reload_pages(state: &State, controller: &SettingsController) {
+    controller.reload();
+    controller.ivars().server.reload();
+    controller.ivars().terminal.reload();
+    controller.ivars().ci.reload();
+    controller.ivars().agents.reload(state);
+    controller.ivars().orders.reload();
+    controller.ivars().agent.reload();
+    controller.ivars().servers.reload();
+    #[cfg(feature = "dictation")]
+    controller.ivars().dictation.reload();
+    editor::reload(state);
+}
+
+/// Changes the settings showed did not reach the disk after all; an open settings window shows what is stored again.
+pub fn settings_unwritten(state: &State) {
+    if let Some((_, controller)) = state.settings_window.window.borrow().as_ref() {
+        reload_pages(state, controller);
+        commit_message::reload(state);
+        prediction_changed(state);
     }
 }
 

@@ -51,18 +51,18 @@ impl Attention {
         match now {
             Status::Idle if before != Status::Idle => {
                 if let Some(controller) = tab.controller() {
-                    crate::host::host().turn_ended(controller.id(), &tab.cwd);
+                    crate::host::host().turn_ended(controller.id(), tab.cwd());
                 }
                 super::dialogs::goal_changed(tab);
                 crate::checkpoint::turn_ended(tab);
-                if tab.trust_note.restart_after_turn(tab) {
+                if tab.launcher.turn_ended(tab) {
                     return;
                 }
-                tab.send_queued();
+                crate::sending::send_queued(tab);
             }
             Status::RequiresAction if elsewhere => {
-                let notice = Notice::waits(&tab.tab_key(), &title, tab.agent.name());
-                notify::post(&tab.controller, &notice.key, &notice.title, &notice.body);
+                let notice = Notice::waits(&tab.tab_key(), &title, tab.identity.agent().name());
+                notify::post(tab.place.workspace(), &notice.key, &notice.title, &notice.body);
             }
             _ => {}
         }
@@ -77,7 +77,7 @@ impl Attention {
         let settle = cycle.moved(busy_before, busy_now, delegating);
         self.cycle.set(cycle);
         let Some((epoch, wait)) = settle else { return };
-        let bound = dispatch2::MainThreadBound::new(tab.me.borrow().clone(), tab.mtm);
+        let bound = dispatch2::MainThreadBound::new(tab.identity.weak(), tab.mtm);
         main_after(wait, move || {
             let Some(mtm) = objc2::MainThreadMarker::new() else {
                 return;
@@ -102,8 +102,8 @@ impl Attention {
         self.finished.set(self.finished.get() + 1);
         if notify::user_looks_elsewhere(tab.is_shown()) {
             self.wanted.set(true);
-            let notice = Notice::finished(&tab.tab_key(), &tab.title(), tab.agent.name());
-            notify::post(&tab.controller, &notice.key, &notice.title, &notice.body);
+            let notice = Notice::finished(&tab.tab_key(), &tab.title(), tab.identity.agent().name());
+            notify::post(tab.place.workspace(), &notice.key, &notice.title, &notice.body);
         }
         // The tab's mark carries the finish to the companion's snapshot.
         tab.refresh_tab_mark();
@@ -127,7 +127,7 @@ fn tick(key: AgentKey) {
         tab.attention.ticking.set(false);
         return;
     }
-    let live = tab.timeline.tick(SystemTime::now());
+    let live = tab.conversation().tick(SystemTime::now());
     let running = tab.status() != Status::Idle;
     if running
         && let Some(session) = tab.session()

@@ -37,7 +37,7 @@ pub(crate) fn agent_ended(goes_on: bool) -> &'static str {
 
 /// That nobody can tell whether the agent took a prompt, so the user decides whether it goes again (E474).
 pub fn unclear_prompt() -> &'static str {
-    t("Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest.")
+    ide_agent_core::acceptance::unclear_words()
 }
 
 /// That the agent did not take a prompt.

@@ -12,3 +12,6 @@
 "Die Gegenstelle hat die Verbindung abgelehnt." = "Pihak lain menolak koneksi.";
 "Ein Teil des Pfads ist kein Ordner." = "Sebagian jalur bukan folder.";
 "Es gibt dort schon eine Datei dieses Namens." = "Sudah ada file dengan nama ini di sana.";
+"Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst." = "File rusak dan tidak akan diubah sampai Anda memperbaikinya.";
+"Die Datei lässt sich nicht lesen und bleibt unverändert." = "File tidak dapat dibaca dan tidak akan diubah.";
+"Die Datei stammt von einer neueren Version und bleibt unverändert." = "File berasal dari versi yang lebih baru dan tidak akan diubah.";

@@ -11,14 +11,17 @@ mod usage;
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
+use ide_agent_core::Turn;
 use ide_agent_core::json::{read, since_epoch, with_details};
+use ide_agent_core::mapping::Keys;
 use ide_thread::{
     Activity, AgentMessage, EntryKind, ErrorKind, InfoLevel, Lane, Notice, Status, Thought, Todo, TodoStatus,
     ToolPatch, Update, UserMessage,
 };
 use serde_json::Value;
 
-use crate::capabilities::{Account, Capabilities};
+use crate::account::Account;
+use crate::capabilities::Capabilities;
 use crate::protocol::{
     ContentPart, ErrorNotification, Item, ItemDelta, ItemNotification, Named, PatchNotification, PlanNotification,
     PlanStep, RateLimitsNotification, ThreadHistory, TurnError, TurnNotification,
@@ -45,11 +48,9 @@ enum Open {
 /// Turns what the server reports into changes of the thread.
 #[derive(Debug, Default)]
 pub struct Mapper {
-    /// This mapper's part of the keys it makes up itself.
-    origin: u64,
-    next: u64,
+    keys: Keys,
     thread: Option<String>,
-    turn: Option<String>,
+    turn: Turn<String>,
     /// The turn that ended last, which a late answer to `turn/start` must not bring back.
     ended: Option<String>,
     /// The keys of the user messages this session sent in the running turn, which the server echoes as `clientId`.
@@ -133,7 +134,7 @@ impl Mapper {
     /// of every other mapper that filled the same thread.
     pub fn new(origin: u64) -> Mapper {
         Mapper {
-            origin,
+            keys: Keys::new(origin),
             ..Mapper::default()
         }
     }
@@ -148,27 +149,42 @@ impl Mapper {
         self.diff.as_deref()
     }
 
-    /// The running turn's id, once the server named it.
+    /// The turn's id, once the server named it.
     pub fn turn(&self) -> Option<&str> {
-        self.turn.as_deref()
+        self.turn.id().map(String::as_str)
     }
 
-    /// The id `turn/start` answered with, unless the turn's notifications came first.
-    pub(crate) fn turn_answered(&mut self, turn: &str) {
-        if self.turn.is_none() && self.ended.as_deref() != Some(turn) {
-            self.turn = Some(turn.to_string());
+    /// Where the thread's own turn stands.
+    pub(crate) fn turn_state(&self) -> &Turn<String> {
+        &self.turn
+    }
+
+    /// The user stops a turn that has not begun.
+    pub(crate) fn stop_once_begun(&mut self) {
+        self.turn.stop_once_begun();
+    }
+
+    /// The id `turn/start` answered message `key` with, unless the turn's notifications came first.
+    pub(crate) fn turn_answered(&mut self, key: &str, turn: &str) {
+        if self.ended.as_deref() == Some(turn) {
+            self.turn.refused(key);
+        } else {
+            self.turn.answered(key, turn.to_string());
         }
     }
 
-    /// The id of the `n`th request this session puts to the user, which no later session of the same thread gives
-    /// another one: an answer to a request of a process that is gone finds nothing.
+    /// `turn/start` for message `key` failed; false where the turn began all the same.
+    pub(crate) fn turn_refused(&mut self, key: &str) -> bool {
+        self.turn.refused(key)
+    }
+
+    /// The id of the `n`th request this session puts to the user.
     pub(crate) fn request_id(&self, n: u64) -> String {
-        format!("p{:x}-{n}", self.origin)
+        self.keys.request(n)
     }
 
     pub(crate) fn key(&mut self, prefix: &str) -> String {
-        self.next += 1;
-        format!("{prefix}-{:x}-{}", self.origin, self.next)
+        self.keys.next(prefix)
     }
 
     /// Ends the text and reasoning that stream now.
@@ -189,6 +205,7 @@ impl Mapper {
     /// A message the user sent, which starts a turn; the key it returns goes out as `clientUserMessageId`.
     pub(crate) fn begin_turn(&mut self, message: &UserMessage, at: SystemTime) -> (String, Vec<Update>) {
         let key = self.key("user");
+        self.turn.start(&key);
         self.sent = vec![key.clone()];
         self.failed = false;
         let mut out = self.settle(at);
@@ -199,6 +216,7 @@ impl Mapper {
 
     /// A message the thread shows under `key` already, which starts a turn now.
     pub(crate) fn begin_shown(&mut self, key: &str, at: SystemTime) -> Vec<Update> {
+        self.turn.start(key);
         self.sent = vec![key.to_string()];
         self.failed = false;
         let mut out = self.settle(at);
@@ -220,7 +238,7 @@ impl Mapper {
 
     /// The turn is over without the server saying so, such as when `turn/start` failed or the process ended.
     pub(crate) fn abandon(&mut self, at: SystemTime) -> Vec<Update> {
-        self.turn = None;
+        self.turn = Turn::Idle;
         self.code_mode.clear();
         self.sent.clear();
         let mut out = self.settle(at);
@@ -235,8 +253,7 @@ impl Mapper {
     /// A failure to show in the thread, such as a turn the server refused.
     pub(crate) fn error(&mut self, kind: ErrorKind, message: String, at: SystemTime) -> Vec<Update> {
         let mut out = self.settle(at);
-        let key = self.key("notice");
-        out.push(put(key, at, EntryKind::Notice(Notice::Error { kind, message })));
+        out.push(self.keys.error(kind, message, at));
         out
     }
 
@@ -348,7 +365,9 @@ impl Mapper {
     }
 
     fn turn_started(&mut self, params: &Value) -> Vec<Update> {
-        self.turn = read::<TurnNotification>(params).turn.id;
+        if let Some(id) = read::<TurnNotification>(params).turn.id {
+            self.turn.started(id);
+        }
         self.usage.turn_started();
         vec![Update::Status(Status::Running)]
     }
@@ -377,9 +396,11 @@ impl Mapper {
             Update::WithdrawPreviews { lane: Some(Lane::Main) },
             Update::Status(Status::Idle),
         ]);
-        self.ended = self.turn.take().or(turn.id);
+        self.ended = self.turn.ended().or(turn.id);
         self.code_mode.clear();
-        self.sent.clear();
+        if self.turn.is_idle() {
+            self.sent.clear();
+        }
         self.failed = false;
         out
     }

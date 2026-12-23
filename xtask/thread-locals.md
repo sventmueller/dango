@@ -111,7 +111,7 @@ A thread-local may stay only for one of these reasons:
 | `crates/ide-ui-tests/src/testing.rs` | `REMOTES` | the unit tests' remote workspaces | test | stays: self-test (test host) |
 | `src/remote/testing.rs` | `REMOTES` | the unit tests' remote workspaces | test | stays: self-test (test host) |
 | `crates/ide-ui-workspaces/src/cell.rs` | `FONTS` | the fonts of the sidebar's rows at the interface size they were made for | app | stays: cache |
-| `crates/ide-vt/src/history.rs` | `COPIES` | how many rows were copied out of a history, only in tests | test | stays: self-test (a count the tests read) |
+| `crates/ide-vt/src/history.rs` | `WORK` | how many rows were copied out of a history and how many pages were looked at for them, only in tests | test | stays: self-test (a count the tests read) |
 | `crates/ide-vt/src/scan.rs` | `PIECES` | how often the scanner went round its loop, only in tests | test | stays: self-test (a count the tests read) |
 | `crates/ide-vt/src/scan.rs` | `SLOW_ONLY` | turns the fast path off so a test compares with the loop alone | test | stays: self-test (a switch the tests set) |
 | `crates/ide-vt/src/term/images.rs` | `ABOVE` | how many rows above the view snapshots looked at, only in tests | test | stays: self-test (a count the tests read) |
@@ -216,7 +216,7 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-terminal/src/host.rs` | `HOST` | the terminal's `Host` | install-once hook |
 | `crates/ide-ui-terminal/src/host.rs` | `NEXT_ID` | the number of the next view | serial |
 | `crates/ide-ui-terminal/src/host.rs` | `OPTION_AS_META` | whether ⌥ is Meta, a setting the key handling reads; Tapa sets it before its terminal state exists, so it cannot move there | cache |
-| `crates/ide-ui-terminal/src/mouse.rs` | `LINK_OPEN` | the lane that opens links | worker threads |
+| `crates/ide-ui-terminal/src/mouse/pointer.rs` | `LINK_OPEN` | the lane that opens links | worker threads |
 | `crates/ide-ui-tests/src/host.rs` | `HOST` | the Tests panel's `Host` | install-once hook |
 | `crates/ide-ui-dictation/src/hub.rs` | `HOST` | the dictation's `Host` | install-once hook |
 | `crates/ide-ui-editor/src/host.rs` | `HOST` | the editor's `Host` | install-once hook |
@@ -238,6 +238,9 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `src/environment.rs` | `ENVIRONMENT` | the login shell's environment | once per process |
 | `src/environment.rs` | `READY` | whether that environment is read, for threads that wait for it | once per process |
 | `src/environment.rs` | `PROJECTS` | what direnv and mise add for each project folder, until its files change | cache |
+| `src/project.rs` | `FOLDERS` | the threads that open the folders of windows | worker threads |
+| `src/trust.rs` | `TRUST` | the threads that ask the disk whether a folder is trusted | worker threads |
+| `crates/ide-ui-files/src/panel.rs` | `OPENING` | the threads that open the folders of file lists | worker threads |
 | `crates/ide-ui-lsp/src/lib.rs` | `REGISTRY` | the language server registry, built once the environment is known | once per process |
 | `crates/ide-acp/src/mapping.rs` | `GENERATION` | the newest mapper's generation | serial |
 | `crates/ide-claude/src/history.rs` | `SUMMARIES` | the session summaries read so far, by folder, with a lock per folder | cache |
@@ -247,12 +250,13 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-companion-ios/src/clock.rs` | `NEXT` | the slot of the next measure of the clock | serial |
 | `crates/ide-companion-ios/src/clock.rs` | `OFFSET` | the offset of the iPhone's clock in force, read by every thread that stamps a message | once per process |
 | `crates/ide-companion-ios/src/clock.rs` | `SAMPLES` | the last measures of the clock's offset | once per process |
-| `crates/ide-companion-ios/src/direct.rs` | `ROUTES` | the paired servers as the direct reads on network threads found them | worker threads |
 | `crates/ide-companion-ios/src/direct/keychain.rs` | `CHANGES` | nothing; held over a whole change of the keychain | lock |
 | `crates/ide-companion-ios/src/direct/pool.rs` | `POOL` | the open connections to the paired servers, which network threads share | worker threads |
+| `crates/ide-companion-ios/src/direct/route.rs` | `ROUTES` | the paired servers as the direct reads on network threads found them | worker threads |
 | `crates/ide-companion-ios/src/link.rs` | `RECENT` | the commands sent last, which requests racing on network threads merge into the presence record | worker threads |
 | `crates/ide-companion-ios/src/thread/attach.rs` | `FILES` | the number of the next file of a picked image | serial |
 | `crates/ide-core/src/atomic_write.rs` | `NEXT` | the number of the next temporary file | serial |
+| `crates/ide-core/src/callback.rs` | `INSTALLED` | the record of the main thread's callbacks, which `guarded(..)` writes and the watchdog thread reads | once per process |
 | `crates/ide-core/src/diag.rs` | `HOOK` | where reports go, installed by the app | install-once hook |
 | `crates/ide-core/src/diag.rs` | `SEEN` | how many reports of each kind passed in the current window, from every thread | once per process |
 | `crates/ide-core/src/identity.rs` | `IDENTITY` | the app's name and data folders | once per process |
@@ -261,36 +265,34 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-core/src/lane.rs` | `READS` | the lane of reads the user waits for | worker threads |
 | `crates/ide-core/src/lane.rs` | `UPKEEP` | the lane of upkeep such as flushing stores | worker threads |
 | `crates/ide-core/src/lane.rs` | `WORK` | the lane of computing work | worker threads |
-| `crates/ide-core/src/liveness.rs` | `INSTALLED` | the main thread's heartbeat, which the watchdog thread reads | once per process |
 | `crates/ide-core/src/main_lane.rs` | `MAIN` | the thread that stands in for the main thread where there is none | worker threads |
 | `crates/ide-core/src/memory.rs` | `PENDING` | whether free pages are about to be handed back | once per process |
 | `crates/ide-core/src/paths.rs` | `HOME` | the user's home folder, read once | cache |
-| `crates/ide-core/src/prewarm.rs` | `READ_AHEAD` | the lane that reads files ahead | worker threads |
 | `crates/ide-core/src/redact.rs` | `ASSIGNED` | a compiled regex | cache |
 | `crates/ide-core/src/redact.rs` | `BEARER` | a compiled regex | cache |
 | `crates/ide-core/src/redact.rs` | `TOKENS` | a compiled regex | cache |
 | `crates/ide-core/src/redact.rs` | `URL_PASSWORD` | a compiled regex | cache |
 | `crates/ide-core/src/settings.rs` | `LISTENERS` | the callbacks the app installs for writes of a setting, called on the writing thread | install-once hook |
 | `crates/ide-core/src/signpost.rs` | `LOG` | the log of Points of Interest | once per process |
-| `crates/ide-core/src/startup.rs` | `AT` | when the launcher started the app | once per process |
 | `crates/ide-core/src/store.rs` | `CHANGING` | nothing; held while a store reads, changes and publishes a file's snapshot | lock |
 | `crates/ide-core/src/store.rs` | `FILES` | the one snapshot of each settings file, shared by every store of it on every thread, with what is not written yet | once per process |
 | `crates/ide-core/src/store.rs` | `WRITING` | nothing; held while a file is written | lock |
 | `crates/ide-core/src/system/apple.rs` | `SPACE` | the most bytes a process's arguments take, asked of the system once | cache |
 | `crates/ide-core/src/timer.rs` | `SHARED` | the timer thread and its queue | worker threads |
-| `crates/ide-core/src/unattended.rs` | `UNATTENDED` | whether nobody sits at the Mac, set at launch | once per process |
 | `crates/ide-dap/src/session/mod.rs` | `NEXT` | the number of the next debug session | serial |
 | `crates/ide-dap/src/session/stop.rs` | `LIVE` | the debug sessions that have not ended, so quitting stops their adapters | once per process |
 | `crates/ide-document/src/anchor.rs` | `NEXT` | the number of the next document | serial |
-| `crates/ide-document/src/disk.rs` | `COUNTER` | the number of the next temporary file | serial |
+| `crates/ide-document/src/disk/write.rs` | `COUNTER` | the number of the next temporary file | serial |
 | `crates/ide-document/src/document.rs` | `LAST` | the last version number handed out | serial |
 | `crates/ide-document/src/recovery.rs` | `COUNTER` | the part of a recovery copy's name that keeps two of one moment apart | serial |
 | `crates/ide-git/src/thread_trees/read.rs` | `CACHE` | the thread trees read last, by worktree | cache |
-| `crates/ide-leitstand/src/lib.rs` | `GIT` | the orchestrator's git thread | worker threads |
+| `crates/ide-health/src/liveness.rs` | `INSTALLED` | the main thread's heartbeat, which the watchdog thread reads | once per process |
+| `crates/ide-health/src/startup.rs` | `AT` | when the launcher started the app | once per process |
 | `crates/ide-leitstand/src/test_services.rs` | `NEXT` | the number of the next test service | serial |
 | `crates/ide-process/src/reaper.rs` | `REAPER` | the thread that reaps the app's children | worker threads |
 | `crates/ide-process/src/supervisor.rs` | `GLOBAL` | the app's supervisor of child processes | once per process |
 | `crates/ide-project/src/file_list.rs` | `KEPT` | the Quick Open walks kept for folders a watcher follows, made again after a change | cache |
+| `crates/ide-project/src/prewarm.rs` | `READ_AHEAD` | the lane that reads files ahead | worker threads |
 | `crates/ide-project/src/trust.rs` | `WRITING` | nothing; held while the trusted folders are written | lock |
 | `crates/ide-remote/src/connection.rs` | `NEXT` | the number of the next ssh control socket | serial |
 | `crates/ide-remote/src/registry.rs` | `BINS` | the stand-ins' folders of the remote workspaces, which every start of an agent on any thread checks | worker threads |
@@ -313,6 +315,7 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-terminal/src/integration.rs` | `PREPARED` | the folders whose shell integration scripts are written | cache |
 | `crates/ide-terminal/src/loads.rs` | `LANE` | the threads that read and decode the terminals' images | worker threads |
 | `crates/ide-thread/src/model.rs` | `COUNTER` | the part of a thread id that keeps two ids of one moment apart | serial |
+| `crates/ide-ui-common/src/unattended.rs` | `UNATTENDED` | whether nobody sits at the Mac, set at launch | once per process |
 | `crates/ide-vt/src/devserver.rs` | `AT` | a compiled searcher | cache |
 | `crates/ide-vt/src/devserver.rs` | `ON` | a compiled searcher | cache |
 | `crates/ide-vt/src/devserver.rs` | `SCHEME` | a compiled searcher | cache |

@@ -4,14 +4,14 @@ use super::*;
 
 /// The context menu of `panel`'s symbol in the activity bar.
 pub(crate) fn activity_menu(controller: &WindowController, panel: Panel) -> Option<Retained<objc2_app_kit::NSMenu>> {
-    controller.ivars().sidebar.activity.borrow().as_ref()?.menu_of(panel)
+    controller.sidebar().state.activity.borrow().as_ref()?.menu_of(panel)
 }
 
 /// The panels whose symbol the activity bar shows.
 pub(crate) fn shown_symbols(controller: &WindowController) -> Vec<Panel> {
     controller
-        .ivars()
-        .sidebar
+        .sidebar()
+        .state
         .activity
         .borrow()
         .as_ref()
@@ -22,8 +22,8 @@ pub(crate) fn shown_symbols(controller: &WindowController) -> Vec<Panel> {
 /// Whether the activity bar shows the line under the workspaces' symbol.
 pub(crate) fn workspaces_rule_shown(controller: &WindowController) -> bool {
     controller
-        .ivars()
-        .sidebar
+        .sidebar()
+        .state
         .activity
         .borrow()
         .as_ref()
@@ -33,8 +33,8 @@ pub(crate) fn workspaces_rule_shown(controller: &WindowController) -> bool {
 /// How many symbols the activity bar has.
 pub(crate) fn activity_button_count(controller: &WindowController) -> usize {
     controller
-        .ivars()
-        .sidebar
+        .sidebar()
+        .state
         .activity
         .borrow()
         .as_ref()
@@ -44,8 +44,8 @@ pub(crate) fn activity_button_count(controller: &WindowController) -> usize {
 /// The title of the panel that shows.
 pub(crate) fn panel_title(controller: &WindowController) -> String {
     controller
-        .ivars()
-        .sidebar
+        .sidebar()
+        .state
         .panels
         .borrow()
         .as_ref()
@@ -55,47 +55,43 @@ pub(crate) fn panel_title(controller: &WindowController) -> String {
 
 /// The tooltip of `panel`'s symbol, with the marks that show on any symbol.
 pub(crate) fn symbol_tip(controller: &WindowController, panel: Panel) -> (Option<String>, usize) {
-    let activity = controller.ivars().sidebar.activity.borrow();
+    let activity = controller.sidebar().state.activity.borrow();
     activity.as_ref().map_or((None, 0), |a| (a.tip(panel), a.marks()))
 }
 
 /// The number of changes beside the Git symbol while it shows.
 pub(crate) fn git_symbol_count(controller: &WindowController) -> Option<String> {
-    controller.ivars().sidebar.activity.borrow().as_ref()?.git_count()
+    controller.sidebar().state.activity.borrow().as_ref()?.git_count()
 }
 
 /// The window the sidebar is in now.
 pub(crate) fn sidebar_window(controller: &WindowController) -> Option<Retained<objc2_app_kit::NSWindow>> {
-    controller.ivars().sidebar.view.borrow().as_ref()?.window()
+    controller.sidebar().state.view.borrow().as_ref()?.window()
 }
 
 /// Gives the sidebar `width`, as a drag of its edge does.
 pub(crate) fn set_sidebar_width(controller: &WindowController, width: f64) {
-    controller
-        .ivars()
-        .sidebar
-        .panel_width
-        .set((width - activity_width()).clamp(PANEL_MIN_WIDTH, PANEL_MAX_WIDTH));
-    if let Some(tab) = controller.current_tab() {
+    controller.sidebar().set_saved_panel_width(width);
+    if let Some(tab) = controller.tabs().current() {
         controller.sidebar().fit(&tab, tab.sidebar_collapsed());
     }
 }
 
 /// The page of `panel`, in the sidebar or left out of it while another panel shows.
 pub(crate) fn panel_page(controller: &WindowController, panel: Panel) -> Option<Retained<NSView>> {
-    controller.ivars().sidebar.panels.borrow().as_ref()?.page_of(panel)
+    controller.sidebar().state.panels.borrow().as_ref()?.page_of(panel)
 }
 
 /// Whether the shown panel's title row shows, and the texts and buttons of its page.
 pub(crate) fn panel_seen(controller: &WindowController) -> Option<(bool, Vec<String>)> {
-    controller.ivars().sidebar.panels.borrow().as_ref().map(Panels::seen)
+    controller.sidebar().state.panels.borrow().as_ref().map(Panels::seen)
 }
 
 /// The shown panel's title and the geometry of its title row.
 pub(crate) fn panel_title_row(
     controller: &WindowController,
 ) -> Option<(String, crate::window::panels::selftest_probe::TitleRow)> {
-    let panels = controller.ivars().sidebar.panels.borrow();
+    let panels = controller.sidebar().state.panels.borrow();
     let panels = panels.as_ref()?;
     Some((panels.title(), panels.title_row()))
 }
@@ -121,11 +117,11 @@ pub(crate) fn sidebar_top(controller: &WindowController) -> (f64, f64, f64) {
     let tabs = frame
         .and_then(|f| tab_bar(&f))
         .map_or(f64::NAN, |bar| top(&bar, bar.bounds()));
-    let sidebar = controller.ivars().sidebar.view.borrow();
+    let sidebar = controller.sidebar().state.view.borrow();
     let (safe, activity) = sidebar.as_ref().map_or((f64::NAN, f64::NAN), |sidebar| {
         sidebar.layoutSubtreeIfNeeded();
         let safe = top(sidebar, sidebar.safeAreaLayoutGuide().frame());
-        let activity = controller.ivars().sidebar.activity.borrow();
+        let activity = controller.sidebar().state.activity.borrow();
         (
             safe,
             activity.as_ref().map_or(f64::NAN, |a| top(a.view(), a.view().bounds())),
@@ -137,7 +133,7 @@ pub(crate) fn sidebar_top(controller: &WindowController) -> (f64, f64, f64) {
 /// Lays the sidebar out below a toolbar that reaches `toolbar` down from its top, as one in full screen does.
 pub(crate) fn push_sidebar_below_toolbar(controller: &WindowController, toolbar: f64) {
     controller.sidebar().keep_below_toolbar(toolbar);
-    if let Some(sidebar) = controller.ivars().sidebar.view.borrow().as_ref() {
+    if let Some(sidebar) = controller.sidebar().state.view.borrow().as_ref() {
         sidebar.layoutSubtreeIfNeeded();
     }
 }
@@ -155,15 +151,15 @@ pub(crate) fn files_header_button(
         }
         view.subviews().iter().find_map(|child| find(&child, action))
     }
-    let panels = controller.ivars().sidebar.panels.borrow();
+    let panels = controller.sidebar().state.panels.borrow();
     find(panels.as_ref()?.view(), action)
 }
 
 /// The panels whose symbol can be clicked in `controller`'s window, which a remote workspace limits (E215).
 pub(crate) fn enabled_symbols(controller: &WindowController) -> Vec<Panel> {
     controller
-        .ivars()
-        .sidebar
+        .sidebar()
+        .state
         .activity
         .borrow()
         .as_ref()

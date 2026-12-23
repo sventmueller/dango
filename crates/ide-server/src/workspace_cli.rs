@@ -5,6 +5,8 @@ use ide_server::{CallError, Client};
 use ide_wire::{Call, Endpoint, NewWorkspace, Refusal, Reply, WorkspaceEntry, WorkspaceList, refusal};
 
 use crate::cli_error::CliError;
+use crate::reach::{ASK, connect_or_start};
+use crate::service;
 
 const USAGE: &str = "usage: ide-server workspace list | add <folder> [--name <name>] [--new] [--trust] | remove <id> [--stop] | rename <id> <name> | trust <id> on|off";
 
@@ -66,11 +68,11 @@ fn new_workspace(folder: &str, options: &[&str]) -> Result<NewWorkspace, CliErro
 }
 
 fn started(endpoint: &Endpoint) -> Result<Client, CliError> {
-    crate::connect_or_start(endpoint, crate::service::start)
+    connect_or_start(endpoint, service::start)
 }
 
 fn list(client: &Client) -> Result<WorkspaceList, CliError> {
-    match client.call(Call::Workspaces, crate::ASK)? {
+    match client.call(Call::Workspaces, ASK)? {
         Reply::Workspaces(list) => Ok(list),
         _ => Err(CliError::Unexpected),
     }
@@ -78,7 +80,7 @@ fn list(client: &Client) -> Result<WorkspaceList, CliError> {
 
 /// Makes `call` and prints what came of it.
 fn done(client: &Client, call: Call) -> Result<(), CliError> {
-    let reply = client.call(call, crate::ASK).map_err(|error| match error {
+    let reply = client.call(call, ASK).map_err(|error| match error {
         CallError::Refused(why) => CliError::Refused(refused(&why)),
         error => CliError::Call(error),
     })?;

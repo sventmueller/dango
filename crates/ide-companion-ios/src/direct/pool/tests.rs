@@ -3,11 +3,10 @@ use std::os::unix::net::UnixStream;
 use std::thread::JoinHandle;
 
 use ide_wire_net::{Credentials, Key};
+use ide_wire_types::{Capabilities, Exchange};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::direct::Limits;
-use crate::direct::capability::Capabilities;
 
 fn server(mark: u8) -> Server {
     Server {
@@ -20,11 +19,9 @@ fn server(mark: u8) -> Server {
 
 fn connection(stream: UnixStream) -> Connection {
     Connection {
-        stream,
-        next: 0,
+        exchange: Exchange::over(stream, 1024),
         address: "box:7".into(),
         can: Capabilities::default(),
-        limits: Limits::default(),
     }
 }
 
@@ -142,7 +139,7 @@ fn pings_drop_what_no_longer_answers(alive: &Server, gone: &Server) {
     assert_eq!(pause(), PING);
     let busy = slot(alive.credentials.fingerprint);
     if let Some(connection) = lock(&busy).as_mut() {
-        connection.limits.silence_ms = Some(9_000);
+        connection.exchange.limits.silence_ms = Some(9_000);
     }
     assert_eq!(pause(), Duration::from_secs(3), "a server that allows less silence");
     let held = lock(&busy);

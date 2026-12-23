@@ -6,3 +6,4 @@
 "OpenCode: {}" = "OpenCode : {}";
 "Standard" = "Par défaut";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "On ne sait pas si l’agent a accepté le message. Consultez la conversation avant de le renvoyer.";
+"Der Agent ist nicht erreichbar." = "L’agent est inaccessible.";

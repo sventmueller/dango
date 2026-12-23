@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ide_core::LockIgnoringPoison;
@@ -9,6 +10,7 @@ use super::{chosen, unpack};
 use crate::archive::tests::archive;
 use crate::copy::{Round, prepare};
 use crate::list::{Listed, Stat};
+use crate::manifest::Kept;
 use crate::testing::Local;
 use crate::{Budget, Hold, Listing, Mirror, Report, Trigger};
 
@@ -385,6 +387,117 @@ fn nothing_of_the_project_starts_on_this_mac() {
 }
 
 #[test]
+fn links_that_lead_out_together_are_refused_in_any_order_and_over_a_folder() {
+    let stat = |mode| Stat {
+        inode: 1,
+        ctime: 1,
+        ctime_ns: 0,
+        size: 1,
+        mode,
+    };
+    let wanted: BTreeMap<String, Stat> = [
+        ("x/y/d", stat(0o120_777)),
+        ("x/y/l", stat(0o120_777)),
+        ("x/y/d/in.txt", stat(0o100_644)),
+        ("x/y/hard", stat(0o100_644)),
+    ]
+    .into_iter()
+    .map(|(path, stat)| (path.to_string(), stat))
+    .collect();
+    let folder: (&str, u8, &[u8], &str) = ("./x/y/d/in.txt", b'0', b"in", "");
+    let up: (&str, u8, &[u8], &str) = ("./x/y/d", b'2', b"", "../..");
+    let out: (&str, u8, &[u8], &str) = ("./x/y/l", b'2', b"", "d/../../secret");
+    let hard: (&str, u8, &[u8], &str) = ("./x/y/hard", b'1', b"", "./x/y/d");
+    let orders = [
+        vec![vec![up, out, hard]],
+        vec![vec![out, up, hard]],
+        vec![vec![up], vec![out]],
+        vec![vec![out], vec![up]],
+        vec![vec![folder, out], vec![up]],
+    ];
+    for (n, batches) in orders.iter().enumerate() {
+        let dir = ide_core::testing::scratch(&format!("mirror-links-{n}"));
+        std::fs::write(dir.join("secret"), "of this Mac").unwrap();
+        let root = dir.join("copy");
+        prepare(&root).unwrap();
+        for batch in batches {
+            let mut round = Round::new(&root, &dir.join("staging")).unwrap();
+            unpack(&mut round, &archive(batch), &wanted, &BTreeSet::new());
+        }
+        let target = std::fs::read_link(root.join("x/y/d")).unwrap();
+        assert_eq!(target, Path::new("../.."), "order {n}: a link to the root is fine");
+        for path in ["x/y/l", "x/y/hard"] {
+            let found = std::fs::symlink_metadata(root.join(path));
+            assert!(found.is_err(), "order {n}: {path}");
+        }
+        crate::copy::remove(&root).unwrap();
+    }
+}
+
+#[test]
+fn a_link_an_earlier_version_let_in_goes_with_the_next_round() {
+    let bench = Bench::new("mirror-link-legacy");
+    bench.write("a.rs", "a\n");
+    bench.write("d/b.rs", "b\n");
+    std::os::unix::fs::symlink("d/../a.rs", bench.server.join("l")).unwrap();
+    bench.sync(Trigger::Connected);
+    let link = bench.root.join("l");
+    assert!(std::fs::symlink_metadata(&link).is_err());
+    let here = {
+        let mut round = Round::new(&bench.root, &bench.root.with_file_name("staging")).unwrap();
+        round.link("l", "d/../a.rs").unwrap()
+    };
+    let there = Stat {
+        inode: 1,
+        ctime: 1,
+        ctime_ns: 0,
+        size: 9,
+        mode: 0o120_777,
+    };
+    let kept = Kept { there, here };
+    let files = &bench.mirror.inner.manifest;
+    files.lock_ignoring_poison().files.insert("l".into(), kept);
+    bench.sync(Trigger::Focus);
+    assert!(std::fs::symlink_metadata(&link).is_err());
+    assert!(!bench.mirror.holds(&link));
+    assert!(bench.copy("a.rs").is_some() && bench.copy("d/b.rs").is_some());
+}
+
+#[test]
+fn a_round_that_panics_is_reported_and_the_next_one_runs() {
+    let dir = ide_core::testing::scratch("mirror-panic");
+    let server = dir.join("server");
+    std::fs::create_dir_all(&server).unwrap();
+    std::fs::write(server.join("a.rs"), "a\n").unwrap();
+    let root = dir.join("workspace").join("copy");
+    prepare(&root).unwrap();
+    let reports = Arc::new(Mutex::new(Vec::new()));
+    let heard = reports.clone();
+    let panicked = AtomicBool::new(false);
+    let mirror = Mirror::new(
+        root.clone(),
+        server.to_string_lossy().into_owned(),
+        Arc::new(Local::new(&server)),
+        move |report| {
+            let synced = matches!(report, Report::Synced { .. });
+            heard.lock_ignoring_poison().push(report);
+            assert!(!synced || panicked.swap(true, Ordering::SeqCst), "the first copy");
+        },
+    );
+    mirror.sync_now(Trigger::Connected);
+    let failed = std::mem::take(&mut *reports.lock_ignoring_poison());
+    assert!(
+        matches!(failed.last(), Some(Report::Failed(why)) if why.contains("the first copy")),
+        "{failed:?}"
+    );
+    std::fs::write(server.join("b.rs"), "b\n").unwrap();
+    mirror.sync_now(Trigger::Focus);
+    assert!(root.join("b.rs").exists(), "the copy goes on");
+    mirror.close();
+    crate::copy::remove(root.parent().unwrap()).unwrap();
+}
+
+#[test]
 fn a_malicious_archive_writes_nothing_outside_and_nothing_unasked() {
     let dir = ide_core::testing::scratch("mirror-malicious");
     let root = dir.join("w/copy");
@@ -427,7 +540,7 @@ fn a_malicious_archive_writes_nothing_outside_and_nothing_unasked() {
     ]);
     let unpacked = {
         let mut round = Round::new(&root, &dir.join("w/staging")).unwrap();
-        unpack(&mut round, &bytes, &wanted)
+        unpack(&mut round, &bytes, &wanted, &BTreeSet::new())
     };
     let kept: Vec<&str> = unpacked.kept.iter().map(|(path, _)| path.as_str()).collect();
     assert_eq!(kept, ["ok.txt", "in"]);

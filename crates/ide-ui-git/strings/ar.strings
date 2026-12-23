@@ -264,3 +264,5 @@
 "Konflikte lösen" = "حل التعارضات";
 "Ausschnitt schließen" = "إغلاق المقتطف";
 "{} annehmen" = "قبول {}";
+"Die Liste ist unvollständig oder veraltet. {}" = "القائمة غير مكتملة أو قديمة. {}";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "بنية صفحات الويب لـ {} غير معروفة. لخادم GitHub، GitLab، Forgejo أو Gitea خاص بك، تفيد قاعدة مضيف في إعدادات CI.";

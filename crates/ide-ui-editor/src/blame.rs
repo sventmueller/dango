@@ -9,7 +9,9 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use ide_core::settings::{Settings, keys};
+use crate::keys;
+use ide_core::explain::Explain;
+use ide_core::settings::Settings;
 use ide_git::{Blame, BlameCommit};
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
@@ -23,6 +25,7 @@ use splat_i18n::{t, tf};
 
 use super::insets::{self, Inset, Layer, Place};
 use super::view::EditorTextView;
+use crate::followers::{Follower, Turn};
 use crate::util::{constant, item, label, main_soon, ns, set_action};
 
 /// How long the cursor rests on a line before its blame shows at its end.
@@ -109,11 +112,11 @@ pub(crate) fn toggle_line_end() {
 
 /// Sets whether the blame of the cursor's line shows at its end, as the settings window does.
 pub fn set_line_end(on: bool) {
-    AT_LINE_END.with(|cell| cell.set(Some(on)));
     let mut settings = Settings::load_user();
-    if let Err(error) = settings.set(&keys::BLAME_AT_LINE_END, &on) {
-        ide_core::diag::report("saving the blame setting", error);
+    if !ide_ui_common::unsaved::kept("saving the blame setting", settings.set(&keys::BLAME_AT_LINE_END, &on)) {
+        return;
     }
+    AT_LINE_END.with(|cell| cell.set(Some(on)));
     for view in super::all_editors() {
         if on {
             rest(&view);
@@ -217,6 +220,7 @@ impl std::fmt::Display for BlameError {
 }
 
 fn blame_of(path: &Path, head: &str, place: &ide_git::Where) -> Result<Loaded, BlameError> {
+    ide_core::main_guard::blocking("reading a file's blame");
     let git = ide_ui_git::git().ok_or(BlameError::GitNotReady)?;
     let git = git.at(place).ok_or(BlameError::OutsideRepository)?;
     let repository = git.discover(path, ide_git::Policy::Trusted).map_err(BlameError::Git)?;
@@ -357,6 +361,10 @@ fn cursor_line(view: &EditorTextView) -> usize {
     let at = view.selectedRange().location.min(text.len_utf16());
     text.utf16_to_byte(at).map_or(0, |byte| text.line_of(byte))
 }
+
+/// The blame at the end of the cursor's line comes back after the insets went.
+pub(crate) const LINE_END: Follower =
+    Follower::on_restart(ide_core::signpost::name!("edit: blame"), Turn::Schedule, cursor_moved);
 
 /// The cursor moved: the blame at a line's end goes and comes back for the new line once the cursor rests.
 pub(crate) fn cursor_moved(view: &EditorTextView) {
@@ -689,10 +697,10 @@ fn read_message(view: &EditorTextView, hash: ide_git::CommitId) {
     let place = ide_ui_git::place(&root);
     let serial = view.ivars().serial;
     let job = move || {
-        let message = ide_ui_git::git()
-            .and_then(|git| git.at(&place))
-            .and_then(|git| git.discover(&root, ide_git::Policy::Trusted).ok())
-            .and_then(|repository| repository.commit_message(&hash).ok());
+        let message = ide_ui_git::git().and_then(|git| git.at(&place)).map(|git| {
+            git.discover(&root, ide_git::Policy::Trusted)
+                .and_then(|repository| repository.commit_message(&hash))
+        });
         main_soon(move || {
             let (Some(message), Some(view)) = (message, super::find_editor(serial)) else {
                 return;
@@ -704,7 +712,14 @@ fn read_message(view: &EditorTextView, hash: ide_git::CommitId) {
                 .and_then(|c| c.view().viewWithTag(MESSAGE_TAG))
                 .and_then(|v| v.downcast::<NSTextField>().ok());
             if let (Some(popover), Some(field)) = (popover, field) {
-                field.setStringValue(&ns(&message));
+                let text = message.unwrap_or_else(|error| {
+                    let why = tf(
+                        "Der Rest der Commit-Nachricht ließ sich nicht lesen. {}",
+                        &[&error.explain()],
+                    );
+                    format!("{}\n\n{why}", field.stringValue())
+                });
+                field.setStringValue(&ns(&text));
                 if let Some(content) = popover.contentViewController() {
                     popover.setContentSize(content.view().fittingSize());
                 }

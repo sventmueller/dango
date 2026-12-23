@@ -93,7 +93,6 @@ fn look() {
         return give_up(SCENARIO, "the editor is open");
     };
     if let Some(window) = view.window() {
-        window.displayIfNeeded();
         snapshot(&window, "inlay-repo");
         let probe = std::env::temp_dir().join("inlay-repo-capture.png");
         let real = super::capture(&["-o", "-l", &window.windowNumber().to_string()], &probe);
@@ -152,7 +151,6 @@ fn look() {
     helpers::stays(LATER, stay_drawn, |stayed| {
         check("the hints on screen stay drawn", stayed, "");
         if let Some(window) = self::view().and_then(|v| v.window()) {
-            window.displayIfNeeded();
             snapshot(&window, "inlay-repo-later");
         }
         finish(SCENARIO);

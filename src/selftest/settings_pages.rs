@@ -619,27 +619,35 @@ fn agents(f: Fixture) {
         move |_| {
             let before = agents_line_of("Codex");
             let rolled = control(sel!(ideAgentsRollback:), Some(0)).is_some_and(|c| act(&c));
-            let after = agents_line_of("Codex");
-            check(
-                "an installed agent offers its update and the version before, and goes back to it",
-                before.contains("Version 2.5.0")
-                    && before.contains("Auf 2.6.0 aktualisieren")
-                    && before.contains("Zurück zu 2.4.0")
-                    && rolled
-                    && after.contains("Version 2.4.0")
-                    && after.contains("Zurück zu 2.5.0"),
-                format!("{before} → {after}"),
+            wait_until(
+                || agents_line_of("Codex").contains("Version 2.4.0"),
+                move |_| went_back(f, &before, rolled),
             );
-            let asked = answer_alert_saying("Codex installieren?".to_string(), NSAlertSecondButtonReturn);
-            let pressed = control(sel!(ideAgentsInstall:), Some(0)).is_some_and(|c| act(&c));
-            check(
-                "an update asks first, and Abbrechen installs nothing",
-                pressed && asked.get() && agents_line_of("Codex").contains("Version 2.4.0"),
-                agents_line_of("Codex"),
-            );
-            stored_rule(f);
         },
     );
+}
+
+/// The agent whose line read `before` went back a version, if `rolled`; then an update is asked for and called off.
+fn went_back(f: Fixture, before: &str, rolled: bool) {
+    let after = agents_line_of("Codex");
+    check(
+        "an installed agent offers its update and the version before, and goes back to it",
+        before.contains("Version 2.5.0")
+            && before.contains("Auf 2.6.0 aktualisieren")
+            && before.contains("Zurück zu 2.4.0")
+            && rolled
+            && after.contains("Version 2.4.0")
+            && after.contains("Zurück zu 2.5.0"),
+        format!("{before} → {after}"),
+    );
+    let asked = answer_alert_saying("Codex installieren?".to_string(), NSAlertSecondButtonReturn);
+    let pressed = control(sel!(ideAgentsInstall:), Some(0)).is_some_and(|c| act(&c));
+    check(
+        "an update asks first, and Abbrechen installs nothing",
+        pressed && asked.get() && agents_line_of("Codex").contains("Version 2.4.0"),
+        agents_line_of("Codex"),
+    );
+    stored_rule(f);
 }
 
 fn stored_rule(f: Fixture) {

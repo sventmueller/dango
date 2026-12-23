@@ -2,6 +2,7 @@
 //! tab of its own (E60). The controller answers AppKit here and owns its parts, each with its state and module: the
 //! folder and trust in `folder`, the window tabs, their documents and panes in `documents`, the sidebar in `sidebar`,
 //! the inspector in `inspector`, the toolbar in `toolbar`, and what comes back after a restart in `layout` and `frame`.
+//! What concerns the whole window is on the controller: opening it in `opening`, closing it in `closing`.
 
 pub(crate) mod account_menu;
 mod activity_bar;
@@ -14,6 +15,7 @@ pub(crate) mod file_outline;
 mod files;
 pub(crate) use files::FilesHost;
 mod folder;
+pub(crate) use folder::lifecycle::trust_changed;
 pub(crate) use folder::{folder_name, remote_of, rescan_folder, trust_folder};
 mod frame;
 mod full_screen;
@@ -21,6 +23,7 @@ mod inspector;
 pub(crate) mod layout;
 mod new_tab_button;
 mod notice;
+mod opening;
 pub(crate) mod panels;
 pub(crate) mod panes;
 mod progress_ring;
@@ -31,7 +34,7 @@ mod search;
 pub(crate) mod selftest_probe;
 mod sidebar;
 mod stale_press;
-mod tab_titles;
+pub(crate) mod tab_status;
 mod tabs;
 mod ticks;
 pub(crate) mod toolbar;
@@ -39,8 +42,6 @@ mod validate;
 mod welcome;
 pub(crate) mod workspaces;
 
-use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use objc2::rc::Retained;
@@ -51,12 +52,11 @@ use objc2_app_kit::{
     NSToolbarItemIdentifier, NSToolbarItemValidation, NSView, NSWindow, NSWindowDelegate,
 };
 use objc2_foundation::{NSArray, NSNotification, NSObjectProtocol};
-use splat_i18n::t;
 
 use crate::context::AppContext;
-use crate::util::{guarded, main_soon};
+use crate::util::guarded;
 pub(crate) use agent_choices::{AgentChoicesCache, refresh as refresh_agent_choices};
-pub(crate) use documents::{holds_tab, open_beside, open_in_place, open_palette, order_documents, rekey_tab};
+pub(crate) use documents::open_palette;
 pub(crate) use ide_ui_common::workspace_host::TabId;
 use ide_ui_common::workspace_host::WindowId;
 pub(crate) use new_tab_button::NewTabMenu;
@@ -71,7 +71,7 @@ pub(crate) use search::{buffer_edited, files_changed as files_changed_on_disk};
 pub(crate) use sidebar::symbol_hidden;
 use tabs::Document;
 pub(crate) use tabs::TabKind;
-pub(crate) use welcome::orders_changed as welcome_orders_changed;
+pub(crate) use welcome::{open as open_welcome, orders_changed as welcome_orders_changed};
 
 pub(crate) use ide_ui_common::workbench::Panel;
 
@@ -83,13 +83,9 @@ pub(crate) struct Ivars {
     sidebar: sidebar::State,
     inspector: inspector::State,
     documents: documents::State,
-    /// The note at the foot of the documents and what it says.
-    notice: RefCell<Option<(Retained<objc2_app_kit::NSBox>, String)>>,
-    /// Whether the window closed; it stays among the open ones until the main queue gets to it, but has nothing left
-    /// to write down.
-    closed: Cell<bool>,
-    /// Whether all tabs of the window close at once, whose layout was kept before the first went.
-    closing: Cell<bool>,
+    layout: layout::State,
+    notice: notice::Notice,
+    closing: closing::State,
     ticks: ticks::Ticks,
     workspace: workspaces::State,
     welcome: welcome::State,
@@ -111,7 +107,7 @@ define_class!(
         #[unsafe(method(windowDidUpdate:))]
         fn did_update(&self, _notification: &NSNotification) {
             guarded((), || {
-                if let Some(tab) = self.current_tab() {
+                if let Some(tab) = self.tabs().current() {
                     tab.follow_focus();
                 }
             });
@@ -120,8 +116,8 @@ define_class!(
         #[unsafe(method(windowDidBecomeKey:))]
         fn did_become_key(&self, notification: &NSNotification) {
             guarded((), || {
-                if let Some(tab) = self.tab_of_notification(notification) {
-                    self.make_current(&tab);
+                if let Some(tab) = self.tabs().of_notification(notification) {
+                    self.tabs().make_current(&tab);
                     tab.clear_above_sidebar(true);
                     self.sidebar().follow_toolbar();
                 }
@@ -132,23 +128,23 @@ define_class!(
 
         #[unsafe(method_id(windowWillReturnUndoManager:))]
         fn will_return_undo_manager(&self, window: &NSWindow) -> Option<Retained<objc2_foundation::NSUndoManager>> {
-            guarded(None, || self.tab_of_window(window).map(|tab| tab.undo_manager()))
+            guarded(None, || self.tabs().of_window(window).map(|tab| tab.undo_manager()))
         }
 
         #[unsafe(method(windowDidChangeOcclusionState:))]
         fn did_change_occlusion(&self, notification: &NSNotification) {
             guarded((), || {
-                if let Some(tab) = self.tab_of_notification(notification) {
-                    self.tab_visibility_changed(&tab);
+                if let Some(tab) = self.tabs().of_notification(notification) {
+                    self.tabs().visibility_changed(&tab);
                 }
-                self.tabs_came_forward();
+                self.tabs().came_forward();
             });
         }
 
         #[unsafe(method(windowDidEnterFullScreen:))]
         fn did_enter_full_screen(&self, notification: &NSNotification) {
             guarded((), || {
-                if let Some(tab) = self.tab_of_notification(notification) {
+                if let Some(tab) = self.tabs().of_notification(notification) {
                     tab.clear_above_sidebar(true);
                 }
                 self.sidebar().follow_toolbar();
@@ -158,7 +154,7 @@ define_class!(
         #[unsafe(method(windowWillExitFullScreen:))]
         fn will_exit_full_screen(&self, notification: &NSNotification) {
             guarded((), || {
-                if let Some(tab) = self.tab_of_notification(notification) {
+                if let Some(tab) = self.tabs().of_notification(notification) {
                     tab.clear_above_sidebar(false);
                 }
             });
@@ -173,9 +169,9 @@ define_class!(
 
         #[unsafe(method(windowShouldClose:))]
         fn should_close(&self, window: &NSWindow) -> bool {
-            guarded(true, || match self.tab_of_window(window) {
+            guarded(true, || match self.tabs().of_window(window) {
                 Some(_) if workspaces::closes_group_instead(self, window) => false,
-                Some(tab) if self.is_last_tab() && self.workspace().keeps() => {
+                Some(tab) if self.tabs().is_last() && self.workspace().keeps() => {
                     self.workspace().close_last_tab(&tab);
                     false
                 }
@@ -187,8 +183,8 @@ define_class!(
         #[unsafe(method(windowWillClose:))]
         fn will_close(&self, notification: &NSNotification) {
             guarded((), || {
-                if let Some(tab) = self.tab_of_notification(notification) {
-                    self.tab_closes(&tab);
+                if let Some(tab) = self.tabs().of_notification(notification) {
+                    self.tabs().window_tab_closes(&tab);
                 }
             });
         }
@@ -219,7 +215,7 @@ define_class!(
     unsafe impl NSMenuItemValidation for WindowController {
         #[unsafe(method(validateMenuItem:))]
         fn validate_menu_item(&self, item: &NSMenuItem) -> bool {
-            guarded(true, || self.validate(item))
+            guarded(true, || validate::menu_item(self, item))
         }
     }
 
@@ -243,13 +239,13 @@ define_class!(
         fn responds_to_selector(&self, selector: Sel) -> bool {
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let own: bool = unsafe { msg_send![super(self), respondsToSelector: selector] };
-            own || guarded(false, || self.editor_for_action(selector).is_some())
+            own || guarded(false, || editor_commands::editor_for(self.tabs().current().as_deref(), selector).is_some())
         }
 
         #[unsafe(method_id(forwardingTargetForSelector:))]
         fn forwarding_target(&self, selector: Sel) -> Option<Retained<AnyObject>> {
             guarded(None, || {
-                self.editor_for_action(selector).map(|editor| {
+                editor_commands::editor_for(self.tabs().current().as_deref(), selector).map(|editor| {
                     let editor: &AnyObject = &editor;
                     editor.retain()
                 })
@@ -352,7 +348,7 @@ define_class!(
 
         #[unsafe(method(ideMergeAllWindows:))]
         fn merge_all_windows_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || documents::merge_tabs(self));
+            guarded((), || self.tabs().merge());
         }
 
         #[unsafe(method(newWindowForTab:))]
@@ -363,7 +359,7 @@ define_class!(
         #[unsafe(method(ideFocusNextPanel:))]
         fn focus_next_panel_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(tab) = self.current_tab() {
+                if let Some(tab) = self.tabs().current() {
                     tab.focus_next_pane();
                 }
             });
@@ -416,7 +412,7 @@ define_class!(
                 // window, which it closes then.
                 let key = objc2_app_kit::NSApplication::sharedApplication(self.mtm()).keyWindow();
                 match key {
-                    Some(key) if !self.owns_window(&key) => key.performClose(None),
+                    Some(key) if !self.tabs().owns(&key) => key.performClose(None),
                     _ => self.close_window(),
                 }
             });
@@ -424,19 +420,19 @@ define_class!(
 
         #[unsafe(method(ideNextTab:))]
         fn next_tab_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.select_relative(true));
+            guarded((), || self.tabs().select_relative(true));
         }
 
         #[unsafe(method(idePreviousTab:))]
         fn previous_tab_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.select_relative(false));
+            guarded((), || self.tabs().select_relative(false));
         }
 
         #[unsafe(method(ideCloseTabButton:))]
         fn close_tab_button_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(tab) = TabId::from_tag(tag_of(sender)) {
-                    self.close_tab(tab);
+                    self.tabs().close(tab);
                 }
             });
         }
@@ -469,7 +465,7 @@ define_class!(
         #[unsafe(method(ideCommandPalette:))]
         fn command_palette_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(tab) = self.current_tab() {
+                if let Some(tab) = self.tabs().current() {
                     crate::menu::palette::open(&tab.window(), tab.content());
                 }
             });
@@ -477,7 +473,13 @@ define_class!(
 
         #[unsafe(method(ideProjectSymbols:))]
         fn project_symbols_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.folder().show_quick_open("#"));
+            guarded((), || {
+                self.folder().when_ready(|this| {
+                    if validate::offers_symbols(this) {
+                        this.folder().show_quick_open("#");
+                    }
+                });
+            });
         }
 
         #[unsafe(method(ideSearchProject:))]
@@ -489,18 +491,21 @@ define_class!(
         fn new_file_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 let size = ide_core::settings::Settings::load_user().get(&ide_core::settings::keys::FONT_SIZE);
-                self.at_end(|| crate::editor::new_untitled(self, size));
+                self.tabs().at_end(|| crate::editor::new_untitled(self, size));
             });
         }
 
         #[unsafe(method(ideNewTerminal:))]
         fn new_terminal_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.at_end(|| crate::terminal::open_tab(self, None)));
+            guarded((), || {
+                self.folder()
+                    .when_ready(|this| this.tabs().at_end(|| crate::terminal::open_tab(this, None)));
+            });
         }
 
         #[unsafe(method(ideNewBrowser:))]
         fn new_browser_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.at_end(|| crate::browser::open_tab(self, None)));
+            guarded((), || self.tabs().at_end(|| crate::browser::open_tab(self, None)));
         }
 
         #[unsafe(method(ideNewAgent:))]
@@ -524,20 +529,17 @@ define_class!(
         #[unsafe(method(ideOpenWelcome:))]
         fn open_welcome_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                self.at_end(|| self.open_welcome());
+                self.tabs().at_end(|| welcome::open(self));
             });
         }
 
         #[unsafe(method(ideOpenWelcomeRecent:))]
         fn open_welcome_recent_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let recent = welcome::recent_folders();
-                let index = usize::try_from(tag_of(sender)).ok();
-                if let Some(folder) = index.and_then(|i| recent.get(i)) {
+                if let Some(folder) = sender.and_then(|s| s.downcast_ref()).and_then(welcome::folder_of) {
                     crate::app::open_project_from(
                         self.context(),
-                        self.mtm(),
-                        folder.clone(),
+                        folder,
                         Some(objc2::Message::retain(self)),
                     );
                 }
@@ -579,10 +581,12 @@ define_class!(
                 let item = sender.and_then(|s| s.downcast_ref::<NSMenuItem>());
                 let represented = item.and_then(|i| i.representedObject()?.downcast::<objc2_foundation::NSString>().ok());
                 let choice = represented.and_then(|r| ide_ui_agent::own_menu_choice(&r.to_string()));
-                self.at_end(|| {
-                    if let Some(tab) = ide_ui_agent::open_own(self, choice) {
-                        tab.focus_composer();
-                    }
+                self.folder().when_ready(|this| {
+                    this.tabs().at_end(|| {
+                        if let Some(tab) = ide_ui_agent::open_own(this, choice) {
+                            tab.focus_composer();
+                        }
+                    });
                 });
             });
         }
@@ -596,10 +600,12 @@ define_class!(
         fn new_acp_thread_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let index = usize::try_from(tag_of(sender)).unwrap_or(usize::MAX);
-                self.at_end(|| {
-                    if let Some(tab) = ide_ui_agent::open_preset(self, index) {
-                        tab.focus_composer();
-                    }
+                self.folder().when_ready(move |this| {
+                    this.tabs().at_end(|| {
+                        if let Some(tab) = ide_ui_agent::open_preset(this, index) {
+                            tab.focus_composer();
+                        }
+                    });
                 });
             });
         }
@@ -607,10 +613,12 @@ define_class!(
         #[unsafe(method(ideNewClaudeThread:))]
         fn new_claude_thread_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                self.at_end(|| {
-                    if let Some(tab) = ide_ui_agent::open_tab(self, None) {
-                        tab.focus_composer();
-                    }
+                self.folder().when_ready(|this| {
+                    this.tabs().at_end(|| {
+                        if let Some(tab) = ide_ui_agent::open_tab(this, None) {
+                            tab.focus_composer();
+                        }
+                    });
                 });
             });
         }
@@ -619,7 +627,8 @@ define_class!(
         fn new_worktree_thread_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let index = usize::try_from(tag_of(sender)).unwrap_or(usize::MAX);
-                crate::worktrees::ask_and_open(self, index);
+                self.folder()
+                    .when_ready(move |this| crate::worktrees::ask_and_open(this, index));
             });
         }
 
@@ -644,14 +653,6 @@ define_class!(
         }
     }
 );
-
-/// Drops the window controller with `id` from the open windows once AppKit is done closing its window.
-fn main_soon_unregister(id: WindowId) {
-    main_soon(move || {
-        crate::context::app().windows().remove(id.get());
-        crate::session::changed();
-    });
-}
 
 impl WindowController {
     /// Runs `f` with this window's controller once the main queue gets to it, if the window is still open.
@@ -683,7 +684,7 @@ impl WindowController {
 
     /// Whether the window closed, though it is still among the open ones until the main queue gets to it.
     pub(crate) fn is_closed(&self) -> bool {
-        self.ivars().closed.get()
+        self.ivars().closing.is_closed()
     }
 }
 
@@ -711,10 +712,10 @@ pub(crate) fn closable(window: Retained<NSWindow>) -> Option<Retained<NSWindow>>
 /// Closes `front`, the window in front that "Tab schließen" reached `controller` from, unless it shows one of its
 /// tabs; else the selected tab or the active pane.
 pub(crate) fn close_tab_or_front(controller: &WindowController, front: Option<Retained<NSWindow>>) {
-    match front.filter(|front| !controller.owns_window(front)) {
+    match front.filter(|front| !controller.tabs().owns(front)) {
         Some(front) => front.performClose(None),
-        None => match controller.selected_tab() {
-            Some(id) => controller.close_tab(id),
+        None => match controller.tabs().selected() {
+            Some(id) => controller.tabs().close(id),
             None => controller.panes().close_active(),
         },
     }
@@ -731,101 +732,6 @@ fn browser_commands() -> [Sel; 4] {
 }
 
 impl WindowController {
-    /// Brings the window of `project` to the front, or puts it into an empty window, or opens a new one.
-    pub(crate) fn open(
-        cx: &Rc<AppContext>,
-        mtm: MainThreadMarker,
-        project: Option<PathBuf>,
-    ) -> Retained<WindowController> {
-        let open = cx.windows();
-        let existing = match &project {
-            Some(path) => open
-                .find(|w| w.folder().project().as_deref() == Some(path))
-                .or_else(|| open.find(|w| w.folder().project().is_none())),
-            None => None,
-        };
-        if let Some(controller) = existing {
-            if controller.folder().project().is_none() {
-                controller.folder().set_project(project);
-                controller.restore_layout();
-            }
-            controller.bring_to_front();
-            return controller;
-        }
-        let controller = WindowController::open_new(cx, mtm, project);
-        controller.restore_layout();
-        controller
-    }
-
-    /// A new window for `project`, even if another shows it, as a launch puts back the windows of the last run.
-    pub(crate) fn open_new(
-        cx: &Rc<AppContext>,
-        mtm: MainThreadMarker,
-        project: Option<PathBuf>,
-    ) -> Retained<WindowController> {
-        new_tab_button::install();
-        let controller = WindowController::new(cx, mtm, project);
-        agent_choices::refresh(controller.context());
-        controller.bring_to_front();
-        if let Some(tab) = controller.current_tab() {
-            controller.sidebar().fit(&tab, controller.saved_sidebar().collapsed);
-            controller.sync_tab_bar(&tab);
-        }
-        crate::session::changed();
-        controller
-    }
-
-    /// A window for `project` that does not show, as a launch puts back a workspace off screen (E202).
-    pub(crate) fn open_hidden(
-        cx: &Rc<AppContext>,
-        mtm: MainThreadMarker,
-        project: Option<PathBuf>,
-    ) -> Retained<WindowController> {
-        new_tab_button::install();
-        let controller = WindowController::new(cx, mtm, project);
-        agent_choices::refresh(controller.context());
-        crate::session::changed();
-        controller
-    }
-
-    /// A window for `project` with its first tab, among the open ones before its folder loads.
-    fn new(cx: &Rc<AppContext>, mtm: MainThreadMarker, project: Option<PathBuf>) -> Retained<WindowController> {
-        let ivars = Ivars {
-            id: WindowId::new(cx.windows().next_id()),
-            context: Rc::clone(cx),
-            folder: folder::State::new(project),
-            sidebar: sidebar::State::default(),
-            inspector: inspector::State::default(),
-            documents: documents::State::default(),
-            notice: RefCell::default(),
-            closed: Cell::default(),
-            closing: Cell::default(),
-            ticks: ticks::Ticks::default(),
-            workspace: workspaces::State::default(),
-            welcome: welcome::State::default(),
-            accounts: account_menu::AccountMenu::new(cx, mtm),
-        };
-        let this = Self::alloc(mtm).set_ivars(ivars);
-        // SAFETY: NSObject's initializer, called once on the newly allocated object.
-        let this: Retained<Self> = unsafe { msg_send![super(this), init] };
-        this.sidebar().build();
-        let tab = this.new_tab_window(|window| frame::restore_frame(&this, window));
-        let sidebar = this.saved_sidebar();
-        this.sidebar().start_with_panel_open();
-        this.restore_widths();
-        this.make_current(&tab);
-        this.sidebar()
-            .show_panel(sidebar::first_shown(sidebar.panel, &activity_bar::hidden()));
-        if !sidebar.open {
-            this.sidebar().set_panel_open(false);
-        }
-        this.open_welcome();
-        // The window's parts reach it by id from the moment they attach to its folder, which `load_project` starts.
-        this.context().windows().insert(this.id().get(), this.clone());
-        this.folder().load_project();
-        this
-    }
-
     /// The identifier that keeps the window tabs of this window together, and those of other windows out (E56).
     pub(in crate::window) fn tabbing_identifier(&self) -> String {
         format!("folder {:p}", self)
@@ -833,9 +739,8 @@ impl WindowController {
 
     /// Shows `text` at the foot of the documents of the tab in front for a few seconds.
     pub(crate) fn show_notice(&self, text: &str) {
-        let Some(tab) = self.current_tab() else { return };
-        let note = notice::show(self.mtm(), tab.content(), text);
-        *self.ivars().notice.borrow_mut() = Some((note, text.to_string()));
+        let Some(tab) = self.tabs().current() else { return };
+        self.ivars().notice.show(self.mtm(), tab.content(), text);
     }
 
     /// Brings the window to the front, as the workspace that shows if it is off screen (E202).
@@ -851,56 +756,7 @@ impl WindowController {
 
     /// The window of the tab in front, which has the sidebar; sheets and the keyboard focus go there.
     pub(crate) fn window(&self) -> Option<Retained<NSWindow>> {
-        self.current_tab().map(|tab| tab.window().clone())
-    }
-
-    /// The windows of the tabs, in the order of the tab bar.
-    pub(crate) fn tab_windows(&self) -> Vec<Retained<NSWindow>> {
-        self.ordered_tabs().iter().map(|tab| tab.window().clone()).collect()
-    }
-
-    pub(crate) fn owns_window(&self, window: &NSWindow) -> bool {
-        self.tab_of_window(window).is_some()
-    }
-
-    /// The window's last tab closes: its layout is kept, and what runs for its folder ends.
-    fn window_closes(&self) {
-        layout::save(self);
-        self.save_frame();
-        self.ivars().closed.set(true);
-        self.folder().closes();
-        // A remote workspace that closes while the app runs on is gone, with its connection and its folders here.
-        if let Some(remote) = crate::window::remote_of(self)
-            && !self.context().session().is_quitting()
-        {
-            remote.forget();
-        }
-        ide_ui_activity::workspace_closed(self.context().activity(), self.handle().id());
-        self.workspace().leave_group();
-        main_soon_unregister(self.id());
-    }
-
-    /// Brings the welcome page to the front, or opens it; its number.
-    pub(crate) fn open_welcome(&self) -> TabId {
-        let open = self
-            .documents()
-            .into_iter()
-            .find(|doc| doc.kind == TabKind::Welcome)
-            .map(|doc| doc.id);
-        match open {
-            Some(id) => {
-                self.select_tab_by_id(id);
-                welcome::came_back(self);
-                id
-            }
-            None => self.add_welcome(),
-        }
-    }
-
-    /// Opens a welcome page; its number.
-    fn add_welcome(&self) -> TabId {
-        let view = welcome::view(self);
-        self.add_tab(TabKind::Welcome, None, t("Willkommen"), view)
+        self.tabs().current().map(|tab| tab.window().clone())
     }
 }
 

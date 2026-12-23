@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explained;
 use ide_core::lane::Lane;
-use ide_ui_remote::{Host, Passwords, Read, Remote, Remotes};
+use ide_ui_remote::{Passwords, Read, Remote, Remotes};
 use objc2::rc::Retained;
 use objc2::{DowncastTarget, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSBackingStoreType, NSButton, NSTextField, NSView, NSWindow, NSWindowStyleMask};
@@ -57,7 +57,7 @@ thread_local! {
     static CALLS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
-impl Host for Stub {
+impl ide_ui_remote::RemotesHost for Stub {
     fn by_token(&self, token: &str) -> Option<Rc<Remote>> {
         REMOTES.with(|remotes| remotes.by_token(token))
     }
@@ -65,7 +65,9 @@ impl Host for Stub {
     fn of_folder(&self, folder: &Path) -> Option<Rc<Remote>> {
         REMOTES.with(|remotes| remotes.of_folder(folder))
     }
+}
 
+impl ide_ui_remote::WindowsHost for Stub {
     fn window_of(&self, _base: &Path) -> Option<Retained<NSWindow>> {
         WINDOW.with(|window| window.borrow().clone())
     }
@@ -73,15 +75,9 @@ impl Host for Stub {
     fn front_window(&self) -> Option<Retained<NSWindow>> {
         WINDOW.with(|window| window.borrow().clone())
     }
+}
 
-    fn changed(&self) {
-        note("changed".to_string());
-    }
-
-    fn resume(&self, remote: &Rc<Remote>) {
-        note(format!("resume {}", remote.target().host));
-    }
-
+impl ide_ui_remote::SecretsHost for Stub {
     fn passwords(&self) -> &'static dyn Passwords {
         &*KEYCHAIN
     }
@@ -89,13 +85,25 @@ impl Host for Stub {
     fn keychain_lane(&self) -> &'static Lane {
         &LANE
     }
+}
 
+impl ide_ui_remote::SshHost for Stub {
     fn ssh_hosts(&self) -> Vec<String> {
         vec!["alpha".to_string(), "beta".to_string()]
     }
 
     fn ssh_options(&self) -> Vec<String> {
         OPTIONS.lock_ignoring_poison().clone()
+    }
+}
+
+impl ide_ui_remote::EventsHost for Stub {
+    fn changed(&self) {
+        note("changed".to_string());
+    }
+
+    fn resume(&self, remote: &Rc<Remote>) {
+        note(format!("resume {}", remote.target().host));
     }
 
     fn copy_changed(&self, _remote: &Rc<Remote>, files: &[std::path::PathBuf], rescan: bool) {

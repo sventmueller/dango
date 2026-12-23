@@ -147,7 +147,7 @@ define_class!(
         fn trial_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 self.changed();
-                host().try_setup(self.root());
+                host().factory(self.root()).try_setup();
                 self.show_state();
             });
         }
@@ -156,7 +156,7 @@ define_class!(
         fn confirm_setup_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 self.changed();
-                host().confirm_setup(self.root());
+                host().factory(self.root()).confirm_setup();
             });
         }
 
@@ -183,10 +183,10 @@ pub(crate) fn new(target: &Target, prefill: Option<Prefill>) {
             Some(prefill) => Draft::prefilled(&id, now, prefill),
             None => Draft::new(&id, now),
         };
-        host().save_draft(target.root(), draft.clone());
+        host().factory(target.root()).save_draft(draft.clone());
         show(target, draft);
     });
-    host().new_draft_id(target.root(), then);
+    host().factory(target.root()).new_draft_id(then);
 }
 
 /// Opens the tab of the draft `id` in `target`'s window, or brings it to the front; whether it shows. A draft that is
@@ -195,7 +195,7 @@ pub(crate) fn open(target: &Target, id: &str) -> bool {
     if target.window().select_tab(&tab_key(id)) {
         return true;
     }
-    match host().drafts(target.root()).into_iter().find(|d| d.id() == id) {
+    match (host().factory(target.root()).drafts().unwrap_or_default().into_iter()).find(|d| d.id() == id) {
         Some(draft) => show(target, draft),
         None => false,
     }
@@ -225,7 +225,7 @@ fn show(target: &Target, draft: Draft) -> bool {
 
 impl DraftTab {
     fn new(mtm: MainThreadMarker, target: Target, draft: Draft) -> Retained<DraftTab> {
-        let cx = host().draft_context(target.root());
+        let cx = host().factory(target.root()).draft_context();
         let ivars = DraftIvars {
             target,
             id: draft.id().to_string(),
@@ -380,7 +380,7 @@ impl DraftTab {
     /// Takes in a change to the draft made elsewhere, such as on the iPhone, and closes the tab once it was discarded
     /// there.
     pub(crate) fn take_outside_change(&self) {
-        let Some(drafts) = host().read_drafts(self.root()) else {
+        let Some(drafts) = host().factory(self.root()).drafts() else {
             return;
         };
         let kept = drafts.into_iter().find(|d| d.id() == self.id());
@@ -453,20 +453,20 @@ impl DraftTab {
         }
         if !ui.setup.column.isHidden() {
             let (runs, copied, sandbox) = ui.setup.read();
-            host().choose_setup(self.root(), &runs, &copied, sandbox);
+            host().factory(self.root()).choose_setup(&runs, &copied, sandbox);
         }
         self.ivars().refused.borrow_mut().clear();
         let draft = self.ivars().draft.borrow().clone();
         if let Some(tab) = self.ivars().tab.get() {
             self.window_of().set_tab_title(tab, &draft.label());
         }
-        host().save_draft(self.root(), draft);
+        host().factory(self.root()).save_draft(draft);
         self.show_state();
     }
 
     /// Shows course, chain and what keeps the draft back, as the folder's agents and rules read now.
     pub(crate) fn show_state(&self) {
-        *self.ivars().cx.borrow_mut() = host().draft_context(self.root());
+        *self.ivars().cx.borrow_mut() = host().factory(self.root()).draft_context();
         let draft = self.ivars().draft.borrow();
         let cx = self.ivars().cx.borrow();
         let mut lines = draft.messages(&cx);
@@ -484,7 +484,7 @@ impl DraftTab {
         let chain = cx.chain(draft.flow(&cx));
         self.ui()
             .setup
-            .show(self, host().setup(self.root()).as_ref(), chain.as_deref());
+            .show(self, host().factory(self.root()).setup().as_ref(), chain.as_deref());
         self.fit();
     }
 
@@ -497,7 +497,7 @@ impl DraftTab {
         }
         self.ui().side.starting();
         self.ivars().starting.set(true);
-        host().start_draft(self.root(), draft);
+        host().factory(self.root()).start_draft(draft);
     }
 
     /// The draft's order started, or what kept it back.
@@ -546,7 +546,7 @@ impl DraftTab {
     }
 
     fn discarded(&self) {
-        host().discard_draft(self.root(), self.id());
+        host().factory(self.root()).discard_draft(self.id());
         self.close();
     }
 

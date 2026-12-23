@@ -5,7 +5,9 @@
 //! escaping. A job that passes its deadline is ended through the other channel and its own channel closes, to open
 //! anew for the next job.
 
+use std::cell::Cell;
 use std::io::{self, Write};
+use std::os::fd::AsFd;
 use std::process::{ChildStdin, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
@@ -15,11 +17,15 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use ide_core::{Cancel, LockIgnoringPoison};
 use ide_process::{Kind, ProcessId, Supervisor};
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 
 use crate::Transport;
 
 /// How long a new channel may take to say it is ready.
 const OPEN_LIMIT: Duration = Duration::from_secs(30);
+/// How long the line may take nothing of what a job sends before it counts as gone.
+const SEND_IDLE: Duration = Duration::from_secs(60);
 /// How long the base64 lines of a here-document are.
 const LINE: usize = 76;
 /// How much of the shell's output one read takes.
@@ -75,7 +81,8 @@ impl Channel {
         self.path.lock_ignoring_poison().clone()
     }
 
-    /// Runs `script` with `input` there, waiting at most `limit`; past it the job is ended through `other` and this
+    /// Runs `script` with `input` there, waiting at most `limit` for the whole of its answer once both are sent,
+    /// which may take any time as long as the line takes some of it; past it the job is ended through `other` and this
     /// channel closes.
     pub(crate) fn run(
         &self,
@@ -87,6 +94,24 @@ impl Channel {
         self.run_until(script, input, limit, other, None)
     }
 
+    /// `run` for a job whose output may take any time on a slow line: `limit` holds until its output starts to come,
+    /// after which the job ends only once none came for `idle`.
+    pub(crate) fn run_while_it_comes(
+        &self,
+        script: &str,
+        input: Option<&[u8]>,
+        limit: Duration,
+        idle: Duration,
+        other: &Channel,
+    ) -> io::Result<Output> {
+        let limits = Limits {
+            whole: limit,
+            idle: Some(idle),
+            cancel: None,
+        };
+        self.run_within(script, input, &limits, other)
+    }
+
     /// `run`, which also ends the job as soon as `cancel` is cancelled, with `io::ErrorKind::Interrupted`.
     pub(crate) fn run_until(
         &self,
@@ -96,29 +121,50 @@ impl Channel {
         other: &Channel,
         cancel: Option<&Cancel>,
     ) -> io::Result<Output> {
-        let mut live = self.live.lock_ignoring_poison();
-        if live.is_none() {
-            *live = Some(self.open()?);
-        }
-        let Some(shell) = live.as_mut() else {
-            return Err(io::Error::other("no shell"));
+        let limits = Limits {
+            whole: limit,
+            idle: None,
+            cancel,
         };
-        let deadline = Instant::now() + limit;
+        self.run_within(script, input, &limits, other)
+    }
+
+    fn run_within(
+        &self,
+        script: &str,
+        input: Option<&[u8]>,
+        limits: &Limits<'_>,
+        other: &Channel,
+    ) -> io::Result<Output> {
+        let mut live = self.live.lock_ignoring_poison();
+        // Out of its place while the job runs, so a panic leaves no shell whose output was read halfway.
+        let mut shell = match live.take() {
+            Some(shell) => shell,
+            None => self.open()?,
+        };
         let script = match self.path.lock_ignoring_poison().as_deref() {
             Some(path) => format!("PATH={};export PATH\n{script}", crate::scripts::quote(path)),
             None => script.to_string(),
         };
-        let ends = Ends { deadline, cancel };
-        let result = run_on(shell, &script, input, &ends, &self.running);
+        let ends = Ends {
+            deadline: Cell::new(Instant::now() + limits.whole),
+            idle: limits.idle,
+            cancel: limits.cancel,
+        };
+        let command = command(&shell, &script, input);
+        let result = send(&mut shell.stdin, &command, SEND_IDLE, limits.cancel).and_then(|()| {
+            ends.deadline.set(Instant::now() + limits.whole);
+            answer(&mut shell, &ends, &self.running)
+        });
         if let Err(error) = &result {
             let running = self.running.swap(0, Ordering::SeqCst);
             let stopped = matches!(error.kind(), io::ErrorKind::TimedOut | io::ErrorKind::Interrupted);
             if stopped && running != 0 {
                 other.end_job(running & !GROUP, running & GROUP != 0);
             }
-            if let Some(shell) = live.take() {
-                close(shell);
-            }
+            close(shell);
+        } else {
+            *live = Some(shell);
         }
         self.running.store(0, Ordering::SeqCst);
         result
@@ -134,7 +180,9 @@ impl Channel {
             }
             if let Some(shell) = live.as_mut() {
                 let ends = Ends::at(Instant::now() + Duration::from_secs(10));
-                if run_on(shell, &script, None, &ends, &self.running).is_ok() {
+                let command = command(shell, &script, None);
+                let sent = send(&mut shell.stdin, &command, Duration::from_secs(10), None);
+                if sent.and_then(|()| answer(shell, &ends, &self.running)).is_ok() {
                     return;
                 }
                 if let Some(shell) = live.take() {
@@ -144,13 +192,20 @@ impl Channel {
         }
         let mut once = self.transport.shell();
         once.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
-        if let Ok(spawned) = Supervisor::global().spawn(once, Kind::Tool, self.label()) {
-            if let Some(mut stdin) = spawned.stdin {
-                let _ = stdin.write_all(format!("{script}\n").as_bytes());
-            }
-            let _ = Supervisor::global().wait(spawned.id, Duration::from_secs(10));
-            Supervisor::global().stop(spawned.id, Duration::ZERO);
+        let what = "ending a job on a server";
+        let spawned = match Supervisor::global().spawn(once, Kind::Tool, self.label()) {
+            Ok(spawned) => spawned,
+            Err(error) => return ide_core::diag::report(what, error),
+        };
+        if let Some(mut stdin) = spawned.stdin
+            && let Err(error) = stdin.write_all(format!("{script}\n").as_bytes())
+        {
+            ide_core::diag::report(what, error);
         }
+        if Supervisor::global().wait(spawned.id, Duration::from_secs(10)).is_none() {
+            ide_core::diag::report(what, "no answer in time");
+        }
+        Supervisor::global().stop(spawned.id, Duration::ZERO);
     }
 
     /// Ends the shell, if one is open.
@@ -175,6 +230,11 @@ impl Channel {
             Supervisor::global().stop(spawned.id, Duration::ZERO);
             return Err(io::Error::other("the shell has no pipes"));
         };
+        // So that `send` hears when the line takes nothing, instead of waiting in a write for ever.
+        if let Err(error) = fcntl_getfl(&stdin).and_then(|flags| fcntl_setfl(&stdin, flags | OFlags::NONBLOCK)) {
+            Supervisor::global().stop(spawned.id, Duration::ZERO);
+            return Err(error.into());
+        }
         let (sender, output) = channel();
         let reader = ide_core::thread::detach("copy channel", move || {
             let mut buffer = vec![0u8; CHUNK];
@@ -196,7 +256,7 @@ impl Channel {
             pending: Vec::new(),
             token,
         };
-        let started = shell.stdin.write_all(init(&shell.token).as_bytes());
+        let started = send(&mut shell.stdin, init(&shell.token).as_bytes(), OPEN_LIMIT, None);
         let ready = started.and_then(|()| {
             let marker = format!("{} ready", shell.token);
             read_line(&mut shell, &Ends::at(Instant::now() + OPEN_LIMIT), |line| {
@@ -255,35 +315,87 @@ fn here_document(file: &str, bytes: &[u8], token: &str) -> String {
     text
 }
 
+/// How long a job may take.
+struct Limits<'a> {
+    whole: Duration,
+    /// How long its output may stop coming, where output that comes extends `whole`.
+    idle: Option<Duration>,
+    cancel: Option<&'a Cancel>,
+}
+
 /// When waiting for a job's output stops: at its deadline, or once it is cancelled.
 struct Ends<'a> {
-    deadline: Instant,
+    deadline: Cell<Instant>,
+    /// How far past now any output moves the deadline.
+    idle: Option<Duration>,
     cancel: Option<&'a Cancel>,
 }
 
 impl Ends<'_> {
     fn at(deadline: Instant) -> Ends<'static> {
-        Ends { deadline, cancel: None }
+        Ends {
+            deadline: Cell::new(deadline),
+            idle: None,
+            cancel: None,
+        }
+    }
+
+    /// Output came.
+    fn came(&self) {
+        if let Some(idle) = self.idle {
+            self.deadline.set(self.deadline.get().max(Instant::now() + idle));
+        }
     }
 }
 
 /// How often a job that can be cancelled looks whether it was.
 const CANCEL_LOOK: Duration = Duration::from_millis(50);
 
-fn run_on(
-    shell: &mut Live,
-    script: &str,
-    input: Option<&[u8]>,
-    ends: &Ends<'_>,
-    running: &AtomicU32,
-) -> io::Result<Output> {
+/// What the shell reads to run `script` with `input`.
+fn command(shell: &Live, script: &str, input: Option<&[u8]>) -> Vec<u8> {
     let mut command = here_document("s", script.as_bytes(), &shell.token);
     if let Some(input) = input {
         command.push_str(&here_document("i", input, &shell.token));
     }
     command.push_str("r\n");
-    shell.stdin.write_all(command.as_bytes())?;
-    shell.stdin.flush()?;
+    command.into_bytes()
+}
+
+/// Writes `bytes` to `line`, which does not block, until it took nothing for `idle` or `cancel` is cancelled.
+fn send(mut line: impl Write + AsFd, bytes: &[u8], idle: Duration, cancel: Option<&Cancel>) -> io::Result<()> {
+    let mut rest = bytes;
+    let mut deadline = Instant::now() + idle;
+    while !rest.is_empty() {
+        match line.write(rest) {
+            Ok(0) => return Err(io::Error::from(io::ErrorKind::WriteZero)),
+            Ok(taken) => {
+                rest = rest.get(taken..).unwrap_or_default();
+                deadline = Instant::now() + idle;
+            }
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                if cancel.is_some_and(Cancel::is_cancelled) {
+                    return Err(io::Error::new(io::ErrorKind::Interrupted, "the job was cancelled"));
+                }
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err(io::Error::new(io::ErrorKind::TimedOut, "the line takes nothing more"));
+                }
+                let wait = if cancel.is_some() { left.min(CANCEL_LOOK) } else { left };
+                let wait = Timespec::try_from(wait).map_err(io::Error::other)?;
+                match poll(&mut [PollFd::new(&line, PollFlags::OUT)], Some(&wait)) {
+                    Ok(_) | Err(rustix::io::Errno::INTR) => {}
+                    Err(error) => return Err(error.into()),
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+/// Waits for what the job sent last prints and how it ends.
+fn answer(shell: &mut Live, ends: &Ends<'_>, running: &AtomicU32) -> io::Result<Output> {
     let started = format!("{} pid ", shell.token);
     let line = read_line(shell, ends, |line| line.starts_with(&started))?;
     let mut fields = line[started.len()..].split(' ');
@@ -321,7 +433,7 @@ fn more(shell: &mut Live, ends: &Ends<'_>) -> io::Result<()> {
         if ends.cancel.is_some_and(Cancel::is_cancelled) {
             return Err(io::Error::new(io::ErrorKind::Interrupted, "the job was cancelled"));
         }
-        let left = ends.deadline.saturating_duration_since(Instant::now());
+        let left = ends.deadline.get().saturating_duration_since(Instant::now());
         let wait = if ends.cancel.is_some() {
             left.min(CANCEL_LOOK)
         } else {
@@ -330,6 +442,7 @@ fn more(shell: &mut Live, ends: &Ends<'_>) -> io::Result<()> {
         match shell.output.recv_timeout(wait) {
             Ok(bytes) => {
                 shell.pending.extend_from_slice(&bytes);
+                ends.came();
                 return Ok(());
             }
             Err(RecvTimeoutError::Timeout) if wait < left => {}
@@ -403,6 +516,65 @@ mod tests {
         let before = pid(&short);
         short.run("true", None, Duration::from_secs(10), &long).unwrap();
         assert_eq!(pid(&short), before, "the shell stays open");
+    }
+
+    #[test]
+    fn a_slow_line_brings_a_long_output_whole_and_a_silent_one_ends() {
+        let dir = ide_core::testing::scratch("copy-channel-slow");
+        let local = Arc::new(Local::new(&dir));
+        // A hundred steps of 2 000 bytes, 30 ms each: far longer in all than the limit.
+        *local.shell.lock_ignoring_poison() = Some(
+            "/bin/sh | perl -e '$|=1;while(sysread(STDIN,$b,2000)){syswrite(STDOUT,$b);select(undef,undef,undef,0.03)}'"
+                .into(),
+        );
+        let transport: Arc<dyn Transport> = local;
+        let slow = Channel::new("long", transport.clone());
+        let other = Channel::new("short", transport);
+        let (limit, idle) = (Duration::from_secs(1), Duration::from_secs(20));
+        let script = "head -c 200000 /dev/zero";
+        let cut = slow.run(script, None, limit, &other).unwrap_err();
+        assert_eq!(cut.kind(), io::ErrorKind::TimedOut, "a limit on the whole cuts it off");
+        let whole = slow.run_while_it_comes(script, None, limit, idle, &other).unwrap();
+        assert_eq!(whole.stdout.len(), 200_000);
+        let short = Duration::from_millis(300);
+        let silent = slow
+            .run_while_it_comes("sleep 30", None, short, short, &other)
+            .unwrap_err();
+        assert_eq!(silent.kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[test]
+    fn a_long_input_goes_whole_over_a_line_slower_than_the_limit() {
+        let dir = ide_core::testing::scratch("copy-channel-upload");
+        let local = Arc::new(Local::new(&dir));
+        // Some two hundred steps of 4 000 bytes, 30 ms each, of which only what the pipes hold comes after the last
+        // byte was taken.
+        *local.shell.lock_ignoring_poison() = Some(
+            "perl -e '$|=1;while(sysread(STDIN,$b,4000)){select(undef,undef,undef,0.03);syswrite(STDOUT,$b)}'|/bin/sh"
+                .into(),
+        );
+        let transport: Arc<dyn Transport> = local;
+        let slow = Channel::new("short", transport.clone());
+        let other = Channel::new("long", transport);
+        let input = vec![b'x'; 600_000];
+        let limit = Duration::from_secs(4);
+        let started = Instant::now();
+        let sent = slow.run("wc -c <\"$D/i\"", Some(&input), limit, &other).unwrap();
+        assert!(started.elapsed() > limit, "the line was slow");
+        assert_eq!(String::from_utf8_lossy(&sent.stdout).trim(), "600000");
+    }
+
+    #[test]
+    fn sending_ends_once_the_line_takes_nothing_or_the_job_is_cancelled() {
+        let (_reader, writer) = io::pipe().unwrap();
+        fcntl_setfl(&writer, fcntl_getfl(&writer).unwrap() | OFlags::NONBLOCK).unwrap();
+        let input = vec![b'x'; 1_000_000];
+        let stuck = send(&writer, &input, Duration::from_millis(200), None).unwrap_err();
+        assert_eq!(stuck.kind(), io::ErrorKind::TimedOut);
+        let cancel = Cancel::default();
+        cancel.cancel();
+        let cancelled = send(&writer, &input, Duration::from_secs(60), Some(&cancel)).unwrap_err();
+        assert_eq!(cancelled.kind(), io::ErrorKind::Interrupted);
     }
 
     #[test]

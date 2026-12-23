@@ -13,6 +13,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSMenu, NSMenuItem, NSView, NSWindow};
 use objc2_foundation::NSRect;
 
+use crate::followers::{Follower, Turn};
 use crate::view::EditorTextView;
 use crate::{State, display_name};
 
@@ -77,10 +78,14 @@ pub enum NoCopies {
 /// What wants the editor of a file that is still being read.
 pub type Then = Box<dyn FnOnce(&EditorTextView)>;
 
-/// What the editors need of the app beyond the workspace they are a tab of.
-pub trait Host {
+/// The editors' state, which the app keeps.
+pub trait StateHost {
     /// The editors' state in the running app.
     fn state(&self) -> Rc<State>;
+}
+
+/// How editors look and behave in this app.
+pub trait SettingsHost {
     /// How the app's editor tabs look.
     fn style(&self) -> Style;
     /// The editors' settings as the user chose them.
@@ -93,56 +98,27 @@ pub trait Host {
     fn bracket_colors(&self) -> bool {
         true
     }
+}
+
+/// What the app keeps of texts beside their files: the copies of unsaved ones and the local history.
+pub trait CopiesHost {
     /// Where the copies of unsaved text against a crash go and how they are sealed, without waiting for a key; asked
     /// once for the session, unless the answer is [`NoCopies::Waiting`].
     fn copies(&self) -> Result<Recovery, NoCopies>;
-    /// Shows on `tab` whether its text has unsaved changes.
-    fn set_tab_dirty(&self, workspace: WorkspaceId, tab: TabId, dirty: bool);
-    /// An editor wrote `path`, as the file list and the Git panel follow; `renamed` when it is the document's new name.
-    fn saved(&self, workspace: WorkspaceId, path: &Path, renamed: bool);
-    /// The user opened `path` in `editor`, as a Markdown file's preview beside it follows when the user wants that.
-    fn opened(&self, _workspace: WorkspaceId, _editor: EditorSerial, _path: &Path) {}
-    /// The text of `editor`, whose file is `path`, changed, which a preview beside it follows.
-    fn edited(&self, _editor: EditorSerial, _path: Option<&Path>) {}
-    /// "Vorschau daneben ein-/ausblenden" in the document of `editor`.
-    fn toggle_preview(&self, _workspace: WorkspaceId, _editor: EditorSerial) {}
-    fn preview_shown(&self, _editor: EditorSerial) -> bool {
-        false
-    }
-    /// The editor `editor` is about to close, as its preview goes with it.
-    fn closing(&self, _editor: EditorSerial) {}
-    fn tab_title(&self, path: &Path) -> String {
-        display_name(path)
-    }
     /// Runs `then` with the editor of `path` once the app restored it, if it is restoring that tab; gives it back
     /// otherwise.
     fn when_restored(&self, _workspace: WorkspaceId, _path: &Path, then: Then) -> Result<(), Then> {
         Err(then)
     }
-    /// Adds `view` as the workspace's preview tab, which the next one replaces unless the user edits or keeps it.
-    fn add_preview_tab(
-        &self,
-        workspace: WorkspaceId,
-        key: Option<String>,
-        title: &str,
-        view: Retained<NSView>,
-    ) -> Option<TabId> {
-        let workspace = Workspace::new(workspace);
-        let cx = self.state();
-        let replaced = crate::opening::take_preview(&cx, &workspace);
-        let added = workspace.add_tab(self.style().tab, key.clone(), title, view);
-        if let Some(old) = replaced {
-            workspace.close_tab(old);
-        }
-        if let (Some(added), Some(key)) = (added, key) {
-            cx.previews.borrow_mut().insert(workspace.id(), (added, key));
-        }
-        added
+    /// Where the local history of files goes (E347), the same for the whole session so that every save shares its
+    /// order of writes (see [`State::local_history`]); `None` for an app without one.
+    fn history(&self) -> Option<ide_document::history::History> {
+        None
     }
-    /// What the app's debugger, tests and history do in an editor.
-    fn tools(&self) -> &dyn Tools {
-        &NoTools
-    }
+}
+
+/// How the app reads and writes a file whose folder or encoding is not the usual one.
+pub trait DiskHost {
     /// What writes `path` on the server of the remote workspace whose copy it is in (E211); `None` for a file of this
     /// Mac.
     fn store(&self, _path: &Path) -> Option<std::sync::Arc<dyn ide_document::Store>> {
@@ -154,16 +130,70 @@ pub trait Host {
     }
     /// Keeps `charset` as the user's choice for `path`, or forgets it for `None`.
     fn set_charset(&self, _path: &Path, _charset: Option<ide_document::Charset>) {}
+}
+
+/// What the app hears of an editor and shows of it in its tab.
+pub trait EventsHost {
+    /// Shows on `tab` whether its text has unsaved changes.
+    fn set_tab_dirty(&self, workspace: WorkspaceId, tab: TabId, dirty: bool);
+    /// An editor wrote `path`, as the file list and the Git panel follow; `renamed` when it is the document's new name.
+    fn saved(&self, workspace: WorkspaceId, path: &Path, renamed: bool);
+    /// The user opened `path` in `editor`, as a Markdown file's preview beside it follows when the user wants that.
+    fn opened(&self, _workspace: WorkspaceId, _editor: EditorSerial, _path: &Path) {}
+    /// The text of `editor`, whose file is `path`, changed, which a preview beside it follows.
+    fn edited(&self, _editor: EditorSerial, _path: Option<&Path>) {}
+    /// The editor `editor` is about to close, as its preview goes with it.
+    fn closing(&self, _editor: EditorSerial) {}
     /// The user settled the git conflicts of `path` in `workspace` (E345): the Git panel stages `content`, the bytes
     /// the bar checked, whatever the file holds by now, or for `None` the file as its own "resolved" does; nothing in
     /// an app without one.
     fn stage_resolved(&self, _workspace: WorkspaceId, _path: &Path, _content: Option<Vec<u8>>) {}
-    /// Where the local history of files goes (E347), the same for the whole session so that every save shares its
-    /// order of writes (see [`State::local_history`]); `None` for an app without one.
-    fn history(&self) -> Option<ide_document::history::History> {
-        None
+    fn tab_title(&self, path: &Path) -> String {
+        display_name(path)
     }
 }
+
+/// The previews the app shows for an editor.
+pub trait PreviewsHost {
+    /// "Vorschau daneben ein-/ausblenden" in the document of `editor`.
+    fn toggle_preview(&self, _workspace: WorkspaceId, _editor: EditorSerial) {}
+    fn preview_shown(&self, _editor: EditorSerial) -> bool {
+        false
+    }
+    /// Adds `view` as the workspace's preview tab, which the next one replaces unless the user edits or keeps it.
+    fn add_preview_tab(
+        &self,
+        workspace: WorkspaceId,
+        key: Option<String>,
+        title: &str,
+        view: Retained<NSView>,
+    ) -> Option<TabId> {
+        let workspace = Workspace::new(workspace);
+        let cx = state();
+        let replaced = crate::opening::take_preview(&cx, &workspace);
+        let added = workspace.add_tab(style().tab, key.clone(), title, view);
+        if let Some(old) = replaced {
+            workspace.close_tab(old);
+        }
+        if let (Some(added), Some(key)) = (added, key) {
+            cx.previews.borrow_mut().insert(workspace.id(), (added, key));
+        }
+        added
+    }
+}
+
+/// What an app with a debugger, tests and a navigation history adds.
+pub trait ToolsHost {
+    /// What the app's debugger, tests and history do in an editor.
+    fn tools(&self) -> &dyn Tools {
+        &NoTools
+    }
+}
+
+/// What the editors need of the app beyond the workspace they are a tab of.
+pub trait Host: StateHost + SettingsHost + CopiesHost + DiskHost + EventsHost + PreviewsHost + ToolsHost {}
+
+impl<T: StateHost + SettingsHost + CopiesHost + DiskHost + EventsHost + PreviewsHost + ToolsHost> Host for T {}
 
 /// How the debugger marks the lines of one editor, gathered once per drawing; lines count from 0.
 pub trait LineMarks {
@@ -272,7 +302,27 @@ impl Tools for NoTools {}
 ide_ui_common::host_slot! {
     /// Makes `host` the app the editors belong to; once, before the first editor opens.
     pub fn install(Host);
-    pub(crate) fn host() expects "the app installs its editor host before the first editor";
+    fn host() expects "the app installs its editor host before the first editor";
+}
+
+pub(crate) fn settings_host() -> &'static dyn SettingsHost {
+    host()
+}
+
+pub(crate) fn copies_host() -> &'static dyn CopiesHost {
+    host()
+}
+
+pub(crate) fn disk_host() -> &'static dyn DiskHost {
+    host()
+}
+
+pub(crate) fn events_host() -> &'static dyn EventsHost {
+    host()
+}
+
+pub(crate) fn previews_host() -> &'static dyn PreviewsHost {
+    host()
 }
 
 pub(crate) fn tools() -> &'static dyn Tools {
@@ -310,6 +360,32 @@ pub(crate) fn settings() -> Settings {
 pub(crate) fn bracket_colors() -> bool {
     HOST.get().is_none_or(|host| host.bracket_colors())
 }
+
+/// The language servers take each edit, and the whole text after a restart.
+pub(crate) const SERVERS: Follower = Follower::each(
+    ide_core::signpost::name!("edit: notify"),
+    Turn::Announce,
+    |view, change| {
+        crate::lsp::changed(view, change);
+    },
+)
+.restarting(|view| {
+    crate::lsp::opened(view);
+});
+
+/// The app's tools beside the editor, such as the debugger's breakpoints, take each edit.
+pub(crate) const TOOLS: Follower = Follower::each(
+    ide_core::signpost::name!("edit: tools"),
+    Turn::Announce,
+    |view, change| tools().changed(view, change),
+);
+
+/// A preview and a project search that show unsaved text hear of it.
+pub(crate) const READERS: Follower =
+    Follower::once(ide_core::signpost::name!("edit: readers"), Turn::Announce, |view, _| {
+        edited(view)
+    })
+    .restarting(edited);
 
 pub(crate) fn edited(view: &EditorTextView) {
     host().edited(view.serial(), view.document().path());

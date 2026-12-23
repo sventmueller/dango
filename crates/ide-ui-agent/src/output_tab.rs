@@ -2,6 +2,7 @@
 //! scrolled up.
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Weak as RcWeak;
 use std::time::{Duration, Instant};
@@ -10,6 +11,7 @@ use model::{Reads, Shown};
 
 use dispatch2::MainThreadBound;
 use ide_ui_common::constant;
+use ide_ui_common::disk;
 use ide_ui_common::util::{guarded, label, main_after, main_soon, ns, pin_edges, pin_sides, set_action, with_editing};
 use ide_ui_common::workspace_host::{Files, TabKind, Tabs};
 use objc2::rc::{Retained, Weak};
@@ -67,12 +69,18 @@ define_class!(
     }
 );
 
-impl AgentTab {
-    /// Shows the output of background task `task` in its tab, opening one if there is none; at its end either way.
-    pub fn show_background_output(&self, task: &str) {
-        let Some(controller) = self.controller() else { return };
-        let key = format!("task-output:{}:{task}", self.key.get());
-        let open = self.outputs.borrow().get(task).and_then(Weak::load);
+/// The tabs that show the output of an agent tab's background tasks, by task id.
+#[derive(Default)]
+pub(crate) struct Outputs {
+    open: RefCell<HashMap<String, Weak<OutputTab>>>,
+}
+
+impl Outputs {
+    /// Shows the output of `task` of `agent` in its tab, opening one if there is none; at its end either way.
+    fn show(&self, agent: &AgentTab, task: &str) {
+        let Some(controller) = agent.controller() else { return };
+        let key = format!("task-output:{}:{task}", agent.key.get());
+        let open = self.open.borrow().get(task).and_then(Weak::load);
         if let Some(open) = open
             && controller.select_tab(&key)
         {
@@ -81,18 +89,25 @@ impl AgentTab {
             return;
         }
         let label = {
-            let state = self.state.borrow();
+            let state = agent.state.borrow();
             let item = state.thread().background().iter().find(|b| b.id == task).cloned();
             item.map_or_else(|| task.to_string(), |b| b.label)
         };
-        let tab = OutputTab::new(self, task, &label);
-        self.outputs.borrow_mut().insert(task.to_string(), Weak::from(&*tab));
+        let tab = OutputTab::new(agent, task, &label);
+        self.open.borrow_mut().insert(task.to_string(), Weak::from(&*tab));
         let text = tab.ui().text.clone();
         let _ = controller.add_tab(TabKind::Log, Some(key), &label, Retained::into_super(tab.clone()));
         if let Some(window) = text.window() {
             window.makeFirstResponder(Some(&text));
         }
         tab.tick();
+    }
+}
+
+impl AgentTab {
+    /// Shows the output of background task `task` in its tab, opening one if there is none; at its end either way.
+    pub fn show_background_output(&self, task: &str) {
+        self.outputs.show(self, task);
     }
 }
 
@@ -110,7 +125,7 @@ impl OutputTab {
     fn new(agent: &AgentTab, task: &str, title: &str) -> Retained<OutputTab> {
         let mtm = agent.mtm;
         let ivars = OutputIvars {
-            agent: agent.me.borrow().clone(),
+            agent: agent.identity.weak(),
             task: task.to_string(),
             ui: OnceCell::new(),
             shown: RefCell::new(Shown::default()),
@@ -180,17 +195,36 @@ impl OutputTab {
     }
 
     fn read(&self, agent: &AgentTab) {
-        let mut look = self.look(agent);
+        let look = self.look(agent);
         // The CLI lists a task it started only with its next list of background work.
         let ended = model::ended(look.status, agent.session().is_some());
         let label = look.status.map_or("", status_text);
         self.ui().state.setStringValue(&ns(label));
         let read = self.ivars().reads.borrow_mut().start(Instant::now(), ended);
+        let me = Weak::from(self);
+        let agent_file = look.agent_file.clone();
+        let notice = notice(agent, &self.ivars().task, ended);
+        disk::asked_here(
+            MainThreadMarker::from(self),
+            &ide_core::lane::PREVIEW,
+            "looking for a background task's output",
+            move || agent_file.as_deref().is_some_and(Path::is_file),
+            move |has_file| {
+                if let Some(tab) = me.load() {
+                    tab.read_on(read, look, has_file, notice);
+                }
+            },
+        );
+    }
+
+    /// Goes on with read `read`, whose agent writes the task's output to a file if it `has_file`, else is asked for it.
+    fn read_on(&self, read: u64, mut look: Look, has_file: bool, notice: String) {
+        let Some(agent) = self.ivars().agent.upgrade() else {
+            return;
+        };
         let me = MainThreadBound::new(Weak::from(self), MainThreadMarker::from(self));
         let file = self.ivars().shown.borrow().file.clone();
-        let has_file = look.agent_file.as_deref().is_some_and(Path::is_file);
         look.session = if has_file { None } else { agent.session() };
-        let notice = notice(agent, &self.ivars().task, ended);
         // A background task's output is read on the preview lane, so that its polling never holds up a save (E331).
         let found = move |text: String, look: Look| {
             let _ = ide_core::lane::PREVIEW.try_run(move || {

@@ -24,6 +24,10 @@ impl Wording for Words {
                 &[&provider_error(error)],
             ),
             Note::NothingToCompact => t("Noch nichts zu verdichten.").to_string(),
+            Note::Crashed => t(
+                "Ein interner Fehler hat den Agenten unterbrochen. Die nächste Nachricht setzt die Unterhaltung fort.",
+            )
+            .to_string(),
         }
     }
 
@@ -35,6 +39,7 @@ impl Wording for Words {
         match reason {
             Reason::Outside => t("Der Pfad liegt außerhalb des Projekts").to_string(),
             Reason::Destructive(why) => destructive_text(*why),
+            Reason::NotUnderstood => t("Der Befehl ließ sich nicht vollständig lesen").to_string(),
         }
     }
 
@@ -175,7 +180,7 @@ fn forbidden(why: &Forbidden) -> String {
         Forbidden::Format => {
             t("Immer abgewiesen: Der Befehl legt ein Dateisystem an oder löscht ein Laufwerk.").to_string()
         }
-        Forbidden::Device(device) => tf("Immer abgewiesen: dd schreibt auf das Gerät {}.", &[device]),
+        Forbidden::Device(device) => tf("Immer abgewiesen: Der Befehl schreibt auf das Gerät {}.", &[device]),
         Forbidden::Permissions(path) => tf(
             "Immer abgewiesen: Der Befehl ändert Rechte oder Besitzer von allem unter {}.",
             &[path],
@@ -441,6 +446,11 @@ mod tests {
                     .to_string(),
             ),
             (Note::NothingToCompact, "Noch nichts zu verdichten.".to_string()),
+            (
+                Note::Crashed,
+                "Ein interner Fehler hat den Agenten unterbrochen. Die nächste Nachricht setzt die Unterhaltung fort."
+                    .to_string(),
+            ),
         ];
         for (note, words) in notes {
             assert_eq!(Words.note(&note), words, "{note:?}");
@@ -449,6 +459,10 @@ mod tests {
         assert_eq!(
             Words.reason(&Reason::Destructive(Destructive::ForcePush)),
             "git push --force überschreibt den Verlauf auf dem Server"
+        );
+        assert_eq!(
+            Words.reason(&Reason::NotUnderstood),
+            "Der Befehl ließ sich nicht vollständig lesen"
         );
         let destructive = [
             Destructive::ForcePush,

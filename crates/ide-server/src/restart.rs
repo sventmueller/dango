@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 use ide_server::{AskError, Client, ConnectError, handover};
 use ide_wire::{Call, Endpoint, Reply, Status, refusal};
 
-use crate::{ASK, CliError, ask_older, connect, net_cli, service, status_of};
+use crate::cli_error::CliError;
+use crate::reach::{ASK, ask_older, connect, status_of, wait_for_server};
+use crate::service;
 
 /// The command.
 pub(crate) const IF_IDLE: &str = "restart-if-idle";
@@ -102,7 +104,7 @@ fn follow(
 /// Starts the installed program at `endpoint`, where none answers, and waits for it.
 fn started(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), CliError>) -> Result<Outcome, CliError> {
     start()?;
-    net_cli::wait_for_server(|| connect(endpoint)).map(|_| Outcome::Restarted)
+    wait_for_server(|| connect(endpoint)).map(|_| Outcome::Restarted)
 }
 
 #[cfg(test)]
@@ -206,7 +208,8 @@ mod tests {
         let listening = endpoint.listen().unwrap();
         let running: Vec<String> = running.iter().map(|name| (*name).to_owned()).collect();
         std::thread::spawn(move || {
-            for stream in listening.listener.incoming().flatten() {
+            let accept = || listening.listener.accept().map(|(stream, _)| stream);
+            for stream in ide_core::accept::connections("the older server of a test", || false, accept) {
                 let heard = ide_wire::handover::testing::serve(stream, running.clone()).unwrap();
                 if running.is_empty() && heard.iter().any(|call| call == "restart_if_idle") {
                     return;

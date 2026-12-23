@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use ide_core::{Cancel, LockRepairing};
+use ide_core::{Cancel, LockIgnoringPoison, LockRepairing};
 
 /// The socket the helper asks at.
 pub const SOCKET_VAR: &str = "IDE_ASKPASS_SOCKET";
@@ -200,7 +200,7 @@ pub struct Question {
 impl Question {
     /// Answers with `answer`, or with none.
     pub fn answer(&self, answer: Option<String>) {
-        let Some(mut stream) = self.stream.lock().ok().and_then(|mut stream| stream.take()) else {
+        let Some(mut stream) = self.stream.lock_ignoring_poison().take() else {
             return;
         };
         if let Ok(mut line) = serde_json::to_vec(&Reply { answer }) {
@@ -233,7 +233,8 @@ impl Listener {
         let listener = UnixListener::bind(&path)?;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
         std::thread::Builder::new().name("askpass".into()).spawn(move || {
-            for stream in listener.incoming().flatten() {
+            let accept = || listener.accept().map(|(stream, _)| stream);
+            for stream in ide_core::accept::connections("taking questions for passwords", || false, accept) {
                 if let Some(question) = read(stream) {
                     asked(question);
                 }

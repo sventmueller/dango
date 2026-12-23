@@ -15,7 +15,7 @@ use objc2::MainThreadOnly;
 use splat_i18n::{t, tf};
 
 use super::Remote;
-use crate::host::host;
+use crate::host::{events_host, remotes_host, windows_host};
 
 /// How often the app asks whether the work the user waits for is done.
 const POLL: Duration = Duration::from_secs(30);
@@ -32,7 +32,7 @@ fn carried(arch: &str) -> Option<PathBuf> {
         .join("Resources/linux")
         .join(arch)
         .join("ide-server")
-        .with_extension(ide_core::packed::EXTENSION);
+        .with_extension(ide_remote::packed::EXTENSION);
     path.is_file().then_some(path)
 }
 
@@ -115,7 +115,7 @@ impl Remote {
     }
 
     pub(super) fn offer(self: &Rc<Self>, program: PathBuf) {
-        let Some(window) = host().window_of(&self.base) else {
+        let Some(window) = windows_host().window_of(&self.base) else {
             return;
         };
         let account = self.target().account();
@@ -137,7 +137,7 @@ impl Remote {
     }
 
     pub(super) fn ask_remove(self: &Rc<Self>) {
-        let Some(window) = host().window_of(&self.base) else {
+        let Some(window) = windows_host().window_of(&self.base) else {
             return;
         };
         let weak = Rc::downgrade(self);
@@ -166,7 +166,7 @@ impl Remote {
         ide_core::thread::detach_or_run("installing the server there", move || {
             let result = ide_remote::server::install(&connection, &program, &id, &version);
             main_soon(move || {
-                if let Some(remote) = host().by_token(&token) {
+                if let Some(remote) = remotes_host().by_token(&token) {
                     remote.installed(result, &version, asked);
                 }
             });
@@ -181,7 +181,7 @@ impl Remote {
                     version: version.to_string(),
                     ours: true,
                 });
-                host().resume(self);
+                events_host().resume(self);
                 self.look_at_running();
                 if setup.ends_at_logout() {
                     self.tell(
@@ -208,13 +208,15 @@ impl Remote {
         ide_core::thread::detach_or_run("removing the server there", move || {
             let result = ide_remote::server::uninstall(&connection, &id);
             main_soon(move || {
-                let Some(remote) = host().by_token(&token) else { return };
+                let Some(remote) = remotes_host().by_token(&token) else {
+                    return;
+                };
                 match result {
                     Ok(()) => {
                         remote.server.borrow_mut().server = None;
                         remote.restart_due.set(false);
                         set_declined(&remote.target().account(), true);
-                        host().server_removed(&remote.target().account());
+                        events_host().server_removed(&remote.target().account());
                     }
                     Err(failed) => {
                         let why = match failed {
@@ -238,7 +240,7 @@ impl Remote {
         ide_core::thread::detach_or_run("asking the server there", move || {
             let running = ide_remote::server::running(&connection);
             main_soon(move || {
-                if let Some(remote) = host().by_token(&token) {
+                if let Some(remote) = remotes_host().by_token(&token) {
                     remote.running_found(running);
                 }
             });
@@ -252,8 +254,12 @@ impl Remote {
             .server
             .as_ref()
             .map(|server| server.version.clone());
-        let Ok(Some(running)) = running else {
-            // What went wrong may pass, and the user waits for the restart.
+        let running = running.unwrap_or_else(|error| {
+            // It may pass, and the user waits for the restart.
+            ide_core::diag::report("asking the server there", format!("{error:?}"));
+            None
+        });
+        let Some(running) = running else {
             return self.wait_until_idle();
         };
         if installed.is_none_or(|installed| installed == running.version) {
@@ -267,7 +273,7 @@ impl Remote {
 
     /// Asks whether the outdated server there restarts now or once its work is done.
     fn ask_restart(self: &Rc<Self>, running: &Running) {
-        let Some(window) = host().window_of(&self.base) else {
+        let Some(window) = windows_host().window_of(&self.base) else {
             return;
         };
         let weak = Rc::downgrade(self);
@@ -297,7 +303,9 @@ impl Remote {
         }
         let token = self.token.clone();
         ide_core::main_after(POLL, move || {
-            let Some(remote) = host().by_token(&token) else { return };
+            let Some(remote) = remotes_host().by_token(&token) else {
+                return;
+            };
             remote.restart_look.set(false);
             if remote.state() != ide_remote::State::Connected {
                 remote.wait_until_idle();
@@ -315,7 +323,7 @@ impl Remote {
         ide_core::thread::detach_or_run("restarting the server there", move || {
             let result = ide_remote::server::restart_if_idle(&connection);
             main_soon(move || {
-                if let Some(remote) = host().by_token(&token) {
+                if let Some(remote) = remotes_host().by_token(&token) {
                     remote.idle_restarted(result);
                 }
             });
@@ -326,7 +334,7 @@ impl Remote {
         match result {
             Ok(IdleRestart::Restarted) => {
                 self.restart_due.set(false);
-                host().resume(self);
+                events_host().resume(self);
             }
             Ok(IdleRestart::Busy(_)) if self.restart_due.get() => self.wait_until_idle(),
             Ok(IdleRestart::Busy(running)) => self.ask_restart(&running),
@@ -350,9 +358,11 @@ impl Remote {
         ide_core::thread::detach_or_run("restarting the server there", move || {
             let result = ide_remote::server::restart(&connection);
             main_soon(move || {
-                let Some(remote) = host().by_token(&token) else { return };
+                let Some(remote) = remotes_host().by_token(&token) else {
+                    return;
+                };
                 let why = match result {
-                    Ok(()) => return host().resume(&remote),
+                    Ok(()) => return events_host().resume(&remote),
                     Err(Failed::CannotRun) => String::new(),
                     Err(Failed::Other(why)) => why,
                 };
@@ -377,7 +387,7 @@ impl Remote {
     }
 
     fn tell(&self, message: &str, detail: &str) {
-        let Some(window) = host().window_of(&self.base) else {
+        let Some(window) = windows_host().window_of(&self.base) else {
             return;
         };
         Alert::new(window.mtm(), message)

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::{Outbox, Terminal};
-use crate::glyph::{self, Align, Frame, Glyph, Refusal, Size};
+use crate::glyph::{self, Align, Frame, Glossary, Glyph, Refusal, Size};
 use crate::graphics::Loader;
 
 /// The formats taken, as the `s` reply lists them.
@@ -18,9 +18,6 @@ const MOST_ENCODED: usize = MOST_PAYLOAD.div_ceil(3) * 4;
 /// The most bytes the glyphs of a session take together, as `Glyph::bytes` counts them: the 64 MiB of decoded points
 /// §9 gives as a session's worst case.
 const MOST_GLOSSARY: usize = 64 << 20;
-
-/// The glyphs a session registered, by codepoint.
-pub type Glossary = Arc<HashMap<char, Arc<Glyph>>>;
 
 /// The glyphs a session registered, and what they take.
 #[derive(Debug, Default)]

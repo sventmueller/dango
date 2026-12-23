@@ -8,7 +8,6 @@ mod background;
 mod dialogs;
 mod ending;
 mod error;
-mod reply;
 mod submission;
 
 use std::collections::HashMap;
@@ -19,8 +18,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
 use ide_agent_core::{
-    Acceptance, AgentError, AgentSession, Cause, Core, END_GRACE, ModelSwitch, PlanAnswers, PromptSigns, Prompts,
-    QuestionAnswers, TaskStops, WriteError, Writer,
+    AgentError, AgentSession, Answering, Callback, Cause, Core, Joined, Joining, ModelSwitch, PlanAnswers, PromptSigns,
+    Prompts, QuestionAnswers, TaskStops, WriteError, Writer,
 };
 use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explain;
@@ -42,14 +41,15 @@ use crate::modes::{Effort, PermissionMode};
 use crate::protocol::{self, ControlResponse, Message, Outcome, System};
 
 pub use error::{ClaudeError, SessionError};
-pub use reply::Reply;
+
+/// The answer to a control request, once it comes. A callback runs without a thread of its own: on the session's
+/// reader thread when the CLI answers, on the app's timer thread when the request times out or was answered already,
+/// so it must not block.
+pub type Reply<T> = ide_agent_core::Reply<T, ControlError>;
 
 /// The longest line of the CLI's output that is read; a longer one is skipped, so that it costs neither the memory
 /// nor the session. Frames with pictures stay well below it.
 pub(crate) const LINE_LIMIT: usize = 64 * 1024 * 1024;
-
-/// Words in the CLI's output that mean it has no usable sign-in.
-const SIGN_IN_HINTS: [&str; 3] = ["Not logged in", "Please run /login", "Invalid API key"];
 
 /// What a session tells the UI, on the session's reader thread: never `StreamGap`, `StreamResumed`, `McpChanged`,
 /// `Login` or `McpLogin`. After `RemoteControl` read the connection with `Session::remote_control`.
@@ -76,14 +76,13 @@ const WRITE_QUEUE: usize = 256;
 type After = Box<dyn FnOnce(&Value, &mut State) -> Vec<Update> + Send>;
 
 struct Pending {
-    reply: reply::Answering,
+    reply: Answering<ControlError>,
     after: Option<After>,
 }
 
 struct State {
     mapper: Mapper,
     thread: Arc<Thread>,
-    asks: HashMap<String, PermissionAsk>,
     capabilities: Capabilities,
     /// The CLI refused `get_context_usage`, so it is not asked after turns any more.
     context_refused: bool,
@@ -157,8 +156,7 @@ impl Session {
             }
         });
         if let Err(e) = spawn_threads(&shared, started.stdin, queue, started.stdout) {
-            supervisor.stop(started.id, END_GRACE);
-            return Err(SessionError::NotStarted(e.into()));
+            return Err(shared.core.not_started(e));
         }
         let session = Session { shared };
         session.initialize(launch);
@@ -222,11 +220,10 @@ impl Session {
         }
         let uuid = message.goes_as().map_or_else(input::uuid, str::to_owned);
         let line = input::user_frame(&message, &uuid, self.shared.there.as_ref()).to_string();
-        let changes = self
-            .shared
-            .lock_state()
-            .submit(message, &uuid, || self.shared.write_line(line))?;
-        self.shared.core.emit_changes(changes);
+        self.shared.core.try_change(|state| {
+            let updates = state.submit(message, &uuid, || self.shared.write_line(line))?;
+            Ok::<_, SessionError>((updates, ()))
+        })?;
         Ok(uuid)
     }
 
@@ -268,19 +265,14 @@ impl Session {
         request_id: &str,
         f: impl FnOnce(&PermissionAsk) -> (Value, Decision),
     ) -> Result<(), SessionError> {
-        let changes = {
-            let mut state = self.shared.lock_state();
-            let Some(ask) = state.asks.get(request_id) else {
+        self.shared.core.try_change(|state| {
+            let Some(ask) = state.mapper.asked(request_id) else {
                 return Err(SessionError::UnknownRequest(request_id.to_string()));
             };
             let (payload, decision) = f(ask);
             self.shared.write(&control::success_frame(request_id, payload))?;
-            state.asks.remove(request_id);
-            let updates = state.mapper.decided(request_id, decision);
-            Arc::make_mut(&mut state.thread).apply_all(updates)
-        };
-        self.shared.core.emit_changes(changes);
-        Ok(())
+            Ok((state.mapper.decided(request_id, decision), ()))
+        })
     }
 
     /// Stops the current turn; background tasks keep running.
@@ -415,7 +407,7 @@ impl Session {
         !self.is_ended()
             && state.thread.session().is_some()
             && state.thread.status() == ide_thread::Status::Idle
-            && state.asks.is_empty()
+            && !state.mapper.waits_for_user()
             && state.thread.pending_requests().is_empty()
             && matches!(state.remote, RemoteControl::Unavailable | RemoteControl::Off)
             && state.thread.subagents().iter().all(|task| task.status.is_final())
@@ -471,6 +463,10 @@ impl AgentSession for Session {
             .map_err(|e| AgentError::explained(&e))
     }
 
+    fn joining(&self) -> Option<&dyn Joining> {
+        Some(self)
+    }
+
     fn prompt_signs(&self) -> Option<&dyn PromptSigns> {
         Some(self)
     }
@@ -492,19 +488,22 @@ impl AgentSession for Session {
     }
 }
 
-impl PromptSigns for Session {
-    fn handed(&self) -> Option<String> {
-        self.shared.lock_state().prompts.newest().map(str::to_owned)
+/// Claude Code reads a message at the next step of the turn that runs, or begins one with it.
+impl Joining for Session {
+    fn join(&self, message: UserMessage) -> Result<Joined, AgentError> {
+        self.submit(message).map(Joined::Taken)
     }
 
-    fn acceptance(&self, key: &str) -> Acceptance {
-        self.shared.lock_state().prompts.get(key)
+    fn holds(&self, _key: &str) -> bool {
+        false
     }
+}
 
+ide_agent_core::prompt_signs!(Session, shared.core, {
     fn prompt_id(&self) -> Option<String> {
         Some(input::uuid())
     }
-}
+});
 
 impl QuestionAnswers for Session {
     fn answer_questions(&self, request: &str, answers: Vec<QuestionAnswer>) -> Result<(), AgentError> {
@@ -595,7 +594,7 @@ impl Shared {
     /// Sends `request`; its answer, the refusal, the timeout or the end of the session reaches the reply once.
     fn request<T: Answer>(self: &Arc<Self>, request: Request, after: Option<After>) -> Reply<T> {
         let id = format!("req-{}", self.next.fetch_add(1, Ordering::Relaxed));
-        let (answering, reply) = reply::pair();
+        let (answering, reply) = ide_agent_core::reply::pair(T::read, Callback::Answering);
         if self.core.is_ended() {
             answering.answer(Err(ControlError::Closed));
             return reply;
@@ -633,11 +632,10 @@ impl Shared {
     fn report<T: Answer + 'static>(self: &Arc<Self>, reply: Reply<T>) {
         let weak = Arc::downgrade(self);
         reply.then(move |result| {
-            if let (Err(error), Some(shared)) = (result, weak.upgrade())
-                && !shared.core.is_ended()
-                && !shared.core.is_stopping()
-            {
-                shared.core.fail(SessionError::Own(ClaudeError::Control(error)));
+            if let (Err(error), Some(shared)) = (result, weak.upgrade()) {
+                shared
+                    .core
+                    .fail_unless_ending(SessionError::Own(ClaudeError::Control(error)));
             }
         });
     }
@@ -801,18 +799,10 @@ impl Shared {
             Message::ControlResponse(response) => self.answered(response),
             Message::ControlRequest { request_id, request } => self.incoming(&request_id, &request),
             Message::ControlCancel { request_id } => {
-                let changes = {
-                    let mut state = self.lock_state();
-                    state.asks.remove(&request_id);
-                    let updates = state.mapper.withdrawn(&request_id);
-                    Arc::make_mut(&mut state.thread).apply_all(updates)
-                };
-                self.core.emit_changes(changes);
+                self.core.update(|state| state.mapper.withdrawn(&request_id));
             }
             other => {
-                let now = SystemTime::now();
-                let (changes, taken) = {
-                    let mut state = self.lock_state();
+                let taken = self.core.change(|state| {
                     let taken = state.shows(&other);
                     match &other {
                         Message::System(System::Init(init)) => {
@@ -824,7 +814,7 @@ impl Shared {
                             epoch,
                             detail,
                         }) => {
-                            self.bridge_state(&mut state, frame, *epoch, detail.as_ref());
+                            self.bridge_state(state, frame, *epoch, detail.as_ref());
                         }
                         Message::System(System::CommandsChanged(commands)) => {
                             state.capabilities.slash_commands = commands
@@ -846,15 +836,10 @@ impl Shared {
                         }
                         _ => {}
                     }
-                    let updates = state.mapper.map(&other, now);
-                    let state = &mut *state;
-                    state.asks.retain(|request, _| state.mapper.asking(request));
-                    (Arc::make_mut(&mut state.thread).apply_all(updates), taken)
-                };
-                if taken && changes.is_empty() {
-                    self.core.emit(Event::Changed(changes));
-                } else {
-                    self.core.emit_changes(changes);
+                    (state.mapper.map(&other, SystemTime::now()), taken)
+                });
+                if taken {
+                    self.core.emit(Event::Changed(Vec::new()));
                 }
                 self.keep_turn_free(&other);
                 if matches!(other, Message::Result(_)) {
@@ -875,12 +860,7 @@ impl Shared {
         }
         let payload = response.response.unwrap_or_else(|| json!({}));
         if let Some(after) = pending.after {
-            let changes = {
-                let mut state = self.lock_state();
-                let updates = after(&payload, &mut state);
-                Arc::make_mut(&mut state.thread).apply_all(updates)
-            };
-            self.core.emit_changes(changes);
+            self.core.update(|state| after(&payload, state));
         }
         pending.reply.answer(Ok(payload));
     }
@@ -888,13 +868,7 @@ impl Shared {
     fn incoming(&self, request_id: &str, body: &Value) {
         match Incoming::read(body) {
             Incoming::CanUseTool(ask) => {
-                let changes = {
-                    let mut state = self.lock_state();
-                    let updates = state.mapper.permission(request_id, &ask, SystemTime::now());
-                    state.asks.insert(request_id.to_string(), *ask);
-                    Arc::make_mut(&mut state.thread).apply_all(updates)
-                };
-                self.core.emit_changes(changes);
+                (self.core).update(|state| state.mapper.permission(request_id, ask, SystemTime::now()));
             }
             Incoming::HookCallback { callback_id, input } => {
                 let frame = match crate::hooks::hook_answer(&callback_id, &input) {
@@ -920,36 +894,5 @@ impl Shared {
                 ));
             }
         }
-    }
-
-    fn finish(&self) {
-        if !self.core.begin_end() {
-            return;
-        }
-        self.writer.close();
-        let pending: Vec<Pending> = self.lock_pending().drain().map(|(_, pending)| pending).collect();
-        for pending in pending {
-            pending.reply.answer(Err(ControlError::Closed));
-        }
-        self.core.await_stderr();
-        let stderr = self.core.stderr();
-        let updates = {
-            let mut state = self.lock_state();
-            state.asks.clear();
-            state.remote = RemoteControl::Unavailable;
-            let now = SystemTime::now();
-            let mut updates = state.mapper.ended(now);
-            if !self.core.is_stopping() {
-                let last = stderr.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or_default();
-                updates.extend(state.mapper.exited(last, now));
-            }
-            updates
-        };
-        self.core.apply(updates);
-        if let Some(hint) = SIGN_IN_HINTS.iter().find(|hint| stderr.contains(*hint)) {
-            self.sign_in_required((*hint).to_string());
-        }
-        self.flush_later();
-        self.core.emit(Event::Ended { stderr });
     }
 }

@@ -6,3 +6,4 @@
 "OpenCode: {}" = "OpenCode: {}";
 "Standard" = "Mặc định";
 "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Không rõ tác nhân đã nhận tin nhắn hay chưa. Hãy xem cuộc hội thoại trước khi gửi lại tin nhắn.";
+"Der Agent ist nicht erreichbar." = "Không thể kết nối với tác nhân.";

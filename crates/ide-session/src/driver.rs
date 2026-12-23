@@ -1,48 +1,61 @@
 //! One session's driver (E165). It lives on the main thread, as an AI tab does; its session reports on threads of its
 //! own into the driver's inbox, and the app's hop to the main thread has it take the inbox in (`flush`). It holds the
 //! prompts that wait, takes the checkpoint before each one where the feature `checkpoints` is on, answers requests by
-//! its rule, ends every turn with a typed result and fans everything out to its subscribers.
+//! its rule, ends every turn with a typed result and fans everything out to its subscribers. Each of these is a type of
+//! its own with its fields and rules; the driver tells one what another came to.
 
+mod agent;
 #[cfg(feature = "checkpoints")]
 mod checkpoints;
 mod claude;
 mod delivery;
+mod failure;
 mod handover;
+mod held;
+mod life;
+mod outgoing;
 mod paths;
+mod publisher;
 mod requests;
+mod restart;
+mod running;
 mod stopping;
 
-use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
-use ide_agent_core::AgentError;
+use ide_agent_core::{Acceptance, AgentError};
 use ide_core::explain::Explained;
 #[cfg(feature = "checkpoints")]
 use ide_core::json::{As, Bytes, List, named_fields};
 use ide_core::timer::Clock;
-use ide_core::unknown::reads_unknown_as;
 use ide_process::Supervisor;
-use ide_thread::{EntryId, Thread, UserMessage};
+use ide_thread::{Thread, Update, UserMessage};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::PickedModel;
-use crate::backend::{Backend, GRACE};
-use crate::feed::{Batch, Feeds, Signal};
+use crate::backend::GRACE;
+use crate::feed::{Batch, Marked, Signal};
 use crate::id::{SessionId, SubscriberId, TurnId};
-use crate::inbox::{Inbound, Inbox};
-use crate::launch::{Launch, LaunchError, PathKind};
-use crate::registry::Wake;
+use crate::inbox::{Inbound, Inbox, Wake};
+use crate::launch::{Launch, LaunchError, PickedModel};
+use crate::path::PathKind;
 use crate::rule::RequestRule;
 use crate::turn::{self, Outcome, TurnEnd};
 
 pub use delivery::Delivery;
+pub use failure::SendError;
 pub use handover::Gate;
 pub use requests::{AnswerError, PermissionReply};
-pub use stopping::TrustGate;
+pub use restart::TrustGate;
+
+use agent::Agent;
+use failure::{ended, told};
+use life::Life;
+use outgoing::Outgoing;
+use publisher::Publisher;
+use restart::Restart;
+use running::{Running, Watched};
 
 #[cfg(feature = "checkpoints")]
 named_fields! {
@@ -73,34 +86,6 @@ impl Prompt {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", remote = "Self")]
-pub enum SendError {
-    /// The session has ended or is being stopped.
-    Ended,
-    /// The path takes no schema for an answer.
-    NoSchema(PathKind),
-    /// The path refused the message, in its own words.
-    Refused(String),
-    /// Too many prompts wait already (E435).
-    Full,
-}
-
-reads_unknown_as!(SendError, |unknown| SendError::Refused(unknown.kind().to_owned()));
-
-impl std::fmt::Display for SendError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SendError::Ended => f.write_str("the session has ended"),
-            SendError::NoSchema(path) => write!(f, "{path:?} takes no schema for its answer"),
-            SendError::Refused(why) => f.write_str(why),
-            SendError::Full => f.write_str("too many prompts wait for the session"),
-        }
-    }
-}
-
-impl std::error::Error for SendError {}
-
 /// Where the path's event stream stands (C62).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StreamState {
@@ -114,103 +99,29 @@ pub enum StreamState {
     Paused(String),
 }
 
-enum Phase {
-    /// The checkpoint before its prompt is being taken.
-    #[cfg_attr(
-        not(feature = "checkpoints"),
-        expect(dead_code, reason = "only taken with checkpoints")
-    )]
-    Checkpointing(Prompt),
-    /// The session was still starting the turn before; the prompt goes out with the next flush.
-    Retrying(Prompt),
-    /// Its prompt went out.
-    Running,
-}
-
-/// The turn that runs.
-struct Open {
-    turn: TurnId,
-    phase: Phase,
-    /// The newest entry before the prompt; the turn's entries come after it.
-    since: Option<EntryId>,
-    /// Whether the session was seen working on it.
-    running_seen: bool,
-    /// Whether the user or the app stopped it.
-    cancel: bool,
-    /// Whether `Signal::TurnStarted` went out for it.
-    announced: bool,
-    /// How often the path refused its prompt as still busy with the turn before.
-    busy: u32,
-    /// The checkpoint taken before its prompt.
-    #[cfg(feature = "checkpoints")]
-    checkpoint: Option<ide_git::Checkpoint>,
-}
-
-impl Open {
-    fn new(turn: TurnId, phase: Phase) -> Open {
-        Open {
-            turn,
-            phase,
-            since: None,
-            running_seen: false,
-            cancel: false,
-            announced: false,
-            busy: 0,
-            #[cfg(feature = "checkpoints")]
-            checkpoint: None,
-        }
-    }
-}
-
-/// The first wait before a prompt the path was busy for goes out again; it doubles with each refusal.
-const RETRY_FIRST: Duration = Duration::from_millis(30);
-
-/// The longest wait between two tries of a prompt the path was busy for.
-const RETRY_MOST: Duration = Duration::from_secs(1);
-
-/// The wait before the next try of a prompt the path refused `refusals` times as busy.
-fn retry_delay(refusals: u32) -> Duration {
-    let doubled = RETRY_FIRST.saturating_mul(1 << refusals.saturating_sub(1).min(16));
-    doubled.min(RETRY_MOST)
-}
-
 pub struct Driver {
     id: SessionId,
     kind: PathKind,
     folder: PathBuf,
     /// The environment the agent was started with, which the overlays' writers run with in the server.
     env: Vec<(String, String)>,
-    backend: Backend,
-    inbox: Arc<Inbox>,
-    /// What the agent reports to; one that starts again gets a new one, so nothing late from the one before counts.
-    agent: Arc<Inbox>,
-    thread: Arc<Thread>,
-    feeds: Feeds,
-    requests: requests::Requests,
     /// The work order the session works on; the user's session when `None`.
     #[cfg(feature = "orders")]
     order: Option<crate::order::Order>,
-    #[cfg(feature = "checkpoints")]
-    checkpointer: Option<crate::checkpoint::Checkpointer>,
-    next_turn: u64,
-    open: Option<Open>,
-    queue: VecDeque<(TurnId, Prompt)>,
-    last_end: Option<TurnEnd>,
+    /// What the workers report to, and what flushes the driver.
+    inbox: Arc<Inbox>,
+    agent: Agent,
+    life: Life,
     stream: StreamState,
-    ready: bool,
-    ended: bool,
-    stopping: bool,
-    /// Signals of calls outside a flush, which the next flush publishes.
-    outbox: Vec<Signal>,
-    /// Whether a later try of a prompt the path was busy for is set; any flush before it tries as well.
-    retry_set: Arc<AtomicBool>,
-    deliveries: delivery::Deliveries,
-    /// The prompts handed to the agent, until it shows that it took them.
-    handing: handover::Handing,
-    /// The turn of the last message [`Driver::steer`] sent.
-    steered: Option<TurnId>,
-    generation: u64,
-    halt: stopping::Stopping,
+    requests: requests::Requests,
+    #[cfg(feature = "checkpoints")]
+    checkpoints: checkpoints::Checkpoints,
+    outgoing: Outgoing,
+    running: Running,
+    publisher: Publisher,
+    patience: stopping::Patience,
+    restart: Restart,
+    told: handover::Told,
 }
 
 impl Driver {
@@ -225,7 +136,7 @@ impl Driver {
         clock: Arc<dyn Clock>,
     ) -> Result<Driver, LaunchError> {
         let inbox = Inbox::new(id, wake);
-        let agent = inbox.renewed();
+        let reports = inbox.renewed();
         let kind = launch.path.kind();
         let folder = launch.folder.clone();
         let env = launch.env.clone();
@@ -233,49 +144,39 @@ impl Driver {
         let order = launch.order.clone();
         #[cfg(feature = "checkpoints")]
         let git = launch.git.clone();
-        let halt = stopping::Stopping::new(launch.again(), supervisor.clone(), clock);
-        let backend = crate::start::start(launch, supervisor, &agent)?;
-        let thread = backend.snapshot();
+        let patience = stopping::Patience::new(clock.clone());
+        let restart = Restart::new(launch.again(), supervisor.clone(), clock);
+        let agent = Agent::new(crate::start::start(launch, supervisor, &reports)?, reports);
         #[cfg(feature = "checkpoints")]
         let checkpointer = git.map(|git| {
             #[cfg(feature = "orders")]
-            let name = (order.as_ref()).map_or_else(|| thread.id().to_string(), crate::order::Order::checkpoint_thread);
+            let name =
+                (order.as_ref()).map_or_else(|| agent.seen().id().to_string(), crate::order::Order::checkpoint_thread);
             #[cfg(not(feature = "orders"))]
-            let name = thread.id().to_string();
+            let name = agent.seen().id().to_string();
             crate::checkpoint::Checkpointer::new(git, folder.clone(), name)
         });
         inbox.poke();
-        let generation = delivery::new_generation();
         Ok(Driver {
             id,
             kind,
             folder,
             env,
-            backend,
-            inbox,
-            agent,
-            thread,
-            feeds: Feeds::new(generation),
-            requests: requests::Requests::new(rule),
             #[cfg(feature = "orders")]
             order,
             #[cfg(feature = "checkpoints")]
-            checkpointer,
-            next_turn: 0,
-            open: None,
-            queue: VecDeque::new(),
-            last_end: None,
+            checkpoints: checkpoints::Checkpoints::new(checkpointer, inbox.clone()),
+            publisher: Publisher::new(inbox.clone()),
+            inbox,
+            agent,
+            life: Life::default(),
             stream: StreamState::Live,
-            ready: false,
-            ended: false,
-            stopping: false,
-            outbox: Vec::new(),
-            retry_set: Arc::new(AtomicBool::new(false)),
-            deliveries: delivery::Deliveries::default(),
-            handing: handover::Handing::default(),
-            steered: None,
-            generation,
-            halt,
+            requests: requests::Requests::new(rule),
+            outgoing: Outgoing::default(),
+            running: Running::default(),
+            patience,
+            restart,
+            told: handover::Told::default(),
         })
     }
 
@@ -294,11 +195,11 @@ impl Driver {
 
     /// The thread as of the last flush.
     pub fn thread(&self) -> &Thread {
-        &self.thread
+        self.agent.seen()
     }
 
     pub(crate) fn shared_thread(&self) -> Arc<Thread> {
-        Arc::clone(&self.thread)
+        Arc::clone(self.agent.seen())
     }
 
     pub(crate) fn env(&self) -> &[(String, String)] {
@@ -307,37 +208,37 @@ impl Driver {
 
     /// The agent's id of the conversation, which resuming names, once it has one.
     pub fn session_id(&self) -> Option<&str> {
-        self.thread.session()
+        self.thread().session()
     }
 
     /// Whether the session is open and takes prompts.
     pub fn is_ready(&self) -> bool {
-        self.ready && !self.ended && !self.stopping
+        self.life.is_open()
     }
 
     /// Whether the agent's process ended or the session was stopped.
     pub fn is_ended(&self) -> bool {
-        self.ended || self.stopping
+        self.life.is_over()
     }
 
     /// Whether the session is being stopped; one whose process ended on its own is still followed, to say why.
     pub(crate) fn is_stopping(&self) -> bool {
-        self.stopping
+        self.life.is_stopping()
     }
 
     /// The turn that runs, from its prompt, or the checkpoint before it, to its end.
     pub fn turn(&self) -> Option<TurnId> {
-        self.open.as_ref().map(|open| open.turn)
+        self.running.turn()
     }
 
     /// How many prompts wait for the turn that runs.
     pub fn queued(&self) -> usize {
-        self.queue.len()
+        self.outgoing.len()
     }
 
     /// The end of the last turn that ended.
     pub fn last_end(&self) -> Option<&TurnEnd> {
-        self.last_end.as_ref()
+        self.running.last_end()
     }
 
     /// Where the event stream stands.
@@ -347,14 +248,17 @@ impl Driver {
 
     /// How many subagents and background items run.
     pub fn running_work(&self) -> usize {
-        turn::running_work(&self.thread)
+        turn::running_work(self.thread())
     }
 
     /// Whether anything of the session works: a turn, a prompt that waits, a subagent or background item, a
     /// compaction; what the question before quitting and the activity view count (C58, E286).
     pub fn is_working(&self) -> bool {
         !self.is_ended()
-            && (self.open.is_some() || !self.queue.is_empty() || self.running_work() > 0 || compacting(&self.thread))
+            && (!self.running.is_idle()
+                || !self.outgoing.is_empty()
+                || self.running_work() > 0
+                || compacting(self.thread()))
     }
 
     /// Hands `prompt` over: it goes out once the session takes prompts and no turn runs, after the checkpoint where
@@ -363,20 +267,14 @@ impl Driver {
         if self.is_ended() {
             return Err(SendError::Ended);
         }
-        if prompt.schema.is_some() && !self.backend.takes_schema() {
+        if prompt.schema.is_some() && !self.agent.takes_schema() {
             return Err(SendError::NoSchema(self.kind));
         }
-        if !delivery::has_room(&self.queue, &prompt) {
-            return Err(SendError::Full);
-        }
-        self.next_turn += 1;
-        let turn = TurnId(self.next_turn);
-        self.deliveries.waiting(turn);
-        self.queue.push_back((turn, prompt));
+        let turn = self.outgoing.enqueue(prompt)?;
         let mut signals = Vec::new();
         self.advance(&mut signals);
-        self.later(signals);
-        if self.halt.rests() {
+        self.publisher.later(signals);
+        if self.restart.rests() {
             self.inbox.poke();
         }
         Ok(turn)
@@ -384,47 +282,46 @@ impl Driver {
 
     /// Drops the prompts that wait; each of their turns ends as cancelled. How many there were.
     pub fn clear_queue(&mut self) -> usize {
-        let dropped: Vec<Signal> = self
-            .queue
-            .drain(..)
-            .map(|(turn, _)| cancelled(turn, &self.thread))
-            .collect();
+        let dropped = self.drop_waiting();
         let count = dropped.len();
-        self.later(dropped);
+        self.publisher.later(dropped);
         count
+    }
+
+    /// Drops the prompts that wait; the ends of their turns.
+    fn drop_waiting(&mut self) -> Vec<Signal> {
+        let dropped = self.outgoing.clear();
+        dropped.into_iter().map(|turn| cancelled(turn, self.thread())).collect()
     }
 
     /// Stops the subagents and background items that run, where the path can; how many it asked to stop.
     pub fn stop_background(&mut self) -> usize {
-        let subagents = (self.thread.subagents().iter())
+        let subagents = (self.thread().subagents().iter())
             .filter(|s| !s.status.is_final())
             .filter_map(|s| s.task_id.clone());
-        let background = (self.thread.background().iter())
+        let background = (self.thread().background().iter())
             .filter(|b| !b.status.is_final() && !b.ambient)
             .map(|b| b.id.clone());
         let tasks: Vec<String> = subagents.chain(background).collect();
-        tasks.iter().filter(|task| self.backend.stop_task(task)).count()
+        tasks.iter().filter(|task| self.agent.stop_task(task)).count()
     }
 
     /// Stops the subagent or background item `task` alone; false where the path cannot.
     pub fn stop_task(&mut self, task: &str) -> bool {
-        self.backend.stop_task(task)
+        self.agent.stop_task(task)
     }
 
     /// Switches the session's model while it runs (E184); the path's words where it cannot. Where the agent refuses
     /// later, the session tells it as a failure.
     pub fn set_model(&mut self, model: &str) -> Result<(), AgentError> {
         if self.is_ended() {
-            return Err(AgentError::new(
-                ide_agent_core::ErrorKind::Closed,
-                SendError::Ended.to_string(),
-            ));
+            return Err(ended());
         }
-        let held = self.halt.hold_model(model);
+        let held = self.restart.hold_model(model);
         if let Some(held) = self.kept(held) {
             return held;
         }
-        self.backend.set_model(model)
+        self.agent.set_model(model)
     }
 
     /// [`Driver::set_model`] with what the app's own agent takes beside the model's name.
@@ -445,14 +342,13 @@ impl Driver {
             own.set_effort(effort);
             return Ok(());
         }
-        let Some(effort) = effort.filter(|_| self.kind == PathKind::Claude) else {
+        let Some(effort) = effort.filter(|_| self.kind.traits().switches_effort) else {
             return Err(AgentError::unsupported("switch of the effort"));
         };
-        let ended = || AgentError::new(ide_agent_core::ErrorKind::Closed, SendError::Ended.to_string());
         if self.is_ended() {
             return Err(ended());
         }
-        let held = self.halt.hold_effort(effort);
+        let held = self.restart.hold_effort(effort);
         if let Some(held) = self.kept(held) {
             return held;
         }
@@ -463,60 +359,53 @@ impl Driver {
     /// What the agent's own CLI offers, such as the models a view lets the user switch to; `None` on the paths whose
     /// sessions offer their settings as an ACP agent's.
     pub fn offer(&self) -> Option<crate::Offer> {
-        self.backend
+        self.agent
             .get::<ide_claude::Session>()
             .map(|session| crate::Offer::of_claude(session.capabilities()))
     }
 
     /// Ends the session and its process; the turn that runs and the prompts that wait end as cancelled.
     pub fn stop(&mut self) {
-        if self.stopping {
+        if !self.life.stop() {
             return;
         }
-        self.stopping = true;
         let mut signals = Vec::new();
-        if self.halt.give_up() {
+        if self.restart.give_up() {
             signals.push(Signal::Ended { stderr: String::new() });
         } else {
-            self.backend.stop(GRACE);
+            self.agent.stop(GRACE);
         }
-        if self.open.is_some() {
-            self.end_turn(Outcome::Cancelled, &mut signals);
-        }
-        signals.extend(self.queue.drain(..).map(|(turn, _)| cancelled(turn, &self.thread)));
-        self.later(signals);
+        self.end_turn(Outcome::Cancelled, &mut signals);
+        signals.extend(self.drop_waiting());
+        self.publisher.later(signals);
     }
 
     /// A new subscriber; its first batch, which `take` hands out at once, is the snapshot.
     pub fn subscribe(&mut self) -> SubscriberId {
-        self.feeds.subscribe()
+        self.publisher.subscribe()
     }
 
     /// What waits for `subscriber`, emptied; `None` for one that unsubscribed.
     pub fn take(&mut self, subscriber: SubscriberId) -> Option<Batch> {
-        self.feeds.take(subscriber, &self.thread)
+        self.publisher.take(subscriber, self.agent.seen())
     }
 
     /// Ends `subscriber`'s feed, as its view closes; the session runs on while another subscriber follows it, and
     /// the registry ends it at the flush this asks for once none does.
     pub fn unsubscribe(&mut self, subscriber: SubscriberId) -> bool {
-        let left = self.feeds.unsubscribe(subscriber);
-        if left && self.feeds.len() == 0 {
-            self.inbox.poke();
-        }
-        left
+        self.publisher.unsubscribe(subscriber)
     }
 
     pub fn subscribers(&self) -> usize {
-        self.feeds.len()
+        self.publisher.subscribers()
     }
 
     /// Takes in what the session and the workers reported since the last flush, on the main thread; the subscribers
     /// whose feed was empty and now holds a batch, which the app tells.
     pub fn flush(&mut self) -> Vec<SubscriberId> {
         let mut pending = self.inbox.take();
-        let mut reported = self.agent.take();
-        let mut signals = std::mem::take(&mut self.outbox);
+        let mut reported = self.agent.take_reports();
+        let mut signals = self.publisher.take_held();
         for inbound in pending.inbound.drain(..) {
             self.take_in(inbound, &mut signals);
         }
@@ -524,19 +413,18 @@ impl Driver {
             self.take_reported(inbound, &mut signals);
         }
         pending.changes.add(reported.changes.take());
-        self.thread = self.backend.snapshot();
-        self.handing.settle(&self.backend, &mut self.deliveries);
+        self.agent.look();
+        self.outgoing.settle(&self.agent);
         self.check_rest(&mut signals);
-        if self.halt.rests() {
+        if self.restart.rests() {
             return self.publish(&pending.changes.take(), &signals);
         }
-        if !self.ready && !self.is_ended() && self.backend.is_ready() {
-            self.ready = true;
-            self.halt.resumed(&self.backend);
+        if self.agent.is_ready() && self.life.open() {
+            self.restart.opened(&self.agent);
             self.tell_lost();
             signals.push(Signal::Ready);
         }
-        (self.requests).decide(&self.thread, &self.backend, &mut signals);
+        (self.requests).decide(self.agent.seen(), &self.agent, &mut signals);
         self.check_turn(&mut signals);
         self.check_stop();
         self.retry(&mut signals);
@@ -545,20 +433,12 @@ impl Driver {
         self.publish(&changes, &signals)
     }
 
-    /// Publishes `signals` with the next flush.
-    fn later(&mut self, signals: Vec<Signal>) {
-        if !signals.is_empty() {
-            self.outbox.extend(signals);
-            self.inbox.poke();
-        }
-    }
-
     fn take_in(&mut self, inbound: Inbound, signals: &mut Vec<Signal>) {
         match inbound {
             Inbound::Capabilities => signals.push(Signal::Capabilities),
             Inbound::Failed { message, kind } => signals.push(Signal::Failed { message, kind }),
             Inbound::Ended { stderr } => {
-                self.ended = true;
+                self.life.end();
                 signals.push(Signal::Ended { stderr });
             }
             Inbound::Gap => {
@@ -575,7 +455,7 @@ impl Driver {
                 signals.push(Signal::Resynced);
             }
             Inbound::Resynced(Err(error)) => {
-                let message = error.text;
+                let message = told("reading a conversation again", error);
                 self.stream = StreamState::Paused(message.clone());
                 signals.push(Signal::NeedsPause(message));
             }
@@ -590,12 +470,12 @@ impl Driver {
 
     /// Reads messages, waiting requests and usage from the agent again, as after a gap whose reading failed (C62).
     pub fn resync(&mut self) {
-        if self.stream == StreamState::Resyncing || self.is_ended() || self.halt.rests() {
+        if self.stream == StreamState::Resyncing || self.is_ended() || self.restart.rests() {
             return;
         }
-        let inbox = self.agent.clone();
+        let inbox = self.agent.reports().clone();
         self.stream = if self
-            .backend
+            .agent
             .resync(Box::new(move |result| inbox.push(Inbound::Resynced(result))))
         {
             StreamState::Resyncing
@@ -606,48 +486,26 @@ impl Driver {
 
     /// Ends the turn that runs once the session rests after it, or its process is gone.
     fn check_turn(&mut self, signals: &mut Vec<Signal>) {
-        let Some(open) = self.open.as_mut() else { return };
-        if !matches!(open.phase, Phase::Running) {
-            return;
-        }
-        let busy = self.backend.busy() || self.thread.busy();
-        if busy {
-            open.running_seen = true;
-        }
-        if self.ended || self.backend.is_ended() {
-            let outcome = match turn::outcome(&self.thread, open.since) {
-                failed @ Outcome::Failed(_) => failed,
-                _ if open.cancel => Outcome::Cancelled,
-                Outcome::Cancelled => Outcome::Cancelled,
-                _ => Outcome::ConnectionLost,
-            };
-            return self.end_turn(outcome, signals);
-        }
-        let rests = !busy && self.thread.pending_requests().is_empty();
-        // The session's own notice that the agent does not react is no answer of the agent.
-        let answered = !self.halt.shows_notice() && turn::answered(&self.thread, open.since);
-        if rests && (open.running_seen || answered) {
-            let outcome = turn::outcome(&self.thread, open.since);
+        let agent = Watched {
+            thread: self.agent.seen(),
+            works: self.agent.busy() || self.agent.seen().busy(),
+            gone: self.life.has_ended() || self.agent.is_ended(),
+            unheeded: self.patience.shows_notice(),
+        };
+        if let Some(outcome) = self.running.outcome(&agent) {
             self.end_turn(outcome, signals);
         }
     }
 
     fn end_turn(&mut self, outcome: Outcome, signals: &mut Vec<Signal>) {
-        let Some(open) = self.open.take() else { return };
-        let runs_on = !self.is_ended() && !self.backend.is_ended() && !self.halt.rests();
-        if matches!(open.phase, Phase::Running) && runs_on {
-            self.handing.turn_over(open.turn, self.kind);
+        let Some((end, sent)) = self.running.end(outcome, self.running_work()) else {
+            return;
+        };
+        if sent && !self.is_ended() && !self.agent.is_ended() && !self.restart.rests() {
+            self.outgoing.turn_over(end.turn, self.kind);
         }
         #[cfg(feature = "checkpoints")]
-        checkpoints::finish(self, &open);
-        let end = TurnEnd {
-            turn: open.turn,
-            outcome,
-            #[cfg(feature = "checkpoints")]
-            checkpoint: open.checkpoint,
-            running_work: turn::running_work(&self.thread),
-        };
-        self.last_end = Some(end.clone());
+        self.checkpoints.finish(end.turn, end.checkpoint.as_ref());
         signals.push(Signal::TurnEnded(end));
     }
 
@@ -656,82 +514,150 @@ impl Driver {
     /// is reconciled once the stream is back (C62).
     fn advance(&mut self, signals: &mut Vec<Signal>) {
         // A prompt never goes out while the agent compacts, also outside a turn (E286); its end flushes again.
-        if self.open.is_some() || self.queue.is_empty() || !self.is_ready() || compacting(&self.thread) {
+        if !self.running.is_idle() || self.outgoing.is_empty() || !self.is_ready() || compacting(self.thread()) {
             return;
         }
-        let Some((turn, prompt)) = self.queue.pop_front() else {
+        let Some((turn, prompt)) = self.outgoing.next() else {
             return;
         };
         #[cfg(feature = "checkpoints")]
         let Some(prompt) = self.checkpoint(turn, prompt) else {
             return;
         };
-        self.open = Some(Open::new(turn, Phase::Running));
+        self.running.begin(turn);
         self.deliver(prompt, signals);
     }
 
     /// Sends the prompt of the open turn; a session still starting the turn before gets it with the next flush. A
     /// user's prompt whose agent ended meanwhile goes on waiting, as those behind it do.
     fn deliver(&mut self, prompt: Prompt, signals: &mut Vec<Signal>) {
+        let Some(turn) = self.running.turn() else { return };
         let for_user = self.for_user();
-        let Some(open) = self.open.as_mut() else { return };
-        let turn = open.turn;
-        if for_user && self.backend.is_ended() {
-            open.phase = Phase::Retrying(prompt);
-            return;
+        if for_user && self.agent.is_ended() {
+            return self.running.keep(prompt);
         }
-        if !self.handing.may_go(turn, &self.backend) {
-            return self.retry_later(prompt);
+        if !self.outgoing.may_go(turn, &self.agent) {
+            return self.running.keep_for_later(prompt, &self.inbox);
         }
-        let since = turn::last_entry(&self.backend.snapshot());
-        let sent = self.backend.send(prompt.message.clone(), prompt.schema.clone());
-        let working = self.backend.works();
-        let Some(open) = self.open.as_mut() else { return };
-        let sent = match sent {
-            Err(error) if error.is_busy() => return self.retry_later(prompt),
-            Err(_) if for_user && self.backend.is_ended() => {
-                open.phase = Phase::Retrying(prompt);
-                return;
-            }
+        let since = turn::last_entry(&self.agent.snapshot());
+        let sent = match self.agent.send(prompt.message.clone(), prompt.schema.clone()) {
+            Err(error) if error.is_busy() => return self.running.keep_for_later(prompt, &self.inbox),
+            Err(_) if for_user && self.agent.is_ended() => return self.running.keep(prompt),
             Ok(id) => Ok(id),
-            Err(error) => Err(Explained(error.text)),
+            Err(error) => Err(Explained(told("sending a prompt", error))),
         };
-        open.phase = Phase::Running;
-        open.since = since;
-        open.running_seen = working;
-        if !std::mem::replace(&mut open.announced, true) {
-            signals.push(Signal::TurnStarted(open.turn));
+        if self.running.sent(since, self.agent.works()) {
+            signals.push(Signal::TurnStarted(turn));
         }
         signals.push(Signal::Delivered {
-            turn: open.turn,
+            turn,
             sent: sent.clone(),
             #[cfg(feature = "checkpoints")]
-            checkpoint: open.checkpoint.clone(),
+            checkpoint: self.running.checkpoint(),
         });
         match sent {
-            Ok(_) => self.handing.hand(turn, &self.backend, (true, false)),
+            Ok(_) => self.outgoing.sent(turn, &self.agent),
             Err(Explained(message)) => self.end_turn(Outcome::Failed(message), signals),
         }
     }
 
-    /// Keeps the prompt of the open turn and tries it again after a while.
-    fn retry_later(&mut self, prompt: Prompt) {
-        let Some(open) = self.open.as_mut() else { return };
-        open.phase = Phase::Retrying(prompt);
-        open.busy = open.busy.saturating_add(1);
-        flush_after(&self.inbox, &self.retry_set, retry_delay(open.busy));
-    }
-
     /// Sends a prompt again that the session was not ready to take.
     fn retry(&mut self, signals: &mut Vec<Signal>) {
-        let Some(open) = self.open.as_mut() else { return };
-        if !matches!(open.phase, Phase::Retrying(_)) {
-            return;
+        if let Some(prompt) = self.running.take_retry() {
+            self.deliver(prompt, signals);
         }
-        let Phase::Retrying(prompt) = std::mem::replace(&mut open.phase, Phase::Running) else {
-            return;
+    }
+
+    /// Where the prompt of `turn` stands.
+    pub fn delivery(&self, turn: TurnId) -> Delivery {
+        self.outgoing.delivery(turn)
+    }
+
+    /// The turn the message the last [`Driver::steer`] sent is known by.
+    pub fn steered(&self) -> Option<TurnId> {
+        self.outgoing.steered()
+    }
+
+    /// Has `gate` asked before each prompt goes to the agent, at once or after it waited.
+    pub fn gate_prompts(&mut self, gate: Gate) {
+        self.outgoing.set_gate(gate);
+    }
+
+    /// The turn the next prompt is known by, whichever call hands it over.
+    pub fn upcoming_turn(&self) -> TurnId {
+        self.outgoing.upcoming()
+    }
+
+    /// What the agent showed of the prompt of `turn`; `None` while it was not handed over, or is no longer remembered.
+    pub fn acceptance(&self, turn: TurnId) -> Option<Acceptance> {
+        self.outgoing.acceptance(turn)
+    }
+
+    /// A new id for a prompt, for [`UserMessage::go_as`], on a path whose agent keeps it in its record.
+    pub fn prompt_id(&self) -> Option<String> {
+        self.agent.prompt_id()
+    }
+
+    /// Takes the prompt of `turn` back while it did not go to the agent yet, as one whose caller could not keep it;
+    /// its delivery then reads cancelled, and no signal tells of it, since the caller hears of it through its own
+    /// answer.
+    pub fn withdraw(&mut self, turn: TurnId) -> Option<Prompt> {
+        let prompt = match self.outgoing.withdraw(turn) {
+            Some(prompt) => prompt,
+            None => {
+                #[cfg(feature = "checkpoints")]
+                let checkpoint = self.running.checkpoint();
+                let prompt = self.running.withdraw(turn)?;
+                #[cfg(feature = "checkpoints")]
+                self.checkpoints.finish(turn, checkpoint.as_ref());
+                self.inbox.poke();
+                prompt
+            }
         };
-        self.deliver(prompt, signals);
+        self.outgoing.withdrawn(turn, &self.agent);
+        Some(prompt)
+    }
+
+    /// Lays `updates` of the app's own into the thread, such as a notice, which stays when the agent opens the
+    /// conversation again.
+    pub fn tell(&mut self, updates: Vec<Update>) {
+        if !self.life.has_opened() {
+            self.told.keep(&updates);
+        }
+        self.agent.tell(updates);
+        self.inbox.poke();
+    }
+
+    /// Lays the notices told before the agent was ready into the thread again where its history replaced them.
+    fn tell_lost(&mut self) {
+        let lost = self.told.lost(&self.agent.snapshot());
+        if !lost.is_empty() {
+            self.agent.tell(lost);
+            self.inbox.poke();
+        }
+    }
+
+    /// Changes with every start of the driver, also of a released session that starts again.
+    pub fn generation(&self) -> u64 {
+        self.publisher.generation()
+    }
+
+    /// The subscriber taken under `key`, made now unless it is there; a repeated key starts its feed again from the
+    /// snapshot instead of adding a second subscriber (E428).
+    pub(crate) fn subscribe_as(&mut self, key: &str) -> SubscriberId {
+        self.publisher.subscribe_as(key)
+    }
+
+    /// What waits for `subscriber`, emptied, for a copy in another process, with only the additions to the texts that
+    /// copy holds (E462); the `whole` thread for a copy that missed a batch. `None` for one that unsubscribed.
+    pub(crate) fn take_grown(&mut self, subscriber: SubscriberId, whole: bool) -> Option<Marked> {
+        self.publisher.take_grown(subscriber, whole, self.agent.seen())
+    }
+
+    /// Hands `changes` and `signals` to the subscribers, noting what they say about the prompts first.
+    pub(crate) fn publish(&mut self, changes: &[ide_thread::Change], signals: &[Signal]) -> Vec<SubscriberId> {
+        self.outgoing.hear(signals);
+        self.publisher.publish(changes, signals)
     }
 
     /// Whether the session works for the user rather than an order; without orders, always.
@@ -740,24 +666,6 @@ impl Driver {
         return self.order.is_none();
         #[cfg(not(feature = "orders"))]
         true
-    }
-}
-
-/// Has `inbox` flush after `wait`, unless `set` says that one is set already: a path's busy state may end without an
-/// event.
-fn flush_after(inbox: &Arc<Inbox>, set: &Arc<AtomicBool>, wait: Duration) {
-    if set.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let (theirs, woken) = (Arc::clone(set), Arc::clone(inbox));
-    let spawned = std::thread::Builder::new().name("session-retry".into()).spawn(move || {
-        std::thread::sleep(wait);
-        theirs.store(false, Ordering::SeqCst);
-        woken.poke();
-    });
-    if spawned.is_err() {
-        set.store(false, Ordering::SeqCst);
-        inbox.poke();
     }
 }
 
@@ -775,18 +683,4 @@ fn cancelled(turn: TurnId, thread: &Thread) -> Signal {
         checkpoint: None,
         running_work: turn::running_work(thread),
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_prompt_the_path_is_busy_for_waits_longer_each_time_up_to_a_second() {
-        assert_eq!(retry_delay(1), RETRY_FIRST);
-        assert_eq!(retry_delay(2), RETRY_FIRST * 2);
-        assert_eq!(retry_delay(3), RETRY_FIRST * 4);
-        assert_eq!(retry_delay(7), RETRY_MOST);
-        assert_eq!(retry_delay(u32::MAX), RETRY_MOST);
-    }
 }

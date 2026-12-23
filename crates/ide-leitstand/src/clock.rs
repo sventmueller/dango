@@ -41,7 +41,7 @@ impl Clock {
 
 /// The local day of `wall`, such as `2026-11-16`, and the wall clock of its start, in the user's time zone (E168).
 pub(super) fn local_day(wall: u64) -> (String, u64) {
-    let Some(mut tm) = ide_core::app_log::local_tm(wall / 1000) else {
+    let Some(mut tm) = ide_core::clock::local_tm(wall / 1000) else {
         return ("1970-01-01".into(), 0);
     };
     let day = format!("{:04}-{:02}-{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);

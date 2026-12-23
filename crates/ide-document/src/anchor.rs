@@ -5,8 +5,8 @@ use std::collections::VecDeque;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::document::Revision;
 use crate::edit::{Change, carry};
+use crate::revision::Revision;
 
 /// How many edits a document remembers for its anchors; an anchor from before them has expired.
 const KEPT: usize = 2048;

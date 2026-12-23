@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use ide_ci::{Client, Error, Forge, Run, Source};
+use ide_core::explain::Explain;
 use ide_git::{StatusOptions, Untracked};
 
 use super::work;
@@ -26,16 +27,15 @@ pub(crate) fn head_at(root: &Path, place: &ide_git::Where) -> Result<(ide_git::R
         Ok(repo) => repo,
         Err(ide_git::Error::NotARepository { .. }) => return Err(Box::new(Loaded::NoRepository)),
         Err(ide_git::Error::GitMissing) => return Err(Box::new(Loaded::NoGit)),
-        Err(error) => return Err(Box::new(Loaded::Failed(Error::Decode(error.to_string()), None))),
+        Err(error) => return Err(unread(&error)),
     };
-    let Ok(Some(sha)) = repo.head() else {
+    let Some(sha) = repo.head().map_err(|error| unread(&error))? else {
         return Err(Box::new(Loaded::NoCommit));
     };
-    let branch = repo.current_branch().ok().flatten();
+    let branch = repo.current_branch().map_err(|error| unread(&error))?;
     let upstream = repo
         .resolve("@{upstream}")
-        .ok()
-        .flatten()
+        .map_err(|error| unread(&error))?
         .map(|commit| commit.to_string());
     Ok((
         repo,
@@ -47,6 +47,15 @@ pub(crate) fn head_at(root: &Path, place: &ide_git::Where) -> Result<(ide_git::R
     ))
 }
 
+/// Git failed to read what the panel needs, which is no answer such as "no remote".
+fn unread(error: &ide_git::Error) -> Box<Loaded> {
+    Box::new(Loaded::Failed(git_error(error), None))
+}
+
+fn git_error(error: &ide_git::Error) -> Error {
+    Error::Git(error.explain())
+}
+
 /// Everything the panel shows for `root`, its git where `place` says, with `tab` open; `known` is the account name
 /// known for the token found last time.
 pub(crate) fn load(root: &Path, place: &ide_git::Where, known: Option<(String, Source, String)>, tab: Tab) -> Loaded {
@@ -54,8 +63,10 @@ pub(crate) fn load(root: &Path, place: &ide_git::Where, known: Option<(String, S
         Ok(found) => found,
         Err(loaded) => return *loaded,
     };
-    let Some(url) = remote_url(&repo) else {
-        return Loaded::NoRemote;
+    let url = match remote(&repo) {
+        Ok(Some((_, url))) => url,
+        Ok(None) => return Loaded::NoRemote,
+        Err(error) => return *unread(&error),
     };
     let candidates = ide_ci::candidates(&url, &work::host_rules());
     let Some(first) = candidates.first() else {
@@ -128,10 +139,15 @@ pub fn client(root: &Path) -> Result<Client, Error> {
 /// The name of `root`'s remote the panel reads, with the client of its service and the token of its host, for
 /// publishing an order there (E177); blocks on the network.
 pub fn remote_client(root: &Path) -> Result<(String, Client), Error> {
-    let (repo, _) = head(root).map_err(|_| Error::NotFound {
-        what: "a git repository with a commit".into(),
+    let (repo, _) = head(root).map_err(|why| match *why {
+        Loaded::Failed(error, _) => error,
+        _ => Error::NotFound {
+            what: "a git repository with a commit".into(),
+        },
     })?;
-    let (name, url) = remote(&repo).ok_or_else(|| Error::NotFound { what: "remote".into() })?;
+    let (name, url) = remote(&repo)
+        .map_err(|error| git_error(&error))?
+        .ok_or_else(|| Error::NotFound { what: "remote".into() })?;
     let candidates = ide_ci::candidates(&url, &work::host_rules());
     let first = candidates.first().ok_or_else(|| Error::NotFound {
         what: "CI service".into(),
@@ -143,14 +159,18 @@ pub fn remote_client(root: &Path) -> Result<(String, Client), Error> {
 }
 
 /// Whether `root` has a remote on a service the app knows and a token for its host, without asking the service;
-/// blocks on `gh` or `glab` (E177).
+/// unknown when git could not read it; blocks on `gh` or `glab` (E177).
 pub fn access(root: &Path) -> ide_ui_factory::model::detail::ForgeAccess {
     use ide_ui_factory::model::detail::ForgeAccess;
-    let Ok((repo, _)) = head(root) else {
-        return ForgeAccess::NoRemote;
+    let repo = match head(root) {
+        Ok((repo, _)) => repo,
+        Err(why) if matches!(*why, Loaded::Failed(..)) => return ForgeAccess::Unknown,
+        Err(_) => return ForgeAccess::NoRemote,
     };
-    let Some((_, url)) = remote(&repo) else {
-        return ForgeAccess::NoRemote;
+    let url = match remote(&repo) {
+        Ok(Some((_, url))) => url,
+        Ok(None) => return ForgeAccess::NoRemote,
+        Err(_) => return ForgeAccess::Unknown,
     };
     let candidates = ide_ci::candidates(&url, &work::host_rules());
     let Some(first) = candidates.first() else {
@@ -165,11 +185,18 @@ pub fn access(root: &Path) -> ide_ui_factory::model::detail::ForgeAccess {
     }
 }
 
-/// The branch the remote of `root`'s service points its HEAD at, where a merge request goes by default.
+/// The branch the remote of `root`'s service points its HEAD at, where a merge request goes by default; `None` also
+/// when git could not read it, since the user then names the branch.
 pub fn default_branch(root: &Path) -> Option<String> {
-    let (repo, _) = head(root).ok()?;
-    let (name, _) = remote(&repo)?;
-    repo.default_branch(&name).ok().flatten()
+    let Ok((repo, _)) = head(root) else { return None };
+    let read = remote(&repo).and_then(|found| match found {
+        Some((name, _)) => repo.default_branch(&name),
+        None => Ok(None),
+    });
+    read.unwrap_or_else(|error| {
+        ide_ui_common::diag::report("reading the remote's default branch", error);
+        None
+    })
 }
 
 /// The runs of a commit on the forge that answered.
@@ -204,25 +231,99 @@ fn with_jobs(client: &Client, run: Run, read: bool) -> RunRow {
     RunRow { run, jobs, problem }
 }
 
-/// The URL of the remote the current branch tracks, else `origin`'s, else the first one's.
-fn remote_url(repo: &ide_git::Repository) -> Option<String> {
-    remote(repo).map(|(_, url)| url)
-}
-
-/// The name and fetch URL of the remote the current branch tracks, else `origin`'s, else the first one's.
-fn remote(repo: &ide_git::Repository) -> Option<(String, String)> {
-    let remotes = repo.remotes().ok()?;
-    let tracked = repo
-        .status(StatusOptions {
-            untracked: Untracked::No,
-            ignored: false,
-        })
-        .ok()
-        .and_then(|s| s.branch.upstream)
-        .and_then(|u| u.split_once('/').map(|(remote, _)| remote.to_string()));
+/// The name and fetch URL of the remote the current branch tracks, else `origin`'s, else the first one's; `None` when
+/// there is none. That git could not say which one the branch tracks is an error, not a branch that tracks none.
+fn remote(repo: &ide_git::Repository) -> ide_git::Result<Option<(String, String)>> {
+    let remotes = repo.remotes()?;
+    let status = repo.status(StatusOptions {
+        untracked: Untracked::No,
+        ignored: false,
+    })?;
+    let upstream = status.branch.upstream.as_deref();
+    let tracked = upstream
+        .and_then(|upstream| upstream.split_once('/'))
+        .map(|(name, _)| name);
     let remote = tracked
         .and_then(|name| remotes.iter().find(|r| r.name == name))
         .or_else(|| remotes.iter().find(|r| r.name == "origin"))
-        .or_else(|| remotes.first())?;
-    Some((remote.name.clone(), remote.fetch_url.clone()?))
+        .or_else(|| remotes.first());
+    Ok(remote.and_then(|remote| Some((remote.name.clone(), remote.fetch_url.clone()?))))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    /// A repository on a branch that tracks `work`, beside `origin`, and a git that fails for the commands named in
+    /// the file `refused` beside it.
+    fn repository(scratch: &Path) -> ide_git::Repository {
+        let (root, bin) = (scratch.join("repo"), scratch.join("bin"));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        let script = format!(
+            "#!/bin/sh\nfor word in \"$@\"; do\n  if grep -qx -- \"$word\" '{}' 2>/dev/null; then echo 'fatal: broken' >&2; \
+             exit 128; fi\ndone\nexec /usr/bin/git \"$@\"\n",
+            scratch.join("refused").display()
+        );
+        std::fs::write(bin.join("git"), script).unwrap();
+        std::fs::set_permissions(bin.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let environment = vec![
+            ("PATH".to_string(), format!("{}:/usr/bin:/bin", bin.display())),
+            ("HOME".to_string(), scratch.to_string_lossy().into_owned()),
+            ("GIT_CONFIG_GLOBAL".to_string(), "/dev/null".to_string()),
+            ("GIT_CONFIG_NOSYSTEM".to_string(), "1".to_string()),
+        ];
+        for args in [
+            "init --quiet --initial-branch=main",
+            "-c user.name=a -c user.email=a@example.com commit --quiet --allow-empty --message=a",
+            "remote add origin https://github.com/acme/origin.git",
+            "remote add work https://github.com/acme/work.git",
+            "update-ref refs/remotes/work/main HEAD",
+            "branch --quiet --set-upstream-to=work/main",
+        ] {
+            let done = std::process::Command::new("/usr/bin/git")
+                .args(args.split(' '))
+                .current_dir(&root)
+                .env_clear()
+                .envs(environment.clone())
+                .status()
+                .unwrap();
+            assert!(done.success(), "{args}");
+        }
+        ide_git::Git::new(&ide_process::Supervisor::new(), environment)
+            .discover(&root, ide_git::Policy::Trusted)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_remote_git_cannot_read_is_unknown_and_origin_does_not_stand_in_for_the_tracked_one() {
+        let scratch = ide_core::testing::scratch("ci-remote");
+        let repo = repository(&scratch);
+        assert_eq!(remote(&repo).unwrap().unwrap().0, "work");
+        for refused in ["remote", "status"] {
+            std::fs::write(scratch.join("refused"), refused).unwrap();
+            let error = remote(&repo).expect_err(refused);
+            assert!(
+                matches!(*unread(&error), Loaded::Failed(Error::Git(_), None)),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_repository_without_a_remote_has_none() {
+        let scratch = ide_core::testing::scratch("ci-no-remote");
+        let repo = repository(&scratch);
+        for name in ["origin", "work"] {
+            let gone = std::process::Command::new("/usr/bin/git")
+                .args(["remote", "remove", name])
+                .current_dir(repo.root())
+                .status()
+                .unwrap();
+            assert!(gone.success());
+        }
+        assert_eq!(remote(&repo).unwrap(), None);
+    }
 }

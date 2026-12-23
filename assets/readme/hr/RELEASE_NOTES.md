@@ -1,9 +1,11 @@
-- Terminali na iPhoneu rade uživo: u boji, bez primjetnog kašnjenja, s trakom tipki za strelice, Return i Esc te poljem za duži tekst. Ako Mac ili poslužitelj nije izravno dostupan, unos za Mac ide s kašnjenjem putem iClouda.
-- iPhone se može izravno povezati u tvojoj mreži, i bez Tailscalea. To je isključeno dok u postavkama ne uključiš „I u lokalnoj mreži“; ulaz imaju samo upareni uređaji.
-- Slike koje alati vraćaju, poput snimki zaslona i pročitanih slikovnih datoteka, prikazuju se ispod svoje kartice na Macu i iPhoneu i otvaraju se uvećano. iPhone prikazuje i fotografije koje pošalješ te slike podagenata.
-- Dijalozi agenata, poput dozvola, MCP poslužitelja, hookova, skillova i dodataka, imaju zajednički, pregledniji raspored; potvrde se prikazuju u prozoru kojem pripadaju.
-- Codex prikazuje dozvole s kojima stvarno radi, izlaz uz spremanje nespremljenog teksta više se ne zamrzava, a poslužitelj više ne zapisuje na disk varijable okruženja tvojih terminala, koje mogu sadržavati tajne.
-- Kartice zadržavaju redoslijed nakon ponovnog pokretanja, vraćeni terminali više se ne pojavljuju dvaput, a radni prostor čija mapa nedostaje više ne otvara prozor za prozorom. Mnogo kartica u podijeljenom oknu pomiče se umjesto da širi prozor.
-- ⌘Esc pouzdano prebacuje između uređivača i unosa agenta koji je sprijeda.
-- Radni prostori u pozadini troše manje memorije, a instalirana aplikacija zauzima manje prostora na disku.
-- CI s Forgejom, Giteom, GitHubom i GitLabom radi i kada udaljeni repozitoriji navode SSH alias: unesi pravi naziv pod „API host“ u postavkama.
+- Spremanje više ne prebrisuje ono što je drugi program, primjerice agent, u istom trenutku zapisao u istu datoteku. Vanjske promjene uspoređuju se u pozadini, pa velike otvorene datoteke više ne uzrokuju trzanje uređivača.
+- Dango preciznije razumije naredbe ljuske prije nego što ih izvrši za agenta: prepoznaje opcije koje prikrivaju destruktivnu naredbu, odbija pisanje na disk uređaj, a za ono što ne razumije prvo pita. Zato kod rijetkih opcija sada pita češće nego prije.
+- Zahtjevi za odobrenje koje nije moguće u cijelosti pročitati to i navode te ne nude trajnu dozvolu. Codexovi zahtjevi za pristup mreži navode adresu.
+- Software Factory razlikuje pogrešku od praznog rezultata: radni nalozi zaustavljaju se uz navedeni razlog umjesto da nastave, kratki kvarovi Gita pokušavaju se ponovno, a projekti više ne čekaju jedni na druge. Ponavljajući radni nalozi više ne počinju svi odjednom kada je datoteka s njihovim rasporedom oštećena.
+- Radne naloge koje je zapisala novija verzija Danga starija verzija samo prikazuje, a nikada ih ne mijenja niti skraćuje.
+- Spremanje postavki Software Factory udaljenog projekta više ne zamrzava aplikaciju, a prije zamjene promjena koje je u međuvremenu napravio netko drugi pojavljuje se pitanje.
+- Skica novog radnog naloga u Software Factory više se ne zatvara sama od sebe, a starija verzija više ne zamjenjuje ono što ste upravo upisali.
+- Neuspjeli agent prikazuje „Nije uspjelo“ umjesto „Čeka vas“, a agent koji se sruši više ne ostavlja svoju karticu zauzetom.
+- Terminal koji ne može iscrtavati više ne zadržava ostale.
+- Prijava na GitLab ostaje i kada je više dijelova Danga istodobno obnavlja, a ponovno povezivanje odmah nakon odspajanja udaljenog radnog prostora radi.
+- Promjena mape za sinkronizaciju postavki vrijedi odmah, nečitljiva datoteka s prečacima nikada se ne prebrisuje, a postavke koje se nisu mogle spremiti to i javljaju.

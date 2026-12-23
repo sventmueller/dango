@@ -25,6 +25,7 @@ pub mod open_files;
 pub mod order;
 #[cfg(feature = "prettier")]
 pub mod prettier;
+pub mod prewarm;
 #[cfg(feature = "search")]
 pub mod replace;
 #[cfg(feature = "search")]
@@ -38,6 +39,7 @@ pub mod trust;
 pub mod variables;
 pub mod watch;
 
+mod by_stamp;
 mod git_index;
 mod rules;
 #[cfg(feature = "search")]

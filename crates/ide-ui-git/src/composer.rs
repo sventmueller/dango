@@ -78,7 +78,7 @@ impl Composer {
             let state = panel.read();
             let shown = [Refusal::NoMessage, Refusal::NothingStaged]
                 .into_iter()
-                .find(|refusal| (state.problem.as_ref()).is_some_and(|problem| problem.message == refused(*refusal)));
+                .find(|refusal| state.notice.says(refused(*refusal)));
             (shown, !state.model.staged.is_empty())
         };
         let (Some(shown), Some(ui)) = (shown, panel.ui()) else {

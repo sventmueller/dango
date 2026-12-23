@@ -1,0 +1,25 @@
+[package]
+name = "ide-leitstand-wire"
+version.workspace = true
+description = "The Leitstand over the server's socket: the calls, events and questions of the Software Factory as JSON, without the runtime that answers them"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-agent.workspace = true
+ide-ci.workspace = true
+ide-core.workspace = true
+ide-factory.workspace = true
+ide-git.workspace = true
+ide-leitstand-model.workspace = true
+ide-session.workspace = true
+ide-thread.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zeroize = "1.9.2"
+ide-workspace-hack.workspace = true

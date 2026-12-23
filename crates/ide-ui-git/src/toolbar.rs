@@ -127,7 +127,7 @@ fn fill(shared: &crate::State, controller: Workspace, menu: &NSMenu) {
     let Some(panel) = shared.panels.of(controller) else {
         return;
     };
-    let items = panel.branch_items();
+    let items = super::branches::branch_items(&panel);
     let look = |item: &NSMenuItem| (item.title().to_string(), item.state(), item.isEnabled());
     let wanted: Vec<_> = items.iter().map(|item| look(item)).collect();
     let shown: Vec<_> = menu.itemArray().iter().skip(1).map(|item| look(&item)).collect();

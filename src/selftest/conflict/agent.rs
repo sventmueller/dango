@@ -62,8 +62,8 @@ pub(super) fn run() {
     let Some(window) = controller() else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    window.open_file(&root().join(DIRTY));
-    window.open_file(&root().join(CLEAN));
+    window.tabs().open_file(&root().join(DIRTY));
+    window.tabs().open_file(&root().join(CLEAN));
     wait_until(
         || controller().is_some_and(|c| editor(&c, DIRTY).is_some() && editor(&c, CLEAN).is_some()),
         |opened| {

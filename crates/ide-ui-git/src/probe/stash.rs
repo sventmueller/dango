@@ -95,7 +95,7 @@ pub fn stash_action(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::Co
         StashAction::Drop => sel!(ideGitDropStash:),
     };
     if let Some(panel) = panel::of(controller) {
-        panel.run_row_action(selector, vec![RowKey::Stash(hash.clone())]);
+        crate::ops::run_row_action(&panel, selector, vec![RowKey::Stash(hash.clone())]);
     }
 }
 
@@ -153,7 +153,7 @@ pub fn stash_rows(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::Comm
 pub fn show_stash_diff(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::CommitId, file: &Path) {
     let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
-        panel.show_diff(&RowKey::StashFile(hash.clone(), file.to_path_buf()), false);
+        crate::ops::show_diff(&panel, &RowKey::StashFile(hash.clone(), file.to_path_buf()), false);
     }
 }
 

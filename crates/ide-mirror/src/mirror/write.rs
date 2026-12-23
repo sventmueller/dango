@@ -17,10 +17,21 @@ use crate::list::{self, Stat};
 use crate::manifest::{Here, Kept};
 use crate::scripts::{self, Flavour};
 
-/// How long a change there may take, beyond a second for each megabyte it carries.
+/// How long a change there may take once it is sent, see [`answer_limit`] for one that carries content.
 const CHANGE_LIMIT: Duration = Duration::from_secs(30);
+/// How much of what was sent may still be under way, in ssh's window and the buffers of the line.
+const UNDER_WAY: u64 = 3_000_000;
+/// The bytes a second of the slowest line that brings those in time.
+const SLOWEST: u64 = 32_000;
 /// How long the look at a file whose write lost its answer may take.
 const CHECK_LIMIT: Duration = Duration::from_secs(15);
+
+/// How long a change that carries `length` bytes may take once this Mac sent them: what is still under way arrives, and
+/// the server writes a megabyte a second.
+fn answer_limit(length: usize) -> Duration {
+    let length = length as u64;
+    CHANGE_LIMIT + Duration::from_secs(length / 1_000_000 + length.min(UNDER_WAY) / SLOWEST)
+}
 
 /// Why a write there did not happen.
 #[derive(Debug)]
@@ -90,7 +101,7 @@ impl Mirror {
         let rel = inner.rel(path)?;
         let flavour = inner.ready()?;
         let new = checksum(bytes);
-        let limit = CHANGE_LIMIT + Duration::from_secs(bytes.len() as u64 / 1_000_000);
+        let limit = answer_limit(bytes.len());
         let script = scripts::write(&inner.folder, &rel, expected, &new, flavour);
         let out = match inner.short.run(&script, Some(bytes), limit, &inner.long) {
             Ok(out) => out,
@@ -125,7 +136,7 @@ impl Mirror {
         let rel = inner.rel(path)?;
         let flavour = inner.ready()?;
         let script = scripts::create(&inner.folder, &rel, bytes.is_none(), flavour);
-        let limit = CHANGE_LIMIT + Duration::from_secs(bytes.map_or(0, <[u8]>::len) as u64 / 1_000_000);
+        let limit = answer_limit(bytes.map_or(0, <[u8]>::len));
         let (out, again) = inner.change(&script, bytes, limit)?;
         match out.code {
             0 => {}
@@ -135,7 +146,7 @@ impl Mirror {
         match bytes {
             Some(bytes) => inner.keep_file(&Done::parse(&out.stdout, flavour), bytes),
             None => {
-                let _writing = inner.writing.lock_ignoring_poison();
+                let _writing = inner.writing();
                 let made =
                     Round::new(&inner.root, &inner.beside.join(STAGING)).and_then(|mut round| round.make_folder(&rel));
                 if let Err(error) = made {
@@ -259,7 +270,8 @@ impl Inner {
         let Some(stat) = done.stat.filter(Stat::is_file) else {
             return;
         };
-        let _writing = self.writing.lock_ignoring_poison();
+        let _writing = self.writing();
+        self.touched().add(&rel);
         let here =
             Round::new(&self.root, &self.beside.join(STAGING)).and_then(|mut round| round.file(&rel, bytes, stat.mode));
         let here = match here {
@@ -286,12 +298,14 @@ impl Inner {
         normalize(&rel)
     }
 
-    /// The copy follows a rename there of `from` to `to`.
+    /// The copy follows a rename there of `from` to `to`, without the links that could lead out of the copy from their
+    /// new place.
     fn moved(&self, from: &str, to: &str) {
-        let _writing = self.writing.lock_ignoring_poison();
-        let renamed = Round::new(&self.root, &self.beside.join(STAGING)).and_then(|mut round| round.rename(from, to));
-        if let Err(error) = renamed {
-            ide_core::diag::report("renaming in a remote copy", error);
+        let _writing = self.writing();
+        {
+            let mut touched = self.touched();
+            touched.add(from);
+            touched.add(to);
         }
         let mut manifest = self.manifest.lock_ignoring_poison();
         let moving: Vec<String> = manifest
@@ -300,8 +314,25 @@ impl Inner {
             .filter(|path| below(path, from))
             .cloned()
             .collect();
+        let new_place = |old: &str| format!("{to}{}", &old[from.len()..]);
+        let leading: Vec<&String> = moving
+            .iter()
+            .filter(|old| self.leads_out_at(old, &new_place(old)))
+            .collect();
+        let renamed = Round::new(&self.root, &self.beside.join(STAGING)).and_then(|mut round| {
+            for link in &leading {
+                round.delete(link)?;
+            }
+            round.rename(from, to)
+        });
+        for link in leading {
+            manifest.files.remove(link);
+        }
+        if let Err(error) = renamed {
+            ide_core::diag::report("renaming in a remote copy", error);
+        }
         for old in moving {
-            let new = format!("{to}{}", &old[from.len()..]);
+            let new = new_place(&old);
             if let Some(mut kept) = manifest.files.remove(&old) {
                 kept.here = Here::of(&self.root.join(&new)).unwrap_or(kept.here);
                 manifest.files.insert(new.clone(), kept);
@@ -315,7 +346,8 @@ impl Inner {
 
     /// The copy follows the deletion there of `rel`, a file or a folder.
     fn deleted(&self, rel: &str) {
-        let _writing = self.writing.lock_ignoring_poison();
+        let _writing = self.writing();
+        self.touched().add(rel);
         let removed = Round::new(&self.root, &self.beside.join(STAGING)).and_then(|mut round| round.delete_all(rel));
         if let Err(error) = removed {
             ide_core::diag::report("deleting from a remote copy", error);

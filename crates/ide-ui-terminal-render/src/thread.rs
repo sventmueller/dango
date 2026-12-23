@@ -2,10 +2,11 @@
 //! `CADisplayLink` of its view, which beats at the rate of the display the view is on. A surface that drew nothing in
 //! the last display frame draws a new frame at once, so an echo is committed within a millisecond and shows with the
 //! next display frame (B1); while frames keep coming, the link paces them. With nothing new for a few display frames it
-//! pauses its link, and a new frame wakes it. `CAMetalDisplayLink`, which E5 names, refuses `nextDrawable` and so
-//! cannot draw between its beats. Atlases, fonts and GPU buffers belong to this thread, an atlas shared by every
-//! surface with the same face and scale; the main thread only hands over the layer's geometry, the colours and the
-//! overlay, and the session's reader thread only says that a frame waits.
+//! pauses its link, and a new frame wakes it. `CAMetalDisplayLink`, made for this, refuses `nextDrawable` and so cannot
+//! draw between its beats. Atlases, fonts and GPU buffers belong to this thread, an atlas shared by every surface with
+//! the same face and scale; the main thread only hands over the layer's geometry, the colours and the overlay, and the
+//! session's reader thread only says that a frame waits. A thread of the system's pool takes the drawables
+//! (`drawables.rs`), so a layer that has none keeps no other surface waiting.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -15,6 +16,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
 use block2::RcBlock;
+use dispatch2::{DispatchQoS, DispatchQueue, GlobalQueueIdentifier};
 use ide_core::{LockIgnoringPoison, LockRepairing};
 use ide_terminal::{FrameSink, FrameSource, Snapshot};
 use objc2::rc::Retained;
@@ -26,6 +28,7 @@ use objc2_metal::{MTLCommandBuffer, MTLDevice, MTLDrawable, MTLTexture};
 use objc2_quartz_core::{CADisplayLink, CAMetalDrawable, CAMetalLayer};
 
 use crate::atlases::Atlas;
+use crate::drawables::{Drawables, Next};
 use crate::palette::Theme;
 use crate::render::Overlay;
 use crate::shape::Typography;
@@ -50,15 +53,50 @@ static PRESENTED: AtomicU64 = AtomicU64::new(0);
 /// Pictures committed with colours or a suggestion made for another cursor, which they then lack.
 static STALE: AtomicU64 = AtomicU64::new(0);
 
-/// An object both threads hold, of a class Apple documents as safe to use from any thread: a run loop, or a Metal
-/// layer, whose drawables any thread may take.
-struct Shareable<T>(T);
+/// An object that several threads use at the same time.
+///
+/// # Safety
+/// Retaining and releasing the object and everything this module calls on it must be sound from any thread, also while
+/// another thread uses it.
+unsafe trait UsedByAnyThread {}
 
-// SAFETY: Only used for `CFRunLoop`, whose functions are thread-safe, and `CAMetalLayer`, whose `nextDrawable` and
-// display link the render thread uses while the main thread sets its geometry, as Metal's threading guide allows.
-unsafe impl<T> Send for Shareable<T> {}
+// SAFETY: Core Foundation's run loop functions are thread-safe, unlike `NSRunLoop`'s methods; other threads only add
+// blocks to it and wake it, which is how it is told of work from outside.
+unsafe impl UsedByAnyThread for CFRetained<CFRunLoop> {}
+
+// SAFETY: Off the main thread only `nextDrawable` is called, which a render thread of its own is a common use of; what the
+// main thread may set meanwhile and the call reads, `drawableSize`, is declared atomic.
+unsafe impl UsedByAnyThread for Retained<CAMetalLayer> {}
+
+/// What several threads hold at the same time.
+struct Shareable<T: UsedByAnyThread>(T);
+
+// SAFETY: As `UsedByAnyThread` demands of the object.
+unsafe impl<T: UsedByAnyThread> Send for Shareable<T> {}
 // SAFETY: As for `Send`.
-unsafe impl<T> Sync for Shareable<T> {}
+unsafe impl<T: UsedByAnyThread> Sync for Shareable<T> {}
+
+/// A display link on its way from the main thread, which makes it, to the render thread, which alone uses it from then
+/// on. It is not `Sync`: Apple documents only `invalidate` as safe to call beside the thread the link runs on.
+struct HandedLink(Retained<CADisplayLink>);
+
+// SAFETY: The main thread keeps no reference and calls nothing on the link after making it, and the link joins its only
+// run loop, the render thread's, once it arrived there; so no two threads ever use it at once.
+unsafe impl Send for HandedLink {}
+
+/// A drawable on its way from the thread that took it to the render thread, which alone draws into it.
+struct HandedDrawable(Retained<ProtocolObject<dyn CAMetalDrawable>>);
+
+// SAFETY: The thread that took the drawable calls nothing on it and keeps no reference, as its autorelease pool is
+// drained before the drawable is handed over.
+unsafe impl Send for HandedDrawable {}
+
+/// The answer to request `number` of surface `id` for a drawable.
+struct Answer {
+    id: u64,
+    number: u64,
+    drawable: Option<HandedDrawable>,
+}
 
 /// What lies over a frame, as the view decides it on the main thread.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -103,6 +141,16 @@ pub struct Geometry {
     pub scale: f64,
 }
 
+impl Geometry {
+    /// The layer's size in pixels.
+    fn pixels(&self) -> CGSize {
+        CGSize::new(
+            (self.frame.size.width * self.scale).round(),
+            (self.frame.size.height * self.scale).round(),
+        )
+    }
+}
+
 /// What the main thread changed since the render thread last looked.
 #[derive(Default)]
 struct Inputs {
@@ -126,7 +174,7 @@ struct Shared {
     key_at: AtomicU64,
     latencies: Mutex<Vec<u32>>,
     /// The view's display link, made on the main thread and handed to the render thread's run loop.
-    link: Mutex<Option<Shareable<Retained<CADisplayLink>>>>,
+    link: Mutex<Option<HandedLink>>,
 }
 
 impl Shared {
@@ -178,7 +226,7 @@ impl Renderer {
         // SAFETY: `termRenderTick:` takes the link as its one argument; the target holds only the surface's id, and the
         // render thread invalidates the link when the surface goes.
         let link = unsafe { view.displayLinkWithTarget_selector(&target, objc2::sel!(termRenderTick:)) };
-        *self.shared.link.lock_ignoring_poison() = Some(Shareable(link));
+        *self.shared.link.lock_ignoring_poison() = Some(HandedLink(link));
         thread().added.lock_ignoring_poison().push(self.shared.clone());
         wake(self.shared.id);
     }
@@ -203,10 +251,7 @@ impl Renderer {
     /// Lays out the layer at `geometry`; on the main thread, which owns the layer's place in the view.
     pub fn set_geometry(&self, geometry: Geometry) {
         let layer = &self.shared.layer.0;
-        let pixels = CGSize::new(
-            (geometry.frame.size.width * geometry.scale).round(),
-            (geometry.frame.size.height * geometry.scale).round(),
-        );
+        let pixels = geometry.pixels();
         objc2_quartz_core::CATransaction::begin();
         objc2_quartz_core::CATransaction::setDisableActions(true);
         layer.setFrame(geometry.frame);
@@ -303,6 +348,7 @@ struct Thread {
     run_loop: Shareable<CFRetained<CFRunLoop>>,
     added: Mutex<Vec<Arc<Shared>>>,
     woken: Mutex<Vec<u64>>,
+    answers: Mutex<Vec<Answer>>,
 }
 
 /// The render thread, started on first use.
@@ -335,6 +381,7 @@ fn thread() -> &'static Thread {
             run_loop,
             added: Mutex::new(Vec::new()),
             woken: Mutex::new(Vec::new()),
+            answers: Mutex::new(Vec::new()),
         }
     })
 }
@@ -353,6 +400,29 @@ fn wake(id: u64) {
             return;
         }
     }
+    serve_soon(thread);
+}
+
+/// Takes the next drawable of `shared`'s layer on a thread of the system's pool, where waiting for it keeps nobody
+/// else, and tells the render thread.
+fn ask(shared: Arc<Shared>, number: u64) {
+    let queue = DispatchQueue::global_queue(GlobalQueueIdentifier::QualityOfService(DispatchQoS::UserInitiated));
+    queue.exec_async(move || {
+        let drawable = ide_core::guarded(None, || {
+            objc2::rc::autoreleasepool(|_| shared.layer.0.nextDrawable()).map(HandedDrawable)
+        });
+        let thread = thread();
+        thread.answers.lock_ignoring_poison().push(Answer {
+            id: shared.id,
+            number,
+            drawable,
+        });
+        serve_soon(thread);
+    });
+}
+
+/// Has the render thread look at its queues at once.
+fn serve_soon(thread: &Thread) {
     let block = RcBlock::new(|| ide_core::guarded((), serve_wakes));
     // SAFETY: The common modes are a constant of CoreFoundation; the block only touches the render thread's own state
     // and the shared queues, which are behind locks.
@@ -382,6 +452,9 @@ struct Surface {
     last_beat: Option<Instant>,
     /// The new frame's wait for the main thread's overlay for it.
     held: Hold,
+    drawables: Drawables<HandedDrawable, CGSize>,
+    /// When a timer looks at the surface again should no drawable have come.
+    look_at: Option<Instant>,
     lines: crate::lines::Lines,
     ring: crate::gpu::Ring,
     images: crate::images::ImageTextures,
@@ -424,6 +497,8 @@ fn serve_wakes() {
                     idle: 0,
                     last_beat: None,
                     held: Hold::default(),
+                    drawables: Drawables::default(),
+                    look_at: None,
                     lines: crate::lines::Lines::default(),
                     ring: crate::gpu::Ring::default(),
                     images: crate::images::ImageTextures::default(),
@@ -433,20 +508,25 @@ fn serve_wakes() {
             );
         });
     }
-    let mut closed = Vec::new();
+    let answers = std::mem::take(&mut *thread.answers.lock_ignoring_poison());
+    for Answer { id, number, drawable } in answers {
+        with_surface(id, |surface| {
+            !surface.drawables.answer(number, drawable, Instant::now()) || surface.tick()
+        });
+    }
+    for id in woken {
+        with_surface(id, Surface::wake_now);
+    }
+}
+
+/// On the render thread: runs `f` with surface `id`, which goes when `f` says it does not live on.
+fn with_surface(id: u64, f: impl FnOnce(&mut Surface) -> bool) {
     SURFACES.with(|surfaces| {
         let mut surfaces = surfaces.borrow_mut();
-        for id in woken {
-            if let Some(surface) = surfaces.get_mut(&id)
-                && !surface.wake_now()
-            {
-                closed.push(id);
-            }
-        }
-        for id in closed {
-            if let Some(surface) = surfaces.remove(&id) {
-                surface.link.invalidate();
-            }
+        if surfaces.get_mut(&id).is_some_and(|surface| !f(surface))
+            && let Some(surface) = surfaces.remove(&id)
+        {
+            surface.link.invalidate();
         }
     });
 }
@@ -463,6 +543,7 @@ impl Surface {
             }
             if inputs.hidden {
                 self.link.setPaused(true);
+                self.drawables.let_go();
                 return true;
             }
         }
@@ -477,14 +558,9 @@ impl Surface {
         self.tick()
     }
 
-    /// A display frame, or a frame drawn between two: draws if anything changed; whether the surface lives on.
+    /// A display frame, a frame between two or a drawable that came: takes what changed and, if anything did, draws
+    /// it or asks for the drawable to do so; whether the surface lives on.
     fn tick(&mut self) -> bool {
-        let layer = self.shared.layer.0.clone();
-        self.update(&|| layer.nextDrawable())
-    }
-
-    /// Takes what changed and draws into a drawable `next` hands out if anything did; whether the surface lives on.
-    fn update(&mut self, next: &dyn Fn() -> Option<Retained<ProtocolObject<dyn CAMetalDrawable>>>) -> bool {
         let dirty = {
             let mut inputs = self.shared.inputs();
             if inputs.closed {
@@ -492,6 +568,7 @@ impl Surface {
             }
             if inputs.hidden {
                 self.link.setPaused(true);
+                self.drawables.let_go();
                 return true;
             }
             if let Some(source) = inputs.source.take() {
@@ -537,13 +614,15 @@ impl Surface {
             }
             return true;
         }
-        if self.geometry.is_none() || self.theme.is_none() {
+        let Some(geometry) = self.geometry.filter(|_| self.theme.is_some()) else {
             self.link.setPaused(true);
             return true;
-        }
+        };
         self.idle = 0;
         let id = self.shared.id;
+        // A drawable is held as briefly as can be, so one at hand is drawn into without waiting for the overlay.
         if new_frame
+            && !self.drawables.ready()
             && self
                 .held
                 .waits(&self.overlay, self.frame.as_deref(), Instant::now(), || {
@@ -552,25 +631,47 @@ impl Surface {
         {
             return true;
         }
-        if let Some(drawable) = next()
-            && self.draw(&drawable)
-        {
-            static FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-            ide_core::startup::mark_once(&FIRST, "first frame");
-            self.needs_draw = false;
-            PRESENTED.fetch_add(1, Ordering::Relaxed);
-            if self
-                .frame
-                .as_deref()
-                .is_some_and(|frame| overlay_behind(&self.overlay, frame))
-            {
-                STALE.fetch_add(1, Ordering::Relaxed);
+        match self.drawables.next(geometry.pixels(), Instant::now()) {
+            Next::Draw(HandedDrawable(drawable)) => self.show(&drawable, new_frame),
+            Next::Ask(number, after) => {
+                ask(self.shared.clone(), number);
+                self.look_after(after);
             }
-            if new_frame {
-                self.note_latency();
-            }
+            Next::Wait(after) => self.look_after(after),
         }
         true
+    }
+
+    /// Draws into `drawable` what waits to be, a `new_frame` of the session or something over the last.
+    fn show(&mut self, drawable: &ProtocolObject<dyn CAMetalDrawable>, new_frame: bool) {
+        static FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        self.held = Hold::default();
+        if !self.draw(drawable) {
+            return;
+        }
+        ide_health::startup::mark_once(&FIRST, "first frame");
+        self.needs_draw = false;
+        PRESENTED.fetch_add(1, Ordering::Relaxed);
+        if self
+            .frame
+            .as_deref()
+            .is_some_and(|frame| overlay_behind(&self.overlay, frame))
+        {
+            STALE.fetch_add(1, Ordering::Relaxed);
+        }
+        if new_frame {
+            self.note_latency();
+        }
+    }
+
+    /// Has a timer look at the surface `after` this time, unless one does before.
+    fn look_after(&mut self, after: std::time::Duration) {
+        let now = Instant::now();
+        let due = now + after;
+        if self.look_at.is_none_or(|at| at <= now || at > due) {
+            self.look_at = Some(due);
+            look_later(self.shared.id, after);
+        }
     }
 
     fn note_latency(&self) {
@@ -627,10 +728,7 @@ impl Surface {
             }
         };
         let target = drawable.texture();
-        let pixels = CGSize::new(
-            (geometry.frame.size.width * geometry.scale).round(),
-            (geometry.frame.size.height * geometry.scale).round(),
-        );
+        let pixels = geometry.pixels();
         let screen = self.frame.clone();
         let images = screen.as_deref().filter(|screen| !screen.images.0.is_empty());
         let layers = match images {
@@ -732,23 +830,28 @@ fn overlay_behind(overlay: &OverlayState, frame: &Snapshot) -> bool {
 fn hold_over_later(id: u64) {
     let block = RcBlock::new(move |_: NonNull<NSTimer>| {
         ide_core::guarded((), || {
-            let keep = SURFACES.with(|surfaces| {
-                let mut surfaces = surfaces.borrow_mut();
-                let surface = surfaces.get_mut(&id)?;
-                surface.held.waiting().then(|| surface.tick())
-            });
-            if keep == Some(false) {
-                SURFACES.with(|surfaces| {
-                    if let Some(surface) = surfaces.borrow_mut().remove(&id) {
-                        surface.link.invalidate();
-                    }
-                });
-            }
+            with_surface(id, |surface| !surface.held.waiting() || surface.tick());
         });
     });
     // SAFETY: The timer goes into the run loop of the render thread, which runs the block; the block touches only that
     // thread's surfaces, which no caller of the run loop holds borrowed.
     unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(HOLD_MAX.as_secs_f64(), false, &block) };
+}
+
+/// Looks at surface `id` again `after` this time if its picture still waits for a drawable by then, also where no display
+/// link beats; on the render thread.
+fn look_later(id: u64, after: std::time::Duration) {
+    let block = RcBlock::new(move |_: NonNull<NSTimer>| {
+        ide_core::guarded((), || {
+            with_surface(id, |surface| {
+                surface.look_at = None;
+                !surface.drawables.waiting() || surface.tick()
+            });
+        });
+    });
+    // SAFETY: The timer goes into the run loop of the render thread, which runs the block; the block touches only that
+    // thread's surfaces, which no caller of the run loop holds borrowed.
+    unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(after.as_secs_f64(), false, &block) };
 }
 
 /// The overlay of `state` as the painter takes it.
@@ -785,20 +888,10 @@ fn release_later(id: u64) {
 
 /// Called on the render thread at each beat of the display link of surface `id`.
 fn beat(id: u64) {
-    let keep = SURFACES.with(|surfaces| {
-        let mut surfaces = surfaces.borrow_mut();
-        surfaces.get_mut(&id).map(|surface| {
-            surface.last_beat = Some(Instant::now());
-            surface.tick()
-        })
+    with_surface(id, |surface| {
+        surface.last_beat = Some(Instant::now());
+        surface.tick()
     });
-    if keep == Some(false) {
-        SURFACES.with(|surfaces| {
-            if let Some(surface) = surfaces.borrow_mut().remove(&id) {
-                surface.link.invalidate();
-            }
-        });
-    }
 }
 
 define_class!(

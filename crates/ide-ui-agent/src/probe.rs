@@ -62,7 +62,7 @@ pub fn tab(tab: &AgentTab) -> TabProbe<'_> {
 
 /// What the self-test reads from `tab`'s timeline and does with it.
 pub fn timeline(tab: &AgentTab) -> TimelineProbe<'_> {
-    TimelineProbe::of(&tab.timeline)
+    TimelineProbe::of(tab.conversation())
 }
 
 /// Opens an AI tab in `cwd` titled `title` that plays recordings instead of running `claude`.

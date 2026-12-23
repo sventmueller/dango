@@ -324,7 +324,7 @@ pub(crate) fn confirm_showing(
 
 fn ask(tab: &AgentTab, alert: Alert, then: impl FnOnce(&AgentTab) + 'static) {
     let Some(window) = tab.root().window() else { return };
-    let me = tab.me.borrow().clone();
+    let me = tab.identity.weak();
     alert
         .button(t("Abbrechen"), Role::Plain)
         .sheet(&window, move |response| {

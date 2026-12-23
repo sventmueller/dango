@@ -1,9 +1,10 @@
 //! How each event changes an order (E167): the one place its state changes, for the running factory and a restart
 //! alike.
 
+use super::stand::Stand;
 use super::{Order, Slot, Turn, Visit};
 use crate::budget::UsageReport;
-use crate::event::{Action, Event, OpResult, PromptKind, TurnOutcome};
+use crate::event::{Action, Event, OpResult, Phase, PromptKind, TurnOutcome};
 use crate::evidence::{Deviation, Invalidation, Provenance, order_deviations};
 use crate::ids::{OperationId, PromptId, SessionKey};
 use crate::limits::TurnWatch;
@@ -27,7 +28,7 @@ impl Order {
             } => self.review.g1_skipped = true,
             Event::Skipped { .. } | Event::BackToLeitstand | Event::LeftoversStopped { .. } => {}
             Event::Condition { condition } => self.set_condition(condition.clone(), at),
-            Event::Phase { phase } => self.phase = phase.clone(),
+            Event::Phase { phase } => self.stand = Stand::new(self.station(), phase.clone()),
             Event::Begun { op, action, .. } => {
                 self.work.ops.insert(op.clone(), action.clone());
                 self.bump_op(op);
@@ -213,7 +214,7 @@ impl Order {
         }
         self.accounts.spend.add(spend);
         self.accounts.role_spend.entry(role).or_default().add(spend);
-        self.accounts.costs.entry(self.station).or_default().add(spend);
+        self.accounts.costs.entry(self.station()).or_default().add(spend);
         self.accounts.metering.unmetered |= unmetered;
         if unmetered {
             self.deviate(Deviation::Unmetered);
@@ -324,7 +325,7 @@ impl Order {
     }
 
     fn enter(&mut self, station: Station, at: Stamp) {
-        self.station = station;
+        self.stand = Stand::new(station, Phase::Idle);
         self.reached = self.reached.max(station);
         self.crew.visit_turns = 0;
         self.crew.attempts = 0;
@@ -375,14 +376,14 @@ impl Order {
             }
             OpResult::Committed { commit, tree } => {
                 self.work.head = Some((commit.clone(), tree.clone()));
-                if self.acceptance.partial && self.station == Station::Acceptance {
+                if self.acceptance.partial && self.station() == Station::Acceptance {
                     self.acceptance.partial_tree = Some(tree.clone());
                 }
                 if let Some(last) = self.provenance.last_mut() {
                     last.commit = Some(commit.clone());
                 }
             }
-            OpResult::NothingToCommit if self.acceptance.partial && self.station == Station::Acceptance => {
+            OpResult::NothingToCommit if self.acceptance.partial && self.station() == Station::Acceptance => {
                 self.acceptance.partial_tree = self.work.head.as_ref().map(|(_, tree)| tree.clone());
             }
             OpResult::Merged { head, tree, base, .. } => {
@@ -456,7 +457,7 @@ impl Order {
             started_wall: at.wall,
         });
         self.crew.next_prompt = self.crew.next_prompt.max(prompt.0 + 1);
-        *self.crew.turns.entry(self.station).or_default() += 1;
+        *self.crew.turns.entry(self.station()).or_default() += 1;
         self.crew.visit_turns += 1;
         if matches!(kind, PromptKind::Rework | PromptKind::Plan | PromptKind::Handoff) {
             self.review.findings = None;

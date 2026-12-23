@@ -10,7 +10,7 @@ use std::time::Duration;
 use ide_process::Supervisor;
 
 use crate::adapter::{Adapter, AdapterKind, free_port};
-use crate::install::{self, JS_DEBUG};
+use crate::js_debug::{JS_DEBUG, js_debug_server};
 use ide_process::tool::{self, Helper};
 
 /// How long a helper such as `xcrun --find` or `go env` may take.
@@ -99,20 +99,6 @@ impl Adapters {
             AdapterKind::Python => self.debugpy(root),
             #[cfg(any(test, feature = "testing"))]
             AdapterKind::Fake => Ok(Adapter::fake(crate::fake::Script::default())),
-        }
-    }
-
-    /// Installs `what` into the tools folder and returns the adapter's main file; blocks for a while, so call it
-    /// off the main thread.
-    pub fn install(
-        &self,
-        what: Install,
-        net: &dyn ide_net::Net,
-        cancel: &ide_net::Cancel,
-        progress: &mut dyn FnMut(ide_net::install::Progress),
-    ) -> Result<PathBuf, ide_net::install::InstallError> {
-        match what {
-            Install::JsDebug => install::js_debug(self, net, cancel, progress),
         }
     }
 
@@ -214,7 +200,7 @@ impl Adapters {
     /// js-debug's DAP server from the tools folder, run by Node, listening on a port of its own.
     fn js_debug(&self, root: &Path) -> Result<Adapter, Missing> {
         let node = self.node.find(&self.env);
-        let server = install::js_debug_server(&self.tools);
+        let server = js_debug_server(&self.tools);
         let missing = |needs| Missing {
             kind: AdapterKind::JsDebug,
             program: "js-debug",
@@ -500,7 +486,7 @@ mod tests {
     #[test]
     fn an_installed_js_debug_runs_under_node_on_a_port_of_its_own() {
         let dir = tools(&["bin/node"]);
-        let server = install::js_debug_server(&dir);
+        let server = js_debug_server(&dir);
         std::fs::create_dir_all(server.parent().unwrap()).unwrap();
         std::fs::write(&server, "").unwrap();
         let path = dir.join("bin").display().to_string();

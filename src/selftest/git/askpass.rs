@@ -246,7 +246,7 @@ fn no_line_link(root: PathBuf, ok: bool) {
     if let Some(controller) = window_of(&root)
         && let Some(tab) = helpers::tab(&controller, README)
     {
-        controller.close_tab(tab);
+        controller.tabs().close(tab);
     }
     let remote = root.with_file_name("git-remote");
     if let Err(error) = point_origin(&root, &format!("url = {PUBLIC}.git"), &remote.display().to_string()) {

@@ -1,13 +1,12 @@
 //! The orchestrator's git (E192): every call through `Git::unattended`, without the repository's hooks,
 //! with the login shell's environment stripped of credentials (E186) and a deadline; worktrees made, merged, taken over and removed through
 //! `ide_git::thread_trees::order`; and the checks a restart makes before it repeats a side effect. Everything here
-//! blocks and runs on the Leitstand's git lane.
+//! blocks and runs on the lane of its repository.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use ide_core::explain::Explain;
 use ide_factory::event::{Action, OpResult, TargetState};
 use ide_factory::gates::SecretScan;
 use ide_factory::relevance::{Change, ChangeKind};
@@ -15,6 +14,9 @@ use ide_factory::{OPERATION_TRAILER, OperationId, OrderId, TakeOverBlocker};
 use ide_git::thread_trees::{self, order};
 use ide_git::{CheckpointThread, Checkpoints, CommitId, CommitOptions, Git, Repository, ThreadTree};
 use ide_process::Supervisor;
+
+use super::not_run::ToFault;
+use crate::model::faults::Stopped;
 
 /// How long one effect's git calls may take altogether.
 const DEADLINE: Duration = Duration::from_secs(10 * 60);
@@ -48,11 +50,15 @@ pub(super) fn open_in(repos: &Repos, folder: &Path) -> ide_git::Result<Repositor
     repos.git.discover(folder, ide_git::Policy::Trusted)
 }
 
-/// What failed, in the user's words, as the factory records it.
-pub(super) fn failed(error: &impl Explain) -> OpResult {
+/// What failed, as the factory records it.
+pub(super) fn failed(error: &impl ToFault) -> OpResult {
     OpResult::Failed {
-        detail: error.explain(),
+        fault: error.to_fault(),
     }
+}
+
+pub(super) fn stopped(by: Stopped) -> OpResult {
+    OpResult::Failed { fault: by.fault() }
 }
 
 /// The order's worktree as the app keeps it beside the folder of worktrees.
@@ -86,15 +92,13 @@ pub(super) fn make_worktree(
         Box::new(match error {
             thread_trees::TreeError::Git(error) => failed(&error),
             thread_trees::TreeError::Io(error) => failed(&error),
-            thread_trees::TreeError::NoCommit | thread_trees::TreeError::NoBranch(_) => OpResult::Failed {
-                detail: splat_i18n::tf("Den Branch „{}“ gibt es nicht.", &[base_branch]),
-            },
+            thread_trees::TreeError::NoCommit | thread_trees::TreeError::NoBranch(_) => {
+                stopped(Stopped::NoBranch(base_branch.into()))
+            }
         })
     })?;
     if made.branch != branch {
-        return Err(Box::new(OpResult::Failed {
-            detail: splat_i18n::tf("Der Branch „{}“ ist schon vergeben.", &[branch]),
-        }));
+        return Err(Box::new(stopped(Stopped::BranchTaken(branch.into()))));
     }
     exclude_from_backup(&made.path);
     Ok(made)
@@ -126,9 +130,7 @@ pub(super) fn commit(copy: &Repository, branch: &str, op: &OperationId, message:
     match copy.head() {
         Ok(Some(head)) if head.as_str() == parent => {}
         Ok(_) => {
-            return OpResult::Failed {
-                detail: splat_i18n::t("Der Worktree steht nicht mehr auf dem erwarteten Commit.").into(),
-            };
+            return stopped(Stopped::OtherCommit);
         }
         Err(error) => return failed(&error),
     }
@@ -142,9 +144,7 @@ pub(super) fn commit(copy: &Repository, branch: &str, op: &OperationId, message:
                 commit: commit.to_string(),
                 tree,
             },
-            Ok(None) => OpResult::Failed {
-                detail: splat_i18n::tf("Den Branch „{}“ gibt es nicht.", &[branch]),
-            },
+            Ok(None) => stopped(Stopped::NoBranch(branch.into())),
             Err(error) => failed(&error),
         },
         Err(ide_git::Error::NothingToCommit) => OpResult::NothingToCommit,
@@ -263,11 +263,12 @@ pub(super) fn merge_target(main: &Repos, tree: &ThreadTree) -> OpResult {
                     paths: paths.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
                 };
             }
-            let (Ok(Some(head)), Ok(Some(base_tip))) = (copy.head(), copy.resolve(&format!("refs/heads/{base}")))
-            else {
-                return OpResult::Failed {
-                    detail: splat_i18n::tf("Den Branch „{}“ gibt es nicht.", &[&base]),
-                };
+            let (head, base_tip) = match (copy.head(), copy.resolve(&format!("refs/heads/{base}"))) {
+                (Ok(Some(head)), Ok(Some(base_tip))) => (head, base_tip),
+                (Err(error), _) | (_, Err(error)) => return failed(&error),
+                _ => {
+                    return stopped(Stopped::NoBranch(base));
+                }
             };
             match tree_of_commit(&copy, &tree.branch) {
                 Ok(tree) => OpResult::Merged {
@@ -283,7 +284,7 @@ pub(super) fn merge_target(main: &Repos, tree: &ThreadTree) -> OpResult {
     }
 }
 
-fn tree_of_commit(repo: &Repository, branch: &str) -> ide_git::Result<String> {
+pub(super) fn tree_of_commit(repo: &Repository, branch: &str) -> ide_git::Result<String> {
     tree(repo, short(branch))?.ok_or_else(|| ide_git::Error::Unexpected {
         what: format!("{branch} has no commit"),
     })
@@ -292,9 +293,7 @@ fn tree_of_commit(repo: &Repository, branch: &str) -> ide_git::Result<String> {
 /// Takes the order over into its base in the user's working copy (E164, F49).
 pub(super) fn take_over(main: &Repository, tree: &ThreadTree, head: &str) -> OpResult {
     let Some(accepted) = CommitId::parse(head) else {
-        return OpResult::Failed {
-            detail: splat_i18n::t("Der abgenommene Stand ist kein Commit.").into(),
-        };
+        return stopped(Stopped::NotACommit);
     };
     match order::take_over(main, tree, &accepted) {
         Ok(commit) => OpResult::TakenOver {
@@ -308,9 +307,7 @@ pub(super) fn take_over(main: &Repository, tree: &ThreadTree, head: &str) -> OpR
                 blocker: TakeOverBlocker::Dirty,
             },
             order::Refusal::BaseAhead { .. } => OpResult::TargetMoved,
-            order::Refusal::NoBase | order::Refusal::Moved { .. } => OpResult::Failed {
-                detail: splat_i18n::t("Der Branch des Auftrags steht nicht mehr auf dem abgenommenen Stand.").into(),
-            },
+            order::Refusal::NoBase | order::Refusal::Moved { .. } => stopped(Stopped::BranchMoved),
         },
         Err(order::TakeOverError::Git(error)) => failed(&error),
     }
@@ -345,6 +342,20 @@ pub(super) fn remove_worktree(
     branch: &str,
     keep_branch: bool,
 ) -> OpResult {
+    match remove_tree(main, root, order, path, branch, keep_branch) {
+        Ok(()) => OpResult::Removed,
+        Err(error) => failed(&error),
+    }
+}
+
+fn remove_tree(
+    main: &Repository,
+    root: &Path,
+    order: &OrderId,
+    path: &str,
+    branch: &str,
+    keep_branch: bool,
+) -> ide_git::Result<()> {
     let tree = tree_of(root, order).unwrap_or_else(|| ThreadTree {
         path: PathBuf::from(path),
         branch: short(branch).to_string(),
@@ -354,10 +365,7 @@ pub(super) fn remove_worktree(
         agent: String::new(),
         order: Some(order.0.clone()),
     });
-    match order::remove(main, &tree, &[], !keep_branch) {
-        Ok(_) => OpResult::Removed,
-        Err(error) => failed(&error),
-    }
+    order::remove(main, &tree, &[], !keep_branch).map(drop)
 }
 
 /// A commit id no repository has; only for a worktree record rebuilt to remove it.
@@ -407,7 +415,7 @@ pub(super) fn verify(
                 },
                 _ => OpResult::Merged {
                     head: tip.to_string(),
-                    tree: tree(main, short(branch))?.unwrap_or_default(),
+                    tree: tree_of_commit(main, branch)?,
                     base: other_commit.to_string(),
                     moved: true,
                 },
@@ -426,7 +434,7 @@ pub(super) fn verify(
             }
             (left == 0).then_some(OpResult::Removed)
         }
-        TargetState::WorktreeGone { path } => (!Path::new(path).exists()).then_some(OpResult::Removed),
+        TargetState::WorktreeGone { path } => (!Path::new(path).try_exists()?).then_some(OpResult::Removed),
         TargetState::RemoteBranchAt { .. } | TargetState::ChangeFor { .. } | TargetState::IssueComment { .. } => {
             return Err(ide_git::Error::Unexpected {
                 what: "the service, not the repository, tells whether a step of publishing happened".into(),
@@ -458,21 +466,22 @@ fn worktree_ready(main: &Repos, root: &Path, order: &OrderId, branch: &str) -> i
         .into_iter()
         .find(|w| w.branch.as_deref().map(short) == Some(short(branch)));
     let Some(worktree) = on else { return Ok(None) };
-    let marked = std::fs::read(prepared_mark(main, &worktree.path)?)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<OpResult>(&bytes).ok());
+    // Only a mark that is not there or was cut off tells of an unfinished preparation, whose worktree goes.
+    let marked = match std::fs::read(prepared_mark(main, &worktree.path)?) {
+        Ok(bytes) => serde_json::from_slice::<OpResult>(&bytes).ok(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
     match marked {
         Some(OpResult::Prepared { setup, copied, .. }) => Ok(Some(OpResult::Prepared {
             path: worktree.path.to_string_lossy().into_owned(),
-            tree: tree(main, short(branch))?.unwrap_or_default(),
+            tree: tree_of_commit(main, branch)?,
             setup,
             copied,
         })),
         _ => {
             let path = worktree.path.to_string_lossy();
-            if let OpResult::Failed { detail } = remove_worktree(main, root, order, &path, branch, false) {
-                return Err(ide_git::Error::Unexpected { what: detail });
-            }
+            remove_tree(main, root, order, &path, branch, false)?;
             Ok(None)
         }
     }

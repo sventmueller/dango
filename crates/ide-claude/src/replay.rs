@@ -31,7 +31,6 @@ const PROMPTS: &str = "@prompts";
 pub struct Replay {
     mapper: Mapper,
     thread: Thread,
-    asks: HashMap<String, PermissionAsk>,
     sent: HashMap<String, Value>,
     clock: SystemTime,
     step: Duration,
@@ -43,7 +42,6 @@ impl Replay {
         Replay {
             mapper: Mapper::new(),
             thread,
-            asks: HashMap::new(),
             sent: HashMap::new(),
             clock: start,
             step,
@@ -75,7 +73,7 @@ impl Replay {
 
     /// Answers the plan request `request_id` with the frame a session would send, as if it had been recorded.
     pub fn answer_plan(&mut self, request_id: &str, answer: &PlanAnswer) -> Vec<Change> {
-        let Some(ask) = self.asks.get(request_id) else {
+        let Some(ask) = self.mapper.asked(request_id) else {
             return Vec::new();
         };
         let frame = control::success_frame(request_id, answer.permission().payload(ask));
@@ -133,10 +131,10 @@ impl Replay {
             Some("control_response") => {
                 let response = frame.get("response").cloned().unwrap_or_default();
                 let request = id(&response);
-                let Some(ask) = self.asks.remove(&request) else {
+                let Some(ask) = self.mapper.asked(&request) else {
                     return Vec::new();
                 };
-                let decision = decision(&ask, response.get("response").unwrap_or(&Value::Null));
+                let decision = decision(ask, response.get("response").unwrap_or(&Value::Null));
                 self.mapper.decided(&request, decision)
             }
             _ => Vec::new(),
@@ -146,11 +144,7 @@ impl Replay {
     fn received(&mut self, message: Message, now: SystemTime) -> Vec<Update> {
         match message {
             Message::ControlRequest { request_id, request } => match Incoming::read(&request) {
-                Incoming::CanUseTool(ask) => {
-                    let updates = self.mapper.permission(&request_id, &ask, now);
-                    self.asks.insert(request_id, *ask);
-                    updates
-                }
+                Incoming::CanUseTool(ask) => self.mapper.permission(&request_id, ask, now),
                 Incoming::UnreadableAsk { error, .. } => vec![Mapper::unreadable_permission(&error, now)],
                 Incoming::HookCallback { .. } | Incoming::Other { .. } => Vec::new(),
             },
@@ -207,16 +201,8 @@ impl Replay {
                     _ => Vec::new(),
                 }
             }
-            Message::ControlCancel { request_id } => {
-                self.asks.remove(&request_id);
-                self.mapper.withdrawn(&request_id)
-            }
-            other => {
-                let updates = self.mapper.map(&other, now);
-                let mapper = &self.mapper;
-                self.asks.retain(|request, _| mapper.asking(request));
-                updates
-            }
+            Message::ControlCancel { request_id } => self.mapper.withdrawn(&request_id),
+            other => self.mapper.map(&other, now),
         }
     }
 }

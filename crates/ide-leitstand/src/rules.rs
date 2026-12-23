@@ -15,11 +15,12 @@ use ide_factory::workflow::{
 use ide_factory::{InputKind, Stage};
 use ide_test::Tool;
 
+use super::not_run::NotRun;
 use super::{Delivery, Folders, Leitstand};
 
 /// The highest stage of phase 13 this build ships; new orders of a folder run in it while ready paths of two vendors
 /// can fill builder and reviewer, else in stage 1 (`ide_factory::routing::stage_for`). Only from stage 3 on do orders
-/// run side by side (E168, `ide_factory::Factory::parallel_limit`).
+/// run side by side (E168, `ide_factory::Regime::parallel_limit`).
 pub(super) const HIGHEST: Stage = Stage::Three;
 
 /// The stage new orders of `factory` run in, by the paths it knows and its rules' lists for builder and reviewer.
@@ -35,25 +36,28 @@ pub(super) fn stage(factory: &ide_factory::Factory) -> Stage {
 
 /// The rules of the folder at `root` for `defaults` and `confirmed`, with `path` the login shell's PATH.
 pub(super) fn load(root: &Path, defaults: &UserDefaults, confirmed: &Confirmations, path: Option<&str>) -> Rules {
+    let unreadable = |message: String| {
+        let error = WorkflowError {
+            key: String::new(),
+            line: None,
+            column: None,
+            kind: WorkflowErrorKind::Syntax { message },
+        };
+        Rules::invalid(defaults, vec![error])
+    };
+    let templates = match templates(root) {
+        Ok(templates) => templates,
+        Err(why) => return unreadable(why.explain()),
+    };
     let rules = match std::fs::read_to_string(root.join(WORKFLOW_FILE)) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Rules::new(defaults, None, confirmed),
-        Err(error) => Rules::invalid(
-            defaults,
-            vec![WorkflowError {
-                key: String::new(),
-                line: None,
-                column: None,
-                kind: WorkflowErrorKind::Syntax {
-                    message: error.explain(),
-                },
-            }],
-        ),
+        Err(error) => unreadable(error.explain()),
         Ok(text) => match parse(&text) {
             Ok(parsed) => Rules::new(defaults, Some(&parsed.workflow), confirmed),
             Err(errors) => Rules::invalid(defaults, errors),
         },
     };
-    with_detected(root, path, rules, confirmed).with_templates(templates(root))
+    with_detected(root, path, rules, confirmed).with_templates(templates)
 }
 
 /// Resolve the same detected commands when checking the exact file a trial will edit.
@@ -99,20 +103,29 @@ fn detected(root: &Path, path: Option<&str>) -> Vec<GateCommand> {
         .collect()
 }
 
-/// The prompt templates of the project by file name, such as `build.md`.
-fn templates(root: &Path) -> BTreeMap<String, String> {
-    let Ok(entries) = std::fs::read_dir(root.join(TEMPLATE_DIR)) else {
-        return BTreeMap::new();
+/// The prompt templates of the project by file name, such as `build.md`, or which one could not be read: the built-in
+/// one in its place would leave the project's instructions out.
+fn templates(root: &Path) -> Result<BTreeMap<String, String>, NotRun> {
+    let unread = |place: &str, source| NotRun::Template {
+        place: place.into(),
+        source,
     };
-    entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|x| x == "md"))
-        .filter_map(|path| {
-            let name = path.file_name()?.to_string_lossy().into_owned();
-            Some((name, std::fs::read_to_string(&path).ok()?))
-        })
-        .collect()
+    let entries = match std::fs::read_dir(root.join(TEMPLATE_DIR)) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(error) => return Err(unread(TEMPLATE_DIR, error)),
+    };
+    let mut templates = BTreeMap::new();
+    for entry in entries {
+        let path = entry.map_err(|error| unread(TEMPLATE_DIR, error))?.path();
+        let Some(name) = path.file_name().filter(|_| path.extension().is_some_and(|x| x == "md")) else {
+            continue;
+        };
+        let name = name.to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(&path).map_err(|error| unread(&name, error))?;
+        templates.insert(name, text);
+    }
+    Ok(templates)
 }
 
 impl Leitstand {
@@ -184,7 +197,7 @@ impl Folders {
     pub(super) fn rules_differ(&self, root: &Path, rules: &Rules) -> bool {
         self.borrow()
             .get(root)
-            .is_none_or(|folder| folder.factory.rules() != rules || folder.factory.errors() != rules.errors())
+            .is_none_or(|folder| folder.factory.rules() != rules || folder.factory.regime().errors() != rules.errors())
     }
 }
 
@@ -226,5 +239,15 @@ mod tests {
         let rules = load(&root, &UserDefaults::default(), &Confirmations::default(), None);
         assert!(!rules.errors().is_empty());
         assert!(!rules.has_gates());
+    }
+
+    #[test]
+    fn a_template_that_cannot_be_read_makes_the_rules_invalid() {
+        let root = folder("template");
+        std::fs::write(root.join(".dango/factory/build.md"), [0xff, 0xfe]).unwrap();
+        let rules = load(&root, &UserDefaults::default(), &Confirmations::default(), None);
+        assert!(
+            matches!(&rules.errors()[0].kind, WorkflowErrorKind::Syntax { message } if message.starts_with("build.md"))
+        );
     }
 }

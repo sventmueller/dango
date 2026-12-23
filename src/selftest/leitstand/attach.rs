@@ -50,7 +50,6 @@ pub(crate) fn run() {
                     format!("{:?}", ide_ui_agent::probe::tab(&tab).inspect().visible),
                 );
                 if let Some(window) = controller.window() {
-                    window.displayIfNeeded();
                     snapshot(&window, "leitstand-attach");
                 }
                 close(&controller, &tab, session);
@@ -103,8 +102,8 @@ fn answered(tab: &AgentTab) -> bool {
 
 /// Closes the tab as the user does and checks that the session runs on without it.
 fn close(controller: &Retained<WindowController>, tab: &AgentTab, session: SessionId) {
-    if let Some(id) = controller.tab_with_key(&tab.tab_key()) {
-        controller.close_tab(id);
+    if let Some(id) = controller.tabs().with_key(&tab.tab_key()) {
+        controller.tabs().close(id);
     }
     let probe = controller.clone();
     let controller = controller.clone();

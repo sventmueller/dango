@@ -12,6 +12,7 @@ use objc2::MainThreadMarker;
 use super::Entry;
 use super::send;
 use crate::app::with_outbox;
+use crate::direct::route::Route;
 use crate::remote::{self, Failure};
 
 /// How long after coming to the front the outbox goes to every server, so those that answer directly are known by then.
@@ -122,7 +123,7 @@ pub(crate) fn pump(mtm: MainThreadMarker) {
     if with(mtm, |deliveries| deliveries.decided.get()) == Some(false) {
         queues.retain(|queue| {
             let target = queue.first().map_or("", |entry| entry.command.action.target());
-            !crate::direct::undecided(ide_companion::mac_prefix(target))
+            !Route::to(target).undecided()
         });
     }
     let all = queues.len();

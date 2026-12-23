@@ -1,23 +1,20 @@
 //! `ide-server pair`, `grant`, `devices`, `revoke` and `network`: the network listener from the command line, as a Linux server
 //! without a settings window needs it.
 
-use std::time::Duration;
-
 use ide_core::clock::now_ms;
 use ide_server::grant::Enroll;
 use ide_wire::{Call, Endpoint, Listen, NetworkSettings, NetworkState, Reply};
 
-use crate::CliError;
+use crate::cli_error::CliError;
+use crate::reach::{ASK, connect, connect_or_start};
+use crate::service;
 
-const ASK: Duration = Duration::from_secs(5);
-/// How long `pair` waits for a server it started.
-const STARTUP: Duration = Duration::from_secs(5);
 const NETWORK_USAGE: &str = "usage: ide-server network [on|off] [--port <port>] [--local on|off]";
 
 /// Opens a pairing code and prints it with the addresses the device can reach the server at, starting the server
 /// first where none runs.
 pub(crate) fn pair(endpoint: &Endpoint) -> Result<(), CliError> {
-    let client = crate::connect_or_start(endpoint, crate::service::start)?;
+    let client = connect_or_start(endpoint, service::start)?;
     print!("{}", pairing(&client)?);
     Ok(())
 }
@@ -43,30 +40,15 @@ pub(crate) fn grant(endpoint: &Endpoint) -> Result<(), CliError> {
     let mut input = String::new();
     std::io::Read::read_to_string(&mut std::io::stdin(), &mut input)?;
     let wanted: Enroll = serde_json::from_str(&input)?;
-    let client = crate::connect_or_start(endpoint, crate::service::start)?;
+    let client = connect_or_start(endpoint, service::start)?;
     if let Some(made) = ide_server::grant::enroll(&client, &wanted)? {
         println!("{}", ide_companion::to_json(&made));
     }
     Ok(())
 }
 
-/// The server `connect` reaches within [`STARTUP`]; one of another version stays that, so it is not waited for.
-pub(crate) fn wait_for_server(
-    connect: impl Fn() -> Result<ide_server::Client, CliError>,
-) -> Result<ide_server::Client, CliError> {
-    let deadline = std::time::Instant::now() + STARTUP;
-    loop {
-        std::thread::sleep(Duration::from_millis(200));
-        match connect() {
-            Ok(client) => return Ok(client),
-            Err(error) if error.is_of_another_version() || std::time::Instant::now() >= deadline => return Err(error),
-            Err(_) => {}
-        }
-    }
-}
-
 pub(crate) fn devices(endpoint: &Endpoint) -> Result<(), CliError> {
-    print!("{}", devices_text(&crate::connect(endpoint)?)?);
+    print!("{}", devices_text(&connect(endpoint)?)?);
     Ok(())
 }
 
@@ -96,13 +78,13 @@ pub(crate) fn revoke(endpoint: &Endpoint, args: &[String]) -> Result<(), CliErro
     let id = args
         .first()
         .ok_or(CliError::Usage("usage: ide-server revoke <device id>"))?;
-    ask(&crate::connect(endpoint)?, Call::RevokeDevice { id: id.clone() }).map(drop)
+    ask(&connect(endpoint)?, Call::RevokeDevice { id: id.clone() }).map(drop)
 }
 
 /// Shows the listener, or turns it `on` (while a device is paired) or `off`, moves it with `--port <port>`, or
 /// has it listen in the local network as well with `--local on`.
 pub(crate) fn network(endpoint: &Endpoint, args: &[String]) -> Result<(), CliError> {
-    print!("{}", network_at(&crate::connect(endpoint)?, args)?);
+    print!("{}", network_at(&connect(endpoint)?, args)?);
     Ok(())
 }
 

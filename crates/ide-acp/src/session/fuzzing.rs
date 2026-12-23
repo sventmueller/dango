@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime};
 
 use agent_client_protocol::v1::schema as acp;
 use agent_client_protocol::{JsonRpcMessage, RawJsonRpcId, RawJsonRpcMessage, RawJsonRpcResponse, TransportFrame};
+use ide_agent_core::asks::withdrawn;
 use ide_thread::fuzzing::Replay;
 use ide_thread::{Decision, ErrorKind, RequestState, Status, Thread, ThreadId, Update, UserMessage};
 use serde_json::Value;
@@ -54,9 +55,8 @@ pub fn messages(bytes: &[u8]) {
 
 /// A permission request waiting for the user, as the session keeps it.
 struct Ask {
-    id: String,
+    key: String,
     options: Vec<acp::PermissionOption>,
-    destructive: bool,
 }
 
 /// What a session keeps of the agent besides its thread.
@@ -115,8 +115,7 @@ impl Session {
                 error,
             }) if id.rem_euclid(4) == 2 => {
                 let now = self.now();
-                let mut updates = self.mapper.error(ErrorKind::Api, error.message, now);
-                updates.push(Update::Status(Status::Idle));
+                let updates = self.mapper.turn_failed(ErrorKind::Api, error.message, now);
                 self.withdraw();
                 self.apply(updates);
             }
@@ -131,13 +130,8 @@ impl Session {
         self.next_ask += 1;
         let id = self.mapper.request_id(self.next_ask);
         let now = self.now();
-        let updates = self.mapper.permission(&id, &request.tool_call, &request.options, now);
-        let destructive = self.mapper.is_destructive(&request.tool_call);
-        self.asks.push(Ask {
-            id,
-            options: request.options,
-            destructive,
-        });
+        let (key, options, updates) = self.mapper.permission(&id, &request, now);
+        self.asks.push(Ask { key, options });
         self.apply(updates);
     }
 
@@ -166,11 +160,11 @@ impl Session {
                 self.apply(updates);
             }
             2 => {
-                let Ok(response) = serde_json::from_value::<acp::PromptResponse>(result) else {
+                let Ok(answer) = serde_json::from_value::<crate::usage::PromptAnswer>(result) else {
                     return;
                 };
-                let mut updates = self.mapper.end_turn(response.stop_reason, now);
-                updates.extend(crate::usage::response(&response));
+                let mut updates = self.mapper.end_turn(answer.response.stop_reason, now);
+                updates.extend(crate::usage::response(&answer));
                 self.withdraw();
                 self.apply(updates);
             }
@@ -188,10 +182,7 @@ impl Session {
     fn withdraw(&mut self) {
         let updates = std::mem::take(&mut self.asks)
             .into_iter()
-            .map(|ask| Update::Resolve {
-                key: format!("permission-{}", ask.id),
-                state: RequestState::Withdrawn,
-            })
+            .map(|ask| withdrawn(ask.key))
             .chain([Update::WithdrawPreviews { lane: None }])
             .collect();
         self.apply(updates);
@@ -205,8 +196,10 @@ impl Session {
                 text: action.to_string(),
                 ..UserMessage::default()
             };
-            let updates = self.mapper.begin_turn(&message, now);
-            self.apply(updates);
+            if let Some((key, updates)) = self.mapper.begin_turn(&message, now) {
+                self.mapper.prompt_sent(&key);
+                self.apply(updates);
+            }
             return;
         };
         if self.asks.is_empty() {
@@ -214,7 +207,7 @@ impl Session {
         }
         let ask = self.asks.remove(0);
         let choice = choice.parse::<usize>().map_or(Choice::Dismiss, Choice::Option);
-        let decision = match outcome(&ask.options, choice, ask.destructive) {
+        let decision = match outcome(&ask.options, choice) {
             Ok((_, decision)) => decision,
             Err(_) => {
                 self.asks.insert(0, ask);
@@ -222,7 +215,7 @@ impl Session {
             }
         };
         let mut updates = vec![Update::Resolve {
-            key: format!("permission-{}", ask.id),
+            key: ask.key,
             state: RequestState::Decided(decision),
         }];
         if self.asks.is_empty() && self.replay.thread().status() == Status::RequiresAction {
@@ -236,8 +229,7 @@ impl Session {
         self.withdraw();
         if self.replay.thread().status() != Status::Idle {
             let now = self.now();
-            let mut updates = self.mapper.error(ErrorKind::Process, String::new(), now);
-            updates.push(Update::Status(Status::Idle));
+            let updates = self.mapper.turn_failed(ErrorKind::Process, String::new(), now);
             self.apply(updates);
         }
     }

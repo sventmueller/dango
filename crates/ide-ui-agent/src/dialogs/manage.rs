@@ -19,7 +19,7 @@ use crate::tab::AgentTab;
 
 /// The agent of `tab`; `None` for the own agent, whose overlays are not built.
 fn agent_of(tab: &AgentTab) -> Option<Agent> {
-    (!tab.agent.is_own()).then(|| tab.agent.clone())
+    (!tab.identity.agent().is_own()).then(|| tab.identity.agent().clone())
 }
 
 pub(crate) fn of(tab: &AgentTab) -> Box<dyn Manage> {
@@ -30,7 +30,7 @@ pub(crate) fn of(tab: &AgentTab) -> Box<dyn Manage> {
     let handle = state.source().handle();
     let place = Place {
         agent,
-        cwd: tab.cwd.clone(),
+        cwd: tab.cwd().to_path_buf(),
         thread: state.thread().clone(),
         trusted: crate::tab_trust::trusted(tab),
         caps: state.acp_caps().cloned(),
@@ -47,12 +47,12 @@ pub(crate) fn actions_of(tab: &AgentTab) -> Box<dyn Actions> {
         return ide_session::manage::actions(None, no_actions(tab));
     };
     let handle = tab.state.borrow().source().handle();
-    let tab_handle: Weak<dyn ActionTab> = tab.me.borrow().clone();
+    let tab_handle: Weak<dyn ActionTab> = tab.identity.weak();
     let place = ActionPlace {
         agent,
         tab: tab_handle,
-        thread_id: tab.thread_id.clone(),
-        cwd: tab.cwd.clone(),
+        thread_id: tab.thread_id().clone(),
+        cwd: tab.cwd().to_path_buf(),
         forget,
         reach,
     };
@@ -61,12 +61,12 @@ pub(crate) fn actions_of(tab: &AgentTab) -> Box<dyn Actions> {
 
 /// The place of an agent without action commands.
 fn no_actions(tab: &AgentTab) -> ActionPlace {
-    let tab_handle: Weak<dyn ActionTab> = tab.me.borrow().clone();
+    let tab_handle: Weak<dyn ActionTab> = tab.identity.weak();
     ActionPlace {
         agent: ide_session::agents::Agent::Claude,
         tab: tab_handle,
-        thread_id: tab.thread_id.clone(),
-        cwd: tab.cwd.clone(),
+        thread_id: tab.thread_id().clone(),
+        cwd: tab.cwd().to_path_buf(),
         forget,
         reach,
     }
@@ -83,13 +83,13 @@ fn forget(id: &ThreadId, archived: bool) {
 
 /// The open tab of the conversation `id`.
 fn reach(id: &ThreadId) -> Option<std::rc::Rc<dyn ActionTab>> {
-    let tab = crate::all().into_iter().find(|tab| tab.thread_id == *id)?;
+    let tab = crate::all().into_iter().find(|tab| tab.thread_id() == id)?;
     Some(tab)
 }
 
 impl ActionTab for AgentTab {
     fn dispatch(&self, message: UserMessage) {
-        AgentTab::dispatch(self, message);
+        crate::sending::dispatch(self, message);
     }
 
     fn notice(&self, text: &str) {

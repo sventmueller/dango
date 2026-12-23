@@ -45,6 +45,7 @@ mod filters;
 #[doc(hidden)]
 pub mod fuzzing;
 mod install;
+mod js_debug;
 mod launch;
 pub mod model;
 mod ownership;
@@ -57,6 +58,7 @@ pub mod replay;
 mod session;
 #[cfg(test)]
 mod stub_tests;
+mod there;
 mod types;
 
 pub use adapter::{Adapter, AdapterKind, free_port};
@@ -69,8 +71,9 @@ pub(crate) use filters::{RUST_PANIC, rust_panic};
 pub use launch::{ConfigError, Entry, LaunchConfig, LaunchError, Variables, launch_configs};
 pub use prepare::{StartError, prepare, start};
 pub use processes::{Process, processes};
-pub use remote::{There, current_program_there, prepare_there, processes_there, test_program_there};
+pub use remote::{current_program_there, prepare_there, processes_there, test_program_there};
 pub use session::{Event, Session, Setup, TerminalAnswer, stop_all, wait};
+pub use there::There;
 pub(crate) use types::Breakpoint;
 pub use types::{
     Capabilities, Completion, End, EndReason, EvaluateContext, Evaluation, ExceptionFilter, FrameId, Output,

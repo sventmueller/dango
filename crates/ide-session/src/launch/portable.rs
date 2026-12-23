@@ -9,6 +9,7 @@ use ide_thread::Thread;
 use serde::{Deserialize, Serialize};
 
 use super::{AgentPath, Launch, LaunchError, UserChoices};
+use crate::path::PathKind;
 
 named_fields! {
     /// A folder of the client and the one it stands for on the server.
@@ -206,13 +207,13 @@ fn travelling(env: &[(String, String)]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The model, effort and mode the agent of `thread` confirmed, for an ACP agent (`acp`) in its reported `settings`.
+/// The model, effort and mode the agent of `thread` on the path `kind` confirmed, there or in its reported `settings`.
 pub(crate) fn confirmed(
-    acp: bool,
+    kind: PathKind,
     thread: &Thread,
     settings: Option<&ide_thread::Capabilities>,
 ) -> (Option<String>, Option<String>, Option<String>) {
-    if !acp {
+    if !kind.traits().reports_settings {
         let owned = |name: Option<&str>| name.map(str::to_string);
         return (owned(thread.model()), owned(thread.effort()), owned(thread.mode()));
     }
@@ -224,6 +225,19 @@ pub(crate) fn confirmed(
         _ => None,
     };
     (current(caps.model()), current(caps.thought_level()), caps.mode.clone())
+}
+
+impl PortablePath {
+    pub fn kind(&self) -> PathKind {
+        match self {
+            PortablePath::Claude { .. } => PathKind::Claude,
+            PortablePath::Codex { .. } => PathKind::Codex,
+            PortablePath::OpenCode { .. } => PathKind::OpenCode,
+            PortablePath::Acp(_) => PathKind::Acp,
+            #[cfg(feature = "own-agent")]
+            PortablePath::Own { .. } => PathKind::Own,
+        }
+    }
 }
 
 impl PortableLaunch {
@@ -262,8 +276,7 @@ impl PortableLaunch {
     /// for an ACP agent, in its reported `settings`, so a session that starts again runs with them (E433); what the
     /// agent does not say stays as it was.
     pub fn confirm(&mut self, thread: &Thread, settings: Option<&ide_thread::Capabilities>) {
-        let acp = matches!(self.path, PortablePath::Acp(_));
-        let (model, effort, mode) = confirmed(acp, thread, settings);
+        let (model, effort, mode) = confirmed(self.path.kind(), thread, settings);
         if model.is_some() {
             self.model = model;
         }

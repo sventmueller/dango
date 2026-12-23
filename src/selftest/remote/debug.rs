@@ -277,7 +277,7 @@ fn case(part: Rc<Part>, index: usize) {
         return self::case(part, index + 1);
     }
     let file = part.here(case.file);
-    part.controller.open_file(&file);
+    part.controller.tabs().open_file(&file);
     let (probe, wanted) = (part.controller.clone(), file.clone());
     wait_within(
         CONNECT,

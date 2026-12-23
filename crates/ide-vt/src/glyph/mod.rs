@@ -8,9 +8,9 @@ mod colr;
 mod glyf;
 mod vg;
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
-pub use crate::term::Glossary;
 pub(crate) use colr::container;
 pub(crate) use glyf::outline;
 pub(crate) use vg::layers;
@@ -23,6 +23,9 @@ pub const LAST: u32 = 0x10_03ff;
 pub fn registrable(c: char) -> bool {
     (FIRST..=LAST).contains(&u32::from(c))
 }
+
+/// The glyphs a session registered, by codepoint.
+pub type Glossary = Arc<HashMap<char, Arc<Glyph>>>;
 
 /// A registered glyph.
 #[derive(Debug, Clone, PartialEq)]

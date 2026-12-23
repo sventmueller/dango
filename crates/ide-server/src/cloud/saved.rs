@@ -11,9 +11,10 @@ use ide_companion::{Backing, Kind, fit};
 use ide_core::LockRepairing;
 use ide_thread::{Thread, ThreadId, Update};
 
-use super::state::{Agent, Ids};
+use super::Host;
+use super::ids::Ids;
 use super::{snapshot, view};
-use crate::hub::Hub;
+use crate::sessions::Agent;
 use crate::tabs::{Tab, Workspace};
 
 /// The thread record of each such session as last built, by the session's id.
@@ -59,7 +60,7 @@ struct Waiting<'a> {
 
 impl Saved {
     /// The thread record's JSON of session `session`, if it is a Claude tab whose transcript the server can read.
-    pub(crate) fn thread(&self, hub: &Hub, ids: &Ids, agents: &[Agent], session: &str) -> Option<String> {
+    pub(crate) fn thread(&self, hub: &dyn Host, ids: &Ids, agents: &[Agent], session: &str) -> Option<String> {
         let kept = hub.tabs().kept();
         let waiting = waiting(hub, &kept.workspaces, ids, agents)
             .find(|waiting| waiting.session == session || waiting.natural == session)?;
@@ -69,7 +70,7 @@ impl Saved {
     /// The whole thread of the Claude tab the iPhone knows as `session` from its transcript, while no session runs it,
     /// as a reconcile counts its lines (C4, F6); `None` where there is no such tab or transcript.
     pub(crate) fn whole(
-        hub: &Hub,
+        hub: &dyn Host,
         ids: &Ids,
         agents: &[Agent],
         session: &str,
@@ -85,7 +86,7 @@ impl Saved {
     }
 
     /// The thread records' JSON of every Claude tab whose transcript the server can read, by session.
-    pub(crate) fn threads(&self, hub: &Hub, ids: &Ids, agents: &[Agent]) -> Vec<(String, String)> {
+    pub(crate) fn threads(&self, hub: &dyn Host, ids: &Ids, agents: &[Agent]) -> Vec<(String, String)> {
         let kept = hub.tabs().kept();
         let waiting: Vec<Waiting<'_>> = waiting(hub, &kept.workspaces, ids, agents).collect();
         let env = if waiting.is_empty() {
@@ -130,7 +131,7 @@ impl Saved {
 /// The Claude tabs of `workspaces` a client shows that no session of `agents` backs, with the id the snapshot gives
 /// them; a remote workspace's transcript lies on its own machine.
 fn waiting<'a>(
-    hub: &'a Hub,
+    hub: &'a dyn Host,
     workspaces: &'a [Workspace],
     ids: &'a Ids,
     agents: &'a [Agent],
@@ -201,7 +202,7 @@ fn rebuild(conversation: &str, folder: &Path, transcript: &Path) -> Option<Threa
 
 /// The whole conversation running agent session `agent` resumed, as its transcript holds it with the lines of earlier
 /// runs its live thread lacks, as a reconcile after a restart counts them; `None` without a conversation or transcript.
-pub(crate) fn transcript_of(hub: &Hub, agent: &Agent) -> Option<Thread> {
+pub(crate) fn transcript_of(hub: &dyn Host, agent: &Agent) -> Option<Thread> {
     let conversation = agent.thread.session()?;
     let folder = agent.thread.cwd();
     let path = ide_session::history::transcript(&hub.agents().login_environment(), folder, conversation)?;

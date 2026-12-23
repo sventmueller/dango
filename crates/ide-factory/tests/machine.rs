@@ -1,5 +1,5 @@
-//! The state machine of E166 driven through a scripted app: the stations an order passes, the conditions it waits
-//! or pauses in, and that only the factory moves it on.
+//! The state machine of an order (E166) driven through a scripted app: the stations an order passes, the conditions it
+//! waits or pauses in, and that only the factory moves it on.
 #![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 mod support;
@@ -7,6 +7,7 @@ mod support;
 use ide_factory::budget::{Budget, Unit, UsageReport};
 use ide_factory::effect::Effect;
 use ide_factory::event::{Event, OpResult, Phase, TurnOutcome};
+use ide_factory::fault::Fault;
 use ide_factory::gates::{CommandOutcome, TestCount};
 use ide_factory::input::{RefChange, RequestKind};
 use ide_factory::log::read;
@@ -134,7 +135,7 @@ fn a_second_order_waits_in_intake_while_one_runs() {
     let second = app.order("o2");
     app.settle();
     assert_eq!(app.station(&second), Station::Intake);
-    assert_eq!(*app.get(&second).phase(), Phase::Slot);
+    assert_eq!(app.get(&second).phase(), Phase::Slot);
     app.hold.clear();
     let prompt = app.take("send_prompt").expect("the first order's turn");
     let reply = app.reply(&prompt).expect("a turn end");
@@ -439,7 +440,7 @@ fn take_overs_into_one_branch_queue_one_at_a_time() {
     app.settle();
     app.accept(&second);
     app.settle();
-    assert_eq!(*app.get(&second).phase(), Phase::Queue);
+    assert_eq!(app.get(&second).phase(), Phase::Queue);
     app.hold.clear();
     app.settle();
     assert_eq!(app.station(&first), Station::Done);
@@ -566,7 +567,7 @@ fn a_successful_turn_ends_once_its_subagents_and_background_entries_are_done() {
         "a background entry still runs (E189)"
     );
     app.send(InputKind::Session(id.clone(), session, activity(0, 0)));
-    assert_eq!(*app.get(&id).phase(), Phase::TurnScan);
+    assert_eq!(app.get(&id).phase(), Phase::TurnScan);
     assert_eq!(app.asked("stop_background"), 0);
 }
 
@@ -579,7 +580,7 @@ fn background_entries_past_the_turn_limit_are_stopped_and_logged_before_the_gate
     assert!(matches!(app.get(&id).phase(), Phase::Turn { .. }), "within the limit");
     app.pass(31 * 60_000);
     app.send(InputKind::Tick);
-    assert_eq!(*app.get(&id).phase(), Phase::TurnScan, "the success stands");
+    assert_eq!(app.get(&id).phase(), Phase::TurnScan, "the success stands");
     assert_eq!(app.asked("stop_background"), 1);
     assert!(
         events(&app, &id)
@@ -614,7 +615,7 @@ fn a_preparation_stopped_by_an_abort_leaves_the_cleanup_where_it_is() {
     app.hold.insert("remove_checkpoints");
     app.send(InputKind::Abort(id.clone()));
     app.settle();
-    let cleaning = app.get(&id).phase().clone();
+    let cleaning = app.get(&id).phase();
     assert!(matches!(cleaning, Phase::Cleaning { .. }), "{cleaning:?}");
     assert_eq!(app.get(&id).work().open_operations(), 2);
     app.send(InputKind::Verified {
@@ -622,12 +623,12 @@ fn a_preparation_stopped_by_an_abort_leaves_the_cleanup_where_it_is() {
         op,
         reached: None,
     });
-    assert_eq!(*app.get(&id).phase(), cleaning, "the stopped preparation only closes");
+    assert_eq!(app.get(&id).phase(), cleaning, "the stopped preparation only closes");
     assert_eq!(app.get(&id).work().open_operations(), 1);
     app.hold.clear();
     app.settle();
     assert_eq!(app.condition(&id), Condition::Aborted);
-    assert_eq!(*app.get(&id).phase(), Phase::Idle);
+    assert_eq!(app.get(&id).phase(), Phase::Idle);
     app.assert_replays();
 }
 
@@ -647,7 +648,7 @@ fn a_preparation_stopped_by_a_pause_is_made_again_on_resuming() {
         op,
         reached: None,
     });
-    assert_eq!(*app.get(&id).phase(), Phase::Idle);
+    assert_eq!(app.get(&id).phase(), Phase::Idle);
     assert_eq!(app.asked("prepare_worktree"), 1);
     app.send(InputKind::Windows(true));
     assert_eq!(app.asked("prepare_worktree"), 2, "resuming prepares the worktree anew");
@@ -761,13 +762,13 @@ fn a_gate_result_from_before_a_pause_is_not_taken_for_the_run_that_replaced_it()
         order: id.clone(),
         run_id: old,
         index,
-        outcome: CommandOutcome {
+        outcome: Ok(CommandOutcome {
             exit: Some(2),
             ..CommandOutcome::default()
-        },
+        }),
     });
     assert_eq!(
-        *app.get(&id).phase(),
+        app.get(&id).phase(),
         Phase::Gate { index },
         "the old run's result is not taken"
     );
@@ -775,7 +776,7 @@ fn a_gate_result_from_before_a_pause_is_not_taken_for_the_run_that_replaced_it()
         order: id.clone(),
         run_id: new,
         index,
-        outcome: support::passing_gate(),
+        outcome: Ok(support::passing_gate()),
     });
     app.hold.clear();
     app.settle();
@@ -797,7 +798,7 @@ fn a_failed_side_effect_fails_the_station_and_continue_tries_again() {
         order: id.clone(),
         op,
         result: OpResult::Failed {
-            detail: "disk full".into(),
+            fault: Fault::said("disk full"),
         },
     });
     assert!(matches!(

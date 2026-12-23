@@ -83,8 +83,8 @@ fn opened(root: PathBuf) {
             window.makeFirstResponder(Some(&editor));
         }
         editor.setSelectedRange(NSRange::new(0, 0));
-        for id in controller.tab_ids() {
-            controller.close_tab(id);
+        for id in controller.tabs().ids() {
+            controller.tabs().close(id);
         }
         let probe = root.clone();
         wait_until(
@@ -163,7 +163,6 @@ fn page(root: PathBuf) {
 
 fn pictures(controller: &WindowController) {
     let Some(window) = controller.window() else { return };
-    window.displayIfNeeded();
     snapshot(&window, &format!("{}-page", scenario()));
     window.setAppearance(NSAppearance::appearanceNamed(constant!(NSAppearanceNameDarkAqua)).as_deref());
     snapshot(&window, &format!("{}-page-dark", scenario()));

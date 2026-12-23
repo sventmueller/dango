@@ -12,8 +12,10 @@ mod usage;
 use std::collections::HashMap;
 use std::time::SystemTime;
 
+use ide_agent_core::Turn;
 pub(crate) use ide_agent_core::json::str_field as text;
 use ide_agent_core::json::{read, with_details};
+use ide_agent_core::mapping::Keys;
 use ide_thread::{
     Activity, AgentMessage, EntryKind, ErrorKind, InfoLevel, Notice, Status, Thought, ToolCall, ToolOutput, ToolPatch,
     ToolStatus, Update, UserMessage,
@@ -51,11 +53,10 @@ fn output_tail(output: &str) -> &str {
 /// Turns what the server reports into changes of the thread.
 #[derive(Debug, Default)]
 pub struct Mapper {
-    /// This mapper's part of the keys it makes up itself.
-    origin: u64,
-    next: u64,
+    keys: Keys,
     session: Option<String>,
-    running: bool,
+    /// Where the session's own turn stands; the server gives turns no names.
+    pub(crate) turn: Turn<()>,
     /// An error notice was shown for the running turn, so its failed end adds no second one.
     failed: bool,
     started: Option<SystemTime>,
@@ -116,18 +117,6 @@ pub(crate) fn chain(key: String, id: &str) -> Update {
     }
 }
 
-/// The key of the user message among `updates`, as `begin_turn` and `steered` put it.
-pub(crate) fn user_key(updates: &[Update]) -> Option<String> {
-    updates.iter().find_map(|update| match update {
-        Update::Put {
-            key,
-            entry: EntryKind::UserMessage(_),
-            ..
-        } => key.clone(),
-        _ => None,
-    })
-}
-
 pub(crate) fn tool_key(message: &str, id: &str) -> String {
     format!("tool:{message}:{id}")
 }
@@ -152,7 +141,7 @@ impl Mapper {
     /// of every other mapper that filled the same thread.
     pub fn new(origin: u64) -> Mapper {
         Mapper {
-            origin,
+            keys: Keys::new(origin),
             ..Mapper::default()
         }
     }
@@ -169,12 +158,11 @@ impl Mapper {
 
     /// Whether a turn runs, as far as the events said.
     pub fn is_running(&self) -> bool {
-        self.running
+        self.turn.is_running()
     }
 
     pub(crate) fn key(&mut self, prefix: &str) -> String {
-        self.next += 1;
-        format!("{prefix}-{:x}-{}", self.origin, self.next)
+        self.keys.next(prefix)
     }
 
     /// Starts or ends showing the session compacting, which a compaction the user asked for does at once, while the
@@ -194,25 +182,26 @@ impl Mapper {
         ide_agent_core::mapping::finish_all(keys, at)
     }
 
-    /// A message the user sent, which starts a turn.
-    pub(crate) fn begin_turn(&mut self, message: &UserMessage, at: SystemTime) -> Vec<Update> {
+    /// A message the user sent, which starts a turn; its key comes first.
+    pub(crate) fn begin_turn(&mut self, message: &UserMessage, at: SystemTime) -> (String, Vec<Update>) {
         let key = self.key("user");
+        self.turn.start(&key);
         self.failed = false;
         let mut out = self.settle(at);
-        out.push(put(key, at, EntryKind::UserMessage(message.clone())));
+        out.push(put(key.clone(), at, EntryKind::UserMessage(message.clone())));
         out.push(Update::Status(Status::Running));
-        out
+        (key, out)
     }
 
-    /// A message the user added to the running turn.
-    pub(crate) fn steered(&mut self, message: &UserMessage, at: SystemTime) -> Vec<Update> {
+    /// A message the user added to the turn; its key comes first.
+    pub(crate) fn steered(&mut self, message: &UserMessage, at: SystemTime) -> (String, Vec<Update>) {
         let key = self.key("user");
-        vec![put(key, at, EntryKind::UserMessage(message.clone()))]
+        (key.clone(), vec![put(key, at, EntryKind::UserMessage(message.clone()))])
     }
 
     /// The turn is over without the server saying so, such as when the prompt failed or the process ended.
     pub(crate) fn abandon(&mut self, at: SystemTime) -> Vec<Update> {
-        self.running = false;
+        self.turn = Turn::Idle;
         self.compacting = false;
         let mut out = self.settle(at);
         let open: Vec<Tool> = self.tools.drain().map(|(_, tool)| tool).collect();
@@ -232,7 +221,8 @@ impl Mapper {
     }
 
     /// The thread's state after its history was read again following a gap in the event stream: running when the
-    /// server's `Session.Info` says the session is busy, else at rest, with the totals `info` names.
+    /// server's `Session.Info` says the session is busy or a message's request has no answer yet, else at rest, with
+    /// the totals `info` names.
     pub(crate) fn resynced(&mut self, info: &Value, at: SystemTime) -> Vec<Update> {
         let info: SessionInfo = read(info);
         let busy = match (info.time.busy, info.time.idle) {
@@ -240,8 +230,12 @@ impl Mapper {
             (Some(_), None) => true,
             _ => false,
         };
-        let mut out = if busy {
-            self.running = true;
+        if busy {
+            self.turn.started(());
+        } else {
+            self.turn.ended();
+        }
+        let mut out = if busy || matches!(self.turn, Turn::Starting { .. }) {
             vec![Update::Status(Status::Running)]
         } else {
             self.abandon(at)
@@ -253,8 +247,7 @@ impl Mapper {
     /// A failure to show in the thread, such as a prompt the server refused.
     pub(crate) fn error(&mut self, kind: ErrorKind, message: String, at: SystemTime) -> Vec<Update> {
         let mut out = self.settle(at);
-        let key = self.key("notice");
-        out.push(put(key, at, EntryKind::Notice(Notice::Error { kind, message })));
+        out.push(self.keys.error(kind, message, at));
         out
     }
 
@@ -282,7 +275,7 @@ impl Mapper {
         let mut updates = match kind {
             "session.execution.started" => self.execution_started(at),
             "session.execution.succeeded" => self.execution_ended(None, at),
-            "session.idle" if self.running => self.execution_ended(None, at),
+            "session.idle" if self.is_running() => self.execution_ended(None, at),
             "session.execution.failed" => self.execution_failed(data, at),
             "session.execution.interrupted" => {
                 let reason = data.reason.as_deref().unwrap_or("user");
@@ -357,7 +350,7 @@ impl Mapper {
     }
 
     fn execution_started(&mut self, at: SystemTime) -> Vec<Update> {
-        self.running = true;
+        self.turn.started(());
         self.failed = false;
         self.started = Some(at);
         self.usage.turn_started();
@@ -381,7 +374,7 @@ impl Mapper {
             }
             None => {}
         }
-        if self.running {
+        if self.turn.ended().is_some() {
             let duration = self.started.take().and_then(|s| at.duration_since(s).ok());
             out.extend(self.usage.turn_completed(duration));
         }
@@ -400,7 +393,6 @@ impl Mapper {
                 },
             });
         }
-        self.running = false;
         self.failed = false;
         out.push(Update::Activity(None));
         out.push(Update::Status(Status::Idle));
@@ -641,6 +633,21 @@ mod tests {
         };
         assert_eq!(key, "tool:msg_1:call_1");
         assert!(matches!(&patch.output, Some(ToolOutput::Terminal { stdout, .. }) if stdout.len() == OUTPUT_LIMIT - 1));
+    }
+
+    #[test]
+    fn a_turn_the_gap_swallowed_ends_and_a_message_on_its_way_waits_on() {
+        let (idle, busy) = (json!({"time": {"idle": 2}}), json!({"time": {"busy": 3, "idle": 2}}));
+        let mut mapper = Mapper::new(1);
+        let (key, _) = mapper.begin_turn(&UserMessage::default(), UNIX_EPOCH);
+        let waits = mapper.resynced(&idle, UNIX_EPOCH);
+        assert!(waits.contains(&Update::Status(Status::Running)), "{waits:?}");
+        assert!(mapper.turn.answered(&key, ()));
+        let ended = mapper.resynced(&idle, UNIX_EPOCH);
+        assert!(ended.contains(&Update::Status(Status::Idle)), "{ended:?}");
+        assert!(mapper.turn.is_idle());
+        mapper.resynced(&busy, UNIX_EPOCH);
+        assert!(mapper.is_running());
     }
 
     #[test]

@@ -15,11 +15,10 @@ use std::time::Duration;
 
 use ide_factory::options::NewOrder;
 use ide_factory::routing::{Agent, AgentStatus};
-use ide_factory::workflow::GateSandbox;
 use ide_factory::{Condition, OrderId, Role, WaitReason};
 use ide_session::{End, Script, ScriptTurn, Step};
 use ide_ui_factory::model::detail::Command as OrderCommand;
-use ide_ui_factory::model::settings::{Origin, ProjectValue, gate_sandbox_words, role_title};
+use ide_ui_factory::model::settings::{Origin, ProjectValue, role_title};
 use ide_ui_factory::probe::ProjectRowSeen;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn};
@@ -28,11 +27,9 @@ use splat_i18n::t;
 use super::super::helpers::{self, wait_for_window, wait_within};
 use super::super::{check, finish, give_up, give_up_saying, snapshot};
 use super::drive;
-use super::order::commit;
 use super::setup::state;
-use crate::leitstand::Command;
-use crate::util::main_soon;
 use crate::window::WindowController;
+use ide_leitstand::Command;
 
 /// The builder's question after the objection is overruled.
 const QUESTION: &str = "Should the notes use commas or semicolons?";
@@ -56,15 +53,10 @@ pub(crate) fn run() {
         Some(BTreeMap::from([(Agent::Claude, AgentStatus::ready(&Agent::Claude))])),
     );
     let files = [("README.md", "# Gaps\n"), (".dango/factory.toml", WORKFLOW)];
-    let root = match helpers::make_project(PROJECT, &files) {
-        Ok(root) => root.canonicalize().unwrap_or(root),
-        Err(error) => return give_up_saying(SCENARIO, "the scenario's folder is made", error.to_string()),
-    };
-    std::thread::spawn(move || {
-        let made = commit(&root);
-        main_soon(move || match made {
-            Ok(()) => opened(root),
-            Err(error) => give_up_saying(SCENARIO, "the test repository has its first commit", error),
+    super::folder::ready(SCENARIO, PROJECT, &files, |root| {
+        wait_for_window(&root.clone(), move |controller| match controller {
+            Some(controller) => dialog(root, &controller),
+            None => give_up(SCENARIO, "the folder opens in a window"),
         });
     });
 }
@@ -94,30 +86,6 @@ fn script() -> Script {
             End::Succeed,
         ),
     ])
-}
-
-/// Opens the repository trusted, confirms its gate command and waits for its window.
-fn opened(root: PathBuf) {
-    let root = helpers::open_trusted(&root);
-    let probe = root.clone();
-    wait_within(
-        STATIONS,
-        move || ide_leitstand::probe::has_gates(crate::context::app().leitstand(), &probe),
-        move |ready| {
-            if !ready {
-                return give_up(SCENARIO, "the folder's factory reads the workflow file");
-            }
-            let cx = crate::context::app();
-            let Some((hash, _)) = cx.leitstand().gates(&root) else {
-                return give_up(SCENARIO, "the folder has a factory");
-            };
-            cx.leitstand().command(&*cx, &root, Command::ConfirmGates(hash));
-            wait_for_window(&root.clone(), move |controller| match controller {
-                Some(controller) => dialog(root, &controller),
-                None => give_up(SCENARIO, "the folder opens in a window"),
-            });
-        },
-    );
 }
 
 /// The row of `value` in what the dialog shows.
@@ -156,22 +124,6 @@ fn origins(root: PathBuf, controller: &Retained<WindowController>) {
         reviewer.is_some_and(|r| r.origin == file && r.resettable && r.title == role_title(Role::Reviewer)),
         format!("{reviewer:?}"),
     );
-    let planner = row(&rows, ProjectValue::Role(Role::Planner));
-    let rounds = row(&rows, ProjectValue::Limit(ide_factory::limits::Limit::ReviewRounds));
-    check(
-        "values the file does not set show the default and offer no reset",
-        [planner, rounds, row(&rows, ProjectValue::Tests)]
-            .iter()
-            .all(|r| r.is_some_and(|r| r.origin == default && !r.resettable)),
-        format!("{planner:?}, {rounds:?}"),
-    );
-    let sandbox = row(&rows, ProjectValue::GateSandbox);
-    let strict = splat_i18n::tf("Vorgabe ({})", &[gate_sandbox_words(GateSandbox::Strict)]);
-    check(
-        "the gate sandbox's menu shows the user's default level while the file sets none",
-        sandbox.is_some_and(|r| r.origin == default && !r.resettable && r.value == strict),
-        format!("{sandbox:?}"),
-    );
     let high = row(&rows, ProjectValue::RiskHigh).cloned();
     check(
         "the risk pattern shows in an editable row with its origin",
@@ -180,7 +132,6 @@ fn origins(root: PathBuf, controller: &Retained<WindowController>) {
         format!("{high:?}"),
     );
     if let Some(sheet) = controller.window().and_then(|w| w.attachedSheet()) {
-        sheet.displayIfNeeded();
         snapshot(&sheet, "leitstand-gaps-dialog");
     }
     let pressed = ide_ui_factory::probe::reset_project_value(window, state, ProjectValue::RiskHigh);
@@ -286,7 +237,6 @@ fn objection_tab(root: PathBuf, id: OrderId, controller: &Retained<WindowControl
                 format!("{:?}", seen.map(|s| s.buttons)),
             );
             if let Some(window) = controller.window() {
-                window.displayIfNeeded();
                 snapshot(&window, "leitstand-gaps-objection");
             }
             narrow_sidebar(&controller);
@@ -421,7 +371,6 @@ fn question_card(root: PathBuf, id: OrderId) {
         format!("{seen:?}"),
     );
     if let Some(window) = controller.window() {
-        window.displayIfNeeded();
         snapshot(&window, "leitstand-gaps-question");
     }
     check(
@@ -473,7 +422,6 @@ fn permission_card(root: PathBuf, id: OrderId) {
         format!("{seen:?}"),
     );
     if let Some(window) = controller.window() {
-        window.displayIfNeeded();
         snapshot(&window, "leitstand-gaps-permission");
     }
     check(

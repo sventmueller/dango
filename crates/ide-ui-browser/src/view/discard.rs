@@ -15,7 +15,7 @@ use objc2_foundation::{NSArray, NSError, NSNumber, NSObjectNSKeyValueObserverReg
 use objc2_web_kit::{WKContentWorld, WKWebView};
 
 use super::{BrowserView, NSKeyValueObservingOptions, NSObject, OBSERVED, ProtocolObject, observation, web};
-use crate::address::{self, Address};
+use ide_browser::address::{self, Address};
 use ide_ui_common::util::{activate, guarded, ns};
 #[cfg(feature = "selftest")]
 mod selftest_probe;

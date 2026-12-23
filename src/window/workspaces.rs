@@ -32,12 +32,12 @@ use splat_i18n::t;
 
 use super::{Panel, WindowController, activity_bar};
 use crate::context::AppContext;
+use crate::util::FlagGuard;
 pub(crate) use closing::{closes_app_instead, closes_group_instead, quit};
 pub(crate) use coming::Coming;
 pub(crate) use ide_ui_workspaces::panel::Status;
 pub(crate) use remote::{ask_for_machine, open_remote};
 pub(crate) use swap::open_behind;
-pub(in crate::window) use swap::{Away, loosen, place_away};
 
 /// How Dango's windows and workspaces behave where the apps differ: no pinned workspace, the last tab leaves the welcome
 /// tab, the last window quits the app while workspaces are on, they can be turned off, and trust is kept per folder
@@ -93,9 +93,10 @@ impl Groups {
 /// A window's part in its group: what it kept while off screen, and what waits for it to show.
 #[derive(Default)]
 pub(in crate::window) struct State {
-    pub(in crate::window) away: RefCell<Option<Away>>,
+    /// What the window kept to come back as it was, while it is off screen.
+    away: RefCell<Option<swap::Away>>,
     /// Whether the window's close button was clicked, so its last tab closes the window.
-    pub(in crate::window) closing_window: Cell<bool>,
+    closing_window: Cell<bool>,
     /// Whether a close of the whole group was asked for and not answered yet.
     group_close_asked: Cell<bool>,
     /// The state its documents last reported, so that the workspaces panel follows only a change: none, working,
@@ -238,7 +239,7 @@ pub(crate) fn join(front: &WindowController, folder: PathBuf) -> Retained<Window
     cx.workspaces()
         .update(front.id(), |group| group.add(controller.id().get(), None));
     show(&controller);
-    controller.restore_layout();
+    controller.restoring().open_layout();
     crate::session::changed();
     controller
 }
@@ -246,12 +247,7 @@ pub(crate) fn join(front: &WindowController, folder: PathBuf) -> Retained<Window
 /// Lets the user pick a folder and opens it as a workspace of `controller`'s group.
 pub(crate) fn ask_for_folder(controller: &WindowController) {
     if let Some(folder) = ide_ui_workspaces::panel::choose_folder(controller.mtm()) {
-        crate::app::open_project_from(
-            controller.context(),
-            controller.mtm(),
-            folder,
-            Some(objc2::Message::retain(controller)),
-        );
+        crate::app::open_project_from(controller.context(), folder, Some(objc2::Message::retain(controller)));
     }
 }
 
@@ -426,7 +422,12 @@ impl WindowController {
     }
 }
 
-impl Workspace<'_> {
+impl<'a> Workspace<'a> {
+    /// Counts the whole window as closing, so that its last tab takes it along, until the guard drops.
+    pub(in crate::window) fn whole_window_closes(&self) -> FlagGuard<'a> {
+        FlagGuard::raise(&self.state.closing_window)
+    }
+
     /// Whether the window is off screen as a workspace that does not show.
     pub(crate) fn is_away(&self) -> bool {
         self.state.away.borrow().is_some()
@@ -447,15 +448,13 @@ impl Workspace<'_> {
 
     /// What the documents of the window report, the most pressing first.
     pub(crate) fn status(&self) -> Status {
-        let mut status = Status::Quiet;
-        for document in self.controller.documents() {
-            match document.status_colour() {
-                Some(colour) if *colour == *objc2_app_kit::NSColor::systemRedColor() => return Status::Waiting,
-                Some(_) => status = Status::Working,
-                None => {}
-            }
-        }
-        status
+        Status::of(
+            self.controller
+                .tabs()
+                .documents()
+                .iter()
+                .map(|document| document.status()),
+        )
     }
 
     /// A document's dot changed: the workspaces panels of the group follow when the workspace's state did.

@@ -6,7 +6,8 @@ use std::rc::Rc;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSBezelStyle, NSBox, NSButton, NSCellImagePosition, NSColor, NSControlBorderShape, NSTintProminence, NSView,
+    NSBezelStyle, NSBox, NSButton, NSCellImagePosition, NSColor, NSControlBorderShape, NSEvent, NSTintProminence,
+    NSView,
 };
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
@@ -21,17 +22,45 @@ use ide_ui_common::util::{ns, symbol};
 /// The text view's height on one line, and at most before it scrolls.
 pub(crate) const GROWS: Shape = Shape::Grows { min: 20.0, max: 180.0 };
 
+/// What the pills below the text show of the session's settings and whether they take clicks.
+pub(crate) struct Pills {
+    pub(crate) model: ModelPill,
+    pub(crate) mode: ModePill,
+    pub(crate) sandbox: SandboxPill,
+}
+
+pub(crate) struct ModelPill {
+    pub(crate) title: String,
+    pub(crate) enabled: bool,
+}
+
+pub(crate) struct ModePill {
+    pub(crate) title: String,
+    pub(crate) symbol: &'static str,
+    /// Whether the symbol stands before the title instead of behind it.
+    pub(crate) symbol_leads: bool,
+    pub(crate) enabled: bool,
+    pub(crate) tip: Option<String>,
+}
+
+pub(crate) struct SandboxPill {
+    pub(crate) symbol: &'static str,
+    pub(crate) tint: Retained<NSColor>,
+    /// What the switch does now, for VoiceOver.
+    pub(crate) says: String,
+    pub(crate) enabled: bool,
+    pub(crate) tip: String,
+}
+
 pub(crate) struct Composer {
-    pub(crate) card: Retained<NSBox>,
+    card: Retained<NSBox>,
     pub(crate) field: Rc<ComposeField>,
-    pub(crate) model: Retained<NSButton>,
-    pub(crate) mode: Retained<NSButton>,
-    pub(crate) sandbox: Retained<NSButton>,
-    pub(crate) send: Retained<NSButton>,
+    model: Retained<NSButton>,
+    mode: Retained<NSButton>,
+    sandbox: Retained<NSButton>,
+    send: Retained<NSButton>,
     /// Whether the send button shows a running turn and something to send, once it was set.
     send_look: std::cell::Cell<Option<(bool, bool)>>,
-    /// The prompts that have not gone out for sure and the draft, as last handed to the disk (E429).
-    pub(crate) outbox: crate::compose::OutboxFile,
 }
 
 /// The composer's card around `column`, which VoiceOver reads as the input.
@@ -97,8 +126,36 @@ impl Composer {
             sandbox: parts.sandbox,
             send: parts.send,
             send_look: std::cell::Cell::new(None),
-            outbox: crate::compose::OutboxFile::default(),
         }
+    }
+
+    pub(crate) fn card(&self) -> &NSBox {
+        &self.card
+    }
+
+    /// Whether `event` happened on the card.
+    pub(crate) fn is_hit(&self, event: &NSEvent) -> bool {
+        let inside = self.card.convertPoint_fromView(event.locationInWindow(), None);
+        objc2_foundation::NSPointInRect(inside, self.card.bounds())
+    }
+
+    pub(crate) fn show_pills(&self, pills: &Pills) {
+        let Pills { model, mode, sandbox } = pills;
+        self.model.setTitle(&ns(&model.title));
+        self.model.setEnabled(model.enabled);
+        self.mode.setTitle(&ns(&mode.title));
+        self.mode.setImage(symbol(mode.symbol, &mode.title).as_deref());
+        self.mode.setImagePosition(if mode.symbol_leads {
+            NSCellImagePosition::ImageLeading
+        } else {
+            NSCellImagePosition::ImageTrailing
+        });
+        self.mode.setEnabled(mode.enabled);
+        self.mode.setToolTip(mode.tip.as_deref().map(ns).as_deref());
+        self.sandbox.setEnabled(sandbox.enabled);
+        self.sandbox.setImage(symbol(sandbox.symbol, &sandbox.says).as_deref());
+        self.sandbox.setContentTintColor(Some(&sandbox.tint));
+        self.sandbox.setToolTip(Some(&ns(&sandbox.tip)));
     }
 
     /// Takes the text size the user chose for the agent tabs.
@@ -258,4 +315,4 @@ fn send_button(mtm: MainThreadMarker, target: &AgentTarget) -> Retained<NSButton
 }
 
 #[cfg(feature = "selftest")]
-mod selftest_probe;
+pub(crate) mod selftest_probe;

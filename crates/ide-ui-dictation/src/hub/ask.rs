@@ -93,10 +93,12 @@ pub(super) fn enter(provider: ApiProvider, keys: &Keys, problem: Option<&str>) {
     }
     if let Err(error) = keys.save(&typed) {
         ide_ui_common::diag::report("dictation", format!("saving a key: {error}"));
-        enter(
-            provider,
-            keys,
-            Some(t("Das ist kein Schlüssel von OpenAI (sk-…) oder Groq (gsk_…).")),
-        );
+        let problem = match &error {
+            super::keys::KeyError::Keychain(refused) => {
+                tf("Der Schlüssel ließ sich nicht sichern: {}", &[&refused.explained])
+            }
+            _ => t("Das ist kein Schlüssel von OpenAI (sk-…) oder Groq (gsk_…).").to_owned(),
+        };
+        enter(provider, keys, Some(&problem));
     }
 }

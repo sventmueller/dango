@@ -1,9 +1,11 @@
-- Terminals auf dem iPhone sind live: in Farbe, ohne spürbare Verzögerung, mit einer Tastenleiste für Pfeile, Enter und Esc und einem Feld für längere Texte. Sind dein Mac oder Server nicht direkt erreichbar, gehen Eingaben für einen Mac verzögert über iCloud.
-- Das iPhone kann sich im eigenen Netz direkt verbinden, auch ohne Tailscale. Das ist aus, bis du in den Einstellungen „Auch im lokalen Netzwerk“ einschaltest; hinein kommen nur gekoppelte Geräte.
-- Bilder, die Werkzeuge zurückgeben, etwa Screenshots und gelesene Bilddateien, stehen auf Mac und iPhone unter ihrer Karte und lassen sich groß öffnen. Das iPhone zeigt auch deine gesendeten Fotos und Bilder von Subagenten.
-- Die Dialoge der Agenten, etwa für Berechtigungen, MCP-Server, Hooks, Skills und Plugins, haben einen gemeinsamen, klareren Aufbau; Rückfragen erscheinen in dem Fenster, zu dem sie gehören.
-- Codex zeigt die Berechtigungen, mit denen es tatsächlich arbeitet, Beenden mit Sichern ungesicherter Texte hängt nicht mehr, und der Server schreibt die Umgebungsvariablen deiner Terminals, die Geheimnisse enthalten können, nicht mehr auf die Festplatte.
-- Tabs behalten ihre Reihenfolge über einen Neustart, wiederhergestellte Terminals erscheinen nicht mehr doppelt, und ein Arbeitsbereich, dessen Ordner fehlt, öffnet nicht mehr ein Fenster nach dem anderen. Viele Tabs in einem geteilten Bereich scrollen, statt das Fenster zu verbreitern.
-- ⌘Esc wechselt zuverlässig zwischen dem Editor und der Eingabe des Agenten, der vorne ist.
-- Arbeitsbereiche im Hintergrund brauchen weniger Arbeitsspeicher, und die installierte App belegt weniger Speicherplatz.
-- CI mit Forgejo, Gitea, GitHub und GitLab funktioniert auch, wenn deine Remotes einen SSH-Alias nennen: Gib den echten Namen in den Einstellungen unter „API-Host“ an.
+- Sichern überschreibt nicht mehr, was ein anderes Programm, etwa ein Agent, im selben Moment in dieselbe Datei geschrieben hat. Änderungen von außen werden im Hintergrund abgeglichen, große offene Dateien bringen den Editor dadurch nicht mehr ins Stocken.
+- Dango versteht Shell-Befehle genauer, bevor es sie für einen Agenten ausführt: Optionen, die einen zerstörerischen Befehl verdecken, werden erkannt, das Schreiben auf ein Laufwerk wird abgelehnt, und was Dango nicht versteht, fragt erst nach. Bei seltenen Optionen fragt es deshalb öfter als bisher.
+- Freigabeanfragen, die sich nicht vollständig lesen lassen, sagen das und bieten keine dauerhafte Erlaubnis an. Anfragen von Codex für Netzwerkzugriffe nennen die Adresse.
+- Die Software Factory unterscheidet einen Fehler von einem leeren Ergebnis: Aufträge halten mit dem Grund an, statt weiterzulaufen, kurze Git-Störungen werden wiederholt, und Projekte warten nicht mehr aufeinander. Wiederkehrende Aufträge starten nicht mehr alle auf einmal, wenn ihre Termindatei beschädigt ist.
+- Aufträge, die eine neuere Version von Dango geschrieben hat, zeigt eine ältere nur an und ändert oder kürzt sie nie.
+- Das Sichern der Software-Factory-Einstellungen eines entfernten Projekts friert die App nicht mehr ein und fragt nach, bevor es Änderungen ersetzt, die inzwischen jemand anders gemacht hat.
+- Der Entwurf eines neuen Auftrags in der Software Factory schließt sich nicht mehr von selbst, und ein älterer Stand ersetzt nicht mehr, was du gerade getippt hast.
+- Ein gescheiterter Agent heißt „Fehlgeschlagen“ statt „Wartet auf dich“, und ein abgestürzter Agent lässt seinen Tab nicht mehr beschäftigt zurück.
+- Ein Terminal, das nicht zeichnen kann, hält die anderen nicht mehr auf.
+- Die Anmeldung bei GitLab bleibt erhalten, wenn mehrere Teile von Dango sie gleichzeitig erneuern, und das Verbinden direkt nach dem Trennen eines entfernten Arbeitsbereichs funktioniert.
+- Ein neuer Ordner für den Abgleich der Einstellungen gilt sofort, eine unlesbare Datei mit Tastenkürzeln wird nie überschrieben, und Einstellungen, die sich nicht sichern ließen, sagen es.

@@ -12,3 +12,4 @@
 "Melde dich an, indem du claude im Terminal startest: {}" = "请在终端中运行 claude 进行登录：{}";
 "Unerwartete Antwort: {}" = "意外的响应：{}";
 "{} wurde nicht gefunden." = "未找到 {}。";
+"Der Agent arbeitet noch." = "智能体仍在工作。";

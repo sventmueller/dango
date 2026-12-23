@@ -20,6 +20,7 @@ use ide_process::Supervisor;
 use ide_thread::ThreadId;
 
 use ide_ui_common::util::main_soon;
+use splat_i18n::t;
 
 mod buffers;
 pub mod host;
@@ -85,9 +86,7 @@ pub fn save_endpoint(endpoint: Endpoint) {
     let mut stored = settings.get(&ENDPOINTS);
     stored.retain(|e| e.id != endpoint.id);
     stored.push(endpoint);
-    if let Err(error) = settings.set(&ENDPOINTS, &stored) {
-        ide_ui_common::diag::report("saving the agent's endpoints", error);
-    }
+    ide_ui_common::unsaved::kept("saving the agent's endpoints", settings.set(&ENDPOINTS, &stored));
 }
 
 /// Forgets the endpoint `id` the user added with its key, or the address the user gave a service, which keeps its key.
@@ -96,14 +95,19 @@ pub fn remove_endpoint(id: &str) {
         && let Some(endpoint) = endpoint(id)
         && let Err(error) = secrets().delete(&ide_agent::keys::account(&endpoint))
     {
-        ide_ui_common::diag::report("removing an agent key", error);
+        ide_ui_common::diag::report("removing an agent key", &error);
+        let why = error.explain();
+        ide_ui_common::util::main_soon(move || {
+            if let Some(mtm) = ide_core::main_thread::marker() {
+                let title = t("Der Schlüssel ließ sich nicht aus dem Schlüsselbund entfernen.");
+                ide_ui_common::alert::notice(mtm, "key-not-removed", title, &why);
+            }
+        });
     }
     let mut settings = Settings::load_user();
     let mut stored = settings.get(&ENDPOINTS);
     stored.retain(|e| e.id != id);
-    if let Err(error) = settings.set(&ENDPOINTS, &stored) {
-        ide_ui_common::diag::report("saving the agent's endpoints", error);
-    }
+    ide_ui_common::unsaved::kept("saving the agent's endpoints", settings.set(&ENDPOINTS, &stored));
 }
 
 /// A new id for an endpoint the user adds.
@@ -141,12 +145,16 @@ pub fn key(endpoint: &Endpoint) -> Option<ApiKey> {
     })
 }
 
-/// Whether a key is kept for `endpoint`, for what only shows that; the key itself stays in the keychain.
+/// Whether a key is kept for `endpoint`, for what only shows that; the key itself stays in the keychain. An error,
+/// already logged, says that the keychain gave no answer.
+pub fn key_is_kept(endpoint: &Endpoint) -> Result<bool, ide_agent::SecretError> {
+    ide_agent::keys::has_key(&*secrets(), endpoint)
+        .inspect_err(|error| ide_ui_common::diag::report("reading an agent key", error))
+}
+
+/// Whether `endpoint` can be used with its key: [`key_is_kept`], where a keychain without an answer counts as none.
 pub fn has_key(endpoint: &Endpoint) -> bool {
-    ide_agent::keys::has_key(&*secrets(), endpoint).unwrap_or_else(|error| {
-        ide_ui_common::diag::report("reading an agent key", error);
-        false
-    })
+    matches!(key_is_kept(endpoint), Ok(true))
 }
 
 /// Keeps `text` as the key of `endpoint`, or forgets its key when `text` is blank.
@@ -256,9 +264,7 @@ fn change_rules(change: impl FnOnce(&mut BTreeMap<String, Vec<Rule>>)) {
     let mut settings = Settings::load_user();
     let mut all = settings.get(&RULES);
     change(&mut all);
-    if let Err(error) = settings.set(&RULES, &all) {
-        ide_ui_common::diag::report("saving the agent's rules", error);
-    }
+    ide_ui_common::unsaved::kept("saving the agent's rules", settings.set(&RULES, &all));
 }
 
 /// Where a thread's conversation is kept.

@@ -1,5 +1,5 @@
 //! Plan+: Claude plans in its own plan mode while the tab allows every permission request itself, except destructive
-//! git commands (E27); the plan still goes to the user, and once they approve it the session goes on in
+//! git commands (E27) and commands that could not be understood; the plan still goes to the user, and once they approve it the session goes on in
 //! `bypassPermissions`.
 
 use std::cell::{Cell, RefCell};
@@ -16,7 +16,7 @@ const AFTER_PLAN: &str = "bypassPermissions";
 
 /// Whether Plan+ allows `request` without asking.
 fn allows(request: &PermissionRequest) -> bool {
-    !request.default_to_no && super::cards::request::destructive(request).is_none()
+    !request.default_to_no && super::cards::request::always_asks(request).is_none()
 }
 
 /// What Plan+ keeps between updates of the thread: the requests allowed already, which the thread may still show as

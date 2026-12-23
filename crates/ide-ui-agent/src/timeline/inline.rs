@@ -11,9 +11,7 @@ use ide_thread::{Entry, EntryId, EntryKind, Thought, ToolCall, ToolStatus, ToolV
 use objc2::rc::Weak;
 use objc2_app_kit::{NSButton, NSView};
 
-use super::Timeline;
 use crate::cards::noted::Parts;
-pub(super) use crate::cards::noted::collect;
 use crate::cards::{self, Part};
 use crate::text::CardText;
 use ide_ui_common::util::ns;
@@ -163,67 +161,61 @@ fn same_but_output(old: &ToolCall, new: &ToolCall) -> bool {
         && (new.status == ToolStatus::InProgress || old.elapsed == new.elapsed)
 }
 
-impl Timeline {
-    /// Shows the new state of the entry in `row` in the card the table has for it, where only its text changed;
-    /// whether it could.
-    pub(super) fn update_in_place(&self, row: usize, entry: &Arc<Entry>) -> bool {
-        let Some(cell) = self
-            .table
-            .viewAtColumn_row_makeIfNecessary(0, isize::try_from(row).unwrap_or(0), false)
-        else {
-            return false;
-        };
+/// How much taller a card got that took a new state in place, `None` where it has to be built again.
+pub(super) type Grown = Option<f64>;
+
+impl Cards {
+    /// Shows the new state of `entry` in `cell`, the one the table has for it, where only its text changed; `figures`
+    /// runs a change of the text and notes the figures it uses for the entry.
+    pub(super) fn update(
+        &self,
+        entry: &Arc<Entry>,
+        cell: &NSView,
+        open: impl Fn(Part) -> bool,
+        figures: impl Fn(EntryId, &dyn Fn() -> bool) -> bool,
+    ) -> Grown {
         // Out of the map while AppKit lays out the new text, in case that builds a card.
-        let Some(mut built) = self.inline.0.borrow_mut().remove(&entry.id) else {
-            return false;
-        };
-        if !built.cell.load().is_some_and(|built| std::ptr::eq(&*built, &*cell)) {
-            return false;
+        let mut built = self.0.borrow_mut().remove(&entry.id)?;
+        if !built.cell.load().is_some_and(|built| std::ptr::eq(&*built, cell)) {
+            return None;
         }
-        let open = |part: Part| self.expanded.borrow().contains(&(entry.id.get(), part));
-        let grown = match take(&built.entry, entry, open) {
-            Take::Build => return false,
+        let grown = match take(&built.entry, entry, &open) {
+            Take::Build => return None,
             Take::Same => 0.0,
-            Take::Text => match self.show_text(&mut built, entry, open) {
-                Some(grown) => grown,
-                None => return false,
-            },
+            Take::Text => built.show_text(entry, open, figures)?,
         };
         built.entry = entry.clone();
-        self.inline.0.borrow_mut().entry(entry.id).or_insert(built);
-        let before = self.known_height(entry);
-        let now = self.corrections.borrow().get(&row).map_or(before, |c| c.after) + grown;
-        self.kept.renew(entry, now);
-        if grown.abs() > 0.5 {
-            self.record_height(row, entry.id, self.table_width(), before, now);
-        }
-        true
+        self.0.borrow_mut().entry(entry.id).or_insert(built);
+        Some(grown)
     }
+}
 
-    /// Shows the text of `entry` in the parts of `built`; how much taller the text got, `None` where they cannot show
-    /// it.
-    fn show_text(&self, built: &mut Built, entry: &Entry, open: impl Fn(Part) -> bool) -> Option<f64> {
-        let text = built.text.as_ref()?.load()?;
+impl Built {
+    /// Shows the text of `entry` in the card's parts; how much taller the text got, `None` where they cannot show it.
+    fn show_text(
+        &mut self,
+        entry: &Entry,
+        open: impl Fn(Part) -> bool,
+        figures: impl Fn(EntryId, &dyn Fn() -> bool) -> bool,
+    ) -> Grown {
+        let text = self.text.as_ref()?.load()?;
         let before = text.text_height();
         match &entry.kind {
             EntryKind::Thought(thought) => {
-                let (updated, figures) =
-                    crate::figures::collect(&self.figures.shared, || text.update_markdown(&thought.text));
-                if !updated {
+                if !figures(entry.id, &|| text.update_markdown(&thought.text)) {
                     return None;
                 }
-                self.figures.by_entry.borrow_mut().insert(entry.id, figures);
             }
             EntryKind::ToolCall(call) => {
                 let (shown, more) = cards::output_shown(call, open(Part::Output))?;
-                match (built.more.as_ref().and_then(Weak::load), more) {
+                match (self.more.as_ref().and_then(Weak::load), more) {
                     (Some(link), Some(title)) => link.setTitle(&ns(&title)),
                     (None, None) => {}
                     _ => return None,
                 }
-                if built.shown.as_deref() != Some(shown.as_str()) {
+                if self.shown.as_deref() != Some(shown.as_str()) {
                     text.set_text(&cards::output_lines(call, &shown));
-                    built.shown = Some(shown);
+                    self.shown = Some(shown);
                 }
             }
             _ => return None,
