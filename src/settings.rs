@@ -4,15 +4,20 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use ide_core::settings::Key;
+use ide_core::explain::{Explain, Explained};
+use ide_core::settings::{Declared, Key, Settings};
 use ide_factory::models::Catalog;
 use ide_factory::routing::Agent;
 use ide_factory::workflow::UserDefaults;
+use ide_terminal_config::Chord;
+use ide_ui_settings::keys::{AGENTS_OFFERED, APPEARANCE, Appearance};
 use ide_ui_settings::model::server::{DeviceView, NetworkView, RefusedView, ServerView};
 use ide_ui_settings::model::sync::Status;
 use ide_wire::{ClientInfo, ClientKind};
 use objc2::MainThreadMarker;
-use objc2_app_kit::NSWorkspace;
+use objc2_app_kit::{
+    NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication, NSEvent, NSWorkspace,
+};
 use objc2_foundation::{NSString, NSURL};
 use splat_i18n::t;
 
@@ -41,9 +46,67 @@ impl ide_ui_settings::GeneralHost for AppHost {
     fn set_terminal_font_size(&self, size: f64) {
         crate::terminal::set_font_size(size);
     }
+}
 
-    fn set_option_as_meta(&self, on: bool) {
-        crate::terminal::set_option_as_meta(on);
+impl ide_ui_settings::ShortcutsHost for AppHost {
+    fn keymap(&self) -> ide_keymap::Keymap {
+        self.context().keymap().borrow().clone()
+    }
+
+    fn chord_of(&self, event: &NSEvent) -> Option<Chord> {
+        ide_ui_terminal::chord_of(event)
+    }
+
+    fn glyphs(&self, chord: &Chord) -> String {
+        ide_ui_terminal::palette::glyphs(chord)
+    }
+
+    fn change_shortcuts(&self, changes: &[(&'static str, Option<String>)]) -> Result<(), Explained> {
+        ide_keymap::change_entries(&ide_keymap::Keymap::user_path(), changes)
+            .map_err(|error| Explained(error.explain()))?;
+        if let Some(mtm) = MainThreadMarker::new() {
+            crate::menu::reinstall(&self.context(), mtm);
+            settings_sync::request(mtm);
+        }
+        Ok(())
+    }
+}
+
+/// Has the app follow the settings `names` that no part of it owns: its appearance and the agents of new tabs.
+pub(crate) fn changed(cx: &crate::window::AppContext, names: &[String]) {
+    let is = |setting: Declared| names.iter().any(|name| name == setting.name);
+    if is(APPEARANCE.declared())
+        && let Some(mtm) = MainThreadMarker::new()
+    {
+        apply_appearance(mtm, Settings::load_user().get(&APPEARANCE));
+    }
+    if is(AGENTS_OFFERED.declared()) {
+        ide_session::agents::set_offer(Settings::load_user().get(&AGENTS_OFFERED));
+        ide_ui_agent::agents_changed();
+        crate::window::refresh_agent_choices(cx);
+    }
+}
+
+/// Applies at launch what [`changed`] follows later, before any window opens.
+pub(crate) fn launched(settings: &Settings, mtm: MainThreadMarker) {
+    apply_appearance(mtm, settings.get(&APPEARANCE));
+    ide_session::agents::set_offer(settings.get(&AGENTS_OFFERED));
+}
+
+/// Shows every window light, dark or as macOS is.
+fn apply_appearance(mtm: MainThreadMarker, appearance: Appearance) {
+    // SAFETY: AppKit sets its exported appearance names when it loads and never changes them.
+    let name = unsafe {
+        match appearance {
+            Appearance::System => None,
+            Appearance::Light => Some(NSAppearanceNameAqua),
+            Appearance::Dark => Some(NSAppearanceNameDarkAqua),
+        }
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    let wanted = name.and_then(NSAppearance::appearanceNamed);
+    if app.appearance().map(|own| own.name()) != wanted.as_ref().map(|own| own.name()) {
+        app.setAppearance(wanted.as_deref());
     }
 }
 

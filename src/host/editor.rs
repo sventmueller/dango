@@ -101,7 +101,8 @@ impl ide_ui_editor::SettingsHost for EditorHost {
             vim_mode: stored.get(&ide_ui_editor::keys::VIM_MODE),
             vim_clipboard: stored.get(&ide_ui_editor::keys::VIM_CLIPBOARD),
             show_whitespace: stored.get(&ide_ui_editor::keys::SHOW_WHITESPACE),
-            wrap: false,
+            wrap: stored.get(&ide_ui_editor::keys::WRAP_LINES),
+            sticky_lines: stored.get(&ide_ui_editor::keys::STICKY_SCROLL_LINES),
         }
     }
 

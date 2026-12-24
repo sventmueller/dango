@@ -8,8 +8,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
-    NSBox, NSButton, NSColor, NSControlSize, NSFont, NSLayoutAttribute, NSStackView, NSSwitch, NSTextField,
-    NSUserInterfaceItemIdentification, NSUserInterfaceLayoutOrientation, NSView,
+    NSBox, NSButton, NSColor, NSControlSize, NSFont, NSLayoutAttribute, NSPopUpButton, NSStackView, NSSwitch,
+    NSTextField, NSUserInterfaceItemIdentification, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::NSLocale;
 
@@ -105,6 +105,32 @@ pub(crate) fn switch(mtm: MainThreadMarker, target: &AnyObject, action: Sel, on:
 
 pub(crate) fn set_on(switch: &NSSwitch, on: bool) {
     switch.setState(isize::from(on));
+}
+
+/// A menu of `titles` with the one at `chosen` picked.
+pub(crate) fn popup<T: AsRef<str>>(
+    mtm: MainThreadMarker,
+    (target, action): (&AnyObject, Sel),
+    titles: impl IntoIterator<Item = T>,
+    chosen: usize,
+) -> Retained<NSPopUpButton> {
+    let popup = NSPopUpButton::new(mtm);
+    for title in titles {
+        popup.addItemWithTitle(&ns(title.as_ref()));
+    }
+    choose(&popup, chosen);
+    set_action(&popup, target, action);
+    popup
+}
+
+pub(crate) fn choose(popup: &NSPopUpButton, index: usize) {
+    popup.selectItemAtIndex(isize::try_from(index).unwrap_or(-1));
+}
+
+/// The place of the item `sender`, a menu, has picked.
+pub(crate) fn chosen(sender: Option<&AnyObject>) -> Option<usize> {
+    let popup = sender?.downcast_ref::<NSPopUpButton>()?;
+    usize::try_from(popup.indexOfSelectedItem()).ok()
 }
 
 /// Whether `sender`, a switch or a checkbox, is on.
@@ -210,6 +236,36 @@ pub(crate) fn grid(mtm: MainThreadMarker, rows: &[Row]) -> Retained<NSView> {
     let group = rows_stack(mtm);
     fill(&group, rows);
     boxed(mtm, &group).into_super()
+}
+
+/// A page's sections as its rows come in: each a heading with the box of its rows.
+#[derive(Default)]
+pub(crate) struct Sections {
+    done: Vec<Retained<NSView>>,
+    rows: Vec<Row>,
+}
+
+impl Sections {
+    /// Adds `row`, in a new section when `heading` titles one.
+    pub(crate) fn add(&mut self, mtm: MainThreadMarker, title: Option<&str>, row: Row) {
+        if let Some(title) = title {
+            self.close(mtm);
+            self.done.push(heading(mtm, title));
+        }
+        self.rows.push(row);
+    }
+
+    fn close(&mut self, mtm: MainThreadMarker) {
+        let rows = std::mem::take(&mut self.rows);
+        if !rows.is_empty() {
+            self.done.push(grid(mtm, &rows));
+        }
+    }
+
+    pub(crate) fn views(mut self, mtm: MainThreadMarker) -> Vec<Retained<NSView>> {
+        self.close(mtm);
+        self.done
+    }
 }
 
 /// The column of a group's rows, empty, for [`fill`] and [`boxed`].
@@ -389,6 +445,21 @@ fn add_under(row: &NSStackView, view: &NSView) {
         .widthAnchor()
         .constraintEqualToAnchor_constant(&row.widthAnchor(), -2.0 * PADDING)
         .setActive(true);
+}
+
+/// Moves `text` under the group's row that `control` stands in.
+pub(crate) fn place_under(control: &NSView, text: &NSView) {
+    let mut at = superview(control);
+    while let Some(view) = at {
+        if has_id(&view, ROW)
+            && let Some(row) = view.downcast_ref::<NSStackView>()
+        {
+            text.removeFromSuperview();
+            row.addArrangedSubview(text);
+            return;
+        }
+        at = superview(&view);
+    }
 }
 
 fn has_id(view: &NSView, id: &str) -> bool {

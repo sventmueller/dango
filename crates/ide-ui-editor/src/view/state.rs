@@ -68,6 +68,8 @@ pub(crate) struct EditorState {
     pub(crate) line_diagnostics: UserChoice<bool>,
     /// Whether editors use Vim's keys.
     pub(crate) vim: UserChoice<bool>,
+    /// Whether new editors wrap long lines.
+    pub(crate) wrap: UserChoice<bool>,
     /// Whether editors show their whitespace.
     pub(crate) whitespace: UserChoice<bool>,
     pub(crate) comparisons: Comparisons,

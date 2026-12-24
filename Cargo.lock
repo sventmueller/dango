@@ -2587,6 +2587,7 @@ dependencies = [
  "ide-core",
  "ide-workspace-hack",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3124,6 +3125,7 @@ dependencies = [
 name = "ide-ui-settings"
 version = "1.0.55"
 dependencies = [
+ "block2",
  "dispatch2",
  "ide-acp",
  "ide-agent",
@@ -3132,6 +3134,7 @@ dependencies = [
  "ide-claude",
  "ide-core",
  "ide-factory",
+ "ide-keymap",
  "ide-lsp",
  "ide-net",
  "ide-predict",
@@ -3150,6 +3153,7 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "serde",
  "splat-i18n",
 ]
 

@@ -1,7 +1,10 @@
 //! The settings of the app's windows and its log in the user's settings file, which the General page writes and the app
 //! reads.
 
+use std::collections::BTreeMap;
+
 use ide_core::settings::{Declared, Key, Sharing};
+use serde::{Deserialize, Serialize};
 
 /// The settings this module declares, for the app's registry of every setting.
 pub const SETTINGS: &[Declared] = &[
@@ -11,7 +14,34 @@ pub const SETTINGS: &[Declared] = &[
     MARKDOWN_PREVIEW.declared(),
     SHOW_IGNORED_FILES.declared(),
     HIDDEN_PANELS.declared(),
+    APPEARANCE.declared(),
+    RENAME_ON_DOUBLE_CLICK.declared(),
+    AGENTS_OFFERED.declared(),
 ];
+
+/// Whether the app's windows are light or dark.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Appearance {
+    /// As macOS is.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Appearance {
+    pub const ALL: [Appearance; 3] = [Appearance::System, Appearance::Light, Appearance::Dark];
+}
+
+/// The appearance of the app's windows.
+pub const APPEARANCE: Key<Appearance> = Key::user("appearance", Sharing::Shared, Appearance::default);
+
+/// Whether a double click on a workspace in the sidebar asks for its new name.
+pub const RENAME_ON_DOUBLE_CLICK: Key<bool> = Key::user("renameOnDoubleClick", Sharing::Shared, || true);
+
+/// Which agents new tabs offer, by id, where the user departs from what the app offers.
+pub const AGENTS_OFFERED: Key<BTreeMap<String, bool>> = Key::user("agentsOffered", Sharing::Shared, BTreeMap::new);
 
 /// Opens the folders that were open when the app quit.
 pub const REOPEN_PROJECTS: Key<bool> = Key::user("reopenProjects", Sharing::Shared, || true);

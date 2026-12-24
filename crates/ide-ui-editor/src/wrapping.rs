@@ -38,6 +38,21 @@ pub(crate) fn set_wrap(view: &EditorTextView, wrap: bool) {
     fit_width(view);
 }
 
+/// Wraps the text of `view`, newly opened, where the setting or its language says so.
+pub(crate) fn opened(view: &EditorTextView) {
+    let wrap = view.cx().editor().wrap.get_or_read(|| crate::host::settings().wrap);
+    if wrap || is_prose(view) {
+        set_wrap(view, true);
+    }
+}
+
+/// Markdown is prose, whose paragraphs are single long lines; VS Code wraps it by default as well.
+pub(crate) fn is_prose(view: &EditorTextView) -> bool {
+    view.document()
+        .language()
+        .is_some_and(ide_document::syntax::Language::is_markdown)
+}
+
 /// Keeps a wrapping view as wide as its scroll view shows, whenever that changes size.
 pub(crate) fn follow_width(scroll: &NSScrollView, view: &EditorTextView) {
     let clip = scroll.contentView();

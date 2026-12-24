@@ -337,6 +337,11 @@ fn load_clipboard(view: &EditorTextView) {
     }
 }
 
+/// Has the next key read the clipboard again, as after whether the unnamed register shares it changed.
+pub(crate) fn forget_clipboard(view: &EditorTextView) {
+    view.ivars().vim.borrow_mut().clipboard = Default::default();
+}
+
 /// Runs `f` on `view`'s Vim and applies what it did to the editor. Vim's copy takes the document's text before where it
 /// missed a change, so that no key works on an old one.
 fn run(view: &EditorTextView, f: impl FnOnce(&mut Vim) -> Outcome) {

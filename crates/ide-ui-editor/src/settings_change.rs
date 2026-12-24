@@ -8,7 +8,7 @@ use objc2_app_kit::NSView;
 
 use crate::opening::set_font_size;
 use crate::view::{EditorTextView, State};
-use crate::{blame, highlight, line_diagnostics, minimap, sticky, vim, whitespace};
+use crate::{blame, highlight, line_diagnostics, long_lines, minimap, sticky, vim, whitespace};
 
 /// The smallest size the settings offer for the code.
 pub const FONT_MIN: f64 = 8.0;
@@ -23,18 +23,22 @@ enum Change {
     Whitespace,
     Blame,
     Vim,
+    VimClipboard,
     BracketColors,
+    Wrap,
 }
 
 impl Change {
-    const ALL: [Change; 7] = [
+    const ALL: [Change; 9] = [
         Self::Minimap,
         Self::StickyLines,
         Self::LineDiagnostics,
         Self::Whitespace,
         Self::Blame,
         Self::Vim,
+        Self::VimClipboard,
         Self::BracketColors,
+        Self::Wrap,
     ];
 
     fn named(name: &str) -> Option<Self> {
@@ -48,7 +52,9 @@ impl Change {
             (crate::keys::SHOW_WHITESPACE.declared().name, Self::Whitespace),
             (crate::keys::BLAME_AT_LINE_END.declared().name, Self::Blame),
             (crate::keys::VIM_MODE.declared().name, Self::Vim),
+            (crate::keys::VIM_CLIPBOARD.declared().name, Self::VimClipboard),
             (crate::keys::BRACKET_COLORS.declared().name, Self::BracketColors),
+            (crate::keys::WRAP_LINES.declared().name, Self::Wrap),
         ]
         .into_iter()
         .find_map(|(key, change)| (key == name).then_some(change))
@@ -96,6 +102,12 @@ fn follow(cx: &State, change: Change) {
                 vim::attach(&view);
             }
         }
+        Change::VimClipboard => {
+            for view in cx.editors().live() {
+                vim::forget_clipboard(&view);
+            }
+        }
+        Change::Wrap => long_lines::follow_setting(cx),
         Change::BracketColors => {
             for view in cx.editors().live() {
                 highlight::recolor_all(&view);
@@ -155,7 +167,9 @@ mod tests {
             ("showWhitespace", Change::Whitespace),
             ("blameAtLineEnd", Change::Blame),
             ("vimMode", Change::Vim),
+            ("vimClipboard", Change::VimClipboard),
             ("bracketColors", Change::BracketColors),
+            ("wrapLines", Change::Wrap),
         ] {
             assert_eq!(Change::named(name), Some(expected));
         }

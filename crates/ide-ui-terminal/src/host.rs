@@ -9,8 +9,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use ide_core::{Ending, Spawner};
-use ide_terminal_config::Config;
 use ide_terminal_config::theme::Themes;
+use ide_terminal_config::{Config, OptionAsMeta};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::Sel;
 
@@ -256,16 +256,29 @@ pub(crate) fn ports_host() -> &'static dyn PortsHost {
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
-/// Whether ⌥ sends Meta for every key in all terminals, or only where it types no character; from the settings.
-static OPTION_AS_META: AtomicBool = AtomicBool::new(false);
+/// Whether the left and the right ⌥ send Meta for every key in all terminals, or only where they type no character;
+/// from the settings.
+static LEFT_OPTION_AS_META: AtomicBool = AtomicBool::new(false);
+static RIGHT_OPTION_AS_META: AtomicBool = AtomicBool::new(false);
 
-/// Makes ⌥ Meta for every key in all terminals, or only where it types no character.
-pub fn set_option_as_meta(on: bool) {
-    OPTION_AS_META.store(on, Ordering::Relaxed);
+/// Makes the ⌥ keys that `keys` names Meta for every key in all terminals, the others only where they type no
+/// character.
+pub fn set_option_as_meta(keys: OptionAsMeta) {
+    LEFT_OPTION_AS_META.store(keys.applies(true, false), Ordering::Relaxed);
+    RIGHT_OPTION_AS_META.store(keys.applies(false, true), Ordering::Relaxed);
 }
 
-pub(crate) fn option_as_meta() -> bool {
-    OPTION_AS_META.load(Ordering::Relaxed)
+/// Which ⌥ keys send Meta for every key.
+pub(crate) fn option_as_meta() -> OptionAsMeta {
+    match (
+        LEFT_OPTION_AS_META.load(Ordering::Relaxed),
+        RIGHT_OPTION_AS_META.load(Ordering::Relaxed),
+    ) {
+        (false, false) => OptionAsMeta::None,
+        (true, false) => OptionAsMeta::Left,
+        (false, true) => OptionAsMeta::Right,
+        (true, true) => OptionAsMeta::Both,
+    }
 }
 
 /// The app's terminal views and what belongs to them.

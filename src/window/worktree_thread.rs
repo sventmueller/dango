@@ -15,13 +15,12 @@ use crate::util::ns;
 /// opened now, as the agents of the "+" menu are: the own agent once it has a model. The menu, its check and the
 /// start all read this list.
 pub(crate) fn agents() -> Vec<(Agent, bool)> {
-    let presets = ide_ui_agent::preset_menu_agents()
-        .into_iter()
-        .filter(|(agent, _)| agent.offered());
+    let presets = ide_ui_agent::preset_menu_agents();
     let own = (Agent::Own, ide_ui_agent::own_agent::default_choice().is_some());
     std::iter::once((Agent::Claude, true))
         .chain(presets)
         .chain(std::iter::once(own))
+        .filter(|(agent, _)| agent.offered())
         .collect()
 }
 

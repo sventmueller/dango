@@ -11,39 +11,40 @@ use std::time::{Duration, SystemTime};
 use dispatch2::MainThreadBound;
 use ide_acp::Installs;
 use ide_acp::install::Plan;
-use ide_acp::register::{self, PRESETS, Preset, Register};
+use ide_acp::register::{PRESETS, Preset, Register};
 use ide_core::lane::READS;
 use ide_net::Http;
+use ide_ui_agent::Agent;
 use ide_ui_common::alert::Alert;
 use ide_ui_common::disk;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBackingStoreType, NSBezelStyle, NSButton, NSColor, NSControlSize, NSLayoutAttribute, NSPanel,
-    NSProgressIndicator, NSProgressIndicatorStyle, NSScrollView, NSStackView, NSTextField,
-    NSUserInterfaceLayoutOrientation, NSView, NSWindowStyleMask,
+    NSBezelStyle, NSButton, NSColor, NSControlSize, NSLayoutAttribute, NSProgressIndicator, NSProgressIndicatorStyle,
+    NSStackView, NSSwitch, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
-use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
 
-use crate::state::{AGENT_TAB, AgentRegistryWindow, State};
-use ide_ui_common::util::{activate, fixed_size, guarded, main_soon, ns, pin_inset, set_action};
+use crate::state::{AGENT_TAB, State};
+use ide_ui_common::util::{activate, fixed_size, guarded, main_soon, ns, set_action};
 
 use super::form::{self, WIDTH};
-use crate::model::agents::{missing, offer};
+use crate::model::agents::missing;
 use found::{Found, Have};
+use register_window::{refresh_register, show_register};
+
 mod accounts;
 mod found;
+mod offers;
+mod register_window;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::*;
 #[cfg(test)]
 mod tests;
-
-/// The width at which a registry entry's description wraps.
-const DESCRIPTION_WIDTH: f64 = 460.0;
 
 /// The room inside a group's line, at its sides and above and below it.
 const PADDING: f64 = 12.0;
@@ -78,6 +79,8 @@ pub(crate) struct AgentsIvars {
     found: RefCell<Found>,
     /// Counts the looks at the disk, so that only the latest one's answer shows.
     looks: Cell<u64>,
+    /// The switches that say whether new tabs offer an agent, each with the agent's id; their tags count them.
+    offers: RefCell<Vec<(String, Retained<NSSwitch>)>>,
     rules: Retained<super::stored_rules::StoredRules>,
     state: Weak<State>,
 }
@@ -96,6 +99,19 @@ define_class!(
         #[unsafe(method(ideAgentsAccountsToggled:))]
         fn accounts_toggled(&self, sender: Option<&AnyObject>) {
             guarded((), || accounts::toggled(sender));
+        }
+
+        #[unsafe(method(ideAgentsOfferToggled:))]
+        fn offer_toggled(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let id = usize::try_from(tag(sender))
+                    .ok()
+                    .and_then(|n| self.ivars().offers.borrow().get(n).map(|(id, _)| id.clone()));
+                if let Some(id) = id {
+                    offers::toggled(&id, form::is_on(sender));
+                }
+                self.show_offers();
+            });
         }
 
         #[unsafe(method(ideAgentsInstall:))]
@@ -381,6 +397,7 @@ impl AgentsSettings {
             waiting: Cell::new(false),
             found: RefCell::default(),
             looks: Cell::new(0),
+            offers: RefCell::default(),
             rules: super::stored_rules::StoredRules::new(mtm),
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
@@ -401,6 +418,10 @@ impl AgentsSettings {
                 t(
                     "Die Agenten, mit denen du AI-Threads startest. Bereit ist ein Agent, dessen Programm im PATH der Login-Shell liegt oder den diese App installiert hat.",
                 ),
+            ),
+            form::note(
+                mtm,
+                t("Der Schalter legt fest, ob das Menü für neue Tabs den Agenten anbietet."),
             ),
         ];
         let groups: Vec<Retained<NSView>> = [agents, register]
@@ -470,7 +491,8 @@ impl AgentsSettings {
         } else {
             unknown()
         };
-        let mut lines = vec![self.line(Some(mark), "Claude", &claude, &[])];
+        self.ivars().offers.borrow_mut().clear();
+        let mut lines = vec![self.line(Some(mark), ("Claude", Some(Agent::Claude.id())), &claude, &[])];
         for (n, preset) in PRESETS.iter().enumerate().filter(|(_, preset)| preset.offered) {
             let (mark, state, actions) = match (progress.get(preset.id), found.presets.get(preset.id)) {
                 (Some(progress), _) => (Mark::Busy, progress.clone(), Vec::new()),
@@ -485,21 +507,24 @@ impl AgentsSettings {
             } else {
                 preset.name
             };
-            lines.push(self.line(Some(mark), name, &state, &actions));
+            lines.push(self.line(Some(mark), (name, Some(preset.id)), &state, &actions));
         }
-        for (name, version) in &found.installed {
+        for (id, name, version) in &found.installed {
             let state = tf("Bereit · Version {}", &[version]);
-            lines.push(self.line(Some(Mark::Ready), name, &state, &[]));
+            lines.push(self.line(Some(Mark::Ready), (name, Some(id)), &state, &[]));
         }
         lines.push(self.line(
             Some(Mark::Blank),
-            t("Eigener Agent"),
+            (t("Eigener Agent"), Some(Agent::Own.id())),
             t("Anbieter, Modelle und Schlüssel im Tab „Eigener Agent“"),
             &[(t("Öffnen").to_string(), sel!(ideAgentsOwnSettings:), 0)],
         ));
         fill(agents, &lines);
         let (state, actions) = register_state(progress.get("").cloned(), found.register);
-        fill(register, &[self.line(None, t("ACP-Register"), &state, &actions)]);
+        fill(
+            register,
+            &[self.line(None, (t("ACP-Register"), None), &state, &actions)],
+        );
     }
 
     /// The settings window's state, while the app runs.
@@ -528,8 +553,32 @@ impl AgentsSettings {
         }
     }
 
-    /// A line of a group: the dot of `mark` if it has one, the name with its state below it, and its buttons.
-    fn line(&self, mark: Option<Mark>, name: &str, state: &str, actions: &[Action]) -> Retained<NSView> {
+    /// Shows whether new tabs offer each agent, as the settings are now.
+    pub(crate) fn show_offers(&self) {
+        offers::show(&self.ivars().offers.borrow());
+    }
+
+    /// The switch that says whether new tabs offer the agent `id`, called `name`.
+    fn offer_switch(&self, id: &str, name: &str) -> Retained<NSSwitch> {
+        let mut offers = self.ivars().offers.borrow_mut();
+        let switch = form::switch(self.mtm(), self, sel!(ideAgentsOfferToggled:), offers::offered(id));
+        switch.setTag(isize::try_from(offers.len()).unwrap_or(-1));
+        let title = t("In neuen Tabs anbieten");
+        switch.setToolTip(Some(&ns(title)));
+        ide_ui_common::util::set_label(&switch, Some(&format!("{title}: {name}")));
+        offers.push((id.to_string(), switch.clone()));
+        switch
+    }
+
+    /// A line of a group: the dot of `mark` if it has one, the name with its state below it, its buttons and, for the
+    /// agent of an id, the switch that offers it in new tabs.
+    fn line(
+        &self,
+        mark: Option<Mark>,
+        (name, agent): (&str, Option<&str>),
+        state: &str,
+        actions: &[Action],
+    ) -> Retained<NSView> {
         let mtm = self.mtm();
         let mut buttons = Vec::new();
         let mut room = WIDTH - 2.0 * PADDING;
@@ -539,6 +588,11 @@ impl AgentsSettings {
             ide_ui_common::util::set_label(&button, Some(&format!("{title}: {name}")));
             room -= button.fittingSize().width + SPACING;
             buttons.push(Retained::into_super(Retained::into_super(button)));
+        }
+        if let Some(id) = agent {
+            let switch = self.offer_switch(id, name);
+            room -= switch.fittingSize().width + SPACING;
+            buttons.push(Retained::into_super(Retained::into_super(switch)));
         }
         let mut views = Vec::new();
         if let Some(mark) = mark {
@@ -608,151 +662,5 @@ fn fill(group: &NSStackView, lines: &[Retained<NSView>]) {
                 .setActive(true);
         }
         group.addArrangedSubview(line);
-    }
-}
-
-/// What a registry entry offers this Mac, as the registry window says it.
-fn offer_text(entry: &register::Entry) -> (String, bool) {
-    let installed = installs()
-        .current(&entry.id)
-        .map(|(installed, _)| installed.version.clone());
-    offer(entry, installed.as_deref())
-}
-
-/// The registry's entries as the registry window lists them, each with its offer and its button.
-fn register_rows(
-    registry: &AgentRegistryWindow,
-    target: &AgentsSettings,
-    register: &Register,
-) -> Retained<NSStackView> {
-    let mtm = target.mtm();
-    let column = NSStackView::new(mtm);
-    column.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    column.setAlignment(NSLayoutAttribute::Leading);
-    column.setSpacing(ide_ui_common::style::space::L);
-    let mut shown = Vec::new();
-    for (n, entry) in register.entries.iter().enumerate() {
-        let name = NSTextField::labelWithString(&ns(&entry.name), mtm);
-        name.setFont(Some(&ide_ui_agent::style::bold(13.0)));
-        let description = NSTextField::wrappingLabelWithString(&ns(&entry.description), mtm);
-        description.setFont(Some(&ide_ui_agent::style::small()));
-        description.setPreferredMaxLayoutWidth(DESCRIPTION_WIDTH);
-        let (offer, installable) = offer_text(entry);
-        let state = ide_ui_agent::agent_panel::small_label(mtm, &offer);
-        let install = link(
-            mtm,
-            t("Installieren …"),
-            target,
-            sel!(ideAgentsInstallEntry:),
-            isize::try_from(n).unwrap_or(-1),
-        );
-        ide_ui_common::util::set_label(&install, Some(&format!("{}: {}", t("Installieren …"), entry.name)));
-        install.setHidden(!installable);
-        let idle = !registry.progress.borrow().contains_key(&entry.id);
-        install.setEnabled(idle);
-        let head = NSStackView::stackViewWithViews(
-            &objc2_foundation::NSArray::from_retained_slice(&[
-                Retained::into_super(Retained::into_super(name)),
-                ide_ui_agent::agent_panel::spacer(mtm),
-                Retained::into_super(Retained::into_super(install)),
-            ]),
-            mtm,
-        );
-        let block = NSStackView::stackViewWithViews(
-            &objc2_foundation::NSArray::from_retained_slice(&[
-                Retained::into_super(head),
-                Retained::into_super(Retained::into_super(description)),
-                Retained::into_super(Retained::into_super(state)),
-            ]),
-            mtm,
-        );
-        block.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        block.setAlignment(NSLayoutAttribute::Leading);
-        block.setSpacing(ide_ui_common::style::space::XXS);
-        column.addArrangedSubview(&block);
-        block
-            .widthAnchor()
-            .constraintEqualToAnchor(&column.widthAnchor())
-            .setActive(true);
-        if let Some(head) = block.arrangedSubviews().firstObject() {
-            head.widthAnchor()
-                .constraintEqualToAnchor(&block.widthAnchor())
-                .setActive(true);
-        }
-        shown.push(entry.id.clone());
-    }
-    *registry.shown.borrow_mut() = shown;
-    column
-}
-
-fn show_register(state: &State, target: &AgentsSettings) {
-    let mtm = target.mtm();
-    let Some((register, _)) = ide_session::install::cached_register() else {
-        return;
-    };
-    let registry = &state.agent_registry;
-    let panel = registry
-        .window
-        .borrow_mut()
-        .get_or_insert_with(|| {
-            let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
-                NSPanel::alloc(mtm),
-                NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(REGISTER_WIDTH, 560.0)),
-                NSWindowStyleMask::Titled | NSWindowStyleMask::Closable | NSWindowStyleMask::Resizable,
-                NSBackingStoreType::Buffered,
-                false,
-            );
-            // SAFETY: Switching it off keeps AppKit from releasing the panel behind Rust's back; the thread-local
-            // owns it.
-            unsafe { panel.setReleasedWhenClosed(false) };
-            panel.setTitle(&ns(t("ACP-Register")));
-            panel.center();
-            panel
-        })
-        .clone();
-    let rows = register_rows(registry, target, &register);
-    let document = ide_ui_common::util::flipped(mtm);
-    document.addSubview(&rows);
-    pin_inset(
-        &rows,
-        &document,
-        NSEdgeInsets {
-            top: 14.0,
-            left: 16.0,
-            bottom: 14.0,
-            right: 16.0,
-        },
-    );
-    let scroll = NSScrollView::new(mtm);
-    scroll.setHasVerticalScroller(true);
-    scroll.setDocumentView(Some(&document));
-    document.setTranslatesAutoresizingMaskIntoConstraints(false);
-    document
-        .widthAnchor()
-        .constraintEqualToAnchor(&scroll.contentView().widthAnchor())
-        .setActive(true);
-    ide_ui_common::scale::follow(&document);
-    let width = ide_ui_common::ui_size::scaled(REGISTER_WIDTH);
-    let size = panel.contentRectForFrameRect(panel.frame()).size;
-    if size.width < width {
-        panel.setContentSize(NSSize::new(width, size.height));
-    }
-    panel.setContentView(Some(&scroll));
-    panel.makeKeyAndOrderFront(None);
-}
-
-/// The registry window's width when it opens, at the default interface size.
-const REGISTER_WIDTH: f64 = 520.0;
-
-/// Redraws the registry window, if it is open, after an installation or a new fetch.
-fn refresh_register(state: &State, target: &AgentsSettings) {
-    let open = state
-        .agent_registry
-        .window
-        .borrow()
-        .as_ref()
-        .is_some_and(|p| p.isVisible());
-    if open {
-        show_register(state, target);
     }
 }

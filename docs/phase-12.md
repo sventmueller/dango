@@ -128,6 +128,7 @@ Jede Stufe endet wie die Phasen in plan.md:
   | Zustand, nie (6) | `agentChoices`, `claudeRuleFolders`, `dictationAccessibilityAsked`, `openProjects`, `openWindows`, `recentProjects` |
 
   - Neue Schlüssel dieser Phase werden abgeglichen *(G22)*: `minimap`, `stickyScrollLines`, `emmet`, `vimMode`, `vimClipboard`, `diagnosticsAtLineEnd`, `eslintFixOnSave`, `formatter`.
+  - Mit E531 kommen dazu, alle abgeglichen: `agentsOffered`, `appearance`, `renameOnDoubleClick`, `terminalCursor`, `terminalCursorBlink`, `terminalFont`, `terminalLigatures`, `terminalLineHeight`, `terminalScrollback`, `wrapLines`.
   - `keybindings.json` wird je Befehl abgeglichen, auch entfernte Überschreibungen *(C28)*.
   - Beim Eintrag `dictation` (E103) bleibt das Mikrofon beim Import lokal, alle anderen Felder werden abgeglichen *(C28)*. E103 bleibt unverändert, der Eintrag wird nicht aufgeteilt.
   - Nie abgeglichen werden außerdem Layouts, Verläufe, Checkpoints, Wiederherstellungsdaten, das Projektvertrauen (E22), installierte Werkzeuge und Schlüsselbund-Einträge.

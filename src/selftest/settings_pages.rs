@@ -688,57 +688,35 @@ fn own_agent_tab(f: Fixture) {
     let led = press(sel!(ideAgentsOwnSettings:));
     check(
         "the Agents tab leads to the own agent's tab",
-        led && selected_page() == Some(6),
+        led && selected_page() == Some(probe::AGENT_TAB),
         "",
     );
-    sheet_gone(move || general(f));
+    sheet_gone(move || editor(f));
 }
 
-fn general(f: Fixture) {
-    select_tab(0);
-    let general_shown = || selected_page() == Some(0) && probe::editor_switches().is_some();
-    wait_until(general_shown, move |_| {
+fn editor(f: Fixture) {
+    select_tab(probe::EDITOR_TAB);
+    let hints_shown = || probe::editor_switch("inlayHints");
+    let editor_shown = move || selected_page() == Some(probe::EDITOR_TAB) && hints_shown().is_some();
+    wait_until(editor_shown, move |_| {
         let hints = ide_ui_lsp::inlay::enabled();
-        let flipped = press(sel!(ideToggleInlayHints:));
-        let switched = probe::editor_switches();
+        let flipped = probe::press_editor_switch("inlayHints");
+        let switched = hints_shown();
         check(
             "the inlay hints' switch turns them over and shows it",
-            flipped && ide_ui_lsp::inlay::enabled() != hints && switched.as_ref().is_some_and(|s| s.0 != hints),
+            flipped && ide_ui_lsp::inlay::enabled() != hints && switched == Some(!hints),
             format!("{switched:?}"),
         );
         if !ide_ui_lsp::inlay::enabled() {
-            press(sel!(ideToggleInlayHints:));
+            probe::press_editor_switch("inlayHints");
         }
-        let language = ide_lsp::BUILT_IN
-            .first()
-            .map(|l| l.name().to_string())
-            .unwrap_or_default();
-        let before = ide_ui_lsp::inlay::enabled_for(&language);
-        let menu = window().and_then(|w| {
-            all_in::<NSPopUpButton>(&w).into_iter().find(|p| {
-                p.itemArray()
-                    .iter()
-                    .any(|item| item.action() == Some(sel!(ideToggleInlayLanguage:)))
-            })
-        });
-        if let Some(menu) = menu.and_then(|m| m.menu()) {
-            menu.performActionForItemAtIndex(1);
-        }
-        check(
-            "the languages' pull-down turns one language's hints over",
-            ide_ui_lsp::inlay::enabled_for(&language) != before,
-            language,
-        );
         let blame = crate::editor::blame_at_line_end();
-        let switched = control(sel!(ideToggleBlameAtLineEnd:), None)
-            .and_then(|c| c.downcast::<objc2_app_kit::NSSwitch>().ok())
-            .is_some_and(|switch| {
-                switch.setState(isize::from(!blame));
-                act(&switch)
-            });
+        let switched = probe::press_editor_switch("blameAtLineEnd");
         check(
             "the blame switch keeps what it shows",
-            switched && crate::editor::blame_at_line_end() != blame,
+            switched
+                && crate::editor::blame_at_line_end() != blame
+                && probe::editor_switch("blameAtLineEnd") == Some(!blame),
             "",
         );
         prediction(f);

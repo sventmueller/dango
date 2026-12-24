@@ -1,6 +1,8 @@
 //! What the Agents tab and the registry window say about an agent that does not start and about an entry of the
 //! registry.
 
+use std::collections::BTreeMap;
+
 use ide_acp::install::{Plan, Refusal, Source};
 use ide_acp::register::{Entry, Preset};
 use splat_i18n::{t, tf};
@@ -22,6 +24,17 @@ pub fn missing(preset: &Preset, cli: bool, claude: bool) -> (String, &'static st
         ),
         None => (t("Nicht vorhanden").to_string(), t("Installieren …")),
     }
+}
+
+/// The user's `choices` of offered agents once `id` is offered or not as `on` says; what is the default anyway leaves no
+/// entry, so that a later version can change it.
+pub fn offering(mut choices: BTreeMap<String, bool>, id: &str, on: bool, default: bool) -> BTreeMap<String, bool> {
+    if on == default {
+        choices.remove(id);
+    } else {
+        choices.insert(id.to_string(), on);
+    }
+    choices
 }
 
 /// What `entry` offers, given the version installed of it if any, and whether it can be installed.
@@ -49,6 +62,13 @@ mod tests {
     use ide_acp::register::{self, Distribution};
 
     use super::*;
+
+    #[test]
+    fn only_a_choice_against_the_default_is_kept() {
+        let off = offering(BTreeMap::new(), "gemini", false, true);
+        assert_eq!(off, BTreeMap::from([("gemini".to_string(), false)]));
+        assert!(offering(off, "gemini", true, true).is_empty());
+    }
 
     #[test]
     fn a_missing_adapter_and_the_claude_fallback_do_not_read_as_a_missing_agent() {

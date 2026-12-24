@@ -1,5 +1,7 @@
 //! What the self-test reads from and does with the parts of `agents.rs`, kept out of its production code.
 
+use objc2_app_kit::NSPanel;
+
 use super::*;
 
 /// The texts and button titles in `view`, in order, for the self-test.
@@ -35,6 +37,15 @@ impl AgentsSettings {
     /// The list of Claude's stored rules, for the self-test.
     pub(crate) fn stored_rules(&self) -> Retained<super::super::stored_rules::StoredRules> {
         self.ivars().rules.clone()
+    }
+
+    /// Which agents the switches say new tabs offer, for the self-test.
+    pub(crate) fn offers(&self) -> Vec<(String, bool)> {
+        let offers = self.ivars().offers.borrow();
+        offers
+            .iter()
+            .map(|(id, switch)| (id.clone(), switch.state() != 0))
+            .collect()
     }
 
     /// What the tab shows, line by line, for the self-test.

@@ -4,7 +4,7 @@
 use ide_document::{Change, Text};
 
 use crate::followers::Turn;
-use crate::view::{EditorTextView, Follower};
+use crate::view::{EditorTextView, Follower, State};
 
 /// As long as the longest line the syntax colouring still lexes.
 const LONGEST: usize = 20_000;
@@ -13,6 +13,18 @@ const LONGEST: usize = 20_000;
 pub(super) fn opened(view: &EditorTextView) {
     if !crate::wrapping::wraps(view) && has_long_line(view.document().text(), 0..usize::MAX, LONGEST) {
         crate::wrapping::set_wrap(view, true);
+    }
+}
+
+/// Has the open editors follow the setting once it changed; one the user wrapped by hand stays so until then.
+pub(crate) fn follow_setting(cx: &State) {
+    let wrap = crate::host::settings().wrap;
+    if cx.editor().wrap.0.replace(Some(wrap)) == Some(wrap) {
+        return;
+    }
+    for view in cx.editors().live() {
+        crate::wrapping::set_wrap(&view, wrap || crate::wrapping::is_prose(&view));
+        opened(&view);
     }
 }
 

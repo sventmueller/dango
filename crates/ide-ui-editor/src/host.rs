@@ -29,6 +29,8 @@ pub struct Settings {
     pub show_whitespace: bool,
     /// Whether long lines wrap at the editor's width in a new editor; Markdown wraps always.
     pub wrap: bool,
+    /// How many header lines Sticky Scroll holds at the top of an editor, 0 for none (E108).
+    pub sticky_lines: usize,
 }
 
 impl Default for Settings {
@@ -39,6 +41,7 @@ impl Default for Settings {
             vim_clipboard: false,
             show_whitespace: false,
             wrap: false,
+            sticky_lines: 5,
         }
     }
 }

@@ -166,6 +166,7 @@ fn main() {
             vim_clipboard: false,
             show_whitespace: false,
             wrap: false,
+            sticky_lines: 5,
         }
     );
 

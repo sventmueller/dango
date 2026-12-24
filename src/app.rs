@@ -82,6 +82,7 @@ define_class!(
                 crate::data_watch::start(&cx);
                 crate::settings_sync::launched(&cx, mtm);
                 let settings = ide_core::settings::Settings::load_user();
+                crate::settings::launched(&settings, mtm);
                 ide_ui_agent::set_text_size(settings.get(&crate::agent_tab::CHAT_FONT_SIZE));
                 ide_ui_common::ui_size::set(settings.get(&ide_ui_common::ui_size::INTERFACE_FONT_SIZE));
                 crate::terminal::follow_clicks(&cx);
@@ -397,6 +398,7 @@ fn settings_changed(back: &crate::window::Back, names: &[String]) {
     back.with(|cx| crate::host::editor_settings_changed(cx, names));
     back.with(|cx| ide_ui_settings::settings_changed(cx.settings()));
     interface_size_changed(names);
+    back.with(|cx| crate::settings::changed(cx, names));
     crate::agent_tab::settings_changed(names);
     crate::companion::settings_changed(names);
     back.with(|cx| crate::ci_rules::settings_changed(cx, names));

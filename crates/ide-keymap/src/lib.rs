@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use ide_core::paths;
 
-pub use migrate::{REMOVED, RENAMED, ReadError, SHIPPED, migrate, read_entries, write_entries};
+pub use migrate::{REMOVED, RENAMED, ReadError, SHIPPED, change_entries, migrate, read_entries, write_entries};
 
 /// A command and the shortcut it has unless the user changes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,6 +155,26 @@ pub const DEFAULTS: &[Binding] = &[
     bind("debug.toggleBreakpoints", "cmd+y"),
 ];
 
+/// The shortcuts of the menu bar's find items, which a terminal's commands may have too.
+const FINDING: [&str; 5] = ["cmd+f", "alt+cmd+f", "cmd+g", "shift+cmd+g", "cmd+e"];
+
+/// The other shortcuts of the menu bar no command of the table has, and Spotlight's.
+const FIXED: [&str; 13] = [
+    "cmd+q",
+    "cmd+h",
+    "alt+cmd+h",
+    "cmd+m",
+    "cmd+z",
+    "shift+cmd+z",
+    "cmd+x",
+    "cmd+c",
+    "cmd+v",
+    "cmd+a",
+    "alt+cmd+t",
+    "ctrl+cmd+f",
+    "cmd+space",
+];
+
 /// The modifiers a shortcut may name, in the order the table writes them.
 const MODIFIERS: [&str; 4] = ["ctrl", "alt", "shift", "cmd"];
 
@@ -175,7 +195,6 @@ pub fn split(shortcut: &str) -> Option<(Vec<&str>, &str)> {
 }
 
 /// `shortcut` with its modifiers in a fixed order, so two spellings of one shortcut compare equal.
-#[cfg(test)]
 fn normal(shortcut: &str) -> Option<String> {
     let (modifiers, key) = split(shortcut)?;
     let mut ordered: Vec<&str> = MODIFIERS.iter().copied().filter(|m| modifiers.contains(m)).collect();
@@ -251,6 +270,22 @@ impl Keymap {
         (!key.is_empty()).then_some(key)
     }
 
+    /// Whether the user gave `command` another shortcut than it has by default, or none.
+    pub fn is_changed(&self, command: &str) -> bool {
+        self.overrides.contains_key(command)
+    }
+
+    /// The other commands that have the shortcut `key` already and would get in the way of `command` with it.
+    pub fn taken(&self, command: &str, key: &str) -> Vec<&'static str> {
+        let wanted = normal(key);
+        DEFAULTS
+            .iter()
+            .map(|binding| binding.command)
+            .filter(|other| *other != command && clash(&[command, other]))
+            .filter(|other| self.key(other).and_then(normal) == wanted)
+            .collect()
+    }
+
     /// The commands that act on the terminal with the keyboard focus, each with its shortcut.
     pub fn terminal_keys(&self) -> impl Iterator<Item = (&'static str, &str)> {
         DEFAULTS
@@ -272,9 +307,21 @@ impl Keymap {
     }
 }
 
+/// Whether the menu bar keeps the shortcut `key` for something the user cannot change, so that `command` cannot have it;
+/// a terminal's command can have those of the find items, as the terminal with the focus takes them before the menus.
+pub fn is_fixed(command: &str, key: &str) -> bool {
+    let in_terminal = DEFAULTS.iter().any(|b| b.command == command && b.in_terminal);
+    let finding = FINDING.iter().filter(|_| !in_terminal);
+    FIXED.iter().chain(finding).any(|fixed| is_same(fixed, key))
+}
+
+/// Whether two spellings name one shortcut.
+pub fn is_same(one: &str, other: &str) -> bool {
+    normal(one) == normal(other)
+}
+
 /// Whether `commands`, which claim one shortcut, get in each other's way. The terminal with the focus takes the
 /// shortcut first, so its command may share it only with commands on an editor's text, which mean nothing there.
-#[cfg(test)]
 fn clash(commands: &[&str]) -> bool {
     let in_terminal = |command: &str| DEFAULTS.iter().any(|b| b.command == command && b.in_terminal);
     let of_the_editor = |command: &str| ["format.", "edit.", "code."].iter().any(|p| command.starts_with(p));
@@ -333,6 +380,29 @@ mod tests {
             keymap.conflicts(),
             vec![("cmd+1".to_string(), vec!["panel.files", "panel.git"])]
         );
+    }
+
+    #[test]
+    fn a_shortcut_is_taken_only_by_a_command_it_gets_in_the_way_of() {
+        let keymap = Keymap::default();
+        assert_eq!(keymap.taken("file.new", "cmd+t"), ["tab.new"]);
+        assert_eq!(keymap.taken("file.save", "cmd+shift+n"), ["window.new"], "in any order");
+        assert!(keymap.taken("tab.new", "cmd+t").is_empty(), "its own");
+        assert!(keymap.taken("terminal.selectBlock", "cmd+/").is_empty(), "the editor's");
+        assert_eq!(keymap.taken("terminal.selectBlock", "cmd+i"), ["terminal.inputField"]);
+    }
+
+    #[test]
+    fn the_menu_bars_own_shortcuts_are_free_only_for_the_terminal() {
+        assert!(is_fixed("tab.new", "cmd+q"));
+        assert!(is_fixed("tab.new", "cmd+shift+z"));
+        assert!(is_fixed("tab.new", "cmd+f"));
+        assert!(!is_fixed("terminal.selectBlock", "cmd+f"));
+        assert!(is_fixed("terminal.selectBlock", "cmd+c"));
+        assert!(!is_fixed("tab.new", "cmd+t"));
+        for binding in DEFAULTS {
+            assert!(!is_fixed(binding.command, binding.key), "{}", binding.command);
+        }
     }
 
     #[test]

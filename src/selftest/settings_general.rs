@@ -1,6 +1,7 @@
 //! The `settings-general` scenario: a damaged settings file is named on the General tab and left alone; each switch,
 //! the font size's stepper and the search engine's menu on that tab store what they show at once, as do the switches
-//! of the Terminal tab; the open window follows the interface size its stepper stores; the Agents tab lists the agents
+//! and menus of the Terminal tab and the switches of the Editor tab; the Shortcuts tab takes a shortcut, moves one
+//! from another command and gives the default back; the open window follows the interface size its stepper stores; the Agents tab lists the agents
 //! again when they change while it is open, in a page as tall as the list; a change of the CI settings from elsewhere
 //! reaches the open window; a new iPhone is asked about and, refused, listed on the Server page, where it can be let
 //! in.
@@ -18,6 +19,7 @@ use objc2_app_kit::{
 use super::helpers::{answer_alert_saying, texts_in, wait_until};
 use super::{check, give_up};
 
+mod choices;
 mod iphones;
 
 const NAME: &str = "settings-general";
@@ -163,23 +165,18 @@ fn general() {
     let Some(view) = general_view() else {
         return give_up(NAME, "the settings window has its General tab");
     };
-    let switches: [(Sel, Key<bool>, &str); 6] = [
+    let switches: [(Sel, Key<bool>, &str); 5] = [
         (sel!(ideToggleReopen:), keys::REOPEN_PROJECTS, "reopen"),
         (sel!(ideTogglePreviewTabs:), keys::PREVIEW_TABS, "preview tabs"),
         (
-            sel!(ideToggleMarkdownPreview:),
-            keys::MARKDOWN_PREVIEW,
-            "Markdown preview",
+            sel!(ideToggleRenameOnDoubleClick:),
+            keys::RENAME_ON_DOUBLE_CLICK,
+            "rename on double click",
         ),
         (
             sel!(ideToggleShowIgnoredFiles:),
             keys::SHOW_IGNORED_FILES,
             "ignored files",
-        ),
-        (
-            sel!(ideToggleFormatOnSave:),
-            ide_ui_lsp::keys::FORMAT_ON_SAVE,
-            "format on save",
         ),
         (sel!(ideToggleVerboseLog:), keys::VERBOSE_LOG, "verbose log"),
     ];
@@ -195,15 +192,23 @@ fn general() {
         |terminal| stored_as_shown(&terminal, ide_ui_settings::probe::terminal_switches()),
     );
     check(
-        "each switch of the Terminal tab, ⌥ as Meta among them, stores what it shows, on and off",
+        "each switch of the Terminal tab stores what it shows, on and off",
         wrong.is_empty(),
         wrong.join("; "),
     );
+    let wrong = ide_ui_settings::probe::wrong_editor_switches();
+    check(
+        "each switch of the Editor tab stores what it shows, on and off",
+        wrong.is_empty(),
+        wrong.join("; "),
+    );
+    choices::appearance(&view);
+    choices::terminal();
     font_and_engine(&view);
     larger_text(|| {
         wait_until(
             || ide_ui_settings::probe::window().is_some_and(|w| w.isVisible()),
-            |_| agents(),
+            |_| choices::pictures(agents),
         )
     });
 }
@@ -354,6 +359,7 @@ fn agents() {
             same && !ide_ui_settings::probe::agents_lines().is_empty(),
             detail,
         );
+        choices::offers();
         let entry = "git.settings-general.example=gitlab";
         let mut settings = Settings::load_user();
         let mut hosts = settings.get(&crate::ci_panel::CI_HOSTS);
