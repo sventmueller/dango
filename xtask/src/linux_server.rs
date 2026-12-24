@@ -135,7 +135,7 @@ fn servers(sh: &mut dyn Shell, bundle: Build) -> Result<Servers, String> {
 
 fn servers_in(sh: &mut dyn Shell, bundle: Build, dir: &Path) -> Result<Servers, String> {
     match bundle {
-        Build::Release | Build::Distribution => build_in(sh, dir, &root()),
+        Build::Release | Build::Distribution(_) => build_in(sh, dir, &root()),
         Build::Debug => Ok(LINUX
             .iter()
             .map(|(target, arch)| (program_in(dir, target), *arch))
@@ -162,13 +162,13 @@ pub(crate) fn beside<T>(bundle: Build, mac: impl FnOnce() -> Result<T, String>) 
 }
 
 /// Puts `servers` packed into `resources` of the bundle: a remote host gets one of them once, every Mac carries both.
-pub(crate) fn carry(servers: Servers, resources: &Path) -> Result<(), String> {
+pub(crate) fn carry(servers: &Servers, resources: &Path) -> Result<(), String> {
     for (program, arch) in servers {
         let folder = resources.join(RESOURCES).join(arch);
         files::create_dir_all(&folder)?;
         let packed = program.with_file_name(CARRIED);
-        if !is_current(&packed, &program) {
-            packing::pack_program(&program, &packed)?;
+        if !is_current(&packed, program) {
+            packing::pack_program(program, &packed)?;
         }
         files::copy(&packed, folder.join(CARRIED))?;
     }
@@ -202,7 +202,7 @@ mod tests {
     fn a_self_test_bundle_carries_no_server() {
         let resources = crate::shell::fake::scratch("linux-server-carry");
         let mut sh = crate::shell::fake::Fake::new(|_: &Command, _: &str| (1, String::new()));
-        carry(servers(&mut sh, Build::of(true, true)).unwrap(), &resources).unwrap();
+        carry(&servers(&mut sh, Build::of(true, true)).unwrap(), &resources).unwrap();
         assert!(sh.commands.is_empty(), "nothing built");
         assert!(!resources.join(RESOURCES).exists());
     }
@@ -241,7 +241,7 @@ mod tests {
         let dir = crate::shell::fake::scratch("linux-server-build");
         let resources = dir.join("Resources");
         let mut sh = building(&dir, true);
-        carry(servers_in(&mut sh, Build::Release, &dir).unwrap(), &resources).unwrap();
+        carry(&servers_in(&mut sh, Build::Release, &dir).unwrap(), &resources).unwrap();
         assert_eq!(sh.of("rsync").len(), REPOSITORIES.len());
         assert!(sh.of("rsync").iter().all(|line| line.contains("H /dist")));
         let builds = sh.of("/rt/bin/cargo");
@@ -267,7 +267,7 @@ mod tests {
         std::fs::create_dir_all(left.parent().unwrap()).unwrap();
         std::fs::write(&left, "built".repeat(100)).unwrap();
         let mut sh = building(&dir, true);
-        carry(servers_in(&mut sh, Build::of(false, false), &dir).unwrap(), &resources).unwrap();
+        carry(&servers_in(&mut sh, Build::of(false, false), &dir).unwrap(), &resources).unwrap();
         assert!(sh.commands.is_empty());
         assert!(resources.join(RESOURCES).join(LINUX[1].1).join(CARRIED).exists());
         assert!(!resources.join(RESOURCES).join(LINUX[0].1).exists());

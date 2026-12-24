@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use ide_product::{BUNDLE_ID, NAME, URL_SCHEME};
 
-use crate::target_dir;
+use crate::{Processor, target_dir};
 
 /// Which app a bundle holds. Debug and selftest builds are apps of their own: they keep their settings, data and URL
 /// scheme apart from the app in use, and macOS cannot mistake an outdated debug build for it.
@@ -16,8 +16,8 @@ pub(crate) enum Build {
     Release,
     /// The app with its selftest built in, optimised or not, and with dictation for the scenarios that need it.
     Selftest { release: bool, dictation: bool },
-    /// The universal release with Sparkle, for the disk image and Homebrew; the same app as `Release` to macOS.
-    Distribution,
+    /// The release for one processor with Sparkle, for its disk image and Homebrew; the same app as `Release` to macOS.
+    Distribution(Processor),
 }
 
 impl Build {
@@ -35,20 +35,21 @@ impl Build {
     pub(crate) fn release(self) -> bool {
         match self {
             Build::Debug => false,
-            Build::Release | Build::Distribution => true,
+            Build::Release | Build::Distribution(_) => true,
             Build::Selftest { release, .. } => release,
         }
     }
 
     /// Only the disk image carries Sparkle: an update must not replace a build of one's own.
     pub(crate) fn updates(self) -> bool {
-        self == Build::Distribution
+        matches!(self, Build::Distribution(_))
     }
 
     /// The folder under `target/` the bundle lands in.
     pub(crate) fn folder(self) -> &'static str {
         match self {
-            Build::Distribution => "distribution",
+            Build::Distribution(Processor::AppleSilicon) => "distribution/arm64",
+            Build::Distribution(Processor::Intel) => "distribution/x86_64",
             _ => self.profile(),
         }
     }
@@ -56,7 +57,7 @@ impl Build {
     /// Whether the program has dictation, which builds whisper.cpp; every app build has it, only some scenarios do.
     pub(crate) fn dictation(self) -> bool {
         match self {
-            Build::Debug | Build::Release | Build::Distribution => true,
+            Build::Debug | Build::Release | Build::Distribution(_) => true,
             Build::Selftest { dictation, .. } => dictation,
         }
     }
@@ -82,7 +83,7 @@ impl Build {
     pub(crate) fn variant(self) -> Option<&'static str> {
         match self {
             Build::Debug => Some("Debug"),
-            Build::Release | Build::Distribution => None,
+            Build::Release | Build::Distribution(_) => None,
             Build::Selftest { .. } => Some("Selftest"),
         }
     }
@@ -100,7 +101,7 @@ impl Build {
     pub(crate) fn url_scheme(self) -> Option<String> {
         match self {
             Build::Debug => Some(format!("{URL_SCHEME}-debug")),
-            Build::Release | Build::Distribution => Some(URL_SCHEME.to_string()),
+            Build::Release | Build::Distribution(_) => Some(URL_SCHEME.to_string()),
             Build::Selftest { .. } => None,
         }
     }

@@ -113,7 +113,10 @@ mod tests {
     #[test]
     fn each_build_has_a_server_of_its_own() {
         assert_eq!(bundle_id(Build::Release), SERVER_BUNDLE_ID);
-        assert_eq!(bundle_id(Build::Distribution), SERVER_BUNDLE_ID);
+        assert_eq!(
+            bundle_id(Build::Distribution(crate::Processor::Intel)),
+            SERVER_BUNDLE_ID
+        );
         assert_eq!(bundle_id(Build::Debug), format!("{SERVER_BUNDLE_ID}.debug"));
         assert_eq!(name(Build::Debug), format!("{NAME} Server Debug"));
     }

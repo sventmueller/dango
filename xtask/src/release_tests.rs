@@ -9,6 +9,8 @@ use ide_product::{BUNDLE_ID, NAME};
 use super::*;
 use crate::shell::fake::{Answer, Fake, arg, scratch};
 
+const ARM: Processor = Processor::AppleSilicon;
+
 const SIGNATURE: &str = "sparkle:edSignature=\"c2ln\" length=\"11\"\n";
 
 fn write(path: &Path, content: &str) {
@@ -24,7 +26,7 @@ fn stand_in(cmd: &Command, line: &str) -> Answer {
         .and_then(|n| n.to_str())
         .unwrap_or_default();
     match (program, words.get(1).copied().unwrap_or_default()) {
-        ("lipo", "-archs") => (0, "x86_64 arm64\n".into()),
+        ("lipo", "-archs") => (0, "arm64\n".into()),
         ("hdiutil", "create") => {
             let staging = arg(cmd, Some("-srcfolder"));
             let link = std::fs::read_link(staging.join("Applications"));
@@ -62,19 +64,18 @@ fn assembled(test: &str) -> (PathBuf, PathBuf) {
     let dir = scratch(test);
     let app = dir.join(format!("{NAME}.app"));
     std::fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
-    let server = crate::bundle::server_app::bundle(&app, Build::Distribution);
+    let server = crate::bundle::server_app::bundle(&app, Build::Distribution(ARM));
     std::fs::create_dir_all(server.join("Contents")).unwrap();
     (dir, app)
 }
 
-fn signing<'a>(dir: &'a Path, notarize: bool, mount: &'a Path, login: &'a notary::Login) -> Signing<'a> {
+fn signing<'a>(dir: &'a Path, notarize: bool, login: &'a notary::Login) -> Signing<'a> {
     Signing {
         identity: "HASH",
         notarize,
-        layout: false,
+        layout: None,
         login,
         sparkle: dir,
-        mount,
     }
 }
 
@@ -89,10 +90,9 @@ fn verbs<'a>(sh: &'a Fake<impl FnMut(&Command, &str) -> Answer>, program: &str) 
 #[test]
 fn a_dry_run_packs_the_signed_app_into_a_checked_image_without_asking_apple() {
     let (dir, app) = assembled("release-dry-run");
-    let mount = dir.join("mount");
     let mut sh = Fake::new(stand_in);
     let login = notary::Login::profile();
-    let (image, signature, ()) = package(&mut sh, &app, &signing(&dir, false, &mount, &login), |_| Ok(())).unwrap();
+    let (image, signature, ()) = package(&mut sh, &app, ARM, &signing(&dir, false, &login), |_| Ok(())).unwrap();
 
     assert_eq!(image, dir.join(format!("{NAME}.dmg")));
     assert_eq!(signature, "sparkle:edSignature=\"DRY-RUN-NOT-SIGNED\" length=\"11\"");
@@ -113,7 +113,7 @@ fn a_dry_run_packs_the_signed_app_into_a_checked_image_without_asking_apple() {
     );
     let verified = format!(
         "codesign --verify --deep --strict {}",
-        mount.join(format!("{NAME}.app")).display()
+        app.with_extension("mount").join(format!("{NAME}.app")).display()
     );
     assert!(sh.commands.contains(&verified), "{:?}", sh.commands);
     let checked_twice = 2 * (2 + SERVICES.len());
@@ -129,10 +129,9 @@ fn a_dry_run_packs_the_signed_app_into_a_checked_image_without_asking_apple() {
 #[test]
 fn a_notarized_release_staples_the_app_and_the_image_and_signs_the_image_for_sparkle() {
     let (dir, app) = assembled("release-notarized");
-    let mount = dir.join("mount");
     let mut sh = Fake::new(stand_in);
     let login = notary::Login::profile();
-    let (image, signature, beside) = package(&mut sh, &app, &signing(&dir, true, &mount, &login), |image| {
+    let (image, signature, beside) = package(&mut sh, &app, ARM, &signing(&dir, true, &login), |image| {
         Ok(image.to_path_buf())
     })
     .unwrap();
@@ -208,13 +207,13 @@ fn an_image_whose_applications_link_leads_elsewhere_fails_and_is_still_unmounted
         }
         stand_in(cmd, line)
     });
-    let failed = check_image(&mut sh, &dir.join("Dango.dmg"), &mount).unwrap_err();
+    let failed = check_image(&mut sh, &dir.join("Dango.dmg"), &mount, ARM).unwrap_err();
     assert_eq!(failed, "the Applications link leads to /Users");
     assert_eq!(verbs(&sh, "hdiutil").last(), Some(&"detach"));
 
     let mut sh = Fake::new(stand_in);
     std::fs::create_dir_all(&mount).unwrap();
-    assert!(check_image(&mut sh, &dir.join("Dango.dmg"), &mount).is_ok());
+    assert!(check_image(&mut sh, &dir.join("Dango.dmg"), &mount, ARM).is_ok());
     assert_eq!(
         verbs(&sh, "hdiutil"),
         ["verify", "detach", "attach", "detach"],
@@ -224,65 +223,69 @@ fn an_image_whose_applications_link_leads_elsewhere_fails_and_is_still_unmounted
 }
 
 #[test]
-fn publishing_writes_the_image_its_notes_the_feed_and_the_cask() {
+fn publishing_writes_both_images_their_notes_the_feed_and_the_cask() {
     let dir = scratch("release-publish");
     let out = dir.join("out");
     write(&out.join("stale.txt"), "from the run before");
-    let image = dir.join(format!("{NAME}.dmg"));
-    write(&image, "image bytes");
+    let packed = Processor::ALL.map(|processor| {
+        let folder = dir.join(processor.arch());
+        write(&folder.join("image.dmg"), processor.arch());
+        write(&folder.join("made.delta"), &format!("patch {}", processor.arch()));
+        Packed {
+            processor,
+            image: folder.join("image.dmg"),
+            signature: SIGNATURE.trim().into(),
+            deltas: vec![crate::delta::Delta {
+                from: "1.2.2".into(),
+                file: folder.join("made.delta"),
+                signature: SIGNATURE.trim().into(),
+            }],
+        }
+    });
     let notes = vec![
         ("en".to_string(), "- New.\n".to_string()),
         ("de".to_string(), "- Neu.\n".to_string()),
     ];
     let mut sh = Fake::new(|_: &Command, line: &str| match line.split(' ').next() {
         Some("date") => (0, "Fri, 13 Nov 2026 12:00:00 +0000\n".into()),
-        Some("shasum") => (0, "abc123  some/path\n".into()),
+        Some("shasum") if line.ends_with("-arm64.dmg") => (0, "abc123  some/path\n".into()),
+        Some("shasum") => (0, "def456  some/path\n".into()),
         _ => (0, String::new()),
     });
-    let made = dir.join("made.delta");
-    write(&made, "patch");
-    let deltas = [crate::delta::Delta {
-        from: "1.2.2".into(),
-        file: made.clone(),
-        signature: SIGNATURE.trim().into(),
-    }];
-    let release = Published {
+    let mut release = Published {
         version: "1.2.3",
-        image: &image,
-        signature: SIGNATURE.trim(),
+        packed: &packed,
         releases: "https://h.example/r",
         homepage: "https://h.example/",
         notes: &notes,
-        deltas: &deltas,
     };
     publish(&mut sh, &out, true, &release).unwrap();
 
-    assert!(!out.join("stale.txt").exists() && !image.exists());
-    let published = out.join(updates::image_name("1.2.3"));
-    assert_eq!(std::fs::read_to_string(&published).unwrap(), "image bytes");
-    assert_eq!(
-        std::fs::read_to_string(out.join(format!("{NAME}-1.2.3.md"))).unwrap(),
-        "- New.\n"
-    );
-    let feed = std::fs::read_to_string(out.join(updates::FEED)).unwrap();
+    assert!(!out.join("stale.txt").exists());
+    let read = |name: String| std::fs::read_to_string(out.join(name)).unwrap();
+    assert_eq!(read(format!("{NAME}-1.2.3.md")), "- New.\n");
+    let feed = read(updates::FEED.into());
     assert!(
         feed.contains("<pubDate>Fri, 13 Nov 2026 12:00:00 +0000</pubDate>"),
         "{feed}"
     );
-    assert!(feed.contains(&updates::image_url("https://h.example/r", "1.2.3")));
     assert!(feed.contains("xml:lang=\"de\"><![CDATA[- Neu.]]>"));
-    assert!(feed.contains(&format!(
-        "url=\"{}\" sparkle:deltaFrom=\"1.2.2\"",
-        updates::delta_url("https://h.example/r", "1.2.2", "1.2.3")
-    )));
-    assert!(!made.exists());
-    assert_eq!(
-        std::fs::read_to_string(out.join(updates::delta_name("1.2.2", "1.2.3"))).unwrap(),
-        "patch"
-    );
-    let cask = std::fs::read_to_string(out.join(cask::file_name())).unwrap();
+    for (packed, processor) in packed.iter().zip(Processor::ALL) {
+        assert!(!packed.image.exists() && !packed.deltas[0].file.exists());
+        assert_eq!(read(updates::image_name("1.2.3", processor)), processor.arch());
+        assert_eq!(
+            read(updates::delta_name("1.2.2", "1.2.3", processor)),
+            format!("patch {}", processor.arch())
+        );
+        assert!(feed.contains(&updates::image_url("https://h.example/r", "1.2.3", processor)));
+        assert!(feed.contains(&format!(
+            "url=\"{}\" sparkle:deltaFrom=\"1.2.2\"",
+            updates::delta_url("https://h.example/r", "1.2.2", "1.2.3", processor)
+        )));
+    }
+    let cask = read(cask::file_name());
     assert!(
-        cask.contains("sha256 \"abc123\"") && cask.contains("version \"1.2.3\""),
+        cask.contains("sha256 arm:   \"abc123\",\n         intel: \"def456\"") && cask.contains("version \"1.2.3\""),
         "{cask}"
     );
     assert_eq!(
@@ -293,7 +296,9 @@ fn publishing_writes_the_image_its_notes_the_feed_and_the_cask() {
         sh.of("ruby"),
         [format!("ruby -c {}", out.join(cask::file_name()).display())]
     );
-    assert_eq!(sh.of("shasum"), [format!("shasum -a 256 {}", published.display())]);
+    release.packed = &[];
+    let missing = publish(&mut sh, &out, true, &release).unwrap_err();
+    assert_eq!(missing, "a release needs one disk image for each processor");
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -400,34 +405,16 @@ fn a_failed_check_before_the_build_says_how_to_put_it_right() {
 }
 
 #[test]
-fn finder_lays_out_only_an_image_it_can_see_mounted() {
-    let attached = "/dev/disk4\tGUID_partition_scheme\t\n/dev/disk4s1\tApple_HFS\t/Volumes/Dango 1\n";
-    assert_eq!(mount_point(attached), Some(PathBuf::from("/Volumes/Dango 1")));
-    assert_eq!(mount_point("/dev/disk4\tGUID_partition_scheme\t\n"), None);
-
-    let (dir, app) = assembled("release-layout");
-    let mut sh = Fake::new(stand_in);
-    let failed = disk_image(&mut sh, &app, true).unwrap_err();
-    assert_eq!(failed, "hdiutil attach reported no mount point");
-    assert_eq!(verbs(&sh, "hdiutil"), ["create", "attach"]);
-    assert!(sh.of("hdiutil")[1].starts_with("hdiutil attach -readwrite -noverify -noautoopen"));
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
 fn the_debug_symbols_of_every_program_stay_beside_the_release() {
     let mut sh = Fake::new(|_: &Command, _: &str| (0, String::new()));
-    let kept = keep_dsyms(&mut sh, Path::new("/dist"), "1.2.3").unwrap();
-    assert_eq!(kept, PathBuf::from(format!("/dist/{NAME}-1.2.3-dSYMs")));
-    let names: Vec<&str> = std::iter::once(PROGRAM)
-        .chain(SERVICES.iter().map(|service| service.program))
-        .chain(std::iter::once(crate::bundle::server_app::PROGRAM))
-        .collect();
+    let kept = keep_dsyms(&mut sh, Path::new("/dist"), "1.2.3", Processor::Intel).unwrap();
+    assert_eq!(kept, PathBuf::from(format!("/dist/{NAME}-1.2.3-x86_64-dSYMs")));
+    let names = program_names();
     assert_eq!(sh.commands.len(), names.len());
     for (line, name) in sh.commands.iter().zip(names) {
         let copied = format!(
             "ditto {} {}",
-            universal_dsym(name).display(),
+            mac_dsym(Processor::Intel, name).display(),
             kept.join(format!("{name}.dSYM")).display()
         );
         assert_eq!(*line, copied);

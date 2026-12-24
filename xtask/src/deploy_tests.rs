@@ -1,5 +1,6 @@
 //! Recovery and publication boundaries without Apple or GitHub.
 
+use super::feed_tests::feed_of;
 use super::*;
 use std::os::unix::process::ExitStatusExt;
 use std::process::{ExitStatus, Output};
@@ -110,11 +111,14 @@ fn a_version_tag_is_reused_only_for_the_same_commit() {
     files::remove_dir_all(&dir).unwrap();
 }
 
-fn deltas() -> Vec<String> {
-    vec!["0.1.2".into(), "0.1.1".into()]
+fn deltas() -> Vec<(Processor, String)> {
+    Processor::ALL
+        .into_iter()
+        .flat_map(|processor| ["0.1.2", "0.1.1"].map(|from| (processor, from.to_string())))
+        .collect()
 }
 
-fn deployment() -> Deployment {
+pub(super) fn deployment() -> Deployment {
     Deployment {
         version: "0.1.3".into(),
         source_commit: "source".into(),
@@ -152,7 +156,7 @@ fn changed_or_missing_assets_stop_a_resumed_deploy() {
             .contains("changed after notarization")
     );
     let mut incomplete = deployment();
-    incomplete.files.remove("Dango.dmg");
+    incomplete.files.remove("Dango-x86_64.dmg");
     assert!(incomplete.verify(&mut sh, Path::new("/dist")).is_err());
     let mut stray = deployment();
     stray.files.insert("notes.txt".into(), "digest".into());
@@ -161,9 +165,11 @@ fn changed_or_missing_assets_stop_a_resumed_deploy() {
 
 #[test]
 fn the_deltas_are_the_files_that_patch_up_to_the_version() {
-    let mut deltas = deployment().deltas();
-    deltas.sort();
-    assert_eq!(deltas, ["0.1.1", "0.1.2"]);
+    let mut found = deployment().deltas();
+    found.sort();
+    let mut expected = deltas();
+    expected.sort();
+    assert_eq!(found, expected);
     assert!(assets("0.1.3", &[]).iter().all(|file| !file.ends_with(".delta")));
 }
 
@@ -252,49 +258,6 @@ fn publishing_needs_the_release_commit_on_origin_and_every_notarized_file_in_the
         assert!(error.contains(refusal), "{error}");
         assert!(!sh.commands.iter().any(|c| c.contains("release edit")));
     }
-}
-
-#[test]
-fn only_a_feed_that_offers_the_signed_image_and_deltas_of_the_version_passes() {
-    let dir = scratch("deploy-feed");
-    files::write(dir.join("Dango.dmg"), [0u8; 42]).unwrap();
-    for (from, length) in [("0.1.2", 7), ("0.1.1", 9)] {
-        files::write(dir.join(updates::delta_name(from, "0.1.3")), vec![0u8; length]).unwrap();
-    }
-    let feed = |version: &str, signature: &str, length: u64, deltas: &[(&str, u64)]| {
-        let url = updates::image_url(updates::RELEASES, "0.1.3");
-        let mut feed = format!(
-            "<sparkle:version>{version}</sparkle:version>\n<enclosure url=\"{url}\" sparkle:edSignature=\"{signature}\" \
-             length=\"{length}\" type=\"application/octet-stream\"/>\n"
-        );
-        for (from, length) in deltas {
-            feed.push_str(&format!(
-                "<enclosure url=\"{}\" sparkle:deltaFrom=\"{from}\" sparkle:edSignature=\"ZA==\" length=\"{length}\" \
-                 type=\"application/octet-stream\"/>\n",
-                updates::delta_url(updates::RELEASES, from, "0.1.3")
-            ));
-        }
-        feed
-    };
-    let both = [("0.1.2", 7), ("0.1.1", 9)];
-    files::write(dir.join(updates::FEED), feed("0.1.3", "c2ln", 42, &both)).unwrap();
-    deployment().check_feed(&dir).unwrap();
-    for wrong in [
-        feed("0.1.2", "c2ln", 42, &both),
-        feed("0.1.3", "DRY-RUN-NOT-SIGNED", 42, &both),
-        feed("0.1.3", "c2ln", 41, &both),
-        feed("0.1.3", "c2ln", 42, &both[..1]),
-        feed("0.1.3", "c2ln", 42, &[("0.1.2", 7), ("0.1.1", 8)]),
-        feed("0.1.3", "c2ln", 42, &[("0.1.2", 7), ("0.1.1", 9), ("0.1.0", 5)]),
-    ] {
-        files::write(dir.join(updates::FEED), wrong).unwrap();
-        assert!(deployment().check_feed(&dir).is_err());
-    }
-    let mut without = deployment();
-    without.files.retain(|file, _| !file.ends_with(".delta"));
-    files::write(dir.join(updates::FEED), feed("0.1.3", "c2ln", 42, &[])).unwrap();
-    without.check_feed(&dir).unwrap();
-    files::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -402,18 +365,15 @@ impl<F: FnMut(&str) -> (i32, String)> Shell for Mixed<F> {
     }
 }
 
-/// What the notarized release of 0.1.1 leaves in `dist` before deploy copies its image to `Dango.dmg`.
+/// What the notarized release of 0.1.1 leaves in `dist` before deploy copies its images to the names that stay the same.
 fn write_release(dist: &Path) -> Result<(), String> {
     files::create_dir_all(dist)?;
-    files::write(dist.join(updates::image_name("0.1.1")), [1u8; 42])?;
+    for processor in Processor::ALL {
+        files::write(dist.join(updates::image_name("0.1.1", processor)), [1u8; 42])?;
+    }
     files::write(dist.join("Dango-0.1.1.md"), "Notes.\n")?;
     files::write(dist.join(cask::file_name()), "cask \"dango\"\n")?;
-    let url = updates::image_url(updates::RELEASES, "0.1.1");
-    let feed = format!(
-        "<sparkle:version>0.1.1</sparkle:version>\n<enclosure url=\"{url}\" sparkle:edSignature=\"c2ln\" length=\"42\" \
-         type=\"application/octet-stream\"/>\n"
-    );
-    files::write(dist.join(updates::FEED), feed)
+    files::write(dist.join(updates::FEED), feed_of("0.1.1", "c2ln", 42, &[]))
 }
 
 /// A repository prepared for 0.1.1 with its notarized files in `dist`, which a draft on GitHub holds once uploaded.
@@ -421,7 +381,9 @@ fn notarized(name: &str) -> (std::path::PathBuf, Git, Deployment) {
     let (dir, git, mut prepared) = prepared_repository(name);
     let dist = dir.join("dist");
     write_release(&dist).unwrap();
-    files::write(dist.join("Dango.dmg"), [1u8; 42]).unwrap();
+    for processor in Processor::ALL {
+        files::write(dist.join(updates::latest_image_name(processor)), [1u8; 42]).unwrap();
+    }
     for file in assets("0.1.1", &[]) {
         let digest = updates::sha256(&mut System, &dist.join(&file)).unwrap();
         prepared.files.insert(file, digest);
@@ -634,10 +596,12 @@ fn a_deploy_bumps_the_build_notarizes_it_and_ships_the_release() {
     assert!(git.output(&mut System, &["status", "--porcelain"]).unwrap().is_empty());
     let pushed = git.output(&mut System, &["ls-remote", "origin"]).unwrap();
     assert!(pushed.contains("refs/tags/v0.1.1"), "{pushed}");
-    assert_eq!(
-        files::read(dist.join("Dango.dmg")).unwrap(),
-        files::read(dist.join(updates::image_name("0.1.1"))).unwrap()
-    );
+    for processor in Processor::ALL {
+        assert_eq!(
+            files::read(dist.join(updates::latest_image_name(processor))).unwrap(),
+            files::read(dist.join(updates::image_name("0.1.1", processor))).unwrap()
+        );
+    }
     assert!(!dist.join(MANIFEST).exists());
     assert!(sh.commands.iter().any(|c| c.starts_with("gh release edit v0.1.1")));
     files::remove_dir_all(&dir).unwrap();

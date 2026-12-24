@@ -20,6 +20,7 @@ mod delta;
 mod deploy;
 mod deps;
 mod detached;
+mod disk_image;
 #[cfg(target_os = "macos")]
 #[expect(unsafe_code, reason = "CoreGraphics' virtual displays and display configuration")]
 mod displays;
@@ -39,6 +40,7 @@ mod interrupt;
 mod job_build;
 mod licenses;
 mod linux_server;
+mod mac_programs;
 mod notary;
 #[expect(
     unsafe_code,
@@ -68,7 +70,6 @@ mod sweep;
 mod thread_locals;
 mod time_limit;
 mod toolchain;
-mod universal;
 mod updates;
 mod usage;
 mod versions;
@@ -81,11 +82,11 @@ pub(crate) use app_build::Build;
 pub(crate) use bundle::*;
 pub(crate) use icon::*;
 pub(crate) use licenses::*;
+pub(crate) use mac_programs::*;
 pub(crate) use platforms::*;
 pub(crate) use scenario_report::*;
 pub(crate) use selftest::*;
 pub(crate) use shell::{Shell, System, run, stdout};
-pub(crate) use universal::*;
 pub(crate) use usage::{USAGE, flags};
 pub(crate) use versions::{following, following_major, following_minor, is_version, version};
 pub(crate) use workspace::*;
@@ -175,10 +176,12 @@ fn task(args: &[String]) -> Result<(), String> {
             println!("{}", out.display());
             Ok(())
         }
-        "universal" => {
+        "mac-programs" => {
             flags(rest, [])?;
-            for program in universal_programs(&mut System, &[PROGRAM], &Build::Distribution.features())? {
-                println!("{}", program.display());
+            let features = Build::Distribution(Processor::AppleSilicon).features();
+            build_mac_programs(&mut System, &[PROGRAM], &features)?;
+            for processor in Processor::ALL {
+                println!("{}", mac_program(processor, PROGRAM).display());
             }
             Ok(())
         }
@@ -186,7 +189,10 @@ fn task(args: &[String]) -> Result<(), String> {
         "acknowledgements" => {
             flags(rest, [])?;
             let file = target_dir().join(ACKNOWLEDGEMENTS);
-            files::write(&file, acknowledgements(&Build::Distribution.features(), None)?)?;
+            files::write(
+                &file,
+                acknowledgements(&Build::Distribution(Processor::AppleSilicon).features(), None)?,
+            )?;
             println!("{}", file.display());
             Ok(())
         }
@@ -263,7 +269,7 @@ mod tests {
             &["seal", "fingerprint", "--tree"],
             &["seal", "explain", "x"],
             &["release", "--upload"],
-            &["universal", "--release"],
+            &["mac-programs", "--release"],
             &["acknowledgements", "x"],
             &["linux-server", "x"],
             &["icon", "x"],

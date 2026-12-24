@@ -16,13 +16,14 @@ use crate::*;
 /// is done about when Apple is with the image.
 pub(crate) const SOURCES: usize = 3;
 
-/// A published version and its disk image on this Mac.
+/// A published version and its disk image for one processor on this Mac.
 pub(crate) struct Source {
     pub(crate) version: String,
     pub(crate) image: PathBuf,
 }
 
 /// A delta update made and checked.
+#[derive(Debug)]
 pub(crate) struct Delta {
     pub(crate) from: String,
     pub(crate) file: PathBuf,
@@ -33,9 +34,11 @@ pub(crate) struct Delta {
 /// What `create` makes the deltas to and with.
 pub(crate) struct Made<'a> {
     pub(crate) version: &'a str,
+    pub(crate) processor: Processor,
     /// The unpacked Sparkle release, whose `BinaryDelta` makes the deltas and `sign_update` signs them.
     pub(crate) sparkle: &'a Path,
     pub(crate) sign: bool,
+    /// A folder of the processor's own, since the deltas for both are made at the same time.
     pub(crate) work: &'a Path,
 }
 
@@ -64,7 +67,7 @@ pub(crate) fn latest_before(versions: &[String], version: &str, count: usize) ->
         .collect()
 }
 
-/// The `count` versions `version` gets deltas from, with their images. A notarized run takes the published releases and their
+/// The `count` versions `version` gets deltas from, with their images for `processor`. A notarized run takes the published releases and their
 /// images from GitHub and runs before the long build, so a missing image stops it early; a dry run asks GitHub nothing
 /// and takes the images `dist` keeps.
 pub(crate) fn sources(
@@ -72,14 +75,14 @@ pub(crate) fn sources(
     version: &str,
     count: usize,
     dry_run: bool,
-    dist: &Path,
-    work: &Path,
+    processor: Processor,
+    (dist, work): (&Path, &Path),
 ) -> Result<Vec<Source>, String> {
     if !dry_run {
         return latest_before(&published(sh)?, version, count)
             .into_iter()
             .map(|from| {
-                let image = published_image(sh, &from, dist, work)?;
+                let image = published_image(sh, &from, processor, dist, work)?;
                 Ok(Source { version: from, image })
             })
             .collect();
@@ -90,32 +93,50 @@ pub(crate) fn sources(
         .flatten()
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
-            let version = name
-                .strip_prefix(&format!("{}-", NAME.replace(' ', "-")))?
-                .strip_suffix(".dmg")?;
+            let rest = name.strip_prefix(&format!("{}-", NAME.replace(' ', "-")))?;
+            let version = rest
+                .strip_suffix(&format!("-{}.dmg", processor.arch()))
+                .or_else(|| rest.strip_suffix(".dmg"))?;
             is_version(version).then(|| version.to_string())
         })
         .collect();
     let chosen = latest_before(&kept, version, count);
     if chosen.is_empty() {
         println!(
-            "dry run without deltas: {} holds no image of a version before {version}",
+            "dry run without deltas for {}: {} holds no image of a version before {version}",
+            processor.arch(),
             dist.display()
         );
     } else {
         println!(
-            "dry run with deltas from {}, as {} keeps them",
+            "dry run with deltas for {} from {}, as {} keeps them",
+            processor.arch(),
             chosen.join(", "),
             dist.display()
         );
     }
-    Ok(chosen
+    chosen
         .into_iter()
-        .map(|from| Source {
-            image: dist.join(updates::image_name(&from)),
-            version: from,
+        .map(|from| {
+            let own = dist.join(updates::image_name(&from, processor));
+            let image = if own.exists() {
+                own
+            } else {
+                own_copy(&dist.join(updates::universal_image_name(&from)), work)?
+            };
+            Ok(Source { version: from, image })
         })
-        .collect())
+        .collect()
+}
+
+/// A copy in `work` of a disk image for both processors, which `hdiutil` could not mount for the deltas of both at once.
+fn own_copy(image: &Path, work: &Path) -> Result<PathBuf, String> {
+    let copy = work
+        .join("downloads")
+        .join(image.file_name().ok_or("an image without a name")?);
+    files::create_dir_all(copy.parent().ok_or("no downloads folder")?)?;
+    files::copy(image, &copy)?;
+    Ok(copy)
 }
 
 /// The versions of the published releases, without drafts.
@@ -140,23 +161,41 @@ fn published(sh: &mut dyn Shell) -> Result<Vec<String>, String> {
         .collect())
 }
 
-/// The published image of `version`, from `dist` if it holds that very file and downloaded otherwise: `dist` may hold
+/// The published image of `version` for `processor`, or the one for both a version before the split has, from `dist` if it holds that very file and downloaded otherwise: `dist` may hold
 /// another build of it, which a notarized run without a deploy leaves there, and a delta from that would not apply to
 /// the installed copies.
-fn published_image(sh: &mut dyn Shell, version: &str, dist: &Path, work: &Path) -> Result<PathBuf, String> {
-    let name = updates::image_name(version);
+fn published_image(
+    sh: &mut dyn Shell,
+    version: &str,
+    processor: Processor,
+    dist: &Path,
+    work: &Path,
+) -> Result<PathBuf, String> {
+    let (own, universal) = (
+        updates::image_name(version, processor),
+        updates::universal_image_name(version),
+    );
     let tag = format!("v{version}");
-    let query = format!(".assets[] | select(.name == \"{name}\") | .digest");
-    let digest = sh.stdout(&mut gh(&[
+    let query = format!(r#".assets[] | select(.name == "{own}" or .name == "{universal}") | "\(.name) \(.digest)""#);
+    let listed = sh.stdout(&mut gh(&[
         "release", "view", &tag, "--repo", REPOSITORY, "--json", "assets", "--jq", &query,
     ]))?;
-    let wanted = digest
-        .trim()
-        .strip_prefix("sha256:")
-        .ok_or_else(|| format!("GitHub names no SHA-256 of {name} in the release {tag}"))?;
-    let local = dist.join(&name);
+    let digest = |name: &str| {
+        listed
+            .lines()
+            .find_map(|line| line.strip_prefix(name)?.trim().strip_prefix("sha256:"))
+    };
+    let (name, wanted) = digest(&own)
+        .map(|wanted| (&own, wanted))
+        .or_else(|| digest(&universal).map(|wanted| (&universal, wanted)))
+        .ok_or_else(|| format!("GitHub names no SHA-256 of {own} or {universal} in the release {tag}"))?;
+    let local = dist.join(name);
     if local.is_file() && updates::sha256(sh, &local)? == wanted {
-        return Ok(local);
+        return if *name == universal {
+            own_copy(&local, work)
+        } else {
+            Ok(local)
+        };
     }
     let downloads = work.join("downloads");
     files::create_dir_all(&downloads)?;
@@ -169,13 +208,13 @@ fn published_image(sh: &mut dyn Shell, version: &str, dist: &Path, work: &Path) 
             "--repo",
             REPOSITORY,
             "--pattern",
-            &name,
+            name,
             "--clobber",
             "--dir",
         ])
         .arg(&downloads),
     )?;
-    let fetched = downloads.join(&name);
+    let fetched = downloads.join(name);
     let actual = updates::sha256(sh, &fetched)?;
     if actual != wanted {
         return Err(format!(
@@ -214,16 +253,17 @@ pub(crate) fn create(sh: &mut dyn Shell, image: &Path, sources: &[Source], made:
         .collect()
 }
 
-/// Moves the deltas into the release folder `out`, after the deltas to `version` an earlier run left there, and
-/// returns their feed entries.
+/// Moves the deltas for `processor` into the release folder `out`, in place of those to `version` an earlier run left
+/// there, and returns their feed entries.
 pub(crate) fn place<'a>(
     out: &Path,
-    version: &str,
+    (version, processor): (&str, Processor),
     releases: &str,
     deltas: &'a [Delta],
 ) -> Result<Vec<updates::DeltaEntry<'a>>, String> {
     for entry in files::read_dir(out)?.flatten() {
-        if updates::delta_source(&entry.file_name().to_string_lossy(), version).is_some() {
+        let name = entry.file_name();
+        if updates::delta_source(&name.to_string_lossy(), version).is_some_and(|(of, _)| of == processor) {
             files::remove_file(entry.path())?;
         }
     }
@@ -231,11 +271,14 @@ pub(crate) fn place<'a>(
         .iter()
         .map(|delta| {
             // Copied rather than renamed: target/ may be a link to another volume.
-            files::copy(&delta.file, out.join(updates::delta_name(&delta.from, version)))?;
+            files::copy(
+                &delta.file,
+                out.join(updates::delta_name(&delta.from, version, processor)),
+            )?;
             files::remove_file(&delta.file)?;
             Ok(updates::DeltaEntry {
                 from: &delta.from,
-                url: updates::delta_url(releases, &delta.from, version),
+                url: updates::delta_url(releases, &delta.from, version, processor),
                 signature: &delta.signature,
             })
         })
@@ -254,9 +297,16 @@ fn patch(sh: &mut dyn Shell, source: &Source, new: &Path, made: &Made) -> Result
             );
             return Ok(None);
         };
-        let file = made.work.join(updates::delta_name(&source.version, made.version));
+        let file = made
+            .work
+            .join(updates::delta_name(&source.version, made.version, made.processor));
         let tool = made.sparkle.join("bin/BinaryDelta");
-        println!("making the delta from {} to {}", source.version, made.version);
+        println!(
+            "making the delta from {} to {} for {}",
+            source.version,
+            made.version,
+            made.processor.arch()
+        );
         let mut formats = vec![format];
         if format > OLDEST_FORMAT {
             formats.push(OLDEST_FORMAT);

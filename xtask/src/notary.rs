@@ -36,7 +36,7 @@ impl Login {
     }
 }
 
-/// Signs in to the notary service before the universal build, which takes many minutes.
+/// Signs in to the notary service before the build for both processors, which takes many minutes.
 pub(crate) fn check_login(sh: &mut dyn Shell, login: &Login) -> Result<(), String> {
     sh.run(
         Command::new("xcrun")
