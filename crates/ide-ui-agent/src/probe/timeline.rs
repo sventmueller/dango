@@ -81,7 +81,7 @@ impl TimelineProbe<'_> {
         inputs.editors.keys().filter_map(|id| inputs.editor_text(*id)).collect()
     }
 
-    /// The titles of the buttons on the card of the last row.
+    /// The titles of the buttons on the card of the last row and on the pinned requests.
     pub fn last_card_buttons(&self) -> Vec<String> {
         fn collect(view: &NSView, out: &mut Vec<String>) {
             if let Some(button) = view.downcast_ref::<objc2_app_kit::NSButton>() {
@@ -100,10 +100,11 @@ impl TimelineProbe<'_> {
         };
         let mut out = Vec::new();
         collect(&view, &mut out);
+        collect(self.0.pinned_view(), &mut out);
         out
     }
 
-    /// Clicks the `nth` button whose title starts with `title` on the card of the last row, as the user would;
+    /// Clicks the `nth` button whose title starts with `title` on the pinned requests or the card of the last row, as the user would;
     /// whether there was one.
     pub fn press_last(&self, title: &str, nth: usize) -> bool {
         fn collect(view: &NSView, title: &str, out: &mut Vec<Retained<objc2_app_kit::NSButton>>) {
@@ -118,6 +119,7 @@ impl TimelineProbe<'_> {
         }
         let last = self.0.table.numberOfRows() - 1;
         let mut found = Vec::new();
+        collect(self.0.pinned_view(), title, &mut found);
         if let Some(view) = (last >= 0)
             .then(|| self.0.table.viewAtColumn_row_makeIfNecessary(0, last, true))
             .flatten()
@@ -130,6 +132,15 @@ impl TimelineProbe<'_> {
         // SAFETY: A click without a sender, on the main thread, sends the button's action as a real click does.
         unsafe { button.performClick(None) };
         true
+    }
+
+    /// How many requests are pinned above the composer, and how high they stand; none while they are hidden.
+    pub fn pinned(&self) -> (usize, f64) {
+        let view = self.0.pinned_view();
+        if view.isHidden() {
+            return (0, 0.0);
+        }
+        (self.0.pinned_count(), view.frame().size.height)
     }
 
     /// Clicks the button of the card of entry `id` whose title starts with `label` or whose tooltip is `label`, as

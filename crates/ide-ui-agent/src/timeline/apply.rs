@@ -38,6 +38,7 @@ impl Timeline {
         if taken.structural {
             self.rows_moved(&taken.gone);
         }
+        self.show_pinned();
         let cleared = changes.contains(&Change::Cleared);
         if cleared {
             self.stock.forget_all();
@@ -180,6 +181,7 @@ impl Timeline {
     fn commit_width(&self, width: f64) {
         self.fit_column(width);
         self.heights.borrow_mut().commit(width);
+        self.show_pinned();
     }
 
     /// The rows the table has a view for, those in view and those it prepared around them.
@@ -368,6 +370,7 @@ impl Timeline {
 
     /// Builds the card of entry `id` anew.
     pub(crate) fn reload_entry(&self, id: u64) {
+        self.rebuild_pinned(Some(id));
         let row = self.entries.borrow().row_of_number(id);
         if let Some(row) = row {
             self.reload_rows(std::iter::once(row));

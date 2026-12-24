@@ -167,6 +167,9 @@ pub struct Ctx<'a> {
     pub signs_in_by_terminal: bool,
     /// Inside a subagent's card, where cards are smaller.
     pub nested: bool,
+    /// Among the requests pinned above the composer, where the user answers them; elsewhere a card only says that one
+    /// waits.
+    pub pinned: bool,
     pub now: SystemTime,
 }
 
@@ -200,8 +203,15 @@ impl Ctx<'_> {
     }
 }
 
+/// Whether `kind` waits for an answer the user gives in its pinned card; a plan is read and answered in the timeline.
+fn answered_pinned(kind: &EntryKind) -> bool {
+    kind.waits_for_answer() && !matches!(kind, EntryKind::PlanApproval(_))
+}
+
 pub fn build(ctx: &Ctx<'_>, entry: &Entry) -> Retained<NSView> {
     let view = match &entry.kind {
+        kind if !ctx.pinned && answered_pinned(kind) => request::waits_below(ctx, &summary(ctx.thread, entry)),
+        EntryKind::PlanApproval(_) if ctx.pinned => request::pinned_plan(ctx, entry.id),
         EntryKind::UserMessage(message) => turn::user(ctx, entry, message),
         EntryKind::AgentMessage(message) => turn::answer(ctx, entry.id, &message.markdown, message.streaming),
         EntryKind::Thought(thought) => turn::thought(ctx, entry.id, thought),
@@ -345,6 +355,7 @@ fn scale_estimate(entry: &Entry, width: f64) -> f64 {
             .max(1.0)
     };
     match &entry.kind {
+        kind if answered_pinned(kind) => 28.0,
         EntryKind::UserMessage(m) => 44.0 + lines(&m.text) * 17.0,
         EntryKind::AgentMessage(m) => 8.0 + lines(&m.markdown) * 19.0,
         EntryKind::Thought(_) => 26.0,

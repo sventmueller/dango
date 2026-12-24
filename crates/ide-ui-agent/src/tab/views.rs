@@ -47,6 +47,8 @@ pub const INPUT_WIDTH: f64 = 852.0;
     expect(unreachable_pub, reason = "the self-test re-exports it")
 )]
 pub const INPUT_INSET: f64 = 14.0;
+/// The most of the tab's height the pinned requests take before they scroll.
+const PINNED_SHARE: f64 = 0.5;
 /// How strongly the composer fills the conversation's width up to `INPUT_WIDTH`: above the content's hugging and the
 /// holding priority of the window's content, below the sidebar's, so a wide window neither narrows nor moves it.
 const FILL_PRIORITY: f32 = 255.0;
@@ -243,6 +245,7 @@ impl Views {
         let foot: Vec<&NSView> = first
             .into_iter()
             .chain([
+                self.timeline.pinned_view() as &NSView,
                 self.queue.view() as &NSView,
                 &self.composer.field.suggestions.view,
                 self.trust_note.view(),
@@ -296,6 +299,10 @@ impl Views {
             scroll
                 .bottomAnchor()
                 .constraintEqualToAnchor_constant(&bottom.topAnchor(), -6.0),
+            self.timeline
+                .pinned_view()
+                .heightAnchor()
+                .constraintLessThanOrEqualToAnchor_multiplier(&column.heightAnchor(), PINNED_SHARE),
             holder.centerXAnchor().constraintEqualToAnchor(&scroll.centerXAnchor()),
             holder.centerYAnchor().constraintEqualToAnchor(&scroll.centerYAnchor()),
             holder

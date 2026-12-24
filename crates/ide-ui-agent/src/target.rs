@@ -58,6 +58,9 @@ define_class!(
         fn permission(&self, sender: Option<&AnyObject>) {
             let view = sender.and_then(|s| s.downcast_ref::<NSView>()).map(NSView::retain);
             self.on_entry(sender, |tab, id, what| {
+                if repeats_click(tab.mtm) {
+                    return;
+                }
                 beep_unless(tab.request(id).permission(what, view.as_deref()));
             });
         }
@@ -72,6 +75,9 @@ define_class!(
         #[unsafe(method(ideAgentAnswer:))]
         fn answer(&self, sender: Option<&AnyObject>) {
             self.on_entry(sender, |tab, id, what| {
+                if repeats_click(tab.mtm) {
+                    return;
+                }
                 beep_unless(tab.request(id).answer(what >> 4, what & 0xf));
             });
         }
@@ -348,6 +354,17 @@ define_class!(
 
     }
 );
+
+/// Whether the action comes from the second click of a double click: the next pinned request takes the place of the one
+/// just answered, and the click was not meant for it.
+fn repeats_click(mtm: MainThreadMarker) -> bool {
+    use objc2_app_kit::{NSApplication, NSEventType};
+    NSApplication::sharedApplication(mtm)
+        .currentEvent()
+        .is_some_and(|event| {
+            matches!(event.r#type(), NSEventType::LeftMouseDown | NSEventType::LeftMouseUp) && event.clickCount() > 1
+        })
+}
 
 impl AgentTarget {
     pub(crate) fn new(

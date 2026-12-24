@@ -84,6 +84,7 @@ impl Timeline {
     /// holds the tab (E327).
     pub(crate) fn closed(&self) {
         self.stock.close();
+        self.close_pinned();
         self.heights.borrow_mut().forget_corrections();
     }
 
