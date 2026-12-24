@@ -136,7 +136,7 @@ fn parse_crate(line: &str) -> Option<Crate> {
 /// The crates linked into the program with `features` for either processor, without the workspace's own.
 fn crates(root: &Path, features: &[&str]) -> Result<Vec<Crate>, String> {
     let mut found = BTreeSet::new();
-    for (target, _) in UNIVERSAL {
+    for target in Processor::ALL.map(Processor::target) {
         let mut tree = Command::new(env!("CARGO"));
         tree.current_dir(root).arg("tree");
         if !features.is_empty() {
@@ -591,7 +591,7 @@ mod tests {
     /// Reads `cargo tree` and the crates' sources, all on this Mac, as `make check` may.
     #[test]
     fn every_component_of_the_program_comes_with_its_license_text() {
-        let text = acknowledgements(&Build::Distribution.features(), None).unwrap();
+        let text = acknowledgements(&Build::Distribution(Processor::Intel).features(), None).unwrap();
         assert!(
             text.starts_with(&format!("## {NAME}\n\nMIT License"))
                 && words(&text).contains("Apache License Version 2.0"),

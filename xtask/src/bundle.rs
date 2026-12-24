@@ -222,7 +222,7 @@ pub(crate) fn languages(resources: &Path) -> Result<Vec<String>, String> {
 /// Builds and signs a bundle for this Mac without changing the version.
 pub(crate) fn bundle(build: Build) -> Result<PathBuf, String> {
     let version = version()?;
-    let app = assemble(build, &version, None)?;
+    let app = assemble(build, &version)?;
     sign(&mut System, &app, &signing_identity()?, build, false, None)?;
     register(&app)?;
     Ok(app)
@@ -231,7 +231,7 @@ pub(crate) fn bundle(build: Build) -> Result<PathBuf, String> {
 /// Builds the debug bundle signed for iCloud.
 pub(crate) fn bundle_with_icloud(production: bool) -> Result<PathBuf, String> {
     let build = Build::Debug;
-    let app = assemble(build, &version()?, None)?;
+    let app = assemble(build, &version()?)?;
     let identity = icloud::development_identity(&mut System)?;
     sign(
         &mut System,
@@ -255,11 +255,38 @@ pub(crate) fn register(app: &Path) -> Result<(), String> {
 const LSREGISTER: &str =
     "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 
-/// Builds the programs and lays out the bundle around them, unsigned. The distribution carries the universal programs,
-/// Sparkle reading `feed` and the license texts of everything in it; the other builds the programs for this Mac.
-pub(crate) fn assemble(build: Build, version: &str, feed: Option<&updates::Feed>) -> Result<PathBuf, String> {
-    let root = root();
+/// Builds the programs for this Mac and lays out the bundle around them, unsigned.
+fn assemble(build: Build, version: &str) -> Result<PathBuf, String> {
     let (programs, servers) = linux_server::beside(build, || programs(build))?;
+    lay_out(build, version, None, &programs, &servers)
+}
+
+/// Builds the distribution for each processor and lays out its bundles, unsigned: each with the programs for its
+/// processor alone, the Linux servers for both, Sparkle reading `feed` and the license texts of everything in it.
+pub(crate) fn assemble_distribution(version: &str, feed: &updates::Feed) -> Result<Vec<(Processor, PathBuf)>, String> {
+    let names = program_names();
+    // The features and the Linux servers are the same for either processor.
+    let build = Build::Distribution(Processor::AppleSilicon);
+    let ((), servers) = linux_server::beside(build, || build_mac_programs(&mut System, &names, &build.features()))?;
+    Processor::ALL
+        .into_iter()
+        .map(|processor| {
+            let programs: Vec<PathBuf> = names.iter().map(|name| mac_program(processor, name)).collect();
+            let app = lay_out(Build::Distribution(processor), version, Some(feed), &programs, &servers)?;
+            Ok((processor, app))
+        })
+        .collect()
+}
+
+/// Lays out the bundle around `programs`, in the order of `program_names`, and the Linux `servers`.
+fn lay_out(
+    build: Build,
+    version: &str,
+    feed: Option<&updates::Feed>,
+    programs: &[PathBuf],
+    servers: &linux_server::Servers,
+) -> Result<PathBuf, String> {
+    let root = root();
     let app = build.app();
     if app.exists() {
         files::remove_dir_all(&app)?;
@@ -288,9 +315,9 @@ pub(crate) fn assemble(build: Build, version: &str, feed: Option<&updates::Feed>
     files::write(&plist, info_plist(build, version, &languages(&source)?, feed))?;
     run(Command::new("plutil").args(["-lint", "-s"]).arg(&plist))?;
     files::write(contents.join("PkgInfo"), "APPL????")?;
-    if build.updates() {
+    if let Build::Distribution(processor) = build {
         let sparkle = updates::sparkle(&mut System)?;
-        updates::embed_sparkle(&mut System, &app, &sparkle)?;
+        updates::embed_sparkle(&mut System, &app, &sparkle, processor)?;
         files::write(
             resources.join(ACKNOWLEDGEMENTS),
             acknowledgements(&build.features(), Some(&sparkle))?,
@@ -299,17 +326,18 @@ pub(crate) fn assemble(build: Build, version: &str, feed: Option<&updates::Feed>
     Ok(app)
 }
 
-/// The app's program and its services' programs, built for the build: the distribution's universal, the others' for
-/// this Mac.
-fn programs(build: Build) -> Result<Vec<PathBuf>, String> {
-    let names: Vec<&str> = std::iter::once(PROGRAM)
+/// The programs a bundle carries: the app's, its services' and last the server app's.
+pub(crate) fn program_names() -> Vec<&'static str> {
+    std::iter::once(PROGRAM)
         .chain(SERVICES.iter().map(|service| service.program))
         .chain(std::iter::once(server_app::PROGRAM))
-        .collect();
+        .collect()
+}
+
+/// The programs of `program_names`, built for this Mac.
+fn programs(build: Build) -> Result<Vec<PathBuf>, String> {
+    let names = program_names();
     let features = build.features();
-    if build == Build::Distribution {
-        return universal_programs(&mut System, &names, &features);
-    }
     let mut cargo = Command::new(env!("CARGO"));
     cargo.current_dir(root()).args(["build", "--package", PACKAGE]);
     for name in &names {
@@ -361,7 +389,8 @@ pub(crate) fn sign(
     parts.push((server.clone(), Some(server_app::entitlements(&server, build, cloud)?)));
     parts.push((app.to_path_buf(), Some(own)));
     for (index, (part, plist)) in parts.iter().enumerate() {
-        let file = target_dir().join(format!("{}-{index}.entitlements", build.bundle_id()));
+        // Beside the app, since a release signs the apps for both processors at the same time.
+        let file = app.with_extension(format!("{index}.entitlements"));
         let mut codesign = Command::new("codesign");
         codesign
             .args(["--force", "--sign", identity, "--options", "runtime"])
@@ -463,19 +492,24 @@ pub(crate) fn create_identity(sh: &mut dyn Shell, dir: &Path, name: &str) -> Res
     )
 }
 
-/// A program without the code for one processor goes unnoticed on the other and keeps the app from starting there:
-/// checks the app's program, its services' and Sparkle's.
-pub(crate) fn check_universal(sh: &mut dyn Shell, app: &Path) -> Result<(), String> {
+/// Checks that every program in the app, its services' and Sparkle's included, carries the code for `processor` and
+/// nothing else: without it the app would not start there.
+pub(crate) fn check_processor(sh: &mut dyn Shell, app: &Path, processor: Processor) -> Result<(), String> {
     let mut programs = vec![executable(app)];
     programs.extend(SERVICES.iter().map(|service| service.executable(app)));
-    programs.push(server_app::executable(app, Build::Distribution));
+    programs.push(server_app::executable(app, Build::Distribution(processor)));
     if updates::framework(app).exists() {
         programs.extend(updates::sparkle_programs(app));
     }
     for program in programs {
-        let missing = missing_architectures(&sh.stdout(Command::new("lipo").arg("-archs").arg(&program))?);
-        if !missing.is_empty() {
-            return Err(format!("{} lacks {}", program.display(), missing.join(" and ")));
+        let listed = sh.stdout(Command::new("lipo").arg("-archs").arg(&program))?;
+        if listed.trim() != processor.arch() {
+            return Err(format!(
+                "{} is built for {}, not for {} alone",
+                program.display(),
+                listed.trim(),
+                processor.arch()
+            ));
         }
     }
     Ok(())
@@ -604,7 +638,7 @@ mod tests {
 
     #[test]
     fn the_distribution_is_the_release_app_with_sparkle_in_a_folder_of_its_own() {
-        let distribution = Build::Distribution;
+        let distribution = Build::Distribution(Processor::AppleSilicon);
         assert_eq!(distribution.bundle_id(), Build::Release.bundle_id());
         assert_eq!(distribution.app_name(), Build::Release.app_name());
         assert_eq!(distribution.url_scheme(), Build::Release.url_scheme());
@@ -612,8 +646,9 @@ mod tests {
         assert!(
             distribution
                 .app()
-                .ends_with(Path::new("distribution").join(distribution.app_name()))
+                .ends_with(Path::new("distribution/arm64").join(distribution.app_name()))
         );
+        assert_ne!(distribution.app(), Build::Distribution(Processor::Intel).app());
         assert_ne!(distribution.app(), Build::Release.app());
         let feed = updates::Feed {
             url: "https://h.example/latest/download/appcast.xml",
@@ -862,20 +897,22 @@ mod tests {
     }
 
     #[test]
-    fn a_program_without_the_code_for_one_processor_stops_the_release() {
+    fn a_program_for_another_processor_or_for_both_stops_the_release() {
         use crate::shell::fake::Fake;
 
         let app = Path::new("/r/Dango.app");
-        let mut sh = Fake::new(|_: &Command, line: &str| {
-            if line.ends_with("/MacOS/Dango") {
-                (0, "x86_64 arm64\n".into())
-            } else {
-                (0, "arm64\n".into())
-            }
-        });
-        let failed = check_universal(&mut sh, app).unwrap_err();
         let service = SERVICES[0].executable(app);
-        assert_eq!(failed, format!("{} lacks x86_64", service.display()));
-        assert_eq!(sh.commands[0], format!("lipo -archs {}", executable(app).display()));
+        for wrong in ["x86_64", "x86_64 arm64"] {
+            let mut sh = Fake::new(|_: &Command, line: &str| {
+                let archs = if line.ends_with("/MacOS/Dango") { "arm64" } else { wrong };
+                (0, format!("{archs}\n"))
+            });
+            let failed = check_processor(&mut sh, app, Processor::AppleSilicon).unwrap_err();
+            assert_eq!(
+                failed,
+                format!("{} is built for {wrong}, not for arm64 alone", service.display())
+            );
+            assert_eq!(sh.commands[0], format!("lipo -archs {}", executable(app).display()));
+        }
     }
 }

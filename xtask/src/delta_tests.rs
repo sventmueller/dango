@@ -9,6 +9,8 @@ use ide_product::NAME;
 use super::*;
 use crate::shell::fake::{Answer, Fake, arg, scratch};
 
+const ARM: Processor = Processor::AppleSilicon;
+
 fn versions(listed: &[&str]) -> Vec<String> {
     listed.iter().map(|version| version.to_string()).collect()
 }
@@ -48,13 +50,13 @@ fn the_format_is_the_newest_the_installed_sparkle_applies() {
 fn a_dry_run_takes_the_images_dist_keeps_and_asks_github_nothing() {
     let dist = scratch("delta-dry-run");
     for version in ["1.0.8", "1.0.9", "1.0.10", "1.0.11", "1.0.12"] {
-        std::fs::write(dist.join(updates::image_name(version)), version).unwrap();
+        std::fs::write(dist.join(updates::image_name(version, ARM)), version).unwrap();
     }
     std::fs::write(dist.join(format!("{NAME}.dmg")), "latest").unwrap();
     let mut sh = Fake::new(|_: &Command, _: &str| (0, String::new()));
-    let chosen = sources(&mut sh, "1.0.11", SOURCES, true, &dist, &dist.join("work")).unwrap();
+    let chosen = sources(&mut sh, "1.0.11", SOURCES, true, ARM, (&dist, &dist.join("work"))).unwrap();
     let chosen: Vec<(&str, &Path)> = chosen.iter().map(|s| (s.version.as_str(), s.image.as_path())).collect();
-    let image = |version: &str| dist.join(updates::image_name(version));
+    let image = |version: &str| dist.join(updates::image_name(version, ARM));
     assert_eq!(
         chosen,
         [
@@ -66,21 +68,28 @@ fn a_dry_run_takes_the_images_dist_keeps_and_asks_github_nothing() {
     assert!(sh.commands.is_empty(), "{:?}", sh.commands);
     let mut none = Fake::new(|_: &Command, _: &str| (0, String::new()));
     assert!(
-        sources(&mut none, "1.0.0", SOURCES, true, &dist.join("missing"), &dist)
+        sources(&mut none, "1.0.0", SOURCES, true, ARM, (&dist.join("missing"), &dist))
             .unwrap()
             .is_empty()
     );
     std::fs::remove_dir_all(dist).unwrap();
 }
 
-/// GitHub's answers for the published versions 1.0.8 to 1.0.11, each image's checksum `published-<version>`; `dist`
-/// holds 1.0.10 as published, 1.0.9 as another build of it and no 1.0.8, and a download has `downloaded`'s checksum.
+/// GitHub's answers for the published versions 1.0.8 to 1.0.11, those before 1.0.10 with one image for both processors,
+/// each image's checksum `published-<version>`; `dist` holds 1.0.10 as published and 1.0.9 as another build of it, and a
+/// download has `downloaded`'s checksum.
 fn github(downloaded: &'static str) -> impl FnMut(&Command, &str) -> Answer {
     move |cmd: &Command, line: &str| {
         if line.starts_with("gh release list") {
             (0, "v1.0.11\nv1.0.10\nv1.0.9\nv1.0.8\nv0.1.0-beta\n".into())
         } else if let Some(rest) = line.strip_prefix("gh release view v") {
-            (0, format!("sha256:published-{}\n", rest.split(' ').next().unwrap()))
+            let version = rest.split(' ').next().unwrap();
+            let name = if version == "1.0.9" {
+                updates::universal_image_name(version)
+            } else {
+                updates::image_name(version, ARM)
+            };
+            (0, format!("{name} sha256:published-{version}\n"))
         } else if line.starts_with("gh release download") {
             let name = arg(cmd, Some("--pattern"));
             std::fs::write(arg(cmd, Some("--dir")).join(name), "downloaded").unwrap();
@@ -88,8 +97,9 @@ fn github(downloaded: &'static str) -> impl FnMut(&Command, &str) -> Answer {
         } else if line.starts_with("shasum -a 256") {
             let path = arg(cmd, None).display().to_string();
             let digest = if path.contains("/downloads/") {
-                downloaded.replace("{}", path.rsplit('-').next().unwrap().trim_end_matches(".dmg"))
-            } else if path.ends_with("1.0.10.dmg") {
+                let name = path.rsplit('/').next().unwrap();
+                downloaded.replace("{}", name.split('-').nth(1).unwrap().trim_end_matches(".dmg"))
+            } else if path.ends_with("1.0.10-arm64.dmg") {
                 "published-1.0.10".into()
             } else {
                 "another-build".into()
@@ -102,22 +112,36 @@ fn github(downloaded: &'static str) -> impl FnMut(&Command, &str) -> Answer {
 }
 
 #[test]
+fn an_image_for_both_processors_is_copied_for_each() {
+    let dist = scratch("delta-universal");
+    std::fs::write(dist.join(updates::universal_image_name("1.0.9")), "both").unwrap();
+    for processor in Processor::ALL {
+        let work = dist.join(processor.arch());
+        let mut sh = Fake::new(|_: &Command, _: &str| (0, String::new()));
+        let chosen = sources(&mut sh, "1.0.10", 1, true, processor, (&dist, &work)).unwrap();
+        let copy = work.join("downloads").join(updates::universal_image_name("1.0.9"));
+        assert_eq!(chosen[0].image, copy);
+        assert_eq!(std::fs::read_to_string(copy).unwrap(), "both");
+    }
+    std::fs::remove_dir_all(dist).unwrap();
+}
+
+#[test]
 fn a_notarized_run_takes_dists_image_only_where_it_is_the_published_one() {
     let dist = scratch("delta-published");
-    for version in ["1.0.9", "1.0.10"] {
-        std::fs::write(dist.join(updates::image_name(version)), version).unwrap();
-    }
+    std::fs::write(dist.join(updates::universal_image_name("1.0.9")), "1.0.9").unwrap();
+    std::fs::write(dist.join(updates::image_name("1.0.10", ARM)), "1.0.10").unwrap();
     let work = dist.join("work");
     let mut sh = Fake::new(github("published-{}"));
-    let chosen = sources(&mut sh, "1.0.12", SOURCES, false, &dist, &work).unwrap();
+    let chosen = sources(&mut sh, "1.0.12", SOURCES, false, ARM, (&dist, &work)).unwrap();
     let chosen: Vec<(&str, PathBuf)> = chosen.iter().map(|s| (s.version.as_str(), s.image.clone())).collect();
     let downloads = work.join("downloads");
     assert_eq!(
         chosen,
         [
-            ("1.0.11", downloads.join(updates::image_name("1.0.11"))),
-            ("1.0.10", dist.join(updates::image_name("1.0.10"))),
-            ("1.0.9", downloads.join(updates::image_name("1.0.9")))
+            ("1.0.11", downloads.join(updates::image_name("1.0.11", ARM))),
+            ("1.0.10", dist.join(updates::image_name("1.0.10", ARM))),
+            ("1.0.9", downloads.join(updates::universal_image_name("1.0.9")))
         ]
     );
     assert!(
@@ -127,7 +151,7 @@ fn a_notarized_run_takes_dists_image_only_where_it_is_the_published_one() {
     );
     let fetched = sh.commands.iter().filter(|c| c.contains("release download")).count();
     assert_eq!(fetched, 2, "1.0.10 is not downloaded");
-    let name = updates::image_name("1.0.9");
+    let name = updates::universal_image_name("1.0.9");
     assert!(sh.commands.iter().any(|c| {
         c.starts_with(&format!(
             "gh release download v1.0.9 --repo {REPOSITORY} --pattern {name}"
@@ -135,7 +159,7 @@ fn a_notarized_run_takes_dists_image_only_where_it_is_the_published_one() {
     }));
 
     let mut tampered = Fake::new(github("tampered"));
-    let refused = sources(&mut tampered, "1.0.12", SOURCES, false, &dist, &work)
+    let refused = sources(&mut tampered, "1.0.12", SOURCES, false, ARM, (&dist, &work))
         .err()
         .expect("refused");
     assert!(refused.contains("downloaded with SHA-256 tampered"), "{refused}");
@@ -184,7 +208,7 @@ fn two_sources(dir: &Path) -> Vec<Source> {
     ["1.0.10", "1.0.9"]
         .map(|version| Source {
             version: version.into(),
-            image: dir.join(updates::image_name(version)),
+            image: dir.join(updates::image_name(version, ARM)),
         })
         .into()
 }
@@ -195,6 +219,7 @@ fn each_delta_is_made_checked_by_applying_it_and_signed_and_every_image_unmounte
     let (work, sparkle) = (dir.join("work"), dir.join("sparkle"));
     let made = Made {
         version: "1.0.11",
+        processor: ARM,
         sparkle: &sparkle,
         sign: true,
         work: &work,
@@ -203,7 +228,7 @@ fn each_delta_is_made_checked_by_applying_it_and_signed_and_every_image_unmounte
     let mut sh = Fake::new(stand_in("2.10.1", None));
     let deltas = create(&mut sh, &image, &two_sources(&dir), &made).unwrap();
 
-    let delta = |from: &str| work.join(updates::delta_name(from, "1.0.11"));
+    let delta = |from: &str| work.join(updates::delta_name(from, "1.0.11", ARM));
     let made: Vec<(&str, &Path, &str)> = deltas
         .iter()
         .map(|d| (d.from.as_str(), d.file.as_path(), d.signature.as_str()))
@@ -229,7 +254,7 @@ fn each_delta_is_made_checked_by_applying_it_and_signed_and_every_image_unmounte
         format!(
             "{attach} {} {}",
             old.display(),
-            dir.join(updates::image_name("1.0.10")).display()
+            dir.join(updates::image_name("1.0.10", ARM)).display()
         )
     );
     assert!(sh.commands[2].starts_with("plutil -extract CFBundleShortVersionString raw -o - "));
@@ -265,6 +290,7 @@ fn a_format_4_delta_that_does_not_apply_is_made_again_in_format_3() {
     let (work, sparkle) = (dir.join("work"), dir.join("sparkle"));
     let made = Made {
         version: "1.0.11",
+        processor: ARM,
         sparkle: &sparkle,
         sign: true,
         work: &work,
@@ -291,6 +317,7 @@ fn a_dry_run_leaves_the_deltas_unsigned_and_an_old_sparkle_gets_none() {
     let (work, sparkle) = (dir.join("work"), dir.join("sparkle"));
     let made = Made {
         version: "1.0.11",
+        processor: ARM,
         sparkle: &sparkle,
         sign: false,
         work: &work,
@@ -328,6 +355,7 @@ fn a_failing_delta_stops_the_release_with_both_images_unmounted() {
     std::fs::create_dir_all(work.join("mounts/new")).unwrap();
     let made = Made {
         version: "1.0.11",
+        processor: ARM,
         sparkle: &sparkle,
         sign: true,
         work: &work,
@@ -353,7 +381,7 @@ const INFO: &str = "framework       : 710\ndriver          : 710\n==============
 
 #[test]
 fn an_image_already_mounted_is_found_where_it_is() {
-    let image = PathBuf::from("/nowhere/dist").join(updates::image_name("1.0.10"));
+    let image = PathBuf::from("/nowhere/dist").join(updates::image_name("1.0.10", ARM));
     let info = INFO
         .replace("IMAGE", &image.display().to_string())
         .replace("MOUNT", "/private/tmp/opened");
@@ -361,7 +389,7 @@ fn an_image_already_mounted_is_found_where_it_is() {
         existing_mount(&info, &image),
         Some(PathBuf::from("/private/tmp/opened"))
     );
-    let other = PathBuf::from("/nowhere/dist").join(updates::image_name("1.0.9"));
+    let other = PathBuf::from("/nowhere/dist").join(updates::image_name("1.0.9", ARM));
     assert_eq!(existing_mount(&info, &other), None);
     assert_eq!(existing_mount("framework : 710\n", &image), None);
 }
@@ -375,6 +403,7 @@ fn an_old_image_the_owner_has_open_is_read_where_it_is_and_left_mounted() {
     std::fs::write(resources.join("Info.plist"), "plist").unwrap();
     let made = Made {
         version: "1.0.11",
+        processor: ARM,
         sparkle: &sparkle,
         sign: true,
         work: &work,
@@ -414,8 +443,10 @@ fn the_deltas_move_into_the_release_folder_in_place_of_those_a_run_before_left()
     let dir = scratch("delta-place");
     let out = dir.join("dist");
     std::fs::create_dir_all(&out).unwrap();
-    let stale = out.join(updates::delta_name("1.0.7", "1.0.11"));
-    let older = out.join(updates::delta_name("1.0.7", "1.0.10"));
+    let stale = out.join(updates::delta_name("1.0.7", "1.0.11", ARM));
+    let other = out.join(updates::delta_name("1.0.10", "1.0.11", Processor::Intel));
+    std::fs::write(&other, "kept").unwrap();
+    let older = out.join(updates::delta_name("1.0.7", "1.0.10", ARM));
     std::fs::write(&stale, "stale").unwrap();
     std::fs::write(&older, "kept").unwrap();
     let file = dir.join("made.delta");
@@ -425,18 +456,18 @@ fn the_deltas_move_into_the_release_folder_in_place_of_those_a_run_before_left()
         file: file.clone(),
         signature: SIGNATURE.into(),
     }];
-    let entries = place(&out, "1.0.11", "https://h.example/releases", &deltas).unwrap();
+    let entries = place(&out, ("1.0.11", ARM), "https://h.example/releases", &deltas).unwrap();
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].from, "1.0.10");
     assert_eq!(
         entries[0].url,
-        updates::delta_url("https://h.example/releases", "1.0.10", "1.0.11")
+        updates::delta_url("https://h.example/releases", "1.0.10", "1.0.11", ARM)
     );
     assert_eq!(
-        std::fs::read_to_string(out.join(updates::delta_name("1.0.10", "1.0.11"))).unwrap(),
+        std::fs::read_to_string(out.join(updates::delta_name("1.0.10", "1.0.11", ARM))).unwrap(),
         "patch"
     );
-    assert!(!file.exists() && !stale.exists() && older.exists());
+    assert!(!file.exists() && !stale.exists() && older.exists() && other.exists());
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -451,6 +482,7 @@ fn a_real_delta_between_two_images_applies_and_is_small() {
     let sparkle = updates::sparkle(&mut System).unwrap();
     let made = Made {
         version: "new",
+        processor: ARM,
         sparkle: &sparkle,
         sign: false,
         work: &work,

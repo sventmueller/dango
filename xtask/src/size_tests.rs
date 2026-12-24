@@ -205,7 +205,7 @@ fn the_size_task_takes_only_its_options_with_their_paths() {
     );
 }
 
-/// A universal bundle of a fat program, the decoder service and resources, with the dSYM of the app's program only.
+/// A bundle of a program for Apple Silicon, the decoder service and resources, with the dSYM of the app's program only.
 fn bundle(test: &str) -> (PathBuf, PathBuf, PathBuf) {
     let dir = scratch(test);
     let app = dir.join("Dango.app");
@@ -215,8 +215,7 @@ fn bundle(test: &str) -> (PathBuf, PathBuf, PathBuf) {
     files::create_dir_all(contents.join("_CodeSignature")).unwrap();
     files::write(contents.join("Info.plist"), vec![0; 100]).unwrap();
     let arm = macho(0x0100_000C, 2000, Some(1500));
-    let intel = macho(0x0100_0007, 1000, None);
-    files::write(executable(&app), fat(&[(0x0100_000C, &arm), (0x0100_0007, &intel)])).unwrap();
+    files::write(executable(&app), arm).unwrap();
     files::write(contents.join("_CodeSignature/CodeResources"), vec![0; 700]).unwrap();
     let decoder = SERVICES[0].executable(&app);
     files::create_dir_all(decoder.parent().unwrap()).unwrap();
@@ -224,7 +223,7 @@ fn bundle(test: &str) -> (PathBuf, PathBuf, PathBuf) {
     files::write(contents.join("Resources/js/app.js"), vec![0; 300]).unwrap();
     files::write(contents.join("Resources/strings"), vec![0; 200]).unwrap();
     let dsyms = dir.join("dSYMs");
-    let map = relocations(&dsyms.join(format!("{PROGRAM}.dSYM")), PROGRAM);
+    let map = relocations(&dsyms.join(format!("{PROGRAM}.dSYM")), Processor::AppleSilicon, PROGRAM);
     files::create_dir_all(map.parent().unwrap()).unwrap();
     let text = [
         relocation("__RNvCs1_10serde_json4from", 0x1000, 0x3000),
@@ -250,15 +249,15 @@ fn plutil() -> Fake<impl FnMut(&Command, &str) -> crate::shell::fake::Answer> {
 fn a_bundle_is_measured_by_its_parts_and_the_crates_its_dsyms_record() {
     let (dir, app, dsyms) = bundle("size-measure");
     let mut sh = plutil();
-    let sizes = measure(&mut sh, &app, Some(&dsyms)).unwrap();
+    let (processor, sizes) = measure(&mut sh, &app, Some(&dsyms)).unwrap();
+    assert_eq!(processor, Processor::AppleSilicon);
     assert_eq!(sizes.version.as_deref(), Some("1.2.3"));
     let parts: Vec<(&str, u64)> = sizes.parts.iter().map(|p| (p.name.as_str(), p.bytes)).collect();
     assert_eq!(
         parts,
         [
-            ("bundle", 100 + 1500 + 1000 + 800 + 300 + 200),
-            ("program arm64", 1500),
-            ("program x86_64", 1000),
+            ("bundle", 100 + 1500 + 800 + 300 + 200),
+            ("program", 1500),
             ("service Decoder", 800),
             ("resources", 500),
             ("resources/js", 300),
@@ -273,7 +272,9 @@ fn a_bundle_is_measured_by_its_parts_and_the_crates_its_dsyms_record() {
         ],
         "the small crate stays out, the decoder has no dSYM"
     );
-    assert!(relocations(Path::new("/d"), "ide-decoder").ends_with("Relocations/aarch64/ide_decoder.yml"));
+    assert!(
+        relocations(Path::new("/d"), Processor::Intel, "ide-decoder").ends_with("Relocations/x86_64/ide_decoder.yml")
+    );
     files::remove_dir_all(&dir).unwrap();
 }
 
@@ -287,7 +288,11 @@ fn measuring_needs_a_bundle_and_reads_the_version_only_if_plutil_can() {
         "{error}"
     );
     assert!(sh.commands.is_empty());
-    assert_eq!(measure(&mut sh, &app, Some(&dsyms)).unwrap().version, None);
+    assert_eq!(measure(&mut sh, &app, Some(&dsyms)).unwrap().1.version, None);
+    let (arm, intel) = (macho(0x0100_000C, 2000, None), macho(0x0100_0007, 1000, None));
+    files::write(executable(&app), fat(&[(0x0100_000C, &arm), (0x0100_0007, &intel)])).unwrap();
+    let both = measure(&mut sh, &app, Some(&dsyms)).unwrap_err();
+    assert!(both.ends_with("is not built for one processor alone"), "{both}");
     files::remove_dir_all(&dir).unwrap();
 }
 
@@ -295,24 +300,29 @@ fn measuring_needs_a_bundle_and_reads_the_version_only_if_plutil_can() {
 fn a_check_writes_the_measurement_and_fails_only_beyond_the_baseline() {
     let (dir, app, dsyms) = bundle("size-check");
     let out = dir.join("out");
-    let baseline = dir.join("baseline.json");
+    let baselines = dir.join("perf");
+    files::create_dir_all(&baselines).unwrap();
+    let baseline = baselines.join("size-arm64.json");
     let mut sh = plutil();
-    check_against(&mut sh, &app, Some(&dsyms), &out, &baseline).unwrap();
-    let measured = read(&out.join("size.json")).unwrap();
+    check_against(&mut sh, &app, Some(&dsyms), &out, &baselines).unwrap();
+    let measured = read(&out.join("size-arm64.json")).unwrap();
     assert_eq!(measured.version.as_deref(), Some("1.2.3"));
     assert_eq!(measured.crates.len(), 2);
 
-    accept_into(&out.join("size.json"), &baseline).unwrap();
+    accept_into(&out.join("size-arm64.json"), &baseline).unwrap();
     assert_eq!(read(&baseline).unwrap(), measured);
-    check_against(&mut sh, &app, Some(&dsyms), &out, &baseline).unwrap();
+    check_against(&mut sh, &app, Some(&dsyms), &out, &baselines).unwrap();
 
     let mut smaller = measured;
     smaller.parts[0].bytes = 1000;
     write(&baseline, &smaller).unwrap();
-    let error = check_against(&mut sh, &app, Some(&dsyms), &out, &baseline).unwrap_err();
+    let error = check_against(&mut sh, &app, Some(&dsyms), &out, &baselines).unwrap_err();
     assert!(error.contains("allows: bundle; if that is meant"), "{error}");
     assert!(
-        error.ends_with(&format!("{} as the new baseline", out.join("size.json").display())),
+        error.ends_with(&format!(
+            "{} as the new baseline",
+            out.join("size-arm64.json").display()
+        )),
         "{error}"
     );
     files::remove_dir_all(&dir).unwrap();

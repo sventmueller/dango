@@ -6,13 +6,13 @@
 
 Dango 把代码、修改代码的智能体以及围绕它们的一切放进一个窗口，每个项目都是其边栏中的一个工作区，可以在这台 Mac 上，也可以通过 SSH 在服务器上：带语言服务器和编辑预测的编辑器、终端、浏览器、Git、CI、调试器，以及与 Claude、Codex、Antigravity、OpenCode 或 App 内置智能体进行的 AI 对话。Software Factory 会把一个目标变成工单，由智能体规划、构建和检查，你只需批准计划并验收结果；当你不在 Mac 旁边时，iPhone App 会帮你留意智能体。每个智能体都在同一条时间线中工作，在更改文件或运行命令之前先询问你，并在每次发送提示词之前留下一个检查点，因此你可以逐条消息地查看并回退它所做的一切。在你信任文件夹之前，它所配置的任何内容都不会运行；来自外部的文本在交给智能体时会被标记为不可信。你可以在编辑器和消息栏中听写，语音识别可以完全留在你的 Mac 上。Dango 用 Rust 基于真正的 AppKit 控件编写，不使用 Electron，支持 35 种语言，没有遥测功能。
 
-[![下载 Dango.dmg](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD_Dango-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)
+[![下载 Dango (Apple Silicon)](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD_Dango-Apple_Silicon-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/sventmueller/dango/releases/latest/download/Dango-arm64.dmg) [![下载 Dango (Intel)](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD_Dango-Intel-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/sventmueller/dango/releases/latest/download/Dango-x86_64.dmg)
 
-**[下载 Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: 已签名并经 Apple 公证的磁盘映像，适用于 Apple 芯片和 Intel 处理器上的 macOS 14 或更高版本。
+**[Dango-arm64.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango-arm64.dmg)** (Apple Silicon), **[Dango-x86_64.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango-x86_64.dmg)** (Intel): 已签名并经 Apple 公证的磁盘映像，适用于 Apple 芯片和 Intel 处理器上的 macOS 14 或更高版本。
 
 **发现了错误？** 请[提交 Issue](https://github.com/sventmueller/dango/issues/new)，并说明问题出现在哪个智能体和哪类项目中。
 
-[![Rust 2024 版](https://img.shields.io/badge/Rust-2024_edition-000000?logo=rust&logoColor=white)](https://www.rust-lang.org) [![macOS 14 或更高版本](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)](https://www.apple.com/macos/) ![通用：Apple 芯片和 Intel](https://img.shields.io/badge/Universal-Apple_Silicon_%7C_Intel-333333?logo=apple&logoColor=white) [![通过 objc2 使用 AppKit](https://img.shields.io/badge/AppKit-objc2_0.6-147EFB?logo=apple&logoColor=white)](https://github.com/madsmtm/objc2) [![Agent Client Protocol](https://img.shields.io/badge/ACP-Agent_Client_Protocol-6E56CF)](https://agentclientprotocol.com) [![Language Server Protocol](https://img.shields.io/badge/LSP-3.17-0078D4)](https://microsoft.github.io/language-server-protocol/) [![Debug Adapter Protocol](https://img.shields.io/badge/DAP-debugger-0078D4)](https://microsoft.github.io/debug-adapter-protocol/) [![终端：Tapa](https://img.shields.io/badge/terminal-Tapa-F46D01)](https://github.com/sventmueller/tapa) ![35 种界面语言](https://img.shields.io/badge/languages-35-4C9A2A) ![无遥测](https://img.shields.io/badge/telemetry-none-4C9A2A) ![使用 Hardened Runtime 签名](https://img.shields.io/badge/Hardened_Runtime-signed-4C9A2A) [![许可证：MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-4C9A2A)](#许可证)
+[![Rust 2024 版](https://img.shields.io/badge/Rust-2024_edition-000000?logo=rust&logoColor=white)](https://www.rust-lang.org) [![macOS 14 或更高版本](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)](https://www.apple.com/macos/) ![Apple 芯片和 Intel](https://img.shields.io/badge/Mac-Apple_Silicon_%7C_Intel-333333?logo=apple&logoColor=white) [![通过 objc2 使用 AppKit](https://img.shields.io/badge/AppKit-objc2_0.6-147EFB?logo=apple&logoColor=white)](https://github.com/madsmtm/objc2) [![Agent Client Protocol](https://img.shields.io/badge/ACP-Agent_Client_Protocol-6E56CF)](https://agentclientprotocol.com) [![Language Server Protocol](https://img.shields.io/badge/LSP-3.17-0078D4)](https://microsoft.github.io/language-server-protocol/) [![Debug Adapter Protocol](https://img.shields.io/badge/DAP-debugger-0078D4)](https://microsoft.github.io/debug-adapter-protocol/) [![终端：Tapa](https://img.shields.io/badge/terminal-Tapa-F46D01)](https://github.com/sventmueller/tapa) ![35 种界面语言](https://img.shields.io/badge/languages-35-4C9A2A) ![无遥测](https://img.shields.io/badge/telemetry-none-4C9A2A) ![使用 Hardened Runtime 签名](https://img.shields.io/badge/Hardened_Runtime-signed-4C9A2A) [![许可证：MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-4C9A2A)](#许可证)
 
 [Bahasa Indonesia](../id/README.md) · [Bahasa Melayu](../ms/README.md) · [Català](../ca/README.md) · [Čeština](../cs/README.md) · [Dansk](../da/README.md) · [Deutsch](../de/README.md) · [English](../../../README.md) · [Español](../es/README.md) · [Français](../fr/README.md) · [Hrvatski](../hr/README.md) · [Italiano](../it/README.md) · [Magyar](../hu/README.md) · [Nederlands](../nl/README.md) · [Norsk](../no/README.md) · [Polski](../pl/README.md) · [Português (Brasil)](../pt_BR/README.md) · [Português (Portugal)](../pt_PT/README.md) · [Română](../ro/README.md) · [Slovenčina](../sk/README.md) · [Slovenščina](../sl/README.md) · [Suomi](../fi/README.md) · [Svenska](../sv/README.md) · [Tiếng Việt](../vi/README.md) · [Türkçe](../tr/README.md) · [Ελληνικά](../el/README.md) · [Русский](../ru/README.md) · [Українська](../uk/README.md) · [עברית](../he/README.md)‎ · [العربية](../ar/README.md)‎ · [हिन्दी](../hi/README.md) · [ไทย](../th/README.md) · [한국어](../ko/README.md) · [日本語](../ja/README.md) · **简体中文** · [繁體中文](../zh-Hant/README.md)
 
@@ -80,7 +80,7 @@ Dango 把代码、修改代码的智能体以及围绕它们的一切放进一�
 
 ## 安装
 
-**通过磁盘映像。** 每个版本都是一个磁盘映像 `Dango-<version>.dmg`，内含一个同时适用于 Apple 芯片和 Intel 处理器的通用 App，使用 Developer ID 签名并经 Apple 公证。打开它，将 Dango 拖到“应用程序”文件夹。Homebrew 用 `brew install --cask sventmueller/tap/dango` 安装同一个映像。
+**通过磁盘映像。** 每个版本都有两个磁盘映像：`Dango-<version>-arm64.dmg` 适用于 Apple 芯片，`Dango-<version>-x86_64.dmg` 适用于 Intel 处理器，两者均使用 Developer ID 签名并经 Apple 公证。打开适合你的 Mac 的那一个，将 Dango 拖到“应用程序”文件夹。Homebrew 用 `brew install --cask sventmueller/tap/dango` 自动选择合适的映像。
 
 **更新。** 通过磁盘映像安装的 Dango 会借助 [Sparkle](https://sparkle-project.org) 自行保持最新。第二次启动时，它会询问是否可以自行检查更新；在你同意之前，它不会发出任何请求。**Dango › 检查更新…** 会立即检查。更新使用 App 自己的密钥签名，Sparkle 会在安装任何内容之前先验证它。自行构建的版本没有更新功能。
 
@@ -397,7 +397,7 @@ Claude 将自己的会话保存在 `~/.claude/projects` 下；Dango 会读取它
 你需要：
 
 - macOS 14 或更高版本，并安装 Xcode Command Line Tools（`xcode-select --install`）；只有 iPhone App 和 `make icon` 需要 Xcode 本身。
-- `rust-toolchain.toml` 所指定的 Rust。Homebrew 的 `rust` 只为这台 Mac 的处理器构建；正式版的通用构建和 iPhone App 需要 rustup，它会安装该文件指定的目标。
+- `rust-toolchain.toml` 所指定的 Rust。Homebrew 的 `rust` 只为这台 Mac 的处理器构建；为两种处理器构建正式版以及 iPhone App 需要 rustup，它会安装该文件指定的目标。
 - [splat](https://github.com/sventmueller/splat) 和 [lowspeak](https://github.com/sventmueller/lowspeak) 的检出副本，放在本仓库旁边（`../splat`、`../lowspeak`），各自位于自己的 `main` 分支；工作区按路径从它们引入 crate。
 - 不需要在本仓库旁边检出 [tapa](https://github.com/sventmueller/tapa)（`../tapa`）；如果有，`make check` 还会检查 Tapa 是否仍能用两个应用共享的 crate 构建。
 - cmake，用于每个包含听写的构建（`make run`、`make build`、`make release`），以构建 whisper.cpp。`make check` 不需要它。

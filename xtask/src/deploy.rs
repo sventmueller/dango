@@ -32,12 +32,12 @@ impl Deployment {
         files::write(dist.join(MANIFEST), json)
     }
 
-    /// The versions the release's delta updates start from, as its files name them.
-    fn deltas(&self) -> Vec<String> {
+    /// The processors the release's delta updates are for and the versions they start from, as its files name them.
+    fn deltas(&self) -> Vec<(Processor, String)> {
         self.files
             .keys()
             .filter_map(|file| updates::delta_source(file, &self.version))
-            .map(str::to_string)
+            .map(|(processor, from)| (processor, from.to_string()))
             .collect()
     }
 
@@ -58,6 +58,22 @@ impl Deployment {
     /// real signatures and their lengths.
     fn check_feed(&self, dist: &Path) -> Result<(), String> {
         let feed = files::read_to_string(dist.join(updates::FEED))?;
+        let version = &self.version;
+        let items: Vec<&str> = feed.split("<item>").skip(1).collect();
+        let mut complete = !feed.contains("DRY-RUN") && items.len() == Processor::ALL.len();
+        for (item, processor) in items.into_iter().zip(Processor::ALL) {
+            complete &= self.offers(dist, item, processor)?;
+        }
+        if !complete {
+            return Err(format!(
+                "the update feed does not offer the notarized images and deltas of {version}"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Whether the feed's `item` offers the Macs with `processor`, and no others where it can, exactly its files.
+    fn offers(&self, dist: &Path, item: &str, processor: Processor) -> Result<bool, String> {
         let length = |file: &str| {
             let path = dist.join(file);
             std::fs::metadata(&path)
@@ -69,40 +85,38 @@ impl Deployment {
             format!("<sparkle:version>{version}</sparkle:version>"),
             format!(
                 "url=\"{}\" sparkle:edSignature=",
-                updates::image_url(updates::RELEASES, version)
+                updates::image_url(updates::RELEASES, version, processor)
             ),
-            format!("length=\"{}\"", length("Dango.dmg")?),
+            format!("length=\"{}\"", length(&updates::image_name(version, processor))?),
         ];
-        let deltas = self.deltas();
-        for from in &deltas {
+        let deltas = self.deltas().into_iter().filter(|(of, _)| *of == processor);
+        let mut enclosures = 1;
+        for (_, from) in deltas {
             offered.push(format!(
                 "url=\"{}\" sparkle:deltaFrom=\"{from}\" sparkle:edSignature=",
-                updates::delta_url(updates::RELEASES, from, version)
+                updates::delta_url(updates::RELEASES, &from, version, processor)
             ));
-            offered.push(format!("length=\"{}\"", length(&updates::delta_name(from, version))?));
+            let file = updates::delta_name(&from, version, processor);
+            offered.push(format!("length=\"{}\"", length(&file)?));
+            enclosures += 1;
         }
-        let enclosures = feed.matches("<enclosure ").count();
-        if feed.contains("DRY-RUN")
-            || enclosures != 1 + deltas.len()
-            || offered.iter().any(|part| !feed.contains(part.as_str()))
-        {
-            return Err(format!(
-                "the update feed does not offer the notarized image and deltas of {version}"
-            ));
-        }
-        Ok(())
+        Ok(item.matches("<enclosure ").count() == enclosures
+            && item.contains(updates::APPLE_SILICON_ONLY) == (processor == Processor::AppleSilicon)
+            && offered.iter().all(|part| item.contains(part.as_str())))
     }
 }
 
-fn assets(version: &str, deltas: &[String]) -> Vec<String> {
-    let mut assets = vec![
-        updates::image_name(version),
-        "Dango.dmg".into(),
-        format!("Dango-{version}.md"),
-        updates::FEED.into(),
-        cask::file_name(),
-    ];
-    assets.extend(deltas.iter().map(|from| updates::delta_name(from, version)));
+fn assets(version: &str, deltas: &[(Processor, String)]) -> Vec<String> {
+    let mut assets = vec![format!("Dango-{version}.md"), updates::FEED.into(), cask::file_name()];
+    for processor in Processor::ALL {
+        assets.push(updates::image_name(version, processor));
+        assets.push(updates::latest_image_name(processor));
+    }
+    assets.extend(
+        deltas
+            .iter()
+            .map(|(processor, from)| updates::delta_name(from, version, *processor)),
+    );
     assets
 }
 
@@ -301,11 +315,16 @@ fn prepare(
     {
         return Err("the source changed while notarizing; nothing was pushed".into());
     }
-    files::copy(dist.join(updates::image_name(&next)), dist.join("Dango.dmg"))?;
+    for processor in Processor::ALL {
+        files::copy(
+            dist.join(updates::image_name(&next, processor)),
+            dist.join(updates::latest_image_name(processor)),
+        )?;
+    }
     let mut deltas = Vec::new();
     for entry in files::read_dir(dist)?.flatten() {
-        if let Some(from) = updates::delta_source(&entry.file_name().to_string_lossy(), &next) {
-            deltas.push(from.to_string());
+        if let Some((processor, from)) = updates::delta_source(&entry.file_name().to_string_lossy(), &next) {
+            deltas.push((processor, from.to_string()));
         }
     }
     let mut hashes = BTreeMap::new();
@@ -531,6 +550,10 @@ fn publish(sh: &mut dyn Shell, git: &Git, dist: &Path, deployment: &Deployment) 
         "--latest",
     ]))
 }
+
+#[cfg(test)]
+#[path = "deploy_feed_tests.rs"]
+mod feed_tests;
 
 #[cfg(test)]
 #[path = "deploy_tests.rs"]

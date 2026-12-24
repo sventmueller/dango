@@ -20,24 +20,27 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    the baseline is of another Mac model (sysctl hw.model)
   perf-accept                      take the measurements in target/perf/ as xtask/perf/baseline.json for this Mac model
   size [--if-built] [--app <bundle>] [--dsyms <folder>]
-                                   measure the distribution bundle (target/distribution) and the code of each crate
-                                   from its dSYMs' relocation maps (target/universal, or a release's dSYM folder) into
-                                   target/size/size.json and compare it with xtask/perf/size.json: fail for a part of the
-                                   bundle more than 3 % or a crate more than 100 KB larger; a release only warns,
-                                   ci fails; --if-built does nothing without a bundle
-  size-accept                      take target/size/size.json as xtask/perf/size.json
+                                   measure the distribution bundle for each processor (target/distribution) and the code
+                                   of each crate from its dSYMs' relocation maps (target/mac-programs, or a release's
+                                   dSYM folder) into target/size/size-<arch>.json and compare it with
+                                   xtask/perf/size-<arch>.json: fail for a part of the bundle
+                                   more than 3 % or a crate more than 100 KB larger; a release only warns, ci fails;
+                                   --if-built does nothing without a bundle
+  size-accept                      take target/size/size-<arch>.json as xtask/perf/size-<arch>.json
   integration [--list] [--paid] [--only <group>[,<group>…]]
                                    the checks against real servers, CLIs and services with this Mac's sign-ins;
                                    --list only says what would run and why the rest is skipped; the groups that use
                                    paid accounts run only with --paid or when --only names them
   release [--notarize] [--layout] [--deltas]
-                                   the universal app with dictation, disk image, update feed and Homebrew Cask. Without
-                                   --notarize a dry run into target/release-dry-run: signed with the local certificate,
+                                   an app with dictation and a disk image each for Apple Silicon and Intel, update feed and
+                                   Homebrew Cask. Without --notarize a dry run into
+                                   target/release-dry-run: signed with the local certificate,
                                    nothing sent to Apple or anywhere, the version unchanged; --layout has Finder lay out the
                                    image window, which opens it on screen. With --notarize: Developer ID, notarized and
                                    stapled, into dist/; the version unchanged. --deltas adds delta updates from the
                                    last three versions, some minutes each
-  universal                        target/universal/ide with dictation for Apple Silicon and Intel; needs rustup
+  mac-programs                     target/mac-programs/<target>/dist/ide with dictation for Apple Silicon and for Intel;
+                                   needs rustup
   linux-server                     the static ide-server for Linux x86_64 and aarch64 that the app installs on remote
                                    hosts; a release carries it, a debug bundle the last one built; needs rustup, zig and
                                    cargo-zigbuild

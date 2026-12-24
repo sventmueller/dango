@@ -83,7 +83,7 @@ test-integration: ## Real servers, git and CI with this Mac's sign-ins; ARGS=--l
 test-claude-latest: ## The newest Claude CLI against the contract the app relies on, without a sign-in (R7); ARGS=--signed-in adds a short paid turn
 	cargo xtask claude-latest $(ARGS)
 
-release: ## Dry run of the release with dictation: universal app, disk image, update feed and Cask in target/release-dry-run; sends nothing anywhere
+release: ## Dry run of the release with dictation: an app and a disk image each for Apple Silicon and Intel, update feed and Cask in target/release-dry-run; sends nothing anywhere
 	cargo xtask release
 
 release-notarized: check ## The current version: Developer ID, notarized by Apple, into dist/; the version unchanged

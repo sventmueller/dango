@@ -1,19 +1,21 @@
-//! The release (E2, E16): the universal distribution, signed with the hardened runtime, packed into a disk image with a
-//! link to /Applications, offered by the update feed with delta updates from the versions before and by the Homebrew
-//! Cask.
+//! The release (E2, E558): the distribution for Apple Silicon and the one for Intel, each signed with the hardened
+//! runtime, packed into a disk image of its own with a link to /Applications and offered by the update feed, with delta
+//! updates from the versions before, and by the Homebrew Cask to the Macs with its processor.
 //!
 //! A dry run, the default, does all of it on this Mac: it signs with the local certificate and without the secure
 //! timestamp, leaves notarization, stapling and the EdDSA signature out, writes into `target/release-dry-run/` and
 //! leaves the version alone; nothing goes to Apple or anywhere else. `--notarize` signs with the Developer ID, has Apple
-//! notarize the app and the image, staples both, signs the image for Sparkle with the keychain's key and writes the
+//! notarize the apps and the images, staples them, signs the images for Sparkle with the keychain's key and writes the
 //! release into `dist/`. Only deploy changes the version and uploads the release; adding the Cask to a tap stays manual.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 
 use ide_product::NAME;
 
-use crate::updates::{Entry, appcast, image_name, image_url};
+use crate::disk_image::disk_image;
+use crate::updates::{Download, Entry, appcast, image_name, image_url};
 use crate::*;
 
 /// What a run does.
@@ -41,7 +43,7 @@ fn translated_notes(language: &str) -> String {
 /// leaves out of the feed.
 const DRAFT: &str = "<!-- DRAFT";
 
-/// Builds the release of the checkout's version and returns the folder that holds the disk image, its notes, the feed
+/// Builds the release of the checkout's version and returns the folder that holds the disk images, its notes, the feed
 /// and the Cask.
 pub(crate) fn release(options: Options) -> Result<PathBuf, String> {
     let version = &version()?;
@@ -71,69 +73,67 @@ pub(crate) fn release(options: Options) -> Result<PathBuf, String> {
         notary::check_login(sh, &login)?;
     }
     check_translations(sh)?;
-    let deltas_work = target_dir().join("release-deltas");
-    let sources = if options.deltas > 0 {
-        delta::sources(sh, version, options.deltas, dry_run, &root().join("dist"), &deltas_work)?
-    } else {
-        Vec::new()
-    };
+    let sources = Processor::ALL
+        .into_iter()
+        .map(|processor| {
+            if options.deltas == 0 {
+                return Ok(Vec::new());
+            }
+            let folders = (&*root().join("dist"), &*deltas_work(processor));
+            delta::sources(sh, version, options.deltas, dry_run, processor, folders)
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     let feed = updates::feed_url(releases);
-    let app = assemble(Build::Distribution, version, Some(&updates::Feed { url: &feed, key }))?;
-    // Measured without the signature. A release only warns; `cargo xtask ci` fails for the same measurement.
-    if let Err(grown) = crate::size::check(&app, None) {
-        println!("warning: {grown}");
+    let apps = assemble_distribution(version, &updates::Feed { url: &feed, key })?;
+    for (_, app) in &apps {
+        // Measured without the signature. A release only warns; `cargo xtask ci` fails for the same measurement.
+        if let Err(grown) = crate::size::check(app, None) {
+            println!("warning: {grown}");
+        }
     }
     println!("signing {version} with {name}");
     let sparkle = updates::sparkle(sh)?;
-    let made = delta::Made {
-        version,
+    let finder = Mutex::new(());
+    let signing = Signing {
+        identity: &identity,
+        notarize: options.notarize,
+        layout: options.layout.then_some(&finder),
+        login: &login,
         sparkle: &sparkle,
-        sign: options.notarize,
-        work: &deltas_work,
     };
-    let (image, signature, deltas) = package(
-        sh,
-        &app,
-        &Signing {
-            identity: &identity,
-            notarize: options.notarize,
-            layout: options.layout,
-            login: &login,
-            sparkle: &sparkle,
-            mount: &target_dir().join("release-dry-run-mount"),
-        },
-        |image| delta::create(&mut System, image, &sources, &made),
-    )?;
+    let packed = package_all(version, &apps, &sources, &signing)?;
     publish(
         sh,
         &out,
         dry_run,
         &Published {
             version,
-            image: &image,
-            signature: signature.trim(),
+            packed: &packed,
             releases,
             homepage,
             notes: &notes,
-            deltas: &deltas,
         },
     )?;
-    let symbols = keep_dsyms(sh, &out, version)?;
-    println!("debug symbols in {}", symbols.display());
+    for processor in Processor::ALL {
+        let symbols = keep_dsyms(sh, &out, version, processor)?;
+        println!("debug symbols in {}", symbols.display());
+    }
     Ok(out)
 }
 
-/// Copies the debug symbols of the distributed programs beside the release, outside the image, where crash reports of
-/// this version are symbolicated from: `<out>/<NAME>-<version>-dSYMs/<program>.dSYM`.
-fn keep_dsyms(sh: &mut dyn Shell, out: &Path, version: &str) -> Result<PathBuf, String> {
-    let kept = out.join(format!("{NAME}-{version}-dSYMs"));
-    let programs = std::iter::once(PROGRAM)
-        .chain(SERVICES.iter().map(|service| service.program))
-        .chain(std::iter::once(crate::bundle::server_app::PROGRAM));
-    for name in programs {
+/// Where the deltas for `processor` are made.
+fn deltas_work(processor: Processor) -> PathBuf {
+    target_dir().join("release-deltas").join(processor.arch())
+}
+
+/// Copies the debug symbols of the programs distributed for `processor` beside the release, outside the image, where
+/// crash reports of this version are symbolicated from: `<out>/<NAME>-<version>-<arch>-dSYMs/<program>.dSYM`.
+fn keep_dsyms(sh: &mut dyn Shell, out: &Path, version: &str, processor: Processor) -> Result<PathBuf, String> {
+    let kept = out.join(format!("{NAME}-{version}-{}-dSYMs", processor.arch()));
+    for name in program_names() {
         sh.run(
             Command::new("ditto")
-                .arg(universal_dsym(name))
+                .arg(mac_dsym(processor, name))
                 .arg(kept.join(format!("{name}.dSYM"))),
         )?;
     }
@@ -145,12 +145,66 @@ struct Signing<'a> {
     identity: &'a str,
     /// Signs with the secure timestamp, has Apple notarize the app and the image and signs the image for Sparkle.
     notarize: bool,
-    layout: bool,
+    /// Has Finder lay out the image's window, one image at a time: it finds the mounted image by its volume's name, which
+    /// is the same for both processors.
+    layout: Option<&'a Mutex<()>>,
     login: &'a notary::Login,
     /// The unpacked Sparkle release, whose `sign_update` signs the image.
     sparkle: &'a Path,
-    /// Where `check_image` mounts the image.
-    mount: &'a Path,
+}
+
+/// The disk image for one processor with what the feed says about it.
+#[derive(Debug)]
+struct Packed {
+    processor: Processor,
+    image: PathBuf,
+    /// The feed attributes with the image's signature and length.
+    signature: String,
+    deltas: Vec<delta::Delta>,
+}
+
+/// Packs the apps at the same time, since most of it is waiting for Apple, each with the deltas from its `sources`.
+fn package_all(
+    version: &str,
+    apps: &[(Processor, PathBuf)],
+    sources: &[Vec<delta::Source>],
+    signing: &Signing,
+) -> Result<Vec<Packed>, String> {
+    std::thread::scope(|scope| {
+        let running: Vec<_> = apps
+            .iter()
+            .zip(sources)
+            .map(|((processor, app), sources)| {
+                scope.spawn(move || {
+                    let made = delta::Made {
+                        version,
+                        processor: *processor,
+                        sparkle: signing.sparkle,
+                        sign: signing.notarize,
+                        work: &deltas_work(*processor),
+                    };
+                    let (image, signature, deltas) = package(&mut System, app, *processor, signing, |image| {
+                        delta::create(&mut System, image, sources, &made)
+                    })
+                    .map_err(|why| format!("{}: {why}", processor.arch()))?;
+                    Ok(Packed {
+                        processor: *processor,
+                        image,
+                        signature: signature.trim().to_string(),
+                        deltas,
+                    })
+                })
+            })
+            .collect();
+        running
+            .into_iter()
+            .map(|packing| {
+                packing
+                    .join()
+                    .map_err(|_| "packing a disk image panicked".to_string())?
+            })
+            .collect()
+    })
 }
 
 /// Signs the assembled app, packs it into the disk image, signs and checks that, and returns it with the signature
@@ -158,17 +212,18 @@ struct Signing<'a> {
 fn package<T: Send>(
     sh: &mut dyn Shell,
     app: &Path,
+    processor: Processor,
     signing: &Signing,
     beside: impl FnOnce(&Path) -> Result<T, String> + Send,
 ) -> Result<(PathBuf, String, T), String> {
-    check_universal(sh, app)?;
+    check_processor(sh, app, processor)?;
     // Only the Developer ID matches the profile that grants iCloud; a dry run's local certificate cannot carry it.
     let cloud = signing.notarize.then(crate::icloud::Grant::release);
     sign(
         sh,
         app,
         signing.identity,
-        Build::Distribution,
+        Build::Distribution(processor),
         signing.notarize,
         cloud.as_ref(),
     )?;
@@ -186,7 +241,7 @@ fn package<T: Send>(
             })
             .arg(&image),
     )?;
-    check_image(sh, &image, signing.mount)?;
+    check_image(sh, &image, &app.with_extension("mount"), processor)?;
     if !signing.notarize {
         // Sparkle's tool would need the private key from the keychain; the length is real, the signature not.
         let signature = updates::unsigned(&image)?;
@@ -248,7 +303,8 @@ fn preflight(sh: &mut dyn Shell) -> String {
 }
 
 /// Runs the translation test with the check of every interface language on (E15), which `make check` leaves out, as a
-/// test of xtask, since building the app's tests takes minutes; a release stops on a missing or stale text before the universal build.
+/// test of xtask, since building the app's tests takes minutes; a release stops on a missing or stale text before the build for both
+/// processors.
 fn check_translations(sh: &mut dyn Shell) -> Result<(), String> {
     println!("checking that every interface language translates every text");
     sh.run(&mut translation_test()).map_err(|e| {
@@ -369,9 +425,9 @@ fn assess(sh: &mut dyn Shell, image: &Path) -> Result<(), String> {
     )
 }
 
-/// Checks the image as far as this Mac can on its own: it is intact, and the app in it is signed, universal and beside
-/// a link to /Applications. Mounted without showing up in the Finder.
-fn check_image(sh: &mut dyn Shell, image: &Path, mount: &Path) -> Result<(), String> {
+/// Checks the image as far as this Mac can on its own: it is intact, and the app in it is signed, built for `processor` alone and
+/// beside a link to /Applications. Mounted without showing up in the Finder.
+fn check_image(sh: &mut dyn Shell, image: &Path, mount: &Path, processor: Processor) -> Result<(), String> {
     sh.run(Command::new("hdiutil").arg("verify").arg(image).stdout(Stdio::null()))?;
     if mount.exists() {
         let _ = sh.run(
@@ -403,7 +459,7 @@ fn check_image(sh: &mut dyn Shell, image: &Path, mount: &Path) -> Result<(), Str
                 .args(["--verify", "--deep", "--strict"])
                 .arg(&app),
         )?;
-        check_universal(sh, &app)?;
+        check_processor(sh, &app, processor)?;
         let link = std::fs::read_link(mount.join("Applications")).map_err(|e| format!("Applications link: {e}"))?;
         if link != Path::new("/Applications") {
             return Err(format!("the Applications link leads to {}", link.display()));
@@ -418,26 +474,39 @@ fn check_image(sh: &mut dyn Shell, image: &Path, mount: &Path) -> Result<(), Str
 /// What goes into the release folder.
 struct Published<'a> {
     version: &'a str,
-    image: &'a Path,
-    signature: &'a str,
+    /// In the order of `Processor::ALL`.
+    packed: &'a [Packed],
     releases: &'a str,
     homepage: &'a str,
     notes: &'a [(String, String)],
-    deltas: &'a [delta::Delta],
 }
 
-/// Writes the image, the deltas, the English notes, the feed and the Cask into `out`, a dry run's emptied first, and checks the
+/// Writes the images, the deltas, the English notes, the feed and the Cask into `out`, a dry run's emptied first, and checks the
 /// feed is well-formed XML and the Cask valid Ruby.
 fn publish(sh: &mut dyn Shell, out: &Path, dry_run: bool, release: &Published) -> Result<(), String> {
     if dry_run && out.exists() {
         files::remove_dir_all(out)?;
     }
     files::create_dir_all(out)?;
-    let image = out.join(image_name(release.version));
-    // Copied rather than renamed: target/ may be a link to another volume.
-    files::copy(release.image, &image)?;
-    files::remove_file(release.image)?;
-    let deltas = delta::place(out, release.version, release.releases, release.deltas)?;
+    let mut downloads = Vec::new();
+    let mut checksums = Vec::new();
+    for packed in release.packed {
+        let image = out.join(image_name(release.version, packed.processor));
+        // Copied rather than renamed: target/ may be a link to another volume.
+        files::copy(&packed.image, &image)?;
+        files::remove_file(&packed.image)?;
+        checksums.push(updates::sha256(sh, &image)?);
+        let of = (release.version, packed.processor);
+        downloads.push(Download {
+            processor: packed.processor,
+            url: image_url(release.releases, release.version, packed.processor),
+            signature: &packed.signature,
+            deltas: delta::place(out, of, release.releases, &packed.deltas)?,
+        });
+    }
+    let [arm, intel] = checksums.as_slice() else {
+        return Err("a release needs one disk image for each processor".into());
+    };
     let english = release.notes.first().map_or("", |(_, text)| text.as_str());
     files::write(out.join(format!("{NAME}-{}.md", release.version)), english)?;
     let date = sh.stdout(
@@ -445,14 +514,11 @@ fn publish(sh: &mut dyn Shell, out: &Path, dry_run: bool, release: &Published) -
             .env("LC_ALL", "C")
             .args(["-u", "+%a, %d %b %Y %H:%M:%S +0000"]),
     )?;
-    let url = image_url(release.releases, release.version);
     let feed = appcast(&Entry {
         version: release.version,
-        url: &url,
-        signature: release.signature,
         date: date.trim(),
         notes: release.notes,
-        deltas: &deltas,
+        downloads: &downloads,
     })?;
     let feed_file = out.join(updates::FEED);
     files::write(&feed_file, feed)?;
@@ -462,181 +528,13 @@ fn publish(sh: &mut dyn Shell, out: &Path, dry_run: bool, release: &Published) -
         &cask_file,
         cask::cask(&cask::Release {
             version: release.version,
-            sha256: &updates::sha256(sh, &image)?,
+            arm,
+            intel,
             releases: release.releases,
             homepage: release.homepage,
         }),
     )?;
     sh.run(Command::new("ruby").arg("-c").arg(&cask_file).stdout(Stdio::null()))
-}
-
-/// Packs the app with a link to /Applications into a compressed, read-only image next to it; with `layout`, Finder
-/// sets its window up first.
-fn disk_image(sh: &mut dyn Shell, app: &Path, layout: bool) -> Result<PathBuf, String> {
-    let out = app.parent().ok_or("the app has no parent folder")?;
-    let staging = out.join("dmg-staging");
-    let writable = out.join(format!("{NAME}-writable.dmg"));
-    let image = out.join(format!("{NAME}.dmg"));
-    for file in [&writable, &image] {
-        if file.exists() {
-            files::remove_file(file)?;
-        }
-    }
-    if staging.exists() {
-        files::remove_dir_all(&staging)?;
-    }
-    files::create_dir_all(&staging)?;
-    sh.run(Command::new("ditto").arg(app).arg(staging.join(format!("{NAME}.app"))))?;
-    std::os::unix::fs::symlink("/Applications", staging.join("Applications"))
-        .map_err(|e| format!("{}: {e}", staging.display()))?;
-    sh.run(
-        Command::new("hdiutil")
-            .args(["create", "-volname", NAME, "-format", "UDRW", "-ov", "-srcfolder"])
-            .arg(&staging)
-            .arg(&writable)
-            .stdout(Stdio::null()),
-    )?;
-    if layout {
-        lay_out_image(sh, &writable)?;
-    }
-    sh.run(
-        Command::new("hdiutil")
-            // LZMA, which macOS opens from 10.15 on, about a quarter smaller than zlib's best.
-            .args(["convert", "-format", "ULMO", "-o"])
-            .arg(&image)
-            .arg(&writable)
-            .stdout(Stdio::null()),
-    )?;
-    files::remove_file(&writable)?;
-    files::remove_dir_all(&staging)?;
-    Ok(image)
-}
-
-/// Mounts the writable image where Finder sees it, has Finder lay out its window and unmounts it again.
-fn lay_out_image(sh: &mut dyn Shell, writable: &Path) -> Result<(), String> {
-    let attached = sh.stdout(
-        Command::new("hdiutil")
-            .args(["attach", "-readwrite", "-noverify", "-noautoopen"])
-            .arg(writable),
-    )?;
-    let mount = mount_point(&attached).ok_or("hdiutil attach reported no mount point")?;
-    let laid_out = lay_out(sh, &root().join("assets/dmg-background.tiff"), &mount);
-    let detached = sh.run(Command::new("hdiutil").arg("detach").arg(&mount).stdout(Stdio::null()));
-    if detached.is_err() {
-        sh.run(
-            Command::new("hdiutil")
-                .args(["detach", "-force"])
-                .arg(&mount)
-                .stdout(Stdio::null()),
-        )?;
-    }
-    laid_out.map_err(|e| format!("laying out the disk image window: {e}"))
-}
-
-/// Where `hdiutil attach` says it mounted the image.
-fn mount_point(attached: &str) -> Option<PathBuf> {
-    attached
-        .lines()
-        .find_map(|l| l.split('\t').map(str::trim).find(|f| f.starts_with("/Volumes/")))
-        .map(PathBuf::from)
-}
-
-/// The centres of the two icons in points from the top left of the window's content, either side of the arrow in
-/// the background.
-const APP_ICON_AT: (u32, u32) = (120, 150);
-const APPLICATIONS_ICON_AT: (u32, u32) = (380, 150);
-
-/// Finder keeps window size, icon positions and background in the image's .DS_Store, so only Finder itself can
-/// write them, on the mounted image. Needs the Automation permission for Finder.
-///
-/// `assets/dmg-background.tiff` holds `assets/dmg-background.svg`, Splat's, rendered by resvg at 500 × 300 and
-/// 1000 × 600 pixels, joined with `tiffutil -cathidpicheck`; with a single 500 × 300 image, Retina screens show it
-/// blurred.
-fn lay_out(sh: &mut dyn Shell, background: &Path, mount: &Path) -> Result<(), String> {
-    files::create_dir_all(mount.join(".background"))?;
-    files::copy(background, mount.join(".background/background.tiff"))?;
-    let disk = mount
-        .file_name()
-        .and_then(|n| n.to_str())
-        .ok_or("mount point without a name")?;
-    sh.run(Command::new("osascript").args(["-e", &finder_script(disk)]))?;
-    // Finder saves the .DS_Store in the background once the window has closed.
-    let store = mount.join(".DS_Store");
-    let mut checked = Err(format!("Finder wrote no {}", store.display()));
-    for _ in 0..20 {
-        if let Ok(bytes) = std::fs::read(&store) {
-            checked = check_layout(&bytes);
-            if checked.is_ok() {
-                break;
-            }
-        }
-        std::thread::sleep(std::time::Duration::from_millis(250));
-    }
-    checked
-}
-
-fn finder_script(disk: &str) -> String {
-    format!(
-        r#"tell application "Finder"
-  tell disk "{disk}"
-    open
-    set current view of container window to icon view
-    set toolbar visible of container window to false
-    set statusbar visible of container window to false
-    set bounds of container window to {{400, 200, 900, 500}}
-    set viewOptions to the icon view options of container window
-    set arrangement of viewOptions to not arranged
-    set icon size of viewOptions to 96
-    set background picture of viewOptions to file ".background:background.tiff"
-    set position of item "{NAME}.app" of container window to {{{app_x}, {app_y}}}
-    set position of item "Applications" of container window to {{{applications_x}, {applications_y}}}
-    close
-    open
-    update without registering applications
-    delay 1
-    close
-  end tell
-end tell"#,
-        app_x = APP_ICON_AT.0,
-        app_y = APP_ICON_AT.1,
-        applications_x = APPLICATIONS_ICON_AT.0,
-        applications_y = APPLICATIONS_ICON_AT.1,
-    )
-}
-
-/// Checks the layout Finder stored, which is what every Mac opening the image shows.
-fn check_layout(store: &[u8]) -> Result<(), String> {
-    for hidden in [".background", ".fseventsd"] {
-        if icon_position(store, hidden).is_some() {
-            return Err(format!(
-                "Finder placed the hidden {hidden} in the window, which it does only while it shows hidden files; \
-                 hide them with ⇧⌘. in a Finder window and build again"
-            ));
-        }
-    }
-    for (name, expected) in [
-        (format!("{NAME}.app"), APP_ICON_AT),
-        ("Applications".to_string(), APPLICATIONS_ICON_AT),
-    ] {
-        let found = icon_position(store, &name);
-        if found != Some(expected) {
-            return Err(format!("Finder placed {name} at {found:?} instead of {expected:?}"));
-        }
-    }
-    Ok(())
-}
-
-/// An icon's place in a .DS_Store: an `Iloc` record after the file name in UTF-16, holding a 16-byte `blob` that
-/// starts with x and y as big-endian integers.
-fn icon_position(store: &[u8], name: &str) -> Option<(u32, u32)> {
-    let mut key: Vec<u8> = name.encode_utf16().flat_map(u16::to_be_bytes).collect();
-    key.extend_from_slice(b"Ilocblob");
-    let start = store.windows(key.len()).position(|window| window == key)? + key.len() + 4;
-    let coordinate = |at: usize| {
-        let bytes = store.get(at..at + 4)?;
-        Some(u32::from_be_bytes(bytes.try_into().ok()?))
-    };
-    Some((coordinate(start)?, coordinate(start + 4)?))
 }
 
 #[cfg(test)]
@@ -718,58 +616,5 @@ mod tests {
             ))
         );
         assert_eq!(first_developer_id("     0 valid identities found\n"), None);
-    }
-
-    fn placed(name: &str, (x, y): (u32, u32)) -> Vec<u8> {
-        let mut record = u32::try_from(name.encode_utf16().count())
-            .unwrap()
-            .to_be_bytes()
-            .to_vec();
-        record.extend(name.encode_utf16().flat_map(u16::to_be_bytes));
-        record.extend_from_slice(b"Ilocblob");
-        record.extend_from_slice(&16u32.to_be_bytes());
-        record.extend_from_slice(&x.to_be_bytes());
-        record.extend_from_slice(&y.to_be_bytes());
-        record.extend_from_slice(&[0xff; 8]);
-        record
-    }
-
-    #[test]
-    fn the_stored_layout_must_match_the_background() {
-        let app = format!("{NAME}.app");
-        let intended = [placed(&app, APP_ICON_AT), placed("Applications", APPLICATIONS_ICON_AT)].concat();
-        assert_eq!(icon_position(&intended, &app), Some(APP_ICON_AT));
-        assert!(check_layout(&intended).is_ok());
-        let hidden = [placed(".background", (95, 64)), intended.clone()].concat();
-        assert!(check_layout(&hidden).unwrap_err().contains("hidden .background"));
-        let moved = [placed(&app, (120, 177)), placed("Applications", APPLICATIONS_ICON_AT)].concat();
-        assert!(check_layout(&moved).is_err());
-        assert!(finder_script("Disk").contains(&format!("item \"{app}\"")));
-    }
-
-    #[test]
-    fn finder_lays_out_the_window_on_the_background_and_its_store_is_checked() {
-        let mount = crate::shell::fake::scratch("release-lay-out");
-        let background = root().join("assets/dmg-background.tiff");
-        let store = mount.join(".DS_Store");
-        let mut sh = crate::shell::fake::Fake::new(|_: &Command, _: &str| {
-            let app = format!("{NAME}.app");
-            let laid_out = [placed(&app, APP_ICON_AT), placed("Applications", APPLICATIONS_ICON_AT)].concat();
-            std::fs::write(&store, laid_out).unwrap();
-            (0, String::new())
-        });
-        lay_out(&mut sh, &background, &mount).unwrap();
-        assert_eq!(
-            std::fs::read(mount.join(".background/background.tiff")).unwrap(),
-            std::fs::read(&background).unwrap()
-        );
-        let disk = mount.file_name().unwrap().to_str().unwrap();
-        assert_eq!(sh.commands, [format!("osascript -e {}", finder_script(disk))]);
-        std::fs::remove_dir_all(mount).unwrap();
-    }
-
-    #[test]
-    fn the_background_the_layout_needs_is_there() {
-        assert!(root().join("assets/dmg-background.tiff").is_file());
     }
 }
