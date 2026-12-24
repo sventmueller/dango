@@ -9,15 +9,21 @@ use objc2_app_kit::{NSModalResponse, NSPanel, NSTableCellView, NSView, NSWindow}
 use objc2_foundation::NSRect;
 
 use crate::selftest_probe as hooks;
-use crate::{agent, agents, ci, commit_message, editor, general, host, predict, servers, show_tab, terminal};
+use crate::{agent, agents, ci, commit_message, editor, host, predict, servers, shortcuts, show_tab, terminal};
 
 pub use crate::agent::List as AgentList;
 pub use crate::ci::List as CiList;
 
-/// Where the language servers page sits in the sidebar.
-const SERVERS_TAB: isize = 7;
+/// Where the Editor page sits in the sidebar.
+pub const EDITOR_TAB: isize = crate::state::EDITOR_TAB;
 /// Where the Terminal page sits in the sidebar.
-pub const TERMINAL_TAB: isize = 2;
+pub const TERMINAL_TAB: isize = crate::state::TERMINAL_TAB;
+/// Where the Shortcuts page sits in the sidebar.
+pub const SHORTCUTS_TAB: isize = crate::state::SHORTCUTS_TAB;
+/// Where the CI page sits in the sidebar.
+pub const CI_TAB: isize = crate::state::CI_TAB;
+/// Where the own agent's page sits in the sidebar.
+pub const AGENT_TAB: isize = crate::state::AGENT_TAB;
 /// The tag above which the dictation tab's transcription menu counts the local models.
 #[cfg(feature = "dictation")]
 pub const DICTATION_LOCAL: isize = crate::dictation::LOCAL;
@@ -111,7 +117,7 @@ pub fn show_prediction(mtm: MainThreadMarker) {
 }
 
 pub fn show_servers(mtm: MainThreadMarker) {
-    show_tab(&host::host().state(), mtm, SERVERS_TAB);
+    show_tab(&host::host().state(), mtm, crate::state::SERVERS_TAB);
 }
 
 pub fn show_terminal(mtm: MainThreadMarker) {
@@ -127,19 +133,40 @@ pub fn show_dictation(mtm: MainThreadMarker) {
 pub fn terminal_switches() -> Vec<(objc2::runtime::Sel, ide_core::settings::Key<bool>, &'static str)> {
     terminal::switches()
         .into_iter()
+        .chain(terminal::switches_beside_menus())
         .map(|switch| (switch.action, switch.key, switch.title))
         .collect()
 }
 
-/// Whether the General tab's switch titled `title` shows as on, once the settings window was built.
-pub fn general_switch(title: &str) -> Option<bool> {
-    general::switch_on(title)
+/// Whether the Editor tab's switch of the setting named `key` shows as on, once the settings window was built.
+pub fn editor_switch(key: &str) -> Option<bool> {
+    editor::switch_on(key)
 }
 
-/// The editor's switches as the General tab shows them: inlay hints, the languages ticked in the pull-down, and
-/// blame at the line's end.
-pub fn editor_switches() -> Option<(bool, Vec<String>, bool)> {
-    editor::shown()
+/// Turns the Editor tab's switch of the setting named `key` over as a click does; whether it was there.
+pub fn press_editor_switch(key: &str) -> bool {
+    editor::press(key)
+}
+
+/// Turns every switch of the Editor tab over and back; the titles of those that did not store what they show.
+pub fn wrong_editor_switches() -> Vec<String> {
+    editor::wrong_switches()
+}
+
+/// What the Shortcuts tab's row of `command` shows: the shortcut, whether the default can come back, and the note
+/// under the row changed last.
+pub fn shortcut_row(command: &str) -> Option<(String, bool, Option<String>)> {
+    shortcuts::row(command)
+}
+
+/// The Shortcuts tab's button of `command` that takes a shortcut, or with `clear` or `reset` the one beside it.
+pub fn shortcut_button(command: &str, which: &str) -> Option<Retained<objc2_app_kit::NSButton>> {
+    shortcuts::button(command, which)
+}
+
+/// Which agents the Agents tab's switches say new tabs offer, by id.
+pub fn offered_agents() -> Vec<(String, bool)> {
+    hooks::offered_agents()
 }
 
 /// The rows the table of the user's language servers or of the built-in languages shows, and how many it counts;

@@ -607,6 +607,7 @@ pub(crate) fn reinstall(cx: &AppContext, mtm: MainThreadMarker) {
     if let Some(delegate) = app.windowsMenu().and_then(|menu| menu.delegate()) {
         install(&app, cx, &delegate, mtm);
     }
+    ide_ui_settings::settings_changed(cx.settings());
 }
 
 /// Tells the user, once until it can be read again, that `keybindings.json` cannot be read because of `why` and is left

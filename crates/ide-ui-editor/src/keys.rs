@@ -12,6 +12,7 @@ pub const SETTINGS: &[Declared] = &[
     DIAGNOSTICS_AT_LINE_END.declared(),
     STICKY_SCROLL_LINES.declared(),
     BLAME_AT_LINE_END.declared(),
+    WRAP_LINES.declared(),
 ];
 
 /// Shows spaces, tabs and whitespace at the end of lines in editors.
@@ -37,3 +38,6 @@ pub const STICKY_SCROLL_LINES: Key<usize> = Key::user("stickyScrollLines", Shari
 
 /// Shows who changed the cursor's line last at its end, after the cursor rests there (E86).
 pub const BLAME_AT_LINE_END: Key<bool> = Key::user("blameAtLineEnd", Sharing::Shared, || false);
+
+/// Whether long lines wrap at the editor's width; Markdown wraps always.
+pub const WRAP_LINES: Key<bool> = Key::user("wrapLines", Sharing::Shared, || false);

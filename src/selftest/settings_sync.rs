@@ -113,9 +113,9 @@ fn shows_in_window(folder: std::path::PathBuf) {
         return;
     };
     ide_ui_settings::show(crate::window::app().settings(), mtm);
-    let title = splat_i18n::t("Markdown-Vorschau automatisch daneben öffnen");
+    let shown = || ide_ui_settings::probe::editor_switch("markdownPreviewBeside");
     let wanted = !Settings::load_user().get(&ide_ui_settings::keys::MARKDOWN_PREVIEW);
-    let shown_before = ide_ui_settings::probe::general_switch(title);
+    let shown_before = shown();
     let file = other(
         "zz-third-mac",
         Settings::schema_version(),
@@ -127,15 +127,12 @@ fn shows_in_window(folder: std::path::PathBuf) {
     }
     wait_within(
         Duration::from_secs(15),
-        move || ide_ui_settings::probe::general_switch(title) == Some(wanted),
-        move |shown| {
+        move || shown() == Some(wanted),
+        move |arrived| {
             check(
                 "another Mac's change shows in the open settings window without opening it again",
-                shown_before == Some(!wanted) && shown,
-                format!(
-                    "before {shown_before:?}, now {:?}, wanted {wanted}",
-                    ide_ui_settings::probe::general_switch(title)
-                ),
+                shown_before == Some(!wanted) && arrived,
+                format!("before {shown_before:?}, now {:?}, wanted {wanted}", shown()),
             );
             if let Some(window) = ide_ui_settings::probe::window() {
                 window.orderOut(None);

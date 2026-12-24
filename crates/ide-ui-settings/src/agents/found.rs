@@ -19,8 +19,8 @@ pub(super) struct Found {
     pub(super) claude: Option<PathBuf>,
     /// The offered presets, by their ids.
     pub(super) presets: BTreeMap<&'static str, Have>,
-    /// The names and versions of the agents installed from the registry beyond the presets.
-    pub(super) installed: Vec<(String, String)>,
+    /// The ids, names and versions of the agents installed from the registry beyond the presets.
+    pub(super) installed: Vec<(String, String, String)>,
     /// How many agents the kept registry lists and from when it is.
     pub(super) register: Option<(usize, SystemTime)>,
 }
@@ -62,7 +62,7 @@ impl Found {
             found.register = Some((register.entries.len(), at));
             let others = register.entries.iter().filter(|e| register::preset(&e.id).is_none());
             found.installed = others
-                .filter_map(|e| Some((e.name.clone(), installs.current(&e.id)?.0.version)))
+                .filter_map(|e| Some((e.id.clone(), e.name.clone(), installs.current(&e.id)?.0.version)))
                 .collect();
         }
         found

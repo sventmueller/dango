@@ -188,6 +188,19 @@ pub enum OptionAsMeta {
     Both,
 }
 
+impl OptionAsMeta {
+    /// Whether ⌥ sends Meta while the `left` and the `right` key are held as given; for `Both` whatever they say, as an
+    /// event from a remote keyboard may not tell the sides apart.
+    pub fn applies(self, left: bool, right: bool) -> bool {
+        match self {
+            OptionAsMeta::None => false,
+            OptionAsMeta::Left => left,
+            OptionAsMeta::Right => right,
+            OptionAsMeta::Both => true,
+        }
+    }
+}
+
 /// The input field and suggestions (E7, E8).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

@@ -25,6 +25,10 @@ pub trait WorkspacesHost {
     fn name(&self, workspace: WorkspaceId) -> Option<String>;
     /// Gives `workspace` the name `name`; an empty one goes back to the folder's.
     fn rename(&self, workspace: WorkspaceId, name: &str);
+    /// Whether a double click on a workspace asks for its new name, as its context menu does.
+    fn double_click_renames(&self) -> bool {
+        true
+    }
     fn move_to(&self, workspace: WorkspaceId, index: usize);
     /// Closes `workspace` alone; the next takes its place.
     fn remove(&self, workspace: WorkspaceId);

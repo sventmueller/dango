@@ -27,7 +27,7 @@ const MODEL_PUB_FIELDS: usize = 392;
 /// The lines of the self-test's code: the app's scenarios under `src/selftest`, their surface `src/probe.rs` and every
 /// `selftest_probe` module of the app and the crates, a ratchet held exactly like `MODEL_PUB_FIELDS`. A check of logic
 /// alone belongs in a unit test beside the code, which runs in a fraction of the time and needs no window.
-const SELFTEST_LINES: usize = 77226;
+const SELFTEST_LINES: usize = 77564;
 
 pub(crate) fn check() -> Result<(), String> {
     let root = root();

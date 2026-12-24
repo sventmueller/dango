@@ -366,7 +366,19 @@ fn settings_general(root: PathBuf) {
 
 fn settings_terminal(root: PathBuf) {
     walk("the terminal settings miss nothing");
-    select_settings_tab(3);
+    select_settings_tab(ide_ui_settings::probe::EDITOR_TAB);
+    settled(root, settings_editor);
+}
+
+fn settings_editor(root: PathBuf) {
+    walk("the editor settings miss nothing");
+    select_settings_tab(ide_ui_settings::probe::SHORTCUTS_TAB);
+    settled(root, settings_shortcuts);
+}
+
+fn settings_shortcuts(root: PathBuf) {
+    walk("the shortcuts miss nothing");
+    select_settings_tab(ide_ui_settings::probe::CI_TAB);
     settled(root, settings_ci);
 }
 

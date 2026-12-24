@@ -1,3 +1,5 @@
+use ide_acp::register;
+
 use super::*;
 
 #[test]

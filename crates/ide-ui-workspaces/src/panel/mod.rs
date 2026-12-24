@@ -73,6 +73,17 @@ define_class!(
             });
         }
 
+        #[unsafe(method(ideWorkspaceDoubleClicked:))]
+        fn double_clicked(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                if self.workspaces_host().double_click_renames()
+                    && let Some(target) = self.member_at(self.row_of(sender))
+                {
+                    menus::rename(self, &target);
+                }
+            });
+        }
+
         #[unsafe(method(ideWorkspaceRename:))]
         fn rename_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
@@ -225,7 +236,7 @@ impl WorkspacesPanel {
         rows::follow_row_height(&table);
         TableSource::attach(&table, self, panel_rows());
         set_action(&table, self, sel!(ideWorkspaceClicked:));
-        ide_ui_common::util::set_double_action(&table, self, sel!(ideWorkspaceRename:));
+        ide_ui_common::util::set_double_action(&table, self, sel!(ideWorkspaceDoubleClicked:));
         table.registerForDraggedTypes(&NSArray::from_retained_slice(&[ns(ROW_TYPE)]));
         table.setDraggingSourceOperationMask_forLocal(NSDragOperation::Move, true);
         ide_ui_common::util::context_menu(mtm, &table, self);

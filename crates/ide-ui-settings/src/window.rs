@@ -15,11 +15,11 @@ use objc2_app_kit::{
 use objc2_foundation::{NSDictionary, NSEdgeInsets, NSIndexSet, NSObjectProtocol, NSPoint, NSSize, NSString};
 use splat_i18n::t;
 
+use crate::commit_message;
 use crate::form::{MARGIN, WIDTH};
 use crate::general::{self, SettingsController};
 use crate::predict::{self, PredictionShown};
 use crate::state::{Changed, Shown, State};
-use crate::{commit_message, editor};
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::ui_size::{self, Aspect};
 use ide_ui_common::util::{Observation, activate, fixed_size, label, ns};
@@ -40,7 +40,9 @@ impl SettingsWindow {
         let controller = &self.controller;
         controller.reload();
         controller.ivars().server.reload();
+        controller.ivars().editor.reload();
         controller.ivars().terminal.reload();
+        controller.ivars().shortcuts.reload();
         controller.ivars().ci.reload();
         controller.ivars().agents.reload(state);
         controller.ivars().orders.reload();
@@ -48,7 +50,6 @@ impl SettingsWindow {
         controller.ivars().servers.reload();
         #[cfg(feature = "dictation")]
         controller.ivars().dictation.reload();
-        editor::reload(&controller.ivars().editor);
     }
 }
 
@@ -78,7 +79,10 @@ impl Shown for SettingsWindow {
             }
             Changed::General => {
                 controller.reload();
-                editor::reload(&controller.ivars().editor);
+                controller.ivars().editor.reload();
+                controller.ivars().terminal.reload();
+                controller.ivars().shortcuts.reload();
+                controller.ivars().agents.show_offers();
             }
             Changed::Agents => controller.ivars().agents.reload(state),
             Changed::Ci => controller.ivars().ci.reload(),
@@ -104,7 +108,13 @@ pub(crate) fn build(state: &Rc<State>, mtm: MainThreadMarker) -> SettingsWindow 
     let mut pages = vec![
         Page::of(general::view(mtm, &controller), t("Allgemein"), "gearshape"),
         Page::of(ivars.server.view(), t("Server"), "server.rack"),
+        Page::of(
+            ivars.editor.view(),
+            t("Editor"),
+            "chevron.left.forwardslash.chevron.right",
+        ),
         Page::of(ivars.terminal.view(), t("Terminal"), "terminal"),
+        Page::of(ivars.shortcuts.view(), t("Tastenkürzel"), "command"),
         Page::of(ivars.ci.view(), t("CI"), "checkmark.seal"),
         Page::of(ivars.agents.view(state), t("Agenten"), "person.2"),
         Page::of(

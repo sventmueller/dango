@@ -10,24 +10,36 @@ use objc2_app_kit::{NSPanel, NSWindow};
 
 /// Where the Server page sits in the sidebar.
 pub(crate) const SERVER_TAB: isize = 1;
+/// Where the Editor page sits in the sidebar.
+#[cfg(feature = "selftest")]
+pub(crate) const EDITOR_TAB: isize = 2;
+/// Where the Terminal page sits in the sidebar.
+#[cfg(feature = "selftest")]
+pub(crate) const TERMINAL_TAB: isize = 3;
+/// Where the Shortcuts page sits in the sidebar.
+#[cfg(feature = "selftest")]
+pub(crate) const SHORTCUTS_TAB: isize = 4;
 /// Where the CI page sits in the sidebar.
-pub(crate) const CI_TAB: isize = 3;
+pub(crate) const CI_TAB: isize = 5;
 /// Where the Agents page sits in the sidebar.
-pub(crate) const AGENTS_TAB: isize = 4;
+pub(crate) const AGENTS_TAB: isize = 6;
 /// Where the own agent's page sits in the sidebar.
-pub(crate) const AGENT_TAB: isize = 6;
+pub(crate) const AGENT_TAB: isize = 8;
+/// Where the language servers' page sits in the sidebar.
+#[cfg(feature = "selftest")]
+pub(crate) const SERVERS_TAB: isize = 9;
 /// Where the dictation page sits in the sidebar.
 #[cfg(all(feature = "dictation", feature = "selftest"))]
-pub(crate) const DICTATION_TAB: isize = 8;
+pub(crate) const DICTATION_TAB: isize = 10;
 /// Where the page of edit prediction sits in the sidebar: the last.
-pub(crate) const PREDICTION_TAB: isize = if cfg!(feature = "dictation") { 9 } else { 8 };
+pub(crate) const PREDICTION_TAB: isize = if cfg!(feature = "dictation") { 11 } else { 10 };
 
 /// What changed, so the pages that show it read it again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Changed {
     /// Every page, as after a change did not reach the disk.
     Everything,
-    /// The settings of the General tab.
+    /// The settings of the General, Editor, Terminal and Shortcuts tabs and which agents new tabs offer.
     General,
     Agents,
     Ci,

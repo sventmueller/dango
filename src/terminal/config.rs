@@ -1,13 +1,13 @@
 //! The terminal's settings, made from the app's own instead of Tapa's settings file (E199): the text size the editor
-//! shares, the system's monospaced face, ⌥ as Meta, and Tapa's switches with Tapa's defaults.
+//! shares, the font, the cursor, the history, ⌥ as Meta, and Tapa's switches with Tapa's defaults.
 
 use ide_core::settings::{Key, Settings, keys};
-use ide_terminal_config::Config;
+use ide_terminal_config::{Config, keys as terminal};
 
 use crate::window::AppContext;
 
 /// Tapa's switches by their path in Tapa's settings file, each with the setting that holds it here.
-const SWITCHES: [(&[&str], Key<bool>); 9] = [
+const SWITCHES: [(&[&str], Key<bool>); 11] = [
     (&["input", "field"], ide_terminal_config::keys::TERMINAL_INPUT_FIELD),
     (&["input", "vim"], ide_terminal_config::keys::TERMINAL_INPUT_VIM),
     (
@@ -35,6 +35,8 @@ const SWITCHES: [(&[&str], Key<bool>); 9] = [
         &["terminal", "copy_on_select"],
         ide_terminal_config::keys::TERMINAL_COPY_ON_SELECT,
     ),
+    (&["font", "ligatures"], terminal::TERMINAL_LIGATURES),
+    (&["cursor", "blink"], terminal::TERMINAL_CURSOR_BLINK),
 ];
 
 /// The field of `config` that the switch at `path` sets.
@@ -49,6 +51,8 @@ fn switch<'a>(config: &'a mut Config, path: &[&str]) -> Option<&'a mut bool> {
         ["terminal", "blocks"] => &mut config.terminal.blocks,
         ["terminal", "paste_protection"] => &mut config.terminal.paste_protection,
         ["terminal", "copy_on_select"] => &mut config.terminal.copy_on_select,
+        ["font", "ligatures"] => &mut config.font.ligatures,
+        ["cursor", "blink"] => &mut config.cursor.blink,
         _ => return None,
     })
 }
@@ -57,6 +61,13 @@ fn switch<'a>(config: &'a mut Config, path: &[&str]) -> Option<&'a mut bool> {
 pub(super) fn of(settings: &Settings) -> Config {
     let mut config = Config::default();
     config.font.size = settings.get(&keys::FONT_SIZE);
+    config.font.family = settings.get(&terminal::TERMINAL_FONT);
+    config.font.line_height = terminal::line_height_in_range(settings.get(&terminal::TERMINAL_LINE_HEIGHT));
+    config.cursor.style = settings.get(&terminal::TERMINAL_CURSOR);
+    config.terminal.scrollback = settings
+        .get(&terminal::TERMINAL_SCROLLBACK)
+        .min(terminal::MOST_SCROLLBACK);
+    config.terminal.option_as_meta = settings.get(&terminal::OPTION_AS_META).0;
     for (path, key) in &SWITCHES {
         if let Some(on) = switch(&mut config, path) {
             *on = settings.get(key);
@@ -69,7 +80,11 @@ pub(super) fn of(settings: &Settings) -> Config {
 fn concerns_terminals(name: &str) -> bool {
     [
         keys::FONT_SIZE.declared(),
-        ide_terminal_config::keys::OPTION_AS_META.declared(),
+        terminal::OPTION_AS_META.declared(),
+        terminal::TERMINAL_FONT.declared(),
+        terminal::TERMINAL_LINE_HEIGHT.declared(),
+        terminal::TERMINAL_CURSOR.declared(),
+        terminal::TERMINAL_SCROLLBACK.declared(),
     ]
     .into_iter()
     .chain(SWITCHES.iter().map(|(_, key)| key.declared()))
@@ -112,10 +127,40 @@ mod tests {
     }
 
     #[test]
+    fn the_font_the_cursor_and_the_history_come_from_the_settings_within_their_range() {
+        let dir = ide_core::testing::scratch("terminal-config");
+        let path = dir.join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{"terminalFont": "Menlo", "terminalLineHeight": 9, "terminalCursor": "bar", "terminalCursorBlink": false,
+                "terminalScrollback": 9000000, "optionAsMeta": "left"}"#,
+        )
+        .unwrap();
+        let config = of(&Settings::load(path));
+        assert_eq!(config.font.family, "Menlo");
+        assert_eq!(config.font.line_height, terminal::LINE_HEIGHTS.1);
+        assert_eq!(config.cursor.style, ide_terminal_config::CursorStyle::Bar);
+        assert!(!config.cursor.blink && config.font.ligatures);
+        assert_eq!(config.terminal.scrollback, terminal::MOST_SCROLLBACK);
+        assert_eq!(config.terminal.option_as_meta, ide_terminal_config::OptionAsMeta::Left);
+        assert_eq!(of(&Settings::load(dir.join("none.json"))), Config::default());
+    }
+
+    #[test]
     fn the_text_size_and_the_switches_concern_the_terminals() {
         assert!(concerns_terminals("fontSize"));
         assert!(concerns_terminals("optionAsMeta"));
         assert!(concerns_terminals("terminalPasteProtection"));
+        for name in [
+            "terminalFont",
+            "terminalLineHeight",
+            "terminalLigatures",
+            "terminalCursor",
+            "terminalCursorBlink",
+        ] {
+            assert!(concerns_terminals(name), "{name}");
+        }
+        assert!(concerns_terminals("terminalScrollback"));
         assert!(!concerns_terminals("minimap"));
     }
 }

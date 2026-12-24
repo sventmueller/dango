@@ -31,7 +31,7 @@ const LINE_PADDING: f64 = 5.0;
 pub(crate) fn lines(cx: &State) -> usize {
     cx.editor()
         .sticky
-        .get_or_read(|| Settings::load_user().get(&keys::STICKY_SCROLL_LINES).min(MOST_LINES))
+        .get_or_read(|| crate::host::settings().sticky_lines.min(MOST_LINES))
 }
 
 /// Turns Sticky Scroll off, or on with five lines, in every editor and remembers the choice.

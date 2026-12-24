@@ -297,9 +297,9 @@ Dango itself runs without the App Sandbox, because every program it starts would
 
 ## Appearance and accessibility
 
-- **Dark mode** follows the system; **Increase Contrast** and **Reduce Motion** are respected.
+- **Dark mode** follows the system unless you pick light or dark in Settings; **Increase Contrast** and **Reduce Motion** are respected.
 - **VoiceOver** names the sidebar, the tabs, the cards of the AI timeline, Git and CI rows and the debugger, reads the terminal's lines and announces new output. Breakpoints are never told apart by colour alone.
-- **Keyboard.** Every command has a shortcut, and all of them can be changed in `keybindings.json`; ⌥⌘\` moves to the next panel.
+- **Keyboard.** Every command has a shortcut, and all of them can be changed in Settings ▸ Shortcuts; ⌥⌘\` moves to the next panel.
 - **Right to left.** In Arabic and Hebrew the window is mirrored, while code views and the terminal's grid stay left to right.
 
 What Dango adds on top of AppKit, area by area, is in [ACCESSIBILITY.md](ACCESSIBILITY.md).
@@ -349,7 +349,7 @@ Dango follows the language order in **System Settings › General › Language &
 | Continue, step over, into, out, stop | ⌃⌘Y, F6, F7, F8, ⌘. |
 | Settings | ⌘, |
 
-`keybindings.json` in the app's data folder (see [Where data lives](#where-data-lives)) changes any of them.
+Settings ▸ Shortcuts changes any of them; the changes are kept in `keybindings.json` in the app's data folder (see [Where data lives](#where-data-lives)).
 
 ## Privacy and security
 

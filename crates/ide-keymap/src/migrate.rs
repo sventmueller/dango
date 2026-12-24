@@ -258,6 +258,29 @@ impl Explain for ReadError {
     }
 }
 
+/// Gives each command of `changes` its shortcut in the user's file `path`, `Some("")` for none and `None` for the
+/// default, and leaves every other entry as it is.
+pub fn change_entries(path: &Path, changes: &[(&str, Option<String>)]) -> Result<(), ReadError> {
+    let mut entries = match read_entries(path) {
+        Ok(entries) => entries.unwrap_or_default(),
+        Err(why) => match why {
+            ReadError::NotRewritten { entries, .. } => entries,
+            why => return Err(why),
+        },
+    };
+    for (command, key) in changes {
+        match key {
+            Some(key) => drop(entries.insert((*command).to_string(), Value::from(key.clone()))),
+            None => drop(entries.remove(*command)),
+        }
+    }
+    write_entries(path, &entries).map_err(|source| ReadError::NotRewritten {
+        path: path.to_path_buf(),
+        source,
+        entries,
+    })
+}
+
 /// Writes `entries` as the user's file `path`, so that a reader and a crash find the old file or the new one; a link
 /// to the file stays a link, and the file keeps its permissions. Fails for a link that leads nowhere. Only for entries
 /// that come from [`read_entries`], since they replace what the file holds.

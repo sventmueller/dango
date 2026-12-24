@@ -28,6 +28,17 @@ pub(crate) fn modifiers(flags: NSEventModifierFlags) -> Modifiers {
     }
 }
 
+/// The bits of `modifierFlags` for the left and the right ⌥, `NX_DEVICELALTKEYMASK` and `NX_DEVICERALTKEYMASK` of
+/// IOKit's `IOLLEvent.h`, which AppKit passes on without names of its own.
+const LEFT_OPTION: usize = 0x20;
+const RIGHT_OPTION: usize = 0x40;
+
+/// Whether an ⌥ key held in `flags` sends Meta for every key, as the setting says.
+fn option_held_is_meta(flags: NSEventModifierFlags) -> bool {
+    let held = |side: usize| flags.0 & side != 0;
+    crate::host::option_as_meta().applies(held(LEFT_OPTION), held(RIGHT_OPTION))
+}
+
 fn string(value: Option<Retained<NSString>>) -> String {
     value.map(|s| s.to_string()).unwrap_or_default()
 }
@@ -64,7 +75,7 @@ fn key_of(event: &NSEvent, action: KeyAction) -> Option<Key> {
     let typed = string(event.characters());
     let text = if modifiers.control || modifiers.command {
         plain
-    } else if modifiers.alt && !crate::host::option_as_meta() && !keys::option_is_meta(&typed, &plain) {
+    } else if modifiers.alt && !option_held_is_meta(flags) && !keys::option_is_meta(&typed, &plain) {
         modifiers.alt = false;
         typed
     } else if modifiers.alt {

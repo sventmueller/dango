@@ -213,7 +213,8 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-terminal-render/src/thread.rs` | `THREAD` | the render thread | worker threads |
 | `crates/ide-ui-terminal/src/host.rs` | `HOST` | the terminal's `Host` | install-once hook |
 | `crates/ide-ui-terminal/src/host.rs` | `NEXT_ID` | the number of the next view | serial |
-| `crates/ide-ui-terminal/src/host.rs` | `OPTION_AS_META` | whether ⌥ is Meta, a setting the key handling reads; Tapa sets it before its terminal state exists, so it cannot move there | cache |
+| `crates/ide-ui-terminal/src/host.rs` | `LEFT_OPTION_AS_META` | whether the left ⌥ is Meta, a setting the key handling reads; Tapa sets it before its terminal state exists, so it cannot move there | cache |
+| `crates/ide-ui-terminal/src/host.rs` | `RIGHT_OPTION_AS_META` | whether the right ⌥ is Meta, a setting the key handling reads; Tapa sets it before its terminal state exists, so it cannot move there | cache |
 | `crates/ide-ui-terminal/src/mouse/pointer.rs` | `LINK_OPEN` | the lane that opens links | worker threads |
 | `crates/ide-ui-tests/src/host.rs` | `HOST` | the Tests panel's `Host` | install-once hook |
 | `crates/ide-ui-dictation/src/hub.rs` | `HOST` | the dictation's `Host` | install-once hook |

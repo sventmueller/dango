@@ -123,7 +123,7 @@ fn tabs(root: PathBuf) {
     let tab = ide_ui_settings::probe::selected_page();
     check(
         "the agent's settings open on their tab",
-        tab == Some(6),
+        tab == Some(ide_ui_settings::probe::AGENT_TAB),
         format!("{tab:?}"),
     );
     if let Some(window) = ide_ui_settings::probe::window() {

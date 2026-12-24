@@ -10,6 +10,9 @@ use ide_core::settings::Key;
 use ide_factory::models::Catalog;
 use ide_factory::routing::Agent;
 use ide_factory::workflow::UserDefaults;
+use ide_keymap::Keymap;
+use ide_terminal_config::Chord;
+use objc2_app_kit::NSEvent;
 
 use crate::model::server::ServerView;
 use crate::model::sync::Status;
@@ -32,8 +35,19 @@ pub trait GeneralHost {
     fn show_ignored_files(&self, on: bool);
     /// The open terminals take the font size `size`.
     fn set_terminal_font_size(&self, size: f64);
-    /// The open terminals send Option as Meta, or stop doing so.
-    fn set_option_as_meta(&self, on: bool);
+}
+
+/// The app's shortcut table, which the Shortcuts tab changes.
+pub trait ShortcutsHost {
+    /// The table in force.
+    fn keymap(&self) -> Keymap;
+    /// What the key press `event` is as a shortcut; `None` for a key no shortcut can have.
+    fn chord_of(&self, event: &NSEvent) -> Option<Chord>;
+    /// `chord` as the menus write it, such as `⇧⌘P`.
+    fn glyphs(&self, chord: &Chord) -> String;
+    /// Writes `changes` to the user's file, `Some("")` for no shortcut and `None` for the default, and has the menus
+    /// take them up; why it failed.
+    fn change_shortcuts(&self, changes: &[(&'static str, Option<String>)]) -> Result<(), ide_core::explain::Explained>;
 }
 
 /// The app's server (E295), which the Server page shows and steers.
@@ -139,22 +153,36 @@ pub trait DictationHost {
 /// What the settings window needs of the app, which it reaches only through this host (E99).
 #[cfg(feature = "dictation")]
 pub trait Host:
-    StateHost + GeneralHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost + DictationHost
+    StateHost + GeneralHost + ShortcutsHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost + DictationHost
 {
 }
 
 #[cfg(feature = "dictation")]
 impl<T> Host for T where
-    T: StateHost + GeneralHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost + DictationHost
+    T: StateHost
+        + GeneralHost
+        + ShortcutsHost
+        + ServerHost
+        + SyncHost
+        + AgentsHost
+        + CiHost
+        + OrdersHost
+        + DictationHost
 {
 }
 
 /// What the settings window needs of the app, which it reaches only through this host (E99).
 #[cfg(not(feature = "dictation"))]
-pub trait Host: StateHost + GeneralHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost {}
+pub trait Host:
+    StateHost + GeneralHost + ShortcutsHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost
+{
+}
 
 #[cfg(not(feature = "dictation"))]
-impl<T> Host for T where T: StateHost + GeneralHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost {}
+impl<T> Host for T where
+    T: StateHost + GeneralHost + ShortcutsHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost
+{
+}
 
 ide_ui_common::host_slot! {
     /// Makes `host` the app the settings window belongs to; once, before the window first opens.

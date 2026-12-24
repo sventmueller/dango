@@ -41,7 +41,7 @@ impl Terminals {
     /// Makes the terminal's settings anew from the user's.
     pub(crate) fn reload_config(&self) -> Rc<Config> {
         let settings = ide_core::settings::Settings::load_user();
-        ide_ui_terminal::set_option_as_meta(settings.get(&ide_terminal_config::keys::OPTION_AS_META));
+        ide_ui_terminal::set_option_as_meta(settings.get(&ide_terminal_config::keys::OPTION_AS_META).0);
         let config = Rc::new(super::config::of(&settings));
         *self.config.borrow_mut() = Some(Rc::clone(&config));
         config

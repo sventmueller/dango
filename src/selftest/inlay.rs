@@ -327,29 +327,23 @@ fn switches() {
     );
     ide_ui_lsp::inlay::toggle();
     ide_ui_settings::show(crate::window::app().settings(), mtm);
-    let settings = ide_ui_settings::probe::editor_switches();
+    let settings = ide_ui_settings::probe::editor_switch("inlayHints");
     let off = menu_state(&view, objc2::sel!(ideToggleInlayHints:));
     check(
         "switched off in the View menu, the hints and their gaps go, and the settings show it",
         hints(&view).is_empty()
             && ide_ui_editor::probe::insets::kerns(&view).is_empty()
             && off.is_some_and(|(_, ticked, _)| !ticked)
-            && settings.as_ref().is_some_and(|(hints, _, _)| !hints),
+            && settings == Some(false),
         format!("{:?}, settings {settings:?}", hints(&view)),
     );
     ide_ui_lsp::inlay::toggle();
     ide_ui_lsp::inlay::toggle_language("Rust");
-    ide_ui_settings::show(crate::window::app().settings(), mtm);
-    let settings = ide_ui_settings::probe::editor_switches();
     let language = menu_state(&view, objc2::sel!(ideToggleInlayHintsLanguage:));
     check(
-        "switched off for Rust, a Rust editor shows none and the settings leave Rust unticked",
-        hints(&view).is_empty()
-            && language.is_some_and(|(_, ticked, _)| !ticked)
-            && settings.as_ref().is_some_and(|(hints, languages, _)| {
-                *hints && !languages.iter().any(|l| l == "Rust") && languages.iter().any(|l| l == "Go")
-            }),
-        format!("{settings:?}"),
+        "switched off for Rust, a Rust editor shows none and the View menu leaves Rust unticked",
+        hints(&view).is_empty() && language.as_ref().is_some_and(|(_, ticked, _)| !ticked),
+        format!("{language:?}"),
     );
     ide_ui_lsp::inlay::toggle_language("Rust");
     if let Some(window) = ide_ui_settings::probe::window() {

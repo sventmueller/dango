@@ -10,8 +10,10 @@ pub mod own_agent;
 pub mod predict;
 pub mod server;
 pub mod servers;
+pub mod shortcuts;
 pub mod stored_rules;
 pub mod sync;
+pub mod terminal;
 
 /// `entries` without those equal to `gone`.
 pub fn without<T: PartialEq>(mut entries: Vec<T>, gone: &T) -> Vec<T> {

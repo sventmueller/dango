@@ -25,6 +25,7 @@ pub mod diag;
 pub mod disk;
 mod exported;
 pub mod file_outline;
+pub mod fonts;
 mod interface_size;
 pub mod notify;
 mod observe;

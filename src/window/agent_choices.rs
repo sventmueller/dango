@@ -44,13 +44,18 @@ impl AgentChoices {
             .collect();
         AgentChoices {
             unknown: false,
-            claude: ide_ui_agent::installed(&Agent::Claude),
-            own: ide_ui_agent::installed(&Agent::Own),
+            claude: offers(&Agent::Claude),
+            own: offers(&Agent::Own),
             presets: ide_ui_agent::preset_menu(),
             installed_presets: ide_ui_agent::installed_presets(),
             worktree,
         }
     }
+}
+
+/// Whether the settings let the menus offer `agent` and it is there.
+fn offers(agent: &Agent) -> bool {
+    agent.offered() && ide_ui_agent::installed(agent)
 }
 
 /// The agents as read last, and the read that runs.

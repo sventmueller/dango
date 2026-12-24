@@ -51,6 +51,11 @@ pub(crate) fn agents_lines() -> Vec<String> {
     agents_tab().map(|agents| agents.lines()).unwrap_or_default()
 }
 
+/// Which agents the Agents tab's switches say new tabs offer, by id.
+pub(crate) fn offered_agents() -> Vec<(String, bool)> {
+    agents_tab().map(|agents| agents.offers()).unwrap_or_default()
+}
+
 /// Opens the ACP registry's window as the Agents tab's button does; whether the tab was there to do it.
 pub(crate) fn open_register() -> bool {
     let Some(agents) = agents_tab() else {

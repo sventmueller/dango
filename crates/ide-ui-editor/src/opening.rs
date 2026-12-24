@@ -378,15 +378,7 @@ pub(super) fn configure(view: &EditorTextView, font_size: f64) {
         view.setSelectedRange(NSRange::new(0, 0));
     }
     indent::configure(view);
-    // Markdown is prose, whose paragraphs are single long lines; VS Code wraps it by default as well.
-    if crate::host::settings().wrap
-        || view
-            .document()
-            .language()
-            .is_some_and(ide_document::syntax::Language::is_markdown)
-    {
-        crate::wrapping::set_wrap(view, true);
-    }
+    crate::wrapping::opened(view);
     view.setEditable(!read_only);
     view.setAccessibilityLabel(Some(&ns(&tf("Editor: {}", &[&name]))));
     view.follow_storage();

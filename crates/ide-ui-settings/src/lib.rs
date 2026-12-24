@@ -1,5 +1,5 @@
-//! The settings window (⌘,), with a page per area in its sidebar: General, Server, Terminal, CI, Agents, Software
-//! Factory, the own agent, language servers, with the feature `dictation` Dictation, and edit prediction. What a tab
+//! The settings window (⌘,), with a page per area in its sidebar: General, Server, Editor, Terminal, Shortcuts, CI,
+//! Agents, Software Factory, the own agent, language servers, with the feature `dictation` Dictation, and edit prediction. What a tab
 //! shows and writes back is decided in [`model`] without AppKit (E98); what it needs of the app beyond the settings
 //! file it reaches through its [`Host`] (E99). The app keeps the crate's [`State`] in its context and hands it to the
 //! functions that open the window or tell it of a change.
@@ -7,8 +7,8 @@
 //! The modules build on each other in this order, a later one only on earlier ones:
 //! - what knows neither the app nor a page: `form`, `list_bar`, [`keys`], [`model`];
 //! - `state`: what the app keeps, which knows the window only through a trait, and `host`: the app;
-//! - the pages and their parts: `sync`, `editor`, `commit_message`, `stored_rules` and `server_network` before the
-//!   pages that show them, `server`, `servers`, `terminal`, `ci`, `orders`, `dictation`, `agents`, `agent`, `predict`;
+//! - the pages and their parts: `sync`, `commit_message`, `stored_rules` and `server_network` before the
+//!   pages that show them, `server`, `servers`, `editor`, `terminal`, `shortcuts`, `ci`, `orders`, `dictation`, `agents`, `agent`, `predict`;
 //! - `general`: the General tab with the controller that holds the pages, and `window`, which builds them all;
 //! - this file: what the app calls.
 
@@ -32,6 +32,7 @@ pub mod probe;
 mod server;
 mod server_network;
 mod servers;
+mod shortcuts;
 mod state;
 mod stored_rules;
 mod sync;
@@ -48,7 +49,9 @@ use crate::state::{AGENT_TAB, AGENTS_TAB, CI_TAB, Changed, PREDICTION_TAB, SERVE
 
 #[cfg(feature = "dictation")]
 pub use host::DictationHost;
-pub use host::{AgentsHost, CiHost, GeneralHost, Host, OrdersHost, ServerHost, StateHost, SyncHost, install};
+pub use host::{
+    AgentsHost, CiHost, GeneralHost, Host, OrdersHost, ServerHost, ShortcutsHost, StateHost, SyncHost, install,
+};
 pub use state::State;
 pub use stored_rules::remember as remember_claude_rules;
 
@@ -102,8 +105,8 @@ pub fn agents_changed(state: &State) {
     reload(state, Changed::Agents);
 }
 
-/// Something else changed the settings, another Mac, a menu or the sidebar; an open settings window shows the General
-/// tab's again.
+/// Something else changed the settings, another Mac, a menu or the sidebar; an open settings window shows the
+/// General, Editor, Terminal and Shortcuts tabs' again.
 pub fn settings_changed(state: &State) {
     reload(state, Changed::General);
 }

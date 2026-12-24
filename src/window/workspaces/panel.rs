@@ -63,6 +63,10 @@ impl WorkspacesHost for Owner {
         }
     }
 
+    fn double_click_renames(&self) -> bool {
+        ide_core::settings::Settings::load_user().get(&ide_ui_settings::keys::RENAME_ON_DOUBLE_CLICK)
+    }
+
     fn move_to(&self, workspace: WorkspaceId, index: usize) {
         if let Some(target) = self.member(workspace) {
             super::move_to(&target, index);
