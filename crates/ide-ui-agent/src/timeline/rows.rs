@@ -87,6 +87,7 @@ impl Timeline {
             backgrounds: self.session.abilities.backgrounds,
             signs_in_by_terminal: self.session.abilities.signs_in_by_terminal,
             nested: false,
+            pinned: false,
             now: SystemTime::now(),
         };
         noted::collect(&self.inputs, || {

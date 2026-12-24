@@ -152,6 +152,46 @@ fn status_line(ctx: &Ctx<'_>, symbol: &str, color: &NSColor, text: &str) -> Reta
     ui::view(&ui::row(ctx.mtm, 5.0, &[&icon, &label, &spacer]))
 }
 
+/// The line in the timeline for the request `what`, which its pinned card takes the answer to.
+pub fn waits_below(ctx: &Ctx<'_>, what: &str) -> Retained<NSView> {
+    let text = format!("{what} · {}", t("Wartet auf dich"));
+    status_line(ctx, "arrow.down.circle", &NSColor::systemOrangeColor(), &text)
+}
+
+/// The pinned line of a plan that waits, whose text and answers are in the timeline and in its document.
+pub fn pinned_plan(ctx: &Ctx<'_>, id: EntryId) -> Retained<NSView> {
+    let mtm = ctx.mtm;
+    let icon = ui::icon(
+        mtm,
+        "list.bullet.clipboard",
+        t("Plan"),
+        style::chat(13.0),
+        &NSColor::controlAccentColor(),
+    );
+    let title = ui::label(
+        mtm,
+        t("Plan zur Freigabe"),
+        &style::bold(style::chat(style::BODY)),
+        &NSColor::labelColor(),
+    );
+    let open = ui::link(
+        mtm,
+        t("Als Dokument öffnen"),
+        ctx.target,
+        sel!(ideAgentPlanOpen:),
+        pack(id, 0),
+    );
+    let row = ui::row(mtm, 6.0, &[&icon, &title, &ui::spacer(mtm), &open]);
+    ui::view(&ui::framed(
+        mtm,
+        &row,
+        &NSColor::controlAccentColor(),
+        None,
+        8.0,
+        ui::insets(8.0, 12.0, 8.0, 12.0),
+    ))
+}
+
 fn pending_permission(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -> Retained<NSView> {
     let mtm = ctx.mtm;
     let inner = ctx.width - 2.0 - 24.0;

@@ -5,6 +5,7 @@ use super::Timeline;
 impl Timeline {
     /// Builds the cards anew at the text size the user chose; a hidden timeline does so once it shows again.
     pub(crate) fn text_size_changed(&self) {
+        self.rebuild_pinned(None);
         self.heights.borrow_mut().forget_published();
         self.stock.forget_all();
         let following = self.follows();

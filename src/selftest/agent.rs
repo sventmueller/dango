@@ -272,19 +272,73 @@ fn dock_badge() -> Option<objc2::rc::Retained<objc2_foundation::NSString>> {
         .badgeLabel()
 }
 
-/// A subagent whose tool waits for permission: the request shows at the end of the timeline, where the user looks.
+/// The session of the subagent that asks.
+const SUB_SESSION: &str = "51e1f7e5-0000-4000-8000-0000000000ee";
+
+/// A message of the assistant with `content` as the CLI writes it, from the subagent `parent` started where given.
+fn assistant_message(session: &str, id: &str, parent: Option<&str>, content: serde_json::Value) -> String {
+    json!({"type": "assistant", "message": {"model": "claude-opus-5-5", "id": id, "type": "message", "role": "assistant",
+           "content": content, "stop_reason": null, "usage": {"input_tokens": 10, "output_tokens": 20}},
+           "parent_tool_use_id": parent, "session_id": session, "uuid": format!("{id}-uuid")})
+    .to_string()
+}
+
+/// With the subagent's request waiting, the agent asks too and writes on: both requests stay above the composer
+/// and the timeline at its end. Closes the tab.
+fn stay_pinned(root: PathBuf, tab: &AgentTab, then: impl FnOnce() + Send + 'static) {
+    let mut later: Vec<String> = vec![
+        json!({"type": "control_request", "request_id": "perm-main", "request": {"subtype": "can_use_tool",
+               "tool_name": "Bash", "input": {"command": "cargo test"}, "permission_suggestions": [],
+               "tool_use_id": "toolu_none"}})
+        .to_string(),
+    ];
+    later.extend((0..30).map(|n| {
+        let text = json!([{"type": "text", "text": format!("Schritt {n} ist erledigt.")}]);
+        assistant_message(SUB_SESSION, &format!("msg_later_{n}"), None, text)
+    }));
+    let one = ide_ui_agent::probe::timeline(tab).pinned();
+    ide_ui_agent::probe::tab(tab).feed(&later.join("\n"));
+    let key = tab.key;
+    helpers::wait_until(
+        move || {
+            tab_of(key).is_some_and(|tab| {
+                let timeline = ide_ui_agent::probe::timeline(&tab);
+                timeline.pinned().0 == 2 && timeline.is_at_bottom() && timeline.at_rest()
+            })
+        },
+        move |at_end| {
+            let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
+                return give_up(NAME, "the folder's window and the AI tab are open");
+            };
+            let two = ide_ui_agent::probe::timeline(&tab).pinned();
+            let limit = tab.root().frame().size.height * 0.5;
+            let buttons = ide_ui_agent::probe::timeline(&tab).last_card_buttons();
+            let allows = (buttons.iter())
+                .filter(|b| *b == splat_i18n::t("Einmal erlauben"))
+                .count();
+            check(
+                "requests of the agent and its subagents stay above the composer however much the agent writes after \
+                 them, and the timeline above them stays at its end",
+                at_end && one.0 == 1 && two.0 == 2 && two.1 > one.1 && two.1 <= limit && allows == 2,
+                format!("{one:?}, then {two:?} of at most {limit:.0} pt, {allows} to allow, at the end {at_end}"),
+            );
+            picture(&controller, "agent-requests-pinned");
+            if let Some(id) = controller.tabs().with_key(&tab.tab_key()) {
+                controller.tabs().close(id);
+            }
+            then();
+        },
+    );
+}
+
+/// A subagent whose tool waits for permission: the request stays above the composer, where the user looks.
 fn subagent_asks(controller: &WindowController, root: PathBuf, then: impl FnOnce() + Send + 'static) {
     let Some(tab) = ide_ui_agent::probe::open_replay(controller) else {
         check("a second AI tab opens", false, "");
         return then();
     };
-    let session = "51e1f7e5-0000-4000-8000-0000000000ee";
-    let assistant = |id: &str, parent: Option<&str>, content: serde_json::Value| {
-        json!({"type": "assistant", "message": {"model": "claude-opus-5-5", "id": id, "type": "message", "role": "assistant",
-               "content": content, "stop_reason": null, "usage": {"input_tokens": 10, "output_tokens": 20}},
-               "parent_tool_use_id": parent, "session_id": session, "uuid": format!("{id}-uuid")})
-        .to_string()
-    };
+    let session = SUB_SESSION;
+    let assistant = |id: &str, parent: Option<&str>, content| assistant_message(session, id, parent, content);
     let lines = [
         assistant(
             "msg_sub_1",
@@ -325,8 +379,8 @@ fn subagent_asks(controller: &WindowController, root: PathBuf, then: impl FnOnce
                 .last()
                 .map(|e| e.kind.clone());
             check(
-                "a subagent's request that waits shows at the end of the timeline, not in the subagent's card further \
-             up, ready to answer, the row as tall as the card",
+                "a subagent's request that waits is noted at the end of the timeline, not in the subagent's card further \
+             up, and ready to answer above the composer, the row as tall as the card",
                 matches!(last, Some(ide_thread::EntryKind::PermissionRequest(_)))
                     && buttons.iter().any(|b| b == splat_i18n::t("Einmal erlauben"))
                     && misfits.is_empty(),
@@ -358,10 +412,7 @@ fn subagent_asks(controller: &WindowController, root: PathBuf, then: impl FnOnce
                 grown.is_empty() && shrunk.is_empty(),
                 format!("grown {grown:?}, shrunk {shrunk:?}"),
             );
-            if let Some(id) = controller.tabs().with_key(&tab.tab_key()) {
-                controller.tabs().close(id);
-            }
-            then();
+            stay_pinned(root, &tab, then);
         },
     );
 }

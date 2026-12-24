@@ -80,6 +80,7 @@ pub(crate) struct Timeline {
     after_drag: Cell<bool>,
     pub(super) expanded: RefCell<HashSet<(u64, Part)>>,
     pub(super) inputs: RefCell<Inputs>,
+    pinned: pinned::Pinned,
 }
 
 impl Timeline {
@@ -115,6 +116,7 @@ impl Timeline {
             after_drag: Cell::new(false),
             expanded: RefCell::new(HashSet::new()),
             inputs: RefCell::new(Inputs::default()),
+            pinned: pinned::Pinned::new(mtm),
         }
     }
 
@@ -229,6 +231,7 @@ pub(crate) mod inline;
 mod kept;
 mod pace;
 mod park;
+mod pinned;
 mod rows;
 mod stock;
 mod table;
