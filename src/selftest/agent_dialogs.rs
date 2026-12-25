@@ -63,13 +63,25 @@ fn soon(what: &'static str, ready: impl Fn() -> bool + 'static, then: impl FnOnc
     });
 }
 
-fn texts(key: AgentKey) -> Vec<String> {
+pub(super) fn photo(root: &PathBuf, name: &str) {
+    if let Some(controller) = controller_of(root) {
+        picture(&controller, name);
+    }
+}
+
+pub(super) fn dismiss(key: AgentKey) {
+    if let Some(tab) = tab_of(key) {
+        ide_ui_agent::probe::tab(&tab).dismiss_dialog();
+    }
+}
+
+pub(super) fn texts(key: AgentKey) -> Vec<String> {
     tab_of(key)
         .and_then(|tab| ide_ui_agent::probe::tab(&tab).dialog_texts())
         .unwrap_or_default()
 }
 
-fn shows(key: AgentKey, text: &str) -> bool {
+pub(super) fn shows(key: AgentKey, text: &str) -> bool {
     texts(key).iter().any(|t| t.contains(text))
 }
 

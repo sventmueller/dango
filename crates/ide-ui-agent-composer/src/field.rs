@@ -18,14 +18,14 @@ use std::rc::{Rc, Weak};
 
 use ide_thread::Attachment;
 use ide_ui_common::paint;
-use ide_ui_common::util::{activate, ns};
+use ide_ui_common::util::{Observation, activate, ns};
 use ide_ui_common::workspace_host::WorkspaceId;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSAccessibility, NSAutoresizingMaskOptions, NSLayoutConstraint, NSLayoutConstraintOrientation, NSResponder,
-    NSScrollView, NSStackView, NSTextField, NSView, NSWindow,
+    NSAccessibility, NSAutoresizingMaskOptions, NSButton, NSImageSymbolConfiguration, NSLayoutConstraint,
+    NSLayoutConstraintOrientation, NSResponder, NSScrollView, NSStackView, NSTextField, NSView, NSWindow,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
@@ -134,6 +134,8 @@ pub struct ComposeField {
     hooks: RefCell<Weak<dyn Hooks>>,
     /// The hooks of a field made by [`ComposeField::new`], which `hooks` points to.
     public: RefCell<Option<Rc<dyn Hooks>>>,
+    /// Follows the text size in a field made by [`ComposeField::new`]; the composer does so itself.
+    sized: RefCell<Option<Observation>>,
     /// Where the keyboard focus was before the field took it.
     previous_focus: RefCell<Option<objc2::rc::Weak<NSResponder>>>,
     /// The microphone, which dictates into the text view, where the app has dictation.
@@ -150,6 +152,13 @@ impl ComposeField {
         let public: Rc<dyn Hooks> = Rc::new(Public(owner));
         field.set_hooks(Rc::downgrade(&public));
         *field.public.borrow_mut() = Some(public);
+        let me = Rc::downgrade(&field);
+        *field.sized.borrow_mut() = Some(ide_ui_agent_kit::text_size::watch(mtm, move || {
+            if let Some(field) = me.upgrade() {
+                field.text_size_changed();
+                field.refresh_chips();
+            }
+        }));
         if let Some(mic) = &field.mic {
             let dictated = crate::dictated::PlainField(field.setup.workspace);
             crate::host::host().dictate_into(mic, &field.text_view, Rc::new(dictated));
@@ -193,12 +202,15 @@ impl ComposeField {
             };
             let placeholder = ui::label(mtm, &setup.placeholder, &style::chat_body(), &paint::placeholder());
             let chips = ui::row(mtm, 4.0, &[]);
+            ui::keep_spacing(&chips, 4.0);
             chips.setHidden(true);
             let editor = editor(mtm, &scroll, &placeholder, mic.as_ref());
             let suggestions = Suggestions::new(mtm, &target);
             let column = matches!(shape, Shape::Fills).then(|| {
                 editor.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Vertical);
-                ui::column(mtm, 8.0, &[&suggestions.view, &chips, &editor])
+                let column = ui::column(mtm, 8.0, &[&suggestions.view, &chips, &editor]);
+                ui::keep_spacing(&column, 8.0);
+                column
             });
             let hooks: Weak<dyn Hooks> = Weak::<Public>::new();
             ComposeField {
@@ -218,6 +230,7 @@ impl ComposeField {
                 pictures,
                 hooks: RefCell::new(hooks),
                 public: RefCell::new(None),
+                sized: RefCell::new(None),
                 previous_focus: RefCell::new(None),
                 mic,
                 colours: RefCell::default(),
@@ -341,7 +354,7 @@ impl ComposeField {
             }
             _ => min,
         };
-        let height = (used + 4.0).clamp(style::chat(min), max);
+        let height = (used + 4.0).clamp(style::chat(min), style::chat(max));
         if (constraint.constant() - height).abs() > 0.5 {
             constraint.setConstant(height);
         }
@@ -351,6 +364,10 @@ impl ComposeField {
     pub fn text_size_changed(&self) {
         self.text_view.setFont(Some(&style::chat_body()));
         self.placeholder.setFont(Some(&style::chat_body()));
+        self.suggestions.text_size_changed();
+        if let Some(mic) = &self.mic {
+            size_mic(mic);
+        }
         self.fit();
         self.colour_all();
     }
@@ -416,6 +433,17 @@ fn fill(text: &FieldText) {
     let _ = unsafe { text.layoutManager() };
 }
 
+/// Shows the microphone and its line at the text size of the agent tabs.
+fn size_mic(mic: &crate::Dictation) {
+    if let Some(button) = mic.button.downcast_ref::<NSButton>() {
+        button.setSymbolConfiguration(Some(&NSImageSymbolConfiguration::configurationWithPointSize_weight(
+            style::chat(ide_ui_common::style::symbol::SMALL),
+            ide_ui_common::constant!(objc2_app_kit::NSFontWeightRegular),
+        )));
+    }
+    mic.line.setFont(Some(&style::chat_small()));
+}
+
 /// The text in `scroll`, its `placeholder` below it and the microphone beside it.
 fn editor(
     mtm: MainThreadMarker,
@@ -431,6 +459,7 @@ fn editor(
     placeholder.setTranslatesAutoresizingMaskIntoConstraints(false);
     let trailing = match mic {
         Some(mic) => {
+            size_mic(mic);
             editor.addSubview(&mic.view);
             mic.view.setTranslatesAutoresizingMaskIntoConstraints(false);
             activate([

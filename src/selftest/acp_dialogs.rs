@@ -10,7 +10,8 @@ use std::time::Duration;
 use ide_acp::mcp_servers::USER_SERVERS;
 use ide_core::settings::State;
 
-use super::agent::{controller_of, picture, tab_of};
+use super::agent::tab_of;
+use super::agent_dialogs::{dismiss, photo, shows, texts};
 use super::dialog_shapes::{Function, check_shape, choose, fill, flip, press};
 use super::{check, finish, give_up, give_up_saying, helpers};
 use ide_ui_agent::AgentKey;
@@ -55,34 +56,12 @@ fn soon(what: &'static str, ready: impl Fn() -> bool + 'static, then: impl FnOnc
     });
 }
 
-fn texts(key: AgentKey) -> Vec<String> {
-    tab_of(key)
-        .and_then(|tab| ide_ui_agent::probe::tab(&tab).dialog_texts())
-        .unwrap_or_default()
-}
-
-fn shows(key: AgentKey, text: &str) -> bool {
-    texts(key).iter().any(|t| t.contains(text))
-}
-
-fn photo(root: &PathBuf, name: &str) {
-    if let Some(controller) = controller_of(root) {
-        picture(&controller, name);
-    }
-}
-
 /// Opens `command` in the tab and runs `then` once its overlay shows `marker`.
 fn open(key: AgentKey, command: &'static str, marker: &'static str, then: impl FnOnce() + 'static) {
     if let Some(tab) = tab_of(key) {
         ide_ui_agent::probe::tab(&tab).type_and_send(command);
     }
     soon("the overlay fills", move || shows(key, marker), then);
-}
-
-fn dismiss(key: AgentKey) {
-    if let Some(tab) = tab_of(key) {
-        ide_ui_agent::probe::tab(&tab).dismiss_dialog();
-    }
 }
 
 pub(crate) fn run() {

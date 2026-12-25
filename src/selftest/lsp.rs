@@ -147,12 +147,6 @@ fn remembered() -> String {
     BEFORE.lock_ignoring_poison().clone()
 }
 
-fn picture(name: &str) {
-    if let Some(window) = project_window().and_then(|c| c.window()) {
-        snapshot(&window, name);
-    }
-}
-
 /// Ends the scenario with the open editors saved, so quitting asks nothing.
 pub(super) fn done() {
     let saved = ide_ui_editor::probe::save_all();
@@ -261,7 +255,7 @@ fn diagnosed(waited: Waited) {
         view.textLayoutManager().is_some(),
         "",
     );
-    picture("lsp-diagnostics");
+    helpers::picture_of(&root(), "lsp-diagnostics");
     super::lsp_views::run(views_seen);
 }
 
@@ -319,7 +313,7 @@ fn hovered(waited: Waited) {
         waited.ok && text.contains("fn double"),
         format!("{waited}: {}", text.lines().take(4).collect::<Vec<_>>().join(" / ")),
     );
-    picture("lsp-hover");
+    helpers::picture_of(&root(), "lsp-hover");
     let tokens = ide_ui_lsp::probe::token_count(&*view);
     check(
         "semantic tokens colour what the lexer cannot tell",
@@ -362,7 +356,7 @@ fn completed(waited: Waited) {
     if let Some(panel) = ide_ui_lsp::probe::completion::panel() {
         snapshot(&panel, "lsp-completion-list");
     }
-    picture("lsp-completion");
+    helpers::picture_of(&root(), "lsp-completion");
     let typed = view.document().text().to_string();
     let accepted = ide_ui_lsp::probe::completion::accept(&*view, "double");
     let text = view.document().text().to_string();
@@ -424,7 +418,7 @@ fn referenced(waited: Waited) {
             && listed.iter().any(|l| l.starts_with("src/main.rs:4")),
         format!("{waited}: {}", listed.join(" | ")),
     );
-    picture("lsp-references");
+    helpers::picture_of(&root(), "lsp-references");
     ide_ui_lsp::probe::close_list();
     let Some(controller) = project_window() else { return };
     if controller.tabs().select_key(&root().join(UTIL).to_string_lossy())
@@ -450,7 +444,7 @@ fn rename_asked(waited: Waited) {
         waited.ok,
         waited.to_string(),
     );
-    picture("lsp-rename");
+    helpers::picture_of(&root(), "lsp-rename");
     if let Some(window) = project_window().and_then(|c| c.window())
         && let Some(sheet) = window.attachedSheet()
     {
@@ -558,7 +552,7 @@ fn formatted(waited: Waited) {
         let detail = after.lines().rev().take(2).collect::<Vec<_>>().join(" / ");
         check("formatting is one undo step", after == remembered(), detail);
     }
-    picture("lsp-formatted");
+    helpers::picture_of(&root(), "lsp-formatted");
     if let Some(at) = offset_of(&view, "let mut total", 0, 8) {
         put_cursor(&view, at);
     }
@@ -588,7 +582,7 @@ fn outlined(waited: Waited) {
         ide_ui_editor::probe::folds::from_server(&view) && shown.contains(&2) && !shown.contains(&3),
         format!("{shown:?}"),
     );
-    picture("lsp-folded");
+    helpers::picture_of(&root(), "lsp-folded");
     ide_ui_editor::probe::folds::unfold_all(&view);
     ide_ui_lsp::apply_text_edits(&*view, vec![(0..0, "mod extra;\n".into())]);
     poll(WAIT, has_mark("E0583"), unresolved);

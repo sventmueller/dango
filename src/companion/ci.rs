@@ -249,6 +249,7 @@ pub(super) fn fix(cx: &AppContext, prefix: &str, workspace: &str, job: &str, ans
         Ok(ci) => ci,
         Err(why) => return answer.done(Err(why)),
     };
+    let root = ci.at.root().to_path_buf();
     let work = move || {
         let client = ci.client()?;
         let (run, job) = ci.find(&client, run, Some(job))?;
@@ -265,9 +266,16 @@ pub(super) fn fix(cx: &AppContext, prefix: &str, workspace: &str, job: &str, ans
         let result = read.and_then(|(job, run, place, excerpt)| {
             let controller =
                 find_controller(cx, &prefix, &workspace).ok_or_else(|| Explained(no_workspace().to_owned()))?;
+            // The window keeps its id when the user opens another folder in it.
+            if controller.folder().project_root().as_ref() != Some(&root) {
+                return Err(Explained(no_workspace().to_owned()));
+            }
+            if !controller.folder().is_trusted() {
+                return Err(Explained(not_trusted().to_owned()));
+            }
             let tab = crate::ci_panel::open_agent(&controller)
                 .ok_or_else(|| Explained(t("Der Mac konnte den Thread nicht öffnen.").to_owned()))?;
-            let log = ide_ui_agent::ci_log(&job.name, &run, excerpt);
+            let log = ide_ui_agent::ci_log(&job.name, &run, &excerpt);
             Ok((tab, ide_ui_ci::agent_draft(&job.name, &run, &place), log))
         });
         match result {

@@ -4,7 +4,7 @@
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSAccessibility, NSBezierPath, NSColor, NSEvent, NSFontAttributeName, NSForegroundColorAttributeName,
+    NSAccessibility, NSBezierPath, NSColor, NSEvent, NSFont, NSFontAttributeName, NSForegroundColorAttributeName,
     NSLayoutConstraint, NSLineBreakMode, NSMutableParagraphStyle, NSParagraphStyleAttributeName, NSScrollView,
     NSStringDrawing, NSView,
 };
@@ -12,11 +12,12 @@ use objc2_foundation::{NSDictionary, NSObjectProtocol, NSPoint, NSRect, NSSize, 
 use splat_i18n::t;
 
 use crate::blame::{self, Line};
+use crate::style::beside_code;
 use crate::util::{constant, guarded, ns};
 use crate::view::EditorTextView;
 use ide_ui_common::{ground, paint};
 
-/// The column's width while it shows.
+/// The column's width while it shows beside code of the default size.
 pub(crate) const WIDTH: f64 = 190.0;
 const INSET: f64 = 8.0;
 
@@ -96,7 +97,7 @@ impl BlameColumn {
         *self.ivars().width.borrow_mut() = Some(constraint);
     }
 
-    fn attributes(color: &NSColor) -> Retained<NSDictionary<NSString, objc2::runtime::AnyObject>> {
+    fn attributes(font_size: f64, color: &NSColor) -> Retained<NSDictionary<NSString, objc2::runtime::AnyObject>> {
         let style = NSMutableParagraphStyle::new();
         style.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
         NSDictionary::<NSString, objc2::runtime::AnyObject>::from_retained_objects(
@@ -106,7 +107,7 @@ impl BlameColumn {
                 constant!(NSParagraphStyleAttributeName),
             ],
             &[
-                ide_ui_common::style::small_system().into(),
+                NSFont::systemFontOfSize(beside_code(NSFont::smallSystemFontSize(), font_size)).into(),
                 objc2::Message::retain(color).into(),
                 style.into_super().into(),
             ],
@@ -155,8 +156,9 @@ impl BlameColumn {
             NSPoint::new(width - 1.0, rect.origin.y),
             NSSize::new(1.0, rect.size.height),
         ));
-        let normal = Self::attributes(&paint::text_muted());
-        let uncommitted = Self::attributes(&paint::text());
+        let font_size = editor.ivars().font_size.get();
+        let normal = Self::attributes(font_size, &paint::text_muted());
+        let uncommitted = Self::attributes(font_size, &paint::text());
         let entries = self.entries(&editor);
         for (index, entry) in entries.iter().enumerate() {
             if index > 0 {
@@ -215,10 +217,18 @@ fn column_of(view: &EditorTextView) -> Option<Retained<BlameColumn>> {
 pub(crate) fn show(view: &EditorTextView, on: bool) {
     let Some(column) = column_of(view) else { return };
     if let Some(constraint) = column.ivars().width.borrow().as_ref() {
-        constraint.setConstant(if on { WIDTH } else { 0.0 });
+        let width = beside_code(WIDTH, view.ivars().font_size.get());
+        constraint.setConstant(if on { width } else { 0.0 });
     }
     column.setAccessibilityElement(on);
     column.setNeedsDisplay(true);
+}
+
+/// Fits the column of `view`, if it shows, to the size of the code beside it.
+pub(crate) fn fit(view: &EditorTextView) {
+    if view.ivars().blame.borrow().column {
+        show(view, true);
+    }
 }
 
 /// Draws the column of `view` again, if it shows.

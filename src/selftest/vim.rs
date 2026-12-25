@@ -16,7 +16,7 @@ use objc2_foundation::{NSPoint, NSRange};
 
 use super::helpers::text_of as text;
 use super::helpers::{self, wait_until};
-use super::{check, finish, give_up, snapshot};
+use super::{check, finish, give_up};
 use crate::editor::{self, EditorTextView};
 use crate::util::ns;
 use crate::window;
@@ -101,12 +101,6 @@ fn control(view: &EditorTextView, c: char) {
     }
 }
 
-fn picture(name: &str) {
-    if let Some(window) = window::for_project(&root()).and_then(|c| c.window()) {
-        snapshot(&window, name);
-    }
-}
-
 pub(crate) fn run() {
     let files = [
         (FILE, TEXT),
@@ -135,7 +129,7 @@ fn normal_mode() {
         label == "NORMAL" && block,
         format!("{label:?}, block {block}"),
     );
-    picture("vim-normal");
+    helpers::picture_of(&root(), "vim-normal");
     keys(&view, "wdw");
     let deleted = text(&view);
     keys(&view, "u");
@@ -239,7 +233,7 @@ fn control_keys(view: &EditorTextView) {
                 text(&main) == kept,
                 "",
             );
-            picture("vim-split");
+            helpers::picture_of(&root(), "vim-split");
             agent_change(&main);
         },
     );
@@ -354,7 +348,7 @@ fn block(view: &EditorTextView) {
         ide_ui_editor::probe::vim_carets(view),
     );
     let mode = ide_ui_editor::probe::vim_mode(view);
-    picture("vim-block-insert");
+    helpers::picture_of(&root(), "vim-block-insert");
     keys(view, "u");
     let undone = text(view);
     keys(view, "<C-v>jAX<Esc>");

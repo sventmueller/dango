@@ -22,6 +22,8 @@ use super::panel::CiPanel;
 use super::sign_in::availability;
 use super::{logs, model, work};
 use ide_ui_common::constant;
+use ide_ui_common::scale;
+use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::ns;
 
 /// How many lines of a failed job's log an agent gets.
@@ -97,12 +99,13 @@ impl CiPanel {
         let popup = pulls.then(|| {
             let popup = NSPopUpButton::initWithFrame_pullsDown(
                 NSPopUpButton::alloc(mtm),
-                NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(300.0, 26.0)),
+                NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(scaled(300.0), scaled(26.0))),
                 false,
             );
             for workflow in &workflows {
                 popup.addItemWithTitle(&ns(&workflow.name));
             }
+            scale::follow(&popup);
             popup
         });
         if let Some(popup) = &popup {
@@ -255,14 +258,14 @@ impl CiPanel {
                 })
             },
             move |panel, result| match result {
-                Some(Ok((job, place, excerpt))) => panel.draft_for_agent(&job, &run, &place, excerpt),
+                Some(Ok((job, place, excerpt))) => panel.draft_for_agent(&job, &run, &place, &excerpt),
                 Some(Err(error)) => panel.set_problem(Some(model::problem(&error))),
                 None => {}
             },
         );
     }
 
-    fn draft_for_agent(&self, job: &Job, run: &str, place: &str, excerpt: String) {
+    fn draft_for_agent(&self, job: &Job, run: &str, place: &str, excerpt: &str) {
         let Some(window) = self.workspace() else { return };
         if let Some(tab) = open_agent(window) {
             tab.set_draft(&draft(&job.name, run, place));
@@ -316,15 +319,14 @@ impl CiPanel {
         if availability(&forge).is_ok() {
             alert = alert.button(t("Im Browser anmelden"), Role::Plain);
         }
-        let field = NSSecureTextField::initWithFrame(
-            NSSecureTextField::alloc(mtm),
-            NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(300.0, 24.0)),
-        );
+        let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(scaled(300.0), scaled(24.0)));
+        let field = NSSecureTextField::initWithFrame(NSSecureTextField::alloc(mtm), frame);
         field.setPlaceholderString(Some(&ns(t("Token"))));
         let accessory = NSStackView::new(mtm);
         accessory.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
         accessory.addArrangedSubview(&field);
-        accessory.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(300.0, 24.0)));
+        scale::follow(&accessory);
+        accessory.setFrame(frame);
         let alert = alert.accessory(&accessory).focus(&field);
         let id = self.id();
         let typed: objc2::rc::Retained<NSTextField> = field.into_super();

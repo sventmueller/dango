@@ -19,6 +19,8 @@ use crate::formatting::{By, Owed, Prepared, Then, settle, waiting};
 use crate::host as editor;
 use crate::servers::{next_id, server_by_id, server_offering, slot};
 use crate::{LspState, edits, formatter, prettier};
+use ide_ui_common::scale;
+use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::{main_after, main_soon, ns};
 
 /// How long saving waits for the server's formatting before it saves the text as it is.
@@ -90,7 +92,11 @@ fn ask_name(view: &dyn Editor, index: usize, current: &str) {
     let Some(window) = view.window() else { return };
     let mtm = view.mtm();
     let field = NSTextField::textFieldWithString(&ns(current), mtm);
-    field.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(280.0, 24.0)));
+    scale::follow(&field);
+    field.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(scaled(280.0), scaled(24.0)),
+    ));
     let serial = view.lsp().borrow().serial;
     Alert::new(mtm, &tf("„{}“ umbenennen", &[current]))
         .informative(t("Der neue Name gilt in allen Dateien des Ordners."))

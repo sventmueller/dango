@@ -128,7 +128,7 @@ mod workspace;
 
 use ide_ui_agent_cards::{cards, row, text};
 use ide_ui_agent_composer::{field, mention, suggest};
-use ide_ui_agent_kit::{figures, format, in_view, links, markdown, outside, stop, text_size, ui};
+use ide_ui_agent_kit::{figures, format, in_view, links, markdown, outside, rescale, stop, text_size, ui};
 use ide_ui_agent_model::{driven, flow, model, news, refresh, remote_transcript, source, task_output};
 
 pub use acp_install::{confirm_install, fetch_register, install_plan, progress_text};

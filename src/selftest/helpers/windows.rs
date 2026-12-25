@@ -2,10 +2,14 @@
 
 use std::path::Path;
 
+use ide_ui_agent::AgentKey;
+use ide_ui_terminal::probe::TerminalProbe;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 
-use super::{wait_drawn, wait_windows_drawn, window_of};
+use super::{wait_drawn, wait_until, wait_windows_drawn, window_of};
+use crate::editor::EditorTextView;
+use crate::selftest::agent::tab_of;
 use crate::window::{TabId, WindowController};
 
 /// `wait_drawn` for the window of `root`, or `then` at once when it has none.
@@ -72,4 +76,41 @@ pub(crate) fn tab_of_file(controller: &WindowController, root: &Path, name: &str
 /// The rows the folder tree of the window of `root` lists, none without a window.
 pub(crate) fn tree_rows_of(root: &Path) -> isize {
     crate::window::for_project(root).map_or(0, |c| crate::probe::tree_rows(&c))
+}
+
+/// Takes the picture `name` of the window of `root`, if it has one.
+pub(crate) fn picture_of(root: &Path, name: &str) {
+    if let Some(window) = crate::window::for_project(root).and_then(|c| c.window()) {
+        crate::selftest::snapshot(&window, name);
+    }
+}
+
+/// The editor of `file` in the project at `root`, opened if it is not yet.
+pub(crate) fn open_file(root: &Path, file: &str) -> Option<Retained<EditorTextView>> {
+    let controller = crate::window::for_project(root)?;
+    let path = root.join(file);
+    controller.tabs().open_file(&path);
+    crate::editor::editor_for(&controller, &path)
+}
+
+/// The visible lines of the terminal `id` that hold text, for a check's detail.
+pub(crate) fn terminal_text(id: u64) -> String {
+    ide_ui_terminal::probe::view(id)
+        .map(|view| view.visible_lines())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|line| !line.trim().is_empty())
+        .collect::<Vec<_>>()
+        .join(" ⏎ ")
+}
+
+/// Presses the button `label` on the newest card in the timeline of the agent tab `key`.
+pub(crate) fn press_newest(key: AgentKey, label: &'static str, then: impl FnOnce(bool) + 'static) {
+    if let Some(tab) = tab_of(key) {
+        ide_ui_agent::probe::timeline(&tab).scroll_to_end();
+    }
+    wait_until(
+        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::timeline(&t).press_last(label, 0)),
+        then,
+    );
 }

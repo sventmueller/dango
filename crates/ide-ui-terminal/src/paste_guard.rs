@@ -101,10 +101,9 @@ impl TerminalView {
 /// The text's start in the terminal's kind of face, as the sheet shows it below its explanation.
 fn preview_view(mtm: objc2::MainThreadMarker, text: &str) -> Retained<objc2_app_kit::NSView> {
     let label = ide_ui_common::util::label(mtm, &preview(text));
-    label.setFont(Some(&objc2_app_kit::NSFont::monospacedSystemFontOfSize_weight(
-        objc2_app_kit::NSFont::smallSystemFontSize(),
-        0.0,
-    )));
+    let font =
+        objc2_app_kit::NSFont::monospacedSystemFontOfSize_weight(objc2_app_kit::NSFont::smallSystemFontSize(), 0.0);
+    ide_ui_common::ui_size::set_font(&label, &font);
     label.setTextColor(Some(&paint::text_muted()));
     label.setSelectable(true);
     label.sizeToFit();

@@ -185,7 +185,12 @@ impl AgentTab {
 
     /// Renames the session, as the title's double click and the session list do.
     pub fn rename(&self) {
-        let Some(name) = ask_text(self.mtm, t("Sitzung umbenennen"), &self.title()) else {
+        let Some(name) = ask_text(
+            self.mtm,
+            t("Sitzung umbenennen"),
+            &self.title(),
+            crate::text_size::current(),
+        ) else {
             return;
         };
         self.set_title(&name);

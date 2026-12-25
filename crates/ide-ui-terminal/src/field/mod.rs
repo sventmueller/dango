@@ -20,6 +20,7 @@ use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSResponder, NSTextView, NSVi
 
 use crate::held::field::{InputField, set_text, text_of};
 use crate::held::menu::Caret;
+use ide_ui_common::ui_size;
 use ide_ui_common::util::guarded;
 
 /// What the field's text view keeps: the session view it belongs to, by id.
@@ -174,5 +175,13 @@ fn input(mtm: MainThreadMarker, view: u64) -> InputField {
     let this = FieldText::alloc(mtm).set_ivars(Ivars { view });
     // SAFETY: TextKit 2's initializer of a text view, called once on the newly allocated object.
     let text: Retained<FieldText> = unsafe { msg_send![super(this), initUsingTextLayoutManager: true] };
-    InputField::new(mtm, text.into_super())
+    let input = InputField::new(mtm, text.into_super());
+    ui_size::keep(&*input.root, ui_size::Aspect::Layout, move |_| {
+        if let Some(view) = crate::find(view)
+            && let Some(input) = view.ivars().field.input()
+        {
+            input.fit();
+        }
+    });
+    input
 }

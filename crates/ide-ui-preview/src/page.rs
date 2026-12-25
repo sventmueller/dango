@@ -14,6 +14,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSArray, NSEdgeInsets, NSObjectProtocol, NSRect, NSSize};
 use splat_i18n::t;
 
+use ide_ui_common::ui_size::{self, scaled};
 use ide_ui_common::util::{activate, guarded, label, live, ns, pin_sides};
 use ide_ui_common::{ground, paint};
 
@@ -141,6 +142,11 @@ impl Views {
             scroll.bottomAnchor().constraintEqualToAnchor(&page.bottomAnchor()),
         ]);
         bar.setHidden(true);
+        ui_size::keep(&*bar_height, ui_size::Aspect::Length, |height| {
+            if height.constant() > 0.0 {
+                height.setConstant(scaled(BAR_HEIGHT));
+            }
+        });
         Views {
             page,
             scroll,
@@ -159,7 +165,7 @@ impl Views {
             return;
         }
         self.bar.setHidden(!on);
-        self.bar_height.setConstant(if on { BAR_HEIGHT } else { 0.0 });
+        self.bar_height.setConstant(if on { scaled(BAR_HEIGHT) } else { 0.0 });
     }
 
     pub(crate) fn offers_web_pictures(&self) -> bool {
@@ -244,5 +250,6 @@ fn bar(mtm: MainThreadMarker, page: &Page) -> Retained<NSStackView> {
         bottom: 4.0,
         right: 12.0,
     });
+    ide_ui_common::scale::follow(&bar);
     bar
 }

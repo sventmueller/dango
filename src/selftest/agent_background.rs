@@ -3,9 +3,8 @@
 
 use std::path::PathBuf;
 
-use serde_json::{Value, json};
-
 use super::agent::tab_of;
+use super::agent_perf::{append, begin, history};
 use super::{check, finish, give_up, give_up_saying, helpers, snapshot};
 use ide_ui_agent::{AgentKey, AgentTab};
 
@@ -167,33 +166,4 @@ fn followed(key: AgentKey, above: f64) -> bool {
 
 fn table_height(tab: &AgentTab) -> f64 {
     ide_ui_agent::probe::timeline(tab).content_height()
-}
-
-fn history(entries: usize) -> String {
-    let mut lines = Vec::new();
-    for n in 0..entries / 2 {
-        lines.push(format!(">> {}", json!({"type":"user", "uuid":format!("u{n}"), "message":{"role":"user","content":[{"type":"text","text":format!("Question {n}")}]}})));
-        lines.push(json!({"type":"assistant", "message":{"id":format!("m{n}"),"role":"assistant","content":[{"type":"text","text":"A completed **answer**."}]}, "uuid":format!("a{n}")}).to_string());
-    }
-    lines.join("\n")
-}
-
-fn frame(event: Value) -> String {
-    json!({"type":"stream_event", "event":event, "parent_tool_use_id":null}).to_string()
-}
-
-fn begin(tab: &AgentTab) {
-    ide_ui_agent::probe::tab(tab).feed(&frame(
-        json!({"type":"message_start", "message":{"id":"live", "role":"assistant", "usage":{}}}),
-    ));
-    ide_ui_agent::probe::tab(tab).feed(&frame(
-        json!({"type":"content_block_start", "index":0, "content_block":{"type":"text", "text":"Start\n\n"}}),
-    ));
-    ide_ui_agent::probe::timeline(tab).scroll_to_end();
-}
-
-fn append(tab: &AgentTab, text: &str) {
-    ide_ui_agent::probe::tab(tab).feed(&frame(
-        json!({"type":"content_block_delta", "index":0, "delta":{"type":"text_delta", "text":text}}),
-    ));
 }

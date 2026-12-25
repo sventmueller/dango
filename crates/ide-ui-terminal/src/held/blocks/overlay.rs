@@ -21,12 +21,15 @@ use splat_i18n::{t, tf};
 use super::gutter::{self, Fill, FillView, GutterView};
 use super::model::{self, Gutter};
 use ide_ui_common::paint;
-use ide_ui_common::util::{guarded, label, ns, set_action, symbol_button};
+use ide_ui_common::ui_size;
+use ide_ui_common::util::{guarded, label, ns, set_action};
 
 /// Room kept free at the right edge for the scrollbar.
 const RIGHT: f64 = 18.0;
 /// The narrowest status the bar shows, cut short; with less room it shows only its buttons.
 const MIN_STATUS: f64 = 60.0;
+/// The least side of the bar's buttons.
+const BUTTON: f64 = 22.0;
 /// The status's width while nothing limits it.
 const UNLIMITED: f64 = 10_000.0;
 
@@ -118,12 +121,13 @@ pub(crate) fn contains(rect: NSRect, point: NSPoint) -> bool {
         && point.y < rect.origin.y + rect.size.height
 }
 
+fn small_font() -> Retained<NSFont> {
+    ide_ui_common::style::mono(ui_size::scaled(ide_ui_common::style::SMALL))
+}
+
 fn small_label(mtm: MainThreadMarker) -> Retained<NSTextField> {
     let label = label(mtm, "");
-    label.setFont(Some(&NSFont::monospacedSystemFontOfSize_weight(
-        ide_ui_common::style::SMALL,
-        ide_ui_terminal_render::constant!(objc2_app_kit::NSFontWeightRegular),
-    )));
+    label.setFont(Some(&small_font()));
     label.setTextColor(Some(&paint::text_muted()));
     label
 }
@@ -166,8 +170,8 @@ impl BlockOverlay {
         let status_room = status.widthAnchor().constraintLessThanOrEqualToConstant(UNLIMITED);
         status_room.setActive(true);
         let placeholder = sel!(termBlockCopy:);
-        let copy = symbol_button(mtm, "doc.on.doc", t("Ausgabe kopieren"), 12.0, None, placeholder);
-        let save = symbol_button(
+        let copy = ui_size::symbol_button(mtm, "doc.on.doc", t("Ausgabe kopieren"), 12.0, None, placeholder);
+        let save = ui_size::symbol_button(
             mtm,
             "square.and.arrow.down",
             t("Ausgabe sichern …"),
@@ -175,24 +179,26 @@ impl BlockOverlay {
             None,
             placeholder,
         );
-        let fold = symbol_button(mtm, "chevron.up", t("Ausgabe einklappen"), 12.0, None, placeholder);
+        let fold = ui_size::symbol_button(mtm, "chevron.up", t("Ausgabe einklappen"), 12.0, None, placeholder);
         let bar = NSStackView::new(mtm);
         bar.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        bar.setSpacing(ide_ui_common::style::space::S);
-        bar.setEdgeInsets(NSEdgeInsets {
+        ui_size::follow_spacing(&bar, ide_ui_common::style::space::S);
+        let insets = NSEdgeInsets {
             top: 2.0,
             left: 8.0,
             bottom: 2.0,
             right: 6.0,
-        });
+        };
+        ui_size::follow_insets(&bar, insets);
         for item in [&*status as &NSView, &copy, &save, &fold] {
             bar.addArrangedSubview(item);
         }
         for button in [&copy, &save, &fold] {
-            ide_ui_common::util::activate([
-                button.widthAnchor().constraintGreaterThanOrEqualToConstant(22.0),
-                button.heightAnchor().constraintGreaterThanOrEqualToConstant(22.0),
-            ]);
+            for side in [button.widthAnchor(), button.heightAnchor()] {
+                let least = side.constraintGreaterThanOrEqualToConstant(BUTTON);
+                ui_size::follow_length(&least, BUTTON);
+                least.setActive(true);
+            }
         }
         material_behind(mtm, &bar);
         bar.setHidden(true);
@@ -237,7 +243,24 @@ impl BlockOverlay {
         set_action(&ivars.offer, &this, sel!(termBlockOffer:));
         this.addSubview(&ivars.offer);
         this.track_pointer();
+        ui_size::keep(&*this, ui_size::Aspect::Layout, BlockOverlay::resize);
         Some(this)
+    }
+
+    /// Sets and places the chips, the bar and the offer at the interface size.
+    fn resize(&self) {
+        let ivars = self.ivars();
+        let font = small_font();
+        ivars.status.setFont(Some(&font));
+        for chip in ivars.chips.borrow().iter() {
+            chip.setFont(Some(&font));
+            chip.sizeToFit();
+        }
+        ivars.offer.sizeToFit();
+        self.place_chips();
+        self.place_bar();
+        let offer = ivars.offered.borrow().clone();
+        self.show_offer(offer.as_ref());
     }
 
     fn track_pointer(&self) {
@@ -420,9 +443,7 @@ impl BlockOverlay {
         ivars.save.setEnabled(has_output);
         if ivars.folded.replace(Some(block.folded)) != Some(block.folded) {
             let (symbol, tip) = fold_look(block.folded);
-            if let Some(image) = ide_ui_common::util::symbol(symbol, tip) {
-                ivars.fold.setImage(Some(&image));
-            }
+            ui_size::follow_symbol(&ivars.fold, symbol, tip, 12.0);
             ivars.fold.setToolTip(Some(&ns(tip)));
         }
         ivars
@@ -610,7 +631,7 @@ fn status_fit(room: f64, bar: f64, status: f64) -> StatusFit {
         return StatusFit::Whole;
     }
     let left = room - (bar - status);
-    if left >= MIN_STATUS {
+    if left >= ui_size::scaled(MIN_STATUS) {
         StatusFit::Cut(left)
     } else {
         StatusFit::Left

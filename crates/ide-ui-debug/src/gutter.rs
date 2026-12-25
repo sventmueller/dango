@@ -191,7 +191,14 @@ pub(crate) fn ask(
 ) {
     let mtm = window.mtm();
     let field = NSTextField::textFieldWithString(&ns(current), mtm);
-    field.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(300.0, 24.0)));
+    ide_ui_common::scale::follow(&field);
+    field.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(
+            ide_ui_common::ui_size::scaled(300.0),
+            ide_ui_common::ui_size::scaled(24.0),
+        ),
+    ));
     field.setAccessibilityLabel(Some(&ns(title)));
     Alert::new(mtm, title)
         .informative(info)

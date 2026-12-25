@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSEvent, NSScrollView, NSView};
-use objc2_foundation::NSObjectProtocol;
+use objc2_app_kit::{NSEvent, NSScrollView, NSView, NSViewNoIntrinsicMetric};
+use objc2_foundation::{NSObjectProtocol, NSSize};
 
 use crate::util::guarded;
 use crate::view::EditorTextView;
@@ -14,6 +14,8 @@ use crate::view::EditorTextView;
 pub(crate) struct ScrollIvars {
     /// Whether the review let go of the excerpt, so a read that ends later makes no editor for it.
     pub(crate) dropped: Cell<bool>,
+    /// How tall its lines are, once the text size changed.
+    pub(crate) height: Cell<Option<f64>>,
     /// Whom a save of the excerpt tells.
     saved: RefCell<Option<Rc<dyn Fn()>>>,
 }
@@ -39,13 +41,28 @@ define_class!(
                 }
             });
         }
+
+        /// As tall as its lines are at the editor's text size of now, which the review asks for after a change of it.
+        #[unsafe(method(intrinsicContentSize))]
+        fn intrinsic_content_size(&self) -> NSSize {
+            guarded(NSSize::new(no_metric(), no_metric()), || {
+                let height = self.ivars().height.get().unwrap_or(no_metric());
+                NSSize::new(no_metric(), height)
+            })
+        }
     }
 );
+
+fn no_metric() -> f64 {
+    // SAFETY: AppKit's constant is valid for the program's lifetime.
+    unsafe { NSViewNoIntrinsicMetric }
+}
 
 impl ExcerptScroll {
     pub(crate) fn new(mtm: MainThreadMarker) -> Retained<ExcerptScroll> {
         let this = ExcerptScroll::alloc(mtm).set_ivars(ScrollIvars {
             dropped: Cell::new(false),
+            height: Cell::new(None),
             saved: RefCell::new(None),
         });
         // SAFETY: NSScrollView's designated initializer, called once on the newly allocated object.

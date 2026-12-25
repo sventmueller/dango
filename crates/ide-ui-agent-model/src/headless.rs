@@ -432,7 +432,7 @@ impl Headless {
 
     /// Whether the session's driver holds a message of the tab before it goes out.
     pub fn handed(&self) -> bool {
-        self.state.borrow().handed_turn().is_some()
+        !self.state.borrow().handed_turns().is_empty()
     }
 
     pub fn shown(&self) -> Shown {

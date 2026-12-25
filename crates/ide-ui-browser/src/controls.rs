@@ -13,7 +13,9 @@ use objc2_app_kit::{
 use objc2_foundation::NSEdgeInsets;
 use splat_i18n::t;
 
-use ide_ui_common::util::{ns, symbol, symbol_button};
+use ide_ui_common::scale;
+use ide_ui_common::ui_size::{follow_symbol, symbol_button};
+use ide_ui_common::util::ns;
 
 pub(crate) struct Controls {
     pub(crate) row: Retained<NSStackView>,
@@ -86,9 +88,10 @@ impl Controls {
         ] {
             row.addArrangedSubview(view);
         }
-        row.setCustomSpacing_afterView(ide_ui_common::style::space::M, &reload);
-        row.setCustomSpacing_afterView(ide_ui_common::style::space::S, &frame);
-        row.setCustomSpacing_afterView(ide_ui_common::style::space::S, &spinner);
+        scale::set_room_after(&row, ide_ui_common::style::space::M, &reload);
+        scale::set_room_after(&row, ide_ui_common::style::space::S, &frame);
+        scale::set_room_after(&row, ide_ui_common::style::space::S, &spinner);
+        scale::follow(&row);
         Controls {
             row,
             back,
@@ -108,7 +111,7 @@ impl Controls {
         } else {
             ("arrow.clockwise", t("Neu laden"))
         };
-        self.reload.setImage(symbol(name, description).as_deref());
+        follow_symbol(&self.reload, name, description, ide_ui_common::style::symbol::MEDIUM);
         self.reload.setToolTip(Some(&ns(description)));
         ide_ui_common::util::set_label(&self.reload, Some(description));
         // SAFETY: The indicator is in the view hierarchy on the main thread; a nil sender is allowed.

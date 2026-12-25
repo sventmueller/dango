@@ -99,7 +99,12 @@ fn show(tab: &AgentTab, open: &Open, servers: &[McpServer], caps: &McpCaps) {
 fn server_row(tab: &AgentTab, open: &Open, server: &McpServer, caps: &McpCaps) -> Retained<NSView> {
     let mtm = tab.mtm;
     let (said, colour) = state(server);
-    let name = ui::label(mtm, &server.name, &crate::style::bold(13.0), &paint::text());
+    let name = ui::label(
+        mtm,
+        &server.name,
+        &crate::style::bold(crate::style::chat(13.0)),
+        &paint::text(),
+    );
     let named = server.name.clone();
     let switch = rows::switch(
         mtm,
@@ -115,9 +120,9 @@ fn server_row(tab: &AgentTab, open: &Open, server: &McpServer, caps: &McpCaps) -
     let detail = ui::wrapping(
         mtm,
         &detail(server),
-        &crate::style::small(),
+        &crate::style::chat_small(),
         &paint::text_muted(),
-        500.0,
+        crate::style::chat(rows::TEXT_WIDTH),
     );
     let named = server.name.clone();
     let reconnect = rows::button(mtm, open, t("Neu verbinden"), move |tab| {
@@ -145,7 +150,7 @@ fn server_row(tab: &AgentTab, open: &Open, server: &McpServer, caps: &McpCaps) -
     let buttons: Vec<&NSView> = controls.iter().map(|c| &**c).collect();
     let actions = ui::row(mtm, 6.0, &buttons);
     let column = ui::column(mtm, 4.0, &[&head, &detail, &actions]);
-    column.setEdgeInsets(ui::insets(4.0, 0.0, 6.0, 0.0));
+    column.setEdgeInsets(ui::chat_insets(ui::insets(4.0, 0.0, 6.0, 0.0)));
     ui::view(&column)
 }
 

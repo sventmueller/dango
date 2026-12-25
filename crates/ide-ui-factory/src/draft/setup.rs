@@ -57,13 +57,13 @@ impl SetupView {
         let copies = ui::column(mtm, space::XS);
         let dependencies = ui::note(mtm, "", NARROWEST);
         let services = ui::note(mtm, "", NARROWEST);
-        let sandbox = NSPopUpButton::new(mtm);
+        let sandbox = ui::following(NSPopUpButton::new(mtm));
         for level in GateSandbox::ALL {
             sandbox.addItemWithTitle(&ns(gate_sandbox_words(level)));
         }
         ide_ui_common::util::set_action(&sandbox, me, sel!(ideFactoryDraftSetupChanged:));
         let level = ui::row(mtm, space::S);
-        let caption = ide_ui_common::util::label(mtm, t("Sandbox der Prüfbefehle"));
+        let caption = ui::label(mtm, t("Sandbox der Prüfbefehle"));
         ide_ui_common::util::set_title_element(&sandbox, &caption);
         level.addArrangedSubview(&caption);
         level.addArrangedSubview(&sandbox);
@@ -116,7 +116,7 @@ impl SetupView {
 
     /// Narrows the setup to `width`, up to its widest: its notes wrap there and the command fields take it.
     pub(super) fn fit(&self, width: f64) {
-        let width = width.min(WIDTH);
+        let width = width.min(ide_ui_common::ui_size::scaled(WIDTH));
         self.width.set(width);
         ui::wrap(&self.column, width);
         for constraint in self.field_widths.borrow().iter() {
@@ -141,12 +141,12 @@ impl SetupView {
             before.is_some_and(|before| before.is_empty() || Some(&before) == shape.as_ref().map(|s| &s.0));
         ui::clear(&self.commands);
         self.field_widths.borrow_mut().clear();
-        let caption = ide_ui_common::util::label(mtm, t("Prüfbefehl"));
+        let caption = ui::label(mtm, t("Prüfbefehl"));
         self.commands.addArrangedSubview(&caption);
         for (at, (name, run)) in command_lines(setup).into_iter().enumerate() {
             let run = newest(typed.get(at).filter(|_| same_fields), run);
             let field = crate::actions::line_field(mtm, run, t("Prüfbefehl, etwa make test"));
-            field.setFont(Some(&ide_ui_common::style::mono(ide_ui_common::style::CODE)));
+            ide_ui_common::ui_size::set_font(&field, &ide_ui_common::style::mono(ide_ui_common::style::CODE));
             if !name.is_empty() {
                 field.setToolTip(Some(&ns(name)));
             }
@@ -163,8 +163,7 @@ impl SetupView {
         }
         ui::clear(&self.copies);
         if !setup.copy().is_empty() {
-            self.copies
-                .addArrangedSubview(&ide_ui_common::util::label(mtm, t("Mitkopieren")));
+            self.copies.addArrangedSubview(&ui::label(mtm, t("Mitkopieren")));
         }
         for choice in setup.copy() {
             // SAFETY: The tab answers the action and outlives its views.
@@ -177,7 +176,7 @@ impl SetupView {
                 )
             };
             check.setState(ui::state(choice.chosen()));
-            self.copies.addArrangedSubview(&check);
+            self.copies.addArrangedSubview(&ui::following(check));
         }
         *self.shape.borrow_mut() = shape;
     }

@@ -20,6 +20,7 @@ use splat_i18n::{t, tf};
 use super::model::console::Console;
 use ide_ui_common::constant;
 use ide_ui_common::paint;
+use ide_ui_common::ui_size;
 use ide_ui_common::util::{label, ns, pin_sides, set_action, with_editing};
 use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace};
 #[cfg(feature = "selftest")]
@@ -280,7 +281,7 @@ fn styled(text: &str, kind: ConsoleKind) -> Retained<NSAttributedString> {
         ConsoleKind::Error => paint::red(),
         ConsoleKind::Note => paint::text_faint(),
     };
-    let font = ide_ui_common::style::mono(12.0);
+    let font = ui_size::font_like(&ide_ui_common::style::mono(12.0));
     let keys = [
         constant!(objc2_app_kit::NSFontAttributeName),
         constant!(objc2_app_kit::NSForegroundColorAttributeName),
@@ -307,6 +308,7 @@ fn views(
     text.setEditable(false);
     text.setSelectable(true);
     text.setRichText(false);
+    ui_size::set_text_font(&text, &ide_ui_common::style::mono(12.0));
     text.setTextContainerInset(NSSize::new(8.0, 8.0));
     text.setAutoresizingMask(objc2_app_kit::NSAutoresizingMaskOptions::ViewWidthSizable);
     scroll.setDocumentView(Some(&text));
@@ -337,6 +339,7 @@ fn views(
         pin_sides(below, &stack, 8.0);
     }
     pin_sides(&scroll, &stack, 0.0);
+    ide_ui_common::scale::follow(&stack);
     scroll.setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Vertical);
     (stack.into_super(), text, (input, input_frame), finished)
 }

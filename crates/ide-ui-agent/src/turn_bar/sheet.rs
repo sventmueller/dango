@@ -5,19 +5,21 @@ use std::cell::OnceCell;
 use std::rc::Weak;
 
 use ide_ui_common::paint;
+use ide_ui_common::ui_size::Aspect;
 use ide_ui_common::util::{guarded, label, ns, set_action};
 use ide_ui_git::review::{ReviewDiff, ReviewFile, ReviewOwner};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBackingStoreType, NSButton, NSFont, NSStackView, NSStackViewGravity, NSUserInterfaceLayoutOrientation, NSView,
-    NSWindow, NSWindowStyleMask,
+    NSBackingStoreType, NSButton, NSControlSize, NSFont, NSScreen, NSStackView, NSStackViewGravity,
+    NSUserInterfaceLayoutOrientation, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{NSArray, NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
 use super::TurnReviewed;
+use crate::{style, ui};
 
 pub(crate) struct TargetIvars {
     tab: OnceCell<Weak<dyn TurnReviewed>>,
@@ -89,29 +91,37 @@ pub(crate) struct Sheet {
 impl Sheet {
     pub(crate) fn new(mtm: MainThreadMarker, target: &Target, owner: Box<dyn ReviewOwner>) -> Sheet {
         let heading = label(mtm, t("Änderungen des Zugs prüfen"));
-        heading.setFont(Some(&NSFont::boldSystemFontOfSize(NSFont::systemFontSize())));
+        heading.setFont(Some(&NSFont::boldSystemFontOfSize(style::chat(
+            NSFont::systemFontSize(),
+        ))));
         let hint = label(
             mtm,
             t("Abgewählte Abschnitte werden verworfen. Ein Doppelklick bearbeitet einen Abschnitt in seiner Datei."),
         );
+        hint.setFont(Some(&style::chat_body()));
         hint.setTextColor(Some(&paint::text_muted()));
         let review = ReviewDiff::new(mtm, owner);
         review.setTranslatesAutoresizingMaskIntoConstraints(false);
-        review
-            .widthAnchor()
-            .constraintGreaterThanOrEqualToConstant(640.0)
-            .setActive(true);
-        review
-            .heightAnchor()
-            .constraintGreaterThanOrEqualToConstant(380.0)
-            .setActive(true);
+        let wide = review.widthAnchor().constraintGreaterThanOrEqualToConstant(0.0);
+        crate::text_size::keep(&*wide, Aspect::Length, move |wide| {
+            let room = self::size(mtm).width - style::chat(40.0);
+            wide.setConstant(style::chat(640.0).min(room));
+        });
+        let tall = review.heightAnchor().constraintGreaterThanOrEqualToConstant(0.0);
+        crate::text_size::keep(&*tall, Aspect::Length, move |tall| {
+            let room = self::size(mtm).height - style::chat(160.0);
+            tall.setConstant(style::chat(380.0).min(room));
+        });
+        for least in [wide, tall] {
+            least.setActive(true);
+        }
         let undo = button(mtm, target, t("Verwerfen rückgängig"), sel!(ideTurnReviewUndo:));
         let reject = button(mtm, target, t("Abgewählte verwerfen"), sel!(ideTurnReviewReject:));
         let finish = button(mtm, target, t("Fertig"), sel!(ideTurnReviewDone:));
         finish.setKeyEquivalent(&ns("\r"));
         let bottom = NSStackView::new(mtm);
         bottom.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        bottom.setSpacing(ide_ui_common::style::space::S);
+        bottom.setSpacing(style::chat(ide_ui_common::style::space::S));
         bottom.addView_inGravity(&undo, NSStackViewGravity::Leading);
         bottom.addView_inGravity(&reject, NSStackViewGravity::Trailing);
         bottom.addView_inGravity(&finish, NSStackViewGravity::Trailing);
@@ -119,22 +129,29 @@ impl Sheet {
         let stack = NSStackView::stackViewWithViews(&NSArray::from_slice(&views), mtm);
         stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
         stack.setAlignment(objc2_app_kit::NSLayoutAttribute::Leading);
-        stack.setSpacing(ide_ui_common::style::space::S);
+        stack.setSpacing(style::chat(ide_ui_common::style::space::S));
+        let inset = style::chat(20.0);
         stack.setEdgeInsets(NSEdgeInsets {
-            top: 20.0,
-            left: 20.0,
-            bottom: 20.0,
-            right: 20.0,
+            top: inset,
+            left: inset,
+            bottom: inset,
+            right: inset,
         });
-        stack.setCustomSpacing_afterView(ide_ui_common::style::space::M, &hint);
-        stack.setCustomSpacing_afterView(ide_ui_common::style::space::M, &review);
+        stack.setCustomSpacing_afterView(style::chat(ide_ui_common::style::space::M), &hint);
+        stack.setCustomSpacing_afterView(style::chat(ide_ui_common::style::space::M), &review);
         for part in [&*review as &NSView, &bottom] {
             part.widthAnchor()
-                .constraintEqualToAnchor_constant(&stack.widthAnchor(), -40.0)
+                .constraintEqualToAnchor_constant(&stack.widthAnchor(), -2.0 * inset)
                 .setActive(true);
         }
-        let window = panel(mtm);
+        let window = panel(mtm, size(mtm));
         window.setContentView(Some(&stack));
+        let around = objc2::rc::Weak::from(&*window);
+        crate::rescale::keep(&stack, move |_| {
+            if let Some(window) = around.load() {
+                window.setContentSize(size(mtm));
+            }
+        });
         Sheet {
             window,
             review,
@@ -179,11 +196,25 @@ fn button(mtm: MainThreadMarker, target: &Target, title: &str, action: Sel) -> R
     // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
     let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
     set_action(&button, target, action);
+    ui::size_control(&button, NSControlSize::Regular);
     button
 }
 
-fn panel(mtm: MainThreadMarker) -> Retained<NSWindow> {
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(860.0, 620.0));
+/// The sheet's size at the text size of now, no larger than the screen has room for.
+fn size(mtm: MainThreadMarker) -> NSSize {
+    let (width, height) = (style::chat(860.0), style::chat(620.0));
+    let Some(screen) = NSScreen::mainScreen(mtm) else {
+        return NSSize::new(width, height);
+    };
+    let room = screen.visibleFrame().size;
+    NSSize::new(
+        width.min((room.width - 40.0).max(860.0)),
+        height.min((room.height - 80.0).max(620.0)),
+    )
+}
+
+fn panel(mtm: MainThreadMarker, size: NSSize) -> Retained<NSWindow> {
+    let frame = NSRect::new(NSPoint::new(0.0, 0.0), size);
     // SAFETY: NSWindow's designated initializer on a newly allocated window.
     let panel = unsafe {
         NSWindow::initWithContentRect_styleMask_backing_defer(

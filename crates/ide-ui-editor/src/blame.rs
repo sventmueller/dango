@@ -600,6 +600,7 @@ fn uncommitted_content(mtm: MainThreadMarker) -> Retained<NSView> {
     title.setFont(Some(&NSFont::boldSystemFontOfSize(ide_ui_common::style::LABEL)));
     stack.addArrangedSubview(&title);
     stack.addArrangedSubview(&label(mtm, t("Seit dem letzten Commit geändert")));
+    ide_ui_common::scale::follow(&stack);
     stack.into_super()
 }
 
@@ -640,6 +641,7 @@ fn commit_content(mtm: MainThreadMarker, view: &EditorTextView, commit: &BlameCo
         buttons.addArrangedSubview(&button);
     }
     stack.addArrangedSubview(&buttons);
+    ide_ui_common::scale::follow(&stack);
     stack.into_super()
 }
 

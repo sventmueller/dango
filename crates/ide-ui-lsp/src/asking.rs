@@ -6,6 +6,7 @@ use ide_extension_host::{Decision, Request, Right};
 use ide_extensions::ExtensionId;
 use ide_ui_common::alert::{Alert, Role, first};
 use ide_ui_common::style;
+use ide_ui_common::ui_size::{self, scaled};
 use ide_ui_common::util::{main_after, ns};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message};
@@ -48,9 +49,9 @@ fn open(state: &LspState, extension: &ExtensionId, rights: &[Right], mtm: MainTh
     };
     let name = state.packaged.catalog.borrow().name_of(extension);
     let list = NSTextField::wrappingLabelWithString(&ns(""), mtm);
-    list.setFont(Some(&style::body()));
+    ui_size::set_font(&list, &style::body());
     list.setSelectable(true);
-    list.setPreferredMaxLayoutWidth(WIDTH);
+    list.setPreferredMaxLayoutWidth(scaled(WIDTH));
     write(&list, rights);
     let alert = Alert::new(mtm, &tf("Darf die Erweiterung „{}“ das?", &[&name]))
         .informative(t(
@@ -129,7 +130,7 @@ fn allow(alert: &NSAlert, on: bool) {
 
 fn write(field: &NSTextField, rights: &[Right]) {
     field.setStringValue(&ns(&list(rights)));
-    field.setFrameSize(NSSize::new(WIDTH, field.fittingSize().height));
+    field.setFrameSize(NSSize::new(scaled(WIDTH), field.fittingSize().height));
 }
 
 fn take(state: &LspState, which: impl Fn(&Dialog) -> bool) -> Option<Dialog> {

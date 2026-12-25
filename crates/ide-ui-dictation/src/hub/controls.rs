@@ -14,8 +14,8 @@ use objc2_app_kit::{
 use splat_i18n::t;
 
 use super::desk::Phase;
-use ide_ui_common::paint;
 use ide_ui_common::util::{ns, set_action, symbol};
+use ide_ui_common::{paint, ui_size};
 
 /// How long one half of the button's pulse takes while it listens.
 pub(super) const PULSE: Duration = Duration::from_millis(650);
@@ -81,6 +81,17 @@ impl Mic {
             shortcut: String::new(),
         });
         mic
+    }
+
+    /// Keeps the button, drawn at `points`, and `line` beside it at the interface size.
+    pub(super) fn follow_interface(&self, line: &NSTextField, points: f64) {
+        ui_size::set_system_font(line, ide_ui_common::style::SMALL);
+        ui_size::keep(&*self.button, ui_size::Aspect::Symbol, move |button| {
+            button.setSymbolConfiguration(Some(&NSImageSymbolConfiguration::configurationWithPointSize_weight(
+                ui_size::scaled(points),
+                ide_ui_common::constant!(objc2_app_kit::NSFontWeightRegular),
+            )));
+        });
     }
 
     pub(crate) fn set_field(&self, tag: isize) {

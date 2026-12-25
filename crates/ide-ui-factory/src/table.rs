@@ -13,7 +13,7 @@ use objc2_foundation::NSObjectProtocol;
 use crate::model::board::TableRow;
 use crate::ui;
 use ide_ui_common::style::space;
-use ide_ui_common::util::{guarded, label, ns};
+use ide_ui_common::util::{guarded, ns};
 
 /// The key codes of Return and of Enter on the number pad.
 const RETURN_KEYS: [u16; 2] = [36, 76];
@@ -73,7 +73,7 @@ pub(crate) fn cell(table: &NSTableView, row: &TableRow, column: Column, key: &st
 }
 
 fn build(mtm: MainThreadMarker, row: &TableRow, column: Column) -> Retained<NSView> {
-    let text = label(mtm, row.cell(column));
+    let text = ui::label(mtm, row.cell(column));
     text.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     if column != Column::Station {
         return text.into_super().into_super();

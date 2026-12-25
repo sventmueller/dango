@@ -66,7 +66,8 @@ impl Inner {
             Some(probed) => probed,
             None => {
                 let (identity, probed) = self.probe()?;
-                if self.control().take_confirmed(&identity) {
+                let confirmed = self.control().is_confirmed(&identity);
+                if confirmed {
                     self.start_anew(identity.clone());
                 }
                 if !self.follow(identity, &probed) {
@@ -175,8 +176,9 @@ impl Inner {
                     self.save(&manifest);
                 }
                 Some(was) if was != identity => {
-                    drop(manifest);
+                    // Under the manifest's lock, as a round may be starting the copy anew from `identity` right now.
                     let stranger = self.control().stranger(&identity);
+                    drop(manifest);
                     self.tell(Report::RunsThere(false));
                     if stranger == Stranger::Ask {
                         self.tell(Report::IdentityChanged { was, now: identity });

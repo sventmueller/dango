@@ -123,10 +123,11 @@ impl Grid {
 
 fn size_label(view: &TerminalView) -> Retained<NSTextField> {
     let label = ide_ui_common::util::label(view.mtm(), "");
-    label.setFont(Some(&objc2_app_kit::NSFont::monospacedDigitSystemFontOfSize_weight(
+    let font = objc2_app_kit::NSFont::monospacedDigitSystemFontOfSize_weight(
         ide_ui_common::style::PAGE_HEADING,
         constant!(objc2_app_kit::NSFontWeightMedium),
-    )));
+    );
+    ide_ui_common::ui_size::set_font(&label, &font);
     label.setDrawsBackground(true);
     label.setBackgroundColor(Some(&paint::window().colorWithAlphaComponent(0.85)));
     label.setBezeled(false);

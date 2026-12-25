@@ -21,6 +21,8 @@ use super::panel::CiPanel;
 use super::sign_in::{Ticket, availability};
 use super::{model, work};
 use ide_ui_common::constant;
+use ide_ui_common::scale;
+use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::ns;
 
 /// OAuth apps the user registered on hosts other than github.com and gitlab.com, as `host=id`. Only the user sets
@@ -185,7 +187,11 @@ impl CiPanel {
             ),
         };
         let field = NSTextField::textFieldWithString(&ns(""), mtm);
-        field.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(300.0, 24.0)));
+        scale::follow(&field);
+        field.setFrame(NSRect::new(
+            NSPoint::new(0.0, 0.0),
+            NSSize::new(scaled(300.0), scaled(24.0)),
+        ));
         let id = self.id();
         Alert::new(mtm, &tf("OAuth-App auf {}", &[&forge.host]))
             .informative(&informative)
@@ -248,7 +254,11 @@ impl CiPanel {
         )));
         shown.setSelectable(true);
         shown.setAlignment(NSTextAlignment::Center);
-        shown.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(300.0, 34.0)));
+        scale::follow(&shown);
+        shown.setFrame(NSRect::new(
+            NSPoint::new(0.0, 0.0),
+            NSSize::new(scaled(300.0), scaled(34.0)),
+        ));
         let id = self.id();
         Alert::new(mtm, &tf("Bei {} anmelden", &[&forge.host]))
             .informative(&tf(

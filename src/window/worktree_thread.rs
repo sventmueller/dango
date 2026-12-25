@@ -3,6 +3,8 @@
 
 use ide_ui_agent::Agent;
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::scale;
+use ide_ui_common::ui_size::scaled;
 use objc2::MainThreadOnly;
 use objc2_app_kit::NSTextField;
 use objc2_foundation::{NSPoint, NSRect, NSSize};
@@ -42,7 +44,11 @@ pub(crate) fn ask_and_open(controller: &WindowController, index: usize) {
     let mtm = controller.mtm();
     let field = NSTextField::textFieldWithString(&ns(""), mtm);
     field.setPlaceholderString(Some(&ns(t("Titel, etwa „Login reparieren“"))));
-    field.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(300.0, 24.0)));
+    scale::follow(&field);
+    field.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(scaled(300.0), scaled(24.0)),
+    ));
     let alert = Alert::new(mtm, t("Thread in eigenem Worktree"))
         .informative(t(
             "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst.",

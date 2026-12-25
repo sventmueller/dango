@@ -190,7 +190,7 @@ fn io_card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall, name: &str, detail: &str
 /// The box with the IN row and, once there is output, the OUT row.
 fn io_box(ctx: &Ctx<'_>, id: EntryId, input: &str, output: Option<&str>, call: &ToolCall) -> Retained<NSView> {
     let mtm = ctx.mtm;
-    let inner = ctx.width - 2.0 - 16.0 - style::chat(LABEL_WIDTH) - 8.0;
+    let inner = ctx.width - 2.0 - style::chat(16.0 + LABEL_WIDTH + 8.0);
     let mut rows: Vec<Retained<NSView>> = Vec::new();
     if !input.is_empty() {
         rows.push(io_row(ctx, "IN", &input_view(ctx, id, input, inner)));
@@ -228,9 +228,14 @@ fn io_row(ctx: &Ctx<'_>, name: &str, content: &NSView) -> Retained<NSView> {
 /// The input on one line, cut; the whole of it once opened.
 fn input_view(ctx: &Ctx<'_>, id: EntryId, input: &str, width: f64) -> Retained<NSView> {
     let mtm = ctx.mtm;
-    let long = input.contains('\n') || input.chars().count() as f64 * 7.3 > width;
+    let long = input.contains('\n') || input.chars().count() as f64 * style::chat(7.3) > width;
     if long && ctx.is_open(id, Part::Input) {
-        let text = mono_text(ctx, &clip(input, MAX_LINES, 0), width - 16.0, &paint::text());
+        let text = mono_text(
+            ctx,
+            &clip(input, MAX_LINES, 0),
+            width - style::chat(16.0),
+            &paint::text(),
+        );
         let chevron = disclosure(ctx, id, Part::Input);
         let line = ui::row(mtm, 4.0, &[&text, &chevron]);
         line.setAlignment(NSLayoutAttribute::Top);
@@ -397,7 +402,7 @@ fn compact_card(
         let text = mono_text(
             ctx,
             &clip(&output, MAX_LINES, call.lines_left_out()),
-            ctx.width - 18.0,
+            ctx.width - 2.0 - style::chat(16.0),
             &paint::text(),
         );
         parts.push(ui::view(&ui::framed(

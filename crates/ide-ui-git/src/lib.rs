@@ -79,6 +79,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 
 pub use commands::menu;
+pub use diff_view::font_size_changed as diff_font_size_changed;
 pub use host::{Host, State, Style, install};
 pub use ide_ui_common::alert::confirm_delete;
 pub use link::{Lines, copy_commit_link, copy_line_link};

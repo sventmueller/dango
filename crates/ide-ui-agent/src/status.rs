@@ -75,13 +75,16 @@ define_class!(
     }
 );
 
+/// The side of the ring at the default text size.
+const RING: f64 = 13.0;
+
 impl ContextRing {
     fn new(mtm: MainThreadMarker) -> Retained<ContextRing> {
         let this = Self::alloc(mtm).set_ivars(RingIvars::default());
         // SAFETY: NSView's initializer, called once on the newly allocated object.
         let ring: Retained<ContextRing> = unsafe { msg_send![super(this), init] };
-        ui::fixed_width(&ring, 13.0);
-        ui::fixed_height(&ring, 13.0);
+        ui::fixed_width(&ring, style::chat(RING));
+        ui::fixed_height(&ring, style::chat(RING));
         ring
     }
 
@@ -127,6 +130,8 @@ impl StatusLine {
         let spacer = ui::spacer(mtm);
         // What the session holds and does on the left, what it costs or how much of the plan is used on the right.
         let view = ui::row(mtm, 6.0, &[&ring, &context, &activity, &problem, &spacer, &cost]);
+        ui::keep_spacing(&view, 6.0);
+        ui::keep_insets(&view, ui::insets(0.0, 4.0, 0.0, 4.0));
         if let Some(line) = dictation {
             view.insertArrangedSubview_atIndex(line, 3);
         }
@@ -150,6 +155,9 @@ impl StatusLine {
         for label in [&self.context, &self.cost, &self.activity, &self.problem] {
             label.setFont(Some(&style::chat_small()));
         }
+        let side = Some(style::chat(RING));
+        ui::resize(&self.ring, side, side);
+        self.ring.setNeedsDisplay(true);
     }
 
     /// Shows the state of `thread`, with what `plan` knows of the plan's usage and the breakdown on view among

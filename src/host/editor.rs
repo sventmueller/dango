@@ -39,6 +39,7 @@ pub(crate) fn settings_changed(cx: &AppContext, names: &[String]) {
     }
     if names.iter().any(|name| name == keys::FONT_SIZE.declared().name) {
         crate::preview::font_size_changed(cx, Stored::load_user().get(&keys::FONT_SIZE));
+        ide_ui_git::diff_font_size_changed();
     }
 }
 

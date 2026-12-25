@@ -12,11 +12,8 @@ use crate::host::installed;
 use crate::report::{modes_now, report};
 use crate::snapshot::snapshot;
 use crate::state::State;
-use crate::upload::{After, Turn};
-use crate::{notices, thread_records};
-
-/// How long until a write or an opening of the link that failed is tried again.
-pub(crate) const RETRY: Duration = Duration::from_secs(10);
+use crate::upload::{After, RETRY, Turn};
+use crate::{notices, removal, thread_records};
 
 /// How often the Mac writes the record at most; the first change after a quiet second goes at once, the ones after it
 /// gather, so a burst of tab dots becomes one record.
@@ -123,6 +120,7 @@ pub(crate) fn ended(cx: &State, done: Result<(), Explained>, what: &'static str)
         cx.last.borrow_mut().clear();
         cx.due.set(Some(now + RETRY));
     }
+    removal::note(cx);
     match after {
         After::Removal => publish(cx),
         After::RemovalLater => main_after(RETRY, || remove_again(&state())),

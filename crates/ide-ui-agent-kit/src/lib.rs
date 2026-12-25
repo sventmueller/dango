@@ -13,9 +13,11 @@ pub mod host;
 pub mod in_view;
 pub mod links;
 pub mod markdown;
+mod noted;
 pub mod outside;
 #[cfg(feature = "selftest")]
 pub mod probe;
+pub mod rescale;
 mod state;
 pub mod stop;
 pub mod style;

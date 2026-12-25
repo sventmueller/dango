@@ -57,20 +57,10 @@ fn opened(controller: Retained<WindowController>) {
         25,
         |view| view.prompts() > 0,
         move |started| {
-            check("the shell of the terminal starts", started, screen(id));
+            check("the shell of the terminal starts", started, helpers::terminal_text(id));
             program_reports(id, root);
         },
     );
-}
-
-fn screen(id: u64) -> String {
-    ide_ui_terminal::probe::view(id)
-        .map(|view| view.visible_lines())
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|line| !line.trim().is_empty())
-        .collect::<Vec<_>>()
-        .join(" ⏎ ")
 }
 
 fn has_line(view: &TerminalView, line: &str) -> bool {
@@ -203,7 +193,11 @@ fn menu_and_paste(id: u64, root: PathBuf) {
         10,
         |view| has_line(view, COPIED),
         move |pasted| {
-            check("Paste types the pasteboard's text into the shell", pasted, screen(id));
+            check(
+                "Paste types the pasteboard's text into the shell",
+                pasted,
+                helpers::terminal_text(id),
+            );
             after_prompt(id, root, before, accessibility);
         },
     );
@@ -294,7 +288,7 @@ fn clear(id: u64, root: PathBuf) {
         5,
         |view| !has_line(view, COPIED),
         move |cleared| {
-            check("Clear empties the screen", cleared, screen(id));
+            check("Clear empties the screen", cleared, helpers::terminal_text(id));
             hidden_output(id, root);
         },
     );
@@ -383,7 +377,10 @@ fn text_commands(id: u64, root: PathBuf) {
                 ran && composing.location == 2
                     && usize::try_from(objc2_foundation::NSNotFound).ok() == Some(given_up.location)
                     && left.is_none(),
-                format!("{composing:?}, then {given_up:?}, {left:?} | {}", screen(id)),
+                format!(
+                    "{composing:?}, then {given_up:?}, {left:?} | {}",
+                    helpers::terminal_text(id)
+                ),
             );
             after_prompt(id, root, before, mouse_program);
         },
@@ -509,7 +506,7 @@ fn mouse_program(id: u64, root: PathBuf) {
                 check(
                     "a program that takes the mouse gets every button, the drag and the wheel",
                     ready && reported,
-                    screen(id),
+                    helpers::terminal_text(id),
                 );
                 let Some(view) = ide_ui_terminal::probe::view(id) else {
                     return give_up(NAME, "the terminal is open");
@@ -771,7 +768,7 @@ fn drop_file_and_text(id: u64, root: PathBuf, before: ((bool, bool), (bool, bool
                 && dropped_text == (true, true),
             format!(
                 "{empty:?} {picture:?} {picture_line:?} {dropped_file:?} {dropped_text:?} | {}",
-                screen(id)
+                helpers::terminal_text(id)
             ),
         );
         if let Some(view) = ide_ui_terminal::probe::view(id) {

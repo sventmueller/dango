@@ -11,7 +11,8 @@ use objc2_foundation::{NSEdgeInsets, NSSize};
 use splat_i18n::t;
 
 use ide_ui_common::paint;
-use ide_ui_common::util::{label, ns, pin_edges, set_action, symbol, symbol_button};
+use ide_ui_common::ui_size;
+use ide_ui_common::util::{label, ns, pin_edges, set_action, symbol};
 
 pub(crate) struct Banner {
     root: Retained<NSView>,
@@ -48,6 +49,7 @@ impl Banner {
         });
         if let Some(image) = symbol(symbol_name, "") {
             let icon = NSImageView::imageViewWithImage(&image, mtm);
+            ui_size::follow_symbol_image(&icon, symbol_name, "");
             icon.setContentTintColor(Some(&tint.colorWithAlphaComponent(1.0)));
             row.addArrangedSubview(&icon);
         }
@@ -68,7 +70,7 @@ impl Banner {
             button.setControlSize(NSControlSize::Small);
             row.addArrangedSubview(&button);
         }
-        let dismiss = symbol_button(mtm, "xmark", t("Schließen"), 10.0, Some(target), close);
+        let dismiss = ui_size::symbol_button(mtm, "xmark", t("Schließen"), 10.0, Some(target), close);
         dismiss.setContentTintColor(Some(&paint::text_muted()));
         row.addArrangedSubview(&dismiss);
         let root = NSView::new(mtm);
@@ -82,6 +84,7 @@ impl Banner {
         ide_ui_common::util::pin_sides(&line, &root, 0.0);
         ide_ui_common::util::activate([line.bottomAnchor().constraintEqualToAnchor(&root.bottomAnchor())]);
         root.setHidden(true);
+        ide_ui_common::scale::follow(&root);
         Banner { root, message }
     }
 

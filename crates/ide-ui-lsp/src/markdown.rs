@@ -10,6 +10,7 @@ use objc2_foundation::{NSAttributedString, NSDictionary, NSMutableAttributedStri
 
 use ide_ui_common::constant;
 use ide_ui_common::paint;
+use ide_ui_common::ui_size::{font_like, scaled};
 use ide_ui_common::util::ns;
 
 /// How a piece of text looks.
@@ -212,12 +213,12 @@ fn attributes(font: &NSFont, color: &NSColor) -> Retained<NSDictionary<NSString,
     )
 }
 
-/// `markdown` as styled text at `size` points.
+/// `markdown` as styled text of `size` points at the interface size.
 pub(crate) fn attributed(markdown: &str, size: f64) -> Retained<NSAttributedString> {
     let result = NSMutableAttributedString::new();
-    let text = attributes(&NSFont::systemFontOfSize(size), &paint::text());
-    let bold = attributes(&NSFont::boldSystemFontOfSize(size), &paint::text());
-    let code = attributes(&crate::host::code_font(size - 0.5), &paint::text());
+    let text = attributes(&NSFont::systemFontOfSize(scaled(size)), &paint::text());
+    let bold = attributes(&NSFont::boldSystemFontOfSize(scaled(size)), &paint::text());
+    let code = attributes(&font_like(&crate::host::code_font(size - 0.5)), &paint::text());
     for (piece, style) in pieces(markdown) {
         let attributes = match style {
             Style::Text => &text,

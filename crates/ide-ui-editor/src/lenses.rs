@@ -18,7 +18,7 @@ use objc2_foundation::{NSDictionary, NSPoint, NSRange, NSRect, NSSize, NSString}
 
 use crate::followers::Turn;
 use crate::held::lenses::{Lenses, Part, Row};
-use crate::lsp::editor::LensLine;
+use crate::lsp::editor::{LensLine, LensPart};
 use crate::util::{constant, ns, with_editing};
 use crate::view::{EditorTextView, Follower};
 use ide_ui_common::paint;
@@ -28,7 +28,7 @@ const SEPARATOR: &str = "  |  ";
 
 /// The size of a lens's text for an editor whose text has `font_size`.
 fn font(font_size: f64) -> Retained<NSFont> {
-    NSFont::systemFontOfSize((font_size * 0.8).round().max(9.0))
+    NSFont::systemFontOfSize(crate::style::beside_code(10.0, font_size))
 }
 
 fn attributes(font: &NSFont, color: &NSColor) -> Retained<NSDictionary<NSString, AnyObject>> {
@@ -89,6 +89,30 @@ pub(crate) fn set(view: &EditorTextView, lines: Vec<LensLine>) {
     }
     restyle(view);
     redraw_lines(view, &lines);
+}
+
+/// Shows the lenses of `view` anew after its text changed its size, which their widths and the room above lines follow.
+pub(crate) fn renew(view: &EditorTextView) {
+    if view.ivars().added.late_lenses.waits() {
+        follow(view, None);
+    }
+    let rows = std::mem::take(&mut view.ivars().added.lenses.borrow_mut().rows);
+    if rows.is_empty() {
+        return;
+    }
+    let part = |part: Part| LensPart {
+        title: part.title,
+        run: part.run,
+    };
+    let lines = rows
+        .into_iter()
+        .map(|row| LensLine {
+            line: row.line,
+            parts: row.parts.into_iter().map(part).collect(),
+        })
+        .collect();
+    set(view, Vec::new());
+    set(view, lines);
 }
 
 /// The lenses stay above their lines.

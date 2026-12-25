@@ -86,6 +86,7 @@ fn follow_font_size(cx: &State) {
     let size = crate::host::settings().font_size;
     for view in cx.editors().live() {
         set_font_size(&view, size);
+        crate::excerpt::text_size_changed(&view);
     }
 }
 
@@ -152,6 +153,7 @@ pub fn zoom(responder: &NSView, change: f64) {
         (view.ivars().font_size.get() + change).clamp(FONT_MIN, FONT_MAX)
     };
     set_font_size(&view, size);
+    crate::excerpt::text_size_changed(&view);
 }
 
 #[cfg(test)]

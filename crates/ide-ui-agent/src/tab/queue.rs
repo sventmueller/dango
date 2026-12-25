@@ -26,9 +26,9 @@ pub(crate) fn listed(queue: &[UserMessage]) -> Vec<(usize, String)> {
 
 impl QueueRows {
     pub(crate) fn new(mtm: MainThreadMarker) -> QueueRows {
-        QueueRows {
-            view: ui::column(mtm, 4.0, &[]),
-        }
+        let view = ui::column(mtm, 4.0, &[]);
+        ui::keep_spacing(&view, 4.0);
+        QueueRows { view }
     }
 
     pub(crate) fn view(&self) -> &NSStackView {

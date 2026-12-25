@@ -7,7 +7,7 @@ use objc2::{MainThreadOnly, msg_send};
 use objc2_foundation::NSRange;
 use splat_i18n::{t, tf};
 
-use super::{LIB, SCENARIO, picture, project_window, root, save_and_commit, view};
+use super::{LIB, SCENARIO, project_window, root, save_and_commit, view};
 use crate::editor::EditorTextView;
 use crate::selftest::helpers;
 use crate::selftest::{check, give_up};
@@ -43,7 +43,7 @@ pub(super) fn whitespace(view: &EditorTextView) {
         ),
     );
     when_drawn(|| {
-        picture("extras-whitespace");
+        crate::selftest::helpers::picture_of(&root(), "extras-whitespace");
         save_and_commit();
     });
 }
@@ -87,7 +87,7 @@ pub(super) fn indentation() {
         format!("{after:?}, tab {narrow:.1} → {wide:.1}"),
     );
     when_drawn(|| {
-        picture("extras-indentation");
+        crate::selftest::helpers::picture_of(&root(), "extras-indentation");
         tidy();
     });
 }
@@ -117,7 +117,7 @@ fn tidy() {
     let end = notes.document().text().len_utf16();
     notes.setSelectedRange(NSRange::new(end, 0));
     ide_ui_editor::probe::type_text(&notes, "second line   ");
-    picture("extras-charset");
+    crate::selftest::helpers::picture_of(&root(), "extras-charset");
     // Saved in the same turn of the run loop as the typing, as a busy main thread runs ⌘S.
     ide_ui_editor::probe::save_view(&notes);
     let disk = std::fs::read_to_string(root().join("notes.txt")).unwrap_or_default();

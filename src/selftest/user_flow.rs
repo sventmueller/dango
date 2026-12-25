@@ -14,7 +14,7 @@ use objc2_app_kit::NSApplication;
 use objc2_foundation::NSRange;
 
 use super::git::{append, fixture_git, write};
-use super::{check, finish, give_up, give_up_saying, helpers, skip, snapshot};
+use super::{check, finish, give_up, give_up_saying, helpers, skip};
 use crate::editor::{self, EditorTextView};
 use crate::util::main_soon;
 use crate::window::{self, Panel, WindowController};
@@ -66,12 +66,6 @@ fn marks() -> Vec<(std::ops::Range<usize>, String)> {
 
 fn has_error() -> bool {
     marks().iter().any(|(_, m)| m.contains("E0308"))
-}
-
-fn picture(name: &str) {
-    if let Some(window) = controller().and_then(|c| c.window()) {
-        snapshot(&window, name);
-    }
 }
 
 /// Sends `action` to `target` as its menu item without a target does.
@@ -186,7 +180,7 @@ fn diagnosed(ok: bool, waited: String) {
         landed,
         format!("cursor {cursor}, error at {wrong:?}: {marks:?}"),
     );
-    picture("user-flow-problem");
+    helpers::picture_of(&root(), "user-flow-problem");
     if !landed {
         return give_up(SCENARIO, "Next Problem puts the cursor on the type error");
     }
@@ -231,7 +225,7 @@ fn tested(ok: bool, waited: String) {
         ok,
         format!("{waited}: {:?}", test_rows()),
     );
-    picture("user-flow-tests");
+    helpers::picture_of(&root(), "user-flow-tests");
     let Some(controller) = controller() else {
         return give_up(SCENARIO, "the repository's window is open");
     };
@@ -291,7 +285,7 @@ fn committed(ok: bool, waited: String) {
         ok,
         format!("{waited}: {:?}", seen().map(|s| (s.top, s.staged, s.problem))),
     );
-    picture("user-flow-committed");
+    helpers::picture_of(&root(), "user-flow-committed");
     let folder = root();
     std::thread::spawn(move || {
         let found = in_git(&folder);

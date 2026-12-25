@@ -13,6 +13,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSArray, NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
+use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::{guarded, ns};
 
 pub(crate) struct SheetIvars {
@@ -96,6 +97,7 @@ impl Sheet {
             right: 20.0,
         });
         spinner.widthAnchor().constraintEqualToConstant(320.0).setActive(true);
+        ide_ui_common::scale::follow(&stack);
         let panel = panel(mtm);
         panel.setContentView(Some(&stack));
         parent.beginSheet_completionHandler(&panel, None);
@@ -126,7 +128,7 @@ impl Sheet {
 }
 
 fn panel(mtm: MainThreadMarker) -> Retained<NSWindow> {
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(360.0, 120.0));
+    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(scaled(360.0), scaled(120.0)));
     // SAFETY: NSWindow's designated initializer on a newly allocated window.
     let panel = unsafe {
         NSWindow::initWithContentRect_styleMask_backing_defer(

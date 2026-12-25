@@ -72,12 +72,14 @@ pub fn terminal_block(command: &str, exit_code: Option<i32>, output: &str) -> At
     }
 }
 
-/// An excerpt of the log of the CI job `job` of the run `run`.
-pub fn ci_log(job: &str, run: &str, excerpt: String) -> Attachment {
+/// An excerpt of the log of the CI job `job` of the run `run`, with secrets masked.
+pub fn ci_log(job: &str, run: &str, excerpt: &str) -> Attachment {
+    let mut lines: Vec<String> = excerpt.lines().map(str::to_owned).collect();
+    ide_core::redact::redact_lines(&mut lines);
     Attachment::External {
         label: tf("CI-Log: {}", &[job]),
         source: format!("an excerpt of the log of the CI job \"{job}\" ({run})"),
-        text: excerpt,
+        text: lines.join("\n"),
     }
 }
 
@@ -254,6 +256,17 @@ mod tests {
         };
         assert_eq!(text.chars().count(), MAX_FILE, "a file of exactly the limit is not cut");
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn the_log_of_a_ci_job_goes_along_without_its_secrets() {
+        let token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+        let Attachment::External { text, .. } = ci_log("test", "CI #12", &format!("compiling\nuses {token}\nfailed"))
+        else {
+            panic!()
+        };
+        assert!(!text.contains(token), "{text}");
+        assert!(text.starts_with("compiling\n") && text.ends_with("\nfailed"), "{text}");
     }
 
     #[test]

@@ -8,9 +8,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObjectProtocol};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::NSAccessibility;
-use objc2_app_kit::{
-    NSBox, NSButton, NSEvent, NSFont, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
-};
+use objc2_app_kit::{NSBox, NSButton, NSEvent, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView};
 use objc2_foundation::NSPoint;
 use splat_i18n::t;
 
@@ -68,7 +66,6 @@ impl EmptyPane {
         // SAFETY: NSView's initializer, called once on the newly allocated object.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
         let note = NSTextField::labelWithString(&ns(t("Leerer Bereich")), mtm);
-        note.setFont(Some(&NSFont::systemFontOfSize(NSFont::systemFontSize())));
         note.setTextColor(Some(&paint::text_muted()));
         let button = |title: &str, action| {
             // SAFETY: A nil target sends the action along the responder chain to the window, which answers it.
@@ -84,6 +81,7 @@ impl EmptyPane {
         for view in [&*note as &NSView, &open, &new] {
             column.addArrangedSubview(view);
         }
+        ide_ui_common::scale::follow(&column);
         this.addSubview(&column);
         center_in(&column, &this);
         this

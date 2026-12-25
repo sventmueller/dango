@@ -258,6 +258,7 @@ impl DiffTab {
             commit,
             ui: OnceCell::new(),
             state: RefCell::new(State::default()),
+            font_watch: OnceCell::new(),
         };
         let frame = ide_ui_common::style::START_FRAME;
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
@@ -275,6 +276,12 @@ impl DiffTab {
         let ui = Ui::new(mtm, &tab, &ivars.path, &side, crate::host::diff_font_size());
         TableSource::attach(&ui.table, &*tab, line_rows());
         let _ = ivars.ui.set(ui);
+        let _ = ivars.font_watch.set(diff_view::follow_font(
+            mtm,
+            &tab,
+            crate::host::diff_font_size,
+            DiffTab::take_cells,
+        ));
         shared.diff_tabs.insert(ivars.id, Weak::from(&*tab));
         tab
     }

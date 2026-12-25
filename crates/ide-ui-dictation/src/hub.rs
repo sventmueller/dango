@@ -345,6 +345,7 @@ pub fn register(field: Rc<dyn DictationField>, text: &NSTextView, mic: &Mic, lin
 pub fn editor_items(mtm: MainThreadMarker, field: Rc<dyn DictationField>, text: &NSTextView, stack: &NSStackView) {
     let mic = mic(mtm, 12.0);
     let line = line(mtm);
+    mic.follow_interface(&line, 12.0);
     stack.addView_inGravity(&line, NSStackViewGravity::Trailing);
     stack.addView_inGravity(&mic.view, NSStackViewGravity::Trailing);
     register(field, text, &mic, &line);

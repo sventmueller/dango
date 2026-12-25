@@ -15,7 +15,7 @@ use super::helpers::text_of as text;
 use super::helpers::type_chars as type_str;
 use super::helpers::{self, utf16_len};
 use super::{check, finish, give_up, snapshot};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 use crate::util::ns;
 use crate::window::{self, WindowController};
 use ide_ui_editor::probe::folds as edit;
@@ -43,13 +43,6 @@ fn root() -> PathBuf {
 
 fn controller() -> Option<Retained<WindowController>> {
     window::for_project(&root())
-}
-
-fn open(file: &str) -> Option<Retained<EditorTextView>> {
-    let controller = controller()?;
-    let path = root().join(file);
-    controller.tabs().open_file(&path);
-    editor::editor_for(&controller, &path)
 }
 
 /// The UTF-16 offset of the first `needle` in `haystack`.
@@ -85,7 +78,10 @@ pub(crate) fn run() {
         ("held-key.txt", ACCENTS),
     ];
     helpers::open_project(SCENARIO, PROJECT, &files, |_| {
-        helpers::wait_until(|| open("unicode.txt").is_some(), |_| clicked_carets());
+        helpers::wait_until(
+            || helpers::open_file(&root(), "unicode.txt").is_some(),
+            |_| clicked_carets(),
+        );
     });
 }
 
@@ -119,7 +115,7 @@ fn option_click(view: &EditorTextView, at: usize) {
 }
 
 fn clicked_carets() {
-    let Some(view) = open("unicode.txt") else {
+    let Some(view) = helpers::open_file(&root(), "unicode.txt") else {
         return give_up(SCENARIO, "unicode.txt opens in an editor");
     };
     let original = unicode();
@@ -175,7 +171,9 @@ fn undo_typed(view: &EditorTextView, original: &str, after: Vec<std::ops::Range<
 
 /// The same UTF-16 column on the line above would fall inside the first emoji.
 fn caret_above_an_emoji() {
-    let Some(view) = open("unicode.txt") else { return };
+    let Some(view) = helpers::open_file(&root(), "unicode.txt") else {
+        return;
+    };
     let original = unicode();
     let plain = offset(&original, "abcdefghijkl");
     let emoji_line = offset(&original, &format!("{FAMILY}{FAMILY}"));
@@ -199,7 +197,7 @@ fn caret_above_an_emoji() {
 }
 
 fn wrapped_line() {
-    let Some(view) = open("wrapped.txt") else {
+    let Some(view) = helpers::open_file(&root(), "wrapped.txt") else {
         return give_up(SCENARIO, "wrapped.txt opens in an editor");
     };
     if !ide_ui_editor::probe::wraps(&view) {
@@ -256,7 +254,10 @@ fn byte_at(text: &str, at: usize) -> usize {
 /// A dead key marks `´` at the view's caret, then `é` goes in at every caret; the accent menu of a held `e` replaces
 /// the `e` before every caret.
 fn accents() {
-    let (Some(view), Some(held)) = (open("dead-key.txt"), open("held-key.txt")) else {
+    let (Some(view), Some(held)) = (
+        helpers::open_file(&root(), "dead-key.txt"),
+        helpers::open_file(&root(), "held-key.txt"),
+    ) else {
         return give_up(SCENARIO, "the files for accents open in editors");
     };
     edit::set_carets(&view, vec![0..0, 3..3, 6..6]);

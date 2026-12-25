@@ -436,6 +436,12 @@ pub(crate) fn set_font_size(view: &EditorTextView, font_size: f64) {
     }
     show_font(view, font_size);
     highlight::recolor_all(view);
+    #[cfg(feature = "lsp")]
+    {
+        insets::renew(view);
+        crate::lenses::renew(view);
+    }
+    crate::blame_column::fit(view);
     crate::ruler::fit(view, false);
     crate::columns::redraw_gutter(view);
 }

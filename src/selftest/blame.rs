@@ -12,7 +12,7 @@ use objc2_foundation::{NSPoint, NSRange};
 use splat_i18n::t;
 
 use super::helpers::{self, wait_until};
-use super::{check, finish, give_up, give_up_saying, snapshot};
+use super::{check, finish, give_up, give_up_saying};
 use crate::editor::insets::{self, Layer};
 use crate::editor::{self, EditorTextView};
 use crate::window;
@@ -86,12 +86,6 @@ fn make(dir: &Path) -> Result<String, String> {
 /// The repository's last commit, Bea's; the scenario commits nothing after it.
 fn head() -> String {
     git(&root(), "Bea", 3, &["rev-parse", "HEAD"]).unwrap_or_default()
-}
-
-fn picture(name: &str) {
-    if let Some(window) = window::for_project(&root()).and_then(|c| c.window()) {
-        snapshot(&window, name);
-    }
 }
 
 fn line_end_text(view: &EditorTextView) -> Option<String> {
@@ -211,7 +205,7 @@ fn column_blocks() {
         authors == [(0, false), (1, true), (2, false), (3, true)],
         format!("{shown:?}"),
     );
-    picture("blame-column");
+    helpers::picture_of(&root(), "blame-column");
     super::helpers::type_at(&view, NSRange::new(0, 0), "new first line\n");
     let second = view.line_start(3).unwrap_or(0);
     super::helpers::type_at(&view, NSRange::new(second, 0), "edited ");
@@ -253,7 +247,7 @@ fn unsaved(ok: bool) {
         ok && view.document().is_dirty() && seen == expected,
         format!("{shown:?}"),
     );
-    picture("blame-unsaved");
+    helpers::picture_of(&root(), "blame-unsaved");
     wait_until(
         || view_line_end().is_some_and(|text| text == t("Nicht committet")),
         |ok| {
@@ -294,7 +288,7 @@ fn popover() {
                     .all(|button| texts.iter().any(|text| text == button)),
                 texts.join(" | "),
             );
-            picture("blame-popover");
+            helpers::picture_of(&root(), "blame-popover");
             send(&view, objc2::sel!(ideBlameCopyHash:));
             // SAFETY: The string type is AppKit's constant.
             let copied =
@@ -326,7 +320,7 @@ fn graph(ok: bool) {
         ok,
         format!("{selected:?}"),
     );
-    picture("blame-graph");
+    helpers::picture_of(&root(), "blame-graph");
     let Some(view) = blamed() else {
         return give_up(SCENARIO, "the blamed file opens in an editor");
     };

@@ -195,7 +195,12 @@ fn fork(tab: &AgentTab) {
 /// Names the session `name`, or what the user types when it is empty, in the tab and in the agent's store.
 fn rename_everywhere(tab: &AgentTab, name: &str) {
     let name = if name.is_empty() {
-        match crate::popup::ask_text(tab.mtm, t("Sitzung umbenennen"), &tab.title()) {
+        match crate::popup::ask_text(
+            tab.mtm,
+            t("Sitzung umbenennen"),
+            &tab.title(),
+            crate::text_size::current(),
+        ) {
             Some(name) => name,
             None => return,
         }

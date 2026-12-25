@@ -1,20 +1,25 @@
 //! The pieces the Leitstand's views are built from: labels that wrap, code that stays left to right in a right-to-left
 //! layout (E3), headings, buttons that carry a command, the shape of a condition, and a page that scrolls from the top.
 
-use objc2::rc::Retained;
+use std::cell::Cell;
+
+use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Sel};
-use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2::{MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
     NSAccessibility, NSBox, NSBoxType, NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSImageView,
-    NSLayoutAttribute, NSLayoutConstraintOrientation, NSLayoutRelation, NSLineBreakMode, NSScrollView, NSStackView,
-    NSTextField, NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView, NSWritingDirection,
+    NSLayoutAttribute, NSLayoutConstraint, NSLayoutConstraintOrientation, NSLayoutRelation, NSLineBreakMode,
+    NSScrollView, NSStackView, NSTableView, NSTextField, NSUserInterfaceLayoutDirection,
+    NSUserInterfaceLayoutOrientation, NSView, NSWritingDirection,
 };
-use objc2_foundation::NSObjectProtocol;
+use objc2_foundation::{NSObjectProtocol, NSSize};
 
 use crate::model::words::Tone;
 use ide_ui_common::paint;
+use ide_ui_common::scale;
 use ide_ui_common::style;
-use ide_ui_common::util::{label, ns, set_action, symbol};
+use ide_ui_common::ui_size::{self, Aspect};
+use ide_ui_common::util::{ns, set_action, symbol};
 
 define_class!(
     // SAFETY: NSView has no subclassing requirements and `TopDown` does not implement Drop.
@@ -47,6 +52,7 @@ pub(crate) fn column(mtm: MainThreadMarker, spacing: f64) -> Retained<NSStackVie
     stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
     stack.setAlignment(NSLayoutAttribute::Leading);
     stack.setSpacing(spacing);
+    scale::follow(&stack);
     stack
 }
 
@@ -56,7 +62,76 @@ pub(crate) fn row(mtm: MainThreadMarker, spacing: f64) -> Retained<NSStackView> 
     stack.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
     stack.setAlignment(NSLayoutAttribute::CenterY);
     stack.setSpacing(spacing);
+    scale::follow(&stack);
     stack
+}
+
+/// `constraint` with its length, drawn for the default interface size, at the user's.
+pub(crate) fn sized(constraint: Retained<NSLayoutConstraint>) -> Retained<NSLayoutConstraint> {
+    ui_size::follow_length(&constraint, constraint.constant());
+    constraint
+}
+
+/// `control` with its text and bezel at the interface size.
+pub(crate) fn following<T: Message + AsRef<NSView>>(control: Retained<T>) -> Retained<T> {
+    scale::follow((*control).as_ref());
+    control
+}
+
+/// A label of one line at the interface size.
+pub(crate) fn label(mtm: MainThreadMarker, words: &str) -> Retained<NSTextField> {
+    following(ide_ui_common::util::label(mtm, words))
+}
+
+/// Keeps the rows, columns and column titles of `table` at the interface size, wherever the user moved the columns and
+/// however wide they made them; `table` is in its scroll view and has its columns.
+pub(crate) fn follow_table(table: &NSTableView) {
+    ui_size::follow_row_height(table);
+    let columns: Vec<_> = (table.tableColumns().iter())
+        .map(|column| {
+            let (width, font) = (column.width(), column.headerCell().font());
+            (column, width, font)
+        })
+        .collect();
+    let shown_at = Cell::new(ui_size::DEFAULT);
+    let header = table.headerView().map_or(0.0, |header| header.frame().size.height);
+    ui_size::keep(table, Aspect::Layout, move |table| {
+        let now = ui_size::current();
+        let grown = now / shown_at.replace(now);
+        let last = table.tableColumns().lastObject();
+        for (column, width, font) in &columns {
+            // AppKit stretches the last column to the table's width, so its width now is not one to scale.
+            let is_last = last.as_ref() == Some(column);
+            column.setWidth(if is_last {
+                ui_size::scaled(*width)
+            } else {
+                column.width() * grown
+            });
+            if let Some(font) = font {
+                column.headerCell().setFont(Some(&ui_size::font_like(font)));
+            }
+        }
+        if let Some(view) = table.headerView() {
+            view.setFrameSize(NSSize::new(view.frame().size.width, ui_size::scaled(header)));
+            view.setNeedsDisplay(true);
+        }
+        if let Some(scroll) = table.enclosingScrollView() {
+            scroll.tile();
+        }
+    });
+}
+
+/// Runs `fit` on `view`, which lays its parts out at its own width, now and once the parts followed a change of the
+/// interface size.
+pub(crate) fn fit_after_change<T: Message + MainThreadOnly + 'static>(view: &Retained<T>, fit: fn(&T)) {
+    ui_size::keep(&**view, Aspect::Layout, move |view| {
+        let weak = Weak::from(view);
+        ide_ui_common::util::later_in_modal_too(view.mtm(), move || {
+            if let Some(view) = weak.load() {
+                fit(&view);
+            }
+        });
+    });
 }
 
 /// `content` in a scroll view that starts at its top and makes it as wide as itself.
@@ -159,13 +234,13 @@ pub(crate) fn text(mtm: MainThreadMarker, text: &str, width: f64) -> Retained<NS
     let field = NSTextField::wrappingLabelWithString(&ns(text), mtm);
     field.setSelectable(true);
     field.setPreferredMaxLayoutWidth(width);
-    field
+    following(field)
 }
 
 /// Grey text in the small size, wrapped at `width`.
 pub(crate) fn note(mtm: MainThreadMarker, words: &str, width: f64) -> Retained<NSTextField> {
     let field = text(mtm, words, width);
-    field.setFont(Some(&style::small_system()));
+    ui_size::set_font(&field, &style::small_system());
     field.setTextColor(Some(&paint::text_muted()));
     field
 }
@@ -173,7 +248,7 @@ pub(crate) fn note(mtm: MainThreadMarker, words: &str, width: f64) -> Retained<N
 /// Code or a log, monospaced and left to right even where the layout runs right to left (E3).
 pub(crate) fn code(mtm: MainThreadMarker, words: &str, width: f64) -> Retained<NSTextField> {
     let field = text(mtm, words, width);
-    field.setFont(Some(&style::mono(style::CODE)));
+    ui_size::set_font(&field, &style::mono(style::CODE));
     field.setBaseWritingDirection(NSWritingDirection::LeftToRight);
     field.setUserInterfaceLayoutDirection(NSUserInterfaceLayoutDirection::LeftToRight);
     field.setAlignment(objc2_app_kit::NSTextAlignment::Left);
@@ -183,7 +258,7 @@ pub(crate) fn code(mtm: MainThreadMarker, words: &str, width: f64) -> Retained<N
 /// A section's heading in a tab.
 pub(crate) fn heading(mtm: MainThreadMarker, words: &str) -> Retained<NSTextField> {
     let field = label(mtm, words);
-    field.setFont(Some(&style::bold(style::HEADING)));
+    ui_size::set_font(&field, &style::bold(style::HEADING));
     field.setAccessibilityRole(Some(ide_ui_common::constant!(
         objc2_app_kit::NSAccessibilityStaticTextRole
     )));
@@ -193,7 +268,7 @@ pub(crate) fn heading(mtm: MainThreadMarker, words: &str) -> Retained<NSTextFiel
 /// A heading inside a section, smaller and grey beside the section's own.
 pub(crate) fn subheading(mtm: MainThreadMarker, words: &str) -> Retained<NSTextField> {
     let field = label(mtm, words);
-    field.setFont(Some(&style::medium(style::LABEL)));
+    ui_size::set_font(&field, &style::medium(style::LABEL));
     field.setTextColor(Some(&paint::text_muted()));
     field.setAccessibilityRole(Some(ide_ui_common::constant!(
         objc2_app_kit::NSAccessibilityStaticTextRole
@@ -211,7 +286,7 @@ pub(crate) fn rule(mtm: MainThreadMarker) -> Retained<NSBox> {
 /// A tab's title.
 pub(crate) fn title(mtm: MainThreadMarker, words: &str) -> Retained<NSTextField> {
     let field = label(mtm, words);
-    field.setFont(Some(&style::bold(style::PAGE_HEADING)));
+    ui_size::set_font(&field, &style::bold(style::PAGE_HEADING));
     field.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     field
 }
@@ -227,7 +302,7 @@ pub(crate) fn button(
     let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
     set_action(&button, target, action);
     button.setTag(tag);
-    button
+    following(button)
 }
 
 /// The symbol of `tone`, red for a wait and named by its word for VoiceOver (E101).
@@ -239,7 +314,7 @@ pub(crate) fn tone_image(mtm: MainThreadMarker, tone: Tone) -> Retained<NSImageV
 
 /// Shows `tone` in `image`, one [`tone_image`] made.
 pub(crate) fn set_tone(image: &NSImageView, tone: Tone) {
-    image.setImage(symbol(tone.symbol(), tone.word()).as_deref());
+    ui_size::follow_symbol_image(image, tone.symbol(), tone.word());
     image.setContentTintColor(Some(&tone_color(tone)));
     image.setAccessibilityLabel(Some(&ns(tone.word())));
 }
@@ -260,7 +335,7 @@ pub(crate) fn dot(mtm: MainThreadMarker) -> Retained<NSImageView> {
     let image = NSImageView::new(mtm);
     image.setImage(symbol("circle.fill", "").as_deref());
     image.setContentTintColor(Some(&paint::red()));
-    ide_ui_common::ui_size::follow_image_symbol(&image, style::symbol::TAB_CLOSE);
+    ui_size::follow_image_symbol(&image, style::symbol::TAB_CLOSE);
     image.setAccessibilityElement(false);
     image
 }
@@ -350,7 +425,7 @@ pub(crate) fn draft_of(sender: Option<&AnyObject>) -> Option<String> {
 
 /// A box of `views` under `title` across the whole width, for what waits for the user.
 pub(crate) fn card(mtm: MainThreadMarker, body: &NSStackView, title: &str, views: &[&NSView]) {
-    let card = NSBox::new(mtm);
+    let card = titled_box(mtm);
     card.setTitle(&ns(title));
     let column = column(mtm, style::space::S);
     for view in views {
@@ -361,7 +436,17 @@ pub(crate) fn card(mtm: MainThreadMarker, body: &NSStackView, title: &str, views
     card.widthAnchor()
         .constraintEqualToAnchor(&body.widthAnchor())
         .setActive(true);
-    body.setCustomSpacing_afterView(style::space::SECTION, &card);
+    scale::set_room_after(body, style::space::SECTION, &card);
+}
+
+/// An empty box whose title follows the interface size.
+pub(crate) fn titled_box(mtm: MainThreadMarker) -> Retained<NSBox> {
+    let card = NSBox::new(mtm);
+    let font = card.titleFont();
+    ui_size::keep(&*card, Aspect::Font, move |card| {
+        card.setTitleFont(&ui_size::font_like(&font))
+    });
+    card
 }
 
 /// The state of a radio button.

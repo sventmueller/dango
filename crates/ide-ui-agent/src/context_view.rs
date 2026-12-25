@@ -22,15 +22,15 @@ use super::{style, ui};
 use crate::AgentKey;
 use crate::usage::Usage as PlanUsage;
 use ide_ui_common::paint;
-use ide_ui_common::util::{activate, guarded, ns, pin_inset, set_action};
+use ide_ui_common::util::{Observation, activate, guarded, ns, pin_inset, set_action};
 use model::{SMALLEST, Shade};
 mod model;
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
 
-/// The width of the popover's content.
+/// The width of the popover's content at the default text size.
 const WIDTH: f64 = 340.0;
-/// The tallest the popover grows before its content scrolls.
+/// The tallest the popover grows before its content scrolls, at the default text size.
 const MAX_HEIGHT: f64 = 460.0;
 
 /// The context gauges of the agent tabs and the breakdown on view.
@@ -47,6 +47,8 @@ struct Shown {
     controller: Retained<NSViewController>,
     /// When the breakdown on show was answered, and whether it was counted.
     answered: (SystemTime, bool),
+    /// Builds the breakdown anew at each change of the text size.
+    _sized: Observation,
 }
 
 /// A button without a look of its own over the gauge, from `ring` to `text` in the status line `row`, that has
@@ -100,14 +102,37 @@ pub(crate) fn follow(gauges: &ContextGauges, gauge: &NSButton, usage: &Usage) {
             .filter(|s| s.key == key && s.popover.isShown() && s.answered != answered);
         open.map(|open| {
             open.answered = answered;
+            open._sized = sized(gauge.mtm(), &open.popover, &open.controller, breakdown);
             (open.popover.clone(), open.controller.clone())
         })
     };
     if let Some((popover, controller)) = open {
-        let view = content(gauge.mtm(), breakdown);
-        popover.setContentSize(view.fittingSize());
-        controller.setView(&view);
+        fill(&popover, &controller, breakdown);
     }
+}
+
+/// Puts `breakdown` into the open `popover` with its `controller`.
+fn fill(popover: &NSPopover, controller: &NSViewController, breakdown: &ContextBreakdown) {
+    let view = content(popover.mtm(), breakdown);
+    popover.setContentSize(view.fittingSize());
+    controller.setView(&view);
+}
+
+/// Has `popover` with its `controller` show `breakdown` anew at each change of the text size.
+fn sized(
+    mtm: MainThreadMarker,
+    popover: &NSPopover,
+    controller: &NSViewController,
+    breakdown: &ContextBreakdown,
+) -> Observation {
+    let (popover, controller, breakdown) = (Weak::from(popover), Weak::from(controller), breakdown.clone());
+    crate::text_size::watch(mtm, move || {
+        if let (Some(popover), Some(controller)) = (popover.load(), controller.load())
+            && popover.isShown()
+        {
+            fill(&popover, &controller, &breakdown);
+        }
+    })
 }
 
 /// Opens `breakdown` of the tab with `key` at `anchor`, in place of the one on view among the `gauges`.
@@ -129,6 +154,7 @@ pub(crate) fn show(gauges: &ContextGauges, key: AgentKey, breakdown: &ContextBre
     popover.showRelativeToRect_ofView_preferredEdge(anchor.bounds(), anchor, NSRectEdge::MaxY);
     *shown.borrow_mut() = Some(Shown {
         key,
+        _sized: sized(mtm, &popover, &controller, breakdown),
         popover,
         controller,
         answered: (breakdown.at, breakdown.exact),
@@ -138,14 +164,14 @@ pub(crate) fn show(gauges: &ContextGauges, key: AgentKey, breakdown: &ContextBre
 /// The popover's content: the totals, a bar of the window, the rows and what some rows consist of.
 fn content(mtm: MainThreadMarker, breakdown: &ContextBreakdown) -> Retained<NSView> {
     let share = |n: u64| super::format::percent(model::share(breakdown, n));
-    let title = ui::label(mtm, t("Kontext"), &style::bold(13.0), &paint::text());
+    let title = ui::label(mtm, t("Kontext"), &style::bold(style::chat(13.0)), &paint::text());
     let totals = ui::label(
         mtm,
         &tf(
             "{} von {} Tokens · {}",
             &[&tokens(breakdown.used), &tokens(breakdown.size), &share(breakdown.used)],
         ),
-        &style::small(),
+        &style::chat_small(),
         &paint::text_muted(),
     );
     let how = if breakdown.exact {
@@ -156,7 +182,7 @@ fn content(mtm: MainThreadMarker, breakdown: &ContextBreakdown) -> Retained<NSVi
     let model = ui::label(
         mtm,
         &format!("{} · {how}", breakdown.model),
-        &style::small(),
+        &style::chat_small(),
         &paint::text_faint(),
     );
     let bar = Bar::new(mtm, breakdown);
@@ -173,7 +199,7 @@ fn content(mtm: MainThreadMarker, breakdown: &ContextBreakdown) -> Retained<NSVi
         views.push(ui::view(&ui::label(
             mtm,
             &tf("Verdichtet sich selbst ab {} Tokens", &[&tokens(at)]),
-            &style::small(),
+            &style::chat_small(),
             &paint::text_muted(),
         )));
     }
@@ -184,7 +210,8 @@ fn content(mtm: MainThreadMarker, breakdown: &ContextBreakdown) -> Retained<NSVi
     let column = padded(mtm, &ui::column(mtm, 5.0, &refs));
     column.layoutSubtreeIfNeeded();
     let height = column.fittingSize().height;
-    if height <= MAX_HEIGHT {
+    let (width, tallest) = (style::chat(WIDTH), tallest(mtm));
+    if height <= tallest {
         return column;
     }
     let scroll = NSScrollView::new(mtm);
@@ -194,20 +221,26 @@ fn content(mtm: MainThreadMarker, breakdown: &ContextBreakdown) -> Retained<NSVi
     let holder: Retained<TopDown> = unsafe { msg_send![TopDown::alloc(mtm), init] };
     holder.addSubview(&column);
     column.setTranslatesAutoresizingMaskIntoConstraints(true);
-    column.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(WIDTH, height)));
-    holder.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(WIDTH, height)));
+    column.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(width, height)));
+    holder.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(width, height)));
     scroll.setDocumentView(Some(&holder));
-    ui::fixed_width(&scroll, WIDTH);
-    ui::fixed_height(&scroll, MAX_HEIGHT);
+    ui::fixed_width(&scroll, width);
+    ui::fixed_height(&scroll, tallest);
     Retained::into_super(scroll)
+}
+
+/// How tall the popover may grow at the text size of now, within the screen.
+fn tallest(mtm: MainThreadMarker) -> f64 {
+    let screen = objc2_app_kit::NSScreen::mainScreen(mtm).map_or(f64::MAX, |s| s.visibleFrame().size.height);
+    style::chat(MAX_HEIGHT).min((screen - 80.0).max(MAX_HEIGHT))
 }
 
 /// `column` with room around it, `WIDTH` wide; a stack view's own insets do not reach views as wide as the stack.
 fn padded(mtm: MainThreadMarker, column: &NSStackView) -> Retained<NSView> {
     let holder = NSView::new(mtm);
     holder.addSubview(column);
-    ui::fixed_width(&holder, WIDTH);
-    pin_inset(column, &holder, ui::insets(12.0, 14.0, 12.0, 14.0));
+    ui::fixed_width(&holder, style::chat(WIDTH));
+    pin_inset(column, &holder, ui::chat_insets(ui::insets(12.0, 14.0, 12.0, 14.0)));
     holder
 }
 
@@ -223,18 +256,18 @@ fn amount(cost: f64) -> String {
 /// One row: its colour, its name, its tokens and its share of the window.
 fn row_view(mtm: MainThreadMarker, row: &ContextRow, share: &str) -> Retained<NSView> {
     let swatch = Swatch::new(mtm, &color_of(row));
-    let name = ui::label(mtm, &row_name(row), &style::small(), &paint::text());
-    let amount = ui::label(mtm, &tokens(row.tokens), &style::small(), &paint::text_muted());
+    let name = ui::label(mtm, &row_name(row), &style::chat_small(), &paint::text());
+    let amount = ui::label(mtm, &tokens(row.tokens), &style::chat_small(), &paint::text_muted());
     let part = if row.kind == ContextKind::Deferred {
         t("außerhalb").to_string()
     } else {
         share.to_string()
     };
-    let percent = ui::label(mtm, &part, &style::small(), &paint::text_faint());
+    let percent = ui::label(mtm, &part, &style::chat_small(), &paint::text_faint());
     for label in [&amount, &percent] {
         ui::hug(label);
     }
-    ui::fixed_width(&percent, 54.0);
+    ui::fixed_width(&percent, style::chat(54.0));
     percent.setAlignment(objc2_app_kit::NSTextAlignment::Right);
     let spacer = ui::spacer(mtm);
     let line = ui::row(mtm, 6.0, &[&swatch, &name, &spacer, &amount, &percent]);
@@ -253,13 +286,18 @@ fn group_views(
     parts: &[&ContextPart],
     rest: usize,
 ) -> Vec<Retained<NSView>> {
-    let heading = ui::label(mtm, group_name(group), &style::bold(11.0), &paint::text_muted());
+    let heading = ui::label(
+        mtm,
+        group_name(group),
+        &style::bold(style::chat(11.0)),
+        &paint::text_muted(),
+    );
     let mut views = vec![ui::view(&heading)];
     for part in parts {
-        let name = ui::label(mtm, &part_name(part), &style::small(), &paint::text());
+        let name = ui::label(mtm, &part_name(part), &style::chat_small(), &paint::text());
         name.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingMiddle);
         name.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
-        let amount = ui::label(mtm, &tokens(part.tokens), &style::small(), &paint::text_muted());
+        let amount = ui::label(mtm, &tokens(part.tokens), &style::chat_small(), &paint::text_muted());
         ui::hug(&amount);
         let spacer = ui::spacer(mtm);
         views.push(Retained::into_super(ui::row(mtm, 6.0, &[&name, &spacer, &amount])));
@@ -269,7 +307,7 @@ fn group_views(
         views.push(ui::view(&ui::label(
             mtm,
             &tf("und {} weitere", &[&rest]),
-            &style::small(),
+            &style::chat_small(),
             &paint::text_faint(),
         )));
     }
@@ -389,7 +427,7 @@ impl Bar {
         let this = Bar::alloc(mtm).set_ivars(BarIvars { segments, mark });
         // SAFETY: NSView's initializer, called once on the newly allocated object.
         let bar: Retained<Bar> = unsafe { msg_send![super(this), init] };
-        ui::fixed_height(&bar, 10.0);
+        ui::fixed_height(&bar, style::chat(10.0));
         bar.setAccessibilityElement(false);
         bar
     }
@@ -453,8 +491,8 @@ impl Swatch {
         let this = Swatch::alloc(mtm).set_ivars(SwatchIvars { color: color.retain() });
         // SAFETY: NSView's initializer, called once on the newly allocated object.
         let swatch: Retained<Swatch> = unsafe { msg_send![super(this), init] };
-        ui::fixed_width(&swatch, 9.0);
-        ui::fixed_height(&swatch, 9.0);
+        ui::fixed_width(&swatch, style::chat(9.0));
+        ui::fixed_height(&swatch, style::chat(9.0));
         swatch
     }
 }

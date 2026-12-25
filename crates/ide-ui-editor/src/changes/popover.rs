@@ -18,7 +18,7 @@ use super::{Marked, Marks, Since, Stage, lines_of, marked_in};
 use crate::held::changes::{Patch, Shown};
 use crate::util::{fixed_size, label, main_soon, ns, pin_inset, set_action};
 use crate::view::EditorTextView;
-use ide_ui_common::paint;
+use ide_ui_common::{paint, scale};
 
 /// The widest and tallest the replaced lines grow in the popover before they scroll.
 const MAX_WIDTH: f64 = 560.0;
@@ -154,13 +154,6 @@ fn content(mtm: MainThreadMarker, view: &EditorTextView, shown: &Shown) -> Retai
     stack.setAlignment(objc2_app_kit::NSLayoutAttribute::Leading);
     stack.setSpacing(ide_ui_common::style::space::M);
     stack.addArrangedSubview(&title);
-    if shown.marked.mark != super::Mark::Added {
-        let caption = match shown.marked.stage {
-            Stage::Unstaged => t("Vorgemerkter Stand"),
-            Stage::Head | Stage::Staged => t("Stand im letzten Commit"),
-        };
-        stack.addArrangedSubview(&replaced_view(mtm, view, &shown.base_lines, caption));
-    }
     let buttons = buttons(mtm, view, shown);
     if let [only] = buttons.as_slice() {
         stack.addArrangedSubview(only);
@@ -176,6 +169,15 @@ fn content(mtm: MainThreadMarker, view: &EditorTextView, shown: &Shown) -> Retai
     let container = NSView::new(mtm);
     container.addSubview(&stack);
     pin_inset(&stack, &container, PADDING);
+    scale::follow(&container);
+    // After the rest follows the interface size, as the code in it has the editor's.
+    if shown.marked.mark != super::Mark::Added {
+        let caption = match shown.marked.stage {
+            Stage::Unstaged => t("Vorgemerkter Stand"),
+            Stage::Head | Stage::Staged => t("Stand im letzten Commit"),
+        };
+        stack.insertArrangedSubview_atIndex(&replaced_view(mtm, view, &shown.base_lines, caption), 1);
+    }
     container
 }
 

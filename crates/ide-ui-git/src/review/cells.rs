@@ -16,8 +16,10 @@ use super::ReviewDiff;
 use super::model::{ReviewFile, counts, shown_path};
 use crate::cells::{change_mark, letter_label};
 use ide_ui_common::paint;
+use ide_ui_common::scale;
 use ide_ui_common::style::space;
-use ide_ui_common::util::{label, ns, set_action, set_label, symbol};
+use ide_ui_common::ui_size::{DEFAULT, font_like, scaled};
+use ide_ui_common::util::{label, ns, set_action, set_label, symbol_at};
 
 /// Where a finding begins, under its hunk's checkbox.
 pub(crate) const NOTE_LEADING: f64 = 36.0;
@@ -111,7 +113,8 @@ pub(crate) fn file_header(
     for view in [&*disclosure as &NSView, &letter, &name, &plus, &minus, &viewed] {
         row.addArrangedSubview(view);
     }
-    row.setCustomSpacing_afterView(space::XL, &minus);
+    scale::set_room_after(&row, space::XL, &minus);
+    scale::follow(&row);
     row.into_super()
 }
 
@@ -158,6 +161,7 @@ pub(crate) fn hunk_header(
             tag,
         ));
     }
+    scale::follow(&row);
     row.into_super()
 }
 
@@ -198,13 +202,19 @@ pub(crate) fn whole_file_notice(
     let field = label(mtm, text);
     field.setTextColor(Some(&paint::text_muted()));
     row.addArrangedSubview(&field);
+    scale::follow(&row);
     row.into_super()
+}
+
+/// The font of a finding at the interface size.
+pub(crate) fn note_font() -> Retained<NSFont> {
+    font_like(&ide_ui_common::style::small_system())
 }
 
 /// A wrapping label in the style of a finding.
 pub(crate) fn note_label(mtm: MainThreadMarker, text: &str) -> Retained<objc2_app_kit::NSTextField> {
     let field = objc2_app_kit::NSTextField::wrappingLabelWithString(&ns(text), mtm);
-    field.setFont(Some(&ide_ui_common::style::small_system()));
+    field.setFont(Some(&note_font()));
     field.setTextColor(Some(&paint::text()));
     field.setSelectable(true);
     field
@@ -226,15 +236,16 @@ pub(crate) fn note(mtm: MainThreadMarker, text: &str, width: f64) -> Retained<NS
     let field = note_label(mtm, text);
     field.setPreferredMaxLayoutWidth(width);
     set_label(&field, Some(t("Befund des Prüfers")));
-    let icon = symbol("exclamationmark.bubble", "").map(|image| NSImageView::imageViewWithImage(&image, mtm));
+    let icon = symbol_at("exclamationmark.bubble", "", scaled(DEFAULT))
+        .map(|image| NSImageView::imageViewWithImage(&image, mtm));
     let mut constraints = vec![
         field
             .leadingAnchor()
-            .constraintEqualToAnchor_constant(&content.leadingAnchor(), NOTE_LEADING + NOTE_SYMBOL),
+            .constraintEqualToAnchor_constant(&content.leadingAnchor(), scaled(NOTE_LEADING + NOTE_SYMBOL)),
         field.widthAnchor().constraintEqualToConstant(width),
         field
             .topAnchor()
-            .constraintEqualToAnchor_constant(&content.topAnchor(), NOTE_PAD),
+            .constraintEqualToAnchor_constant(&content.topAnchor(), scaled(NOTE_PAD)),
     ];
     content.addSubview(&field);
     field.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -245,7 +256,7 @@ pub(crate) fn note(mtm: MainThreadMarker, text: &str, width: f64) -> Retained<NS
         content.addSubview(&icon);
         constraints.push(
             icon.leadingAnchor()
-                .constraintEqualToAnchor_constant(&content.leadingAnchor(), NOTE_LEADING),
+                .constraintEqualToAnchor_constant(&content.leadingAnchor(), scaled(NOTE_LEADING)),
         );
         constraints.push(
             icon.firstBaselineAnchor()
@@ -262,6 +273,7 @@ pub(crate) fn notice(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
     let field = label(mtm, text);
     field.setTextColor(Some(&paint::text_muted()));
     row.addArrangedSubview(&field);
+    scale::follow(&row);
     row.into_super()
 }
 
@@ -270,5 +282,6 @@ pub(crate) fn more(review: &ReviewDiff, tag: usize, hidden: usize) -> Retained<N
     let row = row(review.mtm(), NOTE_LEADING);
     let title = tf("Weitere {} Zeilen zeigen", &[&hidden.to_string()]);
     row.addArrangedSubview(&small_button(review, &title, sel!(ideReviewMore:), tag));
+    scale::follow(&row);
     row.into_super()
 }

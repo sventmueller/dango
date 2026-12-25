@@ -9,8 +9,8 @@ use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType, NSView, NSWindow
 use objc2_foundation::{NSPoint, NSString};
 use splat_i18n::{t, tf};
 
-use super::super::check;
-use super::{Run, bring_back, command, controller_of, has_line, pasted_text, screen, stop, wait};
+use super::super::{check, helpers};
+use super::{Run, bring_back, command, controller_of, has_line, pasted_text, stop, wait};
 use crate::terminal::TerminalView;
 use ide_ui_terminal::probe::TerminalProbe;
 
@@ -104,7 +104,7 @@ pub(super) fn copy_mode(run: Run) {
                 && copied.as_deref() == Some(PRINTED),
             format!(
                 "shortcut {taken}, on {on}; {selecting}; copied {copied:?} | {}",
-                screen(run.id)
+                helpers::terminal_text(run.id)
             ),
         );
         copy_mode_menu(run);
@@ -225,7 +225,7 @@ fn vim_submit(run: Run, view: &TerminalView, field: &NSView) {
         check(
             "Return in the field's Normal mode runs its command",
             ran && contents.as_ref().is_some_and(|(text, _)| text.is_empty()),
-            format!("{contents:?} | {}", screen(run.id)),
+            format!("{contents:?} | {}", helpers::terminal_text(run.id)),
         );
         vim_off(run);
     });

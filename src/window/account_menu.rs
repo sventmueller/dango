@@ -9,6 +9,8 @@ use ide_core::shell_quote::quote as quoted;
 use ide_session::accounts::{Account, Harness, Kind};
 use ide_ui_agent::Agent;
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::scale;
+use ide_ui_common::ui_size::scaled;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -446,7 +448,11 @@ fn change(on: bool, ids: &[String]) -> Option<Change> {
 /// Asks for a name in an alert with `title`, showing `current`.
 fn ask_text(mtm: MainThreadMarker, title: &str, current: &str) -> Option<String> {
     let field = NSTextField::textFieldWithString(&ns(current), mtm);
-    field.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(300.0, 24.0)));
+    scale::follow(&field);
+    field.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(scaled(300.0), scaled(24.0)),
+    ));
     let answer = Alert::new(mtm, title)
         .button(t("OK"), Role::Plain)
         .button(t("Abbrechen"), Role::CancelOnEscape)
@@ -549,9 +555,13 @@ fn add_key(cx: &Rc<AppContext>, harness: Harness) {
     fields.setSpacing(ide_ui_common::style::space::M);
     fields.addArrangedSubview(&name);
     fields.addArrangedSubview(&key);
-    fields.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(300.0, 56.0)));
-    name.setFrameSize(NSSize::new(300.0, 24.0));
-    key.setFrameSize(NSSize::new(300.0, 24.0));
+    scale::follow(&fields);
+    fields.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(scaled(300.0), scaled(56.0)),
+    ));
+    name.setFrameSize(NSSize::new(scaled(300.0), scaled(24.0)));
+    key.setFrameSize(NSSize::new(scaled(300.0), scaled(24.0)));
     let answer = Alert::new(mtm, t("API-Schlüssel hinzufügen"))
         .informative(key_note(harness))
         .button(t("Hinzufügen"), Role::Plain)

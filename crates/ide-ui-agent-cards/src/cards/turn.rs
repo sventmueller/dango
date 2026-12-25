@@ -28,7 +28,7 @@ pub(super) fn user(ctx: &Ctx<'_>, entry: &Entry, message: &UserMessage) -> Retai
         let label = ui::wrapping(mtm, &text, &style::chat_small(), &paint::text_muted(), ctx.width);
         return ui::view(&label);
     }
-    let inner_width = ctx.width - 2.0 - 20.0 - style::chat(REWIND_WIDTH) - 6.0;
+    let inner_width = ctx.width - 2.0 - style::chat(20.0 + REWIND_WIDTH + 6.0);
     let text = CardText::new(mtm, &user_text(&message.text), inner_width, true);
     let mut content: Vec<Retained<NSView>> = vec![ui::view(&text)];
     if !message.attachments.is_empty() {
@@ -179,7 +179,7 @@ pub(super) fn answer(ctx: &Ctx<'_>, id: EntryId, markdown: &str, streaming: bool
     if ctx.nested {
         return ui::view(&markdown_text(ctx, markdown, Tone::Primary));
     }
-    let narrower = ctx.narrower(style::chat(COPY_WIDTH) + 6.0);
+    let narrower = ctx.narrower(style::chat(COPY_WIDTH + 6.0));
     let (text, beside) = if streaming {
         let room = NSView::new(ctx.mtm);
         ui::fixed_height(&room, 0.0);
@@ -287,7 +287,7 @@ pub(super) fn todos(ctx: &Ctx<'_>, todos: &[Todo]) -> Retained<NSView> {
             TodoStatus::Completed => (style::chat_body(), paint::text_muted()),
             TodoStatus::Pending | TodoStatus::Unknown(_) => (style::chat_body(), paint::text()),
         };
-        let label = ui::wrapping(mtm, &text, &font, &text_color, ctx.width - 24.0);
+        let label = ui::wrapping(mtm, &text, &font, &text_color, ctx.width - style::chat(6.0 + 18.0));
         if todo.status == TodoStatus::Completed {
             label.setAttributedStringValue(&attributed(
                 &text,

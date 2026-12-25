@@ -2,13 +2,16 @@
 //! at once, its folder tree, activity bar and tab title in proportion, and its editor the editor's size; the defaults
 //! give it back as it was.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ide_core::settings::{Settings, keys};
 use ide_ui_common::ui_size;
+use objc2::MainThreadOnly;
+use objc2_app_kit::{NSApplication, NSButton, NSControl, NSPanel, NSTextField, NSView};
 
 use super::{check, helpers};
-use crate::window::WindowController;
+use crate::window::{Panel, WindowController};
 
 /// The interface size the step sets.
 const LARGE: f64 = 18.0;
@@ -22,14 +25,68 @@ struct Seen {
     sidebar: f64,
     title: f64,
     editor: f64,
+    /// The smallest and the largest text in the editor's status bar.
+    status: (f64, f64),
 }
 
 fn seen(controller: &WindowController, file: &Path) -> Seen {
+    let points = crate::editor::editor_for(controller, file)
+        .map(|view| ide_ui_lsp::probe::status::text_points(&*view))
+        .unwrap_or_default();
     Seen {
+        status: (
+            points.iter().copied().fold(f64::INFINITY, f64::min),
+            points.iter().copied().fold(0.0, f64::max),
+        ),
         row: crate::probe::file_tree_outline(controller).map_or(0.0, |outline| outline.rowHeight()),
         sidebar: crate::probe::inspect(controller).sidebar_width,
         title: crate::probe::tab_title_points(controller),
         editor: crate::editor::editor_for(controller, file).map_or(0.0, |view| view.font_size()),
+    }
+}
+
+/// The size of every text shown in `controller`'s window, its panels and Open Quickly, by the text and where it stands.
+fn texts(controller: &WindowController) -> BTreeMap<(String, String), f64> {
+    let mut found = BTreeMap::new();
+    let mut add = |place: &str, view: &NSView| collect(place, view, &mut found);
+    if let Some(content) = controller.window().and_then(|window| window.contentView()) {
+        add("window", &content);
+    }
+    for panel in Panel::ALL {
+        controller.sidebar().activate_panel(panel);
+        if let Some(page) = crate::probe::panel_page(controller, panel) {
+            add(&format!("{panel:?}"), &page);
+        }
+    }
+    controller.sidebar().activate_panel(Panel::Files);
+    crate::probe::quick_open_with(controller, "a");
+    for window in &NSApplication::sharedApplication(controller.mtm()).windows() {
+        if window.isVisible()
+            && window.downcast_ref::<NSPanel>().is_some()
+            && let Some(content) = window.contentView()
+        {
+            add("panel", &content);
+        }
+    }
+    crate::probe::close_quick_open(controller);
+    found
+}
+
+fn collect(place: &str, view: &NSView, found: &mut BTreeMap<(String, String), f64>) {
+    let shown = if let Some(field) = view.downcast_ref::<NSTextField>() {
+        field.stringValue().to_string()
+    } else if let Some(button) = view.downcast_ref::<NSButton>() {
+        button.title().to_string()
+    } else {
+        String::new()
+    };
+    if !shown.is_empty()
+        && let Some(font) = view.downcast_ref::<NSControl>().and_then(NSControl::font)
+    {
+        found.insert((place.to_owned(), shown), font.pointSize());
+    }
+    for child in &view.subviews() {
+        collect(place, &child, found);
     }
 }
 
@@ -61,9 +118,13 @@ pub(super) fn run(root: PathBuf, file: PathBuf, then: impl FnOnce(PathBuf) + 'st
         return then(root);
     };
     let before = seen(&controller, &file);
+    let texts_before = texts(&controller);
     let editor_before = Settings::load_user().get(&keys::FONT_SIZE);
     store(LARGE, EDITOR);
-    drawn(&root.clone(), move || larger(root, file, before, editor_before, then));
+    drawn(&root.clone(), move || {
+        every_text_grew(&root, &texts_before);
+        larger(root, file, before, editor_before, then)
+    });
 }
 
 /// Runs `then` once the window of `root` laid itself out and drew in the sizes just set.
@@ -72,6 +133,26 @@ fn drawn(root: &Path, then: impl FnOnce() + 'static) {
         Some(window) => helpers::wait_drawn(&window, then),
         None => then(),
     }
+}
+
+fn every_text_grew(root: &Path, before: &BTreeMap<(String, String), f64>) {
+    let Some(controller) = window_of(root) else { return };
+    let after = texts(&controller);
+    let factor = LARGE / ui_size::DEFAULT;
+    let compared: Vec<_> = before
+        .iter()
+        .filter_map(|(text, small)| Some((text, *small, *after.get(text)?)))
+        .collect();
+    let wrong: Vec<String> = compared
+        .iter()
+        .filter(|(_, small, large)| (large - small * factor).abs() > 0.5)
+        .map(|((place, text), small, large)| format!("{place} \"{text}\" {small} → {large}"))
+        .collect();
+    check(
+        "every text of the window, its panels and Open Quickly grows by the same factor",
+        compared.len() > 10 && wrong.is_empty(),
+        format!("{} compared; {}", compared.len(), wrong.join("; ")),
+    );
 }
 
 fn larger(root: PathBuf, file: PathBuf, before: Seen, editor_before: f64, then: impl FnOnce(PathBuf) + 'static) {
@@ -90,6 +171,12 @@ fn larger(root: PathBuf, file: PathBuf, before: Seen, editor_before: f64, then: 
             && (large.title - before.title * factor).abs() < 0.5
             && (large.sidebar - before.sidebar - wider).abs() < 2.0,
         format!("{before:?} → {large:?}"),
+    );
+    let wanted = ide_ui_common::style::SMALL * factor;
+    check(
+        "a larger interface size reaches every entry of the status bar",
+        (large.status.0 - wanted).abs() < 0.1 && (large.status.1 - wanted).abs() < 0.1,
+        format!("{:?} → {:?}, wanted {wanted:.1}", before.status, large.status),
     );
     check(
         "a larger editor size reaches the open editor at once",

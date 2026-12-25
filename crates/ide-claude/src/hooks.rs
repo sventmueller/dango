@@ -1,6 +1,8 @@
-//! The hooks the app registers with the CLI (E27): a `PreToolUse` hook on Bash that makes destructive git commands
-//! and commands that could not be understood ask, whatever rules are stored or the permission mode allows.
+//! The hooks the app registers with the CLI (E27): a `PreToolUse` hook on Bash that makes destructive git commands ask,
+//! whatever rules are stored or the permission mode allows, and commands that could not be understood in every mode but
+//! `bypassPermissions` (E516).
 
+use crate::PermissionMode;
 use ide_thread::shell::AlwaysAsk;
 use serde_json::{Value, json};
 
@@ -28,8 +30,8 @@ pub(crate) fn registered() -> Value {
 }
 
 /// The answer to a `hook_callback` for the app's hook `callback_id` with the hook's `input`: `ask` for a Bash call
-/// that runs a destructive git command or could not be understood, else nothing to add. `None` for a hook the app did
-/// not register.
+/// that runs a destructive git command, or could not be understood while the session does not bypass permissions, else
+/// nothing to add. `None` for a hook the app did not register.
 pub(crate) fn hook_answer(callback_id: &str, input: &Value) -> Option<Value> {
     if callback_id != DESTRUCTIVE_GIT_HOOK {
         return None;
@@ -39,8 +41,11 @@ pub(crate) fn hook_answer(callback_id: &str, input: &Value) -> Option<Value> {
         .get("tool_input")
         .filter(|_| bash)
         .and_then(ide_thread::shell::always_asks_input);
+    let bypasses =
+        input.get("permission_mode").and_then(Value::as_str) == Some(PermissionMode::BypassPermissions.as_str());
     let reason = match asks {
         None => return Some(json!({})),
+        Some(AlwaysAsk::NotUnderstood) if bypasses => return Some(json!({})),
         Some(AlwaysAsk::Destructive(_)) => DESTRUCTIVE_GIT_REASON,
         Some(AlwaysAsk::NotUnderstood) => NOT_UNDERSTOOD_REASON,
     };
@@ -70,6 +75,20 @@ mod tests {
             body["hooks"]["PreToolUse"],
             json!([{"matcher": "Bash", "hookCallbackIds": [DESTRUCTIVE_GIT_HOOK], "onFailure": "block"}])
         );
+    }
+
+    #[test]
+    fn a_session_that_bypasses_permissions_asks_for_destructive_git_only() {
+        let asks = |mode: &str, command: &str| {
+            let input = json!({"tool_name": "Bash", "permission_mode": mode, "tool_input": {"command": command}});
+            hook_answer(DESTRUCTIVE_GIT_HOOK, &input) != Some(json!({}))
+        };
+        for mode in ["default", "acceptEdits", "auto", "plan"] {
+            assert!(asks(mode, "echo 'unterminated"), "{mode}");
+        }
+        assert!(!asks("bypassPermissions", "echo 'unterminated"));
+        assert!(asks("bypassPermissions", "git reset --hard"));
+        assert!(asks("bypassPermissions", "git reset --hard; echo 'unterminated"));
     }
 
     #[test]

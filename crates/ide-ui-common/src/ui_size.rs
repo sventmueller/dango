@@ -10,11 +10,13 @@ use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::{
     NSButton, NSControl, NSControlSize, NSFont, NSImageSymbolConfiguration, NSImageView, NSLayoutConstraint,
-    NSOutlineView, NSStackView, NSTableView, NSTableViewRowSizeStyle,
+    NSOutlineView, NSStackView, NSTableView, NSTableViewRowSizeStyle, NSTextView,
 };
 use objc2_foundation::{NSEdgeInsets, NSIndexSet, NSRange};
 
-pub use crate::interface_size::{Aspect, DEFAULT, INTERFACE_FONT_SIZE, MAX, MIN, current, keep, scaled, set};
+pub use crate::interface_size::{
+    Aspect, DEFAULT, INTERFACE_FONT_SIZE, MAX, MIN, current, follows, keep, keep_on, scaled, set,
+};
 use crate::util::{is_own_symbol, symbol_at};
 
 /// `font` at the interface size, drawn for text of [`DEFAULT`] size.
@@ -39,6 +41,12 @@ pub fn set_font(control: &NSControl, base: &NSFont) {
 /// [`set_font`] with the system font of `points`.
 pub fn set_system_font(control: &NSControl, points: f64) {
     set_font(control, &NSFont::systemFontOfSize(points));
+}
+
+/// Shows the plain text of `view` in `base`, a font drawn for [`DEFAULT`], at the interface size, now and after a change.
+pub fn set_text_font(view: &NSTextView, base: &NSFont) {
+    let base = base.retain();
+    keep(view, Aspect::Font, move |view| view.setFont(Some(&font_like(&base))));
 }
 
 /// A borderless button with the symbol `name` at `points` at the interface size, labelled `description` for VoiceOver

@@ -12,6 +12,7 @@ use objc2::{DefinedClass, MainThreadMarker};
 use super::OrderTab;
 use crate::host::host;
 use crate::model::detail::{AcceptBlock, Command, Detail};
+use crate::ui;
 
 /// How tall the review stands in the tab, which scrolls itself.
 const HEIGHT: f64 = 480.0;
@@ -82,7 +83,7 @@ impl OrderTab {
                     tab: objc2::rc::Weak::from(self),
                 }),
             );
-            ide_ui_common::util::activate([review.heightAnchor().constraintEqualToConstant(HEIGHT)]);
+            ide_ui_common::util::activate([ui::sized(review.heightAnchor().constraintEqualToConstant(HEIGHT))]);
             review
         })
     }

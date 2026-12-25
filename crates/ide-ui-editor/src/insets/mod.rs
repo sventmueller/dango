@@ -48,7 +48,7 @@ const END_GAP: f64 = 14.0;
 
 /// The size of an inset's text for an editor whose text has `font_size`.
 fn text_size(font_size: f64) -> f64 {
-    (font_size * 0.85).round()
+    super::style::beside_code(11.0, font_size)
 }
 
 /// The colour of an inset's text in `view`: the secondary label colour, the label colour itself with increased
@@ -198,6 +198,27 @@ pub fn clear(view: &EditorTextView, layer: Layer) {
         .any(|(l, _)| *l == layer);
     if had {
         set(view, layer, Vec::new());
+    }
+}
+
+/// Shows the insets of `view` anew after its text changed its size, which their widths follow.
+pub(crate) fn renew(view: &EditorTextView) {
+    if view.ivars().added.late_insets.waits() {
+        follow(view, None);
+    }
+    let layers: Vec<Layer> = view
+        .ivars()
+        .added
+        .insets
+        .borrow()
+        .layers
+        .iter()
+        .map(|(l, _)| *l)
+        .collect();
+    for layer in layers {
+        let insets = of(view, layer);
+        clear(view, layer);
+        set(view, layer, insets);
     }
 }
 

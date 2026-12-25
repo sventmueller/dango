@@ -216,14 +216,14 @@ impl FieldPart {
             return;
         };
         let text = field.text();
-        let bytes = self.with_state(|state| state.submit(&text, bracketed));
+        let (bytes, sent) = self.with_state(|state| (state.submit(&text, bracketed), state.last_return()));
         field.set_text("");
         view.with_session(|session| session.type_bytes(bytes));
         let id = view.id();
         ide_ui_common::util::main_after(CONTINUATION_WAIT, move || {
             if let Some(view) = crate::find(id) {
                 let field = &view.ivars().field;
-                field.with_state(Field::continuation_timed_out);
+                field.with_state(|state| state.continuation_timed_out(sent));
                 field.update(&view);
             }
         });
@@ -291,10 +291,13 @@ impl FieldPart {
         self.text_changed(view);
     }
 
-    /// The font of the field and of the completion menu, which also opens at the prompt of a session whose field was
-    /// never built.
+    /// The font of the field.
     pub(crate) fn font(view: &TerminalView) -> Retained<NSFont> {
-        let size = view.font_size();
+        Self::face(view.font_size())
+    }
+
+    /// The terminal's face at `size`.
+    pub(super) fn face(size: f64) -> Retained<NSFont> {
         let family = crate::host::settings_host().config().face().family;
         (!family.is_empty() && family != "SF Mono")
             .then(|| NSFont::fontWithName_size(&ide_ui_common::util::ns(&family), size))

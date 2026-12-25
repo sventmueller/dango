@@ -21,8 +21,9 @@ use super::WindowController;
 use crate::util::{
     activate, auto_layout, constant, fixed_size, guarded, main_soon, ns, pin_sides, set_action, set_double_action,
 };
-use ide_ui_common::paint;
 use ide_ui_common::source::{TableRows, TableSource};
+use ide_ui_common::ui_size::{self, scaled};
+use ide_ui_common::{paint, scale};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
@@ -157,10 +158,18 @@ impl QuickOpenPanel {
             return;
         };
         let frame = parent.frame();
-        let origin = NSPoint::new(
-            frame.origin.x + (frame.size.width - WIDTH) / 2.0,
-            frame.origin.y + frame.size.height - HEIGHT - 90.0,
+        let size = NSSize::new(scaled(WIDTH), scaled(HEIGHT));
+        panel.setContentSize(size);
+        let mut origin = NSPoint::new(
+            frame.origin.x + (frame.size.width - size.width) / 2.0,
+            frame.origin.y + frame.size.height - size.height - 90.0,
         );
+        if let Some(screen) = parent.screen() {
+            let visible = screen.visibleFrame();
+            let last = visible.origin.x + visible.size.width - size.width;
+            origin.x = origin.x.min(last).max(visible.origin.x);
+            origin.y = origin.y.max(visible.origin.y);
+        }
         panel.setFrameOrigin(origin);
         if let Some(field) = self.ivars().field.borrow().as_ref() {
             field.setStringValue(&ns(query));
@@ -251,6 +260,7 @@ impl QuickOpenPanel {
                 .constraintEqualToAnchor_constant(&field.bottomAnchor(), 10.0),
             scroll.bottomAnchor().constraintEqualToAnchor(&content.bottomAnchor()),
         ]);
+        scale::follow(&content);
         *self.ivars().panel.borrow_mut() = Some(panel);
         *self.ivars().status.borrow_mut() = Some(status);
         *self.ivars().mode.borrow_mut() = Some(mode);
@@ -526,7 +536,7 @@ fn symbol_view(mtm: MainThreadMarker, found: &ide_ui_lsp::FoundSymbol, root: &st
     place.setTextColor(Some(&paint::text_muted()));
     place.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingHead);
     let icon = objc2_app_kit::NSImageView::new(mtm);
-    icon.setImage(crate::util::symbol(ide_ui_lsp::kind_symbol(symbol.kind), "").as_deref());
+    ui_size::follow_symbol_image(&icon, ide_ui_lsp::kind_symbol(symbol.kind), "");
     icon.setContentTintColor(Some(&paint::text_muted()));
     icon.setAccessibilityElement(false);
     let cell = NSView::new(mtm);
@@ -551,6 +561,7 @@ fn symbol_view(mtm: MainThreadMarker, found: &ide_ui_lsp::FoundSymbol, root: &st
             .constraintLessThanOrEqualToAnchor_constant(&cell.trailingAnchor(), -6.0),
         place.topAnchor().constraintEqualToAnchor(&name.bottomAnchor()),
     ]);
+    scale::follow(&cell);
     cell
 }
 
@@ -574,7 +585,9 @@ fn hit_view(mtm: MainThreadMarker, hit: &Hit) -> Retained<NSView> {
         constant!(NSFontWeightSemibold),
     )));
     label.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingHead);
-    let icon = crate::file_icon::image_view(mtm, std::path::Path::new(&hit.path), false);
+    let path = std::path::Path::new(&hit.path);
+    let icon = crate::file_icon::image_view(mtm, path, false);
+    crate::file_icon::show_scaled(&icon, path, false, scaled(1.0));
     let cell = NSView::new(mtm);
     cell.addSubview(&icon);
     cell.addSubview(&label);
@@ -592,6 +605,7 @@ fn hit_view(mtm: MainThreadMarker, hit: &Hit) -> Retained<NSView> {
             .constraintLessThanOrEqualToAnchor_constant(&cell.trailingAnchor(), -6.0),
         label.centerYAnchor().constraintEqualToAnchor(&cell.centerYAnchor()),
     ]);
+    scale::follow(&cell);
     cell
 }
 

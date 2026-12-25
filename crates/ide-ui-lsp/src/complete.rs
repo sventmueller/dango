@@ -13,7 +13,7 @@ use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, msg_send, sel};
 use objc2_app_kit::{
-    NSBackingStoreType, NSFont, NSLineBreakMode, NSPanel, NSScrollView, NSTableColumn, NSTableView, NSTableViewStyle,
+    NSBackingStoreType, NSLineBreakMode, NSPanel, NSScrollView, NSTableColumn, NSTableView, NSTableViewStyle,
     NSTextView, NSView, NSWindowOrderingMode, NSWindowStyleMask,
 };
 use objc2_foundation::{NSIndexSet, NSPoint, NSRect, NSSize};
@@ -26,9 +26,10 @@ use crate::host as editor;
 use crate::servers::{server_by_id, servers_of};
 use crate::snippets;
 use crate::state::ViewState;
-use ide_ui_common::paint;
 use ide_ui_common::source::{TableRows, TableSource};
+use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::{activate, label, main_soon, ns};
+use ide_ui_common::{paint, scale, style};
 
 const WIDTH: f64 = 440.0;
 const ROW: f64 = 20.0;
@@ -461,6 +462,7 @@ impl CompletionList {
         table.setIntercellSpacing(NSSize::new(0.0, 0.0));
         table.setRefusesFirstResponder(true);
         table.setBackgroundColor(&paint::raised());
+        scale::follow(&table);
         let rows = TableRows::new(
             |me: &Self, _| me.ivars().shown.borrow().len(),
             |me, _, _, row| {
@@ -497,7 +499,7 @@ impl CompletionList {
         let Some(window) = view.window() else { return };
         let start = self.ivars().start.get();
         let rows = f64::from(u32::try_from(self.ivars().shown.borrow().len()).unwrap_or(9)).min(VISIBLE_ROWS);
-        let height = rows * ROW + 4.0;
+        let (width, height) = (scaled(WIDTH), scaled(rows * ROW + 4.0));
         let text_view: &NSTextView = view;
         // SAFETY: A range within the text; no actual range is asked for.
         let caret = unsafe {
@@ -508,12 +510,15 @@ impl CompletionList {
             )
         };
         let mut origin = NSPoint::new(caret.origin.x - 4.0, caret.origin.y - height - 2.0);
-        if let Some(screen) = window.screen()
-            && origin.y < screen.visibleFrame().origin.y
-        {
-            origin.y = caret.origin.y + caret.size.height + 2.0;
+        if let Some(screen) = window.screen() {
+            let visible = screen.visibleFrame();
+            if origin.y < visible.origin.y {
+                origin.y = caret.origin.y + caret.size.height + 2.0;
+            }
+            let last = visible.origin.x + visible.size.width - width;
+            origin.x = origin.x.min(last).max(visible.origin.x);
         }
-        panel.setFrame_display(NSRect::new(origin, NSSize::new(WIDTH, height)), true);
+        panel.setFrame_display(NSRect::new(origin, NSSize::new(width, height)), true);
         if panel.parentWindow().is_none() {
             // SAFETY: The window keeps a weak reference to the panel, which the thread-local owns and `close` detaches.
             unsafe { window.addChildWindow_ordered(&panel, NSWindowOrderingMode::Above) };
@@ -725,7 +730,7 @@ fn row_view(mtm: MainThreadMarker, item: &CompletionItem) -> Retained<NSView> {
         .or_else(|| item.detail.clone())
         .unwrap_or_default();
     let detail = label(mtm, detail_text.lines().next().unwrap_or_default());
-    detail.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::SMALL)));
+    detail.setFont(Some(&style::small()));
     detail.setTextColor(Some(&paint::text_muted()));
     detail.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     let cell = NSView::new(mtm);
@@ -749,6 +754,7 @@ fn row_view(mtm: MainThreadMarker, item: &CompletionItem) -> Retained<NSView> {
             .constraintEqualToAnchor_constant(&cell.trailingAnchor(), -8.0),
         detail.centerYAnchor().constraintEqualToAnchor(&cell.centerYAnchor()),
     ]);
+    scale::follow(&cell);
     cell
 }
 

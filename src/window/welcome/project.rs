@@ -3,8 +3,9 @@
 
 use std::path::Path;
 
-use ide_ui_common::paint;
 use ide_ui_common::style::{self, space};
+use ide_ui_common::ui_size::{self, scaled};
+use ide_ui_common::{paint, scale};
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
@@ -26,7 +27,7 @@ pub(super) fn fill(controller: &WindowController, view: &NSView, root: &Path) {
     let head = head(controller, root);
     let starts = starts(controller);
     column.addArrangedSubview(&starts);
-    column.setCustomSpacing_afterView(space::GROUP, &starts);
+    scale::set_room_after(&column, space::GROUP, &starts);
     column.addArrangedSubview(&resume::section(controller));
     layout::place(view, &head, &column);
     show_status(controller, view);
@@ -117,8 +118,10 @@ fn starts(controller: &WindowController) -> Retained<NSStackView> {
         primary.setKeyEquivalent(&ns("\r"));
     }
     let grid = NSGridView::gridViewWithNumberOfColumns_rows(2, 0, mtm);
-    grid.setRowSpacing(space::M);
-    grid.setColumnSpacing(space::M);
+    ui_size::keep(&*grid, ui_size::Aspect::Layout, |grid| {
+        grid.setRowSpacing(scaled(space::M));
+        grid.setColumnSpacing(scaled(space::M));
+    });
     grid.setXPlacement(NSGridCellPlacement::Fill);
     for pair in buttons.chunks(2) {
         let views: Vec<&NSView> = pair.iter().map(|button| -> &NSView { button }).collect();

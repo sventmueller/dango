@@ -11,7 +11,7 @@ use objc2_foundation::{NSPoint, NSRange};
 
 use super::helpers::text_of as text;
 use super::helpers::type_chars as type_str;
-use super::{check, finish, give_up, helpers, snapshot};
+use super::{check, finish, give_up, helpers};
 use crate::editor::{self, EditorTextView};
 use crate::window::{self, WindowController};
 use ide_ui_editor::probe::folds as edit;
@@ -54,12 +54,6 @@ fn undo_redo(view: &EditorTextView) -> String {
     // SAFETY: As above.
     let () = unsafe { objc2::msg_send![view, redo: sender] };
     undone
-}
-
-fn picture(name: &str) {
-    if let Some(window) = project_window().and_then(|c| c.window()) {
-        snapshot(&window, name);
-    }
 }
 
 pub(crate) fn run() {
@@ -121,7 +115,7 @@ fn carets_type_and_delete() {
         edit::copied(&view).as_deref() == Some("al\nbe"),
         edit::copied(&view).unwrap_or_default(),
     );
-    picture("editor-multi-carets");
+    helpers::picture_of(&root(), "editor-multi-carets");
     command(&view, sel!(cancelOperation:));
     check(
         "Esc leaves one caret",
@@ -196,7 +190,7 @@ fn folds() {
         edit::gutter(&view).get(0) == Some(true) && edit::placeholders(&view).len() == 1,
         format!("{:?}", edit::gutter(&view)),
     );
-    picture("editor-multi-folded");
+    helpers::picture_of(&root(), "editor-multi-folded");
     let Some((rect, _)) = edit::placeholders(&view).first().cloned() else {
         return give_up(SCENARIO, "the folded line shows a placeholder");
     };

@@ -100,7 +100,11 @@ fn opened(controller: &WindowController, kept: Kept) {
         25,
         |view| view.prompts() > 0,
         move |started| {
-            super::check("the shell of the terminal starts", started, screen(run.id));
+            super::check(
+                "the shell of the terminal starts",
+                started,
+                helpers::terminal_text(run.id),
+            );
             field::record(run);
         },
     );
@@ -132,17 +136,6 @@ fn end(run: &Run) {
 
 fn controller_of(run: &Run) -> Option<Retained<WindowController>> {
     helpers::window_of(&run.root)
-}
-
-/// The lines of the terminal `id` that hold text, for a check's detail.
-fn screen(id: u64) -> String {
-    ide_ui_terminal::probe::view(id)
-        .map(|view| view.visible_lines())
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|line| !line.trim().is_empty())
-        .collect::<Vec<_>>()
-        .join(" ⏎ ")
 }
 
 fn has_line(view: &TerminalView, line: &str) -> bool {

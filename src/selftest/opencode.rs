@@ -106,20 +106,9 @@ fn menus(root: PathBuf, key: AgentKey) {
     );
 }
 
-/// Presses Allow once on the newest request card.
-fn press_allow(key: AgentKey, then: impl FnOnce(bool) + 'static) {
-    if let Some(tab) = tab_of(key) {
-        ide_ui_agent::probe::timeline(&tab).scroll_to_end();
-    }
-    helpers::wait_until(
-        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::timeline(&t).press_last("Einmal erlauben", 0)),
-        then,
-    );
-}
-
 /// Allowing the command once answers OpenCode's request, and the turn runs to its end.
 fn allow(root: PathBuf, key: AgentKey) {
-    press_allow(key, move |pressed| {
+    helpers::press_newest(key, "Einmal erlauben", move |pressed| {
         soon(
             "the turn ends",
             move || {
@@ -200,7 +189,7 @@ fn question(key: AgentKey) {
             })
         },
         move || {
-            press_answer(key, move |pressed| {
+            helpers::press_newest(key, "Blue", move |pressed| {
                 soon(
                     "the answer reaches OpenCode",
                     || std::fs::read_to_string(log()).is_ok_and(|l| l.contains("/form/")),
@@ -216,17 +205,6 @@ fn question(key: AgentKey) {
                 );
             });
         },
-    );
-}
-
-/// Presses the option Blue on the newest question card.
-fn press_answer(key: AgentKey, then: impl FnOnce(bool) + 'static) {
-    if let Some(tab) = tab_of(key) {
-        ide_ui_agent::probe::timeline(&tab).scroll_to_end();
-    }
-    helpers::wait_until(
-        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::timeline(&t).press_last("Blue", 0)),
-        then,
     );
 }
 

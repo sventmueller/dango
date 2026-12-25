@@ -3,7 +3,7 @@
 //! the control's first baseline, and a wide row spans both columns.
 
 use ide_ui_common::style::space;
-use ide_ui_common::util::label;
+use ide_ui_common::ui_size::{self, Aspect};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSGridCell, NSGridCellPlacement, NSGridRowAlignment, NSGridView, NSTextField, NSView};
@@ -29,8 +29,10 @@ pub(crate) struct Form {
 impl Form {
     pub(crate) fn new(mtm: MainThreadMarker) -> Form {
         let grid = NSGridView::gridViewWithNumberOfColumns_rows(2, 0, mtm);
-        grid.setRowSpacing(space::L);
-        grid.setColumnSpacing(space::M);
+        ui_size::keep(&*grid, Aspect::Spacing, |grid| {
+            grid.setRowSpacing(ui_size::scaled(space::L));
+            grid.setColumnSpacing(ui_size::scaled(space::M));
+        });
         grid.setRowAlignment(NSGridRowAlignment::FirstBaseline);
         grid.columnAtIndex(0).setXPlacement(NSGridCellPlacement::Trailing);
         grid.columnAtIndex(1).setXPlacement(NSGridCellPlacement::Leading);
@@ -47,7 +49,7 @@ impl Form {
         let heading = ui::heading(self.mtm, words);
         let row = self.wide(&heading);
         if !first {
-            self.grid.rowAtIndex(row).setTopPadding(BEFORE_HEADING);
+            self.room_above(row, BEFORE_HEADING);
         }
     }
 
@@ -71,7 +73,7 @@ impl Form {
 
     /// `control` with the title `words` before it; the title.
     pub(crate) fn row(&self, words: &str, control: &NSView) -> Retained<NSTextField> {
-        let title = label(self.mtm, words);
+        let title = ui::label(self.mtm, words);
         self.add(&[&title, control]);
         title
     }
@@ -79,6 +81,12 @@ impl Form {
     /// Room above the row added last, which starts a group within its section.
     pub(crate) fn group(&self) {
         let last = self.grid.numberOfRows() - 1;
-        self.grid.rowAtIndex(last).setTopPadding(BEFORE_GROUP);
+        self.room_above(last, BEFORE_GROUP);
+    }
+
+    fn room_above(&self, row: isize, room: f64) {
+        ui_size::keep(&*self.grid.rowAtIndex(row), Aspect::Layout, move |row| {
+            row.setTopPadding(ui_size::scaled(room))
+        });
     }
 }

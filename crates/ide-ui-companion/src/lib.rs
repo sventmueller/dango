@@ -11,7 +11,7 @@
 //!    without the app
 //! 2. `state`, `host`, `back`: the [`State`] of the link, what the app answers, and the way back to the main thread
 //! 3. `accounts`, `snapshot`, `report`, `finding`, `thread_records`, `notices`, `taken`: what one record holds
-//! 4. `answering`, `publishing`: writing the answers and the records
+//! 4. `answering`, `removal`, `publishing`: writing the answers and the records
 //! 5. `git`, `changes`, `files`, `live`, `terminal`, `fetch`: answering one kind of question
 //! 6. `commands`: taking the iPhone's commands and carrying them out
 
@@ -38,6 +38,7 @@ mod notices;
 pub mod probe;
 mod publishing;
 mod ran;
+mod removal;
 mod report;
 mod settle;
 mod snapshot;
@@ -72,6 +73,7 @@ pub use snapshot::{agent_status, shown, snapshot, workspace_id};
 pub use state::{Reporter, State};
 
 use std::io;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use ide_cloud::{Cloud, InstanceSlot};
@@ -82,10 +84,11 @@ use objc2::runtime::AnyObject;
 use objc2_foundation::{NSDictionary, NSMutableDictionary, NSObjectNSKeyValueCoding, NSString};
 
 use back::{on_main, state};
-use publishing::{RETRY, publish};
+use publishing::publish;
 use state::Link;
 use store::Store;
 use taken::KeptCommands;
+use upload::RETRY;
 use writer::Handover;
 
 /// How long the server may be gone before this app writes its own record again: longer than the server takes to start
@@ -132,9 +135,10 @@ pub fn bridge(cx: &State, bridged: bool) {
     match handover {
         Handover::Nothing => {}
         Handover::Yields => {
-            if cx.link.get().is_some() && cx.enabled.get() {
+            if cx.enabled.get() {
                 cx.last.borrow_mut().clear();
                 cx.upload.borrow_mut().owe_removal(Instant::now());
+                removal::note(cx);
                 publish(cx);
             }
         }
@@ -152,6 +156,7 @@ pub fn bridge(cx: &State, bridged: bool) {
 fn write_again(cx: &State) {
     if cx.enabled.get() {
         cx.upload.borrow_mut().drop_removal();
+        removal::note(cx);
     }
     if let Some(mtm) = MainThreadMarker::new() {
         start(cx, mtm);
@@ -167,9 +172,13 @@ pub fn entitled() -> bool {
         .is_some_and(|profile| profile.exists())
 }
 
-/// Starts the link as the app launched, if the user turned it on (`enabled`).
+/// Starts the link as the app launched, if the user turned it on (`enabled`); else takes this Mac off the iPhone where
+/// an earlier run still owed that.
 pub fn launched(enabled: bool, _mtm: MainThreadMarker) {
     set_enabled(enabled);
+    if !enabled && entitled() {
+        reserve(&state(), true);
+    }
 }
 
 /// The user turned the link on or off; on starts it, off takes this Mac off the iPhone.
@@ -191,12 +200,14 @@ fn switch(cx: &State, on: bool) {
     cx.due.set(None);
     if !on {
         cx.upload.borrow_mut().owe_removal(Instant::now());
+        removal::note(cx);
         return publish(cx);
     }
     // While a server's bridge writes, this app's record is still to go, or the iPhone would list this Mac twice.
     if !cx.writer.borrow().is_bridged() {
         cx.upload.borrow_mut().drop_removal();
     }
+    removal::note(cx);
     if let Some(mtm) = MainThreadMarker::new() {
         start(cx, mtm);
     }
@@ -215,11 +226,29 @@ fn start(cx: &State, mtm: MainThreadMarker) {
         }
         return;
     }
+    reserve(cx, false);
+}
+
+/// Reserves an instance for the link, with `to_remove` only where an earlier run still owed the removal of a record.
+fn reserve(cx: &State, to_remove: bool) {
     if cx.opening.replace(true) {
         return;
     }
     let container = host::state_host().container().to_owned();
-    let queued = DISK.ask(Instance::prepare, move |prepared| {
+    let prepare = move || {
+        let dir = Instance::dir();
+        match removal::owed(&dir) {
+            Ok(owed) if to_remove && owed.is_empty() => None,
+            Ok(owed) => Some(Instance::prepare(&dir, &owed)),
+            Err(why) if to_remove => Some(Err(why)),
+            Err(why) => {
+                ide_core::diag::report("reading which records are to go off the iPhone", why);
+                Some(Instance::prepare(&dir, &[]))
+            }
+        }
+    };
+    let queued = DISK.ask(prepare, move |prepared| {
+        let prepared = prepared.unwrap_or_else(|| Some(Err(io::Error::other("the reservation panicked"))));
         on_main(move |cx| opened(cx, prepared, container));
     });
     if let Err(why) = queued {
@@ -229,16 +258,24 @@ fn start(cx: &State, mtm: MainThreadMarker) {
     }
 }
 
+/// The reservation ended as `prepared`, `None` where nothing was to remove.
 fn opened(cx: &State, prepared: Option<io::Result<Instance>>, container: String) {
     cx.opening.set(false);
-    if !cx.enabled.get() {
-        return;
-    }
     match prepared {
-        Some(Ok(instance)) => {
+        Some(Ok(mut instance)) => {
+            let strays = std::mem::take(&mut instance.strays);
+            let left = instance.left;
+            let owes = cx.upload.borrow().is_removal_wanted() || left || !strays.is_empty();
+            if !cx.enabled.get() && !owes {
+                return;
+            }
             let (link, kept) = instance.open(&container);
             let _ = cx.link.set(link);
             commands::keep_ran_in(cx, kept);
+            take_left(cx, left);
+            for stray in strays {
+                removal::remove_stray(cx, stray);
+            }
             if let Some(mtm) = MainThreadMarker::new() {
                 start(cx, mtm);
             }
@@ -247,7 +284,8 @@ fn opened(cx: &State, prepared: Option<io::Result<Instance>>, container: String)
             ide_core::diag::report("reserving an iPhone companion instance", why);
             retry_open();
         }
-        None => retry_open(),
+        None if cx.enabled.get() => retry_open(),
+        None => {}
     }
 }
 
@@ -257,14 +295,34 @@ fn needs_instance(cx: &State) -> bool {
     cx.link.get().is_none()
 }
 
+/// The link is open, and an earlier run noted whether the record of its number is `left` to remove: with the link off it
+/// goes now, with the link on it is written again.
+fn take_left(cx: &State, left: bool) {
+    cx.noted_removal.set(Some(left));
+    if !cx.enabled.get() && left {
+        cx.upload.borrow_mut().owe_removal(Instant::now());
+    }
+    removal::note(cx);
+    let owed = cx.upload.borrow().is_removal_wanted();
+    if owed {
+        publish(cx);
+    }
+}
+
 fn retry_open() {
     main_after(RETRY, move || {
         let cx = state();
-        if cx.link.get().is_none()
-            && let Some(mtm) = MainThreadMarker::new()
-        {
-            start(&cx, mtm);
+        if cx.link.get().is_some() {
+            return;
         }
+        if cx.enabled.get() {
+            if let Some(mtm) = MainThreadMarker::new() {
+                start(&cx, mtm);
+            }
+            return;
+        }
+        let wanted = cx.upload.borrow().is_removal_wanted();
+        reserve(&cx, !wanted);
     });
 }
 
@@ -273,21 +331,34 @@ struct Instance {
     mac: String,
     slot: InstanceSlot,
     kept: KeptCommands,
+    /// Whether an earlier run was still to remove the record of this number.
+    left: bool,
+    /// What earlier runs with other numbers were still to remove.
+    strays: Vec<removal::Stray>,
 }
 
 impl Instance {
-    fn prepare() -> io::Result<Self> {
+    fn dir() -> std::path::PathBuf {
+        ide_core::paths::data_dir().join("companion")
+    }
+
+    /// An instance of the companion's folder `dir`, which notes that the records of the numbers `owed` are to go.
+    fn prepare(dir: &Path, owed: &[u32]) -> io::Result<Self> {
         let id = host_id().ok_or_else(|| io::Error::other("no hardware UUID"))?;
-        let dir = ide_core::paths::data_dir().join("companion");
-        let slot = InstanceSlot::reserve(&dir)?;
-        let kept = taken::read_ran(&dir, slot.number);
+        let slot = InstanceSlot::reserve(dir)?;
+        let kept = taken::read_ran(dir, slot.number);
         let bundle = &ide_core::identity::identity().bundle_id;
         let bundle: String = bundle.bytes().map(|byte| format!("{byte:02x}")).collect();
-        let prefix = format!("{id}.{bundle}.{}", slot.number);
+        let prefix_of = |number: u32| format!("{id}.{bundle}.{number}");
+        let strays = (owed.iter().filter(|number| **number != slot.number))
+            .filter_map(|number| removal::Stray::claim(dir, *number, record_of(&prefix_of(*number))))
+            .collect();
         let mac = objc2::rc::autoreleasepool(|_| computer_name()).unwrap_or_else(|| "Mac".to_owned());
         Ok(Self {
-            prefix,
+            prefix: prefix_of(slot.number),
             mac,
+            left: owed.contains(&slot.number),
+            strays,
             slot,
             kept,
         })
@@ -296,13 +367,19 @@ impl Instance {
     fn open(self, container: &str) -> (Link, KeptCommands) {
         let link = Link {
             cloud: Store::Cloud(Cloud::new(container)),
+            removal: removal::file_in(&Instance::dir(), self.slot.number),
             _slot: self.slot,
-            record: format!("mac-{}", self.prefix),
+            record: record_of(&self.prefix),
             mac: self.mac,
             prefix: self.prefix,
         };
         (link, self.kept)
     }
+}
+
+/// The record of the instance whose workspace ids start with `prefix`.
+fn record_of(prefix: &str) -> String {
+    format!("mac-{prefix}")
 }
 
 /// The name the Mac's sharing settings give it; Foundation's own way to it is deprecated.

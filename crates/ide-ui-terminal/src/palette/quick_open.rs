@@ -6,9 +6,10 @@ use ide_ui_terminal_render::constant;
 use objc2::rc::Retained;
 use objc2::{AnyThread, MainThreadMarker};
 use objc2_app_kit::{
-    NSFont, NSLayoutAttribute, NSSearchField, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSFont, NSImage, NSLayoutAttribute, NSSearchField, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation,
+    NSView,
 };
-use objc2_foundation::{NSEdgeInsets, NSMutableAttributedString, NSRange, NSStringCompareOptions};
+use objc2_foundation::{NSCopying, NSEdgeInsets, NSMutableAttributedString, NSRange, NSSize, NSStringCompareOptions};
 use splat_i18n::t;
 
 use ide_ui_common::paint;
@@ -49,15 +50,23 @@ pub(super) fn search_line(mtm: MainThreadMarker, placeholder: &str) -> (Retained
     (header.into_super(), search.into_super())
 }
 
+/// `image`, drawn for the default interface size, as large as the text beside it.
+pub(super) fn at_interface_size(image: &NSImage) -> Retained<NSImage> {
+    let copy = image.copy();
+    let size = image.size();
+    copy.setSize(NSSize::new(
+        ide_ui_common::ui_size::scaled(size.width),
+        ide_ui_common::ui_size::scaled(size.height),
+    ));
+    copy
+}
+
 pub(super) fn show_text(label: &NSTextField, path: &str, query: &str) {
     let string = ns(path);
     let text = NSMutableAttributedString::initWithString(NSMutableAttributedString::alloc(), &string);
     let accent = paint::accent();
     let color = paint::text();
-    let font = NSFont::systemFontOfSize_weight(
-        ide_ui_common::style::BODY,
-        constant!(objc2_app_kit::NSFontWeightSemibold),
-    );
+    let font = ide_ui_common::ui_size::font_like(&ide_ui_common::style::bold(ide_ui_common::style::BODY));
     let all = NSRange::new(0, string.length());
     // SAFETY: These AppKit attribute keys take a font and a colour respectively, over the full string.
     unsafe {

@@ -29,6 +29,7 @@ pub(crate) fn view(mtm: MainThreadMarker, path: &Path, name: &str) -> Retained<N
     image.setImageScaling(NSImageScaling::ScaleProportionallyDown);
     image.setAccessibilityLabel(Some(&ns(&tf("Bild: {}", &[name]))));
     let note = label(mtm, t("Lädt …"));
+    ide_ui_common::ui_size::set_system_font(&note, ide_ui_common::style::BODY);
     note.setTextColor(Some(&paint::text_muted()));
     page.addSubview(&image);
     page.addSubview(&note);

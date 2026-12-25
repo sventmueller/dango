@@ -7,20 +7,21 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_app_kit::{NSBezierPath, NSColor, NSTableRowView, NSUserInterfaceLayoutDirection};
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 
+use crate::style::chat;
 use ide_ui_common::paint;
 use ide_ui_common::util::guarded;
 
-/// Where the line runs, counted from the leading edge.
-pub const LINE_X: f64 = 13.0;
-/// How far below the row's top the dot sits: in the middle of the first line of text.
-pub const DOT_Y: f64 = 13.0;
+/// Where the line runs at the default text size, counted from the leading edge.
+const LINE_X: f64 = 13.0;
+/// How far below the row's top the dot sits at the default text size: in the middle of the first line of text.
+const DOT_Y: f64 = 13.0;
 const DOT_RADIUS: f64 = 3.5;
-/// The room above a row's card.
-pub const TOP: f64 = 3.0;
+/// The room above a row's card at the default text size.
+const TOP: f64 = 3.0;
 
-/// Where the dot sits at the text size the user chose, still in the middle of the first line.
-fn dot_y() -> f64 {
-    TOP + (DOT_Y - TOP) * crate::style::chat(1.0)
+/// The room above a row's card at the text size the user chose.
+pub fn top() -> f64 {
+    chat(TOP)
 }
 
 /// How a row is marked.
@@ -101,11 +102,11 @@ impl TimelineRow {
     fn draw_mark(&self) {
         let mark = self.ivars().mark.borrow();
         let bounds = self.bounds();
-        let dot_y = dot_y();
+        let (dot_y, line_x, radius) = (chat(DOT_Y), chat(LINE_X), chat(DOT_RADIUS));
         let x = if self.ivars().rtl.get() {
-            bounds.size.width - LINE_X
+            bounds.size.width - line_x
         } else {
-            LINE_X
+            line_x
         };
         if mark.line_above || mark.line_below {
             let top = if mark.line_above { 0.0 } else { dot_y };
@@ -117,8 +118,8 @@ impl TimelineRow {
         }
         if let Some(color) = &mark.dot {
             let rect = NSRect::new(
-                NSPoint::new(x - DOT_RADIUS, dot_y - DOT_RADIUS),
-                NSSize::new(DOT_RADIUS * 2.0, DOT_RADIUS * 2.0),
+                NSPoint::new(x - radius, dot_y - radius),
+                NSSize::new(radius * 2.0, radius * 2.0),
             );
             color.setFill();
             NSBezierPath::bezierPathWithOvalInRect(rect).fill();

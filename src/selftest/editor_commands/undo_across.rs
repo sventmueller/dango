@@ -11,7 +11,7 @@ use ide_lsp::lsp_types::{
 
 use super::super::helpers::{self, text_of, wait_until};
 use super::super::{check, give_up};
-use super::{SCENARIO, controller, open, root};
+use super::{SCENARIO, controller, root};
 use crate::editor::{self, EditorTextView};
 
 const A: &str = "joint-a.txt";
@@ -57,7 +57,7 @@ pub(super) fn run() {
             );
         }
     }
-    if open(A).is_none() || open(B).is_none() {
+    if helpers::open_file(&root(), A).is_none() || helpers::open_file(&root(), B).is_none() {
         return give_up(SCENARIO, "two files of the joint edit open in editors");
     }
     let documents = FILES

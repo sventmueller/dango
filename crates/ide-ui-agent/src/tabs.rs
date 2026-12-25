@@ -29,7 +29,7 @@ pub fn holds_prompts(tab: &AgentTab) -> bool {
     let state = tab.state.borrow();
     state.running()
         || !state.queue().is_empty()
-        || state.handed_turn().is_some()
+        || !state.handed_turns().is_empty()
         || !state.outbox_unclear_list().is_empty()
 }
 

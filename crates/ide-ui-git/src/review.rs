@@ -26,7 +26,8 @@ use splat_i18n::t;
 use crate::diff_view::{self, LineCells};
 use crate::inline::{self, Inline};
 use ide_ui_common::source::{TableRows, TableSource};
-use ide_ui_common::util::{guarded, main_soon, ns, pin_edges, spawn};
+use ide_ui_common::ui_size::scaled;
+use ide_ui_common::util::{Observation, guarded, main_soon, ns, pin_edges, spawn};
 use model::{HUNK_CAP, Row};
 pub use model::{ReviewFile, ReviewHunk};
 use state::State;
@@ -67,7 +68,7 @@ pub trait ReviewOwner {
 /// An excerpt of a hunk's file that its owner made for the review.
 pub struct ReviewExcerpt {
     pub view: Retained<NSView>,
-    /// How tall it stands in the review.
+    /// How tall it stands in the review; after a change of the text size its `intrinsicContentSize` says it anew.
     pub height: f64,
 }
 
@@ -75,7 +76,8 @@ pub struct ReviewIvars {
     owner: Box<dyn ReviewOwner>,
     table: OnceCell<Retained<NSTableView>>,
     text_column: OnceCell<Retained<NSTableColumn>>,
-    cells: LineCells,
+    cells: RefCell<LineCells>,
+    font_watch: OnceCell<Observation>,
     /// Counts the diffs shown, so that marks made for an older one are dropped.
     generation: Cell<u64>,
     /// The label that measures a finding's height.
@@ -175,7 +177,8 @@ impl ReviewDiff {
             owner,
             table: OnceCell::new(),
             text_column: OnceCell::new(),
-            cells: LineCells::new(crate::host::diff_font_size()),
+            cells: RefCell::new(LineCells::new(crate::host::diff_font_size())),
+            font_watch: OnceCell::new(),
             generation: Cell::new(0),
             measure: OnceCell::new(),
             wrap: Cell::new(0.0),
@@ -192,8 +195,12 @@ impl ReviewDiff {
         ide_ui_common::util::set_double_action(&table, &review, objc2::sel!(ideReviewOpenExcerpt:));
         review.addSubview(&scroll);
         pin_edges(&scroll, &review);
+        review.ivars().cells.borrow().size_columns(&table);
+        ide_ui_common::ui_size::follow_row_heights(&table);
         let _ = review.ivars().table.set(table);
         let _ = review.ivars().text_column.set(text_column);
+        let watch = diff_view::follow_font(mtm, &review, crate::host::diff_font_size, ReviewDiff::take_cells);
+        let _ = review.ivars().font_watch.set(watch);
         review
     }
 
@@ -217,12 +224,30 @@ impl ReviewDiff {
         for view in gone {
             self.ivars().owner.excerpt_closed(&view);
         }
-        if let (Some(column), state) = (self.ivars().text_column.get(), self.ivars().state.borrow()) {
-            let lines = state.files.iter().flat_map(|f| &f.diff.hunks).flat_map(|h| &h.lines);
-            self.ivars().cells.fit(column, lines);
-        }
+        self.fit_text_column();
         self.mark_lines();
         self.table().reloadData();
+    }
+
+    fn fit_text_column(&self) {
+        if let (Some(column), state) = (self.ivars().text_column.get(), self.ivars().state.borrow()) {
+            let lines = state.files.iter().flat_map(|f| &f.diff.hunks).flat_map(|h| &h.lines);
+            self.ivars().cells.borrow().fit(column, lines);
+        }
+    }
+
+    /// Shows the lines in `cells`, made for the new size of a diff's text.
+    fn take_cells(&self, cells: LineCells) {
+        cells.size_columns(self.table());
+        self.ivars().cells.replace(cells);
+        self.fit_text_column();
+        for excerpt in self.ivars().excerpts.borrow_mut().values_mut() {
+            let height = excerpt.view.intrinsicContentSize().height;
+            if height > 0.0 {
+                excerpt.height = height;
+            }
+        }
+        diff_view::rebuild(self.table());
     }
 
     /// Makes the marks inside the lines: at once for a small diff, on a thread of its own for a large one, whose
@@ -350,6 +375,7 @@ impl ReviewDiff {
                 let mark = state.inline.get(f).and_then(|marks| marks.get(h, l));
                 self.ivars()
                     .cells
+                    .borrow()
                     .cell(table, &column?.identifier().to_string(), line, mark)
             }
             Row::More(f, h) => {
@@ -361,36 +387,39 @@ impl ReviewDiff {
 
     fn height(&self, row: isize) -> f64 {
         match self.row(row) {
-            Some(Row::File(_)) => FILE_HEIGHT,
-            Some(Row::Notice(_)) => NOTICE_HEIGHT,
-            Some(Row::Hunk(..)) => diff_view::HUNK_HEIGHT,
-            Some(Row::More(..)) => MORE_HEIGHT,
+            Some(Row::File(_)) => scaled(FILE_HEIGHT),
+            Some(Row::Notice(_)) => scaled(NOTICE_HEIGHT),
+            Some(Row::Hunk(..)) => scaled(diff_view::HUNK_HEIGHT),
+            Some(Row::More(..)) => scaled(MORE_HEIGHT),
             Some(Row::Excerpt(f, h)) => {
                 let state = self.ivars().state.borrow();
                 let key = state.files.get(f).map(|file| (file.path().to_path_buf(), h));
                 let excerpts = self.ivars().excerpts.borrow();
                 key.and_then(|key| excerpts.get(&key).map(|e| e.height))
-                    .unwrap_or(MORE_HEIGHT)
+                    .unwrap_or(scaled(MORE_HEIGHT))
             }
             Some(Row::Note(f, h, n)) => {
                 let state = self.ivars().state.borrow();
-                state.note(f, h, n).map_or(NOTICE_HEIGHT, |text| self.note_height(text))
+                state
+                    .note(f, h, n)
+                    .map_or(scaled(NOTICE_HEIGHT), |text| self.note_height(text))
             }
-            Some(Row::Line(..)) | None => self.ivars().cells.line_height(),
+            Some(Row::Line(..)) | None => self.ivars().cells.borrow().line_height(),
         }
     }
 
     /// The width a finding wraps at, from the review's own, which its table fills.
     fn note_width(&self) -> f64 {
-        (self.bounds().size.width - cells::NOTE_LEADING - cells::NOTE_SYMBOL - cells::NOTE_CHROME).max(120.0)
+        (self.bounds().size.width - scaled(cells::NOTE_LEADING + cells::NOTE_SYMBOL + cells::NOTE_CHROME)).max(120.0)
     }
 
     fn note_height(&self, text: &str) -> f64 {
         let field = self.ivars().measure.get_or_init(|| cells::note_label(self.mtm(), ""));
+        field.setFont(Some(&cells::note_font()));
         field.setStringValue(&ns(text));
         let bounds = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(self.note_width(), 100_000.0));
         let height = field.cell().map_or(16.0, |cell| cell.cellSizeForBounds(bounds).height);
-        height.ceil() + 2.0 * cells::NOTE_PAD
+        height.ceil() + 2.0 * scaled(cells::NOTE_PAD)
     }
 
     /// The findings wrap anew at the new width.

@@ -220,9 +220,10 @@ impl Control {
         }
     }
 
-    /// Whether the user confirmed `identity`; asked once.
-    pub(super) fn take_confirmed(&mut self, identity: &Identity) -> bool {
-        self.confirmed.take_if(|confirmed| confirmed == identity).is_some()
+    /// Whether the user confirmed `identity`; it counts until the copy is of it, so that a probe beside the round that
+    /// starts the copy anew does not ask again.
+    pub(super) fn is_confirmed(&self, identity: &Identity) -> bool {
+        self.confirmed.as_ref() == Some(identity)
     }
 
     /// Has the next connection to another identity ask again, even about the one asked about last.
@@ -314,10 +315,18 @@ mod tests {
         assert_eq!(control.stranger(&at("c")), Stranger::Ask);
         control.accept(&at("b"));
         assert!(control.asks(), "the question is about another one by now");
-        assert!(!control.take_confirmed(&at("c")));
+        assert!(!control.is_confirmed(&at("c")));
         control.open();
         assert_eq!(control.stranger(&at("b")), Stranger::Confirmed);
-        assert!(control.take_confirmed(&at("b")) && !control.take_confirmed(&at("b")));
+        assert!(control.is_confirmed(&at("b")));
+        assert_eq!(
+            control.stranger(&at("b")),
+            Stranger::Confirmed,
+            "a probe beside the round"
+        );
+        assert!(!control.asks());
+        control.found(probed());
+        assert!(!control.is_confirmed(&at("b")), "the copy is of it now");
     }
 
     #[test]

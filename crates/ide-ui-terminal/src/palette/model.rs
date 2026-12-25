@@ -234,9 +234,27 @@ pub(crate) fn first_shown(first: usize, selected: usize, shown: usize, count: us
     first.min(count.saturating_sub(shown))
 }
 
+/// How many rows of `row` points fit into `room`, at least one and at most `most`.
+pub(crate) fn rows_in(room: f64, row: f64, most: usize) -> usize {
+    let mut left = room;
+    let fitting = (0..most).take_while(|_| {
+        left -= row;
+        left >= 0.0
+    });
+    fitting.count().max(1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_rows_that_fit_are_shown_and_one_in_any_case() {
+        assert_eq!(rows_in(f64::INFINITY, 28.0, 12), 12);
+        assert_eq!(rows_in(28.0 * 12.0, 28.0, 12), 12);
+        assert_eq!(rows_in(100.0, 28.0, 12), 3);
+        assert_eq!(rows_in(-5.0, 28.0, 12), 1);
+    }
 
     const ENTRIES: &[(&str, &str)] = &[
         ("Neuer Tab", "new tab Opens a tab."),

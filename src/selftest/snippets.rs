@@ -7,10 +7,11 @@ use std::path::PathBuf;
 use ide_ui_lsp::probe::completion;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
-use objc2::{MainThreadMarker, MainThreadOnly, sel};
-use objc2_app_kit::{NSAlertSecondButtonReturn, NSApplication, NSStandardKeyBindingResponding};
+use objc2::{MainThreadMarker, sel};
+use objc2_app_kit::{NSAlertSecondButtonReturn, NSStandardKeyBindingResponding};
 use objc2_foundation::NSRange;
 
+use super::editor_commands::{selection, send};
 use super::helpers::{self, text_of, type_chars, utf16_offset_of, wait_for, wait_until};
 use super::{check, finish, give_up, give_up_saying, snapshot};
 use crate::editor::{self, EditorTextView};
@@ -46,34 +47,15 @@ fn controller() -> Option<Retained<WindowController>> {
     window::for_project(&root())
 }
 
-fn open(file: &str) -> Option<Retained<EditorTextView>> {
-    let controller = controller()?;
-    let path = root().join(file);
-    controller.tabs().open_file(&path);
-    editor::editor_for(&controller, &path)
-}
-
-/// Sends `action` to `view` as the menu bar does.
-fn send(view: &EditorTextView, action: Sel) {
-    let app = NSApplication::sharedApplication(view.mtm());
-    // SAFETY: An action the editor answers, sent to it with no sender, as a key equivalent sends it.
-    unsafe { app.sendAction_to_from(action, Some(view), None) };
-}
-
 /// Presses `command` in `view` as the keyboard does.
 fn press(view: &EditorTextView, command: Sel) {
     // SAFETY: A command of the standard key bindings, which the text view answers.
     unsafe { view.doCommandBySelector(command) };
 }
 
-fn selection(view: &EditorTextView) -> (usize, usize) {
-    let range = view.selectedRange();
-    (range.location, range.length)
-}
-
 /// Asks for completions in main.rs with the cursor at `at` and calls `then` with the editor once the list shows.
 fn list_at(at: usize, then: impl FnOnce(Retained<EditorTextView>) + 'static) {
-    let Some(view) = open("main.rs") else {
+    let Some(view) = helpers::open_file(&root(), "main.rs") else {
         return give_up(SCENARIO, "main.rs opens in an editor");
     };
     view.setSelectedRange(NSRange::new(at, 0));
@@ -115,7 +97,10 @@ pub(crate) fn run() {
     if let Some(sheet) = window.attachedSheet() {
         window.endSheet_returnCode(&sheet, NSAlertSecondButtonReturn);
     }
-    wait_until(|| open("main.rs").is_some(), |_| list_at(TYPED, undone_at_once));
+    wait_until(
+        || helpers::open_file(&root(), "main.rs").is_some(),
+        |_| list_at(TYPED, undone_at_once),
+    );
 }
 
 /// The list of both files' snippets, and Undo after inserting one.
@@ -211,7 +196,7 @@ fn after_a_change(view: Retained<EditorTextView>) {
 
 /// A language without a file yet gets one with an example.
 fn new_file() {
-    let Some(notes) = open("notes.md") else {
+    let Some(notes) = helpers::open_file(&root(), "notes.md") else {
         return give_up(SCENARIO, "notes.md opens in an editor");
     };
     send(&notes, sel!(ideEditSnippets:));

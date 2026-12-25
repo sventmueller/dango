@@ -31,6 +31,7 @@ pub(crate) use model::first_shown;
 pub use model::{RankQuery, RankText, glyphs, rank};
 
 use ide_ui_common::paint;
+use ide_ui_common::ui_size;
 use ide_ui_common::util::{activate, guarded, label, ns};
 
 /// How many entries show at once.
@@ -39,6 +40,13 @@ const SHOWN: usize = 12;
 const WIDTH: f64 = 560.0;
 const ROW_HEIGHT: f64 = 28.0;
 const RADIUS: f64 = 12.0;
+/// How far the palette stays from the top and from the bottom of what it opens over.
+const TOP: f64 = 24.0;
+const BOTTOM: f64 = 10.0;
+/// The height of the search line, the divider and the room around the rows.
+const AROUND_ROWS: f64 = 66.0;
+/// The size of the magnifying glass in the search line.
+const GLASS: f64 = 18.0;
 
 /// A section of a grouped palette, in the order its results should show.
 pub struct Group {
@@ -212,7 +220,7 @@ fn search_line(mtm: MainThreadMarker, placeholder: &str) -> (Retained<NSView>, R
         cell.setScrollable(true);
         cell.setWraps(false);
     }
-    let glass = ide_ui_common::util::symbol_at("magnifyingglass", "", 18.0)
+    let glass = ide_ui_common::util::symbol_at("magnifyingglass", "", GLASS)
         .map(|image| NSImageView::imageViewWithImage(&image, mtm));
     let line = NSStackView::new(mtm);
     line.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
@@ -225,6 +233,7 @@ fn search_line(mtm: MainThreadMarker, placeholder: &str) -> (Retained<NSView>, R
         right: 14.0,
     });
     if let Some(glass) = glass {
+        ui_size::follow_image_symbol(&glass, GLASS);
         glass.setContentTintColor(Some(&paint::text_muted()));
         line.addArrangedSubview(&glass);
     }
@@ -426,11 +435,12 @@ fn open_inner(
     activate([
         root.centerXAnchor().constraintEqualToAnchor(&content.centerXAnchor()),
         root.topAnchor()
-            .constraintEqualToAnchor_constant(&safe.topAnchor(), if quick_open { 8.0 } else { 24.0 }),
+            .constraintEqualToAnchor_constant(&safe.topAnchor(), if quick_open { 8.0 } else { TOP }),
         root.widthAnchor()
             .constraintLessThanOrEqualToAnchor_constant(&content.widthAnchor(), -32.0),
         wide,
     ]);
+    ide_ui_common::scale::follow(&root);
     let previous = window.firstResponder().map(|responder| Weak::from_retained(&responder));
     let found = (0..entries.len()).collect();
     *state.palette.borrow_mut() = Some(Palette {
@@ -642,9 +652,17 @@ fn starts_group(grouped: &Grouped, first: usize, index: usize) -> bool {
 
 fn viewport(palette: &Palette) -> (usize, usize) {
     let Some(grouped) = &palette.grouped else {
+        // SAFETY: The palette's view is in the view it opened over, which AppKit keeps while it is.
+        let content = unsafe { palette.root.superview() };
+        let height = content
+            .map(|content| content.safeAreaLayoutGuide().frame().size.height)
+            .filter(|height| *height > 0.0)
+            .unwrap_or(f64::INFINITY);
+        let room = height - TOP - BOTTOM - ui_size::scaled(AROUND_ROWS);
+        let shown = model::rows_in(room, ui_size::scaled(ROW_HEIGHT), SHOWN);
         return (
-            model::first_shown(palette.first, palette.selected, SHOWN, palette.found.len()),
-            SHOWN,
+            model::first_shown(palette.first, palette.selected, shown, palette.found.len()),
+            shown,
         );
     };
     let height = palette
@@ -654,15 +672,15 @@ fn viewport(palette: &Palette) -> (usize, usize) {
         .map(|content| content.safeAreaLayoutGuide().frame().size.height - 20.0);
     let height = height
         .filter(|height| *height > 0.0)
-        .unwrap_or(quick_open::HEIGHT)
-        .min(quick_open::HEIGHT);
+        .unwrap_or(f64::INFINITY)
+        .min(ui_size::scaled(quick_open::HEIGHT));
     let mut first = palette.first.min(palette.selected);
     loop {
-        let mut available = height - 76.0;
+        let mut available = height - ui_size::scaled(76.0);
         let mut count = 0;
         for index in (first..palette.found.len()).take(SHOWN) {
             let group_space = if starts_group(grouped, first, index) { 16.0 } else { 0.0 };
-            available -= quick_open::ROW_HEIGHT + group_space;
+            available -= ui_size::scaled(quick_open::ROW_HEIGHT + group_space);
             if available < 0.0 && count > 0 {
                 break;
             }
@@ -680,6 +698,7 @@ fn paint(row: &Row, entry: &Entry, selected: bool, grouped: Option<&Grouped>) {
     row.view.setAccessibilitySelected(selected);
     let background = if let Some(grouped) = grouped {
         let image = grouped.icon.as_ref().and_then(|icon| icon(entry.tag));
+        let image = image.map(|image| quick_open::at_interface_size(&image));
         if let Some(icon) = &row.icon {
             icon.setImage(image.as_deref());
         }

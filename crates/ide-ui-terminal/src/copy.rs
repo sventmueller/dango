@@ -14,6 +14,7 @@ use crate::held::copy::model::{self, CopyKey, CopyMode, Step};
 use crate::held::copy::{Copy, CopyState};
 use crate::view::TerminalView;
 use ide_ui_common::paint;
+use ide_ui_common::ui_size::{self, scaled};
 use ide_ui_common::util::ns;
 
 /// The copy-mode key of a key press; none for one with ⌘, which belongs to the menus.
@@ -66,10 +67,8 @@ fn cursor_view(mtm: MainThreadMarker) -> Retained<NSView> {
 /// The status in a capsule of the system's material, as macOS shows a mode it is in.
 fn status_badge(mtm: MainThreadMarker) -> (Retained<NSView>, Retained<NSTextField>) {
     let label = ide_ui_common::util::label(mtm, "");
-    label.setFont(Some(&objc2_app_kit::NSFont::systemFontOfSize_weight(
-        objc2_app_kit::NSFont::smallSystemFontSize(),
-        ide_ui_terminal_render::constant!(objc2_app_kit::NSFontWeightMedium),
-    )));
+    let font = ide_ui_common::style::medium(objc2_app_kit::NSFont::smallSystemFontSize());
+    ide_ui_common::ui_size::set_font(&label, &font);
     label.setTextColor(Some(&paint::text_muted()));
     let badge = objc2_app_kit::NSVisualEffectView::new(mtm);
     badge.setMaterial(objc2_app_kit::NSVisualEffectMaterial::Popover);
@@ -77,7 +76,6 @@ fn status_badge(mtm: MainThreadMarker) -> (Retained<NSView>, Retained<NSTextFiel
     badge.setState(objc2_app_kit::NSVisualEffectState::Active);
     badge.setWantsLayer(true);
     if let Some(layer) = badge.layer() {
-        layer.setCornerRadius(BADGE_HEIGHT / 2.0);
         layer.setMasksToBounds(true);
         layer.setBorderWidth(0.5);
         layer.setBorderColor(Some(&paint::border().CGColor()));
@@ -131,7 +129,14 @@ impl CopyState {
         };
         view.addSubview(&copy.cursor);
         view.addSubview(&copy.badge);
+        let badge = copy.badge.clone();
         *self.on.borrow_mut() = Some(copy);
+        let id = view.id();
+        ui_size::keep(&*badge, ui_size::Aspect::Layout, move |_| {
+            if let Some(view) = crate::find(id) {
+                view.ivars().copy.follow(&view);
+            }
+        });
         view.ivars().field.hide_prompt(view);
         if let Some(window) = view.window() {
             window.makeFirstResponder(Some(view));
@@ -263,20 +268,22 @@ impl CopyState {
         copy.status.sizeToFit();
         let bounds = view.bounds().size;
         let fitted = copy.status.frame().size;
-        copy.status.setFrameOrigin(NSPoint::new(
-            BADGE_PADDING,
-            ((BADGE_HEIGHT - fitted.height) / 2.0).round(),
-        ));
-        let width = fitted.width + 2.0 * BADGE_PADDING;
+        let (tall, padding) = (scaled(BADGE_HEIGHT), scaled(BADGE_PADDING));
+        copy.status
+            .setFrameOrigin(NSPoint::new(padding, ((tall - fitted.height) / 2.0).round()));
+        let width = fitted.width + 2.0 * padding;
         let y = if view.isFlipped() {
-            bounds.height - BADGE_HEIGHT - BADGE_MARGIN
+            bounds.height - tall - BADGE_MARGIN
         } else {
             BADGE_MARGIN
         };
         copy.badge.setFrame(NSRect::new(
             NSPoint::new((bounds.width - width - BADGE_MARGIN).max(0.0), y.max(0.0)),
-            NSSize::new(width, BADGE_HEIGHT),
+            NSSize::new(width, tall),
         ));
+        if let Some(layer) = copy.badge.layer() {
+            layer.setCornerRadius(tall / 2.0);
+        }
     }
 
     #[cfg(feature = "selftest")]

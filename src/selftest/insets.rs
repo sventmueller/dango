@@ -17,7 +17,7 @@ use objc2_foundation::{NSPoint, NSRange, NSRect};
 use splat_i18n::t;
 
 use super::helpers::{self, editor, wait_until};
-use super::{check, finish, give_up, give_up_saying, snapshot};
+use super::{check, finish, give_up, give_up_saying};
 use crate::editor::insets::{self, Inset, Layer, Place};
 use crate::editor::{self, EditorTextView};
 use crate::util::ns;
@@ -96,12 +96,6 @@ fn redraw(view: &EditorTextView) {
         window.displayIfNeeded();
     }
     view.display();
-}
-
-fn picture(name: &str) {
-    if let Some(window) = controller().and_then(|c| c.window()) {
-        snapshot(&window, name);
-    }
 }
 
 /// Presses and lets go of the mouse at `point` of `view`, through the view a hit test finds there, as AppKit does.
@@ -191,7 +185,7 @@ fn empty_shown(undo_before: bool) {
             && !view.document().is_dirty(),
         format!("{:?}", view.document().text().to_string()),
     );
-    picture("insets-empty");
+    helpers::picture_of(&root(), "insets-empty");
     insets::clear(&view, Layer::Inlay);
     if let Some(controller) = controller() {
         controller.tabs().open_file(&root().join(FILE));
@@ -259,7 +253,7 @@ fn gate() {
         ],
     );
     redraw(&view);
-    picture("insets-gate");
+    helpers::picture_of(&root(), "insets-gate");
     line_start_and_graphemes(&view, &before, undo_before);
     wait_until(
         || gate_view().is_some_and(|view| shown_at(&view, Layer::Blame, 0).is_some()),
@@ -365,7 +359,7 @@ fn caret_at_gap(view: &EditorTextView, before: &Before) {
             before.x(p.value)
         ),
     );
-    picture("insets-caret");
+    helpers::picture_of(&root(), "insets-caret");
 }
 
 /// Where the text view's insertion indicator stands, in its coordinates, wherever AppKit put it.
@@ -512,7 +506,7 @@ fn marked_text(view: &EditorTextView) {
             && line.as_deref() == Some("let valueにほん = 1;"),
         format!("{line:?}, kerns {kerns:?}"),
     );
-    picture("insets-marked");
+    helpers::picture_of(&root(), "insets-marked");
     // SAFETY: The inserted object is an NSString, one of the two types this method accepts.
     unsafe { view.insertText_replacementRange(&ns("日本"), replace) };
     wait_until(
@@ -637,7 +631,7 @@ fn wrap() {
             }) && line_top.zip(anchor).is_some_and(|(top, a)| a.origin.y > top),
             format!("{drawn:?}, anchor {anchor:?}, line top {line_top:?}"),
         );
-        picture("insets-wrapped");
+        helpers::picture_of(&root(), "insets-wrapped");
         ide_ui_editor::probe::toggle_wrap(&view);
         wait_until(
             || gate_view().is_some_and(|view| !ide_ui_editor::probe::wraps(&view)),
@@ -672,7 +666,7 @@ fn fold() {
                 }),
             format!("{header:?}, placeholders {placeholders:?}, folded inset {folded:?}"),
         );
-        picture("insets-folded");
+        helpers::picture_of(&root(), "insets-folded");
         ide_ui_editor::probe::folds::unfold_all(&view);
         check(
             "the editor stays on TextKit 2 throughout",
@@ -718,7 +712,7 @@ fn appearances(view: &EditorTextView) {
         let ratio = ide_ui_editor::probe::insets::contrast(view).unwrap_or(0.0);
         ok &= ratio >= needed;
         seen.push(format!("{label} {ratio:.2}:1"));
-        picture(&format!("insets-{label}"));
+        helpers::picture_of(&root(), &format!("insets-{label}"));
     }
     ide_ui_editor::probe::insets::force_increased_contrast(false);
     if let Some(window) = controller.window() {

@@ -19,6 +19,7 @@ use crate::held::completer::Completer;
 use crate::held::field::{FieldPart, InputField};
 use crate::held::menu::{Caret, CompletionMenu, Menu, Row};
 use ide_ui_common::paint;
+use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::{guarded, ns};
 
 /// How long a Tab waits for the delayed stage before it completes with what the instant stage has.
@@ -101,7 +102,7 @@ fn row(mtm: MainThreadMarker, view: u64, index: usize, font: &NSFont) -> Row {
     name.setFont(Some(font));
     name.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     let about = ide_ui_common::util::label(mtm, "");
-    about.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::SMALL)));
+    about.setFont(Some(&ide_ui_common::ui_size::system(ide_ui_common::style::SMALL)));
     about.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     for label in [&name, &about] {
         ide_ui_common::util::hide_from_voiceover(label);
@@ -145,8 +146,8 @@ impl Menu {
             for label in [&row.name, &row.about] {
                 label.sizeToFit();
             }
-            name_width = name_width.max(row.name.frame().size.width.min(NAME_WIDEST));
-            about_width = about_width.max(row.about.frame().size.width.min(ABOUT_WIDEST));
+            name_width = name_width.max(row.name.frame().size.width.min(scaled(NAME_WIDEST)));
+            about_width = about_width.max(row.about.frame().size.width.min(scaled(ABOUT_WIDEST)));
         }
         (name_width, about_width)
     }
@@ -155,14 +156,15 @@ impl Menu {
     /// `name_width` wide.
     fn lay_out(&self, shown: usize, size: NSSize, about_x: f64, name_width: f64) {
         let inner = size.width - 2.0 * PADDING;
+        let row_height = scaled(ROW_HEIGHT);
         for (at, row) in self.rows.iter().enumerate().take(shown) {
-            let top = size.height - PADDING - (at + 1) as f64 * ROW_HEIGHT;
+            let top = size.height - PADDING - (at + 1) as f64 * row_height;
             row.view
-                .setFrame(NSRect::new(NSPoint::new(PADDING, top), NSSize::new(inner, ROW_HEIGHT)));
+                .setFrame(NSRect::new(NSPoint::new(PADDING, top), NSSize::new(inner, row_height)));
             let place = |label: &NSTextField, x: f64, wide: f64| {
                 let tall = label.intrinsicContentSize().height;
                 label.setFrame(NSRect::new(
-                    NSPoint::new(x, ((ROW_HEIGHT - tall) / 2.0).round()),
+                    NSPoint::new(x, ((row_height - tall) / 2.0).round()),
                     NSSize::new(wide.max(0.0), tall),
                 ));
             };
@@ -273,7 +275,7 @@ fn stepped(selected: usize, count: usize, down: bool) -> usize {
 /// How many rows fit into `room` points, at least one.
 fn rows_that_fit(room: f64) -> usize {
     (1..=SHOWN)
-        .take_while(|rows| 2.0 * PADDING + *rows as f64 * ROW_HEIGHT <= room)
+        .take_while(|rows| 2.0 * PADDING + *rows as f64 * scaled(ROW_HEIGHT) <= room)
         .last()
         .unwrap_or(1)
 }
@@ -285,9 +287,9 @@ fn menu_frame(bounds: NSSize, anchor: Option<NSRect>, raw: bool, shown: usize, w
     let (name_width, about_width) = widths;
     let gap = if about_width > 0.0 { GAP } else { 0.0 };
     let width = (2.0 * (PADDING + TEXT_X) + name_width + gap + about_width)
-        .max(NARROWEST)
+        .max(scaled(NARROWEST))
         .min(bounds.width - 2.0 * PADDING);
-    let height = 2.0 * PADDING + shown as f64 * ROW_HEIGHT;
+    let height = 2.0 * PADDING + shown as f64 * scaled(ROW_HEIGHT);
     let left = anchor.map_or(PADDING, |rect| rect.origin.x - PADDING - TEXT_X);
     let x = left.min(bounds.width - width - PADDING).max(PADDING);
     let y = match anchor.filter(|_| raw) {
@@ -460,7 +462,7 @@ impl CompletionMenu {
         if found.len() < 2 {
             return;
         }
-        let font = FieldPart::font(view);
+        let font = FieldPart::face(scaled(ide_ui_common::style::BODY));
         let start = completion.start;
         let mtm = view.mtm();
         let background = NSVisualEffectView::new(mtm);

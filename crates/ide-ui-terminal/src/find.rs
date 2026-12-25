@@ -308,6 +308,7 @@ impl FindBar {
         }
         let root = ground(mtm, &row);
         root.setHidden(true);
+        ide_ui_common::scale::follow(&root);
         FindBar {
             root,
             field,

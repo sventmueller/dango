@@ -106,7 +106,14 @@ pub(super) fn rename(panel: &WorkspacesPanel, target: &Row) {
     let mtm = panel.mtm();
     let current = panel.workspaces_host().name(target.id).unwrap_or_default();
     let field = NSTextField::textFieldWithString(&ns(&current), mtm);
-    field.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NAME_FIELD));
+    ide_ui_common::scale::follow(&field);
+    field.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(
+            ide_ui_common::ui_size::scaled(NAME_FIELD.width),
+            ide_ui_common::ui_size::scaled(NAME_FIELD.height),
+        ),
+    ));
     if let Some(folder) = target.folder.as_deref().and_then(Path::file_name) {
         field.setPlaceholderString(Some(&ns(&folder.to_string_lossy())));
     }

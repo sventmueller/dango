@@ -23,6 +23,9 @@ use ide_ui_common::util::{ns, symbol};
 /// The text view's height on one line, and at most before it scrolls.
 pub(crate) const GROWS: Shape = Shape::Grows { min: 20.0, max: 180.0 };
 
+/// The side of the send button at the default text size.
+const SEND: f64 = 26.0;
+
 /// What the pills below the text show of the session's settings and whether they take clicks.
 pub(crate) struct Pills {
     pub(crate) model: ModelPill,
@@ -56,6 +59,8 @@ pub(crate) struct SandboxPill {
 pub(crate) struct Composer {
     card: Retained<NSBox>,
     pub(crate) field: Rc<ComposeField>,
+    attach: Retained<NSButton>,
+    slash: Retained<NSButton>,
     model: Retained<NSButton>,
     mode: Retained<NSButton>,
     sandbox: Retained<NSButton>,
@@ -66,7 +71,7 @@ pub(crate) struct Composer {
 
 /// The composer's card around `column`, which VoiceOver reads as the input.
 fn card(mtm: MainThreadMarker, column: &NSView) -> Retained<NSBox> {
-    let card = ui::framed(
+    let card = ui::framed_kept(
         mtm,
         column,
         &paint::border(),
@@ -111,7 +116,11 @@ impl Composer {
                 &parts.send,
             ],
         );
-        let card = card(mtm, &ui::column(mtm, 8.0, &[&field.chips, &field.editor, &footer]));
+        let column = ui::column(mtm, 8.0, &[&field.chips, &field.editor, &footer]);
+        for stack in [&footer, &column] {
+            ui::keep_spacing(stack, 8.0);
+        }
+        let card = card(mtm, &column);
         if let Some(mic) = &field.mic {
             mic.button
                 .centerXAnchor()
@@ -122,6 +131,8 @@ impl Composer {
         Composer {
             card,
             field,
+            attach: parts.attach,
+            slash: parts.slash,
             model: parts.model,
             mode: parts.mode,
             sandbox: parts.sandbox,
@@ -164,6 +175,11 @@ impl Composer {
         self.field.text_size_changed();
         self.model.setFont(Some(&style::chat_small()));
         self.mode.setFont(Some(&style::chat_small()));
+        for button in [&self.attach, &self.slash] {
+            ui::resize_symbol(button, style::chat(13.0));
+        }
+        ui::resize_symbol(&self.sandbox, style::chat(12.0));
+        size_send(&self.send);
     }
 
     /// Names the agent the message goes to, for VoiceOver.
@@ -247,15 +263,31 @@ impl Footer {
             mtm,
             "plus",
             t("Dateien oder Bilder anhängen"),
-            13.0,
+            style::chat(13.0),
             target,
             sel!(ideAgentAttach:),
             0,
         );
-        let slash = ui::symbol_button(mtm, "slash.circle", t("Befehle"), 13.0, target, sel!(ideAgentSlash:), 0);
+        let slash = ui::symbol_button(
+            mtm,
+            "slash.circle",
+            t("Befehle"),
+            style::chat(13.0),
+            target,
+            sel!(ideAgentSlash:),
+            0,
+        );
         let model = pill(mtm, target, sel!(ideAgentModelMenu:), t("Modell und Denktiefe"));
         let mode = pill(mtm, target, sel!(ideAgentModeMenu:), t("Freigabemodus"));
-        let sandbox = ui::symbol_button(mtm, "shield", t("Sandbox"), 12.0, target, sel!(ideAgentSandbox:), 0);
+        let sandbox = ui::symbol_button(
+            mtm,
+            "shield",
+            t("Sandbox"),
+            style::chat(12.0),
+            target,
+            sel!(ideAgentSandbox:),
+            0,
+        );
         let send = send_button(mtm, target);
         Footer {
             attach,
@@ -288,23 +320,33 @@ fn send_button(mtm: MainThreadMarker, target: &AnyObject) -> Retained<NSButton> 
     let send = ui::symbol_button(mtm, "arrow.up", t("Senden"), 12.0, target, sel!(ideAgentSend:), 0);
     let glass = has_glass(&send);
     send.setImage(symbol(send_symbols(glass).0, t("Senden")).as_deref());
-    let (points, weight) = if glass {
+    if glass {
         send.setBordered(true);
         send.setBezelStyle(NSBezelStyle::Glass);
         send.setBorderShape(NSControlBorderShape::Circle);
         send.setTintProminence(NSTintProminence::Primary);
         send.setContentTintColor(None);
-        (12.0, constant!(objc2_app_kit::NSFontWeightBold))
     } else {
         send.setContentTintColor(Some(&paint::accent()));
+    }
+    ui::fixed_width(&send, SEND);
+    ui::fixed_height(&send, SEND);
+    size_send(&send);
+    send
+}
+
+/// Gives the send button the size that goes with the text size.
+fn size_send(send: &NSButton) {
+    let (points, weight) = if has_glass(send) {
+        (12.0, constant!(objc2_app_kit::NSFontWeightBold))
+    } else {
         (22.0, constant!(objc2_app_kit::NSFontWeightRegular))
     };
     send.setSymbolConfiguration(Some(
-        &objc2_app_kit::NSImageSymbolConfiguration::configurationWithPointSize_weight(points, weight),
+        &objc2_app_kit::NSImageSymbolConfiguration::configurationWithPointSize_weight(style::chat(points), weight),
     ));
-    ui::fixed_width(&send, 26.0);
-    ui::fixed_height(&send, 26.0);
-    send
+    let side = Some(style::chat(SEND));
+    ui::resize(send, side, side);
 }
 
 #[cfg(feature = "selftest")]

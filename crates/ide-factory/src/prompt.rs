@@ -31,7 +31,7 @@ pub fn default_template(kind: PromptKind) -> &'static str {
              pattern per line) and Risk (low, medium or high)."
         }
         PromptKind::Build => {
-            "Carry out this order in this worktree. Do not commit; Dango commits after your turn. Stay within the \
+            "Carry out this order in this worktree. Do not commit; the factory commits after your turn. Stay within the \
              path scope if there is one.\n\n# {{title}}\n\n{{goal}}\n\n{{spec}}\n\n## Acceptance criteria\n\n\
              {{criteria}}\n\n{{scope}}\n\n{{contract}}"
         }
@@ -44,7 +44,7 @@ pub fn default_template(kind: PromptKind) -> &'static str {
              {{contract}}"
         }
         PromptKind::Handoff => {
-            "You take over this order from another agent; the worktree holds its work so far. Do not commit; Dango \
+            "You take over this order from another agent; the worktree holds its work so far. Do not commit; the factory \
              commits after your turn. Stay within the path scope if there is one.\n\n# {{title}}\n\n{{goal}}\n\n\
              {{spec}}\n\n## Acceptance criteria\n\n{{criteria}}\n\n{{scope}}\n\n## What happened so far\n\n\
              {{summary}}\n\n{{contract}}"

@@ -5,6 +5,8 @@ use std::ops::Range;
 
 use ide_document::typing::{self, Step};
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::scale;
+use ide_ui_common::ui_size::scaled;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::NSTextInputClient;
@@ -203,7 +205,11 @@ fn replace(view: &EditorTextView, range: NSRange, text: &str) {
 pub(crate) fn go_to_line(view: &EditorTextView) {
     let mtm = view.mtm();
     let field = NSTextField::textFieldWithString(&ns(""), mtm);
-    field.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(120.0, 24.0)));
+    scale::follow(&field);
+    field.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(scaled(120.0), scaled(24.0)),
+    ));
     let alert = Alert::new(mtm, t("Gehe zu Zeile"))
         .button(t("OK"), Role::Plain)
         .button(t("Abbrechen"), Role::Plain)

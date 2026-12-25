@@ -109,6 +109,40 @@ fn a_removal_that_failed_while_the_link_is_off_goes_again_after_its_pause_until_
 }
 
 #[test]
+fn a_removal_an_earlier_run_owed_goes_out_as_the_app_starts_with_the_link_off() {
+    let stage = stage(Vec::new());
+    let (cx, fake) = stage.linked("mac");
+    cx.enabled.set(false);
+    take_left(&cx, true);
+    assert_eq!(fake.names("delete"), ["mac-mac"]);
+    assert_eq!(cx.noted_removal.get(), Some(true));
+    ended(&cx, Ok(()), "a test");
+    assert_eq!(cx.noted_removal.get(), Some(false));
+}
+
+#[test]
+fn a_removal_an_earlier_run_owed_is_forgotten_where_the_link_is_on() {
+    let stage = stage(Vec::new());
+    let (cx, fake) = stage.linked("mac");
+    take_left(&cx, true);
+    assert!(fake.names("delete").is_empty());
+    assert_eq!(cx.noted_removal.get(), Some(false));
+}
+
+#[test]
+fn an_owed_removal_is_noted_on_the_disk_until_it_succeeds() {
+    let stage = stage(Vec::new());
+    let (cx, _fake) = stage.linked("mac");
+    switch(&cx, false);
+    fails(&cx);
+    assert_eq!(cx.noted_removal.get(), Some(true));
+    cx.upload.replace(Upload::Owed { from: Instant::now() });
+    remove_again(&cx);
+    ended(&cx, Ok(()), "a test");
+    assert_eq!(cx.noted_removal.get(), Some(false));
+}
+
+#[test]
 fn a_removal_owed_is_dropped_once_this_app_writes_again() {
     let stage = stage(Vec::new());
     let (cx, fake) = stage.linked("mac");

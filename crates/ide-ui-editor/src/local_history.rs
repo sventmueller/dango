@@ -13,6 +13,8 @@ use ide_core::lane::READS;
 use ide_document::history::{Entry, Kept, Reason, Version};
 use ide_document::merge;
 use ide_ui_common::alert::warn;
+use ide_ui_common::scale;
+use ide_ui_common::ui_size::scaled;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -243,6 +245,7 @@ fn build(view: &EditorTextView, path: PathBuf, entries: Vec<Entry>) -> Retained<
             .constraintEqualToAnchor(&scroll.widthAnchor())
             .setActive(true);
     }
+    scale::follow(&stack);
     let panel = panel(mtm);
     panel.setContentView(Some(&stack));
     let ivars = sheet.ivars();
@@ -318,7 +321,7 @@ fn row(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSStackView> {
 }
 
 fn panel(mtm: MainThreadMarker) -> Retained<NSWindow> {
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(660.0, 460.0));
+    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(scaled(660.0), scaled(460.0)));
     // SAFETY: NSWindow's designated initializer on a newly allocated window.
     let panel = unsafe {
         NSWindow::initWithContentRect_styleMask_backing_defer(

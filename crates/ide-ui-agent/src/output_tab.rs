@@ -15,7 +15,9 @@ use ide_thread::Thread;
 use ide_ui_common::constant;
 use ide_ui_common::disk;
 use ide_ui_common::paint;
-use ide_ui_common::util::{guarded, label, main_after, main_soon, ns, pin_edges, pin_sides, set_action, with_editing};
+use ide_ui_common::util::{
+    Observation, guarded, label, main_after, main_soon, ns, pin_edges, pin_sides, set_action, with_editing,
+};
 use ide_ui_common::workspace_host::{Files, TabKind, Tabs, Workspace};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
@@ -25,13 +27,13 @@ use objc2_app_kit::{
     NSLineBreakMode, NSScrollView, NSStackView, NSStackViewGravity, NSStandardKeyBindingResponding, NSTextField,
     NSTextView, NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView, NSWritingDirection,
 };
-use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSSize};
+use objc2_foundation::{NSObjectProtocol, NSSize};
 use splat_i18n::{t, tf};
 use std::sync::Arc;
 
 use super::cards::status_text;
 use super::task_output::{self, Change, Found};
-use crate::AgentKey;
+use crate::{AgentKey, style, ui};
 
 mod model;
 
@@ -64,6 +66,9 @@ pub(crate) struct OutputUi {
     scroll: Retained<NSScrollView>,
     state: Retained<NSTextField>,
     open: Retained<NSButton>,
+    name: Retained<NSTextField>,
+    /// Has the tab follow the text size.
+    _sized: Observation,
 }
 
 define_class!(
@@ -339,7 +344,6 @@ fn is_at_end(scroll: &NSScrollView) -> bool {
 impl OutputUi {
     fn new(mtm: MainThreadMarker, tab: &OutputTab, title: &str) -> OutputUi {
         let name = label(mtm, title);
-        name.setFont(Some(&NSFont::boldSystemFontOfSize(NSFont::systemFontSize())));
         name.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
         // The title is often the task's whole command; holding out against compression it would widen the window.
         name.setContentCompressionResistancePriority_forOrientation(
@@ -352,18 +356,11 @@ impl OutputUi {
         let open = unsafe { NSButton::buttonWithTitle_target_action(&ns(t("Im Editor öffnen")), None, None, mtm) };
         set_action(&open, tab, sel!(ideAgentOutputOpen:));
         open.setBezelStyle(NSBezelStyle::Push);
-        open.setControlSize(NSControlSize::Small);
-        open.setFont(Some(&ide_ui_common::style::small_system()));
         open.setHidden(true);
         let header = NSStackView::new(mtm);
         header.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        header.setSpacing(ide_ui_common::style::space::M);
-        header.setEdgeInsets(NSEdgeInsets {
-            top: 8.0,
-            left: 12.0,
-            bottom: 8.0,
-            right: 12.0,
-        });
+        ui::keep_spacing(&header, ide_ui_common::style::space::M);
+        ui::keep_insets(&header, ui::insets(8.0, 12.0, 8.0, 12.0));
         header.addView_inGravity(&name, NSStackViewGravity::Leading);
         header.addView_inGravity(&state, NSStackViewGravity::Leading);
         header.addView_inGravity(&open, NSStackViewGravity::Trailing);
@@ -381,11 +378,37 @@ impl OutputUi {
         scroll.setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Vertical);
         tab.addSubview(&stack);
         pin_edges(&stack, tab);
-        OutputUi {
+        let me = Weak::from(tab);
+        let ui = OutputUi {
             text,
             scroll,
             state,
             open,
+            name,
+            _sized: crate::text_size::watch(mtm, move || {
+                if let Some(ui) = me.load().as_ref().and_then(|tab| tab.ivars().ui.get()) {
+                    ui.size();
+                }
+            }),
+        };
+        ui.size();
+        ui
+    }
+
+    /// Shows the head and the output at the text size the user chose for the agent tabs.
+    fn size(&self) {
+        let at_end = is_at_end(&self.scroll);
+        let points = style::chat(NSFont::systemFontSize());
+        self.name.setFont(Some(&NSFont::boldSystemFontOfSize(points)));
+        self.state.setFont(Some(&NSFont::systemFontOfSize(points)));
+        ui::size_control(&self.open, NSControlSize::Small);
+        self.text.setFont(Some(&NSFont::monospacedSystemFontOfSize_weight(
+            style::chat(style::CODE).max(9.0),
+            constant!(objc2_app_kit::NSFontWeightRegular),
+        )));
+        if at_end {
+            // SAFETY: A nil sender is what AppKit's own key bindings pass.
+            unsafe { self.text.scrollToEndOfDocument(None) };
         }
     }
 }
@@ -404,11 +427,6 @@ fn text_view(mtm: MainThreadMarker, title: &str) -> (Retained<NSScrollView>, Ret
     text.setRichText(false);
     text.setUsesFindBar(true);
     text.setIncrementalSearchingEnabled(true);
-    let size = crate::text_size::current();
-    text.setFont(Some(&NSFont::monospacedSystemFontOfSize_weight(
-        (size - 1.0).max(9.0),
-        constant!(objc2_app_kit::NSFontWeightRegular),
-    )));
     text.setTextContainerInset(NSSize::new(8.0, 8.0));
     text.setHorizontallyResizable(true);
     text.setMaxSize(NSSize::new(f64::MAX, f64::MAX));

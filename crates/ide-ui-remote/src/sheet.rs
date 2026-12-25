@@ -7,6 +7,7 @@ use dispatch2::MainThreadBound;
 use ide_core::main_soon;
 use ide_remote::Target;
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::ns;
 use objc2::MainThreadOnly;
 use objc2::rc::Retained;
@@ -108,7 +109,12 @@ fn refuse(window: &NSWindow, again: Option<Target>, shared: Rc<Shared>, done: im
 
 /// The fields for host, port, user, password and folder, filled with `current`.
 fn fields(mtm: objc2::MainThreadMarker, current: Option<&Target>) -> Vec<Retained<NSTextField>> {
-    let frame = || NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(FIELD_WIDTH, FIELD_HEIGHT));
+    let frame = || {
+        NSRect::new(
+            NSPoint::new(0.0, 0.0),
+            NSSize::new(scaled(FIELD_WIDTH), scaled(FIELD_HEIGHT)),
+        )
+    };
     let host = NSComboBox::initWithFrame(NSComboBox::alloc(mtm), frame());
     let hosts: Vec<Retained<objc2::runtime::AnyObject>> = crate::host::ssh_host()
         .ssh_hosts()
@@ -118,6 +124,7 @@ fn fields(mtm: objc2::MainThreadMarker, current: Option<&Target>) -> Vec<Retaine
     // SAFETY: The items are strings, which the combo box shows and completes from.
     unsafe { host.addItemsWithObjectValues(&NSArray::from_retained_slice(&hosts)) };
     host.setCompletes(true);
+    host.setItemHeight(scaled(host.itemHeight()));
     let host: Retained<NSTextField> = host.into_super();
     let port = NSTextField::initWithFrame(NSTextField::alloc(mtm), frame());
     let user = NSTextField::initWithFrame(NSTextField::alloc(mtm), frame());
@@ -152,18 +159,20 @@ fn fields(mtm: objc2::MainThreadMarker, current: Option<&Target>) -> Vec<Retaine
 /// `fields` below each other in one view, Tab stepping from one to the next.
 fn stack(mtm: objc2::MainThreadMarker, fields: &[Retained<NSTextField>]) -> Retained<NSView> {
     let count = fields.len() as f64;
-    let height = count * FIELD_HEIGHT + (count - 1.0) * GAP;
+    let (row, gap) = (scaled(FIELD_HEIGHT), scaled(GAP));
+    let height = count * row + (count - 1.0) * gap;
     let stack = NSView::initWithFrame(
         NSView::alloc(mtm),
-        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(FIELD_WIDTH, height)),
+        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(scaled(FIELD_WIDTH), height)),
     );
     for (index, field) in fields.iter().enumerate() {
         field.setFrameOrigin(NSPoint::new(
             0.0,
-            height - (index as f64 + 1.0) * FIELD_HEIGHT - index as f64 * GAP,
+            height - (index as f64 + 1.0) * row - index as f64 * gap,
         ));
         stack.addSubview(field);
     }
+    ide_ui_common::scale::follow(&stack);
     for pair in fields.windows(2) {
         // SAFETY: Both fields live in the same accessory view, which keeps them for as long as the sheet shows.
         unsafe { pair[0].setNextKeyView(Some(&pair[1])) };

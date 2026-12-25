@@ -128,7 +128,13 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, notice: &Notice) -> Retained<NSVi
     let color = notice_color(notice);
     let line_text = text(notice);
     let icon = ui::icon(mtm, symbol(notice), &line_text, style::chat(11.0), &color);
-    let label = ui::wrapping(mtm, &line_text, &style::chat_small(), &color, ctx.width - 60.0);
+    let label = ui::wrapping(
+        mtm,
+        &line_text,
+        &style::chat_small(),
+        &color,
+        ctx.width - style::chat(60.0),
+    );
     let mut views: Vec<Retained<NSView>> = vec![ui::view(&icon), ui::view(&label)];
     let output = match notice {
         Notice::Hook { output, .. } if !output.trim().is_empty() => Some(output.clone()),
@@ -152,7 +158,7 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, notice: &Notice) -> Retained<NSVi
     line.setAlignment(objc2_app_kit::NSLayoutAttribute::FirstBaseline);
     match output.filter(|_| ctx.is_open(id, Part::Detail)) {
         Some(output) => {
-            let text = mono_text(ctx, &output, ctx.width - 18.0, &paint::text_muted());
+            let text = mono_text(ctx, &output, ctx.width - 2.0 - style::chat(16.0), &paint::text_muted());
             let frame = ui::framed(
                 mtm,
                 &text,

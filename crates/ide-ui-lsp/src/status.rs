@@ -4,8 +4,8 @@
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSBox, NSBoxType, NSButton, NSCellImagePosition, NSControlSize, NSFont, NSLayoutConstraintOrientation,
-    NSLineBreakMode, NSStackView, NSStackViewGravity, NSUserInterfaceLayoutOrientation, NSView,
+    NSBox, NSBoxType, NSButton, NSCellImagePosition, NSControlSize, NSLayoutConstraintOrientation, NSLineBreakMode,
+    NSStackView, NSStackViewGravity, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::NSEdgeInsets;
 use splat_i18n::{t, tf};
@@ -15,8 +15,8 @@ use crate::held::marks::Severity;
 use crate::held::status::{Action, Bar};
 use crate::servers::server_of;
 use crate::{LspState, standing};
-use ide_ui_common::paint;
 use ide_ui_common::util::{activate, label, ns, pin_inset, set_action, symbol};
+use ide_ui_common::{paint, ui_size};
 
 pub const HEIGHT: f64 = 24.0;
 
@@ -26,27 +26,27 @@ pub fn bar(mtm: MainThreadMarker, view: &dyn Editor) -> Retained<NSView> {
     let problems = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
     problems.setBordered(false);
     problems.setImagePosition(NSCellImagePosition::ImageLeading);
-    problems.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::SMALL)));
+    ui_size::set_system_font(&problems, ide_ui_common::style::SMALL);
     problems.setToolTip(Some(&ns(t("Zum nächsten Problem"))));
     set_action(&problems, view, sel!(ideNextProblem:));
     // SAFETY: A nil target and action until `set_action` aims the button at the view, which answers it.
     let crumbs = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
     crumbs.setBordered(false);
-    crumbs.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::SMALL)));
+    ui_size::set_system_font(&crumbs, ide_ui_common::style::SMALL);
     crumbs.setToolTip(Some(&ns(t("Gehe zu Symbol …"))));
     crumbs.setLineBreakMode(NSLineBreakMode::ByTruncatingHead);
     crumbs.setContentCompressionResistancePriority_forOrientation(150.0, NSLayoutConstraintOrientation::Horizontal);
     set_action(&crumbs, view, sel!(ideSymbols:));
     crumbs.setHidden(true);
     let server = label(mtm, "");
-    server.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::SMALL)));
+    ui_size::set_system_font(&server, ide_ui_common::style::SMALL);
     server.setTextColor(Some(&paint::text_muted()));
     server.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     server.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
     // SAFETY: A nil target and action until `set_action` aims the button at the view, which answers it.
     let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
-    button.setControlSize(NSControlSize::Small);
-    button.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::SMALL)));
+    ui_size::follow_control_size(&button, NSControlSize::Small);
+    ui_size::set_system_font(&button, ide_ui_common::style::SMALL);
     set_action(&button, view, sel!(ideLspAction:));
     button.setHidden(true);
     let stack = NSStackView::new(mtm);

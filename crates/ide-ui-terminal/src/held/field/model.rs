@@ -24,11 +24,14 @@ pub(crate) enum Typing {
     /// From the field.
     #[default]
     Field,
-    /// Return was sent and the shell has not started the command yet.
-    Sent,
+    /// Return was sent as the `Return`-th and the shell has not started the command yet.
+    Sent(Return),
     /// From the terminal: the shell asked for more after Return, or the user chose so.
     Raw,
 }
+
+/// Counts the lines sent, so that the wait of an earlier one says nothing about a later one.
+pub(crate) type Return = u64;
 
 /// How long after Return the shell has to start the command before the field takes it for a continuation.
 pub(crate) const CONTINUATION_WAIT: Duration = Duration::from_millis(400);
@@ -44,6 +47,7 @@ pub(crate) struct Field {
     phase: Phase,
     /// The program shows the alternate screen.
     pub(crate) full_screen: bool,
+    returns: Return,
     history: Vec<String>,
     /// Where ↑ and ↓ are in the history, counted from the newest; none while editing a draft.
     cursor: Option<usize>,
@@ -64,7 +68,7 @@ impl Field {
 
     /// Whether the field shows now.
     pub(crate) fn visible(&self) -> bool {
-        self.enabled && !self.full_screen && matches!(self.phase, Phase::Input(Typing::Field | Typing::Sent))
+        self.enabled && !self.full_screen && matches!(self.phase, Phase::Input(Typing::Field | Typing::Sent(_)))
     }
 
     pub(crate) fn phase(&self) -> Phase {
@@ -127,17 +131,25 @@ impl Field {
         self.cursor = None;
         self.draft.clear();
         self.vim.reset();
-        if let Phase::Prompt(typing @ Typing::Field) | Phase::Input(typing @ Typing::Field) = &mut self.phase {
-            *typing = Typing::Sent;
+        self.returns += 1;
+        if let Phase::Prompt(typing) | Phase::Input(typing) = &mut self.phase
+            && *typing != Typing::Raw
+        {
+            *typing = Typing::Sent(self.returns);
         }
         bytes
     }
 
-    /// Return was sent but no command started in time: the shell wants more, which the user types raw.
-    pub(crate) fn continuation_timed_out(&mut self) {
+    /// The number of the line sent last.
+    pub(crate) fn last_return(&self) -> Return {
+        self.returns
+    }
+
+    /// The line sent as `sent` started no command in time: the shell wants more, which the user types raw.
+    pub(crate) fn continuation_timed_out(&mut self, sent: Return) {
         match self.phase {
-            Phase::Input(Typing::Sent) => self.phase = Phase::Input(Typing::Raw),
-            Phase::Prompt(Typing::Sent) => self.phase = Phase::Prompt(Typing::Field),
+            Phase::Input(Typing::Sent(last)) if last == sent => self.phase = Phase::Input(Typing::Raw),
+            Phase::Prompt(Typing::Sent(last)) if last == sent => self.phase = Phase::Prompt(Typing::Field),
             Phase::Unknown | Phase::Prompt(_) | Phase::Input(_) | Phase::Running { .. } => {}
         }
     }
@@ -220,7 +232,7 @@ mod tests {
             b"\x1b[200~echo a\necho b\x1b[201~\r"
         );
         assert_eq!(field.submit("ls", false), b"ls\r");
-        field.continuation_timed_out();
+        field.continuation_timed_out(field.last_return());
         assert!(!field.visible(), "the shell asked for more");
         field.prompt();
         field.input();
@@ -240,11 +252,26 @@ mod tests {
         field.submit("ls", false);
         assert!(field.visible(), "the field stays until the shell answers");
         field.command_started();
-        field.continuation_timed_out();
+        field.continuation_timed_out(field.last_return());
         assert!(!field.is_raw());
         field.prompt();
         field.input();
         assert!(field.visible());
+    }
+
+    #[test]
+    fn the_wait_of_an_earlier_line_says_nothing_about_the_next() {
+        let mut field = at_input();
+        field.submit("ls", false);
+        let first = field.last_return();
+        field.command_started();
+        field.prompt();
+        field.input();
+        field.submit("pwd", false);
+        field.continuation_timed_out(first);
+        assert!(field.visible(), "the second one's wait still runs");
+        field.continuation_timed_out(field.last_return());
+        assert!(field.is_raw());
     }
 
     #[test]
@@ -265,7 +292,7 @@ mod tests {
         let mut field = at_input();
         field.submit("cat <<E", false);
         field.type_raw();
-        field.continuation_timed_out();
+        field.continuation_timed_out(field.last_return());
         assert!(field.is_raw());
     }
 
@@ -275,7 +302,7 @@ mod tests {
         field.prompt();
         field.submit("cat <<E", false);
         field.input();
-        field.continuation_timed_out();
+        field.continuation_timed_out(field.last_return());
         assert!(field.is_raw());
         field.prompt();
         field.type_raw();
@@ -283,7 +310,7 @@ mod tests {
         assert!(field.is_raw());
         field.prompt();
         field.submit("ls", false);
-        field.continuation_timed_out();
+        field.continuation_timed_out(field.last_return());
         field.input();
         assert!(field.visible(), "the wait was over before the shell asked for input");
     }
