@@ -6,13 +6,13 @@ use std::cell::RefCell;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSBox, NSBoxType, NSFont, NSImageView, NSStackView, NSTextField, NSTitlePosition, NSUserInterfaceLayoutOrientation,
-    NSView,
+    NSBox, NSBoxType, NSImageView, NSStackView, NSTextField, NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSObjectNSDelayedPerforming, NSSize};
 
 use crate::util::{activate, ns, symbol};
-use ide_ui_common::paint;
+use ide_ui_common::ui_size::{self, scaled};
+use ide_ui_common::{paint, scale};
 
 /// How far the note keeps from the foot, above an editor's status line.
 const BOTTOM: f64 = 40.0;
@@ -50,18 +50,20 @@ fn show(mtm: MainThreadMarker, over: &NSView, text: &str) -> Retained<NSBox> {
     note.setBorderWidth(1.0);
     note.setBorderColor(&paint::border());
     note.setFillColor(&paint::window());
-    note.setContentViewMargins(NSSize::new(12.0, 6.0));
+    note.setContentViewMargins(NSSize::new(scaled(12.0), scaled(6.0)));
     let label = NSTextField::labelWithString(&ns(text), mtm);
-    label.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::LABEL)));
+    ui_size::set_system_font(&label, ide_ui_common::style::LABEL);
     let stack = NSStackView::new(mtm);
     stack.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
     stack.setSpacing(ide_ui_common::style::space::S);
     if let Some(image) = symbol("arrow.counterclockwise", "") {
         let icon = NSImageView::imageViewWithImage(&image, mtm);
+        ui_size::follow_symbol_image(&icon, "arrow.counterclockwise", "");
         icon.setContentTintColor(Some(&paint::text_muted()));
         stack.addArrangedSubview(&icon);
     }
     stack.addArrangedSubview(&label);
+    scale::follow(&stack);
     if let Some(content) = note.contentView() {
         content.addSubview(&stack);
         crate::util::pin_edges(&stack, &content);
@@ -70,7 +72,7 @@ fn show(mtm: MainThreadMarker, over: &NSView, text: &str) -> Retained<NSBox> {
     note.setTranslatesAutoresizingMaskIntoConstraints(false);
     activate([
         note.bottomAnchor()
-            .constraintEqualToAnchor_constant(&over.bottomAnchor(), -BOTTOM),
+            .constraintEqualToAnchor_constant(&over.bottomAnchor(), -scaled(BOTTOM)),
         note.centerXAnchor().constraintEqualToAnchor(&over.centerXAnchor()),
     ]);
     announce(mtm, text);

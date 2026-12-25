@@ -8,7 +8,9 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeSet;
 
 use ide_factory::{HunkId, InputKind, OrderId};
-use ide_ui_common::util::{guarded, ns};
+use ide_ui_common::scale;
+use ide_ui_common::ui_size::{Aspect, DEFAULT, keep, scaled};
+use ide_ui_common::util::{guarded, ns, symbol_at};
 use ide_ui_common::workspace_host::{AgentStatus, TabDecor, TabId, Tabs};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -225,6 +227,7 @@ impl OrderTab {
             }
         };
         ide_ui_common::panel::watch_view(&tab, came, None);
+        ui::fit_after_change(&tab, OrderTab::fit);
         tab
     }
 
@@ -256,12 +259,13 @@ impl OrderTab {
         let request = request_card(mtm, me);
         let body = ui::column(mtm, space::M);
         let column = ui::column(mtm, space::M);
-        column.setEdgeInsets(objc2_foundation::NSEdgeInsets {
+        let insets = objc2_foundation::NSEdgeInsets {
             top: space::M,
             left: space::GROUP,
             bottom: space::GROUP,
             right: space::GROUP,
-        });
+        };
+        ide_ui_common::ui_size::follow_insets(&column, insets);
         for view in [
             &*title as &NSView,
             &condition,
@@ -274,11 +278,11 @@ impl OrderTab {
         ] {
             column.addArrangedSubview(view);
         }
-        column.setCustomSpacing_afterView(space::XS, &title);
-        column.setCustomSpacing_afterView(space::XS, &condition);
-        column.setCustomSpacing_afterView(space::XL, &headline);
+        scale::set_room_after(&column, space::XS, &title);
+        scale::set_room_after(&column, space::XS, &condition);
+        scale::set_room_after(&column, space::XL, &headline);
         let inner = -2.0 * space::GROUP;
-        ide_ui_common::util::activate([
+        let sides = [
             spec.heightAnchor().constraintEqualToConstant(SPEC_HEIGHT),
             spec.widthAnchor()
                 .constraintEqualToAnchor_constant(&column.widthAnchor(), inner),
@@ -288,7 +292,8 @@ impl OrderTab {
                 .constraintEqualToAnchor_constant(&column.widthAnchor(), inner),
             body.widthAnchor()
                 .constraintEqualToAnchor_constant(&column.widthAnchor(), inner),
-        ]);
+        ];
+        ide_ui_common::util::activate(sides.map(ui::sized));
         let scroll = ui::scrolling(mtm, &column);
         self.addSubview(&scroll);
         ide_ui_common::util::auto_layout(&[&scroll]);
@@ -545,12 +550,17 @@ impl OrderTab {
         ui.more.setEnabled(detail.is_some());
     }
 
+    fn fit(&self) {
+        self.ivars().wrap.set(0.0);
+        self.width_changed(self.frame().size.width);
+    }
+
     /// Wraps the tab's labels at the width its column has now.
     fn width_changed(&self, width: f64) {
         if width < 1.0 {
             return;
         }
-        let wrap = width - 2.0 * space::GROUP;
+        let wrap = width - 2.0 * scaled(space::GROUP);
         if (wrap - self.ivars().wrap.replace(wrap)).abs() < 0.5 {
             return;
         }
@@ -682,7 +692,10 @@ fn more_menu(mtm: MainThreadMarker, me: &AnyObject) -> (Retained<NSPopUpButton>,
     more.setAutoenablesItems(false);
     let heading = ide_ui_common::util::item(mtm, "", None, "");
     heading.setTag(-1);
-    heading.setImage(ide_ui_common::util::symbol("ellipsis.circle", t("Weitere Befehle")).as_deref());
+    let picture = heading.clone();
+    keep(&*more, Aspect::Symbol, move |_| {
+        picture.setImage(symbol_at("ellipsis.circle", t("Weitere Befehle"), scaled(DEFAULT)).as_deref());
+    });
     #[expect(clippy::expect_used, reason = "AppKit gives every pop-up button a menu")]
     let menu = more.menu().expect("a pop-up button has a menu");
     menu.addItem(&heading);
@@ -705,7 +718,7 @@ fn more_menu(mtm: MainThreadMarker, me: &AnyObject) -> (Retained<NSPopUpButton>,
     }
     more.setToolTip(Some(&ns(t("Weitere Befehle"))));
     ide_ui_common::util::set_label(&more, Some(t("Weitere Befehle")));
-    (more, items)
+    (ui::following(more), items)
 }
 
 /// The text under the station strip: the current station with its condition, time and agent (E223).

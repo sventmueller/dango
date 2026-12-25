@@ -12,6 +12,7 @@ use ide_core::explain::Explained;
 use ide_factory::event::PromptKind;
 use ide_factory::workflow::WORKFLOW_FILE;
 use ide_ui_common::paint;
+use ide_ui_common::ui_size::{self, scaled};
 use ide_ui_common::util::{guarded, ns, set_action};
 use ide_ui_common::workspace_host::Files;
 use objc2::rc::{Retained, Weak};
@@ -207,7 +208,7 @@ impl ProjectSheet {
         }
         let template = self.files_part(mtm, &form, &mut rows);
         let body = ui::column(mtm, space::M);
-        body.setEdgeInsets(insets(space::M, space::GROUP));
+        ui_size::follow_insets(&body, insets(space::M, space::GROUP));
         body.addArrangedSubview(&form.grid);
         let panel = panel(mtm, &folder);
         let progress = saving::progress(mtm);
@@ -226,7 +227,7 @@ impl ProjectSheet {
     /// problems; the problems' label.
     fn header(&self, mtm: MainThreadMarker, folder: &str) -> (Retained<NSStackView>, Retained<NSTextField>) {
         let header = ui::column(mtm, space::S);
-        header.setEdgeInsets(insets(space::GROUP, space::GROUP));
+        ui_size::follow_insets(&header, insets(space::GROUP, space::GROUP));
         header.addArrangedSubview(&ui::title(mtm, &tf("Software Factory für {}", &[folder])));
         for note in self.ivars().file.borrow().notes() {
             header.addArrangedSubview(&ui::note(mtm, note, CONTENT));
@@ -261,7 +262,7 @@ impl ProjectSheet {
         let save = ui::button(mtm, t("Sichern"), me, sel!(ideFactoryProjectSave:), 0);
         save.setKeyEquivalent(&ns("\r"));
         let footer = ui::row(mtm, space::M);
-        footer.setEdgeInsets(insets(space::M, space::GROUP));
+        ui_size::follow_insets(&footer, insets(space::M, space::GROUP));
         footer.addArrangedSubview(&open);
         let spacer = NSView::new(mtm);
         spacer.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
@@ -303,7 +304,7 @@ impl ProjectSheet {
         for gate in gates {
             form.wide(&ui::code(mtm, &gate, CONTENT));
         }
-        let template = NSPopUpButton::new(mtm);
+        let template = ui::following(NSPopUpButton::new(mtm));
         for kind in TEMPLATES {
             template.addItemWithTitle(&ns(ide_factory::prompt::template_file(kind)));
         }
@@ -322,7 +323,7 @@ impl ProjectSheet {
     fn value_row(&self, mtm: MainThreadMarker, form: &Form, value: ProjectValue) -> ValueRow {
         let me: &AnyObject = self.as_ref();
         let control = if !choices(value).is_empty() {
-            let choice = NSPopUpButton::new(mtm);
+            let choice = ui::following(NSPopUpButton::new(mtm));
             choice.addItemWithTitle(&ns(t("Vorgabe")));
             if let Some(menu) = choice.menu() {
                 menu.addItem(&NSMenuItem::separatorItem(mtm));
@@ -333,17 +334,17 @@ impl ProjectSheet {
             set_action(&choice, me, sel!(ideFactoryProjectField:));
             Control::Choice(choice)
         } else {
-            let field = NSTextField::textFieldWithString(&ns(""), mtm);
+            let field = ui::following(NSTextField::textFieldWithString(&ns(""), mtm));
             let wide = value.is_list() || value == ProjectValue::Setup;
             if wide {
-                field.setFont(Some(&ide_ui_common::style::mono(ide_ui_common::style::CODE)));
+                ui_size::set_font(&field, &ide_ui_common::style::mono(ide_ui_common::style::CODE));
             } else {
                 field.setAlignment(objc2_app_kit::NSTextAlignment::Right);
             }
-            field
+            let width = field
                 .widthAnchor()
-                .constraintEqualToConstant(if wide { WIDE } else { NUMBER })
-                .setActive(true);
+                .constraintEqualToConstant(if wide { WIDE } else { NUMBER });
+            ui::sized(width).setActive(true);
             set_action(&field, me, sel!(ideFactoryProjectField:));
             Control::Field(field)
         };
@@ -354,7 +355,7 @@ impl ProjectSheet {
         let mark = ui::note(mtm, t("Projekt"), 80.0);
         mark.setToolTip(Some(&ns(t("Der Wert stammt aus .dango/factory.toml."))));
         let reset = ui::button(mtm, t("Zurücksetzen"), me, sel!(ideFactoryProjectReset:), value.tag());
-        reset.setControlSize(objc2_app_kit::NSControlSize::Small);
+        ui_size::follow_control_size(&reset, objc2_app_kit::NSControlSize::Small);
         ide_ui_common::util::set_label(&reset, Some(&tf("{} zurücksetzen", &[&value.title()])));
         let line = ui::row(mtm, space::S);
         line.addArrangedSubview(shown);
@@ -582,7 +583,11 @@ fn insets(vertical: f64, horizontal: f64) -> NSEdgeInsets {
 }
 
 fn panel(mtm: MainThreadMarker, folder: &str) -> Retained<NSWindow> {
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(CONTENT + 2.0 * space::GROUP, 640.0));
+    let mut size = NSSize::new(scaled(CONTENT + 2.0 * space::GROUP), scaled(640.0));
+    if let Some(screen) = objc2_app_kit::NSScreen::mainScreen(mtm) {
+        size.height = size.height.min(screen.visibleFrame().size.height.max(640.0));
+    }
+    let frame = NSRect::new(NSPoint::new(0.0, 0.0), size);
     // SAFETY: NSWindow's designated initializer on a newly allocated window.
     let panel = unsafe {
         NSWindow::initWithContentRect_styleMask_backing_defer(

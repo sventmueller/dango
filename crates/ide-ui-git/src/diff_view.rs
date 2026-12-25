@@ -1,13 +1,14 @@
 //! The views of the diff tab: a header, a table of lines with both line numbers, a marker and the text, and hunk
 //! headers with their buttons. The review shares the table and its line cells.
 
+use std::cell::RefCell;
 use std::ops::Range;
 use std::path::Path;
 
 use ide_git::{Change, FileDiff, Hunk, Line, LineKind};
-use objc2::rc::Retained;
+use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Sel};
-use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, sel};
+use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, Message, sel};
 use objc2_app_kit::{
     NSAccessibility, NSBackgroundColorAttributeName, NSBezelStyle, NSBox, NSBoxType, NSButton, NSColor, NSControlSize,
     NSFont, NSFontAttributeName, NSForegroundColorAttributeName, NSLayoutAttribute, NSLineBreakMode, NSScrollView,
@@ -16,14 +17,17 @@ use objc2_app_kit::{
     NSUserInterfaceItemIdentification, NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView,
     NSWorkspace,
 };
-use objc2_foundation::{NSEdgeInsets, NSMutableAttributedString, NSRange, NSSize, NSString};
+use objc2_foundation::{NSEdgeInsets, NSIndexSet, NSMutableAttributedString, NSRange, NSSize, NSString};
 use splat_i18n::{t, tf};
 
 use crate::inline::{Mark, Moved};
 use ide_ui_common::constant;
 use ide_ui_common::paint;
-use ide_ui_common::util::{center_in, label, ns, pin_sides, set_action};
+use ide_ui_common::util::{Observation, center_in, label, ns, observe, pin_sides, post, set_action};
+use ide_ui_common::{scale, ui_size};
 
+/// The notification that tells open diffs that the size of their text changed.
+const FONT_CHANGED: &str = "IDEDiffFontSizeChanged";
 pub(crate) const HUNK_HEIGHT: f64 = 30.0;
 const NUMBER_WIDTH: f64 = 46.0;
 const MARK_WIDTH: f64 = 14.0;
@@ -182,8 +186,36 @@ fn shown_chars(line: &Line) -> usize {
     chars
 }
 
+/// Has the open diffs take the size of their text from the host again.
+pub fn font_size_changed() {
+    post(FONT_CHANGED);
+}
+
+/// Hands `view` the cells for the new `size` of a diff's text at each change, while the returned watch lives.
+pub(crate) fn follow_font<T: Message + 'static>(
+    mtm: MainThreadMarker,
+    view: &Retained<T>,
+    size: fn() -> f64,
+    take: impl Fn(&T, LineCells) + 'static,
+) -> Observation {
+    let weak = Weak::from_retained(view);
+    observe(mtm, &ns(FONT_CHANGED), None, move |_| {
+        if let Some(view) = weak.load() {
+            take(&view, LineCells::new(size()));
+        }
+    })
+}
+
+/// Builds the rows of `table` anew, each at the height it has now.
+pub(crate) fn rebuild(table: &NSTableView) {
+    table.reloadData();
+    let rows = usize::try_from(table.numberOfRows()).unwrap_or(0);
+    table.noteHeightOfRowsWithIndexesChanged(&NSIndexSet::indexSetWithIndexesInRange(NSRange::new(0, rows)));
+}
+
 /// The fonts and the cells of a diff's lines, as the diff tab and the review show them.
 pub(crate) struct LineCells {
+    size: f64,
     font: Retained<NSFont>,
     number_font: Retained<NSFont>,
 }
@@ -193,8 +225,23 @@ impl LineCells {
     pub(crate) fn new(size: f64) -> LineCells {
         let regular = ide_ui_common::constant!(objc2_app_kit::NSFontWeightRegular);
         LineCells {
+            size,
             font: NSFont::monospacedSystemFontOfSize_weight(size, regular),
             number_font: NSFont::monospacedDigitSystemFontOfSize_weight((size - 1.0).max(9.0), regular),
+        }
+    }
+
+    /// Gives the columns of the line numbers and the marker in `table` the room their text takes.
+    pub(crate) fn size_columns(&self, table: &NSTableView) {
+        let share = self.size / ide_core::settings::keys::FONT_SIZE.default_value();
+        for (id, base) in [("old", NUMBER_WIDTH), ("new", NUMBER_WIDTH), ("mark", MARK_WIDTH)] {
+            if let Some(column) = table.tableColumnWithIdentifier(&ns(id)) {
+                let width = base * share;
+                column.setMinWidth(0.0);
+                column.setMaxWidth(width);
+                column.setMinWidth(width);
+                column.setWidth(width);
+            }
         }
     }
 
@@ -305,7 +352,7 @@ pub(crate) struct Ui {
     /// "Konflikte lösen" below the notice of a file with conflicts (E345).
     pub(crate) resolve: Retained<NSButton>,
     message: Retained<NSTextField>,
-    cells: LineCells,
+    cells: RefCell<LineCells>,
 }
 
 impl Ui {
@@ -342,7 +389,9 @@ impl Ui {
             (&scroll, 0.0),
         ] {
             stack.addArrangedSubview(view);
-            pin_sides(view, &stack, inset);
+            let [leading, trailing] = pin_sides(view, &stack, inset);
+            ui_size::follow_length(&leading, inset);
+            ui_size::follow_length(&trailing, -inset);
         }
         scroll.setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Vertical);
         tab.addSubview(&stack);
@@ -350,18 +399,31 @@ impl Ui {
         tab.addSubview(&notice);
         center_in(&notice, &scroll);
         let resolve = resolve_button(mtm, tab, &notice);
+        for view in [&*header as &NSView, &message, &notice, &resolve] {
+            scale::follow(view);
+        }
+        ui_size::follow_row_heights(&table);
+        let cells = LineCells::new(font_size);
+        cells.size_columns(&table);
         Ui {
             table,
             text_column,
             notice,
             resolve,
             message,
-            cells: LineCells::new(font_size),
+            cells: RefCell::new(cells),
         }
     }
 
     pub(crate) fn line_height(&self) -> f64 {
-        self.cells.line_height()
+        self.cells.borrow().line_height()
+    }
+
+    /// Shows the lines of `diff` in `cells` from now on.
+    pub(crate) fn take_cells(&self, cells: LineCells, diff: Option<&FileDiff>) {
+        cells.size_columns(&self.table);
+        self.cells.replace(cells);
+        self.fit_text_column(diff);
     }
 
     pub(crate) fn show_message(&self, message: Option<&str>) {
@@ -385,7 +447,7 @@ impl Ui {
             .into_iter()
             .flat_map(|d| d.hunks.iter())
             .flat_map(|h| h.lines.iter());
-        self.cells.fit(&self.text_column, lines);
+        self.cells.borrow().fit(&self.text_column, lines);
     }
 
     /// The cell of `column` for `line` with its marks, reusing one the table keeps.
@@ -396,7 +458,7 @@ impl Ui {
         line: &Line,
         mark: Option<&Mark>,
     ) -> Retained<NSView> {
-        self.cells.cell(table, column, line, mark)
+        self.cells.borrow().cell(table, column, line, mark)
     }
 }
 
@@ -526,6 +588,7 @@ pub(crate) fn hunk_header(
     if let Some(title) = hunk_title_label(mtm, diff, index) {
         row.addArrangedSubview(&title);
     }
+    scale::follow(&row);
     row.into_super()
 }
 
@@ -564,10 +627,9 @@ fn resolve_button(mtm: MainThreadMarker, tab: &NSView, notice: &NSTextField) -> 
         .centerXAnchor()
         .constraintEqualToAnchor(&notice.centerXAnchor())
         .setActive(true);
-    button
-        .topAnchor()
-        .constraintEqualToAnchor_constant(&notice.bottomAnchor(), ide_ui_common::style::space::M)
-        .setActive(true);
+    let gap = button.topAnchor().constraintEqualToAnchor(&notice.bottomAnchor());
+    ui_size::follow_length(&gap, ide_ui_common::style::space::M);
+    gap.setActive(true);
     button
 }
 

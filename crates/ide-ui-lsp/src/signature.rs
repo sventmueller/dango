@@ -31,6 +31,7 @@ use crate::host as editor;
 use crate::servers::{server_of, server_offering};
 use ide_ui_common::constant;
 use ide_ui_common::paint;
+use ide_ui_common::ui_size::{font_like, scaled, system};
 use ide_ui_common::util::{main_soon, ns};
 
 const PADDING: f64 = 6.0;
@@ -70,7 +71,6 @@ fn build(mtm: MainThreadMarker) -> Help {
     }
     let field = NSTextField::labelWithString(&ns(""), mtm);
     field.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
-    field.setPreferredMaxLayoutWidth(MAX_WIDTH);
     material.addSubview(&field);
     panel.setContentView(Some(&material));
     Help {
@@ -373,16 +373,18 @@ fn render(help: &Help, view: &dyn Editor) {
         help.active.get(),
         note(signature, parameter),
     );
+    let (widest, padding) = (scaled(MAX_WIDTH), scaled(PADDING));
+    help.field.setPreferredMaxLayoutWidth(widest);
     help.field.setAttributedStringValue(&styled);
-    let fitted = help.field.cell().map_or(NSSize::new(MAX_WIDTH, 20.0), |cell| {
-        cell.cellSizeForBounds(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(MAX_WIDTH, 1.0e6)))
+    let fitted = help.field.cell().map_or(NSSize::new(widest, scaled(20.0)), |cell| {
+        cell.cellSizeForBounds(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(widest, 1.0e6)))
     });
-    let size = NSSize::new(fitted.width.ceil().min(MAX_WIDTH), fitted.height.ceil());
-    help.field.setFrame(NSRect::new(NSPoint::new(PADDING, PADDING), size));
+    let size = NSSize::new(fitted.width.ceil().min(widest), fitted.height.ceil());
+    help.field.setFrame(NSRect::new(NSPoint::new(padding, padding), size));
     place(
         help,
         view,
-        NSSize::new(size.width + 2.0 * PADDING, size.height + 2.0 * PADDING),
+        NSSize::new(size.width + 2.0 * padding, size.height + 2.0 * padding),
     );
     let units: Vec<u16> = signature.label.encode_utf16().collect();
     let spoken = highlighted
@@ -417,7 +419,7 @@ fn styled(
     active: usize,
     note: Option<String>,
 ) -> Retained<NSMutableAttributedString> {
-    let code = crate::host::code_font(12.0);
+    let code = font_like(&crate::host::code_font(12.0));
     let (font_key, color_key) = (
         constant!(NSFontAttributeName),
         constant!(NSForegroundColorAttributeName),
@@ -440,8 +442,10 @@ fn styled(
     let start = append(&signature.label, &code, &paint::text());
     if let Some(range) = highlighted.filter(|r| start + r.end <= string.length()) {
         let at = NSRange::new(start + range.start, range.end - range.start);
-        let bold =
-            NSFont::monospacedSystemFontOfSize_weight(ide_ui_common::style::LABEL, constant!(NSFontWeightSemibold));
+        let bold = NSFont::monospacedSystemFontOfSize_weight(
+            scaled(ide_ui_common::style::LABEL),
+            constant!(NSFontWeightSemibold),
+        );
         let underline = constant!(NSUnderlineStyleAttributeName);
         // SAFETY: The font, colour and underline keys get a font, a colour and an NSNumber, over a range inside the string.
         unsafe {
@@ -452,11 +456,7 @@ fn styled(
     }
     if let Some(note) = note {
         append("\n", &code, &paint::text());
-        append(
-            &note,
-            &NSFont::systemFontOfSize(ide_ui_common::style::SMALL),
-            &paint::text_muted(),
-        );
+        append(&note, &system(ide_ui_common::style::SMALL), &paint::text_muted());
     }
     string
 }
@@ -469,7 +469,10 @@ fn place(help: &Help, view: &dyn Editor, size: NSSize) {
     // SAFETY: A range within the text; no actual range is asked for.
     let caret =
         unsafe { text_view.firstRectForCharacterRange_actualRange(NSRange::new(cursor, 0), std::ptr::null_mut()) };
-    let mut origin = NSPoint::new(caret.origin.x - PADDING, caret.origin.y + caret.size.height + 2.0);
+    let mut origin = NSPoint::new(
+        caret.origin.x - scaled(PADDING),
+        caret.origin.y + caret.size.height + 2.0,
+    );
     if let Some(screen) = window.screen() {
         let visible = screen.visibleFrame();
         if origin.y + size.height > visible.origin.y + visible.size.height {

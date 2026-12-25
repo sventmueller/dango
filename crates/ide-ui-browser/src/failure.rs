@@ -13,6 +13,7 @@ use splat_i18n::{t, tf};
 
 use ide_browser::address;
 use ide_ui_common::paint;
+use ide_ui_common::ui_size;
 use ide_ui_common::util::{activate, label, ns, set_action, symbol};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -155,10 +156,12 @@ impl FailurePage {
     /// The page, empty; its buttons send `ideBrowserRetry:` and `ideBrowserProceed:` to `target`.
     pub(crate) fn new(mtm: MainThreadMarker, target: &AnyObject) -> FailurePage {
         let image = NSImageView::new(mtm);
-        image.setSymbolConfiguration(Some(&NSImageSymbolConfiguration::configurationWithPointSize_weight(
-            34.0,
-            ide_ui_common::constant!(objc2_app_kit::NSFontWeightLight),
-        )));
+        ui_size::keep(&*image, ui_size::Aspect::Symbol, |image: &NSImageView| {
+            image.setSymbolConfiguration(Some(&NSImageSymbolConfiguration::configurationWithPointSize_weight(
+                ui_size::scaled(34.0),
+                ide_ui_common::constant!(objc2_app_kit::NSFontWeightLight),
+            )));
+        });
         image.setContentTintColor(Some(&paint::text_faint()));
         let heading = label(mtm, "");
         heading.setFont(Some(&NSFont::boldSystemFontOfSize(ide_ui_common::style::PAGE_HEADING)));
@@ -190,7 +193,7 @@ impl FailurePage {
         for view in [&*image as &NSView, &heading, &detail, &buttons] {
             stack.addArrangedSubview(view);
         }
-        stack.setCustomSpacing_afterView(ide_ui_common::style::space::SECTION, &detail);
+        ide_ui_common::scale::set_room_after(&stack, ide_ui_common::style::space::SECTION, &detail);
         let view = NSView::new(mtm);
         view.addSubview(&stack);
         stack.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -206,6 +209,7 @@ impl FailurePage {
                 .trailingAnchor()
                 .constraintLessThanOrEqualToAnchor_constant(&view.trailingAnchor(), -24.0),
         ]);
+        ide_ui_common::scale::follow(&view);
         view.setHidden(true);
         FailurePage {
             view,

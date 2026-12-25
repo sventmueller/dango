@@ -9,10 +9,11 @@ use objc2_app_kit::{NSAnimationContext, NSTableCellView, NSTableRowView, NSView}
 use objc2_foundation::NSSize;
 
 use super::stock::Fresh;
-use super::{BOTTOM, LEADING, TOP, TRAILING, Timeline, USER_LEADING, ahead};
+use super::{BOTTOM, LEADING, TRAILING, Timeline, USER_LEADING, ahead, around_card};
 use crate::cards::noted::{self, Parts};
 use crate::cards::{self, Ctx};
-use crate::row::{Mark, TimelineRow};
+use crate::row::{Mark, TimelineRow, top};
+use crate::style::chat;
 use ide_ui_common::util::{activate, main_soon};
 
 impl Timeline {
@@ -25,7 +26,7 @@ impl Timeline {
     /// estimate at the current width for an entry without one.
     pub(super) fn known_height(&self, entry: &Entry) -> f64 {
         self.heights.borrow_mut().known(entry.id, |width| {
-            cards::estimate(entry, width - leading(entry) - TRAILING) + TOP + BOTTOM
+            cards::estimate(entry, width - leading(entry) - chat(TRAILING)) + around_card()
         })
     }
 
@@ -77,7 +78,7 @@ impl Timeline {
         let expanded = self.expanded.borrow();
         let ctx = Ctx {
             mtm: self.mtm,
-            width: width - leading(entry) - TRAILING,
+            width: width - leading(entry) - chat(TRAILING),
             thread: &thread,
             expanded: &expanded,
             target: &self.target,
@@ -213,11 +214,11 @@ impl Timeline {
 }
 
 fn leading(entry: &Entry) -> f64 {
-    if matches!(entry.kind, EntryKind::UserMessage(_)) {
+    chat(if matches!(entry.kind, EntryKind::UserMessage(_)) {
         USER_LEADING
     } else {
         LEADING
-    }
+    })
 }
 
 /// `card` in a cell of its own, `leading` points in.
@@ -229,13 +230,13 @@ fn in_cell(mtm: MainThreadMarker, card: &NSView, leading: f64) -> Retained<NSTab
         card.leadingAnchor()
             .constraintEqualToAnchor_constant(&cell.leadingAnchor(), leading),
         card.trailingAnchor()
-            .constraintEqualToAnchor_constant(&cell.trailingAnchor(), -TRAILING),
+            .constraintEqualToAnchor_constant(&cell.trailingAnchor(), -chat(TRAILING)),
         card.topAnchor()
-            .constraintEqualToAnchor_constant(&cell.topAnchor(), TOP),
+            .constraintEqualToAnchor_constant(&cell.topAnchor(), top()),
     ]);
     let bottom = card
         .bottomAnchor()
-        .constraintEqualToAnchor_constant(&cell.bottomAnchor(), -BOTTOM);
+        .constraintEqualToAnchor_constant(&cell.bottomAnchor(), -chat(BOTTOM));
     // Below required, so a row the table still has at its estimated height stretches the card, not the rules.
     bottom.setPriority(999.0);
     bottom.setActive(true);

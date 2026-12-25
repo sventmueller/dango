@@ -36,7 +36,7 @@ fn credits() -> Retained<NSMutableAttributedString> {
     let attributes = NSDictionary::<_, AnyObject>::from_retained_objects(
         &[constant!(NSFontAttributeName), constant!(NSParagraphStyleAttributeName)],
         &[
-            NSFont::systemFontOfSize(NSFont::smallSystemFontSize()).into(),
+            ide_ui_common::ui_size::system(NSFont::smallSystemFontSize()).into(),
             paragraph.into(),
         ],
     );

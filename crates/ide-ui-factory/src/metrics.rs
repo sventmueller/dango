@@ -7,7 +7,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use ide_factory::metrics::Metrics;
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::style::space;
-use ide_ui_common::util::{guarded, label, ns, set_label};
+use ide_ui_common::util::{guarded, ns, set_label};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -81,7 +81,7 @@ impl MetricsSection {
         disclosure.setBezelStyle(objc2_app_kit::NSBezelStyle::Disclosure);
         disclosure.setButtonType(objc2_app_kit::NSButtonType::PushOnPushOff);
         disclosure.setTitle(&ns(""));
-        let title = label(mtm, t("Kennzahlen"));
+        let title = ui::label(mtm, t("Kennzahlen"));
         let head = ui::row(mtm, space::XS);
         head.addArrangedSubview(&disclosure);
         head.addArrangedSubview(&title);
@@ -108,7 +108,7 @@ impl MetricsSection {
             |me, _, column, row| {
                 let column = metrics_column_of(&column?.identifier().to_string())?;
                 let view = me.ivars().view.borrow();
-                let text = label(me.mtm(), view.rows().get(row)?.cell(column));
+                let text = ui::label(me.mtm(), view.rows().get(row)?.cell(column));
                 text.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
                 Some(text.into_super().into_super())
             },
@@ -120,7 +120,8 @@ impl MetricsSection {
         scroll.setDocumentView(Some(&table));
         ide_ui_common::ground::boxed(&scroll);
         scroll.setBorderType(objc2_app_kit::NSBorderType::BezelBorder);
-        scroll.heightAnchor().constraintEqualToConstant(160.0).setActive(true);
+        ui::follow_table(&table);
+        ui::sized(scroll.heightAnchor().constraintEqualToConstant(160.0)).setActive(true);
         let column = ui::column(mtm, space::XS);
         for view in [&*head as &NSView, &lines, &scroll] {
             column.addArrangedSubview(view);

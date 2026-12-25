@@ -5,10 +5,10 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 use splat_i18n::t;
 
-use super::super::ui;
+use super::super::{style, ui};
 use super::Ctx;
 
-/// The room between two tiles.
+/// The room between two tiles at the default text size.
 const GAP: f64 = 6.0;
 
 /// `card` with the pictures of `call` under it.
@@ -41,13 +41,13 @@ pub(super) fn under(ctx: &Ctx<'_>, card: Retained<NSView>, call: &ToolCall) -> R
 /// How many tiles fit side by side in `width`.
 fn per_line(width: f64) -> usize {
     1 + (2..64)
-        .take_while(|&tiles| f64::from(tiles) * (ui::TILE + GAP) - GAP <= width)
+        .take_while(|&tiles| f64::from(tiles) * (ui::tile() + style::chat(GAP)) - style::chat(GAP) <= width)
         .count()
 }
 
 /// How much taller the pictures of `call` make its card at `width`.
 pub(super) fn height(call: &ToolCall, width: f64) -> f64 {
-    call.pictures().len().div_ceil(per_line(width)) as f64 * (ui::TILE + GAP)
+    call.pictures().len().div_ceil(per_line(width)) as f64 * (ui::tile() + style::chat(GAP))
 }
 
 #[cfg(test)]
@@ -63,7 +63,7 @@ mod tests {
         let picture = Picture::of(&b"\x89PNG"[..]).unwrap();
         call.set_pictures(vec![picture; 4]);
         assert_eq!(per_line(300.0), 3);
-        assert_eq!(height(&call, 300.0), 2.0 * (ui::TILE + GAP));
+        assert_eq!(height(&call, 300.0), 2.0 * (ui::tile() + GAP));
         assert_eq!(per_line(10.0), 1);
     }
 }

@@ -8,8 +8,9 @@ use std::ops::Range;
 
 use ide_document::{Change, DiskFound, FileContent, MergeError, Outcome, ReadOnly};
 use ide_ui_common::alert::{Alert, Role};
-use ide_ui_common::paint;
+use ide_ui_common::ui_size::{self, scaled};
 use ide_ui_common::workspace_host::Tabs;
+use ide_ui_common::{paint, scale};
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
@@ -47,7 +48,9 @@ impl Bar {
         view.setBorderWidth(0.0);
         view.setCornerRadius(0.0);
         view.setFillColor(&paint::yellow().colorWithAlphaComponent(0.18));
-        view.setContentViewMargins(NSSize::new(10.0, 5.0));
+        ui_size::keep(&*view, ui_size::Aspect::Layout, |view| {
+            view.setContentViewMargins(NSSize::new(scaled(10.0), scaled(5.0)))
+        });
         let message = label(mtm, "");
         message.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
         message
@@ -68,11 +71,13 @@ impl Bar {
         });
         if let Some(image) = symbol("exclamationmark.triangle.fill", "") {
             let icon = NSImageView::imageViewWithImage(&image, mtm);
+            ui_size::follow_symbol_image(&icon, "exclamationmark.triangle.fill", "");
             icon.setContentTintColor(Some(&paint::orange()));
             row.addView_inGravity(&icon, NSStackViewGravity::Leading);
         }
         row.addView_inGravity(&message, NSStackViewGravity::Leading);
         row.addView_inGravity(&buttons, NSStackViewGravity::Trailing);
+        scale::follow(&row);
         if let Some(content) = view.contentView() {
             content.addSubview(&row);
             crate::util::pin_edges(&row, &content);
@@ -120,8 +125,8 @@ fn button(target: &EditorTextView, title: &str, action: Sel) -> Retained<NSButto
     let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, target.mtm()) };
     set_action(&button, target, action);
     button.setBezelStyle(NSBezelStyle::Push);
-    button.setControlSize(NSControlSize::Small);
-    button.setFont(Some(&ide_ui_common::style::small_system()));
+    ui_size::follow_control_size(&button, NSControlSize::Small);
+    ui_size::set_font(&button, &ide_ui_common::style::small_system());
     button
 }
 

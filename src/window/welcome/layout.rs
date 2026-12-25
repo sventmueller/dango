@@ -2,6 +2,7 @@
 //! title and the lines below it at its leading edge and the page's sections under them, so the block stays in place
 //! whatever the page lists.
 
+use ide_ui_common::scale;
 use ide_ui_common::style::{self, space};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
@@ -58,7 +59,7 @@ pub(super) fn header(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSSta
             frame.widthAnchor().constraintEqualToConstant(ICON_SIZE - margin),
         ]);
         header.addArrangedSubview(&frame);
-        header.setCustomSpacing_afterView(space::M, &frame);
+        scale::set_room_after(&header, space::M, &frame);
     }
     for view in views {
         give_way(view);
@@ -113,4 +114,5 @@ pub(super) fn place(view: &NSView, header: &NSStackView, body: &NSStackView) {
             .constraintGreaterThanOrEqualToAnchor_constant(&document.leadingAnchor(), space::GROUP),
         width,
     ]);
+    scale::follow(&document);
 }

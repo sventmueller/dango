@@ -5,8 +5,8 @@
 use objc2::sel;
 use splat_i18n::t;
 
-use super::super::{check, snapshot};
-use super::{Run, after_prompt, command, empty_line, find_view, has_line, pane_of, press_on, screen, stop, wait};
+use super::super::{check, helpers, snapshot};
+use super::{Run, after_prompt, command, empty_line, find_view, has_line, pane_of, press_on, stop, wait};
 use ide_ui_terminal::probe::TerminalProbe;
 
 /// The command the history keeps, and what of it the suggestions leave to type.
@@ -34,7 +34,7 @@ pub(super) fn record(run: Run) {
             check(
                 "without the input field ever shown, a word typed at the prompt opens the completion menu by itself",
                 opened,
-                format!("{:?} | {}", view.menu_entries(), screen(run.id)),
+                format!("{:?} | {}", view.menu_entries(), helpers::terminal_text(run.id)),
             );
             empty_line(&view);
             let before = view.prompts();
@@ -71,7 +71,7 @@ fn raw_suggestion(run: Run) {
                 "without the input field, the history's suggestion for the line typed at the prompt shows after the \
                  cursor",
                 suggested,
-                format!("{} | {}", raw(&run), screen(run.id)),
+                format!("{} | {}", raw(&run), helpers::terminal_text(run.id)),
             );
             suggestions_off(run);
         },
@@ -277,7 +277,7 @@ fn submit(run: Run) {
         check(
             "Return in the input field runs its command in the shell and empties the field",
             pressed && ran && contents.as_ref().is_some_and(|(text, _)| text.is_empty()),
-            format!("{contents:?} | {}", screen(run.id)),
+            format!("{contents:?} | {}", helpers::terminal_text(run.id)),
         );
         hide_field(run);
     });

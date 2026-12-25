@@ -13,16 +13,19 @@ use objc2_app_kit::{
 };
 use objc2_foundation::NSNumber;
 
+use crate::interface_size::{self, follows};
 use crate::ui_size::{self, Aspect};
 use crate::util::{Observation, main_soon, observe};
 
 /// One byte per value a view or constraint carries, whose addresses are the keys: that it follows already, and the
-/// room after it in its stack.
-static KEYS: [u8; 2] = [0; 2];
+/// room after it in its stack, and the watch on what it builds later.
+static KEYS: [u8; 3] = [0; 3];
 const FOLLOWED: usize = 0;
 const ROOM_AFTER: usize = 1;
+const WATCHED: usize = 2;
 
-/// Keeps `root` and every view below it at the interface size; views that follow already stay as they are.
+/// Keeps `root` and every view below it at the interface size; what a view follows already, here or through
+/// [`crate::ui_size`], stays as it is. A size that was scaled by hand must not be below `root`, it would grow twice.
 pub fn follow(root: &NSView) {
     if first_time(root) {
         adopt(root);
@@ -58,6 +61,17 @@ pub fn watch(page: &NSView) -> Observation {
     )
 }
 
+/// [`follow`] and [`watch`] for as long as `page` lives.
+pub fn keep(page: &NSView) {
+    follow(page);
+    interface_size::hold(
+        page,
+        (&raw const KEYS[WATCHED]).cast(),
+        watch(page),
+        MainThreadMarker::from(page),
+    );
+}
+
 /// The room `room`, drawn for the default size, after `view` in `stack`, at the interface size now and after a change.
 pub fn set_room_after(stack: &NSStackView, room: f64, view: &NSView) {
     stack.setCustomSpacing_afterView(ui_size::scaled(room), view);
@@ -82,13 +96,17 @@ fn adopt(view: &NSView) {
 }
 
 fn adopt_control(control: &NSControl) {
-    if let Some(font) = control.font() {
+    if !follows(control, Aspect::Font)
+        && let Some(font) = control.font()
+    {
         ui_size::set_font(control, &font);
     }
-    ui_size::follow_control_size(control, control.controlSize());
+    if !follows(control, Aspect::ControlSize) {
+        ui_size::follow_control_size(control, control.controlSize());
+    }
     if let Some(field) = control.downcast_ref::<NSTextField>() {
         let width = field.preferredMaxLayoutWidth();
-        if width > 0.0 {
+        if width > 0.0 && !follows(field, Aspect::Layout) {
             ui_size::keep(field, Aspect::Layout, move |field| {
                 field.setPreferredMaxLayoutWidth(ui_size::scaled(width))
             });
@@ -99,10 +117,15 @@ fn adopt_control(control: &NSControl) {
 fn adopt_stack(stack: &NSStackView) {
     let spacing = stack.spacing();
     // A spacing of a point or less joins neighbours' borders, which stay joined at any size.
-    if spacing.abs() > 1.0 {
+    if spacing.abs() > 1.0 && !follows(stack, Aspect::Spacing) {
         ui_size::follow_spacing(stack, spacing);
     }
-    ui_size::follow_insets(stack, stack.edgeInsets());
+    if !follows(stack, Aspect::Insets) {
+        ui_size::follow_insets(stack, stack.edgeInsets());
+    }
+    if follows(stack, Aspect::Layout) {
+        return;
+    }
     ui_size::keep(stack, Aspect::Layout, |stack| {
         for view in stack.arrangedSubviews().iter() {
             if let Some(room) = associated::<NSNumber>(&*view, ROOM_AFTER) {
@@ -113,7 +136,12 @@ fn adopt_stack(stack: &NSStackView) {
 }
 
 fn adopt_table(table: &NSTableView) {
-    ui_size::follow_row_height(table);
+    if !follows(table, Aspect::Rows) {
+        ui_size::follow_row_height(table);
+    }
+    if follows(table, Aspect::Layout) {
+        return;
+    }
     let widths: Vec<f64> = table.tableColumns().iter().map(|column| column.width()).collect();
     ui_size::keep(table, Aspect::Layout, move |table| {
         for (column, width) in table.tableColumns().iter().zip(&widths) {
@@ -130,6 +158,7 @@ fn adopt_constraint(constraint: &NSLayoutConstraint) {
     if length.abs() <= 1.0
         || constraint.class() != NSLayoutConstraint::class()
         || constraint.identifier().is_some()
+        || follows(constraint, Aspect::Length)
         || !first_time(constraint)
     {
         return;

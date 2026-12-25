@@ -31,6 +31,8 @@ pub struct State {
     /// When the record is written again though nothing changed; `None` has the next look write it.
     pub(crate) due: Cell<Option<Instant>>,
     pub(crate) upload: RefCell<Upload>,
+    /// Whether the disk notes that the record is to go; `None` while nobody knows, as after a write that failed.
+    pub(crate) noted_removal: Cell<Option<bool>>,
     pub(crate) threads: Threads,
     pub(crate) commands: Commands,
     /// The notifications sent lately, which both the threads and the notices count (E275).
@@ -54,6 +56,8 @@ pub(crate) struct Link {
     /// Keeps the instance number reserved until the process exits.
     pub(crate) _slot: InstanceSlot,
     pub(crate) record: String,
+    /// The file that notes a removal still owed.
+    pub(crate) removal: std::path::PathBuf,
     /// Its name as the iPhone lists it.
     pub(crate) mac: String,
     /// What its workspace ids start with, to keep them apart from other instances'.

@@ -10,7 +10,7 @@ use objc2_app_kit::NSApplication;
 use objc2_foundation::NSRange;
 
 use super::helpers::{self, wait_until};
-use super::{check, finish, give_up, give_up_saying, snapshot};
+use super::{check, finish, give_up, give_up_saying};
 use crate::editor::{self, EditorTextView};
 use crate::window;
 
@@ -33,12 +33,6 @@ fn view() -> Option<Retained<EditorTextView>> {
 fn source() -> String {
     let body: String = (0..200).map(|n| format!("            let v{n} = {n};\n")).collect();
     format!("mod outer {{\n    impl Thing {{\n        fn deep() {{\n{body}        }}\n    }}\n}}\n")
-}
-
-fn picture(name: &str) {
-    if let Some(window) = window::for_project(&root()).and_then(|c| c.window()) {
-        snapshot(&window, name);
-    }
 }
 
 /// Scrolls `view` so that `line` is the first on screen and lets the headers follow.
@@ -89,7 +83,7 @@ fn headers() {
         at_top.is_empty() && shown == [0, 1, DEEP],
         format!("{at_top:?} / {shown:?}"),
     );
-    picture("sticky-nested");
+    helpers::picture_of(&root(), "sticky-nested");
     clear_of_headers(&view);
 }
 

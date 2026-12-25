@@ -17,7 +17,9 @@ use super::{NARROWEST, message_color, selected};
 use crate::model::draft::{Draft, DraftContext, RISKS, risk_title};
 use crate::project::form::Form;
 use crate::ui;
+use ide_ui_common::scale;
 use ide_ui_common::style::space;
+use ide_ui_common::ui_size::scaled;
 
 pub(super) struct Side {
     pub(super) column: Retained<NSStackView>,
@@ -45,7 +47,7 @@ fn radio(mtm: MainThreadMarker, title: &str, me: &AnyObject, tag: isize) -> Reta
         NSButton::radioButtonWithTitle_target_action(&ns(title), Some(me), Some(sel!(ideFactoryDraftFlow:)), mtm)
     };
     button.setTag(tag);
-    button
+    ui::following(button)
 }
 
 fn field(mtm: MainThreadMarker, me: &AnyObject, placeholder: &str) -> Retained<NSTextField> {
@@ -90,9 +92,9 @@ impl Side {
             NOTE,
         );
         course.addArrangedSubview(&explanation);
-        course.setCustomSpacing_afterView(space::M, &chain);
+        scale::set_room_after(&course, space::M, &chain);
         row(&form, t("Ablauf"), &course);
-        let risk = NSPopUpButton::new(mtm);
+        let risk = ui::following(NSPopUpButton::new(mtm));
         for choice in RISKS {
             risk.addItemWithTitle(&ns(risk_title(choice)));
         }
@@ -112,6 +114,7 @@ impl Side {
                 mtm,
             )
         };
+        let skip = ui::following(skip);
         form.row("", &skip);
         let field_widths: Vec<_> = [&*scope, &*budget]
             .into_iter()
@@ -144,7 +147,7 @@ impl Side {
         buttons.addView_inGravity(&discard, NSStackViewGravity::Trailing);
         buttons.addView_inGravity(&start, NSStackViewGravity::Trailing);
         column.addArrangedSubview(&buttons);
-        column.setCustomSpacing_afterView(space::GROUP, &form.grid);
+        scale::set_room_after(&column, space::GROUP, &form.grid);
         buttons
             .widthAnchor()
             .constraintEqualToAnchor(&column.widthAnchor())
@@ -172,10 +175,10 @@ impl Side {
     pub(super) fn fit(&self, width: f64) {
         for note in [&self.why, &self.chain, &self.explanation] {
             // Not `ui::wrap`: the course's stack is as narrow as its radio buttons, so a note that gives way gets cut.
-            note.setPreferredMaxLayoutWidth(width - TITLES);
+            note.setPreferredMaxLayoutWidth(width - scaled(TITLES));
         }
         for constraint in &self.field_widths {
-            constraint.setConstant(width - TITLES);
+            constraint.setConstant(width - scaled(TITLES));
         }
         for note in self.issue.iter().chain([&self.messages]) {
             ui::wrap(note, width);

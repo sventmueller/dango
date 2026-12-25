@@ -4501,7 +4501,7 @@ dependencies = [
 
 [[package]]
 name = "lowspeak"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "anyhow",
  "block2",
@@ -4522,6 +4522,7 @@ dependencies = [
  "objc2-service-management",
  "objc2-user-notifications",
  "rubato",
+ "rustls",
  "security-framework",
  "serde",
  "serde_json",

@@ -5,13 +5,7 @@
 use crate::window::Panel;
 
 use super::check;
-use super::lsp::{ANSWER, Waited, main_view, offset_of, poll, project_window, put_cursor};
-
-fn picture(name: &str) {
-    if let Some(window) = project_window().and_then(|c| c.window()) {
-        super::snapshot(&window, name);
-    }
-}
+use super::lsp::{ANSWER, Waited, main_view, offset_of, poll, project_window, put_cursor, root};
 
 /// Whether the Problems panel lists the type error under main.rs.
 fn lists_type_error() -> bool {
@@ -44,7 +38,7 @@ fn problems(waited: Waited, before: Option<Panel>, then: fn()) {
                 .is_some_and(|s| s.rows >= 2 && s.counts.first().is_some_and(|n| n != "0")),
         format!("{waited}: {shown:?}"),
     );
-    picture("lsp-problems");
+    super::helpers::picture_of(&root(), "lsp-problems");
     if let Some(controller) = project_window() {
         controller.sidebar().activate_panel(before.unwrap_or(Panel::Files));
         let symbols = crate::probe::shown_symbols(&controller);
@@ -91,7 +85,7 @@ fn highlighted(waited: Waited, then: fn()) {
         words.iter().any(|(_, write)| *write) && words.iter().any(|(_, write)| !*write),
         format!("{words:?}"),
     );
-    picture("lsp-highlights");
+    super::helpers::picture_of(&root(), "lsp-highlights");
     let struct_line = text
         .lines()
         .position(|line| line.starts_with("struct Unit"))
@@ -121,7 +115,7 @@ fn lensed(waited: Waited, struct_line: usize, then: fn()) {
                 .any(|(line, titles)| *line == struct_line && titles.iter().any(|t| t.contains("implementation"))),
         format!("{waited}: {rows:?}"),
     );
-    picture("lsp-code-lens");
+    super::helpers::picture_of(&root(), "lsp-code-lens");
     // The colour check that follows reads the ink of `total`, which the marks of its places would tint.
     if let Some(view) = main_view() {
         put_cursor(&view, view.document().text().len_utf16());

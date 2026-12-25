@@ -8,7 +8,6 @@ use objc2_app_kit::{
     NSButton, NSClickGestureRecognizer, NSColor, NSImageSymbolConfiguration, NSLayoutConstraint, NSStackView,
     NSTextField,
 };
-use objc2_foundation::NSEdgeInsets;
 use splat_i18n::{t, tf};
 
 use crate::work::{Part, Tally};
@@ -238,12 +237,7 @@ impl Header {
                 &new,
             ],
         );
-        view.setEdgeInsets(NSEdgeInsets {
-            top: 0.0,
-            left: TITLE_INSET,
-            bottom: 0.0,
-            right: 12.0,
-        });
+        ui::keep_insets(&view, ui::insets(0.0, TITLE_INSET, 0.0, 12.0));
         view.setTranslatesAutoresizingMaskIntoConstraints(false);
         let height = view.heightAnchor().constraintEqualToConstant(HEIGHT);
         height.setActive(true);
@@ -272,6 +266,7 @@ impl Header {
         self.title.setFont(Some(&style::bold(style::chat(style::BODY))));
         self.badge.setFont(Some(&style::chat_small()));
         self.link.setFont(Some(&style::chat_small()));
+        ui::size_control(&self.again, objc2_app_kit::NSControlSize::Small);
         let symbols = NSImageSymbolConfiguration::configurationWithPointSize_weight(
             style::chat(ide_ui_common::style::symbol::SMALL),
             ide_ui_common::constant!(objc2_app_kit::NSFontWeightRegular),

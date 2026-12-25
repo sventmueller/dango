@@ -8,8 +8,8 @@ use std::time::SystemTime;
 use dispatch2::MainThreadBound;
 use ide_factory::{OrderId, Station};
 use ide_ui_agent::{Agent, Resume};
-use ide_ui_common::paint;
 use ide_ui_common::style::space;
+use ide_ui_common::{paint, scale};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::Sel;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
@@ -185,7 +185,7 @@ fn show(controller: &WindowController, section: &NSStackView) {
     ];
     let heading = heading(mtm, t("Weitermachen"));
     section.addArrangedSubview(&heading);
-    section.setCustomSpacing_afterView(space::M, &heading);
+    scale::set_room_after(section, space::M, &heading);
     let mut shown = false;
     for (title, kind, entries, action) in groups {
         if entries.is_empty() {
@@ -200,10 +200,11 @@ fn show(controller: &WindowController, section: &NSStackView) {
             last = Some(row);
         }
         if let Some(last) = last {
-            section.setCustomSpacing_afterView(space::SECTION, &last);
+            scale::set_room_after(section, space::SECTION, &last);
         }
     }
     section.setHidden(!shown);
+    scale::follow(section);
 }
 
 /// A file's name, and its folder from the workspace's root.

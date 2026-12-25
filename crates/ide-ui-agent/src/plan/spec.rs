@@ -17,15 +17,14 @@ use objc2_foundation::{NSAttributedString, NSObjectProtocol, NSRange};
 use splat_i18n::{t, tf};
 
 use super::super::cards::request::PLAN_APPROVE;
-use super::super::markdown::{self, Tone};
-use super::super::{style, ui};
+use super::super::{text_size, ui};
 use super::{PLAN_IN_DOC, PLAN_REJECT, PLAN_REVISE, PlanNote, entry_tag, feedback, locate, rect_of};
 use crate::plan_docs::ask::{self, Asking, Popover};
-use crate::plan_docs::doc::{Frame, Heading, frame, show_notes};
+use crate::plan_docs::doc::{Frame, Heading, frame, render, show_notes};
 use crate::ui::tag;
 use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::paint;
-use ide_ui_common::util::{guarded, main_soon, ns};
+use ide_ui_common::util::{Observation, guarded, main_soon, ns};
 
 /// What the user does with a specification.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,7 +56,8 @@ struct SpecDoc {
     mtm: MainThreadMarker,
     target: Retained<SpecTarget>,
     frame: Frame,
-    rendered: Retained<NSAttributedString>,
+    markdown: String,
+    rendered: RefCell<Retained<NSAttributedString>>,
     notes: RefCell<Vec<PlanNote>>,
     /// The number the next comment gets.
     next_note: Cell<u64>,
@@ -68,6 +68,8 @@ struct SpecDoc {
     answer: Rc<dyn Fn(SpecAnswer)>,
     /// Whether it was approved or sent back; it takes nothing more then.
     answered: Cell<bool>,
+    /// Has the document follow the text size.
+    _sized: Observation,
 }
 
 pub(crate) struct RootIvars {
@@ -172,7 +174,7 @@ pub fn spec_view(mtm: MainThreadMarker, spec: Spec) -> Retained<NSView> {
     // SAFETY: NSView's initializer, called once on the newly allocated object.
     let root: Retained<SpecRoot> = unsafe { msg_send![super(this), init] };
     let target = SpecTarget::new(mtm);
-    let rendered = markdown::render(mtm, &spec.markdown, style::BODY + 1.0, Tone::Primary);
+    let rendered = render(mtm, &spec.markdown);
     let button = |title: &str, action, what: u8| ui::button(mtm, title, &target, action, entry_tag(0, what));
     let comment = button(t("Kommentieren"), sel!(ideAgentPlanComment:), PLAN_IN_DOC);
     comment.setToolTip(Some(&ns(t(
@@ -188,17 +190,26 @@ pub fn spec_view(mtm: MainThreadMarker, spec: Spec) -> Retained<NSView> {
         hint: t("Kommentare gehen nur mit „Kommentare senden“ an den Planer, jeder unter der Stelle, die er meint."),
     };
     let frame = frame(mtm, &root, &heading, &[&comment, &discard, &send, &approve]);
-    let doc = Rc::new(SpecDoc {
+    let doc = Rc::new_cyclic(|me: &Weak<SpecDoc>| SpecDoc {
         mtm,
         target,
         frame,
-        rendered,
+        markdown: spec.markdown,
+        rendered: RefCell::new(rendered),
         notes: RefCell::new(Vec::new()),
         next_note: Cell::new(0),
         asking: RefCell::new(None),
         buttons: [comment, discard, send, approve],
         answer: spec.answer,
         answered: Cell::new(false),
+        _sized: {
+            let me = me.clone();
+            text_size::watch(mtm, move || {
+                if let Some(doc) = me.upgrade() {
+                    doc.text_size_changed();
+                }
+            })
+        },
     });
     *doc.target.ivars().doc.borrow_mut() = Rc::downgrade(&doc);
     doc.show();
@@ -216,18 +227,19 @@ impl Drop for SpecDoc {
 }
 
 impl SpecDoc {
+    fn text_size_changed(&self) {
+        self.frame.text_size_changed();
+        *self.rendered.borrow_mut() = render(self.mtm, &self.markdown);
+        self.show();
+    }
+
     /// Shows the comments, their marks in the text and what can be done now.
     fn show(&self) {
         let notes = self.notes.borrow().clone();
         let open = !self.answered.get();
+        let rendered = self.rendered.borrow().clone();
         let empty = t("Markiere eine Stelle in der Spezifikation und wähle „Kommentieren“.");
-        show_notes(
-            self.mtm,
-            &self.frame,
-            (&self.rendered, &notes),
-            &self.target,
-            (empty, open),
-        );
+        show_notes(self.mtm, &self.frame, (&rendered, &notes), &self.target, (empty, open));
         let [comment, discard, send, approve] = &self.buttons;
         for button in [comment, discard, approve] {
             button.setEnabled(open);

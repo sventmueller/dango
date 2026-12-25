@@ -314,7 +314,7 @@ fn paste_next(mut runs: Vec<Run>, mut done: Vec<Run>, restore: Restore, root: Pa
         restore.put_back();
         // Without a marker, the screen tells what the CLI showed instead.
         let seen = if shown.is_empty() {
-            screen(id)
+            helpers::terminal_text(id)
         } else {
             shown.join(" ⏎ ")
         };
@@ -334,17 +334,6 @@ fn check_name(name: &str) -> &'static str {
         "codex" => "codex shows a pasted image as an attachment",
         _ => "agy shows a pasted image as an attachment",
     }
-}
-
-/// The lines of the terminal `id` that hold text.
-fn screen(id: u64) -> String {
-    ide_ui_terminal::probe::view(id)
-        .map(|view| view.visible_lines())
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|line| !line.trim().is_empty())
-        .collect::<Vec<_>>()
-        .join(" ⏎ ")
 }
 
 /// Calls `then` with the new lines of the terminal `id` that show an image, once there are any or the time is up;

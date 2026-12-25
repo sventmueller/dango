@@ -8,7 +8,7 @@ use objc2_foundation::NSSize;
 
 use super::model::{Mark, RowKey};
 use ide_ui_common::paint;
-use ide_ui_common::ui_size::{font_like, scaled, system};
+use ide_ui_common::ui_size::{self, font_like, scaled, system};
 use ide_ui_common::util::label;
 
 const SECTION_HEIGHT: f64 = 26.0;
@@ -101,16 +101,18 @@ pub(super) fn change_mark(change: ide_git::Change) -> Mark {
 /// A file's status letter in its colour.
 pub(super) fn letter_label(mtm: MainThreadMarker, mark: Mark) -> Retained<objc2_app_kit::NSTextField> {
     let letter = label(mtm, mark.letter());
-    letter.setFont(Some(&NSFont::monospacedSystemFontOfSize_weight(
-        scaled(ide_ui_common::style::SMALL),
-        ide_ui_common::constant!(objc2_app_kit::NSFontWeightBold),
-    )));
+    ui_size::set_font(
+        &letter,
+        &NSFont::monospacedSystemFontOfSize_weight(
+            ide_ui_common::style::SMALL,
+            ide_ui_common::constant!(objc2_app_kit::NSFontWeightBold),
+        ),
+    );
     letter.setTextColor(Some(&mark_color(mark)));
     letter.setAlignment(objc2_app_kit::NSTextAlignment::Center);
-    letter
-        .widthAnchor()
-        .constraintEqualToConstant(scaled(12.0))
-        .setActive(true);
+    let width = letter.widthAnchor().constraintEqualToConstant(12.0);
+    ui_size::follow_length(&width, 12.0);
+    width.setActive(true);
     letter.setContentHuggingPriority_forOrientation(750.0, objc2_app_kit::NSLayoutConstraintOrientation::Horizontal);
     letter
 }

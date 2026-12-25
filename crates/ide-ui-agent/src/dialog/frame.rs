@@ -17,11 +17,12 @@ use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
 use super::listing::{Item, Listing};
+use crate::style::{bold, chat, chat_small};
 use crate::ui;
 use ide_ui_common::paint;
 use ide_ui_common::util::{activate, guarded, pin_edges, pin_inset};
 
-/// The card's usual width, and the share of the tab's height it may take.
+/// The card's usual width at the default text size, and the share of the tab's height it may take.
 const WIDTH: f64 = 560.0;
 const MAX_SHARE: f64 = 0.8;
 /// The card's width in a tab too narrow for any overlay.
@@ -201,13 +202,13 @@ impl Shade {
     /// Makes the card as wide as an overlay is, or as the tab has room for.
     fn fit_card(&self) {
         if let Some(width) = self.ivars().width.borrow().as_ref() {
-            width.setConstant((self.bounds().size.width - 32.0).clamp(NARROWEST, WIDTH));
+            width.setConstant((self.bounds().size.width - 32.0).clamp(NARROWEST, chat(WIDTH)));
         }
     }
 
     /// Wraps the texts of a card narrower than usual where their rows end, beside buttons that keep their width.
     fn wrap_texts(&self) {
-        let narrow = (self.ivars().width.borrow().as_ref()).is_some_and(|width| width.constant() < WIDTH);
+        let narrow = (self.ivars().width.borrow().as_ref()).is_some_and(|width| width.constant() < chat(WIDTH));
         if narrow && let Some(card) = self.ivars().card.borrow().as_ref() {
             // AppKit lays the rows out only after the layer, and a text wrapped anew moves the ones beside it.
             for _ in 0..3 {
@@ -281,24 +282,33 @@ impl Frame {
     /// A frame over `tab`, not shown until `show`.
     pub(crate) fn new(mtm: MainThreadMarker, tab: RcWeak<dyn Covered>, title: &str, symbol: &str) -> Frame {
         let shade = Shade::new(mtm, tab);
-        let heading = ui::label(mtm, title, &crate::style::bold(13.0), &paint::text());
-        let close = ui::symbol_button(mtm, "xmark", t("Schließen"), 12.0, &shade, sel!(ideDialogClose:), 0);
+        let heading = ui::label(mtm, title, &bold(chat(13.0)), &paint::text());
+        let close = ui::symbol_button(
+            mtm,
+            "xmark",
+            t("Schließen"),
+            chat(12.0),
+            &shade,
+            sel!(ideDialogClose:),
+            0,
+        );
         close.setTitle(&ide_ui_common::util::ns(""));
         ide_ui_common::util::set_label(&close, Some(t("Schließen")));
         let head = ui::row(
             mtm,
             8.0,
             &[
-                &ui::icon(mtm, symbol, title, 14.0, &paint::text_muted()),
+                &ui::icon(mtm, symbol, title, chat(14.0), &paint::text_muted()),
                 &heading,
                 &ui::spacer(mtm),
                 &close,
             ],
         );
-        let notice = ui::wrapping(mtm, "", &crate::style::small(), &paint::text_muted(), WIDTH - 40.0);
+        let notice = ui::wrapping(mtm, "", &chat_small(), &paint::text_muted(), chat(WIDTH - 40.0));
         notice.setHidden(true);
         let asking = asking_line(mtm, &shade);
         let search = objc2_app_kit::NSSearchField::new(mtm);
+        ui::size_control(&search, objc2_app_kit::NSControlSize::Regular);
         search.setPlaceholderString(Some(&ide_ui_common::util::ns(t("Filtern"))));
         ide_ui_common::util::set_label(&search, Some(t("Filtern")));
         // SAFETY: The shade outlives the field, which it holds through the card.
@@ -332,7 +342,7 @@ impl Frame {
         let fits = card
             .heightAnchor()
             .constraintLessThanOrEqualToAnchor_multiplier(&shade.heightAnchor(), MAX_SHARE);
-        let wide = card.widthAnchor().constraintEqualToConstant(WIDTH);
+        let wide = card.widthAnchor().constraintEqualToConstant(chat(WIDTH));
         *shade.ivars().width.borrow_mut() = Some(wide.clone());
         let tall = scroll.heightAnchor().constraintEqualToAnchor(&document.heightAnchor());
         // Below the window's own size (NSLayoutPriorityWindowSizeStayPut, 500), so a long list scrolls instead of
@@ -346,6 +356,13 @@ impl Frame {
             tall,
         ];
         activate(constraints);
+        let over = objc2::rc::Weak::from(&*shade);
+        crate::rescale::keep(&card, move |_| {
+            if let Some(shade) = over.load() {
+                shade.fit_card();
+                shade.setNeedsLayout(true);
+            }
+        });
         Frame {
             shade,
             title: title.to_string(),
@@ -617,7 +634,7 @@ fn scrolling(mtm: MainThreadMarker, list: &NSStackView) -> (Retained<NSScrollVie
     document.setTranslatesAutoresizingMaskIntoConstraints(false);
     document.addSubview(list);
     scroll.setDocumentView(Some(&document));
-    pin_inset(list, &document, LIST_INSETS);
+    pin_inset(list, &document, ui::chat_insets(LIST_INSETS));
     activate([document
         .widthAnchor()
         .constraintEqualToAnchor(&scroll.contentView().widthAnchor())]);
@@ -630,7 +647,7 @@ fn asking_line(mtm: MainThreadMarker, shade: &Shade) -> Retained<NSStackView> {
     let said = ui::label(
         mtm,
         t("Der Agent wartet auf deine Antwort."),
-        &crate::style::bold(12.0),
+        &bold(chat(12.0)),
         &paint::orange(),
     );
     let go = ui::button(mtm, t("Zur Anfrage"), shade, sel!(ideDialogClose:), 0);

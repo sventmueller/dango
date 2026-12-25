@@ -14,6 +14,7 @@ use ide_core::Cancel;
 use ide_git::Repository;
 use ide_remote::askpass::{Admitted, Grant, Kind, Listener, Operations, Question, Target};
 use ide_ui_common::alert::{Alert, Role};
+use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::{main_soon, ns};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
@@ -334,22 +335,26 @@ fn remember(all: &AskedBy, question: &Question, account: Option<&str>, answer: &
 
 /// The field, with the checkbox that keeps its answer below it.
 fn accessory(mtm: MainThreadMarker, field: &NSTextField, keep: Option<&NSButton>) -> Retained<NSView> {
-    let height = FIELD_HEIGHT + if keep.is_some() { FIELD_HEIGHT + 6.0 } else { 0.0 };
+    let height = scaled(FIELD_HEIGHT + if keep.is_some() { FIELD_HEIGHT + 6.0 } else { 0.0 });
     let stack = NSView::initWithFrame(
         NSView::alloc(mtm),
-        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(FIELD_WIDTH, height)),
+        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(scaled(FIELD_WIDTH), height)),
     );
-    field.setFrameOrigin(NSPoint::new(0.0, height - FIELD_HEIGHT));
+    field.setFrameOrigin(NSPoint::new(0.0, height - scaled(FIELD_HEIGHT)));
     stack.addSubview(field);
     if let Some(keep) = keep {
         keep.setFrame(frame());
         stack.addSubview(keep);
     }
+    ide_ui_common::scale::follow(&stack);
     stack
 }
 
 fn frame() -> NSRect {
-    NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(FIELD_WIDTH, FIELD_HEIGHT))
+    NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(scaled(FIELD_WIDTH), scaled(FIELD_HEIGHT)),
+    )
 }
 
 #[cfg(test)]

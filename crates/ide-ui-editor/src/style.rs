@@ -35,6 +35,11 @@ impl Emphasis {
     };
 }
 
+/// `points`, drawn beside code of the default size, beside code of `font_size`.
+pub(crate) fn beside_code(points: f64, font_size: f64) -> f64 {
+    points * font_size / ide_core::settings::keys::FONT_SIZE.default_value()
+}
+
 /// The code font at `size` with `emphasis`; the same width as the plain one.
 pub(crate) fn styled_code_font(size: f64, emphasis: Emphasis) -> Retained<NSFont> {
     let Emphasis { bold, italic } = emphasis;

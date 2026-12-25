@@ -101,7 +101,9 @@ define_class!(
             guarded((), || {
                 let Some(switch) = sender.and_then(|sender| sender.downcast_ref::<NSSwitch>()) else { return };
                 if let Some(line) = self.line(switch.tag()) {
-                    self.state().set_enabled(line.id, switch.state() != 0);
+                    let on = switch.state() != 0;
+                    self.state().set_enabled(line.id.clone(), on);
+                    self.switched(&line.id, on);
                 }
             });
         }
@@ -189,8 +191,11 @@ impl ExtensionsPage {
         TableRows::new(
             |page: &ExtensionsPage, _| page.ivars().lines.borrow().len(),
             |page, _, _, row| {
-                let lines = page.ivars().lines.borrow().clone();
-                Some(cells::cell(page, lines.get(row)?, row, row + 1 == lines.len()))
+                let (line, is_last) = {
+                    let lines = page.ivars().lines.borrow();
+                    (lines.get(row)?.clone(), row + 1 == lines.len())
+                };
+                Some(cells::cell(page, &line, row, is_last))
             },
         )
         // A grey selection keeps the second line readable, whose colour AppKit does not turn white.
@@ -200,6 +205,14 @@ impl ExtensionsPage {
 
     fn line(&self, row: isize) -> Option<Line> {
         self.ivars().lines.borrow().get(usize::try_from(row).ok()?).cloned()
+    }
+
+    /// Notes that the switch of `id` shows `on` before the store has it, so that a change that failed puts it back.
+    fn switched(&self, id: &ExtensionId, on: bool) {
+        let mut lines = self.ivars().lines.borrow_mut();
+        if let Some(line) = lines.iter_mut().find(|line| line.id == *id) {
+            line.enabled = Some(on);
+        }
     }
 
     fn chosen(&self) -> Option<ExtensionId> {
@@ -214,9 +227,13 @@ impl ExtensionsPage {
         let lines = match state.tab() {
             Tab::Installed => listing::installed(&stock, &state.updates(), &working, &query),
             Tab::Discover => state.with_offer(|offer| {
-                offer.listing.as_ref().map_or_else(Vec::new, |listing| {
-                    listing::offered(&listing.entries, &stock, &working, &cells::number)
-                })
+                let entries = offer
+                    .listing
+                    .as_ref()
+                    .map_or(&[][..], |listing| listing.entries.as_slice());
+                let mut lines = listing::shared(entries, &stock, &working, &query);
+                lines.extend(listing::offered(entries, &stock, &working, &cells::number));
+                lines
             }),
         };
         let lines: Vec<Line> = lines

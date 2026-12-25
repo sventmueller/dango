@@ -12,7 +12,7 @@ use objc2_foundation::NSSize;
 
 use super::Timeline;
 use crate::cards::{self, Ctx};
-use crate::measures::{INPUT_INSET, INPUT_WIDTH};
+use crate::measures::input_width;
 use crate::ui;
 use ide_ui_common::util::{activate, main_soon};
 
@@ -42,6 +42,7 @@ impl Pinned {
         scroll.setHidden(true);
         let document = NSView::new(mtm);
         let column = ui::column(mtm, GAP, &[]);
+        ui::keep_spacing(&column, GAP);
         document.addSubview(&column);
         scroll.setDocumentView(Some(&document));
         let width = column.widthAnchor().constraintEqualToConstant(0.0);
@@ -145,7 +146,7 @@ impl Timeline {
         let thread = self.entries.borrow().thread().clone();
         let mut waiting: Vec<Entry> = thread.pending_requests().into_iter().cloned().collect();
         waiting.reverse();
-        let width = (self.screen.width() - 2.0 * INPUT_INSET).min(INPUT_WIDTH);
+        let width = input_width(self.screen.width());
         let moved = self.pinned.show(waiting, width, |entry| {
             let expanded = self.expanded.borrow();
             let ctx = Ctx {

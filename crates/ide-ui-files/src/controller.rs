@@ -417,7 +417,14 @@ fn copy_text(text: &str) {
 /// Asks for a file name; `None` if the user cancels or leaves it empty, or it holds a slash.
 fn ask_name(mtm: MainThreadMarker, title: &str, current: &str) -> Option<String> {
     let field = NSTextField::textFieldWithString(&ns(current), mtm);
-    field.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(260.0, 24.0)));
+    ide_ui_common::scale::follow(&field);
+    field.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(
+            ide_ui_common::ui_size::scaled(260.0),
+            ide_ui_common::ui_size::scaled(24.0),
+        ),
+    ));
     let response = Alert::new(mtm, title)
         .button(t("OK"), Role::Plain)
         .button(t("Abbrechen"), Role::Plain)

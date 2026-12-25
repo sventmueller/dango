@@ -32,7 +32,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
         if let Some(cell) = field.cell() {
             cell.setWraps(true);
         }
-        ui::fixed_height(field, 110.0);
+        ui::fixed_height(field, crate::style::chat(110.0));
     }
     open.frame.set_form(&[
         rows::labelled(mtm, t("Art"), &rows::choice(mtm, open, "kind", t("Art"), &kinds)),

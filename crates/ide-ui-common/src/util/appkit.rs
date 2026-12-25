@@ -1,3 +1,4 @@
+use crate::interface_size::{self, Aspect};
 use crate::paint;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
@@ -277,7 +278,9 @@ pub fn label(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
 /// The head of a section, in small capitals as the sidebar's sections read.
 pub fn section_label(mtm: MainThreadMarker, title: &str) -> Retained<NSTextField> {
     let label = NSTextField::labelWithString(&ns(&title.to_uppercase()), mtm);
-    label.setFont(Some(&crate::style::bold(10.0)));
+    interface_size::keep(&*label, Aspect::Font, |label| {
+        label.setFont(Some(&crate::style::bold(interface_size::scaled(10.0))));
+    });
     label.setTextColor(Some(&paint::text_muted()));
     label
 }

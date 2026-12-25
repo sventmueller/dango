@@ -7,5 +7,5 @@ pub use crate::status::selftest_probe::note_of as status_note;
 
 /// The status bar's entry and the crumbs above an editor.
 pub mod status {
-    pub use crate::status::selftest_probe::{crumbs, shown};
+    pub use crate::status::selftest_probe::{crumbs, shown, text_points};
 }

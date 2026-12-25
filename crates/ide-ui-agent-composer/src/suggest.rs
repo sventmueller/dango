@@ -44,7 +44,7 @@ pub struct Suggestions {
 impl Suggestions {
     pub fn new(mtm: MainThreadMarker, target: &NSObject) -> Suggestions {
         let column = ui::column(mtm, 0.0, &[]);
-        let view = ui::framed(
+        let view = ui::framed_kept(
             mtm,
             &column,
             &paint::border(),
@@ -120,6 +120,15 @@ impl Suggestions {
     pub fn chosen(&self) -> Option<(Item, Range<usize>)> {
         let item = self.items.borrow().get(self.selected.get()).cloned()?;
         Some((item, self.range.borrow().clone()))
+    }
+
+    /// Builds every row anew, at the text size of now.
+    pub fn text_size_changed(&self) {
+        for (_, _, frame) in self.rows.borrow_mut().drain(..) {
+            self.column.removeArrangedSubview(&frame);
+            frame.removeFromSuperview();
+        }
+        self.draw();
     }
 
     /// Brings the rows to the items, building only those whose item changed.

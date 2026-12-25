@@ -66,22 +66,14 @@ fn controller() -> Option<Retained<WindowController>> {
     window::for_project(&root())
 }
 
-/// The editor of `file`, opened if it is not yet.
-fn open(file: &str) -> Option<Retained<EditorTextView>> {
-    let controller = controller()?;
-    let path = root().join(file);
-    controller.tabs().open_file(&path);
-    editor::editor_for(&controller, &path)
-}
-
 /// Sends `action` to `view` as the menu bar or the keyboard does.
-fn send(view: &EditorTextView, action: Sel) {
+pub(super) fn send(view: &EditorTextView, action: Sel) {
     let app = NSApplication::sharedApplication(view.mtm());
     // SAFETY: An action the editor answers, sent to it with no sender, as a key equivalent sends it.
     unsafe { app.sendAction_to_from(action, Some(view), None) };
 }
 
-fn selection(view: &EditorTextView) -> (usize, usize) {
+pub(super) fn selection(view: &EditorTextView) -> (usize, usize) {
     let range = view.selectedRange();
     (range.location, range.length)
 }
@@ -112,7 +104,7 @@ pub(crate) fn run() {
         window.endSheet_returnCode(&sheet, NSAlertSecondButtonReturn);
     }
     wait_until(
-        || open("pairs.rs").is_some(),
+        || helpers::open_file(&root(), "pairs.rs").is_some(),
         |ok| {
             if ok {
                 pairs();
@@ -125,7 +117,7 @@ pub(crate) fn run() {
 
 /// Brackets and quotes typed in pairs, a closing one typed over, and a selection wrapped.
 fn pairs() {
-    let Some(view) = open("pairs.rs") else {
+    let Some(view) = helpers::open_file(&root(), "pairs.rs") else {
         return give_up(SCENARIO, "pairs.rs opens in an editor");
     };
     hears_the_mouse(&view);
@@ -178,7 +170,10 @@ fn hears_the_mouse(view: &EditorTextView) {
 
 /// Return between brackets, and Tab over several lines.
 fn returns() {
-    let (Some(brace), Some(script)) = (open("brace.rs"), open("script.py")) else {
+    let (Some(brace), Some(script)) = (
+        helpers::open_file(&root(), "brace.rs"),
+        helpers::open_file(&root(), "script.py"),
+    ) else {
         return give_up(SCENARIO, "brace.rs and script.py open in editors");
     };
     brace.setSelectedRange(NSRange::new(8, 0));
@@ -223,7 +218,7 @@ fn outdent(script: &EditorTextView, before: &str, indented: &str) {
 
 /// Commenting lines out and in again.
 fn comments() {
-    let Some(main) = open("src/main.rs") else {
+    let Some(main) = helpers::open_file(&root(), "src/main.rs") else {
         return give_up(SCENARIO, "src/main.rs opens in an editor");
     };
     let end = line_start(&main, 4);
@@ -256,7 +251,7 @@ fn alert_field(view: &NSView) -> Option<Retained<NSTextField>> {
 
 /// "Gehe zu Zeile" answered with a line's number.
 fn go_to_line() {
-    let Some(main) = open("src/main.rs") else {
+    let Some(main) = helpers::open_file(&root(), "src/main.rs") else {
         return give_up(SCENARIO, "src/main.rs opens in an editor");
     };
     main.setSelectedRange(NSRange::new(0, 0));
@@ -277,7 +272,7 @@ fn go_to_line() {
 }
 
 fn cancelled_line() {
-    let Some(main) = open("src/main.rs") else {
+    let Some(main) = helpers::open_file(&root(), "src/main.rs") else {
         return give_up(SCENARIO, "src/main.rs opens in an editor");
     };
     main.setSelectedRange(NSRange::new(3, 0));
@@ -293,7 +288,7 @@ fn cancelled_line() {
 
 /// Folding from the commands, extra carets above, below and at the next occurrence, and line wrapping.
 fn folds_and_carets() {
-    let Some(main) = open("src/main.rs") else {
+    let Some(main) = helpers::open_file(&root(), "src/main.rs") else {
         return give_up(SCENARIO, "src/main.rs opens in an editor");
     };
     use ide_ui_editor::probe::folds::{carets, copied, folded, set_carets};
@@ -340,7 +335,7 @@ fn folds_and_carets() {
 /// Growing the selection walks out through the syntax nodes around the caret, which Tree-sitter finds without a
 /// language server, and shrinking walks back.
 fn grow_selection() {
-    let Some(main) = open("src/main.rs") else {
+    let Some(main) = helpers::open_file(&root(), "src/main.rs") else {
         return give_up(SCENARIO, "src/main.rs opens in an editor");
     };
     let parsed = main.clone();
@@ -407,7 +402,7 @@ fn mouse_at(
 /// of another number of lines than carets goes in whole at each.
 fn option_mouse() {
     use objc2_app_kit::{NSEventModifierFlags as Flags, NSEventType as Kind};
-    let Some(main) = open("src/main.rs") else {
+    let Some(main) = helpers::open_file(&root(), "src/main.rs") else {
         return give_up(SCENARIO, "src/main.rs opens in an editor");
     };
     use ide_ui_editor::probe::folds::{carets, paste_text, set_carets};
@@ -466,7 +461,7 @@ fn option_mouse() {
 /// (in `find_bar`).
 fn gutter() {
     use objc2_app_kit::NSEventType;
-    let (Some(controller), Some(main)) = (controller(), open("src/main.rs")) else {
+    let (Some(controller), Some(main)) = (controller(), helpers::open_file(&root(), "src/main.rs")) else {
         return give_up(
             SCENARIO,
             "the folder's window is open and src/main.rs opens in an editor",
@@ -557,7 +552,7 @@ fn last_line_number(main: &EditorTextView) {
 
 /// The status bar's indentation menu ticks what the file uses, and its entries switch to tabs and another width.
 fn indentation_menu() {
-    let Some(script) = open("script.py") else {
+    let Some(script) = helpers::open_file(&root(), "script.py") else {
         return give_up(SCENARIO, "script.py opens in an editor");
     };
     let ticked = ide_ui_editor::probe::indent_ticked(&script);
@@ -585,7 +580,7 @@ fn press(view: &EditorTextView, command: Sel) {
 /// filters, deleting widens again, Esc and other keys close it; and Tab through a snippet's stops.
 fn completion_keys() {
     use ide_ui_lsp::probe::completion;
-    let Some(view) = open("list.rs") else {
+    let Some(view) = helpers::open_file(&root(), "list.rs") else {
         return give_up(SCENARIO, "list.rs opens in an editor");
     };
     const LABELS: [&str; 5] = ["alpha", "beta", "abc", "able", "array"];
@@ -674,7 +669,7 @@ fn snippet_tabs(view: Retained<EditorTextView>) {
 
 /// Saving over a file that changed on disk asks first; a save that fails says so.
 fn changed_outside() {
-    let Some(disk) = open("disk.txt") else {
+    let Some(disk) = helpers::open_file(&root(), "disk.txt") else {
         return give_up(SCENARIO, "disk.txt opens in an editor");
     };
     type_at(&disk, NSRange::new(0, 0), "mine ");
@@ -710,7 +705,7 @@ fn set_mode(path: &Path, mode: u32) {
 }
 
 fn failed_save() {
-    let Some(locked) = open("locked/file.txt") else {
+    let Some(locked) = helpers::open_file(&root(), "locked/file.txt") else {
         return give_up(SCENARIO, "locked/file.txt opens in an editor");
     };
     type_at(&locked, NSRange::new(0, 0), "new ");
@@ -747,7 +742,7 @@ fn failed_save() {
 
 /// Closing a tab with unsaved changes asks; Abbrechen keeps it, Nicht sichern closes it and leaves the file.
 fn close_dirty() {
-    let (Some(controller), Some(notes)) = (controller(), open("notes.md")) else {
+    let (Some(controller), Some(notes)) = (controller(), helpers::open_file(&root(), "notes.md")) else {
         return give_up(SCENARIO, "the folder's window is open and notes.md in an editor");
     };
     type_at(&notes, NSRange::new(0, 0), "x");
@@ -780,7 +775,7 @@ fn positions() {
     };
     let main_path = root().join("src/main.rs");
     editor::reveal_position(&controller, &main_path, 2, 9);
-    let Some(main) = open("src/main.rs") else {
+    let Some(main) = helpers::open_file(&root(), "src/main.rs") else {
         return give_up(SCENARIO, "src/main.rs opens in an editor");
     };
     let at = selection(&main).0;
@@ -817,7 +812,7 @@ fn positions() {
 
 /// A workspace edit renames an open file, and its editor and tab follow.
 fn file_operations() {
-    if open("moved.txt").is_none() {
+    if helpers::open_file(&root(), "moved.txt").is_none() {
         return give_up(SCENARIO, "moved.txt opens in an editor");
     }
     let uri = |file: &str| ide_lsp::uri::from_path(&root().join(file));

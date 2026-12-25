@@ -5,7 +5,6 @@ docs/development.md tests/fixtures
 docs/development.md tests/properties.proptest-regressions
 docs/development.md tests/properties.rs
 docs/dictation.md tests/dictation.rs
-docs/opencode.md crates/ide-ui-agent/src/opencode.rs
 docs/opencode.md tests/live.rs
 docs/phase-11.md crates/ide-core/src/keymap.rs
 docs/phase-11.md crates/ide-core/src/layout.rs
@@ -128,6 +127,5 @@ docs/splat-render.md src/preview/
 docs/splat-render.md tests/structure.rs
 xtask/thread-locals.md crates/ide-ui-agent/src/mod.rs
 xtask/thread-locals.md crates/ide-ui-editor/src/insets.rs
-xtask/thread-locals.md phase-11.md
 xtask/thread-locals.md src/activity/mod.rs
 xtask/thread-locals.md src/preview/mod.rs

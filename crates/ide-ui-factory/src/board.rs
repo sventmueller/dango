@@ -173,7 +173,7 @@ impl BoardTab {
         let me: &AnyObject = self.as_ref();
         let head = ui::row(mtm, space::M);
         head.addArrangedSubview(&ui::title(mtm, t("Software Factory")));
-        let gear = ide_ui_common::util::symbol_button(
+        let gear = ide_ui_common::ui_size::symbol_button(
             mtm,
             "gearshape",
             t("Software-Factory-Einstellungen …"),
@@ -212,20 +212,19 @@ impl BoardTab {
         scroll.setDocumentView(Some(&table));
         ide_ui_common::ground::boxed(&scroll);
         scroll.setBorderType(objc2_app_kit::NSBorderType::BezelBorder);
-        scroll
-            .heightAnchor()
-            .constraintGreaterThanOrEqualToConstant(240.0)
-            .setActive(true);
+        ui::follow_table(&table);
+        ui::sized(scroll.heightAnchor().constraintGreaterThanOrEqualToConstant(240.0)).setActive(true);
         let empty = ui::note(mtm, "", 520.0);
         let intro = intro(mtm, me);
         let drafts = ui::drafts(mtm);
         let column = ui::column(mtm, space::L);
-        column.setEdgeInsets(objc2_foundation::NSEdgeInsets {
+        let insets = objc2_foundation::NSEdgeInsets {
             top: space::M,
             left: space::GROUP,
             bottom: space::GROUP,
             right: space::GROUP,
-        });
+        };
+        ide_ui_common::ui_size::follow_insets(&column, insets);
         for view in [
             &*head as &NSView,
             &notices,
@@ -240,9 +239,10 @@ impl BoardTab {
             column.addArrangedSubview(view);
         }
         for wide in [&*scroll as &NSView, &metrics] {
-            wide.widthAnchor()
-                .constraintEqualToAnchor_constant(&column.widthAnchor(), -2.0 * space::GROUP)
-                .setActive(true);
+            let width = wide
+                .widthAnchor()
+                .constraintEqualToAnchor_constant(&column.widthAnchor(), -2.0 * space::GROUP);
+            ui::sized(width).setActive(true);
         }
         column.setHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Vertical);
         self.addSubview(&column);
@@ -493,7 +493,7 @@ impl BoardTab {
         for (index, stop) in view.strip().iter().enumerate() {
             if index > 0 {
                 let chevron = objc2_app_kit::NSImageView::new(mtm);
-                chevron.setImage(ide_ui_common::util::symbol("chevron.forward", "").as_deref());
+                ide_ui_common::ui_size::follow_symbol_image(&chevron, "chevron.forward", "");
                 chevron.setContentTintColor(Some(&paint::text_faint()));
                 chevron.setAccessibilityElement(false);
                 ui.strip.addArrangedSubview(&chevron);
@@ -551,7 +551,7 @@ fn intro(mtm: MainThreadMarker, me: &AnyObject) -> Retained<NSStackView> {
     column.addArrangedSubview(&ui::text(mtm, &crate::model::words::order_explained(), 640.0));
     for (number, (symbol, title, sentence)) in crate::model::words::steps().into_iter().enumerate() {
         let image = objc2_app_kit::NSImageView::new(mtm);
-        image.setImage(ide_ui_common::util::symbol(symbol, title).as_deref());
+        ide_ui_common::ui_size::follow_symbol_image(&image, symbol, title);
         image.setContentTintColor(Some(&paint::accent()));
         image.setAccessibilityElement(false);
         let words = ui::column(mtm, space::XXS);

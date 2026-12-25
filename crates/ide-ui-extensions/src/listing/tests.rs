@@ -170,6 +170,30 @@ fn installed_lines_leave_out_what_only_another_app_has_and_name_the_news() {
 }
 
 #[test]
+fn what_only_another_app_has_is_offered_though_the_gallery_does_not_list_it() {
+    let stock = stock(vec![
+        package("ash", "1.0.0", Use::No, &[]),
+        package("birch", "1.0.0", Use::No, &[]),
+        package("dusk", "1.0.0", Use::No, &[]),
+        package("dusk", "1.1.0", Use::On, &[]),
+        Stocked {
+            contents: BTreeSet::from([Kind::ContextServers]),
+            ..package("moss", "1.0.0", Use::No, &[])
+        },
+    ]);
+    let listed = [entry("birch", "1.0.0", &[Kind::Themes])];
+    let lines = shared(&listed, &stock, &Working::new(), &Query::default());
+    let names: Vec<&str> = lines.iter().map(|line| line.title.as_str()).collect();
+    assert_eq!(names, ["ASH"]);
+    assert!(matches!(lines[0].action, Action::Adopt(_)) && lines[0].enabled.is_none());
+    let query = Query {
+        words: "dus".into(),
+        kind: None,
+    };
+    assert!(shared(&listed, &stock, &Working::new(), &query).is_empty());
+}
+
+#[test]
 fn installed_lines_leave_out_what_this_app_cannot_use() {
     let holding = |name: &str, kinds: &[Kind]| Stocked {
         contents: kinds.iter().copied().collect(),

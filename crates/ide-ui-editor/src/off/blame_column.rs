@@ -14,4 +14,6 @@ pub(crate) fn column(
     None
 }
 
+pub(crate) fn fit(_view: &EditorTextView) {}
+
 pub(crate) fn redraw(_view: &EditorTextView) {}

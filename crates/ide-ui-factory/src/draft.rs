@@ -8,6 +8,8 @@ use std::cell::{OnceCell, RefCell};
 use ide_factory::options::Flow;
 use ide_ui_common::alert::{Alert, Role, first};
 use ide_ui_common::paint;
+use ide_ui_common::scale;
+use ide_ui_common::ui_size::{self, scaled};
 use ide_ui_common::util::{guarded, ns};
 use ide_ui_common::workspace_host::{TabId, Tabs};
 use objc2::rc::Retained;
@@ -231,13 +233,14 @@ impl DraftTab {
         let _ = tab.ivars().ui.set(tab.build(mtm));
         tab.fill();
         tab.show_state();
+        ui::fit_after_change(&tab, DraftTab::fit);
         tab
     }
 
     fn build(&self, mtm: MainThreadMarker) -> DraftUi {
         let me: &AnyObject = self.as_ref();
         let title = crate::actions::line_field(mtm, "", t("Titel"));
-        title.setFont(Some(&ide_ui_common::style::bold(ide_ui_common::style::HEADING)));
+        ui_size::set_font(&title, &ide_ui_common::style::bold(ide_ui_common::style::HEADING));
         // SAFETY: The field holds its delegate weakly; the tab outlives its own views.
         unsafe { title.setDelegate(Some(ProtocolObject::from_ref(self))) };
         let description = field::Description::new(mtm, self);
@@ -269,9 +272,9 @@ impl DraftTab {
             main.addArrangedSubview(view);
         }
         main.setDistribution(objc2_app_kit::NSStackViewDistribution::Fill);
-        main.setCustomSpacing_afterView(space::S, description.view());
-        main.setCustomSpacing_afterView(space::GROUP, &attach);
-        main.setCustomSpacing_afterView(space::XS, &heading);
+        scale::set_room_after(&main, space::S, description.view());
+        scale::set_room_after(&main, space::GROUP, &attach);
+        scale::set_room_after(&main, space::XS, &heading);
         description
             .view()
             .setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Vertical);
@@ -280,12 +283,13 @@ impl DraftTab {
         let columns = ui::row(mtm, space::GROUP);
         columns.setAlignment(objc2_app_kit::NSLayoutAttribute::Top);
         columns.setDistribution(objc2_app_kit::NSStackViewDistribution::Fill);
-        columns.setEdgeInsets(objc2_foundation::NSEdgeInsets {
+        let insets = objc2_foundation::NSEdgeInsets {
             top: space::M,
             left: space::GROUP,
             bottom: space::GROUP,
             right: space::GROUP,
-        });
+        };
+        ui_size::follow_insets(&columns, insets);
         columns.addArrangedSubview(&main);
         columns.addArrangedSubview(&side.column);
         side.column
@@ -297,12 +301,16 @@ impl DraftTab {
         ide_ui_common::util::activate([
             side_width.clone(),
             criteria.widthAnchor().constraintEqualToAnchor(&main.widthAnchor()),
-            description
-                .view()
-                .heightAnchor()
-                .constraintGreaterThanOrEqualToConstant(200.0),
-            main.heightAnchor()
-                .constraintEqualToAnchor_constant(&columns.heightAnchor(), -(space::M + space::GROUP)),
+            ui::sized(
+                description
+                    .view()
+                    .heightAnchor()
+                    .constraintGreaterThanOrEqualToConstant(200.0),
+            ),
+            ui::sized(
+                main.heightAnchor()
+                    .constraintEqualToAnchor_constant(&columns.heightAnchor(), -(space::M + space::GROUP)),
+            ),
             description
                 .view()
                 .widthAnchor()
@@ -325,14 +333,15 @@ impl DraftTab {
         let Some(ui) = self.ivars().ui.get() else {
             return;
         };
-        let room = self.frame().size.width - 3.0 * space::GROUP;
+        let room = self.frame().size.width - 3.0 * scaled(space::GROUP);
         if room < 1.0 {
             return;
         }
-        let side = (room - NARROWEST).clamp(NARROWEST, SIDE);
+        let narrowest = scaled(NARROWEST).min(room / 2.0).max(NARROWEST);
+        let side = (room - narrowest).clamp(narrowest, scaled(SIDE).max(narrowest));
         ui.side_width.setConstant(side);
         ui.side.fit(side);
-        ui.setup.fit((room - side).max(NARROWEST));
+        ui.setup.fit((room - side).max(narrowest));
     }
 
     #[expect(

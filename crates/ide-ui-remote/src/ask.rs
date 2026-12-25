@@ -12,6 +12,7 @@ use ide_core::explain::Explained;
 use ide_core::lane::{Answer, Lane};
 use ide_remote::askpass::{Kind, Question};
 use ide_ui_common::alert::{Alert, Role};
+use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::ns;
 use objc2::MainThreadOnly;
 use objc2::rc::Retained;
@@ -242,20 +243,18 @@ fn ask_user(remote: &Rc<Remote>, kind: Kind, question: Question) {
         alert = alert.warning();
     }
     if let Some(field) = &field {
-        let height = FIELD_HEIGHT + if keep.is_some() { FIELD_HEIGHT + 6.0 } else { 0.0 };
+        let height = scaled(FIELD_HEIGHT + if keep.is_some() { FIELD_HEIGHT + 6.0 } else { 0.0 });
         let stack = NSView::initWithFrame(
             NSView::alloc(mtm),
-            NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(FIELD_WIDTH, height)),
+            NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(scaled(FIELD_WIDTH), height)),
         );
-        field.setFrameOrigin(NSPoint::new(0.0, height - FIELD_HEIGHT));
+        field.setFrameOrigin(NSPoint::new(0.0, height - scaled(FIELD_HEIGHT)));
         stack.addSubview(field);
         if let Some(keep) = &keep {
-            keep.setFrame(NSRect::new(
-                NSPoint::new(0.0, 0.0),
-                NSSize::new(FIELD_WIDTH, FIELD_HEIGHT),
-            ));
+            keep.setFrame(frame());
             stack.addSubview(keep);
         }
+        ide_ui_common::scale::follow(&stack);
         alert = alert.accessory(&stack);
         alert.ns().layout();
         alert = alert.focus(field);
@@ -284,7 +283,10 @@ fn ask_user(remote: &Rc<Remote>, kind: Kind, question: Question) {
 }
 
 fn frame() -> NSRect {
-    NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(FIELD_WIDTH, FIELD_HEIGHT))
+    NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(scaled(FIELD_WIDTH), scaled(FIELD_HEIGHT)),
+    )
 }
 
 #[cfg(test)]

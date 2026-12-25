@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use ide_thread::{Change, Entry, EntryId, EntryKind, Thread, ToolStatus};
 use objc2_foundation::NSIndexSet;
 
-use super::{BOTTOM, TOP, Timeline, pace};
+use super::{Timeline, around_card, pace};
 use crate::cards;
 use crate::row::TimelineRow;
 use ide_ui_common::util::{live, main_after};
@@ -346,7 +346,7 @@ impl Timeline {
         if updated {
             crate::ui::group(&card, &cards::summary(self.entries.borrow().thread(), &entry));
             // `measure` sizes a detached cell. Resizing a live table cell would invalidate other rows.
-            let height = text.intrinsicContentSize().height.ceil() + TOP + BOTTOM;
+            let height = text.intrinsicContentSize().height.ceil() + around_card();
             self.record_height(row, entry.id, self.screen.width(), before, height);
         }
         true

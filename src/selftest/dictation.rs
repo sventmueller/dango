@@ -54,12 +54,6 @@ fn editor_target() -> Option<Target> {
     dictation::target_of(&view)
 }
 
-fn picture(name: &str) {
-    if let Some(window) = controller().and_then(|c| c.window()) {
-        snapshot(&window, name);
-    }
-}
-
 /// The text view that has the keyboard focus in the project's window.
 fn focused_text() -> Option<Retained<NSTextView>> {
     let responder = controller()?.window()?.firstResponder()?;
@@ -154,7 +148,7 @@ fn editor_listening(ok: bool, target: Target) {
         return give_up(SCENARIO, "the editor's window shows");
     };
     wait_drawn(&window, move || {
-        picture("dictation-editor-listening");
+        helpers::picture_of(&root(), "dictation-editor-listening");
         if let Some(window) = controller().and_then(|c| c.window()) {
             window.makeFirstResponder(None);
         }
@@ -173,7 +167,7 @@ fn editor_transcribing(ok: bool, target: Target) {
         ok && seen.transcribing && seen.line == t("Transkribiere …"),
         format!("{seen:?}"),
     );
-    picture("dictation-editor-transcribing");
+    helpers::picture_of(&root(), "dictation-editor-transcribing");
     let expected = TEXT.replace(": ", ": mit Diktat");
     wait_until(
         move || editor().is_some_and(|v| v.document().text().to_string() == TEXT.replace(": ", ": mit Diktat")),
@@ -237,7 +231,7 @@ fn composer() {
                 ok && title == t("Diktat beenden"),
                 title,
             );
-            picture("dictation-composer-listening");
+            helpers::picture_of(&root(), "dictation-composer-listening");
             dictation::menu(mtm);
             wait_until(
                 move || {
@@ -266,7 +260,7 @@ fn escape_recording(target: Target, key: AgentKey) {
     wait_until(
         move || dictation::seen(target).listening,
         move |ok| {
-            picture("dictation-composer-listening-dark");
+            helpers::picture_of(&root(), "dictation-composer-listening-dark");
             escape();
             let seen = dictation::seen(target);
             check(
@@ -344,7 +338,7 @@ fn send_recording(target: Target, key: AgentKey) {
                 ok && !before && ide_ui_agent::probe::tab(&tab).send_enabled(),
                 format!("before: {before}"),
             );
-            picture("dictation-composer-send");
+            helpers::picture_of(&root(), "dictation-composer-send");
             tab.send_or_stop();
             let queued = move || {
                 super::agent::tab_of(key)
@@ -399,7 +393,7 @@ fn failure() {
                         ok && seen.line == expected && expected == lowspeak,
                         format!("{seen:?}, {language}: {lowspeak:?}"),
                     );
-                    picture("dictation-editor-failed-dark");
+                    helpers::picture_of(&root(), "dictation-editor-failed-dark");
                     super::dictation_fn::run(target, settings);
                 },
             );

@@ -2,9 +2,10 @@
 //! text asked for, and the pasteboard.
 
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::style::BODY;
 use ide_ui_common::util::ns;
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSMenu, NSPasteboard, NSView};
+use objc2_app_kit::{NSFont, NSMenu, NSPasteboard, NSView};
 use objc2_foundation::NSPoint;
 use splat_i18n::t;
 
@@ -27,12 +28,14 @@ pub(crate) fn index_tag(n: usize) -> isize {
     isize::try_from(n).unwrap_or(-1)
 }
 
-/// Asks for a line of text; `None` when the user cancels or leaves it empty.
-pub(crate) fn ask_text(mtm: MainThreadMarker, title: &str, current: &str) -> Option<String> {
+/// Asks for a line of text, typed at the size `points`; `None` when the user cancels or leaves it empty.
+pub(crate) fn ask_text(mtm: MainThreadMarker, title: &str, current: &str, points: f64) -> Option<String> {
     let field = objc2_app_kit::NSTextField::textFieldWithString(&ns(current), mtm);
+    field.setFont(Some(&NSFont::systemFontOfSize(points)));
+    let scale = points / BODY;
     field.setFrame(objc2_foundation::NSRect::new(
         NSPoint::new(0.0, 0.0),
-        objc2_foundation::NSSize::new(300.0, 24.0),
+        objc2_foundation::NSSize::new(300.0 * scale, 24.0 * scale),
     ));
     let answer = Alert::new(mtm, title)
         .button(t("OK"), Role::Plain)

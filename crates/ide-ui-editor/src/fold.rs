@@ -18,7 +18,7 @@ mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
 
-/// The width of a fold's placeholder after its first line.
+/// The width of a fold's placeholder after its first line, beside code of the default size.
 pub(crate) const PLACEHOLDER_WIDTH: f64 = 26.0;
 
 /// The ranges that can fold by the code's structure, as first line and last hidden line: the server's if it sent
@@ -309,6 +309,7 @@ fn outermost_of(hidden: &[Range<usize>]) -> Vec<Range<usize>> {
 )]
 pub fn placeholders(view: &EditorTextView) -> Vec<(NSRect, Range<usize>)> {
     let visible = crate::place::visible_utf16(view);
+    let width = crate::style::beside_code(PLACEHOLDER_WIDTH, view.ivars().font_size.get());
     outermost(view)
         .into_iter()
         .filter(|r| r.start >= visible.start.saturating_sub(1) && r.start <= visible.end)
@@ -317,7 +318,7 @@ pub fn placeholders(view: &EditorTextView) -> Vec<(NSRect, Range<usize>)> {
             let rect = ide_ui_common::text_view::rect_of(view, header_end..header_end)?;
             let at = NSRect::new(
                 NSPoint::new(rect.origin.x + 4.0, rect.origin.y + 1.0),
-                NSSize::new(PLACEHOLDER_WIDTH, (rect.size.height - 2.0).max(8.0)),
+                NSSize::new(width, (rect.size.height - 2.0).max(8.0)),
             );
             Some((at, hidden))
         })

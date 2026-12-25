@@ -12,7 +12,7 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_foundation::NSRange;
 
-use super::{check, finish, give_up, give_up_saying, helpers, skip, snapshot};
+use super::{check, finish, give_up, give_up_saying, helpers, skip};
 use crate::editor::{self, EditorTextView};
 use crate::probe::search;
 use crate::window::{self, WindowController};
@@ -48,12 +48,6 @@ fn controller() -> Option<Retained<WindowController>> {
 fn view(file: &str) -> Option<Retained<EditorTextView>> {
     let controller = controller()?;
     editor::editor_for(&controller, &root().join(file))
-}
-
-fn picture(name: &str) {
-    if let Some(window) = controller().and_then(|c| c.window()) {
-        snapshot(&window, name);
-    }
 }
 
 /// Calls `then` with whether `ready` held, as soon as it does or once `within` or the scenario's budget passed;
@@ -292,7 +286,7 @@ fn implementations(ok: bool, took: Duration) {
             listed.iter().take(4).collect::<Vec<_>>()
         ),
     );
-    picture("lsp-navigation-implementations");
+    helpers::picture_of(&root(), "lsp-navigation-implementations");
     ide_ui_lsp::probe::close_list();
     poll(
         ANSWER,
@@ -372,7 +366,7 @@ fn third_level(ok: bool, took: Duration) {
         ok,
         format!("after {:.1} s: {deepest:?}", took.as_secs_f64()),
     );
-    picture("lsp-navigation-calls");
+    helpers::picture_of(&root(), "lsp-navigation-calls");
     audit("VoiceOver reaches every control and row of the hierarchy", None);
     let Some(panel) = controller().and_then(|c| crate::probe::search_panel(&c)) else {
         return give_up(SCENARIO, "the search panel shows");

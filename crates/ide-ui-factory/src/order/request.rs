@@ -28,7 +28,7 @@ pub(super) struct RequestUi {
 }
 
 pub(super) fn request_card(mtm: MainThreadMarker, me: &AnyObject) -> RequestUi {
-    let card = NSBox::new(mtm);
+    let card = ui::titled_box(mtm);
     let column = ui::column(mtm, space::S);
     let question = ui::text(mtm, "", WIDTH);
     let command = ui::code(mtm, "", WIDTH);
@@ -37,10 +37,7 @@ pub(super) fn request_card(mtm: MainThreadMarker, me: &AnyObject) -> RequestUi {
     }
     let note = ui::note(mtm, "", WIDTH);
     let answer = crate::actions::line_field(mtm, "", t("Antwort"));
-    answer
-        .widthAnchor()
-        .constraintGreaterThanOrEqualToConstant(160.0)
-        .setActive(true);
+    ui::sized(answer.widthAnchor().constraintGreaterThanOrEqualToConstant(160.0)).setActive(true);
     answer.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
     let send = ui::button(mtm, t("Antwort senden"), me, sel!(ideFactoryAnswer:), 0);
     let answer_line = ui::row(mtm, space::M);

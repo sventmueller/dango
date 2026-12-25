@@ -9,6 +9,8 @@ use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSFont,
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
+use ide_ui_common::scale;
+use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::ns;
 
 /// Asks before something that cannot be undone; `then` runs when the user agrees.
@@ -59,7 +61,11 @@ pub(crate) fn stash_options(window: &NSWindow, then: impl FnOnce(String, bool) +
     stack.addArrangedSubview(&field);
     stack.addArrangedSubview(&untracked);
     field.widthAnchor().constraintEqualToConstant(260.0).setActive(true);
-    stack.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(260.0, 54.0)));
+    scale::follow(&stack);
+    stack.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(scaled(260.0), scaled(54.0)),
+    ));
     let alert = Alert::new(mtm, t("Änderungen stashen"))
         .informative(t(
             "Die Änderungen verlassen die Arbeitskopie und lassen sich später wieder anwenden.",
@@ -161,7 +167,11 @@ pub(crate) fn pull_mode(window: &NSWindow, then: impl FnOnce(Option<PullMode>) +
 pub(crate) fn branch_name(window: &NSWindow, title: &str, info: &str, then: impl FnOnce(String) + 'static) {
     let mtm = window.mtm();
     let field = NSTextField::textFieldWithString(&ns(""), mtm);
-    field.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(260.0, 24.0)));
+    scale::follow(&field);
+    field.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(scaled(260.0), scaled(24.0)),
+    ));
     field.setPlaceholderString(Some(&ns(t("feature/name"))));
     let alert = Alert::new(mtm, title)
         .informative(info)

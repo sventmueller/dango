@@ -111,7 +111,8 @@ pub fn marked(text: &NSAttributedString, notes: &[PlanNote]) -> Retained<NSMutab
 }
 
 /// `notes` as boxes `width` points wide, each with the passage it quotes, the comment, and what can be done with it:
-/// edited and removed while the plan waits (`editable`), its passage shown in the document (`in_doc`).
+/// edited and removed while the plan waits (`editable`), its passage shown in the document (`in_doc`), whose column may
+/// be narrower than `width`.
 pub fn note_list(
     mtm: MainThreadMarker,
     target: &AnyObject,
@@ -121,16 +122,16 @@ pub fn note_list(
 ) -> Retained<NSStackView> {
     let list = ui::column(mtm, 6.0, &[]);
     for note in notes {
-        let inner = width - 22.0;
+        let inner = width - 2.0 - style::chat(20.0);
         let passage = if note.is_general() {
             t("Zum ganzen Plan").to_string()
         } else {
             let shown: String = note.quote.trim().chars().take(160).collect();
             format!("„{}“", shown.replace('\n', " "))
         };
-        let quote = ui::wrapping(mtm, &passage, &style::small(), &paint::text_muted(), inner);
+        let quote = ui::wrapping(mtm, &passage, &style::chat_small(), &paint::text_muted(), inner);
         quote.setMaximumNumberOfLines(3);
-        let comment = ui::wrapping(mtm, &note.comment, &style::body(), &paint::text(), inner);
+        let comment = ui::wrapping(mtm, &note.comment, &style::chat_body(), &paint::text(), inner);
         let tag = isize::try_from(note.id).unwrap_or(-1);
         let mut actions: Vec<Retained<NSView>> = Vec::new();
         if in_doc && !note.is_general() {
@@ -162,6 +163,15 @@ pub fn note_list(
         let actions: Vec<&NSView> = actions.iter().map(|v| &**v).collect();
         let actions = ui::row(mtm, 10.0, &actions);
         let column = ui::column(mtm, 3.0, &[&quote, &comment, &actions]);
+        if in_doc {
+            for label in [&quote, &comment] {
+                ui::wrap_at_own_width(label);
+                label
+                    .widthAnchor()
+                    .constraintEqualToAnchor(&column.widthAnchor())
+                    .setActive(true);
+            }
+        }
         let yellow = paint::yellow();
         let boxed = ui::framed(
             mtm,

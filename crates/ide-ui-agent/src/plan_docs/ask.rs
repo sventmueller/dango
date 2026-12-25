@@ -15,6 +15,7 @@ use crate::{style, ui};
 use ide_ui_common::paint;
 use ide_ui_common::util::{ns, set_action};
 
+/// The width of the field at the default text size.
 const WIDTH: f64 = 300.0;
 
 /// What the user wrote into the popover.
@@ -115,19 +116,20 @@ pub(crate) fn show(mtm: MainThreadMarker, asking: Asking<'_>, anchor: &NSView, r
         let shown: String = quote.trim().chars().take(80).collect();
         tf("Kommentar zu „{}“", &[&shown.replace('\n', " ")])
     };
-    let heading = ui::wrapping(mtm, &heading, &style::small(), &paint::text_muted(), WIDTH);
+    let width = style::chat(WIDTH);
+    let heading = ui::wrapping(mtm, &heading, &style::chat_small(), &paint::text_muted(), width);
     heading.setMaximumNumberOfLines(3);
     let field = NSTextField::textFieldWithString(&ns(current), mtm);
     field.setPlaceholderString(Some(&ns(t("Was soll anders werden?"))));
-    field.setFont(Some(&style::body()));
+    field.setFont(Some(&style::chat_body()));
     if let Some(cell) = field.cell() {
         cell.setWraps(true);
         cell.setScrollable(false);
         cell.setUsesSingleLineMode(false);
     }
     field.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
-    ui::fixed_width(&field, WIDTH);
-    ui::fixed_height(&field, 58.0);
+    ui::fixed_width(&field, width);
+    ui::fixed_height(&field, style::chat(58.0));
     let tag = entry_tag(entry, 0);
     set_action(&field, target, sel!(ideAgentPlanCommit:));
     field.setTag(tag);
@@ -139,12 +141,18 @@ pub(crate) fn show(mtm: MainThreadMarker, asking: Asking<'_>, anchor: &NSView, r
     let spacer = ui::spacer(mtm);
     let buttons = ui::row(mtm, 8.0, &[&spacer, &cancel, &add]);
     let column = ui::column(mtm, 8.0, &[&heading, &field, &buttons]);
-    column.setEdgeInsets(ui::insets(12.0, 12.0, 12.0, 12.0));
+    column.setEdgeInsets(ui::chat_insets(ui::insets(12.0, 12.0, 12.0, 12.0)));
     let controller = NSViewController::new(mtm);
     controller.setView(&column);
     let popover = NSPopover::new(mtm);
     popover.setBehavior(NSPopoverBehavior::Transient);
     popover.setContentViewController(Some(&controller));
+    let around = objc2::rc::Weak::from(&*popover);
+    crate::rescale::keep(&column, move |column| {
+        if let Some(popover) = around.load() {
+            popover.setContentSize(column.fittingSize());
+        }
+    });
     popover.showRelativeToRect_ofView_preferredEdge(rect, anchor, NSRectEdge::MaxY);
     if let Some(window) = field.window() {
         window.makeFirstResponder(Some(&field));

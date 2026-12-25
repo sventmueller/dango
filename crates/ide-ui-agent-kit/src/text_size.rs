@@ -6,9 +6,11 @@ use std::ptr::NonNull;
 
 use block2::RcBlock;
 use ide_ui_common::style::BODY;
-use ide_ui_common::util::{guarded, ns};
+use ide_ui_common::ui_size::{Aspect, keep_on};
+use ide_ui_common::util::{Observation, guarded, ns, observe};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
+use objc2::{MainThreadMarker, Message};
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol};
 
 /// The size of running text in the agent tabs until the app sets the user's, in points.
@@ -56,6 +58,17 @@ pub fn follow(changed: impl Fn() + 'static) -> Retained<ProtocolObject<dyn NSObj
             &block,
         )
     }
+}
+
+/// Has `changed` run on every change of the text size until the observation is dropped.
+pub fn watch(mtm: MainThreadMarker, changed: impl Fn() + 'static) -> Observation {
+    observe(mtm, &ns(CHANGED), None, move |_| changed())
+}
+
+/// Runs `apply` on `owner` now and again on every change of the text size while `owner` lives, in place of what `owner`
+/// followed for `aspect` before.
+pub fn keep<T: Message + 'static>(owner: &T, aspect: Aspect, apply: impl Fn(&T) + 'static) {
+    keep_on(owner, aspect, CHANGED, apply);
 }
 
 /// `size`, or the default where a hand-edited settings file holds something the agent tab cannot show.

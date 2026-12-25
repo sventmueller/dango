@@ -12,8 +12,10 @@ use objc2_app_kit::{
 use splat_i18n::t;
 
 use ide_ui_common::paint;
+use ide_ui_common::ui_size;
 use ide_ui_common::util::{label, ns, symbol_at};
 
+/// The row's height at the default interface size.
 pub(crate) const HEIGHT: f64 = 18.0;
 
 /// What the chips say for the folder `cwd`, with `home` as `~`, and the branch, if any.
@@ -33,15 +35,16 @@ impl Chip {
         let root = NSStackView::new(mtm);
         root.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
         root.setAlignment(NSLayoutAttribute::CenterY);
-        root.setSpacing(ide_ui_common::style::space::XS);
-        let font = NSFont::systemFontOfSize(NSFont::smallSystemFontSize());
-        if let Some(image) = symbol_at(symbol, description, NSFont::smallSystemFontSize() - 1.0) {
+        ui_size::follow_spacing(&root, ide_ui_common::style::space::XS);
+        let size = NSFont::smallSystemFontSize();
+        if let Some(image) = symbol_at(symbol, description, size - 1.0) {
             let icon = NSImageView::imageViewWithImage(&image, mtm);
+            ui_size::follow_image_symbol(&icon, size - 1.0);
             icon.setContentTintColor(Some(&paint::text_muted()));
             root.addArrangedSubview(&icon);
         }
         let text = label(mtm, "");
-        text.setFont(Some(&font));
+        ui_size::set_system_font(&text, size);
         text.setTextColor(Some(&paint::text_muted()));
         text.setLineBreakMode(NSLineBreakMode::ByTruncatingHead);
         text.setContentCompressionResistancePriority_forOrientation(
@@ -50,7 +53,9 @@ impl Chip {
         );
         root.addArrangedSubview(&text);
         root.setTranslatesAutoresizingMaskIntoConstraints(false);
-        root.heightAnchor().constraintEqualToConstant(HEIGHT).setActive(true);
+        let height = root.heightAnchor().constraintEqualToConstant(HEIGHT);
+        ui_size::follow_length(&height, HEIGHT);
+        height.setActive(true);
         Chip { root, text }
     }
 
@@ -71,7 +76,7 @@ impl Chips {
         let row = NSStackView::new(mtm);
         row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
         row.setAlignment(NSLayoutAttribute::CenterY);
-        row.setSpacing(ide_ui_common::style::space::XL);
+        ui_size::follow_spacing(&row, ide_ui_common::style::space::XL);
         row.setDetachesHiddenViews(true);
         let folder = Chip::new(mtm, "folder", t("Ordner"));
         let branch = Chip::new(mtm, "arrow.triangle.branch", t("Git-Branch"));

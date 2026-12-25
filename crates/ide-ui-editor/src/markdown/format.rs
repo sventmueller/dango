@@ -4,6 +4,8 @@
 use std::ops::Range;
 
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::scale;
+use ide_ui_common::ui_size::scaled;
 use objc2::MainThreadOnly;
 use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString, NSTextField};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
@@ -164,7 +166,11 @@ fn ask_link(view: &EditorTextView) -> Option<String> {
         .filter(|s| s.contains("://") && !s.contains(char::is_whitespace))
         .unwrap_or_default();
     let field = NSTextField::textFieldWithString(&ns(&offered), mtm);
-    field.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(300.0, 24.0)));
+    scale::follow(&field);
+    field.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(scaled(300.0), scaled(24.0)),
+    ));
     let answer = Alert::new(mtm, t("Link einfügen"))
         .informative(t("Adresse des Links:"))
         .button(t("Einfügen"), Role::Plain)

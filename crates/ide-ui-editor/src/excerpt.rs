@@ -147,8 +147,35 @@ fn height_of(font_size: f64, bounds: Bounds) -> f64 {
     lines * line + 2.0 * opening::INSET.height
 }
 
-/// Scrolls the excerpt `view` so its first line is at the top.
+/// Has `view`, if it is an excerpt, say how tall its lines are at its new text size, and brings it back onto them once
+/// they are laid out.
+pub(crate) fn text_size_changed(view: &EditorTextView) {
+    let Some(bounds) = view.ivars().excerpt.bounds.get() else {
+        return;
+    };
+    let around = view.enclosingScrollView();
+    if let Some(scroll) = around.as_deref().and_then(|s| s.downcast_ref::<ExcerptScroll>()) {
+        scroll.ivars().height.set(Some(height_of(view.font_size(), bounds)));
+    }
+    let shown = objc2::rc::Weak::from(view);
+    crate::util::after_frame(move || {
+        if let Some(view) = shown.load() {
+            scroll_to_first_line(&view);
+        }
+    });
+}
+
+/// Scrolls the excerpt `view` so its first line is at the top, with the cursor in it.
 fn show_first_line(view: &EditorTextView) {
+    scroll_to_first_line(view);
+    let first = view.ivars().excerpt.bounds.get().map(|bounds| bounds.first);
+    if let Some(start) = first.and_then(|first| view.line_start(first)) {
+        view.setSelectedRange(NSRange::new(start, 0));
+    }
+}
+
+/// Scrolls the excerpt `view` so its first line is at the top.
+fn scroll_to_first_line(view: &EditorTextView) {
     let Some(bounds) = view.ivars().excerpt.bounds.get() else {
         return;
     };
@@ -161,9 +188,6 @@ fn show_first_line(view: &EditorTextView) {
         if let Some(scroll) = view.enclosingScrollView() {
             scroll.reflectScrolledClipView(&clip);
         }
-    }
-    if let Some(start) = view.line_start(bounds.first) {
-        view.setSelectedRange(NSRange::new(start, 0));
     }
 }
 

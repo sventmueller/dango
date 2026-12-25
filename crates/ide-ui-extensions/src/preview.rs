@@ -5,15 +5,16 @@ use std::cell::RefCell;
 use ide_theme::{Code, Role};
 use ide_ui_common::theme::Look;
 use ide_ui_common::util::{guarded, ns};
-use ide_ui_common::{constant, paint};
+use ide_ui_common::{constant, paint, ui_size};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2_app_kit::NSAffineTransformNSAppKitAdditions;
 use objc2_app_kit::{
     NSBezierPath, NSColor, NSFont, NSFontAttributeName, NSFontWeightRegular, NSForegroundColorAttributeName,
     NSStringDrawing, NSView,
 };
-use objc2_foundation::{NSDictionary, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSAffineTransform, NSDictionary, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 
 const SIDEBAR: f64 = 0.27;
 const TERMINAL: f64 = 44.0;
@@ -98,7 +99,12 @@ impl Preview {
     }
 
     fn draw(&self) {
-        let size = self.bounds().size;
+        let factor = ui_size::scaled(1.0);
+        let grown = NSAffineTransform::transform();
+        grown.scaleBy(factor);
+        grown.concat();
+        let shown = self.bounds().size;
+        let size = NSSize::new(shown.width / factor, shown.height / factor);
         let whole = NSRect::new(NSPoint::new(0.0, 0.0), size);
         let clip = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(whole, 8.0, 8.0);
         clip.addClip();

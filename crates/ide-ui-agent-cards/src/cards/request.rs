@@ -8,8 +8,8 @@ use ide_thread::{
 use objc2::rc::Retained;
 use objc2::{MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBorderType, NSButton, NSButtonType, NSColor, NSScrollView, NSStackView, NSTextField, NSTextView,
-    NSView,
+    NSAccessibility, NSBorderType, NSButton, NSButtonType, NSColor, NSFont, NSScrollView, NSStackView, NSTextField,
+    NSTextView, NSView,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use serde_json::Value;
@@ -195,7 +195,7 @@ pub fn pinned_plan(ctx: &Ctx<'_>, id: EntryId) -> Retained<NSView> {
 
 fn pending_permission(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -> Retained<NSView> {
     let mtm = ctx.mtm;
-    let inner = ctx.width - 2.0 - 24.0;
+    let inner = ctx.width - 2.0 - style::chat(24.0);
     let call = request
         .tool_call
         .as_deref()
@@ -312,7 +312,7 @@ fn permission_head(
         &tf("{} möchte {} verwenden", &[&who, &tool]),
         &style::bold(style::chat(style::BODY)),
         &paint::text(),
-        inner - 26.0,
+        inner - style::chat(8.0 + 18.0),
     );
     let spacer = ui::spacer(mtm);
     ui::view(&ui::row(mtm, 6.0, &[&icon, &title, &spacer]))
@@ -405,12 +405,17 @@ fn permission_buttons(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
 
 /// The input the tool would run with, editable; the same editor as before when the card is built again.
 fn editor(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest, width: f64) -> Retained<NSScrollView> {
-    if let Some(kept) = ctx.inputs.borrow().editors.get(&id.get()) {
-        return kept.clone();
-    }
     let text = editable_input(&request.tool_name, &request.input);
     let lines = text.lines().count().clamp(1, 10);
-    let height = lines as f64 * 15.5 + 10.0;
+    let height = lines as f64 * style::chat(15.5) + 10.0;
+    let font = style::mono(style::chat(style::CODE));
+    if let Some(kept) = ctx.inputs.borrow().editors.get(&id.get()) {
+        if let Some(view) = kept.documentView().and_then(|view| view.downcast::<NSTextView>().ok()) {
+            follow_font(view.font(), &font, || view.setFont(Some(&font)));
+        }
+        ui::resize(kept, None, Some(height));
+        return kept.clone();
+    }
     let mtm = ctx.mtm;
     let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(width, height));
     let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
@@ -420,7 +425,7 @@ fn editor(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest, width: f64) -
     scroll.heightAnchor().constraintEqualToConstant(height).setActive(true);
     let view = NSTextView::initWithFrame(NSTextView::alloc(mtm), frame);
     view.setRichText(false);
-    view.setFont(Some(&style::mono(style::chat(style::CODE))));
+    view.setFont(Some(&font));
     view.setAutomaticQuoteSubstitutionEnabled(false);
     view.setAutomaticDashSubstitutionEnabled(false);
     view.setAutomaticTextReplacementEnabled(false);
@@ -436,9 +441,18 @@ fn editor(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest, width: f64) -
     scroll
 }
 
+/// Runs `set` when a kept control still shows its text in another size than `font`, so typing is not disturbed.
+fn follow_font(shown: Option<Retained<NSFont>>, font: &NSFont, set: impl FnOnce()) {
+    if shown.is_none_or(|shown| shown.pointSize() != font.pointSize()) {
+        set();
+    }
+}
+
 /// A text field kept across rebuilds of the card, for free text.
 fn field(ctx: &Ctx<'_>, id: EntryId, what: u8, placeholder: &str) -> Retained<NSTextField> {
     if let Some(kept) = ctx.inputs.borrow().fields.get(&(id.get(), what)) {
+        let font = style::chat_body();
+        follow_font(kept.font(), &font, || kept.setFont(Some(&font)));
         return kept.clone();
     }
     let field = NSTextField::textFieldWithString(&ns(""), ctx.mtm);
@@ -462,7 +476,7 @@ pub fn question(ctx: &Ctx<'_>, id: EntryId, question: &Question) -> Retained<NSV
                 &lines.join("\n"),
                 &style::chat_body(),
                 &paint::text(),
-                ctx.width - 20.0,
+                ctx.width - style::chat(6.0 + 14.0),
             );
             let icon = ui::icon(
                 mtm,
@@ -524,7 +538,7 @@ pub fn question(ctx: &Ctx<'_>, id: EntryId, question: &Question) -> Retained<NSV
 
 fn question_item(ctx: &Ctx<'_>, id: EntryId, index: u8, item: &QuestionItem, waiting: bool) -> Vec<Retained<NSView>> {
     let mtm = ctx.mtm;
-    let inner = ctx.width - 26.0;
+    let inner = ctx.width - 2.0 - style::chat(24.0);
     let mut parts: Vec<Retained<NSView>> = Vec::new();
     if let Some(header) = &item.header {
         parts.push(ui::view(&ui::label(
@@ -541,7 +555,7 @@ fn question_item(ctx: &Ctx<'_>, id: EntryId, index: u8, item: &QuestionItem, wai
         &item.question,
         &style::bold(style::chat(style::BODY)),
         &paint::text(),
-        if beside_close { inner - 24.0 } else { inner },
+        if beside_close { inner - style::chat(24.0) } else { inner },
     )));
     let chosen = ctx.inputs.borrow().chosen.get(&(id.get(), index)).cloned();
     let mut options: Vec<Retained<NSView>> = Vec::new();
@@ -652,7 +666,7 @@ fn decided_plan(ctx: &Ctx<'_>, id: EntryId, plan: &PlanApproval) -> Retained<NSV
     let line = ui::row(mtm, 5.0, &[&icon, &label, &chevron, &spacer]);
     let mut parts: Vec<Retained<NSView>> = vec![ui::view(&line)];
     if let Some(comments) = comments {
-        let shown = markdown_text(&ctx.narrower(22.0), comments, Tone::Secondary);
+        let shown = markdown_text(&ctx.narrower(2.0 + style::chat(20.0)), comments, Tone::Secondary);
         let yellow = paint::yellow();
         parts.push(ui::view(&ui::framed(
             mtm,
@@ -673,7 +687,7 @@ fn decided_plan(ctx: &Ctx<'_>, id: EntryId, plan: &PlanApproval) -> Retained<NSV
 /// A plan that waits: the plan with the commented passages marked, the comments, and the three answers.
 fn pending_plan(ctx: &Ctx<'_>, id: EntryId, plan: &PlanApproval) -> Retained<NSView> {
     let mtm = ctx.mtm;
-    let inner = ctx.narrower(26.0);
+    let inner = ctx.narrower(2.0 + style::chat(24.0));
     let notes = ctx
         .inputs
         .borrow()

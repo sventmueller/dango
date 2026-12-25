@@ -17,6 +17,7 @@ use objc2_foundation::{NSPoint, NSRect, NSRectEdge, NSSize};
 use crate::editor::{Editor, state_of};
 use crate::host as editor;
 use crate::servers::{server_of, servers_in_turn};
+use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::main_soon;
 
 /// How long the mouse rests before the server is asked.
@@ -203,25 +204,26 @@ pub fn show(view: &dyn Editor, range: Range<usize>, markdown: &str) {
 
 /// The popover's content: the styled text, scrolling when it is long.
 fn content(mtm: MainThreadMarker, markdown: &str) -> Retained<NSView> {
+    let (widest, tallest, padding) = (scaled(MAX_WIDTH), scaled(MAX_HEIGHT), scaled(PADDING));
     let field = NSTextField::labelWithAttributedString(&crate::markdown::attributed(markdown, 12.0), mtm);
     field.setSelectable(true);
     field.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
-    field.setPreferredMaxLayoutWidth(MAX_WIDTH);
-    let fitted = field.cell().map_or(NSSize::new(MAX_WIDTH, 40.0), |cell| {
-        cell.cellSizeForBounds(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(MAX_WIDTH, 1.0e6)))
+    field.setPreferredMaxLayoutWidth(widest);
+    let fitted = field.cell().map_or(NSSize::new(widest, scaled(40.0)), |cell| {
+        cell.cellSizeForBounds(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(widest, 1.0e6)))
     });
-    let width = fitted.width.min(MAX_WIDTH).ceil();
+    let width = fitted.width.min(widest).ceil();
     let height = fitted.height.ceil();
-    let shown = height.min(MAX_HEIGHT);
+    let shown = height.min(tallest);
     let container = NSView::initWithFrame(
         NSView::alloc(mtm),
         NSRect::new(
             NSPoint::new(0.0, 0.0),
-            NSSize::new(width + 2.0 * PADDING, shown + 2.0 * PADDING),
+            NSSize::new(width + 2.0 * padding, shown + 2.0 * padding),
         ),
     );
-    let inner = NSRect::new(NSPoint::new(PADDING, PADDING), NSSize::new(width, shown));
-    if height > MAX_HEIGHT {
+    let inner = NSRect::new(NSPoint::new(padding, padding), NSSize::new(width, shown));
+    if height > tallest {
         field.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(width, height)));
         let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), inner);
         scroll.setHasVerticalScroller(true);

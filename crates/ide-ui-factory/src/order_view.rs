@@ -4,8 +4,9 @@
 //! (E3).
 
 use ide_ui_common::paint;
+use ide_ui_common::scale;
 use ide_ui_common::style::space;
-use ide_ui_common::util::{ns, symbol};
+use ide_ui_common::util::ns;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
@@ -99,7 +100,7 @@ fn timeline(mtm: MainThreadMarker, body: &NSStackView, detail: &Detail) -> Vec<R
             Passage::Passed => paint::text_muted(),
             Passage::Skipped | Passage::Ahead => paint::text_faint(),
         };
-        let name = ide_ui_common::util::label(mtm, crate::model::words::station(stage.station()));
+        let name = ui::label(mtm, crate::model::words::station(stage.station()));
         if stage.passage() != Passage::Current {
             name.setTextColor(Some(&paint::text_muted()));
         }
@@ -142,7 +143,7 @@ fn marked(
     let row = ui::row(mtm, space::S);
     row.setAlignment(NSLayoutAttribute::Top);
     let image = NSImageView::new(mtm);
-    image.setImage(symbol(name, meaning).as_deref());
+    ide_ui_common::ui_size::follow_symbol_image(&image, name, meaning);
     image.setContentTintColor(Some(tint));
     image.setAccessibilityLabel(Some(&ns(meaning)));
     image.setContentHuggingPriority_forOrientation(751.0, NSLayoutConstraintOrientation::Horizontal);
@@ -154,14 +155,14 @@ fn marked(
 /// A line across `body` between two sections.
 fn divide(mtm: MainThreadMarker, body: &NSStackView) {
     if let Some(last) = body.arrangedSubviews().lastObject() {
-        body.setCustomSpacing_afterView(space::SECTION, &last);
+        scale::set_room_after(body, space::SECTION, &last);
     }
     let line = ui::rule(mtm);
     body.addArrangedSubview(&line);
     line.widthAnchor()
         .constraintEqualToAnchor(&body.widthAnchor())
         .setActive(true);
-    body.setCustomSpacing_afterView(space::SECTION, &line);
+    scale::set_room_after(body, space::SECTION, &line);
 }
 
 /// The issue's change since the order came in, with "Änderung übernehmen" (E176).
@@ -196,7 +197,7 @@ fn passage_words(passage: Passage) -> &'static str {
 fn section(mtm: MainThreadMarker, body: &NSStackView, words: &str) {
     let heading = ui::heading(mtm, words);
     body.addArrangedSubview(&heading);
-    body.setCustomSpacing_afterView(space::XS, &heading);
+    scale::set_room_after(body, space::XS, &heading);
 }
 
 /// How [`lines`] shows its items.

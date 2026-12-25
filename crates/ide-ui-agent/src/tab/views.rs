@@ -12,7 +12,7 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2_app_kit::{NSLayoutConstraint, NSView, NSWindow};
-use objc2_foundation::{NSEdgeInsets, NSNotificationCenter, NSObjectProtocol};
+use objc2_foundation::{NSNotificationCenter, NSObjectProtocol};
 use splat_i18n::t;
 
 use super::State;
@@ -203,6 +203,7 @@ impl Views {
         self.timeline.text_size_changed();
         self.composer.text_size_changed();
         self.status.text_size_changed();
+        self.trust_note.text_size_changed();
     }
 
     /// Shows what keeps the session of `agent` from running, `methods` its ways to sign in, or takes it away; `note`
@@ -243,12 +244,7 @@ impl Views {
             ])
             .collect();
         let bottom = ui::column(mtm, 6.0, &foot);
-        self.status.view.setEdgeInsets(NSEdgeInsets {
-            top: 0.0,
-            left: 4.0,
-            bottom: 0.0,
-            right: 4.0,
-        });
+        ui::keep_spacing(&bottom, 6.0);
         for view in [&*self.header.view as &NSView, &line, &column] {
             root.addSubview(view);
         }
@@ -274,20 +270,20 @@ impl Views {
             line.trailingAnchor().constraintEqualToAnchor(&root.trailingAnchor()),
             column.topAnchor().constraintEqualToAnchor(&line.bottomAnchor()),
             column.bottomAnchor().constraintEqualToAnchor(&root.bottomAnchor()),
-            column
-                .leadingAnchor()
-                .constraintEqualToAnchor_constant(&root.leadingAnchor(), SIDE_MARGIN),
-            column
-                .trailingAnchor()
-                .constraintEqualToAnchor_constant(&root.trailingAnchor(), -SIDE_MARGIN),
+            follows(
+                column.leadingAnchor().constraintEqualToAnchor(&root.leadingAnchor()),
+                SIDE_MARGIN,
+            ),
+            follows(
+                column.trailingAnchor().constraintEqualToAnchor(&root.trailingAnchor()),
+                -SIDE_MARGIN,
+            ),
             scroll.topAnchor().constraintEqualToAnchor(&column.topAnchor()),
             scroll.leadingAnchor().constraintEqualToAnchor(&column.leadingAnchor()),
             scroll
                 .trailingAnchor()
                 .constraintEqualToAnchor(&column.trailingAnchor()),
-            scroll
-                .bottomAnchor()
-                .constraintEqualToAnchor_constant(&bottom.topAnchor(), -6.0),
+            follows(scroll.bottomAnchor().constraintEqualToAnchor(&bottom.topAnchor()), -6.0),
             self.timeline
                 .pinned_view()
                 .heightAnchor()
@@ -305,19 +301,33 @@ impl Views {
 /// The composer and what stands above and below it at the foot of `column`: as wide as the column but for its inset,
 /// at most `INPUT_WIDTH`, in the middle.
 fn input_constraints(bottom: &NSView, column: &NSView) -> Vec<Retained<NSLayoutConstraint>> {
-    let fill = bottom
-        .widthAnchor()
-        .constraintEqualToAnchor_constant(&column.widthAnchor(), -2.0 * INPUT_INSET);
+    let fill = follows(
+        bottom.widthAnchor().constraintEqualToAnchor(&column.widthAnchor()),
+        -2.0 * INPUT_INSET,
+    );
     fill.setPriority(FILL_PRIORITY);
     vec![
         bottom.centerXAnchor().constraintEqualToAnchor(&column.centerXAnchor()),
-        bottom
-            .leadingAnchor()
-            .constraintGreaterThanOrEqualToAnchor_constant(&column.leadingAnchor(), INPUT_INSET),
-        bottom.widthAnchor().constraintLessThanOrEqualToConstant(INPUT_WIDTH),
+        follows(
+            bottom
+                .leadingAnchor()
+                .constraintGreaterThanOrEqualToAnchor(&column.leadingAnchor()),
+            INPUT_INSET,
+        ),
+        follows(
+            bottom.widthAnchor().constraintLessThanOrEqualToConstant(INPUT_WIDTH),
+            INPUT_WIDTH,
+        ),
         fill,
-        bottom
-            .bottomAnchor()
-            .constraintEqualToAnchor_constant(&column.bottomAnchor(), -8.0),
+        follows(
+            bottom.bottomAnchor().constraintEqualToAnchor(&column.bottomAnchor()),
+            -8.0,
+        ),
     ]
+}
+
+/// `constraint`, kept at `points` at the text size the user chose.
+fn follows(constraint: Retained<NSLayoutConstraint>, points: f64) -> Retained<NSLayoutConstraint> {
+    ui::keep_length(&constraint, points);
+    constraint
 }

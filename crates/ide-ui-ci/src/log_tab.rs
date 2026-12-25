@@ -343,6 +343,7 @@ impl LogUi {
         for view in [&*agent as &NSView, &reload, &web] {
             header.addView_inGravity(view, NSStackViewGravity::Trailing);
         }
+        ide_ui_common::scale::follow(&header);
         let (scroll, text) = text_view(mtm, &ivars.job.borrow().name);
         let line = NSBox::new(mtm);
         line.setBoxType(NSBoxType::Separator);
@@ -380,11 +381,11 @@ fn text_view(mtm: MainThreadMarker, job: &str) -> (Retained<NSScrollView>, Retai
     text.setRichText(false);
     text.setUsesFindBar(true);
     text.setIncrementalSearchingEnabled(true);
-    let size = ide_core::settings::Settings::load_user().get(&ide_core::settings::keys::FONT_SIZE);
-    text.setFont(Some(&NSFont::monospacedSystemFontOfSize_weight(
-        (size - 1.0).max(9.0),
+    let font = NSFont::monospacedSystemFontOfSize_weight(
+        ide_ui_common::style::CODE,
         constant!(objc2_app_kit::NSFontWeightRegular),
-    )));
+    );
+    ide_ui_common::ui_size::set_text_font(&text, &font);
     text.setTextContainerInset(NSSize::new(8.0, 8.0));
     text.setHorizontallyResizable(true);
     text.setMaxSize(NSSize::new(f64::MAX, f64::MAX));

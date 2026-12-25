@@ -12,6 +12,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
 
 use ide_ui_common::paint;
+use ide_ui_common::ui_size::{self, Aspect};
 use ide_ui_common::util::ns;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
@@ -251,7 +252,7 @@ impl InputField {
         let text = self.text();
         self.placeholder.setHidden(!text.is_empty() || !self.ghost.isHidden());
         let lines = (text.matches('\n').count() + 1) as f64;
-        let around = look::TOP + chips::HEIGHT + look::GAP + 2.0 * TEXT_INSET.height + look::BOTTOM;
+        let around = look::TOP + ui_size::scaled(chips::HEIGHT) + look::GAP + 2.0 * TEXT_INSET.height + look::BOTTOM;
         self.height.setConstant(lines.min(MOST_LINES) * line.ceil() + around);
     }
 
@@ -273,8 +274,12 @@ pub(crate) fn lay_out(root: &NSView, chips: &NSView, scroll: &NSView, placeholde
         view.setTranslatesAutoresizingMaskIntoConstraints(false);
         root.addSubview(view);
     }
-    let text_top = look::TOP + chips::HEIGHT + look::GAP;
-    let first_line = text_top + TEXT_INSET.height;
+    let below_chips = |constraint: Retained<NSLayoutConstraint>, room: f64| {
+        ui_size::keep(&*constraint, Aspect::Length, move |constraint| {
+            constraint.setConstant(look::TOP + ui_size::scaled(chips::HEIGHT) + look::GAP + room);
+        });
+        constraint
+    };
     let glyphs = look::MARGIN_X;
     ide_ui_common::util::activate([
         chips
@@ -292,24 +297,25 @@ pub(crate) fn lay_out(root: &NSView, chips: &NSView, scroll: &NSView, placeholde
         scroll
             .trailingAnchor()
             .constraintEqualToAnchor_constant(&root.trailingAnchor(), -(glyphs - LINE_PADDING)),
-        scroll
-            .topAnchor()
-            .constraintEqualToAnchor_constant(&root.topAnchor(), text_top),
+        below_chips(scroll.topAnchor().constraintEqualToAnchor(&root.topAnchor()), 0.0),
         scroll
             .bottomAnchor()
             .constraintEqualToAnchor_constant(&root.bottomAnchor(), -look::BOTTOM),
         hint.trailingAnchor()
             .constraintEqualToAnchor_constant(&root.trailingAnchor(), -glyphs),
-        hint.topAnchor()
-            .constraintEqualToAnchor_constant(&root.topAnchor(), first_line),
+        below_chips(
+            hint.topAnchor().constraintEqualToAnchor(&root.topAnchor()),
+            TEXT_INSET.height,
+        ),
         hint.widthAnchor()
             .constraintLessThanOrEqualToAnchor_multiplier(&root.widthAnchor(), 0.6),
         placeholder
             .leadingAnchor()
             .constraintEqualToAnchor_constant(&root.leadingAnchor(), glyphs),
-        placeholder
-            .topAnchor()
-            .constraintEqualToAnchor_constant(&root.topAnchor(), first_line),
+        below_chips(
+            placeholder.topAnchor().constraintEqualToAnchor(&root.topAnchor()),
+            TEXT_INSET.height,
+        ),
     ]);
 }
 

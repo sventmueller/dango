@@ -173,7 +173,7 @@ fn ask(cx: &AppContext, status: &Status) {
     }
 }
 
-/// Restarts the server once nothing runs in it, as long as the user waits for that. Without a server the wait goes on
+/// Restarts the server once nothing runs in it, as long as the user waits for that and it is outdated. Without a server the wait goes on
 /// with the next one the app finds, see [`connected`].
 fn wait_until_idle(cx: &AppContext) {
     let Some(look) = cx.server().restart.borrow_mut().plan_look() else {
@@ -192,10 +192,12 @@ fn wait_until_idle(cx: &AppContext) {
                 return;
             };
             let back = cx.back();
-            super::off_main(move || {
-                if restart_if_idle(&client).is_err() {
-                    wait_on(back);
-                }
+            super::off_main(move || match super::status_of(&client) {
+                Some(now) if !super::is_stale(&now) => ide_core::main_thread::main_soon(move || {
+                    back.with(|cx| cx.server().restart.borrow_mut().over());
+                }),
+                Some(_) if restart_if_idle(&client).is_ok() => {}
+                _ => wait_on(back),
             });
         });
     });

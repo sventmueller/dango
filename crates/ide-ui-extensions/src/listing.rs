@@ -25,6 +25,20 @@ pub struct Query {
     pub kind: Option<Kind>,
 }
 
+impl Query {
+    fn names(&self, installed: &Installed) -> bool {
+        let wanted = self.words.trim().to_lowercase();
+        wanted.is_empty() || installed.name.to_lowercase().contains(&wanted)
+    }
+
+    /// Whether `version` has the content and words asked for, and something this app can use.
+    fn takes(&self, version: &Stocked) -> bool {
+        self.names(&version.installed)
+            && self.kind.is_none_or(|kind| version.contents.contains(&kind))
+            && version.contents.iter().any(|kind| kind.is_used())
+    }
+}
+
 /// What a line's button does or says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -134,6 +148,39 @@ pub fn offered(entries: &[Entry], stock: &Stock, working: &Working, number: &dyn
         .collect()
 }
 
+/// The lines of what only other apps have and the gallery's `entries` leave out, which this app can take up without a
+/// download, only those with `query`'s content and words.
+pub fn shared(entries: &[Entry], stock: &Stock, working: &Working, query: &Query) -> Vec<Line> {
+    let mut versions: Vec<&Stocked> = (stock.versions.iter())
+        .filter(|version| {
+            let id = &version.installed.key.id;
+            !uses(version)
+                && stocked(stock, id).is_some_and(|own| std::ptr::eq(own, *version))
+                && entries.iter().all(|entry| entry.id != *id)
+        })
+        .filter(|version| query.takes(version))
+        .collect();
+    versions.sort_by_key(|version| version.installed.name.to_lowercase());
+    let line = |version: &Stocked| Line {
+        id: version.installed.key.id.clone(),
+        title: version.installed.name.clone(),
+        detail: joined([
+            version_words(&version.installed.key),
+            words::kinds(version.contents.iter().filter(|kind| kind.is_used())),
+            if version.carries_code {
+                t("führt Code aus").to_owned()
+            } else {
+                users(version)
+            },
+        ]),
+        failed: false,
+        action: (working.get(&version.installed.key.id))
+            .map_or_else(|| at_rest(version), |percent| Action::Working(*percent)),
+        enabled: None,
+    };
+    versions.into_iter().map(line).collect()
+}
+
 fn offer(entry: &Entry, stock: &Stock, working: &Working) -> Action {
     if let Some(percent) = working.get(&entry.id) {
         return Action::Working(*percent);
@@ -157,14 +204,10 @@ fn is_newer(entry: &Entry, version: &Stocked) -> bool {
 
 /// The lines of what this app has installed and can use something of, only those with `query`'s content and words.
 pub fn installed(stock: &Stock, updates: &[Update], working: &Working, query: &Query) -> Vec<Line> {
-    let wanted = query.words.trim().to_lowercase();
-    let named = |installed: &Installed| wanted.is_empty() || installed.name.to_lowercase().contains(&wanted);
     let mut versions: Vec<&Stocked> = stock
         .versions
         .iter()
-        .filter(|version| named(&version.installed))
-        .filter(|version| query.kind.is_none_or(|kind| version.contents.contains(&kind)))
-        .filter(|version| uses(version) && version.contents.iter().any(|kind| kind.is_used()))
+        .filter(|version| uses(version) && query.takes(version))
         .collect();
     versions.sort_by_key(|version| version.installed.name.to_lowercase());
     let broken = stock

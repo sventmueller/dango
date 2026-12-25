@@ -7,7 +7,7 @@ use std::ffi::c_void;
 use ide_core::settings::{Key, Sharing};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
-use objc2::{MainThreadOnly, Message, define_class, msg_send};
+use objc2::{MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_foundation::{NSNotificationCenter, NSObject, NSObjectProtocol, NSString};
 
 use crate::observe::{Observation, observe};
@@ -112,16 +112,34 @@ define_class!(
 /// Runs `apply` on `owner` now and again at every change of the interface size while `owner` lives, in place of what
 /// `owner` followed for `aspect` before.
 pub fn keep<T: Message + 'static>(owner: &T, aspect: Aspect, apply: impl Fn(&T) + 'static) {
+    keep_on(owner, aspect, CHANGED, apply);
+}
+
+/// [`keep`] for a text size of its own, whose changes the notification `changed` tells.
+pub fn keep_on<T: Message + 'static>(owner: &T, aspect: Aspect, changed: &str, apply: impl Fn(&T) + 'static) {
     apply(owner);
     let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
     let weak = Weak::new(owner);
-    let observation = observe(mtm, &NSString::from_str(CHANGED), None, move |_| {
+    let observation = observe(mtm, &NSString::from_str(changed), None, move |_| {
         if let Some(owner) = weak.load() {
             apply(&owner);
         }
     });
+    hold(owner, aspect.key(), observation, mtm);
+}
+
+/// Whether `owner` follows a text size for `aspect` already.
+pub fn follows<T: Message>(owner: &T, aspect: Aspect) -> bool {
+    let object: *const T = owner;
+    // SAFETY: `owner` is an Objective-C object and the key the address of a static; the value is only compared.
+    let held = unsafe { objc2::ffi::objc_getAssociatedObject(object.cast::<AnyObject>(), aspect.key()) };
+    !held.is_null()
+}
+
+/// Has `owner` keep `observation` under `key`, the address of a static, in place of the one it kept there before.
+pub(crate) fn hold<T: Message>(owner: &T, key: *const c_void, observation: Observation, mtm: MainThreadMarker) {
     let follower = Follower::alloc(mtm).set_ivars(observation);
     // SAFETY: NSObject's designated initializer, on an allocation that `set_ivars` filled.
     let follower: Retained<Follower> = unsafe { msg_send![super(follower), init] };
@@ -131,7 +149,7 @@ pub fn keep<T: Message + 'static>(owner: &T, aspect: Aspect, apply: impl Fn(&T) 
     unsafe {
         objc2::ffi::objc_setAssociatedObject(
             object.cast_mut().cast::<AnyObject>(),
-            aspect.key(),
+            key,
             Retained::as_ptr(&follower).cast_mut().cast::<AnyObject>(),
             objc2::ffi::OBJC_ASSOCIATION_RETAIN_NONATOMIC,
         );

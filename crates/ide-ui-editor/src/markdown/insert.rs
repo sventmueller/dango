@@ -4,6 +4,8 @@
 use std::path::Path;
 
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::scale;
+use ide_ui_common::ui_size::scaled;
 use objc2::MainThreadOnly;
 use objc2_app_kit::{
     NSModalResponseOK, NSOpenPanel, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
@@ -77,7 +79,11 @@ pub(super) fn table(view: &EditorTextView) {
         row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
         form.addArrangedSubview(&row);
     }
-    form.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(300.0, 54.0)));
+    scale::follow(&form);
+    form.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(scaled(300.0), scaled(54.0)),
+    ));
     let answer = Alert::new(mtm, t("Tabelle einfügen"))
         .informative(t("Größe der neuen Tabelle festlegen."))
         .button(t("Einfügen"), Role::Plain)
@@ -99,7 +105,10 @@ pub(super) fn table(view: &EditorTextView) {
 
 fn number_field(view: &EditorTextView, value: &str) -> objc2::rc::Retained<NSTextField> {
     let field = NSTextField::textFieldWithString(&ns(value), view.mtm());
-    field.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(60.0, 24.0)));
+    field.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(scaled(60.0), scaled(24.0)),
+    ));
     field
 }
 

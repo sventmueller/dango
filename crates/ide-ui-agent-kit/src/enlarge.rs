@@ -295,13 +295,13 @@ fn shade(
         mtm,
         "xmark",
         t("Schließen"),
-        13.0,
+        crate::style::chat(13.0),
         Some(&opener(mtm)),
         sel!(ideAgentClosePicture:),
     );
     close.setBordered(true);
     close.setBezelStyle(NSBezelStyle::Circular);
-    close.setControlSize(NSControlSize::Large);
+    close.setControlSize(crate::style::chat_control_size(NSControlSize::Large));
     set_label(&close, Some(t("Schließen")));
     let this = Shade::alloc(mtm).set_ivars(ShadeIvars {
         close: close.clone(),

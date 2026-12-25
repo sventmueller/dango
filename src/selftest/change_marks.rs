@@ -48,12 +48,6 @@ fn text_of(file: &str) -> String {
     view(file).map(|v| v.document().text().to_string()).unwrap_or_default()
 }
 
-fn picture(name: &str) {
-    if let Some(window) = project_window().and_then(|c| c.window()) {
-        snapshot(&window, name);
-    }
-}
-
 fn marks(file: &str) -> Option<ide_ui_editor::probe::ChangesSeen> {
     view(file).map(|v| ide_ui_editor::probe::changes_seen(&v))
 }
@@ -184,7 +178,7 @@ fn marked(ok: bool) {
         ok && text_of(LIB) == EDITED,
         describe(marks(LIB).as_ref()),
     );
-    picture("extras-marks");
+    helpers::picture_of(&root(), "extras-marks");
     let clicked = view(LIB).is_some_and(|v| ide_ui_editor::probe::click_change(&v, 1));
     wait_until(
         || marks(LIB).is_some_and(|m| m.popover.is_some()),

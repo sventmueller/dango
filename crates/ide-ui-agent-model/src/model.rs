@@ -345,11 +345,12 @@ impl State {
     /// that ran it stopped (F1).
     pub fn end(&mut self) -> Source {
         self.requeue_held();
-        if let Some(held) = self.turn.outgoing.take_back() {
-            self.commands.put_before(1);
-            self.commands.back(&held.once, 0);
-            self.queue.insert(0, held.message);
+        let held = self.turn.outgoing.take_back();
+        self.commands.put_before(held.len());
+        for (place, held) in held.iter().enumerate() {
+            self.commands.back(&held.once, place);
         }
+        self.queue.splice(0..0, held.into_iter().map(|held| held.message));
         if self.thread.status() != Status::Idle || ide_agent_host::finish::delegates(&self.thread) {
             let mut updates = self.thread.unfinished(std::time::SystemTime::now());
             updates.retain(|update| {
@@ -362,6 +363,7 @@ impl State {
             Arc::make_mut(&mut self.thread).apply_all(updates);
         }
         self.turn.status = Status::Idle;
+        self.turn.compact_asked = false;
         std::mem::replace(&mut self.run.source, Source::Idle)
     }
 
@@ -494,12 +496,27 @@ impl State {
 
     /// Notes that the registry's driver took `message` under `once`, which begins `turn` once its checkpoint is taken.
     pub fn handed_over(&mut self, turn: ide_session::TurnId, message: UserMessage, once: String) {
-        self.turn.outgoing.hold(Held { turn, message, once });
+        self.turn.outgoing.hold(Held {
+            turn,
+            message,
+            once,
+            blocks: true,
+        });
     }
 
-    /// The turn whose message the registry's driver holds before it goes out.
-    pub fn handed_turn(&self) -> Option<ide_session::TurnId> {
-        self.turn.outgoing.held().map(|held| held.turn)
+    /// As [`State::handed_over`] for a message sent again under its id, which holds up no later one.
+    pub fn handed_again(&mut self, turn: ide_session::TurnId, message: UserMessage, once: String) {
+        self.turn.outgoing.hold(Held {
+            turn,
+            message,
+            once,
+            blocks: false,
+        });
+    }
+
+    /// The turns whose messages the registry's driver holds before they go out, oldest first.
+    pub fn handed_turns(&self) -> Vec<ide_session::TurnId> {
+        self.turn.outgoing.held().iter().map(|held| held.turn).collect()
     }
 
     /// The message that began `turn` and went out now, which the driver took from the tab, and the id it went under.
@@ -508,9 +525,15 @@ impl State {
         Some((held.message, held.once))
     }
 
-    /// Notes that `message` goes out now that its checkpoint is taken.
+    /// Notes that `message`, which the tab just sent, goes out now that its checkpoint is taken.
     pub fn delivering(&mut self, message: &UserMessage) {
         self.turn.outgoing.settle();
+        self.going_out(message);
+    }
+
+    /// As [`State::delivering`] for a message the driver held or that was sent again, beside which another may be on
+    /// its way.
+    pub fn going_out(&mut self, message: &UserMessage) {
         // A refusal comes with the result of the first prompt on the rewound session, so by the second the rewind
         // holds.
         if self.rewind.fork.as_ref().is_some_and(|f| f.prompted) {

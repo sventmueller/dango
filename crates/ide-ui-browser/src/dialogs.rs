@@ -21,6 +21,7 @@ use objc2_web_kit::{WKFrameInfo, WKOpenPanelParameters};
 use splat_i18n::{t, tf};
 
 use ide_ui_common::constant;
+use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::{guarded, ns};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -54,12 +55,16 @@ fn page_alert(window: &NSWindow, message: &NSString, frame: &WKFrameInfo, questi
 
 /// A text field of a panel, holding `value`, or a password field.
 fn text_field(window: &NSWindow, value: &str, placeholder: &str, secret: bool) -> Retained<NSTextField> {
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(FIELD_WIDTH, FIELD_HEIGHT));
+    let frame = NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(scaled(FIELD_WIDTH), scaled(FIELD_HEIGHT)),
+    );
     let field: Retained<NSTextField> = if secret {
         NSSecureTextField::initWithFrame(NSSecureTextField::alloc(window.mtm()), frame).into_super()
     } else {
         NSTextField::initWithFrame(NSTextField::alloc(window.mtm()), frame)
     };
+    ide_ui_common::scale::follow(&field);
     field.setStringValue(&ns(value));
     field.setPlaceholderString(Some(&ns(placeholder)));
     ide_ui_common::util::set_label(&field, Some(placeholder));
@@ -78,15 +83,15 @@ fn credential_fields(window: &NSWindow, user: &str) -> Vec<Retained<NSTextField>
 /// `alert` with `fields` below each other, the first focused.
 fn add_fields(alert: Alert, fields: &[Retained<NSTextField>]) -> Alert {
     let Some(first) = fields.first() else { return alert };
-    let gap = 8.0;
+    let (gap, row) = (scaled(8.0), scaled(FIELD_HEIGHT));
     let count = fields.len() as f64;
-    let height = count * FIELD_HEIGHT + (count - 1.0) * gap;
+    let height = count * row + (count - 1.0) * gap;
     let stack = NSView::initWithFrame(
         NSView::alloc(first.mtm()),
-        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(FIELD_WIDTH, height)),
+        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(scaled(FIELD_WIDTH), height)),
     );
     for (index, field) in fields.iter().enumerate() {
-        let y = height - (index as f64 + 1.0) * FIELD_HEIGHT - index as f64 * gap;
+        let y = height - (index as f64 + 1.0) * row - index as f64 * gap;
         field.setFrameOrigin(NSPoint::new(0.0, y));
         stack.addSubview(field);
     }

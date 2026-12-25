@@ -6,7 +6,7 @@ use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSAccessibility, NSView};
 use objc2_foundation::NSRange;
 
-use crate::timeline::{BOTTOM, TOP, Timeline};
+use crate::timeline::{Timeline, around_card};
 
 /// The self-test's hold on the timeline of an agent tab: what it reads from it and does with it.
 pub struct TimelineProbe<'a>(&'a Timeline);
@@ -69,7 +69,7 @@ impl TimelineProbe<'_> {
                     .0
                     .table
                     .viewAtColumn_row_makeIfNecessary(0, isize::try_from(row).ok()?, false)?;
-                let card = view.subviews().firstObject()?.fittingSize().height + TOP + BOTTOM;
+                let card = view.subviews().firstObject()?.fittingSize().height + around_card();
                 ((rect.size.height - card).abs() > 1.5).then(|| format!("{row}: {} / {card}", rect.size.height))
             })
             .collect()

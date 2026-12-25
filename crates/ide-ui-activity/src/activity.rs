@@ -5,7 +5,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use ide_ui_common::paint;
-use ide_ui_common::util::{guarded, ns, set_label, symbol};
+use ide_ui_common::ui_size;
+use ide_ui_common::util::{guarded, ns, set_label};
 use ide_ui_common::workspace_host::WorkspaceId;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
@@ -93,7 +94,7 @@ impl LineViews {
     pub(crate) fn update(&self, line: &Line) {
         if self.title.stringValue().to_string() != line.title() {
             self.title.setStringValue(&ns(line.title()));
-            self.icon.setImage(symbol(line.symbol(), line.title()).as_deref());
+            ui_size::follow_symbol_image(&self.icon, line.symbol(), line.title());
             for (button, title) in &self.buttons {
                 set_label(button, Some(&format!("{title}: {}", line.title())));
             }
@@ -107,6 +108,8 @@ impl LineViews {
 
 /// The rows the popover shows, as they were built.
 pub(crate) struct Shown {
+    /// The interface size the popover was measured at.
+    pub(crate) size: f64,
     pub(crate) shape: Vec<Shape>,
     pub(crate) lines: Vec<LineViews>,
 }

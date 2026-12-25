@@ -14,7 +14,7 @@ use splat_i18n::t;
 use super::super::WindowController;
 use super::layout;
 use crate::util::{borderless_button, label, ns};
-use ide_ui_common::paint;
+use ide_ui_common::{paint, scale};
 
 /// How many recent folders the welcome tab lists.
 const SHOWN_RECENT: usize = 8;
@@ -39,7 +39,7 @@ pub(super) fn fill(target: &WindowController, view: &NSView) {
     let starts = label(mtm, t("Loslegen"));
     starts.setFont(Some(&NSFont::boldSystemFontOfSize(ide_ui_common::style::HEADING)));
     stack.addArrangedSubview(&starts);
-    stack.setCustomSpacing_afterView(ide_ui_common::style::space::M, &starts);
+    scale::set_room_after(&stack, ide_ui_common::style::space::M, &starts);
     // SAFETY: A nil target sends the action along the responder chain, which ends at the app delegate that answers it.
     let open = unsafe {
         NSButton::buttonWithTitle_target_action(&ns(t("Ordner öffnen …")), None, Some(sel!(ideOpenFolder:)), mtm)
@@ -67,7 +67,7 @@ pub(super) fn fill(target: &WindowController, view: &NSView) {
         let heading = label(mtm, t("Zuletzt geöffnet"));
         heading.setFont(Some(&NSFont::boldSystemFontOfSize(ide_ui_common::style::HEADING)));
         stack.addArrangedSubview(&heading);
-        stack.setCustomSpacing_afterView(ide_ui_common::style::space::GROUP, &steps);
+        scale::set_room_after(&stack, ide_ui_common::style::space::GROUP, &steps);
         let mut entries = Vec::with_capacity(recent.len());
         for (index, folder) in recent.iter().enumerate() {
             let entry = borderless_button(

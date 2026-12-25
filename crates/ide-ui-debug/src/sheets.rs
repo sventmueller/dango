@@ -12,6 +12,7 @@ use super::host::with_panel;
 use super::panel::DebugPanel;
 use super::start::ENVIRONMENT_WAIT;
 use super::there::Place;
+use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::{main_soon, ns};
 
 /// Lets the user pick a running process to attach to, in a sheet with a list; `then` gets its number.
@@ -54,7 +55,7 @@ fn show_processes(panel: &DebugPanel, found: Vec<ide_dap::Process>) {
     let mtm = panel.mtm();
     let list = NSPopUpButton::initWithFrame_pullsDown(
         NSPopUpButton::alloc(mtm),
-        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(360.0, 26.0)),
+        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(scaled(360.0), scaled(26.0))),
         false,
     );
     list.setAccessibilityLabel(Some(&ns(t("Prozess"))));
@@ -66,6 +67,7 @@ fn show_processes(panel: &DebugPanel, found: Vec<ide_dap::Process>) {
         list.addItemWithTitle(&ns(t("Keine Prozesse gefunden")));
         list.setEnabled(false);
     }
+    ide_ui_common::scale::follow(&list);
     let pids: Vec<u32> = found.iter().map(|p| p.pid).collect();
     let id = panel.id();
     Alert::new(mtm, t("An Prozess anhängen"))

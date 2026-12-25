@@ -14,6 +14,9 @@ use super::ui;
 use ide_ui_common::paint;
 use ide_ui_common::util::ns;
 
+/// Where the text wraps at the default text size.
+const TEXT_WIDTH: f64 = 360.0;
+
 fn centered(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSStackView> {
     let stack = ui::row(mtm, 10.0, views);
     stack.setOrientation(objc2_app_kit::NSUserInterfaceLayoutOrientation::Vertical);
@@ -47,7 +50,10 @@ impl ProblemCard {
         }
         *self.progress.borrow_mut() = None;
         if let Some((problem, methods)) = problem {
-            let (view, progress) = overlay(self.holder.mtm(), target, problem, agent, methods);
+            // SAFETY: The superview is only read here, on the main thread that owns the views.
+            let around = unsafe { self.holder.superview() }.map_or(0.0, |view| view.bounds().size.width);
+            let width = style::chat(TEXT_WIDTH).min(around.max(TEXT_WIDTH));
+            let (view, progress) = overlay(self.holder.mtm(), target, problem, agent, methods, width);
             *self.progress.borrow_mut() = progress.as_deref().map(Weak::from);
             self.holder.addSubview(&view);
             ide_ui_common::util::pin_edges(&view, &self.holder);
@@ -75,6 +81,7 @@ fn acp_problem(
     problem: &Problem,
     agent: &str,
     methods: &[ide_thread::AuthMethod],
+    width: f64,
 ) -> Option<Shown> {
     let mut buttons: Vec<Retained<NSView>> = Vec::new();
     let (symbol, title, detail) = match problem {
@@ -141,9 +148,9 @@ fn acp_problem(
             0,
         )));
     }
-    let icon = ui::icon(mtm, symbol, &title, 30.0, &paint::text_faint());
-    let heading = ui::label(mtm, &title, &style::bold(15.0), &paint::text());
-    let text = ui::wrapping(mtm, &detail, &style::body(), &paint::text_muted(), 360.0);
+    let icon = ui::icon(mtm, symbol, &title, style::chat(30.0), &paint::text_faint());
+    let heading = ui::label(mtm, &title, &style::bold(style::chat(15.0)), &paint::text());
+    let text = ui::wrapping(mtm, &detail, &style::chat_body(), &paint::text_muted(), width);
     text.setAlignment(NSTextAlignment::Center);
     let refs: Vec<&NSView> = buttons.iter().map(|v| &**v).collect();
     let row = ui::row(mtm, 8.0, &refs);
@@ -165,8 +172,9 @@ fn overlay(
     problem: &Problem,
     agent: &str,
     methods: &[ide_thread::AuthMethod],
+    width: f64,
 ) -> Shown {
-    if let Some(shown) = acp_problem(mtm, target, problem, agent, methods) {
+    if let Some(shown) = acp_problem(mtm, target, problem, agent, methods, width) {
         return shown;
     }
     let (symbol, title, detail) = match problem {
@@ -230,9 +238,9 @@ fn overlay(
             return (centered(mtm, &[]), None);
         }
     };
-    let icon = ui::icon(mtm, symbol, &title, 30.0, &paint::text_faint());
-    let heading = ui::label(mtm, &title, &style::bold(15.0), &paint::text());
-    let text = ui::wrapping(mtm, &detail, &style::body(), &paint::text_muted(), 360.0);
+    let icon = ui::icon(mtm, symbol, &title, style::chat(30.0), &paint::text_faint());
+    let heading = ui::label(mtm, &title, &style::bold(style::chat(15.0)), &paint::text());
+    let text = ui::wrapping(mtm, &detail, &style::chat_body(), &paint::text_muted(), width);
     text.setAlignment(NSTextAlignment::Center);
     let buttons = buttons(mtm, target, problem);
     let refs: Vec<&NSView> = buttons.iter().map(|v| &**v).collect();

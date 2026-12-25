@@ -325,6 +325,7 @@ impl Restoring<'_> {
             )),
             self.controller.mtm(),
         );
+        ide_ui_common::ui_size::set_system_font(&label, ide_ui_common::style::BODY);
         label.setTranslatesAutoresizingMaskIntoConstraints(false);
         document.view.addSubview(&label);
         activate([

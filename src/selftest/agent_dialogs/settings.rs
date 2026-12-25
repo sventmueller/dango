@@ -6,8 +6,8 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use super::{NAME, shows, soon, stand_in, texts};
-use crate::selftest::agent::{controller_of, picture, tab_of};
+use super::{NAME, dismiss, photo, shows, soon, stand_in, texts};
+use crate::selftest::agent::tab_of;
 use crate::selftest::dialog_shapes::{Function, check_shape as shape, choose, fill, flip, press};
 use crate::selftest::{check, give_up, helpers};
 use ide_ui_agent::AgentKey;
@@ -56,12 +56,6 @@ fn edits(command: &str) -> Vec<Value> {
         .collect()
 }
 
-fn photo(root: &PathBuf, name: &str) {
-    if let Some(controller) = controller_of(root) {
-        picture(&controller, name);
-    }
-}
-
 /// Opens `command` in the tab and runs `then` once its overlay shows `marker`.
 fn open(key: AgentKey, command: &'static str, marker: &'static str, then: impl FnOnce() + 'static) {
     if let Some(tab) = tab_of(key) {
@@ -72,12 +66,6 @@ fn open(key: AgentKey, command: &'static str, marker: &'static str, then: impl F
         move || shows(key, marker),
         then,
     );
-}
-
-fn dismiss(key: AgentKey) {
-    if let Some(tab) = tab_of(key) {
-        ide_ui_agent::probe::tab(&tab).dismiss_dialog();
-    }
 }
 
 /// `/permissions` groups the rules by effect; the form adds a rule and Remove takes one away, both through

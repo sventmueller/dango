@@ -28,6 +28,7 @@ use crate::held::search::{Asked, Ended, Ending, Now, SearchId};
 use crate::host as editor;
 use crate::servers::{server_offering, servers_in_turn};
 use ide_ui_common::source::{TableRows, TableSource};
+use ide_ui_common::ui_size::{self, scaled};
 use ide_ui_common::util::{activate, guarded, item, label, main_soon, ns, set_action};
 use ide_ui_common::workspace_host::{Files, Workspace, WorkspaceId};
 mod listing;
@@ -592,7 +593,7 @@ impl LocationSheet {
     fn build(&self, mtm: MainThreadMarker, title: &str) -> Retained<NSPanel> {
         let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
             NSPanel::alloc(mtm),
-            NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(640.0, 360.0)),
+            NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(scaled(640.0), scaled(360.0))),
             NSWindowStyleMask::Titled | NSWindowStyleMask::Resizable,
             NSBackingStoreType::Buffered,
             false,
@@ -613,7 +614,7 @@ impl LocationSheet {
             |me, _, _, row| {
                 let entries = me.ivars().entries.borrow();
                 let field = label(me.mtm(), &entries.get(row)?.title);
-                field.setFont(Some(&crate::host::code_font(12.0)));
+                ui_size::set_font(&field, &crate::host::code_font(12.0));
                 field.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
                 Some(field.into_super().into_super())
             },
@@ -667,6 +668,7 @@ impl LocationSheet {
                 .constraintEqualToAnchor_constant(&open.leadingAnchor(), -10.0),
             close.centerYAnchor().constraintEqualToAnchor(&open.centerYAnchor()),
         ]);
+        ide_ui_common::scale::follow(&content);
         *self.ivars().sheet.borrow_mut() = Some(panel.clone());
         *self.ivars().table.borrow_mut() = Some(table);
         panel

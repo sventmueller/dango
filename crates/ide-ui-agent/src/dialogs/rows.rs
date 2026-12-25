@@ -12,11 +12,13 @@ use splat_i18n::t;
 use super::Open;
 use crate::dialog::lines::HEADING;
 pub(crate) use crate::dialog::lines::{TEXT_WIDTH, text, waiting};
+use crate::style::{bold, chat, chat_body, chat_small};
 use crate::tab::AgentTab;
 use crate::ui;
 use ide_ui_common::paint;
+use ide_ui_common::ui_size::Aspect;
 
-/// The width of the name column of name-and-value rows.
+/// The width of the name column of name-and-value rows, as all widths here at the default text size.
 const NAME_WIDTH: f64 = 150.0;
 /// How wide the text of a row with one button beside it wraps.
 pub(crate) const BESIDE_ONE: f64 = 380.0;
@@ -26,21 +28,21 @@ pub(crate) const BESIDE_TWO: f64 = 290.0;
 pub(crate) const VALUE_WIDTH: f64 = TEXT_WIDTH - NAME_WIDTH;
 
 pub(crate) fn section(mtm: MainThreadMarker, title: &str) -> Retained<NSView> {
-    set_apart(mtm, &ide_ui_common::util::section_label(mtm, title))
+    set_apart(
+        mtm,
+        &ui::label(mtm, &title.to_uppercase(), &bold(chat(10.0)), &paint::text_muted()),
+    )
 }
 
 /// A head over the rows below it that keeps its case, for identifiers the capitals of `section` would garble.
 pub(crate) fn heading(mtm: MainThreadMarker, title: &str) -> Retained<NSView> {
-    set_apart(
-        mtm,
-        &ui::label(mtm, title, &crate::style::bold(12.0), &paint::text_muted()),
-    )
+    set_apart(mtm, &ui::label(mtm, title, &bold(chat(12.0)), &paint::text_muted()))
 }
 
 /// `label` with room above, so it belongs to the rows below it.
 fn set_apart(mtm: MainThreadMarker, label: &NSTextField) -> Retained<NSView> {
     let column = ui::column(mtm, 0.0, &[label]);
-    column.setEdgeInsets(ui::insets(8.0, 0.0, 0.0, 0.0));
+    column.setEdgeInsets(ui::chat_insets(ui::insets(8.0, 0.0, 0.0, 0.0)));
     column.setIdentifier(Some(&ide_ui_common::util::ns(HEADING)));
     ui::view(&column)
 }
@@ -54,13 +56,7 @@ pub(crate) fn beside(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSVie
 
 /// A row with `name` and its `value`; without a name the value is a sentence across the row.
 pub(crate) fn pair(mtm: MainThreadMarker, name: Option<&str>, value: &str) -> Retained<NSView> {
-    let value_view = ui::wrapping(
-        mtm,
-        value,
-        &crate::style::body(),
-        &paint::text(),
-        TEXT_WIDTH - NAME_WIDTH,
-    );
+    let value_view = ui::wrapping(mtm, value, &chat_body(), &paint::text(), chat(VALUE_WIDTH));
     let Some(name) = name else {
         return crate::ui::view(&value_view);
     };
@@ -70,16 +66,20 @@ pub(crate) fn pair(mtm: MainThreadMarker, name: Option<&str>, value: &str) -> Re
 
 /// The name of a name-and-value row, wrapping in its column rather than cut short.
 fn name_label(mtm: MainThreadMarker, name: &str) -> Retained<NSTextField> {
-    let view = ui::wrapping(mtm, name, &crate::style::body(), &paint::text_muted(), NAME_WIDTH);
-    ui::fixed_width(&view, NAME_WIDTH);
+    let view = ui::wrapping(mtm, name, &chat_body(), &paint::text_muted(), chat(NAME_WIDTH));
+    ui::fixed_width(&view, chat(NAME_WIDTH));
     view
 }
 
 /// An agent's answer, its Markdown rendered.
 pub(crate) fn answer(mtm: MainThreadMarker, markdown: &str) -> Retained<NSView> {
-    let view = ui::wrapping(mtm, "", &crate::style::body(), &paint::text(), TEXT_WIDTH);
+    let view = ui::wrapping(mtm, "", &chat_body(), &paint::text(), chat(TEXT_WIDTH));
     let tone = crate::markdown::Tone::Primary;
-    view.setAttributedStringValue(&crate::markdown::render(mtm, markdown, crate::style::BODY, tone));
+    let markdown = markdown.to_owned();
+    crate::text_size::keep(&*view, Aspect::Font, move |view| {
+        let text = crate::markdown::render(mtm, &markdown, chat(crate::style::BODY), tone);
+        view.setAttributedStringValue(&text);
+    });
     crate::ui::view(&view)
 }
 
@@ -138,7 +138,7 @@ pub(crate) fn switch(
 ) -> Retained<objc2_app_kit::NSSwitch> {
     let switch = objc2_app_kit::NSSwitch::new(mtm);
     switch.setState(if on { 1 } else { 0 });
-    switch.setControlSize(objc2_app_kit::NSControlSize::Small);
+    ui::size_bezel(&switch, objc2_app_kit::NSControlSize::Small);
     ide_ui_common::util::set_label(&switch, Some(label));
     let read = switch.clone();
     let tag = open.action(move |tab| act(tab, read.state() != 0));
@@ -162,6 +162,7 @@ pub(crate) fn field_with(
     text: &str,
 ) -> Retained<NSView> {
     let field = objc2_app_kit::NSTextField::new(mtm);
+    field.setFont(Some(&chat_body()));
     field.setPlaceholderString(Some(&ide_ui_common::util::ns(placeholder)));
     ide_ui_common::util::set_label(&field, Some(placeholder));
     field.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -179,6 +180,7 @@ pub(crate) fn choice(
     items: &[(&str, super::model::Blocked)],
 ) -> Retained<NSView> {
     let popup = objc2_app_kit::NSPopUpButton::new(mtm);
+    ui::size_control(&popup, objc2_app_kit::NSControlSize::Regular);
     popup.setAutoenablesItems(false);
     for (title, blocked) in items {
         popup.addItemWithTitle(&ide_ui_common::util::ns(title));
@@ -256,12 +258,12 @@ pub(crate) fn labelled(mtm: MainThreadMarker, name: &str, control: &NSView) -> R
 
 /// A dot in `colour` before a row, telling its state.
 pub(crate) fn dot(mtm: MainThreadMarker, colour: &NSColor, state: &str) -> Retained<NSView> {
-    let icon = ui::icon(mtm, "circle.fill", state, 8.0, colour);
+    let icon = ui::icon(mtm, "circle.fill", state, chat(8.0), colour);
     icon.setAccessibilityElement(true);
     icon.setAccessibilityLabel(Some(&ide_ui_common::util::ns(state)));
     // As tall as a line of the title, so the dot stands beside its first line.
     let holder = NSView::new(mtm);
-    ui::fixed_height(&holder, 16.0);
+    ui::fixed_height(&holder, chat(16.0));
     holder.addSubview(&icon);
     for edge in [
         icon.leadingAnchor().constraintEqualToAnchor(&holder.leadingAnchor()),
@@ -276,10 +278,13 @@ pub(crate) fn dot(mtm: MainThreadMarker, colour: &NSColor, state: &str) -> Retai
     holder
 }
 
+/// How strongly a column of text keeps its width: less than its texts, which give way at 490.
+const YIELDS: f32 = 489.0;
+
 /// How many lines of a text a row of a list shows.
 const ENTRY_LINES: isize = 3;
 
-/// A title over smaller detail lines, all wrapping at `width` so none is cut short.
+/// A title over smaller detail lines, all wrapping at `width`, measured at the default text size, so none is cut short.
 pub(crate) fn lines(mtm: MainThreadMarker, width: f64, title: &str, bold: bool, details: &[&str]) -> Retained<NSView> {
     texts(mtm, width, title, bold, details, 0)
 }
@@ -298,6 +303,7 @@ fn texts(
     details: &[&str],
     most: isize,
 ) -> Retained<NSView> {
+    let wanted = chat(width);
     let limited = |view: Retained<NSTextField>, text: &str| {
         view.setMaximumNumberOfLines(most);
         if let (true, Some(cell)) = (most > 0, view.cell()) {
@@ -310,17 +316,24 @@ fn texts(
         ui::view(&view)
     };
     let font = if bold {
-        crate::style::bold(13.0)
+        crate::style::bold(chat(13.0))
     } else {
-        crate::style::body()
+        chat_body()
     };
-    let mut views = vec![limited(ui::wrapping(mtm, title, &font, &paint::text(), width), title)];
+    let mut views = vec![limited(ui::wrapping(mtm, title, &font, &paint::text(), wanted), title)];
     for detail in details.iter().filter(|d| !d.is_empty()) {
-        let line = ui::wrapping(mtm, detail, &crate::style::small(), &paint::text_muted(), width);
+        let line = ui::wrapping(mtm, detail, &chat_small(), &paint::text_muted(), wanted);
         views.push(limited(line, detail));
     }
     let refs: Vec<&NSView> = views.iter().map(|v| &**v).collect();
     let column = ui::column(mtm, 2.0, &refs);
-    ui::fixed_width(&column, width);
+    // Larger text can want more than a narrow tab has, where the column then yields as the texts do.
+    column
+        .widthAnchor()
+        .constraintLessThanOrEqualToConstant(wanted)
+        .setActive(true);
+    let wide = column.widthAnchor().constraintEqualToConstant(wanted);
+    wide.setPriority(YIELDS);
+    wide.setActive(true);
     ui::view(&column)
 }

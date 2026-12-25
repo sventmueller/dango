@@ -9,7 +9,8 @@ use ide_factory::routing::RankEntry;
 use ide_factory::station::Role;
 use ide_ui_common::paint;
 use ide_ui_common::source::{TableRows, TableSource};
-use ide_ui_common::util::{guarded, label, ns, set_action};
+use ide_ui_common::ui_size;
+use ide_ui_common::util::{guarded, ns, set_action, symbol_at};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -208,12 +209,13 @@ impl RolesEditor {
                 mtm,
             )
         };
+        let roles = ui::following(roles);
         roles.setAccessibilityLabel(Some(&ns(t("Rolle"))));
         let (table, list) = self.table(mtm);
         let buttons = bar_buttons(mtm, me);
         let origin = ui::note(mtm, Origin::Default.words(), 200.0);
         let reset = ui::button(mtm, t("Auf Vorgabe zurücksetzen"), me, sel!(ideFactoryRolesReset:), 0);
-        reset.setControlSize(NSControlSize::Small);
+        ui_size::follow_control_size(&reset, NSControlSize::Small);
         let bar = ui::row(mtm, space::M);
         bar.addArrangedSubview(&buttons);
         let spacer = NSView::new(mtm);
@@ -221,7 +223,7 @@ impl RolesEditor {
         bar.addArrangedSubview(&spacer);
         bar.addArrangedSubview(&origin);
         bar.addArrangedSubview(&reset);
-        bar.widthAnchor().constraintEqualToConstant(CONTENT).setActive(true);
+        ui::sized(bar.widthAnchor().constraintEqualToConstant(CONTENT)).setActive(true);
         RolesUi {
             when: ui::note(mtm, "", CONTENT),
             roles,
@@ -257,7 +259,10 @@ impl RolesEditor {
         scroll.setBorderType(objc2_app_kit::NSBorderType::BezelBorder);
         scroll.setDocumentView(Some(&table));
         ide_ui_common::ground::boxed(&scroll);
-        ide_ui_common::util::fixed_size(&scroll, CONTENT, HEIGHT);
+        ui::follow_table(&table);
+        for side in ide_ui_common::util::fixed_size(&scroll, CONTENT, HEIGHT) {
+            ui::sized(side);
+        }
         (table, scroll)
     }
 
@@ -287,7 +292,7 @@ impl RolesEditor {
             }
             _ => {
                 let words = format!("{}.  {}", index + 1, agent_name(&entry.agent));
-                let cell = label(mtm, &words);
+                let cell = ui::label(mtm, &words);
                 if !takes(&entry, self.role()) {
                     cell.setTextColor(Some(&paint::text_faint()));
                     cell.setToolTip(Some(&ns(&ranks::entry_words(&entry, self.role(), &catalog))));
@@ -419,7 +424,16 @@ fn bar_buttons(mtm: MainThreadMarker, target: &AnyObject) -> Retained<NSSegmente
     for (segment, (_, words)) in segments.iter().enumerate() {
         control.setToolTip_forSegment(Some(&ns(words)), isize::try_from(segment).unwrap_or(0));
     }
-    control
+    let pictures = segments.map(|(name, words)| (name, words.to_string()));
+    ui_size::keep(&*control, ui_size::Aspect::Symbol, move |control| {
+        for (segment, (name, words)) in (0..).zip(&pictures) {
+            control.setImage_forSegment(
+                symbol_at(name, words, ui_size::scaled(ui_size::DEFAULT)).as_deref(),
+                segment,
+            );
+        }
+    });
+    ui::following(control)
 }
 
 /// A field in a cell of the list, which says its row by its tag.
@@ -437,7 +451,7 @@ fn cell_combo(
     combo.setCompletes(true);
     combo.setTag(row);
     set_action(&combo, target, action);
-    combo
+    ui::following(combo)
 }
 
 /// The row and the text of the field in the list that sent an action.

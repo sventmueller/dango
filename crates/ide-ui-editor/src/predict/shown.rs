@@ -256,7 +256,7 @@ pub(crate) fn status_item(mtm: MainThreadMarker, view: &EditorTextView, stack: &
     // SAFETY: A nil target until `set_action` below, which checks that the view answers the action.
     let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
     button.setBordered(false);
-    button.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::SMALL)));
+    ide_ui_common::ui_size::set_system_font(&button, ide_ui_common::style::SMALL);
     button.setImage(symbol("text.cursor", t("Vorschläge beim Tippen")).as_deref());
     button.setImagePosition(NSCellImagePosition::ImageLeading);
     button.setContentTintColor(Some(&paint::text_muted()));

@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use ide_process::Supervisor;
 use ide_ui_common::paint;
+use ide_ui_common::scale;
 use ide_ui_common::style;
+use ide_ui_common::ui_size::{self, scaled};
 use ide_ui_common::util::{
     flipped, main_after, main_soon, ns, pin_edges, section_label, set_action, set_label, symbol,
 };
@@ -17,7 +19,7 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSLayoutAttribute, NSPopover, NSPopoverBehavior, NSScrollView, NSStackView,
+    NSAccessibility, NSButton, NSLayoutAttribute, NSPopover, NSPopoverBehavior, NSScreen, NSScrollView, NSStackView,
     NSToolbarItem, NSView, NSViewController,
 };
 use objc2_foundation::{NSRectEdge, NSSize};
@@ -319,6 +321,7 @@ impl Activity {
         let shape = shape_of(&sections);
         if let Some(shown) = self.ivars().shown.borrow().as_ref()
             && shown.shape == shape
+            && shown.size == ui_size::current()
         {
             let lines = sections.iter().flat_map(Section::lines);
             for (views, line) in shown.lines.iter().zip(lines) {
@@ -357,7 +360,7 @@ impl Activity {
                     .setActive(true);
             }
             if let Some(last) = stack.arrangedSubviews().lastObject() {
-                stack.setCustomSpacing_afterView(style::space::XL, &last);
+                scale::set_room_after(&stack, style::space::XL, &last);
             }
         }
         if shape.is_empty() {
@@ -365,9 +368,14 @@ impl Activity {
             label.setTextColor(Some(&paint::text_muted()));
             stack.addArrangedSubview(&label);
         }
+        scale::follow(&stack);
         *self.ivars().actions.borrow_mut() = actions;
         let focused = self.focused_row();
-        *self.ivars().shown.borrow_mut() = Some(Shown { shape, lines: shown });
+        *self.ivars().shown.borrow_mut() = Some(Shown {
+            size: ui_size::current(),
+            shape,
+            lines: shown,
+        });
         self.show_rows(mtm, &stack);
         if let Some(focused) = focused {
             self.refocus(focused);
@@ -405,7 +413,8 @@ impl Activity {
 
     /// Puts `stack` into the popover, scrolling beyond its greatest height.
     fn show_rows(&self, mtm: MainThreadMarker, stack: &NSStackView) {
-        let height = stack.fittingSize().height.min(520.0);
+        let room = NSScreen::mainScreen(mtm).map_or(520.0, |screen| screen.visibleFrame().size.height - 80.0);
+        let height = stack.fittingSize().height.min(scaled(520.0).min(room));
         let scroll = NSScrollView::new(mtm);
         scroll.setHasVerticalScroller(true);
         scroll.setAutohidesScrollers(true);
@@ -420,7 +429,7 @@ impl Activity {
             .widthAnchor()
             .constraintEqualToAnchor(&clip.widthAnchor())
             .setActive(true);
-        let size = NSSize::new(WIDTH, height.max(60.0));
+        let size = NSSize::new(scaled(WIDTH), height.max(scaled(60.0)));
         scroll.setFrameSize(size);
         if let Some(popover) = self.ivars().popover.borrow().as_ref()
             && let Some(controller) = popover.contentViewController()
@@ -441,7 +450,7 @@ impl Activity {
         actions: &mut Vec<Action>,
     ) -> (Retained<NSView>, LineViews) {
         let icon = objc2_app_kit::NSImageView::new(mtm);
-        icon.setImage(symbol(line.symbol(), line.title()).as_deref());
+        ui_size::follow_symbol_image(&icon, line.symbol(), line.title());
         icon.setContentTintColor(Some(&color(line.tint())));
         icon.setContentHuggingPriority_forOrientation(750.0, objc2_app_kit::NSLayoutConstraintOrientation::Horizontal);
         let title = objc2_app_kit::NSTextField::labelWithString(&ns(line.title()), mtm);

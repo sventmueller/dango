@@ -12,7 +12,7 @@ use ide_agent_host::turn_review::TurnReview;
 use ide_git::CommitId;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{NSStackView, NSTextField, NSView};
+use objc2_app_kit::{NSButton, NSImageView, NSStackView, NSTextField, NSView};
 use splat_i18n::{t, tf};
 
 use crate::{style, ui};
@@ -42,7 +42,10 @@ pub(crate) struct Shown {
 /// The bar above the composer after a turn that changed files, and the review it opens.
 pub(crate) struct TurnBar {
     pub(crate) view: Retained<NSStackView>,
+    icon: Retained<NSImageView>,
     pub(crate) label: Retained<NSTextField>,
+    separator: Retained<NSTextField>,
+    check: Retained<NSButton>,
     pub(crate) target: Retained<Target>,
     pub(crate) shown: RefCell<Option<Shown>>,
     /// The checkpoint whose review is being read, so that an answer for an older turn is dropped.
@@ -57,15 +60,25 @@ impl TurnBar {
     pub(crate) fn new(mtm: MainThreadMarker) -> TurnBar {
         let target = Target::new(mtm);
         let color = paint::text_muted();
-        let icon = ui::icon(mtm, "doc.badge.ellipsis", t("Geänderte Dateien"), 12.0, &color);
+        let icon = ui::icon(
+            mtm,
+            "doc.badge.ellipsis",
+            t("Geänderte Dateien"),
+            style::chat(12.0),
+            &color,
+        );
         let label = ui::label(mtm, "", &style::chat_small(), &color);
         let separator = ui::label(mtm, "·", &style::chat_small(), &color);
         let check = ui::link(mtm, t("Prüfen"), &target, sel!(ideTurnReviewOpen:), 0);
         let row = ui::row(mtm, 6.0, &[&icon, &label, &separator, &check, &ui::spacer(mtm)]);
+        ui::keep_spacing(&row, 6.0);
         row.setHidden(true);
         TurnBar {
             view: row,
+            icon,
             label,
+            separator,
+            check,
             target,
             shown: RefCell::new(None),
             awaited: RefCell::new(None),
@@ -76,6 +89,14 @@ impl TurnBar {
 
     pub(crate) fn view(&self) -> &NSView {
         &self.view
+    }
+
+    /// Takes the text size the user chose for the agent tabs.
+    pub(crate) fn text_size_changed(&self) {
+        ui::resize_icon(&self.icon, style::chat(12.0));
+        self.label.setFont(Some(&style::chat_small()));
+        self.separator.setFont(Some(&style::chat_small()));
+        self.check.setFont(Some(&style::chat_small()));
     }
 
     /// Lets the bar's controls reach `tab`, once it is shared.

@@ -143,7 +143,7 @@ fn nested(ctx: &Ctx<'_>, lane: &Lane) -> Retained<NSView> {
     let mtm = ctx.mtm;
     let inner = Ctx {
         nested: true,
-        ..ctx.narrower(INDENT + 2.0)
+        ..ctx.narrower(style::chat(INDENT) + 2.0)
     };
     let entries: Vec<_> = ctx
         .thread
@@ -186,7 +186,7 @@ fn nested(ctx: &Ctx<'_>, lane: &Lane) -> Retained<NSView> {
     pin_edges(&bar, &holder);
     activate([
         line.leadingAnchor()
-            .constraintEqualToAnchor_constant(&holder.leadingAnchor(), 3.0),
+            .constraintEqualToAnchor_constant(&holder.leadingAnchor(), style::chat(3.0)),
         line.widthAnchor().constraintEqualToConstant(2.0),
         line.topAnchor().constraintEqualToAnchor(&holder.topAnchor()),
         line.bottomAnchor().constraintEqualToAnchor(&holder.bottomAnchor()),

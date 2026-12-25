@@ -132,6 +132,7 @@ impl Stage {
             cloud: store,
             _slot: InstanceSlot::reserve(&slots).expect("a free instance number"),
             record: format!("mac-{prefix}"),
+            removal: slots.join(format!("removal-{prefix}-{}", ide_thread::ThreadId::new())),
             mac: "Test Mac".to_owned(),
             prefix: prefix.to_owned(),
         };

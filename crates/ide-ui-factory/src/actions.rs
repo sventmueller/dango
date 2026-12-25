@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use ide_factory::{HunkId, InputKind, OrderId, Refusal};
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::ns;
 use ide_ui_common::workspace_host::Files;
 use objc2::rc::Retained;
@@ -277,13 +278,13 @@ fn ask_text(
 /// A text view of several lines in a scroll view, for an alert's accessory.
 pub(crate) fn text_area(window: &NSWindow, start: &str) -> (Retained<NSScrollView>, Retained<NSTextView>) {
     let mtm: MainThreadMarker = window.mtm();
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(360.0, 120.0));
+    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(scaled(360.0), scaled(120.0)));
     let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
     scroll.setHasVerticalScroller(true);
     scroll.setBorderType(objc2_app_kit::NSBorderType::BezelBorder);
     let view = NSTextView::initWithFrame(NSTextView::alloc(mtm), frame);
     view.setRichText(false);
-    view.setFont(Some(&ide_ui_common::style::body()));
+    ide_ui_common::ui_size::set_text_font(&view, &ide_ui_common::style::body());
     view.setString(&ns(start));
     view.setAutoresizingMask(objc2_app_kit::NSAutoresizingMaskOptions::ViewWidthSizable);
     scroll.setDocumentView(Some(&view));
@@ -295,7 +296,7 @@ pub(crate) fn line_field(mtm: MainThreadMarker, start: &str, placeholder: &str) 
     let field = NSTextField::textFieldWithString(&ns(start), mtm);
     field.setPlaceholderString(Some(&ns(placeholder)));
     ide_ui_common::util::set_label(&field, Some(placeholder));
-    field
+    crate::ui::following(field)
 }
 
 /// The files of `reports` that lie in `folder`, in their order.

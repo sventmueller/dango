@@ -15,7 +15,8 @@ use splat_i18n::{t, tf};
 
 use ide_ui_common::constant;
 use ide_ui_common::paint;
-use ide_ui_common::util::{borderless_button, label, ns, symbol, symbol_button};
+use ide_ui_common::ui_size::{follow_symbol_image, symbol_button};
+use ide_ui_common::util::{borderless_button, label, ns};
 
 pub(crate) struct Notice {
     view: Retained<NSView>,
@@ -31,7 +32,7 @@ impl Notice {
     /// The bar, hidden; its buttons send `ideBrowserShowDownload:` and `ideBrowserCloseNotice:` to `target`.
     pub(crate) fn new(mtm: MainThreadMarker, target: &AnyObject) -> Notice {
         let icon = NSImageView::new(mtm);
-        icon.setImage(symbol("arrow.down.circle", t("Download")).as_deref());
+        follow_symbol_image(&icon, "arrow.down.circle", t("Download"));
         icon.setContentTintColor(Some(&paint::text_muted()));
         let text = label(mtm, "");
         text.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
@@ -65,6 +66,7 @@ impl Notice {
         for view in [&*icon as &NSView, &text, &show, &spacer, &close] {
             row.addArrangedSubview(view);
         }
+        ide_ui_common::scale::follow(&row);
         let line = NSBox::new(mtm);
         line.setBoxType(NSBoxType::Separator);
         let view = NSView::new(mtm);
@@ -108,8 +110,7 @@ impl Notice {
         let name = file
             .lastPathComponent()
             .map_or_else(String::new, |name| name.to_string());
-        self.icon
-            .setImage(symbol("arrow.down.circle", t("Download")).as_deref());
+        follow_symbol_image(&self.icon, "arrow.down.circle", t("Download"));
         self.text.setStringValue(&ns(&tf("„{}“ geladen", &[&name])));
         self.show.setHidden(false);
         *self.file.borrow_mut() = Some(file.retain());
@@ -118,7 +119,7 @@ impl Notice {
 
     /// Tells why a login was not filled into the page.
     pub(crate) fn show_login(&self, text: &str) {
-        self.icon.setImage(symbol("key", t("Anmeldung")).as_deref());
+        follow_symbol_image(&self.icon, "key", t("Anmeldung"));
         self.text.setStringValue(&ns(text));
         self.show.setHidden(true);
         *self.file.borrow_mut() = None;

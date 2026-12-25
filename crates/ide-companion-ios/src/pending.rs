@@ -242,6 +242,11 @@ impl Placeholders {
             row.stage.found(new);
         }
         self.rows.retain(|row| !row.gives_way());
+        // A thread that had its row is no other row's, also once that row is gone.
+        let taken = || found.iter().map(|(_, session)| session.clone());
+        for row in &mut self.rows {
+            row.known.extend(taken());
+        }
         found
     }
 
@@ -307,6 +312,22 @@ mod tests {
         assert_eq!(rows.sessions("w", start + PATIENCE)[0].status, Status::Failed);
         rows.settle(&[thread("a"), thread("b")]);
         assert!(rows.sessions("w", start).is_empty());
+    }
+
+    #[test]
+    fn a_thread_that_had_its_row_is_not_given_to_the_next_row_later() {
+        let start = Instant::now();
+        let mut rows = Placeholders::default();
+        let first = rows.add("first", "opencode", &[], start);
+        let second = rows.add("second", "opencode", &[], start);
+        rows.sent(&first, "c-1");
+        rows.sent(&second, "c-2");
+        assert_eq!(rows.settle(&[thread("a")]), [(first, "a".to_owned())]);
+        assert!(
+            rows.settle(&[thread("a")]).is_empty(),
+            "the second one's is not listed yet"
+        );
+        assert_eq!(rows.settle(&[thread("a"), thread("b")]), [(second, "b".to_owned())]);
     }
 
     #[test]

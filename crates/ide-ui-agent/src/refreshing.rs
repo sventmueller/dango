@@ -7,8 +7,17 @@ impl AgentTab {
     /// Shows the head, the timeline, the composer and the status line at the text size the user chose.
     pub(crate) fn text_size_changed(&self) {
         self.views.text_size_changed();
+        #[cfg(feature = "checkpoints")]
+        self.turn_bar.text_size_changed();
         self.refresh_chips();
         self.refresh_queue();
+        if let Some(state) = self.agents() {
+            crate::plan::text_size_changed(self, &state);
+        }
+        let blocked = self.state.borrow().problem().is_some();
+        if blocked {
+            self.refresh();
+        }
     }
 
     /// Has the window read again what it shows of the session, its tab's title and mark, where that changed.

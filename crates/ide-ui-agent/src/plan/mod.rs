@@ -249,6 +249,12 @@ pub(crate) fn plan_changed(tab: &AgentTab, state: &crate::State, id: u64) {
     }
 }
 
+/// Shows the open plan documents of this tab among those `state` holds at the text size the user chose.
+pub(crate) fn text_size_changed(tab: &AgentTab, state: &crate::State) {
+    doc::text_size_changed(&state.plan.docs, tab.mtm, tab.key);
+    refresh_plan_docs(tab, state);
+}
+
 /// Brings the open plan documents of this tab among those `state` holds up to date with the thread.
 pub(crate) fn refresh_plan_docs(tab: &AgentTab, state: &crate::State) {
     let docs = &state.plan.docs;

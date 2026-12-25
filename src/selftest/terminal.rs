@@ -76,21 +76,14 @@ fn opened(controller: Retained<WindowController>) {
         Duration::from_secs(25),
         |view| view.prompts() > 0,
         move |started| {
-            check("the login shell starts and prompts", started, screen(id));
+            check(
+                "the login shell starts and prompts",
+                started,
+                helpers::terminal_text(id),
+            );
             type_command(id, root);
         },
     );
-}
-
-/// The visible lines of the terminal `id` that hold text, for a check's detail.
-fn screen(id: u64) -> String {
-    ide_ui_terminal::probe::view(id)
-        .map(|view| view.visible_lines())
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|line| !line.trim().is_empty())
-        .collect::<Vec<_>>()
-        .join(" ⏎ ")
 }
 
 /// Waits up to `limit` for something about the terminal view `id`.
@@ -112,7 +105,7 @@ fn type_command(id: u64, root: PathBuf) {
         check(
             "keys typed into the view reach the shell and its output shows",
             echoed,
-            screen(id),
+            helpers::terminal_text(id),
         );
         wait(
             id,
@@ -133,7 +126,11 @@ fn option_as_meta(id: u64, root: PathBuf) {
     view.type_text("\r");
     let deleted = |view: &TerminalView| view.visible_lines().iter().any(|line| line == "kept") && view.prompts() > 2;
     wait(id, Duration::from_secs(10), deleted, move |deleted| {
-        check("⌥⌫ reaches the shell as Meta and deletes a word", deleted, screen(id));
+        check(
+            "⌥⌫ reaches the shell as Meta and deletes a word",
+            deleted,
+            helpers::terminal_text(id),
+        );
         input_method(id, root);
     });
 }
@@ -167,7 +164,11 @@ fn input_method(id: u64, root: PathBuf) {
         view.composing().is_none() && view.visible_lines().iter().any(|line| line.ends_with("日本"))
     };
     wait(id, Duration::from_secs(5), committed, move |committed| {
-        check("the committed text reaches the shell", committed, screen(id));
+        check(
+            "the committed text reaches the shell",
+            committed,
+            helpers::terminal_text(id),
+        );
         if let Some(view) = ide_ui_terminal::probe::view(id) {
             view.press(0x20, "\u{15}", "u", NSEventModifierFlags::Control);
         }
@@ -292,7 +293,7 @@ fn paste_image(id: u64, root: PathBuf) {
         check(
             "an image pasted with the shell in front is stored as PNG and its path pasted",
             action.is_none() && pasted,
-            format!("{action:?} | {}", screen(id)),
+            format!("{action:?} | {}", helpers::terminal_text(id)),
         );
         show_styles(id, root);
     });
@@ -323,7 +324,7 @@ fn show_styles(id: u64, root: PathBuf) {
         check(
             "styled output prints and a dev server's address raises the banner",
             printed && banner.contains("http://localhost:5173/"),
-            format!("{banner} | {}", screen(id)),
+            format!("{banner} | {}", helpers::terminal_text(id)),
         );
         pictures(id, root);
     });

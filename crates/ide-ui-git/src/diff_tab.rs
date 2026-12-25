@@ -16,7 +16,8 @@ use objc2_foundation::NSObjectProtocol;
 use super::diff_view::{self, Row, Ui};
 use ide_ui_common::constant;
 use ide_ui_common::source::TableRows;
-use ide_ui_common::util::{guarded, ns};
+use ide_ui_common::ui_size::scaled;
+use ide_ui_common::util::{Observation, guarded, ns};
 use ide_ui_common::workspace_host::Workspace;
 use model::State;
 
@@ -56,6 +57,7 @@ pub(crate) struct DiffIvars {
     pub(crate) commit: Option<Fixed>,
     pub(crate) ui: OnceCell<Ui>,
     pub(crate) state: RefCell<State>,
+    pub(crate) font_watch: OnceCell<Observation>,
 }
 
 define_class!(
@@ -151,6 +153,12 @@ impl DiffTab {
         }
     }
 
+    /// Shows the lines in `cells`, made for the new size of a diff's text.
+    pub(crate) fn take_cells(&self, cells: diff_view::LineCells) {
+        self.ui().take_cells(cells, self.ivars().state.borrow().diff.as_ref());
+        diff_view::rebuild(&self.ui().table);
+    }
+
     fn line_kind(&self, row: isize) -> Option<LineKind> {
         self.ivars().state.borrow().line_kind(row)
     }
@@ -189,7 +197,7 @@ pub(crate) fn line_rows() -> TableRows<DiffTab> {
     .heights(|tab, _, row| {
         let line = tab.ivars().ui.get().map_or(18.0, Ui::line_height);
         match tab.row(row.cast_signed()) {
-            Some(Row::Hunk(_)) => diff_view::HUNK_HEIGHT,
+            Some(Row::Hunk(_)) => scaled(diff_view::HUNK_HEIGHT),
             _ => line,
         }
     })

@@ -313,13 +313,13 @@ fn resent<S: Shell>(tab: &S, once: &str, message: &UserMessage, handed: Result<H
             {
                 let mut state = tab.state().borrow_mut();
                 state.outbox_settled(once);
-                state.handed_over(turn, message.clone(), once.to_owned());
+                state.handed_again(turn, message.clone(), once.to_owned());
             }
-            ask_delivery(tab);
+            ask_delivery_of(tab, turn);
         }
         Ok(Handed::Out(id)) => {
             tab.state().borrow_mut().outbox_settled(once);
-            tab.state().borrow_mut().delivering(message);
+            tab.state().borrow_mut().going_out(message);
             let id = id.or_else(|| message.message_id.clone().filter(|_| tab.app_ids()));
             delivered(tab, once, message, Ok(id), None);
         }
@@ -349,7 +349,8 @@ fn unknowable<S: Shell>(tab: &S, once: &str, message: &UserMessage) {
 /// Gives back each prompt whose outcome stayed unclear, as nobody can tell any more.
 pub fn give_up_unclear<S: Shell>(tab: &S) {
     let unclear = tab.state().borrow().outbox_unclear_list();
-    for pending in unclear {
+    // Each goes back to the composer before what is there, so the newest goes first.
+    for pending in unclear.into_iter().rev() {
         if let Some(once) = &pending.command {
             unknowable(tab, once, &pending.message);
         }
@@ -357,14 +358,20 @@ pub fn give_up_unclear<S: Shell>(tab: &S) {
     tab.save_outbox();
 }
 
-/// Asks the session where the message it holds for the tab stands, which settles it without the signal that went
+/// Asks the session where each message it holds for the tab stands, which settles it without the signal that went
 /// out with it (E427): it went out, the session refused or dropped it, or it still waits. A turn a server that runs
 /// prompts once no longer knows was its own to keep, so it counts as gone out (C2).
 pub fn ask_delivery<S: Shell>(tab: &S) {
+    let turns = tab.state().borrow().handed_turns();
+    for turn in turns {
+        ask_delivery_of(tab, turn);
+    }
+}
+
+/// [`ask_delivery`] for the message that begins `turn`.
+fn ask_delivery_of<S: Shell>(tab: &S, turn: TurnId) {
     let own = tab.state().borrow().source().tab_session().cloned();
-    let (Some(own), Some(turn)) = (own, tab.state().borrow().handed_turn()) else {
-        return;
-    };
+    let Some(own) = own else { return };
     let (back, kept_there) = (tab.back(), own.runs_once());
     own.delivery_then(turn, move |delivery| {
         let Some(tab) = back() else { return };
@@ -402,7 +409,7 @@ pub fn went_out<S: Shell>(
     if sent.is_err() {
         tab.not_sent(&message);
     }
-    tab.state().borrow_mut().delivering(&message);
+    tab.state().borrow_mut().going_out(&message);
     let sent = sent.map(|id| id.or(app_id)).map_err(Unsent::from);
     delivered(tab, &once, &message, sent, checkpoint);
 }
@@ -417,8 +424,9 @@ pub fn heard<S: Shell>(tab: &S, signal: Signal) -> Option<Signal> {
         Signal::Delivered { turn, sent, .. } => went_out(tab, turn, sent, None),
         Signal::TurnEnded(end) => went_out(tab, end.turn, Err(crate::driven::gone()), None),
         ended @ Signal::Ended { .. } => {
-            let handed = tab.state().borrow().handed_turn();
-            if let Some(turn) = handed {
+            let handed = tab.state().borrow().handed_turns();
+            // Each goes back to the composer before what is there, so the newest goes first.
+            for turn in handed.into_iter().rev() {
                 went_out(tab, turn, Err(crate::driven::gone()), None);
             }
             return Some(ended);
@@ -463,17 +471,12 @@ pub fn link_changed<S: Shell>(tab: &S) {
 /// (C2), so it does not go back to the queue to go out twice. Whether prompts wait or one's outcome is unclear, so the
 /// tab starts again at once.
 pub fn lose<S: Shell>(tab: &S, own: &Driven) -> bool {
-    let handed = own
-        .runs_once()
-        .then(|| {
-            let mut state = tab.state().borrow_mut();
-            let turn = state.handed_turn()?;
-            state.take_handed(turn)
-        })
-        .flatten();
-    if let Some((message, once)) = handed {
-        tab.state().borrow_mut().delivering(&message);
-        delivered(tab, &once, &message, Ok(None), None);
+    let handed = match own.runs_once() {
+        true => tab.state().borrow().handed_turns(),
+        false => Vec::new(),
+    };
+    for turn in handed {
+        went_out(tab, turn, Ok(None), None);
     }
     let source = tab.state().borrow_mut().end();
     source.end();

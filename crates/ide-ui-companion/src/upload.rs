@@ -1,6 +1,9 @@
 //! What is under way for this Mac's record in iCloud, one request at a time, and what is due after it.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// How long until a write, a removal or an opening of the link that failed is tried again.
+pub(crate) const RETRY: Duration = Duration::from_secs(10);
 
 /// Where the record's saves and its removal stand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -102,6 +105,14 @@ impl Upload {
         after
     }
 
+    /// Whether the record is to go, also while its removal runs.
+    pub(crate) fn is_removal_wanted(&self) -> bool {
+        match self {
+            Upload::Removing | Upload::Owed { .. } | Upload::UnderWay { then: Then::Removal } => true,
+            Upload::Idle | Upload::UnderWay { .. } => false,
+        }
+    }
+
     /// Whether an owed removal goes out at `now`.
     pub(crate) fn is_removal_due(&self, now: Instant) -> bool {
         matches!(self, Upload::Owed { from } if now >= *from)
@@ -110,8 +121,6 @@ impl Upload {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::*;
 
     const PAUSE: Duration = Duration::from_secs(10);

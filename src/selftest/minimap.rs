@@ -12,7 +12,7 @@ use objc2_app_kit::NSApplication;
 use objc2_foundation::{NSRect, NSSize};
 
 use super::helpers::{self, wait_until};
-use super::{check, finish, give_up, give_up_saying, snapshot};
+use super::{check, finish, give_up, give_up_saying};
 use crate::editor::{self, EditorTextView};
 use crate::window;
 
@@ -37,12 +37,6 @@ fn source() -> String {
     (0..FUNCTIONS)
         .map(|n| format!("pub fn f{n}(x: u32) -> u32 {{\n    let y = x + {n}; // \"note\"\n    y * 2\n}}\n"))
         .collect()
-}
-
-fn picture(name: &str) {
-    if let Some(window) = window::for_project(&root()).and_then(|c| c.window()) {
-        snapshot(&window, name);
-    }
 }
 
 fn toggle(view: &EditorTextView) {
@@ -94,7 +88,7 @@ fn shown_from_menu() {
         first.first() == Some(&0) && first.len() > 50,
         format!("{:?}", first.iter().take(3).collect::<Vec<_>>()),
     );
-    picture("minimap-top");
+    helpers::picture_of(&root(), "minimap-top");
     follows_scrolling(&view);
 }
 
@@ -112,7 +106,7 @@ fn follows_scrolling(view: &EditorTextView) {
             rows.last()
         ),
     );
-    picture("minimap-end");
+    helpers::picture_of(&root(), "minimap-end");
     let before = ide_ui_editor::probe::minimap(view).map(|m| m.2).unwrap_or_default();
     let wanted = before.get(CLICKED_ROW).copied().unwrap_or(0);
     ide_ui_editor::probe::click_minimap(view, CLICKED_ROW_Y);
@@ -161,7 +155,7 @@ fn appearances(view: &EditorTextView) {
     ];
     for (name, label) in names {
         super::agent::appearance(&controller, name);
-        picture(&format!("minimap-{label}"));
+        helpers::picture_of(&root(), &format!("minimap-{label}"));
     }
     if let Some(window) = controller.window() {
         objc2_app_kit::NSAppearanceCustomization::setAppearance(&*window, None);

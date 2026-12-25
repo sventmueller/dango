@@ -74,7 +74,7 @@ impl OrderTab {
             };
             let answer = crate::actions::line_field(mtm, start, t("Antwort"));
             ide_ui_common::util::set_title_element(&answer, &asked);
-            ide_ui_common::util::activate([answer.widthAnchor().constraintEqualToConstant(CONTENT)]);
+            ide_ui_common::util::activate([ui::sized(answer.widthAnchor().constraintEqualToConstant(CONTENT))]);
             form.wide(&asked);
             form.group();
             form.wide(&answer);
@@ -89,7 +89,7 @@ impl OrderTab {
         );
         ui::prominent(&send, true);
         trailing(&form, &send);
-        ide_ui_common::util::activate([form.grid.widthAnchor().constraintEqualToConstant(CONTENT)]);
+        ide_ui_common::util::activate([ui::sized(form.grid.widthAnchor().constraintEqualToConstant(CONTENT))]);
         ui::card(mtm, body, t("Fragen des Planers"), &[&form.grid]);
         answers
     }
@@ -114,7 +114,7 @@ impl OrderTab {
         );
         ui::prominent(&approve, true);
         trailing(&form, &approve);
-        ide_ui_common::util::activate([form.grid.widthAnchor().constraintEqualToConstant(CONTENT)]);
+        ide_ui_common::util::activate([ui::sized(form.grid.widthAnchor().constraintEqualToConstant(CONTENT))]);
         ui::card(mtm, body, t("Vorgeschlagene Aufteilung"), &[&form.grid]);
         fields
     }
@@ -131,7 +131,7 @@ impl OrderTab {
         let mtm = self.mtm();
         if index > 0 {
             let line = ui::rule(mtm);
-            ide_ui_common::util::activate([line.widthAnchor().constraintEqualToConstant(CONTENT)]);
+            ide_ui_common::util::activate([ui::sized(line.widthAnchor().constraintEqualToConstant(CONTENT))]);
             form.wide(&line);
             form.group();
         }
@@ -152,9 +152,9 @@ impl OrderTab {
             form.wide(&ui::note(mtm, &facts, CONTENT));
         }
         let title = crate::actions::line_field(mtm, choice.map_or(part.title(), PartChoice::title), t("Titel"));
-        ide_ui_common::util::activate([title.widthAnchor().constraintEqualToConstant(FIELD)]);
+        ide_ui_common::util::activate([ui::sized(title.widthAnchor().constraintEqualToConstant(FIELD))]);
         form.row(t("Titel:"), &title);
-        let merge = NSPopUpButton::new(mtm);
+        let merge = ui::following(NSPopUpButton::new(mtm));
         merge.addItemWithTitle(&ns(t("Nicht zusammenlegen")));
         for other in merge_targets(index, count) {
             merge.addItemWithTitle(&ns(&tf(
@@ -172,6 +172,7 @@ impl OrderTab {
         ide_ui_common::util::set_title_element(&merge, &merge_title);
         // SAFETY: A checkbox without target or action, which the approval reads.
         let strike = unsafe { NSButton::checkboxWithTitle_target_action(&ns(t("Streichen")), None, None, mtm) };
+        let strike = ui::following(strike);
         strike.setState(ui::state(choice.is_some_and(PartChoice::struck)));
         form.row("", &strike);
         let comment = crate::actions::line_field(
@@ -179,7 +180,7 @@ impl OrderTab {
             choice.map_or("", PartChoice::comment),
             t("Kommentar für den Builder"),
         );
-        ide_ui_common::util::activate([comment.widthAnchor().constraintEqualToConstant(FIELD)]);
+        ide_ui_common::util::activate([ui::sized(comment.widthAnchor().constraintEqualToConstant(FIELD))]);
         form.row(t("Kommentar:"), &comment);
         PartFields {
             title,

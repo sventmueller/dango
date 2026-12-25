@@ -14,7 +14,7 @@ use objc2_app_kit::NSApplication;
 use objc2_foundation::NSRange;
 
 use super::helpers::{self, wait_until, wait_within};
-use super::{check, finish, give_up, give_up_saying, snapshot};
+use super::{check, finish, give_up, give_up_saying};
 use crate::editor::insets::{self, Inset, Layer, Place};
 use crate::editor::{self, EditorTextView};
 use crate::window;
@@ -33,12 +33,6 @@ fn root() -> PathBuf {
 
 fn view() -> Option<Retained<EditorTextView>> {
     editor::editor_for(&*window::for_project(&root())?, &root().join(FILE))
-}
-
-fn picture(name: &str) {
-    if let Some(window) = window::for_project(&root()).and_then(|c| c.window()) {
-        snapshot(&window, name);
-    }
 }
 
 fn diagnostic(line: u32, severity: DiagnosticSeverity, message: &str) -> Diagnostic {
@@ -132,7 +126,7 @@ fn at_line_ends() {
         format!("{severities:?} / {rotor:?}"),
     );
     with_others(&view);
-    picture("line-diagnostics-light");
+    helpers::picture_of(&root(), "line-diagnostics-light");
     appearances();
     resting(&view);
 }
@@ -184,7 +178,7 @@ fn appearances() {
     ] {
         super::agent::appearance(&controller, name);
         ide_ui_editor::probe::insets::force_increased_contrast(label.ends_with("contrast"));
-        picture(&format!("line-diagnostics-{label}"));
+        helpers::picture_of(&root(), &format!("line-diagnostics-{label}"));
     }
     ide_ui_editor::probe::insets::force_increased_contrast(false);
     if let Some(window) = controller.window() {

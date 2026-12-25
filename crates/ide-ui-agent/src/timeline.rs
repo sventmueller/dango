@@ -28,13 +28,17 @@ use heights::Heights;
 use stock::Stock;
 pub(crate) use table::{TimelineOwner, TimelineTable};
 
-/// Room on the leading side for the line and its dots.
+/// Room on the leading side for the line and its dots, at the default text size as all of these.
 const LEADING: f64 = 30.0;
 /// The leading room of a user message, which stands apart from the line.
 const USER_LEADING: f64 = 8.0;
 const TRAILING: f64 = 12.0;
-pub(super) use crate::row::TOP;
-pub(super) const BOTTOM: f64 = 10.0;
+const BOTTOM: f64 = 10.0;
+
+/// The room above and below a row's card together, at the text size the user chose.
+pub(super) fn around_card() -> f64 {
+    crate::row::top() + crate::style::chat(BOTTOM)
+}
 
 /// What the cards take from the session behind the timeline.
 struct Session {

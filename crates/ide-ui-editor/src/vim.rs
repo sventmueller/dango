@@ -515,10 +515,8 @@ fn show(view: &EditorTextView) {
 pub(crate) fn status_items(mtm: MainThreadMarker, view: &EditorTextView, stack: &objc2_app_kit::NSStackView) {
     let label = crate::util::label(mtm, "");
     let weight = crate::util::constant!(objc2_app_kit::NSFontWeightSemibold);
-    label.setFont(Some(&objc2_app_kit::NSFont::monospacedSystemFontOfSize_weight(
-        ide_ui_common::style::SMALL,
-        weight,
-    )));
+    let font = objc2_app_kit::NSFont::monospacedSystemFontOfSize_weight(ide_ui_common::style::SMALL, weight);
+    ide_ui_common::ui_size::set_font(&label, &font);
     label.setTextColor(Some(&paint::text_muted()));
     label.setHidden(true);
     stack.addView_inGravity(&label, objc2_app_kit::NSStackViewGravity::Leading);

@@ -72,7 +72,12 @@ impl PanelOwner for State {
             Some(tab) => tab.title(),
             None => listed.unwrap_or_default().to_string(),
         };
-        let Some(name) = crate::popup::ask_text(mtm, t("Sitzung umbenennen"), &current) else {
+        let Some(name) = crate::popup::ask_text(
+            mtm,
+            t("Sitzung umbenennen"),
+            &current,
+            ide_ui_common::ui_size::current(),
+        ) else {
             return;
         };
         match open {

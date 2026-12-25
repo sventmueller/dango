@@ -11,7 +11,7 @@ use objc2_app_kit::{
 use splat_i18n::t;
 
 use super::super::{check, helpers};
-use super::{Run, after_prompt, command, pasteboard_text, pasted_text, screen, stop, wait};
+use super::{Run, after_prompt, command, pasteboard_text, pasted_text, stop, wait};
 use crate::terminal::TerminalView;
 use crate::util::constant;
 use ide_ui_terminal::probe::TerminalProbe;
@@ -148,7 +148,7 @@ fn paste_accepted(run: Run, prompts: usize, cancelled: bool) {
                 cancelled && asked && shown && accepted && arrived && !leaked,
                 format!(
                     "cancelled {cancelled}, asked {asked}, accepted {accepted}, cancelled text arrived {leaked} | {}",
-                    screen(run.id)
+                    helpers::terminal_text(run.id)
                 ),
             );
             if let Some(view) = ide_ui_terminal::probe::view(run.id) {

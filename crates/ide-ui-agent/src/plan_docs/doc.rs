@@ -8,9 +8,12 @@ use dispatch2::MainThreadBound;
 use ide_thread::{Decision, PlanApproval, RequestState};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSButton, NSScrollView, NSStackView, NSTextField, NSTextStorage, NSTextView, NSView};
-use objc2_foundation::{NSAttributedString, NSEdgeInsets, NSObjectProtocol, NSRange, NSSize};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
+use objc2_app_kit::{
+    NSButton, NSControlSize, NSImageView, NSLayoutConstraint, NSScrollView, NSStackView, NSTextField, NSTextStorage,
+    NSTextView, NSView,
+};
+use objc2_foundation::{NSAttributedString, NSObjectProtocol, NSRange, NSSize};
 use splat_i18n::{t, tf};
 
 use super::{PLAN_IN_DOC, PLAN_REJECT, PLAN_REVISE, PlanNote, locate};
@@ -20,11 +23,13 @@ use crate::markdown::{self, Tone};
 use crate::{Agent, AgentKey};
 use crate::{style, ui};
 use ide_ui_common::paint;
-use ide_ui_common::util::{activate, guarded, main_soon, ns, pin_inset};
+use ide_ui_common::util::{activate, guarded, main_soon, ns};
 use ide_ui_common::workspace_host::{TabDecor, TabKind, Tabs, Workspace};
 
-/// The width of the comments' column.
+/// The width of the comments' column at the default text size.
 const COLUMN: f64 = 320.0;
+/// The most of a document's width the comments' column takes, however large the text.
+const COLUMN_SHARE: f64 = 0.55;
 
 pub(crate) struct RootIvars {
     agent: AgentKey,
@@ -78,11 +83,11 @@ struct PlanDoc {
     agent: AgentKey,
     entry: u64,
     root: Retained<DocRoot>,
-    text: Retained<NSTextView>,
+    frame: Frame,
+    /// The plan's Markdown.
+    plan: String,
     /// The plan as rendered, before its passages are marked.
-    rendered: Retained<NSAttributedString>,
-    notes: Retained<NSStackView>,
-    state: Retained<NSTextField>,
+    rendered: RefCell<Retained<NSAttributedString>>,
     buttons: [Retained<NSButton>; 4],
 }
 
@@ -105,11 +110,7 @@ fn storage(view: &NSTextView) -> Option<Retained<NSTextStorage>> {
 }
 
 /// Pins each of `views` into `root` with `constraints`, made once all of them are in it.
-fn place(
-    root: &NSView,
-    views: &[&NSView],
-    constraints: impl FnOnce() -> Vec<Retained<objc2_app_kit::NSLayoutConstraint>>,
-) {
+fn place(root: &NSView, views: &[&NSView], constraints: impl FnOnce() -> Vec<Retained<NSLayoutConstraint>>) {
     for view in views {
         root.addSubview(view);
         view.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -118,7 +119,7 @@ fn place(
 }
 
 /// The comments' column: the list, scrolling, above `hint`, how comments reach the agent.
-fn side(mtm: MainThreadMarker, notes: &NSStackView, hint: &str) -> Retained<NSView> {
+fn side(mtm: MainThreadMarker, notes: &NSStackView, hint: &NSTextField) -> Retained<NSView> {
     let side = NSView::new(mtm);
     let scroll = NSScrollView::new(mtm);
     let document = ide_ui_common::util::flipped(mtm);
@@ -126,35 +127,35 @@ fn side(mtm: MainThreadMarker, notes: &NSStackView, hint: &str) -> Retained<NSVi
     scroll.setHasVerticalScroller(true);
     scroll.setDrawsBackground(false);
     document.addSubview(notes);
-    let inset = NSEdgeInsets {
-        top: 14.0,
-        left: 14.0,
-        bottom: 14.0,
-        right: 14.0,
-    };
-    pin_inset(notes, &document, inset);
+    ui::keep_padded(notes, &document, ui::insets(14.0, 14.0, 14.0, 14.0));
     document.setTranslatesAutoresizingMaskIntoConstraints(false);
     document
         .widthAnchor()
         .constraintEqualToAnchor(&scroll.contentView().widthAnchor())
         .setActive(true);
-    let hint = ui::wrapping(mtm, hint, &style::small(), &paint::text_faint(), COLUMN - 28.0);
-    place(&side, &[&scroll, &hint], || {
+    place(&side, &[&scroll, hint], || {
         vec![
             scroll.topAnchor().constraintEqualToAnchor(&side.topAnchor()),
             scroll.leadingAnchor().constraintEqualToAnchor(&side.leadingAnchor()),
             scroll.trailingAnchor().constraintEqualToAnchor(&side.trailingAnchor()),
-            scroll
-                .bottomAnchor()
-                .constraintEqualToAnchor_constant(&hint.topAnchor(), -10.0),
-            hint.leadingAnchor()
-                .constraintEqualToAnchor_constant(&side.leadingAnchor(), 14.0),
-            hint.trailingAnchor()
-                .constraintEqualToAnchor_constant(&side.trailingAnchor(), -14.0),
-            hint.bottomAnchor()
-                .constraintEqualToAnchor_constant(&side.bottomAnchor(), -14.0),
         ]
     });
+    let room = [
+        (scroll.bottomAnchor().constraintEqualToAnchor(&hint.topAnchor()), -10.0),
+        (
+            hint.leadingAnchor().constraintEqualToAnchor(&side.leadingAnchor()),
+            14.0,
+        ),
+        (
+            hint.trailingAnchor().constraintEqualToAnchor(&side.trailingAnchor()),
+            -14.0,
+        ),
+        (hint.bottomAnchor().constraintEqualToAnchor(&side.bottomAnchor()), -14.0),
+    ];
+    for (constraint, points) in room {
+        ui::keep_length(&constraint, points);
+        constraint.setActive(true);
+    }
     side
 }
 
@@ -166,6 +167,31 @@ pub(crate) struct Frame {
     pub(crate) notes: Retained<NSStackView>,
     /// Where the document stands, in its head.
     pub(crate) state: Retained<NSTextField>,
+    icon: Retained<NSImageView>,
+    title: Retained<NSTextField>,
+    hint: Retained<NSTextField>,
+    buttons: Vec<Retained<NSButton>>,
+    /// Holds the comments' column at its width.
+    column: Retained<NSLayoutConstraint>,
+}
+
+impl Frame {
+    /// Takes the text size the user chose for the agent tabs; the text and the comments are the caller's to show again.
+    pub(crate) fn text_size_changed(&self) {
+        ui::resize_icon(&self.icon, style::chat(15.0));
+        self.title.setFont(Some(&style::bold(style::chat(15.0))));
+        self.state.setFont(Some(&style::chat_small()));
+        self.hint.setFont(Some(&style::chat_small()));
+        for button in &self.buttons {
+            ui::size_control(button, NSControlSize::Small);
+        }
+        self.column.setConstant(style::chat(COLUMN));
+    }
+}
+
+/// `markdown` as a document shows it at the text size of now.
+pub(crate) fn render(mtm: MainThreadMarker, markdown: &str) -> Retained<NSAttributedString> {
+    markdown::render(mtm, markdown, style::chat(style::BODY + 1.0), Tone::Primary)
 }
 
 /// What a document's tab names in its head.
@@ -187,18 +213,40 @@ pub(crate) fn frame(mtm: MainThreadMarker, root: &NSView, heading: &Heading<'_>,
         .unwrap_or_else(|| NSTextView::new(mtm));
     text.setEditable(false);
     text.setSelectable(true);
-    text.setTextContainerInset(NSSize::new(28.0, 22.0));
+    crate::text_size::keep(&*text, ide_ui_common::ui_size::Aspect::Insets, |text| {
+        text.setTextContainerInset(NSSize::new(style::chat(28.0), style::chat(22.0)));
+    });
     ide_ui_common::ground::see_through(&scroll);
-    let icon = ui::icon(mtm, heading.icon.0, heading.icon.1, 15.0, &paint::text_muted());
-    let title = ui::label(mtm, heading.title, &style::bold(15.0), &paint::text());
-    let state = ui::label(mtm, "", &style::small(), &paint::text_muted());
+    let icon = ui::icon(
+        mtm,
+        heading.icon.0,
+        heading.icon.1,
+        style::chat(15.0),
+        &paint::text_muted(),
+    );
+    let title = ui::label(mtm, heading.title, &style::bold(style::chat(15.0)), &paint::text());
+    let state = ui::label(mtm, "", &style::chat_small(), &paint::text_muted());
     let spacer = ui::spacer(mtm);
     let mut parts: Vec<&NSView> = vec![&icon, &title, &spacer, &state];
     parts.extend(buttons.iter().map(|button| -> &NSView { button }));
     let head = ui::row(mtm, 8.0, &parts);
-    head.setEdgeInsets(ui::insets(10.0, 16.0, 10.0, 14.0));
+    ui::keep_insets(&head, ui::insets(10.0, 16.0, 10.0, 14.0));
     let notes = ui::column(mtm, 8.0, &[]);
-    let side = side(mtm, &notes, heading.hint);
+    for stack in [&head, &notes] {
+        ui::keep_spacing(stack, 8.0);
+    }
+    let across = style::chat(COLUMN);
+    let hint = ui::wrapping(
+        mtm,
+        heading.hint,
+        &style::chat_small(),
+        &paint::text_faint(),
+        style::chat(COLUMN - 28.0),
+    );
+    ui::wrap_at_own_width(&hint);
+    let side = side(mtm, &notes, &hint);
+    let column = side.widthAnchor().constraintEqualToConstant(across);
+    column.setPriority(900.0);
     let (line, divider) = (ui::separator(mtm), ui::separator(mtm));
     place(root, &[&head, &line, &scroll, &divider, &side], || {
         vec![
@@ -222,10 +270,21 @@ pub(crate) fn frame(mtm: MainThreadMarker, root: &NSView, heading: &Heading<'_>,
             side.topAnchor().constraintEqualToAnchor(&line.bottomAnchor()),
             side.bottomAnchor().constraintEqualToAnchor(&root.bottomAnchor()),
             side.trailingAnchor().constraintEqualToAnchor(&root.trailingAnchor()),
-            side.widthAnchor().constraintEqualToConstant(COLUMN),
+            column.clone(),
+            side.widthAnchor()
+                .constraintLessThanOrEqualToAnchor_multiplier(&root.widthAnchor(), COLUMN_SHARE),
         ]
     });
-    Frame { text, notes, state }
+    Frame {
+        text,
+        notes,
+        state,
+        icon,
+        title,
+        hint,
+        buttons: buttons.iter().map(|button| button.retain()).collect(),
+        column,
+    }
 }
 
 /// Shows `notes` in `frame`'s column, or `empty` while there are none, and marks their passages in `rendered`;
@@ -248,11 +307,13 @@ pub(crate) fn show_notes(
         frame.notes.removeArrangedSubview(&view);
         view.removeFromSuperview();
     }
+    let inner = style::chat(COLUMN - 28.0);
     if notes.is_empty() {
-        let empty = ui::wrapping(mtm, empty, &style::small(), &paint::text_muted(), COLUMN - 28.0);
-        frame.notes.addArrangedSubview(&empty);
+        let empty = ui::wrapping(mtm, empty, &style::chat_small(), &paint::text_muted(), inner);
+        ui::wrap_at_own_width(&empty);
+        ui::add_full_width(&frame.notes, &empty);
     } else {
-        let list = super::note_list(mtm, target, notes, COLUMN - 28.0, (true, editable));
+        let list = super::note_list(mtm, target, notes, inner, (true, editable));
         ui::add_full_width(&frame.notes, &list);
     }
 }
@@ -267,7 +328,6 @@ impl PlanDoc {
         });
         // SAFETY: NSView's initializer, called once on the newly allocated object.
         let root: Retained<DocRoot> = unsafe { msg_send![super(this), init] };
-        let rendered = markdown::render(mtm, plan, style::BODY + 1.0, Tone::Primary);
         let tag = |what: u8| super::entry_tag(entry, what);
         let target = tab.target;
         let comment = ui::button(
@@ -299,15 +359,14 @@ impl PlanDoc {
             ),
         };
         let buttons: [&NSButton; 4] = [&comment, &reject, &revise, &approve];
-        let Frame { text, notes, state } = frame(mtm, &root, &heading, &buttons);
+        let frame = frame(mtm, &root, &heading, &buttons);
         Rc::new(PlanDoc {
             agent: tab.key,
             entry,
             root,
-            text,
-            rendered,
-            notes,
-            state,
+            frame,
+            plan: plan.to_string(),
+            rendered: RefCell::new(render(mtm, plan)),
             buttons: [comment, reject, revise, approve],
         })
     }
@@ -315,13 +374,9 @@ impl PlanDoc {
     /// Shows `notes`, their marks in the text and where `plan` stands.
     fn show(&self, tab: &Owner<'_>, plan: &PlanApproval, notes: &[PlanNote]) {
         let pending = plan.state == RequestState::Pending;
-        let frame = Frame {
-            text: self.text.clone(),
-            notes: self.notes.clone(),
-            state: self.state.clone(),
-        };
         let empty = t("Markiere eine Stelle im Plan und wähle „Kommentieren“.");
-        show_notes(tab.mtm, &frame, (&self.rendered, notes), tab.target, (empty, pending));
+        let rendered = self.rendered.borrow().clone();
+        show_notes(tab.mtm, &self.frame, (&rendered, notes), tab.target, (empty, pending));
         let [comment, reject, revise, approve] = &self.buttons;
         comment.setEnabled(pending);
         for button in [reject, revise, approve] {
@@ -332,7 +387,7 @@ impl PlanDoc {
         } else {
             t("Mit Kommentaren überarbeiten lassen")
         }));
-        self.state.setStringValue(&ns(&state_text(plan)));
+        self.frame.state.setStringValue(&ns(&state_text(plan)));
     }
 }
 
@@ -403,6 +458,14 @@ pub(crate) fn show(docs: &PlanDocs, tab: &Owner<'_>, id: u64, plan: &PlanApprova
     }
 }
 
+/// Takes the text size the user chose for the open `docs` of the AI tab `agent`, which are to be shown again after it.
+pub(crate) fn text_size_changed(docs: &PlanDocs, mtm: MainThreadMarker, agent: AgentKey) {
+    for doc in docs.docs.borrow().iter().filter(|d| d.agent == agent) {
+        doc.frame.text_size_changed();
+        *doc.rendered.borrow_mut() = render(mtm, &doc.plan);
+    }
+}
+
 /// The plans of the AI tab `agent` that are open as documents among `docs`.
 pub(crate) fn open_entries(docs: &PlanDocs, agent: AgentKey) -> Vec<u64> {
     (docs.docs.borrow().iter())
@@ -413,18 +476,19 @@ pub(crate) fn open_entries(docs: &PlanDocs, agent: AgentKey) -> Vec<u64> {
 
 /// The text view of plan `id`'s document among the open `docs`.
 pub(crate) fn text_in(docs: &PlanDocs, agent: AgentKey, id: u64) -> Option<Retained<NSTextView>> {
-    doc(docs, agent, id).map(|d| d.text.clone())
+    doc(docs, agent, id).map(|d| d.frame.text.clone())
 }
 
 /// Selects the passage of `note` in plan `id`'s document among the open `docs` and points at it.
 pub(crate) fn reveal(docs: &PlanDocs, agent: AgentKey, id: u64, note: &PlanNote) {
     let Some(doc) = doc(docs, agent, id) else { return };
-    let units: Vec<u16> = doc.text.string().to_string().encode_utf16().collect();
+    let text = &doc.frame.text;
+    let units: Vec<u16> = text.string().to_string().encode_utf16().collect();
     if let Some((at, length)) = locate(&units, note) {
         let range = NSRange::new(at, length);
-        doc.text.setSelectedRange(range);
-        doc.text.scrollRangeToVisible(range);
-        doc.text.showFindIndicatorForRange(range);
+        text.setSelectedRange(range);
+        text.scrollRangeToVisible(range);
+        text.showFindIndicatorForRange(range);
     }
 }
 

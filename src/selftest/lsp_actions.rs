@@ -123,12 +123,6 @@ fn put_cursor(view: &EditorTextView, at: usize) {
     view.setSelectedRange(NSRange::new(at, 0));
 }
 
-fn picture(name: &str) {
-    if let Some(window) = project_window().and_then(|c| c.window()) {
-        snapshot(&window, name);
-    }
-}
-
 fn quiet() -> bool {
     main_view()
         .and_then(|v| ide_ui_lsp::probe::quiet_for(&*v))
@@ -254,7 +248,7 @@ fn rest_on_name(settled: Duration) {
                 bulb.is_some_and(|(label, _)| label == splat_i18n::t("Aktionen für diese Stelle")),
                 "",
             );
-            picture(&format!("{}-bulb", case().scenario));
+            helpers::picture_of(&root(), &format!("{}-bulb", case().scenario));
             typing_hides_the_bulb(&view);
         },
     );
@@ -332,7 +326,7 @@ fn listed(ok: bool, took: Duration) {
                 undo.redo();
                 check("one undo takes the quick fix back", undone, "");
             }
-            picture(&format!("{}-fixed", case().scenario));
+            helpers::picture_of(&root(), &format!("{}-fixed", case().scenario));
             helpers::next_turn(call);
         },
     );
@@ -373,7 +367,7 @@ fn call() {
             if let Some(panel) = ide_ui_lsp::probe::signatures::panel() {
                 snapshot(&panel, &format!("{}-signature-window", case().scenario));
             }
-            picture(&format!("{}-signature", case().scenario));
+            helpers::picture_of(&root(), &format!("{}-signature", case().scenario));
             for c in ", ".chars() {
                 ide_ui_editor::probe::type_text(&view, &c.to_string());
             }

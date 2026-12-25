@@ -174,6 +174,7 @@ impl FolderBrowser {
                 .setActive(true);
         }
         scroll.heightAnchor().constraintEqualToConstant(220.0).setActive(true);
+        ide_ui_common::scale::follow(&stack);
         let panel = panel(mtm);
         panel.setContentView(Some(&stack));
         Ui {
@@ -234,7 +235,14 @@ impl FolderBrowser {
     fn ask_new(&self) {
         let mtm = self.mtm();
         let field = NSTextField::textFieldWithString(&ns(""), mtm);
-        field.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NAME_FIELD));
+        ide_ui_common::scale::follow(&field);
+        field.setFrame(NSRect::new(
+            NSPoint::new(0.0, 0.0),
+            NSSize::new(
+                ide_ui_common::ui_size::scaled(NAME_FIELD.width),
+                ide_ui_common::ui_size::scaled(NAME_FIELD.height),
+            ),
+        ));
         let response = Alert::new(mtm, t("Neuer Ordner"))
             .informative(t("Der Ordner entsteht im angezeigten Ordner auf dem Server."))
             .button(t("Anlegen"), Role::Plain)
@@ -289,16 +297,21 @@ fn row(mtm: MainThreadMarker, leading: &[&NSView], trailing: &[&NSView]) -> Reta
 /// A folder's row: its symbol and name.
 fn cell(mtm: MainThreadMarker, name: &str) -> Retained<NSView> {
     let icon = NSImageView::new(mtm);
-    icon.setImage(symbol("folder", "").as_deref());
+    ide_ui_common::ui_size::follow_symbol_image(&icon, "folder", "");
     let text = label(mtm, name);
     text.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
     let cell = row(mtm, &[&icon, &text], &[]);
+    ide_ui_common::scale::follow(&cell);
     cell.setAccessibilityLabel(Some(&NSString::from_str(name)));
     Retained::into_super(cell)
 }
 
 fn panel(mtm: MainThreadMarker) -> Retained<NSWindow> {
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), SIZE);
+    let size = NSSize::new(
+        ide_ui_common::ui_size::scaled(SIZE.width),
+        ide_ui_common::ui_size::scaled(SIZE.height),
+    );
+    let frame = NSRect::new(NSPoint::new(0.0, 0.0), size);
     // SAFETY: NSWindow's designated initializer on a newly allocated window.
     let panel = unsafe {
         NSWindow::initWithContentRect_styleMask_backing_defer(
