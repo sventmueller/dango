@@ -31,6 +31,7 @@ pub mod file_outline;
 pub mod fonts;
 pub mod ground;
 mod interface_size;
+pub mod list_bar;
 pub mod notify;
 mod observe;
 pub mod paint;

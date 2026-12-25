@@ -94,6 +94,28 @@ define_class!(
     }
 );
 
+/// Gives the symbols of `list`, a sidebar of pages, the theme's colours: the accent for the selected one and the muted
+/// text's for the others; without a theme a source list has its own.
+pub fn tint_symbols(list: &NSTableView) {
+    let selected = list.selectedRow();
+    for row in 0..list.numberOfRows() {
+        let icon = list
+            .viewAtColumn_row_makeIfNecessary(0, row, false)
+            .and_then(|cell| cell.downcast::<NSTableCellView>().ok())
+            // SAFETY: The cell keeps its image view, which is asked for on the main thread.
+            .and_then(|cell| unsafe { cell.imageView() });
+        let Some(icon) = icon else { continue };
+        let colour = draws_itself().then(|| {
+            if row == selected {
+                paint::accent()
+            } else {
+                paint::text_muted()
+            }
+        });
+        icon.setContentTintColor(colour.as_deref());
+    }
+}
+
 fn draws_itself() -> bool {
     theme::current().is_some()
 }
@@ -158,8 +180,18 @@ impl PanelRow {
         }
         let mut icons = Vec::new();
         tinted_icons(self, &mut icons);
+        // A source list's selection is a view of its own, which AppKit takes away only in the style that put it there.
+        let selected = self.isSelected();
+        if selected {
+            // SAFETY: The superclass's own setter, with its signature.
+            let _: () = unsafe { msg_send![super(self), setSelected: false] };
+        }
         // SAFETY: The superclass's own setter, with its signature.
         let _: () = unsafe { msg_send![super(self), setSelectionHighlightStyle: style] };
+        if selected {
+            // SAFETY: As above.
+            let _: () = unsafe { msg_send![super(self), setSelected: true] };
+        }
         // Leaving the source list's style, AppKit takes the tint off every icon in the row.
         for (icon, tint) in icons {
             icon.setContentTintColor(Some(&tint));

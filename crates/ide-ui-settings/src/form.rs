@@ -555,7 +555,7 @@ fn space(stack: &NSStackView) {
         };
         ide_ui_common::scale::set_room_after(stack, room, before);
     }
-    super::list_bar::attach(stack);
+    ide_ui_common::list_bar::attach(stack);
 }
 
 /// `content` with the page's margins around it, as wide as every page.

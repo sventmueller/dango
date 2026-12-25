@@ -17,9 +17,10 @@ use objc2_app_kit::{
 use objc2_foundation::{NSArray, NSObjectProtocol, NSPoint, NSRect};
 use splat_i18n::t;
 
-use super::{form, list_bar};
+use super::form;
 use crate::model::ci::{app_rows, host_rows, with_rule};
 use crate::model::without;
+use ide_ui_common::list_bar;
 use ide_ui_common::style::space;
 use ide_ui_common::util::{guarded, label, ns, set_title_element};
 

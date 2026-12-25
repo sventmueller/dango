@@ -15,8 +15,9 @@ use objc2_app_kit::{NSAccessibility, NSButton, NSTableView, NSTableViewColumnAut
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
-use super::{form, list_bar};
+use super::form;
 use crate::model::stored_rules::once_each;
+use ide_ui_common::list_bar;
 use ide_ui_common::util::{guarded, ns};
 #[cfg(feature = "selftest")]
 mod selftest_probe;

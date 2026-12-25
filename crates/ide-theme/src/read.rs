@@ -57,6 +57,12 @@ fn theme(entry: Entry) -> Theme {
             theme.set(role, found);
         }
     }
+    // The app is laid out for one ground behind bars, pages and documents, as macOS has it (E539).
+    if colour("editor.background").is_some() {
+        let ground = theme.ground(Role::Editor);
+        theme.set(Role::Editor, ground);
+        theme.set(Role::Window, ground);
+    }
     for (at, name) in ANSI.iter().enumerate() {
         theme.ansi[at] = colour(&format!("terminal.ansi.{name}"));
         theme.ansi[at + 8] = colour(&format!("terminal.ansi.bright_{name}"));
@@ -116,6 +122,23 @@ fn code(value: &Value) -> CodeStyle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_window_has_the_ground_of_the_documents() {
+        let read = |style: &str| {
+            let json = format!(r#"{{"themes": [{{"name": "Dusk", "appearance": "dark", "style": {style}}}]}}"#);
+            let theme = themes(&json).unwrap().remove(0);
+            [Role::Window, Role::Editor].map(|role| theme.color(role))
+        };
+        let of = |window, editor| {
+            read(&format!(
+                r#"{{"background": "{window}", "editor.background": "{editor}"}}"#
+            ))
+        };
+        assert_eq!(of("#27273b", "#1e1e2e"), [Rgba::hex(0x1E1E2E); 2]);
+        assert_eq!(of("#27273b", "#00000000"), [Rgba::hex(0x27273B); 2]);
+        assert_eq!(read(r##"{"background": "#27273b"}"##), [Rgba::hex(0x27273B); 2]);
+    }
 
     const DUSK: &str = r##"{
         "name": "Dusk", "author": "nobody",

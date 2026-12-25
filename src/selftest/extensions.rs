@@ -134,7 +134,8 @@ pub(crate) fn run() {
                     listed,
                     format!("{:?}", texts()),
                 );
-                let blocked = button("Far Ahead").is_some_and(|button| !button.isEnabled());
+                // Looking for the button makes the lines the words stand in.
+                let blocked = button("Far Ahead").is_none() && says(splat_i18n::t("Braucht neuere App"));
                 check("an extension for a later app cannot be installed", blocked, "");
                 picture("extensions-gallery");
                 install();
@@ -224,6 +225,17 @@ fn install() {
                 stock.themes.len() == 2 && stock.icon_sets().count() == 1 && stock.snippets.len() == 1,
                 format!("{} themes, {} snippet files", stock.themes.len(), stock.snippets.len()),
             );
+            let (themes, icons) = (super::look::offered(2), super::look::offered(5));
+            check(
+                "the look offers its themes and icons at once, with none in use",
+                theme().is_none()
+                    && themes == [splat_i18n::t("Nativ"), "Signal Dark", "Signal Light"]
+                    && icons.iter().any(|set| set == "Signal Icons"),
+                format!("{themes:?}, {icons:?}"),
+            );
+            select_page(LOOK_TAB);
+            picture("extensions-look-offers");
+            select_page(EXTENSIONS_TAB);
             if let Some(table) = table() {
                 table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(0), false);
             }

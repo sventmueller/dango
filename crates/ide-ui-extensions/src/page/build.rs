@@ -6,16 +6,16 @@ use ide_ui_common::source::TableSource;
 use ide_ui_common::style::{self, space};
 use ide_ui_common::ui_size::{self, Aspect};
 use ide_ui_common::util::{activate, guarded, label, ns, pin_edges, set_action, set_label};
-use ide_ui_common::{paint, scale};
+use ide_ui_common::{list_bar, paint, scale};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::Sel;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBox, NSBoxType, NSButton, NSColor, NSControlSize, NSLayoutAttribute, NSPopUpButton, NSScrollView, NSSearchField,
-    NSSegmentSwitchTracking, NSSegmentedControl, NSStackView, NSSwitch, NSTableColumn, NSTableView, NSTableViewStyle,
-    NSTextField, NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
+    NSBox, NSBoxType, NSButton, NSColor, NSControlSize, NSLayoutAttribute, NSMenu, NSMenuItem, NSPopUpButton,
+    NSScrollView, NSSearchField, NSSegmentSwitchTracking, NSSegmentedControl, NSStackView, NSTableColumn, NSTableView,
+    NSTableViewStyle, NSTextField, NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
 };
-use objc2_foundation::{NSArray, NSObjectProtocol, NSSize};
+use objc2_foundation::{NSArray, NSObjectProtocol, NSPoint, NSSize};
 use splat_i18n::{t, tf};
 
 use super::{ExtensionsPage, cells, kinds};
@@ -82,11 +82,8 @@ pub(super) struct Parts {
     rights: Retained<NSStackView>,
     shown_rights: RefCell<Vec<Decided>>,
     project: Retained<NSButton>,
-    enabled_line: Retained<NSStackView>,
-    enabled: Retained<NSSwitch>,
     remove: Retained<NSButton>,
-    folder: Retained<NSButton>,
-    address: Retained<NSButton>,
+    add: Retained<NSButton>,
     cancel_own: Retained<NSButton>,
 }
 
@@ -129,28 +126,21 @@ pub(super) fn build(page: &ExtensionsPage, width: f64) -> (Parts, Retained<NSVie
     title.setFont(Some(&style::medium(style::BODY)));
     text.setSelectable(true);
     let project = button(t("Projektseite öffnen"), sel!(ideExtensionsProject:));
-    let remove = button(t("Entfernen …"), sel!(ideExtensionsRemove:));
-    let enabled = NSSwitch::new(mtm);
-    enabled.setControlSize(NSControlSize::Small);
-    set_action(&enabled, page, sel!(ideExtensionsEnable:));
-    set_label(&enabled, Some(t("Eingeschaltet")));
-    let enabled_line = row(mtm, &[&label(mtm, t("Eingeschaltet")), &enabled]);
-    let foot = row(mtm, &[&enabled_line, &spacer(mtm), &project, &remove]);
     let rights = column(mtm, &[]);
     rights.setSpacing(space::XS);
-    let detail = column(mtm, &[&title, &text, &rights, &foot]);
-    for wide in [&rights, &foot] {
-        wide.widthAnchor()
-            .constraintEqualToAnchor(&detail.widthAnchor())
-            .setActive(true);
-    }
+    let detail = column(mtm, &[&title, &text, &rights, &project]);
+    rights
+        .widthAnchor()
+        .constraintEqualToAnchor(&detail.widthAnchor())
+        .setActive(true);
     let (note, trouble) = (wrapping(mtm, width), wrapping(mtm, width));
     trouble.setTextColor(Some(&paint::red()));
-    let folder = button(t("Aus Ordner installieren …"), sel!(ideExtensionsFolder:));
-    let address = button(t("Aus Git-Adresse installieren …"), sel!(ideExtensionsAddress:));
+    let add = list_bar::button(mtm, true, t("Hinzufügen …"), page, sel!(ideExtensionsAdd:));
+    let remove = list_bar::button(mtm, false, t("Entfernen …"), page, sel!(ideExtensionsRemove:));
     let cancel_own = button(t("Installation abbrechen"), sel!(ideExtensionsCancelOwn:));
-    let own = row(mtm, &[&folder, &address, &cancel_own]);
-    let content = column(mtm, &[&head, &list, &trouble, &note, &detail, &own]);
+    let bar = list_bar::bar(mtm, &[&add, &remove], &[&cancel_own]);
+    let content = column(mtm, &[&head, &list, &bar, &trouble, &note, &detail]);
+    scale::set_room_after(&content, list_bar::UNDER, &list);
     for view in [&head, &detail] {
         view.widthAnchor().constraintEqualToConstant(width).setActive(true);
     }
@@ -167,11 +157,8 @@ pub(super) fn build(page: &ExtensionsPage, width: f64) -> (Parts, Retained<NSVie
         rights,
         shown_rights: RefCell::default(),
         project,
-        enabled_line,
-        enabled,
         remove,
-        folder,
-        address,
+        add,
         cancel_own,
     };
     let root = Root::alloc(mtm).set_ivars(Weak::from(page));
@@ -180,6 +167,26 @@ pub(super) fn build(page: &ExtensionsPage, width: f64) -> (Parts, Retained<NSVie
     root.addSubview(&content);
     pin_edges(&content, &root);
     (parts, root.into_super())
+}
+
+/// Opens the menu of the user's own sources under `button`.
+pub(super) fn offer_sources(page: &ExtensionsPage, button: &NSButton) {
+    let menu = NSMenu::new(page.mtm());
+    for (title, action) in [
+        (t("Aus Ordner installieren …"), sel!(ideExtensionsFolder:)),
+        (t("Aus Git-Adresse installieren …"), sel!(ideExtensionsAddress:)),
+    ] {
+        let item = NSMenuItem::new(page.mtm());
+        item.setTitle(&ns(title));
+        // SAFETY: The page implements both actions and outlives the menu, which is gone when this returns.
+        unsafe {
+            item.setTarget(Some(page));
+            item.setAction(Some(action));
+        }
+        menu.addItem(&item);
+    }
+    let under = NSPoint::new(0.0, button.bounds().size.height + space::XS);
+    menu.popUpMenuPositioningItem_atLocation_inView(None, under, Some(button));
 }
 
 /// The list and the box it stands in.
@@ -217,7 +224,7 @@ fn list(page: &ExtensionsPage, width: f64) -> (Retained<NSTableView>, Retained<N
     (table, frame)
 }
 
-fn row(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSStackView> {
+pub(super) fn row(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSStackView> {
     let row = NSStackView::new(mtm);
     row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
     row.setAlignment(NSLayoutAttribute::CenterY);
@@ -315,12 +322,12 @@ impl Parts {
         self.trouble.setHidden(trouble.is_none());
         self.trouble.setStringValue(&ns(trouble.as_deref().unwrap_or("")));
         let busy = state.takes_own_source();
-        self.folder.setHidden(busy);
-        self.address.setHidden(busy);
+        self.add.setEnabled(!busy);
         self.cancel_own.setHidden(!busy);
     }
 
-    pub(super) fn show_detail(&self, page: &ExtensionsPage, detail: Option<&Detail>) {
+    pub(super) fn show_detail(&self, page: &ExtensionsPage, detail: Option<&Detail>, removable: bool) {
+        self.remove.setEnabled(removable);
         self.detail.setHidden(detail.is_none());
         let Some(detail) = detail else { return };
         self.title.setStringValue(&ns(&detail.title));
@@ -328,9 +335,6 @@ impl Parts {
         self.show_rights(page, &detail.rights);
         self.project.setHidden(detail.project.is_none());
         self.project.setToolTip(detail.project.as_deref().map(ns).as_deref());
-        self.remove.setHidden(detail.enabled.is_none());
-        self.enabled_line.setHidden(detail.enabled.is_none());
-        self.enabled.setState(isize::from(detail.enabled == Some(true)));
         scale::follow(&self.detail);
     }
 

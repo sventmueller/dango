@@ -10,6 +10,7 @@ use std::rc::Rc;
 
 use ide_extensions::{Entry, ExtensionId, Key, Kind, Source, Version};
 use ide_ui_common::alert::{self, Alert, Role};
+use ide_ui_common::panel::PanelRow;
 use ide_ui_common::source::TableRows;
 use ide_ui_common::util::{Observation, guarded, ns};
 use objc2::rc::{Retained, Weak};
@@ -81,6 +82,15 @@ define_class!(
             });
         }
 
+        #[unsafe(method(ideExtensionsAdd:))]
+        fn add_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(button) = sender.and_then(|sender| sender.downcast_ref::<NSButton>()) {
+                    build::offer_sources(self, button);
+                }
+            });
+        }
+
         #[unsafe(method(ideExtensionsProject:))]
         fn project_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.open_project());
@@ -89,18 +99,20 @@ define_class!(
         #[unsafe(method(ideExtensionsEnable:))]
         fn enable_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let on = sender
-                    .and_then(|sender| sender.downcast_ref::<NSSwitch>())
-                    .is_some_and(|switch| switch.state() != 0);
-                if let Some(id) = self.chosen() {
-                    self.state().set_enabled(id, on);
+                let Some(switch) = sender.and_then(|sender| sender.downcast_ref::<NSSwitch>()) else { return };
+                if let Some(line) = self.line(switch.tag()) {
+                    self.state().set_enabled(line.id, switch.state() != 0);
                 }
             });
         }
 
         #[unsafe(method(ideExtensionsRemove:))]
         fn remove_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.ask_to_remove());
+            guarded((), || {
+                if let Some(id) = self.chosen() {
+                    self.ask_to_remove(&id);
+                }
+            });
         }
 
         #[unsafe(method(ideExtensionsRevoke:))]
@@ -177,10 +189,12 @@ impl ExtensionsPage {
         TableRows::new(
             |page: &ExtensionsPage, _| page.ivars().lines.borrow().len(),
             |page, _, _, row| {
-                let line = page.ivars().lines.borrow().get(row)?.clone();
-                Some(cells::cell(page, &line, row))
+                let lines = page.ivars().lines.borrow().clone();
+                Some(cells::cell(page, lines.get(row)?, row, row + 1 == lines.len()))
             },
         )
+        // A grey selection keeps the second line readable, whose colour AppKit does not turn white.
+        .row_views(|_, table, _| Some(PanelRow::make_quiet(table.mtm())))
         .on_selection(ExtensionsPage::choose)
     }
 
@@ -266,7 +280,9 @@ impl ExtensionsPage {
             }
             Some(detail)
         });
-        parts.show_detail(self, detail.as_ref());
+        let removable = detail.as_ref().is_some_and(|detail| detail.enabled.is_some())
+            && self.chosen().is_some_and(|id| !state.working().contains_key(&id));
+        parts.show_detail(self, detail.as_ref(), removable);
     }
 
     /// The gallery's entry for `id`, from its list or from the updates.
@@ -321,10 +337,10 @@ impl ExtensionsPage {
         }
     }
 
-    fn ask_to_remove(&self) {
+    fn ask_to_remove(&self, id: &ExtensionId) {
         let window = self.ivars().parts.get().and_then(|parts| parts.table.window());
-        if let (Some(id), Some(window)) = (self.chosen(), window) {
-            ask_to_remove(self.state(), &id, &window);
+        if let Some(window) = window {
+            ask_to_remove(self.state(), id, &window);
         }
     }
 }

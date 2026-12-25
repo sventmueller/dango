@@ -1,7 +1,7 @@
 //! The settings of the look: the system's colours or a theme, one or a pair, file icons and transparency. Each change
 //! shows in every window at once; the app stores it and keeps the windows in step with other Macs.
 
-use std::cell::{Cell, OnceCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
 use ide_extensions::Kind;
@@ -9,8 +9,8 @@ use ide_theme::{Area, MOST_TRANSPARENT, Transparency};
 use ide_ui_common::appearance::Wish;
 use ide_ui_common::paint;
 use ide_ui_common::theme::{self, Look};
-use ide_ui_common::util::{fixed_size, guarded, label, ns, set_action, set_label};
-use objc2::rc::Retained;
+use ide_ui_common::util::{Observation, fixed_size, guarded, label, ns, set_action, set_label};
+use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
@@ -21,10 +21,10 @@ use objc2_app_kit::{
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
 
-use crate::host::{Row, Section, host};
+use crate::host::{Known, Row, Section, host};
 use crate::model::{self, Limit, Shown};
 use crate::preview::Preview;
-use crate::state::State;
+use crate::state::{self, State};
 
 const SLIDER: f64 = 170.0;
 const FIELD: f64 = 44.0;
@@ -137,7 +137,12 @@ pub struct Ivars {
     show: OnceCell<fn(&NSView, bool)>,
     /// Whether the slider moved without the change being stored yet.
     dragging: Cell<bool>,
+    /// The themes and sets of file icons the menus offer; none before they were first filled.
+    offered: RefCell<Option<Offered>>,
+    watch: OnceCell<Observation>,
 }
+
+type Offered = (Vec<Known>, Vec<String>);
 
 define_class!(
     // SAFETY: NSObject has no subclassing requirements and `LookSettings` does not implement Drop.
@@ -207,12 +212,21 @@ impl LookSettings {
             controls: OnceCell::new(),
             show: OnceCell::new(),
             dragging: Cell::new(false),
+            offered: RefCell::default(),
+            watch: OnceCell::new(),
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         let this: Retained<LookSettings> = unsafe { msg_send![super(this), init] };
         let (controls, sections) = this.build(mtm);
         let _ = this.ivars().show.set(show);
         let _ = this.ivars().controls.set(controls);
+        let look = Weak::from_retained(&this);
+        let watch = state::on_change(mtm, move || {
+            if let Some(look) = look.load() {
+                look.offer_installed();
+            }
+        });
+        let _ = this.ivars().watch.set(watch);
         (this, sections)
     }
 
@@ -351,6 +365,25 @@ impl LookSettings {
         self.ivars().controls.get()
     }
 
+    fn installed(&self) -> Offered {
+        let state = &self.ivars().state;
+        (state.known(), state.icon_sets())
+    }
+
+    /// Has the menus offer what was installed or removed while they show; a download's progress, which is told the same
+    /// way, must not touch what the user types.
+    fn offer_installed(&self) {
+        let is_other = self
+            .ivars()
+            .offered
+            .borrow()
+            .as_ref()
+            .is_some_and(|offered| *offered != self.installed());
+        if is_other {
+            self.reload();
+        }
+    }
+
     /// Shows what is stored now, which another Mac, the other window or an installation may have changed; the app calls
     /// it once its rows are laid out and after each change.
     pub fn reload(&self) {
@@ -359,7 +392,8 @@ impl LookSettings {
             return;
         }
         let wish = host().wish();
-        let known = self.ivars().state.known();
+        let (known, mut icons) = self.installed();
+        *self.ivars().offered.borrow_mut() = Some((known.clone(), icons.clone()));
         select(&controls.kind, usize::from(wish.choice.themed));
         select(
             &controls.appearance,
@@ -369,11 +403,14 @@ impl LookSettings {
                 Some(true) => 2,
             },
         );
-        fill(
-            &controls.single,
-            &model::offered(&known, None, &wish.choice.theme),
-            &wish.choice.theme,
-        );
+        if wish.choice.themed {
+            let names = model::offered(&known, None, &wish.choice.theme);
+            fill(&controls.single, &names, &wish.choice.theme);
+        } else {
+            let mut names = model::offered(&known, None, "");
+            names.insert(0, t("Nativ").to_owned());
+            fill(&controls.single, &names, t("Nativ"));
+        }
         fill(
             &controls.light,
             &model::offered(&known, Some(false), &wish.choice.light),
@@ -384,7 +421,6 @@ impl LookSettings {
             &model::offered(&known, Some(true), &wish.choice.dark),
             &wish.choice.dark,
         );
-        let mut icons = self.ivars().state.icon_sets();
         let lost =
             Some(wish.choice.icons.as_str()).filter(|set| !set.is_empty() && !icons.iter().any(|one| one == set));
         self.show_missing(
@@ -407,7 +443,7 @@ impl LookSettings {
         turn(&controls.follow, wish.choice.follow_system);
         turn(&controls.raise, wish.choice.raise);
         self.show_amounts(wish.transparency);
-        self.show_rows(&wish);
+        self.show_rows(&wish, &known);
         controls.preview.show(None);
     }
 
@@ -421,11 +457,11 @@ impl LookSettings {
         show(note, name.is_some());
     }
 
-    fn show_rows(&self, wish: &Wish) {
+    fn show_rows(&self, wish: &Wish, known: &[Known]) {
         let (Some(controls), Some(show)) = (self.controls(), self.ivars().show.get()) else {
             return;
         };
-        let shown = Shown::of(&wish.choice);
+        let shown = Shown::of(&wish.choice, known);
         show(&controls.appearance, shown.appearance());
         show(&controls.single_line, shown.single());
         show(&controls.light, shown.pair());
@@ -468,7 +504,9 @@ impl LookSettings {
             _ => None,
         };
         let choice = &mut wish.choice;
-        choice.theme = title(&controls.single);
+        if choice.themed {
+            choice.theme = title(&controls.single);
+        }
         choice.light = title(&controls.light);
         choice.dark = title(&controls.dark);
         choice.icons = if controls.icons.indexOfSelectedItem() <= 0 {
@@ -478,6 +516,10 @@ impl LookSettings {
         };
         choice.follow_system = controls.follow.state() != 0;
         choice.raise = controls.raise.state() != 0;
+        // Without a theme in use the menu's first entry says so.
+        if !choice.themed && controls.single.indexOfSelectedItem() > 0 {
+            *choice = model::picked(choice.clone(), title(&controls.single));
+        }
         for amount in &controls.amounts {
             wish.transparency.set(amount.area, amount.chosen());
         }

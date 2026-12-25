@@ -5,7 +5,7 @@
 //! functions that open the window or tell it of a change.
 //!
 //! The modules build on each other in this order, a later one only on earlier ones:
-//! - what knows neither the app nor a page: `form`, `list_bar`, [`keys`], [`model`];
+//! - what knows neither the app nor a page: `form`, [`keys`], [`model`];
 //! - `state`: what the app keeps, which knows the window only through a trait, and `host`: the app;
 //! - the pages and their parts: `sync`, `commit_message`, `stored_rules` and `server_network` before the
 //!   pages that show them, `look`, `server`, `languages` before `servers`, `editor`, `terminal`, `shortcuts`, `ci`, `orders`, `dictation`, `agents`, `agent`, `predict`;
@@ -24,7 +24,6 @@ mod general;
 mod host;
 pub mod keys;
 mod languages;
-mod list_bar;
 mod look;
 pub mod model;
 mod orders;

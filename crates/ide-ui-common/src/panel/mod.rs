@@ -23,7 +23,7 @@ use objc2_foundation::{NSDictionary, NSNumber, NSPoint, NSRect, NSSize};
 
 use crate::constant;
 use crate::paint;
-pub use crate::panel_row::PanelRow;
+pub use crate::panel_row::{PanelRow, tint_symbols};
 use crate::util::{ns, set_label};
 pub use cells::{KeptCells, reload};
 pub use empty::{EmptyButton, EmptyState, empty_state};
