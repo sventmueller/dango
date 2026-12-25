@@ -59,7 +59,11 @@ pub(crate) fn tab_start_there(
         return Some(TabStart::Kept(id));
     }
     let workspace = tabs.there.borrow().get(bin)?.workspace.clone();
-    Some(TabStart::Open { workspace, agent })
+    Some(TabStart::Open {
+        workspace,
+        agent,
+        title: super::title_of(cx, thread),
+    })
 }
 
 /// [`super::began`] for a start in the server of the machine whose stand-ins are in `bin`.
@@ -258,6 +262,7 @@ mod tests {
         let opens = TabStart::Open {
             workspace: "w1".into(),
             agent: SERVED[0],
+            title: None,
         };
         assert_eq!(start(Some("thread-1"), SERVED[0]), Some(opens));
         assert_eq!(start(None, "unknown"), None, "the server runs no such agent");

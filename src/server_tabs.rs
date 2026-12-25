@@ -180,7 +180,17 @@ pub(crate) fn tab_start(
     Some(TabStart::Open {
         workspace: entry.id,
         agent,
+        title: title_of(cx, thread),
     })
+}
+
+/// The title of the open agent tab of thread `thread`.
+fn title_of(cx: &AppContext, thread: Option<&str>) -> Option<String> {
+    let thread = thread?;
+    (cx.windows().all().iter())
+        .flat_map(|controller| ide_ui_agent::of_workspace(&**controller))
+        .find(|agent| agent.thread_id().as_str() == thread)
+        .map(|agent| agent.title())
 }
 
 /// A start of a tab goes to the server; lists read until its answer came are read again.

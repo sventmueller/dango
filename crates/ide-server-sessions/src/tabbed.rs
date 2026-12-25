@@ -33,7 +33,11 @@ pub(super) fn start(
     let (key, feed) = keys;
     let ask = match tab {
         TabStart::Kept(id) => Ask::Start(id),
-        TabStart::Open { workspace, agent } => match launch.resume.clone() {
+        TabStart::Open {
+            workspace,
+            agent,
+            title,
+        } => match launch.resume.clone() {
             None => Ask::Open(workspace, agent),
             Some(resume) => {
                 let known = known.clone();
@@ -49,16 +53,21 @@ pub(super) fn start(
                     let resumed = KnownTab {
                         workspace,
                         kind: TabKind::Agent,
-                        title: agent.to_owned(),
+                        title: title.unwrap_or_else(|| agent.to_owned()),
                         agent: Some(agent.to_owned()),
                         conversation: Some(resume),
                         session: there,
                         terminal: None,
                         launch: ide_wire::Content::of(&launch).ok(),
-                        opened_once: Some(key.clone()),
+                        opened_once: Some(key),
                     };
                     match client.register_tab(&resumed, COMMAND) {
-                        Ok(entry) => started(client, launch, Ask::Start(entry.id), (key, feed), done),
+                        Ok(entry) => {
+                            // The open's key is the thread's for good, under which the server still answers with the
+                            // start of a tab of this thread closed since.
+                            let key = format!("start-{}", ide_thread::ThreadId::new());
+                            started(client, launch, Ask::Start(entry.id), (key, feed), done)
+                        }
                         Err(error) => {
                             done(((Start::from(way::unreached(&error)), None), None));
                             Step::Done
@@ -230,6 +239,7 @@ mod tests {
         let open = || TabStart::Open {
             workspace: workspace.id.clone(),
             agent: "claude",
+            title: None,
         };
         let Some(((first, _), Some(entry))) = tab_started(&client, &portable, open(), "k1") else {
             panic!("the server answers with the tab");
