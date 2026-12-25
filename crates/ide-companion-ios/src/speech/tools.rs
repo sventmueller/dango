@@ -308,10 +308,10 @@ pub(crate) fn schema() -> Value {
         function(
             "send_prompt",
             "Sends a message to an agent thread as the user's prompt, also while it works: \
-             Claude and Codex read it at their next step, other agents after their turn.",
+             Claude, Codex and OpenCode read it at their next step, other agents after their turn.",
             json!({
                 "session": session,
-                "text": {"type": "string", "description": "The message, in the user's words."},
+                "text": {"type": "string", "description": "The message, complete and precise in the user's meaning."},
             }),
             &["session", "text"],
         ),

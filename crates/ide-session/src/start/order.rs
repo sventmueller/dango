@@ -141,9 +141,9 @@ fn frozen_claude_settings(frozen: &Path) -> Option<serde_json::Value> {
 }
 
 /// The frozen `AGENTS.md` at the project's root, where Codex reads it for a session in the worktree's root; its
-/// `AGENTS.override.md` first, as Codex prefers it.
+/// `AGENTS.override.md` first, as Codex prefers it, and the `CLAUDE.md` of a project that has neither.
 fn frozen_agents_md(frozen: &Path) -> Option<String> {
-    ["AGENTS.override.md", "AGENTS.md"]
+    ["AGENTS.override.md", "AGENTS.md", "CLAUDE.md"]
         .iter()
         .filter_map(|name| std::fs::read_to_string(frozen.join(name)).ok())
         .find(|text| !text.trim().is_empty())
@@ -205,6 +205,8 @@ mod tests {
     fn codex_reads_the_frozen_agents_md_and_trusts_neither_the_worktree_nor_the_working_copy() {
         let frozen = scratch("codex");
         assert_eq!(codex_order(&order(Some(&frozen))).unwrap().instructions, None);
+        std::fs::write(frozen.join("CLAUDE.md"), "Use tabs.\n").unwrap();
+        assert_eq!(frozen_agents_md(&frozen).as_deref(), Some("Use tabs.\n"));
         std::fs::write(frozen.join("AGENTS.md"), "Run make check.\n").unwrap();
         let bounds = codex_order(&order(Some(&frozen))).unwrap();
         assert_eq!(bounds.instructions.as_deref(), Some("Run make check.\n"));

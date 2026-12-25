@@ -48,9 +48,15 @@ pub(crate) fn system(root: &Path, profile: Profile, sandbox: bool, rules: &[(Str
     });
     if sandbox {
         prompt.push_str(
-            "The sandbox is on: tools reach only the project and the folders the user allowed, commands cannot write \
-             elsewhere, and there is no network.\n",
+            "The sandbox is on: tools reach only the project and the folders the user allowed, and web_fetch is off.",
         );
+        prompt.push_str(match profile {
+            Profile::Ask => "\n",
+            Profile::Write => {
+                " Commands have no network and cannot write elsewhere, unless the user allows what a call of \
+                 run_command asks for with network or write_paths.\n"
+            }
+        });
     }
     for (name, text) in rules {
         prompt.push_str(&format!(
@@ -78,5 +84,10 @@ mod tests {
         let prompt = system(&dir, Profile::Ask, true, &rules);
         assert!(prompt.find("Run make check.").unwrap() < prompt.find("Use tabs.").unwrap());
         assert!(prompt.contains("may only read") && prompt.contains("sandbox is on"));
+        assert!(
+            !prompt.contains("run_command"),
+            "a thread that only reads has no commands"
+        );
+        assert!(system(&dir, Profile::Write, true, &[]).contains("asks for with network or write_paths"));
     }
 }

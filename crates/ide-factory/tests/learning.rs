@@ -10,7 +10,7 @@ use ide_factory::routing::{Agent, RankEntry};
 use ide_factory::workflow::recurring::Interval;
 use ide_factory::workflow::rules::{Confirmations, Loosening, Rules};
 use ide_factory::workflow::{UserDefaults, WorkflowErrorKind, parse};
-use ide_factory::{Condition, InputKind, OrderId, RiskClass, Role, SessionEvent, Stage, Station, WaitReason};
+use ide_factory::{Condition, Effect, InputKind, OrderId, RiskClass, Role, SessionEvent, Stage, Station, WaitReason};
 use support::{App, WORKFLOW, rules};
 
 /// A verdict that finds criterion K1 not met, with one finding in `words`.
@@ -219,6 +219,14 @@ fn a_rule_proposal_waits_at_g1_with_the_scouts_specification_even_in_stage_one()
     app.send(InputKind::Approve(id.clone()));
     app.settle();
     assert_eq!(app.station(&id), Station::Build);
+    let Some(Effect::SendPrompt { text, .. }) = app.take("send_prompt") else {
+        panic!("the builder gets a prompt");
+    };
+    assert!(
+        text.contains("Put the approved rule proposal") && !text.contains("Propose a rule."),
+        "the builder carries the proposal out instead of proposing: {text}"
+    );
+    assert!(text.contains("## The approved specification"), "{text}");
     assert!(
         app.get(&id).acceptance().accepted().is_none(),
         "nothing is taken over without G2"

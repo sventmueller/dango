@@ -53,7 +53,7 @@ mod view;
 mod viewers;
 
 pub use answer::{Answer, Failed, Off};
-pub use commands::{carry_out_forwarded, pushed};
+pub use commands::{carry_out_forwarded, prompt, pushed};
 pub use finding::{find_tab, find_workspace, no_workspace, not_trusted};
 pub use git::{At, outside, stale};
 pub use host::{

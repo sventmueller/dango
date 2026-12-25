@@ -132,7 +132,7 @@ Umgesetzt auf dem Branch `phase-13-leitstand`, mit grünem `make check`: der Orc
   - **Das Einfrieren der Agenten-Konfiguration** geht höchstens 6 Ebenen tief und überspringt `node_modules`, `target` und Ähnliches.
   - **Eingefrorene Konfiguration je Weg (E172):**
     - Claude startet mit `--setting-sources=user`; die eingefrorene Ablage kommt über `--add-dir` mit `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` (CLAUDE.md, `.claude/rules/`). Von ihren Projekt-Einstellungen gelten nur Deny- und Ask-Regeln; Hooks, Allow-Regeln, MCP und `CLAUDE.local.md` werden nicht geladen.
-    - Codex bekommt `project_doc_max_bytes=0`, beide Ordner als nicht vertraut, und die eingefrorene AGENTS.md als `developerInstructions`. Die eingefrorene `.codex/config.toml` gilt nicht, weil sie sich nur über `CODEX_HOME` umlenken ließe, das die Anmeldung hält.
+    - Codex bekommt `project_doc_max_bytes=0`, beide Ordner als nicht vertraut, und die eingefrorene AGENTS.md, in einem Projekt ohne sie die CLAUDE.md, als `developerInstructions`. Die eingefrorene `.codex/config.toml` gilt nicht, weil sie sich nur über `CODEX_HOME` umlenken ließe, das die Anmeldung hält.
     - Der eigene Agent liest seine Regeln aus der eingefrorenen Ablage.
   - **Fortsetzen (A15):** Claude startet unter einer vorab erzeugten `--session-id`, der eigene Agent setzt über seine Thread-Id fort.
   - **Stufe 2 (B40, B41b, B46):** Ein Ordner läuft in Stufe 2, solange ein bereiter Builder und ein bereiter Prüfer verschiedener Hersteller in den Ranglisten stehen; jeder Auftrag behält die Stufe, in der er entstand. Planer und Prüfer laufen als Leser; Codex bekommt das Schema des Urteils, Claude und der eigene Agent antworten mit einem JSON-Block. Der eigene Agent ist bereit, sobald ein Endpunkt mit Modell eingerichtet ist; sein Hersteller kommt vom Endpunkt. In den vorgegebenen Ranglisten steht er nicht.
@@ -337,7 +337,7 @@ Umgesetzt auf dem Branch `phase-13-leitstand`, mit grünem `make check`: der Orc
     - Rollen mit Ranglisten aus Agent, Modell und Denktiefe (E162).
     - Risikoklassen über Pfadmuster und welche Gates je Klasse gelten; Pfadbereiche (E174).
     - Grenzen (E168), Netz-Freigaben (E173, E187), Dateien zum Mitkopieren und Einrichtungsbefehl (E188).
-    - Prompt-Vorlagen als Markdown unter `.dango/factory/` mit Platzhaltern für Auftrag, Kriterien und Befunde.
+    - Prompt-Vorlagen als Markdown unter `.dango/factory/` mit Platzhaltern für Auftrag, freigegebene Spezifikation (`{{spec}}`), Kriterien und Befunde.
   - **Vorgaben** für Rollen, Budgets und Grenzen stehen in den Nutzereinstellungen (E26, E183).
   - **Vertrauen:** Die Datei gilt nur in vertrauten Ordnern (E22), weil sie Befehle startet.
 - **E190 Die Projektdatei verschärft nur** *(F48)*.
@@ -543,7 +543,7 @@ Hängt an O1. Ohne diese Entscheidung gilt derselbe Vertrag, aber jede Anfrage a
 ### B45a Worktree und Übernahme
 
 - **E188 Worktree vorbereiten** *(F51, F70)*.
-  - **Warum:** Ein frischer Worktree enthält nur Versioniertes. Im eigenen Repo fehlen `CLAUDE.md` (ignoriert) und die Pfad-Abhängigkeiten `../splat` und `../lowspeak`. `make check` könnte dort nie grün werden.
+  - **Warum:** Ein frischer Worktree enthält nur Versioniertes. Im eigenen Repo fehlen `.claude/` (ignoriert) und die Pfad-Abhängigkeiten `../splat` und `../lowspeak`. `make check` könnte dort nie grün werden.
   - **Mitkopieren:** eine Liste in der Workflow-Datei, kopiert per `clonefile` aus dem Hauptstand, etwa `node_modules` oder lokale Build-Konfiguration.
     - Dateien mit Zugangsdaten wie `.env` werden nur kopiert, wenn die Liste sie einzeln nennt und der Nutzer das je Projekt bestätigt hat (E190); der Nachweis vermerkt es *(C50)*.
     - Agenten-Konfiguration kommt nicht über diese Liste, sondern eingefroren nach E172.

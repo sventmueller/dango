@@ -267,11 +267,13 @@ pub(super) fn fix(cx: &AppContext, prefix: &str, workspace: &str, job: &str, ans
                 find_controller(cx, &prefix, &workspace).ok_or_else(|| Explained(no_workspace().to_owned()))?;
             let tab = crate::ci_panel::open_agent(&controller)
                 .ok_or_else(|| Explained(t("Der Mac konnte den Thread nicht öffnen.").to_owned()))?;
-            tab.set_draft(&ide_ui_ci::agent_draft(&job.name, &run, &place));
-            tab.attach_outside(ide_ui_agent::ci_log(&job.name, &run, excerpt));
-            Ok(())
+            let log = ide_ui_agent::ci_log(&job.name, &run, excerpt);
+            Ok((tab, ide_ui_ci::agent_draft(&job.name, &run, &place), log))
         });
-        answer.done(result);
+        match result {
+            Ok((tab, text, log)) => ide_ui_companion::prompt(&tab, &text, vec![log], answer),
+            Err(why) => answer.done(Err(why)),
+        }
     });
 }
 

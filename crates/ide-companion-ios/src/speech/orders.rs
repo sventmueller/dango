@@ -72,7 +72,8 @@ pub(super) fn schema(function: impl Fn(&str, &str, Value, &[&str]) -> Value) -> 
         ),
         function(
             "fix_ci",
-            "Opens an agent thread on the Mac that gets the end of a failed job's log and fixes the cause.",
+            "Starts an agent thread on the Mac that gets the end of a failed job's log, finds the cause and proposes a \
+             fix.",
             json!({
                 "workspace": workspace,
                 "job": {"type": "string", "description": "The failed job's id from ci_status."},

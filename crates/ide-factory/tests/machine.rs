@@ -179,7 +179,7 @@ fn a_failing_gate_goes_back_to_the_builder_with_its_log_and_three_rounds_go_to_t
         .effects
         .iter()
         .filter_map(|e| match e {
-            Effect::SendPrompt { text, .. } if text.contains("did not pass") => Some(text.clone()),
+            Effect::SendPrompt { text, .. } if text.contains("comes back to you") => Some(text.clone()),
             _ => None,
         })
         .collect();
