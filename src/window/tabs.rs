@@ -870,8 +870,8 @@ fn worktree_menu(mtm: MainThreadMarker, choices: &AgentChoices) -> Option<Retain
     Some(parent)
 }
 
-/// What a new tab can show (E17), the menu that ⌘T and the tab bar's "+" open (E79).
-pub(crate) fn new_tab_menu(mtm: MainThreadMarker, choices: &AgentChoices) -> Retained<NSMenu> {
+/// What a new tab can show (E17), the menu that ⌘T and the tab bar's "+" open (E79); a work order needs a folder.
+pub(crate) fn new_tab_menu(mtm: MainThreadMarker, choices: &AgentChoices, has_folder: bool) -> Retained<NSMenu> {
     let menu = NSMenu::new(mtm);
     menu.setAutoenablesItems(false);
     for entry in [
@@ -883,6 +883,9 @@ pub(crate) fn new_tab_menu(mtm: MainThreadMarker, choices: &AgentChoices) -> Ret
         menu.addItem(&entry);
     }
     add_agents(mtm, &menu, choices);
+    menu.addItem(&separator(mtm));
+    let order = has_folder.then_some(sel!(ideWelcomeNewOrder:));
+    menu.addItem(&menu_entry(mtm, t("Auftrag"), "list.bullet.clipboard", order));
     menu.addItem(&separator(mtm));
     menu.addItem(&menu_entry(mtm, t("Willkommen"), "house", Some(sel!(ideOpenWelcome:))));
     menu

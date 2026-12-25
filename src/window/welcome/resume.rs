@@ -291,6 +291,8 @@ pub(in crate::window) fn new_order(controller: &WindowController) {
         if !controller.folder().is_trusted() {
             return controller.folder().ask_trust_again();
         }
-        ide_ui_factory::new_order(controller.handle(), controller.context().factory_ui());
+        controller
+            .tabs()
+            .at_end(|| ide_ui_factory::new_order(controller.handle(), controller.context().factory_ui()));
     });
 }
