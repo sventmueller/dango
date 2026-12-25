@@ -7,7 +7,8 @@
 //!
 //! A module names only those below it, and this file wires them to the app:
 //!
-//! 1. `answer`, `ran`, `held`, `store`, `viewers`, `threads`: what is sent and what waits, without the app
+//! 1. `answer`, `ran`, `held`, `store`, `viewers`, `threads`, `upload`, `writer`: what is sent, by whom, and what waits,
+//!    without the app
 //! 2. `state`, `host`, `back`: the [`State`] of the link, what the app answers, and the way back to the main thread
 //! 3. `accounts`, `snapshot`, `report`, `finding`, `thread_records`, `notices`, `taken`: what one record holds
 //! 4. `answering`, `publishing`: writing the answers and the records
@@ -49,8 +50,10 @@ mod terminal_lines;
 mod testing;
 mod thread_records;
 mod threads;
+mod upload;
 mod view;
 mod viewers;
+mod writer;
 
 pub use answer::{Answer, Failed, Off};
 pub use commands::{carry_out_forwarded, prompt, pushed};
@@ -69,7 +72,7 @@ pub use snapshot::{agent_status, shown, snapshot, workspace_id};
 pub use state::{Reporter, State};
 
 use std::io;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ide_cloud::{Cloud, InstanceSlot};
 use ide_core::lane::DISK;
@@ -83,6 +86,7 @@ use publishing::{RETRY, publish};
 use state::Link;
 use store::Store;
 use taken::KeptCommands;
+use writer::Handover;
 
 /// How long the server may be gone before this app writes its own record again: longer than the server takes to start
 /// again, so the iPhone does not list this Mac twice meanwhile (F13).
@@ -91,15 +95,15 @@ pub const TAKEOVER_GRACE: Duration = Duration::from_secs(45);
 /// The app's server connected with `reporter` taking the reports of the windows. Until [`bridge_answered`] or
 /// [`bridge`] says whether it writes to iCloud, this app writes nothing there.
 pub fn serve_through(cx: &State, reporter: Reporter) {
-    cx.gone.set(cx.gone.get() + 1);
     cx.reporter.replace(Some(reporter));
-    cx.unsure.set(true);
+    cx.writer.borrow_mut().connected();
     report_now(cx);
 }
 
 /// The connected server answered whether its bridge writes to iCloud; what it reported by itself meanwhile is newer.
 pub fn bridge_answered(cx: &State, bridged: bool) {
-    if cx.unsure.get() {
+    let unknown = cx.writer.borrow().is_unknown();
+    if unknown {
         bridge(cx, bridged);
     }
 }
@@ -109,43 +113,49 @@ pub fn bridge_answered(cx: &State, bridged: bool) {
 /// Mac twice meanwhile (F13).
 pub fn server_gone(cx: &State) {
     cx.reporter.replace(None);
-    let gone = cx.gone.get() + 1;
-    cx.gone.set(gone);
-    if !cx.bridged.get() && !cx.unsure.get() {
-        return bridge(cx, false);
-    }
+    let Some(grace) = cx.writer.borrow_mut().lost() else {
+        return;
+    };
     main_after(TAKEOVER_GRACE, move || {
         let cx = state();
-        if takes_over(&cx, gone) {
+        let still_away = cx.writer.borrow().is_in_grace(grace);
+        if still_away {
             bridge(&cx, false);
         }
     });
 }
 
-/// Whether the server that went away as the `gone`th time is still away, so this app writes to iCloud again.
-fn takes_over(cx: &State, gone: u64) -> bool {
-    cx.gone.get() == gone && cx.reporter.borrow().is_none()
-}
-
 /// The connected server's iCloud bridge started or stopped writing, so this app stops or writes again.
 pub fn bridge(cx: &State, bridged: bool) {
     let bridged = bridged && cx.reporter.borrow().is_some();
-    let (was, unsure) = (cx.bridged.replace(bridged), cx.unsure.replace(false));
-    if bridged && !was && cx.link.get().is_some() && cx.enabled.get() {
-        // The server writes under an instance prefix of its own, so this app's record goes.
-        cx.last.borrow_mut().clear();
-        cx.remove.set(true);
-        publish(cx);
-    } else if !bridged && (was || unsure) {
-        if was {
+    let handover = cx.writer.borrow_mut().settled(bridged);
+    match handover {
+        Handover::Nothing => {}
+        Handover::Yields => {
+            if cx.link.get().is_some() && cx.enabled.get() {
+                cx.last.borrow_mut().clear();
+                cx.upload.borrow_mut().owe_removal(Instant::now());
+                publish(cx);
+            }
+        }
+        Handover::Resumes => write_again(cx),
+        Handover::TakesOver => {
             cx.last.borrow_mut().clear();
             cx.due.set(None);
-        }
-        if let Some(mtm) = MainThreadMarker::new() {
-            start(cx, mtm);
+            write_again(cx);
         }
     }
     report_now(cx);
+}
+
+/// This app is the one that writes to iCloud again, if the link is on.
+fn write_again(cx: &State) {
+    if cx.enabled.get() {
+        cx.upload.borrow_mut().drop_removal();
+    }
+    if let Some(mtm) = MainThreadMarker::new() {
+        start(cx, mtm);
+    }
 }
 
 /// Whether this build may use iCloud: only a bundle with its provisioning profile carries the entitlements, and
@@ -169,19 +179,26 @@ pub fn set_enabled(enabled: bool) {
     };
     cx.wanted.set(enabled);
     report_now(&cx);
-    let on = entitled() && enabled;
+    switch(&cx, entitled() && enabled);
+}
+
+fn switch(cx: &State, on: bool) {
     if cx.enabled.get() == on {
         return;
     }
     cx.enabled.set(on);
     cx.last.borrow_mut().clear();
     cx.due.set(None);
-    cx.remove.set(!on);
     if !on {
-        publish(&cx);
+        cx.upload.borrow_mut().owe_removal(Instant::now());
+        return publish(cx);
     }
-    if on && let Some(mtm) = MainThreadMarker::new() {
-        start(&cx, mtm);
+    // While a server's bridge writes, this app's record is still to go, or the iPhone would list this Mac twice.
+    if !cx.writer.borrow().is_bridged() {
+        cx.upload.borrow_mut().drop_removal();
+    }
+    if let Some(mtm) = MainThreadMarker::new() {
+        start(cx, mtm);
     }
 }
 

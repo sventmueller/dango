@@ -5,22 +5,14 @@ use ide_companion::{FIELD, RECORD_TYPE, Report};
 
 use super::*;
 use crate::back::spawn;
-use crate::publishing::heartbeat;
-use crate::state::writes;
+use crate::publishing::{ended, heartbeat, remove_again};
 use crate::testing::stage;
+use crate::upload::{Then, Upload};
 
 /// The server connected with `reporter` and said at once whether it is `bridged`.
 fn serve(cx: &State, reporter: Reporter, bridged: bool) {
     serve_through(cx, reporter);
     bridge_answered(cx, bridged);
-}
-
-#[test]
-fn only_one_side_writes_to_icloud() {
-    assert!(writes(true, false));
-    assert!(!writes(true, true), "the app stops while its server runs the bridge");
-    assert!(!writes(false, false));
-    assert!(!writes(false, true));
 }
 
 /// A reporter that keeps what it is told.
@@ -53,10 +45,15 @@ fn the_workspaces_are_written_once_until_they_change_or_the_heartbeat_is_due() {
     let json = first[0].1.text().unwrap().to_owned();
     assert_eq!(first[0].0, FIELD);
     assert!(json.contains("Test Mac"), "{json}");
-    assert!(cx.writing.get() && cx.due.get().is_some());
+    assert_eq!(*cx.upload.borrow(), Upload::UnderWay { then: Then::Nothing });
+    assert!(cx.due.get().is_some());
     publish(&cx);
-    assert!(cx.dirty.get(), "a write under way has the next follow it");
-    cx.writing.set(false);
+    assert_eq!(
+        *cx.upload.borrow(),
+        Upload::UnderWay { then: Then::Save },
+        "a write under way has the next follow it"
+    );
+    cx.upload.replace(Upload::Idle);
     heartbeat(&cx);
     publish(&cx);
     assert_eq!(
@@ -87,13 +84,79 @@ fn turning_the_link_off_takes_this_mac_off_the_iphone() {
     assert_eq!(fake.calls().len(), calls, "it was off already");
 }
 
+/// The request under way for the record of `cx` ended without a connection.
+fn fails(cx: &State) {
+    ended(cx, Err(ide_core::explain::Explained("offline".into())), "a test");
+}
+
+#[test]
+fn a_removal_that_failed_while_the_link_is_off_goes_again_after_its_pause_until_it_succeeds() {
+    let stage = stage(Vec::new());
+    let (cx, fake) = stage.linked("mac");
+    set_enabled(false);
+    assert_eq!(fake.names("delete").len(), 1);
+    fails(&cx);
+    remove_again(&cx);
+    publish(&cx);
+    assert_eq!(fake.names("delete").len(), 1, "it waits for its pause");
+    cx.upload.replace(Upload::Owed { from: Instant::now() });
+    remove_again(&cx);
+    assert_eq!(fake.names("delete"), ["mac-mac", "mac-mac"]);
+    ended(&cx, Ok(()), "a test");
+    remove_again(&cx);
+    publish(&cx);
+    assert_eq!(fake.calls().len(), 2, "it is gone");
+}
+
+#[test]
+fn a_removal_owed_is_dropped_once_this_app_writes_again() {
+    let stage = stage(Vec::new());
+    let (cx, fake) = stage.linked("mac");
+    let (told, _reports) = reporter();
+    serve(&cx, told, true);
+    fails(&cx);
+    assert!(matches!(*cx.upload.borrow(), Upload::Owed { .. }));
+    bridge(&cx, false);
+    assert_eq!(*cx.upload.borrow(), Upload::Idle);
+    publish(&cx);
+    assert!(fake.saved("mac-mac").is_some());
+    assert_eq!(fake.names("delete").len(), 1);
+}
+
+#[test]
+fn turning_the_link_on_again_drops_an_owed_removal_unless_the_servers_bridge_writes() {
+    let stage = stage(Vec::new());
+    for bridged in [false, true] {
+        let (cx, _fake) = stage.linked("mac");
+        let (told, _reports) = reporter();
+        serve(&cx, told, bridged);
+        switch(&cx, false);
+        fails(&cx);
+        assert!(matches!(*cx.upload.borrow(), Upload::Owed { .. }));
+        switch(&cx, true);
+        assert_eq!(matches!(*cx.upload.borrow(), Upload::Owed { .. }), bridged);
+    }
+}
+
+#[test]
+fn a_link_that_is_off_keeps_its_owed_removal_when_the_bridge_stops() {
+    let stage = stage(Vec::new());
+    let (cx, _fake) = stage.linked("mac");
+    let (told, _reports) = reporter();
+    serve(&cx, told, true);
+    set_enabled(false);
+    fails(&cx);
+    bridge(&cx, false);
+    assert!(matches!(*cx.upload.borrow(), Upload::Owed { .. }));
+}
+
 #[test]
 fn a_bridging_server_writes_in_this_apps_place_until_it_goes() {
     let stage = stage(Vec::new());
     let (cx, fake) = stage.linked("mac");
     let (told, reports) = reporter();
     serve(&cx, told, true);
-    assert!(cx.bridged.get());
+    assert!(cx.writer.borrow().is_bridged());
     assert_eq!(fake.names("delete"), ["mac-mac"], "this app's own record goes");
     assert!(cx.link().is_none());
     assert!(reports.borrow().len() >= 2, "the server hears of the windows at once");
@@ -102,7 +165,7 @@ fn a_bridging_server_writes_in_this_apps_place_until_it_goes() {
     assert_eq!(reports.borrow().len(), heard + 1);
     cx.reporter.replace(None);
     bridge(&cx, true);
-    assert!(!cx.bridged.get(), "without a reporter there is no bridge");
+    assert!(cx.writer.borrow().is_app(), "without a reporter there is no bridge");
     assert!(cx.link().is_some() && cx.due.get().is_none());
     report_now(&cx);
     assert_eq!(reports.borrow().len(), heard + 1, "the server went");
@@ -116,10 +179,13 @@ fn a_bridge_that_starts_or_stops_after_the_server_connected_takes_over_or_hands_
     serve(&cx, told, false);
     assert!(cx.link().is_some(), "the bridge does not run yet, so the app writes");
     bridge(&cx, true);
-    assert!(cx.bridged.get() && cx.link().is_none());
+    assert!(cx.writer.borrow().is_bridged() && cx.link().is_none());
     assert_eq!(fake.names("delete"), ["mac-mac"], "this app's own record goes");
     bridge(&cx, false);
-    assert!(!cx.bridged.get() && cx.link().is_some(), "the app writes again");
+    assert!(
+        cx.writer.borrow().is_app() && cx.link().is_some(),
+        "the app writes again"
+    );
 }
 
 #[test]
@@ -138,7 +204,11 @@ fn a_change_has_the_workspaces_and_threads_written_a_moment_later() {
     thread_changed();
     assert!(fake.calls().is_empty(), "the writes follow a moment later");
     heartbeat(&cx);
-    assert!(!cx.writing.get(), "a write already due is not doubled by the heartbeat");
+    assert_eq!(
+        *cx.upload.borrow(),
+        Upload::Idle,
+        "a write already due is not doubled by the heartbeat"
+    );
 }
 
 #[test]
@@ -204,17 +274,15 @@ fn work_spawned_runs_on_a_thread_of_its_name() {
 fn a_server_that_went_away_is_taken_over_only_when_it_stayed_away() {
     let cx = State::default();
     let (told, _) = reporter();
-    cx.bridged.set(true);
     serve(&cx, Rc::clone(&told), true);
     server_gone(&cx);
     assert!(
-        cx.bridged.get(),
+        cx.writer.borrow().is_bridged(),
         "the server's record stays the only one through a restart (F13)"
     );
-    let gone = cx.gone.get();
-    assert!(takes_over(&cx, gone), "still away once the grace is over");
+    assert!(cx.writer.borrow().is_in_grace(1), "still away once the grace is over");
     serve(&cx, told, true);
-    assert!(!takes_over(&cx, gone), "back in time: nothing to take over");
+    assert!(!cx.writer.borrow().is_in_grace(1), "back in time: nothing to take over");
 }
 
 #[test]
@@ -243,11 +311,11 @@ fn the_app_writes_nothing_while_its_server_did_not_say_whether_it_does() {
     bridge(&cx, true);
     bridge_answered(&cx, false);
     assert!(
-        cx.bridged.get(),
+        cx.writer.borrow().is_bridged(),
         "an answer from before its bridge started changes nothing"
     );
 
-    cx.bridged.set(false);
+    bridge(&cx, false);
     serve_through(&cx, told);
     server_gone(&cx);
     assert!(cx.link().is_none(), "it may have written, so the grace holds (F13)");

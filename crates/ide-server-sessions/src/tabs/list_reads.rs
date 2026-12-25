@@ -3,10 +3,22 @@
 /// The reads of one remote workspace's list, one at a time, so an older list never follows a newer one.
 #[derive(Debug, Default)]
 pub struct ListReads {
-    /// The read on its way, with the bindings' [`super::Bindings::epoch`] as it went out.
-    under_way: Option<(u64, u64)>,
-    /// Another is due once that one, or the starts whose answers are on the way, are over.
-    is_due: bool,
+    state: State,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum State {
+    #[default]
+    Idle,
+    /// A read is due once the starts whose answers are on the way are over.
+    Due,
+    UnderWay {
+        turn: u64,
+        /// The bindings' [`super::Bindings::epoch`] as the read went out.
+        asked_at: u64,
+        /// Whether another was asked for meanwhile.
+        again: bool,
+    },
 }
 
 /// What becomes of a list that came.
@@ -23,36 +35,54 @@ pub enum Came {
 impl ListReads {
     /// Starts the read `turn` at the bindings' `epoch`; `false` while it has to wait.
     pub fn begin(&mut self, turn: u64, epoch: u64, is_busy: bool) -> bool {
-        self.is_due = is_busy || self.under_way.is_some();
-        if !self.is_due {
-            self.under_way = Some((turn, epoch));
+        match &mut self.state {
+            State::UnderWay { again, .. } => {
+                *again = true;
+                false
+            }
+            State::Idle | State::Due if is_busy => {
+                self.state = State::Due;
+                false
+            }
+            State::Idle | State::Due => {
+                self.state = State::UnderWay {
+                    turn,
+                    asked_at: epoch,
+                    again: false,
+                };
+                true
+            }
         }
-        !self.is_due
     }
 
     /// What becomes of the list the read `turn` brought, the bindings being at `epoch` now.
     pub fn end(&mut self, turn: u64, epoch: u64, is_busy: bool) -> Came {
-        match self.under_way {
-            Some((waited, asked_at)) if waited == turn => {
-                self.under_way = None;
-                if asked_at == epoch && !is_busy {
-                    return Came::Follow;
-                }
-                self.is_due = true;
-                Came::Again
+        match self.state {
+            State::UnderWay {
+                turn: waited,
+                asked_at,
+                again,
+            } if waited == turn => {
+                let newest = asked_at == epoch && !is_busy;
+                self.state = if again || !newest { State::Due } else { State::Idle };
+                if newest { Came::Follow } else { Came::Again }
             }
-            _ => Came::Late,
+            State::Idle | State::Due | State::UnderWay { .. } => Came::Late,
         }
     }
 
     /// Whether another read is due and none under way, which is noted as taken.
     pub fn take_due(&mut self) -> bool {
-        self.under_way.is_none() && std::mem::take(&mut self.is_due)
+        let due = self.state == State::Due;
+        if due {
+            self.state = State::Idle;
+        }
+        due
     }
 
     /// Whether a list is on its way.
     pub fn is_under_way(&self) -> bool {
-        self.under_way.is_some()
+        matches!(self.state, State::UnderWay { .. })
     }
 }
 
@@ -65,21 +95,26 @@ mod tests {
         let mut reads = ListReads::default();
         assert!(reads.begin(1, 5, false));
         assert!(!reads.begin(2, 5, false), "one at a time");
-        assert!(reads.is_due, "and the other after it");
+        assert!(!reads.take_due(), "not before the first one ended");
         assert_eq!(reads.end(1, 5, false), Came::Follow);
+        assert!(reads.take_due() && !reads.take_due(), "and the other after it, once");
         assert!(reads.begin(3, 5, false));
         assert_eq!(reads.end(1, 5, false), Came::Late);
         assert_eq!(reads.end(3, 6, false), Came::Again, "a tab was bound since");
-        assert!(reads.is_due);
+        assert!(reads.take_due());
     }
 
     #[test]
     fn a_list_waits_for_the_starts_whose_answers_are_on_the_way() {
         let mut reads = ListReads::default();
         assert!(!reads.begin(1, 5, true));
-        assert!(reads.is_due && reads.under_way.is_none());
-        assert!(reads.begin(2, 5, false));
-        assert_eq!(reads.end(2, 5, true), Came::Again);
+        assert!(!reads.is_under_way());
+        assert!(reads.begin(2, 5, false), "it is the one that was due");
+        assert_eq!(reads.end(2, 5, false), Came::Follow);
+        assert!(!reads.take_due());
+        assert!(reads.begin(3, 5, false));
+        assert_eq!(reads.end(3, 5, true), Came::Again);
+        assert!(reads.take_due());
     }
 
     #[test]

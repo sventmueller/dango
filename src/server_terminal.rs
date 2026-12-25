@@ -20,7 +20,7 @@ const CLOSE: Duration = Duration::from_secs(3);
 /// The way of view `view` into the server's terminal that was asked for off the main thread before its shell starts
 /// (docs/phase-30.md, E437); `None` where its shell runs in the app.
 pub(crate) fn relay_view(cx: &AppContext, view: u64, options: &Options) -> Option<ide_ui_terminal::Relay> {
-    let terminal = cx.server_tabs().take_prepared(view)?;
+    let terminal = cx.server_tabs().starts.take_prepared(view)?;
     joined(cx, options, terminal)
 }
 

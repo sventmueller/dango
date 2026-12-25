@@ -13,6 +13,7 @@ use ide_companion::{
 };
 use ide_core::explain::Explained;
 use ide_core::main_thread::{main_after, main_soon};
+use ide_core::reading::{Ended, Ticket};
 use ide_thread::Attachment;
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSApplication;
@@ -77,28 +78,26 @@ pub(crate) fn launched(cx: &State, mtm: MainThreadMarker) {
     });
     crate::thread_records::sweep(link);
     crate::answering::sweep(cx);
-    if !cx.commands.polling.replace(true) {
-        restart(cx);
+    let round = cx.commands.polling.borrow_mut().start();
+    poll_soon(round);
+}
+
+fn poll_soon(round: Option<u64>) {
+    if let Some(round) = round {
+        main_soon(move || poll(Back, round));
     }
 }
 
-/// Starts a new round of the poll at once, ending the one that waits.
-fn restart(cx: &State) {
-    let tick = cx.commands.tick.get().wrapping_add(1);
-    cx.commands.tick.set(tick);
-    main_soon(move || poll(Back, tick));
-}
-
-/// A tick of the poll's round `tick`: every [`POLL_OFTEN`] while the iPhone app is in front, else every
-/// [`HINT_IDLE`], each on its own clock, so a read under way delays no tick.
-fn poll(back: Back, tick: u64) {
+/// A tick of the poll's round `round`, which ends once it is not the current one: every [`POLL_OFTEN`] while the iPhone
+/// app is in front, else every [`HINT_IDLE`], each on its own clock, so a read under way delays no tick.
+fn poll(back: Back, round: u64) {
     let next = back.with(|cx| {
         let commands = &cx.commands;
-        if commands.tick.get() != tick {
+        if !commands.polling.borrow().is_current(round) {
             return None;
         }
         if cx.link().is_none() {
-            commands.polling.set(false);
+            commands.polling.borrow_mut().stop();
             hold_awake(commands, false);
             return None;
         }
@@ -126,7 +125,7 @@ fn poll(back: Back, tick: u64) {
         Some(every)
     });
     if let Some(every) = next.flatten() {
-        main_after(every, move || poll(back, tick));
+        main_after(every, move || poll(back, round));
     }
 }
 
@@ -139,9 +138,8 @@ fn seen(cx: &State, seen: f64) {
     if !before && commands.often(now) {
         // Changes gathered for the longer window while no iPhone was in front go out now.
         publish(cx);
-        if commands.polling.get() {
-            restart(cx);
-        }
+        let round = commands.polling.borrow_mut().restart();
+        poll_soon(round);
     }
 }
 
@@ -166,10 +164,9 @@ fn read(cx: &State) {
     let Some(link) = cx.link() else {
         return;
     };
-    if cx.commands.reading.replace(true) {
-        cx.commands.reread.set(true);
+    let Some(ticket) = cx.commands.reading.borrow_mut().begin() else {
         return;
-    }
+    };
     latency("query start");
     let back = Back;
     link.cloud
@@ -211,7 +208,7 @@ fn read(cx: &State) {
                         *cx.commands.here.borrow_mut() = here;
                         take_presence(cx, presence);
                         note_sealed(cx, sealed);
-                        read_done(cx);
+                        read_done(cx, &ticket);
                         self::seen(cx, seen);
                         carry_out_queried(cx, commands);
                     });
@@ -220,7 +217,7 @@ fn read(cx: &State) {
             Err(why) => {
                 ide_core::diag::report("reading the iPhone's commands", why);
                 main_soon(move || {
-                    back.with(read_done);
+                    back.with(|cx| read_done(cx, &ticket));
                 });
             }
         });
@@ -265,9 +262,9 @@ fn note_sealed(cx: &State, sealed: bool) {
     }
 }
 
-fn read_done(cx: &State) {
-    cx.commands.reading.set(false);
-    if cx.commands.reread.replace(false) {
+fn read_done(cx: &State, ticket: &Ticket<()>) {
+    let ended = cx.commands.reading.borrow_mut().end(ticket);
+    if ended == (Ended::Current { again: true }) {
         read(cx);
     }
 }

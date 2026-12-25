@@ -149,7 +149,7 @@ fn a_save_during_a_copy_neither_waits_for_the_line_nor_is_undone_by_what_it_brin
     bench.mirror.sync(Trigger::Connected);
     std::fs::read(hold.join("packed")).unwrap();
     // The round that runs is the last, so nothing sets its mistakes right.
-    bench.mirror.inner.control.lock_ignoring_poison().paused = true;
+    bench.mirror.inner.control().held = true;
     let (done, saved) = std::sync::mpsc::channel();
     let (mirror, root) = (bench.mirror.clone(), bench.root.clone());
     let saving = std::thread::spawn(move || {
@@ -177,7 +177,7 @@ fn a_link_that_would_lead_out_from_its_new_place_does_not_move_along() {
     std::os::unix::fs::symlink("../../a.txt", bench.server.join("x/y/l")).unwrap();
     bench.mirror.sync_now(Trigger::Focus);
     assert_eq!(bench.here("x/y/l").as_deref(), Some("a\n"));
-    bench.mirror.inner.control.lock_ignoring_poison().paused = true;
+    bench.mirror.inner.control().held = true;
     bench.mirror.rename(&bench.copy("x/y"), &bench.copy("z")).unwrap();
     assert_eq!(bench.here("z/b.txt").as_deref(), Some("b\n"));
     assert!(std::fs::symlink_metadata(bench.copy("z/l")).is_err());
@@ -254,7 +254,7 @@ fn an_abort_at_any_step_leaves_the_old_content_or_the_new_and_a_second_write_fin
     for channel in [&bench.mirror.inner.short, &bench.mirror.inner.long] {
         channel.keep_path(&faults.path());
     }
-    bench.mirror.inner.control.lock_ignoring_poison().paused = true;
+    bench.mirror.inner.control().held = true;
     let file = bench.copy("a.txt");
     let (old, new) = (checksum(b"old\n"), checksum(b"new\n"));
     let mut step = 1;
@@ -295,7 +295,7 @@ fn losing(name: &str, files: &[(&str, &str)]) -> (Bench, Losses) {
     let losses = Losses::install(&bench.local, &bench.dir.join("losses"));
     bench.mirror.inner.short.close();
     bench.mirror.inner.long.close();
-    bench.mirror.inner.control.lock_ignoring_poison().paused = true;
+    bench.mirror.inner.control().held = true;
     (bench, losses)
 }
 

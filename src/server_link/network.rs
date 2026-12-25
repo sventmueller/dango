@@ -5,7 +5,7 @@ use ide_server::Client;
 use ide_wire::{Call, Listen, NetworkSettings, Reply};
 
 use super::connection;
-pub(crate) use crate::state::servers::Network;
+pub(crate) use crate::state::reach::Network;
 use crate::window::AppContext;
 
 /// Has the settings show the devices anew, as which iPhones may connect changed.
@@ -20,7 +20,9 @@ pub(super) fn refresh(cx: &AppContext) {
 
 /// The server reported `network`, `None` for no listener.
 pub(super) fn took(cx: &AppContext, network: Option<Network>) {
-    *cx.server().network.borrow_mut() = network;
+    if let Some(connected) = cx.server().reach.borrow_mut().connected_mut() {
+        connected.network = network;
+    }
     super::changed();
 }
 
@@ -84,4 +86,4 @@ fn ask(cx: &AppContext, call: Call) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

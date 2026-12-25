@@ -10,6 +10,7 @@ mod controller;
 mod fold;
 mod frames;
 mod keys;
+mod reaching;
 mod screen;
 mod stream;
 

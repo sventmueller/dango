@@ -65,7 +65,7 @@ pub mod thread;
 pub mod timer;
 
 pub use cancel::Cancel;
-pub use ide_base::{json, unknown};
+pub use ide_base::{json, reading, unknown};
 pub use identity::{Identity, identity, set_identity};
 pub use main_thread::{guarded, main_after, main_soon};
 pub use paths::{cache_dir, data_dir, home, logs_dir, set_home};

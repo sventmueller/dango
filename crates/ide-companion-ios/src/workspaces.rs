@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use dispatch2::{DispatchQueue, MainThreadBound};
+use ide_base::reading::{Ended, Reading};
 use ide_cloud::CloudError;
 
 use ide_companion::{
@@ -51,8 +52,8 @@ pub(crate) struct Ivars {
     hosts: RefCell<Vec<ide_companion::Host>>,
     publications: RefCell<Vec<Publication>>,
     active: RefCell<Option<Rc<Snapshots>>>,
-    loading: Cell<bool>,
-    reload: Cell<bool>,
+    /// The query for every Mac's snapshot.
+    reading: RefCell<Reading<()>>,
     /// The sections before the Macs' with their titles: what needs the user, then what works, each while there is any.
     leads: RefCell<Vec<(&'static str, Vec<Attention>)>>,
     /// What the widget shows, so the same content does not redraw it.
@@ -250,8 +251,7 @@ impl WorkspacesController {
             hosts: RefCell::new(hosts),
             publications: RefCell::default(),
             active: RefCell::default(),
-            loading: Cell::new(false),
-            reload: Cell::new(false),
+            reading: RefCell::new(Reading::new(())),
             loaded: Cell::new(demo),
             pending: RefCell::new(None),
             drawn: RefCell::default(),
@@ -344,14 +344,15 @@ impl WorkspacesController {
         self.expire();
         // Reads of a server that overlap are one, so a paired server never waits for iCloud's answer.
         self.load_direct();
-        if self.ivars().loading.replace(true) {
-            self.ivars().reload.set(true);
+        let Some(ticket) = self.ivars().reading.borrow_mut().begin() else {
             return;
-        }
+        };
         self.take_grants();
         let mtm = self.mtm();
         let this = MainThreadBound::new(Weak::from(self), mtm);
+        let mut asked = Some((ticket, this));
         with_cloud(mtm, |cloud| {
+            let Some((ticket, this)) = asked.take() else { return };
             link::publications(cloud, move |found| {
                 DispatchQueue::main().exec_async(move || {
                     let Some(mtm) = MainThreadMarker::new() else {
@@ -359,9 +360,9 @@ impl WorkspacesController {
                     };
                     if let Some(this) = this.get(mtm).load() {
                         guarded((), || {
-                            this.ivars().loading.set(false);
+                            let ended = this.ivars().reading.borrow_mut().end(&ticket);
                             this.show(found);
-                            if this.ivars().reload.replace(false) {
+                            if ended == (Ended::Current { again: true }) {
                                 this.load();
                             }
                         });
@@ -369,6 +370,9 @@ impl WorkspacesController {
                 });
             });
         });
+        if asked.is_some() {
+            self.ivars().reading.borrow_mut().abandon();
+        }
     }
 
     /// Reads the snapshot of record `record` by name, as a push about it names it, and shows it; a query may not see

@@ -10,20 +10,30 @@ use super::rejoins::Follows;
 /// The reads of one session.
 #[derive(Default)]
 pub(super) struct Reads {
-    running: bool,
-    /// Whether news came while one ran.
-    again: bool,
+    state: State,
     /// Counts the reads, so a pause that was overtaken ends in nothing.
     round: u64,
-    /// Whether the next read waits for its pause.
-    pausing: bool,
-    /// Whether an answer could not be read.
-    unreadable: bool,
     backoff: Backoff,
     /// The feeds that take the whole thread with the next read, as what they drained is lost (E427, F19).
     owed: Vec<SubscriberId>,
-    /// Those that take it with the read under way.
-    whole: Vec<SubscriberId>,
+}
+
+#[derive(Debug, PartialEq, Eq, Default)]
+enum State {
+    #[default]
+    Idle,
+    Running {
+        /// Whether news came meanwhile.
+        again: bool,
+        /// Whether a rejoin learned meanwhile that the other side's answers cannot be read.
+        unreadable: bool,
+        /// The feeds that take the whole thread with this read.
+        whole: Vec<SubscriberId>,
+    },
+    /// The last read failed, and the next waits for its pause.
+    Pausing,
+    /// An answer could not be read, so no read starts until the session is joined again.
+    Unreadable,
 }
 
 /// What a read found.
@@ -43,17 +53,24 @@ impl Reads {
     /// Starts a read and names the feeds that take the whole thread with it; `None` while one runs, which another
     /// follows, while the next waits for its pause, which takes in what is new by then, or after an unreadable answer.
     pub(super) fn begin(&mut self) -> Option<&[SubscriberId]> {
-        if self.running {
-            self.again = true;
-            return None;
+        match &mut self.state {
+            State::Running { again, .. } => {
+                *again = true;
+                return None;
+            }
+            State::Pausing | State::Unreadable => return None,
+            State::Idle => {}
         }
-        if self.pausing || self.unreadable {
-            return None;
-        }
-        self.running = true;
         self.round += 1;
-        self.whole = std::mem::take(&mut self.owed);
-        Some(&self.whole)
+        self.state = State::Running {
+            again: false,
+            unreadable: false,
+            whole: std::mem::take(&mut self.owed),
+        };
+        match &self.state {
+            State::Running { whole, .. } => Some(whole),
+            State::Idle | State::Pausing | State::Unreadable => None,
+        }
     }
 
     /// The next read takes the whole thread for `feed`; whether the read under way did not already, so the loss is new.
@@ -61,14 +78,20 @@ impl Reads {
         if !self.owed.contains(&feed) {
             self.owed.push(feed);
         }
-        !self.whole.contains(&feed)
+        !matches!(&self.state, State::Running { whole, .. } if whole.contains(&feed))
     }
 
     /// The read under way `found` this; what follows.
     pub(super) fn end(&mut self, found: Found) -> Follows {
-        self.running = false;
-        self.whole.clear();
-        let again = std::mem::take(&mut self.again);
+        let (again, unreadable) = match std::mem::take(&mut self.state) {
+            State::Running { again, unreadable, .. } => (again, unreadable),
+            State::Idle | State::Pausing => (false, false),
+            State::Unreadable => (false, true),
+        };
+        if unreadable {
+            self.state = State::Unreadable;
+            return Follows::Nothing;
+        }
         match found {
             Found::Everything => {
                 self.backoff = Backoff::default();
@@ -76,12 +99,12 @@ impl Reads {
             }
             Found::Gap => Follows::Now,
             Found::Failed { connected: true } => {
-                self.pausing = true;
+                self.state = State::Pausing;
                 Follows::Later(self.backoff.next_pause(), self.round)
             }
             Found::Failed { connected: false } => Follows::Nothing,
             Found::Unreadable => {
-                self.unreadable();
+                self.state = State::Unreadable;
                 Follows::Nothing
             }
         }
@@ -89,23 +112,27 @@ impl Reads {
 
     /// Whether the pause after round `round` still holds the next read back, which it no longer does then.
     pub(super) fn pause_over(&mut self, round: u64) -> bool {
-        let due = self.pausing && !self.running && self.round == round;
+        let due = self.state == State::Pausing && self.round == round;
         if due {
-            self.pausing = false;
+            self.state = State::Idle;
         }
         due
     }
 
     /// The other side's answers cannot be read, so none is asked for.
     pub(super) fn unreadable(&mut self) {
-        self.unreadable = true;
-        self.pausing = false;
+        match &mut self.state {
+            State::Running { unreadable, .. } => *unreadable = true,
+            State::Idle | State::Pausing | State::Unreadable => self.state = State::Unreadable,
+        }
     }
 
     /// The session is joined anew with whole snapshots, so nothing is owed and nothing holds a read back.
     pub(super) fn joined(&mut self) {
-        self.pausing = false;
-        self.unreadable = false;
+        match &mut self.state {
+            State::Running { unreadable, .. } => *unreadable = false,
+            State::Idle | State::Pausing | State::Unreadable => self.state = State::Idle,
+        }
         self.backoff = Backoff::default();
         self.owed.clear();
     }
@@ -189,5 +216,33 @@ mod tests {
         let (_, round) = pause(reads.end(LOST));
         reads.joined();
         assert!(!reads.pause_over(round));
+    }
+
+    #[test]
+    fn a_read_under_way_as_a_rejoin_learned_that_nothing_can_be_read_is_the_last() {
+        for found in [Found::Everything, Found::Gap, LOST, Found::Unreadable] {
+            let mut reads = Reads::default();
+            reads.begin();
+            assert!(reads.begin().is_none(), "news while it runs");
+            reads.unreadable();
+            assert_eq!(reads.end(found), Follows::Nothing, "{found:?}");
+            assert!(reads.begin().is_none());
+            reads.joined();
+            assert!(reads.begin().is_some());
+        }
+    }
+
+    #[test]
+    fn a_session_joined_while_a_read_runs_keeps_the_news_that_came_meanwhile() {
+        let mut reads = Reads::default();
+        reads.begin();
+        assert!(reads.begin().is_none());
+        reads.unreadable();
+        reads.joined();
+        assert!(reads.begin().is_none(), "one at a time");
+        assert_eq!(reads.end(Found::Everything), Follows::Now);
+        reads.unreadable();
+        reads.joined();
+        assert!(reads.begin().is_some(), "nothing holds the next one back");
     }
 }

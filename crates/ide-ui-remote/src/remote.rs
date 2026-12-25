@@ -223,8 +223,7 @@ impl Remote {
             forwards: RefCell::new(Vec::new()),
             server: RefCell::default(),
             served: RefCell::new(None),
-            restart_due: Cell::new(false),
-            restart_look: Cell::new(false),
+            restart: RefCell::default(),
         })
     }
 
@@ -258,7 +257,7 @@ impl Remote {
         std::mem::replace(&mut *self.mirror.lock_ignoring_poison(), mirror).close();
         *self.connection.borrow_mut() = connection;
         *self.target.borrow_mut() = target;
-        self.restart_due.set(false);
+        self.restart.borrow_mut().over();
         self.home.borrow_mut().take();
         self.connect();
     }

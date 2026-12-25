@@ -8,18 +8,21 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use ide_core::explain::Explained;
 use ide_remote::Target;
-use ide_server::{Client, Question};
+use ide_remote::restart::Restart;
+use ide_server::Question;
 use ide_server_sessions::Reconnects;
 use ide_server_sessions::tabs::plan::Closing;
 use ide_server_sessions::tabs::{Bindings, ListReads, Local};
 use ide_servers::failure::Failure;
-use ide_wire::{DeviceInfo, Event, NetworkState, Reply, Status};
+use ide_wire::{Event, Reply};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::NSObjectProtocol;
+
+use super::reach::Reach;
+use super::terminal_starts::TerminalStarts;
 
 /// What waits for the first look for the server, run with the app context `C`.
 pub(crate) type Settled<C> = Box<dyn FnOnce(&C)>;
@@ -46,28 +49,24 @@ pub(crate) trait HearsServer<C> {
     fn disconnected(&self, cx: &C);
 }
 
+/// The first look for the server at launch.
+pub(crate) enum FirstLook<C> {
+    /// It is not over yet; what waits for that, such as the terminals the window restores.
+    Runs(Vec<Settled<C>>),
+    /// It is over, connected or not.
+    Over,
+}
+
 /// The connection and what the server said last.
 pub(crate) struct Link<C: 'static> {
     pub(crate) hears: OnceCell<&'static dyn HearsServer<C>>,
-    pub(crate) client: RefCell<Option<Arc<Client>>>,
-    pub(crate) status: RefCell<Option<Status>>,
+    pub(crate) reach: RefCell<Reach>,
     pub(crate) fronts: Arc<ide_servers::terminals::Fronts>,
-    /// The first look for the server at launch is over, connected or not.
-    pub(crate) settled: Cell<bool>,
-    /// What waits for that, such as the terminals the window restores.
-    pub(crate) waiting: RefCell<Vec<Settled<C>>>,
+    pub(crate) first_look: RefCell<FirstLook<C>>,
     /// A self-test's server goes on when its app quits.
     pub(crate) keep: Cell<bool>,
-    /// The network listener and the paired devices, as the server reported them last.
-    pub(crate) network: RefCell<Option<Network>>,
-    /// The user was asked to restart a server of an older build, and the app waits for it if they chose so.
-    pub(crate) restart_due: Cell<bool>,
-    /// Why the last look found no server to talk to, when more went wrong than none running.
-    pub(crate) failure: RefCell<Option<Explained>>,
-    /// A server of 1.0.48 still runs, with the status kept here, and nothing in it is reached until it restarted.
-    pub(crate) older: Cell<bool>,
-    /// The server that runs speaks no protocol of this app, so one of the two has to be updated.
-    pub(crate) mismatch: Cell<bool>,
+    /// The restart of a server of an older build.
+    pub(crate) restart: RefCell<Restart>,
     /// Counts the connections, so the end of one the app already gave up on leaves the next alone.
     pub(crate) generation: Cell<u64>,
     /// A look for the server is under way.
@@ -79,29 +78,16 @@ impl<C: 'static> Default for Link<C> {
     fn default() -> Link<C> {
         Link {
             hears: OnceCell::new(),
-            client: RefCell::default(),
-            status: RefCell::default(),
+            reach: RefCell::default(),
             fronts: Arc::default(),
-            settled: Cell::default(),
-            waiting: RefCell::default(),
+            first_look: RefCell::new(FirstLook::Runs(Vec::new())),
             keep: Cell::default(),
-            network: RefCell::default(),
-            restart_due: Cell::default(),
-            failure: RefCell::default(),
-            older: Cell::default(),
-            mismatch: Cell::default(),
+            restart: RefCell::default(),
             generation: Cell::default(),
             looking: Cell::default(),
             reconnects: Reconnects::default(),
         }
     }
-}
-
-/// The listener and the devices as the server reported them last.
-#[derive(Debug, Clone)]
-pub(crate) struct Network {
-    pub(crate) state: NetworkState,
-    pub(crate) devices: Vec<DeviceInfo>,
 }
 
 /// What the Mac keeps of the server's tabs while it runs.
@@ -120,17 +106,7 @@ pub(crate) struct ServerTabs {
     pub(crate) opening: RefCell<HashSet<String>>,
     /// Each remote workspace on its machine's server, by the stand-ins folder.
     pub(crate) there: RefCell<HashMap<PathBuf, There>>,
-    /// The terminal views whose tab's open or start is on the way.
-    pub(crate) starting: RefCell<HashSet<u64>>,
-    /// The server's terminal each view joins as it starts, as its tab answered.
-    pub(crate) prepared: RefCell<HashMap<u64, u64>>,
-    /// The terminal views that wait for their folder to be trusted (E441).
-    pub(crate) locked: RefCell<HashSet<u64>>,
-    /// The terminal views whose open got no answer, which start again under the same key as the lists are read (F4).
-    pub(crate) unanswered: RefCell<HashSet<u64>>,
-    /// The restored terminal views whose terminal the server lost, as it does when it restarts with the Mac: they start
-    /// once its list, which may keep their tab, was followed.
-    pub(crate) lost: RefCell<HashSet<u64>>,
+    pub(crate) starts: TerminalStarts,
     /// The key under which each terminal view without a tab opens its terminal, until the server told what came of it.
     pub(crate) apart: RefCell<HashMap<u64, String>>,
     /// Whether the closes kept on disk were read (C11).
@@ -142,11 +118,6 @@ pub(crate) struct ServerTabs {
 }
 
 impl ServerTabs {
-    /// The server's terminal view `view` starts in, taken once: the one its tab answered with.
-    pub(crate) fn take_prepared(&self, view: u64) -> Option<u64> {
-        self.prepared.borrow_mut().remove(&view)
-    }
-
     /// The title of the server's tab that terminal view `view` shows, which its tab carries until the shell names it.
     pub(crate) fn title_of(&self, view: u64) -> Option<String> {
         let kept = self.bindings.kept();

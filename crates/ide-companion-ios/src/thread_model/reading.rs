@@ -32,8 +32,22 @@ pub(crate) enum Next {
     Afresh,
     /// The tail did not suffice: read the whole thread.
     Whole,
-    /// The thread shows as read, or stays as it is.
-    Show(Option<Box<ThreadView>>, Outcome),
+    /// The thread shows as read, or stays as it is; `again` where another read was asked for meanwhile, which the
+    /// caller asks for then.
+    Show {
+        view: Option<Box<ThreadView>>,
+        outcome: Outcome,
+        again: bool,
+    },
+}
+
+/// The read that runs, which a tail that does not suffice keeps running for the whole thread.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Round {
+    #[default]
+    Idle,
+    /// `again` where another was asked for meanwhile.
+    Running { again: bool },
 }
 
 #[derive(Debug, Default)]
@@ -42,25 +56,20 @@ pub(crate) struct Reading {
     copy: ThreadCopy,
     /// The generation reads are tagged with and what the last one came to.
     reads: Reads,
-    /// A read is under way, and another was asked for meanwhile.
-    busy: bool,
-    again: bool,
+    round: Round,
 }
 
 impl Reading {
     /// Asks for a read; false while one is under way, after which it is made, since the record may have changed after
     /// that one began.
     pub(crate) fn ask(&mut self) -> bool {
-        if self.busy {
-            self.again = true;
-            return false;
-        }
-        self.busy = true;
-        true
+        let runs = self.busy();
+        self.round = Round::Running { again: runs };
+        !runs
     }
 
     pub(crate) fn busy(&self) -> bool {
-        self.busy
+        self.round != Round::Idle
     }
 
     /// The read to make for `session`: of the tail alone, unless the copy needs the whole thread or `whole` asks for it.
@@ -72,17 +81,16 @@ impl Reading {
         }
     }
 
-    /// The read could not even be asked for.
+    /// The read could not even be asked for, nor could one that was wanted after it.
     pub(crate) fn unasked(&mut self) {
-        self.busy = false;
+        self.round = Round::Idle;
         self.reads.ended(Outcome::Unreachable);
     }
 
     /// Takes in what `came` while the screen shows `session`.
     pub(crate) fn came(&mut self, came: Came, session: &str) -> Next {
         if !self.reads.current(&came.tag, session) {
-            self.busy = false;
-            self.again = false;
+            self.round = Round::Idle;
             return Next::Afresh;
         }
         self.copy = came.copy;
@@ -101,13 +109,8 @@ impl Reading {
                 None
             }
         };
-        self.busy = false;
-        Next::Show(view, outcome)
-    }
-
-    /// Whether another read was asked for while the last one ran; asked once.
-    pub(crate) fn again(&mut self) -> bool {
-        std::mem::take(&mut self.again)
+        let again = std::mem::take(&mut self.round) == Round::Running { again: true };
+        Next::Show { view, outcome, again }
     }
 
     /// The screen shows another session from now on: a read under way no longer counts, nor does what was read.
@@ -210,6 +213,14 @@ mod tests {
         )
     }
 
+    fn shown(outcome: Outcome, again: bool) -> Next {
+        Next::Show {
+            view: None,
+            outcome,
+            again,
+        }
+    }
+
     fn behind(reading: &Reading, feed: &Feed) -> Behind {
         reading.behind(feed, &Listing::default(), false, false, false)
     }
@@ -226,22 +237,29 @@ mod tests {
         let mut reading = Reading::default();
         assert!(reading.ask());
         assert!(!reading.ask() && !reading.ask());
-        read(&mut reading, "s", Ok(Taken::Unchanged), true);
+        assert_eq!(
+            read(&mut reading, "s", Ok(Taken::Unchanged), true),
+            shown(Outcome::Current, true)
+        );
         assert!(!reading.busy());
-        assert!(reading.again());
-        assert!(!reading.again());
+        assert!(reading.ask());
+        assert_eq!(
+            read(&mut reading, "s", Ok(Taken::Unchanged), true),
+            shown(Outcome::Current, false)
+        );
     }
 
     #[test]
     fn a_tail_that_does_not_fit_leads_to_one_read_of_the_whole() {
         let mut reading = Reading::default();
         reading.ask();
+        reading.ask();
         assert_eq!(read(&mut reading, "s", Ok(Taken::Whole), false), Next::Whole);
         assert!(reading.busy(), "the read goes on");
         assert_eq!(
             read(&mut reading, "s", Ok(Taken::Whole), true),
-            Next::Show(None, Outcome::Pending),
-            "never in a circle"
+            shown(Outcome::Pending, true),
+            "never in a circle, and what was asked for during the tail still follows"
         );
         assert!(!reading.busy());
     }
@@ -260,8 +278,13 @@ mod tests {
             whole: true,
         };
         assert_eq!(reading.came(came, "s2"), Next::Afresh);
-        assert!(!reading.busy() && !reading.again());
+        assert!(!reading.busy());
         assert!(reading.ask());
+        assert_eq!(
+            read(&mut reading, "s2", Ok(Taken::Unchanged), true),
+            shown(Outcome::Current, false),
+            "the fresh read is the one asked for before"
+        );
     }
 
     #[test]
@@ -270,7 +293,7 @@ mod tests {
         let mut feed = Feed::default();
         assert_eq!(behind(&reading, &feed), Behind::Loading, "nothing was read yet");
         let next = read(&mut reading, "s", Err(Some("Kein Netz.".into())), true);
-        assert_eq!(next, Next::Show(None, Outcome::Unreachable));
+        assert_eq!(next, shown(Outcome::Unreachable, false));
         feed.show(None, 0.0);
         let Behind::Blank(blank) = behind(&reading, &feed) else {
             panic!("the reason shows");
@@ -293,6 +316,21 @@ mod tests {
         let mut feed = Feed::default();
         feed.show(None, 0.0);
         assert_eq!(symbol(behind(&reading, &feed)), "icloud.slash");
+    }
+
+    #[test]
+    fn a_whole_read_that_could_not_be_asked_for_leaves_no_second_read_behind() {
+        let mut reading = Reading::default();
+        reading.ask();
+        reading.ask();
+        assert_eq!(read(&mut reading, "s", Ok(Taken::Whole), false), Next::Whole);
+        reading.unasked();
+        assert!(reading.ask());
+        assert_eq!(
+            read(&mut reading, "s", Ok(Taken::Unchanged), true),
+            shown(Outcome::Current, false),
+            "this read began after the one asked for"
+        );
     }
 
     #[test]

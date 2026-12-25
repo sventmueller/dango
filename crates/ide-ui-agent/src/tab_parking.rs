@@ -58,7 +58,7 @@ impl Parking {
         self.watch(tab);
         let parkable = self.parkable(tab).and_then(|session| match session.process_id() {
             Some(process) => Some((session, Some(process))),
-            None if session.runs_elsewhere() && !self.released.get() => Some((session, None)),
+            None if session.runs_elsewhere() && !self.resting.borrow().is_released() => Some((session, None)),
             None => None,
         });
         let mut hidden = self.hidden.get();
@@ -104,7 +104,7 @@ impl Parking {
             return;
         }
         tab.persist();
-        self.released.set(true);
+        self.resting.borrow_mut().release();
         let source = tab.state.borrow_mut().end();
         source.end();
         tab.refresh();
@@ -132,7 +132,7 @@ impl Parking {
             return;
         }
         tab.persist();
-        self.process.set(Some(process));
+        self.resting.borrow_mut().park(process);
         let source = tab.state.borrow_mut().end();
         source.end();
         tab.refresh();
@@ -166,7 +166,7 @@ impl Parking {
             tab.launcher.start(tab);
             return;
         }
-        self.deferred.set(true);
+        self.defer();
         tab.refresh();
         let Some((transcript, session)) = tab
             .state
@@ -200,7 +200,7 @@ impl Parking {
                 // A start that came first and found no conversation, as one whose connection was not open yet,
                 // takes it as well, as long as no session runs on it.
                 if let Some(tab) = MainThreadMarker::new().and_then(|mtm| bound.get(mtm).upgrade())
-                    && (tab.parking.deferred.get() || !tab.state.borrow().source().is_live())
+                    && (tab.parking.is_deferred() || !tab.state.borrow().source().is_live())
                     && tab.state.borrow().thread().entries(&Lane::Main).is_empty()
                 {
                     tab.absorb(rebuilt, &[Change::Cleared]);
@@ -215,7 +215,7 @@ impl Parking {
     /// Starts the CLI of a restored tab that waited for it, once the tab is in front and, in a remote workspace, its
     /// connection is open; the connection wakes it again when it opens.
     pub(crate) fn wake_deferred(&self, tab: &AgentTab) {
-        if self.deferred.get() && tab.is_shown() && !ide_remote::registry::waits_for_connection(tab.cwd()) {
+        if self.is_deferred() && tab.is_shown() && !ide_remote::registry::waits_for_connection(tab.cwd()) {
             tab.launcher.start(tab);
         }
     }
@@ -226,9 +226,9 @@ impl Parking {
         if tab.state.borrow().queue().is_empty() {
             return;
         }
-        let Some(process) = self.process.get() else {
-            let waiting = self.deferred.get() || self.released.get();
-            if waiting && !ide_remote::registry::waits_for_connection(tab.cwd()) {
+        let process = self.resting.borrow().process();
+        let Some(process) = process else {
+            if self.waits() && !ide_remote::registry::waits_for_connection(tab.cwd()) {
                 tab.launcher.start(tab);
             }
             return;
@@ -257,20 +257,19 @@ pub(crate) fn lost(tab: &AgentTab) {
     };
     tab.persist();
     let waiting = crate::flow::lose(tab, &own);
-    tab.parking.released.set(true);
-    tab.parking.lost.set(true);
+    tab.parking.resting.borrow_mut().lose();
     tab.refresh();
     if crate::flow::starts_now(waiting, tab.is_shown()) {
         tab.launcher.start(tab);
     } else {
-        tab.parking.deferred.set(true);
+        tab.parking.defer();
     }
 }
 
 /// The server runs the server's tab `tab` shows, as another device started it again: a tab that lost its session
 /// joins it now (F1).
 pub fn server_tab_runs(tab: &AgentTab) {
-    if tab.parking.lost.get() && !tab.state.borrow().source().is_live() {
+    if tab.parking.resting.borrow().is_lost() && !tab.state.borrow().source().is_live() {
         tab.launcher.start(tab);
     }
 }

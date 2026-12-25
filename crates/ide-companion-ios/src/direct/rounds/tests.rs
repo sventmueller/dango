@@ -127,7 +127,7 @@ fn a_server_is_read_once_at_a_time_and_once_more_when_asked_for_meanwhile() {
         "the second call came before the read started"
     );
     routes.finish(&one, started, found(1));
-    assert!(routes.release(&one));
+    assert!(routes.release(&one, started));
     assert!(routes.next().is_none());
 
     assert_eq!(routes.begin(&servers), 1);
@@ -136,10 +136,10 @@ fn a_server_is_read_once_at_a_time_and_once_more_when_asked_for_meanwhile() {
     assert_eq!(routes.begin(&servers), 0);
     assert!(routes.waiting.is_empty());
     routes.finish(&one, started, found(1));
-    assert!(!routes.release(&one), "all were tried before");
+    assert!(!routes.release(&one, started), "all were tried before");
     let (one, started) = routes.next().expect("once more");
     routes.finish(&one, started, found(1));
-    routes.release(&one);
+    routes.release(&one, started);
     assert!(routes.next().is_none());
     assert_eq!(routes.workers, 0);
 }
@@ -156,7 +156,7 @@ fn a_server_that_moved_while_it_was_read_is_read_again_where_it_is_now() {
     routes.begin(std::slice::from_ref(&moved));
     routes.finish(&before, started, found(1));
     assert_eq!(routes.route("p1"), Some(&moved), "a command goes there as well");
-    routes.release(&before);
+    routes.release(&before, started);
     assert_eq!(routes.next().unwrap().0, moved);
 }
 
@@ -202,7 +202,41 @@ fn a_server_forgotten_while_it_is_read_tells_nothing() {
     routes.begin(&[server(2)]);
     assert!(routes.finish(&one, started, found(1)).is_none());
     assert_eq!(routes.route("p1"), None);
-    assert!(!routes.release(&one), "the other was not tried yet");
+    assert!(!routes.release(&one, started), "the other was not tried yet");
+}
+
+#[test]
+fn a_server_paired_again_while_its_old_read_runs_keeps_its_one_place_in_the_queue() {
+    let mut routes = Routes::new();
+    let servers = [server(1)];
+    routes.begin(&servers);
+    let (old, old_started) = routes.next().unwrap();
+    routes.begin(&[]);
+    routes.begin(&servers);
+    routes.release(&old, old_started);
+    routes.begin(&servers);
+    assert_eq!(routes.waiting.len(), 1);
+    let (one, started) = routes.next().unwrap();
+    routes.begin(&servers);
+    assert!(routes.waiting.is_empty(), "it is being read");
+    routes.release(&one, started);
+    assert_eq!(routes.waiting.len(), 1, "once more");
+}
+
+#[test]
+fn the_end_of_an_old_read_does_not_end_the_one_that_runs_since_the_server_was_paired_again() {
+    let mut routes = Routes::new();
+    let servers = [server(1)];
+    routes.begin(&servers);
+    let (old, old_started) = routes.next().unwrap();
+    routes.begin(&[]);
+    routes.begin(&servers);
+    let (new, started) = routes.next().unwrap();
+    routes.release(&old, old_started);
+    routes.begin(&servers);
+    assert!(routes.waiting.is_empty(), "the new read still runs");
+    routes.release(&new, started);
+    assert_eq!(routes.waiting.len(), 1);
 }
 
 #[test]

@@ -61,7 +61,7 @@ pub(super) fn took_in(cx: &AppContext, server: Option<&std::path::Path>, epoch: 
         super::closes::forget(cx.server_tabs().bindings.renew(server));
     }
     super::closes::took_in(cx, server, lists);
-    let unanswered: Vec<u64> = cx.server_tabs().unanswered.borrow_mut().drain().collect();
+    let unanswered = cx.server_tabs().starts.take_unanswered();
     for view in unanswered.into_iter().filter_map(ide_ui_terminal::find) {
         crate::terminal::wake(cx, &view);
     }
@@ -92,7 +92,7 @@ pub(super) fn follow(cx: &Rc<AppContext>, controller: &WindowController, list: &
     carry(cx, controller, &shown, steps, list, source);
     for (tab, _) in &shown {
         if let Local::Terminal(id) = tab.local
-            && cx.server_tabs().lost.borrow_mut().remove(&id)
+            && cx.server_tabs().starts.take_awaiting(id)
             && let Some(view) = ide_ui_terminal::find(id)
         {
             crate::terminal::wake(cx, &view);

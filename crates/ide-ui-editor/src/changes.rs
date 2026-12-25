@@ -90,9 +90,7 @@ pub(crate) fn edited(view: &EditorTextView, change: &Change) {
     if let Some(since) = &mut marks.since {
         since.note(change);
     }
-    if let Some(following) = &mut marks.following {
-        following.note(change);
-    }
+    marks.comparing.edited(change);
 }
 
 /// Something in a `.git` folder changed: the commit or the index may have moved.
@@ -106,15 +104,7 @@ pub(crate) fn compare(view: &EditorTextView) {
 }
 
 fn request(view: &EditorTextView, request: Request) {
-    let mut marks = view.ivars().marks.borrow_mut();
-    marks.asked += 1;
-    // An outstanding HEAD read can carry information a plain comparison still needs.
-    marks.pending = Some(
-        request
-            .max(marks.running.unwrap_or(request))
-            .max(marks.pending.unwrap_or(request)),
-    );
-    drop(marks);
+    view.ivars().marks.borrow_mut().comparing.ask(request);
     start(view);
 }
 
@@ -138,21 +128,18 @@ struct Answer {
 
 fn start(view: &EditorTextView) {
     let snapshot = view.document().snapshot();
-    let (request, asked, head, index, previous) = {
+    let (request, head, index, previous) = {
         let mut marks = view.ivars().marks.borrow_mut();
-        if marks.running.is_some() {
+        let Some(request) = marks.comparing.begin(snapshot.revision()) else {
             return;
-        }
-        let Some(request) = marks.pending.take() else { return };
-        marks.running = Some(request);
-        marks.following = Some(Since::new(snapshot.revision()));
+        };
         let previous = marks
             .since
             .as_ref()
             .and_then(|since| since.reaching(snapshot.revision()))
             .filter(|_| request == Request::Compare && marks.revision.is_some())
             .map(|touched| (marks.hunks.clone(), touched.clone()));
-        (request, marks.asked, marks.head.clone(), marks.index.clone(), previous)
+        (request, marks.head.clone(), marks.index.clone(), previous)
     };
     let path = view.document().path().map(Path::to_path_buf);
     let source = path.as_deref().map(|path| source(view, path));
@@ -176,17 +163,15 @@ fn start(view: &EditorTextView) {
                     return;
                 };
                 if view.window().is_some() {
-                    deliver(&view, asked, answer);
+                    deliver(&view, answer);
                 } else {
-                    view.ivars().marks.borrow_mut().set_aside();
+                    view.ivars().marks.borrow_mut().comparing.set_aside();
                 }
             })
         },
     );
     if queued.is_err() {
-        let mut marks = view.ivars().marks.borrow_mut();
-        marks.running = None;
-        marks.pending = Some(request);
+        view.ivars().marks.borrow_mut().comparing.set_aside();
         let editor = MainThreadBound::new(Weak::from(view), view.mtm());
         crate::util::main_after(Duration::from_millis(50), move || {
             if let Some(view) = MainThreadMarker::new().and_then(|mtm| editor.get(mtm).load())
@@ -198,19 +183,18 @@ fn start(view: &EditorTextView) {
     }
 }
 
-fn deliver(view: &EditorTextView, asked: u64, answer: Option<Option<Answer>>) {
+fn deliver(view: &EditorTextView, answer: Option<Option<Answer>>) {
     let changed = {
         let mut marks = view.ivars().marks.borrow_mut();
-        marks.running = None;
-        let following = marks.following.take();
-        if let Some(answer) = answer.filter(|_| marks.asked == asked) {
+        let following = marks.comparing.end();
+        if let (Some(answer), Some(following)) = (answer, following) {
             if let Some(Answer { head, index, found }) = answer {
                 marks.head = Some(head);
                 marks.index = index;
                 marks.hunks = found.hunks;
                 marks.lines = found.lines;
                 marks.revision = Some(found.revision);
-                marks.since = following;
+                marks.since = Some(following);
             } else {
                 forget(&mut marks);
             }
@@ -238,8 +222,7 @@ fn forget(marks: &mut Marks) {
 pub(crate) fn release(view: &EditorTextView) {
     dismiss(view);
     let mut marks = view.ivars().marks.borrow_mut();
-    marks.asked += 1;
-    marks.pending = None;
+    marks.comparing.give_up();
     forget(&mut marks);
     marks.shown = None;
 }
@@ -254,8 +237,7 @@ pub(crate) fn held(view: &EditorTextView) -> usize {
 fn clear(view: &EditorTextView) {
     {
         let mut marks = view.ivars().marks.borrow_mut();
-        marks.asked += 1;
-        marks.pending = None;
+        marks.comparing.give_up();
         forget(&mut marks);
     }
     crate::columns::redraw_gutter(view);
@@ -502,20 +484,6 @@ mod tests {
             since: Some(Since::new(Revision::FIRST)),
             ..Marks::default()
         }
-    }
-
-    #[test]
-    fn a_comparison_that_ends_without_a_window_lets_the_next_one_start() {
-        let mut marks = Marks {
-            running: Some(Request::Reload),
-            pending: Some(Request::Compare),
-            ..Marks::default()
-        };
-        marks.set_aside();
-        assert!(marks.running.is_none());
-        assert!(marks.pending == Some(Request::Reload));
-        marks.set_aside();
-        assert!(marks.pending == Some(Request::Reload));
     }
 
     #[test]

@@ -5,12 +5,14 @@ use std::time::{Duration, Instant};
 use ide_cloud::{Priority, Value};
 use ide_companion::{FIELD, RECORD_TYPE};
 use ide_core::explain::Explained;
+use ide_core::main_thread::main_after;
 
 use crate::back::{on_main, soon_or_after, state};
 use crate::host::installed;
 use crate::report::{modes_now, report};
 use crate::snapshot::snapshot;
 use crate::state::State;
+use crate::upload::{After, Turn};
 use crate::{notices, thread_records};
 
 /// How long until a write or an opening of the link that failed is tried again.
@@ -69,21 +71,21 @@ pub(crate) fn heartbeat(cx: &State) {
 pub(crate) fn publish(cx: &State) {
     cx.settle.fired(Instant::now());
     report_now(cx);
-    if cx.writing.get() {
-        cx.dirty.set(true);
+    let Some(open) = cx.link.get() else {
         return;
-    }
-    if cx.remove.replace(false) {
-        if let Some(link) = cx.link.get() {
-            cx.writing.set(true);
-            link.cloud.delete(&link.record, move |done| {
+    };
+    let turn = cx.upload.borrow_mut().turn(Instant::now());
+    match turn {
+        Turn::Waits => return,
+        Turn::Removes => {
+            return open.cloud.delete(&open.record, move |done| {
                 finished(
                     done.map_err(|why| Explained(why.to_string())),
                     "taking this instance off the iPhone",
                 );
             });
         }
-        return;
+        Turn::MaySave => {}
     }
     let Some(link) = cx.link() else {
         return;
@@ -97,7 +99,7 @@ pub(crate) fn publish(cx: &State) {
     }
     cx.last.replace(json.clone());
     cx.due.set(Some(now + HEARTBEAT));
-    cx.writing.set(true);
+    cx.upload.borrow_mut().saves();
     link.cloud
         .at(Priority::State)
         .save(RECORD_TYPE, &link.record, &[(FIELD, Value::Text(json))], move |done| {
@@ -109,18 +111,31 @@ pub(crate) fn publish(cx: &State) {
 }
 
 fn finished(done: Result<(), Explained>, what: &'static str) {
-    on_main(move |cx| {
-        cx.writing.set(false);
-        if let Err(why) = done {
-            ide_core::diag::report(what, why);
-            cx.last.borrow_mut().clear();
-            cx.due.set(Some(Instant::now() + RETRY));
-        }
-        let dirty = cx.dirty.replace(false);
-        if cx.remove.get() || cx.enabled.get() && cx.due.get().is_none() {
-            publish(cx);
-        } else if dirty {
-            changed();
-        }
-    });
+    on_main(move |cx| ended(cx, done, what));
+}
+
+/// The request under way for the record ended as `done`; starts what follows it.
+pub(crate) fn ended(cx: &State, done: Result<(), Explained>, what: &'static str) {
+    let now = Instant::now();
+    let after = cx.upload.borrow_mut().ended(done.is_ok(), now, now + RETRY);
+    if let Err(why) = done {
+        ide_core::diag::report(what, why);
+        cx.last.borrow_mut().clear();
+        cx.due.set(Some(now + RETRY));
+    }
+    match after {
+        After::Removal => publish(cx),
+        After::RemovalLater => main_after(RETRY, || remove_again(&state())),
+        After::Nothing | After::Save if cx.enabled.get() && cx.due.get().is_none() => publish(cx),
+        After::Save => changed(),
+        After::Nothing => {}
+    }
+}
+
+/// Sends an owed removal whose pause is over, also while the link is off.
+pub(crate) fn remove_again(cx: &State) {
+    let due = cx.upload.borrow().is_removal_due(Instant::now());
+    if due {
+        publish(cx);
+    }
 }

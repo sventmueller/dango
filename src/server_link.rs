@@ -16,7 +16,8 @@ use objc2_foundation::{NSBundle, NSDictionary, NSString, NSURL};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
 pub(crate) use crate::server_agents::off_main;
-use crate::state::servers::{HearsServer, Link, Network};
+use crate::state::reach::{Connected, Network, Reach};
+use crate::state::servers::{FirstLook, HearsServer, Link};
 use crate::window::AppContext;
 use crate::window::Back;
 pub(crate) use connection::{Connection, ask};
@@ -47,27 +48,27 @@ impl Link<AppContext> {
 
     /// The server's state as it reported it last, while one answers.
     pub(crate) fn status(&self) -> Option<Status> {
-        self.status.borrow().clone()
+        self.reach.borrow().status().cloned()
     }
 
     /// Why the last look found no server to talk to, when more went wrong than none running.
     pub(crate) fn failure(&self) -> Option<Explained> {
-        self.failure.borrow().clone()
+        self.reach.borrow().failure().cloned()
     }
 
     /// Why nothing is reached of the server that runs, where it has to restart first after an update or one of the two
     /// is too old for the other.
     pub(crate) fn outdated(&self) -> Option<Explained> {
-        self.failure().filter(|_| self.older.get() || self.mismatch.get())
+        self.reach.borrow().outdated().cloned()
     }
 
     pub(crate) fn client(&self) -> Option<Arc<Client>> {
-        self.client.borrow().clone()
+        self.reach.borrow().client().cloned()
     }
 
     /// The network listener and the paired devices, while connected.
     pub(crate) fn network(&self) -> Option<Network> {
-        self.network.borrow().clone()
+        self.reach.borrow().network().cloned()
     }
 
     pub(crate) fn fronts(&self) -> Arc<ide_servers::terminals::Fronts> {
@@ -78,18 +79,17 @@ impl Link<AppContext> {
 /// Runs `then` once the first look for the server at launch is over, so a terminal starts in the server when there is
 /// one rather than in the app.
 pub(crate) fn when_settled(cx: &AppContext, then: impl FnOnce(&AppContext) + 'static) {
-    if cx.server().settled.get() {
-        then(cx);
-    } else {
-        cx.server().waiting.borrow_mut().push(Box::new(then));
+    if let FirstLook::Runs(waiting) = &mut *cx.server().first_look.borrow_mut() {
+        return waiting.push(Box::new(then));
     }
+    then(cx);
 }
 
 fn settle(cx: &AppContext) {
-    cx.server().settled.set(true);
-    let waiting = std::mem::take(&mut *cx.server().waiting.borrow_mut());
-    for then in waiting {
-        then(cx);
+    if let FirstLook::Runs(waiting) = cx.server().first_look.replace(FirstLook::Over) {
+        for then in waiting {
+            then(cx);
+        }
     }
 }
 
@@ -114,7 +114,7 @@ pub(crate) fn ending_with_app(cx: &AppContext) -> Box<dyn FnOnce() + Send> {
 
 /// Asks the server to restart, as the settings' button does.
 pub(crate) fn restart(cx: &AppContext) {
-    if cx.server().older.get() {
+    if cx.server().reach.borrow().is_older() {
         return update::end_older(cx, Ask::Restart);
     }
     call(cx, Call::Restart { if_idle: false });
@@ -122,14 +122,14 @@ pub(crate) fn restart(cx: &AppContext) {
 
 /// Asks the server to quit, as the settings' button does; running work ends with it.
 pub(crate) fn quit(cx: &AppContext) {
-    if cx.server().older.get() {
+    if cx.server().reach.borrow().is_older() {
         return update::end_older(cx, Ask::Shutdown);
     }
     call(cx, Call::Shutdown);
 }
 
 fn call(cx: &AppContext, call: Call) {
-    if let Some(client) = cx.server().client.borrow().clone() {
+    if let Some(client) = cx.server().client() {
         off_main(move || {
             let _ = client.call(call, ASK);
         });
@@ -226,10 +226,10 @@ fn not_connected(back: Back, error: &ConnectError) {
     ide_core::main_thread::main_soon(move || {
         let _ = back.with(|cx| {
             cx.server().looking.set(false);
-            cx.server().older.set(false);
-            cx.server().mismatch.set(mismatch.is_some());
-            *cx.server().status.borrow_mut() = None;
-            *cx.server().failure.borrow_mut() = failure;
+            cx.server().reach.replace(match mismatch.clone() {
+                Some(why) => Reach::Mismatch(why),
+                None => Reach::Nothing(failure),
+            });
             changed();
             settle(cx);
             crate::server_agents::unreachable(&**cx, mismatch);
@@ -355,15 +355,12 @@ fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
         });
     });
     crate::ci_rules::tell_aside(Arc::clone(&client));
-    *cx.server().client.borrow_mut() = Some(client);
-    *cx.server().failure.borrow_mut() = None;
-    cx.server().older.set(false);
-    cx.server().mismatch.set(false);
-    match status.as_ref().filter(|status| is_stale(status)) {
-        Some(stale) => update::ask(cx, stale),
-        None => cx.server().restart_due.set(false),
-    }
-    *cx.server().status.borrow_mut() = status;
+    cx.server().reach.replace(Reach::Connected(Box::new(Connected {
+        client,
+        status: status.clone(),
+        network: None,
+    })));
+    update::connected(cx, status.as_ref());
     changed();
     network::refresh(cx);
     settle(cx);
@@ -377,9 +374,7 @@ fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
 fn dropped(cx: &AppContext) {
     let generation = Connection::begin(cx).generation();
     let pause = (cx.server().reconnects).pause(generation, crate::server_agents::joining_own(cx));
-    *cx.server().client.borrow_mut() = None;
-    *cx.server().status.borrow_mut() = None;
-    *cx.server().network.borrow_mut() = None;
+    cx.server().reach.take();
     changed();
     if let Some(parts) = cx.server().hears() {
         parts.disconnected(cx);
@@ -397,7 +392,8 @@ fn dropped(cx: &AppContext) {
 /// Looks for the server again where no connection is open and no look runs, as the user asks for it; one that has to
 /// restart first is asked by [`update`] alone.
 pub(crate) fn retry(cx: &AppContext) {
-    if cx.server().client().is_none() && !cx.server().looking.get() && !cx.server().older.get() {
+    let closed = matches!(*cx.server().reach.borrow(), Reach::Nothing(_) | Reach::Mismatch(_));
+    if closed && !cx.server().looking.get() {
         connect(cx.back(), true);
     }
 }
@@ -416,7 +412,9 @@ fn refresh(cx: &AppContext) {
 
 /// The server reported `status` when it was asked again.
 fn took_status(cx: &AppContext, status: Option<Status>) {
-    *cx.server().status.borrow_mut() = status;
+    if let Some(connected) = cx.server().reach.borrow_mut().connected_mut() {
+        connected.status = status;
+    }
     changed();
     network::refresh(cx);
 }

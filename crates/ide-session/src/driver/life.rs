@@ -1,57 +1,84 @@
 //! How far the session is between its start and its end, which decides what calls it takes.
 
 /// A session opens once, also again after its agent was ended alone, and never comes back from its end.
-#[derive(Debug, Default)]
-pub(super) struct Life {
-    ready: bool,
-    ended: bool,
-    stopping: bool,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum Life {
+    /// The agent has not opened the conversation, or not again since it was ended alone.
+    #[default]
+    Starting,
+    Open,
+    /// The agent is gone for good without anybody stopping the session.
+    Ended,
+    /// The session is being stopped.
+    Stopping {
+        /// Whether the agent is gone, before the stop or by it.
+        gone: bool,
+    },
 }
 
 impl Life {
-    /// Whether the agent opened the conversation, also where the session is over by now.
-    pub(super) fn has_opened(&self) -> bool {
-        self.ready
+    /// Whether the agent has yet to open the conversation.
+    pub(super) fn is_starting(self) -> bool {
+        matches!(self, Life::Starting)
     }
 
-    pub(super) fn is_open(&self) -> bool {
-        self.ready && !self.is_over()
+    pub(super) fn is_open(self) -> bool {
+        matches!(self, Life::Open)
     }
 
     /// Whether the session ended on its own or is being stopped.
-    pub(super) fn is_over(&self) -> bool {
-        self.ended || self.stopping
+    pub(super) fn is_over(self) -> bool {
+        match self {
+            Life::Starting | Life::Open => false,
+            Life::Ended | Life::Stopping { .. } => true,
+        }
     }
 
-    /// Whether the session ended on its own.
-    pub(super) fn has_ended(&self) -> bool {
-        self.ended
+    /// Whether the agent is gone for good.
+    pub(super) fn is_gone(self) -> bool {
+        match self {
+            Life::Starting | Life::Open => false,
+            Life::Ended => true,
+            Life::Stopping { gone } => gone,
+        }
     }
 
-    pub(super) fn is_stopping(&self) -> bool {
-        self.stopping
+    pub(super) fn is_stopping(self) -> bool {
+        matches!(self, Life::Stopping { .. })
     }
 
     /// The agent takes prompts; whether it opened the conversation just now.
     pub(super) fn open(&mut self) -> bool {
-        let opens = !self.ready && !self.is_over();
-        self.ready |= opens;
+        let opens = self.is_starting();
+        if opens {
+            *self = Life::Open;
+        }
         opens
     }
 
     /// The agent alone was ended; the next one opens the conversation again.
     pub(super) fn agent_ended(&mut self) {
-        self.ready = false;
+        match self {
+            Life::Starting | Life::Open => *self = Life::Starting,
+            Life::Ended | Life::Stopping { .. } => {}
+        }
     }
 
     /// The agent is gone for good.
     pub(super) fn end(&mut self) {
-        self.ended = true;
+        *self = match self {
+            Life::Starting | Life::Open | Life::Ended => Life::Ended,
+            Life::Stopping { .. } => Life::Stopping { gone: true },
+        };
     }
 
-    /// The session is being stopped; false where it is already.
+    /// The session is being stopped, also one that ended on its own; false where it is already.
     pub(super) fn stop(&mut self) -> bool {
-        !std::mem::replace(&mut self.stopping, true)
+        if self.is_stopping() {
+            return false;
+        }
+        *self = Life::Stopping { gone: self.is_gone() };
+        true
     }
 }
 
@@ -62,11 +89,11 @@ mod tests {
     #[test]
     fn a_session_opens_once_and_again_only_after_its_agent_was_ended_alone() {
         let mut life = Life::default();
-        assert!(!life.is_open());
+        assert!(life.is_starting() && !life.is_open());
         assert!(life.open() && !life.open());
         assert!(life.is_open());
         life.agent_ended();
-        assert!(!life.is_open() && !life.is_over());
+        assert!(life.is_starting() && !life.is_over());
         assert!(life.open());
     }
 
@@ -78,6 +105,22 @@ mod tests {
         let mut stopped = Life::default();
         stopped.open();
         assert!(stopped.stop() && !stopped.stop());
-        assert!(stopped.has_opened() && !stopped.is_open() && !stopped.has_ended());
+        assert!(!stopped.is_open() && !stopped.is_starting() && !stopped.is_gone());
+        for mut over in [ended, stopped] {
+            over.agent_ended();
+            assert!(over.is_over() && !over.open(), "the end of its agent brings none back");
+        }
+    }
+
+    #[test]
+    fn an_end_and_a_stop_are_both_known_in_either_order() {
+        let mut ended = Life::Open;
+        ended.end();
+        assert!(ended.stop(), "what the session still holds ends with the stop");
+        let mut stopped = Life::Open;
+        stopped.stop();
+        stopped.end();
+        assert_eq!(ended, Life::Stopping { gone: true });
+        assert_eq!(stopped, ended);
     }
 }

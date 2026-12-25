@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::{Instant, SystemTime};
+use std::time::SystemTime;
 
 use ide_process::ProcessId;
 use ide_session::{Prompt, TurnId};
@@ -17,9 +17,11 @@ use ide_wire::{Refusal, refusal};
 use serde::{Deserialize, Serialize};
 use splat_i18n::t;
 
+mod delivery;
 mod disk;
 mod handed_back;
 
+use delivery::{Delivery, OnDisk};
 use disk::{Left, store, store_unclear};
 pub use handed_back::TakenBack;
 
@@ -89,26 +91,18 @@ pub struct Handed {
     pub agent: Option<Process>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 struct Head {
     key: String,
     order: u64,
     /// The agent's id of the conversation, which a start resuming it names.
-    #[serde(default)]
     conversation: Option<String>,
     /// The server's id of the tab it went to.
-    #[serde(default)]
     tab: Option<String>,
     /// The id of the thread it went to, which its client names as it starts the session again.
-    #[serde(default)]
     thread: Option<String>,
     /// Set from right before it went to its agent until the agent shows that it took it (E474).
-    #[serde(default)]
     handed: Option<Handed>,
-    /// Nobody can tell whether its agent took it: it never goes again by itself.
-    #[serde(default)]
-    unclear: bool,
-    /// The prompt, its images' bytes in the files beside it.
     prompt: Prompt,
 }
 
@@ -118,56 +112,10 @@ struct Waiting {
     /// The name of its file.
     file: String,
     bytes: usize,
-    /// The session and turn it goes to, in this run of the server.
-    queued: Option<(u64, TurnId)>,
-    /// The client that takes its text back where the session ends before it went; none for the iPhone's and the
-    /// messages into a turn.
-    asker: Option<Asker>,
-    /// Set once its session ended and its client was to take it back.
-    back: Option<Back>,
-    /// The session whose thread tells that it is unclear.
-    told: Option<u64>,
-    /// Whether the disk holds it.
-    written: bool,
-    /// The disk holds it as it was before.
-    stale: bool,
-    /// Its file was damaged, so only its place is known.
-    damaged: bool,
+    delivery: Delivery,
+    disk: OnDisk,
     /// No session that starts again would find it, so the next one that starts tells of it.
     stray: bool,
-}
-
-/// The client that sent a prompt.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Asker {
-    client: u64,
-    /// Whether it is still connected.
-    here: bool,
-}
-
-/// A prompt that waited as its agent ended, so its client gives its text back to the user as it hears of the end.
-#[derive(Debug, Clone, Copy)]
-struct Back {
-    session: u64,
-    turn: TurnId,
-    /// When the answer that tells the client of the end went out.
-    heard: Option<Instant>,
-}
-
-impl Waiting {
-    fn of(&self, session: u64) -> bool {
-        self.queued.is_some_and(|(queued, _)| queued == session)
-    }
-
-    /// The session it waits in, or waited in as it ended.
-    fn session(&self) -> Option<u64> {
-        (self.queued.map(|(session, _)| session)).or_else(|| self.back.map(|back| back.session))
-    }
-
-    /// Whether its client is about to take it back.
-    fn is_awaited(&self) -> bool {
-        self.back.is_some() && self.asker.is_some_and(|asker| asker.here)
-    }
 }
 
 /// Where a prompt goes: its conversation or tab, either of which finds it after a restart, or where its agent had no
@@ -290,7 +238,7 @@ impl Kept {
         let bytes = weight(prompt);
         let others = || (self.waiting.iter()).filter(|waiting| waiting.head.key != key);
         // One that waits for its conversation to run again may do so for good, and would hold up all others.
-        let live = || others().filter(|waiting| waiting.queued.is_some());
+        let live = || others().filter(|waiting| waiting.delivery.is_queued());
         let held: usize = live().map(|waiting| waiting.bytes).sum();
         let kept: usize = others().map(|waiting| waiting.bytes).sum();
         let no_room = live().count() >= PROMPTS || (held > 0 && held + bytes > PROMPT_BYTES);
@@ -306,20 +254,14 @@ impl Kept {
             tab: place.tab,
             thread: place.thread,
             handed: None,
-            unclear: false,
             prompt: prompt.clone(),
         };
         self.waiting.push(Waiting {
             file: disk::name_of(&head),
             head,
             bytes,
-            queued,
-            asker: asker.map(|client| Asker { client, here: true }),
-            back: None,
-            told: None,
-            written: false,
-            stale: false,
-            damaged: false,
+            delivery: Delivery::new(queued, asker),
+            disk: OnDisk::Nothing,
             stray: false,
         });
         Ok(())
@@ -331,7 +273,7 @@ impl Kept {
         let Some(waiting) = self.waiting.iter_mut().find(|waiting| waiting.head.key == key) else {
             return Ok(());
         };
-        if waiting.written || store(dir, waiting) {
+        if waiting.disk.has_file() || store(dir, waiting) {
             return Ok(());
         }
         self.forget(key);
@@ -345,13 +287,14 @@ impl Kept {
             self.dir.as_deref(),
             self.agents.get(&session).and_then(|(_, agent)| *agent),
         );
-        let Some(waiting) = (self.waiting.iter_mut()).find(|waiting| waiting.queued == Some((session, turn))) else {
+        let Some(waiting) = (self.waiting.iter_mut()).find(|waiting| waiting.delivery.turn_in(session) == Some(turn))
+        else {
             return Ok(());
         };
         if waiting.head.handed.is_some() {
             return Ok(());
         }
-        let stale = waiting.stale;
+        let before = waiting.disk;
         waiting.head.handed = Some(Handed {
             at: SystemTime::now(),
             agent,
@@ -360,7 +303,7 @@ impl Kept {
             return Ok(());
         }
         waiting.head.handed = None;
-        waiting.stale = stale;
+        waiting.disk = before;
         Err(held_back())
     }
 
@@ -374,10 +317,10 @@ impl Kept {
     /// Session `session` goes by `conversation`, which its prompts are found by later.
     pub fn named(&mut self, session: u64, conversation: &str) {
         let dir = self.dir.as_deref();
-        for waiting in self.waiting.iter_mut().filter(|waiting| waiting.of(session)) {
-            if waiting.head.conversation.is_none() {
+        for waiting in &mut self.waiting {
+            if waiting.delivery.turn_in(session).is_some() && waiting.head.conversation.is_none() {
                 waiting.head.conversation = Some(conversation.to_owned());
-                if waiting.written {
+                if waiting.disk.has_file() {
                     store(dir, waiting);
                 }
             }
@@ -390,7 +333,7 @@ impl Kept {
         let dir = self.dir.as_deref();
         let mut went_on = false;
         for waiting in &mut self.waiting {
-            let Some((_, turn)) = waiting.queued.filter(|(queued, _)| *queued == session) else {
+            let Some(turn) = waiting.delivery.turn_in(session) else {
                 continue;
             };
             match stand(turn) {
@@ -403,11 +346,9 @@ impl Kept {
                 _ => {}
             }
         }
-        self.let_go(|waiting| match waiting.queued {
-            Some((queued, turn)) if queued == session => {
-                matches!(stand(turn), Stand::Taken | Stand::Over | Stand::Absent)
-            }
-            _ => went_on && waiting.head.unclear && waiting.told == Some(session),
+        self.let_go(|waiting| match waiting.delivery.turn_in(session) {
+            Some(turn) => matches!(stand(turn), Stand::Taken | Stand::Over | Stand::Absent),
+            None => went_on && waiting.delivery.is_told_in(session),
         });
     }
 
@@ -419,7 +360,7 @@ impl Kept {
         let mut open = false;
         let mut over = Vec::new();
         for waiting in &mut self.waiting {
-            let Some((_, turn)) = waiting.queued.filter(|(queued, _)| *queued == session) else {
+            let Some(turn) = waiting.delivery.turn_in(session) else {
                 continue;
             };
             match stand(turn) {
@@ -427,25 +368,16 @@ impl Kept {
                 Stand::Unclear => unclear(dir, waiting, session),
                 Stand::Open => {
                     open = true;
-                    waiting.queued = None;
+                    waiting.delivery.rest();
                 }
-                Stand::Waits | Stand::Goes
-                    if (waiting.asker).is_some_and(|asker| !asker.here || follows(asker.client)) =>
-                {
-                    waiting.queued = None;
-                    waiting.back = Some(Back {
-                        session,
-                        turn,
-                        heard: None,
-                    });
+                // A client that comes back may hand it to the user, so it never goes again by itself.
+                Stand::Waits | Stand::Goes if waiting.delivery.hand_back(&follows) => {
                     waiting.head.handed = None;
-                    // A client that comes back may hand it to the user, so it never goes again by itself.
-                    waiting.head.unclear = true;
                     store_unclear(dir, waiting);
                 }
                 Stand::Waits | Stand::Goes | Stand::Absent => {
-                    waiting.queued = None;
-                    if waiting.head.handed.take().is_some() || !waiting.written {
+                    waiting.delivery.rest();
+                    if waiting.head.handed.take().is_some() || !waiting.disk.has_file() {
                         store(dir, waiting);
                     }
                 }
@@ -459,15 +391,11 @@ impl Kept {
     /// Lets go of the prompts of session `session`, which the user ended, also of those client `by` takes back with it.
     pub fn ended(&mut self, session: u64, by: Option<u64>) {
         self.let_go(|waiting| {
-            let taken = waiting.back.is_some() && waiting.asker.is_some_and(|asker| Some(asker.client) == by);
-            waiting.session() == Some(session) && (waiting.queued.is_some() || taken)
+            let back = waiting.delivery.back().filter(|back| back.session == session);
+            waiting.delivery.turn_in(session).is_some() || back.is_some_and(|back| Some(back.asker.client) == by)
         });
-        for waiting in self
-            .waiting
-            .iter_mut()
-            .filter(|waiting| waiting.session() == Some(session))
-        {
-            waiting.asker = None;
+        for waiting in &mut self.waiting {
+            waiting.delivery.drop_back(session, None);
         }
         self.agents.remove(&session);
         self.feeds.retain(|_, (_, followed)| *followed != session);
@@ -486,7 +414,7 @@ impl Kept {
     /// The kept prompts by the keys of their calls.
     pub fn prompts(&self) -> impl Iterator<Item = (&str, &Prompt)> {
         (self.waiting.iter())
-            .filter(|waiting| !waiting.damaged)
+            .filter(|waiting| !waiting.disk.is_damaged())
             .map(|waiting| (waiting.head.key.as_str(), &waiting.head.prompt))
     }
 
@@ -497,7 +425,7 @@ impl Kept {
         let (gone, kept): (Vec<Waiting>, Vec<Waiting>) = std::mem::take(&mut self.waiting).into_iter().partition(done);
         self.waiting = kept;
         if let Some(dir) = &self.dir {
-            let written = gone.iter().filter(|waiting| waiting.written);
+            let written = gone.iter().filter(|waiting| waiting.disk.has_file());
             self.left
                 .extend(written.filter_map(|waiting| disk::let_go(dir, waiting)));
         }
@@ -506,7 +434,7 @@ impl Kept {
     /// Brings the disk up to where the prompts stand, where it did not take that before.
     pub fn catch_up(&mut self) {
         let dir = self.dir.as_deref();
-        for waiting in self.waiting.iter_mut().filter(|waiting| waiting.stale) {
+        for waiting in self.waiting.iter_mut().filter(|waiting| waiting.disk.is_behind()) {
             store_unclear(dir, waiting);
         }
         if let Some(dir) = dir {
@@ -516,23 +444,23 @@ impl Kept {
 
     /// The thread of session `session`, which nobody saw, told of no unclear prompt.
     pub fn untold(&mut self, session: u64) {
-        for waiting in self.waiting.iter_mut().filter(|waiting| waiting.told == Some(session)) {
-            waiting.told = None;
+        for waiting in &mut self.waiting {
+            waiting.delivery.untell(session);
         }
     }
 
     /// The prompts for `place`, which runs again, in their order, each once, with those nobody comes back to.
     pub fn due(&self, place: &Place) -> Vec<Due> {
         (self.waiting.iter())
-            .filter(|waiting| waiting.queued.is_none() && waiting.told.is_none() && !waiting.is_awaited())
+            .filter(|waiting| waiting.delivery.is_due())
             .filter(|waiting| place.holds(&waiting.head) || waiting.stray)
             .map(|waiting| Due {
                 key: waiting.head.key.clone(),
                 prompt: waiting.head.prompt.clone(),
                 conversation: waiting.head.conversation.clone(),
                 handed: waiting.head.handed.clone(),
-                unclear: waiting.head.unclear || !place.holds(&waiting.head),
-                damaged: waiting.damaged,
+                unclear: waiting.delivery.is_unclear() || !place.holds(&waiting.head),
+                damaged: waiting.disk.is_damaged(),
             })
             .collect()
     }
@@ -541,9 +469,10 @@ impl Kept {
     /// `None` takes that back.
     pub fn queued(&mut self, key: &str, queued: Option<(u64, TurnId)>) {
         if let Some(waiting) = self.waiting.iter_mut().find(|waiting| waiting.head.key == key) {
-            waiting.queued = queued;
-            if queued.is_some() {
-                waiting.head.handed = None;
+            match queued {
+                Some(queued) if waiting.delivery.queue(queued) => waiting.head.handed = None,
+                Some(_) => {}
+                None => waiting.delivery.rest(),
             }
         }
     }
@@ -551,7 +480,7 @@ impl Kept {
     /// Corrects the session and turn the prompt of call `key` goes as.
     pub fn queued_as(&mut self, key: &str, queued: (u64, TurnId)) {
         if let Some(waiting) = self.waiting.iter_mut().find(|waiting| waiting.head.key == key) {
-            waiting.queued = Some(queued);
+            waiting.delivery.queue(queued);
         }
     }
 
@@ -566,12 +495,12 @@ impl Kept {
     /// Whether the server answers for the prompt of call `key`: it waits, goes out or is found out about; not one that
     /// stayed unclear.
     pub fn holds(&self, key: &str) -> bool {
-        (self.waiting.iter()).any(|waiting| waiting.head.key == key && !waiting.head.unclear)
+        (self.waiting.iter()).any(|waiting| waiting.head.key == key && !waiting.delivery.is_unclear())
     }
 
     /// Whether the prompt of call `key` stayed unclear.
     pub fn is_unclear(&self, key: &str) -> bool {
-        (self.waiting.iter()).any(|waiting| waiting.head.key == key && waiting.head.unclear)
+        (self.waiting.iter()).any(|waiting| waiting.head.key == key && waiting.delivery.is_unclear())
     }
 
     /// Whether the prompt of call `key` with `print` stayed unclear, `None` where none is kept; a server of 1.0.48 kept it
@@ -583,21 +512,24 @@ impl Kept {
             head.key == key
                 || (Some(head.key.as_str()) == bare && noted_print(self::print(&head.prompt.message)) == print)
         })?;
-        Some(found.head.unclear)
+        Some(found.delivery.is_unclear())
     }
 
     /// The session the prompt of call `key` waits in, in this run of the server.
     #[cfg(any(test, feature = "testing"))]
     pub fn queued_in(&self, key: &str) -> Option<u64> {
         let waiting = self.waiting.iter().find(|waiting| waiting.head.key == key)?;
-        waiting.queued.map(|(session, _)| session)
+        match waiting.delivery {
+            Delivery::Queued { session, .. } => Some(session),
+            Delivery::Resting { .. } | Delivery::Unclear { .. } => None,
+        }
     }
 
     /// Where the prompts go that wait for their conversation to run again, each place once, oldest first, with the
     /// agents that may still take one of them.
     pub fn places(&self) -> Vec<(Place, Vec<Process>)> {
         let mut places: Vec<(Place, Vec<Process>)> = Vec::new();
-        for waiting in (self.waiting.iter()).filter(|waiting| waiting.queued.is_none() && !waiting.head.unclear) {
+        for waiting in (self.waiting.iter()).filter(|waiting| waiting.delivery.is_resting()) {
             let place = Place {
                 conversation: waiting.head.conversation.clone(),
                 tab: waiting.head.tab.clone(),
@@ -615,9 +547,7 @@ impl Kept {
 
 /// Counts `waiting` as unclear, which the thread of session `session` tells.
 fn unclear(dir: Option<&Path>, waiting: &mut Waiting, session: u64) {
-    waiting.queued = None;
-    waiting.told = Some(session);
-    if !std::mem::replace(&mut waiting.head.unclear, true) {
+    if waiting.delivery.tell_unclear(session) {
         store_unclear(dir, waiting);
     }
 }

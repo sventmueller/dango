@@ -35,11 +35,46 @@ pub(super) struct Answers(RefCell<HashMap<String, Entry>>);
 struct Entry {
     /// The answer as the type its call names, `None` inside where the server gave none.
     last: Option<(Option<Box<dyn Any>>, SystemTime)>,
-    asking: bool,
-    /// The orders changed while the question was under way, so its answer may be from before that.
-    outdated: bool,
-    /// The app changed the answer itself while the question was under way, so that answer says less than the kept one.
-    amended: bool,
+    question: Question,
+}
+
+/// The question for a new answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Question {
+    #[default]
+    None,
+    UnderWay {
+        /// The orders changed meanwhile, so its answer may be from before that.
+        outdated: bool,
+        /// The app changed the kept answer itself meanwhile, so the one that comes says less.
+        amended: bool,
+    },
+}
+
+impl Question {
+    /// Notes that the question goes out; false while one is under way.
+    fn ask(&mut self) -> bool {
+        let free = *self == Question::None;
+        if free {
+            *self = Question::UnderWay {
+                outdated: false,
+                amended: false,
+            };
+        }
+        free
+    }
+
+    fn outdate(&mut self) {
+        if let Question::UnderWay { outdated, .. } = self {
+            *outdated = true;
+        }
+    }
+
+    fn amend(&mut self) {
+        if let Question::UnderWay { amended, .. } = self {
+            *amended = true;
+        }
+    }
 }
 
 /// What an answer brought.
@@ -57,7 +92,7 @@ impl Answers {
     pub(super) fn read<T: Kept>(&self, key: &str, now: SystemTime) -> (Read<T>, bool) {
         let mut entries = self.0.borrow_mut();
         let entry = entries.entry(key.to_string()).or_default();
-        let ask = !std::mem::replace(&mut entry.asking, true);
+        let ask = entry.question.ask();
         let read = match &entry.last {
             None => Read::Waiting,
             Some((None, _)) => Read::Unreached,
@@ -79,9 +114,11 @@ impl Answers {
         let answer: Option<T> = answer.ok().and_then(|value| serde_json::from_value(value).ok());
         let mut entries = self.0.borrow_mut();
         let entry = entries.entry(key.to_string()).or_default();
-        entry.asking = false;
-        let outdated = std::mem::take(&mut entry.outdated);
-        if std::mem::take(&mut entry.amended) && answer.is_some() {
+        let (outdated, amended) = match std::mem::take(&mut entry.question) {
+            Question::None => (false, false),
+            Question::UnderWay { outdated, amended } => (outdated, amended),
+        };
+        if amended && answer.is_some() {
             return Came {
                 news: false,
                 outdated: true,
@@ -99,7 +136,7 @@ impl Answers {
     /// Lets the answer kept for `key` say what the app just told the server, before the server says so itself.
     pub(super) fn amend<T: Kept>(&self, key: &str, change: impl FnOnce(&mut T)) {
         if let Some(entry) = self.0.borrow_mut().get_mut(key) {
-            entry.amended = entry.asking;
+            entry.question.amend();
             if let Some((Some(answer), _)) = &mut entry.last
                 && let Some(answer) = answer.downcast_mut::<T>()
             {
@@ -111,7 +148,7 @@ impl Answers {
     /// The factory said that its orders changed: the answers under way may be from before that.
     pub(super) fn outdate(&self) {
         for entry in self.0.borrow_mut().values_mut() {
-            entry.outdated = entry.asking;
+            entry.question.outdate();
         }
     }
 

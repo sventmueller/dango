@@ -9,7 +9,7 @@ use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::NSMenuItem;
 use splat_i18n::t;
 
-use super::configurations::{Choice, Found, IDLE_TAG, read};
+use super::configurations::{Choice, Ended, Found, IDLE_TAG, read};
 use super::host::with_panel;
 use super::panel::DebugPanel;
 use super::there::Place;
@@ -49,7 +49,7 @@ pub(crate) fn load(panel: &DebugPanel) {
     if !asked {
         ide_core::main_thread::main_after(AGAIN, move || {
             with_panel(id, |panel| {
-                if panel.ivars().configurations.round.get() == round {
+                if panel.ivars().configurations.is_newest(round) {
                     load(panel);
                 }
             });
@@ -65,11 +65,11 @@ const READING: &str = "reading launch.json";
 
 /// The read `round` of `panel` found `found`: the menu offers it, and a start that waited for it goes ahead.
 fn arrived(panel: &DebugPanel, round: u64, found: Found) {
-    if !panel.ivars().configurations.end(round, found) {
+    let Ended::Newest { start_due } = panel.ivars().configurations.end(round, found) else {
         return;
-    }
+    };
     fill(panel);
-    if panel.ivars().configurations.start_due.take() {
+    if start_due {
         start(panel);
     }
 }

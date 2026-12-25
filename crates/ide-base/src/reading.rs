@@ -3,7 +3,7 @@
 //! asked for. It knows no view and no thread; the caller starts the work and hands back the [`Ticket`].
 //!
 //! ```
-//! use ide_ui_common::reading::{Ended, Reading};
+//! use ide_base::reading::{Ended, Reading};
 //!
 //! let mut reading = Reading::new("local");
 //! let first = reading.begin().expect("nothing runs yet");

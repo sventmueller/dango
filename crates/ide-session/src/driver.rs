@@ -491,7 +491,7 @@ impl Driver {
         let agent = Watched {
             thread: self.agent.seen(),
             works: self.agent.busy() || self.agent.seen().busy(),
-            gone: self.life.has_ended() || self.agent.is_ended(),
+            gone: self.life.is_gone() || self.agent.is_ended(),
             unheeded: self.patience.shows_notice(),
         };
         if let Some(outcome) = self.running.outcome(&agent) {
@@ -623,7 +623,7 @@ impl Driver {
     /// Lays `updates` of the app's own into the thread, such as a notice, which stays when the agent opens the
     /// conversation again.
     pub fn tell(&mut self, updates: Vec<Update>) {
-        if !self.life.has_opened() {
+        if self.life.is_starting() {
             self.told.keep(&updates);
         }
         self.agent.tell(updates);

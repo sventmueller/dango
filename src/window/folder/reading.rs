@@ -21,8 +21,14 @@ const WHAT: &str = "opening a folder";
 pub(super) struct Reading<F> {
     /// Counts the folders the window took up, so that the answer for an earlier one is known as such.
     round: Cell<u64>,
-    loading: Cell<bool>,
-    waiting: RefCell<Vec<F>>,
+    stage: RefCell<Stage<F>>,
+}
+
+enum Stage<F> {
+    /// Nothing is being read: the folder is there, could not be read, or the window has none.
+    Settled,
+    /// The folder is being read, and these wait for it in the order they came.
+    Loading(Vec<F>),
 }
 
 /// What waits for the folder of a window.
@@ -32,8 +38,7 @@ impl<F> Default for Reading<F> {
     fn default() -> Reading<F> {
         Reading {
             round: Cell::default(),
-            loading: Cell::default(),
-            waiting: RefCell::default(),
+            stage: RefCell::new(Stage::Settled),
         }
     }
 }
@@ -42,21 +47,20 @@ impl<F> Reading<F> {
     /// A folder is being read from now on, in place of any before; its round.
     fn begin(&self) -> u64 {
         self.end();
-        self.loading.set(true);
+        self.stage.replace(Stage::Loading(Vec::new()));
         self.round.get()
     }
 
     /// The window lets its folder go: nothing is read for it any more and nothing waits.
     pub(super) fn end(&self) {
         self.round.set(self.round.get() + 1);
-        self.loading.set(false);
         // What waits may look at the window as it is dropped.
-        let dropped = self.waiting.take();
+        let dropped = self.settle();
         drop(dropped);
     }
 
     fn is_loading(&self) -> bool {
-        self.loading.get()
+        matches!(*self.stage.borrow(), Stage::Loading(_))
     }
 
     /// Whether the window still shows the folder it took up as its `round`-th.
@@ -66,16 +70,18 @@ impl<F> Reading<F> {
 
     /// The folder is there, or cannot be read: what waited for it, in the order it came.
     fn settle(&self) -> Vec<F> {
-        self.loading.set(false);
-        self.waiting.take()
+        match self.stage.replace(Stage::Settled) {
+            Stage::Loading(waiting) => waiting,
+            Stage::Settled => Vec::new(),
+        }
     }
 
     /// Keeps `f` until the folder is there; given back when nothing is being read.
     fn wait(&self, f: F) -> Result<(), F> {
-        if !self.is_loading() {
-            return Err(f);
+        match &mut *self.stage.borrow_mut() {
+            Stage::Loading(waiting) => waiting.push(f),
+            Stage::Settled => return Err(f),
         }
-        self.waiting.borrow_mut().push(f);
         Ok(())
     }
 }

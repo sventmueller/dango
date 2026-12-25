@@ -477,7 +477,7 @@ pub fn write(file: &Path, saved: &Saved) -> std::io::Result<()> {
 impl super::State {
     /// Whether `message` fits into the tab's outbox beside what it holds (E435).
     pub fn has_room(&self, message: &UserMessage) -> bool {
-        let handed = self.turn.handed.iter().map(|(_, message, _)| message);
+        let handed = self.turn.outgoing.held().map(|held| &held.message);
         let flying = self.in_flight.iter().map(|pending| &pending.message);
         has_room(self.queue.iter().chain(handed).chain(flying), message)
     }
@@ -536,7 +536,7 @@ impl super::State {
             }
         }
         self.queue.splice(0..0, back.into_iter().map(|pending| pending.message));
-        self.turn.sending = false;
+        self.turn.outgoing.settle();
     }
 
     /// The prompt handed out under `command` went out or was refused; either way it leaves the outbox.
@@ -564,7 +564,7 @@ impl super::State {
 
     /// Whether prompts wait, are on their way or have an outcome that is unclear.
     pub fn holds_prompts(&self) -> bool {
-        !self.queue.is_empty() || self.turn.handed.is_some() || !self.in_flight.is_empty()
+        !self.queue.is_empty() || self.turn.outgoing.held().is_some() || !self.in_flight.is_empty()
     }
 
     /// The prompt under `command`: two prompts may say the same, but each has an id of its own.
@@ -588,10 +588,10 @@ impl super::State {
             .source
             .tab_session()
             .is_some_and(crate::driven::Driven::outlives_app);
-        let handed = (self.turn.handed.iter())
+        let handed = (self.turn.outgoing.held())
             .filter(|_| !kept_elsewhere)
-            .map(|(_, message, _)| Pending {
-                message: message.clone(),
+            .map(|held| Pending {
+                message: held.message.clone(),
                 command: None,
                 stage: Stage::Sending,
                 steered: false,
@@ -599,7 +599,10 @@ impl super::State {
                 since: None,
             });
         Saved {
-            pending: handed.chain(self.in_flight.iter().cloned()).chain(queued).collect(),
+            pending: (handed.into_iter())
+                .chain(self.in_flight.iter().cloned())
+                .chain(queued)
+                .collect(),
             draft,
             session: self.thread.session().map(str::to_string),
             cwd: Some(self.thread.cwd().to_path_buf()),

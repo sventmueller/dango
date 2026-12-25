@@ -11,11 +11,23 @@ pub(crate) enum Phase {
     #[default]
     Unknown,
     /// The prompt is being drawn (A).
-    Prompt,
+    Prompt(Typing),
     /// The shell waits for input (B).
-    Input,
-    /// A command runs (C).
-    Running,
+    Input(Typing),
+    /// A command runs (C); `raw` where its line was typed in the terminal, which holds until the next prompt.
+    Running { raw: bool },
+}
+
+/// How the command line of a prompt comes to the shell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Typing {
+    /// From the field.
+    #[default]
+    Field,
+    /// Return was sent and the shell has not started the command yet.
+    Sent,
+    /// From the terminal: the shell asked for more after Return, or the user chose so.
+    Raw,
 }
 
 /// How long after Return the shell has to start the command before the field takes it for a continuation.
@@ -29,13 +41,9 @@ const MOST_HISTORY: usize = 10_000;
 pub(crate) struct Field {
     /// The user wants the field in this session.
     pub(crate) enabled: bool,
-    pub(crate) phase: Phase,
+    phase: Phase,
     /// The program shows the alternate screen.
     pub(crate) full_screen: bool,
-    /// The shell asked for more after Return, or the user chose raw typing; until the next prompt.
-    pub(crate) raw: bool,
-    /// Return was sent and the shell has not started the command yet.
-    pub(crate) submitted: bool,
     history: Vec<String>,
     /// Where ↑ and ↓ are in the history, counted from the newest; none while editing a draft.
     cursor: Option<usize>,
@@ -56,22 +64,45 @@ impl Field {
 
     /// Whether the field shows now.
     pub(crate) fn visible(&self) -> bool {
-        self.enabled && self.phase == Phase::Input && !self.full_screen && !self.raw
+        self.enabled && !self.full_screen && matches!(self.phase, Phase::Input(Typing::Field | Typing::Sent))
+    }
+
+    pub(crate) fn phase(&self) -> Phase {
+        self.phase
+    }
+
+    /// Whether the command line is typed in the terminal, until the next prompt.
+    pub(crate) fn is_raw(&self) -> bool {
+        matches!(
+            self.phase,
+            Phase::Prompt(Typing::Raw) | Phase::Input(Typing::Raw) | Phase::Running { raw: true }
+        )
     }
 
     pub(crate) fn prompt(&mut self) {
-        self.phase = Phase::Prompt;
-        self.raw = false;
-        self.submitted = false;
+        self.phase = Phase::Prompt(Typing::Field);
     }
 
     pub(crate) fn input(&mut self) {
-        self.phase = Phase::Input;
+        self.phase = Phase::Input(match self.phase {
+            Phase::Prompt(typing) | Phase::Input(typing) => typing,
+            Phase::Running { raw: true } => Typing::Raw,
+            Phase::Running { raw: false } | Phase::Unknown => Typing::Field,
+        });
     }
 
     pub(crate) fn command_started(&mut self) {
-        self.phase = Phase::Running;
-        self.submitted = false;
+        self.phase = Phase::Running { raw: self.is_raw() };
+    }
+
+    /// The user types in the terminal until the next prompt.
+    pub(crate) fn type_raw(&mut self) {
+        self.phase = match self.phase {
+            Phase::Unknown => Phase::Unknown,
+            Phase::Prompt(_) => Phase::Prompt(Typing::Raw),
+            Phase::Input(_) => Phase::Input(Typing::Raw),
+            Phase::Running { .. } => Phase::Running { raw: true },
+        };
     }
 
     /// The bytes Return sends for `text`: one bracketed paste where the shell asked for it, then CR. The text goes
@@ -96,16 +127,19 @@ impl Field {
         self.cursor = None;
         self.draft.clear();
         self.vim.reset();
-        self.submitted = true;
+        if let Phase::Prompt(typing @ Typing::Field) | Phase::Input(typing @ Typing::Field) = &mut self.phase {
+            *typing = Typing::Sent;
+        }
         bytes
     }
 
     /// Return was sent but no command started in time: the shell wants more, which the user types raw.
     pub(crate) fn continuation_timed_out(&mut self) {
-        if self.submitted && self.phase == Phase::Input {
-            self.raw = true;
+        match self.phase {
+            Phase::Input(Typing::Sent) => self.phase = Phase::Input(Typing::Raw),
+            Phase::Prompt(Typing::Sent) => self.phase = Phase::Prompt(Typing::Field),
+            Phase::Unknown | Phase::Prompt(_) | Phase::Input(_) | Phase::Running { .. } => {}
         }
-        self.submitted = false;
     }
 
     /// The entry ↑ shows, older than the one shown; `current` is the field's text, kept as the draft.
@@ -191,6 +225,67 @@ mod tests {
         field.prompt();
         field.input();
         assert!(field.visible());
+    }
+
+    fn at_input() -> Field {
+        let mut field = Field::new(true);
+        field.prompt();
+        field.input();
+        field
+    }
+
+    #[test]
+    fn a_command_that_starts_in_time_is_no_continuation() {
+        let mut field = at_input();
+        field.submit("ls", false);
+        assert!(field.visible(), "the field stays until the shell answers");
+        field.command_started();
+        field.continuation_timed_out();
+        assert!(!field.is_raw());
+        field.prompt();
+        field.input();
+        assert!(field.visible());
+    }
+
+    #[test]
+    fn raw_typing_lasts_through_the_command_until_the_next_prompt() {
+        let mut field = at_input();
+        field.type_raw();
+        assert!(field.is_raw() && !field.visible());
+        field.command_started();
+        assert!(field.is_raw());
+        field.input();
+        assert!(field.is_raw(), "input without a prompt goes on as it was");
+        field.prompt();
+        assert!(!field.is_raw());
+    }
+
+    #[test]
+    fn raw_typing_chosen_after_return_stays_when_the_wait_is_over() {
+        let mut field = at_input();
+        field.submit("cat <<E", false);
+        field.type_raw();
+        field.continuation_timed_out();
+        assert!(field.is_raw());
+    }
+
+    #[test]
+    fn what_was_sent_or_chosen_while_the_prompt_is_drawn_holds_for_its_input() {
+        let mut field = Field::new(true);
+        field.prompt();
+        field.submit("cat <<E", false);
+        field.input();
+        field.continuation_timed_out();
+        assert!(field.is_raw());
+        field.prompt();
+        field.type_raw();
+        field.input();
+        assert!(field.is_raw());
+        field.prompt();
+        field.submit("ls", false);
+        field.continuation_timed_out();
+        field.input();
+        assert!(field.visible(), "the wait was over before the shell asked for input");
     }
 
     #[test]

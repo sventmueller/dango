@@ -11,8 +11,8 @@ use splat_i18n::t;
 use super::super::fold::folded;
 use super::super::frames::Front;
 use super::super::keys::BarKey;
+use super::super::reaching::Way;
 use super::LiveController;
-use super::way::Way;
 use crate::context::with_cloud;
 use crate::{link, screen, view_kit};
 
@@ -43,7 +43,7 @@ impl LiveController {
     }
 
     fn looks(&self, round: u64) -> bool {
-        self.ivars().lines.round.get() == round && self.ivars().way.get() == Way::Lines
+        self.ivars().lines.round.get() == round && self.way() == Way::Lines
     }
 
     /// Fetches the lines by command.
@@ -79,7 +79,7 @@ impl LiveController {
         });
         if ivars.demo {
             // The demo has the keys and the keyboard of a terminal that streams.
-            ivars.way.set(Way::Live);
+            ivars.reaching.borrow_mut().joined();
         }
         self.show_lines();
         self.arrange();
@@ -201,7 +201,7 @@ impl LiveController {
             let weak = Weak::from(this);
             crate::later::after(this.mtm(), AFTER_TYPING, move |_| {
                 if let Some(this) = weak.load()
-                    && this.ivars().way.get() == Way::Lines
+                    && this.way() == Way::Lines
                     && !this.ivars().demo
                     && this.watched()
                 {

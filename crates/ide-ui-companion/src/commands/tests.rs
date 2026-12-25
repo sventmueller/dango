@@ -88,6 +88,16 @@ mod carried {
             .count()
     }
 
+    /// The ticket of a state's `nth` read, counted from one.
+    fn ticket(nth: usize) -> Ticket<()> {
+        let mut reading = ide_core::reading::Reading::new(());
+        for _ in 1..nth {
+            let earlier = reading.begin().unwrap();
+            reading.end(&earlier);
+        }
+        reading.begin().unwrap()
+    }
+
     #[test]
     fn a_push_about_a_command_or_a_presence_reads_the_commands_once_at_a_time() {
         let stage = stage(Vec::new());
@@ -98,13 +108,13 @@ mod carried {
         assert_eq!(queries(&fake), 1);
         pushed(&format!("{HERE_PREFIX}phone"));
         assert_eq!(queries(&fake), 1, "a second read waits for the first");
-        read_done(&cx);
+        read_done(&cx, &ticket(1));
         assert_eq!(queries(&fake), 2, "and follows it");
-        read_done(&cx);
+        read_done(&cx, &ticket(2));
         assert_eq!(queries(&fake), 2);
         fake.refuse(Some((3, "offline")));
-        read_done(&cx);
         read(&cx);
+        read_done(&cx, &ticket(3));
         assert_eq!(queries(&fake), 3, "a failed read leaves the next to the poll");
     }
 
@@ -320,23 +330,26 @@ mod carried {
     fn the_poll_reads_the_commands_and_says_the_mac_answers_while_an_iphone_is_in_front() {
         let stage = stage(Vec::new());
         let (cx, fake) = stage.linked("mac");
-        cx.commands.tick.set(3);
-        poll(Back, 2);
+        let over = cx.commands.polling.borrow_mut().start().unwrap();
+        let round = cx.commands.polling.borrow_mut().restart().unwrap();
+        poll(Back, over);
         assert!(fake.calls().is_empty(), "a round that is over does nothing");
-        poll(Back, 3);
+        poll(Back, round);
         assert_eq!(queries(&fake), 1);
         assert!(fake.saved("mac-mac").is_some(), "the poll renews the workspaces");
         assert!(fake.saved(&format!("{ALIVE_PREFIX}mac")).is_none());
         cx.commands.seen.set(millis_now());
-        read_done(&cx);
-        poll(Back, 3);
+        read_done(&cx, &ticket(1));
+        poll(Back, round);
         assert!(fake.saved(&format!("{ALIVE_PREFIX}mac")).is_some());
         let unlinked = Rc::new(State::default());
-        unlinked.commands.tick.set(1);
-        unlinked.commands.polling.set(true);
+        let round = unlinked.commands.polling.borrow_mut().start().unwrap();
         stage.hand_out(&unlinked);
-        poll(Back, 1);
-        assert!(!unlinked.commands.polling.get(), "without the link the poll ends");
+        poll(Back, round);
+        assert!(
+            !unlinked.commands.polling.borrow().is_current(round),
+            "without the link the poll ends"
+        );
     }
 
     fn carried(cx: &State, action: Action) -> Option<Outcome> {

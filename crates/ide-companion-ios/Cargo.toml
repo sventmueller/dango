@@ -27,6 +27,7 @@ unicode-width = "0.2"
 [target.'cfg(target_os = "ios")'.dependencies]
 block2.workspace = true
 dispatch2.workspace = true
+ide-base.workspace = true
 ide-product.workspace = true
 objc2.workspace = true
 objc2-avf-audio = "0.3.2"

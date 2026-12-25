@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use ide_core::{LockIgnoringPoison, LockRepairing};
 
-use super::{Hold, Inner, Probed, Report, STAGING};
+use super::control::{Probed, Stranger};
+use super::{Hold, Inner, Report, STAGING};
 use crate::archive::{self, Member};
 use crate::copy::Round;
 use crate::list::{self, Listed, Stat};
@@ -60,22 +61,29 @@ impl Inner {
         self.load();
         self.touched().clear();
         self.drop_leading_out();
-        let anew = self.control.lock_ignoring_poison().anew.take();
-        if let Some(now) = anew {
-            self.start_anew(now);
-        }
-        let Some(probed) = self.probed()? else {
-            return Ok(());
+        let known = self.control().probed().cloned();
+        let probed = match known {
+            Some(probed) => probed,
+            None => {
+                let (identity, probed) = self.probe()?;
+                if self.control().take_confirmed(&identity) {
+                    self.start_anew(identity.clone());
+                }
+                if !self.follow(identity, &probed) {
+                    return Ok(());
+                }
+                probed
+            }
         };
-        let pending = self.control.lock_ignoring_poison().allow_running;
+        let pending = self.control().has_yes();
         let identity = self.manifest.lock_ignoring_poison().identity.clone();
         if let Some(identity) = identity.filter(|_| pending) {
             let runs = self.runs_there(&identity);
             self.tell(Report::RunsThere(runs));
         }
         let listing = {
-            let control = self.control.lock_ignoring_poison();
-            control.listing.unwrap_or(if control.runs_there == Some(true) {
+            let control = self.control();
+            control.listing.unwrap_or(if control.runs_there() == Some(true) {
                 Listing::Git
             } else {
                 Listing::Find
@@ -96,7 +104,7 @@ impl Inner {
             self.tell(report);
         }
         self.refused().retain(|path, _| taken.contains_key(path));
-        let repair = std::mem::take(&mut self.control.lock_ignoring_poison().repair);
+        let repair = std::mem::take(&mut self.control().repair);
         let mut plan = self.plan(&taken, &repair);
         if !self.may_delete(&taken, &listed, &mut plan) {
             return Ok(());
@@ -107,9 +115,21 @@ impl Inner {
     /// The probe's findings, from the probe of this connection or a new one; `None` while the user is asked whether
     /// the copy may follow a new server or folder.
     pub(super) fn probed(&self) -> io::Result<Option<Probed>> {
-        if let Some(probed) = self.control.lock_ignoring_poison().probed.clone() {
-            return Ok(Some(probed));
+        {
+            let control = self.control();
+            if control.asks() {
+                return Ok(None);
+            }
+            if let Some(probed) = control.probed() {
+                return Ok(Some(probed.clone()));
+            }
         }
+        let (identity, probed) = self.probe()?;
+        Ok(self.follow(identity, &probed).then_some(probed))
+    }
+
+    /// Asks the connection whom it reaches and how the server speaks.
+    fn probe(&self) -> io::Result<(Identity, Probed)> {
         let out = self
             .short
             .run(&scripts::probe(&self.folder), None, PROBE_LIMIT, &self.long)?;
@@ -134,6 +154,19 @@ impl Inner {
             host: self.transport.host(HOST_LIMIT)?,
             folder: folder.to_string(),
         };
+        let probed = Probed {
+            flavour,
+            platform: super::Platform {
+                system: value("system=").to_string(),
+                machine: value("machine=").to_string(),
+            },
+        };
+        Ok((identity, probed))
+    }
+
+    /// Has the copy follow `identity`, which the probe of this connection found, or the user be asked where the copy is
+    /// of another one; whether it follows.
+    fn follow(&self, identity: Identity, probed: &Probed) -> bool {
         {
             let mut manifest = self.manifest.lock_ignoring_poison();
             match manifest.identity.clone() {
@@ -143,32 +176,25 @@ impl Inner {
                 }
                 Some(was) if was != identity => {
                     drop(manifest);
-                    let mut control = self.control.lock_ignoring_poison();
-                    control.paused = true;
-                    control.asked_identity = Some(identity.clone());
-                    drop(control);
-                    self.tell(Report::IdentityChanged { was, now: identity });
-                    return Ok(None);
+                    let stranger = self.control().stranger(&identity);
+                    self.tell(Report::RunsThere(false));
+                    if stranger == Stranger::Ask {
+                        self.tell(Report::IdentityChanged { was, now: identity });
+                    }
+                    return false;
                 }
                 Some(_) => {}
             }
         }
         let runs = self.runs_there(&identity);
-        let probed = Probed {
-            flavour,
-            platform: super::Platform {
-                system: value("system=").to_string(),
-                machine: value("machine=").to_string(),
-            },
-        };
-        self.control.lock_ignoring_poison().probed = Some(probed.clone());
+        self.control().found(probed.clone());
         self.tell(Report::RunsThere(runs));
-        Ok(Some(probed))
+        true
     }
 
     /// Whether programs may run at `identity`, taking the user's yes given meanwhile as one for it.
     fn runs_there(&self, identity: &Identity) -> bool {
-        let allowed = std::mem::take(&mut self.control.lock_ignoring_poison().allow_running);
+        let allowed = self.control().take_yes(identity);
         let mut manifest = self.manifest.lock_ignoring_poison();
         if allowed && manifest.runs_there.as_ref() != Some(identity) {
             manifest.runs_there = Some(identity.clone());
@@ -176,7 +202,7 @@ impl Inner {
         }
         let runs = manifest.runs_there.as_ref() == Some(identity);
         drop(manifest);
-        self.control.lock_ignoring_poison().runs_there = Some(runs);
+        self.control().follows(identity, runs);
         runs
     }
 
@@ -257,7 +283,7 @@ impl Inner {
         if !listed.complete {
             plan.delete.clear();
         }
-        let mut control = self.control.lock_ignoring_poison();
+        let mut control = self.control();
         let mass = plan.delete.len() > MASS && plan.delete.len() * 2 > kept;
         if mass && !control.allow_deletions {
             let count = plan.delete.len();
@@ -348,7 +374,7 @@ impl Inner {
             paths.filter(|path| touched.covers(path)).cloned().collect()
         };
         if !found.is_empty() {
-            self.control.lock_ignoring_poison().again = true;
+            self.control().once_more();
         }
         found
     }

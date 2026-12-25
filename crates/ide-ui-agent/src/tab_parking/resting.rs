@@ -31,18 +31,17 @@ impl Parking {
     }
 
     fn fall_asleep(&self, tab: &AgentTab, sleeper: Sleeper) {
-        self.deferred.set(true);
-        *self.asleep.borrow_mut() = Some(sleeper);
+        self.resting.borrow_mut().fall_asleep(sleeper);
         tab.refresh();
     }
 
     fn rests_on(&self, sleeper: &Sleeper) -> bool {
-        self.asleep.borrow().as_ref() == Some(sleeper)
+        self.resting.borrow().sleeper() == Some(sleeper)
     }
 
     /// The tab closes: the session it rests on ends as one it runs does.
     pub(crate) fn close(&self, tab: &AgentTab) {
-        let asleep = self.asleep.borrow_mut().take();
+        let asleep = self.resting.borrow_mut().leave_sleeper();
         if let (Some(sleeper), Some(sessions)) = (asleep, tab.launcher.sessions()) {
             sessions.end_resting(&sleeper);
         }
@@ -50,7 +49,7 @@ impl Parking {
 
     /// The prompts the tab kept over the app's restart are back: a tab resting on its session starts for them.
     pub(crate) fn prompts_restored(&self, tab: &AgentTab) {
-        if self.asleep.borrow().is_some() && tab.state.borrow().holds_prompts() {
+        if self.is_asleep() && tab.state.borrow().holds_prompts() {
             tab.launcher.start(tab);
         }
     }
@@ -93,7 +92,7 @@ pub fn session_rested(state: &crate::State, sleeper: &Sleeper, now: &Rested) {
             Rested::Sleeps(thread) => tab.absorb(Arc::clone(thread), &[Change::Cleared]),
             Rested::Woke => tab.launcher.start(&tab),
             Rested::Gone => {
-                tab.parking.asleep.take();
+                tab.parking.resting.borrow_mut().leave_sleeper();
                 if tab.state.borrow().thread().entries(&Lane::Main).is_empty() {
                     tab.parking.open_parked(&tab);
                 }
@@ -105,7 +104,7 @@ pub fn session_rested(state: &crate::State, sleeper: &Sleeper, now: &Rested) {
 /// The session of the server's tab `tab` shows sleeps there: a tab that waits to start shows its conversation as the
 /// server has it meanwhile, without waking it.
 pub fn server_tab_rests(tab: &AgentTab) {
-    if !tab.parking.deferred.get() || tab.parking.asleep.borrow().is_some() {
+    if !tab.parking.is_deferred() || tab.parking.is_asleep() {
         return;
     }
     let (sessions, resume) = (tab.launcher.sessions(), tab.session_id());

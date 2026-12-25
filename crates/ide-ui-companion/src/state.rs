@@ -13,22 +13,24 @@ use crate::held::{Commands, Live, Notices};
 use crate::settle::Settle;
 use crate::store::Store;
 use crate::threads::Threads;
+use crate::upload::Upload;
+use crate::writer::Writer;
 
 /// What the Mac last wrote and whether a write is due; the app keeps one and hands it out through [`crate::host::StateHost::state`].
 #[derive(Default)]
 pub struct State {
     /// The link, `None` in a build without the iCloud entitlements, which may not touch CloudKit.
     pub(crate) link: OnceCell<Link>,
+    /// Whether an instance is being reserved for the link.
     pub(crate) opening: Cell<bool>,
     pub(crate) run_id: OnceCell<u64>,
     /// Whether the user turned the link on, as the settings said last.
     pub(crate) enabled: Cell<bool>,
     pub(crate) settle: Settle,
     pub(crate) last: RefCell<String>,
+    /// When the record is written again though nothing changed; `None` has the next look write it.
     pub(crate) due: Cell<Option<Instant>>,
-    pub(crate) writing: Cell<bool>,
-    pub(crate) dirty: Cell<bool>,
-    pub(crate) remove: Cell<bool>,
+    pub(crate) upload: RefCell<Upload>,
     pub(crate) threads: Threads,
     pub(crate) commands: Commands,
     /// The notifications sent lately, which both the threads and the notices count (E275).
@@ -37,16 +39,11 @@ pub struct State {
     pub(crate) notices: Notices,
     /// What the user set, whether or not this build may use iCloud, which the app's server follows.
     pub(crate) wanted: Cell<bool>,
-    /// The app's server writes to iCloud in this app's place, which then writes nothing there itself.
-    pub(crate) bridged: Cell<bool>,
-    /// The app's server connected and did not say yet whether it writes to iCloud, so this app holds still.
-    pub(crate) unsure: Cell<bool>,
+    pub(crate) writer: RefCell<Writer>,
     /// Takes what the app tells its server about its windows, while one is connected.
     pub(crate) reporter: RefCell<Option<Reporter>>,
     /// What [`crate::report::modes_now`] gave as of the last report, so a tab's new mode goes to the server at once.
     pub(crate) modes_reported: Cell<u64>,
-    /// Counts the times a server went away and came back, so a takeover after the grace runs only for the last.
-    pub(crate) gone: Cell<u64>,
 }
 
 /// What takes this app's reports for its server.
@@ -71,23 +68,16 @@ impl State {
             .get_or_init(|| RandomState::new().hash_one(std::process::id()))
     }
 
+    /// The link while this app writes to iCloud itself.
     pub(crate) fn link(&self) -> Option<&Link> {
-        if !writes(self.enabled.get(), self.bridged.get() || self.unsure.get()) {
-            return None;
-        }
-        self.link.get()
+        let writes = self.enabled.get() && self.writer.borrow().is_app();
+        self.link.get().filter(|_| writes)
     }
 
     /// What this Mac's workspace ids start with, once the link is open.
     pub fn prefix(&self) -> Option<String> {
         self.link().map(|link| link.prefix.clone())
     }
-}
-
-/// Whether this app writes to iCloud itself: only with the link on and while its server does not write in its place,
-/// so there is exactly one writer.
-pub(crate) fn writes(enabled: bool, bridged: bool) -> bool {
-    enabled && !bridged
 }
 
 /// `text` as a field the iPhone reads, in its encrypted twin once an iPhone wrote there (E272).

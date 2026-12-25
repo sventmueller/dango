@@ -186,3 +186,29 @@ fn an_own_change_reads_at_once_and_an_answer_from_before_it_does_not_undo_it() {
     assert_eq!(read(), Read::Answer(list(&["a", "b", "c"])));
     assert!(!keep(&["a", "b", "c"]).news);
 }
+
+#[test]
+fn a_change_counts_only_against_the_question_under_way() {
+    let answers = Answers::default();
+    let came = |answer| answers.keep::<bool>("has", answer, at(START)).outdated;
+    assert!(answers.read::<bool>("has", at(START)).1);
+    assert!(!came(Ok(Value::Bool(true))));
+    answers.outdate();
+    answers.amend("has", |has: &mut bool| *has = false);
+    assert_eq!(answers.read::<bool>("has", at(START)), (Read::Answer(false), true));
+    assert!(!came(Ok(Value::Bool(false))), "it was asked after both changes");
+}
+
+#[test]
+fn a_question_without_an_answer_is_asked_once_more_only_where_the_orders_changed() {
+    for changed in [false, true] {
+        let answers = Answers::default();
+        assert!(answers.read::<bool>("has", at(START)).1);
+        answers.amend("has", |has: &mut bool| *has = true);
+        if changed {
+            answers.outdate();
+        }
+        let came = answers.keep::<bool>("has", Err(Unreached::Unanswered), at(START));
+        assert_eq!((came.news, came.outdated), (true, changed));
+    }
+}

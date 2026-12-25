@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use ide_agent_host::notices::Cycle;
 use ide_companion::{COMMAND_LIFETIME_MS, HERE_LIFETIME_MS, Snapshot};
+use ide_core::reading::Reading;
 
 use crate::awake::Awake;
 use crate::ran::Ran;
@@ -42,13 +43,9 @@ pub(crate) struct Commands {
     /// The iPhones in front and the sessions they watch (E276, E277).
     pub(crate) viewers: RefCell<Viewers>,
     /// Whether the poll runs, so that turning the link on again starts no second one.
-    pub(crate) polling: Cell<bool>,
-    /// The poll's round; a round that is no longer the current one ends, as when the iPhone came to the front while
-    /// the poll waited for its slow tick.
-    pub(crate) tick: Cell<u64>,
-    /// Whether a query of the commands is under way, and whether another was asked for meanwhile.
-    pub(crate) reading: Cell<bool>,
-    pub(crate) reread: Cell<bool>,
+    pub(crate) polling: RefCell<Polling>,
+    /// The queries of the commands that wait.
+    pub(crate) reading: RefCell<Reading<()>>,
     /// What keeps App Nap from slowing the poll's timers while the iPhone app is in front.
     pub(crate) activity: Awake,
     /// The threads the iPhone's commands opened, by thread id (E417).
@@ -74,6 +71,43 @@ impl Commands {
     /// Which threads to write now.
     pub(crate) fn want(&self) -> Want {
         self.viewers.borrow().want(millis_now())
+    }
+}
+
+/// The poll's rounds, of which only the current one goes on.
+#[derive(Default)]
+pub(crate) struct Polling {
+    current: Option<u64>,
+    /// Counts the rounds, so that the timer of an ended one never matches a later one.
+    rounds: u64,
+}
+
+impl Polling {
+    /// Starts the poll and names its round; `None` while it runs.
+    pub(crate) fn start(&mut self) -> Option<u64> {
+        match self.current {
+            Some(_) => None,
+            None => Some(self.next_round()),
+        }
+    }
+
+    /// Puts a new round in place of the one that waits for its tick; `None` where the poll does not run.
+    pub(crate) fn restart(&mut self) -> Option<u64> {
+        self.current.is_some().then(|| self.next_round())
+    }
+
+    pub(crate) fn is_current(&self, round: u64) -> bool {
+        self.current == Some(round)
+    }
+
+    pub(crate) fn stop(&mut self) {
+        self.current = None;
+    }
+
+    fn next_round(&mut self) -> u64 {
+        self.rounds += 1;
+        self.current = Some(self.rounds);
+        self.rounds
     }
 }
 
@@ -173,4 +207,23 @@ pub(crate) struct Notices {
     pub(crate) before: RefCell<Option<Snapshot>>,
     /// How long each agent session works in the cycle that its next finish ends.
     pub(crate) running: RefCell<HashMap<String, Cycle>>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_newest_round_of_the_poll_goes_on_also_after_a_stop() {
+        let mut polling = Polling::default();
+        assert_eq!(polling.restart(), None, "no poll runs");
+        let first = polling.start().unwrap();
+        assert_eq!(polling.start(), None, "one poll at a time");
+        let second = polling.restart().unwrap();
+        assert!(!polling.is_current(first) && polling.is_current(second));
+        polling.stop();
+        assert!(!polling.is_current(second));
+        let third = polling.start().unwrap();
+        assert!(!polling.is_current(second) && polling.is_current(third));
+    }
 }

@@ -21,14 +21,91 @@ struct Pending {
     /// The agent threads the workspace had when the row was added.
     known: HashSet<String>,
     since: Instant,
-    /// The id of the command that opens the thread, once it is sent.
-    command: Option<String>,
-    /// The session of the server tab the row stands for while its command is not answered yet.
-    bound: Option<String>,
-    /// The command was carried out.
-    answered: bool,
-    /// Why the thread was not opened, once that is known; the row then stays until the user decides.
+    stage: Stage,
+    /// Why the thread was not opened, once that is known; the row then stays until the user decides, unless a session
+    /// names its command.
     failure: Option<String>,
+}
+
+/// How far a row's command and its thread came; commands and sessions go by their ids.
+enum Stage {
+    /// The command has not gone out.
+    Asked,
+    /// The command went out.
+    Sent { command: String },
+    /// The command was carried out, and its thread is not listed yet.
+    Answered { command: String },
+    /// The server lists the thread's tab, for which the row stands until the command is answered.
+    Bound { command: String, session: String },
+    /// The thread is there and shows as itself.
+    Opened { command: String, session: String },
+}
+
+impl Stage {
+    fn command(&self) -> Option<&str> {
+        match self {
+            Stage::Asked => None,
+            Stage::Sent { command }
+            | Stage::Answered { command }
+            | Stage::Bound { command, .. }
+            | Stage::Opened { command, .. } => Some(command),
+        }
+    }
+
+    /// The session that is the row's, which no other row takes.
+    fn session(&self) -> Option<&str> {
+        match self {
+            Stage::Asked | Stage::Sent { .. } | Stage::Answered { .. } => None,
+            Stage::Bound { session, .. } | Stage::Opened { session, .. } => Some(session),
+        }
+    }
+
+    /// The session the row stands for in the list.
+    fn bound(&self) -> Option<&str> {
+        match self {
+            Stage::Bound { session, .. } => Some(session),
+            _ => None,
+        }
+    }
+
+    fn sent(&mut self, command: &str) {
+        if matches!(self, Stage::Asked) {
+            *self = Stage::Sent {
+                command: command.to_owned(),
+            };
+        }
+    }
+
+    /// The command was carried out.
+    fn answered(&mut self) {
+        *self = match std::mem::replace(self, Stage::Asked) {
+            Stage::Sent { command } => Stage::Answered { command },
+            Stage::Bound { command, session } => Stage::Opened { command, session },
+            other => other,
+        };
+    }
+
+    /// The new thread is `listed`: a server tab is the row's until the command is answered.
+    fn found(&mut self, listed: &Session) {
+        let session = listed.id.clone();
+        *self = match std::mem::replace(self, Stage::Asked) {
+            Stage::Sent { command } if listed.tab.is_some() => Stage::Bound { command, session },
+            Stage::Sent { command } | Stage::Answered { command } => Stage::Opened { command, session },
+            other => other,
+        };
+    }
+}
+
+impl Pending {
+    /// Whether the row waits for a thread that is not listed yet.
+    fn waits(&self) -> bool {
+        self.failure.is_none() && matches!(self.stage, Stage::Sent { .. } | Stage::Answered { .. })
+    }
+
+    /// Whether the thread takes the row's place.
+    fn gives_way(&self) -> bool {
+        self.failure.is_none() && matches!(self.stage, Stage::Opened { .. })
+    }
 }
 
 /// The rows of one workspace's screen.
@@ -49,9 +126,7 @@ impl Placeholders {
             agent: agent.to_owned(),
             known: threads(sessions).collect(),
             since: now,
-            command: None,
-            bound: None,
-            answered: false,
+            stage: Stage::Asked,
             failure: None,
         });
         id
@@ -67,7 +142,7 @@ impl Placeholders {
         failure: Option<String>,
         sessions: &[Session],
     ) -> String {
-        if let Some(row) = self.rows.iter().find(|row| row.command.as_deref() == Some(command)) {
+        if let Some(row) = self.rows.iter().find(|row| row.stage.command() == Some(command)) {
             return row.id.clone();
         }
         let id = self.add(title, agent, sessions, Instant::now());
@@ -78,20 +153,20 @@ impl Placeholders {
 
     /// The row whose thread command `command` opens.
     pub(crate) fn of_command(&self, command: &str) -> Option<String> {
-        let row = self.rows.iter().find(|row| row.command.as_deref() == Some(command))?;
+        let row = self.rows.iter().find(|row| row.stage.command() == Some(command))?;
         Some(row.id.clone())
     }
 
     /// The command that opens row `id`'s thread, once it went out.
     pub(crate) fn command(&self, id: &str) -> Option<String> {
         let row = self.rows.iter().find(|row| row.id == id)?;
-        row.command.clone()
+        row.stage.command().map(str::to_owned)
     }
 
     /// The command of row `id` and why it failed, once that is known.
     pub(crate) fn failure(&self, id: &str) -> Option<(String, String)> {
         let row = self.rows.iter().find(|row| row.id == id)?;
-        Some((row.command.clone()?, row.failure.clone()?))
+        Some((row.stage.command()?.to_owned(), row.failure.clone()?))
     }
 
     /// Row `id`'s thread was not opened, for reason `failure`.
@@ -104,25 +179,27 @@ impl Placeholders {
     /// Row `id`'s command was carried out, so the tab it stands for shows as itself from now on.
     pub(crate) fn answered(&mut self, id: &str) {
         if let Some(row) = self.rows.iter_mut().find(|row| row.id == id) {
-            row.answered = true;
+            row.stage.answered();
         }
     }
 
     /// The session of the server tab row `id` stands for, once the server lists it.
     pub(crate) fn bound(&self, id: &str) -> Option<&str> {
         let row = self.rows.iter().find(|row| row.id == id)?;
-        row.bound.as_deref()
+        row.stage.bound()
     }
 
     /// The sessions rows stand for, which the list shows only as those rows.
     pub(crate) fn hidden(&self) -> HashSet<String> {
-        self.rows.iter().filter_map(|row| row.bound.clone()).collect()
+        (self.rows.iter())
+            .filter_map(|row| row.stage.bound().map(str::to_owned))
+            .collect()
     }
 
     /// Row `id`'s thread is opened by command `command`, which goes out now.
     pub(crate) fn sent(&mut self, id: &str, command: &str) {
         if let Some(row) = self.rows.iter_mut().find(|row| row.id == id) {
-            row.command = Some(command.to_owned());
+            row.stage.sent(command);
         }
     }
 
@@ -138,21 +215,20 @@ impl Placeholders {
     pub(crate) fn settle(&mut self, sessions: &[Session]) -> Vec<(String, String)> {
         let mut found = Vec::new();
         self.rows.retain(|row| {
-            let named = (row.command.as_deref())
+            let named = (row.stage.command())
                 .and_then(|command| sessions.iter().find(|s| s.command.as_deref() == Some(command)));
             match named {
                 Some(session) => {
                     found.push((row.id.clone(), session.id.clone()));
                     false
                 }
-                None => !(row.answered && row.bound.is_some()) || row.failure.is_some(),
+                None => !row.gives_way(),
             }
         });
-        let mut claimed: HashSet<String> = self.hidden();
-        for row in &mut self.rows {
-            if row.command.is_none() || row.bound.is_some() || row.failure.is_some() {
-                continue;
-            }
+        let mut claimed: HashSet<String> = (self.rows.iter())
+            .filter_map(|row| row.stage.session().map(str::to_owned))
+            .collect();
+        for row in self.rows.iter_mut().filter(|row| row.waits()) {
             let new = sessions.iter().find(|s| {
                 s.kind == Kind::Agent
                     && s.command.is_none()
@@ -163,12 +239,9 @@ impl Placeholders {
             let Some(new) = new else { continue };
             claimed.insert(new.id.clone());
             found.push((row.id.clone(), new.id.clone()));
-            row.bound = Some(new.id.clone());
-            if new.tab.is_none() {
-                row.answered = true;
-            }
+            row.stage.found(new);
         }
-        self.rows.retain(|row| !(row.answered && row.bound.is_some()));
+        self.rows.retain(|row| !row.gives_way());
         found
     }
 
@@ -352,6 +425,43 @@ mod tests {
             ..tab("m-x2", "2")
         };
         assert_eq!(rows.settle(&[named]), vec![(row, "m-x2".to_owned())]);
+        assert!(rows.sessions("w", start).is_empty());
+    }
+
+    #[test]
+    fn a_failed_row_stays_though_its_command_was_answered_and_its_tab_shows_as_itself() {
+        let start = Instant::now();
+        let mut rows = Placeholders::default();
+        let failed = rows.add("first", "opencode", &[], start);
+        rows.sent(&failed, "c-1");
+        let listed = [tab("m-x2", "2")];
+        rows.settle(&listed);
+        rows.fail(&failed, Some("expired".into()));
+        rows.settle(&listed);
+        assert_eq!(rows.bound(&failed), Some("m-x2"));
+        rows.answered(&failed);
+        let second = rows.add("second", "opencode", &[], start);
+        rows.sent(&second, "c-2");
+        assert!(rows.settle(&listed).is_empty(), "the tab is not the second row's");
+        assert_eq!(rows.failure(&failed), Some(("c-1".into(), "expired".into())));
+        assert_eq!(rows.sessions("w", start).len(), 2);
+        assert!(rows.hidden().is_empty());
+        rows.remove(&second);
+        rows.fail(&failed, None);
+        rows.settle(&listed);
+        assert!(rows.sessions("w", start).is_empty());
+    }
+
+    #[test]
+    fn a_failed_row_gives_way_to_the_session_that_names_its_command() {
+        let start = Instant::now();
+        let mut rows = Placeholders::default();
+        let row = rows.restore("c-1", ("t", "opencode"), Some("expired".into()), &[]);
+        let named = Session {
+            command: Some("c-1".into()),
+            ..thread("x")
+        };
+        assert_eq!(rows.settle(&[named]), vec![(row, "x".to_owned())]);
         assert!(rows.sessions("w", start).is_empty());
     }
 
